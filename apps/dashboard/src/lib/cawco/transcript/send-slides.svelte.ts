@@ -11,7 +11,6 @@ import {
   type FrameObserver,
   frameObserver,
 } from "#lib/platform/frame-observer.js";
-import { animate } from "#lib/platform/motion/animate.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { BLEED } from "#lib/platform/motion/rows.svelte.js";
 import type { Handoff, Ticket } from "./arrivals.svelte";
@@ -890,7 +889,8 @@ export class SendSlides {
     options: KeyframeAnimationOptions,
     clock: Animation | null = null
   ): void {
-    const run = animate(node, keyframes, { id: SLIDE, ...options });
+    // CSS can't: it slides between places read off the page, on the clock of what moved them.
+    const run = node.animate(keyframes, { id: SLIDE, ...options });
     const runs = this.#slides.get(node) ?? new Set();
     runs.add(run);
     this.#slides.set(node, runs);
@@ -902,14 +902,17 @@ export class SendSlides {
     if (clock) {
       clock.ready.then(
         () => {
-          if (run.playState !== "finished" && clock.startTime !== null) {
+          if (run.playState === "running" && clock.startTime !== null) {
             run.startTime = clock.startTime;
           }
         },
         () => undefined
       );
     }
-    run.finished.then(settled, settled);
+    run.finished.then(() => {
+      settled();
+      run.cancel();
+    }, settled);
   }
 
   /**

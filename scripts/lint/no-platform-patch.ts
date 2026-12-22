@@ -69,20 +69,6 @@ const ALLOWED: { file: string; text: string; why: string }[] = [
     why: "Every observer the page or a library makes is batched in the shared one: removal pending measurement.",
   },
   {
-    file: "apps/dashboard/src/lib/platform/motion/curves.svelte.ts",
-    text: "node.animate =",
-    why: "The fade Svelte starts on a leaving node, caught as it starts: session 8eeacf9e owns platform/motion and its removal.",
-  },
-  ...[
-    "Object.defineProperties(animation,",
-    "animation.cancel =",
-    "animation.commitStyles =",
-  ].map((text) => ({
-    file: "apps/dashboard/src/lib/platform/motion/animate.ts",
-    text,
-    why: "WebKit keeps every finished Animation nobody cancelled, and its element, for the page's life (measured on iOS 27.3, the file's header), so a run is cancelled once done and still reads as finished: session 8eeacf9e owns platform/motion.",
-  })),
-  {
     file: "apps/dashboard/src/routes/dev/browser-panel/+page.svelte",
     text: "window.RTCPeerConnection =",
     why: "dev bench stand-in; no fixture for peer connections exists",

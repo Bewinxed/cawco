@@ -8,7 +8,6 @@
  */
 import { tick, untrack } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
-import { animate } from "#lib/platform/motion/animate.js";
 import { dur, ease, numberOf } from "#lib/platform/motion/curves.svelte.js";
 import type { PopSide } from "#lib/platform/motion/pop.svelte.js";
 import { browser } from "$app/env";
@@ -339,8 +338,8 @@ export const travelTo = (
 ): Animation => {
   const [dx, dy] = drawnShift(el);
   running?.cancel();
-  return animate(
-    el,
+  // CSS can't: it sets out from where it is drawn, read off the page, a travel in flight counted.
+  const travel = el.animate(
     [
       {
         translate: `${before.left - now.left + dx}px ${before.top - now.top + dy}px`,
@@ -349,4 +348,6 @@ export const travelTo = (
     ],
     { duration: dur("--duration-base"), easing: ease("--ease-drawer") }
   );
+  travel.onfinish = () => travel.cancel();
+  return travel;
 };

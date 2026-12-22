@@ -64,7 +64,7 @@ export class GroupRelay<
   plan = $state.raw<(RelayState<G> & X) | null>(null);
   readonly swap = new ListSwap<L>();
   list = $state<HTMLElement>();
-  #heights: Animation[] = [];
+  #heights: { cancel: () => void }[] = [];
   #settle: ReturnType<typeof setTimeout> | undefined;
   readonly #groups: () => G[];
   readonly #place: (machineId: string) => number;

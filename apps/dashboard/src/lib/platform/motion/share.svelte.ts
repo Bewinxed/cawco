@@ -33,7 +33,6 @@
 import { detach } from "@cawco/core/detach";
 import { tick } from "svelte";
 import { frameObserver } from "../frame-observer";
-import { animate } from "./animate";
 import { CURVE, dur, motionOk } from "./curves.svelte";
 import { reflowsFrom, handOver as restReflow } from "./rows.svelte";
 import { plays } from "./style-ran";
@@ -144,10 +143,14 @@ function launch(
   frames: Keyframe[],
   options: KeyframeAnimationOptions
 ): Animation {
-  const run = animate(node, frames, { ...options, id: FLIGHT });
+  // CSS can't: it flies between two boxes read off the page, one of them often gone from it.
+  const run = node.animate(frames, { ...options, id: FLIGHT });
   flying.add(run);
   const landed = () => flying.delete(run);
-  run.finished.then(landed, landed);
+  run.finished.then(() => {
+    landed();
+    run.cancel();
+  }, landed);
   return run;
 }
 
@@ -178,11 +181,12 @@ export function carry(within: Element, by: number): void {
       continue;
     }
     carried.add(target);
-    animate(target, [{ translate: `0 ${-by}px` }, { translate: "0 0" }], {
-      duration: total - at,
-      easing: CURVE.drawer,
-      composite: "add",
-    });
+    // CSS can't: it is added to a flight under way, for as long as that has left.
+    const carries = target.animate(
+      [{ translate: `0 ${-by}px` }, { translate: "0 0" }],
+      { duration: total - at, easing: CURVE.drawer, composite: "add" }
+    );
+    carries.onfinish = () => carries.cancel();
   }
 }
 
@@ -480,7 +484,9 @@ export function land(key: () => string | undefined, options: LandOptions = {}) {
  * made thing's box — its full box, even while that box is still opening —
  * and fades as it goes, on the same curve as a landing; the returned
  * animation finishes when the surface is gone, so the caller closes it
- * then. With reduced motion there is no travel and nothing to wait for.
+ * then. Gone, it stands unseen until it leaves the page; the animation
+ * cancelled on its way gives it back whole. With reduced motion there is no
+ * travel and nothing to wait for.
  */
 export function closeInto(
   surface: HTMLElement,
@@ -497,8 +503,9 @@ export function closeInto(
     return;
   }
   const height = Math.max(to.height, target.scrollHeight);
-  return animate(
-    surface,
+  surface.style.opacity = "0";
+  // CSS can't: it goes into a box read off the page.
+  const run = surface.animate(
     [
       { transform: "none", opacity: 1 },
       {
@@ -512,8 +519,15 @@ export function closeInto(
         opacity: 0,
       },
     ],
-    { duration: ms, easing, fill: "forwards" }
+    { duration: ms, easing }
   );
+  run.finished.then(
+    () => run.cancel(),
+    () => {
+      surface.style.opacity = "";
+    }
+  );
+  return run;
 }
 
 /* ── Moves, in one batch a frame ───────────────────────────────────── */

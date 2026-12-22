@@ -6,7 +6,6 @@ import {
 } from "#lib/platform/frame-observer.js";
 import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { watchRendered } from "#lib/platform/rendered.js";
-import { animate } from "./animate";
 import { hearCssFolds } from "./css-folds";
 import { dur, ease, glide, motionOk } from "./curves.svelte";
 import { movesNothing, outOfFlowIn, sizingChanges } from "./sizing";
@@ -1006,18 +1005,15 @@ function arrival(
     arrives(element, "pop", () => ({ wait: room() }));
   } else {
     // Uncovered on the curve the rows after it slide down on, from the frame
-    // they start on, so its bottom edge is their top edge all the way. The
-    // clock: Chromium (159) starts a stylesheet's animation a frame later
-    // than a script's in a frame with work in it, and the edge of a 100px
-    // row then stood 10px off the next row's.
-    const clip = heldToTravel(
-      animate(
-        element,
-        [{ clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0 0 0 0)" }],
-        travel()
-      ),
-      height
+    // they start on, so its bottom edge is their top edge all the way: a
+    // frame late, the edge of a 100px row stood 10px off the next row's.
+    // CSS can't: Chromium (159) starts a stylesheet's animation a frame after the slides' in a frame with work in it.
+    const uncovers = element.animate(
+      [{ clipPath: "inset(0 0 100% 0)" }, { clipPath: "inset(0 0 0 0)" }],
+      travel()
     );
+    uncovers.onfinish = () => uncovers.cancel();
+    const clip = heldToTravel(uncovers, height);
     arrives(element, "fade", besideClip(clip, height));
   }
 }
@@ -1201,15 +1197,17 @@ function departure(
     fadeAtTravel(copy, { done, state: { flipOut: still ? "fade" : "pop" } });
     return;
   }
-  // The clock: its foot is the next row's top all the way (`arrival`).
-  const clip = heldToTravel(
-    animate(
-      copy,
-      [{ clipPath: "inset(0 0 0 0)" }, { clipPath: "inset(0 0 100% 0)" }],
-      { ...travel(), fill: "forwards" }
-    ),
-    was.h
+  // Its foot is the next row's top all the way (`arrival`), and closed it
+  // stands so until it is taken out.
+  const closed = "inset(0 0 100% 0)";
+  copy.style.clipPath = closed;
+  // CSS can't: Chromium (159) starts a stylesheet's animation a frame after the slides' in a frame with work in it.
+  const closes = copy.animate(
+    [{ clipPath: "inset(0 0 0 0)" }, { clipPath: closed }],
+    travel()
   );
+  closes.onfinish = () => closes.cancel();
+  const clip = heldToTravel(closes, was.h);
   fadeAtTravel(copy, {
     done,
     state: { flipOut: "fade" },
@@ -1372,8 +1370,8 @@ function edgeOf(
   clock: EffectTiming = travel()
 ): Animation {
   if (!shrink?.paints) {
-    return animate(
-      element,
+    // CSS can't: it runs between two sizes read off the page, on its batch's start and pace.
+    return element.animate(
       [
         { clipPath: `inset(${OPEN} ${OPEN} ${to - from}px ${OPEN})` },
         { clipPath: `inset(${OPEN} ${OPEN} 0px ${OPEN})` },
@@ -1383,8 +1381,8 @@ function edgeOf(
   }
   const { margin } = shrink;
   const clipPath = `inset(${OPEN} ${OPEN} 0px ${OPEN})`;
-  return animate(
-    element,
+  // CSS can't: it runs between two sizes read off the page, on its batch's start and pace.
+  return element.animate(
     [
       {
         height: `${from}px`,
@@ -1433,21 +1431,14 @@ function spanOf(
   /** Read with every other style of the change: placed out of the flow, its right margin. */
   { placed, margin }: { margin: number; placed: boolean }
 ): Animation {
-  if (placed) {
-    return animate(
-      element,
-      [{ width: `${from}px` }, { width: `${to}px` }],
-      travel()
-    );
-  }
-  return animate(
-    element,
-    [
-      { width: `${from}px`, marginRight: `${margin + to - from}px` },
-      { width: `${to}px`, marginRight: `${margin}px` },
-    ],
-    travel()
-  );
+  const frames = placed
+    ? [{ width: `${from}px` }, { width: `${to}px` }]
+    : [
+        { width: `${from}px`, marginRight: `${margin + to - from}px` },
+        { width: `${to}px`, marginRight: `${margin}px` },
+      ];
+  // CSS can't: it runs between two widths read off the page, on its batch's start and pace.
+  return element.animate(frames, travel());
 }
 
 /** What one change will do, decided before anything is written. */
@@ -1919,7 +1910,8 @@ class Reflow {
       let animation: Animation;
       let clip: boolean;
       if (carry) {
-        animation = animate(edge.element, carry.frames, carry.timing);
+        // CSS can't: it carries on a run a change found under way, on that run's own clock.
+        animation = edge.element.animate(carry.frames, carry.timing);
         animation.startTime = carry.start;
         ({ clip } = carry);
       } else {
@@ -2164,7 +2156,8 @@ class Reflow {
             { translate: "0px 0px" },
             Math.hypot(x, y)
           );
-      const animation = animate(element, slide.frames, {
+      // CSS can't: it slides between two places read off the page, on its batch's start and pace.
+      const animation = element.animate(slide.frames, {
         ...slide.timing,
         composite:
           own.translate === "none" || own.translate === "" ? "replace" : "add",
@@ -2177,6 +2170,7 @@ class Reflow {
           if (this.#moves.get(element) === move) {
             this.#moves.delete(element);
           }
+          animation.cancel();
         },
         () => {
           /* superseded by the next slide */
@@ -2227,6 +2221,7 @@ function trackAnimation(
       if (running.get(element) === animation) {
         running.delete(element);
       }
+      animation.cancel();
     },
     () => {
       /* superseded by the next change */

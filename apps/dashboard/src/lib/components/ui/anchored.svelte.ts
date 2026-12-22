@@ -57,7 +57,6 @@ import type { Attachment } from "svelte/attachments";
 import { createAttachmentKey } from "svelte/attachments";
 import type { HTMLAttributes } from "svelte/elements";
 import { frameObserver } from "#lib/platform/frame-observer.js";
-import { animate } from "#lib/platform/motion/animate.js";
 import {
   dur,
   ease,
@@ -844,8 +843,7 @@ const GLIDE = "kit-anchor-glide";
 
 /**
  * The box moved to a new anchor, gliding there from where it was drawn, on
- * the compositor. Measured: `position-area` transitions in no engine, and
- * Firefox (162) starts none on an inset as its anchor changes. Caught
+ * the compositor. Caught
  * mid-way it goes on from where it is drawn, so the way is read to where it
  * lands (`landedBox`), never to where the last glide still draws it.
  */
@@ -854,8 +852,8 @@ function glideFrom(layer: HTMLElement, from: DOMRect): void {
   const x = from.left - to.left;
   const y = from.top - to.top;
   if (Math.abs(x) >= 0.5 || Math.abs(y) >= 0.5) {
-    animate(
-      layer,
+    // CSS can't: `position-area` transitions in no engine, and Firefox (162) starts none on an inset as its anchor changes.
+    const glide = layer.animate(
       [{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }],
       {
         id: GLIDE,
@@ -863,6 +861,7 @@ function glideFrom(layer: HTMLElement, from: DOMRect): void {
         easing: ease("--ease-drawer"),
       }
     );
+    glide.onfinish = () => glide.cancel();
   }
 }
 

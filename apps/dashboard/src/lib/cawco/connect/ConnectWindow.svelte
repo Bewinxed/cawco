@@ -24,7 +24,6 @@
   import { tick, untrack } from "svelte";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
-  import { animate } from "#lib/platform/motion/animate.js";
   import {
     CURVE,
     dur,
@@ -235,8 +234,8 @@
       const to = node.getBoundingClientRect();
       const from = row.getBoundingClientRect();
       row.style.visibility = "hidden";
-      const flight = animate(
-        node,
+      // CSS can't: it comes out of its row's box, read off the page.
+      const flight = node.animate(
         [
           {
             transformOrigin: "0 0",
@@ -250,6 +249,7 @@
       flight.finished
         .catch(() => undefined)
         .then(() => {
+          flight.cancel();
           row.style.visibility = "";
         });
     }

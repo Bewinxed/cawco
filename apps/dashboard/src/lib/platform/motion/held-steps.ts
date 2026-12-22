@@ -21,6 +21,11 @@
  * strip drew the same transform at every one of 4000 sampled times through
  * its loop.
  *
+ * A stylesheet can't say it: `animation-timing-function` eases from one
+ * keyframe to the next, and no property eases the animation as a whole (its
+ * effect's easing reads `linear` in Chromium, WebKit and Firefox, whatever
+ * the sheet says).
+ *
  * Only the effect's easing is set: an easing set by script outlives the
  * animation's own CSS for that one property alone, so its delay (in-step's
  * `--loop-at`), duration and play state stay with CSS (Web Animations'
@@ -126,6 +131,7 @@ export function holdBetweenSteps(loop: CSSAnimation): (() => void) | null {
   const hold = easing;
   return () => {
     try {
+      // CSS can't: its timing function eases between two keyframes, never the whole animation.
       effect.updateTiming({ easing: hold });
     } catch {
       // An engine without `linear()` easing keeps the loop as CSS made it.

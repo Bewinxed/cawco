@@ -21,7 +21,6 @@
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
-  import { animate } from "#lib/platform/motion/animate.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { restand, type Stops } from "#lib/platform/motion/drag.svelte.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
@@ -454,25 +453,33 @@
         : Number(length),
       easing: ease(keys ? "--ease-keyboard" : "--ease-drawer"),
     };
-    const run = animate(
-      sheet,
+    // CSS can't: it goes on from where it is drawn, on the start and the length of the card's own move.
+    const run = sheet.animate(
       { transform: [from, sheet.style.transform] },
       timing
     );
-    const floor = animate(
-      host,
+    // CSS can't: it cuts the page where the sheet stands, on the sheet's own clock.
+    const floor = host?.animate(
       { clipPath: [clipFrom, insetOf(clipped)] },
       timing
     );
     ride = run;
     clipRide = floor ?? null;
     rideClock = clock ?? null;
+    run.onfinish = () => {
+      if (ride === run) {
+        endRide();
+      }
+    };
     if (again) {
       return;
     }
     // Its start is known once it is ready, which may be after this.
     clock?.ready.then(
       () => {
+        if (ride !== run) {
+          return;
+        }
         run.startTime = clock.startTime;
         if (floor) {
           floor.startTime = clock.startTime;

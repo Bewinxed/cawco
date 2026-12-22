@@ -12,7 +12,6 @@
  * Shared by the home's Working/Finished and /usage's Where it goes.
  */
 
-import { animate } from "./animate";
 import { CURVE, dur, easeDrawer } from "./curves.svelte";
 
 /** An arriving line's place in the cascade, and the earliest it may start. */
@@ -94,17 +93,21 @@ export function onScreen(list: HTMLElement, box: string): Set<string> {
 
 /**
  * Moves every box from the height it was drawn at (`before`) to its new
- * one. Returns the animations (to cancel), the boxes that open, and when the
- * last height lands.
+ * one. Returns the runs (to let go of, each with the shut height it stands
+ * a closed box at), the boxes that open, and when the last height lands.
  */
 export function driveHeights(
   list: HTMLElement,
   boxes: string,
   before: Map<string, number>,
   lastOut: Map<string, number>
-): { done: number; opened: Map<Element, Opening>; runs: Animation[] } {
+): {
+  done: number;
+  opened: Map<Element, Opening>;
+  runs: { cancel: () => void }[];
+} {
   const opened = new Map<Element, Opening>();
-  const runs: Animation[] = [];
+  const runs: { cancel: () => void }[] = [];
   let done = 0;
   for (const el of list.querySelectorAll<HTMLElement>(boxes)) {
     const id = el.dataset.machine ?? "";
@@ -120,21 +123,28 @@ export function driveHeights(
       opened.set(el, { from, ms, to });
     }
     done = Math.max(done, wait + ms);
-    runs.push(
-      animate(
-        el,
-        [
-          { height: `${from}px`, overflowY: "clip" },
-          { height: `${to}px`, overflowY: "clip" },
-        ],
-        {
-          duration: ms,
-          delay: wait,
-          easing: CURVE.drawer,
-          fill: gone ? "both" : "backwards",
-        }
-      )
+    // CSS can't: it runs between two heights read off the page, for as long as the way between them is.
+    const run = el.animate(
+      [
+        { height: `${from}px`, overflowY: "clip" },
+        { height: `${to}px`, overflowY: "clip" },
+      ],
+      { duration: ms, delay: wait, easing: CURVE.drawer, fill: "backwards" }
     );
+    run.onfinish = () => run.cancel();
+    if (gone) {
+      el.style.height = "0px";
+      el.style.overflowY = "clip";
+    }
+    runs.push({
+      cancel: () => {
+        run.cancel();
+        if (gone) {
+          el.style.height = "";
+          el.style.overflowY = "";
+        }
+      },
+    });
   }
   return { done, opened, runs };
 }

@@ -15,7 +15,6 @@ import { detach } from "@cawco/core/detach";
 import { HOUR_MS } from "@cawco/core/time";
 import { tick } from "svelte";
 import { edgeVariants } from "#lib/components/ui/elevated/index.js";
-import { animateKept } from "#lib/platform/motion/animate.js";
 import { motionOk } from "#lib/platform/motion/curves.svelte.js";
 import {
   integrate,
@@ -162,12 +161,8 @@ export class Ghost {
     // step restyled the ghost and layerized the whole page on the main
     // thread (1.2ms a frame on the work path, dragging), however little
     // moved.
-    // Kept (motion/animate `animateKept`): retargeted at every step, and
-    // cancelled as it is sent or goes.
-    this.#carry = animateKept(node, this.#pose(), {
-      duration: CARRY_MS,
-      fill: "forwards",
-    });
+    // CSS can't: it follows the hand, retargeted at every step, until it is sent or goes.
+    this.#carry = node.animate(this.#pose(), { duration: CARRY_MS });
     requestAnimationFrame(() => {
       // Lifted as a float (ui/elevated `edgeVariants`), its shadow coming up.
       if (this.#carry) {

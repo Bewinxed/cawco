@@ -55,7 +55,6 @@
   import { arrives } from "#lib/platform/arrives.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
   import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
-  import { animate } from "#lib/platform/motion/animate.js";
   import { autosize } from "#lib/platform/motion/autosize.svelte.js";
   import {
     dur,
@@ -1093,18 +1092,18 @@
     { across, after, before }: { across: number; after: number; before: number }
   ): Animation[] {
     const runs: Animation[] = [];
-    const timing: KeyframeAnimationOptions = {
+    const timing = {
       duration: dur("--duration-slow"),
       easing: ease("--ease-drawer"),
-      // One laid out wider than it turns to holds its last frame until the width has narrowed.
-      fill: across > after ? "forwards" : "none",
     };
     /** Element `el` drawn as it stands in a composer `width` px wide, from the width it is drawn at to the one it turns to. */
     const play = (el: Element, drawnAt: (width: number) => Keyframe) => {
-      const run = animate(el, [drawnAt(before), drawnAt(after)], timing);
+      // CSS can't: it runs between two widths read off the page, on the stack's own start.
+      const run = el.animate([drawnAt(before), drawnAt(after)], timing);
       // On this frame's time, as the stack's clock starts (composer-stack
       // `clockOf`), so the width turns with the card from its first frame.
       run.startTime = document.timeline.currentTime;
+      run.onfinish = () => run.cancel();
       runs.push(run);
     };
     const parts = turnParts(box);
@@ -1141,9 +1140,6 @@
           }
           widened = to;
           narrowing = false;
-          for (const one of now) {
-            one.cancel();
-          }
           turning = [];
         }
       },

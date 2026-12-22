@@ -16,7 +16,6 @@
     nameOff,
     nameOn,
   } from "@cawco/core/anchor-names";
-  import { animate } from "#lib/platform/motion/animate.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { fadeAcross } from "./fade-across";
 
@@ -49,10 +48,8 @@
     box.style.setProperty("position-anchor", name);
     box.style.setProperty("border-radius", borderRadius);
     if (from && to.width > 0 && to.height > 0) {
-      // Measured: Firefox (162) starts no transition as a box changes its
-      // anchor, and where one starts it trails the anchor on every scroll.
-      animate(
-        box,
+      // CSS can't: Firefox (162) starts no transition as a box changes its anchor, and one trails the anchor on every scroll.
+      const glide = box.animate(
         [
           {
             translate: `${from.left - to.left}px ${from.top - to.top}px`,
@@ -62,6 +59,7 @@
         ],
         { duration: dur("--duration-slow"), easing: ease("--ease-drawer") }
       );
+      glide.onfinish = () => glide.cancel();
     }
     leaving?.();
     leaving = null;

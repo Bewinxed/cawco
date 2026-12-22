@@ -112,7 +112,6 @@
 
 import { detach } from "@cawco/core/detach";
 import type { TransitionConfig } from "svelte/transition";
-import { animate } from "./animate";
 import {
   CURVE,
   dur,
@@ -1032,7 +1031,7 @@ interface Sample {
 /**
  * A piece's animation: its keyframes over the span it moves in alone, `delay`
  * ms into the plan, held at its first frame before and its last after
- * (`fill: "both"`). Every moment of the plan outside that span has it still,
+ * (`play`). Every moment of the plan outside that span has it still,
  * so an animation over the whole plan was a running animation the page
  * restyled every frame for nothing: a tree's pieces, all of them, the whole
  * time any one of them moved.
@@ -1345,11 +1344,54 @@ interface Piece {
   top: number;
 }
 
+/** The run whose end stands in an element's own style, by property (`play`). */
+const ends = new WeakMap<Element, Map<string, Animation>>();
+const CAPITAL = /[A-Z]/gu;
+
+/**
+ * A run of a flight on `el`, held at its first frame before it starts. Its
+ * last is written on the element under it, where it stands until the flight
+ * lets go of the run (`drop`).
+ */
+function play(
+  el: HTMLElement,
+  frames: Keyframe[],
+  timing: KeyframeAnimationOptions
+): Animation {
+  // CSS can't: a tree's line, its glyphs and its room run on keyframes worked out from its rows' places, on one start.
+  const run = el.animate(frames, { ...timing, fill: "backwards" });
+  const { easing, offset, ...end } = frames.at(-1) ?? {};
+  const mine = ends.get(el) ?? new Map<string, Animation>();
+  ends.set(el, mine);
+  for (const [name, value] of Object.entries(end)) {
+    const property = name.replace(CAPITAL, (at) => `-${at.toLowerCase()}`);
+    el.style.setProperty(property, String(value));
+    mine.set(property, run);
+  }
+  return run;
+}
+
+/** Lets go of `run`: its element holds nothing of it. */
+function drop(run: Animation): void {
+  run.cancel();
+  const { effect } = run;
+  const el = effect instanceof KeyframeEffect ? effect.target : null;
+  if (!(el instanceof HTMLElement)) {
+    return;
+  }
+  for (const [property, by] of ends.get(el) ?? []) {
+    if (by === run) {
+      el.style.removeProperty(property);
+      ends.get(el)?.delete(property);
+    }
+  }
+}
+
 /**
  * Every piece of an opening, to build on its own elements: each row's title
  * wipe on --ease-out, and its glyph's ride and each stretch of line as the
  * frames they move on. Each holds where it starts until it moves and where
- * it ends after (`fill: "both"`), until the opening lands (`fly`). A piece
+ * it ends after (`play`), until the opening lands (`fly`). A piece
  * the plan starts where it ends (a row already in, a stretch the head is
  * already past: a fold turned back) is no piece.
  *
@@ -1367,7 +1409,6 @@ function piecesOf(shape: Shape, plan: Plan): Piece[] {
     delay: seg.start,
     duration: Math.max(seg.length, 1),
     easing: CURVE.out,
-    fill: "both",
   });
   /** An animation over the span of its own, linear: a glyph's ride, its skin's fade, a stretch's cuts, a room's edge. */
   const along = ({
@@ -1376,7 +1417,7 @@ function piecesOf(shape: Shape, plan: Plan): Piece[] {
     duration,
   }: Span): [Keyframe[], KeyframeAnimationOptions] => [
     frames,
-    { delay, duration, easing: "linear", fill: "both" },
+    { delay, duration, easing: "linear" },
   ];
   /** A glyph on its way, and the card it wears on it. */
   const ridden = ({ icon, ride }: Item): Animation[] => {
@@ -1384,11 +1425,11 @@ function piecesOf(shape: Shape, plan: Plan): Piece[] {
       return [];
     }
     const frames = rideFrames(plan, ride, times);
-    const built = [animate(icon, ...along(frames.glyph))];
+    const built = [play(icon, ...along(frames.glyph))];
     if (ride.card && ride.skin) {
       ride.skin.style.setProperty("--p", String(ride.card));
       ride.skin.style.setProperty("--pfill", ride.fill);
-      built.push(animate(ride.skin, ...along(frames.skin)));
+      built.push(play(ride.skin, ...along(frames.skin)));
     }
     return built;
   };
@@ -1405,7 +1446,7 @@ function piecesOf(shape: Shape, plan: Plan): Piece[] {
       top: item.top,
       bottom: item.bottom,
       build: () => [
-        animate(
+        play(
           item.el,
           [wiped(item, title.from), wiped(item, title.to)],
           timing(title)
@@ -1422,7 +1463,7 @@ function piecesOf(shape: Shape, plan: Plan): Piece[] {
     pieces.push({
       top: stretch.top,
       bottom: stretch.top + stretch.height,
-      build: () => [animate(stretch.el, ...along(railFrames(plan, stretch)))],
+      build: () => [play(stretch.el, ...along(railFrames(plan, stretch)))],
     });
   }
   // What the room uncovers, element by element, at its edge: the rails of
@@ -1436,7 +1477,7 @@ function piecesOf(shape: Shape, plan: Plan): Piece[] {
       top: room.top,
       bottom: room.bottom,
       build: () => [
-        animate(room.el, ...along(roomFrames(shape, plan, room, times))),
+        play(room.el, ...along(roomFrames(shape, plan, room, times))),
       ],
     });
   }
@@ -1647,7 +1688,7 @@ function release(parent: HTMLElement): void {
   flight.hold?.();
   flight.unwatch?.();
   for (const animation of flight.animations) {
-    animation.cancel();
+    drop(animation);
   }
   flight.animations = [];
 }
@@ -1834,7 +1875,7 @@ const stateFor = (shape: Shape, from: HTMLElement[], now: State): State => {
 function unseenTurn(group: Group, opening: boolean): void {
   const { held } = stopFlight(group.parent, itemsOf(group));
   for (const animation of held) {
-    animation.cancel();
+    drop(animation);
   }
   mark(group, HELD, false);
   mark(group, DRAWN, false);
@@ -1896,7 +1937,7 @@ function open(group: Group): void {
     mark(group, ANCHOR, false);
     stateOf(group, "open");
     for (const animation of flight.animations) {
-      animation.cancel();
+      drop(animation);
     }
     flight.animations = [];
     // Held at their start until the batch's frame, so rows still being built
@@ -1954,7 +1995,7 @@ function open(group: Group): void {
   // those frames showed late.
   const build = ({ plan, shape }: NonNullable<typeof laid>) => {
     for (const animation of flight.animations) {
-      animation.cancel();
+      drop(animation);
     }
     pieces = piecesOf(shape, plan);
     flight.animations = buildSeen(pieces, shape.seen);
@@ -2039,7 +2080,7 @@ function open(group: Group): void {
       mark(group, ANCHOR, false);
       markCuts(group, false);
       for (const animation of flight.animations) {
-        animation.cancel();
+        drop(animation);
       }
       flight.animations = [];
     });
@@ -2067,7 +2108,7 @@ function fold(group: Group): void {
     // Still: they fade where they stand, then the room closes at once.
     const { held, now } = stopFlight(parent, items);
     for (const animation of held) {
-      animation.cancel();
+      drop(animation);
     }
     mark(group, HELD, false);
     mark(group, DRAWN, false);
@@ -2172,13 +2213,18 @@ function fold(group: Group): void {
       }
       rooms = shut.map((el, i) => {
         const { frames, delay, duration } = shuts[i];
-        const room = animate(el, frames, {
-          delay,
-          duration,
-          easing: "linear",
-          fill: "both",
-        });
+        const room = play(el, frames, { delay, duration, easing: "linear" });
         room.pause();
+        // Shut, it lets go of the piece of the opening held on it, which
+        // would draw it as it stood.
+        room.onfinish = () => {
+          for (const piece of held) {
+            const { effect } = piece;
+            if (effect instanceof KeyframeEffect && effect.target === el) {
+              drop(piece);
+            }
+          }
+        };
         return room;
       });
       folding.animations = [...held, ...rooms];

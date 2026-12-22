@@ -21,7 +21,6 @@
  * its own.
  */
 
-import { animate } from "./animate";
 import { easingOf } from "./curves.svelte";
 
 /** One motion the cut draws: `from` px cut off the box's foot, moving to `to`. */
@@ -376,13 +375,11 @@ export class EdgeCut {
       base,
       boxHeight,
     });
-    const timing: KeyframeAnimationOptions = {
-      duration: span,
-      easing: "linear",
-      fill: "forwards",
-    };
+    // It ends as the clock that lets go of it does (`stop`).
+    const timing = { duration: span, easing: "linear" };
     const play = (node: HTMLElement, frames: Keyframe[]) => {
-      const animation = animate(node, frames, timing);
+      // CSS can't: its cut is worked out for every frame, between heights read off the page.
+      const animation = node.animate(frames, timing);
       animation.startTime = start;
       this.#drawn.push(animation);
     };

@@ -7,7 +7,6 @@
 import { traitsOf } from "@cawco/core/harness/traits";
 import { tick, untrack } from "svelte";
 import { newId } from "#lib/platform/id.js";
-import { animate } from "#lib/platform/motion/animate.js";
 import {
   CURVE,
   dur,
@@ -261,21 +260,19 @@ export class ComposerRecall {
    */
   #deckIn(places: DeckPlace[], from: number, to: number): void {
     this.deckOut(0);
-    const timing = {
-      duration: dur("--duration-slow"),
-      easing: CURVE.drawer,
-      fill: "forwards",
-    } as const;
-    const runs = places.map(({ card, x, o }) =>
-      animate(
-        card,
-        [
-          { translate: "0 0", opacity: 1 },
-          { translate: `${x.toFixed(2)}px 0`, opacity: o },
-        ],
+    const timing = { duration: dur("--duration-slow"), easing: CURVE.drawer };
+    const runs = places.map(({ card, x, o }) => {
+      const tucked = { translate: `${x.toFixed(2)}px 0`, opacity: String(o) };
+      // Under Send until they fan back out (`deckOut`).
+      Object.assign(card.style, tucked);
+      // CSS can't: each goes under Send from a place read as it opens, and the wheel reads the run's clock.
+      const run = card.animate(
+        [{ translate: "0 0", opacity: "1" }, tucked],
         timing
-      )
-    );
+      );
+      run.onfinish = () => run.cancel();
+      return run;
+    });
     this.#decked = { places, runs, start: from };
     this.#deckSlide = { from, to, run: runs.at(-1) ?? null };
   }
@@ -312,12 +309,15 @@ export class ComposerRecall {
     if (ms <= 0) {
       return;
     }
-    const runs = was.places.map(({ card }, i) =>
-      animate(card, [from[i], { translate: "0 0", opacity: 1 }], {
+    const runs = was.places.map(({ card }, i) => {
+      // CSS can't: it goes on from where it is drawn over its own full time, and the wheel reads the run's clock.
+      const run = card.animate([from[i], { translate: "0 0", opacity: 1 }], {
         duration: ms,
         easing: CURVE.drawer,
-      })
-    );
+      });
+      run.onfinish = () => run.cancel();
+      return run;
+    });
     this.#deckSlide = { from: edge, to: was.start, run: runs.at(-1) ?? null };
   }
 
@@ -382,10 +382,12 @@ export class ComposerRecall {
           : Math.min(whole, cap);
         const drop = was - next;
         if (drop > 0.5 && motionOk.current) {
-          animate(node, [{ translate: `0 ${drop}px` }, { translate: "0 0" }], {
-            duration: fieldClock(node).ms,
-            easing: CURVE.drawer,
-          });
+          // CSS can't: it rides the height the field lost, read off the page.
+          const ride = node.animate(
+            [{ translate: `0 ${drop}px` }, { translate: "0 0" }],
+            { duration: fieldClock(node).ms, easing: CURVE.drawer }
+          );
+          ride.onfinish = () => ride.cancel();
         }
         done(base + next - was);
       };

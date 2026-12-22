@@ -1,0 +1,23 @@
+/* Planted: a grid track set out from @starting-style, nested and bare. */
+.row {
+  grid-template-rows: 1fr;
+  @starting-style {
+    grid-template-rows: 0fr;
+  }
+}
+@starting-style {
+  .row[data-open] {
+    opacity: 0;
+    grid-template-columns: 0fr 1fr;
+  }
+}
+/* Allowed: what every engine sets out from there right, and a track beside it. */
+.row {
+  @starting-style {
+    opacity: 0;
+    height: 0;
+  }
+  &[data-shut] {
+    grid-template-rows: 0fr;
+  }
+}

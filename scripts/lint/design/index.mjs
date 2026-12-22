@@ -43,6 +43,7 @@ import {
   rawDurationReads,
   scrollIntoViews,
 } from "./restricted.mjs";
+import { scriptRuns } from "./script-run.mjs";
 import { separatorGlyphs } from "./separators.mjs";
 import {
   arbitraryValues,
@@ -56,6 +57,7 @@ import {
 import { shadowsFromLadder, shadowsInScriptCss } from "./shadows.mjs";
 import { skipHidesByClip } from "./skip-hide.mjs";
 import { spreadKeepsClass } from "./spread-keeps-class.mjs";
+import { startingTracks } from "./starting-track.mjs";
 import { svgImages } from "./svg-image.mjs";
 import { readsContexts, toolingContexts } from "./tooling-context.mjs";
 import { tooltipProviderAtRoot } from "./tooltip-provider.mjs";
@@ -420,6 +422,8 @@ const FIND = {
   "house/no-scroll-into-view": scrollIntoViews,
   "house/no-render-dom-read": renderDomReads,
   "house/no-clip-with-move": clipWithMove,
+  "house/script-run-names-limit": scriptRuns,
+  "house/no-starting-track": startingTracks,
   "house/skip-hides-by-clip": skipHidesByClip,
   "house/no-svg-image": svgImages,
   "house/click-stop-follows-link": clickStops,

@@ -100,6 +100,7 @@ export class PopoverSeat<S extends Held> {
       if (this.open) {
         this.#flight?.cancel();
         this.#flight = undefined;
+        this.surface?.style.removeProperty("opacity");
       }
     });
   }

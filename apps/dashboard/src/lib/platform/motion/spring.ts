@@ -13,7 +13,6 @@
  * thread is doing. The path is kept, so whoever stops it part-way can read
  * where it had got to off the animation's clock (`sampleAt`).
  */
-import { animate } from "./animate";
 import { dur, easeDrawer } from "./curves.svelte";
 
 const BOUNCE = 0;
@@ -89,10 +88,11 @@ export function eased(
 
 /**
  * Plays a path from `integrate` on the compositor, one animation per
- * element: linear between points, so the curve is the spring's own, and held
- * at its last keyframe until the caller hands the element back. `frame` says
- * what the element looks like at a given distance from rest — its own
- * parking place plus `x`.
+ * element: linear between points, so the curve is the spring's own. `frame`
+ * says what the element looks like at a given distance from rest — its own
+ * parking place plus `x`. Its last look is written on the element under the
+ * run, and stands until the caller writes another or hands the element back;
+ * the runs are the caller's to cancel.
  *
  * Its clock starts at the frame now on screen, the one the hand let go in:
  * left pending, an animation starts a frame or more on, the element
@@ -103,7 +103,10 @@ export function eased(
  */
 export function spring(
   path: Sample[],
-  targets: ReadonlyArray<{ el: Element; frame: (x: number) => Keyframe }>,
+  targets: ReadonlyArray<{
+    el: HTMLElement;
+    frame: (x: number) => Record<string, string>;
+  }>,
   { waits = false }: { waits?: boolean } = {}
 ): Animation[] {
   // biome-ignore lint/style/useAtIndex: integrate() always returns at least one point; .at(-1) would widen this to undefined
@@ -121,13 +124,18 @@ export function spring(
 
   const now = document.timeline.currentTime;
   return targets.map(({ el, frame }) => {
-    const run = animate(
-      el,
+    // biome-ignore lint/style/useAtIndex: integrate() always returns at least one point; .at(-1) would widen this to undefined
+    const end = Object.entries(frame(path[path.length - 1].x));
+    for (const [name, value] of end) {
+      el.style.setProperty(name, value);
+    }
+    // CSS can't: it sets out at the hand's own speed, on a path worked out from it.
+    const run = el.animate(
       kept.map((sample) => ({
         ...frame(sample.x),
         offset: sample.t / duration,
       })),
-      { duration: duration * 1000, easing: "linear", fill: "forwards" }
+      { duration: duration * 1000, easing: "linear" }
     );
     if (!waits && now !== null) {
       run.startTime = now;

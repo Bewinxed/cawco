@@ -41,7 +41,6 @@
   } from "#lib/icons.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { IdleBuild, whenIdle } from "#lib/platform/idle-build.svelte.js";
-  import { animate } from "#lib/platform/motion/animate.js";
   import { navSheet } from "#lib/platform/motion/clock.svelte.js";
   import {
     crossOut,
@@ -613,14 +612,14 @@
     const away = `translateX(${rtl ? 100 : -100}%)`;
     const railFrom =
       starts.rail === null ? away : `translateX(${starts.rail}px)`;
-    return [
-      animate(
-        rail,
+    const runs = [
+      // CSS can't: it sets out from where it is drawn, a place read off the page, on the page's own clock.
+      rail.animate(
         [{ transform: railFrom }, { transform: hide ? away : "none" }],
         timing
       ),
-      animate(
-        main,
+      // CSS can't: both its rests are `none`, so nothing changes for a transition to run on.
+      main.animate(
         [{ transform: `translateX(${starts.main}px)` }, { transform: "none" }],
         timing
       ),
@@ -628,8 +627,8 @@
       // so they arrive with it.
       ...(tabs && starts.tabs !== null
         ? [
-            animate(
-              tabs,
+            // CSS can't: both its rests are `none`, so nothing changes for a transition to run on.
+            tabs.animate(
               [
                 { transform: `translateX(${starts.tabs}px)` },
                 { transform: "none" },
@@ -639,6 +638,10 @@
           ]
         : []),
     ];
+    for (const run of runs) {
+      run.onfinish = () => run.cancel();
+    }
+    return runs;
   }
 
   // The sheet is a place you go through, not one you stay in. It leaves as
@@ -881,8 +884,8 @@
     }
     const to = node.getBoundingClientRect();
     if (from.left !== to.left || from.top !== to.top) {
-      animate(
-        node,
+      // CSS can't: it sets out from the box it had before the change, read off the page.
+      const run = node.animate(
         [
           {
             transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)`,
@@ -894,6 +897,7 @@
           easing: ease("--ease-drawer"),
         }
       );
+      run.onfinish = () => run.cancel();
     }
   });
   let surfaceMounted = $state(untrack(() => onSession));

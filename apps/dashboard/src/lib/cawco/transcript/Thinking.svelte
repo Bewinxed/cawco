@@ -10,7 +10,6 @@
     ThinkingStepsHeader,
   } from "#lib/components/ui/thinking-steps/index.js";
   import { IconCpu } from "#lib/icons.js";
-  import { animate } from "#lib/platform/motion/animate.js";
   import {
     CURVE,
     dur,
@@ -146,14 +145,15 @@
       if (Math.abs(now - cellWas) < 0.5) {
         return;
       }
-      animate(
-        cell,
+      // CSS can't: it runs between two words' widths, read off the page.
+      const run = cell.animate(
         [
           { width: `${cellWas}px`, overflowX: "clip" },
           { width: `${now}px`, overflowX: "clip" },
         ],
         { duration: dur("--duration-fast"), easing: CURVE.out }
       );
+      run.onfinish = () => run.cancel();
     });
   });
   /**
