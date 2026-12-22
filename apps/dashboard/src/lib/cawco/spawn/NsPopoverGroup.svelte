@@ -271,10 +271,12 @@
                        ellipsises it, never widening the set past it. One
                        not shown stands out of the flow at its own width,
                        unseen and unrendered, its layout kept. -->
-                <!-- The one shown clips at the surface's inset (padded by
-                       the surface's own padding and pulled back as far, so
-                       its rows stand where they did and their rings and
-                       lifts draw in the room): its rows enter rising from
+                <!-- The one shown clips at the surface's edge (padded by
+                       the surface's own padding, `p-rows`, and pulled back
+                       exactly as far, so its rows stand where they did,
+                       their rings and lifts draw in the room and the
+                       surface has nothing of its own to scroll): its rows
+                       enter rising from
                        below (`ns-in`, --spacing-items), and the last row's lift
                        reached past the inset into the surface's scrollable
                        overflow, a scrollbar standing for the entry and going
@@ -283,7 +285,7 @@
                   data-active={on || undefined}
                   data-ns-member
                   class={on
-                    ? "motion-safe:in-data-anchor-glide:animate-fade-in-after -m-items grid grid-cols-1 content-start gap-ns-pop-gap overflow-clip px-items pt-items fold-room-items"
+                    ? "motion-safe:in-data-anchor-glide:animate-fade-in-after -my-inside grid grid-cols-1 content-start gap-ns-pop-gap overflow-clip py-inside fold-flat"
                     : "clipped-away absolute start-0 top-0 grid w-(--kept-w) grid-cols-1 content-start gap-ns-pop-gap content-visibility-hidden"}
                   inert={!on}
                   style={`--ns-pop-gap:${member.gap}px;--kept-w:${popoverWidth(member.width)}`}
