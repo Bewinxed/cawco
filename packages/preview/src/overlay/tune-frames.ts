@@ -28,6 +28,7 @@
  * layout clean, finds no layers due either; the read goes on in that task.
  */
 
+import { observersOf } from "@cawco/core/realm";
 import { engine } from "./engine";
 import { ownNode } from "./own-nodes";
 import { nextTask } from "./tune-slices";
@@ -99,7 +100,9 @@ export class PageFrames {
       own.appendChild(this.touched);
     }
     if (this.framed) {
-      this.heard = new MutationObserver((records) => this.hear(records));
+      this.heard = new (observersOf(window).MutationObserver)((records) =>
+        this.hear(records)
+      );
       this.heard.observe(document, {
         attributes: true,
         characterData: true,

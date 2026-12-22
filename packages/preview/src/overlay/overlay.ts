@@ -30,6 +30,7 @@
  */
 // First of all: the witness takes what it reads, and the page's write key, before any script of the page's runs.
 
+import { keepObservers } from "@cawco/core/realm";
 import {
   here,
   mark,
@@ -46,6 +47,8 @@ import { watchDebts } from "./listener-debts";
 import { registerProbes } from "./tune-cascade-names";
 import { witness } from "./witness";
 
+// First, before any script of the page's can put a class of its own in their place: the window's own observer classes, which every observer of the overlay's is made from (core realm.ts `keepObservers`).
+keepObservers(window);
 setMark();
 // Before any script of the page's adds a listener, and with the window's own frames, which the hold below would hold: in a framed WebKit document, which elements hold the listener-region debt Tune never pays (listener-debts.ts).
 watchDebts(window);

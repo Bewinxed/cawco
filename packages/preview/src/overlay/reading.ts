@@ -20,6 +20,7 @@ import {
 import { readFileSpot } from "@cawco/core/file-spot";
 import { UNSHOWN_ELEMENTS } from "@cawco/core/pin-name";
 import type { PreviewElement } from "@cawco/core/preview/protocol";
+import { observersOf } from "@cawco/core/realm";
 import { interactionOf } from "@cawco/core/stage";
 import {
   type SvelteFrame,
@@ -829,7 +830,7 @@ const tally = (records: MutationRecord[]) => {
     heardChanges(page);
   }
 };
-const anchorReads = new MutationObserver(tally);
+const anchorReads = new (observersOf(window).MutationObserver)(tally);
 const readDocs = new WeakSet<Document>();
 addEventListener("resize", () => {
   changesSeen += 1;

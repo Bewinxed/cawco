@@ -43,6 +43,7 @@ import {
 import { bringIntoView } from "@cawco/core/bring-into-view";
 import type { PageAnchor } from "@cawco/core/comments/anchor";
 import { readPins } from "@cawco/core/comments/model";
+import { observersOf } from "@cawco/core/realm";
 import { artifact } from "./artifact";
 import type { InkChrome } from "./radial";
 import { steadyFrame } from "./steady-frame";
@@ -182,7 +183,7 @@ export function startChanges(deps: ChangesDeps): Changes {
   // Drawn in the next frame the window's size holds in (steady-frame.ts):
   // drawn on each frame of a drag, every pin's anchor was looked for and
   // every stop's box read ahead of the frame's own layout.
-  const sized = new ResizeObserver(() => steadyFrame(draw));
+  const sized = new (observersOf(window).ResizeObserver)(() => steadyFrame(draw));
   sized.observe(document.documentElement);
   /** The elements the host's anchors name, each watched for its box (`sized`); observed once, since observing again delivers again. */
   const watched = new Set<Element>();
