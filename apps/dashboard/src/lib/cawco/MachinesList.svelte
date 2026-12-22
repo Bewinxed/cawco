@@ -273,7 +273,7 @@
     data-slot="list"
     data-installs
     class="mx-0 mt-0 mb-items flex list-none flex-col gap-0 p-0"
-    {@attach reflow()}
+    {...reflow()}
   >
     {#each newcomers as install, index (install.id)}
       <li data-install={install.id}>
@@ -325,7 +325,7 @@
   <ul
     data-slot="list"
     class="m-0 flex list-none flex-col gap-0 p-0"
-    {@attach reflow()}
+    {...reflow()}
   >
     {#each boardStore.machines as machine, index (machine.machineId)}
       {const up = $derived(machine.status === "online")}

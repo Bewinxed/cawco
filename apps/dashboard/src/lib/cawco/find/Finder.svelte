@@ -952,7 +952,7 @@
     class="kit-edge-fade-block isolate flex flex-col flex-auto min-h-0 overflow-y-auto my-inside no-scrollbar group-data-phone/finder:justify-end"
     aria-label="Results"
     role="listbox"
-    {@attach reflow()}
+    {...reflow()}
   >
     {#each items as item (item.key)}
       {@render item_(item)}
@@ -1009,7 +1009,7 @@
     class="kit-edge-fade-block isolate flex flex-col flex-auto min-h-0 overflow-y-auto my-inside no-scrollbar group-data-phone/finder:justify-end"
     aria-label="Waiting for you"
     role="listbox"
-    {@attach reflow()}
+    {...reflow()}
   >
     {#if finder.waiting.state === "ok" && waitingCount === 0}
       <div

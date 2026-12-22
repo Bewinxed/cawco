@@ -33,7 +33,7 @@
         : "gap-y-inside",
     ]}
     style:--row-cols={"var(--spacing-items) var(--spacing-lead) var(--spacing-items) minmax(0, 1fr) auto var(--spacing-items)"}
-    {@attach reflow()}
+    {...reflow()}
   >
     {@render children()}
   </ul>

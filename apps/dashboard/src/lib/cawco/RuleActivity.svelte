@@ -58,7 +58,7 @@
 <!-- Rows that arrive, leave or move (a catch coming in, Show all) go
      through reflow: uncovered and faded in, closed and faded out, what
      follows sliding (motion/rows.svelte.ts). -->
-<div data-slot="activity" class="flex flex-col gap-items" {@attach reflow()}>
+<div data-slot="activity" class="flex flex-col gap-items" {...reflow()}>
   {#if loading}
     <p
       data-slot="note"

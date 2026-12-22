@@ -199,7 +199,7 @@
     aria-label={setupWords.questions}
     class="flex w-full flex-col gap-items"
     data-slot="setup-asks"
-    {@attach reflow()}
+    {...reflow()}
   >
     {#each asks as ask (ask.request.requestId)}
       <Elevated look="float" flush data-flip data-slot="setup-ask">

@@ -933,7 +933,7 @@
     class="relative"
     data-regroup-root
     pad="rail"
-    {@attach reflow()}
+    {...reflow()}
     {@attach scroller}
   >
     {#if stands(RAIL_STAGE.places)}
@@ -1109,7 +1109,7 @@
   <SidebarPart
     class="gap-items pt-items pb-inside"
     data-slot="sidebar-foot"
-    {@attach reflow()}
+    {...reflow()}
   >
     {#if stands(RAIL_STAGE.footer)}
       <!-- Limits are read on machines: with none online the strip would only

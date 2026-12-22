@@ -327,7 +327,7 @@
     aria-label={words.editor.machines}
     class="m-0 grid grid-cols-(--rows-cols) list-none p-0"
     style:--rows-cols="minmax(0, 1fr) fit-content(55%)"
-    {@attach reflow()}
+    {...reflow()}
   >
     {#each places as place, at (place.key)}
       {const machine = $derived(place.machine)}

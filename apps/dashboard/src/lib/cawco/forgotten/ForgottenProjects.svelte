@@ -385,7 +385,7 @@
           class="m-0 grid list-none grid-cols-(--wide-cols) gap-x-items p-0 @max-desk/forgotten:grid-cols-(--narrow-cols)"
           style:--wide-cols={COLUMNS}
           style:--narrow-cols={COLUMNS_NARROW}
-          {@attach reflow()}
+          {...reflow()}
         >
           <!-- The columns' heads, on a desk: what each fact is. Under the
            container width the facts fold under the name, worded whole. A

@@ -164,7 +164,7 @@
       class="m-0 grid min-w-0 list-none gap-items p-0"
       data-slot="done-marks"
       role="list"
-      {@attach reflow()}
+      {...reflow()}
     >
       <!-- biome-ignore-end lint/a11y/noRedundantRoles: the list above -->
       {#each doneMarks(flow, form) as mark, index (index)}

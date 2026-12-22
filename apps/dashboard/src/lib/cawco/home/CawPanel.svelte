@@ -213,7 +213,7 @@
   data-safe-bottom
   style:--fade-len="var(--spacing-row)"
   style:--stuck-fade={"linear-gradient(to bottom, transparent, var(--color-tx) var(--fade-start), var(--color-tx))"}
-  {@attach reflow()}
+  {...reflow()}
   {@attach measured}
 >
   {#if needsShown && needs.length > 0}
