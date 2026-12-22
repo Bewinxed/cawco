@@ -623,6 +623,8 @@ export interface ArtifactItem {
   place: string;
   /** The project it runs in, named as the rail names it, with its mark's hue; null outside any. */
   project: ProjectMarking | null;
+  /** The project it was made in, by its id; null outside one. */
+  projectId: string | null;
   raisedAt: number;
   /** Its machine is offline: it still stands, and Send waits for it. */
   stale: boolean;
@@ -1520,6 +1522,7 @@ class Home {
           href: need.href,
           place: row ? placeOfRow(row) : machineName(need.machineId),
           project: row ? projectMarkOfRow(row) : null,
+          projectId: need.project,
           machine: {
             name: machineName(need.machineId),
             os: machine?.os ?? "",

@@ -35,6 +35,7 @@ import type { ElementNode } from "@openuidev/lang-core";
 import { z } from "zod";
 import type { ChoiceEntry, PickFrom, SettledBy } from "./choices";
 import type { DecisionComponentName } from "./decisions-library";
+import type { HeldSends, HoldCause } from "./held-sends";
 import {
   type OptionPiece,
   piecesOf,
@@ -115,6 +116,8 @@ interface DecisionPageFacts {
   title: string;
   /** When it was built, picked or sent last, ms epoch. */
   updatedAt: number;
+  /** His last Send of it is held on the project, no session having it yet (core held-sends.ts), and why; null once one has. */
+  waits: HeldSends | null;
   writer: DecisionWriter | null;
 }
 
@@ -360,6 +363,8 @@ export const picksMade = (
 
 /** What the hub answers a send on a page: who heard it. */
 export interface DecisionSent {
+  /** The project holds it, no session having it yet (core held-sends.ts), and why. */
+  held?: HoldCause;
   /** The session of Caw's it went to (hub triggers.ts), when one took it; none while it waits on the project. */
   instanceId?: string;
   to: "session" | "caw";

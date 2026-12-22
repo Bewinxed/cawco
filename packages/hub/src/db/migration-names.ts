@@ -38,3 +38,5 @@ export const ARTIFACT_HISTORIES_SHED = "artifact_histories_shed:held";
 export const PULL_OWNERS_TRANSCRIPTS = "pull_owners_reread";
 /** server.ts's start step, artifacts/stored-logs.ts `compactStoredLogs`: its first sweep of every artifact log past 1 MB, each doc's draws moved out of it. */
 export const ARTIFACT_LOGS_SWEPT = "artifact_logs_swept";
+/** server.ts's start step: what a project held of what the person sent before holds were said on the artifact (core held-sends.ts), said on it. */
+export const HELD_SENDS_SAID = "held_sends_said";

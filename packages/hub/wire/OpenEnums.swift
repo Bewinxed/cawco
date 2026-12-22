@@ -4645,6 +4645,53 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/HoldCause`.
+    public enum HoldCause: OpenEnum {
+        case asleep
+        case cap
+        case folder
+        case machine
+        case session
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "asleep": self = .asleep
+            case "cap": self = .cap
+            case "folder": self = .folder
+            case "machine": self = .machine
+            case "session": self = .session
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .asleep: "asleep"
+            case .cap: "cap"
+            case .folder: "folder"
+            case .machine: "machine"
+            case .session: "session"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.asleep, .cap, .folder, .machine, .session]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/HomeCredentialKind`.
     public enum HomeCredentialKind: OpenEnum {
         case apiKey

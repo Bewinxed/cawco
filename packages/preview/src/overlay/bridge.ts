@@ -14,6 +14,12 @@ import {
 /** A page's stored picks, by the choice each answers. */
 export type State = Record<string, ChoiceEntry>;
 
+/** Hears the person's last Send: when, ISO, as the hub keeps it (null before), and what it waits for while no session has it, in words (null once one has: only then is it sent). */
+export type SentListener = (
+  sentAt: string | null,
+  waits: string | null
+) => void;
+
 /** What a write is refused with where the page is no artifact, or keeps no doc. */
 export const NO_ARTIFACT = "This page has no artifact to keep its state in.";
 
@@ -32,8 +38,8 @@ declare global {
       send: (text?: string, control?: string) => Promise<void>;
       on: {
         (event: "picks", listener: (picks: State) => void): () => void;
-        /** When the person last pressed Send, ISO, as the hub keeps it (null before), told now and as it changes. */
-        (event: "sent", listener: (sentAt: string | null) => void): () => void;
+        /** The person's last Send, told now and as it changes ({@link SentListener}). */
+        (event: "sent", listener: SentListener): () => void;
         /** Why a write of the person's was refused, in the bounds' or the hub's words, as each is refused; the picks heard next are the ones kept. */
         (event: "refused", listener: (reason: string) => void): () => void;
       };

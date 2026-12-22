@@ -2,6 +2,7 @@
   import type { Unplaced } from "@cawco/core/comments/made-view";
   import { type Pin, pinHeld } from "@cawco/core/comments/model";
   import { parse } from "@cawco/core/find-match";
+  import type { HeldSends } from "@cawco/core/held-sends";
   import { pinName } from "@cawco/core/pin-name";
   import { artifactWords as words } from "@cawco/core/words/artifacts";
   /**
@@ -127,6 +128,7 @@
     onretrypin,
     onshown,
     whyNotSent = () => null,
+    heldFor = () => null,
     unsent = new Map(),
     ondeleteunsent = () => Promise.resolve(),
     awayOf = () => undefined,
@@ -185,6 +187,8 @@
     onshown?: (ids: string[]) => void;
     /** Why a comment hasn't reached the session, in words, when its delivery reached no one or it stands only on the page; null while it is on its way. */
     whyNotSent?: (pin: Pin) => string | null;
+    /** What a comment held on its project waits for (core held-sends.ts); null when it is not. */
+    heldFor?: (pin: Pin) => HeldSends | null;
     /** What waits unsent from before an update (pane-doc `unsent`), by its comment; those the hub has never had (`whole`) are only sent or deleted. */
     unsent?: ReadonlyMap<string, { whole: boolean }>;
     /** All of it deleted. */
@@ -532,7 +536,11 @@
     // Unsent, or a write of it the hub refused: the pane says when (`notSentWhy`).
     const why = whyNotSent(pin);
     if (why) {
-      return { kind: "notSent" as const, why };
+      return {
+        kind: "notSent" as const,
+        why,
+        again: heldFor(pin) === null,
+      };
     }
     const last = pin.thread.length > 1 ? pin.thread.at(-1) : undefined;
     if (!last) {

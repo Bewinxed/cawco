@@ -558,10 +558,11 @@ export interface CawDeps {
     stop: ProjectStops["stop"];
   };
   /**
-   * The project's trigger switch turned on: what was held while it was off
-   * goes to one fresh session (triggers.ts `switchedOn`).
+   * The project's trigger switch moved. On, what was held while it was off
+   * goes to one fresh session (triggers.ts `rerunHeld`); off, what it holds
+   * says he sleeps (`heldWhyMoved`).
    */
-  readonly switchedOn: (projectId: string) => void;
+  readonly switched: (projectId: string, on: boolean) => void;
   /** A trigger on a thing of the project, to the router (triggers.ts `routeQuietly`). */
   readonly trigger: (projectId: string, event: TriggerEvent) => void;
   /**
@@ -616,7 +617,7 @@ const checkedProblem = ({ fix, words }: StartRefusal): StartProblem => ({
 export const createCaw = ({
   blocks,
   caps,
-  switchedOn,
+  switched,
   trigger,
   db,
   discard,
@@ -1547,8 +1548,8 @@ export const createCaw = ({
     ) {
       projectsChanged();
     }
-    if (next.on && !project.eventsOn) {
-      switchedOn(project.id);
+    if (next.on !== project.eventsOn) {
+      switched(project.id, next.on);
     }
   };
 

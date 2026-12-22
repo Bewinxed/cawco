@@ -1139,8 +1139,18 @@
       sending={pinThread.replying}
       retrying={paneSend.pinsRetrying.has(pin.id)}
       whyNotSent={paneSend.notSentWhy(pin)}
+      heldFor={paneSend.heldFor(pin)}
+      wake={wakeCaw}
       unsent={unsentIn(pin.id)}
     />
+  {/if}
+{/snippet}
+<!-- Caw's switch where a comment waits on him (PinCard), from the host. -->
+{#snippet wakeCaw()}
+  {const projectId = $derived(paneSubject.fleet.session(instanceId)?.projectId)}
+  {#if projectId && paneSubject.fleet.wakeCaw}
+    {const CawWake = $derived((await paneSubject.fleet.wakeCaw()).default)}
+    <CawWake {projectId} />
   {/if}
 {/snippet}
 <!-- The open thread, beside the comments card (CommentsCard `thread`, `hungPin`). -->
@@ -1284,6 +1294,7 @@
     }}
     open={pinThread.openPin}
     whyNotSent={paneSend.notSentWhy}
+    heldFor={paneSend.heldFor}
     unsent={unsentRows}
     ondeleteunsent={() => {
       paneDoc.endUnsent([...paneDoc.unsent.keys()]);

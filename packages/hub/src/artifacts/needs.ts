@@ -65,8 +65,10 @@ import {
 import type { CanvasAuthor } from "@cawco/core/canvas";
 import type { ArtifactAsked } from "@cawco/core/doc-meta";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
+import type { HeldSends } from "@cawco/core/held-sends";
 import { type KeptStep, stepNamesArtifact } from "@cawco/core/plan";
 import { artifactLink } from "@cawco/core/references";
+import { goesOnce } from "@cawco/core/words/held-sends";
 import type { ArtifactChange, ArtifactRow } from "../db/artifacts";
 import { isSetupPage } from "../setup";
 
@@ -106,6 +108,8 @@ export interface ArtifactFacts {
   unsentAnswers: number;
   /** Made by a design check's verifier (core triggers.ts `isVerifierParent`): the hub's own helper's working material, never the person's to act on. */
   verifier: boolean;
+  /** His last Send of it is held on its project, no session having it yet (core held-sends.ts); null once one has. */
+  waits: HeldSends | null;
 }
 
 /** What the hub holds of an artifact's sessions, as its rules read it. */
@@ -163,6 +167,10 @@ const unanswered = (facts: ArtifactFacts): boolean =>
 const undelivered = (row: ArtifactRow, facts: ArtifactFacts): boolean =>
   facts.notSent !== null && answeredWhole(row, facts);
 
+/** His Send of an artifact put to him is held on its project (core held-sends.ts), with no question of it open. */
+const held = (row: ArtifactRow, facts: ArtifactFacts): boolean =>
+  facts.waits !== null && asksPerson(row) && !unanswered(facts);
+
 /**
  * Whether `row` could wait on the person or notice them at all, read from
  * its facts alone: the rest of its rules need its sessions (their plans,
@@ -184,6 +192,7 @@ export const mayWait = (row: ArtifactRow, facts: ArtifactFacts): boolean =>
   (facts.unbuilt ||
     (asks(row, facts) && unanswered(facts)) ||
     undelivered(row, facts) ||
+    held(row, facts) ||
     facts.closed.length > 0 ||
     (facts.changes !== null &&
       facts.changes.count > 0 &&
@@ -328,18 +337,28 @@ export const movedOn = (
 
 /**
  * What `row` waits on the person for: its open questions, rules 1 and 2
- * applied, or their answers no session took; none when nothing is asked of
- * them.
+ * applied, or their answers no session took or has yet; none when nothing
+ * is asked of them.
  */
 const reasonsOf = (
   row: ArtifactRow,
   facts: ArtifactFacts,
   steps: readonly KeptStep[]
 ): ArtifactReason[] => {
+  // A note on a design with no pick is his one answer there.
+  const answers = facts.answers ?? { answered: 1, asked: 1 };
   if (facts.notSent && undelivered(row, facts)) {
-    // A note on a design with no pick is his one answer there.
-    const answers = facts.answers ?? { answered: 1, asked: 1 };
     return [{ kind: "answers", ...answers, notSent: facts.notSent.why }];
+  }
+  if (facts.waits && held(row, facts)) {
+    return [
+      {
+        kind: "answers",
+        ...answers,
+        notSent: goesOnce(facts.waits),
+        waits: facts.waits.cause,
+      },
+    ];
   }
   return facts.answers &&
     asks(row, facts) &&
@@ -349,9 +368,10 @@ const reasonsOf = (
     : [];
 };
 
-/** When it became pending: its publish, or when its answers were found to reach no one; ms epoch. */
+/** When it became pending: its publish, or when its answers were found to reach no one or were held; ms epoch. */
 const raisedAtOf = (row: ArtifactRow, facts: ArtifactFacts): number =>
   (undelivered(row, facts) && ms(facts.notSent?.at)) ||
+  (held(row, facts) && ms(facts.waits?.at)) ||
   ms(facts.revisedAt) ||
   row.createdAt.getTime();
 
@@ -400,7 +420,7 @@ export const pendingOf = (
     : null;
 };
 
-/** Its Needs-you item, or none: it asks nothing, or its session ended (rule 4, a notice instead), but for answers no session took. */
+/** Its Needs-you item, or none: it asks nothing, or its session ended (rule 4, a notice instead), but for answers no session took or has yet. */
 export const needOf = (
   row: ArtifactRow,
   facts: ArtifactFacts,
@@ -408,7 +428,7 @@ export const needOf = (
 ): ArtifactNeed | null => {
   if (
     row.instanceId === null ||
-    (sessions.ended && !undelivered(row, facts)) ||
+    (sessions.ended && !(undelivered(row, facts) || held(row, facts))) ||
     !sessions.machineId
   ) {
     return null;
@@ -457,10 +477,11 @@ export const noticeOf = (
   const reasons = reasonsOf(row, facts, sessions.steps);
   const parts: ArtifactNeedNoticePart[] = [];
   let at = 0;
-  // Answers no session took are his item, never an ended notice.
-  const ended =
-    row.instanceId === null || (sessions.ended && !undelivered(row, facts));
+  // Answers no session took or has yet are his item, never an ended notice.
   const [strongest] = reasons;
+  const ended =
+    strongest?.notSent === undefined &&
+    (row.instanceId === null || sessions.ended);
   if (ended && strongest) {
     parts.push({
       kind: "ended",

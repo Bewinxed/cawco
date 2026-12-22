@@ -106,6 +106,7 @@ import {
   matchOf,
   parse,
 } from "@cawco/core/find-match";
+import type { HeldSends } from "@cawco/core/held-sends";
 import type { InkGroup } from "@cawco/core/ink";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { machineLabel } from "@cawco/core/machine-names";
@@ -2677,6 +2678,42 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     return { picked, note };
   };
 
+  /** Page `id`'s Send stamped now, `by` whom and with `note`; `waited`: its project holds it, no session having it yet (core held-sends.ts). */
+  const stampSent = (
+    id: string,
+    by: SentBy,
+    note: string | null,
+    waited: boolean
+  ): void => {
+    const at = new Date().toISOString();
+    docs.transact(id, "hub", (live) => {
+      const meta = docMeta(live);
+      meta.set("sentAt", at);
+      meta.set("sentBy", by);
+      meta.set("sentText", note);
+      meta.delete("notSent");
+      if (waited) {
+        meta.set("sentWaited", true);
+      } else {
+        meta.delete("sentWaited");
+      }
+      // His Send is a look at everything on this revision: every change and every answer. The hub's is none.
+      const changes = by === "person" ? meta.get("changes") : undefined;
+      if (changes) {
+        seeChanges(
+          live,
+          changes.revision,
+          changes.items.map((item) => item.anchor)
+        );
+      }
+      for (const pin of by === "person" ? readPins(live).values() : []) {
+        if (newAnswer(pin)) {
+          seePin(live, pin.id, at);
+        }
+      }
+    });
+  };
+
   /**
    * A Send of artifact `row`'s picks and note, heard by `to`: what it owes
    * ({@link sendOwes}, refused when nothing), applied (`sending`: a
@@ -2684,9 +2721,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * (`signal`), the page's Send time stamped. Every Send of a page comes
    * here: its own and the panel's ({@link send}), and the Decisions tab's
    * and the board's Set up (`sendPage`), whether its session stands or has
-   * ended. Answers the session that heard it. The hub's own Send of
-   * answers its session already read (`tell` false) settles the page the
-   * same way and tells no one: `sentBy` "hub" keeps that it settled.
+   * ended. Answers the session that heard it, or why its project holds it
+   * (core held-sends.ts), said on the page until a session has it. The hub's
+   * own Send of answers its session already read (`tell` false) settles the
+   * page the same way and tells no one: `sentBy` "hub" keeps that it settled.
    */
   const sendInTurn = async (
     row: ArtifactRow,
@@ -2734,39 +2772,18 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     if (unsent) {
       return unsent;
     }
-    const hearer = tell
+    const came = tell
       ? await deps.signal(to, row, { since: row.deliveredSeq })
       : null;
-    if (hearer instanceof ElysiaStatus) {
-      return hearer;
+    if (came instanceof ElysiaStatus) {
+      return came;
     }
-    const at = new Date().toISOString();
-    docs.transact(row.id, "hub", (live) => {
-      const meta = docMeta(live);
-      meta.set("sentAt", at);
-      meta.set("sentBy", by);
-      meta.set("sentText", note);
-      meta.delete("notSent");
-      // His Send is a look at everything on this revision: every change and every answer. The hub's is none.
-      const changes = by === "person" ? meta.get("changes") : undefined;
-      if (changes) {
-        seeChanges(
-          live,
-          changes.revision,
-          changes.items.map((item) => item.anchor)
-        );
-      }
-      for (const pin of by === "person" ? readPins(live).values() : []) {
-        if (newAnswer(pin)) {
-          seePin(live, pin.id, at);
-        }
-      }
-    });
+    stampSent(row.id, by, note, came !== null && "held" in came);
     db.update(row.id, { deliveredSeq: stillThere(db.get(row.id), row.id).seq });
     tryNoMore(row.id);
     // What it answered leaves Needs you, and with it the writer's plan (core `planWaitsOf`).
     deps.needsMoved();
-    return hearer;
+    return came;
   };
 
   const pageSends = makeKeyedLock();
@@ -2798,8 +2815,9 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         const now = readPin(live, pin.id);
         if (now) {
           writeDelivery(live, pin.id, {
-            ...(now.sentAt ? { sentAt: now.sentAt } : {}),
-            ...(now.heard ? { heard: now.heard } : {}),
+            heard: now.heard,
+            sentAt: now.sentAt,
+            waitedAt: now.waitedAt,
             notSent: { at, why },
           });
         }
@@ -8107,8 +8125,9 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         answeredHere(doc, pin.id, at);
         if (pin.heard !== undefined) {
           writeDelivery(doc, pin.id, {
-            ...(pin.sentAt ? { sentAt: pin.sentAt } : {}),
-            ...(pin.notSent ? { notSent: pin.notSent } : {}),
+            notSent: pin.notSent,
+            sentAt: pin.sentAt,
+            waitedAt: pin.waitedAt,
             heard: pinSaid(resolved),
           });
         }
@@ -8306,7 +8325,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * Decisions tab, the board's Set up: decisions.ts `send`), heard by
      * `to`: the session that wrote it while it stands, else the project's
      * Caw. The same Send as {@link send}'s, whoever hears it. Answers the
-     * session that heard it.
+     * session that heard it, or why its project holds it.
      */
     sendPage: async (id: string, route: string, to: PageHearer) => {
       const row = db.get(id);
@@ -8316,22 +8335,82 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           detail: artifactToolWords.noArtifact(id),
         });
       }
-      const hearer = await sendPage(
+      const came = await sendPage(
         row,
         { control: "decisions-done" },
         route,
         to
       );
-      if (hearer instanceof ElysiaStatus) {
-        return hearer;
-      }
-      // A Send that tells (sendPage's default) always names who heard it.
-      if (hearer === null) {
+      // A Send that tells (sendPage's default) always answers what came of it.
+      if (came === null) {
         throw new Error(`${labelOf(row)}: its Send told no one.`);
       }
-      return hearer;
+      return came;
+    },
+
+    /** What a project holds of what the person sent of artifact `id` moved (triggers.ts `artifactWaits`): said on it, for every surface that shows it. */
+    waits: (id: string, now: HeldSends | null): void => {
+      if (
+        !db.get(id) ||
+        Bun.deepEquals(getMeta(docs.doc(id), "waits") ?? null, now)
+      ) {
+        return;
+      }
+      docs.transact(id, "hub", (live) => {
+        const meta = docMeta(live);
+        if (now) {
+          meta.set("waits", now);
+        } else {
+          meta.delete("waits");
+        }
+      });
+      deps.needsMoved();
+    },
+
+    /**
+     * What was held of artifact `id` before holds were said on it, each at
+     * its time in `ats`, marked so once (server.ts `HELD_SENDS_SAID`): the
+     * hub stamped each send right after its project held it, so the first
+     * stamp at or after a hold is that send's.
+     */
+    markHeld: (id: string, ats: readonly string[]): void => {
+      if (!db.get(id)) {
+        return;
+      }
+      docs.transact(id, "hub", (live) => markWaited(live, ats));
     },
   };
+};
+
+/** When each of the person's words in `pin`'s thread was sent. */
+const sentOn = (pin: Pin): string[] =>
+  pin.thread.flatMap((entry) =>
+    entry.by === "person" && entry.sentAt ? [entry.sentAt] : []
+  );
+
+/** Each send of `doc` that was held, at `held`, marked so (core held-sends.ts): the first stamp at or after each hold. */
+const markWaited = (doc: Doc, held: readonly string[]): void => {
+  const meta = docMeta(doc);
+  const page = meta.get("sentAt");
+  const pins = [...readPins(doc).values()];
+  const stamps = [...pins.flatMap(sentOn), ...(page ? [page] : [])].sort();
+  const waited = new Set(
+    held.map((at) => stamps.find((stamp) => stamp >= at) ?? "")
+  );
+  if (page && waited.has(page)) {
+    meta.set("sentWaited", true);
+  }
+  for (const pin of pins) {
+    const waitedAt = sentOn(pin).findLast((stamp) => waited.has(stamp));
+    if (waitedAt) {
+      writeDelivery(doc, pin.id, {
+        heard: pin.heard,
+        notSent: pin.notSent,
+        sentAt: pin.sentAt,
+        waitedAt,
+      });
+    }
+  }
 };
 
 export type Artifacts = ReturnType<typeof createArtifacts>;

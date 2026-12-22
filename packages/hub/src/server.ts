@@ -354,11 +354,13 @@ import {
 import { boardOf } from "./artifacts/access";
 import { createDesignFiles } from "./artifacts/design-files";
 import { createArtifactDocs } from "./artifacts/docs";
+import { pageWaitsOf } from "./artifacts/facts";
 import { createArtifactLane } from "./artifacts/lane";
 import { artifactPictures, artifactSend } from "./artifacts/page-posts";
 import { PageStores } from "./artifacts/page-stores";
 import { artifactRoutes } from "./artifacts/routes";
 import { type Artifacts, createArtifacts } from "./artifacts/service";
+import type { SendHeard } from "./artifacts/shapes";
 import { compactStoredLogs } from "./artifacts/stored-logs";
 import {
   artifactPicture,
@@ -434,6 +436,7 @@ import type { ArtifactRow } from "./db/artifacts";
 import { accountReportOf } from "./db/machines";
 import {
   ARTIFACT_LOGS_SWEPT,
+  HELD_SENDS_SAID,
   NOTICE_TITLES,
   SHEET_NOTICES,
   SPLIT_CONTINUATIONS,
@@ -5339,7 +5342,7 @@ export const createServer = (
     // A page whose session has ended is a trigger on it (triggers.ts),
     // told it is its now.
     signal: async (to, artifact, responses) => {
-      let heard: string | null;
+      let heard: SendHeard;
       let send: string | undefined;
       if ("session" in to) {
         const told = await signalResponses(to.session, artifact, responses);
@@ -5347,7 +5350,7 @@ export const createServer = (
           return problem(409, { code: "page-unheard", detail: told.reason });
         }
         ({ send } = told);
-        heard = to.session.id;
+        heard = { by: to.session.id };
       } else {
         const routed = await triggers.route(to.route.projectId, {
           kind: "person-request",
@@ -5360,13 +5363,13 @@ export const createServer = (
           delta: to.route.text,
           who: "you",
         });
-        if (routed.to === "lost") {
+        if (routed.to === "lost" || routed.to === "kept") {
           return problem(409, { code: "page-unheard", detail: routed.why });
         }
         heard =
-          routed.to === "held" || routed.to === "kept"
-            ? null
-            : routed.instanceId;
+          routed.to === "held"
+            ? { held: routed.cause }
+            : { by: routed.instanceId };
       }
       // A setup page sent is the approval of the delegate types the
       // session that reads its send writes from it (caw.ts `setupSent`).
@@ -10148,9 +10151,13 @@ export const createServer = (
     // A project note, a line in its conversation's transcript as it lands.
     noted: (instanceId, note) => noteProject(instanceId, note),
     // The switch turned on: what was held while off goes to one fresh
-    // session (triggers.ts). The router is made just below.
-    switchedOn: (projectId) =>
-      detach(triggers.rerunHeld(projectId), "triggers held while off"),
+    // session (triggers.ts); off, what is held says he sleeps. The router
+    // is made just below.
+    switched: (projectId, on) =>
+      detach(
+        on ? triggers.rerunHeld(projectId) : triggers.heldWhyMoved(projectId),
+        on ? "triggers held while off" : "triggers held as he sleeps"
+      ),
     trigger: (projectId, event) => triggers.routeQuietly(projectId, event),
     // The project's conversation, started as any session is, in the mode
     // its payload names (caw.ts `startOf`: the project's, else the one you
@@ -10289,6 +10296,7 @@ export const createServer = (
     }
   };
   const triggers = createTriggers({
+    artifactWaits: (id, now) => artifacts.waits(id, now),
     caps,
     db,
     continuationNow,
@@ -10829,6 +10837,7 @@ export const createServer = (
         meta: {
           revisedAt: meta.get("revisedAt") ?? null,
           sentAt: meta.get("sentAt") ?? null,
+          waits: pageWaitsOf(doc),
           sentText: meta.get("sentText") ?? null,
         },
       };
@@ -14028,6 +14037,34 @@ export const createServer = (
             name: "stream relay watch",
             run: () => {
               streamRelay.watch();
+            },
+          },
+          // What each project holds of what the person sent, and why, said on
+          // its artifacts as it stands now (core held-sends.ts).
+          {
+            name: "held sends",
+            run: () => {
+              const held = db.triggers.heldProjects();
+              if (!db.dataMigrated(HELD_SENDS_SAID)) {
+                for (const [id, ats] of Map.groupBy(
+                  held
+                    .flatMap((projectId) => db.triggers.heldOn(projectId))
+                    .filter((one) => one.thingKind === "artifact"),
+                  (one) => one.thingId
+                )) {
+                  artifacts.markHeld(
+                    id,
+                    ats.map((one) => one.at.toISOString())
+                  );
+                }
+                db.markDataMigrated(HELD_SENDS_SAID);
+              }
+              for (const projectId of held) {
+                detach(
+                  triggers.heldWhyMoved(projectId),
+                  "held sends said as the hub starts"
+                );
+              }
             },
           },
           // Marks the person wrote just before the hub went down still go.

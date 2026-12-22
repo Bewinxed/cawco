@@ -28,8 +28,9 @@ takeServed(document);
 bridge()?.on("picks", (next) => {
   picks.now = next;
 });
-bridge()?.on("sent", (at) => {
+bridge()?.on("sent", (at, waits) => {
   sent.at = at;
+  sent.waits = waits;
 });
 bridge()?.on("refused", (reason) => {
   refusal.reason = reason;

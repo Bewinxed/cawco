@@ -63,6 +63,7 @@ import { pageDocName, tendDeviceDocs } from "@cawco/core/doc-link";
 import type { MapDoc } from "@cawco/core/doc-maps";
 import { mapsOf, PIN_MAPS } from "@cawco/core/doc-maps";
 import { docMeta } from "@cawco/core/doc-meta";
+import { pageWaits } from "@cawco/core/held-sends";
 import type { InkGroup } from "@cawco/core/ink";
 import { pageByOf } from "@cawco/core/stage";
 import { stillUnsent, type UnsentDraft } from "@cawco/core/unsent-words";
@@ -754,6 +755,13 @@ export const artifact = {
       name: meta.get("name") ?? null,
       /** When the person last pressed Send, as the hub stamped it (artifacts service `send`); null before. */
       sentAt: meta.get("sentAt") ?? null,
+      /** What that Send waits for on the project, no session having it yet (core held-sends.ts); null once one has. */
+      waits: pageWaits({
+        revisedAt: meta.get("revisedAt"),
+        sentAt: meta.get("sentAt"),
+        sentWaited: meta.get("sentWaited"),
+        waits: meta.get("waits"),
+      }),
       /** What the person calls the session that made it, as the hub names it (server.ts `stampSession`); null before. */
       session: meta.get("session") ?? null,
     };

@@ -12,6 +12,7 @@ import {
   getMeta,
   type QuestionClose,
 } from "@cawco/core/doc-meta";
+import { type HeldSends, pageWaits } from "@cawco/core/held-sends";
 import type { KeptStep } from "@cawco/core/plan";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { type CanvasDirection, canvasOf } from "@cawco/core/stage";
@@ -72,6 +73,17 @@ export const metaOf = (doc: Doc) => {
           sentBy: meta.get("sentBy") ?? ("person" as const),
         }),
   };
+};
+
+/** What the person's last Send of the page `doc` keeps waits for on its project still (core held-sends.ts `pageWaits`); null when none does. */
+export const pageWaitsOf = (doc: Doc): HeldSends | null => {
+  const meta = docMeta(doc);
+  return pageWaits({
+    revisedAt: meta.get("revisedAt"),
+    sentAt: meta.get("sentAt"),
+    sentWaited: meta.get("sentWaited"),
+    waits: meta.get("waits"),
+  });
 };
 
 /** What the lane reads of an artifact's holder: whether it is over for good, and its harness and machine. */
@@ -237,6 +249,7 @@ export const createFacts = (ctx: FactsContext) => {
       handed: meta.get("handed") === true || meta.has("unbuilt"),
       unbuilt: meta.has("unbuilt"),
       notSent: meta.get("notSent") ?? null,
+      waits: pageWaitsOf(doc),
       reading: meta.get("reading") === true,
       unsent: unsentChoices(state, sentAt),
       unsentAnswers: unsentChoices(answers, sentAt),

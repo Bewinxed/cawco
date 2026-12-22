@@ -112,8 +112,11 @@ export const pressedIn = (card: string): void => {
   refusal.reason = null;
 };
 
-/** When the person last pressed Send, ISO, as the hub keeps it (its doc's `meta.sentAt`); null before. */
-export const sent = $state<{ at: string | null }>({ at: null });
+/** The person's last Send, as the hub keeps it: when, ISO (its doc's `meta.sentAt`; null before), and what it waits for while no session has it, in words (core held-sends.ts). */
+export const sent = $state<{ at: string | null; waits: string | null }>({
+  at: null,
+  waits: null,
+});
 
 /** An artifact a Canvas or Preview names, as the hub has it; null when it is gone (core `DecisionMedia`). */
 export type MediaArtifact = DecisionMedia;
@@ -258,7 +261,10 @@ export interface Bridge {
       event: "picks",
       listener: (picks: Record<string, ChoiceEntry>) => void
     ): () => void;
-    (event: "sent", listener: (sentAt: string | null) => void): () => void;
+    (
+      event: "sent",
+      listener: (sentAt: string | null, waits: string | null) => void
+    ): () => void;
     /** Why a write of the person's was refused, as each is (overlay page-state.ts `refusedWrite`). */
     (event: "refused", listener: (reason: string) => void): () => void;
   };

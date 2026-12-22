@@ -6,7 +6,9 @@
  */
 
 import type { DecisionPageSummary } from "@cawco/core/decisions";
+import { artifactWords } from "@cawco/core/words/artifacts";
 import { decisionsWords as words } from "@cawco/core/words/decisions";
+import { goesOnce } from "@cawco/core/words/held-sends";
 import { formatAgeShort } from "#lib/utils/time.js";
 
 /** Whether a page shows its record: his Send of its picks wrote it. */
@@ -47,7 +49,7 @@ export function decidedMeta(
 export interface Pill {
   /** The whole state, for a pointer that rests on it. */
   title: string;
-  tone: "live" | "done";
+  tone: "attn" | "live" | "done";
   /** Who is on it, after the word. */
   who: string | null;
   word: string;
@@ -57,13 +59,23 @@ export interface Pill {
  * Sent, and who has it: its session's name and `working` while it works
  * (the head; a tile, short of room, says `working` alone); once its
  * session takes no input, the session that delegated it, else `Caw`, which
- * took it; Decided once its record stands.
+ * took it; Decided once its record stands. Not sent, and what it waits for,
+ * while its Send is held on the project (core held-sends.ts).
  */
 export function pillOf(
-  page: Pick<DecisionPageSummary, "state" | "writer">,
+  page: Pick<DecisionPageSummary, "state" | "waits" | "writer">,
   working: boolean,
   short: boolean
 ): Pill | null {
+  if (page.waits) {
+    const who = goesOnce(page.waits);
+    return {
+      tone: "attn",
+      word: words.notSent,
+      who: short ? null : who,
+      title: artifactWords.notSent(who),
+    };
+  }
   if (page.state === "picking") {
     return null;
   }

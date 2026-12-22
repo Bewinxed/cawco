@@ -50,6 +50,7 @@
     ThreadEntry,
   } from "@cawco/core/comments/model";
   import { entryHeld } from "@cawco/core/comments/model";
+  import type { HeldSends } from "@cawco/core/held-sends";
   import type { Named } from "@cawco/core/named";
   import { referenceHref } from "@cawco/core/references";
   import { artifactWords as words } from "@cawco/core/words/artifacts";
@@ -112,6 +113,8 @@
     sending = false,
     retrying = false,
     whyNotSent = null,
+    heldFor = null,
+    wake,
     unsent = null,
     onreply,
     onhold,
@@ -181,6 +184,10 @@
     retrying?: boolean;
     /** Why it hasn't reached the session, in words, when its delivery reached no one or it stands only on the page; null while it is on its way. */
     whyNotSent?: string | null;
+    /** It is held on its project (core held-sends.ts) and goes by itself, so nothing tries it again; null when it is not. */
+    heldFor?: HeldSends | null;
+    /** The switch that wakes Caw, while it waits on him. */
+    wake?: Snippet;
     /**
      * What of it waits unsent from before an update (core unsent-words.ts):
      * those entries, by id, or the whole comment (`whole`), which the hub
@@ -815,7 +822,7 @@
     </p>
   {/if}
   {#if whyNotSent}
-    <!-- Its delivery reached no one, it stands only on the page, or the hub refused a write of it: why, with Try again (the pane's `notSentWhy` says when). -->
+    <!-- Its delivery reached no one, it stands only on the page, or the hub refused a write of it: why, with Try again (the pane's `notSentWhy` says when); held on its project, it goes by itself, and Caw's switch stands where it waits on him. -->
     <div
       data-slot="not-sent"
       data-not-sent=""
@@ -827,15 +834,19 @@
       >
         {said.notSent(whyNotSent)}
       </p>
-      <Button
-        aria-label={said.retryComment(pin.number)}
-        data-slot="pin-retry"
-        label={said.tryAgain}
-        onclick={onretry}
-        pending={retrying}
-        size="sm"
-        variant="neutral"
-      />
+      {#if heldFor?.cause === "asleep"}
+        <div class="basis-full">{@render wake?.()}</div>
+      {:else if heldFor === null}
+        <Button
+          aria-label={said.retryComment(pin.number)}
+          data-slot="pin-retry"
+          label={said.tryAgain}
+          onclick={onretry}
+          pending={retrying}
+          size="sm"
+          variant="neutral"
+        />
+      {/if}
     </div>
   {/if}
   <!-- The transcript's turns: a run of one speaker's entries is one turn
@@ -950,7 +961,7 @@
   data-slot="foot"
   class="flex shrink-0 flex-col gap-items px-inset"
 >
-  {#if sent && session}
+  {#if sent && session && heldFor === null}
     <!-- Who has the comment, as its status, never as a reply: "Sent to" the
          session's chip, and while the session is on it "working on it"
          with the live dot (core `words/comments.ts`). -->

@@ -39038,7 +39038,7 @@
         ]
       },
       "ArtifactReason": {
-        "description": "Why an artifact waits on the person: its questions, `answered` of\n`asked` (those withdrawn are not asked); a design graph's pick between\nits directions is one question.",
+        "description": "Why an artifact is in Needs you: its questions, `answered` of\n`asked` (those withdrawn are not asked); a design graph's pick between\nits directions is one question.",
         "type": "object",
         "properties": {
           "answered": {
@@ -39054,8 +39054,12 @@
             ]
           },
           "notSent": {
-            "description": "Every question has his answer and no session took them, with why: they are his to send again. Absent while a question is open.",
+            "description": "Every question has his answer and no session has them, with why: they are his to send again, or go by themselves ({@link waits}). Absent while a question is open.",
             "type": "string"
+          },
+          "waits": {
+            "$ref": "#/components/schemas/HoldCause",
+            "description": "His Send is in and its project holds it (core held-sends.ts), and why."
           }
         },
         "required": [
@@ -44898,6 +44902,10 @@
             "description": "When it was built, picked or sent last, ms epoch.",
             "type": "number"
           },
+          "waits": {
+            "description": "His last Send of it is held on the project, no session having it yet (core held-sends.ts), and why; null once one has.",
+            "$ref": "#/components/schemas/HeldSends"
+          },
           "writer": {
             "$ref": "#/components/schemas/DecisionWriter"
           }
@@ -44983,6 +44991,10 @@
             "description": "When it was built, picked or sent last, ms epoch.",
             "type": "number"
           },
+          "waits": {
+            "description": "His last Send of it is held on the project, no session having it yet (core held-sends.ts), and why; null once one has.",
+            "$ref": "#/components/schemas/HeldSends"
+          },
           "writer": {
             "$ref": "#/components/schemas/DecisionWriter"
           }
@@ -45039,6 +45051,10 @@
         "description": "What the hub answers a send on a page: who heard it.",
         "type": "object",
         "properties": {
+          "held": {
+            "$ref": "#/components/schemas/HoldCause",
+            "description": "The project holds it, no session having it yet (core held-sends.ts), and why."
+          },
           "instanceId": {
             "description": "The session of Caw's it went to (hub triggers.ts), when one took it; none while it waits on the project.",
             "type": "string"
@@ -51260,6 +51276,26 @@
           "send"
         ]
       },
+      "HeldSends": {
+        "description": "What an artifact's project holds of it (`meta.waits`): the oldest, by when it was held, and why.",
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "cause": {
+            "$ref": "#/components/schemas/HoldCause"
+          },
+          "why": {
+            "description": "What kept the session that would have read it from starting, in the hub's sentence, which says what to do (cause `session` alone).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "cause"
+        ]
+      },
       "HeldWork": {
         "description": "What a held workspace holds that is nowhere else, as its machine read it\nonce its boundary was closed (schema.ts `workspaces.holding`), and where\nit is.",
         "type": "object",
@@ -51344,6 +51380,17 @@
           "size",
           "stashes",
           "workspaceId"
+        ]
+      },
+      "HoldCause": {
+        "description": "Why a project's held sends wait: its Caw is asleep (its triggers off), it\nis past its spend cap, no machine of its is online, no folder of its can\ntake the work, or the session that would have read them took no input.",
+        "type": "string",
+        "enum": [
+          "asleep",
+          "cap",
+          "folder",
+          "machine",
+          "session"
         ]
       },
       "HomeCredential": {
@@ -60079,6 +60126,10 @@
           },
           "title": {
             "description": "What it stood on when it was made, in words (core pin-name.ts), kept as\nits title: a revision that rewrites its element moves its anchor's text,\nand that text is what changed (\"after\"), never the pin's name.",
+            "type": "string"
+          },
+          "waitedAt": {
+            "description": "When the delivery that last carried it was held on the artifact's project, no session taking it ; the hub stamps it, and a delivery a session takes clears it. Whether it waits still is read with the artifact's `meta.waits` (core held-sends.ts `waitsStill`).",
             "type": "string"
           }
         },

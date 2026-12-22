@@ -46,6 +46,7 @@ import {
   type Retired,
   retiredFrom,
 } from "@cawco/core/doc-swap";
+import { type HeldSends, pageWaits } from "@cawco/core/held-sends";
 import type { StageState } from "@cawco/core/stage";
 import {
   keepTuned,
@@ -55,6 +56,7 @@ import {
 } from "@cawco/core/tuned";
 import { sendDraft, type UnsentDraft } from "@cawco/core/unsent-words";
 import { commentWords } from "@cawco/core/words/comments";
+import { goesOnce } from "@cawco/core/words/held-sends";
 import { previewWords } from "@cawco/core/words/preview";
 import { IndexeddbPersistence } from "y-indexeddb";
 import { readAuthMessage } from "y-protocols/auth";
@@ -100,7 +102,7 @@ export interface ArtifactView extends ArtifactChoices {
   folderKey: string | null;
   /** The comments deleted, by id (core `goneOf`). */
   gone: ReadonlySet<string>;
-  /** Why the hub's own Send of his answers reached no session (`meta.notSent`); null once a Send goes. */
+  /** Why no session has his answers: the hub's own Send of them reached none (`meta.notSent`), or his Send is held on the project (core held-sends.ts); null once a session has them. */
   notSent: string | null;
   /** A decision page, carrying its own Send at its foot (`meta.ownSend`): the panel's head stands none for it. */
   ownSend: boolean;
@@ -114,6 +116,8 @@ export interface ArtifactView extends ArtifactChoices {
   stage: StageState | null;
   /** A component's tuned timing, every move's records (the doc's `tuned` map, core tuned.ts). */
   tuned: TunedRecord[];
+  /** What the person sent of it that its project holds, and why (`meta.waits`, core held-sends.ts); null when it holds none. */
+  waits: HeldSends | null;
 }
 
 /**
@@ -217,6 +221,13 @@ const viewOf = (doc: Doc): ArtifactView => {
   // One its tombstone names is deleted, though a merge wrote it a moment ago.
   const pins = [...readPins(doc).values()].filter((pin) => !gone.has(pin.id));
   const changes = meta.get("changes") ?? null;
+  const waits = meta.get("waits");
+  const held = pageWaits({
+    revisedAt: meta.get("revisedAt"),
+    sentAt: meta.get("sentAt"),
+    sentWaited: meta.get("sentWaited"),
+    waits,
+  });
   return {
     activity: activityOf(doc).toJSON(),
     changes,
@@ -228,12 +239,13 @@ const viewOf = (doc: Doc): ArtifactView => {
     gone: new Set(gone.keys()),
     pageHash: meta.get("pageHash") ?? null,
     sentAt: meta.get("sentAt") ?? null,
-    notSent: meta.get("notSent")?.why ?? null,
+    notSent: meta.get("notSent")?.why ?? (held ? goesOnce(held) : null),
     ownSend: meta.get("ownSend") === true,
     pins: pins.sort((a, b) => a.number - b.number),
     revisedAt: meta.get("revisedAt") ?? null,
     stage: meta.get("stage") ?? null,
     tuned: tunedRecords(doc.getMap(TUNED_MAP).toJSON()),
+    waits: waits ?? null,
   };
 };
 

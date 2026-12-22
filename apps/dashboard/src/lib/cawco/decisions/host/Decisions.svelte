@@ -31,7 +31,10 @@
 
   Send is spent ("Sent", its check) while the hub's record says the person
   sent and has written nothing since (core `unsentChoices` over the doc's
-  `meta.sentAt`, which the bridge's "sent" tells), so a reload keeps it. A
+  `meta.sentAt`, which the bridge's "sent" tells), so a reload keeps it;
+  while its project holds that Send (core held-sends.ts) "Not sent", with what
+  it waits for, stands in the count's place and Send is unseen, until a
+  session has it. A
   setup page's never is: its Send carries the Setup whole every time (hub
   artifacts/service.ts `sendOwes`), so it says Set up whenever it stands.
 
@@ -54,6 +57,7 @@
 <script lang="ts">
   import { unsentChoices } from "@cawco/core/choices";
   import { answerMade, readProgram } from "@cawco/core/decisions";
+  import { artifactWords } from "@cawco/core/words/artifacts";
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { setupPageWords } from "@cawco/core/words/onboarding";
   import { setContext } from "svelte";
@@ -187,6 +191,8 @@
   const spent = $derived(
     !setupPage && sent.at !== null && unsentChoices(picks.now, sent.at) === 0
   );
+  /** What the spent Send waits for while its project holds it (core held-sends.ts), in words; null once a session has it. */
+  const waits = $derived(spent ? sent.waits : null);
   /** Send's label: what goes, or that it went (morphing through the same MorphText as its count). */
   const sendLabel = $derived.by(() => {
     if (spent) {
@@ -329,33 +335,45 @@
         ]}
         data-slot="meter"
       >
-        <span class="shrink-0"
-          ><MorphText steady text={String(count)} /> of {ids.length} picked</span
-        >
-        <span class="w-0 max-w-30 grow" data-box data-slot="meter-bar">
-          <Progress aria-hidden="true" max={ids.length || 1} value={count} />
-        </span>
+        {#if waits}
+          <!-- Every answer is in and no session has them yet: said, with what they wait for, in the count's place. -->
+          <span
+            class="min-w-0 text-pretty text-tx"
+            data-slot="waits"
+            role="status">{artifactWords.notSent(waits)}</span
+          >
+        {:else}
+          <span class="shrink-0"
+            ><MorphText steady text={String(count)} /> of {ids.length} picked</span
+          >
+          <span class="w-0 max-w-30 grow" data-box data-slot="meter-bar">
+            <Progress aria-hidden="true" max={ids.length || 1} value={count} />
+          </span>
+        {/if}
       </p>
-      <Button
-        {primary}
-        aria-keyshortcuts="Meta+Enter Control+Enter"
-        data-cawco-send
-        data-send
-        disabled={!bridge()}
-        onclick={() => send("page-send")}
-        pending={sending}
-        size={coarse.current ? "lg" : "default"}
-        ><PendingContent
-          icon={spent ? IconTick : IconSend}
-          label={sendLabel}
+      <!-- Nothing to send while those answers wait: Send keeps its room, unseen, until a pick changes. -->
+      <span class={waits ? "invisible" : undefined} data-box data-slot="send">
+        <Button
+          {primary}
+          aria-keyshortcuts="Meta+Enter Control+Enter"
+          data-cawco-send
+          data-send
+          disabled={!bridge()}
+          onclick={() => send("page-send")}
           pending={sending}
-        />{#if !spent}<KbdGroup aria-hidden="true" data-box
-            ><Kbd name={modifier} reach="keyboard" /><Kbd
-              name="↵"
-              reach="keyboard"
-            /></KbdGroup
-          >{/if}</Button
-      >
+          size={coarse.current ? "lg" : "default"}
+          ><PendingContent
+            icon={spent ? IconTick : IconSend}
+            label={sendLabel}
+            pending={sending}
+          />{#if !spent}<KbdGroup aria-hidden="true" data-box
+              ><Kbd name={modifier} reach="keyboard" /><Kbd
+                name="↵"
+                reach="keyboard"
+              /></KbdGroup
+            >{/if}</Button
+        >
+      </span>
     </div>
   </footer>
   <p aria-live="polite" class="sr-only" data-slot="page-said">{said}</p>
