@@ -60,17 +60,6 @@ export type FolderSettled =
   | { kind: "failed"; reason: string }
   | { kind: "none" };
 
-/**
- * Whether every session's own folder stays, at rest or not, until its
- * session is deleted. What a machine reads of a folder (agent
- * worktree-held.ts) misses work git's status does not show: an edit under
- * `skip-worktree`, a submodule's own commits, a rebase stopped with a clean
- * tree, a file written into a folder git ignores whole (found 2026-12-23,
- * before any build shipped it). It goes with the reading that accounts for
- * everything in the folder.
- */
-const KEEPS_EVERY_FOLDER: boolean = true;
-
 export const createOwnFolderSettle = ({
   call,
   db,
@@ -197,9 +186,7 @@ export const createOwnFolderSettle = ({
     return settles.run(
       keyOf(machineId, path),
       Effect.suspend((): Effect.Effect<FolderSettled> => {
-        const hold = KEEPS_EVERY_FOLDER
-          ? "every session's folder is kept until its session is deleted"
-          : holdOf(machineId, path, dir);
+        const hold = holdOf(machineId, path, dir);
         if (hold) {
           return Effect.succeed({ kind: "deferred", hold });
         }
