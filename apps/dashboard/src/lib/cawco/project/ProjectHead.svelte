@@ -48,7 +48,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import OsMark from "#lib/cawco/OsMark.svelte";
   import ProjectEndTray from "#lib/cawco/ProjectEndTray.svelte";
-  import { askEnd, endHost } from "#lib/cawco/project-end.svelte.js";
+  import { askEnd } from "#lib/cawco/project-end.svelte.js";
   import type { ProjectRow } from "#lib/cawco/projects.js";
   import { checkoutOf } from "#lib/cawco/projects.js";
   import RenameField from "#lib/cawco/RenameField.svelte";
@@ -370,7 +370,7 @@
           aria-label={commonWords.moreFor(project.name)}
           width="regular"
           onCloseAutoFocus={(event) => {
-            if (endHost.at === endAt || spawning.open) {
+            if (stopWork.asksAt(endAt) || spawning.open) {
               event.preventDefault();
             }
           }}

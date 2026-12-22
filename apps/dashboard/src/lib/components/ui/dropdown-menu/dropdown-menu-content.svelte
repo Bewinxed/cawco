@@ -101,6 +101,15 @@
   {...restProps}
 >
   {#snippet child(snippet)}
-    <FloatingBody {children} {forceMount} {snippet} wrapper={surface.layer} />
+    <!-- Closing, it takes neither a press nor the focus, as the context
+         menu does: bits-ui holds the focus in a menu until its close has
+         played, and pulled it back off whatever an item gave it to. -->
+    <FloatingBody
+      {children}
+      {forceMount}
+      inertClosed
+      {snippet}
+      wrapper={surface.layer}
+    />
   {/snippet}
 </DropdownMenuPrimitive.ContentStatic>

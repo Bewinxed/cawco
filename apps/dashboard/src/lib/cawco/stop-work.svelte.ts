@@ -42,7 +42,7 @@ import { route } from "#lib/platform/motion/route.svelte.js";
 import { readJson, writeJson } from "#lib/platform/storage.js";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
-import { type EndKind, offerBringBack } from "./project-end.svelte";
+import { type EndKind, endHost, offerBringBack } from "./project-end.svelte";
 import { asksStore } from "./stores/asks.svelte";
 import {
   cawOf,
@@ -554,6 +554,18 @@ class StopWork {
   /** Whether the place `at` is drawn now. */
   drawn(at: string): boolean {
     return this.places.has(at);
+  }
+
+  /**
+   * An end is asked at `at`: what runs is still being read, or its tray
+   * stands there. It holds the focus, so the menu that asked leaves it there
+   * as it closes, whichever of the two comes first.
+   */
+  asksAt(at: string): boolean {
+    return (
+      endHost.at === at ||
+      Object.values(this.jobs).some((job) => job.open && job.at === at)
+    );
   }
 
   /** A place that can hold a tray is drawn; it is gone when the returned call runs. */
