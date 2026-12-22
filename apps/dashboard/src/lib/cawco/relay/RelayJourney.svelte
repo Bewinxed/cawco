@@ -728,7 +728,7 @@
         <!-- A ghost's ink starts inside its box: it hangs back by its edge
              and padding so its first letter stands on the note's edge. -->
         <Button
-          class="-ms-inset"
+          class="mark-hang"
           disabled={pending !== null}
           label={words.doneForNow}
           onclick={() => act("done-for-now")}
@@ -995,7 +995,7 @@
           <Button
             aria-describedby={busy ? "relay-stop-wait" : undefined}
             aria-expanded={asking("relay-stop")}
-            class="@max-sm:-ms-inset"
+            class="@max-sm:mark-hang"
             data-relay-stop
             disabled={asking("relay-stop") || busy}
             label={words.stop}

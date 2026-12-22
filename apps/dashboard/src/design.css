@@ -4155,6 +4155,12 @@
   --mark-size: --value(--spacing-*, [*]);
   --mark-size: calc(var(--spacing) * --value(number));
 }
+/* A box of words with no edge or fill at rest (a ghost button) that starts a
+   line: hung back by its own edge and side room, so its first letter stands
+   on the text edge above it and its press area outside. */
+@utility mark-hang {
+  margin-inline-start: calc(var(--mark-gap) * -1);
+}
 @utility mark-h-* {
   --mark-py: calc((--value(--spacing-*, [*]) - 1lh) / 2 - var(--box-edge, 0px));
   --mark-py: calc(

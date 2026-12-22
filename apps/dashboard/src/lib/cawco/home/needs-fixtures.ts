@@ -144,6 +144,7 @@ const card = (
 ): ParkedCard => ({
   kind: "card",
   pick: "quick",
+  shared: [],
   shows: {},
   key: `card:${id}`,
   artifact: {

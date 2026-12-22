@@ -32,6 +32,7 @@
 @source "../../views/openui/BlockImage.svelte";
 @source "../../views/openui/BlockSlides.svelte";
 @source "../../views/openui/BlockVideo.svelte";
+@source "../../preview/FrameDown.svelte";
 @source "../../tasks/MediaPlayer.svelte";
 @source "../../tasks/MediaButton.svelte";
 @source "../../StatTile.svelte";
@@ -62,6 +63,7 @@
 @source "../../../components/ui/chip/";
 @source "../../../components/ui/copy-button/";
 @source "../../../components/ui/dropdown-menu/";
+@source "../../../components/ui/empty/";
 @source "../../../components/ui/icon-tile/";
 @source "../../../components/ui/input/";
 @source "../../../components/ui/section-header/";

@@ -91,6 +91,7 @@ export const DECISION_CARD: ParkedCard = {
   words: null,
   answer: null,
   pick: "quick",
+  shared: [],
   shows: {},
   card: {
     id: "minimized-bar",

@@ -419,7 +419,7 @@
           />
         {:else}
           <Button
-            class="-ms-inset"
+            class="mark-hang"
             data-slot="undo-reset"
             onclick={onundo}
             size="sm"

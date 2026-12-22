@@ -23,6 +23,9 @@ export const parkedWords = {
   notKept: (why: string) => `Your pick wasn't kept: ${why} Pick again.`,
   /** An answer in his own words its doc did not keep, in the same formula. */
   wordsNotKept: (why: string) => `Your answer wasn't kept: ${why} Try again.`,
+  /** Its dials' values its doc did not keep, in the same formula. */
+  valuesNotKept: (why: string) =>
+    `Your changes weren't kept: ${why} Try again.`,
   /** A dismissal its doc did not keep, in the same formula. */
   dismissNotKept: (why: string) => `It wasn't dismissed: ${why} Try again.`,
   /** The doc on its way: nothing can be kept yet. */

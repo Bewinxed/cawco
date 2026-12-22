@@ -39048,6 +39048,37 @@
           "notes"
         ]
       },
+      "BadgePiece": {
+        "type": "object",
+        "properties": {
+          "piece": {
+            "type": "string",
+            "enum": [
+              "Badge"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "tone": {
+            "$ref": "#/components/schemas/BadgePieceTone"
+          }
+        },
+        "required": [
+          "piece",
+          "text"
+        ]
+      },
+      "BadgePieceTone": {
+        "type": "string",
+        "enum": [
+          "attn",
+          "done",
+          "fail",
+          "live",
+          "neutral"
+        ]
+      },
       "BinaryDownload": {
         "description": "How far a download of a build is, in bytes of its signed size.",
         "type": "object",
@@ -41407,6 +41438,32 @@
           "outline"
         ]
       },
+      "CanvasPiece": {
+        "description": "A canvas's drawing.",
+        "type": "object",
+        "properties": {
+          "artifact": {
+            "type": "string"
+          },
+          "caption": {
+            "type": "string"
+          },
+          "piece": {
+            "type": "string",
+            "enum": [
+              "Canvas"
+            ]
+          },
+          "size": {
+            "$ref": "#/components/schemas/PieceSize",
+            "description": "A picture's or a drawing's own size, CSS px."
+          }
+        },
+        "required": [
+          "artifact",
+          "piece"
+        ]
+      },
       "CanvasShapes": {
         "description": "A design graph's shapes as a decision page's media carries them, so a\nPreview's skeleton stands at its picture's own shape from its first paint\n(dashboard decisions host Preview.svelte):\n- `said`: what an embed of it said at rest, by the engine that drew it, the\n  stories its Preview names and the width it names ({@link saidKey}), as a\n  Preview heard it and told beside its page\n  (`/__cawco/page/<page>/shape`);\n- `drawn`: each story's rest frame as the stage's render report has it,\n  for a Preview no embed has said yet.",
         "type": "object",
@@ -41893,6 +41950,31 @@
         "enum": [
           "cheapest",
           "whole"
+        ]
+      },
+      "ColumnPiece": {
+        "description": "Pieces one under another.",
+        "type": "object",
+        "properties": {
+          "align": {
+            "type": "string"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionPiece"
+            }
+          },
+          "piece": {
+            "type": "string",
+            "enum": [
+              "Column"
+            ]
+          }
+        },
+        "required": [
+          "children",
+          "piece"
         ]
       },
       "CommandAck": {
@@ -44082,6 +44164,10 @@
             "description": "What picking it costs the person (the Option's `cost`); empty when it has none.",
             "type": "string"
           },
+          "current": {
+            "description": "It is what stood when the card was asked (the Option's `current`); absent on every other.",
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -44954,6 +45040,52 @@
           "app",
           "browser",
           "cli"
+        ]
+      },
+      "DiagramPiece": {
+        "description": "A Mermaid diagram: its size is known once it is drawn.",
+        "type": "object",
+        "properties": {
+          "caption": {
+            "type": "string"
+          },
+          "mermaid": {
+            "type": "string"
+          },
+          "piece": {
+            "type": "string",
+            "enum": [
+              "Diagram"
+            ]
+          }
+        },
+        "required": [
+          "mermaid",
+          "piece"
+        ]
+      },
+      "DialsPiece": {
+        "description": "Values the person tunes, which a card's shared media may hold and an option's may not.",
+        "type": "object",
+        "properties": {
+          "config": {
+            "type": "object",
+            "description": "Its controls, as agents write them (dial-config.ts)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "piece": {
+            "type": "string",
+            "enum": [
+              "Dials"
+            ]
+          }
+        },
+        "required": [
+          "config",
+          "name",
+          "piece"
         ]
       },
       "DiscoveredMcpView": {
@@ -51097,6 +51229,41 @@
           "image/webp"
         ]
       },
+      "ImagePiece": {
+        "description": "A picture beside the page.",
+        "type": "object",
+        "properties": {
+          "alt": {
+            "type": "string"
+          },
+          "caption": {
+            "type": "string"
+          },
+          "file": {
+            "description": "Its file, as the program names it.",
+            "type": "string"
+          },
+          "piece": {
+            "type": "string",
+            "enum": [
+              "Image"
+            ]
+          },
+          "size": {
+            "$ref": "#/components/schemas/PieceSize",
+            "description": "The size it draws at: its pixels over the scale its file records. None where no reader knew it."
+          },
+          "src": {
+            "description": "Where the hub serves it, on the hub's own origin; none once the page holds no such file.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "alt",
+          "file",
+          "piece"
+        ]
+      },
       "ImageProviderId": {
         "type": "string",
         "enum": [
@@ -57153,6 +57320,34 @@
           "windows"
         ]
       },
+      "OptionPiece": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/BadgePiece"
+          },
+          {
+            "$ref": "#/components/schemas/CanvasPiece"
+          },
+          {
+            "$ref": "#/components/schemas/ColumnPiece"
+          },
+          {
+            "$ref": "#/components/schemas/DiagramPiece"
+          },
+          {
+            "$ref": "#/components/schemas/ImagePiece"
+          },
+          {
+            "$ref": "#/components/schemas/PreviewPiece"
+          },
+          {
+            "$ref": "#/components/schemas/RowPiece"
+          },
+          {
+            "$ref": "#/components/schemas/TextPiece"
+          }
+        ]
+      },
       "OrphanedComments": {
         "description": "The person's comments on a step no write of the session's has kept: the step's record, and the comments.",
         "type": "object",
@@ -57866,6 +58061,13 @@
             "$ref": "#/components/schemas/ArtifactPick",
             "description": "How its agent judged its page's pick (core `ARTIFACT_PICKS`): `enlarged`, its options show more than a composer reads, so the card says them in words and opens the page."
           },
+          "shared": {
+            "description": "What its options share, drawn once under them as its page draws it.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedPiece"
+            }
+          },
           "shows": {
             "type": "object",
             "description": "What each option shows, by the option's id, as its page draws it; an option of words alone is absent."
@@ -57898,6 +58100,7 @@
           "key",
           "kind",
           "pick",
+          "shared",
           "shows",
           "state"
         ]
@@ -58972,6 +59175,22 @@
         "required": [
           "drawn",
           "of"
+        ]
+      },
+      "PieceSize": {
+        "description": "A picture's or a drawing's own size, CSS px.",
+        "type": "object",
+        "properties": {
+          "h": {
+            "type": "number"
+          },
+          "w": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "h",
+          "w"
         ]
       },
       "Pin": {
@@ -60101,6 +60320,47 @@
         "enum": [
           "closed",
           "open"
+        ]
+      },
+      "PreviewPiece": {
+        "description": "Another artifact live: a design graph's stories, a page, a preview.",
+        "type": "object",
+        "properties": {
+          "artifact": {
+            "type": "string"
+          },
+          "caption": {
+            "type": "string"
+          },
+          "fills": {
+            "description": "It is a whole screen that names no width: it takes the card's whole width.",
+            "const": true,
+            "type": "boolean"
+          },
+          "piece": {
+            "type": "string",
+            "enum": [
+              "Preview"
+            ]
+          },
+          "size": {
+            "$ref": "#/components/schemas/EmbedShape",
+            "description": "The size it reserves from its first paint; none where nothing has drawn it."
+          },
+          "stories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "width": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "artifact",
+          "piece",
+          "stories"
         ]
       },
       "PreviewSettings": {
@@ -63688,6 +63948,34 @@
           "timeZone"
         ]
       },
+      "RowPiece": {
+        "description": "Pieces side by side.",
+        "type": "object",
+        "properties": {
+          "align": {
+            "type": "string"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionPiece"
+            }
+          },
+          "justify": {
+            "type": "string"
+          },
+          "piece": {
+            "type": "string",
+            "enum": [
+              "Row"
+            ]
+          }
+        },
+        "required": [
+          "children",
+          "piece"
+        ]
+      },
       "Rule": {
         "description": "One standing instruction.",
         "type": "object",
@@ -65170,6 +65458,38 @@
           "session",
           "sources",
           "why"
+        ]
+      },
+      "SharedPiece": {
+        "description": "What a card's options share, drawn once under them.",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/BadgePiece"
+          },
+          {
+            "$ref": "#/components/schemas/CanvasPiece"
+          },
+          {
+            "$ref": "#/components/schemas/ColumnPiece"
+          },
+          {
+            "$ref": "#/components/schemas/DiagramPiece"
+          },
+          {
+            "$ref": "#/components/schemas/DialsPiece"
+          },
+          {
+            "$ref": "#/components/schemas/ImagePiece"
+          },
+          {
+            "$ref": "#/components/schemas/PreviewPiece"
+          },
+          {
+            "$ref": "#/components/schemas/RowPiece"
+          },
+          {
+            "$ref": "#/components/schemas/TextPiece"
+          }
         ]
       },
       "SheetImport": {
@@ -68748,6 +69068,36 @@
           "content",
           "kind",
           "name"
+        ]
+      },
+      "TextPiece": {
+        "type": "object",
+        "properties": {
+          "piece": {
+            "type": "string",
+            "enum": [
+              "Text"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "variant": {
+            "$ref": "#/components/schemas/TextPieceVariant"
+          }
+        },
+        "required": [
+          "piece",
+          "text"
+        ]
+      },
+      "TextPieceVariant": {
+        "type": "string",
+        "enum": [
+          "body",
+          "label",
+          "meta",
+          "title"
         ]
       },
       "ThreadEntry": {

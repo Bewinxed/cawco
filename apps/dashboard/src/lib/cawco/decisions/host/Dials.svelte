@@ -20,7 +20,7 @@
     dialsOfConfig,
   } from "../../graph/dials";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";
-  import { bridge, picks } from "./page.svelte.js";
+  import { decisionHost } from "./page.svelte.js";
   import Well from "./Well.svelte";
 
   let {
@@ -34,6 +34,8 @@
     onvalues?: (values: DialValues) => void;
   } = $props();
 
+  /** Where they are kept: the page's bridge, or the composer's that parks the card. */
+  const host = decisionHost();
   /** How long the values stand still before they are kept. */
   const KEEP_AFTER_MS = 400;
   const name = $derived(String(props.name ?? "Dials"));
@@ -46,7 +48,7 @@
           z.string(),
           z.record(z.string(), z.union([z.number(), z.string(), z.boolean()]))
         )
-        .safeParse(picks.now.dials?.value).data ?? {}
+        .safeParse(host.picks().dials?.value).data ?? {}
   );
   /** His values, by path: the kept ones once they come, while he has turned nothing. */
   let values = $state<DialValues>({});
@@ -77,8 +79,9 @@
   const keep = () => {
     clearTimeout(keeping);
     keeping = setTimeout(() => {
-      bridge()
-        ?.set("dials", { ...keptAll, [name]: { ...read.written, ...values } })
+      host
+        .bridge()
+        ?.set?.("dials", { ...keptAll, [name]: { ...read.written, ...values } })
         .catch((error: unknown) => console.error("[decision-page]", error));
     }, KEEP_AFTER_MS);
   };

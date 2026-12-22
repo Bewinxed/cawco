@@ -211,7 +211,7 @@
    * hub knew it before anything was drawn.
    */
   const pageWidths = getContext<MediaWidths | undefined>(MEDIA_WIDTHS);
-  const cardMedia = hearWidths(pageWidths);
+  const cardMedia = hearWidths(host.shared?.hear ?? pageWidths);
   const optionMedia = hearWidths(pageWidths);
   setContext(MEDIA_WIDTHS, cardMedia.hear);
   setContext("decision-option-widths", optionMedia.hear);
@@ -232,7 +232,7 @@
       options.every((option) => option.picture)
   );
   /** The card's own media's widest real width: two pictures stand side by side only where both fit at it. */
-  const mediaWidth = $derived(cardMedia.widest());
+  const mediaWidth = $derived(host.shared?.widest() ?? cardMedia.widest());
   /** The card's own media's columns: two pictures on their widest's pitch, or, saying no width, two equal columns once the body holds them; else one. */
   const mediaColumns = $derived.by(() => {
     if (!pictures) {
@@ -634,13 +634,13 @@
     <!-- Other's line is his answer in his own words, kept in the slot a note uses: while it stands, it is the card's one field. -->
     {#if !(host.bare || other?.open())}
       <div data-slot="note">
-        <!-- A ghost's ink starts inside its box: it hangs back by its padding so its first letter stands on the card's text edge, as RelayJourney's ghosts do. -->
+        <!-- A ghost's ink starts inside its box: it hangs back by its edge and padding so its first letter stands on the card's text edge, as RelayJourney's ghosts do. -->
         <!-- "Add a note" and the field fold as one, the field opening over
              --duration-slow and shutting over --duration-base (The Fast Exit
              Rule), the card's height following them (motion/morph). -->
         <Fold open={!noteOpen} still={noteKey}>
           <Button
-            class="-ms-inset"
+            class="mark-hang"
             disabled={!bridge()}
             onclick={askNote}
             size="sm"
@@ -692,7 +692,8 @@
           "grid min-w-0 gap-items has-data-fills:grid-cols-1",
           mediaColumns,
         ]}
-        data-bleeds={pictures ? undefined : ""}
+        data-bleeds={pictures || host.row ? undefined : ""}
+        data-fits={host.row ? "" : undefined}
         data-slot="decision-media"
         style:--story-w={pictures && mediaWidth > 0
           ? `${mediaWidth}px`

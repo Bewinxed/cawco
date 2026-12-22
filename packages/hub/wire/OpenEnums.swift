@@ -856,6 +856,53 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/BadgePieceTone`.
+    public enum BadgePieceTone: OpenEnum {
+        case attn
+        case done
+        case fail
+        case live
+        case neutral
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "attn": self = .attn
+            case "done": self = .done
+            case "fail": self = .fail
+            case "live": self = .live
+            case "neutral": self = .neutral
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .attn: "attn"
+            case .done: "done"
+            case .fail: "fail"
+            case .live: "live"
+            case .neutral: "neutral"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.attn, .done, .fail, .live, .neutral]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/BinaryUpdateLandingOutcome`.
     public enum BinaryUpdateLandingOutcome: OpenEnum {
         case installed
@@ -10904,6 +10951,50 @@ public enum OpenEnums {
         }
 
         public static let allCases: [Self] = [.archived, .deleted, .live]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/TextPieceVariant`.
+    public enum TextPieceVariant: OpenEnum {
+        case body
+        case label
+        case meta
+        case title
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "body": self = .body
+            case "label": self = .label
+            case "meta": self = .meta
+            case "title": self = .title
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .body: "body"
+            case .label: "label"
+            case .meta: "meta"
+            case .title: "title"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.body, .label, .meta, .title]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

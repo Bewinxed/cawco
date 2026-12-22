@@ -282,8 +282,9 @@ export interface DecisionHost {
   bare: boolean;
   /** The card's reason stands beside it on a desk (the composer's two columns), so the card says it only where there is no room for that. */
   beside?: () => boolean;
-  /** Where its note is kept, and on a page his own words too (the composer's host keeps those itself, `other`). */
-  bridge: () => (Pick<Bridge, "note"> & Partial<Pick<Bridge, "words">>) | null;
+  /** Where its note and its dials' values are kept, and on a page his own words too (the composer's host keeps those itself, `other`). */
+  bridge: () =>
+    (Pick<Bridge, "note"> & Partial<Pick<Bridge, "set" | "words">>) | null;
   /**
    * An answer in his own words, where the host takes one (the composer's
    * parked card, Needs you): the card draws Other as its last option and
@@ -312,6 +313,8 @@ export interface DecisionHost {
    * of words. None on a page, whose card lays them out by its own wells.
    */
   row?: () => RowDrawn | null;
+  /** With `row`: who hears the widths of the media the card's options share, and the widest of them as the host knows it before any is drawn. */
+  shared?: { hear: MediaWidths; widest: () => number };
 }
 
 /** The context a card finds its host under; none on a decision page. */

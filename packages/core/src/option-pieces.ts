@@ -1,13 +1,15 @@
 /**
- * What an option of a decision card shows, as data: its media as its page's
- * program writes them (decisions-library.ts `Option.media`), one shape for
- * each component the library lets media be. The hub reads them out of the
- * program ({@link piecesOf}) and sends them with the card it parks in a
+ * What a decision card shows, as data: each option's media and the media its
+ * options share, as its page's program writes them (decisions-library.ts
+ * `Option.media`, `Decision.media`), one shape for each component the
+ * library lets media be. The hub reads them out of the program
+ * ({@link piecesOf}, {@link sharedOf}) and sends them with the card it parks in a
  * composer (parked.ts `ParkedCard`), each with what the hub already knows of
  * how it draws, so the card there shows what its page shows.
  */
 import type { ElementNode } from "@openuidev/lang-core";
 import type { DecisionComponentName } from "./decisions-library";
+import { isRecord } from "./is-record";
 import type { EmbedShape } from "./stage";
 import { VIEW_TEXT_ROLES, VIEW_TONES, type ViewTone } from "./views";
 
@@ -96,10 +98,21 @@ export type OptionPiece =
   | BadgePiece
   | StackPiece;
 
+/** Values the person tunes, which a card's shared media may hold and an option's may not. */
+interface DialsPiece {
+  /** Its controls, as agents write them (dial-config.ts). */
+  config: Record<string, unknown>;
+  name: string;
+  piece: "Dials";
+}
+
+/** What a card's options share, drawn once under them. */
+export type SharedPiece = OptionPiece | DialsPiece;
+
 /** A piece's component, by the name the decision library gives it. */
 export type OptionPieceName = Extract<
   DecisionComponentName,
-  OptionPiece["piece"]
+  SharedPiece["piece"]
 >;
 
 const text = (value: unknown): string =>
@@ -193,10 +206,26 @@ const pieceOf = ({ props, typeName }: ElementNode): OptionPiece[] => {
 export const piecesOf = (media: unknown): OptionPiece[] =>
   Array.isArray(media) ? media.filter(isElement).flatMap(pieceOf) : [];
 
+/** The pieces a card's own media hold, in order: an option's kinds, and Dials. */
+export const sharedOf = (media: unknown): SharedPiece[] =>
+  Array.isArray(media)
+    ? media.filter(isElement).flatMap((one): SharedPiece[] =>
+        one.typeName === "Dials"
+          ? [
+              {
+                piece: "Dials",
+                name: text(one.props.name),
+                config: isRecord(one.props.config) ? one.props.config : {},
+              },
+            ]
+          : pieceOf(one)
+      )
+    : [];
+
 /** Every piece of `pieces` that draws or says something itself, those in a Row or a Column among them. */
 export const leavesOf = (
-  pieces: readonly OptionPiece[]
-): Exclude<OptionPiece, StackPiece>[] =>
+  pieces: readonly SharedPiece[]
+): Exclude<SharedPiece, StackPiece>[] =>
   pieces.flatMap((one) =>
     one.piece === "Row" || one.piece === "Column"
       ? leavesOf(one.children)
