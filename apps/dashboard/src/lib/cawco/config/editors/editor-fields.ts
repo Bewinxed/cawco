@@ -56,6 +56,8 @@ export interface McpFields {
 /** A memory document's editor: its text, the version the edit started from, and where it is written. */
 export interface MemoryFields {
   base?: string;
+  /** The scope the edit started from, kept with a `scope` it moved. */
+  baseScope?: MemoryScope;
   scope?: MemoryScope;
   text: string;
 }

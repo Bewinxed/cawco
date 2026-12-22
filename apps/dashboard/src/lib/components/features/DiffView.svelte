@@ -31,6 +31,8 @@
   const primary = claimPrimary();
 
   interface Props {
+    /** Its layout's switch and Expand; false for a line or two, which the box shows whole and the glass would cover. */
+    acts?: boolean;
     /** How tall the rows stand before they scroll, as a CSS length; the transcript's cap when not given. */
     cap?: string;
     fileDiff?: FileDiffMetadata;
@@ -45,6 +47,7 @@
   }
 
   let {
+    acts = true,
     filePath,
     oldContent,
     newContent,
@@ -178,7 +181,10 @@
     flush: true,
     // Never shorter than its acts' glass with its inset round it: a change of
     // one line cut the glass at the well's foot.
-    class: "group/diff relative min-h-bar-band overflow-hidden fold-flat",
+    class: [
+      "group/diff relative overflow-hidden fold-flat",
+      acts && "min-h-bar-band",
+    ],
   })}
 >
   <!-- Its acts, the layout's switch and Expand, in one capsule of glass
@@ -197,22 +203,24 @@
       {filePath}
     </div>
   {/if}
-  <div
-    data-slot="acts"
-    class="absolute end-items top-items z-1 can-hover:opacity-0 can-hover:transition-opacity can-hover:duration-(--duration-fast) can-hover:group-hover/diff:opacity-100 can-hover:focus-within:opacity-100"
-  >
-    <BarGlass form="group">
-      <DiffLayoutSwitch />
-      <BarItem
-        icon={IconMaximize}
-        label="Expand diff"
-        onclick={() => {
-          showModal = true;
-        }}
-        props={{ disabled: !drawn || failure !== null }}
-      />
-    </BarGlass>
-  </div>
+  {#if acts}
+    <div
+      data-slot="acts"
+      class="absolute end-items top-items z-1 can-hover:opacity-0 can-hover:transition-opacity can-hover:duration-(--duration-fast) can-hover:group-hover/diff:opacity-100 can-hover:focus-within:opacity-100"
+    >
+      <BarGlass form="group">
+        <DiffLayoutSwitch />
+        <BarItem
+          icon={IconMaximize}
+          label="Expand diff"
+          onclick={() => {
+            showModal = true;
+          }}
+          props={{ disabled: !drawn || failure !== null }}
+        />
+      </BarGlass>
+    </div>
+  {/if}
 
   <!-- The rows lay out unseen under the skeleton, at the height they will
        take, and it hands its place to them once they have drawn. -->

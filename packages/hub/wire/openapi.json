@@ -10797,6 +10797,47 @@
                   "expectedHash": {
                     "type": "string"
                   },
+                  "expectedScope": {
+                    "type": "object",
+                    "properties": {
+                      "areaIds": {
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "briefer": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "delegateTypes": {
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "model": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "projectIds": {
+                        "minItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "role": {
+                        "enum": [
+                          "leaf",
+                          "orchestrator"
+                        ],
+                        "type": "string"
+                      }
+                    }
+                  },
                   "path": {
                     "type": "string"
                   },

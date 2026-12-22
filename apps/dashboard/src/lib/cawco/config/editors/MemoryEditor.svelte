@@ -104,7 +104,20 @@
    * text alone sends none, so a scope picked elsewhere meanwhile stays.
    */
   let scope = $state<MemoryScope>(untrack(() => ({ ...savedScope })));
-  const scopeMoved = $derived(scopeKey(scope) !== scopeKey(savedScope));
+  /** The scope the edit started from: its version, as `base` is the text's. */
+  let baseScope = $state<MemoryScope>(untrack(() => savedScope));
+  const scopeMoved = $derived(scopeKey(scope) !== scopeKey(baseScope));
+  // A scope this edit never moved, or moved to the saved one, is the saved one.
+  $effect.pre(() => {
+    const now = scopeKey(savedScope);
+    if (
+      scopeKey(baseScope) !== now &&
+      (!scopeMoved || scopeKey(scope) === now)
+    ) {
+      scope = { ...savedScope };
+      baseScope = savedScope;
+    }
+  });
   const dirty = $derived(text !== (saved?.content ?? "") || scopeMoved);
   /**
    * A document scoped to sessions by role, type or model, or a briefer's,
@@ -128,10 +141,13 @@
     untrack(() => fileHref(path)),
     EDITOR_FIELDS.memory,
     () =>
-      dirty ? { text, base, scope: scopeMoved ? scope : undefined } : null,
+      dirty
+        ? { text, base, ...(scopeMoved ? { scope, baseScope } : {}) }
+        : null,
     (back) => {
       ({ text, base } = back);
       scope = back.scope ?? scope;
+      baseScope = back.baseScope ?? baseScope;
     }
   );
   const bytes = $derived(byteLength(text));
@@ -173,7 +189,9 @@
     }
   }
 
-  async function write(expectedHash: string | undefined): Promise<boolean> {
+  /** Writes the edit over the version it started from, or over `latest`, the one a conflict showed. */
+  async function write(latest: FleetMemoryRow | null): Promise<boolean> {
+    const expectedHash = latest ? latest.hash : base;
     if (main) {
       const result = await saveMemory(text, expectedHash);
       if (result.ok) {
@@ -187,7 +205,9 @@
       path,
       text,
       expectedHash,
-      scopeMoved ? scope : undefined
+      scopeMoved
+        ? { from: latest ? scopeOf(latest) : baseScope, to: scope }
+        : undefined
     );
     if (result.ok) {
       stored(result.doc);
@@ -198,21 +218,22 @@
   }
 
   /** Saving keeps the editor open on the file, the Save button saying so in place. */
-  async function save(expectedHash = base) {
+  async function save(over: FleetMemoryRow | null = null) {
     if (busy || !dirty) {
       return;
     }
     busy = true;
-    forcing = conflict !== null && expectedHash === conflict.hash;
+    forcing = over !== null;
     saveFailed = false;
     saveProblem = null;
     try {
-      const written = await write(expectedHash);
+      const written = await write(over);
       if (written) {
         // Where it lands is the rollout chip's to say, beside Save.
         conflict = null;
         text = saved?.content ?? text;
         scope = { ...savedScope };
+        baseScope = savedScope;
       }
     } catch (caught) {
       saveFailed = true;
@@ -230,6 +251,7 @@
     stored(conflict);
     text = conflict.content;
     scope = { ...savedScope };
+    baseScope = savedScope;
     conflict = null;
   }
 
@@ -515,6 +537,7 @@
           {#key clash.hash}
             {#if clashScope}
               <DiffView
+                acts={false}
                 filePath={path}
                 named={false}
                 newContent={words.loadedInto(
@@ -546,7 +569,7 @@
               disabled={busy && !forcing}
               failed={saveFailed}
               label={words.saveMine}
-              onclick={() => save(clash?.hash)}
+              onclick={() => save(clash)}
               pending={busy && forcing}
               pendingLabel={words.saving}
               size="sm"

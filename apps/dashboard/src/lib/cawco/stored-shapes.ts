@@ -1262,6 +1262,7 @@ export type MemoryScopeOutput = z.output<typeof MemoryScopeShape>;
 const MemoryFieldsShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({
     base: z.string().optional(),
+    baseScope: MemoryScopeShape.unwrap().optional(),
     scope: MemoryScopeShape.unwrap().optional(),
     text: z.string(),
   })
