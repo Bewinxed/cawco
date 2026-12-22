@@ -42,6 +42,7 @@ import type {
   PaneQuestion,
   PaneSession,
 } from "./pane-fleet";
+import { socketAhead } from "./tab-ahead";
 
 /** How often the tab asks the hub whether the socket still carries. Our call, as the fleet socket's beat. */
 const BEAT_MS = 15_000;
@@ -55,6 +56,15 @@ const REOPENS: BackoffPolicy = {
     never:
       "a pane outside a conversation reads its session on this socket alone; it ends when its host does",
   },
+};
+/** `event`, a socket's, as one that can be dispatched: an event is dispatched once. */
+const again = (event: Event): Event => {
+  if (event instanceof MessageEvent) {
+    return new MessageEvent(event.type, { data: event.data });
+  }
+  return event instanceof CloseEvent
+    ? new CloseEvent(event.type, { code: event.code, reason: event.reason })
+    : new Event(event.type);
 };
 /** The close codes the hub refuses this socket with. */
 const REFUSALS = new Set<number>(Object.values(ARTIFACT_SESSION_REFUSED));
@@ -234,11 +244,13 @@ export class ArtifactSession implements PaneFleet {
   };
 
   #open(path: string): void {
+    const at = `${ARTIFACT_SESSION_PATH}${path}`;
+    // The one the tab's own HTML opened, with what it has heard; else one of its own.
+    const early = socketAhead(decodeURIComponent(path));
     const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-    const socket = new WebSocket(
-      `${scheme}//${location.host}${ARTIFACT_SESSION_PATH}${path}`,
-      socketProtocols()
-    );
+    const socket =
+      early?.ws ??
+      new WebSocket(`${scheme}//${location.host}${at}`, socketProtocols());
     this.#socket = socket;
     // Watched from its first moment: a handshake nobody answers is held for
     // minutes by a browser, and nothing else is tried meanwhile.
@@ -312,6 +324,10 @@ export class ArtifactSession implements PaneFleet {
         backoffWait(REOPENS, this.#tries)
       );
     });
+    // Heard before this listened: said to it now, in order.
+    for (const event of early?.heard ?? []) {
+      socket.dispatchEvent(again(event));
+    }
   }
 
   #take(heard: ArtifactSessionHeard): void {

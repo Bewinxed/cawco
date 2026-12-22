@@ -1,46 +1,30 @@
 /**
- * An artifact's link (Projects spec §5.10): its address on the dashboard,
- * `/artifact/<id>`, which every link to it names (a pin's Copy link, the
- * app's too, a task's result, a stale page's way back, the hub's notices),
- * sends the browser on to the artifact's own served address, where nothing
- * of the dashboard loads: the page and its assets, the overlay, and its
- * doc's socket. The overlay draws the comment tools there itself (preview
- * overlay/alone.ts). The panel's Open in new tab opens the pane itself in
- * a tab instead (routes/preview/[id]): its head and all its tools.
+ * An artifact's link as it was written until 2026-12-23, and as the Apple
+ * apps still write it: `/artifact/<id>`, sent on to the artifact's own tab,
+ * `/preview/<id>`, at the pin, card or change it names (preview/tab-href.ts).
+ * An agent's browser that follows one reads the page itself, where
+ * `artifact_browse` would open it: the hub knows it by its pass (hub
+ * preview-routes.ts `followed`).
  *
- * The hub names where it opens (`POST /api/artifacts/:artifact/tab`: the
- * origin its panel's frame loads, its place there, and a ticket into that
- * origin bound to this device), for the person alone: a paired browser's
- * link brings its cookie and no page's key, so it is answered a page of a
- * few lines that shows the key and goes where it is told ({@link goesOn});
- * a trusted hub's, and an agent's browser, is sent on at once. This server picks the route its own host
- * reaches (core `previewRoute`) and sends the browser through the origin's
- * entry, which sets the pass and goes on to the place (hub
- * preview-access.ts). A place the link names (`?pin=`, `?card=`,
- * `?change=`) rides on as the overlay's (`#cawco-pin=` and the like), which
- * it takes off the address before the page reads it. A link always opens
- * now: the ticket is minted as the link is followed, never written into it.
- * A refusal (no such artifact, a browser, every preview port in use) is
- * said on a page of its own, with the way back to the dashboard.
- *
- * A tab already on the artifact, which its page or the person loaded again,
- * comes round by here too (`?to=`, core `ROUND_PARAM`, hub preview-server/
- * serve.ts `sentRound`): the key it shows is what makes that load the
- * person's again, and it goes back to where it was.
+ * With `?to=` (core `ROUND_PARAM`) it is the way back of a paired browser's
+ * tab that stands on a page the previewed page opened itself, at another
+ * address than the artifact's own (hub preview-server/serve.ts `sentRound`).
+ * The hub takes the tab's load for the person's only on a request that shows
+ * this origin's page key, which a navigation carries none of: the tab is
+ * answered a page of a few lines that shows it ({@link POST}) and goes back
+ * where it was, by the entry of the origin that serves it (hub
+ * preview-access.ts), which sets the pass and marks the load.
  */
 import { PAGE_KEY_HEADER, PAGE_KEY_KEPT } from "@cawco/core/page-key";
 import { OPENED_PARAM, ROUND_PARAM } from "@cawco/core/page-writes";
-import { previewEnterUrl, previewRoute } from "@cawco/core/preview/routes";
-import { decisionsWords } from "@cawco/core/words/decisions";
+import { previewEnterUrl } from "@cawco/core/preview/routes";
 import { previewWords } from "@cawco/core/words/preview";
+import { redirect } from "@sveltejs/kit";
 import { z } from "zod";
-import { ownOrigin } from "#lib/cawco/own-origin.js";
+import { placeLinked, previewTabHref } from "#lib/cawco/preview/tab-href.js";
 import { hubThrough } from "#lib/platform/hub.js";
 import { HUB_UNREACHABLE, hubAsk, hubRefusal } from "#lib/platform/hub-read.js";
 import type { RequestEvent, RequestHandler } from "./$types";
-
-/** The places a link may name, as the overlay reads them off the address (overlay boot.ts `takeOwnAddress`). */
-const LINKED = ["pin", "card", "change"] as const;
 
 const HTML_ESCAPES: Record<string, string> = {
   "&": "&amp;",
@@ -68,11 +52,11 @@ const refused = (why: string): Response =>
 const GoesOnSchema = z.object({ hash: z.string() });
 
 /**
- * The page a paired browser's link is answered: its script shows this
- * origin's page key ({@link POST}) and goes on. A tab sent round that gets no
- * answer (no key held, the hub away) goes back as it is, to be shown with
- * nothing of the person's written on it; an address on another host is none
- * it was sent from. Any other says why, with the way to the dashboard.
+ * The page a tab sent round is answered: its script shows this origin's page
+ * key ({@link POST}) and goes back. With no answer (no key held, the hub
+ * away) it goes back as it is, to be shown with nothing of the person's
+ * written on it; an address on another host is none it was sent from, and
+ * the page says why, with the way to the dashboard.
  */
 const goesOn = (): Response =>
   new Response(
@@ -96,81 +80,53 @@ if(to.hostname===location.hostname||(under.includes(".")&&to.hostname.endsWith("
 document.open();document.write(said?await said.text():${JSON.stringify(refusedPage(HUB_UNREACHABLE)).replaceAll("<", "\\u003c")});document.close();
 })()`;
 
-/** Where the hub sends `event`'s browser, or its refusal: asked as whoever asks, by what they brought. */
-async function whereTo(
+/** Where `event`'s tab goes back to, or why it doesn't: asked as whoever asks, by the key they showed. */
+async function backTo(
   event: RequestEvent,
   hash: string
-): Promise<{ location: string } | { refused: string; status: number }> {
-  const { params, url } = event;
+): Promise<{ location: string } | { refused: string }> {
   const key = event.request.headers.get(PAGE_KEY_HEADER);
-  const back = url.searchParams.get(ROUND_PARAM) ?? undefined;
   const asked = await hubAsk(
-    hubThrough(event.fetch)
-      .api.artifacts({ artifact: params.id })
-      .tab.post(
-        { ...(back === undefined ? {} : { back }) },
-        key ? { headers: { [PAGE_KEY_HEADER]: key } } : {}
-      )
+    hubThrough(event.fetch).api["preview-round"].post(
+      { to: event.url.searchParams.get(ROUND_PARAM) ?? "" },
+      key ? { headers: { [PAGE_KEY_HEADER]: key } } : {}
+    )
   ).catch(() => null);
   if (!asked) {
-    return { refused: HUB_UNREACHABLE, status: 502 };
+    return { refused: HUB_UNREACHABLE };
   }
   if (!asked.ok) {
-    return {
-      refused: hubRefusal(asked.refused).message,
-      status: asked.refused.response?.status ?? 502,
-    };
+    return { refused: hubRefusal(asked.refused).message };
   }
-  if (asked.value.back !== undefined) {
-    const to = new URL(asked.value.back);
-    return {
-      location: previewEnterUrl(
-        to.origin,
-        asked.value.ticket,
-        `${to.pathname}${to.search}${hash}`
-      ),
-    };
-  }
-  const { address, place, ticket } = asked.value;
-  const route = previewRoute(address, new URL(ownOrigin(event)));
-  if (!route) {
-    return { refused: decisionsWords.noAddress, status: 502 };
-  }
-  const linked = LINKED.find((name) => url.searchParams.has(name));
-  const at = linked
-    ? `#cawco-${linked}=${encodeURIComponent(url.searchParams.get(linked) ?? "")}`
-    : "";
+  const to = new URL(asked.value.address);
   return {
-    location: previewEnterUrl(route.origin, ticket, `${place}${at}`),
+    location: previewEnterUrl(
+      to.origin,
+      asked.value.ticket,
+      `${to.pathname}${to.search}${hash}`
+    ),
   };
 }
 
-const PAIR_FIRST = 401;
-
-export const GET: RequestHandler = async (event) => {
-  const to = await whereTo(event, "");
-  if ("refused" in to) {
-    return to.status === PAIR_FIRST ? goesOn() : refused(to.refused);
+export const GET: RequestHandler = async ({ fetch, params, url }) => {
+  if (url.searchParams.has(ROUND_PARAM)) {
+    return goesOn();
   }
-  // The one origin the hub named is the only one this route sends a browser
-  // to, in a window no opener keeps: a page's script that opens this link
-  // holds no window the page loads in, so the load the entry marks as the
-  // person's (hub preview-access.ts `mintLoadMark`) gets the page's write
-  // key however it was followed, a link in a chat or a mail included.
-  return new Response(null, {
-    status: 302,
-    headers: {
-      location: to.location,
-      "cache-control": "no-store",
-      "cross-origin-opener-policy": "same-origin",
-    },
-  });
+  // Refused, as a paired browser's cookie alone is, it is the person's to open.
+  const followed = await hubAsk(
+    hubThrough(fetch).api.artifacts({ artifact: params.id }).followed.get()
+  ).catch(() => null);
+  const page = followed?.ok ? followed.value.url : null;
+  if (page !== null) {
+    redirect(302, page, { external: [new URL(page).origin] });
+  }
+  redirect(302, previewTabHref(params.id, placeLinked(url.searchParams)));
 };
 
 /** What {@link goesOn}'s page asks, with its key: where it goes, or the page that says why it doesn't. */
 export const POST: RequestHandler = async (event) => {
   const { hash } = GoesOnSchema.parse(await event.request.json());
-  const to = await whereTo(event, hash);
+  const to = await backTo(event, hash);
   return "refused" in to
     ? refused(to.refused)
     : Response.json(to, { headers: { "cache-control": "no-store" } });

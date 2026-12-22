@@ -42,6 +42,11 @@ const ALLOWED = [
     why: "The first paint's measure of each composer's stack, taken before the page's code exists, handed to the page as it hydrates the server's composer (first-measured.ts `takeFirstStack`): the only way from a script the server's page runs to the app that loads after it.",
   },
   {
+    file: "apps/dashboard/src/lib/cawco/preview/tab-ahead.ts",
+    text: "window.cawcoTabAhead",
+    why: "The socket, the address and the page's frame an artifact's own tab starts from its HTML, before the page's code exists, handed to the pane as it starts: the only way from a script the server's page runs to the app that loads after it.",
+  },
+  {
     file: "apps/dashboard/src/lib/platform/frame-observer.ts",
     text: "window.ResizeObserver",
     why: "The window's own ResizeObserver made the shared observer's, so every observer the page or a library makes is batched in one.",

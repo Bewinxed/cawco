@@ -32,7 +32,7 @@
     whileIdle,
   } from "#lib/components/ui/button/pending-content.svelte";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
-  import { type EmptyAct, EmptyState } from "#lib/components/ui/empty/index.js";
+  import type { EmptyAct } from "#lib/components/ui/empty/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import pageBones from "#lib/components/ui/skeleton/bones/files-panel-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -68,22 +68,20 @@
   import { HEAD_PRIORITY, type HeadItem } from "../side/head";
   import SideSurface from "../side/SideSurface.svelte";
   import type { ComposerDraft } from "../transcript/composer-draft.svelte";
-  import BrowserAddress from "./BrowserAddress.svelte";
   import { browserHead } from "./browser-head";
   import ChangeLines from "./ChangeLines.svelte";
   import ChangesTag from "./ChangesTag.svelte";
-  import CommentRail from "./CommentRail.svelte";
+  import type CommentRail from "./CommentRail.svelte";
   import CommentsButton from "./CommentsButton.svelte";
   import CommentsCard from "./CommentsCard.svelte";
   import CoverState from "./CoverState.svelte";
   import { ChangeTour, lineOfActivity } from "./change-tour.svelte";
   import { CommentKit } from "./comment-kit.svelte";
   import { NEXT_COMMENT } from "./comment-rows";
-  import FrameDown from "./FrameDown.svelte";
+  import { downStatesAhead, downStatesModule } from "./down-states-module";
+  import { frameNode } from "./frame-node.svelte";
   import ModeButton from "./ModeButton.svelte";
   import ModeSwitch from "./ModeSwitch.svelte";
-  import PinFloat from "./PinFloat.svelte";
-  import PlacePick from "./PlacePick.svelte";
   import PreviewTools from "./PreviewTools.svelte";
   import { PageCover } from "./page-cover.svelte";
   import { isComposerMessage, PageWire } from "./page-wire.svelte";
@@ -106,7 +104,6 @@
   import { PreviewFrame } from "./preview-frame.svelte";
   import { PreviewReach } from "./preview-reach.svelte";
   import { StageCover } from "./stage-cover.svelte";
-  import ThreadSheet from "./ThreadSheet.svelte";
   import { previewTabHref } from "./tab-href";
   import { provideToolsFoot } from "./tools-foot";
   import { pageMessage } from "./wire";
@@ -122,6 +119,7 @@
     inset = false,
     tab = false,
     onScreen = true,
+    onthread,
   }: {
     instanceId: string;
     /**
@@ -141,6 +139,8 @@
      * with nothing beside it to close back to and no other tab to open.
      */
     tab?: boolean;
+    /** The thread the person has open, by its pin's number, as it opens and closes; null for none. */
+    onthread?: (pin: number | null) => void;
     /**
      * Drawn in the phone's sheet over the conversation (SideSheet): a sent
      * setup page puts the sheet away, so Caw's reply under it is read.
@@ -564,6 +564,25 @@
         }
       : null;
   };
+  const openThread = $derived(
+    paneDoc.pins.find((pin) => pin.id === pinThread.openPin)?.number ?? null
+  );
+  $effect(() => {
+    const pin = openThread;
+    untrack(() => onthread?.(pin));
+  });
+  // The list opened (or left open) before the page is up: its code comes now.
+  $effect(() => {
+    if (paneMode.listOpen) {
+      untrack(commentKit.loadKit);
+    }
+  });
+  // The page is up, or its down page stands: what is drawn once it is lost comes while the hub still answers.
+  $effect(() => {
+    if (previewFrame.settled) {
+      return untrack(downStatesAhead);
+    }
+  });
   /** The rail, for `/`: its search field takes the keyboard. */
   let rail = $state<ReturnType<typeof CommentRail>>();
   /** What the head's Comments counts: the comments, and the draft the page draws nowhere, which its list alone shows. */
@@ -929,6 +948,9 @@
 
 <!-- A browser's address, in the head's centre (BrowserAddress). -->
 {#snippet address(as: "bar" | "menu")}
+  {const BrowserAddress = $derived(
+    (await import("./BrowserAddress.svelte")).default
+  )}
   <BrowserAddress
     {as}
     connecting={!paneBrowser.browserViewing}
@@ -1076,6 +1098,7 @@
      over a canvas's own layer. -->
 {#snippet composerCard(room: Room)}
   {#if pinComposer.composing && commentKit.kit && commentKit.nextDraft}
+    {const PinFloat = $derived(commentKit.kit.PinFloat)}
     <PinFloat
       bare
       box={pinComposer.composing.at?.box ?? null}
@@ -1258,62 +1281,65 @@
 {/snippet}
 
 {#snippet railOf(layout: "beside" | "sheet")}
-  <CommentRail
-    bind:this={rail}
-    down={paneDoc.linkDown}
-    held={paneDoc.heldCount}
-    onsendheld={paneDoc.sendHeldNow}
-    onsendrefusedclosed={() => {
-      if (paneSubject.artifactId) {
-        paneDoc.keepSendRefused(paneSubject.artifactId, null);
-      }
-    }}
-    sendRefused={paneDoc.sendRefused}
-    focused={pinThread.focusedPin}
-    hold={paneDoc.listHold}
-    {layout}
-    live={pinThread.live}
-    onclose={() => paneMode.showList(false)}
-    onhover={(id) => previewFrame.post({ type: "cawco:hover-pin", id })}
-    onopen={pinThread.openCard}
-    onpage={() => {
-      if (pinThread.openPin) {
-        pinThread.closeCard();
-      }
-      pinComposer.composingPage = true;
-      previewFrame.post({ type: "cawco:compose-page" });
-    }}
-    onpageclose={pinComposer.cancelComposer}
-    pageComposer={composerBody}
-    pageOpen={pinThread.pageHung}
-    onresolve={(id, resolved) => pinThread.resolvePin(resolved, id)}
-    onretry={paneDoc.relink}
-    onretrypin={paneSend.retryPin}
-    onshown={(ids) => {
-      pinThread.railOrder = ids;
-    }}
-    open={pinThread.openPin}
-    whyNotSent={paneSend.notSentWhy}
-    heldFor={paneSend.heldFor}
-    unsent={unsentRows}
-    ondeleteunsent={() => {
-      paneDoc.endUnsent([...paneDoc.unsent.keys()]);
-      return Promise.resolve();
-    }}
-    awayOf={paneDoc.awayOf}
-    draft={pinComposer.strayDraft}
-    onopendraft={() => {
-      // Its composer has no pill to stand by: it stands in the page's corner, where the list would cover it.
-      paneMode.showList(false);
-      pinComposer.openStray();
-    }}
-    pins={paneDoc.pins}
-    retrying={paneSend.pinsRetrying}
-    unread={pinThread.unread}
-    bind:filter={pinThread.listFilter}
-    bind:scroll={pinThread.listScroll}
-    bind:sort={paneMode.railSort}
-  />
+  {#if commentKit.kit}
+    {const Rail = $derived(commentKit.kit.CommentRail)}
+    <Rail
+      bind:this={rail}
+      down={paneDoc.linkDown}
+      held={paneDoc.heldCount}
+      onsendheld={paneDoc.sendHeldNow}
+      onsendrefusedclosed={() => {
+        if (paneSubject.artifactId) {
+          paneDoc.keepSendRefused(paneSubject.artifactId, null);
+        }
+      }}
+      sendRefused={paneDoc.sendRefused}
+      focused={pinThread.focusedPin}
+      hold={paneDoc.listHold}
+      {layout}
+      live={pinThread.live}
+      onclose={() => paneMode.showList(false)}
+      onhover={(id) => previewFrame.post({ type: "cawco:hover-pin", id })}
+      onopen={pinThread.openCard}
+      onpage={() => {
+        if (pinThread.openPin) {
+          pinThread.closeCard();
+        }
+        pinComposer.composingPage = true;
+        previewFrame.post({ type: "cawco:compose-page" });
+      }}
+      onpageclose={pinComposer.cancelComposer}
+      pageComposer={composerBody}
+      pageOpen={pinThread.pageHung}
+      onresolve={(id, resolved) => pinThread.resolvePin(resolved, id)}
+      onretry={paneDoc.relink}
+      onretrypin={paneSend.retryPin}
+      onshown={(ids) => {
+        pinThread.railOrder = ids;
+      }}
+      open={pinThread.openPin}
+      whyNotSent={paneSend.notSentWhy}
+      heldFor={paneSend.heldFor}
+      unsent={unsentRows}
+      ondeleteunsent={() => {
+        paneDoc.endUnsent([...paneDoc.unsent.keys()]);
+        return Promise.resolve();
+      }}
+      awayOf={paneDoc.awayOf}
+      draft={pinComposer.strayDraft}
+      onopendraft={() => {
+        // Its composer has no pill to stand by: it stands in the page's corner, where the list would cover it.
+        paneMode.showList(false);
+        pinComposer.openStray();
+      }}
+      pins={paneDoc.pins}
+      retrying={paneSend.pinsRetrying}
+      unread={pinThread.unread}
+      bind:filter={pinThread.listFilter}
+      bind:scroll={pinThread.listScroll}
+      bind:sort={paneMode.railSort}
+    />
+  {/if}
 {/snippet}
 
 {#if inset}
@@ -1400,32 +1426,26 @@
 {#snippet frameTags()}
   {const servedOnFoot = $derived(!(inset || paneSheet.inGraph))}
   {#if previewReach.paneOrigin && previewFrame.frame}
-    {const { key, src } = $derived(previewFrame.frame)}
-    <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: load starts the overlay handshake. -->
-    <!-- biome-ignore lint/security/useIframeSandbox: the previewed app runs on its own origin (the preview proxy's), which is the boundary; a sandbox would take the forms, popups and downloads it is being tried with. -->
-    <iframe
-      data-ready={(!covered &&
-        (previewFrame.loaded || previewFrame.standing !== null)) ||
-        undefined}
-      class="absolute start-0 top-0 block h-over-safe-foot w-full scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-1 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100"
-      data-safe-bottom={servedOnFoot || undefined}
-      data-under-head
-      allow="clipboard-write"
-      inert={paneMode.unheard}
-      onerror={() => previewFrame.loadedFrame(key)}
-      onload={() => {
-        previewFrame.loadedFrame(key);
-        previewFrame.announce();
-      }}
-      name={framePlaceName(previewFrame.place)}
-      {src}
-      data-scheme={paneSubject.themedFrame ? theme.resolved : undefined}
-      title={sideWords.preview}
-      {@attach (node) => {
-        previewFrame.iframe = node;
-      }}
-      {@attach () => untrack(() => previewFrame.made())}
-    ></iframe>
+    {const { src } = $derived(previewFrame.frame)}
+    <!-- The frame itself is made by hand (frame-node.ts): an artifact's own tab hands over one already loading. -->
+    <div
+      class="contents"
+      {@attach frameNode(previewFrame, () => ({
+        // The previewed app runs on its own origin (the preview proxy's), which is the boundary: a sandbox would take the forms, popups and downloads it is being tried with.
+        allow: "clipboard-write",
+        class:
+          "absolute start-0 top-0 block h-over-safe-foot w-full scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-1 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100",
+        "data-ready":
+          !covered && (previewFrame.loaded || previewFrame.standing !== null),
+        "data-safe-bottom": servedOnFoot,
+        "data-scheme": paneSubject.themedFrame ? theme.resolved : false,
+        "data-under-head": true,
+        inert: paneMode.unheard,
+        name: framePlaceName(previewFrame.place),
+        src,
+        title: sideWords.preview,
+      }))}
+    ></div>
   {/if}
 {/snippet}
 
@@ -1596,6 +1616,7 @@
   {#if well.kind === "unopened"}
     <!-- The hub opened no origin for it (every preview port in use): its
          words, and Try again asks it again. -->
+    {const EmptyState = $derived((await downStatesModule()).EmptyState)}
     <div
       data-slot="down"
       data-unopened
@@ -1621,6 +1642,7 @@
   {:else if well.kind === "unreached"}
     <!-- This tab can't reach the preview's own origin: what failed, by its
          own cause, its fix, and where to switch how previews are reached. -->
+    {const EmptyState = $derived((await downStatesModule()).EmptyState)}
     <div
       data-slot="down"
       class="absolute inset-0 overflow-auto fold-room-0 pt-side-room"
@@ -1650,6 +1672,7 @@
   {:else if well.kind === "stage-error"}
     {const staged = $derived(well.staged)}
     <!-- The stage or the server didn't start, or failed its restarts: where the page would be. -->
+    {const EmptyState = $derived((await downStatesModule()).EmptyState)}
     <div
       data-slot="down"
       class="absolute inset-0 overflow-auto fold-room-0 pt-side-room"
@@ -1684,6 +1707,7 @@
     </div>
   {:else if well.kind === "never-drawn"}
     <!-- On its way past the time its stage is given: never an endless cover. -->
+    {const EmptyState = $derived((await downStatesModule()).EmptyState)}
     <div
       data-slot="down"
       class="absolute inset-0 overflow-auto fold-room-0 pt-side-room"
@@ -1724,6 +1748,7 @@
     </div>
   {:else if well.kind === "unrecorded"}
     <!-- Its server stopped, and no command to start it was kept: no Try again, only its session making it again. -->
+    {const EmptyState = $derived((await downStatesModule()).EmptyState)}
     <div
       data-slot="down"
       data-down="unrecorded"
@@ -1748,6 +1773,7 @@
     </div>
   {:else if well.kind === "down"}
     <!-- What happened, why and the way back, where the page would be (every frame's down state): the hub's word before any frame, else the proxy's page in it. -->
+    {const FrameDown = $derived((await downStatesModule()).FrameDown)}
     <FrameDown
       actionSize="sm"
       {...downWays}
@@ -1764,6 +1790,7 @@
     />
   {:else if well.kind === "not-loaded"}
     <!-- The browser's own error page stands in the frame: said in words, with the way back. -->
+    {const EmptyState = $derived((await downStatesModule()).EmptyState)}
     <div
       data-slot="down"
       class="absolute inset-0 overflow-auto fold-room-0 pt-side-room"
@@ -1789,12 +1816,14 @@
     </div>
   {/if}
   {#if previewFrame.picking}
+    {const PlacePick = $derived((await import("./PlacePick.svelte")).default)}
     <PlacePick
       oncancel={previewFrame.cancelPick}
       onpick={previewFrame.pickedPlace}
     />
   {/if}
-  {#if pinThread.railSheetDrawn}
+  {#if pinThread.railSheetDrawn && commentKit.kit}
+    {const ThreadSheet = $derived(commentKit.kit.ThreadSheet)}
     <!-- The rail as the well's bottom sheet, on a phone and in a pane under
          640px: the kit's drawer (ThreadSheet's host), its grabber and two
          stops, half its room where it opens and the whole room (HIG, Sheets:
@@ -1824,14 +1853,13 @@
       onmoved={() => pageCover.sayCovered?.()}
       flush={pinThread.threadPushed &&
         !!pinThread.cardPin &&
-        !!commentKit.kit &&
         !!commentKit.replyDraft}
       open={pinThread.railSheetOpen}
       short={pinThread.railShort}
       tall={sheet && !pinThread.railShort}
       bind:surface={pinThread.railSurface}
     >
-      {#if pinThread.threadPushed && pinThread.cardPin && commentKit.kit && commentKit.replyDraft}
+      {#if pinThread.threadPushed && pinThread.cardPin && commentKit.replyDraft}
         {#key pinThread.cardPin.id}
           {@render thread(pinThread.cardPin, commentKit.replyDraft, true, true)}
         {/key}
@@ -1887,6 +1915,7 @@
     {#if pinThread.cardPin && commentKit.kit && commentKit.replyDraft && !pinThread.threadPushed && !(pinThread.threadHung && pinThread.openPin)}
       {#key pinThread.cardPin.id}
         {#if paneLayout.floatSheet}
+          {const ThreadSheet = $derived(commentKit.kit.ThreadSheet)}
           <!-- On a phone and under a finger, the thread is the well's
                bottom sheet, dragged between its stops (ThreadSheet): it
                opens at half its room, the page lifted so the pin's pill
@@ -1914,6 +1943,7 @@
             )}
           </ThreadSheet>
         {:else}
+          {const PinFloat = $derived(commentKit.kit.PinFloat)}
           {const pinId = $derived(pinThread.cardPin.id)}
           {const hovered = $derived(pinHover.hoverPin?.id === pinId)}
           <PinFloat

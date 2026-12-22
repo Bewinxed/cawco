@@ -4,8 +4,8 @@
  * note, a Send, or a comment, its thread, its resolve or its deletion,
  * whatever it patches or opens.
  *
- * In the dashboard's panel the person writes their comments in the
- * dashboard, which writes them on its own link (dashboard artifact-doc.ts):
+ * The person writes their comments in the dashboard, its panel or the
+ * artifact's own tab, which writes them on its own link (dashboard artifact-doc.ts):
  * the page only says where one stands. Everything else is the page's to
  * write, by its key.
  *
@@ -37,7 +37,8 @@
  * there once, whichever way the page comes back to it (preview-server/
  * keyed-loads.ts), and each load the dashboard makes of it stands at a new
  * one, so a window the page opened holds no page that has a key. A tab whose page
- * loaded itself again (its own reload, a link it followed) is sent round by
+ * loaded itself again (a page the previewed one opened itself, away from
+ * the artifact's own address, which goes to the artifact's own tab) is sent round by
  * another origin, which leaves every window that held it behind, and is
  * ticketed as it comes back (serve.ts `sentRound`). A machine's app keeps
  * one origin for its every frame, so it is ticketed in a tab of its own
@@ -47,9 +48,8 @@
  * The worker keeps a page's write to `state` only when the overlay's
  * witness saw the person press that control just now: a trusted event
  * inside the element that names the key, an option it presses bound to that
- * option; and a comment, a reply or a resolve only as the person typed or
- * pressed it in the overlay's own comment tools (preview overlay
- * credit.ts `Act`). What names the keys a press writes: a choice's
+ * option; and of a comment only its deletion with the ink it stood on, as
+ * the person rubbed that ink out (preview overlay credit.ts `unsaid`). What names the keys a press writes: a choice's
  * `data-cawco-choice`, a named field's own `name` or `id`,
  * {@link KEEPS_ATTRIBUTE} for a value a control keeps with `cawco.set`, and
  * {@link SEND_ATTRIBUTE} on a Send.

@@ -154,7 +154,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   // (lib/platform/leaving.ts, `loadsRefused`), and a refused ask holds the read.
   // Beside whatever policy the hub gave a file it serves: both hold.
   response.headers.append("content-security-policy", "frame-ancestors 'self'");
-  // A route that keeps no opener at all (an artifact's link, routes/artifact) says so itself.
+  // A route that keeps no opener at all (a tab on its way back, routes/artifact) says so itself.
   if (!response.headers.has("cross-origin-opener-policy")) {
     const policy = openerPolicyFor(event.request.headers.get("sec-fetch-site"));
     if (policy) {

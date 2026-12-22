@@ -106,6 +106,7 @@ import {
 import { reached as answered, dataOf, refusalText, succeeded } from "../client";
 import { ARTIFACTS_ROOT, PREVIEW_PORTS_TEXT } from "../config";
 import type { ArtifactDocumentRow } from "../db/artifact-documents";
+import type { ArtifactRow } from "../db/artifacts";
 import type { LivePass } from "../db/preview-passes";
 import { isLoadOrigin, loadOrigin } from "../db/previews";
 import { decisionHostFile, decisionHostKey } from "../decision-host";
@@ -124,6 +125,7 @@ import {
   type FolderRow,
   isFolderRow,
   type MachineRow,
+  ownPlace,
   servedByMachine,
 } from "../preview-machine";
 import { HOP, isEmbed } from "../preview-origin";
@@ -264,7 +266,7 @@ const ticketedLoad = (request: Request, dashboards: string[]): boolean => {
  * `LOAD_MARK_PARAM`, preview-access.ts `spendLoadMark`): a browser's
  * navigation, never one the page's own origin started. The mark rides on
  * the one address the entry sent the browser to, minted by the dashboard's
- * signed-in redirect, whose answer keeps no opener's window, so no script
+ * page a tab goes round by, which keeps no opener's window, so no script
  * of the page's origin holds the window it loads in.
  */
 const markedLoad = (request: Request): boolean =>
@@ -1104,10 +1106,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     ]);
     const overlayAt = framed ? script : kept.script(script);
     const shown = shownAt(artifactId, framed);
-    const session = env.store.sessionName(artifactId);
     const etag = documentEtag([
       row.etag,
-      session,
       shown,
       inside,
       stats.mtimeMs,
@@ -1133,7 +1133,6 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       mount,
       overlayAt,
       pathname,
-      session,
       versioned: versioned !== null,
       writeTicket: writeTicket ?? null,
     });
@@ -1141,12 +1140,6 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       headers: composed.links ? { ...headers, link: composed.links } : headers,
     });
   }
-
-  /** The overlay tag's word on the session that made artifact `id` (store.ts `sessionName`); none when no session the hub keeps made it. */
-  const sessionData = (id: string): { session?: string } => {
-    const name = env.store.sessionName(id);
-    return name === null ? {} : { session: name };
-  };
 
   /** Artifact `id`'s revision now, which a page only shown says its faults are of (core page-faults.ts). */
   const revisionOf = (id: string): number =>
@@ -1161,7 +1154,6 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     artifact: row.id,
     kind: "preview",
     revision: String(row.revision),
-    ...sessionData(row.id),
   });
   /** Those on CawCo's viewer of one of its files: none in a panel, whose hello names the artifact. */
   const viewerData = (row: FolderRow, framed: boolean) =>
@@ -1423,7 +1415,6 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
           id: row.id,
           kind: row.kind,
           revision: row.revision,
-          session: env.store.sessionName(row.id),
         },
         ticket,
       }
@@ -1543,7 +1534,6 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       () => ({
         maps: row?.seedMaps ?? "{}",
         state: row?.seedState ?? "",
-        ...sessionData(artifactId),
       }),
       { embed, ticket }
     );
@@ -1839,6 +1829,30 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
   };
 
   /**
+   * Paired browser `deviceId`'s tab at artifact `loaded`'s own address, sent
+   * to the artifact's own tab on the dashboard it is paired at (core
+   * `artifactTabPath`), by way of the page that brings along what this
+   * origin kept unsent of it (core unsent-words.ts `UNSENT_PATH`). Null at
+   * any other address, a page the previewed one opened itself.
+   */
+  const toOwnTab = (
+    url: URL,
+    deviceId: string | null,
+    loaded: ArtifactRow
+  ): Response | null => {
+    const dashboard =
+      `${url.pathname}${url.search}` === ownPlace(loaded)
+        ? dashboardOf(deviceId, url)
+        : undefined;
+    if (!dashboard) {
+      return null;
+    }
+    const by = new URL(UNSENT_PATH, url);
+    by.hash = new URLSearchParams({ of: loaded.id, to: dashboard }).toString();
+    return roundPage(by.href, false);
+  };
+
+  /**
    * The person's tab, whose page loaded itself again (its own reload, a
    * link it followed), sent round by another origin of this server's before
    * it is served ({@link ROUND_PATH}). A load the page's own origin started
@@ -1856,7 +1870,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
    * A paired browser's goes round by its dashboard instead, whose page shows
    * the key that a mark is minted for (dashboard routes/artifact/[id]): its
    * pass alone brings no load a mark. So does its tab the person loaded again
-   * or typed, which no mark came with.
+   * or typed, which no mark came with. One at the artifact's own address
+   * goes to the artifact's own tab there, and stays ({@link toOwnTab}).
    */
   const sentRound = async (
     request: Request,
@@ -1871,9 +1886,17 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     if (
       !(opens(request) && pass && loaded) ||
       said("sec-fetch-dest") !== "document" ||
-      !(site === "same-origin" || (pass.browser && site !== "cross-site")) ||
       said("sec-purpose") !== null ||
-      pass.instanceId !== null ||
+      pass.instanceId !== null
+    ) {
+      return null;
+    }
+    const own = pass.browser ? toOwnTab(url, pass.deviceId, loaded) : null;
+    if (own) {
+      return own;
+    }
+    if (
+      !(site === "same-origin" || (pass.browser && site !== "cross-site")) ||
       hasWorker(key, pass.deviceId)
     ) {
       return null;
@@ -2087,11 +2110,12 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
  * The page that sends its tab round by `address` before any script of the
  * app's runs; a window another of the app's opened and holds goes on to the
  * page as it is instead (core `OPENED_PARAM`). A script of the app's that
- * reads `address` here can only send a tab round by it.
+ * reads `address` here can only send a tab round by it. The page's own hash
+ * goes along (`hashed`), but to an address that has one.
  */
-const roundPage = (address: string): Response =>
+const roundPage = (address: string, hashed = true): Response =>
   new Response(
-    `<!doctype html><meta name="color-scheme" content="light dark"><script>if(opener){const u=new URL(location.href);u.searchParams.set(${JSON.stringify(OPENED_PARAM)},"1");location.replace(u.href)}else{location.replace(${JSON.stringify(address)}+location.hash)}</script>`,
+    `<!doctype html><meta name="color-scheme" content="light dark"><script>if(opener){const u=new URL(location.href);u.searchParams.set(${JSON.stringify(OPENED_PARAM)},"1");location.replace(u.href)}else{location.replace(${JSON.stringify(address)}${hashed ? "+location.hash" : ""})}</script>`,
     {
       headers: {
         "cache-control": "no-store",

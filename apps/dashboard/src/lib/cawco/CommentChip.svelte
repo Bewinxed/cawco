@@ -64,6 +64,7 @@
   import { markState } from "./preview/PinMark.svelte";
   import { pinQuestions } from "./preview/pin-questions";
   import ThreadSheet from "./preview/ThreadSheet.svelte";
+  import { previewTabHref } from "./preview/tab-href";
   import RowFault from "./RowFault.svelte";
   import { openReference } from "./reference-open.svelte";
   import { refusals } from "./refusals.svelte";
@@ -466,7 +467,7 @@
       : previewWords.unnamed.session}
     draft={held.draft}
     fromChip
-    link={`${location.origin}/artifact/${encodeURIComponent(named?.artifact ?? "")}?pin=${shown.number}`}
+    link={`${location.origin}${previewTabHref(named?.artifact ?? "", { pin: shown.number })}`}
     marked={false}
     name={pinName(shown)}
     onclose={() => close(true)}

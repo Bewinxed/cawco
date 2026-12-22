@@ -28,11 +28,9 @@
  * reload and goes to the hub as the socket syncs again (the hub asks for
  * what it lacks on every open, artifacts/sync.ts). A write the hub refused
  * is cleared from the device with the doc that held it, and its reason said.
- * The person's own words are written here only where the comment tools are
- * the overlay's: a page in a tab of its own ({@link artifact.comment}). In
- * the dashboard's panel the dashboard writes them, on its own link; the page
- * draws the comment it hands over at once ({@link artifact.hold}). A browser that keeps no
- * IndexedDB keeps nothing on the device. Where the page may start no worker
+ * The person's own words are never written here: the dashboard writes them,
+ * on its own link, and the page draws the comment it hands over at once
+ * ({@link artifact.hold}). A browser that keeps no IndexedDB keeps nothing on the device. Where the page may start no worker
  * (a Content-Security-Policy that refuses one), the page keeps no doc.
  */
 
@@ -47,18 +45,7 @@ import {
   changedEntry,
   choiceEntryProblem,
 } from "@cawco/core/choices";
-import {
-  type CommentTarget,
-  commentOn,
-  deletePin,
-  goneOf,
-  newId,
-  type Pin,
-  readPins,
-  replyToPin,
-  resolvePin,
-  writePin,
-} from "@cawco/core/comments/model";
+import { goneOf, newId, type Pin, writePin } from "@cawco/core/comments/model";
 import { pageDocName, tendDeviceDocs } from "@cawco/core/doc-link";
 import type { MapDoc } from "@cawco/core/doc-maps";
 import { mapsOf, PIN_MAPS } from "@cawco/core/doc-maps";
@@ -66,16 +53,12 @@ import { docMeta } from "@cawco/core/doc-meta";
 import { pageWaits } from "@cawco/core/held-sends";
 import type { InkGroup } from "@cawco/core/ink";
 import { pageByOf } from "@cawco/core/stage";
-import { stillUnsent, type UnsentDraft } from "@cawco/core/unsent-words";
-import { commentWords } from "@cawco/core/words/comments";
 import { pageWritesWords } from "@cawco/core/words/page-writes";
 import { here } from "./boot";
 import { NO_ARTIFACT, type State } from "./bridge";
-import type { Act } from "./credit";
 import type { DeviceCopy, FromWorker, SendOutcome } from "./doc-wire";
 import { faultSaid } from "./faults";
 import { Mirror } from "./mirror";
-import { refusedOf } from "./refused-words";
 import { NOT_PRESSED, witness } from "./witness";
 
 /** Where an artifact's doc is synced: the listener's path, under the dashboard's preview prefix in its frame. */
@@ -151,8 +134,6 @@ export interface Watchers {
   state: (keys: Set<string> | null, remote: boolean) => void;
   /** The doc has the hub's state for the first time since it was joined. */
   synced: () => void;
-  /** What of the person's this origin kept unsent from before (core unsent-words.ts), for the dashboard to take over. */
-  unsent: (drafts: UnsentDraft[]) => void;
 }
 
 const sameEntry = (a: ChoiceEntry | undefined, b: ChoiceEntry): boolean =>
@@ -420,18 +401,6 @@ const restart = (generation: number) => {
   handed();
 };
 
-/**
- * One write of the person's words by the overlay's own tools, as `act`: a
- * sentence when it wasn't kept, as the witness saw the person do no such
- * thing, or the hub would keep none from this page.
- */
-const persons = <T>(act: Act, write: () => T): T | string => {
-  if (!witness.vouches()) {
-    return commentWords.notFromHere;
-  }
-  return witness.did(act) ? write() : pageWritesWords.unkeyedWords;
-};
-
 /** What the worker says. */
 const heard = (message: FromWorker) => {
   switch (message.type) {
@@ -479,16 +448,6 @@ const heard = (message: FromWorker) => {
       return;
     case "replaced":
       restart(message.generation);
-      return;
-    case "unsent":
-      watchers.unsent?.([
-        ...message.drafts,
-        ...stillUnsent(
-          refusedOf(joined?.id ?? "", mirror),
-          readPins(mirror),
-          goneOf(mirror)
-        ),
-      ]);
       return;
     case "unkept":
       // A script of the page's wrote past the overlay: told to the page, and to its agent with the page's other faults.
@@ -675,25 +634,6 @@ export const artifact = {
   /** The doc as it is now, its mirror: the ink (ink.ts) reads and writes its `ink`, `moved` and `pins`. */
   doc: (): MapDoc => mirror,
 
-  /** The person's comment on `target`, sent in the overlay's own tools: its pin, or why it wasn't kept. */
-  comment: (target: CommentTarget, text: string): Pin | string =>
-    persons({ kind: "comment", text }, () =>
-      commentOn(mirror, target, { text })
-    ),
-  /** The person's words in pin `pin`'s thread, sent in the overlay's own tools; why they weren't kept, or null. */
-  reply: (pin: string, text: string): string | null =>
-    persons({ kind: "reply", pin, text }, () =>
-      replyToPin(mirror, pin, { text })
-    ),
-  /** The person resolved pin `pin`, or reopened it, in the overlay's own tools; why it wasn't kept, or null. */
-  resolve: (pin: string, resolved: boolean): string | null =>
-    persons({ kind: "resolve", pin, resolved }, () =>
-      resolvePin(mirror, pin, resolved)
-    ),
-  /** The person deleted pin `pin` in the overlay's own tools; why it wasn't, or null. */
-  remove: (pin: string): string | null =>
-    persons({ kind: "delete", pin }, () => deletePin(mirror, pin)),
-
   /** A comment the panel wrote on its own link, or holds unsent, drawn here before the hub brings it, and where that link is down; `ink`, what it stands on where the doc lacks it. */
   hold: (pin: Pin, ink?: InkGroup): void => {
     if (!(mirror.getMap("pins").has(pin.id) || goneOf(mirror).has(pin.id))) {
@@ -762,8 +702,6 @@ export const artifact = {
         sentWaited: meta.get("sentWaited"),
         waits: meta.get("waits"),
       }),
-      /** What the person calls the session that made it, as the hub names it (server.ts `stampSession`); null before. */
-      session: meta.get("session") ?? null,
     };
   },
 

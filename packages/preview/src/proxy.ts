@@ -233,7 +233,6 @@ export async function keyOverlay(
       id: string;
       kind: string;
       revision: number;
-      session: string | null;
     };
     /** The load's one-time ticket for the artifact's write key, as {@link InjectedAs} carries it. */
     ticket?: string | undefined;
@@ -258,9 +257,6 @@ export async function keyOverlay(
           element.setAttribute("data-artifact", named.id);
           element.setAttribute("data-kind", named.kind);
           element.setAttribute("data-revision", String(named.revision));
-          if (named.session !== null) {
-            element.setAttribute("data-session", named.session);
-          }
         }
         if (owed !== undefined) {
           element.setAttribute(`data-${KEYED_DATA}`, "");

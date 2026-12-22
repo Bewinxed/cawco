@@ -131,7 +131,9 @@ export interface BrowsersDeps {
 }
 
 /** The browser `instance` uses: its project's, else its machine's. */
-const browserKeyOf = (instance: InstanceRow): BrowserKey =>
+export const browserKeyOf = (
+  instance: Pick<InstanceRow, "machineId" | "projectId">
+): BrowserKey =>
   instance.projectId
     ? `project:${instance.projectId}`
     : `machine:${instance.machineId}`;

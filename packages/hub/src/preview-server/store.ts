@@ -8,7 +8,6 @@
  */
 import { Database } from "bun:sqlite";
 import { machineLabel } from "@cawco/core/machine-names";
-import { resolveSessionTitle } from "@cawco/core/title";
 import { previewWords } from "@cawco/core/words/preview";
 import { and, eq, isNull, or, type SQL, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/bun-sqlite";
@@ -20,7 +19,6 @@ import {
 } from "../db/artifact-documents";
 import { type ArtifactRow, artifactOf } from "../db/artifacts";
 import { pageKeysOf } from "../db/hub-auth";
-import { startedInColumn } from "../db/own-folder";
 import { previewPassesDb } from "../db/preview-passes";
 import {
   artifactOrigin,
@@ -33,7 +31,6 @@ import {
   agents,
   artifactDocuments,
   artifacts,
-  instances,
   shownPreviews,
 } from "../db/schema";
 
@@ -223,32 +220,6 @@ export const openPreviewStore = (path = DB_PATH) => {
       return hostname
         ? machineLabel(hostname)
         : previewWords.unnamed.machine.mid;
-    },
-    /**
-     * What the person calls the session that made artifact `id`, as the
-     * dashboard names it (core `resolveSessionTitle`: its title, the one the
-     * hub derived from its first message, its folder, its id); null for an
-     * artifact no session made, or a session the hub no longer keeps.
-     */
-    sessionName: (id: string): string | null => {
-      const row = db
-        .select({
-          id: instances.id,
-          title: instances.title,
-          derivedTitle: instances.derivedTitle,
-          startedIn: startedInColumn,
-        })
-        .from(artifacts)
-        .innerJoin(instances, eq(instances.id, artifacts.instanceId))
-        .where(eq(artifacts.id, id))
-        .get();
-      return row
-        ? resolveSessionTitle({
-            title: row.title ?? row.derivedTitle,
-            cwd: row.startedIn,
-            id: row.id,
-          })
-        : null;
     },
     close: () => client.close(),
   };

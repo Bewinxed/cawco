@@ -45,7 +45,7 @@ setMark();
 installHold();
 here.tag = document.currentScript as HTMLScriptElement | null;
 // Before the history watch and any script of the page's: the page never reads them as its own.
-here.linked = takeOwnAddress();
+takeOwnAddress();
 watchHistory();
 watchMedia();
 

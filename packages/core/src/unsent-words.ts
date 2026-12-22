@@ -18,8 +18,10 @@
  *   there and lets go of them once the dashboard has them on disk;
  * - the dashboard's unsent-words.svelte.ts, which opens it once per origin
  *   and keeps the drafts until each is sent or deleted;
- * - a page's own tab, which says how many its origin kept and, pressed, hands
- *   them to the dashboard ({@link UNSENT_ASKED});
+ * - a tab found at a page's own address, which goes by {@link UNSENT_PATH} to
+ *   the artifact's own tab on the dashboard and brings along what its origin
+ *   kept in a tab ({@link UNSENT_ASKED}; hub preview-server/serve.ts
+ *   `toOwnTab`);
  * - preview overlay/refused-words.ts, what localStorage kept of them, read;
  * - preview overlay/old-copy.ts, by which a page's own worker takes the rest
  *   of the old copy: ink, a canvas's drawing, and picks its seal proves.

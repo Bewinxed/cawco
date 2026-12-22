@@ -33,11 +33,9 @@
 import { bytesToBase64 } from "@cawco/core/base64";
 import type { ChoiceEntry } from "@cawco/core/choices";
 import {
-  goneOf,
   honourDeletions,
   indexEntries,
   isSendControl,
-  readPins,
 } from "@cawco/core/comments/model";
 import {
   ARTIFACT_GONE,
@@ -65,7 +63,6 @@ import {
   WRITE_KEY_HEADER,
   WRITE_KEY_PARAM,
 } from "@cawco/core/page-writes";
-import { draftsIn, stillUnsent } from "@cawco/core/unsent-words";
 import { cutShort } from "@cawco/core/words/helpers";
 import { pageWritesWords } from "@cawco/core/words/page-writes";
 import { IndexeddbPersistence } from "y-indexeddb";
@@ -83,13 +80,11 @@ import {
   type Map as YMap,
 } from "yjs";
 import {
-  type Acts,
-  actOf,
+  CREDIT_MS,
   type Credits,
   canonical,
   credit,
   credited,
-  heardAct,
   pressOf,
   sendPressed,
   unsaid,
@@ -137,8 +132,8 @@ const TRAILING_SLASH = /\/$/u;
 
 /** The presses the witness told of, standing now. */
 const credits: Credits = new Map();
-/** The person's acts in the comment tools the witness told of, not yet written. */
-const acts: Acts = [];
+/** When the witness last told of a press that rubs ink out (`performance.now()`). */
+let rubbedAt = Number.NEGATIVE_INFINITY;
 
 /** Whether the hub keeps the person's words from this page (core page-writes.ts): it holds its key, or stands where a browser vouches for no load. */
 const vouches = (): boolean =>
@@ -469,9 +464,9 @@ const OLD_REST = new Set(["ink", "moved", "elements", "files"]);
 /**
  * This artifact's copy from before the update core unsent-words.ts names,
  * read once the hub's doc is in, once: what of its ink, its drawing and its
- * picks the hub never had is written onto the doc, and the person's words
- * in it are the dashboard's to take over; those it hasn't yet are told
- * the page. This move's alone, and deleted with it.
+ * picks the hub never had is written onto the doc. The person's words in it
+ * are the dashboard's to take over (overlay unsent.ts). This move's alone,
+ * and deleted with it.
  */
 let oldRead = false;
 const takeOld = async () => {
@@ -481,7 +476,6 @@ const takeOld = async () => {
   }
   oldRead = true;
   if (!(await oldCopies()).includes(id)) {
-    post({ type: "unsent", drafts: [] });
     return;
   }
   const old = await openOldCopy(id);
@@ -499,10 +493,6 @@ const takeOld = async () => {
         (root) => OLD_REST.has(root) || (picked && root === "state")
       );
     }
-    const words = (await old.wasTaken("words"))
-      ? []
-      : stillUnsent(draftsIn(old.doc, id), readPins(doc), goneOf(doc));
-    post({ type: "unsent", drafts: words });
     await old.taken("rest");
   } finally {
     old.close();
@@ -695,7 +685,7 @@ const write = (ops: WriteOp[]) => {
   const at = performance.now();
   const words = trust?.said.app
     ? []
-    : unsaid(vouches() ? acts : [], ops, doc, at);
+    : unsaid(vouches() && at - rubbedAt < CREDIT_MS, ops, doc);
   const picks = ops.filter((op) => unpressed(op, at));
   const unkept = new Set([...words, ...picks]);
   doc.transact(() => {
@@ -915,7 +905,7 @@ const tookKey = (key: string | null) => {
   keyCame();
 };
 
-/** What the witness's port carries: the page's write key, a press it saw, an act in the comment tools, or what the page says. */
+/** What the witness's port carries: the page's write key, a press it saw, one that rubs ink out, or what the page says. */
 const heardOnPort = (data: unknown) => {
   if (typeof data !== "object" || data === null) {
     return;
@@ -932,11 +922,8 @@ const heardOnPort = (data: unknown) => {
     }
     return;
   }
-  if ("act" in data && typeof data.act === "string") {
-    const act = actOf(JSON.parse(data.act));
-    if (act) {
-      heardAct(acts, act, performance.now());
-    }
+  if ("rubs" in data) {
+    rubbedAt = performance.now();
     return;
   }
   if ("say" in data && typeof data.say === "object" && data.say !== null) {
