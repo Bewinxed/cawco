@@ -313,7 +313,10 @@ function field(placeholder: string, sendLabel: string, onSubmit: () => void) {
   send.title = sendLabel;
   const fit = () => {
     area.style.blockSize = "auto";
-    area.style.blockSize = `${Math.min(area.scrollHeight, FIELD_MOST)}px`;
+    // Measured while its card is hidden it says 0: it stands at its one line (the sheet's) until it is typed in.
+    area.style.blockSize = area.scrollHeight
+      ? `${Math.min(area.scrollHeight, FIELD_MOST)}px`
+      : "";
     send.disabled = area.value.trim() === "";
   };
   area.addEventListener("input", fit);
