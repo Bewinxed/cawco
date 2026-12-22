@@ -107,6 +107,10 @@
   });
 
   type BarItemLooks = VariantProps<typeof barItemVariants>;
+
+  /** A title that opens nothing (`heading`): the title form's box as plain text, with none of a control's states (HIG, Toolbars: the view title), its words 8px in, which leading a head stands them on the pane's inset. */
+  const HEADING =
+    "relative m-0 [--box-px:var(--spacing-items)] mark-box mark-h-glass-item inline-flex min-h-glass-item min-w-0 max-w-full shrink items-center text-tx";
 </script>
 
 <script lang="ts">
@@ -124,7 +128,9 @@
    * with `href`, else a button; `props` are a primitive's trigger props (a
    * menu's, a popover's, a sheet's Close), merged in. Its symbol is `icon`,
    * or what `children` draws in its place (a machine's mark, Caw's head, a
-   * title's words).
+   * title's words). A title nothing is behind (`heading`) is the view's
+   * heading, its whole words in the same tooltip, which a tap opens too: a
+   * press on it means nothing else, and a finger has no other way to them.
    */
   import { placeIconCut } from "@cawco/icons/cut";
   import { mergeProps } from "bits-ui";
@@ -142,6 +148,7 @@
     keys,
     tip,
     tipOff = false,
+    tipPresses,
     pressed,
     marked = false,
     open = false,
@@ -149,6 +156,7 @@
     count,
     countLook,
     form,
+    heading = false,
     tone,
     layout,
     lines,
@@ -163,6 +171,8 @@
     icon?: Component<Record<string, unknown>>;
     /** What it draws in its symbol's place. */
     children?: Snippet;
+    /** It is the view's title and opens nothing: a heading, never a button with nothing to press. */
+    heading?: boolean;
     /** Where it goes, as a link. */
     href?: string;
     onclick?: (event: MouseEvent & { currentTarget: HTMLElement }) => void;
@@ -172,6 +182,8 @@
     tip?: string | false;
     /** Its tooltip stands down (what it opened stands under it and says it all). */
     tipOff?: boolean;
+    /** Presses on the framed page under it, which close a title's tooltip (Tip `presses`). */
+    tipPresses?: number;
     /** A toggle: on (`aria-pressed`), drawn in the selected wash. */
     pressed?: boolean;
     /** It holds changed values, or is its switch's chosen segment (BarSegments): the selected wash, without being a toggle. */
@@ -235,7 +247,28 @@
       }).filter(([, value]) => value !== undefined)
     )
   );
-  const look = $derived(barItemVariants({ form, tone, layout, lines, size }));
+  const look = $derived(
+    heading ? HEADING : barItemVariants({ form, tone, layout, lines, size })
+  );
+  /**
+   * What describes it: the caller's words and its open tooltip both. The
+   * tooltip stands on the control that names it here (anchored.svelte.ts),
+   * so a caller's description in its place left it on no control at all.
+   */
+  const describedBy = (tipProps: Record<string, unknown>) =>
+    [
+      tipProps["aria-describedby"],
+      props["aria-describedby"],
+      rest["aria-describedby"],
+    ]
+      .filter(Boolean)
+      .join(" ") || undefined;
+  const tag = $derived.by(() => {
+    if (heading) {
+      return "h2";
+    }
+    return href ? "a" : "button";
+  });
 </script>
 
 {#snippet body()}
@@ -259,15 +292,23 @@
 
 {#snippet item(tipProps: Record<string, unknown>)}
   <svelte:element
-    this={href ? "a" : "button"}
-    data-bar-item
+    this={tag}
+    data-bar-item={heading ? undefined : ""}
     data-box
-    {...mergeProps(tipProps, props, rest, own, { onclick })}
-    aria-label={label}
-    class={[look, "bar-count-foot"]}
+    {...mergeProps(
+      // A heading is no Tab stop for its tooltip.
+      heading ? { ...tipProps, tabindex: undefined } : tipProps,
+      props,
+      rest,
+      own,
+      { onclick }
+    )}
+    aria-describedby={describedBy(tipProps)}
+    aria-label={heading ? undefined : label}
+    class={[look, !heading && "bar-count-foot"]}
     {href}
     style:--count-glyph="var(--spacing-icon-20)"
-    type={href ? undefined : "button"}
+    type={tag === "button" ? "button" : undefined}
     bind:this={ref}
   >
     {@render body()}
@@ -277,7 +318,14 @@
 {#if tip === false}
   {@render item({})}
 {:else}
-  <Tip disabled={tipOff} {glide} {keys} label={tip ?? label}>
+  <Tip
+    disabled={tipOff}
+    {glide}
+    {keys}
+    label={tip ?? label}
+    presses={tipPresses}
+    tap={heading}
+  >
     {#snippet children(tipProps)}
       {@render item(tipProps)}
     {/snippet}

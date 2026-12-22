@@ -23,6 +23,7 @@
    */
   import { type Snippet, untrack } from "svelte";
   import { createAttachmentKey } from "svelte/attachments";
+  import { on } from "svelte/events";
   import type { AnchorPair } from "../anchored.svelte.js";
   import { KbdGroup } from "../kbd/index.js";
   import type { Glide } from "./glide";
@@ -37,6 +38,7 @@
     side = "bottom",
     disabled = false,
     tap = false,
+    presses = 0,
     anchor,
     ontoggle,
     glide,
@@ -53,6 +55,8 @@
     disabled?: boolean;
     /** A touch press opens it, as a resting pointer does. */
     tap?: boolean;
+    /** Presses heard where this document hears none (a framed page's own): each closes it, as a press outside does. */
+    presses?: number;
     /** What it stands beside, where that is more than its trigger: an element, or a box across one and along another. */
     anchor?: Element | AnchorPair;
     /** It opened or closed. */
@@ -155,6 +159,29 @@
     if (disabled) {
       open = false;
     }
+  });
+  $effect(() => {
+    if (presses > 0) {
+      open = false;
+    }
+  });
+  // One a tap opened closes on a press anywhere but its control. bits-ui
+  // hands a press outside to the layer it stands in, and a sheet pressed
+  // inside itself stays, so the tooltip stood on over what was pressed next.
+  $effect(() => {
+    if (!(tap && open)) {
+      return;
+    }
+    return on(
+      document,
+      "pointerdown",
+      (event) => {
+        if (!(event.target instanceof Node && drawn?.contains(event.target))) {
+          open = false;
+        }
+      },
+      { capture: true, passive: true }
+    );
   });
   /** The pointer rests on a control inside the trigger, which speaks for itself. */
   let inside = $state(false);

@@ -412,6 +412,15 @@
     return width;
   }
 
+  /** A lead's words whole on one line, as they would draw: held to one line for the read, since words that wrap are only as wide as the room they were given, and a name read so would ask for less each time. */
+  function wholeWords(lead: HTMLElement): number {
+    const was = lead.style.whiteSpace;
+    lead.style.whiteSpace = "nowrap";
+    const whole = laidOut(lead) + runsPast(lead);
+    lead.style.whiteSpace = was;
+    return whole;
+  }
+
   /**
    * The name's box at its lead's own width, up to {@link NAME_KEEPS}: its
    * inset and ring room around it. Its lead is the title, or the part of a
@@ -425,7 +434,7 @@
     const pad =
       (Number.parseFloat(style.paddingInlineStart) || 0) +
       (Number.parseFloat(style.paddingInlineEnd) || 0);
-    const own = lead ? laidOut(lead) + runsPast(lead) + pad : 0;
+    const own = lead instanceof HTMLElement ? wholeWords(lead) + pad : 0;
     return Math.ceil(Math.min(own, NAME_KEEPS + pad));
   }
 
@@ -448,16 +457,17 @@
     // insets), as drawn now: the control less the part of it that holds the
     // lead, so a line under the lead (a title's description, cut at the
     // name's room) is never counted as more the name wants.
-    const control = lead.closest("button") ?? lead;
+    const control = lead.closest("button, h2") ?? lead;
     let holder: Element = lead;
-    while (holder.parentElement && holder.parentElement !== control) {
+    while (
+      holder !== control &&
+      holder.parentElement &&
+      holder.parentElement !== control
+    ) {
       holder = holder.parentElement;
     }
     const around = laidOut(control) - laidOut(holder);
-    const was = lead.style.whiteSpace;
-    lead.style.whiteSpace = "nowrap";
-    const whole = laidOut(lead) + runsPast(lead);
-    lead.style.whiteSpace = was;
+    const whole = wholeWords(lead);
     const style = getComputedStyle(name);
     const pad =
       (Number.parseFloat(style.paddingInlineStart) || 0) +
@@ -809,7 +819,10 @@
       data-controlled={titleControl ? "" : undefined}
       data-switched={switcher && switcherAt === "start" ? "" : undefined}
       class={[
-        "flex min-w-(--name-keeps) flex-1 items-center overflow-hidden fold-flat [&>*]:max-w-full data-led:me-0 data-led:flex-initial",
+        // An artifact's title stands in a glass of its own, whose edge and
+        // shadow run past this box, and cuts its words itself.
+        of !== "preview" && "overflow-hidden fold-flat",
+        "flex min-w-(--name-keeps) flex-1 items-center [&>*]:max-w-full data-led:me-0 data-led:flex-initial",
         hasName &&
           "-m-inside p-inside ps-inset data-switched:ps-items data-controlled:not-data-switched:ps-inside not-data-controlled:first:-ms-items",
       ]}

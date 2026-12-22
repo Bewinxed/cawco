@@ -34,8 +34,6 @@ export interface WellFacts {
   /** The pane draws a page frame of its own (no canvas stage, no browser stream). */
   readonly framed: boolean;
   readonly hubHeld: boolean;
-  /** What the cover says while nothing says what the page waits on: the artifact on its way, by its title; null for one with none. */
-  readonly named: CoverWaiting | null;
   readonly neverDrawn: boolean;
   readonly notLoaded: boolean;
   /** The artifact pressed is on its way, its frame not said by the hub yet; never a canvas's, whose stage is its own. */
@@ -62,10 +60,7 @@ export interface WellFacts {
  * 9. `loading` until the page is drawn, with nothing to wait on; else 10. `ready`.
  */
 export const wellState = (facts: WellFacts): WellState => {
-  const loading: WellState = {
-    kind: "loading",
-    waiting: facts.waiting ?? facts.named,
-  };
+  const loading: WellState = { kind: "loading", waiting: facts.waiting };
   if (facts.opening) {
     return loading;
   }

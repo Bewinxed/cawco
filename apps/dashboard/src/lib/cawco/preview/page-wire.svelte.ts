@@ -109,6 +109,9 @@ export class PageWire {
   /** The page's links, as its program names them (a page's only; none for one with no program): their faces said, and an ask to open one answered. */
   readonly links: FrameLinks;
 
+  /** Presses the page heard (`cawco:press`): each closes the title's tooltip, a press on the page being outside it. */
+  presses = $state(0);
+
   constructor(deps: PageWireDeps) {
     this.#deps = deps;
     this.links = new FrameLinks(
@@ -342,12 +345,9 @@ export class PageWire {
       case "cawco:press":
         // A press on the page, outside the composer: the outside-press rule,
         // heard from the page's own process. A thread stays: it closes by its
-        // Close or Esc alone. The design graph's open layers close on it, a
-        // press on its stage being outside them.
+        // Close or Esc alone.
         pinComposer.cancelComposer();
-        if (paneSheet.link) {
-          paneSheet.link.presses += 1;
-        }
+        this.presses += 1;
         break;
       case "cawco:pin-at":
         pinThread.heardPinAt(message);

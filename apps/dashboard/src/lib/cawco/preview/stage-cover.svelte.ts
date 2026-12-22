@@ -7,7 +7,6 @@ import {
   STAGE_READY_MS,
   stageErrorReason,
 } from "@cawco/core/stage";
-import { decisionsWords } from "@cawco/core/words/decisions";
 import { sheetWords } from "@cawco/core/words/sheet";
 import { removeArtifact } from "../artifact-api";
 import { Asker, type AskHereRequest } from "../ask-here.svelte";
@@ -148,13 +147,6 @@ export class StageCover {
       framed: !(
         this.#deps.paneSubject.isCanvas || this.#deps.paneSubject.isBrowser
       ),
-      named: this.#deps.paneSubject.artifact?.title
-        ? {
-            line: decisionsWords.previewOpening(
-              this.#deps.paneSubject.artifact.title
-            ),
-          }
-        : null,
       opening:
         this.#deps.paneSubject.opening && !this.#deps.paneSubject.isCanvas,
       unrecordedDown: this.unrecordedDown,

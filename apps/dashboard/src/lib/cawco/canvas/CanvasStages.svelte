@@ -19,6 +19,7 @@
     PREVIEW_LOCKED_MESSAGE,
   } from "@cawco/core/preview/routes";
   import { commonWords } from "@cawco/core/words/common";
+  import { waitWords } from "@cawco/core/words/waits";
   import { Portal } from "bits-ui";
   import { onMount, untrack } from "svelte";
   import {
@@ -27,6 +28,8 @@
     AlertTitle,
   } from "#lib/components/ui/alert/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import pageBones from "#lib/components/ui/skeleton/bones/files-panel-page.bones.json";
+  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { theme } from "#lib/theme.svelte.js";
   import FrameDown from "../preview/FrameDown.svelte";
   import { downIn } from "../preview/frame-down";
@@ -213,6 +216,19 @@
               />
             </AlertAction>
           </Alert>
+        </div>
+      {/if}
+      {#if stage.at === "panel" && !(stage.down || stage.unreached)}
+        <!-- Docked in the panel, the canvas on its way waits as any page
+             there does (PreviewPane's cover), from the press. -->
+        <div class="pointer-events-none absolute inset-0">
+          <SkeletonOf
+            label={waitWords.preview}
+            bones={pageBones}
+            fill
+            loading={!stage.connected}
+            place="files:canvas-cover"
+          />
         </div>
       {/if}
       {#if stage.at === "composer" && stage.grab && stage.grabValue}
