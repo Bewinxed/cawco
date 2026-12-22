@@ -67,6 +67,7 @@
 
 import { isAbsolute, relative } from "node:path";
 import { cawcoToolOf } from "@cawco/core/cawco-tools";
+import { controllerOf } from "@cawco/core/controller";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import { FLEET_PROJECT_ID } from "@cawco/core/fleet-project";
 import {
@@ -655,16 +656,18 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
   // --- stewards ----------------------------------------------------------------
 
   /**
-   * Its parent, else the project's Caw when the parent is the project's
-   * conversation or it has none in the project, else you. You for the
-   * project's conversation, for an overseer run (its ladder is short: the
-   * run, then you), and for a session of your own with no parent.
+   * The session that directs it (core `controllerOf`), else the project's
+   * Caw when that is the project's conversation or it has none in the
+   * project, else you. You for the project's conversation, for an overseer
+   * run (its ladder is short: the run, then you), and for a session of your
+   * own that no session directs.
    */
   const stewardOf = (row: InstanceRow): Steward => {
+    const controller = controllerOf(row);
     if (
       isProjectConversation(row, db.project) ||
       row.role === "overseer" ||
-      (!row.parentInstanceId && personsOwn(row) && talksWithPerson(row))
+      (!controller && personsOwn(row) && talksWithPerson(row))
     ) {
       return { kind: "you", name: "you" };
     }
@@ -677,9 +680,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
           name: "Caw",
         }
       : undefined;
-    const parent = row.parentInstanceId
-      ? rowOf(row.parentInstanceId)
-      : undefined;
+    const parent = controller ? rowOf(controller) : undefined;
     if (parent && parent.status !== "discarded") {
       if (caw && isProjectConversation(parent, db.project)) {
         return caw;
@@ -689,7 +690,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     return caw ?? { kind: "you", name: "you" };
   };
 
-  /** The steward's session, for its line: its parent, or the project's conversation. */
+  /** The steward's session, for its line: the one that directs it, or the project's conversation. */
   const stewardSession = (steward: Steward): string | null => {
     if (steward.kind === "session") {
       return steward.id;
@@ -1324,7 +1325,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     if (steward.kind === "caw") {
       stewardWords = "Caw: you are its hearing for this project";
     } else if (steward.kind === "session") {
-      stewardWords = `${steward.name}, the session that started it`;
+      stewardWords = `${steward.name}, the session that directs it`;
     }
     return [
       `Session: ${deps.name(row)} (${row.id}), ${row.harness ?? "unknown harness"}${row.model ? ` ${row.model}` : ""}, in ${row.cwd}.`,

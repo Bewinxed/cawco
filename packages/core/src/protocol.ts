@@ -1285,6 +1285,14 @@ export interface InstanceRow {
    * there. Null on every other session.
    */
   continuedInto?: string | null;
+  /**
+   * The session that took charge of this one, when it runs no work item:
+   * it hears its results, steers it and answers what it asks in a turn it
+   * started ({@link import("./controller").controllerOf}, which reads it
+   * with {@link parentInstanceId}). Null: the person directs it. Always null
+   * on a session with a work item, whose parent directs it.
+   */
+  controlledBy?: string | null;
   /** When the hub first opened its row: when it was started. */
   createdAt?: string | number | Date | null;
   /** The directory the session was launched in; see `launchDir`. */

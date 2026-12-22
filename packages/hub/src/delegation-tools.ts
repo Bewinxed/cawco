@@ -899,7 +899,7 @@ export function handoffTools(view: ToolView) {
     ),
     handoffTool(
       "delegate_list",
-      `Your delegates, newest first with theirs nested: each one's state, cache warmth, cost to take up again and report, then the queued ones, the workspaces held with unlanded work and the reach granted under you, under what your next turn and each type's fresh first turn cost. Use it when you need where one stands, and with \`target\` while one works and you need its progress or context before its report. ${reachWords.grants}`,
+      `The sessions you direct, your delegates and those you took charge of, newest first with theirs nested: each one's state, cache warmth, cost to take up again, report, folder and changed files, then the queued ones, the workspaces held with unlanded work and the reach granted under you, under what your next turn and each type's fresh first turn cost. Use it when you need where one stands, and with \`target\` while one works and you need its progress or context before its report. ${reachWords.grants}`,
       {
         target: z
           .string()
@@ -907,7 +907,7 @@ export function handoffTools(view: ToolView) {
           .min(1)
           .optional()
           .describe(
-            `A delegate, by ${SESSION_NAMED}: that one delegate in full, its step now, its last steps, its context against its model's window, what it has made so far and its last words.`
+            `One of them, by ${SESSION_NAMED}: that one in full, its step now, its last steps, its context against its model's window, what it has made so far and its last words.`
           ),
         page: z
           .number()
@@ -1045,7 +1045,7 @@ export function handoffTools(view: ToolView) {
     ),
     handoffTool(
       "stop_delegate",
-      "Stops one of your delegates and cancels its item, or withdraws a queued one from the queue. Use it when its work is no longer wanted; to cut a turn and keep the item, use interrupt_delegate.",
+      "Stops a session you direct, a delegate's item cancelled with it, or withdraws a queued delegate. Use it when its work is no longer wanted; to cut a turn and keep the item, use interrupt_delegate.",
       {
         target: z
           .string()
@@ -1078,7 +1078,7 @@ export function handoffTools(view: ToolView) {
     ),
     handoffTool(
       "interrupt_delegate",
-      "Interrupts one of your delegates mid-turn without ending it, its state kept. Use it to stop a turn going the wrong way before you redirect it with handoff.",
+      "Interrupts a session you direct mid-turn without ending it, its state kept. Use it to stop a turn going the wrong way before you redirect it with handoff.",
       {
         target: z.string().describe(`Your delegate, by ${SESSION_NAMED}.`),
       },

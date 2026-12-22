@@ -11,6 +11,7 @@
  */
 
 import type { AddressedControl } from "@cawco/core/control-table";
+import { controllerOf } from "@cawco/core/controller";
 import {
   type DelegateType,
   type MayStart,
@@ -46,6 +47,7 @@ import { shortId } from "@cawco/core/short-id";
 import { secondsOf } from "@cawco/core/time";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { contextWords } from "@cawco/core/words/context";
+import { controlWords } from "@cawco/core/words/control";
 import { pauseClock } from "@cawco/core/words/machine-pause";
 import { workWords } from "@cawco/core/words/work";
 import { Effect } from "effect";
@@ -311,11 +313,24 @@ const relationOf = (
   instanceId: string,
   own: InstanceRow | undefined
 ): SessionListRow["relation"] => {
-  if (row.parentInstanceId === instanceId) {
-    return row.workItemId ? "your delegate" : "you started it";
+  if (controllerOf(row) === instanceId) {
+    return row.workItemId ? "your delegate" : "you direct it";
   }
-  return own?.parentInstanceId === row.id ? "your parent session" : undefined;
+  if (own && controllerOf(own) === row.id) {
+    return own.workItemId ? "your parent session" : "directs you";
+  }
+  return row.parentInstanceId === instanceId ? "you started it" : undefined;
 };
+
+/** What a handoff's answer adds when it went to the session that directs the caller. */
+const aboveWords = (
+  row: InstanceRow,
+  instanceId: string,
+  own: InstanceRow | undefined
+): string =>
+  own && controllerOf(own) === row.id
+    ? `, ${relationOf(row, instanceId, own)}`
+    : "";
 
 /** One session as `list_sessions` lists it: its row, what the hub stores of it past that, and how it stands to the caller. */
 const listedRow = (
@@ -574,7 +589,7 @@ const movedAt = (peer: Peer) =>
 /**
  * A hand-off's target, running or asleep (a never-started session counts as
  * asleep). An id — full, or a short id of six or more characters — names one
- * session. A bare name is looked up among both: the caller's own parent when
+ * session. A bare name is looked up among both: the session that directs the caller when
  * it answers to the name, else the one session that does. A name more than
  * one session answers to is refused with every one of them by id; it is never
  * guessed. The hub wakes a sleeping target to read it, and starts a
@@ -592,9 +607,8 @@ function resolveHandoff(
     return identified;
   }
   const candidates = named(all, target);
-  const parent = candidates.find(
-    (peer) => peer.row.id === own?.parentInstanceId
-  );
+  const controller = own ? controllerOf(own) : null;
+  const parent = candidates.find((peer) => peer.row.id === controller);
   if (parent) {
     return parent;
   }
@@ -1135,17 +1149,18 @@ const forkOwner = (
   row: InstanceRow,
   own: InstanceRow | undefined
 ): ForkOrigin | undefined =>
-  row.id === own?.parentInstanceId ||
+  (own && row.id === controllerOf(own)) ||
   origins.some((origin) => origin.id === row.id)
     ? undefined
-    : origins.find((origin) => origin.id === row.parentInstanceId);
+    : origins.find((origin) => origin.id === controllerOf(row));
 
 /** Why a fork may not act on its origin's delegate. */
 const forkOwnedWords = (peer: Peer, owner: ForkOrigin): string =>
   `${peer.label} (“${peer.title}”) is a delegate of “${owner.title}” (${shortId(owner.id)}), the session this one was forked from. It stays that session's: its reports and asks go there, and only that session hands it work, stops, interrupts or answers it. Nothing was done. Delegate the work yourself if this session needs it.`;
 
 /**
- * Resolves a target among the caller's own delegates, and the work items of
+ * Resolves a target among the sessions the caller directs (core
+ * `controllerOf`: its delegates, those it took charge of), and the work items of
  * a project it leads (`ledBy`); anything else is refused, a delegate of a
  * session the caller was forked from saying whose it is.
  */
@@ -1158,7 +1173,7 @@ function resolveDelegate(
 ): Peer {
   const mine = peers.filter(
     (peer) =>
-      peer.row.parentInstanceId === instanceId || ledBy?.(peer.row.id) === true
+      controllerOf(peer.row) === instanceId || ledBy?.(peer.row.id) === true
   );
   try {
     return resolve(mine, target);
@@ -1174,10 +1189,7 @@ function resolveDelegate(
       throw new Error(forkOwnedWords(outside, owner), { cause: error });
     }
     if (outside) {
-      throw new Error(
-        `"${target}" is not your delegate — you can only stop or interrupt your own delegates.`,
-        { cause: error }
-      );
+      throw new Error(controlWords.notYours(target), { cause: error });
     }
     throw error;
   }
@@ -1796,7 +1808,8 @@ export const handoffActions = ({
       if (unreached) {
         throw new Error(unreached);
       }
-      if (peer.row.id !== own?.parentInstanceId) {
+      const above = own && controllerOf(own) === peer.row.id;
+      if (!above) {
         const cold = await checkCold(
           lifetime,
           calls,
@@ -1808,8 +1821,7 @@ export const handoffActions = ({
           return cold;
         }
       }
-      const whose =
-        peer.row.id === own?.parentInstanceId ? ", your parent session" : "";
+      const whose = aboveWords(peer.row, instanceId, own);
       const from = senderName(own, cwd);
       const said = `${handoffMarker(from, instanceId)}${message}`;
       const envelopeOf = (body: string): SessionSendEnvelope => ({
@@ -1898,7 +1910,7 @@ export const handoffActions = ({
         ...inProject,
         // Its starter: it nests under this session in every rail, as all
         // work another session started does; it is no work item, so it
-        // reports nothing back.
+        // reports nothing back unless this session takes charge of it.
         parent: { instanceId },
         // The machine answers it once the session is in place, or with why it
         // is not; the hub holds the relay until then, so a failed spawn is this

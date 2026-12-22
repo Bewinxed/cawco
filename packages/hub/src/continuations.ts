@@ -1240,6 +1240,20 @@ export const createContinuations = (ctx: ContinuationsContext) => {
   };
 
   /**
+   * All that session `from` had set going, moved to `to`, which goes on as
+   * it: what it directs (db/control.ts `handOverAll`), the session that
+   * directs it, and what it holds and started (`carryOwn`). Run inside the
+   * job's one transaction.
+   */
+  const carryWork = (from: string, to: string) => {
+    ctx.db.control.goesOnAs(from, to);
+    return {
+      ...ctx.db.control.handOverAll(from, to),
+      ...ctx.db.carryOwn(from, to),
+    };
+  };
+
+  /**
    * The person's own Continue: a separate session. Its item and its live
    * work move to it in one transaction ({@link DbShape.atomically}); then
    * the source, holding an item or not, points onward to it and its process
@@ -1253,7 +1267,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     const from = job.prepared.source.instanceId;
     const adopted = ctx.db.atomically(() => {
       carryItem(job, source);
-      return ctx.db.adoptChildren(from, job.targetInstanceId);
+      return carryWork(from, job.targetInstanceId);
     });
     retireContinued(from, job.targetInstanceId);
     saidAdopted(from, job.targetInstanceId, adopted);
@@ -1265,7 +1279,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
    * ONE SESSION, ALL OR NOTHING. Anything else's continuation is its source
    * going on in the new session ({@link foldContinued}), and its steps in
    * the hub's records commit in one transaction: the source's item and live
-   * work move to it ({@link carryItem}, `adoptChildren`), its line is
+   * work move to it ({@link carryItem}, {@link carryWork}), its line is
    * written between the two conversations ({@link noteContinued}), and the
    * source is folded into it (db `foldContinued`). Only then does the
    * opening go, under that line, and is the source's process ended. A step
@@ -1283,7 +1297,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     const plan = ctx.db.atLimit.compaction(source.id);
     const committed = ctx.db.atomically(() => {
       carryItem(job, source);
-      const adopted = ctx.db.adoptChildren(source.id, to);
+      const adopted = carryWork(source.id, to);
       noteContinued(job, source);
       // What it was handed and never read goes with what it was owed.
       for (const send of ctx.db.sendsIn(source.id, ["pending"])) {
@@ -1530,21 +1544,22 @@ export const createContinuations = (ctx: ContinuationsContext) => {
   /**
    * The session a continuation started took on the live work of the one it
    * continues, before its opening turn: its unended delegates and their
-   * items, queued delegates and starts, and the asks waiting on an answer
-   * ({@link DbShape.adoptChildren}, committed with the job's other steps).
+   * items, the sessions it took charge of, queued delegates and starts, and
+   * the asks waiting on an answer ({@link carryWork}, committed with the
+   * job's other steps).
    * Said once committed, and every board those sessions are on is told.
    * Reports route by the moved rows.
    */
   const saidAdopted = (
     from: string,
     to: string,
-    adopted: ReturnType<typeof ctx.db.adoptChildren>
+    adopted: ReturnType<typeof carryWork>
   ): void => {
     const [source, target] = [from, to].map(
       (id) => ctx.db.getInstancesByIds([id])[0]
     );
     console.log(
-      `[continuation] The new session${target ? ` ${ctx.sessionName(target)}` : ""} takes on ${source ? ctx.sessionName(source) : "its source"}'s live work: ${adopted.sessions.length} delegate(s), ${adopted.items} work item(s), ${adopted.queuedItems} queued delegate(s), ${adopted.queuedStarts} queued task start(s), ${adopted.asks} pending ask(s), ${adopted.artifacts} artifact(s). Their reports, and what is said on its artifacts, go to it from now on.`
+      `[continuation] The new session${target ? ` ${ctx.sessionName(target)}` : ""} takes on ${source ? ctx.sessionName(source) : "its source"}'s live work: ${adopted.delegates.length} delegate(s), ${adopted.items} work item(s), ${adopted.standalone.length} session(s) it directs, ${adopted.queuedItems} queued delegate(s), ${adopted.queuedStarts} queued task start(s), ${adopted.asks.length} pending ask(s), ${adopted.artifacts} artifact(s). Their reports, and what is said on its artifacts, go to it from now on.`
     );
   };
 

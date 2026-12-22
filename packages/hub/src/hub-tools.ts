@@ -26,6 +26,8 @@
  * - `trim_propose`: a run of the unused skills and servers routine puts the
  *   hub's trimmed starting sets to the person, each through its set's own
  *   approval (unused-trim.ts), and is told the headline to finish with.
+ * - `orchestrate`, for `PUT /api/control`: sessions that already run, taken
+ *   charge of, handed on or let go (control.ts).
  * - `project_create`, for `POST /api/projects`: a new project made with
  *   Caw from the person's words, its conversation started to set it up
  *   (project-create.ts).
@@ -34,6 +36,7 @@
  * the role budgets measure it (role-budgets.ts).
  */
 import type { InstanceRow } from "@cawco/core/protocol";
+import { ORCHESTRATE } from "@cawco/core/session-control";
 import { z } from "zod";
 import type { AcceptanceCheck } from "./acceptance-check";
 import type { createBinaryUpdates } from "./binary-updates";
@@ -42,6 +45,7 @@ import {
   CALLS_MAX_DAYS,
   type CapabilityCallsReport,
 } from "./capability-calls";
+import { type Control, ORCHESTRATE_DEFINITION } from "./control";
 import type { createDesignSystem } from "./design-system";
 import type { createDesignVerify } from "./design-verify";
 import {
@@ -89,6 +93,7 @@ export const HUB_TOOLS: ReadonlySet<string> = new Set([
   "calls_by_role",
   TRIM_PROPOSE,
   PROJECT_CREATE,
+  ORCHESTRATE,
 ]);
 
 /**
@@ -161,6 +166,8 @@ export interface HubToolsDeps {
   find: FindCall;
   /** The machines registered now: an install naming none goes to each. */
   machineIds: () => string[];
+  /** Sessions the caller takes charge of, hands on or lets go (control.ts `orchestrate`). */
+  orchestrate: Control["orchestrate"];
   /** Whether the hub requires paired devices (hub-auth.ts): an install asks the person first. */
   pairing: () => boolean;
   /** A new project for the calling session (project-create.ts). */
@@ -262,6 +269,7 @@ export const createHubTools =
       }),
       TRIM_PROPOSE_DEFINITION.run(() => deps.trimPropose(me(), toolUseId)),
       PROJECT_CREATE_DEFINITION.run((asked) => deps.projectCreate(me(), asked)),
+      ORCHESTRATE_DEFINITION.run((asked) => deps.orchestrate(me(), asked)),
     ];
   };
 

@@ -104,7 +104,12 @@ export interface SessionListRow {
   model: string | null;
   personSaid: SessionSaid | null;
   /** How it stands to the caller, when it does. */
-  relation?: "your delegate" | "you started it" | "your parent session";
+  relation?:
+    | "your delegate"
+    | "you direct it"
+    | "directs you"
+    | "you started it"
+    | "your parent session";
   /** When it can go on, for a session stopped at its limit or held. */
   resumes: number | "now" | null;
   role: "main" | "delegate";

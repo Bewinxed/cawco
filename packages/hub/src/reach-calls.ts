@@ -24,6 +24,7 @@
  * nothing by it (places.ts `handed`).
  */
 
+import { controllerOf } from "@cawco/core/controller";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import { handoffMarker } from "@cawco/core/injected";
 import type { InstanceRow } from "@cawco/core/protocol";
@@ -373,7 +374,7 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
       if (deps.reach.reaches(caller, named.thing, right)) {
         return reachWords.reachedAlready(right, named.said);
       }
-      const parentRow = one(caller.parentInstanceId ?? null);
+      const parentRow = one(controllerOf(caller));
       if (!parentRow) {
         return problem(409, {
           code: "reach-no-parent",

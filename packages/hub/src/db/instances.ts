@@ -47,13 +47,13 @@ import {
 import { z } from "zod";
 import { nextTurn } from "../lifetime";
 import type { BoardChange } from "./board-log";
+import { freeControlled } from "./control";
 import type { DbCore } from "./core";
 import type { FoldMoved } from "./owned-rows";
 import { projectHoldingOf } from "./projects";
 import {
   accounts,
   artifacts,
-  delegateEvents,
   instanceAliases,
   instanceConversations,
   instanceMayStart,
@@ -63,8 +63,6 @@ import {
   limitEvents,
   lineAnchors,
   type PriorConversation,
-  queuedTaskStarts,
-  queuedWorkItems,
   sentMessageBodies,
   sentMessages,
   workItems,
@@ -281,17 +279,6 @@ const keepReported = (
     .onConflictDoUpdate({ target: instanceTooling.instanceId, set: reported })
     .run();
 };
-
-/** What a continuation's new session took on from the session it continues ({@link DbShape.adoptChildren}). */
-interface AdoptedChildren {
-  /** Its artifacts, by the session that holds or made them. */
-  artifacts: number;
-  asks: number;
-  items: number;
-  queuedItems: number;
-  queuedStarts: number;
-  sessions: string[];
-}
 
 const {
   mayStartAny: _mayStartAny,
@@ -565,19 +552,6 @@ export const putConversations = (
 };
 
 export interface InstancesDb {
-  /**
-   * A session continued in a new session (`to`) hands it its live work, in
-   * one transaction: its delegates that have not ended, and the sessions of
-   * its live items, become `to`'s; so do its live work items, every item of
-   * those sessions, and every item of a group not yet reported that one of
-   * them is in (the group reports once, to one parent); its queued delegates
-   * and queued task starts; the asks of the moved delegates still
-   * waiting on an answer; and its artifacts, as the session that holds them
-   * and as their maker (the columns a fold moves, owned-rows.ts `FoldMoved`), so every
-   * comment, pick and wake on one reaches `to`. What `from` delegated and is
-   * over stays its own.
-   */
-  readonly adoptChildren: (from: string, to: string) => AdoptedChildren;
   /** Keeps where one of the hub's lines stands ({@link lineAnchorsOf}); a line placed again keeps its newest place. */
   readonly anchorLine: (
     instanceId: string,
@@ -590,6 +564,18 @@ export interface InstancesDb {
    * listings never show (discarded, being deleted, a removed machine's).
    */
   readonly boardAncestors: (ids: string[]) => BoardInstanceRow[];
+  /**
+   * What a session continued in a new session (`to`) hands it beside what
+   * it directs (db/control.ts `handOverAll`), in one transaction: the
+   * sessions it started with no work item that have not ended nest under
+   * `to`; and its artifacts, as the session that holds them and as their
+   * maker (the columns a fold moves, owned-rows.ts `FoldMoved`), so every
+   * comment, pick and wake on one reaches `to`.
+   */
+  readonly carryOwn: (
+    from: string,
+    to: string
+  ) => { artifacts: number; started: string[] };
   /**
    * The listed sessions under one of `parentIds`, as little of each as says
    * whether it goes on: an at-limit look's order reads which held session
@@ -1710,6 +1696,8 @@ export const instancesDb = (core: DbCore): InstancesDb => {
           if (status !== "stopping") {
             revokeIdentities(tx, [id]);
           }
+          // A session that ends directs nothing: what it did is the person's.
+          freeControlled(tx, [id]);
           if (neverStarted && next === "delete") {
             dropInstances(tx, [id]);
           }
@@ -2260,111 +2248,26 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         )
         .run();
     },
-    adoptChildren: (from, to) =>
+    carryOwn: (from, to) =>
       db.transaction((tx) => {
-        const items = tx
-          .select()
-          .from(workItems)
-          .where(eq(workItems.parentInstanceId, from))
-          .all();
-        const liveItems = items.filter(
-          (item) => item.state === "starting" || item.state === "running"
-        );
-        const sessions = [
-          ...new Set([
-            ...tx
-              .select({ id: instances.id })
-              .from(instances)
-              .where(
-                and(
-                  eq(instances.parentInstanceId, from),
-                  inArray(instances.status, [
-                    "moving",
-                    "starting",
-                    "running",
-                    "sleeping",
-                  ] satisfies InstanceStatus[])
-                )
-              )
-              .all()
-              .map((row) => row.id),
-            ...liveItems.map((item) => item.instanceId),
-          ]),
-        ];
-        const carried = items.filter(
-          (item) =>
-            liveItems.includes(item) || sessions.includes(item.instanceId)
-        );
-        const groups = new Set(
-          carried.flatMap((item) => (item.group ? [item.group] : []))
-        );
-        const moved = items.filter(
-          (item) =>
-            carried.includes(item) ||
-            (item.group !== null &&
-              groups.has(item.group) &&
-              item.groupReportedAt === null)
-        );
-        if (sessions.length > 0) {
-          tx.update(instances)
-            .set({ parentInstanceId: to })
-            .where(
-              and(
-                eq(instances.parentInstanceId, from),
-                inArray(instances.id, sessions)
-              )
-            )
-            .run();
-        }
-        if (moved.length > 0) {
-          tx.update(workItems)
-            .set({ parentInstanceId: to })
-            .where(
-              inArray(
-                workItems.id,
-                moved.map((item) => item.id)
-              )
-            )
-            .run();
-        }
-        const queuedItems = tx
-          .select({ id: queuedWorkItems.id })
-          .from(queuedWorkItems)
-          .where(eq(queuedWorkItems.parentInstanceId, from))
-          .all().length;
-        tx.update(queuedWorkItems)
+        const started = tx
+          .update(instances)
           .set({ parentInstanceId: to })
-          .where(eq(queuedWorkItems.parentInstanceId, from))
-          .run();
-        const queuedStarts = tx
-          .select({ taskId: queuedTaskStarts.taskId })
-          .from(queuedTaskStarts)
-          .where(eq(queuedTaskStarts.parentInstanceId, from))
-          .all().length;
-        tx.update(queuedTaskStarts)
-          .set({ parentInstanceId: to })
-          .where(eq(queuedTaskStarts.parentInstanceId, from))
-          .run();
-        const pendingAsks = and(
-          eq(delegateEvents.parentInstanceId, from),
-          eq(delegateEvents.kind, "ask"),
-          eq(delegateEvents.status, "pending"),
-          inArray(delegateEvents.instanceId, sessions)
-        );
-        const asks =
-          sessions.length > 0
-            ? tx
-                .select({ id: delegateEvents.id })
-                .from(delegateEvents)
-                .where(pendingAsks)
-                .all().length
-            : 0;
-        if (asks > 0) {
-          tx.update(delegateEvents)
-            .set({ parentInstanceId: to })
-            .where(pendingAsks)
-            .run();
-        }
+          .where(
+            and(
+              eq(instances.parentInstanceId, from),
+              isNull(instances.workItemId),
+              inArray(instances.status, [
+                "moving",
+                "starting",
+                "running",
+                "sleeping",
+              ] satisfies InstanceStatus[])
+            )
+          )
+          .returning({ id: instances.id })
+          .all()
+          .map((row) => row.id);
         // The columns a fold moves of an artifact (owned-rows.ts), those and
         // no others: the keys are held to them by the type.
         const carriedByColumn = {
@@ -2397,11 +2300,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         }
         return {
           artifacts: carriedArtifacts,
-          sessions,
-          items: moved.length,
-          queuedItems,
-          queuedStarts,
-          asks,
+          started,
         };
       }),
     splitContinuations: () => {

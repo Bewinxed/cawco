@@ -16,6 +16,7 @@ import {
 } from "@cawco/core/references";
 import { shortId } from "@cawco/core/short-id";
 import { contextWords } from "@cawco/core/words/context";
+import { controlWords } from "@cawco/core/words/control";
 import { delegateTypesWords as delegateTypesUiWords } from "@cawco/core/words/delegate-types";
 import {
   delegateCostWords,
@@ -25,6 +26,7 @@ import {
 import { imageGenerationWords } from "@cawco/core/words/image-generation";
 import { pauseClock } from "@cawco/core/words/machine-pause";
 import { workWords } from "@cawco/core/words/work";
+import { namedAndMore } from "@cawco/providers/names";
 import type { DelegateResult } from "../delegate-result";
 import type { HandoffResult } from "../delegation-actions";
 import {
@@ -32,12 +34,18 @@ import {
   type DelegateNode,
   type DelegatePeek,
   PAGES_READ_MOST,
+  type SessionTable,
+  type SharedFile,
 } from "../delegation-tree";
 import type { SessionList, SessionListRow } from "../session-list";
 import type { Step } from "../transcript-steps";
 import type { PersonWait, QueuedDelegate } from "../work-items";
 import { excludedNamed, type HeldWork } from "../workspaces";
 import { ago, ahead, count, lasted, lines, quote } from "./words";
+
+/** The share of an answer the files two sessions both changed may take, before the rows. */
+// @limit measured: a tool's answer is cut at TOOL_ANSWER_CHARS (core prompt-budget.ts); a quarter of it leaves the rows theirs
+const SHARED_CHARS = TOOL_ANSWER_CHARS / 4;
 
 /** A delegate's handle: its folder's name and its id's first eight, what handoff and stop_delegate take. */
 const tagOf = (node: Pick<DelegateNode, "instanceId" | "name">): string =>
@@ -85,6 +93,13 @@ const stateWords = (node: DelegateNode, now: number): string => {
         : "stalled";
     case "stale":
       return `stale: ${node.stalled?.words ?? "held at its limit past the cutoff, carried on once written to"}. handoff to it carries it on; continue_session continues it in a fresh conversation; stop_delegate lets it go`;
+    case "working":
+      return "working";
+    case "idle":
+    case "asleep":
+    case "stopped":
+    case "error":
+      return `${node.state} since ${ago(node.lastActivityAt, now)}`;
     case "starting":
     case "running":
       return `${node.state} for ${lasted(now - started)}`;
@@ -93,18 +108,63 @@ const stateWords = (node: DelegateNode, now: number): string => {
   }
 };
 
-/** One delegate as a line, and its children under it, newest first. */
+/** Where a live session works and what it changed there; undefined for one that is over. */
+const workLine = ({ changed, folder }: DelegateNode): string | undefined => {
+  if (!folder) {
+    return;
+  }
+  const where = controlWords.worksIn(folder);
+  if (!changed) {
+    return where;
+  }
+  if ("unread" in changed) {
+    return `${where} · ${controlWords.changedUnread(changed.unread)}`;
+  }
+  return `${where} · ${
+    changed.files.length === 0
+      ? controlWords.changedNone
+      : controlWords.changed(changed.files.length, namedAndMore(changed.files))
+  }`;
+};
+
+/** The files more than one of the listed sessions changed, first of all the reader weighs; none when none is. */
+const sharedLines = (shared: readonly SharedFile[]): string[] => {
+  if (shared.length === 0) {
+    return [];
+  }
+  const all = shared.map((file) =>
+    controlWords.shared(
+      file.path,
+      file.sessions.map((one) => one.title),
+      file.oneTree
+    )
+  );
+  const shown = fitItems(all, SHARED_CHARS, (line) => line.length);
+  return [
+    controlWords.sharedHeading,
+    ...shown,
+    ...(all.length > shown.length
+      ? [controlWords.sharedMore(all.length - shown.length)]
+      : []),
+  ];
+};
+
+/** `orchestrate`'s table: the files two of them both changed, then a row for each. */
+export const controlTableWords = ({ rows, shared }: SessionTable): string => {
+  const now = Date.now();
+  return lines(
+    sharedLines(shared),
+    rows.flatMap((node) => nodeLines(node, 0, now))
+  );
+};
+
+/** One session as a line, and its children under it, newest first. */
 const nodeLines = (
   node: DelegateNode,
   depth: number,
   now: number
 ): string[] => {
-  const live =
-    node.state === "starting" ||
-    node.state === "running" ||
-    node.state === "waiting" ||
-    node.state === "stalled" ||
-    node.state === "stale";
+  const live = node.endedAt === null;
   const facts = [
     stateWords(node, now),
     ...(live && node.machine ? [`on ${node.machine}`] : []),
@@ -127,8 +187,10 @@ const nodeLines = (
     report = `: ${quote(node.report)}`;
   }
   const own = `${"  ".repeat(depth)}- ${sessionLink(tagOf(node), node.title)} · ${facts.join(" · ")}${report}`;
+  const work = workLine(node);
   return [
     own,
+    ...(work ? [`${"  ".repeat(depth + 1)}${work}`] : []),
     ...newestFirst(node.children).flatMap((child) =>
       nodeLines(child, depth + 1, now)
     ),
@@ -265,6 +327,7 @@ export const delegateListWords = (
   const roots = newestFirst(tree.delegates);
   // What the reader weighs before it delegates, from recorded usage.
   const { own, fresh } = tree.costs;
+  const shared = sharedLines(tree.shared);
   const costs = lines(
     own && delegateCostWords.own(own),
     fresh.length > 0 &&
@@ -278,17 +341,18 @@ export const delegateListWords = (
   // costs; the rest are counted.
   const shown = fitItems(
     roots,
-    TOOL_ANSWER_CHARS - costs.length,
+    TOOL_ANSWER_CHARS - costs.length - shared.join("\n").length,
     (node) => nodeLines(node, 0, now).join("\n").length
   );
   const window = asked.since || asked.before ? " in that window" : "";
   const which =
     asked.include === "all" || window ? "" : " live or ended within the hour";
   return lines(
+    shared,
     costs,
     roots.length === 0
-      ? `No delegates${which}${window}.`
-      : `${count(roots.length, "delegate")}${which}${window}, newest first; handoff and stop_delegate take the handle in each link:`,
+      ? `No sessions of yours${which}${window}.`
+      : `${count(roots.length, "session")} you direct${which}${window}, newest first; handoff and stop_delegate take the handle in each link:`,
     shown.flatMap((node) => nodeLines(node, 0, now)),
     roots.length > shown.length &&
       `…and ${roots.length - shown.length} older: narrow with since or before.`,

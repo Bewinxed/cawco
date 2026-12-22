@@ -38,6 +38,7 @@
   import AccountSubmenu from "./accounts/AccountSubmenu.svelte";
   import type { Asker, AskHereRequest } from "./ask-here.svelte";
   import ContextMenuCopyItem from "./ContextMenuCopyItem.svelte";
+  import ControlSubmenu from "./ControlSubmenu.svelte";
   import { continueInNewSession } from "./continue.svelte";
   import {
     archive,
@@ -389,6 +390,7 @@
       <span>Continue in new session…</span>
     </ContextMenu.Item>
     <AccountSubmenu {instance} />
+    <ControlSubmenu {instance} />
     {#if running}
       <ContextMenu.Item
         onSelect={() => stopOnRow(instance.id, instance.machineId)}

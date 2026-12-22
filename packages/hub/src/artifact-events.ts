@@ -8,8 +8,8 @@ import {
 } from "@cawco/core/attachments";
 import type { ControlReply } from "@cawco/core/control-replies";
 import type { ControlArgs, ControlName } from "@cawco/core/control-table";
+import { controllerOf } from "@cawco/core/controller";
 import type { HubEnvelope } from "@cawco/core/envelopes";
-import { byPerson } from "@cawco/core/harness";
 import { ARTIFACT_ORIGIN } from "@cawco/core/harness/kinds";
 import {
   artifactCommentsNotice,
@@ -55,6 +55,7 @@ import { awayProblem, silentProblem } from "./machine-answers";
 import { externalizeImages } from "./media";
 import { sendMode } from "./sends";
 import type { Routed } from "./triggers";
+import { turnAskersOf } from "./turn-askers";
 import { unreachable } from "./unreachable";
 import { isLive } from "./work-item-state";
 import type { PersonWait } from "./work-items";
@@ -290,32 +291,25 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
       : undefined;
   };
   /**
-   * Whether session `maker`'s turn now works on the person's own word: the
-   * newest send it read is his (core `byPerson`: his words, picks, pins,
-   * answer). A page made in a turn he started is his (B1, 2026-11-15).
-   */
-  const personsTurn = (maker: InstanceRow): boolean => {
-    const { read } = ctx.db.latestSends(maker.id);
-    const origin = read?.body.origin;
-    return !!origin && byPerson(origin);
-  };
-  /**
    * THE SESSION `maker`'S ARTIFACTS GO TO, unopened (artifacts/service.ts
-   * `ownerFor`): the session it reports to. Delegated work's go to the
-   * session that started it (work-items.ts `reportsBack`), while that one
+   * `ownerFor`): the session that directs it (work-items.ts
+   * `reportsBack`), while that one
    * takes input; else they stay its own, and the person's marks on them
    * are a trigger on the artifact (artifacts/taker.ts, triggers.ts). A
    * routine's run's, and any hub-started session's, stay its own: they
    * never reach the project's Caw conversation. Undefined, it keeps its
    * own: a session that reports to no one (one started with start_session,
-   * a design check's verifier), and one at work on the person's own word
-   * ({@link personsTurn}).
+   * a design check's verifier), and one whose turn the person asked
+   * (turn-askers.ts): a page made in it is his (B1, 2026-11-15).
    */
   const artifactsTo = (maker: InstanceRow): InstanceRow | undefined => {
-    if (personsTurn(maker) || !ctx.workItems.reportsBack(maker)) {
+    if (
+      !ctx.workItems.reportsBack(maker) ||
+      turnAskersOf(ctx.db, maker).person.length > 0
+    ) {
       return;
     }
-    const to = takingInput(maker.parentInstanceId);
+    const to = takingInput(controllerOf(maker));
     return to?.id === maker.id ? undefined : to;
   };
   /** Whether `parent` is woken by what `maker` hands it: it hears `maker`'s reports (work-items.ts `reportees`). */

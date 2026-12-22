@@ -13,6 +13,9 @@ import {
   inArray,
   isNotNull,
   isNull,
+  ne,
+  notInArray,
+  notLike,
   or,
   type SQL,
   sql,
@@ -60,6 +63,12 @@ const wordsOf = ({ message }: NeutralUserMessage): string =>
     : message.content
         .flatMap((block) => (block.type === "text" ? [block.text] : []))
         .join("\n\n");
+
+/** What a send says, as another reads of it: the words it carries, or the line its notice is told in. */
+export const saidWords = ({ body }: Pick<SentMessageRow, "body">): string =>
+  body.origin?.kind === "system" && body.origin.line
+    ? body.origin.line
+    : wordsOf(body);
 
 /** A send as it is recorded: its row's columns, its body, and none of the columns its body writes ({@link bodyColumns}). */
 export type NewSend = Omit<
@@ -269,6 +278,19 @@ export interface SendsDb {
    * was not owed.
    */
   readonly takeOwedSend: (uuid: string) => boolean;
+  /**
+   * What `id`'s turn under way (or its last one, asked as it ends) was
+   * asked: the messages it read past `since`, its turn's end before,
+   * oldest first, none of them CawCo's quiet notes nor a word that carries
+   * an earlier turn on (`carriesOn`, origin names; `carriesOnAs`, their
+   * prefix). None read, it goes on with what it was last asked: that one.
+   */
+  readonly turnAsks: (
+    id: string,
+    since: Date | null,
+    carriesOn: readonly string[],
+    carriesOnAs: string
+  ) => SentMessageRow[];
   /**
    * Pending sends handed to a machine before the hub kept each whole
    * ({@link sentMessages.envelope}): none once {@link keepEnvelope} has
@@ -673,6 +695,37 @@ export const sendsDb = (core: DbCore): SendsDb => {
         .limit(1)
         .all();
       return { read: read ?? null, person: person ?? null };
+    },
+    turnAsks: (id, since, carriesOn, carriesOnAs) => {
+      const asked = and(
+        eq(sentMessages.instanceId, id),
+        isNotNull(sentMessages.readAt),
+        or(
+          isNull(sentMessages.originKind),
+          ne(sentMessages.originKind, "system"),
+          and(
+            eq(sentMessages.mode, "turn"),
+            or(
+              isNull(sentMessages.originName),
+              and(
+                notInArray(sentMessages.originName, [...carriesOn]),
+                notLike(sentMessages.originName, `${carriesOnAs}%`)
+              )
+            )
+          )
+        )
+      );
+      const now = sends()
+        .where(and(asked, since ? gt(sentMessages.readAt, since) : undefined))
+        .orderBy(asc(sentMessages.readAt))
+        .all();
+      return now.length > 0
+        ? now
+        : sends()
+            .where(asked)
+            .orderBy(desc(sentMessages.readAt))
+            .limit(1)
+            .all();
     },
     personWroteSince: (projectId, since) => {
       const at = sql<Date>`max(${sentMessages.acceptedAt})`.mapWith(

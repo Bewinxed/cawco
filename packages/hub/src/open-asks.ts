@@ -59,7 +59,7 @@ export interface OpenAsksDeps {
     DbShape,
     | "artifacts"
     | "asks"
-    | "childIdsOfParents"
+    | "control"
     | "getInstancesByIds"
     | "itemSessionsOfParents"
     | "workItem"

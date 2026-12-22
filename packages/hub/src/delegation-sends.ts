@@ -9,6 +9,7 @@
  */
 
 import { RESOLVE_PERMISSION } from "@cawco/core/ask-tools";
+import { controllerOf } from "@cawco/core/controller";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import type { PermissionMode } from "@cawco/core/harness/modes";
 import type {
@@ -76,8 +77,8 @@ export const createDelegationSends = (deps: DelegationSendsDeps) => {
   };
 
   /**
-   * The delegate `instanceId` names, which `requester` may control: its
-   * parent, or its project's conversation (a co-parent of every work item of
+   * The delegate `instanceId` names, which `requester` may control: the
+   * session that directs it (core `controllerOf`), or its project's conversation (a co-parent of every work item of
    * the project, which may answer, steer and stop it); refused when it is
    * neither's, or retired.
    */
@@ -91,13 +92,13 @@ export const createDelegationSends = (deps: DelegationSendsDeps) => {
       : undefined;
     if (!(
       row &&
-      (row.parentInstanceId === requester.id ||
+      (controllerOf(row) === requester.id ||
         deps.workItems.ledBy(row.id, requester.id))
     )) {
       return problem(403, {
         code: "delegation-control-not-yours",
         detail:
-          "you can only control your own delegates, or the work items of the project whose conversation you are",
+          "you can only control the sessions you direct, or the work items of the project whose conversation you are",
       });
     }
     const retired = deps.workItems.refusal(row, {

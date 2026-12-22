@@ -76,7 +76,7 @@ export const ARTIFACT_HANDED_ORIGIN = "artifact-handed";
  * A sheet's compile errors alone, from its stage (artifacts/marks.ts
  * `deliverMarks`, core `artifactErrorsNotice`): the stage's word, never the
  * person's act, so it neither wakes a session the person stopped nor makes
- * its turn one on the person's word (artifact-events.ts `personsTurn`).
+ * its turn one the person asked (turn-askers.ts).
  * Errors riding the person's own marks or saves go under theirs.
  */
 export const ARTIFACT_ERRORS_ORIGIN = "artifact-errors";
@@ -90,6 +90,8 @@ export const STEP_WAIT_ORIGIN = "step-wait";
 export const TASK_WAITS_ORIGIN = "task-waits";
 /** The hub's word to a sender that its message did not arrive (sends.ts). */
 export const UNDELIVERED_ORIGIN = "undelivered";
+/** The hub's word to a session about the ones it directs: what the person asked one, or that one is directed by another now (control.ts). */
+export const CONTROL_ORIGIN = "control";
 /** A fork's note to the session it forked (sends.ts `forkNotice`). */
 export const FORK_ORIGIN = "fork";
 /** The hub's word of where a session's folder moved (server.ts, folder-moves.ts). */
@@ -100,8 +102,8 @@ export const BROWSER_ORIGIN = "browser";
 const KEEPALIVE_ORIGIN = "keepalive";
 /** A routine's run or report, `routine:<id>`, to the session the router gives it (triggers.ts). */
 export const ROUTINE_ORIGIN = "routine:";
-/** A rule's reply, `rule:<name>` (rules.ts). */
-const RULE_ORIGIN = "rule:";
+/** A rule's reply, `rule:<name>` (rules.ts): the turn it answers goes on. */
+export const RULE_ORIGIN = "rule:";
 
 const FINISH: HubWord = { kind: "finish" };
 const PERSON: HubWord = { kind: "person" };
@@ -156,6 +158,7 @@ const HUB_WORDS: Readonly<Record<string, HubWord>> = {
   // Notes of what is already so: a fork, a folder's move, a browser's
   // take-over, a message that did not arrive.
   [FORK_ORIGIN]: NOTE,
+  [CONTROL_ORIGIN]: NOTE,
   [FOLDER_MOVE_ORIGIN]: NOTE,
   [BROWSER_ORIGIN]: NOTE,
   [UNDELIVERED_ORIGIN]: NOTE,
@@ -177,6 +180,24 @@ const HUB_WORDS: Readonly<Record<string, HubWord>> = {
   [TASKS_CUT_ORIGIN]: OWN_WORK,
   [KEEPALIVE_ORIGIN]: WARM,
 };
+
+/**
+ * The hub's words that carry on what a session was asked before, and ask
+ * nothing of their own: a turn a limit, a restart or a pause cut goes on,
+ * its own background work or its plan's wait ended, it files or compacts.
+ * Whose such a turn is, is whose the one it carries on was
+ * (turn-askers.ts).
+ */
+export const CARRY_ON_ORIGINS: readonly string[] = [
+  LIMIT_ORIGIN,
+  RESTORE_ORIGIN,
+  PAUSE_ORIGIN,
+  COMPACTION_ORIGIN,
+  MOVE_ENDED_ORIGIN,
+  STEP_WAIT_ORIGIN,
+  TASKS_CUT_ORIGIN,
+  KEEPALIVE_ORIGIN,
+];
 
 /** Origins named by a prefix and what follows it, by that prefix. */
 const PREFIXED: readonly (readonly [string, HubWord])[] = [

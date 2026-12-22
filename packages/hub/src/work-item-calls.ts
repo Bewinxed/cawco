@@ -1,3 +1,4 @@
+import { controllerOf } from "@cawco/core/controller";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { ElysiaStatus, problem } from "elysia";
@@ -214,7 +215,7 @@ export const workItemCalls = (ctx: WorkItemCallsDeps) => {
 
     /**
      * `stop_delegate`: the session `instanceId` names (a former id by its id
-     * now) and its tree stopped (tree-stops.ts) by `from`, its parent or the
+     * now) and its tree stopped (tree-stops.ts) by `from`, the session that directs it or the
      * conversation of its project; how many sessions under it end first.
      */
     stop(from: string, instanceId: string) {
@@ -223,13 +224,13 @@ export const workItemCalls = (ctx: WorkItemCallsDeps) => {
       if (!(
         requester &&
         row &&
-        (row.parentInstanceId === requester.id ||
+        (controllerOf(row) === requester.id ||
           ctx.workItems.ledBy(row.id, requester.id))
       )) {
         return problem(403, {
           code: "work-item-stop-not-yours",
           detail:
-            "you can only stop your own delegates, or the work items of the project whose conversation you are",
+            "you can only stop the sessions you direct, or the work items of the project whose conversation you are",
         });
       }
       return ctx.treeStops.stop(row.id, {

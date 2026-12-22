@@ -35,6 +35,7 @@ import type { BinaryUpdateState } from "@cawco/core/binary-updates";
 import type { Bounded } from "@cawco/core/bounded";
 import type { CommandResult } from "@cawco/core/commands/controls";
 import type { FsOp } from "@cawco/core/control-replies";
+import type { ControlledRow } from "@cawco/core/controller";
 import type { StartingSet } from "@cawco/core/delegate-types";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import type {
@@ -748,7 +749,7 @@ export interface ClosureContext {
       lastErrorKind: LastErrorKind | null;
       sessionId: string | null;
       status: string;
-    } & { id: string; parentInstanceId?: string | null | undefined }
+    } & ControlledRow & { id: string }
   ) => boolean;
   keptNextWords: (why: Kept, toName: string) => string;
   /** The release each kept CLI's copies are kept at, by tool id (tool-releases.ts `keptReleases`). */
@@ -1372,11 +1373,7 @@ export interface ClosureContext {
   startsFreed: (_machineId: string) => void;
   startsOnHomeLogin: (machineId: string, payload: SpawnPayload) => boolean;
   startsTurnIn: (
-    row: {
-      id: string;
-      status: string;
-      parentInstanceId?: string | null | undefined;
-    },
+    row: ControlledRow & { id: string; status: string },
     {
       origin,
       shouldQuery,
@@ -1422,7 +1419,7 @@ export interface ClosureContext {
   tabNamed: (asked: string, machine: string | null) => Promise<TabNamed>;
   tailnetHttps: TailnetHttps["Service"];
   takenUpBy: (
-    row: { parentInstanceId?: string | null | undefined } | undefined,
+    row: ControlledRow | undefined,
     origin: NeutralOrigin
   ) => TakenUpBy | undefined;
   takeOwedMove: (row: StoredRow) => StoredRow;
@@ -1436,6 +1433,12 @@ export interface ClosureContext {
   ) => TaskAccounts;
   tasks: ReturnType<typeof createTasks>;
   tellEndedByMove: (row: { id: string; machineId: string }) => void;
+  /** Tells the session that directs `session` what the person asked it themselves, and how it answered (ask-routing.ts). */
+  tellPersonAsked: (
+    session: InstanceRow,
+    asked: readonly SentMessageRow[],
+    answer: string
+  ) => void;
   tellSession: (
     instanceId: string,
     text: string,

@@ -2985,6 +2985,25 @@ const FolderFileSidesShape = /* @__PURE__ */ builtOnUse(() =>
 export const FolderFileSidesSchema = FolderFileSidesShape;
 export type FolderFileSidesOutput = z.output<typeof FolderFileSidesShape>;
 
+const FolderFilesShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ repo: z.literal(false) }),
+      z.object({
+        repo: z.literal(true),
+        files: z.array(z.string()),
+        origin: z.string().nullable(),
+        root: z.string(),
+      }),
+      z.object({ repo: z.literal("unread"), exitCode: z.number() }),
+    ]),
+    "FolderFiles",
+    "packages/core/src/session/controls.ts"
+  )
+);
+export const FolderFilesSchema = FolderFilesShape;
+export type FolderFilesOutput = z.output<typeof FolderFilesShape>;
+
 const FolderLookShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({

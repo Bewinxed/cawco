@@ -1,5 +1,6 @@
 import { sayNestedBoundaryFix } from "@cawco/core/boundary-nesting";
 import type { CutCommand } from "@cawco/core/commands/controls";
+import { controllerOf } from "@cawco/core/controller";
 import { lookUntil } from "@cawco/core/effect/poll";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import type { ArrivingAsk, AsleepFrame } from "@cawco/core/frames";
@@ -27,6 +28,7 @@ import { RESTORE_ORIGIN, TASKS_CUT_ORIGIN } from "./hub-words";
 import { isKeepAlive } from "./keep-alive";
 import { uuidOf } from "./named-uuid";
 import type { createSends } from "./sends";
+import { turnAskersOf } from "./turn-askers";
 import { unreachable } from "./unreachable";
 
 /** A clock time as a hand-back says it: `12:09 UTC`. */
@@ -118,6 +120,7 @@ export type CutTurnsContext = Pick<
   | "planChanges"
   | "push"
   | "registry"
+  | "reportToParent"
   | "sessionAsleep"
   | "sessionName"
   | "transcripts"
@@ -509,7 +512,9 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
    * (work-items `followSessions`, on this publish) — and what it was sent
    * and never read waits, owed, for the session's next start, or fails with
    * it when its conversation is gone. The owner's own session pushes that
-   * it failed (push.ts `sessionFailed`).
+   * it failed (push.ts `sessionFailed`); one another session directs tells
+   * that one, and the person too when its turn was theirs. One whose
+   * conversation is gone directs nothing from here.
    */
   const processFailed = (
     instanceId: string,
@@ -523,9 +528,17 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
     // What it was told of the person's plan changes goes on to a new session.
     if (kind === "conversation-gone") {
       ctx.planChanges?.cannotGoOn(instanceId, reason);
+      ctx.db.control.release([instanceId]);
     }
     ctx.escalateRoutedAsks(instanceId);
-    ctx.push.sessionFailed(instanceId, reason);
+    const [row] = ctx.db.getInstancesByIds([instanceId]);
+    const directed = row && !row.workItemId && controllerOf(row) !== null;
+    if (directed) {
+      ctx.reportToParent(row, reason, true);
+    }
+    if (!directed || turnAskersOf(ctx.db, row).person.length > 0) {
+      ctx.push.sessionFailed(instanceId, reason);
+    }
   };
 
   /**

@@ -1,12 +1,15 @@
 /** What a turn's end does, one step each, listed in order by turnEndedStepsOf. */
 
 import { type ArtifactNeed, unparked } from "@cawco/core/artifact-needs";
+import { controllerOf } from "@cawco/core/controller";
 import { traitsOf } from "@cawco/core/harness/traits";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { waitsOnItself } from "@cawco/core/session-messages";
+import { controlWords } from "@cawco/core/words/control";
 import { Effect } from "effect";
 import type { HubContext } from "../hub-context";
 import { keepAliveResult } from "../keep-alive";
+import { type TurnAskers, turnAskersOf } from "../turn-askers";
 import type { TurnEnd } from "./turn-ended";
 
 export type TurnEndedContext = Pick<
@@ -32,6 +35,7 @@ export type TurnEndedContext = Pick<
   | "ruleEngine"
   | "sleepFinished"
   | "stepWaits"
+  | "tellPersonAsked"
   | "turnInFlight"
   | "watch"
   | "workItems"
@@ -232,13 +236,19 @@ export const turnEndedStepsOf = (ctx: TurnEndedContext) => {
     /** Whether a rule answered the turn with a reply. */
     const answered = (): Promise<boolean> =>
       ctx.ruleEngine.endTurn(turnId, neutral);
-    // Delegated work hands its turn back; a session another
-    // session started (`start_session`) has a parent and no
-    // item, and its turns are its own.
+    // Delegated work hands its turn back, and so does a session
+    // another took charge of; one a session only started
+    // (`start_session`) has a parent and no item, and its turns
+    // are its own.
     const delegate =
       row?.workItemId && parentId && parentId !== turnId && !cut
         ? row
         : undefined;
+    const directed =
+      row && !row.workItemId && !cut && controllerOf(row) ? row : undefined;
+    // Who asked the turn a reply goes to, as its row read before
+    // this end was filed.
+    const askers = directed && turnAskersOf(ctx.db, directed);
     // A failed turn's report carries the harness's own error
     // words — "(no text)" once stood in for a 403 that was
     // sitting right in the result frame.
@@ -285,11 +295,71 @@ export const turnEndedStepsOf = (ctx: TurnEndedContext) => {
       // turn that just ended was its last word.
       ctx.sleepFinished(from.id);
     };
-    if (delegate?.workItemId && !failed) {
-      // A work item's turn is answered before it is handed
-      // back: a rule's reply keeps the item running and wakes
-      // its session into the next turn, and the parent hears
-      // nothing of this one. Only a turn no standing
+    /**
+     * A turn of a session another directs, to whoever asked it:
+     * a result its controller or the hub asked for goes up as a
+     * report; one the person asked for is theirs, in the
+     * session, and its controller gets a quiet note of it; a
+     * turn that took messages from both does both. A failure
+     * goes up whoever asked. One that ended with nothing to say
+     * says nothing.
+     */
+    const answerAskers = (from: InstanceRow, asked: TurnAskers): void => {
+      if (silent) {
+        return;
+      }
+      const goesOn =
+        waitsOnItself(neutral.wakes) || ctx.db.planWaitsOpen(from.id) > 0;
+      if (failed || asked.others.length > 0 || asked.person.length === 0) {
+        ctx.reportToParent(
+          from,
+          [
+            ...new Set([said.text, said.error]),
+            goesOn ? controlWords.goesOn : undefined,
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+          failed,
+          {
+            completion: {
+              resultId: neutral.uuid,
+              ...(neutral.timestamp ? { completedAt: neutral.timestamp } : {}),
+            },
+          }
+        );
+      }
+      if (!failed && asked.person.length > 0) {
+        ctx.tellPersonAsked(from, asked.person, said.text);
+      }
+    };
+    /** The turn told to whoever hears it: a delegate's parent, or a directed session's askers. */
+    const handUp = (): void => {
+      if (delegate) {
+        handBack(delegate);
+      } else if (directed && askers) {
+        answerAskers(directed, askers);
+      }
+    };
+    // The person's push says a turn of theirs ended: of a session
+    // another directs, one they asked.
+    const owners = row && !parentId && (!askers || askers.person.length > 0);
+    const pushEnd = (): void => {
+      if (owners) {
+        ctx.push.turnEnded(
+          turnId,
+          text || harnessError,
+          endedAt,
+          neutral.wakes,
+          silent,
+          artifactLeft
+        );
+      }
+    };
+    if ((delegate?.workItemId || directed) && !failed) {
+      // A turn another session hears is answered before it is
+      // handed back: a rule's reply keeps the item running and
+      // wakes its session into the next turn, and the parent
+      // hears nothing of this one. Only a turn no standing
       // instruction answers goes back, and may end the item.
       // Meaning rules answer once Jev does; the hand-back
       // waits for them.
@@ -298,7 +368,8 @@ export const turnEndedStepsOf = (ctx: TurnEndedContext) => {
         Effect.tryPromise(() =>
           answered().then((replied) => {
             if (!replied) {
-              handBack(delegate);
+              handUp();
+              pushEnd();
             }
           })
         ).pipe(
@@ -315,9 +386,7 @@ export const turnEndedStepsOf = (ctx: TurnEndedContext) => {
       // A failed turn goes back at once and ends its item, so
       // nothing answers it; a session that is not delegated
       // work has its turn answered as it always has.
-      if (delegate) {
-        handBack(delegate);
-      }
+      handUp();
       if (refused) {
         ctx.oweMoveOff(turnId, refused.accountId, "refused");
       }
@@ -325,21 +394,13 @@ export const turnEndedStepsOf = (ctx: TurnEndedContext) => {
       // not held, but the owner's push does: a turn a rule
       // answered goes on, and waits on no one. A turn an
       // interrupt cut is answered by nothing.
-      const owners = row && !parentId;
       if (!cut) {
         ctx.lifetime.fork(
           "rule answer",
           Effect.tryPromise(() =>
             answered().then((replied) => {
-              if (owners && !replied) {
-                ctx.push.turnEnded(
-                  turnId,
-                  text || harnessError,
-                  endedAt,
-                  neutral.wakes,
-                  silent,
-                  artifactLeft
-                );
+              if (!replied) {
+                pushEnd();
               }
             })
           )

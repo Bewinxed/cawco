@@ -4,8 +4,9 @@
  * them, an artifact, a work item's report, a session's attachments, the
  * session itself. Every tool that reads, copies or messages such a thing
  * asks {@link Reach.reaches} with the right it needs, and keeps no rule of
- * its own. A session's line is itself, the sessions above it and the
- * sessions under it: never a sibling or a cousin (the owner on cards
+ * its own. A session's line is itself, the sessions above it, each the one
+ * that directs the one below (core `controllerOf`), and the sessions under
+ * it the same way: never a sibling or a cousin (the owner on cards
  * passing-work#copy and #side: "parents can, but not agents, unless the
  * parent allows them to side-communicate").
  *
@@ -30,6 +31,7 @@
  * work-items.ts `reopens`.
  */
 
+import { controllerOf } from "@cawco/core/controller";
 import type { InstanceRow } from "@cawco/core/protocol";
 import type { ReachRight } from "@cawco/core/reach-rights";
 import type { ArtifactRow } from "./db/artifacts";
@@ -96,13 +98,14 @@ export interface ReachDeps {
 }
 
 export const createReach = (deps: ReachDeps) => {
-  /** The sessions above `session`: its parent, that one's parent, up to the top. */
+  /** The sessions above `session`: the one that directs it, the one that directs that, up to one the person does. */
   const above = (session: InstanceRow): Set<string> => {
     const up = new Set<string>();
-    let at = session.parentInstanceId;
+    let at = controllerOf(session);
     while (at && !up.has(at)) {
       up.add(at);
-      at = deps.instance(at)?.parentInstanceId ?? null;
+      const row = deps.instance(at);
+      at = row ? controllerOf(row) : null;
     }
     return up;
   };

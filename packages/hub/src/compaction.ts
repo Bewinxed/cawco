@@ -7,6 +7,7 @@ import type {
   FilingStage,
   FilingWrote,
 } from "@cawco/core/context-filing";
+import { controllerOf } from "@cawco/core/controller";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import { CONTEXT_LINE } from "@cawco/core/harness";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
@@ -448,7 +449,7 @@ export const createCompaction = (ctx: CompactionContext) => {
     // picked to go with the move went with it, the row never having taken it.
     ctx.refuseMove(row, move.to.id, why);
     const [listed] = ctx.db.listedInstancesByIds([row.id]);
-    if (listed?.parentInstanceId) {
+    if (listed && controllerOf(listed)) {
       ctx.reportToParent(
         listed,
         `${ctx.sessionName(row)} wasn't moved to ${move.to.name}: ${why}. It goes on where it is.`,

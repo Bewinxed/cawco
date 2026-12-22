@@ -454,6 +454,7 @@ const SCHEMAS = {
   folderCommands: tuple([text, maybe(text), maybe(text)]),
   gitChanges: tuple([text, text]),
   folderChanged: tuple([text]),
+  folderFiles: tuple([text]),
   folderFileSides: tuple([text, text, text, nullable(text)]),
   folderPatch: tuple([text]),
   sessionCustody: tuple([]),

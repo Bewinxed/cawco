@@ -1,4 +1,5 @@
 import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
+import { controllerOf } from "@cawco/core/controller";
 import type { ArrivingAsk, ParkedAsk } from "@cawco/core/frames";
 import { DELEGATE_WAIT_ORIGIN } from "@cawco/core/harness/kinds";
 import { traitsOf } from "@cawco/core/harness/traits";
@@ -11,23 +12,26 @@ import {
 import { isRecord } from "@cawco/core/is-record";
 import { type InstanceRow, OVER_STATUSES } from "@cawco/core/protocol";
 import { sessionLink } from "@cawco/core/references";
-
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { configurePage } from "@cawco/core/words/configure";
+import { controlWords } from "@cawco/core/words/control";
 import { ElysiaStatus } from "elysia";
 import { claudeCredentialRefused, signOutRefused } from "./accounts";
 import { AskCard } from "./ask-presentation";
 import { eventContext, isProjectConversation } from "./caw";
 import type { ClosureContext } from "./closure-context";
 import type { DbShape } from "./db";
-import type { SentMessageRow } from "./db/sends";
+import type { MovedAsk } from "./db/control";
+import { type SentMessageRow, saidWords } from "./db/sends";
 import type { StoredSendRefusal } from "./db/stored-types";
 import { HELD_REPORT, type HeldTriggerRow } from "./db/triggers";
 import type { ReportingSession, ReportTold } from "./hub-shapes";
+import { CONTROL_ORIGIN } from "./hub-words";
 import { boardTitle, sessionLabel } from "./labels";
 import { outlivesSession } from "./pending";
 import type { createSends } from "./sends";
 import { sessionWord } from "./session-word";
+import { turnAskersOf } from "./turn-askers";
 
 /** `text` with `line` after its marker (core `markerTag`, its first line), when there is a line. */
 const withContext = (text: string, line: string | undefined): string => {
@@ -48,7 +52,10 @@ const renderDelegateAsk = ({
   input,
   requestKind,
   toolName,
-}: ArrivingAsk["payload"]): string => {
+}: Pick<
+  ArrivingAsk["payload"],
+  "input" | "requestKind" | "toolName"
+>): string => {
   const { questions } = input;
   if (
     (requestKind === "question" || toolName === ASK_USER_QUESTION) &&
@@ -84,6 +91,12 @@ const renderDelegateAsk = ({
   const summary = JSON.stringify(input);
   return `${toolName}${summary ? ` — ${summary}` : ""}`;
 };
+
+/** How the session an ask is routed to answers it, a question or a tool's prompt. */
+const answerHow = (question: boolean): string =>
+  question
+    ? "Answer it from what you know with answer_delegate(target, requestId, answers): answers keyed by the exact question text, each the chosen option's label. When only the person can answer it, forward it as it stands: answer_delegate(target, requestId, forward=true)."
+    : "Answer it with answer_delegate(target, requestId): allowed as asked, or deny=true to refuse it. When only the person can decide it, forward it: answer_delegate(target, requestId, forward=true).";
 
 export type AskRoutingContext = Pick<
   ClosureContext,
@@ -376,12 +389,20 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     return `Forwarded ${requestId} to the person: their answer reaches your delegate, and you hear how it ended.`;
   };
 
+  /**
+   * The session `sender`'s questions and permission prompts go to: the one
+   * that directs it, while a message reaches that. A session with no work
+   * item answers the person too: what it asks in a turn the person asked is
+   * the person's (turn-askers.ts).
+   */
   const delegateAskParent = (
     sender: InstanceRow,
     { unknown = false }: { unknown?: boolean } = {}
   ): InstanceRow | undefined => {
-    const parentId = sender.parentInstanceId;
-    if (!parentId || parentId === sender.id) {
+    if (
+      controllerOf(sender) === null ||
+      (!sender.workItemId && turnAskersOf(ctx.db, sender).person.length > 0)
+    ) {
       return undefined;
     }
     return ctx.workItems.reportees(sender).find(
@@ -427,9 +448,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
       ask.payload.requestKind === "question" || toolName === ASK_USER_QUESTION;
     askParent(delegate, parent, {
       body: renderDelegateAsk(ask.payload),
-      instruction: question
-        ? "Answer it from what you know with answer_delegate(target, requestId, answers): answers keyed by the exact question text, each the chosen option's label. When only the person can answer it, forward it as it stands: answer_delegate(target, requestId, forward=true)."
-        : "Answer it with answer_delegate(target, requestId): allowed as asked, or deny=true to refuse it. When only the person can decide it, forward it: answer_delegate(target, requestId, forward=true).",
+      instruction: answerHow(question),
       input: ask.payload.input,
       requestId: String(ask.requestId),
       requestKind: question ? "question" : "tool",
@@ -458,6 +477,56 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
       requestKind: "question" | "tool";
       toolName: string;
     }
+  ): void => {
+    sendAsk(delegate, parent, ask);
+    ctx.publishDelegateEvent(
+      delegate.machineId,
+      ctx.db.recordDelegateEvent({
+        instanceId: delegate.id,
+        parentInstanceId: parent.id,
+        kind: "ask",
+        requestId: ask.requestId,
+        toolName: ask.toolName,
+        requestKind: ask.requestKind,
+        payload: { input: ask.input },
+        status: "pending",
+      })
+    );
+  };
+
+  /**
+   * The ask `asked` that waited on another session, `controller`'s to answer
+   * since its session was handed over (control.ts): the same message its
+   * first controller had. Its record moved with it (db/control.ts).
+   */
+  const askAgain = (controller: InstanceRow, asked: MovedAsk): void => {
+    const [delegate] = ctx.db.getInstancesByIds([asked.instanceId]);
+    if (delegate) {
+      sendAsk(delegate, controller, {
+        body: renderDelegateAsk(asked),
+        instruction: answerHow(asked.requestKind === "question"),
+        requestId: asked.requestId,
+      });
+    }
+  };
+
+  /** Each ask of `sessions` routed to the session that directed them is the person's now (control.ts): on every screen and push. */
+  const asksReturn = (sessions: readonly string[]): void => {
+    for (const parked of ctx.pending.list()) {
+      if (
+        parked.payload.routedTo === "parent" &&
+        sessions.includes(parked.instanceId ?? "")
+      ) {
+        makePersons(parked);
+      }
+    }
+  };
+
+  /** An ask's message to the session it is routed to ({@link askParent}). */
+  const sendAsk = (
+    delegate: InstanceRow,
+    parent: { id: string; machineId: string },
+    ask: { body: string; instruction: string; requestId: string }
   ): void => {
     const { name, tag: label } = sessionLabel(delegate);
     const sent = ctx.deliverSend(
@@ -490,19 +559,39 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
         `[asks] a delegate's question was not handed to its parent: ${sent.response.detail}`
       );
     }
-    ctx.publishDelegateEvent(
-      delegate.machineId,
-      ctx.db.recordDelegateEvent({
-        instanceId: delegate.id,
-        parentInstanceId: parent.id,
-        kind: "ask",
-        requestId: ask.requestId,
-        toolName: ask.toolName,
-        requestKind: ask.requestKind,
-        payload: { input: ask.input },
-        status: "pending",
-      })
-    );
+  };
+
+  /**
+   * The person asked `session`, which another directs, themselves, and it
+   * answered them: that one is told what they asked (`asked`, each message
+   * by its first line) and the first line of `answer`, in a quiet note its
+   * next turn reads. The reply is the person's, in the session.
+   */
+  const tellPersonAsked = (
+    session: InstanceRow,
+    asked: readonly SentMessageRow[],
+    answer: string
+  ): void => {
+    const named = { id: session.id, title: boardTitle(session) };
+    for (const controller of ctx.workItems.reportees(session)) {
+      const sent = ctx.deliverSend(
+        sessionWord(
+          controller,
+          controlWords.personAsked(named, asked.map(saidWords), answer),
+          {
+            kind: "system",
+            name: CONTROL_ORIGIN,
+            line: controlWords.personAskedLine(named.title),
+          },
+          { shouldQuery: false }
+        )
+      );
+      if (sent instanceof ElysiaStatus) {
+        console.warn(
+          `[asks] ${controller.id} was not told the person asked ${session.id}: ${sent.response.detail}`
+        );
+      }
+    }
   };
 
   /**
@@ -578,6 +667,10 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     parent: InstanceRow,
     delegate: ReportingSession
   ): boolean => {
+    // No work item keeps a session's own result: the send path holds it for its reader.
+    if (!delegate.workItemId) {
+      return true;
+    }
     if (isProjectConversation(parent, ctx.db.project)) {
       return reachable(parent);
     }
@@ -614,8 +707,8 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
   /**
    * A delegate's report to its parent, as a queued peer message: what its
    * turn said (or why it never started), under the marker the parent's
-   * transcript renders as a report. The parent, the session that started its
-   * work, is the one that hears it (work-items.ts `reportees`).
+   * transcript renders as a report. The session that directs it is the one
+   * that hears it (work-items.ts `reportees`).
    * `headline` is the delegate's one-or-two-sentence outcome from
    * `finish_item`, carried on the marker.
    *
@@ -766,9 +859,12 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     escalateRoutedAsks,
     forward,
     delegateAskParent,
+    askAgain,
     askParent,
+    asksReturn,
     deliverDelegateAsk,
     tellParentOfWait,
+    tellPersonAsked,
     reportHeard,
     reportHeld,
     reportToParent,

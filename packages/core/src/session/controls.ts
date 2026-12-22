@@ -532,6 +532,31 @@ export type FolderPatch =
 export const CONTROL_FOLDER_CHANGED = "folderChanged";
 
 /**
+ * The files a session's working folder changed against its base
+ * ({@link CONTROL_FOLDER_PATCH}'s own base and files), by name alone: args
+ * `[dir]`; answers {@link FolderFiles}. Machine-scoped.
+ */
+export const CONTROL_FOLDER_FILES = "folderFiles";
+
+/** A working folder's changed files as {@link CONTROL_FOLDER_FILES} answers them. */
+export type FolderFiles =
+  | { repo: false }
+  | {
+      repo: true;
+      /** Each changed file's path from the repository's root, untracked ones included. */
+      files: string[];
+      /** The repository's `origin` url; null for one with none. */
+      origin: string | null;
+      /** The repository's root on its machine. */
+      root: string;
+    }
+  | {
+      /** A git call that ran out or failed any way but "not a git repository": its exit code. */
+      repo: "unread";
+      exitCode: number;
+    };
+
+/**
  * What a session's Changes reads off the hub in one answer: its folder's
  * whole change, and what the person has viewed of it.
  */

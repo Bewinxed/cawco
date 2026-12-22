@@ -79,6 +79,7 @@ export interface PlanChangesDeps {
     DbShape,
     | "artifacts"
     | "closePlanChanges"
+    | "control"
     | "getInstancesByIds"
     | "project"
     | "sentPlanChanges"
@@ -203,6 +204,8 @@ export const createPlanChanges = (deps: PlanChangesDeps) => {
       return spawned;
     }
     plans.copySteps(row.id, instanceId);
+    // Whoever directs the row directs what it goes on in.
+    db.control.goesOnAs(row.id, instanceId);
     const opened = await goOnOpening(row, opening);
     if (typeof opened !== "string") {
       return opened;
