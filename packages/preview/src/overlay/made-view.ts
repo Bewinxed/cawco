@@ -20,6 +20,7 @@ import { eachRule } from "@cawco/core/scheme-media";
 import type { SheetOnPage } from "@cawco/core/stage";
 import { storyWords } from "@cawco/core/stage-graph";
 import { markOf } from "./boot";
+import { allIn } from "./trees";
 
 /**
  * Whether `el` is drawn in a box of its own in this view: none under a
@@ -302,7 +303,7 @@ export const madeAway = (
     return null;
   }
   if (anchor.sheet && !shows(doc, anchor.sheet)) {
-    return storyAway(anchor.sheet, drawingsOf(doc, anchor.sheet).length > 0);
+    return storyAway(anchor.sheet, directionAway(doc, anchor.sheet));
   }
   const drawing = anchor.sheet ? drawingOf(doc, anchor.sheet) : null;
   const made = madeViewOf(anchor);
@@ -318,17 +319,39 @@ export const madeAway = (
 };
 
 /**
+ * The key of the direction the mark on `sheet` was made in (core
+ * `directionKey`), where `doc` shows another one of the design: its args',
+ * where that very story is drawn here in others; its states file, where
+ * nothing of that file is drawn here (directions that are a file each).
+ * Undefined where only the story is another.
+ */
+const directionAway = (
+  doc: Document,
+  sheet: NonNullable<PageAnchor["sheet"]>
+): string | undefined => {
+  if (drawingsOf(doc, sheet).length > 0) {
+    return sheet.direction;
+  }
+  const drawn = allIn<HTMLElement>(doc, "[data-cawco-story]");
+  return drawn.some(
+    ({ dataset }) => (dataset.cawcoFile ?? sheet.file) === sheet.file
+  )
+    ? undefined
+    : sheet.file;
+};
+
+/**
  * A mark made on story `sheet.story` of a sheet this view shows another
  * story of: that story, named in plain words until the host names it as its
- * States menu does; with its direction where this view draws that very
- * story in another (`flipped`).
+ * States menu does; with the key of its `direction` where this view shows
+ * another ({@link directionAway}).
  */
 export const storyAway = (
   sheet: NonNullable<PageAnchor["sheet"]>,
-  flipped = false
+  direction?: string
 ): Extract<MadeAway, { why: "story" }> => ({
   why: "story",
-  ...(flipped && sheet.direction ? { direction: sheet.direction } : {}),
+  ...(direction ? { direction } : {}),
   file: sheet.file,
   state: storyWords(sheet.story),
   story: sheet.story,

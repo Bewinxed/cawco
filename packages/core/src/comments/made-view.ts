@@ -39,7 +39,8 @@ export const madeViewOf = (anchor: PageAnchor): MadeView | undefined => {
  * - this view can't judge it: on a sheet it shows another story than the
  *   mark's, or that story in another direction of the design (`story`,
  *   with the mark's story by its states file and export, its direction's
- *   key where only the direction is another,
+ *   key where the view may show another (a states file no direction of the
+ *   design is, names none),
  *   and the state's name as the graph shows it: the export in plain words
  *   until the host, which holds the sheet's stories, names it as its
  *   States menu does), or it draws the page otherwise

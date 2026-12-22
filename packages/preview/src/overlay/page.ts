@@ -3230,8 +3230,13 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
       paint();
       // The open thread's element and what holds it, for its card's chain line.
       const pin = id ? readPin(artifact.doc(), id) : undefined;
+      // None in a view that shows another story, or another direction of the design: what reads like it there is that one's own.
       const el =
-        pin && "selector" in pin.anchor ? locate(pin.anchor)?.el : undefined;
+        pin &&
+        "selector" in pin.anchor &&
+        showsStory(pin.anchor, documentOf(pin.anchor))
+          ? locate(pin.anchor)?.el
+          : undefined;
       if (id && el) {
         post("cawco:pin-chain", { id, chain: chainOf(el).map(named) });
       }
