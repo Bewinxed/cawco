@@ -1,9 +1,11 @@
 /**
  * A re-published page morphs in place (Projects spec §5.10): the live
  * document becomes the new HTML with idiomorph, keeping every node it can,
- * so focus, scroll, typed values and the overlay itself survive, and
- * nothing reloads. Nothing moves under a hand: a morph waits while any
- * pointer is down, and the focused element is left as it is until it blurs.
+ * so focus, scroll and the overlay itself survive, and nothing reloads.
+ * Nothing moves under a hand: a morph waits while any pointer is down, and
+ * the focused element is left as it is until it blurs. idiomorph writes the
+ * new HTML's values over every other field, so whoever morphs puts back what
+ * the person typed or set (fields.ts `holdTyped`).
  *
  * idiomorph runs no script it inserts (its `head: "morph"` imports nodes
  * from a parsed document), so the scripts the new HTML adds or changes are

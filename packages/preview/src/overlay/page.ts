@@ -110,6 +110,7 @@ import { startDesignMarks } from "./design-marks";
 import { greetEmbedder, tellBroken } from "./embedded";
 import { startEmbeds } from "./embeds";
 import { faultsGoTo } from "./faults";
+import { holdTyped } from "./fields";
 import { inViewer, markable } from "./file-spot";
 import { startFinger } from "./finger";
 import {
@@ -1182,6 +1183,7 @@ let fetchAgain = false;
 let latest = "";
 
 function morphTo(html: string) {
+  const putTyped = holdTyped();
   const held = morphPage(html, kept);
   // The overlay's box after the body the morph may have made again.
   overlayTop(document);
@@ -1190,6 +1192,7 @@ function morphTo(html: string) {
   forgetFound();
   pageHash = html.match(SERVED_HASH)?.[1] ?? pageHash;
   filled();
+  putTyped();
   state.told();
   navigated();
   // The page moved under its ink: each group stands where its element is now.
@@ -1205,8 +1208,10 @@ function morphTo(html: string) {
       () => {
         if (latest === html) {
           whenPointersUp(() => {
+            const putAgain = holdTyped();
             morphPage(html, kept);
             filled();
+            putAgain();
           });
         }
       },
