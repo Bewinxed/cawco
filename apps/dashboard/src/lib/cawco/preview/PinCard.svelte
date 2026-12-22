@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fileHash } from "@cawco/core/attachments";
+  import { bringIntoView } from "@cawco/core/bring-into-view";
   import type { Unplaced } from "@cawco/core/comments/made-view";
   /**
    * A comment's thread, as a card beside its pin (the owner's pick; the artifact panel's surface brief,
@@ -48,6 +49,7 @@
     Pin,
     ThreadEntry,
   } from "@cawco/core/comments/model";
+  import { entryHeld } from "@cawco/core/comments/model";
   import type { Named } from "@cawco/core/named";
   import { referenceHref } from "@cawco/core/references";
   import { artifactWords as words } from "@cawco/core/words/artifacts";
@@ -116,6 +118,7 @@
     onretry,
     onresolve,
     ondelete,
+    ondeletereply,
     onplace,
     onshowmade = null,
     onclose,
@@ -199,6 +202,8 @@
     onresolve: (resolved: boolean) => void;
     /** Deletes the pin once the person confirmed; rejects with the refusal's sentence. */
     ondelete: () => Promise<void>;
+    /** Deletes reply `entry` he holds, once confirmed; rejects with the refusal's sentence. */
+    ondeletereply: (entry: string) => Promise<void>;
     /** Pin it somewhere else (true), or Cancel (false). */
     onplace: (placing: boolean) => void;
     /** Sets the design graph to the state, width and scheme it was made in, where the pin stands again; null where the page has no such controls (a page preview), or it is off the page for another reason. */
@@ -326,7 +331,8 @@
   // Unscrolled, the room stays at its newest entry's first line as its
   // entries take their height (their words are set once they have loaded,
   // after the room stands) and as the room itself takes its height (the
-  // card's cap, a squeeze).
+  // card's cap, a squeeze). A question asked under a reply is what he reads
+  // now: it stays in view as it unfolds.
   $effect(() => {
     const holder = roomEl;
     const list = holder?.querySelector('[data-slot="thread"]');
@@ -335,7 +341,10 @@
     }
     // biome-ignore lint/style/noRestrictedGlobals: the room keeps its place by its scroll, which resizes nothing, in the delivery, so no frame paints it short of its newest entry
     const watch = new ResizeObserver(() => {
-      if (atPlace) {
+      const question = list.querySelector("[data-ask]");
+      if (question) {
+        bringIntoView(question);
+      } else if (atPlace) {
         settle(holder);
       }
     });
@@ -394,6 +403,19 @@
       destructive: true,
       pendingLabel: said.deleting,
       run: ondelete,
+    });
+  }
+  /** Where a held reply's own question stands: under that reply. */
+  const replyAt = (entry: ThreadEntry) => `reply ${entry.id}`;
+  function askDeleteReply(entry: ThreadEntry) {
+    asks.ask({
+      at: replyAt(entry),
+      title: said.deleteReplyTitle,
+      body: said.deleteUnsentBody,
+      confirmLabel: said.deleteOne,
+      destructive: true,
+      pendingLabel: said.deleting,
+      run: () => ondeletereply(entry.id),
     });
   }
   function askDeleteUnsent(ondeleted: () => Promise<void>) {
@@ -836,6 +858,22 @@
                 {@render wordsOf(entry)}
               {/if}
               {@render gallery(entry.attachments)}
+              {#if i > 0 && entryHeld(entry)}
+                <!-- A reply he holds goes with Send all; the comment's own words go with Delete comment. -->
+                <div
+                  data-slot="held-reply"
+                  class="mt-inside flex flex-wrap items-center gap-items type-meta"
+                >
+                  <p class="m-0 me-auto min-w-0 text-tx-2">{said.unsent}</p>
+                  <Button
+                    label={said.deleteOne}
+                    onclick={() => askDeleteReply(entry)}
+                    size="sm"
+                    variant="neutral"
+                  />
+                </div>
+                <AskHere asker={asks} at={replyAt(entry)} />
+              {/if}
             </Well>
           </Turn>
         {:else}

@@ -514,6 +514,23 @@ export class PaneDoc {
     return kept;
   }
 
+  /** Reply `entry` on pin `pin`, which the hub refused, out of the device's keep; whether it was one of them. */
+  letGoRefusedReply(pin: string, entry: string): boolean {
+    const id = this.#deps.paneSubject.artifactId;
+    const { [pin]: kept, ...rest } = this.refusedReplies;
+    const entries = kept?.entries.filter((one) => one.id !== entry) ?? [];
+    if (!(id && kept) || entries.length === kept.entries.length) {
+      return false;
+    }
+    const over =
+      entries.length === 0 && kept.resolved === undefined && !kept.deleted;
+    this.keepReplies(
+      id,
+      over ? rest : { ...rest, [pin]: { ...kept, entries } }
+    );
+    return true;
+  }
+
   /** A refusal's writes the hub doesn't hold, each kept aside with its reason where it was made. */
   keepRefused(id: string, why: string, lost: RefusedWrites) {
     const next = keepAside(this.refusedReplies, lost, why);

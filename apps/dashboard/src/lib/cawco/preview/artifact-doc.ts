@@ -10,6 +10,7 @@ import {
   activityOf,
   type CommentTarget,
   commentOn,
+  deleteHeldReply,
   deletePin,
   goneOf,
   honourDeletions,
@@ -156,6 +157,8 @@ export interface ArtifactDoc {
   commentAgain: (pin: Pin) => void;
   /** The person deletes pin `pin`, and the ink it alone stands on; a sentence when it was not. */
   delete: (pin: string) => string | null;
+  /** The person deletes a reply they hold in pin `pin`'s thread (core `deleteHeldReply`); a sentence when it was sent meanwhile. */
+  deleteReply: (pin: string, entry: string) => string | null;
   destroy: () => void;
   /**
    * A value kept under `key` on a page, as its own `cawco.set` keeps one
@@ -592,6 +595,7 @@ export function joinArtifact(
     see: (pin) => seePin(doc, pin, new Date().toISOString()),
     seeChanges: (revision, anchors) => seeChanges(doc, revision, anchors),
     delete: (pin) => deletePin(doc, pin),
+    deleteReply: (pin, entry) => deleteHeldReply(doc, pin, entry),
     keep: (key, value) => {
       const pageHash = getMeta(doc, "pageHash");
       if (typeof pageHash !== "string") {

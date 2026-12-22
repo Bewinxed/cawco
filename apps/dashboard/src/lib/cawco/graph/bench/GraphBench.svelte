@@ -666,6 +666,7 @@
               name={away ? commentWords.offPage(away) : (one.title ?? "")}
               onclose={() => undefined}
               ondelete={() => Promise.resolve()}
+              ondeletereply={() => Promise.resolve()}
               onfind={() => undefined}
               onhold={() => undefined}
               onplace={() => undefined}

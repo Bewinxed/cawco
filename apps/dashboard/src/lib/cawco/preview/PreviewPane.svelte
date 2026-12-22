@@ -1096,6 +1096,7 @@
         : () => pinThread.closeCard()}
       sheet={pushed || sheet}
       ondelete={pinThread.deleteOpenPin}
+      ondeletereply={(entry) => pinThread.deleteReply(pin.id, entry)}
       ondraft={() => commentKit.drafts?.changed(pin.id)}
       onfind={() => pinThread.focusPin(pin.id, true)}
       onplace={paneMode.placeElsewhere}

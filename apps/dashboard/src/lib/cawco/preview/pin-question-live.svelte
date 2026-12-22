@@ -106,6 +106,7 @@
   const unheard = {
     onclose: () => undefined,
     ondelete: () => Promise.resolve(),
+    ondeletereply: () => Promise.resolve(),
     onfind: () => undefined,
     onplace: () => undefined,
     onreply: () => undefined,

@@ -471,6 +471,12 @@
     name={pinName(shown)}
     onclose={() => close(true)}
     ondelete={() => Promise.resolve()}
+    ondeletereply={(entry) => {
+      const refused = doc
+        ? doc.deleteReply(shown.id, entry)
+        : previewWords.lostComments.replyDeleted;
+      return refused ? Promise.reject(new Error(refused)) : Promise.resolve();
+    }}
     onfind={openWhere}
     onplace={() => undefined}
     ondraft={() => held.keeping.changed()}

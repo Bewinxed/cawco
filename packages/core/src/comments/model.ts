@@ -1233,8 +1233,10 @@ function personEntry(
 }
 
 /** Whether a pin holds words the person held back to send with the others. */
-export const pinHeld = (pin: Pin): boolean =>
-  pin.thread.some((entry) => entry.held && !entry.sentAt);
+export const pinHeld = (pin: Pin): boolean => pin.thread.some(entryHeld);
+/** Whether `entry` is a reply the person held back: no delivery has carried it, so it is theirs to delete. */
+export const entryHeld = (entry: ThreadEntry): boolean =>
+  !!entry.held && !entry.sentAt;
 /** The note `doc` holds for the held comments' delivery, if one waits. */
 export const heldNoteOf = (doc: MapDoc): HeldNote | undefined => {
   const note = getMeta(doc, "heldNote");
@@ -1255,9 +1257,7 @@ export const heldNoteOf = (doc: MapDoc): HeldNote | undefined => {
 export function sendHeld(doc: MapDoc, note: string): number | string {
   const text = note.trim();
   const entries = entriesOf(doc);
-  const held = [...entries.entries()].filter(
-    ([, entry]) => entry.held && !entry.sentAt
-  );
+  const held = [...entries.entries()].filter(([, entry]) => entryHeld(entry));
   if (held.length === 0) {
     return "Nothing is held here, so nothing was sent.";
   }
@@ -1459,6 +1459,7 @@ export const writeAgain = (
     const refusal = write.reply(id, {
       text: entry.text,
       ...(entry.attachments ? { attachments: entry.attachments } : {}),
+      ...(entry.held ? { held: true } : {}),
     });
     if (refusal) {
       again.push(entry);
@@ -1621,6 +1622,24 @@ export function deletePin(doc: MapDoc, pin: string): string | null {
       doc.getMap("moved").delete(held.ink);
     }
   });
+  return null;
+}
+
+/**
+ * The person deletes reply `entry` they hold in pin `pin`'s thread
+ * ({@link entryHeld}); the refusal's sentence when it was sent meanwhile
+ * (Send all, in another tab), and nothing was written.
+ */
+export function deleteHeldReply(
+  doc: MapDoc,
+  pin: string,
+  entry: string
+): string | null {
+  const reply = readPin(doc, pin)?.thread.find((one) => one.id === entry);
+  if (reply && !entryHeld(reply)) {
+    return "This reply was sent, so it stays in its thread.";
+  }
+  entriesOf(doc).delete(entryKey(pin, entry));
   return null;
 }
 

@@ -330,6 +330,19 @@ export class PinThread {
     return Promise.resolve();
   };
 
+  /** A held reply's Delete, once asked under it: the reply goes from pin `pin`'s thread, which stays open. A refusal throws its sentence, which stays under the question. */
+  deleteReply = (pin: string, entry: string): Promise<void> => {
+    const { paneDoc } = this.#deps;
+    // One the hub refused stands only in the pane's keep: it goes from there.
+    if (paneDoc.letGoRefusedReply(pin, entry)) {
+      return Promise.resolve();
+    }
+    const refused = paneDoc.doc
+      ? paneDoc.doc.deleteReply(pin, entry)
+      : previewWords.lostComments.replyDeleted;
+    return refused ? Promise.reject(new Error(refused)) : Promise.resolve();
+  };
+
   /** The rail's bottom sheet stands up (ThreadSheet `open`). */
   readonly railSheetOpen = $derived.by(
     () =>
