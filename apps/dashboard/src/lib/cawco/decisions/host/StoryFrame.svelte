@@ -199,6 +199,10 @@
       unveils = drawn === null;
     }
     drawn = { at: src, boot: from, ...stoodAt({ h, w }, stands, was) };
+    // Never dropped as its frame's element is let go: that runs again with each new `drawn`, and the window fell back to its screen with it.
+    for (const gone of [...talls.keys()].filter((one) => one < from)) {
+      talls.delete(gone);
+    }
     if (stands === "rest" && rested !== from) {
       rested = from;
       onrest({ h, w });
@@ -303,7 +307,6 @@
           elements.set(one.boot, node);
           return () => {
             elements.delete(one.boot);
-            talls.delete(one.boot);
           };
         }}
         {@attach (node) => {
