@@ -8,8 +8,9 @@
  * size the type scale is worked from, the scheme and pointer overrides). Tailwind's `@theme` is no CSS a browser reads, so a build
  * or a check that wants the values as a stylesheet takes them from here.
  */
-// A text import: the bundler embeds theme.css, so this works where the
+// A text import: the bundler embeds theme.css and design.css, so this works where the
 // repository is not on disk (the compiled binary) and in a browser bundle.
+import design from "../../../apps/dashboard/src/design.css" with { type: "text" };
 import libraries from "../../../apps/dashboard/src/lib/tokens/libraries.css" with { type: "text" };
 import theme from "../../../apps/dashboard/src/lib/tokens/theme.css" with { type: "text" };
 import ladder from "../../../apps/dashboard/src/lib/tokens/tokens.css" with { type: "text" };
@@ -85,7 +86,7 @@ export function themeVariablesCss(): string {
   }
   const rung = bodyAt(ladder, root + ":root ".length);
   const own = `${steps}\n  :root {${variables}  }\n  :root {${rung}  }\n${after}`;
-  return `@layer theme {\n${own}${carried(own, rootDeclarations(css))}}\n`;
+  return `@layer theme {\n${own}${carried(own, declaredOutside(css))}}\n`;
 }
 
 /** A custom property's declaration on the root in theme.css's theme layers, under the media conditions it stands in (outermost first; none for a plain one). */
@@ -96,25 +97,34 @@ interface RootDeclaration {
 
 const COMMENT = /\/\*[\s\S]*?\*\//gu;
 const LAYER_THEME = /^@layer\s+theme$/u;
+/** design.css's root rules: its base layer's. */
+const LAYER_BASE = /^@layer\s+base$/u;
+/** A registered property with its value on an element nothing sets it on. */
+const REGISTERED =
+  /@property\s+(--[\w-]+)\s*\{[^}]*?initial-value:\s*([^;}]+?)\s*;?\s*\}/gu;
 const MEDIA = /^@media\s/u;
 const DECLARED = /(--[\w-]+)\s*:/gu;
 const READ = /var\(\s*(--[\w-]+)/gu;
 
 /**
- * Each custom property theme.css declares on `:root` in a theme layer,
- * outside `@theme` (`--body-size`, `--ring-w` and its resolution steps): by
+ * Each custom property `css` declares on `:root` in a layer `layer` names:
+ * theme.css's theme layers outside `@theme` (`--body-size`, `--ring-w` and
+ * its resolution steps), design.css's base layer (`--composer-panel`). By
  * name, each declaration with the media conditions round it.
  */
-function rootDeclarations(css: string): Map<string, RootDeclaration[]> {
+function rootDeclarations(
+  css: string,
+  layer: RegExp
+): Map<string, RootDeclaration[]> {
   const text = css.replace(COMMENT, "");
   const found = new Map<string, RootDeclaration[]>();
   const preludes: string[] = [];
   let from = 0;
   const onRoot = (): boolean => {
-    const [layer = "", ...rest] = preludes;
+    const [named = "", ...rest] = preludes;
     const rule = rest.at(-1) ?? "";
     return (
-      LAYER_THEME.test(layer) &&
+      layer.test(named) &&
       rule
         .split(",")
         .map((one) => one.trim())
@@ -141,6 +151,31 @@ function rootDeclarations(css: string): Map<string, RootDeclaration[]> {
         preludes.pop();
       }
       from = at + 1;
+    }
+  }
+  return found;
+}
+
+/**
+ * What the tokens may read that they don't declare, where the dashboard
+ * declares it: theme.css's root declarations first, then design.css's
+ * (`--composer-panel`), then the value a property design.css registers takes
+ * where nothing sets it (`--safe-bottom`, 0px off a box on the screen's
+ * foot): theme.css's foot and composer tokens (`--spacing-safe-bottom`,
+ * `--composer-top`) read them.
+ */
+function declaredOutside(css: string): Map<string, RootDeclaration[]> {
+  const found = new Map(rootDeclarations(css, LAYER_THEME));
+  for (const [name, list] of rootDeclarations(design, LAYER_BASE)) {
+    if (!found.has(name)) {
+      found.set(name, list);
+    }
+  }
+  for (const [, name = "", value = ""] of design
+    .replace(COMMENT, "")
+    .matchAll(REGISTERED)) {
+    if (!found.has(name)) {
+      found.set(name, [{ media: [], text: `${name}: ${value}` }]);
     }
   }
   return found;

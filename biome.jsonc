@@ -553,6 +553,8 @@
                       "!**/apps/dashboard/src/lib/tokens/theme.css",
                       "!**/apps/dashboard/src/lib/tokens/libraries.css",
                       "!**/apps/dashboard/src/lib/tokens/tokens.css",
+                      // The root declarations and registered properties the tokens read (core theme-css.ts).
+                      "!**/apps/dashboard/src/design.css",
                     ],
                     "message": "A member imports another's file through that member's manifest (@cawco/<name>/…), never by a path into its folder.",
                   },
