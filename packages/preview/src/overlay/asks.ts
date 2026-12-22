@@ -11,6 +11,7 @@
  * Nothing here answers a question: the pane's own float holds Pick, out of
  * reach of the page's scripts.
  */
+
 import { bringIntoView, scrollersOf } from "@cawco/core/bring-into-view";
 import type { AnchorFound, PageAnchor } from "@cawco/core/comments/anchor";
 import {
@@ -24,7 +25,7 @@ import {
   ownBlock,
   viewBoxOf,
 } from "@cawco/core/element-asks";
-import { MutationWatch } from "@cawco/core/realm";
+import { observersOf } from "@cawco/core/realm";
 import { z } from "zod";
 import { elementPicture } from "./picture";
 import { hearTrees } from "./trees";
@@ -265,8 +266,8 @@ export function startAsks(deps: AsksDeps) {
   addEventListener("resize", soon, { passive: true });
   // The page drew itself again (a rebuild, a list that streamed): each
   // element is found again and told where it stands.
-  const drawn = new MutationWatch(soon);
-  const sized = new ResizeObserver(soon);
+  const drawn = new (observersOf(window).MutationObserver)(soon);
+  const sized = new (observersOf(window).ResizeObserver)(soon);
 
   /** The questions followed are `asks` now: one left out puts its element's own look back. */
   const follow = (asks: z.infer<typeof TRACKED>["asks"]) => {

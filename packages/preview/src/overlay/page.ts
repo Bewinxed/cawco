@@ -47,7 +47,7 @@ import {
 } from "@cawco/core/page-wire";
 import { pinName } from "@cawco/core/pin-name";
 import { NEAR_ARTIFACT } from "@cawco/core/preview/protocol";
-import { drawnBy, MutationWatch } from "@cawco/core/realm";
+import { drawnBy, observersOf } from "@cawco/core/realm";
 import { REFERENCE_FACES } from "@cawco/core/reference-faces";
 import { OPEN_REFERENCE_ASK } from "@cawco/core/reference-href";
 import { paneKeyOf, shellShortcutOf } from "@cawco/core/shell-shortcuts";
@@ -1524,7 +1524,7 @@ const restyledNow = (records: MutationRecord[]) => {
  * stylesheet put in or taken out. A stylesheet finishing its load, and the
  * viewport's size (a media query), change it too.
  */
-const restyled = new MutationWatch(restyledNow);
+const restyled = new (observersOf(window).MutationObserver)(restyledNow);
 watchTrees(restyled, document, {
   attributes: true,
   characterData: true,
@@ -1577,7 +1577,7 @@ const footBoxes = new Set<Element>();
  * so. Watched anew only where the boxes are others than the last read's: a
  * box newly watched reports once, and so is read once more.
  */
-const footSized = new ResizeObserver(tellPageFoot);
+const footSized = new (observersOf(window).ResizeObserver)(tellPageFoot);
 function hearFootBoxes(now: ReadonlySet<Element>) {
   for (const box of footBoxes) {
     if (!now.has(box)) {
@@ -1724,7 +1724,7 @@ async function pageDrawn(
       alive();
       changed?.();
     };
-    const seen = new MutationObserver((records) => {
+    const seen = new (observersOf(window).MutationObserver)((records) => {
       if (records.some((record) => !ownNode(record.target))) {
         moved();
       }

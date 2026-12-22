@@ -58,6 +58,50 @@ export function viewOf(value: object | null | undefined): Window & Classes {
   return (doc?.defaultView ?? window) as Window & Classes;
 }
 
+/** A window's own observer classes. */
+export interface Observers {
+  IntersectionObserver: typeof IntersectionObserver;
+  MutationObserver: typeof MutationObserver;
+  ResizeObserver: typeof ResizeObserver;
+}
+
+/** Where a window's own observer classes are kept on it ({@link keepObservers}). */
+const KEPT_OBSERVERS = Symbol.for("cawco.observers");
+
+/**
+ * `view`'s observer classes as they stand now, kept on it for good, by the
+ * first script of ours to run there: the overlay's entry, which every
+ * document the preview serves runs before any script of the page's (core
+ * `injectOverlay`). A page may put a class of its own in their place, and
+ * an observer of ours made from it is the page's: the dashboard makes
+ * `window.ResizeObserver` a site of its one shared observer (its
+ * frame-observer.ts `ForeignResizeObserver`), whose notices come inside the
+ * page's own delivery, a frame late where it defers them, and that shared
+ * observer, made in our call where ours was the page's first, put every
+ * notice of the page's in a callback of ours (a resize notice of 54 to 200
+ * ms counted Tune's in WebKit, the page's own restyles in it); zone.js runs
+ * the callbacks of the observers it patches in the page's zone. A later
+ * call keeps what the first took.
+ */
+export function keepObservers(view: Window): void {
+  if (Object.hasOwn(view, KEPT_OBSERVERS)) {
+    return;
+  }
+  const classes = view as Window & Classes;
+  const kept: Observers = Object.freeze({
+    IntersectionObserver: classes.IntersectionObserver,
+    MutationObserver: classes.MutationObserver,
+    ResizeObserver: classes.ResizeObserver,
+  });
+  Object.defineProperty(view, KEPT_OBSERVERS, { value: kept });
+}
+
+/** `view`'s own observer classes: those {@link keepObservers} kept on it, else as they stand now (a window no script of ours ran first in). */
+export function observersOf(view: Window): Observers {
+  const kept: Observers | undefined = Reflect.get(view, KEPT_OBSERVERS);
+  return kept ?? (view as Window & Classes);
+}
+
 /**
  * Whether `value` is an instance of the platform's class `name`, whichever
  * window made it: its prototype chain names that class. A platform class
@@ -189,7 +233,7 @@ export class SizeWatch {
     const view = viewOf(el);
     let one = this.#made.get(view);
     if (!one) {
-      one = new view.ResizeObserver(this.#heard);
+      one = new (observersOf(view).ResizeObserver)(this.#heard);
       this.#made.set(view, one);
     }
     return one;
@@ -288,7 +332,7 @@ export class MoveWatch {
       options.threshold = Math.max(0, Math.min(1, threshold)) || 1;
     }
     let first = true;
-    const io = new view.IntersectionObserver(([entry]) => {
+    const io = new (observersOf(view).IntersectionObserver)(([entry]) => {
       if (!entry || this.#io !== io || this.#el !== el) {
         return;
       }
