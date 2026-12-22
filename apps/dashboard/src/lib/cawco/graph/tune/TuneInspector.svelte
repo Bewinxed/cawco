@@ -417,7 +417,10 @@
                 size="xs"
                 look="edit"
                 {...tip}
-                aria-label={graphWords.dials.resetSaid(item.name, item.view.was)}
+                aria-label={graphWords.dials.resetSaid(
+                  item.name,
+                  item.view.was
+                )}
                 onclick={() => session.reset(item.key)}
               >
                 <span class="truncate font-medium">{item.name}</span>
