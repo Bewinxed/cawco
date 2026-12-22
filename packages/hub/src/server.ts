@@ -10646,7 +10646,7 @@ export const createServer = (
     placeHeldMoved: () => offersWaiting.changed(),
     pauses: (projectId) => caps.pauses(projectId),
     placement: { acceptanceBy },
-    // An attempt's report no session hears, a trigger on its task.
+    // An attempt's failure no session hears, a trigger on its task.
     route: (projectId, event) => triggers.route(projectId, event),
     // Whether its starter hears an attempt's report now; one under its
     // task has none (ask-routing.ts).

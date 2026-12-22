@@ -2,7 +2,7 @@
  * The trigger router (tsk-310; PRD §5.3 D3, D4; the owner's cards "Where
  * triggers go", "What a trigger wakes" and "When the owner of a thing has
  * gone quiet"). Every trigger on a project's thing (a task's comment or
- * the person's approval, the report of an attempt no session hears, a pin
+ * the person's approval, the failure of an attempt no session hears, a pin
  * or a page's Send, a card to settle, a
  * routine's run or report, an inbound event, fleet watch's call for an
  * overseer run) is one {@link TriggerEvent} through {@link route}.

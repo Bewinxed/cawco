@@ -627,10 +627,11 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
    * started as they are, whatever its size (the owner's card "Where
    * triggers go": "It goes in as it is"), held while he can't be told
    * ({@link holdReport}). An attempt at a task with no parent to hear it (one
-   * under its task, one whose parent has ended or takes no input) reports as
-   * a trigger on its task (dispatch.ts `attemptReported`), never to a chat
-   * that did not start it. Any other delegate's report such a parent takes
-   * none of stays on its work item.
+   * under its task, one whose parent has ended or takes no input) has its
+   * report kept on its task (dispatch.ts `keepReport`), and nobody is
+   * started to read it; its failure is a trigger on the task (dispatch.ts
+   * `attemptFailed`). Any other delegate's report such a parent takes none
+   * of stays on its work item.
    */
   const reportToParent = (
     delegate: ReportingSession,
@@ -660,9 +661,10 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
 
   /**
    * The report of `item`, which no parent takes now: held for Caw when it is
-   * his delegate's, a trigger on its task when it is an attempt's. False for
-   * any other's, for a routine's run and a check's verifier, which the hub
-   * reads, and for an attempt that was stopped, which whoever stopped it knows.
+   * his delegate's, a trigger on its task when it is an attempt's failure.
+   * False for any other's, for a routine's run and a check's verifier, which
+   * the hub reads, and for an attempt that finished, was stopped or ended
+   * blocked, whose task keeps it (dispatch.ts `keepReport`).
    */
   const unheard = (
     item: WorkItemRow,
@@ -681,8 +683,8 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
       return true;
     }
     if (
-      !taskId ||
-      item.state === "cancelled" ||
+      !(taskId && failed) ||
+      item.endedBlocked ||
       (isHubParent(parentInstanceId) && !isThingParent(parentInstanceId))
     ) {
       return false;
@@ -690,12 +692,10 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     const link = sessionLink(delegate.id, boardTitle(delegate));
     // The boot sweep ends items before the dispatcher is made.
     soon(() =>
-      ctx.dispatcher.attemptReported(project.id, taskId, {
+      ctx.dispatcher.attemptFailed(project.id, taskId, {
         body: headline ? `${headline}\n\n${body}` : body,
         by: delegate.id,
-        failed,
-        what: (task) =>
-          `${link}, an attempt at ${task}, ${failed ? "failed" : "reported"}.`,
+        what: (task) => `${link}, an attempt at ${task}, failed.`,
       })
     );
     return true;
