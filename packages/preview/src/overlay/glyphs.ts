@@ -18,6 +18,7 @@ const NAMES = {
   close: "close-linear",
   resolve: "check-circle-linear",
   reopen: "restart-linear",
+  trash: "trash-bin-minimalistic-linear",
   send: "plain-2-bold-duotone",
 } as const;
 

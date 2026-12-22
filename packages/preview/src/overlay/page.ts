@@ -3312,6 +3312,7 @@ if (alone && artifact.id() && !agentsPage()) {
     artifact: () => artifact.id(),
     reply: artifact.reply,
     resolve: artifact.resolve,
+    remove: artifact.remove,
     seen: (id) => seePin(artifact.doc(), id, new Date().toISOString()),
     // The doc's word, which a rename moves; the tag's, from the page's load, until the doc says it.
     session: () => artifact.meta().session ?? tag?.dataset.session ?? null,

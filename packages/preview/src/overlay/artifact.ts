@@ -50,6 +50,7 @@ import {
 import {
   type CommentTarget,
   commentOn,
+  deletePin,
   goneOf,
   newId,
   type Pin,
@@ -688,6 +689,9 @@ export const artifact = {
     persons({ kind: "resolve", pin, resolved }, () =>
       resolvePin(mirror, pin, resolved)
     ),
+  /** The person deleted pin `pin` in the overlay's own tools; why it wasn't, or null. */
+  remove: (pin: string): string | null =>
+    persons({ kind: "delete", pin }, () => deletePin(mirror, pin)),
 
   /** A comment the panel wrote on its own link, or holds unsent, drawn here before the hub brings it, and where that link is down; `ink`, what it stands on where the doc lacks it. */
   hold: (pin: Pin, ink?: InkGroup): void => {

@@ -62,6 +62,8 @@ export const commentWords = {
   /** Asked under a reply he holds. */
   deleteReplyTitle: "Delete this reply?",
   deleting: "Deleting…",
+  /** Delete's question answered no. */
+  deleteCancel: "Cancel",
   /** The agent at work on a comment: its mark's live dot, said to a screen reader. */
   working: "The agent is working on it",
   // A thread's status line: who has the comment, never a speaker line.
