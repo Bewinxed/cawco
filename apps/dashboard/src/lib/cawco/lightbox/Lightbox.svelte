@@ -2,6 +2,8 @@
   import { Dialog as DialogPrimitive } from "bits-ui";
   import type PhotoSwipe from "photoswipe";
   import { onDestroy, tick } from "svelte";
+  import type { Attachment } from "svelte/attachments";
+  import { on } from "svelte/events";
   import OutputBlock from "#lib/components/features/tool-cards/OutputBlock.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { CopyButton } from "#lib/components/ui/copy-button/index.js";
@@ -117,6 +119,17 @@
     return width > 0 && bottom > 0 && top < innerHeight ? source : null;
   }
 
+  /**
+   * A press beside the sheet closes it. The dialog's own box fills the
+   * screen round the sheet, so bits-ui reads no press as outside it.
+   */
+  const pressedBeside: Attachment<HTMLElement> = (box) =>
+    on(box, "pointerdown", (event) => {
+      if (event.target === box && event.button === 0) {
+        dismiss();
+      }
+    });
+
   function dismiss(): void {
     if (leaving || !doc || !sheet) {
       return;
@@ -164,10 +177,6 @@
         event.preventDefault();
         dismiss();
       }}
-      onInteractOutside={(event) => {
-        event.preventDefault();
-        dismiss();
-      }}
       restoreScrollDelay={0}
     >
       {#snippet child({ props, open })}
@@ -175,6 +184,7 @@
           {...props}
           style:pointer-events={pressable(open)}
           {@attach topLayer}
+          {@attach pressedBeside}
         >
           {@render docView()}
         </div>
