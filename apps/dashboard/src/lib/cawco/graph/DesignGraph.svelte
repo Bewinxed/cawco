@@ -101,8 +101,9 @@
     IconTuning,
     IconWideLinear,
   } from "#lib/icons.js";
+  import { rise } from "#lib/platform/arrives.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import { motionOk, rise } from "#lib/platform/motion/curves.svelte.js";
+  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
   import { track } from "#lib/platform/track.js";
   import { theme } from "#lib/theme.svelte.js";

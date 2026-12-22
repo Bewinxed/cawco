@@ -12,7 +12,7 @@
    */
   import type { Snippet } from "svelte";
   import * as Popover from "#lib/components/ui/popover/index.js";
-  import { appear } from "#lib/platform/motion/curves.svelte.js";
+  import { appear } from "#lib/platform/arrives.js";
 
   let {
     open,

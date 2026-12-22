@@ -43,11 +43,8 @@
   } from "#lib/components/ui/option-group/index.js";
   import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
   import { IconChevronDown } from "#lib/icons.js";
-  import {
-    crossIn,
-    crossOut,
-    dur,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
+  import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { loopInStep } from "#lib/platform/motion/in-step.svelte.js";
   import { departBox } from "#lib/platform/motion/share.svelte.js";
   import Checklist, { departChecks } from "./Checklist.svelte";

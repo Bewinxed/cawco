@@ -12,14 +12,8 @@
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
-  import {
-    CURVE,
-    crossIn,
-    dur,
-    easeOut,
-    lifting,
-    motionOk,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn, fades, turns } from "#lib/platform/arrives.js";
+  import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { refold } from "#lib/platform/motion/fold.svelte.js";
   import { depart, land } from "#lib/platform/motion/share.svelte.js";
   /**
@@ -120,16 +114,8 @@
    * plays this on its first render.
    */
   const ledger = useLedger();
-  function pillSwap(_node: Element) {
-    if (!(motionOk.current && ledger?.watched)) {
-      return { duration: 0 };
-    }
-    return {
-      duration: dur("--duration-fast"),
-      easing: easeOut,
-      css: (t: number) => `opacity: ${t}`,
-    };
-  }
+  const pillSwap = (node: HTMLElement) =>
+    motionOk.current && ledger?.watched ? fades(node) : { duration: 0 };
   /**
    * SETTLING. Answered, the card becomes its summary: each option picked is
    * the one chip left, and the options not picked go. The picked chip travels
@@ -218,9 +204,8 @@
   }
   /** An option not picked fades where it stood, out of the flow. */
   function leave(node: HTMLElement) {
-    return lifting(
-      node,
-      (): Record<string, string> => {
+    return turns(node, {
+      lift: (): Record<string, string> => {
         const at = stood.get(node);
         return at
           ? {
@@ -232,12 +217,8 @@
             }
           : {};
       },
-      {
-        duration: dur("--duration-fast"),
-        easing: easeOut,
-        css: (t: number) => `opacity: ${t}`,
-      }
-    );
+      over: "--duration-fast",
+    });
   }
   $effect(() => {
     if (!settled) {

@@ -78,6 +78,7 @@
     IconSparkles,
     IconUsage,
   } from "#lib/icons.js";
+  import { appear } from "#lib/platform/arrives.js";
   import { failureWords as message } from "#lib/platform/hub-read.js";
   import {
     dur,
@@ -151,16 +152,14 @@
    * and goes; the capsule beside it slides with its width.
    */
   function slot(node: HTMLElement) {
-    const width = node.offsetWidth;
     if (!motionOk.current) {
-      return {
-        duration: dur("--duration-base"),
-        css: (t: number) => `opacity:${t}`,
-      };
+      return appear(node);
     }
+    const width = node.offsetWidth;
     return {
       duration: dur("--duration-slow"),
       easing: easeInOut,
+      // CSS can't: it opens to its content's width, read off the page, its content held at that width.
       css: (t: number) => `inline-size:${t * width}px;opacity:${t}`,
     };
   }

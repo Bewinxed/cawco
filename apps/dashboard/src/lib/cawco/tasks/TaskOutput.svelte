@@ -36,8 +36,8 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconArrowUpRight, IconDocument } from "#lib/icons.js";
+  import { reveal } from "#lib/platform/arrives.js";
   import type { HubFile } from "#lib/platform/hub-file.js";
-  import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import { track } from "#lib/platform/track.js";
   import { failureWords } from "../../platform/hub-read";
   import { lightbox } from "../lightbox/lightbox-state.svelte";

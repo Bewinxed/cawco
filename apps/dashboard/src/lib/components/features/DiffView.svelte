@@ -18,9 +18,9 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconAlert, IconMaximize } from "#lib/icons.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import DiffLayoutSwitch from "./DiffLayoutSwitch.svelte";
   import DiffModal from "./DiffModal.svelte";

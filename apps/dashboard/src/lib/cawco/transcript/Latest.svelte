@@ -8,7 +8,7 @@
    * below, out of sight — so this is what says there is more, and takes them
    * there in one glide.
    */
-  import { rise } from "#lib/platform/motion/curves.svelte.js";
+  import { rise } from "#lib/platform/arrives.js";
 
   let {
     onjump,

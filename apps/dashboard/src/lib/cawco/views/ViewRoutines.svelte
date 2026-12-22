@@ -13,8 +13,8 @@
   import viewsRoutinesBones from "#lib/components/ui/skeleton/bones/views-routines.bones.json";
   import viewsRoutinesEmptyBones from "#lib/components/ui/skeleton/bones/views-routines.empty.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { reveal } from "#lib/platform/arrives.js";
   import { failureWords as message } from "#lib/platform/hub-read.js";
-  import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import { newestRead } from "#lib/platform/newest-read.js";
   import RoutinesBoard from "./RoutinesBoard.svelte";
 

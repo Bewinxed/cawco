@@ -13,7 +13,7 @@
    * the views' bar draws it beside its pill (ViewBar), at the bar's control
    * height. The page leaves it out while nothing needs you.
    */
-  import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
 
   let {
     count,

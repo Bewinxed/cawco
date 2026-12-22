@@ -1,18 +1,17 @@
 <script lang="ts">
   import { graphWords } from "@cawco/core/words/graph";
   import { tuneFaceWords } from "@cawco/core/words/tune";
+  import { Button } from "#lib/components/ui/button/index.js";
   /**
    * Compact 6-row Tune inspector body: spatial properties (padding, gap,
    * margin, radius) live directly on the canvas as interactive handles, while
    * the floating card holds Size, Text, Fill, Border, Outline, and Shadow in
    * six tight rows, plus compact revert chips for on-canvas spatial edits.
    */
-  import { slide } from "svelte/transition";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconClose, IconReset, IconTrash } from "#lib/icons.js";
-  import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import TuneInkPicker from "./TuneInkPicker.svelte";
   import TuneShadowPicker from "./TuneShadowPicker.svelte";
   import TuneStop from "./TuneStop.svelte";
@@ -352,35 +351,39 @@
   </div>
 
   {#if spatialEdits.length > 0}
-    <div
-      class="flex min-w-0 flex-wrap items-center gap-inside border-t border-ui pt-items"
-      data-slot="tune-spatial-edits"
-      transition:slide={{ duration: dur("--duration-slow"), easing: easeOut }}
+    <Unfold
+      ><div
+        class="flex min-w-0 flex-wrap items-center gap-inside border-t border-ui pt-items"
+        data-slot="tune-spatial-edits"
+      >
+        {#each spatialEdits as item (item.key)}
+          {const editValue = $derived(
+            item.view.removed.length > 0
+              ? words.removed
+              : (item.view.committed?.name ?? item.view.manual)
+          )}
+          <Tip label={graphWords.dials.resetTo(item.view.was)}>
+            {#snippet children(tip)}
+              <Button
+                size="xs"
+                look="edit"
+                {...tip}
+                aria-label={graphWords.dials.resetSaid(
+                  item.name,
+                  item.view.was
+                )}
+                onclick={() => session.reset(item.key)}
+              >
+                <span class="truncate font-medium">{item.name}</span>
+                {#if editValue}
+                  <span class="truncate opacity-80">{editValue}</span>
+                {/if}
+                <IconClose class="size-icon-16 flex-none opacity-75" />
+              </Button>
+            {/snippet}
+          </Tip>
+        {/each}
+      </div></Unfold
     >
-      {#each spatialEdits as item (item.key)}
-        {const editValue = $derived(
-          item.view.removed.length > 0
-            ? words.removed
-            : (item.view.committed?.name ?? item.view.manual)
-        )}
-        <Tip label={graphWords.dials.resetTo(item.view.was)}>
-          {#snippet children(tip)}
-            <Button
-              size="xs"
-              look="edit"
-              {...tip}
-              aria-label={graphWords.dials.resetSaid(item.name, item.view.was)}
-              onclick={() => session.reset(item.key)}
-            >
-              <span class="truncate font-medium">{item.name}</span>
-              {#if editValue}
-                <span class="truncate opacity-80">{editValue}</span>
-              {/if}
-              <IconClose class="size-icon-16 flex-none opacity-75" />
-            </Button>
-          {/snippet}
-        </Tip>
-      {/each}
-    </div>
   {/if}
 </div>

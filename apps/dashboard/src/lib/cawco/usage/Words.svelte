@@ -6,14 +6,15 @@
    * New words from a new reading cross-fade in (motion/curves crossIn); the
    * minute moving on changes them in place.
    */
-  import { crossIn, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn } from "#lib/platform/arrives.js";
+  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { usage } from "./forecast.svelte";
   import { type Part, plain } from "./rings";
 
   let { parts }: { parts: Part[] } = $props();
 
   const key = $derived(plain(parts));
-  const wordsIn = (node: Element) =>
+  const wordsIn = (node: HTMLElement) =>
     usage.cause === "clock" || !motionOk.current
       ? { duration: 0 }
       : crossIn(node);

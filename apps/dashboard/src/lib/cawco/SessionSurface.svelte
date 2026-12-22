@@ -72,13 +72,9 @@
   import type { LeafNode } from "#lib/cawco/workspace/tree.js";
   import { workspace } from "#lib/cawco/workspace/workspace.svelte.js";
   import { IsCoarsePointer } from "#lib/hooks/is-mobile.svelte.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
-  import {
-    crossIn,
-    crossOut,
-    dur,
-    motionOk,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { screenLine } from "#lib/platform/screen-line.svelte.js";
   import { browser } from "$app/env";
   import { afterNavigate } from "$app/navigation";

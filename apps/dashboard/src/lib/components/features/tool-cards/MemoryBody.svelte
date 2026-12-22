@@ -24,8 +24,8 @@
    * own routes), found by the call's time.
    */
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import { reveal } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { reveal } from "#lib/platform/motion/curves.svelte.js";
   import DiffView from "../DiffView.svelte";
   import MemoryDocs, { type ListedDoc } from "./MemoryDocs.svelte";
   import MemoryWell from "./MemoryWell.svelte";

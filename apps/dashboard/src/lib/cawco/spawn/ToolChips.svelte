@@ -53,12 +53,9 @@
     chipVariants,
   } from "#lib/components/ui/chip/index.js";
   import { IconChevronDown as Down, IconShield } from "#lib/icons.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
   import { keepDevicePixel } from "#lib/platform/device-ratio.svelte.js";
-  import {
-    crossIn,
-    crossOut,
-    dur,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { inStep } from "#lib/platform/motion/in-step.svelte.js";
   import { restOffscreen } from "#lib/platform/motion/rest.js";
   import { permissionModeWord } from "../permission-modes";

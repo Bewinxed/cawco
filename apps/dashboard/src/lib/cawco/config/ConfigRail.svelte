@@ -10,13 +10,7 @@
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
-  import { arrives } from "#lib/platform/arrives.js";
-  import {
-    dur,
-    easeOut,
-    motionOk,
-    popScale,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { turns } from "#lib/platform/arrives.js";
   import { cn } from "#lib/utils.js";
   import { badgeOf, countOf } from "./counts.svelte";
   import { unsavedIn } from "./drafts.svelte";
@@ -51,17 +45,8 @@
    * first fault comes while the rail stands, and leaves the same way; its
    * figure ticks over through MorphText. With reduced motion, a fade.
    */
-  function badgeOut(_node: Element) {
-    const scale = popScale();
-    return {
-      duration: dur("--duration-fast"),
-      easing: easeOut,
-      css: (t: number) =>
-        motionOk.current
-          ? `opacity: ${t}; scale: ${scale + (1 - scale) * t}`
-          : `opacity: ${t}`,
-    };
-  }
+  const pops = (node: HTMLElement) =>
+    turns(node, { over: "--duration-fast", scale: "var(--pop-scale)" });
 </script>
 
 <nav
@@ -119,12 +104,7 @@
                 >
               {/if}
               {#if faults > 0}
-                <span
-                  class="arrives flex flex-none"
-                  data-box
-                  style:--arrive-from="scale(var(--pop-scale))"
-                  in:arrives
-                  out:badgeOut
+                <span class="flex flex-none" data-box transition:pops
                   ><Badge
                     data-slot="num"
                     size="tally"

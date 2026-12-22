@@ -56,14 +56,11 @@
     IconUser,
     IconWindow,
   } from "#lib/icons.js";
+  import { fades } from "#lib/platform/arrives.js";
   import { hub } from "#lib/platform/hub.js";
   import { type HubFile, hubFile } from "#lib/platform/hub-file.js";
   import { failureWords, hubData } from "#lib/platform/hub-read.js";
-  import {
-    dur,
-    easeOut,
-    motionOk,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { browser } from "$app/env";
   /**
    * A run of tool calls as rail-led rows — never a nested card. The rail is a
@@ -278,16 +275,8 @@
    * What a call measured out fades up as it arrives with its result, over
    * --duration-fast: only a change the reader is watching is shown moving.
    */
-  function factIn(_node: Element) {
-    if (!moving()) {
-      return { duration: 0 };
-    }
-    return {
-      duration: dur("--duration-fast"),
-      easing: easeOut,
-      css: (t: number) => `opacity: ${t}`,
-    };
-  }
+  const factIn = (node: HTMLElement) =>
+    moving() ? fades(node) : { duration: 0 };
 
   const asString = (value: unknown): string | undefined =>
     typeof value === "string" ? value : undefined;

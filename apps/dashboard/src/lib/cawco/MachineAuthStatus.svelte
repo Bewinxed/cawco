@@ -3,7 +3,7 @@
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { IconSuccess, IconWarningTriangle } from "#lib/icons.js";
-  import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
 
   const primary = claimPrimary();
 

@@ -10,8 +10,7 @@
  * over its row (`top`, the delegate tray's shelf) back down, one beside its
  * anchor (`right`, `left`: a comment's card beside its pill) back across.
  */
-import type { TransitionConfig } from "svelte/transition";
-import { dur, easeOut, motionOk } from "./curves.svelte";
+import { turns } from "../arrives";
 
 export type PopSide = "bottom" | "top" | "right" | "left";
 
@@ -23,21 +22,14 @@ const TOWARD: Record<PopSide, [number, number]> = {
   left: [1, 0],
 };
 
-export function popOut(
+export const popOut = (
   node: HTMLElement,
   { side = "bottom" }: { side?: PopSide } = {}
-): TransitionConfig {
-  if (!motionOk.current) {
-    return { duration: dur("--duration-fast"), css: (t) => `opacity: ${t}` };
-  }
-  const styles = getComputedStyle(node);
-  const scale = Number.parseFloat(styles.getPropertyValue("--pop-scale"));
-  const rise = Number.parseFloat(styles.getPropertyValue("--spacing-items"));
+) => {
   const [x, y] = TOWARD[side];
-  return {
-    duration: dur("--duration-fast"),
-    easing: easeOut,
-    css: (t) =>
-      `opacity: ${t}; scale: ${scale + (1 - scale) * t}; translate: ${(x * (1 - t) * rise).toFixed(2)}px ${(y * (1 - t) * rise).toFixed(2)}px`,
-  };
-}
+  return turns(node, {
+    over: "--duration-fast",
+    scale: "var(--pop-scale)",
+    translate: `calc(${x} * var(--spacing-items)) calc(${y} * var(--spacing-items))`,
+  });
+};

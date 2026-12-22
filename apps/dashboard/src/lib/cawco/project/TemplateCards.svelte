@@ -26,8 +26,8 @@
     iconCardsVariants,
     iconCardVariants,
   } from "#lib/components/ui/icon-card/index.js";
+  import { appear } from "#lib/platform/arrives.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
-  import { appear } from "#lib/platform/motion/curves.svelte.js";
   import Caw, { LEDGE_LINE, SAFE_MARGIN } from "../home/Caw.svelte";
   import CawPosePicture from "../home/CawPosePicture.svelte";
   import CardFace from "./CardFace.svelte";

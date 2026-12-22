@@ -12,7 +12,7 @@
   } from "#lib/components/ui/chip/index.js";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
 
   /**
    * The part of the editor that tells the truth about a matcher.

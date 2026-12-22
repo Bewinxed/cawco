@@ -95,8 +95,8 @@
     IconMoveTab,
     IconPlus,
   } from "#lib/icons.js";
+  import { crossIn } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { crossIn } from "#lib/platform/motion/curves.svelte.js";
   import { barGlass } from "../bar-glass.svelte";
   import { dropStart } from "../spawn/parked.svelte";
   import CawAtWork from "./CawAtWork.svelte";

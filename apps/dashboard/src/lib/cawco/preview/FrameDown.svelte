@@ -17,7 +17,7 @@
     EmptyState,
     type FigureScene,
   } from "#lib/components/ui/empty/index.js";
-  import { appear } from "#lib/platform/motion/curves.svelte.js";
+  import { appear } from "#lib/platform/arrives.js";
   import { cn } from "#lib/utils.js";
   import FaultDetails from "../fault/FaultDetails.svelte";
   import ShowDetails from "../fault/ShowDetails.svelte";

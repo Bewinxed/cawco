@@ -15,56 +15,29 @@
  * - `openFrom` / `closeTo`: the source (the Needs you row, Settings' Set up)
  *   becoming the tray and the tray going back into it.
  */
-import type { TransitionConfig } from "svelte/transition";
-import {
-  CURVE,
-  dur,
-  easeOut,
-  lifting,
-  motionOk,
-  numberOf,
-  pinned,
-} from "#lib/platform/motion/curves.svelte.js";
+import { appear, pinned, turns } from "#lib/platform/arrives.js";
+import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
 
-export function arrive(_node: Element): TransitionConfig {
-  if (!motionOk.current) {
-    return {
-      duration: dur("--duration-base"),
-      easing: easeOut,
-      css: (t) => `opacity: ${t}`,
-    };
-  }
-  const scale = numberOf("--press-scale");
-  return {
-    duration: dur("--duration-slow"),
-    easing: easeOut,
-    css: (t) =>
-      `opacity: ${t}; scale: ${scale + (1 - scale) * t}; filter: blur(calc(var(--skeleton-reveal-blur) * ${(1 - t).toFixed(3)}))`,
-  };
-}
+export const arrive = (node: HTMLElement) =>
+  motionOk.current
+    ? turns(node, {
+        blur: true,
+        over: "--duration-slow",
+        scale: "var(--press-scale)",
+      })
+    : appear(node);
 
-export function depart(node: HTMLElement): TransitionConfig {
-  if (!node.checkVisibility()) {
-    return { duration: 0 };
-  }
-  return lifting(node, pinned(node), {
-    duration: dur("--duration-base"),
-    easing: easeOut,
-    css: (t: number) => `opacity: ${t}`,
-  });
-}
+export const depart = (node: HTMLElement) =>
+  turns(node, { lift: pinned(node), over: "--duration-base" });
 
-export function cawLeave(node: HTMLElement): TransitionConfig {
-  if (!(node.checkVisibility() && motionOk.current)) {
-    return { duration: 0 };
-  }
-  const scale = numberOf("--press-scale");
-  return lifting(node, pinned(node), {
-    duration: dur("--duration-base"),
-    easing: easeOut,
-    css: (t: number) => `opacity: ${t}; scale: ${scale + (1 - scale) * t}`,
-  });
-}
+export const cawLeave = (node: HTMLElement) =>
+  motionOk.current
+    ? turns(node, {
+        lift: pinned(node),
+        over: "--duration-base",
+        scale: "var(--press-scale)",
+      })
+    : { duration: 0 };
 
 /** Where the tray opens from, in the page: a row in the flow, or a button it floats over. */
 export interface Source {

@@ -18,7 +18,7 @@
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { QrCode } from "#lib/components/ui/qr-code/index.js";
   import { IconKey } from "#lib/icons.js";
-  import { appear } from "#lib/platform/motion/curves.svelte.js";
+  import { appear } from "#lib/platform/arrives.js";
   import { sendIfOpen } from "../hub/socket.svelte";
   import { dismissPasskeyQr } from "../stores/passkey-qr.svelte";
   import { passkeyStatus } from "../stores/passkey-relay.svelte";

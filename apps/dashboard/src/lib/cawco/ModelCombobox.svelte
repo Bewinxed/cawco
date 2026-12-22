@@ -17,7 +17,7 @@
   import * as Command from "#lib/components/ui/command/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { IconUnfold } from "#lib/icons.js";
-  import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
   import { covers } from "./model-catalog";
   import {
     MODEL_DEFAULT,

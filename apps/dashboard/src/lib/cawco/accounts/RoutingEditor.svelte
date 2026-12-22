@@ -15,7 +15,6 @@
   } from "@cawco/core/accounts";
   import { accountsWords } from "@cawco/core/words/accounts";
   import { untrack } from "svelte";
-  import type { TransitionConfig } from "svelte/transition";
   import { savedShown } from "#lib/cawco/config/EditorFooter.svelte";
   import EditorFrame from "#lib/cawco/config/EditorFrame.svelte";
   import {
@@ -27,15 +26,9 @@
     Tabs,
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
+  import { fades, pinned, turns } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import {
-    dur,
-    easeDrawer,
-    easeOut,
-    lifting,
-    motionOk,
-    pinned,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { goto } from "$app/navigation";
   import AtLimitBlock from "./AtLimitBlock.svelte";
@@ -114,30 +107,22 @@
   }
 
   /** The picker leaving: pinned where it stood, it slides away from the tab chosen. */
-  function slideOut(node: HTMLElement): TransitionConfig {
-    const by = -32 * toward;
-    return lifting(node, pinned(node), {
-      duration: dur("--duration-base"),
-      easing: easeOut,
-      css: (t) =>
-        motionOk.current
-          ? `opacity: ${t}; transform: translateX(${(1 - t) * by}px)`
-          : `opacity: ${t}`,
+  const slideOut = (node: HTMLElement) =>
+    turns(node, {
+      lift: pinned(node),
+      over: "--duration-base",
+      translate: `${-32 * toward}px 0`,
     });
-  }
   /** The picker arriving from the side its tab stands on. */
-  function slideIn(_node: HTMLElement): TransitionConfig {
-    const by = 32 * toward;
-    return {
-      delay: motionOk.current ? 40 : 0,
-      duration: dur(motionOk.current ? "--duration-slow" : "--duration-fast"),
-      easing: easeDrawer,
-      css: (t) =>
-        motionOk.current
-          ? `opacity: ${t}; transform: translateX(${(1 - t) * by}px)`
-          : `opacity: ${t}`,
-    };
-  }
+  const slideIn = (node: HTMLElement) =>
+    motionOk.current
+      ? turns(node, {
+          ease: "--ease-drawer",
+          over: "--duration-slow",
+          translate: `${32 * toward}px 0`,
+          waits: dur("--duration-fast") / 3,
+        })
+      : fades(node);
 </script>
 
 <EditorFrame

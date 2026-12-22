@@ -34,7 +34,7 @@
   import { commonWords } from "@cawco/core/words/common";
   import { Button } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
-  import { rise } from "#lib/platform/motion/curves.svelte.js";
+  import { rise } from "#lib/platform/arrives.js";
   import { boardStore } from "../stores/board.svelte";
   import type { ReadFault } from "../stores/sessions.svelte";
   import { reconnectingNow } from "../stores/transcript-reads.svelte";

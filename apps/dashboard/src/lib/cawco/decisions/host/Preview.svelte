@@ -92,7 +92,7 @@
   import embedBones from "#lib/components/ui/skeleton/bones/decisions-embed.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconRefresh } from "#lib/icons.js";
-  import { reveal, revealOn } from "#lib/platform/motion/curves.svelte.js";
+  import { reveal, revealOn } from "#lib/platform/arrives.js";
   import FrameDown from "../../preview/FrameDown.svelte";
   import { downIn } from "../../preview/frame-down";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";

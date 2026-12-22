@@ -36,6 +36,7 @@
     IconJev,
     IconRules,
   } from "#lib/icons.js";
+  import { crossIn } from "#lib/platform/arrives.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { hub } from "#lib/platform/hub.js";
   import {
@@ -47,7 +48,6 @@
     hubSaid,
   } from "#lib/platform/hub-read.js";
   import { leaveThePage } from "#lib/platform/leaving.js";
-  import { crossIn } from "#lib/platform/motion/curves.svelte.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";

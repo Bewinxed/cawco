@@ -12,7 +12,7 @@
   import { CopyButton } from "#lib/components/ui/copy-button/index.js";
   import * as Dialog from "#lib/components/ui/dialog/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
-  import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
   import DiffLayoutSwitch from "./DiffLayoutSwitch.svelte";
   import { fileName, languageOf } from "./diff-language";
   import { diffLayout } from "./diff-layout.svelte";

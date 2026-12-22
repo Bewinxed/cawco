@@ -8,7 +8,7 @@
    * something, or nothing, to say.
    */
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
-  import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
 
   let {

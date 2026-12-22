@@ -24,8 +24,8 @@
    */
   import { connectWords } from "@cawco/core/words/connect";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { appear } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import { barGlass } from "../bar-glass.svelte";
 
   import HarnessBlock from "../HarnessBlock.svelte";
@@ -42,13 +42,7 @@
   let { install }: { install: Install } = $props();
 
   /** The success check fades in where it stands: a glyph never scales. */
-  function arrive(_node: Element) {
-    return {
-      duration: dur("--duration-base"),
-      easing: easeOut,
-      css: (t: number) => `opacity: ${t}`,
-    };
-  }
+  const arrive = appear;
 
   const name = $derived(machineWord(install));
   const words = $derived(

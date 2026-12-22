@@ -5,11 +5,10 @@
    * and primary Keep action on the right. Absent when clean.
    */
   import { tuneFaceWords } from "@cawco/core/words/tune";
-  import { slide } from "svelte/transition";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconMonitor, IconReset, IconWarningTriangle } from "#lib/icons.js";
-  import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
   import type { TuneStatus, TuneWidths } from "./tune-session.svelte";
 
   const primary = claimPrimary();
@@ -42,82 +41,83 @@
 </script>
 
 {#if waiting || status}
-  <footer
-    class="flex min-w-0 flex-wrap items-center justify-between gap-x-items gap-y-items border-t border-ui pt-items"
-    data-slot="tune-foot"
-    transition:slide={{ duration: dur("--duration-slow"), easing: easeOut }}
-  >
-    {#if waiting}
-      <div class="flex min-w-0 flex-col">
-        <p class="m-0 type-label font-medium text-tx num">
-          {tuneFaceWords.changes(pending)}
-        </p>
-        {#if widths}
-          <p
-            class="mark-line m-0 flex min-w-0 items-center mark-inside type-meta text-tx-3"
-          >
-            <IconMonitor class="size-icon-16 flex-none" data-box />
-            <span class="truncate num"
-              >{tuneFaceWords.covers(
-                widths.covers.from,
-                widths.covers.to
-              )}</span
-            >
+  <Unfold
+    ><footer
+      class="flex min-w-0 flex-wrap items-center justify-between gap-x-items gap-y-items border-t border-ui pt-items"
+      data-slot="tune-foot"
+    >
+      {#if waiting}
+        <div class="flex min-w-0 flex-col">
+          <p class="m-0 type-label font-medium text-tx num">
+            {tuneFaceWords.changes(pending)}
           </p>
-          {#if widths.beaten}
+          {#if widths}
             <p
-              class="mark-line m-0 flex min-w-0 items-start mark-inside type-meta text-tx-3 text-pretty"
+              class="mark-line m-0 flex min-w-0 items-center mark-inside type-meta text-tx-3"
             >
-              <IconWarningTriangle class="size-icon-16 flex-none" data-box />
-              <span class="min-w-0 num"
-                >{tuneFaceWords.beaten(
-                  widths.beaten.by,
-                  widths.beaten.from
+              <IconMonitor class="size-icon-16 flex-none" data-box />
+              <span class="truncate num"
+                >{tuneFaceWords.covers(
+                  widths.covers.from,
+                  widths.covers.to
                 )}</span
               >
             </p>
+            {#if widths.beaten}
+              <p
+                class="mark-line m-0 flex min-w-0 items-start mark-inside type-meta text-tx-3 text-pretty"
+              >
+                <IconWarningTriangle class="size-icon-16 flex-none" data-box />
+                <span class="min-w-0 num"
+                  >{tuneFaceWords.beaten(
+                    widths.beaten.by,
+                    widths.beaten.from
+                  )}</span
+                >
+              </p>
+            {/if}
           {/if}
-        {/if}
-      </div>
-      <div class="flex flex-none items-center gap-inside">
-        <Tip label={tuneFaceWords.resetAll}>
-          {#snippet children(tip)}
-            <Button
-              {...tip}
-              aria-label={tuneFaceWords.resetAll}
-              icon={IconReset}
-              onclick={onresetall}
-              size="icon-sm"
-              variant="ghost"
-            />
-          {/snippet}
-        </Tip>
-        <Button
-          disabled={writable === 0}
-          label={writable > 1
-            ? tuneFaceWords.keepCount(writable)
-            : tuneFaceWords.keep}
-          onclick={onkeep}
-          pending={keeping}
-          pendingLabel={tuneFaceWords.keeping}
-          size="sm"
-          {primary}
-        />
-      </div>
-    {/if}
-    {#if status}
-      <p
-        class={[
-          "mark-line m-0 flex min-w-0 basis-full items-start mark-inside type-meta text-pretty",
-          fault ? "text-caution" : "text-tx-2",
-        ]}
-        role="status"
-      >
-        {#if fault}
-          <IconWarningTriangle class="size-icon-16 flex-none" data-box />
-        {/if}
-        <span class="min-w-0 wrap-anywhere">{status.words}</span>
-      </p>
-    {/if}
-  </footer>
+        </div>
+        <div class="flex flex-none items-center gap-inside">
+          <Tip label={tuneFaceWords.resetAll}>
+            {#snippet children(tip)}
+              <Button
+                {...tip}
+                aria-label={tuneFaceWords.resetAll}
+                icon={IconReset}
+                onclick={onresetall}
+                size="icon-sm"
+                variant="ghost"
+              />
+            {/snippet}
+          </Tip>
+          <Button
+            disabled={writable === 0}
+            label={writable > 1
+              ? tuneFaceWords.keepCount(writable)
+              : tuneFaceWords.keep}
+            onclick={onkeep}
+            pending={keeping}
+            pendingLabel={tuneFaceWords.keeping}
+            size="sm"
+            {primary}
+          />
+        </div>
+      {/if}
+      {#if status}
+        <p
+          class={[
+            "mark-line m-0 flex min-w-0 basis-full items-start mark-inside type-meta text-pretty",
+            fault ? "text-caution" : "text-tx-2",
+          ]}
+          role="status"
+        >
+          {#if fault}
+            <IconWarningTriangle class="size-icon-16 flex-none" data-box />
+          {/if}
+          <span class="min-w-0 wrap-anywhere">{status.words}</span>
+        </p>
+      {/if}
+    </footer></Unfold
+  >
 {/if}

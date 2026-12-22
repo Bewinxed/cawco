@@ -7,7 +7,6 @@
    * when changes wait or a keep has spoken.
    */
   import { tuneFaceWords } from "@cawco/core/words/tune";
-  import { fade } from "svelte/transition";
   import { Alert, AlertTitle } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
@@ -18,7 +17,7 @@
     IconArrowUpDuotone,
     IconTune,
   } from "#lib/icons.js";
-  import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
+  import { fades } from "#lib/platform/arrives.js";
   import TuneFoot from "./TuneFoot.svelte";
   import TuneInspector from "./TuneInspector.svelte";
   import TuneScope from "./TuneScope.svelte";
@@ -74,7 +73,7 @@
     {#key element.selection.at}
       <div
         class="flex min-h-0 min-w-0 flex-1 flex-col gap-items"
-        in:fade={{ duration: dur("--duration-slow"), easing: easeOut }}
+        in:fades={"--duration-slow"}
       >
         <header class="flex min-w-0 flex-col gap-items">
           <div
@@ -114,7 +113,7 @@
   {:else if !session.refusal}
     <div
       class="flex flex-col items-center gap-items py-groups text-center"
-      in:fade={{ duration: dur("--duration-slow"), easing: easeOut }}
+      in:fades={"--duration-slow"}
     >
       <span
         aria-hidden="true"

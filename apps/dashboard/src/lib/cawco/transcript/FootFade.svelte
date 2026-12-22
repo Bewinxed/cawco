@@ -17,8 +17,7 @@
    * words being read. It dissolves into the ground it stands on
    * (`--ground`, the pane's).
    */
-  import { fade } from "svelte/transition";
-  import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
+  import { fades } from "#lib/platform/arrives.js";
 
   let { solid }: { solid?: string } = $props();
 </script>
@@ -34,5 +33,5 @@
     : `calc(${solid} + var(--spacing-sections))`}
   style:--foot-fade-image={"linear-gradient(to top, var(--ground) 22%, var(--ground-clear))"}
   style:--foot-fade-standing-image={"linear-gradient(to top, var(--ground) var(--fade-solid), var(--ground-clear))"}
-  transition:fade={{ duration: dur("--duration-fast"), easing: easeOut }}
+  transition:fades
 ></div>

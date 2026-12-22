@@ -19,7 +19,6 @@
   import { accountsWords } from "@cawco/core/words/accounts";
   import { configureWords } from "@cawco/core/words/configure";
   import { onMount, untrack } from "svelte";
-  import type { TransitionConfig } from "svelte/transition";
   import { z } from "zod";
   import SectionFrame from "#lib/cawco/config/SectionFrame.svelte";
   import StickyFoot from "#lib/cawco/config/StickyFoot.svelte";
@@ -76,14 +75,8 @@
     IconChevronRight,
     IconWarningTriangle,
   } from "#lib/icons.js";
+  import { pinned, turns } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import {
-    dur,
-    easeOut,
-    lifting,
-    motionOk,
-    pinned,
-  } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { depart, land } from "#lib/platform/motion/share.svelte.js";
   import { goto } from "$app/navigation";
@@ -710,29 +703,17 @@
   }
 
   /** A step rises into its box as the box takes its height. */
-  function stepIn(_node: Element): TransitionConfig {
-    const rise = motionOk.current ? 6 * toward : 0;
-    return {
-      duration: dur("--duration-slow"),
-      easing: easeOut,
-      css: (t) => `opacity: ${t}; transform: translateY(${(1 - t) * rise}px)`,
-    };
-  }
+  const stepIn = (node: HTMLElement) =>
+    turns(node, { over: "--duration-slow", translate: `0 ${6 * toward}px` });
   /**
    * The provider rows leaving as one is chosen: pinned where they stood,
    * they fade over the exit's length while the chosen tile flies on. Every
    * other step hands over at once.
    */
-  function stepOut(node: HTMLElement): TransitionConfig {
-    if (!(node.hasAttribute("data-picker") && toward === 1)) {
-      return { duration: 0 };
-    }
-    return lifting(node, pinned(node), {
-      duration: dur("--duration-base"),
-      easing: easeOut,
-      css: (t) => `opacity: ${t}`,
-    });
-  }
+  const stepOut = (node: HTMLElement) =>
+    node.hasAttribute("data-picker") && toward === 1
+      ? turns(node, { lift: pinned(node), over: "--duration-base" })
+      : { duration: 0 };
 </script>
 
 <!-- A machine signed in to another account than the one being set up. -->

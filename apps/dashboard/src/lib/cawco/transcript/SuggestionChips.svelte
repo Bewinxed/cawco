@@ -3,10 +3,9 @@
   import { LET_GO } from "@cawco/core/let-go";
   import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
-  import { fade } from "svelte/transition";
   import transcriptSuggestionChipsBones from "#lib/components/ui/skeleton/bones/transcript-suggestion-chips.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
-  import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
+  import { fades } from "#lib/platform/arrives.js";
   import {
     askSuggestions,
     SUGGEST_PAUSE_MS,
@@ -180,7 +179,7 @@
       style:--hit-gap-x="var(--spacing-items)"
       style:--hit-gap-y="var(--spacing-items)"
       class="relative min-w-0 m-0 flex flex-nowrap items-center gap-items px-inside pt-inside fold-room-inside overflow-x-auto no-scrollbar"
-      out:fade={{ duration: dur("--duration-fast"), easing: easeOut }}
+      out:fades
     >
       <legend class="sr-only flex-none pointer-events-auto"
         >Suggested skills, tools and MCP servers</legend

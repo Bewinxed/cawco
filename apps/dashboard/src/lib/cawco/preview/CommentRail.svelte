@@ -70,7 +70,7 @@
     BarSegments,
   } from "#lib/components/ui/bar-glass/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
-  import { Unfold } from "#lib/components/ui/collapsible/index.js";
+  import { goes, Unfold } from "#lib/components/ui/collapsible/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
@@ -85,16 +85,9 @@
     IconSearch,
     IconSort,
   } from "#lib/icons.js";
+  import { crossIn, crossOut, turns } from "#lib/platform/arrives.js";
   import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
-  import {
-    crossIn,
-    crossOut,
-    dur,
-    easeDrawer,
-    easeOut,
-    lifting,
-    motionOk,
-  } from "../../platform/motion/curves.svelte";
+  import { dur, motionOk } from "../../platform/motion/curves.svelte";
   import { ListSwap } from "../../platform/motion/list-swap.svelte";
   import type { ListHold } from "./artifact-doc";
   import {
@@ -226,12 +219,14 @@
    * button). Closing runs it back. With reduced motion they cross-fade, as
    * every swap does.
    */
-  const wipe = (from: "start" | "end") => (t: number) =>
-    `clip-path: inset(0 ${from === "end" ? ((1 - t) * 100).toFixed(2) : 0}% 0 ${from === "start" ? ((1 - t) * 100).toFixed(2) : 0}% round var(--radius-pill))`;
   const wiping = (from: "start" | "end") => ({
-    duration: dur("--duration-slow"),
-    easing: easeDrawer,
-    css: wipe(from),
+    cut: {
+      away: `inset(0 ${from === "end" ? 100 : 0}% 0 ${from === "start" ? 100 : 0}% round var(--radius-pill))`,
+      stands: "inset(0 0% 0 0% round var(--radius-pill))",
+    },
+    ease: "--ease-drawer" as const,
+    fade: 1,
+    over: "--duration-slow" as const,
   });
   /**
    * The field and the bar share the head's one cell (a one-cell grid), so
@@ -243,17 +238,19 @@
    */
   const untouched = () => ({ "pointer-events": "none" });
   /** The field: drawn from the trailing end. */
-  const fieldIn = (node: Element) =>
-    motionOk.current ? wiping("start") : crossIn(node);
+  const fieldIn = (node: HTMLElement) =>
+    motionOk.current ? turns(node, wiping("start")) : crossIn(node);
   const fieldOut = (node: HTMLElement) =>
     motionOk.current
-      ? lifting(node, untouched, wiping("start"))
+      ? turns(node, { ...wiping("start"), lift: untouched })
       : crossOut(node);
   /** The bar: put away toward its leading end as the field comes. */
-  const barIn = (node: Element) =>
-    motionOk.current ? wiping("end") : crossIn(node);
+  const barIn = (node: HTMLElement) =>
+    motionOk.current ? turns(node, wiping("end")) : crossIn(node);
   const barOut = (node: HTMLElement) =>
-    motionOk.current ? lifting(node, untouched, wiping("end")) : crossOut(node);
+    motionOk.current
+      ? turns(node, { ...wiping("end"), lift: untouched })
+      : crossOut(node);
   /** The floating stack's height over the rows, px (its bar, the lists and what opens under them): the rows' top padding. */
   let headHeight = $state(0);
   /**
@@ -415,24 +412,10 @@
   });
 
   /**
-   * A row leaving the tab in front of him folds shut as it fades, over
-   * `--duration-base` on `--ease-out`; with less motion it fades. One that goes
-   * with its tab (another tab chosen) goes at once.
+   * A row leaving the tab in front of him folds shut as it fades (the kit's
+   * fold). One that goes with its tab (another tab chosen) goes at once.
    */
-  function rowOut(node: HTMLElement) {
-    if (filter !== tabWas) {
-      return { duration: 0 };
-    }
-    const height = node.offsetHeight;
-    return {
-      duration: dur("--duration-base"),
-      easing: easeOut,
-      css: motionOk.current
-        ? (t: number) =>
-            `opacity: ${t}; height: ${t * height}px; overflow: clip`
-        : (t: number) => `opacity: ${t}`,
-    };
-  }
+  const rowOut = (node: HTMLElement) => goes(node, filter === tabWas);
 
   /** The rows come back where they were read: the rail shut and open again keeps its scroll. */
   const keepScroll = (read: HTMLElement) => {

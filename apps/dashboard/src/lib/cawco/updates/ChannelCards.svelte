@@ -9,7 +9,6 @@
    * follows now, and only that card says so.
    */
   import type { BinaryUpdateChannels } from "@cawco/core/binary-updates";
-  import { blur, fade } from "svelte/transition";
   import lightNightly from "#lib/assets/caw/channel-nightly.png";
   import darkNightly from "#lib/assets/caw/channel-nightly-dark.png";
   import lightStable from "#lib/assets/caw/channel-stable.png";
@@ -18,7 +17,8 @@
     OptionGroup,
     OptionGroupItem,
   } from "#lib/components/ui/option-group/index.js";
-  import { dur, easeOut } from "#lib/platform/motion/curves.svelte.js";
+  import { appear, clears, turns } from "#lib/platform/arrives.js";
+  import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { theme } from "#lib/theme.svelte.js";
   import { displayVersion } from "./model";
 
@@ -68,6 +68,10 @@
   /** Half a card plus half the gap: where the other card starts and ends. */
 
   const release = (channel: Channel) => channels?.channels[channel];
+
+  /** Caw comes onto the chosen card once he has gone from the other. */
+  const cawIn = (node: HTMLElement) =>
+    turns(node, { over: "--duration-base", waits: dur("--duration-base") });
 </script>
 
 <!-- Room above the cards for Caw's box, so nothing overlaps the header. -->
@@ -113,16 +117,8 @@
             {#if card.channel === current}
               <span
                 class="mt-items flex items-center mark-inside mark-line text-tx"
-                in:blur={{
-                  duration: dur("--duration-slow"),
-                  easing: easeOut,
-                  amount: 2,
-                }}
-                out:blur={{
-                  duration: dur("--duration-base"),
-                  easing: easeOut,
-                  amount: 2,
-                }}
+                in:clears={"--duration-slow"}
+                out:clears={"--duration-base"}
               >
                 <svg
                   data-slot="check"
@@ -157,12 +153,8 @@
           "pointer-events-none absolute -top-22.75 z-3 size-40",
           index === 0 ? "start-channel-caw-first" : "start-channel-caw-second",
         ]}
-        in:fade={{
-          duration: dur("--duration-base"),
-          delay: dur("--duration-base"),
-          easing: easeOut,
-        }}
-        out:fade={{ duration: dur("--duration-base"), easing: easeOut }}
+        in:cawIn
+        out:appear
       >
         <img
           alt=""

@@ -47,7 +47,6 @@
   import { flushSync, onMount, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { MediaQuery } from "svelte/reactivity";
-  import type { TransitionConfig } from "svelte/transition";
   import ContextMenuCopyItem from "#lib/cawco/ContextMenuCopyItem.svelte";
   import { BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -76,15 +75,9 @@
     IconSplitDown,
     IconSplitRight,
   } from "#lib/icons.js";
+  import { pinned as pinnedOut, turns } from "#lib/platform/arrives.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
-  import {
-    dur,
-    ease,
-    easeOut,
-    lifting,
-    motionOk,
-    pinned as pinnedOut,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { dragToDismiss } from "#lib/platform/motion/drag.svelte.js";
   import { land } from "#lib/platform/motion/share.svelte.js";
   import { Release } from "#lib/platform/motion/spring.js";
@@ -1009,24 +1002,19 @@
    * after it can close the gap: it narrows toward its start as it fades.
    * With less motion it only fades.
    */
-  function leavingTab(node: HTMLElement, id: string): TransitionConfig {
+  function leavingTab(node: HTMLElement, id: string) {
     if (renamedOut.delete(id)) {
       return { duration: 0 };
     }
-    const narrow = motionOk.current;
-    // Taken out of the flow, it stands over its neighbours as it fades.
-    return lifting(
-      node,
-      pinnedOut(node, () => ({ "z-index": "1" })),
-      {
-        duration: dur("--duration-base"),
-        easing: easeOut,
-        css: (t) =>
-          narrow
-            ? `opacity: ${t}; clip-path: inset(${REACH} ${((1 - t) * 100).toFixed(2)}% ${REACH} ${REACH})`
-            : `opacity: ${t}`,
-      }
-    );
+    return turns(node, {
+      cut: {
+        away: `inset(${REACH} 100% ${REACH} ${REACH})`,
+        stands: `inset(${REACH} 0% ${REACH} ${REACH})`,
+      },
+      // Taken out of the flow, it stands over its neighbours as it fades.
+      lift: pinnedOut(node, () => ({ "z-index": "1" })),
+      over: "--duration-base",
+    });
   }
 
   /* ── A tab's options, held or pulled down ─────────────────────────

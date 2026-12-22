@@ -13,8 +13,8 @@
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import * as Select from "#lib/components/ui/select/index.js";
+  import { appear } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { appear } from "#lib/platform/motion/curves.svelte.js";
   import { paneFleet } from "./pane-fleet";
 
   const primary = claimPrimary();

@@ -39,8 +39,8 @@
     IconNeedsYou as NeedsYou,
     IconServerAlt as Server,
   } from "#lib/icons.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
   import { cn } from "#lib/utils.js";
-  import { crossIn, crossOut } from "../../platform/motion/curves.svelte";
   import { reflow } from "../../platform/motion/rows.svelte";
   import Choice from "../config/Choice.svelte";
   import RowFault from "../RowFault.svelte";

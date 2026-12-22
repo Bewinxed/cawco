@@ -21,8 +21,8 @@
   import { untrack } from "svelte";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { IconPlus } from "#lib/icons.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
   import { page } from "$app/state";
-  import { crossIn, crossOut } from "../../platform/motion/curves.svelte";
   import { reflow } from "../../platform/motion/rows.svelte";
   import MachinesEmpty from "../MachinesEmpty.svelte";
   import MachinesList from "../MachinesList.svelte";

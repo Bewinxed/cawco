@@ -14,18 +14,16 @@
    * each tinted by how likely, and the keyboard's way in (SuggestionChips
    * asks for them; /dev/bones draws this with mock chips).
    */
+  // CSS can't: each chip glides from where it stood in the row, read off the page.
   import { flip } from "svelte/animate";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { Kbd, KbdGroup } from "#lib/components/ui/kbd/index.js";
   import { IconToolGeneric, IconToolMcp, IconToolSkill } from "#lib/icons.js";
-  import { arrives } from "#lib/platform/arrives.js";
+  import { pinnedAtBox, turns } from "#lib/platform/arrives.js";
   import {
     dur,
     easeDrawer,
-    easeOut,
-    lifting,
     motionOk,
-    pinnedAtBox,
   } from "#lib/platform/motion/curves.svelte.js";
   import { suggestionLine } from "../suggest.svelte";
 
@@ -46,16 +44,20 @@
    * A leaving chip steps out of flow at its last box, so the survivors glide
    * into the gap straight away instead of waiting for it to go.
    */
-  function leave(node: HTMLElement) {
-    return lifting(node, pinnedAtBox(node), {
-      duration: dur("--duration-fast"),
-      easing: easeOut,
-      css: (t: number) =>
-        motionOk.current
-          ? `opacity: ${t}; transform: scale(${0.96 + 0.04 * t});`
-          : `opacity: ${t}`,
+  const leave = (node: HTMLElement) =>
+    turns(node, {
+      lift: pinnedAtBox(node),
+      over: "--duration-fast",
+      scale: "0.96",
     });
-  }
+  /** The `i`th of the row coming in, each half a fast step after the one before it. */
+  const joins = (node: HTMLElement, i: number) =>
+    turns(node, {
+      over: "--duration-slow",
+      scale: "0.96",
+      translate: "0 var(--spacing-rise)",
+      waits: (dur("--duration-fast") / 2) * i,
+    });
 </script>
 
 <div class="relative flex flex-nowrap items-center gap-items">
@@ -73,17 +75,14 @@
       class={chipVariants({
         variant: "tray",
         class:
-          "arrives h-control-sm gap-items max-w-full ps-items pe-inset text-tx type-label whitespace-nowrap flex-none motion-safe:transition-suggest-chip before:bg-suggest-tint mark-line hit-edge-hair",
+          "h-control-sm gap-items max-w-full ps-items pe-inset text-tx type-label whitespace-nowrap flex-none motion-safe:transition-suggest-chip before:bg-suggest-tint mark-line hit-edge-hair",
       })}
       onclick={() => onchoose(candidate)}
       title={`Likely needed, ${Math.round(noul * 100)}%${candidate.description ? `\n${candidate.description}` : ""}`}
       type="button"
       style:--conf={confidence(noul)}
       style:--tint="calc(8% + var(--conf) * 24%)"
-      style:--arrive-delay="calc(var(--duration-fast) / 2 * {i})"
-      style:--arrive-from="translateY(var(--spacing-rise)) scale(0.96)"
-      style:--arrive-time="var(--duration-slow)"
-      in:arrives
+      in:joins={i}
       out:leave
       animate:flip={{
         duration: motionOk.current ? dur("--duration-slow") : 0,

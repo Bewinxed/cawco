@@ -11,13 +11,8 @@
    * (--address-caw); the box travels between the two as one object
    * (FLIP) over --duration-slow on the drawer curve.
    */
-  import {
-    CURVE,
-    dur,
-    easeOut,
-    motionOk,
-    numberOf,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { appear, turns } from "#lib/platform/arrives.js";
+  import { CURVE, dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { theme } from "#lib/theme.svelte.js";
   import { cawLeave } from "../../motion";
   import type { Pose } from "./flow.svelte";
@@ -69,21 +64,10 @@
   });
 
   /** The next pose: from --press-scale over --duration-slow. */
-  function enter(_node: HTMLElement) {
-    if (!motionOk.current) {
-      return {
-        duration: dur("--duration-base"),
-        easing: easeOut,
-        css: (t: number) => `opacity: ${t}`,
-      };
-    }
-    const scale = numberOf("--press-scale");
-    return {
-      duration: dur("--duration-slow"),
-      easing: easeOut,
-      css: (t: number) => `opacity: ${t}; scale: ${scale + (1 - scale) * t}`,
-    };
-  }
+  const enter = (node: HTMLElement) =>
+    motionOk.current
+      ? turns(node, { over: "--duration-slow", scale: "var(--press-scale)" })
+      : appear(node);
 </script>
 
 <div

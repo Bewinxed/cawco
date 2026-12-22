@@ -35,11 +35,8 @@
   import type { Component, Snippet } from "svelte";
   import { untrack } from "svelte";
   import { IconCheck, IconGlobe, IconSearch } from "#lib/icons.js";
-  import {
-    dur,
-    easeOut,
-    motionOk,
-  } from "#lib/platform/motion/curves.svelte.js";
+  import { fades as crosses, turns } from "#lib/platform/arrives.js";
+  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { restOffscreen } from "#lib/platform/motion/rest.js";
   import { getSizeContext } from "../thinking-indicator/size-context";
 
@@ -100,22 +97,8 @@
    * (--duration-base), or fades in with less motion. Neither plays on a
    * step's first render.
    */
-  function glyphFade(_node: Element) {
-    return {
-      duration: dur("--duration-fast"),
-      easing: easeOut,
-      css: (t: number) => `opacity: ${t}`,
-    };
-  }
-  function draw(_node: Element) {
-    const travel = motionOk.current;
-    return {
-      duration: dur("--duration-base"),
-      easing: easeOut,
-      css: (t: number) =>
-        travel ? `transform-origin: top; scale: 1 ${t}` : `opacity: ${t}`,
-    };
-  }
+  const draw = (node: HTMLElement) =>
+    turns(node, { fade: 1, over: "--duration-base", scale: "1 0" });
 </script>
 
 <!-- The light passing over an active step's words, as the thinking
@@ -166,8 +149,8 @@
           <span
             data-slot="glyph"
             class="col-start-1 row-start-1 grid place-items-center"
-            in:glyphFade
-            out:glyphFade
+            in:crosses
+            out:crosses
             >{#if glyph}
               {const Glyph = $derived(glyph)}
               <Glyph class="size-icon-16" />
@@ -179,7 +162,7 @@
         {/key}</span
       >
       {#if !isLast}
-        <span class="w-px flex-1 bg-ui" in:draw></span>
+        <span class="w-px flex-1 origin-top bg-ui" in:draw></span>
       {/if}
     </div>
     <!-- A new step fades in; an active step's words carry the light: its

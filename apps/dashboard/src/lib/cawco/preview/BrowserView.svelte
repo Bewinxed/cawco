@@ -74,10 +74,11 @@
     PHONE_HELD_QUERY,
   } from "#lib/hooks/is-mobile.svelte.js";
   import { IconKeyboardLinear, IconMinimize, IconRefresh } from "#lib/icons.js";
+  import { appear } from "#lib/platform/arrives.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { newId } from "#lib/platform/id.js";
   import { banded, unbanded } from "#lib/platform/motion/carried.js";
-  import { appear, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { PAIR_LIFT } from "#lib/platform/motion/pinch.js";
   import { centreOf, type Point, scrub } from "#lib/platform/motion/scrub.js";
   import {

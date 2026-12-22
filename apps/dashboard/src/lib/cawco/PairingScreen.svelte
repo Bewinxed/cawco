@@ -18,7 +18,7 @@
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
-  import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
+  import { crossIn, crossOut } from "#lib/platform/arrives.js";
   import ErrorText from "./ErrorText.svelte";
   import Caw from "./home/Caw.svelte";
   import { clock } from "./home/home-state.svelte";
