@@ -94,7 +94,7 @@
     task?: Snippet<[Snippet, boolean]>;
     /** The pane has the whole split: the conversation is out of reach. */
     pageAway?: boolean;
-    /** The width the conversation's words keep while the pane slides, in px; 0 at rest. */
+    /** The width the conversation's words keep while the pane has the whole split, in px; 0 beside it. */
     pageHold?: number;
     /** The transcript's side. */
     children: Snippet;

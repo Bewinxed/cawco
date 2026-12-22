@@ -28,9 +28,7 @@
       column with no card of its own (Split `flush`), it is the house
       divider, its hit area centred on the line: the one line between page
       and pane. A split's handle is gone while its surface is shut
-      (`data-hidden`), and unseen but in its pixel while it shuts
-      (`data-leaving`): gone at once, the panes shared that pixel, and all
-      they hold was laid out again as they began to slide; while the surface has the whole split
+      (`data-hidden`); while the surface has the whole split
       (`data-expanded`) the handle stands on the page area's edge, under the
       sidebar's grip (a grip's width centred on the rail's edge, Shell), so
       its hit area is the surface's first grip's width instead, from its
@@ -41,7 +39,7 @@
     variants: {
       look: {
         split:
-          "z-1 bg-transparent after:w-3 after:left-split-grip-at data-hidden:hidden data-leaving:invisible data-expanded:after:left-px data-expanded:after:w-1.5 data-expanded:after:translate-x-0",
+          "z-1 bg-transparent after:w-3 after:left-split-grip-at data-hidden:hidden data-expanded:after:left-px data-expanded:after:w-1.5 data-expanded:after:translate-x-0",
         grid: `z-1 ${LINE}`,
       },
       /** A split's handle beside a flush pane (Split `flush`): the house divider. */
