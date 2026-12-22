@@ -11674,6 +11674,7 @@ export const createServer = (
     // made further down: no connection is written before the hub serves.
     projectsWritten: (connection, dropped) =>
       clock.followConnection(connection, dropped),
+    signedIn: (connection) => clock.connectionSignedIn(connection),
     // A push-only service connected (§5.5): each project with no relay for
     // its provider has its Caw woken to offer one (caw.ts `offerRelay`).
     pushOnlyConnected: (connection, projects) => {

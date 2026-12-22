@@ -376,6 +376,13 @@ export interface ConnectionsDeps {
     projects: string[]
   ) => void;
   /**
+   * A connection answers signed in where it did not before: its key was set
+   * or replaced, its address moved, its sign-in finished or its server came
+   * back. Which forge it serves may have moved with it (clock.ts
+   * `connectionSignedIn`).
+   */
+  readonly signedIn: (connection: string) => void;
+  /**
    * Moves a connection, its projects with it, into the hub's trash for its
    * Undo (db/trash.ts); the entry's id, or undefined for no such connection.
    */
@@ -1160,6 +1167,9 @@ export const createConnections = (deps: ConnectionsDeps) => {
       `[connections] ${r.name}: ${state}${reason ? ` (${reason})` : ""}`
     );
     deps.changed();
+    if (state === "signed-in") {
+      deps.signedIn(r.name);
+    }
   };
 
   /**
