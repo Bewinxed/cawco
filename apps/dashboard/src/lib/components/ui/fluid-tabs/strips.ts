@@ -22,14 +22,17 @@
  * including highlights"), a short divider between neighbours growing to the
  * strip's height while a pointer is on it (PaneTabs `divider`).
  *
- * Its steps are the ladder's, each tab counted from where it stands. In the
- * pane (the phone's bar), the chosen tab on the pane's ground and every
- * other tab a step below it (`--ground-down`). On the shell's bar, the
- * unchosen tabs stand on the bar's level and paint nothing, words on the
- * bar's ground, so whatever the bar stands at they stand at too; the
- * chosen tab alone is the pane's, the one part of a pane drawn outside its
- * box, at the pane's level (`chosen`, ladder-root `PANE_LEVEL`) on the
- * pane's ground, its line round it (Shell `shelf-line`, `tab-line`).
+ * Its steps are the ladder's, counted from the conversation (the owner's
+ * pin on Home's elevations, 2026-12-23: "current tab and conversation same
+ * color, inactive tabs 1 level down, and the tab bar behind them is 1 level
+ * below"): the chosen tab on the pane's ground, every other tab a step
+ * below it. In the pane (the phone's bar) that is the pane's own
+ * `--ground-down`; on the shell's bar the strip stands at the pane's frame
+ * (Shell, ladder-root `PANE_FRAME_LEVEL`), a step below the pane, the
+ * unchosen tabs on its ground and the bar's own a step below them
+ * (`shelf-ground`), and the chosen tab, the one part of a pane drawn
+ * outside its box, at the pane's level (`chosen`, ladder-root
+ * `PANE_LEVEL`), its line round it (Shell `shelf-line`, `tab-line`).
  */
 import { PANE_LEVEL } from "#lib/components/ui/ladder-root/pane-level.js";
 import type { TabsStrip } from "./context.svelte";
@@ -71,12 +74,11 @@ export const SESSION_STRIP: TabsStrip = {
 /**
  * The same tabs in a host's row (PaneTabs, hosted): filling the host's
  * row, standing on its floor at the top bar's one item height, at the bar's
- * level: the unchosen tabs draw no ground of their own (the bar's is
- * theirs, whatever Shell stands it at), and the chosen tab stands at the
- * pane's (`chosen`).
+ * level, the pane's frame: the unchosen tabs on the frame's ground, a step
+ * above the bar's own, and the chosen tab at the pane's (`chosen`).
  */
 export const HOSTED_STRIP: TabsStrip = {
   root: "flex min-w-0 flex-[1_1_0] items-end self-stretch bg-transparent p-0 [--strip-fade:var(--spacing-strips-strip-fade)] [--strip-item-rest:var(--spacing-top-bar-item)] [--strip-item:var(--strip-item-rest)] coarse:[--strip-item:var(--spacing-control-lg)] steps-in [--strip-px:var(--inset)] [--strip-uncapped:100vw]",
-  list: `${FLAT_LIST} tab-line`,
+  list: `${FLAT_LIST} [&_[data-slot=ff-tab]]:before:ground-here tab-line`,
   chosen: PANE_LEVEL,
 };

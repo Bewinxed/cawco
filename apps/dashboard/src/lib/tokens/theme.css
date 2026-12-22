@@ -503,12 +503,13 @@
   --color-nest: light-dark(var(--neutral-69), var(--neutral-44));
   /* The seam: the one line between two panes (the sidebar's edge, the side
      pane's, a column's, the tab bar's foot and round its chosen tab): the
-     page's strongest interface grey (`--color-ui-3` at the page's level),
-     written from the palette so no level redeclares it, one opaque ink over
-     every ground it crosses (the owner's pin, 2026-12-22: "the lines between
-     panes each have different colors"; "it shouldn't clash with the
-     separator lines but should merge with them"). */
-  --color-seam: light-dark(oklch(from var(--base-200) l 0 h), var(--base-800));
+     page's interface grey (`--color-ui` at the page's level, the owner's
+     answer on the separator lines, 2026-12-23: "use 'ui'"), written from
+     the palette so no level redeclares it, one opaque ink over every ground
+     it crosses (the owner's pin, 2026-12-22: "the lines between panes each
+     have different colors"; "it shouldn't clash with the separator lines
+     but should merge with them"). */
+  --color-seam: light-dark(oklch(from var(--base-100) l 0 h), var(--base-900));
   /* The sketch: the ink a skeleton draws its waiting content in (its
      outlines, its words' glyphs, its marks and patterns), text at a share
      the skeleton then lays its own strengths over (the owner's preview,
@@ -898,8 +899,10 @@
 }
 
 /* The surface ladder. A level is CSS alone (the owner, 2026-12-09: "we do
-   not need js for this!"): level 0 is the page's root and the session pane
-   a root of its own (`level-pane`), and every other piece takes its level
+   not need js for this!"): level 0 is the page's root, the session pane
+   a root of its own (`level-pane`) and the pane's frame on the desk (the
+   sidebar, the bar its tabs stand in) a root a step below it in both
+   schemes (`level-pane-down`), and every other piece takes its level
    from where it stands, by its recipe. A recipe that steps (`lift`,
    `control`, `surface-flow` and `glass-ground` a step up, `recess` a step
    down, `surface` and `tip`, a float, two up) takes its rung itself, by a

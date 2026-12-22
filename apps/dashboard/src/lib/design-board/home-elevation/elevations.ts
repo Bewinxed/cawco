@@ -17,6 +17,7 @@
  * count from a rung that is not under them.
  */
 const SETTINGS = {
+  "level-pane-down": ["level-pane-down", "ground-here"],
   "step-down": ["ground-below", "steps-down"],
   recess: ["recess"],
   "ground-here": ["ground-here"],
@@ -25,7 +26,7 @@ const SETTINGS = {
   "glass-ground": ["glass-ground"],
   surface: ["surface"],
   "level-pane": ["level-pane", "ground-here"],
-  "shelf-ground": ["shelf-ground", "steps-down"],
+  "shelf-ground": ["level-pane-down", "shelf-ground"],
 } as const satisfies Record<string, readonly string[]>;
 
 const STRIP = '[data-slot="top-bar"] [data-slot="ff-tabs-list"]';
@@ -34,7 +35,7 @@ const STRIP = '[data-slot="top-bar"] [data-slot="ff-tabs-list"]';
  * A tab's fill, by its own name: a ground on the tab's `::before`, put by a
  * rule on its strip as the strip's own fill is (fluid-tabs strips.ts), so a
  * tab's words and controls keep the rung they stand on. The chosen tab
- * stands at the pane's level, the other tabs at the bar's.
+ * stands at the pane's level, the other tabs at the bar's, the pane's frame.
  */
 const OPEN_TAB_FILLS = {
   "ground-below": [
@@ -49,6 +50,7 @@ const OPEN_TAB_FILLS = {
 } as const satisfies Record<string, readonly string[]>;
 const OTHER_TAB_FILLS = {
   none: [],
+  "ground-here": ["[&_[data-slot=ff-tab]]:before:ground-here"],
   "ground-below": [
     "[&_[data-slot=ff-tab]:not([data-tab-item-selected])]:before:ground-below",
   ],
@@ -57,7 +59,7 @@ const OTHER_TAB_FILLS = {
   ],
 } as const satisfies Record<string, readonly string[]>;
 
-export type Setting =
+type Setting =
   | keyof typeof SETTINGS
   | keyof typeof OPEN_TAB_FILLS
   | keyof typeof OTHER_TAB_FILLS;
@@ -94,6 +96,7 @@ type Surface = RootSurface | FillSurface;
 const SURFACES = {
   sidebar: {
     options: [
+      "level-pane-down",
       "step-down",
       "recess",
       "ground-here",
@@ -104,9 +107,9 @@ const SURFACES = {
       "level-pane",
     ],
     selector: '[data-slot="rail"]',
-    today: "ground-here",
-    // The rail paints nothing: it stands on the page's ground.
-    todayClasses: [],
+    // A step below the conversation, at the pane's frame (Shell).
+    today: "level-pane-down",
+    todayClasses: ["level-pane-down", "ground-here"],
   },
   tabBar: {
     options: [
@@ -121,16 +124,17 @@ const SURFACES = {
     ],
     selector: '[data-slot="top-bar"]',
     today: "shelf-ground",
+    // At the pane's frame, its ground a step below the tabs (Shell).
     todayClasses: [
-      "steps-down",
+      "level-pane-down",
       "desk:not-coarse:data-hosting:shelf-ground",
       "desk:not-portrait:data-hosting:shelf-ground",
     ],
   },
   // The chosen tab, at the pane's level and on its ground today.
   tab: { fills: OPEN_TAB_FILLS, today: "ground-here" },
-  // Every other tab, at the bar's level with no ground of its own today.
-  otherTabs: { fills: OTHER_TAB_FILLS, today: "none" },
+  // Every other tab, on the ground of the pane's frame today.
+  otherTabs: { fills: OTHER_TAB_FILLS, today: "ground-here" },
   conversation: {
     options: [
       "step-down",
@@ -281,56 +285,12 @@ export function elevate(root: HTMLElement, chosen: Elevations): () => void {
   return () => watch.disconnect();
 }
 
-/**
- * Sets to try whole: each one a setting for every surface, from settings
- * the app already has, read apart by day as by night (by day every surface
- * level or above is the same paper, told apart only by its edge, and a step
- * down the one grey).
- */
-export const SETS = {
-  Today: {
-    sidebar: "ground-here",
-    tabBar: "shelf-ground",
-    tab: "ground-here",
-    otherTabs: "none",
-    conversation: "level-pane",
-    sidePane: "surface-step",
-  },
-  "One sheet": {
-    sidebar: "level-pane",
-    tabBar: "level-pane",
-    tab: "ground-here",
-    otherTabs: "none",
-    conversation: "level-pane",
-    sidePane: "ground-here",
-  },
-  "Sunk chrome": {
-    sidebar: "recess",
-    tabBar: "recess",
-    tab: "ground-here",
-    otherTabs: "none",
-    conversation: "level-pane",
-    sidePane: "ground-here",
-  },
-  "Sunk work": {
-    sidebar: "ground-here",
-    tabBar: "ground-here",
-    tab: "ground-below",
-    otherTabs: "none",
-    conversation: "recess",
-    sidePane: "surface-step",
-  },
-  "Sunk side pane": {
-    sidebar: "ground-here",
-    tabBar: "level-pane",
-    tab: "ground-here",
-    otherTabs: "none",
-    conversation: "level-pane",
-    sidePane: "recess",
-  },
-} as const satisfies Record<string, Elevations>;
-
-export type SetName = keyof typeof SETS;
-
-/** A surface dial's first stop: the surface takes the set's setting. */
-export const FROM_SET = "From the set";
+/** Each surface at today's setting: the screen as the app draws it. */
+export const TODAY = {
+  sidebar: SURFACES.sidebar.today,
+  tabBar: SURFACES.tabBar.today,
+  tab: SURFACES.tab.today,
+  otherTabs: SURFACES.otherTabs.today,
+  conversation: SURFACES.conversation.today,
+  sidePane: SURFACES.sidePane.today,
+} as const satisfies Elevations;
