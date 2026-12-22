@@ -605,6 +605,7 @@ export const tuneFaceWords = {
         state: "Unchecked in this state.",
         undecided: "Unchecked: can't tell if its container query applies here.",
         anew: "Unchecked: the page reloaded.",
+        late: "Unchecked: the page is still updating.",
       }[why]
     }${notified ? " Agent notified." : ""}`,
   /** The stage answered a keep in no shape Tune reads. */
