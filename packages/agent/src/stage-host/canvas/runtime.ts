@@ -1767,7 +1767,9 @@ function answerMotion(win: Window & typeof globalThis, view: View): void {
       return media(query);
     }
     const listened = media(query);
-    const reduce = query.includes("reduce");
+    // "(prefers-reduced-motion: no-preference)" holds "reduce" too, in
+    // "reduced": only the value after the colon says which is asked.
+    const reduce = REDUCE_ASKED.test(query);
     return {
       get matches() {
         return reduce;
@@ -1785,3 +1787,5 @@ function answerMotion(win: Window & typeof globalThis, view: View): void {
 
 const BODY_RULE = /(^|,)\s*(body|html|:root)\s*(,|$)/u;
 const REDUCED_QUERY = /prefers-reduced-motion/u;
+/** A reduced-motion query that asks for reduce. */
+const REDUCE_ASKED = /prefers-reduced-motion\s*:\s*reduce/u;

@@ -60,7 +60,6 @@
    * as the shape grows (`shown`), and sink back as it folds.
    */
   import { tick, untrack } from "svelte";
-  import type { Attachment } from "svelte/attachments";
   import { connectionStore } from "#lib/cawco/hub/socket.svelte.js";
   import DiffView from "#lib/components/features/DiffView.svelte";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
@@ -124,7 +123,6 @@
     place = null,
     shown = false,
     onminimize,
-    swipe,
     ontaken,
     seated = null,
   }: {
@@ -139,12 +137,9 @@
     /**
      * Folds the card down to its bar over the composer, answering nothing
      * (minimized-asks.svelte.ts). Given for a question, and for any ask from
-     * another session; a card without it has no minimize control and no
-     * swipe.
+     * another session; a card without it has no minimize control.
      */
     onminimize?: () => void;
-    /** A finger's pull down on the card, which minimizes it (GrownAsk `swipe`). */
-    swipe?: Attachment<HTMLElement>;
     request: PendingPermission;
     /** Where this ask stands among the ones waiting ("2 of 3"); none when it is alone. */
     place?: { at: number; of: number } | null;
@@ -854,10 +849,10 @@
      stands in it, its title on top, its foot on the pill's top edge, and a
      long ask scrolls between the two. As tall as the room over the pill
      allows, and at most 40% of the composer's column or what its answer
-     needs, up to 60%, or as tall as the person sized it by its top edge
-     (`stack-held-ask-room`, StackCard). A question with context, on a desk,
-     stands in two columns: its context beside the question and its every
-     answer (`ask-columns`). -->
+     needs, up to 60%, or as tall as the person sized it by its handle
+     (`stack-held-ask-room`, StackCard). A question with context stands as
+     tall as the whole ask in one column, and on a desk in two columns: its
+     context beside the question and its every answer (`ask-columns`). -->
 <section
   data-prompt-shown={shown === "desk" ? "desk" : shown || undefined}
   data-reads={reads || undefined}
@@ -875,7 +870,6 @@
   data-state={shown ? "open" : "closed"}
   data-floor-of="ask"
   bind:this={card}
-  {@attach swipe}
 >
   {#if browserAsk}
     {@render title(cardLabel)}
