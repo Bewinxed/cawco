@@ -1729,6 +1729,39 @@ function pointed(
   });
 }
 
+/**
+ * A press over a frame whose embed answers, until it has: the frame asked,
+ * which loads what reads its elements at the first ask. The pointer's moves
+ * ask that frame nothing meanwhile: each took the press's turn, and its
+ * composer never opened.
+ */
+let pressWaits: { on: Element } | null = null;
+
+/** {@link pointed}, for a press: only another press takes its turn. */
+function pressedAt(
+  el: Element | null,
+  x: number,
+  y: number,
+  then: (named: Element | null) => void
+) {
+  pointing += 1;
+  pressWaits = null;
+  if (!embeds.bridged(el)) {
+    then(el);
+    return;
+  }
+  const mine = { on: el };
+  pressWaits = mine;
+  embeds.at(el, x, y).then((inside) => {
+    if (pressWaits === mine) {
+      pressWaits = null;
+      if (inside) {
+        then(inside);
+      }
+    }
+  });
+}
+
 /** Where the pointer last moved in Comment mode, viewport px, while a frame to look there is asked for. */
 let pointerAt: { x: number; y: number } | null = null;
 
@@ -1746,6 +1779,9 @@ function lookWherePointed() {
     return;
   }
   const el = contentAt(at.x, at.y);
+  if (el && pressWaits?.on === el) {
+    return;
+  }
   // Over an option's pick a press picks, so nothing stands to be pinned there.
   const picking = !!el && !!optionOf(el);
   layer.classList.toggle("picking", picking);
@@ -1808,7 +1844,7 @@ function commentAt(clientX: number, clientY: number, held = false) {
     state.pick(option);
     return;
   }
-  pointed(at, clientX, clientY, (el) => {
+  pressedAt(at, clientX, clientY, (el) => {
     if (commenting()) {
       pressedOn(el, clientX, clientY);
     }
