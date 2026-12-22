@@ -2611,6 +2611,12 @@
     (100% - min(var(--picture-w), var(--page-room, 100vi))) / 2
   );
 }
+/* A reply's Preview frame as the room its drawing bleeds to on a phone
+   (`well-bleed`): the frame as wide as it stands (block-size.ts), inside its
+   edge. */
+@utility preview-bleed-room {
+  --page-room: calc(var(--block-room, 100cqi) - 2 * var(--border-w));
+}
 /* A bled piece's words on the page's text edge (`--bleed` from the screen's),
    however far its picture reaches past them. */
 @utility well-bleed-words {
