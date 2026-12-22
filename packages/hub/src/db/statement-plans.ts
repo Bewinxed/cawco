@@ -14,12 +14,25 @@
  * "SEARCH" a read by key). One that scans a large table without a `LIMIT`
  * is told to whoever hears it: the hub's law `control-reads-keyed`
  * (core invariant.ts), which logs it by name and files it as a defect task
- * (law-tasks.ts). A statement is known by its text with each list of
+ * (law-tasks.ts).
+ *
+ * SQLite keeps no statistics here (nothing runs ANALYZE), so a plan is the
+ * same on a new hub's empty table as on a large one's: a scan is told by
+ * what the statement could use, never by how many rows there are. Two plans
+ * say SCAN and read no table whole:
+ * - `where state = ?` explained with nothing bound, over a partial index of
+ *   `state = 'pending'`: SQLite can't tell the index holds the rows asked
+ *   for until it is handed the value, and plans the run again once it is. So
+ *   a statement with parameters that scans is judged as it first runs, on
+ *   the values it runs with.
+ * - a scan of a {@link QUEUES} index, whole, is of what is owed alone.
+ *
+ * A statement is known by its text with each list of
  * parameters made one (`IN (?, ?, ?)` is `IN (?)`), so a lookup of three ids
  * and one of three hundred are explained once between them; at most
  * {@link EXPLAINED_MOST} are kept.
  */
-import type { Database, Statement } from "bun:sqlite";
+import type { Database, SQLQueryBindings, Statement } from "bun:sqlite";
 import { isRecord } from "@cawco/core/is-record";
 
 /**
@@ -51,16 +64,31 @@ const LARGE: ReadonlySet<string> = new Set([
   "task_runs",
 ]);
 
+/**
+ * The partial indexes that hold a large table's rows only while something is
+ * owed on them (db/schema.ts): each row leaves as it is handled, so reading
+ * one whole costs what waits, never the table. A partial index that keeps
+ * its rows (every page of a project) is none.
+ */
+const QUEUES: ReadonlySet<string> = new Set([
+  "artifacts_may_wait",
+  "inbound_events_unprocessed",
+  "instances_ends_owed",
+  "sent_messages_pending",
+]);
+
 /** How many statements' plans are kept as explained: past it, new ones go unexplained, and the log says so once. */
 const EXPLAINED_MOST = 5000;
 
 /** What a statement reads its rows by, as SQLite planned it (`EXPLAIN QUERY PLAN`'s `detail`). */
-const SCAN = /^SCAN (\w+)/u;
+const SCAN = /^SCAN (\w+)(?: USING (?:COVERING )?INDEX (\w+))?/u;
 /** A list of bound parameters, however long: one key for every length. */
 const PARAMETER_LIST = /\(\s*\?(?:\s*,\s*\?)*\s*\)/gu;
 /** What only reads or writes by statement and is no query: nothing to explain. */
 const NOT_A_QUERY =
   /^\s*(?:PRAGMA|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE|CREATE|DROP|ALTER|ANALYZE|VACUUM|ATTACH|DETACH|EXPLAIN)\b/iu;
+/** What runs a prepared statement, each with its values. */
+const RUNS = ["all", "get", "iterate", "run", "values"] as const;
 const LIMITED = /\bLIMIT\b/iu;
 
 /** A statement that reads a large table whole. */
@@ -81,7 +109,7 @@ export interface StatementPlans {
 
 /** The large table `sql`'s plan reads whole, when it reads one so; undefined when it reads by key. */
 const scanOf = (
-  explain: (sql: string) => string[],
+  explain: () => string[],
   sql: string
 ): StatementScan | undefined => {
   if (NOT_A_QUERY.test(sql) || LIMITED.test(sql)) {
@@ -89,15 +117,15 @@ const scanOf = (
   }
   let plan: string[];
   try {
-    plan = explain(sql);
+    plan = explain();
   } catch {
     // A statement SQLite cannot explain alone (one of several in a string):
     // its own run fails or answers as it would have.
     return;
   }
   for (const detail of plan) {
-    const table = SCAN.exec(detail)?.[1];
-    if (table && LARGE.has(table)) {
+    const [, table, index] = SCAN.exec(detail) ?? [];
+    if (table && LARGE.has(table) && !(index && QUEUES.has(index))) {
       return { detail, sql, table };
     }
   }
@@ -116,7 +144,7 @@ export const explainStatements = (client: Database): StatementPlans => {
   const prepare = client.prepare.bind(client);
   const query = client.query.bind(client);
   /**
-   * Each line of `sql`'s plan, as SQLite says it. The EXPLAIN statement is
+   * Each line of `sql`'s plan, as SQLite says it, with `values` bound. The EXPLAIN statement is
    * finalized as soon as it is read: on Bun 1.4.4 (SQLite 3.53.4) an
    * `EXPLAIN QUERY PLAN` of a write, read whole by `.all()`, still counts as
    * a write in progress on the connection until it is finalized, so every
@@ -124,11 +152,11 @@ export const explainStatements = (client: Database): StatementPlans => {
    * SQL statements in progress" (a session's credential ACK and a landing,
    * 2026-11-19).
    */
-  const explain = (sql: string): string[] => {
+  const explain = (sql: string, values: SQLQueryBindings[] = []): string[] => {
     const statement = prepare(`EXPLAIN QUERY PLAN ${sql}`);
     try {
       return statement
-        .all()
+        .all(...values)
         .flatMap((row) =>
           isRecord(row) && typeof row.detail === "string" ? [row.detail] : []
         );
@@ -137,7 +165,33 @@ export const explainStatements = (client: Database): StatementPlans => {
     }
   };
 
-  const look = (sql: string): void => {
+  const tell = (scan: StatementScan): void => {
+    found.push(scan);
+    for (const listener of listeners) {
+      listener(scan);
+    }
+  };
+
+  /** `statement`, whose plan scans with nothing bound, judged as it first runs, on the values it is run with. */
+  const lookAsRun = (statement: Statement, sql: string): void => {
+    const own = RUNS.map((name) => [name, statement[name]] as const);
+    for (const [name, run] of own) {
+      Object.assign(statement, {
+        [name]: (...values: SQLQueryBindings[]) => {
+          for (const [each, was] of own) {
+            Object.assign(statement, { [each]: was });
+          }
+          const scan = scanOf(() => explain(sql, values), sql);
+          if (scan) {
+            tell(scan);
+          }
+          return Reflect.apply(run, statement, values);
+        },
+      });
+    }
+  };
+
+  const look = (statement: Statement, sql: string): void => {
     if (!armed) {
       return;
     }
@@ -155,25 +209,26 @@ export const explainStatements = (client: Database): StatementPlans => {
       return;
     }
     explained.add(key);
-    const scan = scanOf(explain, sql);
+    const scan = scanOf(() => explain(sql), sql);
     if (!scan) {
       return;
     }
-    found.push(scan);
-    for (const listener of listeners) {
-      listener(scan);
+    if (statement.paramsCount > 0) {
+      lookAsRun(statement, sql);
+    } else {
+      tell(scan);
     }
   };
 
   Object.assign(client, {
     prepare: (sql: string, ...rest: unknown[]): Statement => {
       const statement = Reflect.apply(prepare, client, [sql, ...rest]);
-      look(sql);
+      look(statement, sql);
       return statement;
     },
     query: (sql: string): Statement => {
       const statement = query(sql);
-      look(sql);
+      look(statement, sql);
       return statement;
     },
   });

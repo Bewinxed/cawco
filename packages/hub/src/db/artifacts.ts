@@ -206,6 +206,9 @@ export interface LogSize {
   first: number;
 }
 
+/** How many rows one step of a walk reads ({@link ArtifactsDb.walk}). Our call: a few ms of the loop. */
+const WALK_ROWS = 100;
+
 /** The rows artifacts/ keeps: the list, and each document's update log. */
 export interface ArtifactsDb {
   /**
@@ -219,12 +222,6 @@ export interface ArtifactsDb {
     update: Uint8Array,
     changed: Record<string, "person" | "agent">
   ) => number;
-  /**
-   * Every artifact the person may be asked on (Needs you, artifacts/needs.ts),
-   * oldest first: none a held next version. A `try` preview is among them:
-   * a pin on it can ask.
-   */
-  readonly asking: () => ArtifactRow[];
   /**
    * The session's artifact of that kind and name, not held: an agent's
    * create's, or with `composer` the person's own composer canvas of it
@@ -300,10 +297,10 @@ export interface ArtifactsDb {
   /** Artifact `id`'s log as its compaction weighs it, read by key without its updates' bytes. */
   readonly logSize: (id: string) => LogSize;
   /**
-   * Of {@link asking}, those that may wait on the person (schema.ts
-   * `artifacts.mayWait`), oldest first, off `artifacts_may_wait`: every
-   * one that waits is among them, with those written since Needs you last
-   * read them.
+   * The artifacts that may wait on the person (schema.ts
+   * `artifacts.mayWait`), oldest first, off `artifacts_may_wait`, none a held
+   * next version: every one that waits is among them, with those written
+   * since Needs you last read them.
    */
   readonly mayWait: () => ArtifactRow[];
   /** A session's artifacts, newest first; never a held next version, as no list below holds one. */
@@ -318,8 +315,10 @@ export interface ArtifactsDb {
   readonly ofMaker: (instanceId: string) => ArtifactRow[];
   /** A project's artifacts, any of its sessions', newest first. */
   readonly ofProject: (projectId: string) => ArtifactRow[];
-  /** Every decision page (kind `page`), none a held next version: what shows other artifacts as its pieces. */
+  /** Every decision page (kind `page`), none a held next version: what shows other artifacts as its pieces. Oldest first, by its kind. */
   readonly pages: () => ArtifactRow[];
+  /** Of {@link pages}, those that may wait on the person: {@link mayWait}'s, and one to try, which waits by its Send and is not marked. */
+  readonly pagesMayWait: () => ArtifactRow[];
   /** Every page whose `state` took a change: the docs that may hold picks. */
   readonly picked: () => ArtifactRow[];
   /**
@@ -358,6 +357,8 @@ export interface ArtifactsDb {
    * doc never replaced.
    */
   readonly retired: (id: string) => Uint8Array | null;
+  /** What a workspace on one of `machineIds` serves, oldest first, by its machine; none a held next version. */
+  readonly servedOn: (machineIds: ReadonlySet<string>) => ArtifactRow[];
   /**
    * Replaces each log with its `snapshot`, a new doc holding the old one's
    * live content alone, and keeps its `retired`, the record of what it let
@@ -403,6 +404,12 @@ export interface ArtifactsDb {
    * listener: nothing anyone reads of the row moved.
    */
   readonly waitsNot: (ids: readonly string[]) => void;
+  /**
+   * The first artifacts after `after` (null: from the start) by key, at most
+   * {@link WALK_ROWS}, none a held next version: how a start's sweep reads
+   * every one, a turn of the loop between, never all in one read.
+   */
+  readonly walk: (after: string | null) => ArtifactRow[];
 }
 
 /** An artifact row that went, and the preview origin it pointed at (schema.ts `artifacts.origin`). */
@@ -790,11 +797,31 @@ export const artifactsDb = (
             .orderBy(desc(artifacts.createdAt))
             .all()
             .map(artifactOf),
-    asking: () =>
+    walk: (after) =>
       db
         .select()
         .from(artifacts)
-        .where(isNull(artifacts.heldFor))
+        .where(
+          and(
+            isNull(artifacts.heldFor),
+            after === null ? undefined : gt(artifacts.id, after)
+          )
+        )
+        .orderBy(asc(artifacts.id))
+        .limit(WALK_ROWS)
+        .all()
+        .map(artifactOf),
+    servedOn: (machineIds) =>
+      db
+        .select()
+        .from(artifacts)
+        .where(
+          and(
+            inArray(artifacts.machineId, [...machineIds]),
+            isNotNull(artifacts.sourceWorkspace),
+            isNull(artifacts.heldFor)
+          )
+        )
         .orderBy(asc(artifacts.createdAt))
         .all()
         .map(artifactOf),
@@ -843,6 +870,21 @@ export const artifactsDb = (
         .select()
         .from(artifacts)
         .where(and(eq(artifacts.kind, "page"), isNull(artifacts.heldFor)))
+        .orderBy(asc(artifacts.createdAt))
+        .all()
+        .map(artifactOf),
+    pagesMayWait: () =>
+      db
+        .select()
+        .from(artifacts)
+        .where(
+          and(
+            eq(artifacts.kind, "page"),
+            isNull(artifacts.heldFor),
+            or(eq(artifacts.mayWait, true), eq(artifacts.does, "try"))
+          )
+        )
+        .orderBy(asc(artifacts.createdAt))
         .all()
         .map(artifactOf),
     ofProject: (projectId) =>

@@ -13946,7 +13946,10 @@ export const createServer = (
             run: () => detach(artifacts.resumeMarks(), "artifact marks"),
           },
           // Readings whose maker's item ended while the hub was down, or before they went with it.
-          { name: "ended readings", run: () => artifacts.readingsLeft() },
+          {
+            name: "ended readings",
+            run: () => detach(artifacts.readingsLeft(), "ended readings"),
+          },
           // Logs owed their snapshot that no open will compact, a step a turn (stored-logs.ts).
           {
             name: "stored artifact logs compacted",

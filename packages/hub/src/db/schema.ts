@@ -6054,6 +6054,10 @@ export const artifacts = sqliteTable(
       .on(table.sourcePlace)
       .where(sql`${table.sourcePlace} is not null`),
     index("artifacts_machine_dir").on(table.machineId, table.sourceDir),
+    // The pages, oldest first, among every kind (db/artifacts.ts `pages`), and
+    // what a restart owes a delivery (`touchedSince`).
+    index("artifacts_kind").on(table.kind, table.createdAt),
+    index("artifacts_updated").on(table.updatedAt),
     index("artifacts_may_wait")
       .on(table.createdAt)
       .where(sql`${table.mayWait} = 1 and ${table.heldFor} is null`),

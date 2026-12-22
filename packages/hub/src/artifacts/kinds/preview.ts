@@ -126,12 +126,10 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
   ): Map<string, () => Promise<unknown>> => {
     const pages = pagesShowing();
     const stages = new Map<string, () => Promise<unknown>>();
-    for (const row of db.asking()) {
+    for (const row of db.servedOn(online)) {
       const workspace = sheetOf(row)?.workspace ?? servedOf(row)?.workspace;
       if (
         workspace &&
-        row.machineId &&
-        online.has(row.machineId) &&
         makerAwake(row) &&
         // A design graph a page shows is drawn there from its build, which needs no stage up: only its own panel waiting on him keeps its stage up.
         (waitsOnPerson(row) ||

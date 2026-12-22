@@ -101,7 +101,8 @@ export const LAWS = {
    * At the hub, as its connection prepares each statement after it listens
    * (hub db/statement-plans.ts): the control loop reads its large tables by
    * key, never whole (tsk-391, tsk-399). A scan SQLite plans for one, with
-   * no LIMIT, is named with the statement and the plan's own line.
+   * its values bound and no LIMIT, is named with the statement and the
+   * plan's own line; one of an index that holds only what is owed is none.
    */
   "control-reads-keyed":
     "The hub's control connection reads every large table by key: no statement on it scans one whole.",
