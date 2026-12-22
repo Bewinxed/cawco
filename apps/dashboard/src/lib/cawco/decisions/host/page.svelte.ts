@@ -159,7 +159,7 @@ export interface PreviewSource {
   picture: (file: string) => ServedPicture | undefined;
   /** The scheme the view draws in now, read as it is drawn. */
   scheme: () => Scheme;
-  /** The shape heard, kept for the next Preview of the same stories, width and args in its engine. */
+  /** The shape heard, kept for the next Preview of the same stories, width and args in a browser like this one. */
   tellShape: (artifact: string, told: ToldShape) => void;
 }
 

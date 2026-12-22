@@ -381,7 +381,16 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
   }
   come("mounted");
   told = tell;
-  come((await steady()) ? "steady" : "arriving");
+  if (await steady()) {
+    come("steady");
+  } else {
+    come("arriving");
+    // Told again as they come into view, where every browser draws them: a wrong size is put right before their entrance has played.
+    await inView.promise;
+    if (await steady()) {
+      come("steady");
+    }
+  }
   await atRest();
   come("rest");
 

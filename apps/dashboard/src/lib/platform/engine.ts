@@ -5,7 +5,7 @@
  * browser built on it, and Gecko names none.
  */
 
-import type { Engine } from "@cawco/core/stage";
+type Engine = "chromium" | "gecko" | "webkit";
 
 /** This page's engine; Chromium's where there is no browser (a page drawn on the server). */
 export const engineHere = (): Engine => {

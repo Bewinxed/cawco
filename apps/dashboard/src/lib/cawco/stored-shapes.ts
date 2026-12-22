@@ -29,7 +29,7 @@ import {
   TRIGGER_HOLDS,
 } from "@cawco/core/routine-kinds";
 import { HARNESS_BLOCK_TYPES } from "@cawco/core/session-messages";
-import { ENGINES, STAGE_TOOLCHAINS } from "@cawco/core/stage";
+import { STAGE_TOOLCHAINS } from "@cawco/core/stage";
 import { STAGE_KINDS, TASK_MOVERS } from "@cawco/core/views";
 import { WORK_ITEM_STATES } from "@cawco/core/work-items";
 import { PLACE_REASONS, WORK_NEEDS } from "@cawco/core/work-place";
@@ -1175,14 +1175,8 @@ const EmbedShapeShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type EmbedShapeOutput = z.output<typeof EmbedShapeShape>;
 
-const EngineShape = /* @__PURE__ */ builtOnUse(() => z.enum(ENGINES));
-export type EngineOutput = z.output<typeof EngineShape>;
-
 const SaidShapeShape = /* @__PURE__ */ builtOnUse(() =>
-  EmbedShapeShape.unwrap().extend({
-    built: z.string(),
-    by: EngineShape.unwrap(),
-  })
+  EmbedShapeShape.unwrap().extend({ built: z.string(), by: z.string() })
 );
 export type SaidShapeOutput = z.output<typeof SaidShapeShape>;
 

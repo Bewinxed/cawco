@@ -662,8 +662,8 @@ import type { TailnetServing } from "./tailnet-https";
  *    past a day is woken as any other is (hub work-items.ts `wakeOrFail`),
  *    so no hold is that rule's. A page built for 133 reads the field, so it
  *    reloads first.
- * 135: a shape a view tells of a design's drawing at rest names the engine
- *    and the build that drew it (core stage.ts `SaidShape`), and is refused
+ * 135: a shape a view tells of a design's drawing at rest names who drew it
+ *    and the build it drew (core stage.ts `SaidShape`), and is refused
  *    without them. A page built for 134 tells neither, so it reloads first.
  *
  * Two things hold across every version, because an older page finds its way

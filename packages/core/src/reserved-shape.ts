@@ -15,11 +15,10 @@
 
 import {
   type CanvasShapes,
-  ENGINES,
-  type Engine,
   fileStoryRef,
   saidKey,
   storyWindow,
+  viewerSays,
 } from "./stage";
 import {
   type BuiltStories,
@@ -30,8 +29,13 @@ import {
   storiesHeld,
 } from "./stage-build";
 
-/** The engine that measures a build on its machine (agent stage-render.ts `measureBuilt`). */
-const MEASURED_BY: Engine = "chromium";
+/** Who measures a build: its machine's Chromium (agent stage-render.ts `measureBuilt`). */
+const MEASURED_BY = viewerSays({
+  engine: "chromium",
+  pointer: "fine",
+  ratio: 1,
+  text: "16",
+});
 
 /** Stories one under another, each at its size, and their widest's width (null: none of its own, the view's). */
 interface Stacked {
@@ -41,61 +45,68 @@ interface Stacked {
 
 /** A shape a view reserves. */
 export interface ReservedShape extends Stacked {
-  /** The view's own engine drew it, from the build that stands: the drawing rests at it. Another engine's may be some px off. */
+  /** A viewer named alike drew it, from the build that stands; another's may be some px off. */
   own: boolean;
 }
 
-/** What a view draws, and in which engine. */
+/** What a view draws, and in what. */
 export interface Viewed {
   /** The args a direction sets over the stories. */
   args?: Readonly<Record<string, unknown>> | undefined;
-  /** The view's engine; null for a reader that draws nothing (the hub). */
-  engine: Engine | null;
+  /** Who draws it (stage.ts `viewerSays`); null for a reader that draws nothing (the hub), answered as the build's own machine. */
+  by: string | null;
   /** `Story` or `file:Story`; none: every one. */
   stories: readonly string[];
   /** The width the view names; null: each story in its own window. */
   width: number | null;
 }
 
+/** Whether viewer `a` is nearer `to` than `b` is: alike in the first part they differ in, the part that changes a size the most first. */
+const nearer = (to: string, a: string, b: string): boolean => {
+  const [want, mine, other] = [to, a, b].map((one) => one.split(" "));
+  const at = want?.findIndex(
+    (part, index) => (mine?.[index] === part) !== (other?.[index] === part)
+  );
+  return at !== undefined && at >= 0 && mine?.[at] === want?.[at];
+};
+
 /**
- * What a view reserves from its first paint, the first of these known:
- * - the shape a view in its own engine last said at rest, of the build that
- *   stands (`shapes.said`);
- * - each story's size as its build measured it, where that is at the width
- *   asked, or the shape a view in another engine said: with args over the
- *   stories, which may draw them at another size, what the view said first;
- * - each story as the stage last drew it there (`shapes.drawn`).
- *
- * Null where none is known, and the view stands at its viewport's until it
- * draws.
+ * What a view reserves from its first paint, while it waits for its stories
+ * to say their size: what they say stands from then on, whatever this was.
+ * The size the nearest viewer to this one last drew them at from the build
+ * that stands ({@link nearer}): a view's, as it said it (`shapes.said`), or
+ * the build's machine's, where that is at the width asked and no args stand
+ * over the stories, which may draw them at another. Else as the build
+ * measured them without those args, else each as the stage last drew it
+ * there (`shapes.drawn`). Null where none is known, and the view stands at
+ * its viewport's until it draws.
  */
 export const reservedShape = (
   media: { build?: MediaBuild; shapes?: CanvasShapes } | null | undefined,
-  { args, engine, stories, width }: Viewed
+  { args, by, stories, width }: Viewed
 ): ReservedShape | null => {
   const build = media?.build;
-  const saidBy = (by: Engine): Stacked | null => {
-    const said = media?.shapes?.said[saidKey(by, stories, width, args)];
-    return said &&
-      (build?.state !== "built" ||
-        said.built === builtKeys(build.stories, stories))
-      ? { parts: [{ h: said.h, w: said.w }], w: said.w }
-      : null;
-  };
-  const own = engine && saidBy(engine);
-  if (own) {
-    return { ...own, own: true };
-  }
-  const bare = !args || Object.keys(args).length === 0;
   const measured = builtShape(build, stories, width);
-  if (bare && measured) {
-    return { ...measured, own: engine === MEASURED_BY };
+  const bare = !args || Object.keys(args).length === 0;
+  const viewer = by ?? MEASURED_BY;
+  let best = bare && measured ? { by: MEASURED_BY, shape: measured } : null;
+  for (const [key, said] of Object.entries(media?.shapes?.said ?? {})) {
+    if (
+      key === saidKey(said.by, stories, width, args) &&
+      (build?.state !== "built" ||
+        said.built === builtKeys(build.stories, stories)) &&
+      // This viewer's own over the machine's that is named alike: it is the later word.
+      (!best || said.by === viewer || nearer(viewer, said.by, best.by))
+    ) {
+      best = {
+        by: said.by,
+        shape: { parts: [{ h: said.h, w: said.w }], w: said.w },
+      };
+    }
   }
-  const other =
-    ENGINES.map(saidBy).find((one) => one !== null) ??
-    measured ??
-    drawnShape(media?.shapes, stories, width);
-  return other && { ...other, own: false };
+  const shape =
+    best?.shape ?? measured ?? drawnShape(media?.shapes, stories, width);
+  return shape && { ...shape, own: best?.by === viewer };
 };
 
 /** The shape of `parts`, one under another: as wide as the widest. */

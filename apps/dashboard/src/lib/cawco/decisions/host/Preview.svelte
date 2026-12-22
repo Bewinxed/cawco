@@ -92,7 +92,6 @@
   import embedBones from "#lib/components/ui/skeleton/bones/decisions-embed.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { IconRefresh } from "#lib/icons.js";
-  import { engineHere } from "#lib/platform/engine.js";
   import { reveal, revealOn } from "#lib/platform/motion/curves.svelte.js";
   import FrameDown from "../../preview/FrameDown.svelte";
   import { downIn } from "../../preview/frame-down";
@@ -106,6 +105,7 @@
   } from "./embed-boot.svelte.js";
   import { bridge, pieceName, previewSourceHere } from "./page.svelte.js";
   import StoryFrame, { type StoryStanding } from "./StoryFrame.svelte";
+  import { viewerHere } from "./viewer.js";
   import Well from "./Well.svelte";
 
   let {
@@ -152,7 +152,7 @@
         built: builtKeys(build.stories, drew),
         known: reservedShape(held, {
           args,
-          engine: engineHere(),
+          by: viewerHere(),
           stories: drew,
           width: namedWidth,
         }),
@@ -181,7 +181,7 @@
     build &&
       reservedShape(held, {
         args,
-        engine: engineHere(),
+        by: viewerHere(),
         stories,
         width: namedWidth,
       })
@@ -191,8 +191,9 @@
   /**
    * The shape its stories stood at at rest, told beside the page's own
    * address (hub preview.ts `PAGE_SHAPE_PATH`) where the media knew another:
-   * kept for every next Preview of these stories at this width in this
-   * engine, whatever the machine's own drew. Only the at-rest one (core `EMBED_STANDS`): after a list opened
+   * kept for the next Preview of these stories at this width in a browser
+   * like this one (viewer.ts), in place of what the last said. Only the
+   * at-rest one (core `EMBED_STANDS`): after a list opened
    * and closed at 1540, the closed list's 506 was kept, and the next load
    * held its wells there and grew them 289px as the frames drew. Unheard,
    * the next stands at what the media knew; nothing waits on it.
@@ -201,7 +202,7 @@
     { built, stories: drew }: { built: string; stories: string[] },
     heard: EmbedShape
   ) => {
-    const by = engineHere();
+    const by = viewerHere();
     const had = held?.shapes?.said[saidKey(by, drew, namedWidth, args)];
     if (had?.built !== built || had.h !== heard.h || had.w !== heard.w) {
       source.tellShape(id, {
