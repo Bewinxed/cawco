@@ -154,17 +154,15 @@
     value={id}
   >
     <span
-      class="flex w-full min-w-0 flex-wrap items-center justify-between gap-x-items gap-y-inside justify-self-stretch"
+      class="flex w-full min-w-0 flex-wrap items-start justify-between gap-x-items gap-y-inside justify-self-stretch"
     >
-      <span class="flex min-w-0 items-center gap-x-items">
-        {#if keycap > 0}<Kbd
-            aria-hidden="true"
-            data-box
-            look="keycap"
-            reach="keyboard">{keycap}</Kbd
-          >{/if}<span
-          class="min-w-0 text-pretty wrap-anywhere type-label"
-          id="{uid}-label"
+      <!-- The keycap stands in a cell one line tall, so it is centred on the name's first line however many the name runs to. -->
+      <span class="flex min-w-0 items-start gap-x-items type-label">
+        {#if keycap > 0}<span class="mark-cell coarse:hidden"
+            ><Kbd aria-hidden="true" data-box look="keycap" reach="keyboard"
+              >{keycap}</Kbd
+            ></span
+          >{/if}<span class="min-w-0 text-pretty wrap-anywhere" id="{uid}-label"
           ><Words still text={String(props.label ?? id)} /></span
         >
       </span>
