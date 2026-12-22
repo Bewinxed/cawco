@@ -54,6 +54,7 @@
   import { parkedWords } from "@cawco/core/words/parked";
   import { getContext, setContext, tick, untrack } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Fold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
@@ -63,8 +64,6 @@
     pictureShares,
   } from "#lib/components/ui/option-group/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
-  import { dur, ease } from "#lib/platform/motion/curves.svelte.js";
-  import { fold, landFold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { cn } from "#lib/utils.js";
   import RowFault from "../../RowFault.svelte";
@@ -464,41 +463,13 @@
   let noteAsked = $state(false);
   /** The note stands open: asked for, or holding words. */
   const noteOpen = $derived(noteAsked || note !== "" || stored !== "");
-  let noteAdd = $state<HTMLDivElement>();
-  let noteField = $state<HTMLDivElement>();
   let field = $state<HTMLTextAreaElement | null>(null);
-  let noteKey = false;
-  let noteFirst = true;
-  // "Add a note" and the field fold on one clock, the field opening over
-  // --duration-slow and shutting over --duration-base (The Fast Exit Rule), the card's
-  // height tween following them (motion/morph); a key's press lands at once.
-  $effect(() => {
-    const shown = noteOpen;
-    const add = noteAdd;
-    const fieldBox = noteField;
-    if (!(add && fieldBox)) {
-      return;
-    }
-    if (noteFirst || noteKey) {
-      noteFirst = false;
-      noteKey = false;
-      landFold(add, !shown, { fade: true });
-      landFold(fieldBox, shown, { fade: true });
-      return;
-    }
-    const clock = {
-      ms: dur(shown ? "--duration-slow" : "--duration-base"),
-      easing: ease("--ease-out"),
-      fade: true,
-    };
-    fold(add, !shown, clock);
-    fold(fieldBox, shown, clock);
-  });
+  /** A key opened the note: "Add a note" and the field turn at once. */
+  let noteKey = $state(false);
   // Other's line takes the note's place: its slot comes back folded as it first stood.
   $effect(() => {
     if (other?.open()) {
       untrack(() => {
-        noteFirst = true;
         noteAsked = false;
       });
     }
@@ -649,7 +620,10 @@
     {#if !(host.bare || other?.open())}
       <div data-slot="note">
         <!-- A ghost's ink starts inside its box: it hangs back by its padding so its first letter stands on the card's text edge, as RelayJourney's ghosts do. -->
-        <div bind:this={noteAdd}>
+        <!-- "Add a note" and the field fold as one, the field opening over
+             --duration-slow and shutting over --duration-base (The Fast Exit
+             Rule), the card's height following them (motion/morph). -->
+        <Fold open={!noteOpen} still={noteKey}>
           <Button
             class="-ms-inset"
             disabled={!bridge()}
@@ -657,8 +631,8 @@
             size="sm"
             variant="ghost">{words.addNote(noteFor)}</Button
           >
-        </div>
-        <div bind:this={noteField}>
+        </Fold>
+        <Fold open={noteOpen} still={noteKey}>
           <div class="flex flex-col gap-items">
             <!-- Its field has its id, as every field of a page does, and `data-cawco-unkept`: the overlay keeps a page's named fields as answers of their own (preview overlay/fields.ts `keyOf`), and the note is this card's, written through `cawco.note` alone. Named by this line. -->
             <span class="type-label text-tx-2" id={`decision-${id}-note-label`}
@@ -679,7 +653,7 @@
               rows={1}
             />
           </div>
-        </div>
+        </Fold>
       </div>
     {/if}
     {#if advice}

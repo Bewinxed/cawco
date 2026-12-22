@@ -922,7 +922,7 @@ export class ScrollPin {
   };
 
   /**
-   * The kit's accordion opening (design.css `fold`): its track's own
+   * A disclosure opening (ui/collapsible's Content): its track's own
    * height transition starts, bubbling up from it, as the CSS runs it; no
    * script of the accordion's says so.
    */
@@ -931,7 +931,7 @@ export class ScrollPin {
     if (
       event.propertyName === "grid-template-rows" &&
       target instanceof Element &&
-      target.classList.contains("fold") &&
+      target.parentElement?.dataset.slot === "collapsible-content" &&
       target.hasAttribute("data-open") &&
       !isThinking(target)
     ) {

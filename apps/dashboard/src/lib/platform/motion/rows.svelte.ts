@@ -6,6 +6,7 @@ import {
 import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { watchRendered } from "#lib/platform/rendered.js";
 import { animate } from "./animate";
+import { hearCssFolds } from "./css-folds";
 import { dur, ease, glide, motionOk, popScale } from "./curves.svelte";
 import { movesNothing, outOfFlowIn, sizingChanges } from "./sizing";
 
@@ -519,10 +520,10 @@ const holdsMarked = (node: Node): boolean =>
   (node.matches(MARKED) || node.querySelector(MARKED) !== null);
 
 /**
- * Every fold in flight (motion/fold: `unfold`, `fold`, and what folds on
- * them), and the declarations that stand it where it set out from: closed
+ * Every fold in flight, and what stands it where it set out from (closed
  * for a row opening, open for one folding shut, the height it was drawn at
- * for a fold from there. A fold moves its box, and everything after it,
+ * for a fold from there): the declarations of a script's (motion/fold), the
+ * runs of a stylesheet's (motion/css-folds), which are read at their start. A fold moves its box, and everything after it,
  * frame by frame with no change to the DOM, so a container reads every
  * place with each fold inside it stood there (`pastFolds`), from the
  * fold's first frame to its end (`foldLanded`). Its every reading is then
@@ -533,7 +534,12 @@ const holdsMarked = (node: Node): boolean =>
  * travelled from the height it had before the fold, its clip shut the
  * half-open ask and uncovered it again, and the ask opened twice.
  */
-const flights = new Map<HTMLElement, [string, string][]>();
+interface Standing {
+  /** Each property and the value it set out from. */
+  declared: readonly [string, string][];
+  runs: readonly CSSTransition[];
+}
+const flights = new Map<HTMLElement, Standing>();
 
 /**
  * A fold sets out (motion/fold): `standing`, each property and the value
@@ -545,7 +551,7 @@ export function foldSetOut(
   standing: [string, string][]
 ): void {
   if (!flights.has(node)) {
-    flights.set(node, standing);
+    flights.set(node, { declared: standing, runs: [] });
   }
 }
 
@@ -559,9 +565,23 @@ export function foldLanded(node: HTMLElement, around?: HTMLElement[]): void {
   reread(around ?? reflowsFrom(node.parentElement));
 }
 
+let hearsFolds = false;
+/** From the first `reflow` on, each fold a stylesheet runs is one in flight. */
+function hearFolds(): void {
+  if (!hearsFolds) {
+    hearsFolds = true;
+    hearCssFolds({
+      landed: (node) => foldLanded(node),
+      ran: (node, runs) => {
+        flights.set(node, { declared: [], runs });
+      },
+    });
+  }
+}
+
 /** The folds in flight inside `node`; a fold no longer in the page has none. */
-function flightsIn(node: HTMLElement): [HTMLElement, [string, string][]][] {
-  const inside: [HTMLElement, [string, string][]][] = [];
+function flightsIn(node: HTMLElement): [HTMLElement, Standing][] {
+  const inside: [HTMLElement, Standing][] = [];
   for (const [fold, standing] of flights) {
     if (!fold.isConnected) {
       flights.delete(fold);
@@ -579,7 +599,9 @@ const holdsFlight = (element: HTMLElement): boolean =>
 /**
  * Runs `read` with every fold in flight inside `node` stood where it set out
  * from (`flights`): important inline declarations win over a fold's
- * keyframes, and are taken back before anything is drawn. A fold stood shut
+ * keyframes, and are taken back before anything is drawn. Over a
+ * transition nothing wins, so a stylesheet's run is put at its start for the
+ * read and back where it was. A fold stood shut
  * shortens the page under every scroller around it, and the browser clamps
  * a scroll the shorter page cannot hold, for good (a rail scrolled to its
  * foot, an ask opening on its last row): each scroll it clamped is put back.
@@ -597,9 +619,16 @@ function pastFolds<T>(node: HTMLElement, read: () => T): T {
       }
     }
   }
+  const runs = inside
+    .flatMap(([, standing]) => standing.runs)
+    .filter((run) => run.playState === "running")
+    .map((run) => ({ at: run.currentTime, run }));
+  for (const { run } of runs) {
+    run.currentTime = 0;
+  }
   const held = inside.map(([fold, standing]) => ({
     fold,
-    was: standing.map(([prop, value]): [string, string, string] => {
+    was: standing.declared.map(([prop, value]): [string, string, string] => {
       const own: [string, string, string] = [
         prop,
         fold.style.getPropertyValue(prop),
@@ -615,6 +644,9 @@ function pastFolds<T>(node: HTMLElement, read: () => T): T {
     for (const [prop, own, priority] of was) {
       fold.style.setProperty(prop, own, priority);
     }
+  }
+  for (const { at, run } of runs) {
+    run.currentTime = at;
   }
   for (const [at, top] of clamped) {
     at.scrollTop = top;
@@ -2427,6 +2459,7 @@ const canMove = (record: MutationRecord, box: Node): boolean =>
  */
 export function reflow({ on = [] }: { on?: readonly string[] } = {}) {
   return (node: HTMLElement) => {
+    hearFolds();
     // Unpositioned, it is the containing block of the copies it draws by
     // the sheet's own default for `[data-reflow]` (design.css); read here as
     // it mounted, its computed position restyled the page mid-flush.

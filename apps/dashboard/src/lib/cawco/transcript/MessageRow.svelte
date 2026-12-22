@@ -27,8 +27,7 @@
   import { UseClipboard } from "#lib/hooks/use-clipboard.svelte.js";
   import { IconCopy, IconFork, IconPenLine } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { CURVE, dur, staggered } from "#lib/platform/motion/curves.svelte.js";
-  import { folds } from "#lib/platform/motion/fold.svelte.js";
+  import { dur, staggered } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import {
     departBox,
@@ -949,10 +948,10 @@
         <!-- Folds to the tag above while its words are in the composer, and
              opens to take them back; the words hide while they fly. -->
         <div
-          {@attach folds(() => !lifted, {
-            ms: dur("--duration-slow"),
-            easing: CURVE.drawer,
-          })}
+          class="fold"
+          data-clock="drawer"
+          data-open={!lifted || undefined}
+          data-solid
         >
           <!-- The words of a queued message while they are in the composer,
                and on their way back: the flight is them, so the bubble
@@ -961,6 +960,7 @@
             data-message-row-away={wordsAway || undefined}
             data-lift-words
             data-away={wordsAway || undefined}
+            data-slot="fold-clip"
             class="data-away:invisible"
             {@attach morph()}
           >

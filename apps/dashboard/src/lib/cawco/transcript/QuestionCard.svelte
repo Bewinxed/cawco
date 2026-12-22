@@ -20,7 +20,7 @@
     lifting,
     motionOk,
   } from "#lib/platform/motion/curves.svelte.js";
-  import { fold } from "#lib/platform/motion/fold.svelte.js";
+  import { refold } from "#lib/platform/motion/fold.svelte.js";
   import { depart, land } from "#lib/platform/motion/share.svelte.js";
   /**
    * An answered (or dismissed) `AskUserQuestion` as it settled in the transcript
@@ -209,11 +209,11 @@
     if (was === undefined || !motionOk.current) {
       return;
     }
-    fold(
+    refold(
       row,
-      !dismissed,
+      was,
       { ms: dur("--duration-base"), easing: CURVE.out },
-      was
+      dismissed
     );
   }
   /** An option not picked fades where it stood, out of the flow. */

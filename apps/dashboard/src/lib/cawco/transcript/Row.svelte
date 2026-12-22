@@ -134,16 +134,17 @@
    * replaced stays on top of the place, out of the flow, fading as the taker
    * opens under it. There is never a frame with the place empty.
    *
-   * Every height here is a measured `block-size` animated on the row itself,
-   * never a grid track: WebKit sized a `0fr → 1fr` track off a stale
-   * measurement, opened a tool's line to 5px of its 40 and snapped the rest
-   * in one frame at the end.
+   * Every height here is a measured `block-size` animated on the row itself:
+   * a place opens from the height of the row it took over as often as from
+   * nothing, and a fold takes over from wherever that has the row, neither
+   * of which a stylesheet has.
    */
   import { type Snippet, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { animate } from "#lib/platform/motion/animate.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { restOffscreen } from "#lib/platform/motion/rest.js";
+  import { styleRan } from "#lib/platform/motion/style-ran.js";
   import {
     type Handoff,
     type Motion,
@@ -372,12 +373,13 @@
 
   /**
    * The one arrival: the place opens, then the content fades up into it.
-   * Resolves with the last of its animations, or null when nothing plays.
+   * Null when nothing plays; else resolves once the last of it is over, to
+   * whether it ran to its end with the row still in the page.
    */
   function draw(
     row: HTMLElement,
     { from, own, delay, content, clip, over }: Draw
-  ): Animation | null {
+  ): Promise<boolean> | null {
     const easing = ease("--ease-out");
     const moving = motionOk.current;
     const opening = moving ? dur(over) : 0;
@@ -390,27 +392,31 @@
           clip
         )
       : null;
+    const ran = (run: Animation | null) =>
+      run?.finished.then(
+        () => true,
+        () => false
+      ) ?? null;
     if (!content) {
-      return place;
+      return ran(place);
     }
-    let last: Animation | null = null;
-    const frames = moving
-      ? [
-          { opacity: 0, translate: "0 var(--spacing-rise)" },
-          { opacity: 1, translate: "0 0" },
-        ]
-      : [{ opacity: 0 }, { opacity: 1 }];
     // Held back until the place has opened; with nothing to open, at once.
     const after = place ? delay + opening : Math.max(delay, 0);
-    for (const element of contentOf(row)) {
-      last = animate(element, frames, {
-        duration: dur(moving ? "--duration-fast" : "--duration-fast"),
-        easing,
-        delay: moving ? after : 0,
-        fill: "backwards",
-      });
+    const arrives = contentOf(row);
+    row.style.setProperty("--content-after", `${after}ms`);
+    for (const element of arrives) {
+      element.setAttribute("data-content-arrives", "");
     }
-    return last ?? place;
+    const [first] = arrives;
+    return first
+      ? styleRan(first).then(() => {
+          for (const element of arrives) {
+            element.removeAttribute("data-content-arrives");
+          }
+          row.style.removeProperty("--content-after");
+          return row.isConnected;
+        })
+      : ran(place);
   }
 
   /**
@@ -419,7 +425,6 @@
    * opening's own clip holds it and it never reaches past the list's end.
    */
   function fadeGhost(row: HTMLElement, ghost: HTMLElement): void {
-    const easing = ease("--ease-out");
     row.style.position = "relative";
     Object.assign(ghost.style, {
       position: "absolute",
@@ -433,11 +438,8 @@
       ghost.remove();
       row.style.position = "";
     };
-    animate(ghost, [{ opacity: 1 }, { opacity: 0 }], {
-      duration: dur("--duration-base"),
-      easing,
-      fill: "forwards",
-    }).finished.then(gone, gone);
+    ghost.classList.add("animate-fade-out");
+    styleRan(ghost).then(gone);
   }
 
   /**
@@ -467,7 +469,7 @@
       return;
     }
     if (played) {
-      played.finished.then(spent, spent);
+      played.then(spent);
     } else {
       spent();
     }
@@ -485,8 +487,11 @@
       over: emerges ? "--duration-fast" : "--duration-base",
     });
     if (played) {
-      played.finished.then(spent, () => {
-        /* taken down before it had run: a remount plays on from its ticket */
+      played.then((whole) => {
+        // Taken down before it had run, a remount plays on from its ticket.
+        if (whole) {
+          spent();
+        }
       });
     } else {
       spent();

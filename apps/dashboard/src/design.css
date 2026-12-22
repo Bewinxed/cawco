@@ -3514,6 +3514,12 @@
     opacity: var(--arrive-fade);
   }
 }
+@keyframes content-arrive {
+  from {
+    opacity: 0;
+    translate: 0 var(--spacing-rise);
+  }
+}
 @keyframes travel-in-again {
   from {
     translate: var(--arrive-at, none);
@@ -3862,6 +3868,18 @@
     }
     :where([data-stop-confirm][data-beat="again"]) {
       animation-name: press-beat-again;
+    }
+  }
+  /* A transcript row's content coming up into its place once that is open
+     (transcript/Row `draw`), `--content-after` from now, less how long it has
+     already played. With less motion it only fades, at once. */
+  :where([data-content-arrives]) {
+    animation: fade-in var(--duration-fast) var(--ease-out) backwards;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :where([data-content-arrives]) {
+      animation: content-arrive var(--duration-fast) var(--ease-out)
+        var(--content-after) backwards;
     }
   }
   /* An address tray that opens from no source, or with less motion, fades in
@@ -4298,44 +4316,83 @@
     --lead-hang: start;
   }
 }
-/* The kit's accordion (ui/collapsible's Content; transitions.dev's
-   accordion): a track of one row that grows from 0fr to its body's height
-   (1fr) and back, so no height is measured and what stands after it moves
-   with it frame by frame. The body clips while it is shut or moving and
-   fades with it; once open it shows what reaches past it (a focus ring, a
-   shadow), turning visible after the grow and clipped the moment it
-   shuts. It opens over --duration-slow and shuts over --duration-base, on
-   --ease-out; a body built by the opening (`data-enter`) grows from
-   nothing as it mounts. */
+/* The kit's one fold (ui/collapsible's Fold, which its Content stands on;
+   transitions.dev's accordion): a track of one row that grows from 0fr to
+   its body's height (1fr) and back, so no height is measured, content that
+   arrives as it opens is taken in, and what stands after it moves with it
+   frame by frame. Turned part way it goes back from where it is. The body
+   clips while it is shut or moving and fades with it (`data-solid`: it does
+   not); once open it shows what reaches past it (a focus ring, a shadow),
+   turning visible after the grow and clipped the moment it shuts. It opens
+   over --duration-slow and shuts over --duration-base, on --ease-out;
+   `data-clock` runs it over --duration-slow both ways on another curve. Shut,
+   it gives back the gap of the column it stands in (`fold-gap-*`). A body
+   built by the opening (`data-enter`) grows from nothing as it mounts;
+   `data-still` turns at once. */
+@property --fold-gap {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@utility fold-gap-* {
+  --fold-gap: --value(--spacing-*);
+}
 @utility fold {
+  --fold-ease: var(--ease-out);
+  --fold-over: var(--duration-base);
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows var(--duration-base) var(--ease-out);
-  & > [data-slot="collapsible-clip"] {
+  /* As tall as its track, never stretched over the gap it gives back. */
+  block-size: fit-content;
+  margin-block-start: calc(var(--fold-gap) * -1);
+  transition:
+    grid-template-rows var(--fold-over) var(--fold-ease),
+    margin-block-start var(--fold-over) var(--fold-ease);
+  & > [data-slot="fold-clip"] {
     min-block-size: 0;
+    min-inline-size: 0;
     overflow: clip;
     opacity: 0;
     transition:
-      opacity var(--duration-base) var(--ease-out),
+      opacity var(--fold-over) var(--fold-ease),
       overflow 0s allow-discrete;
   }
   &[data-open] {
+    --fold-over: var(--duration-slow);
     grid-template-rows: 1fr;
-    transition-duration: var(--duration-slow);
+    block-size: auto;
+    margin-block-start: 0;
   }
-  &[data-open] > [data-slot="collapsible-clip"] {
+  &[data-open] > [data-slot="fold-clip"] {
     overflow: visible;
     opacity: 1;
     transition:
-      opacity var(--duration-slow) var(--ease-out),
-      overflow 0s var(--duration-slow) allow-discrete;
+      opacity var(--fold-over) var(--fold-ease),
+      overflow 0s var(--fold-over) allow-discrete;
+  }
+  &[data-clock] {
+    --fold-over: var(--duration-slow);
+  }
+  &[data-clock="drawer"] {
+    --fold-ease: var(--ease-drawer);
+  }
+  &[data-clock="in-out"] {
+    --fold-ease: var(--ease-in-out);
+  }
+  &[data-solid] > [data-slot="fold-clip"] {
+    opacity: 1;
+  }
+  &[data-still],
+  &[data-still] > [data-slot="fold-clip"] {
+    transition: none;
   }
   &[data-open][data-enter] {
     @starting-style {
       grid-template-rows: 0fr;
+      margin-block-start: calc(var(--fold-gap) * -1);
     }
   }
-  &[data-open][data-enter] > [data-slot="collapsible-clip"] {
+  &[data-open][data-enter] > [data-slot="fold-clip"] {
     @starting-style {
       overflow: clip;
       opacity: 0;
@@ -4343,8 +4400,36 @@
   }
   @media (prefers-reduced-motion: reduce) {
     &,
-    & > [data-slot="collapsible-clip"] {
+    & > [data-slot="fold-clip"] {
       transition: none;
+    }
+  }
+}
+/* A list's row folding shut behind what flew out of it (`data-flown`: the
+   stop tray's), and giving back the gap over it, before its list lets it go:
+   the row is the track, its content the clip. With less motion it fades
+   where it stands. */
+@utility folds-away {
+  grid-template-rows: 1fr;
+  & > [data-slot="rin"] {
+    min-block-size: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      grid-template-rows var(--duration-slow) var(--ease-in-out),
+      margin-block-start var(--duration-slow) var(--ease-in-out);
+    &[data-flown] {
+      grid-template-rows: 0fr;
+      margin-block-start: 0 !important;
+    }
+    &[data-flown] > [data-slot="rin"] {
+      overflow: clip;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &[data-flown] {
+      opacity: 0;
+      transition: opacity var(--duration-base) var(--ease-out);
     }
   }
 }

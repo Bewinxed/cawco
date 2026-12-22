@@ -2,6 +2,7 @@
   import { Collapsible as CollapsiblePrimitive } from "bits-ui";
   import { untrack } from "svelte";
   import { cn } from "#lib/utils.js";
+  import Fold from "./fold.svelte";
   import { rootOpen } from "./opened";
 
   let {
@@ -44,7 +45,7 @@
   const grows = $derived(entering || !openAtMount);
 </script>
 
-<!-- The kit's accordion (design.css `fold`; transitions.dev's accordion):
+<!-- The kit's fold (Fold, design.css `fold`):
      the track grows its one row from 0fr to 1fr and back, so the body's own
      height is never measured and whatever stands after it moves with it
      frame by frame; the body clips while it moves and fades with it. The
@@ -64,18 +65,9 @@
   >
     {#snippet child({ props, open: shown })}
       <div {...props} class="contents">
-        <div
-          class="fold"
-          data-enter={grows || undefined}
-          data-open={shown || undefined}
-          inert={!shown}
-        >
-          <div data-slot="collapsible-clip">
-            <div class={cn(className)}>
-              {@render children?.()}
-            </div>
-          </div>
-        </div>
+        <Fold enters={grows} open={shown}>
+          <div class={cn(className)}>{@render children?.()}</div>
+        </Fold>
       </div>
     {/snippet}
   </CollapsiblePrimitive.Content>

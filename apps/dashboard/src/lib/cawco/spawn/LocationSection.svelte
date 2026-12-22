@@ -138,6 +138,7 @@
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Fold } from "#lib/components/ui/collapsible/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import {
     TabItem,
@@ -165,8 +166,7 @@
     IconChevronUp as Up,
   } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { CURVE, dur, numberOf } from "#lib/platform/motion/curves.svelte.js";
-  import { folds, unfold } from "#lib/platform/motion/fold.svelte.js";
+  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { didntAnswer } from "../hub/control";
   import { TRY_AGAIN } from "../unanswered";
   import { LOCATION_SETTLE_MS } from "./new-session.svelte";
@@ -414,23 +414,6 @@
   });
 
   /** The browser under the path box folds open and shut; read when a fold plays, the duration a root token. */
-  const PANEL = {
-    get ms() {
-      return dur("--duration-slow");
-    },
-    easing: CURVE.inOut,
-  };
-  /** The repository part, giving its column's gap back as it folds shut. */
-  const REPO_PART = {
-    get ms() {
-      return dur("--duration-slow");
-    },
-    easing: CURVE.inOut,
-    fade: true,
-    get gap() {
-      return numberOf("--spacing-groups");
-    },
-  };
   /** The mark cell every field and row of the popover leads with: one column, so marks and words start on shared edges. */
   const LEAD = "grid w-row-compact flex-none place-items-center self-stretch";
 </script>
@@ -456,11 +439,8 @@
     </TabsList>
   </Tabs>
 
-  <div
-    data-slot="repo"
-    inert={mode !== "repo"}
-    {@attach folds(() => mode === "repo", REPO_PART)}
-  >
+  <!-- Its column's gap back as it folds shut. -->
+  <Fold clock="in-out" data-slot="repo" gap="groups" open={mode === "repo"}>
     <RepoPicker
       focus={mode === "repo"}
       {machineId}
@@ -470,7 +450,7 @@
       {repo}
       {shown}
     />
-  </div>
+  </Fold>
 
   <div data-slot="path" class="grid min-w-0 gap-items">
     <!-- Over a repository the field is where its clone goes, a second
@@ -560,7 +540,7 @@
             </Button>
           {/if}
         </div>
-        <div inert={!browsing} {@attach folds(() => browsing, PANEL)}>
+        <Fold clock="in-out" open={browsing} solid>
           <div class="min-h-0">
             <div class="border-t border-t-ui">
               <!-- The machine and the crumb on one line at every width. The
@@ -720,7 +700,7 @@
               </div>
             </div>
           </div>
-        </div>
+        </Fold>
       </div>
     </InputGroup.Root>
   </div>

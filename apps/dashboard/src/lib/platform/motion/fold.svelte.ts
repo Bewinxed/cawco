@@ -1,31 +1,30 @@
 /**
- * Height that grows open and folds shut, on the Web Animations API: a
- * disclosure's content, a panel that opens under a control. It animates from
- * the height the element is drawn at right now, so a toggle caught mid-flight
- * turns back from where it is; open, the element is left at its natural
- * height, so content that arrives later is never clipped to a measurement.
+ * What folds and is no `Fold` (ui/collapsible, design.css `fold`, the kit's
+ * one fold from nothing to its content's height and back):
+ *
+ * - `refolds` and `refold`: a box whose own content changed, from the height
+ *   it was drawn at to its new one. Both ends are heights read off the page,
+ *   which no stylesheet has.
+ * - `unfold`: the fold as a Svelte transition, for what an `{#if}` mounts
+ *   and unmounts.
  */
 import type { TransitionConfig } from "svelte/transition";
 import { animate } from "./animate";
 import { dur, ease, easeOut, motionOk } from "./curves.svelte";
 import { foldLanded, foldSetOut, reflowsFrom } from "./rows.svelte";
 
-export interface FoldOptions {
+export interface RefoldOptions {
   easing: string;
-  /** Fade the content with the height. */
-  fade?: boolean;
-  /** A gap the folded element gives back to its column (px). */
-  gap?: number;
   ms: number;
 }
 
 const running = new WeakMap<HTMLElement, Animation>();
 
 /**
- * Every element a `fold` is moving now, and who hears a fold start. A
- * `morph` around a fold (motion/morph) follows it frame by frame instead of
- * tweening: a fold is a height change no mutation announces, so a tween the
- * morph started for something else (a label, a line of text) and the fold
+ * Every element a `refold` is moving now, and who hears one start. A
+ * `morph` around it (motion/morph) follows it frame by frame instead of
+ * tweening: it is a height change no mutation announces, so a tween the
+ * morph started for something else (a label, a line of text) and this
  * would each set the box's height, and the box would jump between them.
  */
 export const folding = new Set<HTMLElement>();
@@ -38,63 +37,65 @@ export const foldStarts = new Set<(node: HTMLElement) => void>();
  */
 const STACKS = /flex/u;
 
-/** The drawn height now, including a fold in flight. */
+/** The drawn height now, including a refold in flight. */
 const drawn = (node: HTMLElement) => node.getBoundingClientRect().height;
 
 /**
- * The end a fold settles on, written once it has run: open, the node at its
- * natural height; shut, clipped at no height, giving its gap back.
+ * Moves `node` from `was`, the height it was drawn at, to its content's
+ * height now, or to nothing where it was left with none (`empty`). With
+ * reduced motion it is there at once.
  */
-function settler(
+export function refold(
   node: HTMLElement,
-  open: boolean,
-  { fade, gap }: { fade: boolean; gap: number }
-): () => void {
-  return () => {
-    running.delete(node);
-    if (open) {
-      node.style.overflow = "";
-      return;
-    }
-    // Written again: the clip set at the start may have been dropped by a
-    // `style` rewrite, and a shut box that does not clip lets its first
-    // child's margin through.
-    node.style.overflow = "hidden";
-    node.style.height = "0px";
-    if (gap) {
-      node.style.marginBottom = `${-gap}px`;
-    }
-    if (fade) {
-      node.style.opacity = "0";
-    }
-  };
-}
-
-/**
- * `animation` moves `node` until the next fold takes it: when it has run,
- * the node `settle`s.
- */
-function owns(
-  node: HTMLElement,
-  animation: Animation,
-  settle: () => void
+  was: number,
+  { ms, easing }: RefoldOptions,
+  empty = false
 ): void {
+  running.get(node)?.cancel();
+  running.delete(node);
+  // Clipped from the first measurement to the last frame: a clipped box holds
+  // its children's margins, so the start, the end and every frame between are
+  // read in the same geometry.
+  node.style.overflow = "hidden";
+  node.style.height = "";
+  const to = empty ? 0 : node.offsetHeight;
+  const settle = () => {
+    node.style.overflow = empty ? "hidden" : "";
+    node.style.height = empty ? "0px" : "";
+  };
+  if (!motionOk.current) {
+    settle();
+    return;
+  }
+  // The height moves: every `reflow` around reads past it, from where it
+  // set out, until it lands (motion/rows `foldSetOut`).
+  foldSetOut(node, [["height", `${was}px`]]);
+  for (const heard of foldStarts) {
+    heard(node);
+  }
+  const animation = animate(
+    node,
+    [
+      { height: `${was}px`, overflow: "hidden" },
+      { height: `${to}px`, overflow: "hidden" },
+    ],
+    { duration: ms, easing }
+  );
   running.set(node, animation);
   folding.add(node);
   animation.finished.then(
     () => {
       if (running.get(node) === animation) {
+        running.delete(node);
         folding.delete(node);
         settle();
-        animation.cancel();
         foldLanded(node);
       }
     },
     () => {
-      // Superseded by the next fold, which owns the node now; cancelled by
-      // anything else (`landFold`), nothing moves it any more.
-      if (running.get(node) === animation || !running.has(node)) {
-        running.delete(node);
+      // Superseded by the next one, which owns the node now; cancelled by
+      // anything else, nothing moves it any more.
+      if (!running.has(node)) {
         folding.delete(node);
         foldLanded(node);
       }
@@ -103,148 +104,14 @@ function owns(
 }
 
 /**
- * Move `node` to `open`. `from` overrides the starting height (a node just
- * mounted opening from nothing). Resolves when the fold settles.
- */
-export function fold(
-  node: HTMLElement,
-  open: boolean,
-  { ms, easing, fade = false, gap = 0 }: FoldOptions,
-  from?: number
-): Animation | undefined {
-  // Clipped from the first measurement to the last frame: a clipped box holds
-  // its children's margins, so the start, the end and every frame between are
-  // read in the same geometry.
-  node.style.overflow = "hidden";
-  const start = from ?? drawn(node);
-  const startOpacity = fade ? Number(getComputedStyle(node).opacity) : 1;
-  const startGap = gap
-    ? Number.parseFloat(getComputedStyle(node).marginBottom)
-    : 0;
-  running.get(node)?.cancel();
-  running.delete(node);
-  node.style.height = "";
-  node.style.marginBottom = "";
-  node.style.opacity = "";
-  const settle = settler(node, open, { fade, gap });
-  // Reduced motion is stillness, not an instant swap: the height lands at
-  // once and only a fade, where there is one, still runs.
-  const still = !motionOk.current;
-  if (still && !fade) {
-    settle();
-    return;
-  }
-  // The height moves: every `reflow` around reads past it, from where it
-  // set out, until it lands (motion/rows `foldSetOut`).
-  if (!still) {
-    foldSetOut(node, [
-      ["height", `${start}px`],
-      ...(gap ? [["margin-bottom", `${startGap}px`] as [string, string]] : []),
-    ]);
-  }
-  const frames = heightFrames(still, {
-    height: [start, open ? node.offsetHeight : 0],
-    gap: gap ? [startGap, open ? 0 : -gap] : null,
-    opacity: fade ? [startOpacity, open ? 1 : 0] : null,
-  });
-  for (const heard of foldStarts) {
-    heard(node);
-  }
-  const animation = animate(node, frames, {
-    duration: ms,
-    easing,
-    fill: "forwards",
-  });
-  owns(node, animation, settle);
-  return animation;
-}
-
-/**
- * A height fold's two keyframes, each pair what it runs from and to: the
- * height and the gap it gives back (none with reduced motion), and the
- * fade. The clip rides in the keyframes as well as the inline style: a
- * component that rewrites its `style` attribute mid-fold (bits-ui's
- * Collapsible, when it publishes its size) drops the inline one, and an
- * unclipped fold paints its whole body over the rows below while its box is
- * still growing.
- */
-function heightFrames(
-  still: boolean,
-  {
-    height,
-    gap,
-    opacity,
-  }: {
-    gap: [number, number] | null;
-    height: [number, number];
-    opacity: [number, number] | null;
-  }
-): Keyframe[] {
-  const frames: Keyframe[] = [{ overflow: "hidden" }, { overflow: "hidden" }];
-  frames.forEach((frame, at) => {
-    if (!still) {
-      frame.height = `${height[at]}px`;
-      if (gap) {
-        frame.marginBottom = `${gap[at]}px`;
-      }
-    }
-    if (opacity) {
-      frame.opacity = opacity[at];
-    }
-  });
-  return frames;
-}
-
-/**
- * Stands `node` shut or open at once, with no motion: a state that arrives
- * rather than one the reader made (a first paint, a pick from elsewhere).
- * Shut is the end `fold` settles on; open is its natural height.
- */
-export function landFold(
-  node: HTMLElement,
-  open: boolean,
-  { fade = false, gap = 0 }: Pick<FoldOptions, "fade" | "gap">
-): void {
-  running.get(node)?.cancel();
-  running.delete(node);
-  folding.delete(node);
-  node.style.overflow = open ? "" : "hidden";
-  node.style.height = open ? "" : "0px";
-  node.style.marginBottom = !open && gap ? `${-gap}px` : "";
-  node.style.opacity = !open && fade ? "0" : "";
-}
-
-/**
- * Hold an always-mounted element folded shut or open from a boolean: an
- * attachment (`{@attach folds(() => open, options)}`). The first state lands
- * without motion; every change after it folds.
- */
-export function folds(open: () => boolean, options: FoldOptions) {
-  return (node: HTMLElement) => {
-    let first = true;
-    $effect(() => {
-      const next = open();
-      if (first) {
-        first = false;
-        if (!next) {
-          landFold(node, false, options);
-        }
-        return;
-      }
-      fold(node, next, options);
-    });
-  };
-}
-
-/**
  * A box whose own content changes its height when `key` changes (a line
  * whose words are replaced, a row whose status moves onto a line of its
- * own): an attachment that folds it from the height it was drawn at to its
+ * own): an attachment that takes it from the height it was drawn at to its
  * new one, so what stands after it moves with it instead of stepping.
- * The height is read before the change is drawn and the fold starts after
+ * The height is read before the change is drawn and the move starts after
  * it; the first value only lands.
  */
-export function refolds(key: () => unknown, options: FoldOptions) {
+export function refolds(key: () => unknown, options: RefoldOptions) {
   return (node: HTMLElement) => {
     let was: number | null = null;
     let first = true;
@@ -259,7 +126,7 @@ export function refolds(key: () => unknown, options: FoldOptions) {
         return;
       }
       if (was !== null && Math.abs(node.offsetHeight - was) > 0.5) {
-        fold(node, true, options, was);
+        refold(node, was, options);
       }
     });
   };

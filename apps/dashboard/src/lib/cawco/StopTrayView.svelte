@@ -5,6 +5,7 @@
   import { commonWords } from "@cawco/core/words/common";
   import type { EndWords } from "@cawco/core/words/project-ends";
   import { projectEndWords } from "@cawco/core/words/project-ends";
+  import { tick } from "svelte";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   /**
    * Every turn-off's tray (a forget, a delete for good, Caw turned off):
@@ -89,9 +90,10 @@
     dur,
     motionOk,
   } from "../platform/motion/curves.svelte";
-  import { fold, refolds, unfold } from "../platform/motion/fold.svelte";
+  import { refolds, unfold } from "../platform/motion/fold.svelte";
   import { morph } from "../platform/motion/morph.svelte";
   import { departBox, land } from "../platform/motion/share.svelte";
+  import { styleRan } from "../platform/motion/style-ran";
   import { STOPPED_LABEL, STOPPING_LABEL } from "./activity";
   import FromDiskBox from "./FromDiskBox.svelte";
   import RowFault from "./RowFault.svelte";
@@ -350,42 +352,24 @@
     const rowTile = node?.querySelector<HTMLElement>(
       ':scope > [data-slot="rin"] [data-slot="tile"]'
     );
-    const moving = motionOk.current && node && rowTile;
-    // The gap over the row (the tree's, over a delegate) folds with it, so
-    // its removal at the end of the fold moves nothing.
-    const gap = node
-      ? Number.parseFloat(getComputedStyle(node).marginBlockStart) || 0
-      : 0;
-    if (moving) {
+    // The row folds shut behind the tile, with the gap over it, once it is
+    // drawn departed (design.css `folds-away`); with less motion it fades
+    // where it stands, and nothing flies.
+    if (node) {
+      tick()
+        .then(() => styleRan(node))
+        .then(() => gone(row));
+    } else {
+      gone(row);
+    }
+    if (motionOk.current && rowTile) {
       departBox(`${uid}-stop:${row.s.id}`, rowTile, false);
       arrivals.push({ id: row.s.id, agent: agentOf(row) });
-      fold(node, false, {
-        ms: dur("--duration-slow"),
-        easing: CURVE.inOut,
-        gap,
-      })?.finished.then(
-        () => gone(row),
-        () => gone(row)
-      );
       after(dur("--duration-slow"), () => {
         arrive(row);
         beat = beat === "again" ? "once" : "again";
       });
     } else {
-      // Less motion: no flight; the row fades shut with its tile.
-      if (node) {
-        fold(node, false, {
-          ms: dur("--duration-base"),
-          easing: CURVE.out,
-          fade: true,
-          gap,
-        })?.finished.then(
-          () => gone(row),
-          () => gone(row)
-        );
-      } else {
-        gone(row);
-      }
       arrive(row);
     }
   }
@@ -690,7 +674,7 @@
          stands at the top of a first line as tall as the mark, and its
          lines meet it there. -->
     <li
-      class="kit-tree-row col-span-full grid grid-cols-subgrid @max-sm/stop-tray:has-data-away:kit-tree-on-mark"
+      class="folds-away kit-tree-row col-span-full grid grid-cols-subgrid @max-sm/stop-tray:has-data-away:kit-tree-on-mark"
       {...lineAttrs(line)}
       data-row={row.s.id}
       style:--line-depth={line.depth}

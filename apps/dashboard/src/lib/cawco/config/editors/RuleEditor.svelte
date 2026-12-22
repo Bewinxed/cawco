@@ -12,6 +12,7 @@
   import { ruleSentence } from "@cawco/core/words/rule-lines";
   import { rulesWords } from "@cawco/core/words/rules";
   import { onMount, untrack } from "svelte";
+  import { Fold } from "#lib/components/ui/collapsible/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import {
@@ -23,13 +24,8 @@
   } from "#lib/icons.js";
   import { hub } from "#lib/platform/hub.js";
   import { hubData } from "#lib/platform/hub-read.js";
-  import {
-    crossIn,
-    crossOut,
-    dur,
-    ease,
-  } from "#lib/platform/motion/curves.svelte.js";
-  import { folds, unfold } from "#lib/platform/motion/fold.svelte.js";
+  import { crossIn, crossOut } from "#lib/platform/motion/curves.svelte.js";
+  import { unfold } from "#lib/platform/motion/fold.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { page } from "$app/state";
   import RuleActivity from "../../RuleActivity.svelte";
@@ -217,19 +213,6 @@
       deleteRule(store, { id: ruleId, name: baseline.name }, gone)
     );
   }
-
-  /** Text-matching options fold away for a meaning rule: a panel's length,
-      on the drawer curve, read when the fold plays. */
-  const FOLD = {
-    get ms() {
-      return dur("--duration-slow");
-    },
-    get easing() {
-      return ease("--ease-drawer");
-    },
-    fade: true,
-    gap: 8,
-  };
 </script>
 
 <EditorFrame
@@ -328,27 +311,24 @@
         {/if}
       </Field>
       <!-- Text-matching options fold away for a meaning rule rather than popping. -->
-      <div
-        data-slot="fold"
-        class="flex flex-col gap-inherit"
-        inert={draft.matchKind === "meaning"}
-        {@attach folds(() => draft.matchKind !== "meaning", FOLD)}
+      <Fold clock="drawer" gap="items" open={draft.matchKind !== "meaning"}
+        ><div class="flex flex-col gap-items">
+          <SwitchField
+            id="rule-case"
+            label="Case sensitive"
+            bind:checked={draft.caseSensitive}
+          />
+          {#if draft.matchKind === "phrase"}
+            <div in:unfold out:unfold>
+              <SwitchField
+                id="rule-whole"
+                label="Whole words only"
+                bind:checked={draft.wholeWord}
+              />
+            </div>
+          {/if}
+        </div></Fold
       >
-        <SwitchField
-          id="rule-case"
-          label="Case sensitive"
-          bind:checked={draft.caseSensitive}
-        />
-        {#if draft.matchKind === "phrase"}
-          <div in:unfold out:unfold>
-            <SwitchField
-              id="rule-whole"
-              label="Whole words only"
-              bind:checked={draft.wholeWord}
-            />
-          </div>
-        {/if}
-      </div>
       <Choice
         label="Read"
         onchange={(next) => {
@@ -363,14 +343,11 @@
           the message or the moment instead.
         </p>
       {/if}
-      <div
-        data-slot="fold"
-        class="flex flex-col gap-inherit"
-        inert={draft.matchKind === "meaning"}
-        {@attach folds(() => draft.matchKind !== "meaning", FOLD)}
+      <Fold clock="drawer" gap="items" open={draft.matchKind !== "meaning"}
+        ><div class="flex flex-col gap-items">
+          <RuleTester {draft} bind:sample />
+        </div></Fold
       >
-        <RuleTester {draft} bind:sample />
-      </div>
     </div>
   </EditorSection>
 

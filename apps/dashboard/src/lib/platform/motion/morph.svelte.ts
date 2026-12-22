@@ -57,7 +57,7 @@
  * on, and the tween runs on that fold's clock: the edge and the row land
  * together, and the box is never held at a size the fold then leaves. With
  * `followUnfolds` the box starts no tween for a row's run and is laid out
- * at the row's size frame by frame, as it follows a `fold`: the row's run
+ * at the row's size frame by frame, as it follows a fold: the row's run
  * is the one motion. A floating surface takes it (the glide popover): a
  * Svelte intro builds its keyframes a frame after the row mounts (its
  * dummy run's end), and where frames came late (WebKit) the tween begun on
@@ -69,7 +69,7 @@
  * to where both land, on the box's own clock. Followed, it had jumped to
  * the sibling's size on the first frame.
  *
- * A `fold` (motion/fold) inside it is a height change no mutation
+ * A `Fold` or a `refold` inside it is a height change no mutation
  * announces: while one runs the container starts no tween of its own and
  * follows the fold frame by frame, and a fold that starts cancels the tween
  * in flight, so the two never fight over the box's height.
@@ -82,6 +82,7 @@
  */
 
 import { animate } from "./animate";
+import { cssFoldsInside, hearCssFolds } from "./css-folds";
 import { CURVE, dur, ease, motionOk } from "./curves.svelte";
 import { folding, foldStarts, leaving, unfolding } from "./fold.svelte";
 import { keyed } from "./keyed.svelte";
@@ -316,7 +317,7 @@ export function morph({
     };
 
     /**
-     * A `fold` (motion/fold) is moving something inside: the box follows it
+     * A fold (`Fold`, `refold`) is moving something inside: the box follows it
      * frame by frame, and starts no tween of its own to fight it.
      */
     const foldsInside = () => {
@@ -325,7 +326,7 @@ export function morph({
           return true;
         }
       }
-      return false;
+      return cssFoldsInside(node);
     };
     /** An `unfold` is moving a row inside (motion/fold `unfolding`). */
     const unfoldsInside = () => {
@@ -594,8 +595,10 @@ export function morph({
     });
     content.observe(node, sizingChanges(on));
     foldStarts.add(foldStarted);
+    const unhear = hearCssFolds({ ran: foldStarted });
     return () => {
       foldStarts.delete(foldStarted);
+      unhear();
       box.stop();
       changed.delete(box);
       laidOut.disconnect();
