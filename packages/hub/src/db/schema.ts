@@ -2270,6 +2270,11 @@ export const workItems = sqliteTable(
     index("work_items_workspace").on(table.workspaceId, table.state),
     index("work_items_parent").on(table.parentInstanceId, table.state),
     index("work_items_task").on(table.projectId, table.taskId),
+    // The finish turns not heard to end: read as a machine registers
+    // (work-items.ts `releaseLastTurns`).
+    index("work_items_last_turn")
+      .on(table.lastTurnAt)
+      .where(sql`${table.lastTurnAt} is not null`),
     // The sweep's blocked items (work-items.ts `unblockReady`).
     index("work_items_blocked")
       .on(table.state)
@@ -6953,6 +6958,11 @@ export const inboundEvents = sqliteTable(
     index("inbound_events_route")
       .on(table.routeId)
       .where(sql`${table.routeId} is not null`),
+    // What waits by who it went to, across projects: outsiders' words held
+    // for the person (intake.ts `heldOutsiders`).
+    index("inbound_events_unhandled")
+      .on(table.routedTo, table.receivedAt)
+      .where(sql`${table.handledAt} is null`),
     // What a stopped hub left: read at start.
     index("inbound_events_unprocessed")
       .on(table.receivedAt)

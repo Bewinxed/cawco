@@ -1,0 +1,2 @@
+CREATE INDEX `inbound_events_unhandled` ON `inbound_events` (`routed_to`,`received_at`) WHERE "inbound_events"."handled_at" is null;--> statement-breakpoint
+CREATE INDEX `work_items_last_turn` ON `work_items` (`last_turn_at`) WHERE "work_items"."last_turn_at" is not null;
