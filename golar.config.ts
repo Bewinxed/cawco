@@ -23,7 +23,9 @@
  * page runs, the platform-patch rule (scripts/lint/no-platform-patch.ts) over
  * the same code, each with the fixtures that prove it (scripts/lint/fixtures). The
  * files are those git tracks or would track, narrowed to the list
- * `CAWCO_CHECK_FILES` names (one repository path a line) when it is set.
+ * `CAWCO_CHECK_FILES` names (one repository path a line) when it is set,
+ * and to one part of the repository when `CAWCO_GOLAR_PART` names it
+ * (scripts/lint/golar-lint.ts runs the dashboard's and the rest apart).
  *
  * Golar runs under Node, from the repository's root: it does not run under
  * Bun (auvred/golar#31).
@@ -40,6 +42,9 @@ import { noFetchAlias } from "./scripts/lint/no-fetch-alias.ts";
 import { noPlatformPatch } from "./scripts/lint/no-platform-patch.ts";
 import { problemKept } from "./scripts/lint/problem-kept.ts";
 import { switchExhaustiveness } from "./scripts/lint/switch-exhaustiveness.ts";
+
+/** Where the dashboard's files stand. */
+const DASHBOARD = "apps/dashboard/";
 
 /** The planted mistakes, read by their own globs below and never as product code. */
 const LINT_FIXTURES = "scripts/lint/fixtures/";
@@ -83,8 +88,14 @@ const tracked = (...globs: string[]): string[] =>
     .filter(Boolean);
 
 const only = process.env.CAWCO_CHECK_FILES?.split("\n").filter(Boolean);
+/** The part of the repository this run lints (scripts/lint/golar-lint.ts `PARTS`): the dashboard's files, every other one, or every file when unset. */
+const part = process.env.CAWCO_GOLAR_PART;
+const inPart = (path: string): boolean =>
+  part === undefined || path.startsWith(DASHBOARD) === (part === "dashboard");
 const within = (paths: string[]): string[] =>
-  only ? paths.filter((path) => only.includes(path)) : paths;
+  paths.filter(
+    (path) => (only === undefined || only.includes(path)) && inPart(path)
+  );
 
 /**
  * `path` as a glob that matches only itself: Golar reads its file list as
