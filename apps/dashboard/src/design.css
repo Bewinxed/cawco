@@ -2762,10 +2762,45 @@
    settings'): its own edge kept, so its harness rail's recess reads as a
    panel inside the popover rather than a grey block floating in it; the
    search as wide as what is typed in it (autowidth, a character at a time),
-   and the list scrolled in whole rows (c-model-list-max). */
+   and the list scrolled in whole rows (c-model-list-max). Where the popover
+   is capped to its room (`--kit-span-block`), the list alone gives up the
+   height: each box round it may stand shorter than what it holds. With one
+   that may not, the list kept its height and the picker's frame hung out
+   under the popover's edge. */
 @utility session-details-model-pop {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  & [data-slot="model"] {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
   & [data-slot="picker"] {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-height: 0;
     box-shadow: none;
+  }
+  & [data-slot="picker"] > *,
+  & [data-slot="pick"] {
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+  & [data-slot="pick-view"] {
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 0;
+  }
+  /* Its harness rail beside them: its marks stand closer once the frame is
+     shorter than they are, at their own size until then. */
+  & [data-slot="rail"] {
+    grid-auto-rows: minmax(0, var(--spacing-control-md));
+    min-height: 0;
+  }
+  & [data-rail-item] {
+    height: auto;
+    min-height: 0;
   }
   & [data-slot="search"] input {
     --autowidth: 1;
