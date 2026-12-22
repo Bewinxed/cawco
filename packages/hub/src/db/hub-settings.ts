@@ -39,6 +39,8 @@ export interface HubSettingsDb {
   readonly deniedTools: () => FleetDeniedTool[];
   /** Takes the session's notice down; true when it had one. */
   readonly dropWatchNotice: (instanceId: string) => boolean;
+  /** Whether the first run has welcomed the fleet's first machine (`supervisor_config.first_machine_welcomed_at`). */
+  readonly firstMachineWelcomed: () => boolean;
   /** Whether fleet watch is on for the fleet; on while no row says otherwise. */
   readonly fleetWatchOn: () => boolean;
   /**
@@ -69,6 +71,8 @@ export interface HubSettingsDb {
   readonly removeDeniedTool: (tool: string) => boolean;
   /** Sets {@link DbShape.cawMode}; null clears it. */
   readonly setCawMode: (mode: OfferedMode | null) => void;
+  /** The first run welcomed the fleet's first machine now. */
+  readonly setFirstMachineWelcomed: () => void;
   readonly setFleetWatchOn: (on: boolean) => void;
   /** Sets the fleet's image default. */
   readonly setImageSettings: (settings: ImageSettings) => void;
@@ -136,6 +140,16 @@ export const hubSettingsDb = (core: DbCore): HubSettingsDb => {
       supervisorChoices();
       db.update(supervisorConfig)
         .set({ usabilityFeedback: on, updatedAt: new Date() })
+        .where(eq(supervisorConfig.id, SUPERVISOR_CONFIG_ID))
+        .run();
+    },
+    firstMachineWelcomed: () =>
+      supervisorChoices().firstMachineWelcomedAt !== null,
+    setFirstMachineWelcomed: () => {
+      supervisorChoices();
+      const now = new Date();
+      db.update(supervisorConfig)
+        .set({ firstMachineWelcomedAt: now, updatedAt: now })
         .where(eq(supervisorConfig.id, SUPERVISOR_CONFIG_ID))
         .run();
     },

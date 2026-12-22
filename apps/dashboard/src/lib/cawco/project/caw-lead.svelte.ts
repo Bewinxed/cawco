@@ -33,6 +33,7 @@ import type { ArtifactNeed } from "@cawco/core/artifact-needs";
 import { bringIntoView } from "@cawco/core/bring-into-view";
 import { detach } from "@cawco/core/detach";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
+import type { OfferedMode } from "@cawco/core/harness/modes";
 import {
   CAW_NO_MACHINE,
   type CawInitiated,
@@ -40,6 +41,7 @@ import {
   type ProjectConversationView,
 } from "@cawco/core/project-conversation";
 import type { SuggestionPlace } from "@cawco/core/project-suggestions";
+import { setupWords } from "@cawco/core/words/onboarding";
 import { conversationWords } from "@cawco/core/words/project-conversation";
 import { untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
@@ -54,6 +56,8 @@ import { minimizedAsks } from "../minimized-asks.svelte";
 import type { TaskSummary } from "../project-tasks";
 import type { ProjectRow } from "../projects";
 import { QUESTION_KEYS } from "../question";
+import type { SendExtras } from "../send-store";
+import { accountsStore } from "../stores/accounts.svelte";
 import { asksStore } from "../stores/asks.svelte";
 import { boardStore } from "../stores/board.svelte";
 import { clockStore } from "../stores/clock.svelte";
@@ -63,7 +67,7 @@ import type { BlockedRequest } from "../stores/sessions.svelte";
 import { isRetry } from "../tasks/retry";
 import { ComposerDraft } from "../transcript/composer-draft.svelte";
 import { resetLabel } from "../usage";
-import { cawStartsOf, readCawAsk } from "./conversation";
+import { cawStartsOf, readCawAsk, setUpCaw } from "./conversation";
 
 /** Caw's sentence, by what the conversation is doing. */
 const said = conversationWords.status;
@@ -249,14 +253,122 @@ export class CawLead {
   }
 
   /**
-   * Words placed for him (Set it up with Caw, Finish or Change setup) in
-   * his panel's composer and the panel open, the caret after them: nothing
-   * is sent (The Empty Starts Work Rule).
+   * Words placed for him (Change how it runs) in his panel's composer and
+   * the panel open, the caret after them: nothing is sent (DESIGN.md, Empty
+   * states). Words already there keep their place, these under them, so a
+   * press never takes what was typed.
    */
   ask(text: string): void {
-    this.draft.ask(text);
+    const typed = this.draft.text.trimEnd();
+    if (!typed) {
+      this.draft.ask(text);
+    } else if (!typed.endsWith(text)) {
+      this.draft.text = `${typed}\n${text}`;
+    }
+    this.#compose();
+  }
+
+  /** His panel open on his conversation, the caret in its composer. */
+  #compose(): void {
+    this.draft.focusWanted = true;
     this.tab = "assistant";
     detach(this.#bring(), "open Caw's panel");
+  }
+
+  /** Set it up with Caw was pressed: the next words that start him set the project up. */
+  #setUpAsked = $state(false);
+  /** The project's first words as his composer was given them ({@link #hold}). */
+  #heldWords: string | null = null;
+  /** The words that set the project up are on their way ({@link sendSetUp}). */
+  settingUp = $state(false);
+
+  /**
+   * The words that start his conversation set the project up (hub caw.ts
+   * `setup`): the project still holds the ones it was made with, or Set it
+   * up with Caw was pressed.
+   */
+  readonly setsUp = $derived.by(
+    () =>
+      this.conversation === null &&
+      (this.#setUpAsked || (this.view?.firstWords ?? null) !== null)
+  );
+
+  /**
+   * Set it up with Caw, and Finish setting it up: his panel's composer,
+   * holding what the person has written there, else the words the project
+   * was made with where they never reached him, else words that ask for it.
+   * Theirs to edit; Send sets the project up ({@link sendSetUp}).
+   */
+  setUp(): void {
+    this.#setUpAsked = true;
+    if (!this.draft.hasContent) {
+      this.draft.ask(this.view?.firstWords ?? setupWords.askSetupWords);
+    }
+    this.#compose();
+  }
+
+  /**
+   * Sends the words that set the project up. Refused, they stand back in
+   * his composer, ahead of anything written there since, before his view is
+   * read again (its copy of them fills an empty field, {@link #hold}), and
+   * the hub's refusal is thrown.
+   */
+  async sendSetUp(text: string, extras: SendExtras): Promise<void> {
+    const id = this.#projectId();
+    this.settingUp = true;
+    try {
+      await setUpCaw(id, text, extras);
+      this.#setUpAsked = false;
+      this.#heldWords = null;
+    } catch (error) {
+      const typed = this.draft.text.trim();
+      this.draft.restore(typed ? `${text}\n\n${typed}` : text, extras);
+      throw error;
+    } finally {
+      this.settingUp = false;
+      await this.read();
+    }
+  }
+
+  /**
+   * The first words the hub still holds, in his composer while it is empty
+   * and no start is carrying them: a start refused gives them back, on this
+   * page, after a reload and on another device alike. Once each: a field the
+   * person emptied stays empty. Gone from the hub (sent from another page),
+   * they leave a field that holds them alone.
+   */
+  #hold(view: ProjectConversationView): void {
+    const words = view.firstWords;
+    if (words === null) {
+      if (this.#heldWords !== null && this.draft.text === this.#heldWords) {
+        this.draft.text = "";
+      }
+      this.#heldWords = null;
+      return;
+    }
+    if (
+      this.settingUp ||
+      view.starting ||
+      this.draft.hasContent ||
+      this.#heldWords === words
+    ) {
+      return;
+    }
+    this.draft.text = words;
+    this.#heldWords = words;
+  }
+
+  /**
+   * A message went from his composer into the conversation he already has:
+   * the first words, which stood in that field, wait no more.
+   */
+  wordsWent(): void {
+    if ((this.view?.firstWords ?? null) !== null) {
+      detach(
+        this.configure({ firstWords: null }),
+        "let the project's first words go"
+      );
+    }
   }
 
   /**
@@ -426,6 +538,8 @@ export class CawLead {
       this.#open = false;
       this.draft.text = "";
     }
+    this.#setUpAsked = false;
+    this.#heldWords = null;
     this.view = null;
     this.#for = id;
   }
@@ -458,6 +572,7 @@ export class CawLead {
       if (id === this.#projectId()) {
         this.view = view;
         this.refused = null;
+        this.#hold(view);
       }
     } catch (error) {
       this.refused = failureWords(error);
@@ -538,6 +653,30 @@ export class CawLead {
   readonly problem = $derived(
     this.#machinesOnline ? (this.view?.problem ?? null) : CAW_NO_MACHINE
   );
+  /**
+   * What a start of his turns on, as this page holds it: the machines and
+   * what each says of its agents, the accounts' sign-ins, and his own
+   * harness, model and mode. When it moves, why he could not start is asked
+   * again (ProjectPage).
+   */
+  readonly startsOn = $derived.by(() =>
+    JSON.stringify([
+      boardStore.machines.map((one) => [
+        one.machineId,
+        one.status,
+        one.harnesses?.map((report) => [
+          report.harness,
+          report.installed,
+          report.auth,
+        ]),
+      ]),
+      accountsStore.accounts?.signins,
+      accountsStore.accounts?.catalogs.map((one) => one.accountId),
+      this.harness,
+      this.model,
+      this.view?.modeInEffect.value,
+    ])
+  );
   /** You can talk to him, on or off: the project is read and a machine is online for him to start on. */
   readonly canTalk = $derived(this.project !== null && this.#machinesOnline);
 
@@ -550,11 +689,13 @@ export class CawLead {
       connectionStore.hub === "unreachable"
   );
 
-  /** Turns the project's events on or off, or moves them to another harness or model. */
+  /** Turns the project's events on or off, or moves them to another harness, model or mode. */
   async configure(change: {
+    firstWords?: null;
     harness?: HarnessKind;
     /** Turning events off with what the conversation started still running: the ids that stop; the rest finish. */
     initiated?: CawInitiated;
+    mode?: OfferedMode;
     model?: string | null;
     on?: boolean;
   }) {

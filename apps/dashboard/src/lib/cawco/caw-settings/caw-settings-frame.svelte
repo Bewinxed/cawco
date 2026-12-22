@@ -116,8 +116,13 @@
   );
 
   const pickChat = (patch: Partial<TriggerSetting>) => {
-    const { harness, ...rest } = patch;
-    chat = { ...chat, ...rest, ...(harness ? { harness } : {}) };
+    const { harness, mode, ...rest } = patch;
+    chat = {
+      ...chat,
+      ...rest,
+      ...(harness ? { harness } : {}),
+      ...(mode ? { mode: { value: mode, from: "project" } } : {}),
+    };
   };
   const pickKind = (kind: TriggerKind, patch: Partial<TriggerSetting>) => {
     own = { ...own, [kind]: { ...own[kind], ...patch } };

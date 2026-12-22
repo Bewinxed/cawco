@@ -72,6 +72,7 @@ import {
 } from "./stores/commands.svelte";
 import { takeBoardContinuations } from "./stores/continuations.svelte";
 import { hearDelegateEvent, rereadDelegates } from "./stores/delegates.svelte";
+import { readFirstRun } from "./stores/first-run.svelte";
 import { plugLedger, streamHost, streamState } from "./stores/ledger.svelte";
 import { dropFleetFetches, takeFleetFetch } from "./stores/machines";
 import { takeFleetMcp } from "./stores/mcp-servers.svelte";
@@ -119,6 +120,7 @@ import {
   forgetSuggestions,
   takeBlocksChanged,
   takeDecisionsChanged,
+  takeProjectsChanged,
   takeSuggestions,
   takeTasksChanged,
 } from "./stores/tickers.svelte";
@@ -196,6 +198,7 @@ async function refresh(): Promise<boolean> {
   readToolUpdates();
   readOwnTools();
   readFeedback();
+  readFirstRun();
   // What the socket says about asks from here on is newer than the read.
   const readFrom = asksHeard();
   const pending = await load(hubData(hub.api.pending.get()));
@@ -506,7 +509,10 @@ export function startClient(): () => void {
     onFrame("hub.restart", takeHubRestart),
     onFrame("project.stop", takeProjectStop),
     onFrame("projects", takeProjects),
-    onFrame("projects.changed", rereadProjects),
+    onFrame("projects.changed", () => {
+      takeProjectsChanged();
+      rereadProjects();
+    }),
     // The person's presence, and the machines that count toward it.
     onFrame("person", (frame) => {
       detach(takePersonFrame(frame), "person");

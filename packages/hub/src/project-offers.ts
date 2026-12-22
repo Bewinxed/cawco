@@ -32,7 +32,6 @@ import { DAY_MS } from "@cawco/core/time";
 import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem } from "elysia";
 import { z } from "zod";
-import type { Caw } from "./caw";
 import type { DbShape } from "./db";
 import type { ProjectOfferRow } from "./db/projects";
 import { leafOf, sessionLabel } from "./labels";
@@ -66,7 +65,7 @@ export interface ProjectOffersDeps {
     timeoutMs?: number
   ) => Promise<CommandResult>;
   /** Notes a new project's start and sends its conversation the setup steps (caw.ts `setup`): its session, when it started. */
-  setup: (projectId: string, note: ProjectNote) => ReturnType<Caw["setup"]>;
+  setup: (projectId: string, note: ProjectNote) => Promise<string | undefined>;
 }
 
 const summaryOf = (row: ProjectOfferRow): ProjectOfferSummary => ({
@@ -358,9 +357,6 @@ export const createProjectOffers = (deps: ProjectOffersDeps) => {
             event: { kind: "project", what: "made", name: project.name, from },
             body: "",
           });
-      if (conversation instanceof ElysiaStatus) {
-        return conversation;
-      }
       const accepted: AcceptResult = {
         joined,
         project: { id: project.id, name: project.name },

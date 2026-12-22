@@ -53,6 +53,7 @@ typeOverrides:
     BuiltOnSince: OpenEnums.BuiltOnSince
     CallerKind: OpenEnums.CallerKind
     CapPeriod: OpenEnums.CapPeriod
+    CawModeInEffectFrom: OpenEnums.CawModeInEffectFrom
     CawRunningKind: OpenEnums.CawRunningKind
     CheckMachineViewOutcome: OpenEnums.CheckMachineViewOutcome
     ClaudeLimitsErrorKind: OpenEnums.ClaudeLimitsErrorKind

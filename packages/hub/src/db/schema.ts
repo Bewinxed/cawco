@@ -684,6 +684,13 @@ export const projects = sqliteTable("projects", {
   cawChangesSettings: integer("caw_changes_settings", { mode: "boolean" })
     .notNull()
     .default(false),
+  /**
+   * The words the person made the project with, from the moment its setup
+   * receives them until they reach its conversation (caw.ts `setup`): a
+   * start refused, a reload, a restart of the hub or another device still
+   * finds them to send again. Null: they went, or it was made with none.
+   */
+  firstWords: text("first_words"),
   /** The harness Caw runs on. */
   cawHarness: storedEnum(z.enum(HARNESSES))("caw_harness")
     .notNull()
@@ -4424,6 +4431,12 @@ export const supervisorConfig = sqliteTable("supervisor_config", {
    * person answers, so the dashboard asks; off until then.
    */
   usabilityFeedback: integer("usability_feedback", { mode: "boolean" }),
+  /**
+   * When the first run welcomed the fleet's first machine (the dashboard's
+   * FirstRunHere): once on this hub, whichever browser saw it. Null while
+   * never.
+   */
+  firstMachineWelcomedAt: timestamp("first_machine_welcomed_at"),
   updatedAt: stampedNow("updated_at"),
 });
 

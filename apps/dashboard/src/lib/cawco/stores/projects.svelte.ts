@@ -265,6 +265,8 @@ export const configureCaw = async (
   change: {
     /** Whether its sessions may change what his chat and each kind of trigger run as (Caw's settings' switch). */
     changesSettings?: boolean;
+    /** The words the project was made with went another way: they wait no more. */
+    firstWords?: null;
     harness?: HarnessKind;
     /** Turning him off with what he started still running: the ids that stop; the rest finish. */
     initiated?: CawInitiated;

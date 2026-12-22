@@ -130,7 +130,9 @@ export class CawSettingsHub {
 
   readonly #kinds = new KindChanges();
   /** His chat's change and his switch's, not answered yet. */
-  #chat = $state<Partial<CawRunsAs>>({});
+  #chat = $state<
+    Partial<Omit<CawRunsAs, "mode">> & Partial<Pick<TriggerSetting, "mode">>
+  >({});
   #changes = $state<boolean | null>(null);
   /** His chat's and his switch's last change asked: an earlier answer arriving after it is not where it stands. */
   readonly #asked = new Map<"chat" | "changes", number>();
@@ -149,13 +151,19 @@ export class CawSettingsHub {
   readonly hubAway = $derived(connectionStore.hub === "unreachable");
 
   /** What his chat runs as: the project's, a change over it while it is asked. */
-  readonly chat = $derived.by((): CawRunsAs => ({
-    account: this.#project().account,
-    harness: this.#project().cawHarness,
-    model: this.#project().cawModel,
-    mode: this.#lead.view?.mode ?? null,
-    ...this.#chat,
-  }));
+  readonly chat = $derived.by((): CawRunsAs => {
+    const { mode, ...asked } = this.#chat;
+    const held = this.#lead.view?.modeInEffect;
+    return {
+      account: this.#project().account,
+      harness: this.#project().cawHarness,
+      model: this.#project().cawModel,
+      mode: mode
+        ? { value: mode, from: "project" }
+        : (held ?? { value: null, from: "project" }),
+      ...asked,
+    };
+  });
 
   /** Whether his sessions may change these settings. */
   readonly changesSettings = $derived.by(

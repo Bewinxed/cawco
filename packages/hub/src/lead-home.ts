@@ -40,18 +40,23 @@ export const ownFolderOf = (home: string, projectId: string): string =>
  * `onAccountMachines`). The problem of the Fleet's folder, and of a machine
  * that does not say where its home is.
  */
-export const createLeadHome =
-  (ctx: LeadHomeContext) => async (projectId: string) => {
+export const createLeadHome = (ctx: LeadHomeContext) => {
+  /** The machine it is on, read alone: nothing is asked of it, and nothing made. */
+  const machine = async (projectId: string): Promise<string | undefined> => {
     const machines = onAccountMachines(
       ctx.onlineMachines().map((id) => ({ machineId: id })),
       ctx.db.project(projectId)?.inEffect.account.value,
       ctx.db.accounts.signins()
     ).map((one) => one.machineId);
     const own = await ctx.ownMachineId;
-    const machineId = machines.find((id) => id === own) ?? machines[0];
+    return machines.find((id) => id === own) ?? machines[0];
+  };
+  const place = async (projectId: string) => {
+    const machineId = await machine(projectId);
     if (!machineId) {
       return;
     }
+    const own = await ctx.ownMachineId;
     if (isFleetProject(projectId) && machineId === own) {
       // Made and committed on first use, as every read of it does.
       const made = await listFolder(projectId);
@@ -78,3 +83,5 @@ export const createLeadHome =
     }
     return { machineId, cwd: ownFolderOf(path, projectId) };
   };
+  return { machine, place };
+};

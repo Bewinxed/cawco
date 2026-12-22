@@ -1923,6 +1923,53 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/CawModeInEffectFrom`.
+    public enum CawModeInEffectFrom: OpenEnum {
+        case area
+        case chosen
+        case _default
+        case fleet
+        case project
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "area": self = .area
+            case "chosen": self = .chosen
+            case "default": self = ._default
+            case "fleet": self = .fleet
+            case "project": self = .project
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .area: "area"
+            case .chosen: "chosen"
+            case ._default: "default"
+            case .fleet: "fleet"
+            case .project: "project"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.area, .chosen, ._default, .fleet, .project]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/CawRunningKind`.
     public enum CawRunningKind: OpenEnum {
         case attempt

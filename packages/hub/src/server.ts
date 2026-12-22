@@ -732,6 +732,7 @@ import { delegationRoutes } from "./routes/delegation";
 import { deniedToolRoutes } from "./routes/denied-tools";
 import { fileRoutes } from "./routes/files";
 import { findRoutes } from "./routes/find";
+import { firstRunRoutes } from "./routes/first-run";
 import { fleetRoutes } from "./routes/fleet";
 import { fleetAgentRoutes } from "./routes/fleet-agents";
 import { fleetHarnessConfigRoutes } from "./routes/fleet-harness-configs";
@@ -10075,6 +10076,22 @@ export const createServer = (
     // last chose for its harness on that machine), or refused, saying so,
     // when it names none.
     spawn: (machineId, payload) => spawnSession(machineId, payload, "project"),
+    startRefusal: async (
+      { machineId, cwd, harness, model, permissionMode },
+      projectId
+    ) => {
+      const { machines } = await checkStarts({
+        machineIds: [machineId],
+        start: {
+          cwd,
+          harness,
+          projectId,
+          ...(model ? { model } : {}),
+          ...(permissionMode ? { permissionMode } : {}),
+        },
+      });
+      return machines[0]?.refusal?.words;
+    },
     // Turning Caw off stops what he started the way a forget stops a
     // project's sessions: each row confirmed as its machine ends it.
     stops: {
@@ -10795,7 +10812,12 @@ export const createServer = (
     run: runOnMachine,
     online: (machineId) => Boolean(registry.agent(machineId)),
     createProject: createOrJoinProject,
-    setup: (projectId, note) => caw.setup(projectId, { note }),
+    // The project is made either way: why its Caw did not start is on its
+    // page (caw.ts `setup`), not the offer's to answer.
+    setup: async (projectId, note) => {
+      const set = await caw.setup(projectId, { note });
+      return set instanceof ElysiaStatus ? undefined : set;
+    },
     publish: (row, offer) =>
       registry.broadcast({
         verb: "frames",
@@ -14177,6 +14199,7 @@ export const createServer = (
     ownToolRoutes(ctx),
     deniedToolRoutes(ctx),
     usabilityFeedbackRoutes(ctx),
+    firstRunRoutes(ctx),
   ]);
   const hubRoutes = hubRoutesPart1.use([
     trashRoutes(ctx),

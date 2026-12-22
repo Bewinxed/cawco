@@ -19,6 +19,7 @@
    * what it is doing on its mark (SessionMark, its harness's live AgentMark,
    * flat) rather than in a text pill.
    */
+  import { isFleetProject } from "@cawco/core/fleet-project";
   import { startedByOf } from "@cawco/core/triggers";
   import { projectEndWords } from "@cawco/core/words/project-ends";
   import { shellWords } from "@cawco/core/words/shell";
@@ -1052,13 +1053,16 @@
           place={PICKERS_SIDEBAR_PROJECTS_SLOT}
           typical={{ count: 6 }}
         >
-          {#if orderedProjects.length === 0}
+          <!-- The Fleet project is the hub's own: while it stands alone the
+               list still says there is none of the person's. -->
+          {#if orderedProjects.every((one) => isFleetProject(one.id))}
             <p class="px-inset type-meta text-tx-2" data-flip>
               {boardStore.machines.length === 0
                 ? sidebarWords.noProjectsNoMachines
                 : sidebarWords.noProjects}
             </p>
-          {:else}
+          {/if}
+          {#if orderedProjects.length > 0}
             <div class="isolate">
               <!-- One flat tree, every row keyed: a heading keeps a
                  section's room above it, the rows a list's gap apart. -->

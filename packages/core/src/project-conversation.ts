@@ -5,7 +5,7 @@
  * person in its transcript, and what the project spends.
  */
 
-import type { OnCap, ProjectCap } from "./areas";
+import type { OnCap, ProjectCap, SettingSource } from "./areas";
 import type { HarnessKind } from "./harness/kinds";
 import type { OfferedMode, PermissionMode } from "./harness/modes";
 import type { OutsiderRule } from "./outsiders";
@@ -39,6 +39,18 @@ export interface CawStart {
   permissionMode: PermissionMode | null;
 }
 
+/**
+ * The mode a start of a project's conversation takes when what starts it
+ * names none, and where that comes from: the project's own, its area's, the
+ * fleet's, the one the person last `chosen` for its harness on the machine
+ * it would start on, or the `default` where nobody chose any (core
+ * `modeUnchosen`). Null on a harness with no modes (pi).
+ */
+export interface CawModeInEffect {
+  from: SettingSource | "chosen" | "default";
+  value: PermissionMode | null;
+}
+
 /** A project's conversation, as `GET`/`PATCH /api/projects/:id/caw` answer it. */
 export interface ProjectConversationView {
   /** Whether the person's comment on a task reaches its attempt, live or ended (hub jev-tasks.ts). */
@@ -52,6 +64,13 @@ export interface ProjectConversationView {
    * panel's "Allow Caw to change these settings".
    */
   changesSettings: boolean;
+  /**
+   * The words the person made the project with, while they have not reached
+   * its conversation (its start refused, or still on its way): his panel
+   * holds them to send again (`POST /api/projects/:id/caw/setup`). Null once
+   * they went, or for a project made with none.
+   */
+  firstWords: string | null;
   harness: HarnessKind;
   /**
    * Whether the conversation reads what the person writes on the project's
@@ -68,6 +87,8 @@ export interface ProjectConversationView {
    * wins over it.
    */
   mode: OfferedMode | null;
+  /** The mode his next start takes, {@link mode} or what stands under it, and where it comes from. */
+  modeInEffect: CawModeInEffect;
   /** The model Caw's session runs; null: its harness's default. */
   model: string | null;
   on: boolean;
@@ -77,7 +98,11 @@ export interface ProjectConversationView {
    * the person moves it on, or `start` a session on it as on anyone's.
    */
   outsiders: OutsiderRule;
-  /** Why Caw could not start now, on or off, or why its last start failed; null when he could. */
+  /**
+   * Why Caw could not start now, on or off, or why its last start failed;
+   * null when he could. One a check of the start still finds is said as the
+   * check finds it now, and goes with its cause.
+   */
   problem: string | null;
   /**
    * What Caw started that still runs, as his off control lists it, each lead

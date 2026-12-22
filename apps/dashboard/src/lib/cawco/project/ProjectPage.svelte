@@ -418,7 +418,7 @@
       return;
     }
     untrack(() => {
-      lead.draft.ask(words);
+      lead.ask(words);
       lead.open = true;
       const url = new URL(here.href);
       url.searchParams.delete("ask");
@@ -1124,14 +1124,24 @@
     });
   });
 
-  // His start carries on after a project is made (his view's `starting`): each
-  // change of the project's row while it does (the hub's `projects.changed`
-  // as it ends, a refusal with it) reads his view again, for whether he is
-  // still starting and why he could not.
+  // His view is read again, while it says something that passes (he is
+  // starting, why he could not, the first words still held), each time the
+  // hub says the projects changed (a start begun, ended or refused, which a
+  // row need not show) and each time what a start turns on moves (an agent
+  // signed in): a refusal goes with its cause.
   $effect(() => {
-    const row = project;
+    // Read for when they move alone.
+    const moved = [tickersStore.projectsTold, lead.startsOn];
     untrack(() => {
-      if (row && lead.view?.starting) {
+      const { view } = lead;
+      if (
+        moved.length > 0 &&
+        view &&
+        (lead.settingUp ||
+          view.starting ||
+          view.problem !== null ||
+          view.firstWords !== null)
+      ) {
         lead.read();
       }
     });
@@ -1460,7 +1470,7 @@
     canTalk
       ? {
           kind: "ask" as const,
-          ask: () => lead.ask(setupWords.askSetupWords),
+          ask: () => lead.setUp(),
         }
       : { kind: "none" as const }
   );
@@ -1479,7 +1489,7 @@
                   `[data-slot="draft-bar"] button, [data-slot="setup-asks"] :is(${QUESTION_KEYS})`
                 )
                 ?.focus({ focusVisible: true })
-            : lead.ask(setupWords.askSetupWords),
+            : lead.setUp(),
       };
     }
     return {
@@ -1982,9 +1992,7 @@
         place={project && !checkoutOf(project) ? placeAsked : undefined}
         onsetup={() => detach(setUp(), "set the project up")}
         onstages={(next) => draft.keep("stages", next)}
-        onaskagain={canTalk
-          ? () => lead.ask(setupWords.askSetupWords)
-          : undefined}
+        onaskagain={canTalk ? () => lead.setUp() : undefined}
         problem={draft.problem}
         sending={draft.sending}
         stale={draft.stale}
@@ -2182,7 +2190,9 @@
               seated={!standing}
             />
 
-            {#if lead.problem}
+            <!-- His composer says it over the field while his panel is open
+                 on it. -->
+            {#if lead.problem && !(lead.open && lead.canTalk && lead.conversation === null)}
               <Alert
                 data-id-page-notice
                 class="me-inset mb-items ms-inset w-auto max-desk:mx-inset"

@@ -163,6 +163,30 @@ export const readCawAsk = (projectId: string) =>
   );
 
 /**
+ * The words that set the project up, to the hub (caw.ts `setup`): those it
+ * was made with, whose start was refused, as they stand or changed, or the
+ * person's own from Set it up with Caw. The hub starts his conversation
+ * with the project-setup skill and these words as its first message, as New
+ * project does, and holds them until they are there; his view says he is
+ * starting. Throws the hub's refusal.
+ */
+export const setUpCaw = (
+  projectId: string,
+  text: string,
+  extras: SendExtras = {}
+) =>
+  hubData(
+    hub.api.projects({ id: projectId }).caw.setup.post({
+      text,
+      ...(extras.images?.length ? { images: extras.images } : {}),
+      ...(extras.attachments?.length
+        ? { attachments: extras.attachments }
+        : {}),
+    }),
+    refusedOrUnreached
+  );
+
+/**
  * The person's words to Caw where Ask Caw found his conversation cold or
  * over its token cap: it goes on from a summary as the same session, the
  * words and what rode them on its opening. Throws the hub's refusal.

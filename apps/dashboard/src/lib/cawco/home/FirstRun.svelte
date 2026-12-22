@@ -78,7 +78,7 @@
     onfeedback,
   }: {
     steps: FirstRunState;
-    /** The first machine has just registered: Caw arrives, saying where. */
+    /** The first machine is met: Caw arrives, saying where. */
     arrived?: boolean;
     onaddmachine: (anchor: HTMLElement) => void;
     onsignin: () => void;

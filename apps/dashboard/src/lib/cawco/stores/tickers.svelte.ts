@@ -42,6 +42,9 @@ const tickersState = $state<{
    * the set its stages read carried.
    */
   suggestions: Record<string, ProjectSuggestions>;
+
+  /** How many `projects.changed` frames this page has heard ({@link tickersStore.projectsTold}). */
+  projectsTold: number;
 }>({
   tasksChanged: {},
   taskChanged: {},
@@ -49,7 +52,12 @@ const tickersState = $state<{
   decisionsChanged: {},
   blocksChanged: {},
   suggestions: {},
+  projectsTold: 0,
 });
+
+export function takeProjectsChanged(): void {
+  tickersState.projectsTold += 1;
+}
 
 export function takeTasksChanged(frame: FrameOf<"tasks.changed">): void {
   tickersState.tasksChanged[frame.projectId] =
@@ -90,6 +98,14 @@ export function takeSuggestions(frame: FrameOf<"suggestions.changed">): void {
 
 /** The counts that move as a project's tasks, decisions and blocks change, and its suggestions. */
 export const tickersStore = {
+  /**
+   * A count that moves each time the hub says the projects changed, whether
+   * or not a row of theirs did: what a project's Caw is doing (a start begun
+   * or refused) is in his view, not in the row.
+   */
+  get projectsTold(): number {
+    return tickersState.projectsTold;
+  },
   /** A count that moves each time the project's tasks change (`tasks.changed`). */
   tasksChangedOf: (projectId: string): number =>
     tickersState.tasksChanged[projectId] ?? 0,

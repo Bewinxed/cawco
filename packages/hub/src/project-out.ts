@@ -35,8 +35,15 @@ interface KeptForShippedApps {
 export const createProjectOut =
   (db: DbShape) =>
   (project: ProjectRow, live: readonly ProjectRow[] = db.listProjects()) => {
-    const { budgetMinutes, budgetTurns, budgetUnread, budgetUsd, ...shown } =
-      project;
+    const {
+      budgetMinutes,
+      budgetTurns,
+      budgetUnread,
+      budgetUsd,
+      // His panel's to read (caw.ts `view`), not every list's.
+      firstWords: _firstWords,
+      ...shown
+    } = project;
     const kept: KeptForShippedApps = {
       // Read by nothing: the hub runs no Apple build. Kept for the shipped
       // apps that require it

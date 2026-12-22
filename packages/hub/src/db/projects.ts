@@ -439,6 +439,7 @@ export interface ProjectsDb {
         | "cawMode"
         | "cawModel"
         | "conversationInstanceId"
+        | "firstWords"
         | "hearsTasks"
         | "attemptsHearComments"
         | "outsiders"
@@ -1162,6 +1163,21 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
         let places = 0;
         let sessions = 0;
         let items = 0;
+        // The duplicate's first words, not gone yet, wait on the kept
+        // project where it holds none of its own.
+        const wordsOf = (id: string): string | null =>
+          tx
+            .select({ words: projects.firstWords })
+            .from(projects)
+            .where(eq(projects.id, id))
+            .get()?.words ?? null;
+        const waiting = wordsOf(dupId);
+        if (waiting !== null && wordsOf(keepId) === null) {
+          tx.update(projects)
+            .set({ firstWords: waiting })
+            .where(eq(projects.id, keepId))
+            .run();
+        }
         walkOwned(
           "foldProject",
           {
