@@ -224,10 +224,11 @@ export interface DocMeta {
   /**
    * A design graph not the person's yet, no build of it held (hub
    * artifacts/unbuilt.ts): why its last build failed, once one has, and
-   * whether its session heard so from the call that waited on it. Gone as
-   * its build is held.
+   * whether its session heard so from the call that waited on it; `inline`,
+   * made for a block of a reply, which no panel opens. Gone as it is handed
+   * over.
    */
-  unbuilt: { heard?: true; why?: string };
+  unbuilt: { heard?: true; inline?: true; why?: string };
   /** A design graph's shapes as the views of it said them at rest, by who drew them and what they show (core stage.ts `CanvasShapes`). */
   viewShapes: CanvasShapes["said"];
   /**

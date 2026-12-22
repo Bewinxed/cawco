@@ -5585,8 +5585,8 @@ export const createServer = (
       );
     },
     builtMedia: (id) => stageBuilds.media(id),
-    buildStanding: (id, why, stories) => stageBuilds.standing(id, why, stories),
-    buildStands: (id) => stageBuilds.stands(id),
+    buildStanding: (id, why, view) => stageBuilds.standing(id, why, view),
+    buildShows: (id, view) => stageBuilds.shows(id, view),
     removeBuild: (row) => stageBuilds.remove(row),
     lookBuild: (id, why) => stageBuilds.looked(id, why),
     // A waiting design graph's stage kept up; the machine answers before the warm-up runs.

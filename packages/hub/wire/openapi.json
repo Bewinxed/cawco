@@ -41547,7 +41547,7 @@
         ]
       },
       "BuiltSizes": {
-        "description": "Each story's size as its build draws it in its own window, cropped\n(core stage.ts `StoryCrop`), measured once on its machine after the build\nis made: by states file, then story. What every view of the story stands at\nfrom its first paint (reserved-shape.ts `reservedShape`); a view drawn\nbefore they are in takes the size its drawing says.",
+        "description": "Each story's size as its build draws it in its own window, cropped\n(core stage.ts `StoryCrop`), measured once on its machine: by states file,\nthen story. What every view of the story stands at from its first paint\n(reserved-shape.ts `reservedShape`): a page, a quick pick and a reply's\ndesign are the person's only once the stories they show are read (hub\nstage-builds.ts `standing`), so none changes in front of them.",
         "type": "object"
       },
       "BuiltStories": {
@@ -65142,7 +65142,7 @@
                 "properties": {
                   "sizes": {
                     "$ref": "#/components/schemas/BuiltSizes",
-                    "description": "Each story's size as its build draws it in its own window, cropped\n(core stage.ts `StoryCrop`), measured once on its machine after the build\nis made: by states file, then story. What every view of the story stands at\nfrom its first paint (reserved-shape.ts `reservedShape`); a view drawn\nbefore they are in takes the size its drawing says."
+                    "description": "Each story's size as its build draws it in its own window, cropped\n(core stage.ts `StoryCrop`), measured once on its machine: by states file,\nthen story. What every view of the story stands at from its first paint\n(reserved-shape.ts `reservedShape`): a page, a quick pick and a reply's\ndesign are the person's only once the stories they show are read (hub\nstage-builds.ts `standing`), so none changes in front of them."
                   },
                   "state": {
                     "type": "string",

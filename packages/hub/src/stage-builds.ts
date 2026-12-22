@@ -21,12 +21,12 @@
  * anew. No view waits for it: a Preview is served the build held at once
  * (preview-server/serve.ts `builtById`), and a design with none yet is not
  * the person's until its first is held ({@link StageBuilds.standing}, which
- * the artifacts service waits on: a page that shows it, a pick between its
- * directions). The files the hub doesn't hold yet are read off the
+ * the artifacts service waits on), nor a page, a quick pick or a reply's
+ * design until the stories it shows are read at rest as well ({@link read}):
+ * their read says the size each stands at and how it is drawn. The files the hub doesn't hold yet are read off the
  * machine ({@link pull}); then the pages showing it take their media again,
  * and each Preview whose stories' keys moved changes to the new build, the
- * old drawn until the new has. Its stories' sizes are measured after it is
- * held ({@link sized}): no one waits on them.
+ * old drawn until the new has.
  *
  * A build's files go once nothing can show them: as its artifact is deleted
  * ({@link remove}) the hub lets go of its record and every kept file no
@@ -63,6 +63,7 @@ import type {
   StageBuildFilesAsk,
   StageBuilt,
 } from "@cawco/core/stage-build";
+import { storiesUnread } from "@cawco/core/stage-build";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { Effect, Option } from "effect";
@@ -153,6 +154,14 @@ export type BuildStanding =
   | { built: true }
   | { away?: true; built: false; routeless?: true; why: string };
 
+/** What a view needs of a design's build. */
+export interface BuildView {
+  /** The stories it shows are read at rest first: a page's, a quick pick's, a reply's design's; a design graph's own view needs none. */
+  read?: boolean;
+  /** The stories it names, as a Preview does; none: every one. */
+  stories?: readonly string[];
+}
+
 export interface StageBuildsDeps {
   /** The build asked of the artifact's machine (agent stage.ts `buildStage`), or the hub's refusal to reach it. */
   build: (
@@ -182,6 +191,8 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   mkdirSync(DROPPING, { recursive: true });
   /** Each build asked and not answered yet, by its artifact: an ask meanwhile joins it. */
   const running = makeJoin<string, BuildRan>();
+  /** Each design's stories being read ({@link read}), by its artifact. */
+  const reading = makeJoin<string, void>();
   /** When each artifact's build was last looked at and found standing or made: a look within {@link LOOK_MS} of it asks nothing. */
   const lookedAt = new Map<string, number>();
   /** Why each artifact's last build failed, while it has none held. */
@@ -196,6 +207,12 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       ? sheet
       : null;
   };
+
+  /** The stories artifact `id`'s graph names (core `CanvasSpec.named`), each as `file:Story`; none for one that loads whole files. */
+  const graphNames = (id: string): string[] =>
+    Object.entries(builtSheet(deps.row(id))?.spec.named ?? {}).flatMap(
+      ([file, own]) => own.map((story) => fileStoryRef(file, story))
+    );
 
   /** The files of `built` the hub doesn't keep yet, read off its machine in reads of {@link PULL_BYTES} at most, each checked against its hash. */
   const pull = async (
@@ -226,12 +243,16 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   /** `built` kept as artifact `id`'s build, made at `at`, with the names of the build before it ({@link HeldBuild}). */
   const keep = (id: string, built: StageBuilt, at: BuiltAt): HeldBuild => {
     const before = heldBuild(id);
-    const names = Object.fromEntries(
-      [
-        ...Object.entries(before?.built.files ?? {}),
-        ...Object.entries(built.files),
-      ].map(([name, file]) => [name, file.hash])
-    );
+    // The same build with more of it read keeps the names it stands with: the one before it may still be open.
+    const names =
+      before?.built.key === built.key
+        ? before.names
+        : Object.fromEntries(
+            [
+              ...Object.entries(before?.built.files ?? {}),
+              ...Object.entries(built.files),
+            ].map(([name, file]) => [name, file.hash])
+          );
     const held: HeldBuild = { at, built, names };
     writeFileSync(`${heldPath(id)}.part`, JSON.stringify(held));
     renameSync(`${heldPath(id)}.part`, heldPath(id));
@@ -333,41 +354,66 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     }
   };
 
-  /**
-   * The sizes of build `now` of artifact `id`, held without them, asked of
-   * its machine (agent stage.ts `sizedNow`) and kept with it, the pages
-   * showing it told; none where another build is held by then. One that
-   * can't be measured leaves each view the size its drawing says.
-   */
-  const sized = async (
+  /** Build `built` of artifact `id`, made at `at`, with `stories` (`file:Story`) of it read at rest (agent stage.ts `readNow`): as its machine answers it, or as it is where that couldn't. */
+  const readIn = async (
     id: string,
     at: BuiltAt,
-    now: HeldBuild
-  ): Promise<void> => {
-    const { key } = now.built;
+    built: StageBuilt,
+    stories: string[]
+  ): Promise<StageBuilt> => {
     const said = await deps.build(at.workspace, {
       artifact: id,
       files: at.files,
-      have: key,
-      sizes: true,
+      have: built.key,
+      read: stories,
     });
     const why =
       ("refused" in said && said.refused) || ("failed" in said && said.failed);
     if (why) {
-      console.warn(
-        `[stage-builds] ${shortId(id)}'s stories weren't measured: ${why}`
-      );
-      return;
+      console.warn(`[stage-builds] ${shortId(id)}'s stories not read: ${why}`);
     }
+    return "built" in said && said.built.key === built.key ? said.built : built;
+  };
+
+  /** The stories a view of `stories` shows of artifact `id`'s build held that were never read (core `storiesUnread`); none where it holds no build. */
+  const unread = (id: string, stories: readonly string[]): string[] => {
     const held = heldBuild(id);
-    if (
-      "built" in said &&
-      said.built.key === key &&
-      held?.built.key === key &&
-      deps.row(id)
-    ) {
-      keep(id, said.built, at);
-      deps.moved(id);
+    return held ? storiesUnread(held.built, stories) : [];
+  };
+
+  /**
+   * The stories a view of `stories` shows of artifact `id`'s build held,
+   * read at rest: one read of a design at a time, so a view that asks while
+   * another's runs waits for that and asks what it left. Ends once each was
+   * read, or its read couldn't be asked: whoever waits goes on either way,
+   * and a story with no size is shown in a frame.
+   */
+  const read = async (
+    id: string,
+    stories: readonly string[]
+  ): Promise<void> => {
+    for (let ended = false; !ended && unread(id, stories).length > 0;) {
+      const own = !reading.isRunning(id);
+      const key = heldBuild(id)?.built.key;
+      await reading.runPromise(id, async () => {
+        const held = heldBuild(id);
+        const sheet = builtSheet(deps.row(id));
+        const at = held?.at ?? sheet;
+        if (!(held && at)) {
+          return;
+        }
+        const now = await readIn(id, at, held.built, unread(id, stories));
+        if (
+          now !== held.built &&
+          heldBuild(id)?.built.key === now.key &&
+          deps.row(id)
+        ) {
+          keep(id, now, { workspace: at.workspace, files: at.files });
+          deps.moved(id);
+        }
+      });
+      // Its own read, of the build that still stands, is all there is to wait for.
+      ended = own && heldBuild(id)?.built.key === key;
     }
   };
 
@@ -390,7 +436,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     return { fault };
   };
 
-  /** Build `built` of artifact `id`, made at `at`, taken as the one held: its files pulled, the pages showing it told, its stories' sizes asked after ({@link sized}). */
+  /** Build `built` of artifact `id`, made at `at`, taken as the one held: its files pulled, and each story read in the build before it read in this one first, so no view of one changes how it is drawn while its new read comes; then the pages showing it are told, and the stories its graph names read behind it ({@link read}): what a page made next shows first. */
   const taken = async (
     id: string,
     why: string,
@@ -398,12 +444,20 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     built: StageBuilt
   ): Promise<BuildRan> => {
     const held = heldBuild(id);
-    await pull(at.workspace, id, at.files, built);
+    const again = Object.entries(held?.built.sizes ?? {}).flatMap(
+      ([file, own]) =>
+        Object.keys(own).map((story) => fileStoryRef(file, story))
+    );
+    const left = storiesUnread(built, []).filter((ref) => again.includes(ref));
+    const [drawn] = await Promise.all([
+      left.length > 0 ? readIn(id, at, built, left) : built,
+      pull(at.workspace, id, at.files, built),
+    ]);
     // Deleted while it built: nothing shows it, so nothing of it is kept (the sweep lets go of what was pulled).
     if (!deps.row(id)) {
       return { fault: null };
     }
-    const now = keep(id, built, at);
+    const now = keep(id, drawn, at);
     console.info(
       `[stage-builds] ${shortId(id)} built in ${built.ms} ms (${why}): ${Object.keys(built.files).length} files, key ${built.key}`
     );
@@ -412,10 +466,11 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     if (held?.built.key !== now.built.key) {
       deps.moved(id);
     }
-    if (!now.built.sizes) {
+    const named = graphNames(id);
+    if (named.length > 0) {
       deps.lifetime.fork(
-        "stage build's stories measured",
-        Effect.promise(() => sized(id, at, now))
+        "stage build's stories read",
+        Effect.promise(() => read(id, named))
       );
     }
     return ran;
@@ -503,13 +558,13 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     if (!held) {
       return null;
     }
-    const named = Object.entries(sheet.spec.named ?? {}).flatMap(
-      ([file, own]) => own.map((story) => fileStoryRef(file, story))
-    );
     const files = sheet.files.filter(
       (file) => held.at && !held.at.files.includes(file)
     );
-    return [...files, ...storiesMissing(held.built, [...named, ...stories])];
+    return [
+      ...files,
+      ...storiesMissing(held.built, [...graphNames(id), ...stories]),
+    ];
   };
 
   /**
@@ -518,12 +573,37 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
    * after the build asked now. One under way as it was asked may have read
    * the files before their last write, so where it leaves something out, one
    * begun after it is waited on too. Ends as a build does: made, failed, or
-   * its machine or workspace gone.
+   * its machine or workspace gone. `read`: the stories it shows are waited
+   * on until each is read at rest too ({@link read}), off the build its
+   * machine stands at now; a read that fails or runs out of time keeps
+   * nothing back.
    */
   const standing = async (
     id: string,
     why: string,
-    stories: readonly string[] = []
+    view: BuildView = {}
+  ): Promise<BuildStanding> => {
+    const stands = await buildStanding(id, why, view.stories ?? []);
+    if (stands.built && view.read && !shows(id, view)) {
+      await ensure(id, why, true);
+      await read(id, view.stories ?? []);
+    }
+    return stands;
+  };
+
+  /** Whether the build held of artifact `id` does for `view` as it is, asked of no machine. */
+  const shows = (
+    id: string,
+    { read: asks, stories = [] }: BuildView
+  ): boolean =>
+    lacking(id, stories)?.length === 0 &&
+    !(asks && unread(id, stories).length > 0);
+
+  /** {@link standing}, of its build alone. */
+  const buildStanding = async (
+    id: string,
+    why: string,
+    stories: readonly string[]
   ): Promise<BuildStanding> => {
     if (lacking(id, stories)?.length === 0) {
       return { built: true };
@@ -586,8 +666,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   return {
     ensure,
     standing,
-    /** Whether the build held of artifact `id` has every story its graph shows ({@link standing}), asked of no machine. */
-    stands: (id: string): boolean => lacking(id, [])?.length === 0,
+    shows,
     /**
      * Artifact `row`'s build let go as the artifact is deleted: its record
      * and every kept file no other build names at once, and its machine's

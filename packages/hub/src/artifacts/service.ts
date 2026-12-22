@@ -1709,21 +1709,15 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
   /**
    * Why a page of `read` can't show a design its Previews name from that
-   * design's build, once each one's build is held or failed (unbuilt.ts
-   * `shownBuilt`): refused, every reason at once. Undefined when it can.
+   * design's build, once each one's build is held or failed and the stories
+   * they name are read (unbuilt.ts `shownBuilt`): refused, every reason at once. Undefined when it can.
    */
   const mediaBuilt = async ({ artifacts }: Pick<ProgramRead, "artifacts">) => {
-    const stories = new Map<string, string[]>();
-    for (const one of artifacts) {
-      stories.set(one.id, [
-        ...(stories.get(one.id) ?? []),
-        ...(one.stories ?? []),
-      ]);
-    }
-    const designs = [...stories].flatMap(([id, asked]) => {
+    // Each Preview its own: one that names no story shows every one of its design's.
+    const designs = artifacts.flatMap(({ id, stories = [] }) => {
       const shown = db.get(id);
       const row = shown && newestVersion(shown);
-      return row?.kind === "component" ? [{ row, stories: asked }] : [];
+      return row?.kind === "component" ? [{ row, stories }] : [];
     });
     const problems = await unbuilt.shownBuilt(designs);
     return problems.length > 0
@@ -1736,10 +1730,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
   /** Why `row`'s pick can't go to the composer, which draws a design from its build alone, once that is known; undefined when it can. */
   const composerUnbuilt = async (row: ArtifactRow) => {
-    const standing = await deps.buildStanding(
-      row.id,
-      "its pick goes to the composer"
-    );
+    const standing = await unbuilt.asQuick(row);
     return standing.built
       ? undefined
       : problem(409, {
