@@ -24,6 +24,7 @@
   import type { Attachment } from "svelte/attachments";
   import { frameObserver } from "#lib/platform/frame-observer.js";
   import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { styleRan } from "#lib/platform/motion/style-ran.js";
   import { track } from "#lib/platform/track.js";
   import MessageBody from "../MessageBody.svelte";
   import { LIVE_REPLY } from "../markdown-blocks";
@@ -238,16 +239,31 @@
     return () => sized.disconnect();
   };
 
-  function settle(face: Face, event: AnimationEvent): void {
-    if (event.target !== event.currentTarget) {
-      return;
-    }
-    if (face.leaving) {
-      faces = faces.filter((f) => f.id !== face.id);
-    } else if (face.entering) {
-      face.entering = false;
-    }
-  }
+  /**
+   * A leaving face goes once its fade has run, cut short or never started:
+   * read off the run (`styleRan`), as an `animationend` that never comes
+   * would leave it standing over the answer for good.
+   */
+  const leaves =
+    (id: number): Attachment<HTMLElement> =>
+    (node) => {
+      styleRan(node).then(() => {
+        faces = faces.filter((face) => face.id !== id);
+      });
+    };
+  /** An entering face stands once its fade has run. */
+  const enters =
+    (id: number): Attachment<HTMLElement> =>
+    (node) => {
+      const sized = entered(node);
+      styleRan(node).then(() => {
+        const face = faces.find((one) => one.id === id);
+        if (face) {
+          face.entering = false;
+        }
+      });
+      return sized;
+    };
 </script>
 
 <!-- MessageRow's assistant turn, drawn by this row while it streams and once
@@ -322,10 +338,10 @@
       data-entering={face.entering || undefined}
       data-leaving={face.leaving !== null || undefined}
       inert={face.leaving !== null}
-      onanimationend={(event) => settle(face, event)}
       style:--rail-gap={face.rail?.gap}
       style:--rail-head={face.rail?.head}
-      {@attach face.entering ? entered : undefined}
+      {@attach face.entering ? enters(face.id) : undefined}
+      {@attach face.leaving ? leaves(face.id) : undefined}
     >
       {@render body(face.leaving ?? row, face.phase)}
     </div>

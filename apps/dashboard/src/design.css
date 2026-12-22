@@ -1092,10 +1092,11 @@
     }
   }
 
-  /* Nothing animates that nobody can see (motion/rest.ts): a hidden tab, an
-     element scrolled out of view and an inert surface parked behind the one
-     in front all hold every loop they carry still, over the loop's own
-     utility. A list swap's leaving layer (`data-leaving`) is inert so nobody
+  /* Nothing animates that nobody can see (motion/rest.ts): a hidden tab
+     and an inert surface parked behind the one in front hold every loop they
+     carry still, over the loop's own utility. Only a loop: held, a run that
+     ends (a fade on its way out) never does, and what waits on its end
+     waits for good. A list swap's leaving layer (`data-leaving`) is inert so nobody
      clicks a row on its way out, but its rows still play their exit.
      Each ancestor is its own one-item :where(), never one list: Blink's
      ancestor bloom filter reads a one-item :where() as a plain ancestor and
@@ -1119,8 +1120,7 @@
   :where([inert]:not([data-leaving])) .loops,
   :where([inert]:not([data-leaving])) .loops::before,
   :where([inert]:not([data-leaving])) .loops::after,
-  :where([inert]:not([data-leaving])) .dm-once::after,
-  :where([data-offscreen]) {
+  :where([inert]:not([data-leaving])) .dm-once::after {
     animation-play-state: paused;
   }
 
