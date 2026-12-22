@@ -9,6 +9,7 @@
  * showing it brings it up in place, and any other press opens it first.
  */
 
+import { notSentOf } from "@cawco/core/artifact-needs";
 import { detach } from "@cawco/core/detach";
 import { SvelteMap } from "svelte/reactivity";
 import { goto } from "$app/navigation";
@@ -57,12 +58,18 @@ class ChatAsks {
 
 export const chatAsks = new ChatAsks();
 
-/** Caw's panel's answers in the product: a conversation's row opens it with its newest ask up. */
+/** Caw's panel's answers in the product: a conversation's row opens it with its newest ask up, or the page whose answers no session took. */
 export const liveAnswers: NeedsAnswers = {
   press: (conversation) => {
     const [newest] = conversation.items;
-    if (newest) {
-      chatAsks.bring(conversation.instanceId, newest.key);
+    if (!newest) {
+      return;
     }
+    // Answered, and only its page can send it again: the composer holds no ask of it.
+    if (newest.kind === "artifact" && notSentOf(newest.pending) !== null) {
+      detach(goto(newest.href), "open the page that wasn't sent");
+      return;
+    }
+    chatAsks.bring(conversation.instanceId, newest.key);
   },
 };

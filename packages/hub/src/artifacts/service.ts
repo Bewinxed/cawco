@@ -34,6 +34,7 @@ import {
 } from "@cawco/core/artifact-needs";
 import { PICTURE_VIEW } from "@cawco/core/artifact-picture";
 import type { QuestionInput } from "@cawco/core/asks";
+import { Backoff, type BackoffPolicy } from "@cawco/core/backoff";
 import {
   BLOCK_STILL_SCHEMES,
   blockStillKey,
@@ -106,6 +107,7 @@ import {
   parse,
 } from "@cawco/core/find-match";
 import type { InkGroup } from "@cawco/core/ink";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { machineLabel } from "@cawco/core/machine-names";
 import {
   buildFaultsWith,
@@ -191,7 +193,7 @@ import {
 } from "../decision-program";
 import { HANDLE_MIN } from "../handles";
 import { sessionLabel } from "../labels";
-import { nextTurn } from "../lifetime";
+import { type HubTimer, nextTurn } from "../lifetime";
 import {
   type OpenPassed,
   type OpenStop,
@@ -719,6 +721,17 @@ const KEEP_UP_MS = Number(process.env.CAWCO_STAGE_IDLE_MS || STAGE_IDLE_MS) / 3;
  * named nowhere.
  */
 const SLOW_SHOW_STEP_MS = 300;
+
+/**
+ * How the hub tries again to send a page's answers no session took: one to
+ * two minutes in all, our call. A session restarting is back by then; past
+ * it, the page tells the person.
+ */
+const ANSWER_TRIES: BackoffPolicy = {
+  firstMs: 5000,
+  mostMs: 60_000,
+  giveUp: { afterTries: 6 },
+};
 /**
  * Runs step `step` of a show of `artifact` in session `panel`'s panel, and
  * says it in the journal when it took longer than {@link SLOW_SHOW_STEP_MS},
@@ -1411,6 +1424,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     keptAsMedia(row, media);
     letGoHeadless(row.id);
     docs.drop(row.id);
+    tryNoMore(row.id);
     db.remove(row.id);
     // Its build goes with it, on the hub and on its machine (stage-builds.ts `remove`).
     if (row.kind === "component") {
@@ -1879,6 +1893,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       db.update(row.id, {
         readSeq: readTo(row, state, (key) => !changed || changed.has(key)),
       });
+      untakenRead(row.id);
     }
     const keys = Object.keys(state).filter(
       (key) => !changed || changed.has(key)
@@ -2601,13 +2616,13 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * answers its session already read (`tell` false) settles the page the
    * same way and tells no one: `sentBy` "hub" keeps that it settled.
    */
-  const sendPage = async (
+  const sendInTurn = async (
     row: ArtifactRow,
     body: SendBody,
     route: string,
     to: PageHearer,
-    by: SentBy = "person",
-    tell = true
+    by: SentBy,
+    tell: boolean
   ) => {
     const doc = docs.doc(row.id);
     const state = stateOf(doc);
@@ -2659,6 +2674,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       meta.set("sentAt", at);
       meta.set("sentBy", by);
       meta.set("sentText", note);
+      meta.delete("notSent");
       // His Send is a look at everything on this revision: every change and every answer. The hub's is none.
       const changes = by === "person" ? meta.get("changes") : undefined;
       if (changes) {
@@ -2675,10 +2691,25 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       }
     });
     db.update(row.id, { deliveredSeq: stillThere(db.get(row.id), row.id).seq });
+    tryNoMore(row.id);
     // What it answered leaves Needs you, and with it the writer's plan (core `planWaitsOf`).
     deps.needsMoved();
     return hearer;
   };
+
+  const pageSends = makeKeyedLock();
+  /** A page's Send ({@link sendInTurn}), one at a time for each page: one that waited while another went finds nothing new, so no answer goes twice. */
+  const sendPage = (
+    row: ArtifactRow,
+    body: SendBody,
+    route: string,
+    to: PageHearer,
+    by: SentBy = "person",
+    tell = true
+  ) =>
+    pageSends.run(row.id, () =>
+      sendInTurn(stillThere(db.get(row.id), row.id), body, route, to, by, tell)
+    );
 
   /**
    * A delivery no one took, said on each pin it carried (core `Pin.notSent`):
@@ -3793,6 +3824,62 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     asksPerson(row) && answeredWhole(row, withMedia(row, factsOf(row)));
 
   /**
+   * The pages whose answers no session took when the hub sent them
+   * ({@link sendAnswered}): how the next try waits, and its timer. One is
+   * here until its answers go, or are the person's to change again.
+   */
+  const untaken = new Map<string, { backoff: Backoff; timer?: HubTimer }>();
+
+  /** Page `id`'s answers are no longer the hub's to try again: they went, or he changed them. */
+  const tryNoMore = (id: string): void => {
+    deps.lifetime.cancel(untaken.get(id)?.timer);
+    untaken.delete(id);
+  };
+
+  /** A session read page `id` by itself: answers none had taken ({@link answersUntaken}) are had now, and the page settles. */
+  const untakenRead = (id: string): void => {
+    if (untaken.has(id)) {
+      sendIfWhole(stillThere(db.get(id), id), "agent");
+    }
+  };
+
+  /**
+   * No session took page `id`'s answers, with why: tried again
+   * ({@link ANSWER_TRIES}); past its last try the page says so
+   * (`meta.notSent`), which brings it back to Needs you with his answers as
+   * he gave them, his to send (needs.ts `undelivered`).
+   */
+  const answersUntaken = (id: string, why: string): void => {
+    const { backoff, timer } = untaken.get(id) ?? {
+      backoff: new Backoff(ANSWER_TRIES),
+    };
+    deps.lifetime.cancel(timer);
+    const step = backoff.failed();
+    console.warn(
+      artifactToolWords.answersUntaken(
+        id,
+        why,
+        step.kind === "wait" ? step.ms : null
+      )
+    );
+    if (step.kind === "wait") {
+      untaken.set(id, {
+        backoff,
+        timer: deps.lifetime.after("artifact answers again", step.ms, () =>
+          answersNow(id)
+        ),
+      });
+      return;
+    }
+    untaken.set(id, { backoff });
+    if (getMeta(docs.doc(id), "notSent")?.why !== why) {
+      const at = new Date().toISOString();
+      docs.transact(id, "hub", (doc) => setMeta(doc, "notSent", { at, why }));
+    }
+    deps.needsMoved();
+  };
+
+  /**
    * The hub's own Send of `row` once the person's changes stand quiet
    * ({@link marked}), when it sends itself ({@link sendsItself}): the same
    * Send as his (`sendPage`: a decision page decided, the session told to
@@ -3802,28 +3889,51 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * the project's Caw). That one is told only of answers not read yet
    * ({@link unheardAnswers}; a read by any of them counts, `readsForOwner`);
    * with none, the page settles and nothing goes to it. Decided either way.
+   * One no session took is tried again ({@link answersUntaken}).
    */
   const sendAnswered = async (id: string): Promise<void> => {
     const row = db.get(id);
     if (!(row && sendsItself(row))) {
+      tryNoMore(id);
       return;
     }
+    const tell = unheardAnswers(row);
     const to = deps.answersTo(holder(row), row);
-    if (to === null) {
+    if ("nobody" in to) {
+      if (tell) {
+        answersUntaken(id, to.nobody);
+        return;
+      }
+      // Read by a session that has ended since: nothing is left to send.
+      tryNoMore(id);
+      if (getMeta(docs.doc(id), "notSent")) {
+        docs.transact(id, "hub", (doc) => docMeta(doc).delete("notSent"));
+        deps.needsMoved();
+      }
       return;
     }
-    const sent = await sendPage(
-      row,
-      { control: "answered" },
-      "hub",
-      to,
-      "hub",
-      unheardAnswers(row)
-    );
-    // Said as a failed one is, where it is let go (marks.ts, `sendIfWhole`).
-    if (sent instanceof ElysiaStatus) {
-      console.warn(
-        `[artifacts] ${id}: the person's answers did not go by themselves: ${sent.response.detail}`
+    try {
+      const sent = await sendPage(
+        row,
+        { control: "answered" },
+        "hub",
+        to,
+        "hub",
+        tell
+      );
+      // Nothing new: his own Send took them while this one waited its turn.
+      if (
+        sent instanceof ElysiaStatus &&
+        sent.response.code !== "artifact-nothing-new"
+      ) {
+        answersUntaken(id, sent.response.detail);
+      } else {
+        tryNoMore(id);
+      }
+    } catch (error) {
+      answersUntaken(
+        id,
+        error instanceof Error ? error.message : String(error)
       );
     }
   };
@@ -3852,6 +3962,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     if (row.does !== "pick" && row.does !== "judge") {
       return;
     }
+    // Changed, they are his again, and the tries start over with them.
+    if (by === "person") {
+      tryNoMore(row.id);
+    }
     sendIfWhole(row, by);
   };
 
@@ -3860,24 +3974,36 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * not him, when every question has his answer and no delivery of his
    * changes is coming (needs.ts `sendsOnChange`), whose timer this never
    * moves: a doc change ({@link answersMoved}), or the hub's own sweep
-   * after a restart ({@link resumeMarks}).
+   * after a restart ({@link resumeMarks}). Answers no session took wait
+   * their own next try ({@link answersUntaken}), whatever else moves on the
+   * page, unless a session has read them since.
    */
   const sendIfWhole = (row: ArtifactRow, by: CanvasAuthor): void => {
     if (
-      !sendsOnChange(by, {
-        coming: bursts.has(row.id) || delivering.has(row.id),
+      sendsOnChange(by, {
+        coming:
+          bursts.has(row.id) ||
+          delivering.has(row.id) ||
+          (untaken.has(row.id) && unheardAnswers(row)),
         whole: sendsItself(row),
       })
     ) {
+      answersNow(row.id);
+    }
+  };
+
+  /** Page `id`'s answers sent now ({@link sendAnswered}), unless a delivery of his changes is on its way, which sends them as it ends. */
+  const answersNow = (id: string): void => {
+    if (bursts.has(id) || delivering.has(id)) {
       return;
     }
-    delivering.add(row.id);
+    delivering.add(id);
     deps.lifetime.fork(
       "artifact answers sent",
       warned(
-        () => sendAnswered(row.id),
-        `[artifacts] ${row.id}: the person's answers did not go by themselves`
-      ).pipe(Effect.ensuring(Effect.sync(() => delivering.delete(row.id))))
+        () => sendAnswered(id),
+        `[artifacts] ${id}: the person's answers did not go by themselves`
+      ).pipe(Effect.ensuring(Effect.sync(() => delivering.delete(id))))
     );
   };
 
@@ -4983,7 +5109,14 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     if (body.again) {
       return askAgain(row, new Set(body.again));
     }
-    return sendPage(row, body, route, { session: instance });
+    // Whoever can take it now, as the hub's own Send of his answers goes; with nobody, its own session, whose refusal says why.
+    const to = deps.answersTo(instance, row);
+    return sendPage(
+      row,
+      body,
+      route,
+      "nobody" in to ? { session: instance } : to
+    );
   };
 
   /** Session `instanceId` and artifact `id` as it may change it ({@link revisable}); or why not. */

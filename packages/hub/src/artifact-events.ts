@@ -67,6 +67,9 @@ const PICTURE_NUMBER = /\(picture (\d+) of this message/gu;
 /** A sentence's closing full stop, taken off to set it inside another. */
 const CLOSING_STOP = /\.$/u;
 
+/** Why a send no session took wasn't, where its record says nothing. */
+const NOT_TAKEN = "The session didn't take them.";
+
 /** Who took a trigger, as the writer's line names them: the session that heard it, or why it waits. */
 const heardBy = (routed: Exclude<Routed, { to: "lost" }>): string =>
   routed.to === "owner" || routed.to === "fresh"
@@ -363,14 +366,15 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
   };
   /**
    * Tells `instance` the person sent their picks on `artifact`. Answers the
-   * uuid of the send that carries the notice, or nothing when no send was
-   * taken.
+   * uuid of the send that carries the notice, or why it wasn't taken: then
+   * the page's answers stay unsent, as its marks stay owed
+   * ({@link marksToSession}).
    */
   const signalResponses = (
     instance: InstanceRow,
     artifact: ArtifactRow,
     { since }: { since: number }
-  ): Promise<string | undefined> =>
+  ): Promise<{ ok: true; send: string } | { ok: false; reason: string }> =>
     artifactEvents.run(`${artifact.id}:picks`, async () => {
       const { withdrawn, replaces } = await withdrawArtifactEvents(
         instance,
@@ -393,10 +397,13 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
       const sent = sendArtifactEvent(instance, notice, [], replaces);
       if (sent instanceof ElysiaStatus) {
         // A problem the send path answers (a conversation gone) keeps no record of its own.
-        recordUndelivered(instance, notice, [], sent.response.detail);
-        return;
+        const reason = sent.response.detail;
+        recordUndelivered(instance, notice, [], reason);
+        return { ok: false, reason };
       }
-      return sent?.uuid;
+      return sent && sent.state !== "failed"
+        ? { ok: true, send: sent.uuid }
+        : { ok: false, reason: sent?.reason ?? NOT_TAKEN };
     });
   /** The stage's word on a sheet's compile errors alone. */
   const STAGE_ERRORS = {
@@ -646,7 +653,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     }
     return {
       ok: false,
-      reason: record?.reason ?? "The session didn't take them.",
+      reason: record?.reason ?? NOT_TAKEN,
     };
   };
 

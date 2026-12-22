@@ -28,7 +28,7 @@ export const takesNoInput = (
 export type ArtifactTaker =
   | { session: InstanceRow; to: "writer" }
   | { projectId: string; to: "route"; why: string }
-  | { to: "none" };
+  | { to: "none"; why: string };
 
 /**
  * Its writer while it takes input ({@link takesNoInput}); once it takes
@@ -51,5 +51,5 @@ export const artifactTaker = (
   const why = refused?.replace(CLOSING_STOP, "") ?? "no session holds it";
   return artifact.projectId
     ? { to: "route", projectId: artifact.projectId, why }
-    : { to: "none" };
+    : { to: "none", why };
 };

@@ -233,6 +233,7 @@ export const createFacts = (ctx: FactsContext) => {
       media: meta.has("mediaOf"),
       revisedAt: meta.get("revisedAt") ?? null,
       handed: meta.get("handed") === true,
+      notSent: meta.get("notSent") ?? null,
       reading: meta.get("reading") === true,
       unsent: unsentChoices(state, sentAt),
       unsentAnswers: unsentChoices(answers, sentAt),

@@ -63,6 +63,9 @@ export const noticeWords = {
     why: string
   ) =>
     `Every question on “${title}” has the person's answer, and ${writer ? `the session that wrote it, ${writer}, takes no input now (${why})` : "no session holds it"}, so it is yours: read his picks and notes with artifact_read({ id: "${id}" }).`,
+  /** Why a page's answers go to no one: its session takes no input (`why`), and it is in no project whose next session could. */
+  pageNobody: (why: string) =>
+    `The session that asked can't take them: ${why}.`,
   /** A decided page's Make tasks, asked of the session that holds it. */
   makeTasks: (title: string) => `Asked to make tasks from “${title}”`,
   /** The person's approval of a task, told to the session that filed it (hub task-approval.ts). */
