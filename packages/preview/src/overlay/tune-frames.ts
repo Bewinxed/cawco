@@ -151,14 +151,16 @@ export class PageFrames {
         passive: true,
       });
     }
-    document.fonts.addEventListener("loading", () => {
-      this.fontsLoading = true;
-    });
-    for (const type of ["loadingdone", "loadingerror"] as const) {
-      document.fonts.addEventListener(type, () => {
-        this.fontsLoading = false;
-        this.stir();
+    if (engine === "blink") {
+      document.fonts.addEventListener("loading", () => {
+        this.fontsLoading = true;
       });
+      for (const type of ["loadingdone", "loadingerror"] as const) {
+        document.fonts.addEventListener(type, () => {
+          this.fontsLoading = false;
+          this.stir();
+        });
+      }
     }
   }
 
@@ -231,16 +233,20 @@ export class PageFrames {
    * fallback face as it first opens under a pick's press, Tune never
    * pressed alike, and a read of Tune's in the task after it paid 1,690 ms
    * of layout at 4x in Chromium with 400 rows more (23,488 layout
-   * invalidations, "Fonts changed"). Told by the font set's events: asking
-   * the set for its faces made WebKit restyle the page, 11 ms in a task of
-   * Tune's with 400 rows more.
+   * invalidations, "Fonts changed"). In Chromium, told by the font set's
+   * events: asking the set for its faces made WebKit restyle the page, 11
+   * ms in a task of Tune's with 400 rows more, and WebKit's set said
+   * `loading` with no `loadingdone` after it, so every settle took its
+   * turns over and a context menu's padding removal on 76 chips was drawn
+   * after 30 s where it had been in 18. WebKit's settles pay what a face
+   * leaves due in tasks of their own (above).
    */
   private looked(): boolean {
     this.hear(this.heard.takeRecords());
     return this.fontsLoading || this.moved;
   }
 
-  /** Whether the page's font set is loading a face, from its `loading` event to its `loadingdone` or `loadingerror`. */
+  /** In Chromium, whether the page's font set is loading a face, from its `loading` event to its `loadingdone` or `loadingerror`. */
   private fontsLoading: boolean;
 
   /** The page's turn: where the page has changed, its next frame drawn (in Chromium laid out, the read going on in its rendering step); else a task. */
