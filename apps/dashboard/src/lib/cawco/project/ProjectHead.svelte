@@ -27,15 +27,17 @@
    * up, Change how it runs once it is: the project-setup skill's one page,
    * through Caw), Project settings (the Settings view), Caw's settings (CawSettings, off More: a popover on a desk, the
    * bottom sheet on a phone, CawSettingsLayer), Spend, then Forget and Delete
-   * (and, under 640px, Spin off, New task, Filter tasks… and Ask Caw for a
-   * view), each with its glyph. Nothing in the head is on the coral: no view
+   * (and, under 640px, Spin off, Full size, New task, Filter tasks… and Ask
+   * Caw for a view), each with its glyph. Nothing in the head is on the coral: no view
    * of a project is for asking Caw (One prominent action, trailing).
    *
-   * Under 640px the capsule holds More alone: Ask Caw is the "+" of the
-   * page's views bar (ViewBar), which opens Caw's panel as this one does,
-   * and Spin off is in More (Apple HIG, Toolbars: "Prioritize only the most
-   * important items for inclusion in the main toolbar area … Create a More
-   * menu to include additional items").
+   * Under 640px the row is the name's: the capsule holds More alone, and
+   * Caw's seat stands without his switch, his face saying awake or asleep.
+   * The switch heads Caw's settings, in More; Ask Caw is the "+" of the
+   * page's views bar (ViewBar), which opens Caw's panel as this one does;
+   * Spin off and Full size are in More (Apple HIG, Toolbars: "Prioritize
+   * only the most important items for inclusion in the main toolbar area …
+   * Create a More menu to include additional items").
    *
    * With the board empty and events on, Caw stands over the empty board
    * instead (picks.md), and his slot here closes.
@@ -347,6 +349,7 @@
         data-full-size
         icon={fullSize.on ? IconMinimize : IconMaximize}
         label={fullSize.on ? projectWords.exitFullSize : projectWords.fullSize}
+        layout="wide"
         onclick={() => fullSize.toggle()}
         pressed={fullSize.on}
       />
@@ -382,6 +385,15 @@
                 <span>{projectWords.spinOff}</span>
               </DropdownMenu.Item>
             {/if}
+            <DropdownMenu.Item onSelect={() => fullSize.toggle()}>
+              {#if fullSize.on}
+                <IconMinimize />
+                <span>{projectWords.exitFullSize}</span>
+              {:else}
+                <IconMaximize />
+                <span>{projectWords.fullSize}</span>
+              {/if}
+            </DropdownMenu.Item>
             {#if onnewtask}
               <DropdownMenu.Item onSelect={onnewtask}>
                 <IconPlus />
