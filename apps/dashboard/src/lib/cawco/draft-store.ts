@@ -17,6 +17,7 @@ import { newId } from "#lib/platform/id.js";
 import { toast } from "#lib/platform/toasts.js";
 import { DRAFTS, database } from "./idb";
 import { KeptDrafts, type KeptRecord } from "./kept-drafts";
+import type { ComposeTarget } from "./preview/wire";
 import type {
   DraftCanvas,
   DraftContent,
@@ -24,6 +25,14 @@ import type {
   PendingImage,
   PendingText,
 } from "./transcript/composer-draft.svelte";
+
+/** Where a comment being written stands on its page: its target as the page named it, the point on it, and whether its composer is open or parked on its pill. */
+export interface DraftPlace {
+  inkId?: string;
+  parked: boolean;
+  point?: { x: number; y: number };
+  target: ComposeTarget;
+}
 
 /** A file as a stored draft keeps it: the hub's reference, or its bytes to upload again. */
 export type StoredFile = Pick<
@@ -39,6 +48,8 @@ export interface DraftRecord extends KeptRecord {
   /** Absent on a record stored before files could be attached. */
   files?: StoredFile[];
   images: { blob: Blob; mediaType: string; name: string }[];
+  /** A comment's, where it stands, null for nowhere yet; absent on one from before a comment's words and its place were kept together, and on every other draft. */
+  place?: DraftPlace | null;
   /** The record's key (kept-drafts.ts): the store was made for conversations' alone. */
   sessionId: string;
   /** What the record weighs: blob bytes plus two per character. */
@@ -71,7 +82,23 @@ function base64Of(blob: Blob): Promise<string> {
   });
 }
 
+const isEmpty = (draft: {
+  canvas?: DraftCanvas | null;
+  files?: readonly unknown[];
+  images: readonly unknown[];
+  text: string;
+  texts: readonly unknown[];
+}) =>
+  !(
+    draft.canvas ||
+    draft.text ||
+    draft.images.length ||
+    draft.texts.length ||
+    draft.files?.length
+  );
+
 const drafts = new KeptDrafts<DraftRecord>({
+  bare: isEmpty,
   open: database,
   store: DRAFTS,
   read: (raw) => DraftRecordSchema.optional().catch(undefined).parse(raw),
@@ -114,20 +141,14 @@ async function contentOf(record: DraftRecord): Promise<DraftContent> {
   };
 }
 
-const isEmpty = (draft: DraftContent) =>
-  !(
-    draft.canvas ||
-    draft.text ||
-    draft.images.length ||
-    draft.texts.length ||
-    draft.files.length
-  );
-
 /** A draft as it is opened: `from` and `mine` are {@link KeptDrafts.openAtOnce}'s. */
 interface OpenedDraft {
   content: DraftContent;
   from?: string;
   mine: Promise<boolean>;
+  /** This tab's own, never another's. */
+  own: boolean;
+  place?: DraftPlace | null;
 }
 
 /**
@@ -147,7 +168,12 @@ export async function openDraft(
     await drafts.end(was);
   }
   const opened = await drafts.openAtOnce(box, wanted);
-  return opened ? { ...opened, content: await contentOf(opened.record) } : null;
+  if (!opened) {
+    return null;
+  }
+  const { from, mine, own, record } = opened;
+  const content = await contentOf(record);
+  return { content, from, mine, own, place: record.place };
 }
 
 /** The words of {@link openDraft} alone. */
@@ -161,9 +187,13 @@ export const giveDraftBack = (box: string): Promise<void> =>
 /** Every tab's draft in `box` ends, with what it was for. */
 export const endDraft = (box: string): Promise<void> => drafts.end(box);
 
-/** Stores this tab's draft in `box`, or ends it when it is empty. */
-export function saveDraft(box: string, draft: DraftContent): Promise<void> {
-  if (isEmpty(draft)) {
+/** Stores this tab's draft in `box`, and where it stands, or ends it when there is neither. */
+export function saveDraft(
+  box: string,
+  draft: DraftContent,
+  place?: DraftPlace | null
+): Promise<void> {
+  if (isEmpty(draft) && !place) {
     return drafts.write([[box, null]]);
   }
   const images = draft.images.map((image) => ({
@@ -196,6 +226,7 @@ export function saveDraft(box: string, draft: DraftContent): Promise<void> {
         draft.texts.reduce((sum, t) => sum + t.content.length, 0));
   const record: DraftRecord = {
     sessionId: box,
+    place,
     text: draft.text,
     images,
     texts: draft.texts,

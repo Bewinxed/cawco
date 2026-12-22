@@ -63,6 +63,21 @@ export class CommentKit {
   /** What the person has half-written: the next comment's, and each thread's reply, kept across a reload. */
   drafts = $state.raw<CommentDrafts | null>(null);
 
+  /** Asked for once the drafts are here ({@link withDrafts}). */
+  readonly #waiting: ((drafts: CommentDrafts) => void)[] = [];
+
+  /** `act` on the drafts, now or as soon as the kit has loaded: none is loaded for it. */
+  withDrafts(act: (drafts: CommentDrafts) => void) {
+    if (this.drafts) {
+      act(this.drafts);
+    } else {
+      this.#waiting.push(act);
+    }
+  }
+
+  /** The words of a draft left for the tab they were taken from (comment-drafts `onback`). */
+  onback: (key: string) => void = () => undefined;
+
   /** The next comment's draft: its words and chips stay for the next composer. */
   readonly nextDraft = $derived.by(() =>
     this.drafts && this.#deps.paneSubject.artifactId
@@ -87,8 +102,14 @@ export class CommentKit {
       if (!ready) {
         return;
       }
-      const held = ready.commentDrafts(() => this.#deps.paneSubject.artifactId);
+      const held = ready.commentDrafts(
+        () => this.#deps.paneSubject.artifactId,
+        (key) => this.onback(key)
+      );
       this.drafts = held;
+      for (const act of this.#waiting.splice(0)) {
+        untrack(() => act(held));
+      }
       return () => {
         held.release();
         this.drafts = null;

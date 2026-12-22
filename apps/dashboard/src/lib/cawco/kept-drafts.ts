@@ -43,6 +43,8 @@ export interface KeptRecord {
 
 /** Where one kind of draft is kept, and how its records read. */
 export interface Shelf<R extends KeptRecord> {
+  /** It holds none of the person's words, only where they stood: the tab's own, and offered to no other. */
+  bare?: (record: R) => boolean;
   /** `record` was dropped for room: the person is told which. */
   dropped: (record: R) => void;
   keyOf: (record: R) => string;
@@ -125,6 +127,11 @@ export class KeptDrafts<R extends KeptRecord> {
     return records;
   }
 
+  #worded(records: R[]): R[] {
+    const { bare } = this.#shelf;
+    return bare ? records.filter((one) => !bare(one)) : records;
+  }
+
   /** This tab's own words in `box`, and every tab's there. */
   async #own(box: string): Promise<{ own?: R; records: R[] }> {
     const records = await this.all(box);
@@ -145,7 +152,7 @@ export class KeptDrafts<R extends KeptRecord> {
     if (own || !wanted()) {
       return own;
     }
-    for (const record of await leftBehind(records)) {
+    for (const record of await leftBehind(this.#worded(records))) {
       if (!wanted()) {
         return;
       }
@@ -165,24 +172,27 @@ export class KeptDrafts<R extends KeptRecord> {
   async openAtOnce(
     box: string,
     wanted: () => boolean
-  ): Promise<{ from?: string; mine: Promise<boolean>; record: R } | undefined> {
+  ): Promise<
+    | { from?: string; mine: Promise<boolean>; own: boolean; record: R }
+    | undefined
+  > {
     const { own, records } = await this.#own(box);
     if (own) {
-      return { mine: Promise.resolve(true), record: own };
+      return { mine: Promise.resolve(true), own: true, record: own };
     }
     if (!wanted()) {
       return;
     }
-    const [record] = offered(records).filter(
+    const [record] = offered(this.#worded(records)).filter(
       (one) => one.tab === undefined || !isOpen(one.tab)
     );
     if (record) {
       const mine = this.#take(record).then((taken) => taken !== undefined);
-      return { from: record.tab, mine, record };
+      return { from: record.tab, mine, own: false, record };
     }
     // Those left are of tabs last heard of as open: each is asked again.
     const later = await this.open(box, wanted);
-    return later && { mine: Promise.resolve(true), record: later };
+    return later && { mine: Promise.resolve(true), own: false, record: later };
   }
 
   /** `record` copied to this tab and marked taken, in one transaction; undefined when another tab took it first. */
@@ -264,7 +274,7 @@ export class KeptDrafts<R extends KeptRecord> {
       }
     }
     for (const old of gone) {
-      if (!old.taken) {
+      if (!(old.taken || this.#shelf.bare?.(old))) {
         dropped(old);
       }
     }

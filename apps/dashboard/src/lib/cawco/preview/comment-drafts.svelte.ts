@@ -5,120 +5,71 @@
  * a press outside leaves its words and its chips there for the next one,
  * and an upload in flight goes on), and each thread's reply, by its pin.
  * Each is a composer draft that keeps everything by reference (a comment's,
- * core comments.ts `CommentAttachment`), stored across a reload in the
- * composer's draft store under `comment:<artifact>:<key>`: read back once,
- * when it is first asked for; written as it changes, at most every 250ms,
- * and at once when the page goes away, this tab reloads itself, or the pane
- * lets the drafts go (`release`).
- *
- * Nothing of a draft is written until its read has landed: the empty draft
- * a composer starts with must not replace the stored one. What was typed
- * while the read was in flight is the newer, and stands.
+ * core comments.ts `CommentAttachment`), kept as every composer's is, a tab's
+ * own and offered on once its tab is gone (draft-keeping.ts), in the box
+ * `comment:<artifact>:<key>`: read back once, when it is first asked for. The
+ * next comment's holds where it stands on the page too, so its words never
+ * come back on what another tab was writing about.
  *
  * Loaded on demand with the composer and the thread (PreviewPane's comment
  * kit), so an artifact's own tab loads none of the composer's code at first
  * paint.
  */
 
-import { detach } from "@cawco/core/detach";
-import { loadDraft, saveDraft } from "../draft-store";
-import { keepsDrafts } from "../reload.svelte";
+import { DraftKeeping } from "../draft-keeping";
 import { ComposerDraft } from "../transcript/composer-draft.svelte";
 
-/** At most this often a draft is written, ms: the composer's. */
-const WRITE_MS = 250;
+export function commentDrafts(
+  artifact: () => string | null | undefined,
+  /** The words of `key`'s draft left for the tab they were taken from, open after all. */
+  onback: (key: string) => void
+) {
+  /** Each draft, by `<artifact>:<key>`, and what keeps it; nothing does while no artifact is known. */
+  const held = new Map<
+    string,
+    { draft: ComposerDraft; keeping: DraftKeeping | null }
+  >();
 
-export function commentDrafts(artifact: () => string | null | undefined) {
-  /** Each draft, by `<artifact>:<key>`. */
-  const drafts = new Map<string, ComposerDraft>();
-  /** The drafts whose stored copy has been read (or found unreadable). */
-  const landed = new Set<string>();
-  /** Drafts waiting to be written. */
-  const unwritten = new Set<string>();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-
-  const storeKey = (slot: string) => `comment:${slot}`;
-
-  function write(): Promise<void> {
-    clearTimeout(timer);
-    timer = undefined;
-    const writes = [...unwritten].flatMap((slot) => {
-      const draft = drafts.get(slot);
-      return draft ? [saveDraft(storeKey(slot), draft.keep)] : [];
-    });
-    unwritten.clear();
-    return Promise.all(writes).then(() => undefined);
-  }
-
-  window.addEventListener("pagehide", write);
-  const unkeep = keepsDrafts(write);
-
-  const slotOf = (key: string) => {
+  const of = (key: string) => {
     const id = artifact();
-    return id ? `${id}:${key}` : null;
+    const slot = `${id ?? ""}:${key}`;
+    const had = held.get(slot);
+    if (had) {
+      return had;
+    }
+    const draft = new ComposerDraft({ byReference: true });
+    const keeping = id
+      ? new DraftKeeping(draft, `comment:${slot}`, {
+          onback: () => {
+            if (artifact() === id) {
+              onback(key);
+            }
+          },
+        })
+      : null;
+    const made = { draft, keeping };
+    held.set(slot, made);
+    return made;
   };
 
   return {
     /** The draft for `key` (the next comment's, or a pin's reply), its stored copy read back the first time. */
-    draft: (key: string): ComposerDraft => {
-      const slot = slotOf(key) ?? `:${key}`;
-      const had = drafts.get(slot);
-      if (had) {
-        return had;
-      }
-      const draft = new ComposerDraft({ byReference: true });
-      drafts.set(slot, draft);
-      if (slotOf(key)) {
-        loadDraft(storeKey(slot)).then(
-          (stored) => {
-            landed.add(slot);
-            if (stored && !draft.hasContent) {
-              draft.fill(stored);
-            } else if (draft.hasContent) {
-              unwritten.add(slot);
-              timer ??= setTimeout(write, WRITE_MS);
-            }
-          },
-          () => {
-            // No database: this draft is kept only while the pane is.
-          }
-        );
-      }
-      return draft;
-    },
+    draft: (key: string): ComposerDraft => of(key).draft,
+    /** What keeps the draft for `key`; null while no artifact is known. */
+    keeping: (key: string): DraftKeeping | null => of(key).keeping,
     /** The draft for `key` changed: written soon. */
-    changed: (key: string) => {
-      const slot = slotOf(key);
-      if (!(slot && landed.has(slot))) {
-        return;
-      }
-      unwritten.add(slot);
-      timer ??= setTimeout(write, WRITE_MS);
-    },
+    changed: (key: string) => of(key).keeping?.changed(),
     /** The draft for `key` is said (or its pin is gone): its stored copy goes now. */
     discard: (key: string) => {
-      const slot = slotOf(key);
-      if (!slot) {
-        return;
-      }
-      drafts.get(slot)?.settle();
-      unwritten.delete(slot);
-      detach(
-        saveDraft(storeKey(slot), {
-          text: "",
-          images: [],
-          texts: [],
-          files: [],
-          canvas: null,
-        }),
-        "saveDraft"
-      );
+      const { draft, keeping } = of(key);
+      draft.settle();
+      keeping?.end();
     },
     /** The pane goes: what waits is written, and the keeping ends. */
     release: () => {
-      window.removeEventListener("pagehide", write);
-      unkeep();
-      detach(write(), "write");
+      for (const { keeping } of held.values()) {
+        keeping?.stop();
+      }
     },
   };
 }
