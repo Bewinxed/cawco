@@ -595,7 +595,9 @@ const gated: Gated[] = [
   // undeclared, what reads it draws nothing and nothing says so.
   bun("apps/dashboard/scripts/undeclared-properties-check.ts"),
   bun("apps/dashboard/scripts/lib-import-check.ts"),
-  bun("apps/dashboard/scripts/svelte-unused-css.ts"),
+  // What the compiler says of each component: a style rule it prunes, and
+  // any syntax Svelte has deprecated.
+  bun("apps/dashboard/scripts/svelte-compiled-check.ts"),
   // The release build's layers guard, over the house's sheets unbundled.
   bun("apps/dashboard/scripts/ladder-steps-check.ts"),
   bun("apps/dashboard/scripts/css-layers-check.ts"),
