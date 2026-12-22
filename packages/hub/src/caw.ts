@@ -62,7 +62,8 @@ import {
   harnessNamed,
   type PLAN_ORIGIN,
 } from "@cawco/core/harness/kinds";
-import type { OfferedMode } from "@cawco/core/harness/modes";
+import { modeUnchosen, type OfferedMode } from "@cawco/core/harness/modes";
+import { traitsOf } from "@cawco/core/harness/traits";
 import type { MachinePath } from "@cawco/core/machine-path";
 import type { OutsiderRule } from "@cawco/core/outsiders";
 import {
@@ -699,9 +700,8 @@ export const createCaw = ({
    * The permission mode a start of the project's conversation takes for
    * `event`, the most specific set one: the event route's that delivered
    * it, its routine's, the project's in effect (its own, its area's, the
-   * fleet's: db `inEffect`). Undefined: none is set,
-   * and the start takes the mode the person last chose for its harness on
-   * that machine (launches.ts `settleMode`).
+   * fleet's: db `inEffect`). Undefined: none is set, and {@link startOf}
+   * says which it takes.
    */
   const modeFor = (
     project: ProjectRow,
@@ -718,8 +718,9 @@ export const createCaw = ({
    * project/conversation.ts on the dashboard; {@link CawStart}): where
    * ({@link placeFor}), on the project's harness and model, in `mode` (the
    * start's own, {@link modeFor}), else the one the person last chose for
-   * that harness on that machine. Refused, in the words the project's head
-   * says it, while no machine is online.
+   * that harness on that machine, else Ask first (core `modeUnchosen`).
+   * Refused, in the words the project's head says it, while no machine is
+   * online.
    */
   const startOf = async (
     project: ProjectRow,
@@ -738,7 +739,10 @@ export const createCaw = ({
       cwd: place.cwd,
       harness,
       model: project.cawModel ?? null,
-      permissionMode: mode ?? db.chosenMode(place.machineId, harness) ?? null,
+      permissionMode:
+        mode ??
+        db.chosenMode(place.machineId, harness) ??
+        modeUnchosen(traitsOf(harness).permissionModes),
     };
     return start;
   };

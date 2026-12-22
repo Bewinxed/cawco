@@ -41760,7 +41760,7 @@
         ]
       },
       "CawStart": {
-        "description": "How every start of a project's conversation goes, the hub's start and the\nperson's alike (hub caw.ts `startOf`, `POST /api/projects/:id/caw/place`):\nwhere it runs, on the project's harness and model, in the project's mode\n(its own, its area's, the fleet's), else the one the person last chose for\nthat harness on that machine. A null mode is no mode: the start is refused\nwith the machine and harness to ask one for (core `ModeAsk`).",
+        "description": "How every start of a project's conversation goes, the hub's start and the\nperson's alike (hub caw.ts `startOf`, `POST /api/projects/:id/caw/place`):\nwhere it runs, on the project's harness and model, in the project's mode\n(its own, its area's, the fleet's), else the one the person last chose for\nthat harness on that machine, else Ask first (core `modeUnchosen`). A null\nmode: the harness has none (pi).",
         "type": "object",
         "properties": {
           "cwd": {

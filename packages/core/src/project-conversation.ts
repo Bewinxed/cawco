@@ -27,8 +27,8 @@ export const CAW_NO_MACHINE =
  * person's alike (hub caw.ts `startOf`, `POST /api/projects/:id/caw/place`):
  * where it runs, on the project's harness and model, in the project's mode
  * (its own, its area's, the fleet's), else the one the person last chose for
- * that harness on that machine. A null mode is no mode: the start is refused
- * with the machine and harness to ask one for (core `ModeAsk`).
+ * that harness on that machine, else Ask first (core `modeUnchosen`). A null
+ * mode: the harness has none (pi).
  */
 export interface CawStart {
   cwd: string;
