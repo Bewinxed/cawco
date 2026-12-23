@@ -125,6 +125,15 @@ export class PageFrames {
   private readonly heard: MutationObserver;
   /** Whether the page may have changed since the last settle: its elements, or a state its rules test. */
   private moved = true;
+  /**
+   * The frame a settle waits on for what changed, until it is drawn: due
+   * still, to every settle. Two run at once as a step is pressed (the last
+   * drawing's answer, and the gate that marks the elements the step moves),
+   * and one that took the change for settled as soon as the other waited
+   * for its frame paid the marks' restyle in its own task, 13 to 15 ms in
+   * WebKit with 400 rows more, 24 elements marked.
+   */
+  private drawing: Promise<void> | null = null;
 
   /** What Tune draws its marks in: its node is there, and its frame's step is asked through it. */
   private readonly own: Node;
@@ -217,17 +226,30 @@ export class PageFrames {
   }
 
   /** Whether the page has changed since it was last given a frame, the changes heard so far taken in. */
-  private looked(): boolean {
+  private changed(): boolean {
     this.hear(this.heard.takeRecords());
     return this.moved;
   }
 
-  /** The page's turn: where the page has changed, its next frame drawn (in Chromium laid out, the read going on in its rendering step); else a task. */
+  /** Whether the page has changed, or the frame of what changed is still to be drawn. */
+  private looked(): boolean {
+    return this.changed() || this.drawing !== null;
+  }
+
+  /** The page's turn: where the page has changed, its next frame drawn (in Chromium laid out, the read going on in its rendering step); a task after the one another settle waits on; else a task. */
   private turn(): Promise<void> {
-    if (this.looked()) {
-      this.moved = false;
-      return engine === "blink" ? laidOut(this.own) : nextFrame();
+    if (!this.changed()) {
+      return this.drawing ? this.drawing.then(nextTask) : nextTask();
     }
-    return nextTask();
+    this.moved = false;
+    const frame = (engine === "blink" ? laidOut(this.own) : nextFrame()).then(
+      () => {
+        if (this.drawing === frame) {
+          this.drawing = null;
+        }
+      }
+    );
+    this.drawing = frame;
+    return frame;
   }
 }
