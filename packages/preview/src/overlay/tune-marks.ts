@@ -1799,8 +1799,6 @@ export function tuneMarks(
   let marking: Marking | null = null;
   let pointed: HandleMeta | null = null;
   let held: HandleMeta | null = null;
-  /** Whether the held handle has moved: its figure stands whole in the window in the frame that moves it; a press that hasn't is painted as any change is. */
-  let dragging = false;
   /** The open popover: its handle, and its size as rendered, by which each paint stands it at the handle where the handle is drawn. */
   let openPop: {
     handle: HandleMeta;
@@ -2334,6 +2332,8 @@ export function tuneMarks(
 
   /** How far each label is moved from where it belongs. */
   const moves = new WeakMap<HTMLElement, Point>();
+  /** Where each label stands, as the last settling placed it: asked as the pointer moves, before the browser has styled the frame. */
+  const labelsAt = new WeakMap<HTMLElement, DOMRect>();
 
   const chipOf = (kind: Band["kind"], side: BoxSide) =>
     bandNodes.get(`${kind}:${side}`)?.chip;
@@ -2370,6 +2370,7 @@ export function tuneMarks(
     return () => {
       for (const [label, { x, y }] of shown) {
         moveLabel(label, { x: x.at - x.belongs, y: y.at - y.belongs });
+        labelsAt.set(label, new DOMRect(x.at, y.at, x.size, y.size));
       }
     };
   };
@@ -2444,8 +2445,9 @@ export function tuneMarks(
     if (under || !onBand) {
       return under;
     }
-    const chip = bandNodes.get(`${onBand.kind}:${onBand.side}`)?.chip;
-    return chip && insideOf(pt, chip.getBoundingClientRect()) ? onBand : null;
+    const chip = chipOf(onBand.kind, onBand.side);
+    const box = chip && labelsAt.get(chip);
+    return box && insideOf(pt, box) ? onBand : null;
   };
 
   /** The chosen element's box drawn: each band that isn't 0 with its figure, the active grip's bands marked, the one under the pointer offering Remove for its side. */
@@ -2688,13 +2690,7 @@ export function tuneMarks(
       unseenTillDraw = false;
       unmask();
     }
-    if (dragging) {
-      // A handle dragged: its figure stands whole in the window in the frame that moves it.
-      readSettled()();
-      wrote(painted);
-    } else {
-      settleLaidOut();
-    }
+    settleLaidOut();
   };
 
   /** Read and drawn in the frame that begins now. */
@@ -2721,23 +2717,14 @@ export function tuneMarks(
   /** Whether a paint after layout is due, which covers what is asked meanwhile, while its element stands to be noticed. */
   const paintDue = (): boolean =>
     laidOut !== null && (marking?.el ?? hovered)?.isConnected === true;
-  /**
-   * The marks drawn anew in the next frame, to stand where the page has their
-   * element in it: while it scrolls, changes size with the window, or is
-   * dragged. A paint waiting on layout's notice is taken over: that notice
-   * comes after this frame is drawn.
-   */
-  const follow = () => {
-    laidOut?.disconnect();
-    laidOut = null;
+  /** The marks drawn anew as the next frame begins, where there is nothing to lay out: their element gone, or their own box out of the document. */
+  const paintSoon = () => {
     if (!frame) {
       frame = requestAnimationFrame(paint);
     }
   };
   const repaint = () => {
-    if (dragging) {
-      follow();
-    } else if (!(frame || paintDue())) {
+    if (!(frame || paintDue())) {
       paintLaidOut();
     }
   };
@@ -2746,9 +2733,11 @@ export function tuneMarks(
    * browser has laid the page out for it (laid-out.ts): read there, the
    * marks force nothing of the page's; written there, the outline and the
    * handles are painted in that very frame, the one a press lands in.
-   * Every pick's marking paints so: no task of the pick's (the press's, the
-   * selection's) reads layout, which would force the page's pending style
-   * and layout into it. An IntersectionObserver's notice, which this was,
+   * Every paint is one: no task of a pick's (the press's, the selection's)
+   * and no frame's callback reads layout, which would force the page's
+   * pending style and layout into it (a handle dragged, painted as its frame
+   * began, paid each step's own restyle there: 13 to 24 ms of 12 to 17
+   * frames a drag in WebKit with 400 rows more). An IntersectionObserver's notice, which this was,
    * comes after the frame is painted, and its writes waited a frame more.
    * A repaint asked meanwhile waits for it.
    */
@@ -2757,7 +2746,7 @@ export function tuneMarks(
     laidOut = null;
     const target = marking?.el ?? hovered;
     if (!target?.isConnected) {
-      follow();
+      paintSoon();
       return;
     }
     if (frame) {
@@ -2779,7 +2768,7 @@ export function tuneMarks(
       }
     });
     if (!takeBack) {
-      follow();
+      paintSoon();
       return;
     }
     laidOut = asked;
@@ -2846,7 +2835,6 @@ export function tuneMarks(
           return;
         }
         drag.moved = true;
-        dragging = true;
         closePop();
       }
       let way = meta.inward;
@@ -2867,7 +2855,6 @@ export function tuneMarks(
       }
       drag.pressed = !drag.moved && event.type === "pointerup";
       held = null;
-      dragging = false;
       repaint();
     };
     button.addEventListener("pointerup", letGo);
@@ -3015,7 +3002,7 @@ export function tuneMarks(
   };
   const onViewportChange = () => {
     if (hovered || marking) {
-      follow();
+      repaint();
     }
   };
   let observedEl: Element | null = null;
@@ -3024,10 +3011,6 @@ export function tuneMarks(
   const resizeObserver = new FirstSizeWatch(() => {
     const target = observedEl;
     if (!target) {
-      return;
-    }
-    if (dragging) {
-      repaint();
       return;
     }
     laidOut?.disconnect();
@@ -3053,10 +3036,6 @@ export function tuneMarks(
       frame ||
       (shownAt && sameBox(shownAt, inTop(target, DOMRect.fromRect(box))))
     ) {
-      return;
-    }
-    if (dragging) {
-      follow();
       return;
     }
     // Drawn in the next frame, and read there: this notice comes once its frame is painted, and a read in it pays the layout of what the page has changed since (108 ms in Chromium at 4x as a hot update landed).
@@ -3127,7 +3106,6 @@ export function tuneMarks(
     observeTarget(next?.el ?? null);
     if (!next || switched) {
       held = null;
-      dragging = false;
       pointed = null;
       lastChosenOne = null;
       lastChosenRect = null;
@@ -3224,7 +3202,6 @@ export function tuneMarks(
       marking = null;
       pointed = null;
       held = null;
-      dragging = false;
       pointer = null;
       onBand = null;
       bands = [];
