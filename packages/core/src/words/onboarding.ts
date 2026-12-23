@@ -294,6 +294,12 @@ export const firstRunWords = {
     readying: (agent: string) => `Getting ${agent} ready…`,
     installing: (agent: string) => `Installing ${agent}…`,
     notStarted: "Your request didn't start",
+    notInstalled: (agent: string, machine: string) =>
+      `${agent} didn't install on ${machine}`,
+    /** What an installer printed last, for a screen reader. */
+    installerSaid: "What the installer said",
+    copySaid: "Copy what the installer said",
+    otherAgent: "Choose another agent",
     /** An agent whose install failed, or one too old to run. */
     mend: (state: "failed" | "outdated", agent: string) =>
       state === "failed" ? `Install ${agent} again` : `Update ${agent}`,
@@ -304,6 +310,7 @@ export const firstRunWords = {
     installing: "Installing",
     failed: "Didn't install",
     outdated: "Needs an update",
+    free: "Free model",
   },
   folders: {
     title: (machine: string) => `Folder on ${machine}`,

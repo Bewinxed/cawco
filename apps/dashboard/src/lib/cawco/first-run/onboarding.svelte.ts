@@ -45,6 +45,7 @@ import {
   type FoundAgent,
   type FoundFolder,
   foldersOn,
+  freeModelOn,
   freshFolder,
 } from "./found";
 import { SigningIn, usualWay } from "./signing-in.svelte";
@@ -88,10 +89,18 @@ export class Onboarding {
       folder: z.string().nullable(),
       /** The account being signed in, by its way's key; `""` while the ways are listed. */
       way: z.string().nullable(),
+      /** OpenCode runs on its free model: the person said so, in place of a sign-in. */
+      free: z.boolean(),
       /** The sign-in was pressed for the request: it starts once signed in. */
       goesOn: z.boolean(),
     }),
-    () => ({ harness: null, folder: null, way: null, goesOn: false })
+    () => ({
+      harness: null,
+      folder: null,
+      way: null,
+      free: false,
+      goesOn: false,
+    })
   );
   readonly #words: { discard: () => void };
   /** The folders found on the computer; null until it has answered. */
@@ -122,13 +131,14 @@ export class Onboarding {
 
     // The draft follows what is picked here: the agent, its computer, the folder.
     $effect(() => {
-      const { machine, agent, folder } = this;
+      const { machine, agent, folder, free } = this;
       untrack(() => {
         if (machine) {
           this.draft.machineIds = [machine.machineId];
         }
         if (agent) {
           this.draft.harnessPick = agent.kind;
+          this.draft.model = free ?? "";
         }
         if (folder && this.draft.repo === undefined) {
           this.draft.cwd = folder.path;
@@ -243,6 +253,10 @@ export class Onboarding {
       null
     );
   });
+  /** No agent is there, and every install tried here failed. */
+  readonly agentless = $derived(
+    this.agents !== null && this.agents.every((one) => one.state === "failed")
+  );
   /** The folders offered: those found, with one picked by hand before them; the fresh one where there is none. */
   readonly offered = $derived.by((): FoundFolder[] => {
     const found = this.folders ?? [];
@@ -280,18 +294,30 @@ export class Onboarding {
   readonly choosing = $derived(this.#kept.value.way === "");
   readonly goesOn = $derived(this.#kept.value.goesOn);
 
+  /** The free model OpenCode has with nobody signed in, which the person may choose. */
+  readonly freeModel = $derived(
+    this.agent?.kind === "opencode" && this.machine
+      ? freeModelOn(this.machine)
+      : undefined
+  );
+  /** That model, chosen: the request runs on it. */
+  readonly free = $derived(this.#kept.value.free ? this.freeModel : undefined);
   /** The agent has no sign-in to start on: by the machine's report, else by the hub's check of the start. */
   readonly signedOut = $derived.by(
     () =>
-      this.agent?.state === "signed-out" ||
-      this.draft.refusal?.fix === "sign-in"
+      !this.free &&
+      (this.agent?.state === "signed-out" ||
+        this.draft.refusal?.fix === "sign-in")
   );
   /** The login the computer has already for the agent, which a start can take over: who it is. */
   readonly login = $derived.by((): string | null =>
     this.agent && claudeOut(this.agent) ? this.#home : null
   );
   /** The agent is there and signed in. */
-  readonly ready = $derived(this.agent?.state === "ready" && !this.signedOut);
+  readonly ready = $derived(
+    (this.agent?.state === "ready" || this.free !== undefined) &&
+      !this.signedOut
+  );
   /** The account a sign-in is to: the agent's usual one, else the agent itself. */
   readonly accountName = $derived.by(() => {
     if (!this.agent) {
@@ -313,7 +339,10 @@ export class Onboarding {
     if (this.agents === null) {
       return "reading";
     }
-    if (this.agents.length === 0) {
+    if (
+      this.agents.length === 0 ||
+      (this.agentless && this.#kept.value.harness === null)
+    ) {
       return "agent";
     }
     return this.#kept.value.way === null ? "ask" : "sign-in";
@@ -323,6 +352,11 @@ export class Onboarding {
   pickAgent(kind: HarnessKind): void {
     this.#kept.value.harness = kind;
     this.#kept.value.goesOn = false;
+  }
+
+  /** Back to the agents to install, after one that didn't. */
+  otherAgent(): void {
+    this.#kept.value.harness = null;
   }
 
   pickFolder(path: string): void {
@@ -382,6 +416,12 @@ export class Onboarding {
     if (next.flow?.phase === "idle") {
       detach(next.open(), "open the sign-in");
     }
+  }
+
+  /** OpenCode on its free model, with nobody signed in. */
+  useFree(): void {
+    this.#kept.value.free = true;
+    this.#kept.value.way = null;
   }
 
   /** Lists every way the agent signs in. */

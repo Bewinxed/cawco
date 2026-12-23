@@ -152,25 +152,39 @@
     };
   });
   /** Why the request can't go, or didn't: its line, over the act. */
-  const problem = $derived.by((): { title: string; body?: string } | null => {
-    if (step !== "ask" || flow.starting) {
-      return null;
+  const problem = $derived.by(
+    (): {
+      title: string;
+      body?: string;
+      /** An installer's own output. */
+      lines?: string[];
+    } | null => {
+      if (step !== "ask" || flow.starting) {
+        return null;
+      }
+      if (flow.showing?.state === "failed") {
+        return { title: words.ask.notStarted, body: flow.showing.error };
+      }
+      if (flow.refused) {
+        return { title: flow.refused };
+      }
+      const { agent } = flow;
+      if (agent?.state === "failed") {
+        return {
+          title: words.ask.notInstalled(agent.name, flow.machineName),
+          lines: (agent.said ?? "").split("\n").filter((line) => line.trim()),
+        };
+      }
+      if (agent?.said) {
+        return { title: agent.said };
+      }
+      if (!flow.ready || flow.goesOn) {
+        return null;
+      }
+      const held = flow.held;
+      return held ? { title: held } : null;
     }
-    if (flow.showing?.state === "failed") {
-      return { title: words.ask.notStarted, body: flow.showing.error };
-    }
-    if (flow.refused) {
-      return { title: flow.refused };
-    }
-    if (flow.agent?.said) {
-      return { title: flow.agent.said };
-    }
-    if (!flow.ready || flow.goesOn) {
-      return null;
-    }
-    const held = flow.held;
-    return held ? { title: held } : null;
-  });
+  );
 
   /**
    * The request is on its way: everything but its words has gone, and the
@@ -243,7 +257,7 @@
         out:crossOut
       >
         <section
-          class="flex min-h-0 flex-1 flex-col gap-groups overflow-y-auto pt-[4dvh] pb-groups no-scrollbar desk:pt-[11dvh] desk:gap-sections"
+          class="flex min-h-0 flex-1 flex-col gap-groups overflow-y-auto -mx-inset px-inset desk:-mx-sections desk:px-sections pt-[4dvh] pb-groups no-scrollbar desk:pt-[11dvh] desk:gap-sections"
         >
           {#if title}
             <div class={RESTS} data-gone={sent || undefined}>
@@ -322,6 +336,16 @@
                 <A.AlertTitle>{problem.title}</A.AlertTitle>
                 {#if problem.body}
                   <A.AlertDescription>{problem.body}</A.AlertDescription>
+                {:else if problem.lines?.length}
+                  <A.AlertDescription>
+                    <MonoWell
+                      copy={problem.lines.join("\n")}
+                      copyLabel={words.ask.copySaid}
+                      label={words.ask.installerSaid}
+                      lines={problem.lines}
+                      rows={Math.min(problem.lines.length, 3)}
+                    />
+                  </A.AlertDescription>
                 {/if}
               </A.Alert>
             </div>
@@ -344,6 +368,15 @@
                     type="button">{words.ask.separately}</button
                   >
                 </p>
+              {/if}
+              {#if flow.agentless}
+                <Button
+                  class="ms-auto flex-none max-desk:ms-0"
+                  label={words.ask.otherAgent}
+                  onclick={() => flow.otherAgent()}
+                  size="lg"
+                  variant="neutral"
+                />
               {/if}
               <Button
                 class="flex-none"

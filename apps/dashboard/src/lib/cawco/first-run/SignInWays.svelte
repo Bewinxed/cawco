@@ -6,6 +6,8 @@
    */
   import { choiceKey } from "@cawco/core/accounts";
   import { accountsWords } from "@cawco/core/words/accounts";
+  import { conversationWords } from "@cawco/core/words/project-conversation";
+  import { iconCardVariants } from "#lib/components/ui/icon-card/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { IconChevronRight } from "#lib/icons.js";
@@ -33,6 +35,17 @@
 </script>
 
 <div class="flex min-h-0 max-w-136 flex-col gap-items">
+  {#if flow.freeModel}
+    <!-- Where the work goes is said before the press (words/project-conversation `freeGoesTo`). -->
+    <button
+      class={iconCardVariants({ class: "flex-none gap-inside" })}
+      onclick={() => flow.useFree()}
+      type="button"
+    >
+      <span class="type-label">{conversationWords.useFree}</span>
+      <span class="text-pretty text-tx-2">{conversationWords.freeGoesTo}</span>
+    </button>
+  {/if}
   {#if ways.length > SEARCHED_FROM}
     <Input
       aria-label={words.search}

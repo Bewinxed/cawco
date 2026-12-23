@@ -26,14 +26,14 @@
       <button
         class={iconCardVariants({
           class:
-            "gap-items desk:min-h-40 max-desk:grid max-desk:grid-cols-(--row) max-desk:items-center max-desk:gap-x-groups max-desk:gap-y-0",
+            "gap-items desk:grid desk:min-h-40 desk:grid-rows-[1fr_auto_2lh] max-desk:grid max-desk:grid-cols-(--row) max-desk:items-center max-desk:gap-x-groups max-desk:gap-y-0",
         })}
         onclick={() => flow.install(kind)}
         style:--row="calc(var(--spacing) * 10) minmax(0, 1fr)"
         type="button"
       >
         <HarnessLogo class="size-10 max-desk:row-span-2" harness={kind} />
-        <span class="type-title desk:mt-auto">{harnessName(kind)}</span>
+        <span class="type-title">{harnessName(kind)}</span>
         <span class="text-pretty text-tx-2"
           >{firstRunWords.install.uses[kind]}</span
         >
