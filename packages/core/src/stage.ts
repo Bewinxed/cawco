@@ -371,6 +371,21 @@ export const SHEET_PATH = "/@cawco/sheet";
  */
 export const OWN_PATH = "/@cawco/own";
 
+/**
+ * Where a canvas page asks what the stage says of a load that failed,
+ * beside the page as {@link SHEET_PATH} is: of a states file (`?file=…`), of
+ * each held one drawn from a module (`?module=…`, its address), or of what
+ * every story stands on (neither). The stage keeps a module's error before
+ * it answers that module's request, so the answer holds it.
+ */
+export const SAID_PATH = "/@cawco/said";
+/** The stage's word on one states file: the problem of its own that stops it (missing, or a module that doesn't compile), null when it served every module of it. */
+export interface StageSaid {
+  error: StageError | null;
+  /** From the toolchain root; null for what every story stands on. */
+  file: string | null;
+}
+
 /** Where the daemon reads a canvas's newest {@link RenderReport} (`?file=…` per section), next to the stage. */
 export const REPORT_PATH = "/__cawco/report";
 
@@ -1565,11 +1580,10 @@ export const SECTION_WRITTEN = "cawco:section-written";
 
 /**
  * The stage's word to its pages that a module failed to compile as a page
- * asked for it (Vite's error, sent just before), with the states files
+ * asked for it, its error with it, with the states files
  * (from the toolchain root) whose sections are drawn from that module: each
  * such section a page has drawn says so in its own place, its last drawing
- * taken down, until its next save that compiles draws it again. Sent after
- * Vite's own error, so the page reads that error's words with it.
+ * taken down, until its next save that compiles draws it again.
  */
 export const SECTION_BROKEN = "cawco:section-broken";
 

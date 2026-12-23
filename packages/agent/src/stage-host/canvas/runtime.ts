@@ -57,15 +57,17 @@ import {
   type PageError,
   pageByOf,
   RENDER_STATE_PARAM,
+  SAID_PATH,
   type Scheme,
   SECTION_BROKEN,
   SECTION_MENDED,
-  SECTION_MISSING,
   SECTION_SWAPPED,
   SECTION_WRITTEN,
   type SectionPlan,
   type SheetOnPage,
   type SheetRead,
+  type StageError,
+  type StageSaid,
   type Story,
   type StoryThrew,
   sectionName,
@@ -87,7 +89,7 @@ import {
 import { openFrame } from "./frame-doc";
 import { holdFocus } from "./held-focus";
 import { holdPageScroll } from "./held-scroll";
-import { fromRoot, pageError } from "./measure";
+import { pageError } from "./measure";
 import { type OwnAsked, ownAnswerOf, ownModulesOf } from "./own";
 import {
   type BodyWidth,
@@ -131,8 +133,6 @@ import { bootStage } from "./stage";
 import { csfOf, StoryPreparer, storySpec, writtenArgs } from "./story-ready";
 import "./window-events";
 
-/** How long a section's failed import waits for the stage's words. Our call: Vite sends them before it answers the request. */
-const STAGE_SAYS_MS = 1000;
 /** How often a page whose import the stage never answered asks whether it answers again: Vite's client pings a restarted server each second (its `waitForSuccessfulPing`). */
 const STAGE_PING_MS = 1000;
 
@@ -614,32 +614,60 @@ function framePage(
   // A width's document that never opened is every section's failure, said in each section's place.
   ready.catch(heard);
 
-  /*
-   * What the stage said of a module it couldn't serve: Vite's error, which
-   * its server sends every page as it answers that request 500 (its
-   * `logError`), here as the entry's `cawco:stage-error`. The browser's own
-   * error for the failed import names only the URL ("Failed to fetch
-   * dynamically imported module"), so a section that didn't load says the
-   * stage's words.
+  /**
+   * What the stage says of a load that failed (core `SAID_PATH`), beside the
+   * page. The browser's own error for a module the stage couldn't serve
+   * names only its URL ("Failed to fetch dynamically imported module"), so
+   * a section that didn't load says the stage's words where it has some. A
+   * stage that is away is waited for, and says nothing of what it said
+   * before.
    */
-  let stageSaid: { at: number; failure: SectionFailure } | null = null;
-  const stageHeard = new Set<() => void>();
-  const saidSince = (since: number): SectionFailure | null =>
-    stageSaid && stageSaid.at >= since ? stageSaid.failure : null;
-  /** The stage's words for an import that began at `since` and failed: heard since, or within {@link STAGE_SAYS_MS}; null when it said none. */
-  async function stageWords(since: number): Promise<SectionFailure | null> {
-    if (!saidSince(since)) {
-      await new Promise<void>((done) => {
-        const finish = () => {
-          clearTimeout(timer);
-          stageHeard.delete(finish);
-          done();
-        };
-        const timer = setTimeout(finish, STAGE_SAYS_MS);
-        stageHeard.add(finish);
-      });
+  async function stageSaid(
+    asked: Record<string, string>
+  ): Promise<StageSaid[]> {
+    const at = new URL(
+      SAID_PATH.slice(SAID_PATH.lastIndexOf("/") + 1),
+      location.href
+    );
+    at.search = new URLSearchParams(asked).toString();
+    try {
+      const answer = await fetch(at, { cache: "no-store" });
+      if (answer.ok) {
+        return await answer.json();
+      }
+    } catch {
+      // Away: starting again, or the page's way to it was let go.
     }
-    return saidSince(since);
+    await stageAnswers(base);
+    return [];
+  }
+  /** The stage's problem as a section's failure; its place where its file is in the project. */
+  const failureOf = ({
+    column,
+    file,
+    frame: code,
+    kind = "compile",
+    line,
+    message,
+  }: StageError): SectionFailure => {
+    const inRoot = !file.startsWith("..");
+    return {
+      kind,
+      frame: code?.trim() || null,
+      error: {
+        message: message.trim(),
+        file: inRoot ? file : null,
+        line: inRoot ? line : null,
+        column: inRoot ? column : null,
+      },
+    };
+  };
+  /** The stage's words for why states file `file` didn't load, or what every story stands on (null); null when it served every module. */
+  async function stageWords(
+    file: string | null
+  ): Promise<SectionFailure | null> {
+    const [word] = await stageSaid(file === null ? {} : { file });
+    return word?.error ? failureOf(word.error) : null;
   }
   /** What a section's own code threw, in the page's words. */
   const thrownFailure = (error: unknown): SectionFailure => ({
@@ -647,15 +675,15 @@ function framePage(
     frame: null,
     error: pageError(error, root, base),
   });
-  /** Why a section's import that began at `since` failed: the stage's words for it; else the page's own error. */
+  /** Why the load of `file` ({@link stageWords}) failed: the stage's words for it; else the page's own error. */
   async function loadFailure(
     error: unknown,
-    since: number
+    file: string | null
   ): Promise<SectionFailure> {
-    return (await stageWords(since)) ?? thrownFailure(error);
+    return (await stageWords(file)) ?? thrownFailure(error);
   }
   /**
-   * `load`'s modules, loaded again once the stage answers when the stage
+   * `load`'s modules, `file`'s, loaded again once the stage answers when the stage
    * said nothing of their failure: a request it never answered (it was
    * starting again, or the page's way to it was let go) is no failure of
    * the section's, and the browser fetches a module that failed so again
@@ -664,15 +692,16 @@ function framePage(
    * the stage answering, fails as it did. Vite's client reloads the page
    * once its server is back, which a load waiting here lets happen.
    */
-  async function fromStage<T>(load: () => Promise<T>): Promise<T> {
-    const since = performance.now();
+  async function fromStage<T>(
+    file: string | null,
+    load: () => Promise<T>
+  ): Promise<T> {
     try {
       return await load();
     } catch (error) {
-      if (await stageWords(since)) {
+      if (await stageWords(file)) {
         throw error;
       }
-      await stageAnswers(base);
       return await load();
     }
   }
@@ -680,22 +709,24 @@ function framePage(
   /*
    * What every story stands on (the app's global styles, the preview
    * file's decorators and parameters), loaded once into the width's
-   * document as it opens, after the stage's words are heard there: a save
+   * document as it opens: a save
    * that broke one of them is every section's failure, said in each
    * section's place with the stage's words for it, and the page stays up.
-   * Vite reloads the document on the next save that compiles (no module of
-   * its graph accepts an edit to them), which draws it again.
+   * Vite reloads the document on the next save that compiles where no module
+   * of its graph accepts an edit to them; a sheet accepts its own and never
+   * ran here, so the next update reloads it (`cawco:updates`).
    */
   let preview: StoryStands = {};
+  let sharedFailed = false;
   const sharedLoaded: Promise<{ failure: SectionFailure } | null> = ready.then(
     async (opened) => {
-      const since = performance.now();
       try {
-        preview = await fromStage(() => opened.entry.shared());
+        preview = await fromStage(null, () => opened.entry.shared());
         return null;
       } catch (error) {
         heard(error);
-        return { failure: await loadFailure(error, since) };
+        sharedFailed = true;
+        return { failure: await loadFailure(error, null) };
       }
     },
     (error: unknown) => ({ failure: thrownFailure(error) })
@@ -735,35 +766,6 @@ function framePage(
     return pageGround;
   };
 
-  /** Vite's words for a module it couldn't serve, heard in the width's document (host.ts `entryModule`), kept for the section whose import they answer. */
-  function stageSays(err: WindowEventMap["cawco:stage-error"]["detail"]): void {
-    if (!err?.message) {
-      return;
-    }
-    const at = (err.loc?.file ?? err.id ?? "").split("?")[0] ?? "";
-    const inRoot = at.startsWith(`${root}/`);
-    stageSaid = {
-      at: performance.now(),
-      failure: {
-        kind: err.pluginCode === SECTION_MISSING ? "missing" : "compile",
-        frame: err.frame?.trim() || null,
-        error: {
-          message: err.message.trim(),
-          file: inRoot ? fromRoot(at, root) : null,
-          line: inRoot ? (err.loc?.line ?? null) : null,
-          // Vite's (Rollup's) column is 0-based.
-          column:
-            inRoot && typeof err.loc?.column === "number"
-              ? err.loc.column + 1
-              : null,
-        },
-      },
-    };
-    for (const done of stageHeard) {
-      done();
-    }
-  }
-
   /**
    * The width's document made the canvas's as it opens: the page's own
    * rules for what draws in it at its head, its focus, scroll and frames
@@ -790,9 +792,6 @@ function framePage(
       heard(event.error ?? event.message)
     );
     win.addEventListener("unhandledrejection", (event) => heard(event.reason));
-    win.addEventListener("cawco:stage-error", (event) => {
-      stageSays(event.detail);
-    });
 
     let rewriting = false;
     // Rewritten in the next task, never in the microtask behind the
@@ -1173,12 +1172,11 @@ function framePage(
         return;
       }
       const { entry } = frame;
-      const since = performance.now();
       section.loadedFrom = Date.now();
       threwSinceLoad.delete(section);
       let loaded: SectionModule;
       try {
-        loaded = await fromStage(async () => {
+        loaded = await fromStage(section.file, async () => {
           // One load's alone: a load tried again asks anew, since a save between them moved what the first was answered.
           const own = ownAsked.get(section);
           ownAsked.delete(section);
@@ -1189,7 +1187,7 @@ function framePage(
         });
       } catch (error) {
         // Said on the section until it loads, never among the page's errors, which stand for good.
-        section.failure = await loadFailure(error, since);
+        section.failure = await loadFailure(error, section.file);
         mode()?.failed(section, section.failure);
         later();
         section.loading = undefined;
@@ -1376,30 +1374,51 @@ function framePage(
         );
       }
     };
+    /** How many updates Vite has sent the document. */
+    let updatesSeen = 0;
     /**
-     * The drawn sections an update reached that a module of the update
-     * failed for: it compiled and threw as it ran, or imports a name that
-     * isn't there. The section is loaded again, which says the error where
-     * the module still stands in its way, as a fresh open does. Its
-     * framework can't swap that module from here on: its run let go of what
-     * it accepted.
+     * A module compiled and didn't run as an update applied: it threw, or
+     * imports a name that isn't there. Each drawn section drawn from it says
+     * so in its own place, as a load that threw does; one the same save
+     * reaches that isn't stays as it stands, with what was pressed in it.
+     * Its framework can't swap that module from here on, the module's run
+     * having let go of what it accepted, so the section stands as never
+     * loaded and the next save that reaches it loads it again; at once,
+     * where one has come already. A module that doesn't compile is the
+     * stage's to say (SECTION_BROKEN).
      */
-    const updateFailed = new Set<Section>();
-    win.addEventListener("cawco:update-failed", (event) => {
-      const named = event.detail === null ? null : sectionOf(event.detail);
-      for (const section of named ? [named] : swapPending) {
-        updateFailed.add(section);
+    const updateFailed = async (url: string) => {
+      if (!frame) {
+        return;
       }
-    });
-    /** Each of `failed` loaded again, a task after the update: one the stage broke has its words by then, and waits for the save that mends it. */
-    const loadFailed = async (failed: Section[]) => {
-      await nextTask();
-      for (const section of failed) {
-        if (section.loaded && !section.failure) {
+      const seen = updatesSeen;
+      const failed = frame.entry.failed(url);
+      const words = await stageSaid({ module: failed.module });
+      const drawn = words.flatMap(({ error, file }) => {
+        const section = error ? null : sectionOf(file ?? "");
+        return section ? [section] : [];
+      });
+      if (drawn.length === 0) {
+        return;
+      }
+      const threw = await failed.thrown();
+      for (const section of drawn.filter((one) => one.loaded && !one.failure)) {
+        if (threw) {
+          brokenAt.set(section.file, performance.now());
+          section.failure = thrownFailure(threw.error);
+          section.loaded = false;
+          section.loading = undefined;
+          mode()?.failed(section, section.failure);
+        }
+        if (!threw || seen !== updatesSeen) {
           loadAgain(section);
         }
       }
+      later();
     };
+    win.addEventListener("cawco:update-failed", (event) =>
+      quietly(updateFailed(event.detail))
+    );
     /** The sections a save swapped in place, read again off screen; a task after the update, when the words of a save that broke one, queued behind it in Vite's client, are heard. */
     const readSwapped = async (swapped: Section[]) => {
       await nextTask();
@@ -1422,14 +1441,13 @@ function framePage(
       threwSinceLoad.delete(section);
       // Loaded again: it is read as it is shown, never as swapped too.
       swapPending.delete(section);
-      updateFailed.delete(section);
       section.mod = mod;
       section.loadedFrom = Date.now();
       section.interactions.clear();
       section.probes.clear();
       const since = performance.now();
       quietly(
-        fromStage(() => ownMade(section)).then(
+        fromStage(section.file, () => ownMade(section)).then(
           () => {
             // Loaded again since, or a save that broke it was said after this update began: it stays said until the next.
             if (
@@ -1442,7 +1460,7 @@ function framePage(
             dispatchEvent(new CustomEvent("cawco:hmr"));
           },
           async (error: unknown) => {
-            section.failure = await loadFailure(error, since);
+            section.failure = await loadFailure(error, section.file);
             mode()?.failed(section, section.failure);
             later();
           }
@@ -1451,7 +1469,7 @@ function framePage(
     });
     /*
      * A save broke a module a drawn section is drawn from (the stage's
-     * SECTION_BROKEN, just after Vite's error for it): the section says so in
+     * SECTION_BROKEN, Vite's error with it): the section says so in
      * its own place, with the stage's words, its drawings taken down, rather
      * than standing at what it drew before the save, or at half of it. Vite
      * applies none of an update a module of which failed (its client calls
@@ -1464,12 +1482,9 @@ function framePage(
     const brokenAt = new Map<string, number>();
     win.addEventListener(SECTION_BROKEN, (event) => {
       const now = performance.now();
-      const failure: SectionFailure = saidSince(now - STAGE_SAYS_MS) ?? {
-        kind: "compile",
-        frame: null,
-        error: { message: "", file: null, line: null, column: null },
-      };
-      for (const file of event.detail ?? []) {
+      const { error, files: broken } = event.detail;
+      const failure = failureOf(error);
+      for (const file of broken) {
         const section = sectionOf(file);
         if (!section?.loaded) {
           continue;
@@ -1516,6 +1531,11 @@ function framePage(
      * the page.
      */
     win.addEventListener("cawco:updates", (event) => {
+      updatesSeen += 1;
+      if (sharedFailed) {
+        location.reload();
+        return;
+      }
       const updated = new Set((event.detail ?? []).map(sectionOfPath));
       const reached = new Set(failedReached);
       failedReached.clear();
@@ -1533,14 +1553,6 @@ function framePage(
     });
     win.addEventListener("cawco:after-update", () => {
       mode()?.updated();
-      if (updateFailed.size > 0) {
-        const failed = [...updateFailed];
-        updateFailed.clear();
-        for (const section of failed) {
-          swapPending.delete(section);
-        }
-        quietly(loadFailed(failed));
-      }
       if (swapPending.size > 0) {
         const swapped = [...swapPending];
         swapPending.clear();

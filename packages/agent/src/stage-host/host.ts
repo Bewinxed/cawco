@@ -89,6 +89,7 @@ import {
   REPORT_VIEW_PARAM,
   type RenderReport,
   type ReportAnswer,
+  SAID_PATH,
   SECTION_BROKEN,
   SECTION_MENDED,
   SECTION_MISSING,
@@ -107,6 +108,7 @@ import {
   STORY_FILE,
   type StageError,
   type StageFramework,
+  type StageSaid,
   type StageToolchain,
   type StageWritten,
   type StoryOp,
@@ -914,7 +916,7 @@ declare module "vite/types/customEvent.d.ts" {
   interface CustomEventMap {
     [SECTION_HELD]: { file: string; key: string };
     [SECTION_WRITTEN]: { file: string };
-    [SECTION_BROKEN]: { files: string[] };
+    [SECTION_BROKEN]: { error: StageError; files: string[] };
     [SECTION_MENDED]: { files: string[] };
     [SECTION_SWAPPED]: { files: string[] };
   }
@@ -1120,6 +1122,54 @@ async function heldReached(
     })
   );
   return { reloaded, swapped: swapped.sort() };
+}
+
+/** The held states files drawn from the module at `address` ({@link SAID_PATH}): the one it is the section module of, else each whose files hold its file. */
+async function drawnFromModule(
+  dev: DevServer,
+  address: string
+): Promise<string[]> {
+  // Decoded as Vite's middleware takes a request's.
+  const mod = await dev.environments.client.moduleGraph.getModuleByUrl(
+    decodeURI(graphAddress(address, dev.config.base))
+  );
+  const section = mod?.id ? sectionOfId(mod.id) : null;
+  if (section !== null) {
+    return [section];
+  }
+  const file = mod?.file;
+  if (!file) {
+    return [];
+  }
+  const held = await Promise.all(
+    [...heldSections.keys()].map((sheet) =>
+      drawnSet(sheet).then(
+        ({ files }) => (files.has(file) ? [sheet] : []),
+        // Taken away, or it doesn't read: its section says that itself.
+        (): string[] => []
+      )
+    )
+  );
+  return held.flat();
+}
+
+/** What the stage says at {@link SAID_PATH}: its own problems (a page's are the page's to say), the newest of those that stop each states file asked after. */
+async function saidAsked(
+  dev: DevServer,
+  asked: URLSearchParams
+): Promise<StageSaid[]> {
+  const own = [...stageErrors.values()].filter((one) => one.kind !== "page");
+  const module = asked.get("module");
+  const file = asked.get("file");
+  if (module === null && file === null) {
+    return [{ error: own.at(-1) ?? null, file: null }];
+  }
+  const files =
+    module === null ? [file ?? ""] : await drawnFromModule(dev, module);
+  return files.map((one) => ({
+    error: own.findLast((each) => each.sheets.includes(one)) ?? null,
+    file: one,
+  }));
 }
 
 /**
@@ -1483,8 +1533,7 @@ function previewFile(): string | null {
  * `cawco:updates` with the modules an update names, before it applies (a
  * section that failed to load, among them, loads again),
  * `cawco:after-update` after any update, this page's or not (the canvas
- * lays its drawing out), `cawco:stage-error` with Vite's error for a module
- * it couldn't serve, which a section that didn't load says,
+ * lays its drawing out),
  * {@link SECTION_SWAPPED} with the sections a component's save reaches,
  * which its framework swaps in place and the page reads again off screen,
  * {@link SECTION_WRITTEN} with a states file found missing that is written
@@ -1498,27 +1547,45 @@ function entryModule(runtime: "runtime.js" | "reader.js"): string {
   return `const BASE = new URL(import.meta.url).pathname.replace(/\\/@id\\/.*$/, "");
 const at = (address) => new URL(BASE + address, location.href).href;
 let linked;
+let updates = [];
+const sameModule = (address) => {
+  const [path, query = ""] = address.split("?");
+  const kept = query.split("&").filter((one) => one && !/^(?:t=\\d+|import=?)$/.test(one));
+  return kept.length > 0 ? path + "?" + kept.join("&") : path;
+};
 if (new URLSearchParams(location.search).has(${JSON.stringify(WIDTH_DOCUMENT_PARAM)})) {
   window.__cawcoFrame = import("${VIRTUAL_STAGE}adapter.js").then(({ mountStory }) => ({
     adapter: { mountStory },
     shared: ${sharedLoad()},
+    // The browser keeps what a module threw at its address, and Vite's client asks for an updated one at its own with the update's stamp.
+    failed: (url) => {
+      const address = sameModule(url);
+      const [path, query] = address.split("?");
+      const update = updates.find((one) => sameModule(at(one.path)) === address) ?? updates[0];
+      return {
+        module: address.slice((location.origin + BASE).length),
+        thrown: () => import(/* @vite-ignore */ path + "?" + (update.explicitImportRequired ? "import&" : "") + "t=" + update.timestamp + (query ? "&" + query : "")).then(() => null, (error) => ({ error })),
+      };
+    },
     load: (file, fresh) => {
       import.meta.hot?.send(${JSON.stringify(SECTION_HELD)}, { file, key: BASE.slice(${JSON.stringify(MODULES_PATH)}.length) });
       return import(/* @vite-ignore */ BASE + "/@id/__x00__${VIRTUAL}" + encodeURIComponent(file) + ".js" + (fresh ? "?t=" + Date.now() : ""));
     },
     moduleRunner: () => import(/* @vite-ignore */ BASE + "/@id/__x00__${VIRTUAL_STAGE}module-runner.js"),
     pageModule: async (address) => {
-      linked ??= import(/* @vite-ignore */ at(${JSON.stringify(REGISTRY_ADDRESS)}));
-      const modules = (await linked).default;
-      return modules[address] ?? import(/* @vite-ignore */ at(address));
+      // One module that throws as it runs fails the list whole, for good: each is then asked for at its own address.
+      linked ??= import(/* @vite-ignore */ at(${JSON.stringify(REGISTRY_ADDRESS)})).then((list) => list.default, () => ({}));
+      return (await linked)[address] ?? import(/* @vite-ignore */ at(address));
     },
   }));
   if (import.meta.hot) {
-    import.meta.hot.on("vite:beforeUpdate", (payload) => dispatchEvent(new CustomEvent("cawco:updates", { detail: payload.updates.map((one) => one.path) })));
+    import.meta.hot.on("vite:beforeUpdate", (payload) => {
+      updates = payload.updates;
+      dispatchEvent(new CustomEvent("cawco:updates", { detail: updates.map((one) => one.path) }));
+    });
     import.meta.hot.on("vite:afterUpdate", () => dispatchEvent(new CustomEvent("cawco:after-update")));
-    import.meta.hot.on("vite:error", (payload) => dispatchEvent(new CustomEvent("cawco:stage-error", { detail: payload.err })));
     import.meta.hot.on(${JSON.stringify(SECTION_WRITTEN)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_WRITTEN)}, { detail: data.file })));
-    import.meta.hot.on(${JSON.stringify(SECTION_BROKEN)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_BROKEN)}, { detail: data.files })));
+    import.meta.hot.on(${JSON.stringify(SECTION_BROKEN)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_BROKEN)}, { detail: data })));
     import.meta.hot.on(${JSON.stringify(SECTION_MENDED)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_MENDED)}, { detail: data.files })));
     import.meta.hot.on(${JSON.stringify(SECTION_SWAPPED)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_SWAPPED)}, { detail: data.files })));
   }
@@ -1586,7 +1653,7 @@ if (import.meta.hot) {
   import.meta.hot.accept((next) => {
     dispatchEvent(next
       ? new CustomEvent("cawco:section", { detail: next })
-      : new CustomEvent("cawco:update-failed", { detail: ${JSON.stringify(file)} }));
+      : new CustomEvent("cawco:update-failed", { detail: import.meta.url }));
   });
 }
 `;
@@ -4301,6 +4368,13 @@ async function serveStage(
     );
     return;
   }
+  if (path === SAID_PATH) {
+    await saidAsked(dev, url.searchParams).then(
+      (said) => json(res, 200, said),
+      (error) => refusedWith(res, error)
+    );
+    return;
+  }
   if (path === RENDERED_PATH && req.method === "POST") {
     await bodyOf(req)
       .then(keepReport)
@@ -4827,7 +4901,7 @@ const pageAsks = (id: string | undefined): boolean => {
 };
 
 /**
- * A compile error Vite sends the pages, kept under its module, and the
+ * A compile error Vite sends the pages, kept under its module with the
  * states files whose sections it breaks ({@link sheetsOf}). A section's
  * own load refusal comes with neither the section module's id nor a place
  * when its states file isn't written: that one its load keeps
@@ -4835,9 +4909,9 @@ const pageAsks = (id: string | undefined): boolean => {
  * compile stops its own section, which no module graph links it to while
  * its load fails.
  */
-const keepSent = (err: ErrorPayload["err"]): string[] => {
+const keepSent = (err: ErrorPayload["err"]): StageError | null => {
   if (err.pluginCode === SECTION_MISSING) {
-    return [];
+    return null;
   }
   // The module's id is Vite's absolute path, or a section module's, filed
   // under its states file as a good compile clears it ({@link errorKeyOf});
@@ -4850,7 +4924,7 @@ const keepSent = (err: ErrorPayload["err"]): string[] => {
   const sheets = notStatesFile(file)
     ? sheetsOf(at)
     : [...new Set([file, ...sheetsOf(at)])];
-  stageErrors.set(at, {
+  const kept: StageError = {
     kind: "compile",
     file,
     line: err.loc?.line ?? null,
@@ -4859,9 +4933,10 @@ const keepSent = (err: ErrorPayload["err"]): string[] => {
     message: err.message,
     frame: err.frame ?? null,
     sheets,
-  });
+  };
+  stageErrors.set(at, kept);
   tellErrors();
-  return sheets;
+  return kept;
 };
 
 /**
@@ -5006,7 +5081,7 @@ function hearsFailure(code: string, id: string) {
 if (import.meta.hot) {
   const hot = import.meta.hot;
   hot.accept((next) => {
-    if (!next) globalThis.dispatchEvent(new CustomEvent("cawco:update-failed", { detail: null }));
+    if (!next) globalThis.dispatchEvent(new CustomEvent("cawco:update-failed", { detail: import.meta.url }));
   });
 }
 `,
@@ -5087,11 +5162,10 @@ function cawcoStage() {
           if (!pageAsks(payload.err.id)) {
             return;
           }
-          const sheets = keepSent(payload.err);
+          const error = keepSent(payload.err);
           send(payload);
-          // After Vite's own error, whose words the pages say it with.
-          if (sheets.length > 0) {
-            send(SECTION_BROKEN, { files: sheets });
+          if (error && error.sheets.length > 0) {
+            send(SECTION_BROKEN, { error, files: error.sheets });
           }
           return;
         }
