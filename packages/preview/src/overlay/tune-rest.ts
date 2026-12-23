@@ -35,7 +35,7 @@ import {
   rootOf,
 } from "./tune-cascade-read";
 import { boxLike, declareOn, measureNodeIn } from "./tune-outside";
-import { finished, type Steps } from "./tune-slices";
+import type { Steps } from "./tune-slices";
 
 const CURRENT_COLOR = /\bcurrentcolor\b/iu;
 /** A length of the element's font. */
@@ -318,22 +318,30 @@ export const handedAtRestSteps = (
 ): Steps<Map<string, string>> =>
   new RestReader(env, outside, read && { el, read }).handed(el, asks);
 
-/** {@link handedAtRestSteps} run to its end in this task. */
-export const handedAtRest = (
-  ...args: Parameters<typeof handedAtRestSteps>
-): Map<string, string> => finished(handedAtRestSteps(...args));
+/** Of what is `handed` to several asks ({@link handedAtRestSteps}), what `asks` read. */
+export const handedTo = (
+  handed: ReadonlyMap<string, string>,
+  asks: readonly RestAsk[]
+): Map<string, string> => {
+  const names = new Set(asks.flatMap(readsOf));
+  return new Map([...handed].filter(([name]) => names.has(name)));
+};
 
-/** What `el` computes for `longhand` at rest: as it does now, where the pointer doesn't move it. */
-export function valueAtRest(
+/** What `el` computes for each of `longhands` at rest: as it does now, where the pointer doesn't move it. As steps a slicer cuts apart. */
+export function* valuesAtRestSteps(
   env: ReadEnv,
   el: Element,
   outside: ShadowRoot,
-  longhand: string
-): string {
+  longhands: readonly string[]
+): Steps<Map<string, string>> {
   const reader = new RestReader(env, outside, null);
-  return (
-    (reader.moves(el, longhand)
-      ? finished(reader.value(el, longhand))
-      : null) ?? styleOf(el).getPropertyValue(longhand)
-  );
+  const values = new Map<string, string>();
+  for (const longhand of longhands) {
+    const value = reader.moves(el, longhand)
+      ? yield* reader.value(el, longhand)
+      : null;
+    values.set(longhand, value ?? styleOf(el).getPropertyValue(longhand));
+    yield;
+  }
+  return values;
 }
