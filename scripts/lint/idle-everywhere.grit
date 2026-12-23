@@ -1,0 +1,13 @@
+language js
+
+// WebKit ships no idle callbacks, so a bare call throws there: the design
+// graph's stage loaded its other states files on one, and in Safari a graph
+// of two files listed the first file's states alone. Each page's code waits
+// on idle through its one helper, which has WebKit's case: the dashboard's
+// whenIdle() (platform/idle-build.svelte.ts), the stage's idleTurn()
+// (stage-host/canvas/stage.ts).
+or { `requestIdleCallback($...)`, `window.requestIdleCallback($...)` } as $hit where {
+  $filename <: not includes "apps/dashboard/src/lib/platform/idle-build.svelte.ts",
+  $filename <: not includes "packages/agent/src/stage-host/canvas/stage.ts",
+  register_diagnostic(span=$hit, message="WebKit has no requestIdleCallback, so this throws in Safari: wait through whenIdle() from #lib/platform/idle-build.svelte.js, or the stage's idleTurn().")
+}

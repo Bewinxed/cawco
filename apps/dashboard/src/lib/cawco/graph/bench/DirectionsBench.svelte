@@ -33,6 +33,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
+  import { whenIdle } from "#lib/platform/idle-build.svelte.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { styleRan } from "#lib/platform/motion/style-ran.js";
   import { store, stored, unstore } from "#lib/platform/storage.js";
@@ -163,7 +164,7 @@
     const next = (at: number) => {
       const file = files[at];
       if (file !== undefined) {
-        requestIdleCallback(() => load(file, () => next(at + 1)));
+        whenIdle(() => load(file, () => next(at + 1)));
       }
     };
     next(0);
