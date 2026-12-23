@@ -157,16 +157,34 @@ export const createBrowserAsks = (deps: BrowserAsksDeps) => {
     },
 
     /**
-     * The browser of `key` on `machineId` was handed back: each session
+     * The browsers of `machineId` a person took over for an ask whose
+     * session is yet to be told of the hand-back.
+     */
+    takenOn(machineId: string): BrowserKey[] {
+      return takeOvers(deps.asks.standing("browser")).flatMap(
+        ({ ask, asked: { browser } }) =>
+          ask.state === "answered" && browser.machineId === machineId
+            ? [browser.key]
+            : []
+      );
+    },
+
+    /**
+     * The browser of `key` on `machineId` was handed back, and its agents
+     * can use it: each session
      * whose ask had it taken over is told, with the page's origin alone.
      * With `requestId`, that ask's session whatever browser it named, its
-     * take-over heard of here for the first time included.
+     * take-over heard of here for the first time included. `stopped`: the
+     * browser no longer runs, and its page went with it.
      */
     handedBack(
       machineId: string,
       key: BrowserKey,
-      origin: string | null,
-      requestId?: string
+      {
+        origin,
+        requestId,
+        stopped,
+      }: { origin: string | null; requestId?: string; stopped: boolean }
     ): void {
       for (const { ask, asked } of takeOvers(deps.asks.standing("browser"))) {
         const { browser } = asked;
@@ -183,7 +201,9 @@ export const createBrowserAsks = (deps: BrowserAsksDeps) => {
         }
         if (
           deps.asks.outcome(ask.id, {
-            said: browserAskWords.handedBack(origin),
+            said: stopped
+              ? browserAskWords.handedBackStopped
+              : browserAskWords.handedBack(origin),
           })
         ) {
           deps.handedBack(ask.instanceId, ask.id, browser, origin);

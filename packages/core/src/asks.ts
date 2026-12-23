@@ -237,7 +237,11 @@ const RESULT = z.discriminatedUnion("behavior", [
 ]);
 export type AskResult = z.infer<typeof RESULT>;
 
-/** What each kind of ask is, as its row's `kind` column holds it (hub db/asks.ts). */
+/**
+ * What each kind of ask is, as its row's `kind` column holds it (hub
+ * db/asks.ts); a connect or browser ask is written as {@link ACT_KEPT}, its
+ * column null.
+ */
 export const ASK_KINDS = [
   "approve",
   "question",
@@ -317,8 +321,9 @@ const ASK_RECORD = z.object({
  * whether it was allowed, when its call started and ended, when it was
  * withdrawn, and when its grant was spent or lapsed. What was asked is one
  * kind's fields without the kind, which is the column's: an approve ask's
- * names who carries it, a question's holds its questions, a connect or
- * browser ask's its card, a permit's none of them.
+ * names who carries it, a question's holds its questions, a permit's
+ * neither. A connect or browser ask is written as {@link ACT_KEPT}; its card
+ * is read here from the rows of the one build that wrote it here (6850e4b335).
  */
 export const ASK_KEPT = z.object({
   toolUseId: z.string().optional(),
@@ -353,6 +358,15 @@ export const ASK_KEPT = z.object({
     .optional(),
 });
 export type AskKept = z.infer<typeof ASK_KEPT>;
+
+/**
+ * What a connect or browser ask's row keeps, its kind with it (hub db/asks.ts
+ * `record_unread`): {@link ASK_KEPT} of an ask the person's act answers.
+ */
+export const ACT_KEPT = ASK_KEPT.extend({
+  asked: z.discriminatedUnion("kind", [CONNECT, BROWSER]),
+});
+export type ActKept = z.infer<typeof ACT_KEPT>;
 
 export type AskRecord = z.infer<typeof ASK_RECORD> & {
   /** `ask_<uuid>`: the request id on every screen, and the id the answer's message names. */

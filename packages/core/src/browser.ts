@@ -93,6 +93,12 @@ export type BrowserRuntime =
 
 /** One browser as its machine reports it. */
 export interface BrowserRow {
+  /**
+   * Its gate refuses every agent now, a take-over in its record or not: one
+   * handed back or whose browser stopped is released a moment after. The
+   * agents can use the browser once a row has neither.
+   */
+  closed?: true;
   /** It is `failed` because its hand-back gave up and its machine stopped it, not because it did not start. */
   handBackGaveUp?: true;
   host: BrowserHostKind;
@@ -447,7 +453,8 @@ export interface BrowserListFrame {
  * Daemon-originated: a take-over ended on the machine, whichever way: the
  * person's Hand back, no view open for {@link TAKEOVER_UNWATCHED_MS}, or the
  * browser stopped. Sent before the record's own frame, so the hub learns
- * every end the same way and the ask's session is told the page's origin.
+ * every end the same way and with the page's origin; the ask's session is
+ * told once that frame says the browser is usable ({@link BrowserRow}).
  */
 export interface BrowserHandedBackFrame extends BrowserHandback {
   kind: "browser_handback";

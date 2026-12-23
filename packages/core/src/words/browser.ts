@@ -140,6 +140,9 @@ export const passkeyWords = {
 export const browserAskWords = {
   handedBack: (origin: string | null) =>
     `They handed the browser back${origin ? `, on ${origin}` : "; it did not say which origin it was on"}. Go on in your browser tool.`,
+  /** The browser stopped in the person's hands, or its machine stopped it because it could not be handed back. */
+  handedBackStopped:
+    "The browser stopped while they had it, so what they did there may not be finished. Your browser tool starts it again and opens your pages again.",
   noPage: (origin: string) =>
     `You have no page open on ${origin} in your browser, so there is nothing to hand over. Open it with your browser tool (chrome-devtools), then call browser_ask again with that page in front.`,
   noBrowser: (origin: string) =>

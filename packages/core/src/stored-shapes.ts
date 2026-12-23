@@ -928,6 +928,7 @@ export type BrowserStateOutput = z.output<typeof BrowserStateShape>;
 export const BrowserRowShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
+      closed: z.literal(true).optional(),
       handBackGaveUp: z.literal(true).optional(),
       host: BrowserHostKindShape.unwrap(),
       key: BrowserKeyShape.unwrap(),

@@ -14,7 +14,8 @@
  *   panel opens on its browser artifact; every other live session of the
  *   project on that machine is told in one line.
  * - `POST /api/browsers/:key/handback`: control taken back, the page loaded
- *   again, the gate open; the ask's session is told the page's origin.
+ *   again, the gate open; the ask's session is told the page's origin once
+ *   it can use the browser ({@link usable}).
  * - `POST /api/browsers/:key/start`, `/stop`, `GET /api/browsers`.
  * - `POST /api/browsers/:key/remove`: the browser stopped and its profile
  *   deleted on its machine (its sign-ins forgotten), refused while the
@@ -33,12 +34,15 @@
  *
  * The machine holds the truth of a take-over (agent shield.ts); the hub's row
  * follows it and never sends one again. A take-over starts on the hub only
- * with the machine's answer to `browser.shield`, and ends in one place,
- * {@link ended}, from every path: the person's Hand back (the machine's
+ * with the machine's answer to `browser.shield`, and its row ends in one
+ * place, {@link ended}, from every path: the person's Hand back (the machine's
  * answer), the machine's own hand-back (no view for two minutes, or the
  * browser stopped: its `browser_handback` frame), and any end the hub was not
  * there to hear (a machine's frame, or its rows read as it registers, with no
- * take-over where the row had one). A browser ask withdrawn before the
+ * take-over where the row had one). The session whose ask it answered is told
+ * apart from it, once the machine says its gate is open ({@link usable}): its
+ * word wakes the session, whose first call would be refused before that. A
+ * browser ask withdrawn before the
  * person took it never started one; one whose session ends while it stands
  * keeps it until the person, or the machine, hands back.
  */
@@ -177,6 +181,11 @@ const rowFrom = (
 
 export const createBrowsers = (deps: BrowsersDeps) => {
   const passkeyQrs = new Map<BrowserKey, PasskeyQrFrame>();
+  /** Each hand-back whose browser its agents can't use yet, by machine and key: the origin and the ask its machine named. */
+  const returning = new Map<
+    string,
+    { origin: string | null; requestId?: string }
+  >();
   /** Each machine's passkey relay capability, from its latest browser frame. */
   const passkeyRelayOf = new Map<string, PasskeyRelayCapability>();
   const { db } = deps;
@@ -337,19 +346,72 @@ export const createBrowsers = (deps: BrowsersDeps) => {
   };
 
   /**
-   * The one place a take-over ends on the hub: the session whose browser
-   * ask it answered is told the page's origin, or none when the machine
-   * could not say, and its row holds none. In that order: a hub that dies
-   * between them finds the row's take-over gone from the machine's next
-   * frame, and ends it here again.
+   * The one place a hand-back reaches the session whose ask had the browser
+   * taken over: its agents can use it now, or, `stopped`, their next
+   * connection starts it. With the page's origin, or none when the machine
+   * could not say.
    */
-  const ended = (
+  const usable = (
     machineId: string,
     key: BrowserKey,
-    origin: string | null,
-    requestId: string | undefined
+    back: { origin?: string | null; requestId?: string; stopped: boolean }
   ): void => {
-    deps.asks().handedBack(machineId, key, origin, requestId);
+    const at = liveKey(machineId, key);
+    const kept = returning.get(at);
+    returning.delete(at);
+    const requestId = back.requestId ?? kept?.requestId;
+    deps.asks().handedBack(machineId, key, {
+      origin: back.origin ?? kept?.origin ?? null,
+      ...(requestId ? { requestId } : {}),
+      stopped: back.stopped,
+    });
+  };
+
+  /**
+   * The browsers of `machineId` whose hand-back, once their agents can use
+   * them, is some session's to hear, each with the ask its row names: one
+   * taken over for an ask, one its row holds, or one of `keys` whose
+   * hand-back was heard of ({@link returning}).
+   */
+  const handedBackOn = (
+    machineId: string,
+    keys: Iterable<BrowserKey>
+  ): Map<BrowserKey, string | undefined> => {
+    const heardOf = [...keys].filter((key) =>
+      returning.has(liveKey(machineId, key))
+    );
+    const back = new Map<BrowserKey, string | undefined>(
+      [...deps.asks().takenOn(machineId), ...heardOf].map((key) => [
+        key,
+        undefined,
+      ])
+    );
+    for (const { key, machineId: at, takeover } of db.browsers.list()) {
+      if (at === machineId && takeover) {
+        back.set(key, takeover.requestId ?? undefined);
+      }
+    }
+    return back;
+  };
+
+  /** Each hand-back of `machineId`'s told whose browser, as its rows `now` say, nobody holds and whose gate is open. */
+  const tellUsable = (
+    machineId: string,
+    now: ReadonlyMap<BrowserKey, BrowserRow>
+  ): void => {
+    for (const [key, requestId] of handedBackOn(machineId, now.keys())) {
+      const row = now.get(key);
+      if (!(row?.takeover || row?.closed)) {
+        usable(machineId, key, {
+          ...(requestId ? { requestId } : {}),
+          stopped: !row || RESTING.has(row.state),
+        });
+      }
+    }
+  };
+
+  /** The one place a take-over ends on the hub: its row holds none. */
+  const ended = (machineId: string, key: BrowserKey): void => {
     const row = db.browsers.get(machineId, key);
     if (row?.takeover) {
       db.browsers.put(machineId, { ...row, takeover: null });
@@ -404,20 +466,13 @@ export const createBrowsers = (deps: BrowsersDeps) => {
   const browsers = {
     /**
      * A machine's browsers, whole, as it holds them: the rows follow it. A
-     * take-over the row held and the machine no longer does ended where
-     * the hub was not there to hear it.
+     * browser the person took over that nobody holds now, its gate open, is
+     * its agents' again ({@link usable}), wherever the hand-back happened:
+     * heard of just before, or while the hub was away.
      */
     heard(machineId: string, frame: BrowserFrame): void {
       const now = new Map(frame.browsers.map((row) => [row.key, row]));
-      for (const row of db.browsers.list()) {
-        if (
-          row.machineId === machineId &&
-          row.takeover &&
-          !now.get(row.key)?.takeover
-        ) {
-          ended(machineId, row.key, null, row.takeover.requestId ?? undefined);
-        }
-      }
+      tellUsable(machineId, now);
       db.browsers.replace(
         machineId,
         frame.browsers.flatMap((row) => rowFrom(machineId, row) ?? [])
@@ -454,13 +509,23 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       return [...passkeyQrs.values()];
     },
 
-    /** A take-over its machine ended, whichever way: told before the record's frame, with the page's origin. */
+    /**
+     * A take-over its machine is ending, whichever way: told before the
+     * record's frame, with the page's origin. The row holds none from here;
+     * the ask's session is told once the record's frame says its agents can
+     * use the browser ({@link heard}).
+     */
     heardHandback(frame: BrowserHandedBackFrame): void {
       passkeyQrs.delete(frame.key);
       console.info(
         `[browser] ${frame.key} on ${deps.machineName(frame.machineId)} handed back (${HANDED_BACK_BY[frame.why]})`
       );
-      ended(frame.machineId, frame.key, frame.origin, frame.requestId);
+      const at = liveKey(frame.machineId, frame.key);
+      returning.set(at, {
+        origin: frame.origin ?? returning.get(at)?.origin ?? null,
+        ...(frame.requestId ? { requestId: frame.requestId } : {}),
+      });
+      ended(frame.machineId, frame.key);
     },
 
     /**
@@ -576,7 +641,13 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       if (back instanceof ElysiaStatus) {
         return back;
       }
-      ended(machineId, key, back.origin, back.requestId);
+      // Answered with its gate open.
+      ended(machineId, key);
+      usable(machineId, key, {
+        origin: back.origin,
+        ...(back.requestId ? { requestId: back.requestId } : {}),
+        stopped: false,
+      });
       return back;
     },
 

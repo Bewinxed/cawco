@@ -41558,7 +41558,7 @@
         ]
       },
       "BrowserHandedBackFrame": {
-        "description": "Daemon-originated: a take-over ended on the machine, whichever way: the\nperson's Hand back, no view open for {@link TAKEOVER_UNWATCHED_MS}, or the\nbrowser stopped. Sent before the record's own frame, so the hub learns\nevery end the same way and the ask's session is told the page's origin.",
+        "description": "Daemon-originated: a take-over ended on the machine, whichever way: the\nperson's Hand back, no view open for {@link TAKEOVER_UNWATCHED_MS}, or the\nbrowser stopped. Sent before the record's own frame, so the hub learns\nevery end the same way and with the page's origin; the ask's session is\ntold once that frame says the browser is usable ({@link BrowserRow}).",
         "type": "object",
         "properties": {
           "key": {
@@ -41668,6 +41668,11 @@
         "description": "One browser as its machine reports it.",
         "type": "object",
         "properties": {
+          "closed": {
+            "description": "Its gate refuses every agent now, a take-over in its record or not: one\nhanded back or whose browser stopped is released a moment after. The\nagents can use the browser once a row has neither.",
+            "const": true,
+            "type": "boolean"
+          },
           "handBackGaveUp": {
             "description": "It is `failed` because its hand-back gave up and its machine stopped it, not because it did not start.",
             "const": true,
