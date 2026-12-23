@@ -122,7 +122,7 @@ import {
 import type { SetHarnessConfig, SetHook } from "./fleet-set-rows";
 import { expandHome } from "./fs";
 import { readJson, readOwnJson, UnreadJson, writeJson } from "./json-file";
-import { readMcpRuntime, readSettledOnce } from "./mcp-status";
+import { readMcpRuntime, readSettledOnce, withDownNamed } from "./mcp-status";
 import { markdownUnder } from "./placed-memory";
 import { noRepositoryAt } from "./stand-ins";
 import { ClaudeFleetSidecarSchema } from "./stored-shapes";
@@ -766,7 +766,7 @@ const readFleetMcpRuntime = async (
           return config ? [[name, config]] : [];
         })
       ),
-      readMcpRuntime
+      async (asked) => withDownNamed(asked, await readMcpRuntime(asked))
     )),
   };
 };

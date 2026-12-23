@@ -22,13 +22,47 @@ const HARNESS_LINE = new RegExp(
   "gmu"
 );
 
-const STATUS = /\b(?:status|http|error)\W{0,4}([45]\d\d)\b/iu;
+const STATUS = /\b(?:status|http|error)(?: code)?\W{0,4}([45]\d\d)\b/iu;
 const TIMEOUT = /timed? ?out|ETIMEDOUT/iu;
 const REFUSED = /ECONNREFUSED|connection refused/iu;
 const MARKUP = /[{}<>]|https?:\/\//u;
 
+/**
+ * CawCo's own 502 and 503 on the way to a remote MCP server: the hub's
+ * problems (hub fleet-mcp.ts `forward`), a hub that is away (agent
+ * mcp-oauth.ts `relayMcp`), a gate whose request got no answer
+ * (`mcpGateWords.unreachable`). Their status is CawCo's, never the server's.
+ */
+const OWN_ANSWER =
+  /"code":\s*"mcp-|The CawCo hub could not be reached|Couldn't reach the .+ MCP server:/u;
+/** A problem's `detail` as a JSON string; one cut or altered on its way is no match. */
+const PROBLEM_DETAIL =
+  /"detail":\s*("(?:[^"\\\p{Cc}]|\\["\\/bfnrt]|\\u[\da-f]{4})*")/iu;
+
+/** What {@link OWN_ANSWER} says in words: a problem's `detail`, else the sentence from where it starts, past a harness's own preface and its status. */
+const ownWords = (raw: string): string => {
+  const detail = PROBLEM_DETAIL.exec(raw)?.[1];
+  return detail
+    ? String(JSON.parse(detail))
+    : raw.slice(Math.max(0, raw.search(OWN_ANSWER)));
+};
+
+/** Whether raw words carry an answer of CawCo's own, not the server's. */
+export const isOwnAnswer = (raw: string): boolean => OWN_ANSWER.test(raw);
+
+/**
+ * Whether `status` is what a gateway answers for a server behind it that
+ * does not: 502, 503 and 504 (RFC 9110 §15.6), and the 52x a CDN keeps for
+ * an origin it cannot reach.
+ */
+export const isServerDown = (status: number): boolean =>
+  (status >= 502 && status <= 504) || (status >= 520 && status <= 529);
+
 /** The reason a run of raw words gives; none when they are markup or a URL with no code in it. */
 function faultReason(raw: string): FaultReason | undefined {
+  if (isOwnAnswer(raw)) {
+    return { text: quote(ownWords(raw)) };
+  }
   const status = STATUS.exec(raw);
   if (status?.[1]) {
     return { status: Number(status[1]) };
@@ -41,6 +75,14 @@ function faultReason(raw: string): FaultReason | undefined {
   }
   const text = raw.replace(/\s+/gu, " ").trim();
   return text && !MARKUP.test(text) ? { text: quote(text) } : undefined;
+}
+
+/** The status a gateway answered for a remote MCP server that is down, read from `raw`; none when it says anything else. */
+export function serverDownStatus(raw: string): number | undefined {
+  const { reason } = readFault(raw);
+  return reason && "status" in reason && isServerDown(reason.status)
+    ? reason.status
+    : undefined;
 }
 
 /** A reason as the agent keeps it and the dashboard reads it back. */

@@ -7,15 +7,18 @@ import { QUIET_MS } from "@cawco/core/bounded";
 import { boundedRead, boundedWhileLive } from "@cawco/core/effect/bounded";
 import { lookUntil } from "@cawco/core/effect/poll";
 import {
+  type FleetItemState,
   type FleetMcpConfig,
   type FleetSyncReport,
   mcpFleetState,
 } from "@cawco/core/fleet";
+import { isServerDown, serverDownStatus } from "@cawco/core/fleet-fault-reason";
 import { secondsOf } from "@cawco/core/time";
 import { Effect } from "effect";
 import { idle } from "./auth";
 import { ClaudeRefused, claudeToStart } from "./claude-version";
 import { runPromise } from "./daemon-runtime";
+import { namedDown } from "./mcp-server-down";
 import { fromPromise } from "./rejected";
 import { claudeHomeEnv } from "./tools";
 
@@ -238,3 +241,67 @@ export const readMcpRuntime = async (
     )
   );
 };
+
+/**
+ * A server Claude Code read as failed, asked once itself when Claude Code's
+ * words name no status: its MCP SDK keeps an answer's body and drops the
+ * status, so a gateway's empty 502 came to "Error POSTing to endpoint: ".
+ * A gateway's answer for a server that is down is its detail then, any
+ * other or none leaves Claude Code's words.
+ */
+const downNamed = (
+  name: string,
+  config: FleetMcpConfig | undefined,
+  item: FleetItemState
+): Effect.Effect<FleetItemState> => {
+  if (
+    item.state !== "failed" ||
+    item.cause !== "unknown" ||
+    !(config && "url" in config) ||
+    serverDownStatus(item.detail ?? "") !== undefined
+  ) {
+    return Effect.succeed(item);
+  }
+  return boundedWhileLive((alive) =>
+    fromPromise(async (signal) => {
+      const response = await fetch(config.url, {
+        method: "POST",
+        headers: {
+          ...config.headers,
+          Accept: "application/json, text/event-stream",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
+        redirect: "manual",
+        signal,
+      });
+      alive();
+      if (!isServerDown(response.status)) {
+        await response.body?.cancel();
+        return item;
+      }
+      const detail = await (await namedDown(name, response)).text();
+      return serverDownStatus(detail) === undefined
+        ? item
+        : { ...item, detail };
+    })
+  ).pipe(Effect.orElseSucceed(() => item));
+};
+
+/** `states` as Claude Code read `servers`, each one down behind its gateway said so ({@link downNamed}). */
+export const withDownNamed = async (
+  servers: Record<string, FleetMcpConfig>,
+  states: FleetSyncReport["mcp"]
+): Promise<FleetSyncReport["mcp"]> =>
+  Object.fromEntries(
+    await runPromise(
+      Effect.forEach(
+        Object.entries(states),
+        ([name, item]) =>
+          downNamed(name, servers[name], item).pipe(
+            Effect.map((named) => [name, named] as const)
+          ),
+        { concurrency: "unbounded" }
+      )
+    )
+  );

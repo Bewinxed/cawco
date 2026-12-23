@@ -1,5 +1,8 @@
 /** What a session's row says when its daemon or server went away under it. */
 
+import { serverDownStatus } from "../fleet-fault-reason";
+import { fleetFaultWords } from "./fleet-faults";
+
 /** What the hub records on a session whose daemon restarted out from under it, with nothing to go back to. */
 export const RESTART_LOST =
   "The agent restarted, and this session left nothing to resume from.";
@@ -25,8 +28,14 @@ export const SERVER_STOPPED_MID_TURN =
 const FINAL_STOP = /\.$/u;
 
 /** What a session's transcript and its model are told of a server that did not connect ({@link MCP_NOT_CONNECTED}). */
-export const mcpNotConnectedLine = (name: string, why: string): string =>
-  `${name} didn't connect: ${why.trim().replace(FINAL_STOP, "")}. This session runs without its tools.`;
+export const mcpNotConnectedLine = (name: string, why: string): string => {
+  const down = serverDownStatus(why);
+  const reason =
+    down === undefined
+      ? why.trim().replace(FINAL_STOP, "")
+      : fleetFaultWords.notAnswering("its server", down);
+  return `${name} didn't connect: ${reason}. This session runs without its tools.`;
+};
 
 /**
  * A stop the hub sent and waited on while its machine held it, whose end

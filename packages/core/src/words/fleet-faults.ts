@@ -6,17 +6,23 @@
 
 import { andList } from "@cawco/providers/names";
 import type { FleetReportSection } from "../fleet";
-import type { FaultReason } from "../fleet-fault-reason";
+import { type FaultReason, isServerDown } from "../fleet-fault-reason";
 import type { HarnessKind } from "../harness/kinds";
 import { harnessName } from "../harness/kinds";
 import { type HarnessConfigKind, harnessConfigLabel } from "../harness-config";
 
 const TRAILING_STOP = /\.$/u;
 
+/** A remote server a gateway answers for with `status`: said the same on the MCP page, a machine's fault line and a session's notice. */
+const notAnswering = (server: string, status: number): string =>
+  `${server} isn't answering (HTTP ${status})`;
+
 /** Why, after the colon: a status code or a word for the cause; the machine's own plain words where it said no more. */
 const because = (reason: FaultReason): string => {
   if ("status" in reason) {
-    return `its server answered ${reason.status}`;
+    return isServerDown(reason.status)
+      ? notAnswering("its server", reason.status)
+      : `its server answered ${reason.status}`;
   }
   if ("word" in reason) {
     return reason.word === "timeout"
@@ -27,6 +33,7 @@ const because = (reason: FaultReason): string => {
 };
 
 export const fleetFaultWords = {
+  notAnswering,
   /** Each section's row, singular, in a sentence. */
   noun: {
     mcp: "MCP server",

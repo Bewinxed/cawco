@@ -1139,6 +1139,9 @@ export const placedApart = (report: FleetSyncReport): FleetSyncReport => {
  * - `auth-discovery`: the hub could not discover an MCP server's
  *   authorization (its row's `auth`);
  * - `needs-auth`: a server waits on a sign-in (a row's `needs-auth` state);
+ * - `server-down`: a gateway answered for a remote MCP server that does not
+ *   (502, 503, 504, 52x), read off the words of a row the machine said
+ *   `unknown` of;
  * - `ssh-refused`: git fell back to ssh and had nothing to authenticate
  *   with, read off the words of a row the machine said `unknown` of;
  * - `unfetchable`: a row the hub could not fetch, which reached no machine.
@@ -1146,6 +1149,7 @@ export const placedApart = (report: FleetSyncReport): FleetSyncReport => {
 export const FAULT_CAUSES = [
   "auth-discovery",
   "needs-auth",
+  "server-down",
   "cli-too-old",
   "cli-missing",
   "ssh-refused",
@@ -1178,7 +1182,11 @@ export type FaultCause = (typeof FAULT_CAUSES)[number];
  */
 export type FleetFaultCause = Exclude<
   FaultCause,
-  "auth-discovery" | "needs-auth" | "ssh-refused" | "unfetchable"
+  | "auth-discovery"
+  | "needs-auth"
+  | "server-down"
+  | "ssh-refused"
+  | "unfetchable"
 >;
 
 /**

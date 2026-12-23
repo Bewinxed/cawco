@@ -26,7 +26,7 @@
   import AddMachineLink from "../connect/AddMachineLink.svelte";
   import FleetFault from "../FleetFault.svelte";
   import { syncFleet } from "../fleet";
-  import { causeOf } from "../fleet-faults";
+  import { rowCauseOf, serverDownLine } from "../fleet-faults";
   import { machineOs } from "../machine";
   import type { Machine } from "../stores/board.svelte";
 
@@ -183,6 +183,11 @@
         {#if kind === "mcp"}
           {#each Object.entries(machine.fleet?.mcpByHarness ?? {}) as [harness, rows] (harness)}
             {const runtime = $derived(rows?.[name])}
+            {const down = $derived(
+              runtime?.state === "failed"
+                ? serverDownLine(runtime.detail)
+                : undefined
+            )}
             {#if runtime}
               <p
                 data-slot="note"
@@ -190,7 +195,7 @@
               >
                 <span
                   >{harness}: {SAID[runtime.state]}{runtime.detail
-                    ? `. ${runtime.detail}`
+                    ? `. ${down ?? runtime.detail}`
                     : ""}</span
                 >
               </p>
@@ -214,7 +219,7 @@
           <FleetFault
             group={{
               origin: "machine",
-              cause: causeOf(item.detail),
+              cause: rowCauseOf(kind, item.detail),
               scope: kind,
               machineId: machine.machineId,
               faults: [
@@ -224,7 +229,7 @@
                   key: kind === "memory" ? "" : name,
                   machineId: machine.machineId,
                   detail: item.detail,
-                  cause: causeOf(item.detail),
+                  cause: rowCauseOf(kind, item.detail),
                 },
               ],
             }}

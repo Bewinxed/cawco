@@ -1,3 +1,5 @@
+import { fleetFaultWords } from "./fleet-faults";
+
 /**
  * What a session's MCP gate (agent mcp-host.ts `gateTarget`, mcp-oauth.ts
  * `gateRoute` and its relay) says of a request it refuses or can't relay:
@@ -17,6 +19,9 @@ export const mcpGateWords = {
   /** The relay to the server `name` failed, in the network's words (502). */
   unreachable: (name: string, error: string) =>
     `Couldn't reach the ${name} MCP server: ${error}`,
+  /** A gateway answered `status` for the server `name`, which is down; `said` is its raw answer. */
+  serverDown: (name: string, status: number, said: string) =>
+    `${fleetFaultWords.notAnswering(name, status)}${said ? `: ${said}` : ""}`,
   /** An SSE server's message endpoint named on another origin (400). */
   sseOffOrigin: "SSE endpoint isn't on the server's origin.",
 } as const;
