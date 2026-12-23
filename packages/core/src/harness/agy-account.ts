@@ -130,3 +130,30 @@ export const agyRecordRefusal = (
   }
   return undefined;
 };
+
+/**
+ * Why a conversation held on an account signed in by `from` can't go on on
+ * another account, signed in by `to`; undefined when it can. One with no
+ * method on record signs in with a Google account, as `isOnePlan` reads it.
+ *
+ * - `plan`: both are Google plans, whose terms keep a session on one.
+ * - `method`: they sign in another way, so another Google service answers
+ *   them. agy sends each reply's thought signature back with the history,
+ *   and only the service that signed it reads it: Google drops one of
+ *   another project's and answers ("omit mismatched thoughts from the
+ *   model's context rather than failing the request",
+ *   docs.cloud.google.com/gemini-enterprise-agent-platform/models/thinking/thought-signatures),
+ *   but refuses the whole history over one of another service's ("Corrupted
+ *   thought signature" once a Google account's conversation went on on an
+ *   API key, google-gemini/gemini-cli#13467).
+ */
+export const agyMoveBar = (
+  from: AgyMethod | undefined,
+  to: AgyMethod | undefined
+): "method" | "plan" | undefined => {
+  const [was, will] = [from ?? "oauth-personal", to ?? "oauth-personal"];
+  if (was !== will) {
+    return "method";
+  }
+  return will === "oauth-personal" ? "plan" : undefined;
+};

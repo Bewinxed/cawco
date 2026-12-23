@@ -254,9 +254,12 @@ export const AGY = {
   // An account is an agy home CawCo keeps under the account's own dir
   // (`--gemini-dir`, core paths/harnesses.ts `agyAccountHome`), signed in
   // by agy itself or run on a key CawCo hands it; a conversation lives in
-  // that home's own store, which no other account's reads, and nothing
-  // carries it.
+  // that home's own store, which no other account's reads. Its files open
+  // whole in another account's (agent harnesses/agy-move.ts), so a move
+  // carries them, to an account Google reads them on (core
+  // harness/agy-account.ts `agyMoveBar`).
   accountDir: false,
+  accountStore: true,
   loadsPlugins: false,
   mcpPerFolder: false,
   // agy's changelog: "mark a tool as always loaded by setting `_meta:

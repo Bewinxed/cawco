@@ -6,6 +6,7 @@ import {
   CLAUDE_PROVIDER,
   DEFAULT_COMPACTION,
   isOnePlan,
+  moveBarWords,
   namedAccount,
   routesOnePlan,
 } from "@cawco/core/accounts";
@@ -126,6 +127,7 @@ export type LimitMovesContext = Pick<
   | "lifetime"
   | "machineName"
   | "modelRefusal"
+  | "conversationAccount"
   | "moveRowsToAccount"
   | "noteAtLimit"
   | "noteCodexSignin"
@@ -377,9 +379,34 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     );
   };
 
+  /** Why `account` (`called`) can't run `row`'s model, where each account lists its own; undefined when it lists it, or its list was never read. */
+  const modelMissingOn = (
+    row: StoredRow,
+    account: Account,
+    called: string
+  ): string | undefined => {
+    const { harness, model } = row;
+    if (!model || traitsOf(harness).modelCatalog !== "account") {
+      return;
+    }
+    const catalog = ctx.db.accounts
+      .catalogs()
+      .find((one) => one.accountId === account.id);
+    const listing = modelListingOn(harness, {
+      catalogs: catalog ? [catalog.models] : [],
+      faults: [],
+    });
+    return !listing.read || modelAdmitted(harness, model, listing)
+      ? undefined
+      : owedMoveWords.modelNotThere(called, model);
+  };
+
   /**
-   * Why `row` cannot move to `account` by hand: the account is another
-   * provider's than the session's, or is not signed in on its machine.
+   * Why `row` cannot move to `account` by hand, in a clause, before
+   * anything of it is touched: the account is another provider's than the
+   * session's, one its conversation can't go on on (core `moveBar`, read
+   * from the account that conversation is on), not signed in on its
+   * machine, or one that lists no model of the session's.
    */
   const handMoveRefusal = (
     row: StoredRow,
@@ -399,6 +426,11 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
         ? `${ctx.sessionName(row)} runs on a ${named(provider)} account; ${called} is a ${named(account.provider)} account.`
         : `${ctx.sessionName(row)}'s model is no account's, so it can't run on ${called}.`;
     }
+    const on = ctx.conversationAccount(row);
+    const barred = on && moveBarWords(on, account);
+    if (barred) {
+      return barred;
+    }
     const signedIn = ctx.db.accounts
       .signins()
       .some(
@@ -408,7 +440,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
           one.state === "signed-in"
       );
     if (signedIn) {
-      return undefined;
+      return modelMissingOn(row, account, called);
     }
     // An account never signed in has no name of its own yet.
     return account.label || account.email
@@ -745,7 +777,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     !ctx.launchInFlight(row.id) &&
     !ctx.db.ownedInstance(row.id, row.machineId)?.endIntent;
 
-  /** What a person's move that went says: copied, and relaunched now or at its next start. */
+  /** What a person's move that went says, true of every harness: its conversation is one its next start opens, now or later. */
   const handMovedWords = (
     running: boolean,
     title: string,
@@ -753,8 +785,8 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     toName: string
   ): string =>
     running
-      ? `${title} moved from ${fromName} to ${toName}: its conversation was copied whole and it relaunched there. What was kept for it goes to it now.`
-      : `${title} moved from ${fromName} to ${toName}: its conversation was copied there, and it runs on ${toName} when it next starts.`;
+      ? `${title} moved from ${fromName} to ${toName} with its whole conversation, and starts there now. What was kept for it goes to it then.`
+      : `${title} moved from ${fromName} to ${toName} with its whole conversation, and runs there when it next starts.`;
 
   /**
    * Relaunches a session on the account its row now names (or on none), its

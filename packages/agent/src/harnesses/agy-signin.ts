@@ -74,7 +74,6 @@ import {
   agyArgs,
   agyEnvironment,
   agyOpeners,
-  agyRecordOn,
   agyToStart,
   endGroup,
   type KeyringGuard,
@@ -85,7 +84,7 @@ import {
   writeAgyRecord,
 } from "./agy-launch";
 import { agyAccountModels } from "./agy-models";
-import { agyAccountIds } from "./agy-store-files";
+import { agyAccountIds, agyRecordOn } from "./agy-store-files";
 
 /** Thrown with the words the person reads. */
 const refused = (words: string): Error => new Error(words);

@@ -1,4 +1,5 @@
 import { readWithin } from "@cawco/core/bounded";
+import { harnessName } from "@cawco/core/harness/kinds";
 import type {
   CarrySessionOutcome,
   CarrySessionRequest,
@@ -6,7 +7,6 @@ import type {
 } from "@cawco/core/session/controls";
 import { CONTROL_CARRY_SESSIONS } from "@cawco/core/session/controls";
 import { unhandled } from "@cawco/core/unhandled";
-import { carryRefusal, carrySessions } from "../claude-sessions";
 import type {
   CarryHost,
   Harness,
@@ -18,7 +18,7 @@ import { parseProcId } from "../proc-id";
 import { warn } from "../session-log";
 
 /**
- * The bounds of a carry's steps ({@link ClaudeCarry.carrySessions}):
+ * The bounds of a carry's steps ({@link StoreCarry.carrySessions}):
  * reading what the keepers hold, ending a process between turns (Claude
  * Code's stdin EOF and the SDK's ~2 s grace, sessiond-client.ts
  * `sessiondBridge`) and what its background tasks run in its workspace
@@ -79,18 +79,37 @@ const carryWords = (outcome: CarrySessionOutcome | undefined): string => {
   }
 };
 
-/** The Claude adapter's {@link SessionCarry}, one per supervisor. */
-export class ClaudeCarry implements SessionCarry {
-  readonly #adapter: Harness;
-  readonly #host: CarryHost;
+/** A harness's own part of a carry: its conversations' files. */
+export interface CarryFiles {
+  /** Each request's conversation moved into its account's store: how many entries went, or why none did, by session id. */
+  carry: (
+    requests: readonly CarrySessionRequest[]
+  ) => Promise<Map<string, { entries: number; error?: string }>>;
+  /** Why a request's conversation can't be moved, before anything is done to it; undefined when it can. */
+  refusal: (request: CarrySessionRequest) => Promise<string | undefined>;
+}
 
-  constructor(adapter: Harness, host: CarryHost) {
+/**
+ * The {@link SessionCarry} of an adapter whose accounts each keep their own
+ * store of conversations (its descriptor's `accountStore`), one per
+ * supervisor: `files` moves them.
+ */
+export class StoreCarry implements SessionCarry {
+  readonly #adapter: Harness;
+  readonly #files: CarryFiles;
+  readonly #host: CarryHost;
+  /** What a line calls the harness. */
+  readonly #name: string;
+
+  constructor(adapter: Harness, host: CarryHost, files: CarryFiles) {
     this.#adapter = adapter;
+    this.#files = files;
     this.#host = host;
+    this.#name = harnessName(adapter.kind);
   }
 
   /**
-   * Carries each Claude session's own data into the dir its row is to say
+   * Carries each session's own data into the store its row is to say
    * ({@link CONTROL_CARRY_SESSIONS}). A session whose process runs is left
    * where it is, `live`, unless the request says `stop` and it is between
    * turns (no turn running, no ask parked, no send unread, and nothing it
@@ -180,8 +199,8 @@ export class ClaudeCarry implements SessionCarry {
       return;
     }
     const copyAt = Date.now();
-    const copied = await readWithin(CARRY_COPY_MS, () => carrySessions(go));
-    let carried: Awaited<ReturnType<typeof carrySessions>>;
+    const copied = await readWithin(CARRY_COPY_MS, () => this.#files.carry(go));
+    let carried: Awaited<ReturnType<CarryFiles["carry"]>>;
     switch (copied.kind) {
       case "answered":
         carried = copied.value;
@@ -204,13 +223,13 @@ export class ClaudeCarry implements SessionCarry {
       const result = carried.get(request.sessionId);
       const work = ended.get(request.instanceId);
       outcomes[request.instanceId] =
-        result && "error" in result
-          ? { state: "failed", error: result.error }
-          : {
+        result?.error === undefined
+          ? {
               state: "carried",
               entries: result?.entries ?? 0,
               ...(work ? { ended: work } : {}),
-            };
+            }
+          : { state: "failed", error: result.error };
     }
   }
   /**
@@ -227,7 +246,7 @@ export class ClaudeCarry implements SessionCarry {
     const { instanceId } = request;
     // Refused before anything is done to it: a carry that cannot happen
     // never ends a session's process.
-    const refused = await carryRefusal(request);
+    const refused = await this.#files.refusal(request);
     if (refused) {
       return { state: "failed", error: refused };
     }
@@ -326,7 +345,7 @@ export class ClaudeCarry implements SessionCarry {
         return;
       case "unanswered":
         console.warn(
-          `[carry] ${instanceId}: ${carryLate("ending its Claude Code process", CARRY_STOP_MS, stopped)}`
+          `[carry] ${instanceId}: ${carryLate(`ending its ${this.#name} process`, CARRY_STOP_MS, stopped)}`
         );
         break;
       default:
@@ -346,13 +365,13 @@ export class ClaudeCarry implements SessionCarry {
     }
     return {
       state: "failed",
-      error: `its Claude Code process didn't end within ${CARRY_STOP_MS / 1000} s of being told to between turns${after ? "" : ", and its keepers didn't say whether it still runs"}, so its conversation was not copied`,
+      error: `its ${this.#name} process didn't end within ${CARRY_STOP_MS / 1000} s of being told to between turns${after ? "" : ", and its keepers didn't say whether it still runs"}, so its conversation was not copied`,
     };
   }
 }
 
 /**
- * What the keepers hold of Claude's sessions, by instance id: `alive`, and
+ * What the keepers hold of `adapter`'s sessions, by instance id: `alive`, and
  * `exited` (listed by a keeper, none of them alive). Undefined when they
  * did not answer within {@link CARRY_KEEPERS_MS}.
  */
@@ -392,7 +411,7 @@ async function carryHeld(
   }
   const exited = new Set([...listed].filter((id) => !alive.has(id)));
   console.info(
-    `[carry] its keepers hold ${alive.size} live Claude process(es), ${exited.size} exited, read in ${Date.now() - at} ms`
+    `[carry] its keepers hold ${alive.size} live ${harnessName(adapter.kind)} process(es), ${exited.size} exited, read in ${Date.now() - at} ms`
   );
   return { alive, exited };
 }

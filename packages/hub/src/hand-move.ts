@@ -17,7 +17,7 @@ const notMovedWords = (
 ): string => {
   const accounts = db.accounts.list();
   const from = row.accountId ? db.accounts.get(row.accountId) : undefined;
-  return owedMoveWords.notMoved(
+  return owedMoveWords.stays(
     sessionName(row),
     from ? accountNameAmong(from, accounts) : "no account",
     accountNameAmong(account, accounts),

@@ -27,14 +27,14 @@ import { join, relative } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { AGY_SIGN_IN_FILE } from "@cawco/core/paths/harnesses";
 import { writeStateFile } from "@cawco/core/state-file";
-import { Effect, Option, Schema, Semaphore } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { runFork } from "../daemon-runtime";
 import { readFleetMcpSet } from "../fleet-mcp-set";
 import { placeSets } from "../fleet-place-set";
 import { hostKey } from "../mcp-host";
 import { heldCredentials } from "../redaction";
 import { fromPromise } from "../rejected";
-import type { AgyStore } from "./agy-store-files";
+import { type AgyStore, agyStoresHeld } from "./agy-store-files";
 
 /** The record of the files read clean, in the account's home beside its deleted list: agy reads nothing of it. */
 const SCRUBBED = "cawco-scrubbed.json";
@@ -359,12 +359,9 @@ const scrubStore = async (store: AgyStore): Promise<void> => {
   }
 };
 
-/** One store's scrub at a time in this agent: each reads its record afresh and writes it whole. */
-const scrubbing = Semaphore.makeUnsafe(1);
-
-/** Account store `store` scrubbed of every credential CawCo holds. */
+/** Account store `store` scrubbed of every credential CawCo holds, one at a time in this agent: each reads its record afresh and writes it whole. */
 const scrubAgyStore = (store: AgyStore) =>
-  scrubbing.withPermit(fromPromise(() => scrubStore(store)));
+  agyStoresHeld.withPermit(fromPromise(() => scrubStore(store)));
 
 /** {@link scrubAgyStore} on its own fiber, its failure said: a launch or a host's end goes on without waiting for it. */
 export const scrubAgyStoreSoon = (store: AgyStore): void => {

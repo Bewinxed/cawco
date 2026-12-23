@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { cp, readdir, rm } from "node:fs/promises";
 import { delimiter, dirname, join, relative } from "node:path";
 import {
@@ -12,7 +11,6 @@ import { unlessGone } from "@cawco/core/absent";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { makeFolder } from "@cawco/core/folders";
 import {
-  AGY_METHODS,
   AGY_PROVIDER,
   type AgyAccountRecord,
   type AgySignIn,
@@ -37,13 +35,13 @@ import { writeStateFile } from "@cawco/core/state-file";
 import { type ToolSpec, toolSpec } from "@cawco/core/tools";
 import { agyWords } from "@cawco/core/words/agy";
 import { systemProgram } from "@cawco/core/workspace-needs";
-import { Effect, Option, Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { readHeld } from "../provider-accounts";
 import { fromPromise, type Rejected } from "../rejected";
 import { toolGate, toolPath } from "../tools";
 import { type AgySessionFleet, placeAgyFleet } from "./agy-fleet";
 import { agyJudgeEnv, writeAgyHook } from "./agy-hook";
-import { accountStore, applyAgyDeletes } from "./agy-store-files";
+import { accountStore, agyRecordOn, applyAgyDeletes } from "./agy-store-files";
 
 const AGY_TOOL = toolSpec("antigravity");
 if (!AGY_TOOL) {
@@ -71,34 +69,6 @@ export const agyToStart = Effect.fn("agyToStart")(function* () {
   }
   return { bin: gate.path, version: gate.version };
 });
-
-const GcpPlaceSchema = Schema.Struct({
-  project: Schema.String,
-  location: Schema.String,
-});
-
-/** An account's record on its machine (core paths/harnesses.ts `agyAccountRecord`). */
-const AccountRecordSchema = Schema.Struct({
-  method: Schema.Literals(AGY_METHODS),
-  gcp: Schema.optional(GcpPlaceSchema),
-});
-
-const decodeRecord = Schema.decodeUnknownOption(
-  Schema.fromJsonString(AccountRecordSchema)
-);
-
-/** Account `accountId`'s record on this machine as it is now; none when it has none, or one that doesn't read. */
-export const agyRecordOn = (
-  accountId: string
-): AgyAccountRecord | undefined => {
-  try {
-    return Option.getOrUndefined(
-      decodeRecord(readFileSync(agyAccountRecord(accountId), "utf8"))
-    );
-  } catch {
-    return undefined;
-  }
-};
 
 /** Account `accountId`'s record written, owner-only: what every launch on it reads ({@link readAgySignIn}). */
 export const writeAgyRecord = (
@@ -128,12 +98,7 @@ const agyKeyOf = (accountId: string): string | undefined => {
 export const readAgySignIn = Effect.fn("readAgySignIn")(function* (
   accountId: string
 ) {
-  const text = yield* Effect.promise(() =>
-    Bun.file(agyAccountRecord(accountId))
-      .text()
-      .catch(() => "")
-  );
-  const record = Option.getOrUndefined(decodeRecord(text));
+  const record = agyRecordOn(accountId);
   if (!record) {
     return yield* refuse(agyWords.noMethod);
   }

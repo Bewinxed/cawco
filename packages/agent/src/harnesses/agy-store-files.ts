@@ -11,10 +11,15 @@
  * home and as each agy there ends ({@link applyAgyDeletes}).
  */
 import { Database } from "bun:sqlite";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
+import {
+  AGY_METHODS,
+  type AgyAccountRecord,
+  type AgyMethod,
+} from "@cawco/core/harness/agy-account";
 import { accountsRoot } from "@cawco/core/paths/claude";
 import {
   AGY_APP_DATA,
@@ -26,7 +31,7 @@ import {
   agySessionDir,
 } from "@cawco/core/paths/harnesses";
 import { writeStateFile } from "@cawco/core/state-file";
-import { Option, Schema } from "effect";
+import { Option, Schema, Semaphore } from "effect";
 import { agyCarryFile } from "./agy-carry";
 import { allAgyNotes, removeAgyNote } from "./agy-notes";
 import { LENGTH_DELIMITED, wireField, wireFields } from "./proto-wire";
@@ -40,11 +45,43 @@ export interface AgyStore {
   readonly home: string;
 }
 
+const GcpPlaceSchema = Schema.Struct({
+  project: Schema.String,
+  location: Schema.String,
+});
+
+/** An account's record on its machine (core paths/harnesses.ts `agyAccountRecord`). */
+const AccountRecordSchema = Schema.Struct({
+  method: Schema.Literals(AGY_METHODS),
+  gcp: Schema.optional(GcpPlaceSchema),
+});
+
+const decodeRecord = Schema.decodeUnknownOption(
+  Schema.fromJsonString(AccountRecordSchema)
+);
+
+/** The record in `file`; none when it is not there, or doesn't read. */
+const recordAt = (file: string): AgyAccountRecord | undefined => {
+  try {
+    return Option.getOrUndefined(decodeRecord(readFileSync(file, "utf8")));
+  } catch {
+    return undefined;
+  }
+};
+
+/** Account `accountId`'s record on this machine as it is now; none when it has none, or one that doesn't read. */
+export const agyRecordOn = (accountId: string): AgyAccountRecord | undefined =>
+  recordAt(agyAccountRecord(accountId));
+
 /** The store of account `accountId`'s home. */
 export const accountStore = (accountId: string): AgyStore => {
   const home = agyAccountHome(accountId);
   return { accountId, home, dir: join(home, AGY_APP_DATA) };
 };
+
+/** The method the account of store `store` signs in by; none when nothing here says. */
+export const agyStoreMethod = (store: AgyStore): AgyMethod | undefined =>
+  store.accountId ? agyRecordOn(store.accountId)?.method : undefined;
 
 /** The store of agy's own default home. */
 const ownStore = (): AgyStore => {
@@ -93,6 +130,13 @@ export const agyTranscriptPath = (store: string, id: string): string =>
 /** The summaries file of store `dir`, agy's index of its conversations. */
 export const summariesFile = (dir: string): string =>
   join(dir, "conversation_summaries.db");
+
+/**
+ * One change of the stores' files at a time in this agent: the scrub opens
+ * each conversation's database (agy-scrub.ts), and a move renames it
+ * (agy-move.ts), which SQLite must not have open.
+ */
+export const agyStoresHeld = Semaphore.makeUnsafe(1);
 
 // ------------------------------------------------------------ delete
 
@@ -201,7 +245,10 @@ export const applyAgyDeletes = async (store: AgyStore): Promise<void> => {
  * The one way to keep a deleted conversation from coming back: call it for
  * one whose files are removed while an agy may still run on the home.
  */
-const keepAgyDeleted = async (store: AgyStore, id: string): Promise<void> => {
+export const keepAgyDeleted = async (
+  store: AgyStore,
+  id: string
+): Promise<void> => {
   const deleted = await readDeleted(store.home);
   if (!deleted.includes(id)) {
     await writeStateFile(
@@ -210,6 +257,38 @@ const keepAgyDeleted = async (store: AgyStore, id: string): Promise<void> => {
     );
   }
   await dropFromShared(store.dir, [id]);
+};
+
+/** Conversation `id` kept out of account store `store` no more ({@link keepAgyDeleted}): it was moved back in. */
+export const unkeepAgyDeleted = async (
+  store: AgyStore,
+  id: string
+): Promise<void> => {
+  const deleted = await readDeleted(store.home);
+  if (deleted.includes(id)) {
+    await writeStateFile(
+      deletedListOf(store.home),
+      `${JSON.stringify(deleted.filter((one) => one !== id))}\n`
+    );
+  }
+};
+
+/**
+ * Every file agy, and CawCo beside it, keeps of conversation `id` in store
+ * `store`: its database with the companions SQLite left it, its title,
+ * CawCo's carried record of it, and last its `brain/` dir, by which a store
+ * is known to hold it.
+ */
+export const conversationFiles = (store: AgyStore, id: string): string[] => {
+  const database = join(store.dir, "conversations", `${id}.db`);
+  return [
+    `${database}-wal`,
+    `${database}-shm`,
+    database,
+    join(store.dir, "annotations", `${id}.pbtxt`),
+    agyCarryFile(store.home, id),
+    join(store.dir, "brain", id),
+  ];
 };
 
 /**
@@ -229,15 +308,9 @@ export const deleteAgyConversation = async (
   if (remember) {
     await keepAgyDeleted(store, id);
   }
-  const database = join(store.dir, "conversations", `${id}.db`);
   for (const path of [
-    join(store.dir, "brain", id),
-    database,
-    `${database}-wal`,
-    `${database}-shm`,
-    join(store.dir, "annotations", `${id}.pbtxt`),
     join(store.dir, "presence", `${id}.lock`),
-    agyCarryFile(store.home, id),
+    ...conversationFiles(store, id),
   ]) {
     await rm(path, { recursive: true, force: true });
   }
@@ -255,7 +328,7 @@ export const deleteAgyConversation = async (
  * when another conversation of the account runs in it too (one a session
  * went on in after Google refused its first).
  */
-const sessionDirOf = async (
+export const sessionDirOf = async (
   store: AgyStore,
   id: string
 ): Promise<string | undefined> => {

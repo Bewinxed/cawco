@@ -37,6 +37,7 @@ export type HarnessTraits = HarnessHomeLogin &
   Pick<
     HarnessDescriptor,
     | "accountDir"
+    | "accountStore"
     | "boundaryBeforeCompactionFailure"
     | "catalogProvesGone"
     | "cleanStartRefused"
@@ -73,6 +74,7 @@ export type HarnessTraits = HarnessHomeLogin &
  */
 const UNKNOWN_TRAITS: HarnessTraits = {
   accountDir: false, // nothing claimed
+  accountStore: false, // nothing claimed
   homeLogin: "credentials", // as a compare with a name it isn't
   soleProvider: null, // nothing claimed
   ownProviderIds: false, // nothing claimed

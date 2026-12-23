@@ -21,11 +21,13 @@ import {
   agyHostEvent,
   agyHostState,
 } from "@cawco/core/harness/agy-host-state";
+import { isRecord } from "@cawco/core/is-record";
 import { fleetMemoryFile } from "@cawco/core/paths/fleet";
 import { AGY_SESSION_DIR_NAME } from "@cawco/core/paths/harnesses";
 import { mcpGatewayPort } from "@cawco/core/ports";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import { runtimeVersion, standalone } from "@cawco/core/runtime";
+import type { MoveEnded } from "@cawco/core/session/controls";
 import { CONTROL_SET_PERMISSION_MODE } from "@cawco/core/session/controls";
 import type {
   NeutralMessage,
@@ -40,7 +42,6 @@ import { MCP_SERVER_NAME } from "../delegation";
 import { fleetMcpAt } from "../fleet-mcp-set";
 import { gateForm } from "../gate-form";
 import {
-  cannot,
   type HarnessContext,
   type HarnessSession,
   HeldProcessRefused,
@@ -59,6 +60,7 @@ import {
   agyOwnLaunch,
   agyToStart,
 } from "./agy-launch";
+import { bringAgyConversation } from "./agy-move";
 import { changeAgyPersonNote, readAgyNote } from "./agy-notes";
 import { scrubAgyStoreSoon } from "./agy-scrub";
 import { findAgyConversation } from "./agy-store";
@@ -91,7 +93,10 @@ class AgyRemoteSession
   /** Why this session was refused, once it has been: said once. */
   #refusal: string | undefined;
   /** The tool calls agy began that have not ended, by id ({@link beforeFrame}). */
-  readonly #pending = new Map<string, { name: string; since: number }>();
+  readonly #pending = new Map<
+    string,
+    { asked?: string; name: string; since: number }
+  >();
 
   constructor(
     client: SessiondClient,
@@ -209,7 +214,12 @@ class AgyRemoteSession
     if (message.type === "assistant") {
       for (const block of message.message.content) {
         if (block.type === "tool_use") {
-          this.#pending.set(block.id, { name: block.name, since: Date.now() });
+          const asked = isRecord(block.input) && block.input.CommandLine;
+          this.#pending.set(block.id, {
+            name: block.name,
+            since: Date.now(),
+            ...(typeof asked === "string" ? { asked } : {}),
+          });
         }
       }
     } else if (
@@ -243,12 +253,14 @@ class AgyRemoteSession
    * §2: a restart stops every one). A move never comes: an Antigravity
    * session stays on its account.
    */
-  override holding(): string | undefined {
+  override holding(forMove?: boolean): string | undefined {
     const unread = super.holding();
     if (unread) {
       return unread;
     }
-    if (this.busyNow) {
+    // A move ends its background commands once it has waited its bound for
+    // them ({@link heldForLater}).
+    if (this.busyNow || forMove) {
       return undefined;
     }
     const commands = this.#held();
@@ -335,7 +347,6 @@ class AgyRemoteSession
       ),
   };
 
-  /** agy's background commands come back with a resume on the same account, the only one it runs on. */
   /** Its background commands, which end with agy's process. */
   heldForLater(): RestartHold[] {
     if (this.busyNow) {
@@ -358,9 +369,16 @@ class AgyRemoteSession
     return starts.length > 0 ? Math.min(...starts) : undefined;
   }
 
-  readonly endedForMove = cannot(
-    "An Antigravity session never moves between accounts."
-  );
+  /** The commands a move ends with agy's process: agy brings none back on a resume. */
+  endedForMove(): Promise<MoveEnded> {
+    return Promise.resolve({
+      tasks: this.#held().map((id) => ({
+        taskId: id,
+        type: this.#pending.get(id)?.name ?? "command",
+        description: this.#pending.get(id)?.asked ?? "a background command",
+      })),
+    });
+  }
 
   /**
    * agy starts turns of its own (a background command ended, a wake-up), so
@@ -540,6 +558,12 @@ export const spawnAgy = async (
     throw new Error(agyWords.needsAccount);
   }
   await atCloneRoot(ctx);
+  // A conversation another store on this machine holds comes home first, as
+  // a launch on an account it was just placed on finds it: moved with its
+  // session (store-carry.ts), it is there already.
+  if (!own && accountId && spec.resume) {
+    await bringAgyConversation(spec.resume.sessionKey, accountId);
+  }
   const place = own ? undefined : await placeOf(spec, ctx);
   const launch = await runPromise(
     (own || !accountId

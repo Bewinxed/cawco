@@ -15,7 +15,7 @@
  */
 
 import type { Dirent } from "node:fs";
-import { cp, lstat, readdir, rename, rm, rmdir } from "node:fs/promises";
+import { cp, lstat, readdir, rmdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { isGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
@@ -30,6 +30,7 @@ import {
 import type { Effect } from "effect";
 import { runPromise } from "./daemon-runtime";
 import { fromPromise } from "./rejected";
+import { relocate } from "./relocate";
 
 /** Claude Code names every session by a UUID; a name that starts with one is that session's. */
 const SESSION_ID =
@@ -142,27 +143,6 @@ const indexConfigDir = async (configDir: string): Promise<SessionIndex> => {
     }
   }
   return index;
-};
-
-/** A rename, or across file systems a copy and then the original gone. */
-const relocate = async (from: string, to: string): Promise<void> => {
-  try {
-    await rename(from, to);
-  } catch (error) {
-    if (!(
-      error instanceof Error &&
-      "code" in error &&
-      error.code === "EXDEV"
-    )) {
-      throw error;
-    }
-    await cp(from, to, {
-      recursive: true,
-      preserveTimestamps: true,
-      verbatimSymlinks: true,
-    });
-    await rm(from, { recursive: true, force: true });
-  }
 };
 
 /**

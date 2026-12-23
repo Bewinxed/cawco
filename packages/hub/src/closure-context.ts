@@ -22,6 +22,7 @@ import type {
   CompactStage,
   EndedBy,
   HomeStore,
+  MovableAccount,
   PendingAccountSignin,
   ProviderInfo,
   ProviderSigninChallenge,
@@ -485,6 +486,11 @@ export interface ClosureContext {
   continuationNow: (instanceId: string) => string;
   continuationRefusal: SessionCallsDeps["continuationRefusal"];
   continuationTable: () => ContinuationJob[];
+  /** The account a session's conversation is on (launch-accounts.ts). */
+  conversationAccount: (row: {
+    accountId?: string | null;
+    id?: string;
+  }) => MovableAccount | undefined;
   /** project-joining.ts `createOrJoinProject`, typed from project-making.ts, the leaf it is declared with. */
   createOrJoinProject: CreateOrJoinProject;
   credentialTurns: Set<string>;
@@ -1443,7 +1449,11 @@ export interface ClosureContext {
     taskId: string | null | undefined
   ) => TaskAccounts;
   tasks: ReturnType<typeof createTasks>;
-  tellEndedByMove: (row: { id: string; machineId: string }) => void;
+  tellEndedByMove: (row: {
+    harness: HarnessKind;
+    id: string;
+    machineId: string;
+  }) => void;
   /** Tells the session that directs `session` what the person asked it themselves, and how it answered (ask-routing.ts). */
   tellPersonAsked: (
     session: InstanceRow,

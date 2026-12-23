@@ -39,12 +39,15 @@ import {
   type AgyAccountRecord,
   type AgyMethod,
   agyMethodKind,
+  agyMoveBar,
 } from "./harness/agy-account";
 import { HARNESSES, type HarnessKind, harnessName } from "./harness/kinds";
 import { harnessesWith, traitsOf } from "./harness/traits";
 import { MINUTE_MS } from "./time";
 import type { LimitWindow } from "./usage/types";
 import { accountsWords } from "./words/accounts";
+import { agyWords } from "./words/agy";
+import { onePlanWords } from "./words/one-plan";
 
 /**
  * Who bills the account: a provider id. `anthropic` is a Claude subscription
@@ -176,7 +179,8 @@ export const AT_LIMIT_PROVIDERS: readonly AccountProvider[] =
  * A new session goes on such a plan only as the one its routing pins (hub
  * placement.ts), a session at its plan's limit waits on that plan's reset,
  * and one its plan's removal or sign-out left on no account goes back on
- * that plan alone; only the person moves it. ChatGPT's also offers to
+ * that plan alone; only the person moves it, and between two Google plans
+ * nobody does ({@link moveBar}). ChatGPT's also offers to
  * continue on the person's OpenAI API key ({@link isOpenaiKey}, hub
  * chatgpt-offer.ts).
  */
@@ -192,6 +196,43 @@ export const isOnePlan = (account: {
     return account.agy?.method !== "oauth-business";
   }
   return account.provider === CHATGPT_PROVIDER;
+};
+
+/** What {@link moveBar} reads of an account. */
+export type MovableAccount = Pick<Account, "agy" | "id" | "provider">;
+
+/**
+ * Why a session's conversation on `from` can't go on on `to`, another
+ * account of its provider, whoever asks; undefined when it can. Antigravity
+ * alone has such accounts (core harness/agy-account.ts `agyMoveBar`). The
+ * one rule every place that offers, makes or takes a move reads: the
+ * account pickers, a person's move, the at-limit decision's accounts.
+ */
+export const moveBar = (
+  from: MovableAccount,
+  to: MovableAccount
+): "method" | "plan" | undefined =>
+  from.id === to.id ||
+  from.provider !== AGY_PROVIDER ||
+  to.provider !== AGY_PROVIDER
+    ? undefined
+    : agyMoveBar(from.agy?.method, to.agy?.method);
+
+/** {@link moveBar} in a clause, for the line that says the session stays. */
+export const moveBarWords = (
+  from: MovableAccount,
+  to: MovableAccount
+): string | undefined => {
+  switch (moveBar(from, to)) {
+    case "plan":
+      return onePlanWords(from.provider).terms;
+    case "method":
+      return agyWords.otherMethod(
+        accountsWords.agyMethods[from.agy?.method ?? "oauth-personal"]
+      );
+    case undefined:
+      return undefined;
+  }
 };
 
 /**
