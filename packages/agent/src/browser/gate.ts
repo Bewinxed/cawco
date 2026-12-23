@@ -535,6 +535,8 @@ export class Gate {
   /** Each door's closed pages opening again ({@link restore}), by its id: one at a time. */
   readonly #restoring = makeJoin<string, void>();
   #watch: Watch | undefined;
+  /** The doors whose pages are opening again now, each of which needs the watch: a page loads once its mark is on it. */
+  #reopening = 0;
 
   constructor(deps: GateDeps) {
     this.#deps = deps;
@@ -785,7 +787,9 @@ export class Gate {
    * person about a page, shield.ts `askedPage`): the pages it had as it
    * ended ({@link forget}), or as its browser's last run ended, open again
    * as its own, each a window of its own on the address it was on, and the
-   * one it drove last is the one it drives. Kept while the browser does not
+   * one it drove last is the one it drives. No agent need be connected: the
+   * watch that marks each page before it loads is held for as long as they
+   * open. Kept while the browser does not
    * run, for its next coming back. Resolves once they are open and kept as
    * its.
    */
@@ -799,7 +803,6 @@ export class Gate {
     if (!url) {
       return;
     }
-    const opened: { page: string; targetId: string }[] = [];
     const { calls: wire, socket } = await dialCalls(url);
     let kept: { at: number; pages: string[] } | undefined;
     try {
@@ -808,33 +811,51 @@ export class Gate {
       if (!kept) {
         return;
       }
-      delete this.#owners.closed[id];
-      this.#save();
-      for (const page of kept.pages) {
-        const made = await wire
-          .call("Target.createTarget", { url: BLANK, newWindow: true })
-          .catch((): Json => ({}));
-        const targetId = text(made.targetId);
-        if (targetId) {
-          this.own(targetId, id);
-          opened.push({ page, targetId });
-        }
+      this.#reopening += 1;
+      try {
+        await this.#watching(url);
+        delete this.#owners.closed[id];
+        this.#save();
+        await this.#openAgain(id, kept.pages, wire);
+      } finally {
+        this.#reopening -= 1;
+        this.#unwatchUnneeded();
       }
     } finally {
       socket.close();
     }
+    // Once the saves asked for so far have landed: a turn of its own, empty, behind them.
+    await this.#saving.run(() => Promise.resolve());
+  }
+
+  /** Door `id`'s `pages` opened in windows of their own, each loaded once it is marked as its; the last is the one it drives. */
+  async #openAgain(
+    id: string,
+    pages: readonly string[],
+    wire: CdpCalls
+  ): Promise<void> {
+    const opened: { page: string; targetId: string }[] = [];
+    for (const page of pages) {
+      const made = await wire
+        .call("Target.createTarget", { url: BLANK, newWindow: true })
+        .catch((): Json => ({}));
+      const targetId = text(made.targetId);
+      if (targetId) {
+        this.own(targetId, id);
+        opened.push({ page, targetId });
+      }
+    }
     // Opened blank and taken there once marked, as an agent's own new page.
-    await Promise.allSettled(
+    const loads = await Promise.allSettled(
       opened.map(({ page, targetId }) => this.load(targetId, page))
     );
     const last = opened.at(-1);
     if (last) {
       this.drove(id, last.targetId);
     }
-    // Once the saves asked for so far have landed: a turn of its own, empty, behind them.
-    await this.#saving.run(() => Promise.resolve());
+    const loaded = loads.filter((load) => load.status === "fulfilled").length;
     console.info(
-      `[browser] ${this.key}: ${id} came back: ${opened.length} of its ${kept.pages.length} page(s) open again`
+      `[browser] ${this.key}: ${id} came back: ${loaded} of its ${pages.length} page(s) open again`
     );
   }
 
@@ -878,14 +899,26 @@ export class Gate {
     return dial(url);
   }
 
-  /** A connection closed: the watch ends with the last. */
+  /** A connection closed: the watch ends with the last, once no door's pages are opening again. */
   detachLink(link: Link): void {
     if (!this.#links.delete(link)) {
       return;
     }
     if (this.#links.size === 0) {
-      this.#unwatch();
       this.#deps.used(false);
+    }
+    this.#unwatchUnneeded();
+  }
+
+  /** Whether the watch is needed: an agent is connected, or a door's pages are opening again. */
+  get #needsWatch(): boolean {
+    return this.#links.size > 0 || this.#reopening > 0;
+  }
+
+  /** The watch let go once nothing needs it. */
+  #unwatchUnneeded(): void {
+    if (!this.#needsWatch) {
+      this.#unwatch();
     }
   }
 
@@ -1287,9 +1320,9 @@ export class Gate {
           }
           this.#pageSessions.clear();
           this.#marks.clear();
-          // Its connections still open: watched again, so each new tab is
+          // Still needed: watched again, so each new tab is
           // still known (a browser that stopped refuses it, and theirs end).
-          if (this.#links.size > 0) {
+          if (this.#needsWatch) {
             this.#watching(url).catch(() => undefined);
           }
         }

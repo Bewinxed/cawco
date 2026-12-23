@@ -173,6 +173,7 @@ const rowOf = (record: BrowserRecord): BrowserRow => {
     lastUsedAt: record.lastUsedAt,
     viewers: 0,
     takeover: record.takeover,
+    ...(gateOf(record.key)?.closedWhy ? { closed: true as const } : {}),
     ...(record.why ? { why: record.why } : {}),
     ...(record.handBackGaveUp ? { handBackGaveUp: true as const } : {}),
     ...(record.state === "live" && frontOrigin(record.key)

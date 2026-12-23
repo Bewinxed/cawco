@@ -7,9 +7,19 @@
  * and none after it lapsed. What the hub decides by is the row's columns
  * (schema.ts `asks`); a row is read as an ask only when its kept record
  * reads and agrees with them ({@link recordOf}).
+ *
+ * A connect or browser ask is kept whole in `record_unread`, its kind with
+ * it, `kind` and `kept` null ({@link actOf}). A build from before those kinds
+ * is one a person can go back to, and it stops at its start on a `kind` it
+ * does not know; a record it can't read it withdraws, telling the session
+ * to ask again (asks.ts `boot`), which is what going back should do. The one
+ * build that wrote them in `kind` and `kept` (6850e4b335) has its rows read
+ * from there, and each is written as the rest once it changes.
  */
 
 import {
+  ACT_KEPT,
+  type ActKept,
   type AskAnswer,
   type AskKept,
   type AskKind,
@@ -30,6 +40,7 @@ import {
   sql,
 } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { z } from "zod";
 import type { DbCore } from "./core";
 import { askPushes, asks, parkedAsks } from "./schema";
 
@@ -220,11 +231,42 @@ const withdrawnOf = (
  * granted, answered or carried.
  */
 const recordOf = (row: AskRow): AskRecord | undefined => {
+  const act = actOf(row);
+  if (act) {
+    return withParts(row, act, act.asked);
+  }
   const { kept, kind } = row;
-  if (kept === null || kind === null) {
+  return kept === null || kind === null
+    ? undefined
+    : withParts(row, kept, askedOf(kind, kept.asked));
+};
+
+/** A connect or browser ask's kept record; undefined for any other row, one whose record did not read as it became columns among them. */
+const actOf = ({ recordUnread }: AskRow): ActKept | undefined => {
+  if (recordUnread === null) {
     return;
   }
-  const asked = askedOf(kind, kept.asked);
+  const json = z
+    .string()
+    .transform((text, issues) => {
+      try {
+        return JSON.parse(text);
+      } catch {
+        issues.addIssue("not JSON");
+        return z.NEVER;
+      }
+    })
+    .pipe(ACT_KEPT)
+    .safeParse(recordUnread);
+  return json.data;
+};
+
+/** An ask's parts put together, its row's columns and what it kept; undefined when they do not agree. */
+const withParts = (
+  row: AskRow,
+  kept: Omit<AskKept, "asked">,
+  asked: AskRecord["asked"] | undefined
+): AskRecord | undefined => {
   const answer = answerOf(row, kept.answer);
   const carried = carriedOf(row, kept.carried);
   const withdrawn = withdrawnOf(row, kept.withdrawn);
@@ -261,50 +303,55 @@ const resultKept = (
   return result.answers === undefined ? {} : { answers: result.answers };
 };
 
-/** What an ask keeps as JSON: what its columns do not hold. */
-const keptOf = (ask: AskRecord): AskKept => {
-  const { kind: _kind, ...asked } = ask.asked;
-  return {
-    asked,
-    ...(ask.toolUseId === undefined ? {} : { toolUseId: ask.toolUseId }),
-    ...(ask.answer
-      ? {
-          answer: {
-            by: ask.answer.by,
-            result: resultKept(ask.answer.result),
-          },
-        }
-      : {}),
-    ...(ask.carried
-      ? {
-          carried: {
-            ...(ask.carried.said === undefined
-              ? {}
-              : { said: ask.carried.said }),
-            ...(ask.carried.failed === undefined
-              ? {}
-              : { failed: ask.carried.failed }),
-          },
-        }
-      : {}),
-    ...(ask.withdrawn
-      ? {
-          withdrawn: {
-            why: ask.withdrawn.why,
-            ...(ask.withdrawn.by === "hub" ? {} : { by: ask.withdrawn.by }),
-            ...(ask.withdrawn.session === undefined
-              ? {}
-              : { session: ask.withdrawn.session }),
-          },
-        }
-      : {}),
-  };
+/** What an ask keeps as JSON beside what was asked: what its columns do not hold. */
+const partsOf = (ask: AskRecord): Omit<AskKept, "asked"> => ({
+  ...(ask.toolUseId === undefined ? {} : { toolUseId: ask.toolUseId }),
+  ...(ask.answer
+    ? {
+        answer: {
+          by: ask.answer.by,
+          result: resultKept(ask.answer.result),
+        },
+      }
+    : {}),
+  ...(ask.carried
+    ? {
+        carried: {
+          ...(ask.carried.said === undefined ? {} : { said: ask.carried.said }),
+          ...(ask.carried.failed === undefined
+            ? {}
+            : { failed: ask.carried.failed }),
+        },
+      }
+    : {}),
+  ...(ask.withdrawn
+    ? {
+        withdrawn: {
+          why: ask.withdrawn.why,
+          ...(ask.withdrawn.by === "hub" ? {} : { by: ask.withdrawn.by }),
+          ...(ask.withdrawn.session === undefined
+            ? {}
+            : { session: ask.withdrawn.session }),
+        },
+      }
+    : {}),
+});
+
+/** Where an ask's kind and what it keeps are written: a connect or browser ask's in `record_unread` ({@link actOf}), any other's in their columns. */
+const keptIn = (ask: AskRecord) => {
+  const { asked } = ask;
+  const parts = partsOf(ask);
+  if (asked.kind === "connect" || asked.kind === "browser") {
+    const act: ActKept = { asked, ...parts };
+    return { kind: null, kept: null, recordUnread: JSON.stringify(act) };
+  }
+  const { kind, ...rest } = asked;
+  return { kind, kept: { asked: rest, ...parts }, recordUnread: null };
 };
 
-/** Every column an ask is written in, whole: any record kept unread goes. */
+/** Every column an ask is written in, whole. */
 const columnsOf = (ask: AskRecord) => ({
   state: ask.state,
-  kind: ask.asked.kind,
   routedToParent: ask.routedTo === "parent",
   answeredAt: ask.answer?.at ?? null,
   answerBehavior: ask.answer?.result.behavior ?? null,
@@ -313,8 +360,7 @@ const columnsOf = (ask: AskRecord) => ({
   withdrawnAt: ask.withdrawn?.at ?? null,
   usedAt: ask.used?.at ?? null,
   lapsedAt: ask.lapsed?.at ?? null,
-  kept: keptOf(ask),
-  recordUnread: null,
+  ...keptIn(ask),
 });
 
 export const asksDb = (db: BunSQLiteDatabase): AsksDb => {
@@ -476,7 +522,6 @@ export const asksDb = (db: BunSQLiteDatabase): AsksDb => {
               eq(asks.state, "answered"),
               isNotNull(asks.carriedStartedAt),
               isNull(asks.carriedEndedAt),
-              isNull(asks.recordUnread),
               instanceId === undefined
                 ? undefined
                 : eq(asks.instanceId, instanceId)

@@ -25,7 +25,8 @@
  * - the person's Hand back (`browser.handback`), answered to the hub's call;
  * - no view open for {@link TAKEOVER_UNWATCHED_MS}: the daemon hands back
  *   itself, and tells the hub ({@link BrowserHandedBackFrame}) before the
- *   record's frame, so the ask's session is told the page's origin;
+ *   record's frame, which carries no origin; the ask's session is told once
+ *   the record's frame says the gate is open;
  * - the browser stopped (`cawco browser stop`, a stop route, its process or
  *   container gone): the registry clears the record's `takeover`, the watch
  *   below releases it and tells the hub, with no page.
@@ -52,6 +53,7 @@ import {
   TAKEOVER_UNWATCHED_MS,
 } from "@cawco/core/browser";
 import { backoffSchedule } from "@cawco/core/effect/backoff-schedule";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { browserAskWords, browserFaultWords } from "@cawco/core/words/browser";
 import { Duration, Effect, Fiber, Schedule } from "effect";
@@ -92,7 +94,7 @@ const WATCH_MS = 5000;
 
 /**
  * How a hand-back the daemon starts itself (no view for
- * {@link TAKEOVER_UNWATCHED_MS}) is tried again when a step of it fails:
+ * {@link TAKEOVER_UNWATCHED_MS}, or the person's did not finish) is tried again when a step of it fails:
  * from 5 s, doubling to a minute, six times in a row (about three minutes);
  * then it gives up, and the browser is stopped ({@link giveUpHandBack}). It
  * used to try again at every count, every 5 s, for ever: on 2026-11-19
@@ -106,7 +108,7 @@ const HAND_BACK: BackoffPolicy = {
   giveUp: { afterTries: 6 },
 };
 
-/** Each take-over the daemon is handing back itself: its tries on {@link HAND_BACK} ({@link handBackUnwatched}). */
+/** Each take-over the daemon is handing back itself: its tries on {@link HAND_BACK} ({@link handBackItself}). */
 const handBacks = new Map<BrowserKey, Fiber.Fiber<void, Rejected>>();
 
 /** `key`'s own hand-back let go: a view came back, or the take-over ended. */
@@ -129,6 +131,8 @@ const RESTORE_MS = 15_000;
 
 /** A take-over as the browser's dir keeps it. */
 const KeptSchema = z.object({
+  /** The person handed it back, and its release has not finished: nobody's to look at or type in, its gate still closed ({@link release}). */
+  handedBack: z.boolean().optional(),
   origin: z.string().optional(),
   requestId: z.string().optional(),
   since: z.number(),
@@ -151,6 +155,9 @@ interface Held extends Kept {
 }
 
 const held = new Map<BrowserKey, Held>();
+
+/** A browser's take-overs and hand-backs, one at a time: a take-over asked for while the last one is released starts after its gate opened, and closes it again. */
+const turns = makeKeyedLock<BrowserKey>();
 
 /** What the shield tells the hub through: the registry's frames, and a take-over it ended itself, each of this machine. */
 export type ShieldPorts = Pick<
@@ -180,13 +187,21 @@ const keep = (key: BrowserKey, take: Held): Promise<void> => {
 const why = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-/** Who owns which page, as the gate keeps it (gate.ts `gate.json`). */
-const pageOwners = async (key: BrowserKey): Promise<Record<string, string>> => {
+/** Who owns which page, and the address each was last seen on or taken to, as the gate keeps them (gate.ts `gate.json`). */
+const pagesKept = async (
+  key: BrowserKey
+): Promise<{
+  addresses: Record<string, string>;
+  owners: Record<string, string>;
+}> => {
   const kept = await readRecord(
     join(browserDir(key), "gate.json"),
-    z.object({ targets: z.record(z.string(), z.string()).optional() })
+    z.object({
+      addresses: z.record(z.string(), z.string()).optional(),
+      targets: z.record(z.string(), z.string()).optional(),
+    })
   ).catch(() => undefined);
-  return kept?.targets ?? {};
+  return { addresses: kept?.addresses ?? {}, owners: kept?.targets ?? {} };
 };
 
 const originOf = (url: string | undefined): string | undefined => {
@@ -249,17 +264,21 @@ const HISTORY_ENTRY = z.object({ url: z.string().optional() });
 /**
  * The page door `workspaceId` has open on `origin`: the one it drove last
  * when it has several there (gate.ts `drivenBy`), else the newest it
- * opened; none when it has none there.
+ * opened; none when it has none there. A page that shows no site yet (still
+ * on its way, or its site did not answer) is on the one it was taken to.
  */
 const pageOn = async (
   key: BrowserKey,
   link: CdpLink,
   { origin, workspaceId }: { origin: string; workspaceId: string }
 ): Promise<string | undefined> => {
+  const { addresses, owners } = await pagesKept(key);
   const at = new Map(
-    (await pagesOf(link)).map((page) => [page.targetId, originOf(page.url)])
+    (await pagesOf(link)).map(({ targetId, url }) => [
+      targetId,
+      originOf(url) ?? originOf(addresses[targetId]),
+    ])
   );
-  const owners = await pageOwners(key);
   const own = Object.keys(owners).filter(
     (target) => owners[target] === workspaceId && at.get(target) === origin
   );
@@ -309,7 +328,7 @@ const frontPage = async (
       : await pageAgain(key, link, args);
   }
   if (args.workspaceId) {
-    const owners = await pageOwners(key);
+    const { owners } = await pagesKept(key);
     const own = Object.keys(owners).filter(
       (target) => owners[target] === args.workspaceId && open.has(target)
     );
@@ -447,7 +466,7 @@ const rowOf = async (key: BrowserKey): Promise<BrowserRow> => {
 const recordTakeover = async (
   ports: ShieldPorts,
   key: BrowserKey,
-  take: Held | undefined
+  take: Held
 ) => {
   await withBrowser(key, async () => {
     const record = await readBrowser(key);
@@ -455,13 +474,11 @@ const recordTakeover = async (
       await writeBrowser({
         ...record,
         lastUsedAt: Date.now(),
-        takeover: take
-          ? {
-              by: take.workspaceId ?? null,
-              since: take.since,
-              ...(take.requestId ? { requestId: take.requestId } : {}),
-            }
-          : null,
+        takeover: {
+          by: take.workspaceId ?? null,
+          since: take.since,
+          ...(take.requestId ? { requestId: take.requestId } : {}),
+        },
       });
     }
   });
@@ -511,9 +528,19 @@ export const shieldBrowser = async (
   if (!isBrowserKey(key)) {
     throw new Error(`${String(key)} is no browser key.`);
   }
+  return await turns.run(key, () => takeOver(ports, args));
+};
+
+const takeOver = async (
+  ports: ShieldPorts,
+  args: BrowserShieldArgs
+): Promise<BrowserRow> => {
+  const { key } = args;
   // Closed before anything else: no agent reads the page from here on.
   gateOf(key)?.closeAll();
-  const before = held.get(key);
+  const standing = held.get(key);
+  // One handed back whose release failed is over: this is another.
+  const before = standing?.handedBack ? undefined : standing;
   // A take-over this daemon holds already (sent again) keeps its browser
   // as it runs: it is never started again under the person.
   if (!before) {
@@ -549,7 +576,11 @@ export const shieldBrowser = async (
           link.close();
         }
       })().catch((error: unknown) => {
-        gate.open();
+        // One handed back opens it as its own release ends ({@link release}).
+        if (!standing) {
+          gate.open();
+          browsersChanged(ports);
+        }
         throw error;
       });
   const take: Held = before ?? {
@@ -561,6 +592,9 @@ export const shieldBrowser = async (
     ...(args.requestId ? { requestId: args.requestId } : {}),
     ...(front ? { targetId: front } : {}),
   };
+  if (!before) {
+    dropHandBack(key);
+  }
   held.set(key, take);
   await keep(key, take);
   await recordTakeover(ports, key, take);
@@ -650,13 +684,22 @@ const reloadFront = async (
  */
 export const handBackBrowser = async (
   ports: ShieldPorts,
-  key: BrowserKey,
-  /** How it came to be handed back: the person's Hand back, or the daemon's own. */
-  said: BrowserHandedBackFrame["why"] = "person"
+  key: BrowserKey
 ): Promise<BrowserHandback> => {
   if (!isBrowserKey(key)) {
     throw new Error(`${String(key)} is no browser key.`);
   }
+  // The daemon's own tries give way to the person's.
+  dropHandBack(key);
+  return await turns.run(key, () => handBack(ports, key, "person"));
+};
+
+/** {@link handBackBrowser}'s work, in the browser's turn; `said`: how it came to be handed back, the person's Hand back or the daemon's own. */
+const handBack = async (
+  ports: ShieldPorts,
+  key: BrowserKey,
+  said: BrowserHandedBackFrame["why"]
+): Promise<BrowserHandback> => {
   const take = held.get(key) ?? (await keptOf(key));
   const record = await readBrowser(key);
   let origin: string | null = null;
@@ -719,6 +762,8 @@ const endView = async (take: Held): Promise<void> => {
   if (!starting) {
     return;
   }
+  // Stopped below: a view opened after this is another.
+  take.cdp = undefined;
   const read = await readWithin(VIEW_START_MS, () => starting);
   if (read.kind === "answered") {
     await read.value?.stop();
@@ -771,10 +816,16 @@ const restorePages = async (key: BrowserKey): Promise<void> => {
 };
 
 /**
- * The one place a take-over ends: forgotten here and in the browser's dir,
- * the gate open, and the hub told. The hand-back is told first, whoever
- * ended it (`said`), so the ask's session is told the page's origin; then
- * the record, whose frame every screen follows. The take-over's view is
+ * The one place a take-over ends: the hub told, the gate open, and the
+ * take-over forgotten here and in the browser's dir. The hand-back is told
+ * first, whoever ended it (`said`): it carries the page's origin, which the
+ * record's frame does not, and ends the passkey QR and the scan for the
+ * phone's advert. The record is cleared and the gate opened in one step, so
+ * its frame, last, says the browser is the agents' again (core `BrowserRow`
+ * `closed`), and the hub tells the ask's session then. Until then it is
+ * kept as handed back: a step that fails, or a daemon that restarts in
+ * between, leaves the gate closed and the watch to finish it
+ * ({@link watchOnce}). The take-over's view is
  * ended and every page set to its window's size before the gate opens,
  * whichever way it ends: the layout its DevTools link set dies with the
  * link, a page a cut link left at its sharp picture's size is set right,
@@ -788,19 +839,34 @@ const release = async (
 ): Promise<void> => {
   const take = held.get(key);
   tellHub(ports, answer, said);
-  held.delete(key);
-  dropHandBack(key);
   if (take) {
+    take.handedBack = true;
+    await keep(key, take);
     await endView(take);
   }
   await restorePages(key);
   passkeyFailing.delete(key);
   setFront(key, null);
-  await rm(shieldFile(key), { force: true });
-  await recordTakeover(ports, key, undefined).catch((error: unknown) =>
-    console.warn(`[browser] ${key}'s take-over was not cleared: ${why(error)}`)
+  await withBrowser(key, async () => {
+    const record = await readBrowser(key);
+    // One that stopped has none: the registry cleared it.
+    if (record?.takeover) {
+      await writeBrowser({
+        ...record,
+        lastUsedAt: Date.now(),
+        takeover: null,
+      });
+    }
+    gateOf(key)?.open(take?.workspaceId);
+  });
+  held.delete(key);
+  // One left behind is let go at the next start ({@link restoreShields}).
+  await rm(shieldFile(key), { force: true }).catch((error: unknown) =>
+    console.warn(
+      `[browser] ${key}'s ended take-over was not let go: ${why(error)}`
+    )
   );
-  gateOf(key)?.open(take?.workspaceId);
+  browsersChanged(ports);
 };
 
 const keptOf = async (key: BrowserKey): Promise<Held | undefined> => {
@@ -845,7 +911,7 @@ export const cdpView = async (
     );
     return leave ? { input: () => undefined, leave } : undefined;
   }
-  const cdp = await take.cdp;
+  const cdp = take.handedBack ? undefined : await take.cdp;
   if (!cdp) {
     return;
   }
@@ -870,7 +936,7 @@ export const cdpView = async (
 /** The count of every take-over's views, every {@link WATCH_MS} while one stands ({@link watch}); its stop. */
 let watching: (() => void) | undefined;
 
-/** Counts every take-over's views; one unwatched for two minutes, or whose browser stopped, is handed back. */
+/** Counts every take-over's views; one unwatched for two minutes, one handed back whose release did not finish, or one whose browser stopped, is handed back. */
 const watch = (ports: ShieldPorts): void => {
   watching ??= every(
     "take-over watch",
@@ -888,20 +954,34 @@ const watchOnce = async (ports: ShieldPorts): Promise<void> => {
   }
   const now = Date.now();
   for (const [key, take] of held) {
+    // Being taken or released now.
+    if (turns.isBusy(key)) {
+      continue;
+    }
     const record = await readBrowser(key);
     // The browser stopped (Stop, its machine, its container), and the
     // registry cleared its take-over: answered as a hand-back with no page.
     if (!record?.takeover) {
-      await release(
-        ports,
-        key,
-        {
+      dropHandBack(key);
+      await turns.run(key, () =>
+        release(
+          ports,
           key,
-          origin: null,
-          ...(take.requestId ? { requestId: take.requestId } : {}),
-        },
-        "stopped"
+          {
+            key,
+            origin: null,
+            ...(take.requestId ? { requestId: take.requestId } : {}),
+          },
+          "stopped"
+        )
       );
+      continue;
+    }
+    if (take.handedBack) {
+      if (!handBacks.has(key)) {
+        console.info(`[browser] ${key}: its hand-back did not finish: resumed`);
+        handBacks.set(key, runFork(handBackItself(ports, key, "person")));
+      }
       continue;
     }
     // While the take-over stands, its browser's WebAuthn ceremonies are bridged.
@@ -923,18 +1003,23 @@ const watchOnce = async (ports: ShieldPorts): Promise<void> => {
     console.info(
       `[browser] ${key}: no view of its take-over for ${TAKEOVER_UNWATCHED_MS / 60_000} minutes: handed back`
     );
-    handBacks.set(key, runFork(handBackUnwatched(ports, key)));
+    handBacks.set(key, runFork(handBackItself(ports, key, "unwatched")));
   }
 };
 
 /**
- * The daemon's own hand-back of `key`, unwatched: a step that fails leaves
+ * The daemon's own hand-back of `key`, unwatched, or the person's that did
+ * not finish: a step that fails leaves
  * the gate closed (handBackBrowser says which), and it is tried again on
  * {@link HAND_BACK}, or, past its tries, given up ({@link giveUpHandBack}).
  */
-const handBackUnwatched = (ports: ShieldPorts, key: BrowserKey) =>
+const handBackItself = (
+  ports: ShieldPorts,
+  key: BrowserKey,
+  said: "person" | "unwatched"
+) =>
   Effect.retryOrElse(
-    fromPromise(() => handBackBrowser(ports, key, "unwatched")),
+    fromPromise(() => turns.run(key, () => handBack(ports, key, said))),
     backoffSchedule(HAND_BACK).pipe(
       Schedule.tap(({ duration }) =>
         Effect.logInfo(
@@ -1128,9 +1213,13 @@ export const restoreShields = async (ports: ShieldPorts): Promise<void> => {
       unwatchedSince: Date.now(),
     };
     held.set(record.key, take);
+    keys.push(record.key);
+    // Handed back as the last daemon ended: the watch finishes it.
+    if (take.handedBack) {
+      continue;
+    }
     viewFor(record.key, record, take);
     watchPasskey(ports, record.key, take).catch(() => undefined);
-    keys.push(record.key);
   }
   if (keys.length === 0) {
     return;

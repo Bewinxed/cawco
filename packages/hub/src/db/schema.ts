@@ -7643,14 +7643,14 @@ export const asks = sqliteTable(
     instanceId: sessionColumn("instance_id").notNull(),
     state: storedEnum(AskStateSchema)("state").notNull(),
     raisedAt: integer("raised_at").notNull(),
-    /** Every writer sets it; null only where a record did not read when it became columns (migration 0408), `record_unread` set. */
+    /** Null where `record_unread` is set: a connect or browser ask, or a record that did not read when it became columns (migration 0408). */
     kind: storedEnum(z.enum(ASK_KINDS))("kind"),
     /** A permit whose prompt went to its session's parent to answer (core `routedTo`). */
     routedToParent: integer("routed_to_parent", { mode: "boolean" })
       .notNull()
       .default(false),
     answeredAt: integer("answered_at"),
-    /** Whether the answer allowed; set with `answered_at`. Never `allow` where `record_unread` is set. */
+    /** Whether the answer allowed; set with `answered_at`. Never `allow` where a record did not read (`record_unread`). */
     answerBehavior: storedEnum(z.enum(["allow", "deny"]))("answer_behavior"),
     /** When what the answer started began: in the answer's own write, so an approved call runs at most once. */
     carriedStartedAt: integer("carried_started_at"),
@@ -7660,10 +7660,15 @@ export const asks = sqliteTable(
     usedAt: integer("used_at"),
     /** When an approved permit's grant lapsed unspent. */
     lapsedAt: integer("lapsed_at"),
-    /** What was asked, who answered, what the call said (core `ASK_KEPT`); every writer sets it and clears `record_unread`. Null: `record_unread` set. */
+    /** What was asked, who answered, what the call said (core `ASK_KEPT`). Null: `record_unread` set. */
     kept: storedJson(ASK_KEPT)("kept"),
     /**
-     * A record that did not read whole when it became columns (migration
+     * A connect or browser ask, whole (core `ACT_KEPT`), `kind` and `kept`
+     * null beside it: a build from before those kinds withdraws it as one
+     * that does not read, where a `kind` it does not know would stop its
+     * start (db/asks.ts).
+     *
+     * Else a record that did not read whole when it became columns (migration
      * 0408), as it was stored, `kept` null beside it; what of it read is
      * placed in the columns, an answer that allowed aside. The hub never
      * reads it as an ask: it is never granted, answered or carried, and an
