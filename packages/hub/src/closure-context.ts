@@ -945,6 +945,7 @@ export interface ClosureContext {
     accountId: string,
     machineId: string
   ) => (row: { harness: HarnessKind }) => boolean;
+  oweBack: (row: SentMessageRow, machineId: string) => Promise<boolean>;
   owedAfterBoard: () => ClientPayload[];
   owedCarries: Map<string, Promise<void>>;
   owedMoves: {
@@ -1510,6 +1511,7 @@ export interface ClosureContext {
   }) => boolean;
   watch: FleetWatch | undefined;
   welcomeConverge: WelcomeConverge;
+  withdrawOwed: (row: SentMessageRow) => boolean;
   withdrawPending: (
     row: SentMessageRow,
     machineId: string

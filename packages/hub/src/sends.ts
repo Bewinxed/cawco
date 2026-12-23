@@ -1259,25 +1259,30 @@ export const createSends = (ctx: SendsContext) => {
     );
   };
 
-  /**
-   * Takes back a pending send before its session reads it: one the hub still
-   * holds (owed) is cancelled here, never having reached the machine; one the
-   * harness holds is withdrawn there, and the harness's atomic answer decides
-   * the race with its read. "started" when the session took it first.
-   */
+  /** A pending send the hub still holds (owed), cancelled at once; false for one its machine has. */
+  const withdrawOwed = (row: SentMessageRow): boolean => {
+    if (!(row.owedHeld && ctx.db.takeOwedSend(row.uuid))) {
+      return false;
+    }
+    changeSend(row, { state: "cancelled" });
+    return true;
+  };
+
   /** A withdrawal its machine left unanswered, in a sentence. */
   const withdrawalUnanswered = (machineId: string, reply: Unanswered) =>
     reply.reason === "dead"
       ? commandAwayWords(machineId)
       : `Withdrawal got no answer: ${ctx.silentWords(machineId, reply)}.`;
-  const withdrawPending = async (
+
+  /**
+   * A pending send its machine has, withdrawn from the harness, whose atomic
+   * answer decides the race with its read: its record as it stands then, and
+   * "started" when the session took it first.
+   */
+  const withdrawnThere = async (
     row: SentMessageRow,
     machineId: string
-  ): Promise<"withdrawn" | "started"> => {
-    if (row.owedHeld && ctx.db.takeOwedSend(row.uuid)) {
-      changeSend(row, { state: "cancelled" });
-      return "withdrawn";
-    }
+  ): Promise<{ came: "started" | "withdrawn"; now?: SentMessageRow }> => {
     const reply = await ctx.machineCalls.callAgent(
       machineId,
       "withdrawSend",
@@ -1297,20 +1302,46 @@ export const createSends = (ctx: SendsContext) => {
         throw unreachable(reply);
     }
     const now = ctx.db.sendRecord(row.uuid);
-    if (now?.state === "cancelled") {
-      return "withdrawn";
-    }
-    if (reply.value.result === "withdrawn") {
-      if (now?.state === "pending") {
-        changeSend(now, { state: "cancelled" });
-      }
-      return "withdrawn";
+    if (now?.state === "cancelled" || reply.value.result === "withdrawn") {
+      return { came: "withdrawn", now };
     }
     if (now?.state === "pending") {
       readSend(now, true);
     }
-    return "started";
+    return { came: "started", now };
   };
+
+  /**
+   * Takes back a pending send before its session reads it: one the hub still
+   * holds (owed) is cancelled here, never having reached the machine; one the
+   * harness holds is withdrawn there ({@link withdrawnThere}).
+   */
+  const withdrawPending = async (
+    row: SentMessageRow,
+    machineId: string
+  ): Promise<"withdrawn" | "started"> => {
+    if (withdrawOwed(row)) {
+      return "withdrawn";
+    }
+    const { came, now } = await withdrawnThere(row, machineId);
+    if (came === "withdrawn" && now?.state === "pending") {
+      changeSend(now, { state: "cancelled" });
+    }
+    return came;
+  };
+
+  /**
+   * A pending send back at the hub, owed as before it went, for its caller to
+   * cancel in the step that sends what stands in its place
+   * ({@link withdrawOwed}): false when its session has read it.
+   */
+  const oweBack = async (
+    row: SentMessageRow,
+    machineId: string
+  ): Promise<boolean> =>
+    row.owedHeld ||
+    ((await withdrawnThere(row, machineId)).came === "withdrawn" &&
+      ctx.db.oweAgain(row.uuid));
 
   /**
    * A delegate called finish_item, which ends its turn (work-items.ts
@@ -3403,6 +3434,8 @@ export const createSends = (ctx: SendsContext) => {
     takeBack,
     inCustody,
     decideCustody,
+    oweBack,
+    withdrawOwed,
     withdrawPending,
     reclaimUnread,
     takeSendSignal,
