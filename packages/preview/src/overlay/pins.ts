@@ -115,6 +115,7 @@ import { type Box, clipOf, meets, pageBox, rectOf } from "./frames";
 import { fitToPage, footKept, insetFoot, OVERLAY_LAYER_STYLE } from "./ink";
 import { drawnHere } from "./made-view";
 import { motionOk } from "./motion";
+import { ownNode } from "./own-nodes";
 import type { DraftTarget, Pins } from "./pins-types";
 import { durationMs, type InkChrome } from "./radial";
 import { holdsBlank } from "./reading";
@@ -1390,6 +1391,16 @@ export function startPins(deps: PinsDeps): Pins {
     }
   };
 
+  /** The tree `anchor`'s row stands beside it in: its own, or for a mark of the overlay's own ({@link spotFor}) its document. */
+  const rowTree = (anchor: Element): Tree =>
+    ownNode(anchor) ? anchor.ownerDocument : treeOf(anchor);
+
+  /** `box` on an anchor of its own tree, a mark of the overlay's own beside it in the layer: the name both write is that tree's. */
+  const standBeside = (box: HTMLElement, name: string): (() => void) => {
+    box.style.setProperty("position-anchor", name);
+    return () => box.style.removeProperty("position-anchor");
+  };
+
   /** `row`'s box, made with its anchor name on its element where it had none, standing on its point. */
   const rowBox = (row: Row): HTMLElement => {
     let kept = rows.get(row.key);
@@ -1405,7 +1416,9 @@ export function startPins(deps: PinsDeps): Pins {
       kept = {
         anchor: row.anchor,
         box,
-        letGo: standOn(box, treeOf(row.anchor), name),
+        letGo: ownNode(row.anchor)
+          ? standBeside(box, name)
+          : standOn(box, treeOf(row.anchor), name),
         name,
         point: row.point,
       };
@@ -1461,7 +1474,7 @@ export function startPins(deps: PinsDeps): Pins {
         : [];
     });
     const shifts = transformShifts(standing, (anchor) =>
-      layerIn(treeOf(anchor))
+      layerIn(rowTree(anchor))
     );
     for (const [i, { box }] of standing.entries()) {
       const by = shiftTranslate(shifts[i]);
@@ -1720,7 +1733,7 @@ export function startPins(deps: PinsDeps): Pins {
       }
     }
     for (const row of drawn) {
-      const held = layerIn(treeOf(row.anchor));
+      const held = layerIn(rowTree(row.anchor));
       const ours = held.contains(row.anchor) ? [row.anchor] : [];
       byLayer.set(held, [...(byLayer.get(held) ?? []), ...ours, rowBox(row)]);
     }

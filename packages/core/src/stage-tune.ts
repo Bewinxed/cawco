@@ -758,13 +758,14 @@ export type TuneRemoval = InferOutput<typeof REMOVAL>;
  * the page.
  */
 const OFFER_KIND = picklist(["write", "places", "agent"]);
-const CHANGE_OFFER = object({
+// Typed by hand, as TAKEN is: inferred through the winner and the trace they stand in, their sources nest past what the type checker follows once a control's reply is read off the table.
+const CHANGE_OFFER: GenericSchema<TuneOffer<TuneSource>> = object({
   kind: OFFER_KIND,
   sources: array(SOURCE),
   why: string(),
   brief: string(),
 });
-const REMOVE_OFFER = object({
+const REMOVE_OFFER: GenericSchema<TuneOffer<TuneRemoval>> = object({
   kind: OFFER_KIND,
   sources: array(REMOVAL),
   why: string(),
