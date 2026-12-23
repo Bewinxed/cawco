@@ -24,7 +24,6 @@
   } from "@cawco/core/preview/routes";
   import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
-  import { z } from "zod";
   import { artifactShown } from "#lib/cawco/artifact-api.js";
 
   import { artifactReached } from "#lib/cawco/files/reached.js";
@@ -36,7 +35,11 @@
   import { frameHand, holdOpen } from "#lib/cawco/preview/open-pages.js";
   import { pageSource } from "#lib/cawco/preview/page-source.js";
   import { entryTo, turnedAwayWords } from "#lib/cawco/preview/pass.js";
-  import { previewError, previewErrorOf } from "#lib/cawco/preview/wire.js";
+  import {
+    pageMessage,
+    previewError,
+    previewErrorOf,
+  } from "#lib/cawco/preview/wire.js";
   import { heardInput } from "#lib/cawco/reload.svelte.js";
   import { sessionHere } from "#lib/cawco/session-here.js";
   import { previewsStore } from "#lib/cawco/stores/previews.svelte.js";
@@ -281,38 +284,36 @@
       )) {
         return;
       }
-      const told = z
-        .looseObject({
-          message: z.unknown(),
-          of: z.unknown(),
-          type: z.unknown(),
-        })
-        .safeParse(event.data).data;
-      // A reference in the page's words, a Canvas's Open to draw, a
-      // Preview's Open full: opened only when the page links to it.
-      if (links.heard(event.data)) {
+      if (event.data?.type === PAGE_TOUCHED_MESSAGE) {
+        heardInput();
         return;
       }
-      const type = told?.type;
-      if (type === PAGE_TOUCHED_MESSAGE) {
-        heardInput();
-      } else if (
-        type === "cawco:error" &&
-        previewErrorOf(told?.of) === "send"
-      ) {
-        notSent = previewError(told?.message);
-      } else if (type === "cawco:resolved") {
-        notSent = null;
-      } else if (type === "cawco:ready") {
-        connected = true;
-        turnedAway = 0;
-      } else if (type === PREVIEW_LOCKED_MESSAGE && src) {
+      if (event.data?.type === PREVIEW_LOCKED_MESSAGE) {
         turnedAway += 1;
         if (turnedAway > 1) {
           problem = turnedAwayWords(origin);
           return;
         }
         enter(origin);
+        return;
+      }
+      // A reference in the page's words, a Canvas's Open to draw, a
+      // Preview's Open full: opened only when the page links to it.
+      if (links.heard(event.data)) {
+        return;
+      }
+      // Read as the panel's pane reads it: named by its `type`, each other field where it is used.
+      const message = pageMessage(event.data);
+      if (message?.type === "cawco:ready") {
+        connected = true;
+        turnedAway = 0;
+      } else if (message?.type === "cawco:resolved") {
+        notSent = null;
+      } else if (
+        message?.type === "cawco:error" &&
+        previewErrorOf(message.of) === "send"
+      ) {
+        notSent = previewError(message.message);
       }
     };
     window.addEventListener("message", heard);
