@@ -159,7 +159,9 @@ export const tuneWords = {
   /** A property whose scale has no step: the project's theme names no token for it (a default Tailwind's spacing is one multiplier, \`--spacing\`). */
   noScale: (property: string) =>
     `This project's theme names no ${property} steps to move between.`,
-  /** A file the trace reached didn't parse. */
+  /** Why an element can't be read: the page writes its stylesheets again and again. */
+  stylesMove: "the page's styles keep changing",
+  /** A file the trace reached didn't parse, or an element the page couldn't read. */
   unreadable: (file: string, why: string) =>
     `Couldn't read ${file}: ${oneLine(why)}`,
   /** A file outside the project. */
