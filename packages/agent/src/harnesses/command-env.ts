@@ -4,6 +4,7 @@
  * app-server, Antigravity's agy).
  */
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
+import { processArgs } from "@cawco/core/process-identity";
 import { sessionGitEnv } from "../git-credential";
 import type { HarnessContext } from "../harness";
 
@@ -26,3 +27,24 @@ export const commandEnv = (ctx: HarnessContext): Record<string, string> => ({
     ? { [CAWCO_ENV.sessionCredential]: ctx.sessionCredential }
     : {}),
 });
+
+/**
+ * The session credential process `pid` was started with by
+ * {@link commandEnv} for session `instanceId`, read from the process's own
+ * environment, which the kernel shows its own user alone: where an agent
+ * that takes the process back finds it, so it is kept nowhere else. None
+ * for a process started for any other session.
+ */
+export const startedCredential = async (
+  pid: number,
+  instanceId: string
+): Promise<string | undefined> => {
+  const env = (await processArgs(pid))?.env ?? [];
+  const held = (name: string): string | undefined =>
+    env
+      .find((variable) => variable.startsWith(`${name}=`))
+      ?.slice(name.length + 1);
+  return held(CAWCO_ENV.instanceId) === instanceId
+    ? held(CAWCO_ENV.sessionCredential)
+    : undefined;
+};
