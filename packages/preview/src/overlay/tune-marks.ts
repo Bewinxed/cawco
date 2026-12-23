@@ -1799,6 +1799,8 @@ export function tuneMarks(
   let marking: Marking | null = null;
   let pointed: HandleMeta | null = null;
   let held: HandleMeta | null = null;
+  /** Whether the held handle has moved: its figure stands whole in the window in the frame that moves it; a press that hasn't is painted as any change is. */
+  let dragging = false;
   /** The open popover: its handle, and its size as rendered, by which each paint stands it at the handle where the handle is drawn. */
   let openPop: {
     handle: HandleMeta;
@@ -1864,9 +1866,9 @@ export function tuneMarks(
       pop.hidden = true;
       return;
     }
-    const { handle, x, y } = openPop;
-    const { grip } = handle;
+    const { grip } = openPop.handle;
     const info = marking.grips[grip];
+    const opening = pop.hidden !== false;
     pop.hidden = false;
     pop.replaceChildren();
     pop.append(
@@ -1934,8 +1936,36 @@ export function tuneMarks(
       }
       pop.append(list);
     }
-    openPop.size = { w: pop.offsetWidth || 216, h: pop.offsetHeight || 240 };
-    placePop(pop, openPop.size, x, y);
+    measurePop(opening);
+  };
+
+  /**
+   * The open popover's size read in the next frame's step, laid out with
+   * it, and the popover placed there by it, unseen till then as it opens
+   * (`opening`): read as it was written, in the press's task or a message's,
+   * it laid the page out and walked its every layer, 12 to 24 ms in WebKit
+   * with 400 rows more.
+   */
+  const measurePop = (opening: boolean) => {
+    const size = { h: 240, w: 216 };
+    const read = () => {
+      size.w = pop.offsetWidth || size.w;
+      size.h = pop.offsetHeight || size.h;
+    };
+    const stand = () => {
+      pop.style.visibility = "";
+      if (openPop) {
+        openPop.size = size;
+        placePop(pop, size, openPop.x, openPop.y);
+      }
+    };
+    if (inLaidOutFrame(shadow, read, true)) {
+      pop.style.visibility = opening ? "hidden" : "";
+      inLaidOutFrame(shadow, stand);
+    } else {
+      // The marks' box out of the document: nothing of it is drawn.
+      stand();
+    }
   };
 
   /** The gap's lanes washed while its handle is active; padding and margin stand as bands at all times. */
@@ -2658,7 +2688,7 @@ export function tuneMarks(
       unseenTillDraw = false;
       unmask();
     }
-    if (held) {
+    if (dragging) {
       // A handle dragged: its figure stands whole in the window in the frame that moves it.
       readSettled()();
       wrote(painted);
@@ -2705,7 +2735,7 @@ export function tuneMarks(
     }
   };
   const repaint = () => {
-    if (held) {
+    if (dragging) {
       follow();
     } else if (!(frame || paintDue())) {
       paintLaidOut();
@@ -2761,18 +2791,14 @@ export function tuneMarks(
     }
   });
 
-  const togglePopAt = (meta: HandleMeta, button: HTMLButtonElement) => {
+  const togglePopAt = (meta: HandleMeta) => {
     if (openPop?.handle.id === meta.id) {
       closePop();
       return;
     }
-    const box = button.getBoundingClientRect();
-    openPop = {
-      handle: meta,
-      size: { w: 0, h: 0 },
-      x: box.left + box.width / 2,
-      y: box.top + box.height / 2,
-    };
+    // Where the last paint drew the handle.
+    const at = lastChosenSpots?.spots[meta.id] ?? { x: 0, y: 0 };
+    openPop = { handle: meta, size: { w: 0, h: 0 }, x: at.x, y: at.y };
     renderPop();
   };
 
@@ -2820,6 +2846,7 @@ export function tuneMarks(
           return;
         }
         drag.moved = true;
+        dragging = true;
         closePop();
       }
       let way = meta.inward;
@@ -2840,6 +2867,7 @@ export function tuneMarks(
       }
       drag.pressed = !drag.moved && event.type === "pointerup";
       held = null;
+      dragging = false;
       repaint();
     };
     button.addEventListener("pointerup", letGo);
@@ -2868,7 +2896,7 @@ export function tuneMarks(
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
         event.stopPropagation();
-        togglePopAt(meta, button);
+        togglePopAt(meta);
         return;
       }
       const by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[
@@ -2886,7 +2914,7 @@ export function tuneMarks(
       // At the click, not as the finger lifts: a touch's click lands on what stands under it by then, which would be the menu's own step.
       if (drag.pressed) {
         drag.pressed = false;
-        togglePopAt(meta, button);
+        togglePopAt(meta);
         repaint();
       }
     });
@@ -2998,7 +3026,7 @@ export function tuneMarks(
     if (!target) {
       return;
     }
-    if (held) {
+    if (dragging) {
       repaint();
       return;
     }
@@ -3027,7 +3055,7 @@ export function tuneMarks(
     ) {
       return;
     }
-    if (held) {
+    if (dragging) {
       follow();
       return;
     }
@@ -3099,6 +3127,7 @@ export function tuneMarks(
     observeTarget(next?.el ?? null);
     if (!next || switched) {
       held = null;
+      dragging = false;
       pointed = null;
       lastChosenOne = null;
       lastChosenRect = null;
@@ -3195,6 +3224,7 @@ export function tuneMarks(
       marking = null;
       pointed = null;
       held = null;
+      dragging = false;
       pointer = null;
       onBand = null;
       bands = [];

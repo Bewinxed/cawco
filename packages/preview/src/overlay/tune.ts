@@ -193,6 +193,8 @@ import { tuneMarks } from "./tune-marks";
 import {
   boxLike,
   computedApart,
+  HANDED,
+  isAlike,
   MEASURE_STYLE,
   sheetSets,
 } from "./tune-outside";
@@ -3463,10 +3465,16 @@ export function startTune(deps: TuneDeps) {
   /**
    * `take`'s answer with nothing of Tune's on `els` or on what they inherit
    * from: what they compute is the page's own, where a change drawn on them
-   * waits, or is pressed while they are read.
+   * waits, or is pressed while they are read. Where `take` reads `names`
+   * alone, only what moves those comes off ({@link Drawings.atRest}): a box
+   * like the element takes what the element hands it (tune-outside.ts
+   * `HANDED`), and custom properties, which one drawn always comes off for.
    */
-  const asPage = <T>(els: readonly Element[], take: () => T): T =>
-    drawings.atRest([...new Set(els.flatMap(chainOf))], take);
+  const asPage = <T>(
+    els: readonly Element[],
+    take: () => T,
+    names: readonly string[] | null = null
+  ): T => drawings.atRest([...new Set(els.flatMap(chainOf))], take, [], names);
   /**
    * What a read reads with: the probe sheets standing fresh for the roots
    * it may meet, checked once as the read's task begins (a freshness check
@@ -3712,7 +3720,8 @@ export function startTune(deps: TuneDeps) {
               el,
               said,
               cascade.outside(el.ownerDocument)
-            )
+            ),
+            HANDED
           ),
           live,
           restTurn(el, live),
@@ -3943,11 +3952,12 @@ export function startTune(deps: TuneDeps) {
   /** `steps` each run as the page has `els` (Tune's drawing off for that step alone, {@link asPage}); a run of it is sliced as the kind of the steps it wraps (tune-slices.ts `sliced`). */
   const stepsAsPage = function* <T>(
     els: readonly Element[],
-    steps: Steps<T>
+    steps: Steps<T>,
+    names: readonly string[] | null = null
   ): Steps<T> {
     try {
       for (;;) {
-        const step = asPage(els, () => steps.next());
+        const step = asPage(els, () => steps.next(), names);
         if (step.done) {
           return step.value;
         }
@@ -4534,7 +4544,8 @@ export function startTune(deps: TuneDeps) {
         cascade.outside(one.el.ownerDocument),
         asks,
         one.read
-      )
+      ),
+      HANDED
     );
 
   /** What each of `measures` computes to as it would on the chosen element at rest, by key: read a batch at a time in one box, whose making alone reads the element. */
@@ -4553,8 +4564,10 @@ export function startTune(deps: TuneDeps) {
     );
     // What the box is handed read first, a read of the cascade or a box measured a step.
     const handed = yield* handedOnSteps(one, asks);
-    const box = asPage([el], () =>
-      boxLike(el, cascade.outside(el.ownerDocument), texts, { handed })
+    const box = asPage(
+      [el],
+      () => boxLike(el, cascade.outside(el.ownerDocument), texts, { handed }),
+      HANDED
     );
     try {
       // Each batch's probes made inside the slice that reads them, so its clock counts their restyle: all of them made at once would restyle hundreds of nodes in the first batch's task.
@@ -5237,12 +5250,15 @@ export function startTune(deps: TuneDeps) {
       return null;
     }
     // Nothing on it sets the value: where the browser's own sheet sets it, that is what it falls to, computed on it.
-    const sheet = asPage([el], () =>
-      inherited.filter(
-        (ask) =>
-          ask.fallback.declaration[1] === "revert" &&
-          sheetSets(el, outside, ask.longhand)
-      )
+    const sheet = asPage(
+      [el],
+      () =>
+        inherited.filter(
+          (ask) =>
+            ask.fallback.declaration[1] === "revert" &&
+            sheetSets(el, outside, ask.longhand)
+        ),
+      HANDED
     );
     const fromParent = inherited.filter((each) => !sheet.includes(each));
     const read = await probing(() =>
@@ -5299,13 +5315,16 @@ export function startTune(deps: TuneDeps) {
       const [declared, text] = fallback.declaration;
       return { declared, longhand, text };
     });
-    const values = asPage([el], () =>
-      measuredAt(
-        el,
-        cascade.outside(el.ownerDocument),
-        measures,
-        handedTo(handed, measures)
-      )
+    const values = asPage(
+      [el],
+      () =>
+        measuredAt(
+          el,
+          cascade.outside(el.ownerDocument),
+          measures,
+          handedTo(handed, measures)
+        ),
+      HANDED
     );
     return asks.map((ask) => ({
       ask,
@@ -5343,8 +5362,16 @@ export function startTune(deps: TuneDeps) {
         round.map(({ ask }) => ask),
         beside
       );
-      const values = asPage([el], () =>
-        computedApart(el, outside, round, handedTo(handed, texts))
+      // Computed in a box like the element, nothing of its own drawing is read; on the element itself, every side it draws would stand beside what is tried.
+      const alike = asPage(
+        [el],
+        () => round.every((each) => isAlike(each, outside)),
+        HANDED
+      );
+      const values = asPage(
+        [el],
+        () => computedApart(el, outside, round, handedTo(handed, texts)),
+        alike ? HANDED : null
       );
       for (const [at, { ask }] of round.entries()) {
         out.push({ ask, back: fallbackRead(ask, values[at] ?? "") });
@@ -5380,7 +5407,8 @@ export function startTune(deps: TuneDeps) {
             parent,
             cascade.outside(el.ownerDocument),
             inherited.map(({ longhand }) => longhand)
-          )
+          ),
+          [...HANDED, ...inherited.map(({ longhand }) => longhand)]
         )
       : new Map<string, string>();
     return { handed: yield* handedOnSteps(one, asks), inheritedAt };
