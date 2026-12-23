@@ -31,13 +31,18 @@
 @source "../../views/openui/BlockAudio.svelte";
 @source "../../views/openui/BlockDiagram.svelte";
 @source "../../views/openui/BlockImage.svelte";
+@source "../../views/openui/BlockOption.svelte";
+@source "../../views/openui/BlockPick.svelte";
+@source "../../views/openui/BlockPreviewFrame.svelte";
 @source "../../views/openui/BlockSlides.svelte";
 @source "../../views/openui/BlockVideo.svelte";
+@source "../../views/openui/block-size.ts";
 @source "../../preview/FrameDown.svelte";
 @source "../../tasks/MediaPlayer.svelte";
 @source "../../tasks/MediaButton.svelte";
 @source "../../StatTile.svelte";
 @source "../../graph/Dials.svelte";
+@source "../../graph/DirectionPick.svelte";
 @source "../../graph/DialNumber.svelte";
 @source "../../graph/DialColour.svelte";
 @source "../../graph/VersionSwitch.svelte";
@@ -64,6 +69,7 @@
 @source "../../../components/ui/chip/";
 @source "../../../components/ui/copy-button/";
 @source "../../../components/ui/dropdown-menu/";
+@source "../../../components/ui/elevated/";
 @source "../../../components/ui/empty/";
 @source "../../../components/ui/icon-tile/";
 @source "../../../components/ui/input/";

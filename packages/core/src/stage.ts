@@ -274,6 +274,8 @@ export type DecisionMedia = {
   build?: MediaBuild;
   /** The address its build's files are loaded from, kept between loads of the page (hub preview-server/serve.ts `keptAt`); none, the page's own origin (stage-build.ts `builtFilesBase`). */
   files?: string;
+  /** What a design with directions asks, which heads them where a kept block draws them side by side; none on a decision page, which names nothing of a piece's own. */
+  asks?: string;
   /** The stories of it the page draws in its own document, each as `file:Story` (hub artifacts/drawn-in-page.ts); the rest stand in frames. None in any other view. */
   inPage?: string[];
   /**

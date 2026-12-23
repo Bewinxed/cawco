@@ -27,8 +27,8 @@
   so in one line in its place; a page nothing serves any more (the proxy's
   own page in its frame) draws every frame's down state over it.
 
-  A kept block draws a Preview with the decision page's own
-  (decisions/host/Preview.svelte), which the page's media resolve.
+  A kept block draws the same (decisions/host/KeptPreview.svelte), in the
+  same frame, from the page's media.
 -->
 <script lang="ts">
   import { designDrawings } from "@cawco/core/block-stills";
@@ -39,22 +39,21 @@
   import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
-  import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import pageBones from "#lib/components/ui/skeleton/bones/files-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconExternal } from "#lib/icons.js";
   import { track } from "#lib/platform/track.js";
   import { theme } from "#lib/theme.svelte.js";
-  import { cn } from "#lib/utils.js";
   import FrameDown from "../../preview/FrameDown.svelte";
   import { type Down, hearDown } from "../../preview/frame-down";
   import { entryTo, turnedAwayWords } from "../../preview/pass";
   import { blockActsHere } from "../../transcript/block-acts.svelte";
   import BlockDesign from "./BlockDesign.svelte";
+  import BlockPreviewFrame from "./BlockPreviewFrame.svelte";
   import { blockMediaHere } from "./block-media";
   import { optionHere, pickHere } from "./block-pick";
-  import { BLOCK_ROOM, blockSize } from "./block-size";
+  import { blockSize } from "./block-size";
   import KeptStill from "./KeptStill.svelte";
   import type { OpenUIRenderProps } from "./OpenUiRenderer.svelte";
 
@@ -342,11 +341,9 @@
   {/if}
 {/snippet}
 
-<!-- One framed unit: a panel one step above the reply (`surface-flow`)
-     holding the drawing in its well, inset one step so the well's corner
-     nests in the panel's, the caption under it on the well's text inset,
-     and Open in panel floating as glass over the drawing's corner. A name no artifact of
-     the conversation has stands as a line, with no frame to hold nothing. -->
+<!-- Open in panel floats as glass over the drawing's corner, in its frame
+     (BlockPreviewFrame). A name no artifact of the conversation has stands
+     as a line, with no frame to hold nothing. -->
 {#if found === null}
   <p class="m-0 type-meta text-tx-2 wrap-anywhere" data-slot="media-gone">
     {transcriptWords.blockArtifactMissing(asked)}
@@ -366,51 +363,14 @@
       </p>
     {/if}
   </div>
-{:else if carded}
-  <!-- A design's directions: the option card is their frame, the caption
-       under it on the card's text edge. -->
-  <div
-    class={["relative flex min-w-0 flex-col gap-inside", BLOCK_ROOM[size]]}
-    data-slot="block-preview"
-  >
-    {@render drawing()}
-    {#if caption}
-      <p class="m-0 ps-inset type-meta text-pretty text-tx-2 wrap-anywhere">
-        {caption}
-      </p>
-    {/if}
-    {@render openAct()}
-    {#if openRefused}
-      <p class="m-0 ps-inset type-meta text-danger wrap-anywhere" role="alert">
-        {transcriptWords.blockOpenFailed(title, openRefused)}
-      </p>
-    {/if}
-  </div>
 {:else}
-  <!-- mark-line: the drawing stands over its caption, in a column -->
-  <!-- `data-bleeds`: on a phone a drawing wider than the frame's inside reaches the frame's edges as far as it does (Well.svelte), as a decision page's reaches the screen's: a phone's reply keeps its acts' room beside the block (the owner's pick, 2026-12-04: "Beside the block") and a drawing keeps its real size, so the frame's padding is what gives way. -->
-  <figure
-    class={elevatedVariants({
-      look: "preview",
-      class: cn(
-        "m-0 flex max-w-full min-w-0 flex-col gap-inside preview-bleed-room [&>[data-slot=direction-well]]:grow",
-        BLOCK_ROOM[size]
-      ),
-    })}
-    data-bleeds=""
-    data-slot="block-preview"
+  <BlockPreviewFrame
+    act={openAct}
+    {caption}
+    {carded}
+    refused={openRefused && transcriptWords.blockOpenFailed(title, openRefused)}
+    {size}
   >
     {@render drawing()}
-    {#if caption}
-      <figcaption class="min-w-0 type-meta text-pretty text-tx-2 wrap-anywhere">
-        {caption}
-      </figcaption>
-    {/if}
-    {@render openAct()}
-    {#if openRefused}
-      <p class="m-0 type-meta text-danger wrap-anywhere" role="alert">
-        {transcriptWords.blockOpenFailed(title, openRefused)}
-      </p>
-    {/if}
-  </figure>
+  </BlockPreviewFrame>
 {/if}

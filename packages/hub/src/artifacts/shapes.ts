@@ -72,6 +72,8 @@ export interface PageWas {
  * text node of it (a blind benchmark's arms were named there).
  */
 export interface ServedMedia {
+  /** What a design a kept block shows asks (core `DecisionMedia.asks`). */
+  asks?: string;
   /** A design graph's build, which its Previews are drawn from (core stage-build.ts); none for anything the hub builds nothing of. */
   build?: MediaBuild;
   /** The version the page draws: the artifact's newest, a next version held for its owner's panel included (service `newestVersion`). */

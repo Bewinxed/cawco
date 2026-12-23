@@ -41,6 +41,7 @@ import {
   blockStillWidth,
   designDrawings,
   drawingOf,
+  drawnStory,
 } from "@cawco/core/block-stills";
 import { type CanvasAuthor, canvasOutline } from "@cawco/core/canvas";
 import { dataUrlBytes, deskCaptures } from "@cawco/core/captures";
@@ -1732,16 +1733,38 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   };
 
   /**
+   * What `piece` of a page draws of design `row`: the stories a decision
+   * page's Preview names (none: every one), or each drawing a kept block's
+   * shows, as the block showed it (core block-stills.ts `designDrawings`),
+   * with the args its direction sets.
+   */
+  const drawnBy = (
+    { frame, stories = [] }: ProgramRead["artifacts"][number],
+    row: ArtifactRow
+  ): { args?: ParkedDirection["args"]; stories: string[] }[] => {
+    const stage = sheetOf(row) && "path" in row.source && row.source.path;
+    if (frame === undefined || !stage) {
+      return [{ stories }];
+    }
+    return designDrawings(stage, row.title, frame).drawings.map((drawing) => ({
+      args: drawing.args,
+      stories: [drawnStory(drawing, deps.builtMedia(row.id))],
+    }));
+  };
+
+  /**
    * Why a page of `read` can't show a design its Previews name from that
    * design's build, once each one's build is held or failed and the stories
    * they name are read (unbuilt.ts `shownBuilt`): refused, every reason at once. Undefined when it can.
    */
   const mediaBuilt = async ({ artifacts }: Pick<ProgramRead, "artifacts">) => {
     // Each Preview its own: one that names no story shows every one of its design's.
-    const designs = artifacts.flatMap(({ id, stories = [] }) => {
-      const shown = db.get(id);
+    const designs = artifacts.flatMap((piece) => {
+      const shown = db.get(piece.id);
       const row = shown && newestVersion(shown);
-      return row?.kind === "component" ? [{ row, stories }] : [];
+      return row?.kind === "component"
+        ? drawnBy(piece, row).map(({ stories }) => ({ row, stories }))
+        : [];
     });
     const problems = await unbuilt.shownBuilt(designs);
     return problems.length > 0
@@ -1797,6 +1820,45 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       : page.instanceId === null && shown.instanceId === null;
     return seen ? newestVersion(shown) : undefined;
   };
+
+  /** What page `page`'s media say of the artifact `piece` shows; null once the page may show it no longer ({@link mediaSeen}). */
+  const pieceServed = (
+    page: ArtifactRow,
+    { frame, id }: ProgramRead["artifacts"][number]
+  ): ServedMedia | null => {
+    const row = mediaSeen(page, id);
+    if (!row) {
+      return null;
+    }
+    const served = { id: row.id, kind: row.kind, revision: row.revision };
+    return row.kind === "component"
+      ? {
+          ...served,
+          shapes: shapesOf(row),
+          build: deps.builtMedia(row.id),
+          ...(frame === undefined ? {} : { asks: row.ask || row.title }),
+        }
+      : served;
+  };
+
+  /**
+   * The pieces of `pieces` page `page` may draw in itself, each with the
+   * stories it draws ({@link drawnBy}): all but a drawing whose direction
+   * sets args, which stands in a frame, its story's read at rest being of it
+   * without them.
+   */
+  const barePieces = (
+    page: ArtifactRow,
+    pieces: ProgramRead["artifacts"]
+  ): { id: string; stories: string[] }[] =>
+    pieces.flatMap((piece) => {
+      const row = mediaSeen(page, piece.id);
+      return row?.kind === "component"
+        ? drawnBy(piece, row)
+            .filter(({ args }) => !args)
+            .map(({ stories }) => ({ id: piece.id, stories }))
+        : [];
+    });
 
   /**
    * Writes the doc's meta for the artifact as the hub keeps it: what the
@@ -6755,39 +6817,26 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       pictures: Record<string, PictureSize>;
     } | null => {
       const row = db.get(id);
-      const program = row ? programOf(row) : undefined;
-      if (program === undefined) {
+      const program = row && programOf(row);
+      if (!row || program === undefined) {
         return null;
       }
-      const media: Record<string, ServedMedia | null> = {};
       const { artifacts: pieces } = readKept(program);
-      for (const { id: shown } of pieces) {
-        const shownRow = row && mediaSeen(row, shown);
-        if (!shownRow) {
-          media[shown] = null;
-          continue;
+      const media: Record<string, ServedMedia | null> = Object.fromEntries(
+        pieces.map((piece) => [piece.id, pieceServed(row, piece)])
+      );
+      const inPage = drawnInPage(
+        row ? barePieces(row, pieces) : [],
+        (shown) => {
+          const piece = media[shown];
+          const seen = piece ? db.get(piece.id) : undefined;
+          return {
+            build: piece?.build,
+            sheets: piece ? deps.builtSheets(piece.id) : undefined,
+            workspace: seen && sheetOf(seen)?.workspace,
+          };
         }
-        media[shown] = {
-          id: shownRow.id,
-          kind: shownRow.kind,
-          revision: shownRow.revision,
-          ...(shownRow.kind === "component"
-            ? {
-                shapes: shapesOf(shownRow),
-                build: deps.builtMedia(shownRow.id),
-              }
-            : {}),
-        };
-      }
-      const inPage = drawnInPage(pieces, (shown) => {
-        const piece = media[shown];
-        const seen = piece ? db.get(piece.id) : undefined;
-        return {
-          build: piece?.build,
-          sheets: piece ? deps.builtSheets(piece.id) : undefined,
-          workspace: seen && sheetOf(seen)?.workspace,
-        };
-      });
+      );
       for (const [shown, stories] of inPage) {
         Object.assign(media[shown] ?? {}, { inPage: stories });
       }

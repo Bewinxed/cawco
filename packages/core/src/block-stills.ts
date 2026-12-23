@@ -13,7 +13,13 @@
 
 import { fnv1a } from "./fnv1a";
 import type { ParkedDirection } from "./parked";
-import { canvasOf, directionKey, distinctDirections } from "./stage";
+import {
+  canvasOf,
+  directionKey,
+  distinctDirections,
+  fileStoryRef,
+} from "./stage";
+import type { MediaBuild } from "./stage-build";
 
 /** The drawings of a design as a block's Preview shows them: one alone, or its directions side by side. */
 export interface DesignDrawings {
@@ -87,6 +93,24 @@ export const designDrawings = (
     ],
   };
 };
+
+/**
+ * The story a drawing shows, as `file:Story`: the one it names, else its
+ * file's first as `build` holds it. A design folder's page has none, and is
+ * named by its file alone; so is a file the build holds no story of, which
+ * the Preview then says.
+ */
+export const drawnStory = (
+  { file, story }: Pick<ParkedDirection, "file" | "story">,
+  build: MediaBuild | undefined
+): string =>
+  fileStoryRef(
+    file,
+    story ??
+      (build?.state === "built"
+        ? (Object.keys(build.stories[file] ?? {})[0] ?? "")
+        : "")
+  );
 
 /**
  * The width the hub draws a page's still at, a page's or a design folder's,

@@ -26,6 +26,7 @@ import Decisions from "./Decisions.svelte";
 import Diagram from "./Diagram.svelte";
 import Dials from "./Dials.svelte";
 import Image from "./Image.svelte";
+import KeptPreview from "./KeptPreview.svelte";
 import Option from "./Option.svelte";
 import Preview from "./Preview.svelte";
 import Row from "./Row.svelte";
@@ -58,7 +59,7 @@ export const DECISION_LIBRARY = decisionLibrary<OpenUIComponent>({
  * them, with the dashboard's figure, table and this host's Diagram as a
  * block sizes it (BlockDiagram), the block's own picture, clip, sound and
  * slideshow over the files the hub copied beside the page (Host.svelte),
- * the decision page's Preview, which the page's media resolve, and the
+ * its Preview, drawn from the page's media (KeptPreview), and the
  * block's Pick with its options at rest, taking no press (its question was
  * the conversation's, which the page can outlive): a block kept as an
  * artifact draws in the panel as it did in the reply.
@@ -75,7 +76,7 @@ export const HOST_BLOCK_LIBRARY = blockLibrary<OpenUIComponent>({
   Video: BlockVideo,
   Audio: BlockAudio,
   Slides: BlockSlides,
-  Preview,
+  Preview: KeptPreview,
   Pick: BlockPick,
   Option: BlockOption,
 });

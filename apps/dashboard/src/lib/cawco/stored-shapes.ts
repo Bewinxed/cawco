@@ -1273,6 +1273,7 @@ const DecisionMediaShape = /* @__PURE__ */ builtOnUse(() =>
       shapes: CanvasShapesShape.unwrap().optional(),
       build: MediaBuildShape.unwrap().optional(),
       files: z.string().optional(),
+      asks: z.string().optional(),
       inPage: z.array(z.string()).optional(),
       unavailable: PreviewUnavailableShape.unwrap().optional(),
     })

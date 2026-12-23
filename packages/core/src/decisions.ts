@@ -407,6 +407,8 @@ export interface ProgramRead {
     /** The card it is a picture of (the Decision's or one of its Options' media); absent outside a card. */
     card?: string;
     component: Extract<DecisionComponentName, "Canvas" | "Preview">;
+    /** A kept block's Preview: the one direction or story it names, null for none (core block-stills.ts `designDrawings` says what that draws). Absent on a decision page, whose Preview names `stories`. */
+    frame?: string | null;
     id: string;
     stories?: string[];
     width?: number;
@@ -487,8 +489,15 @@ const cardOf = (
 const artifactOf = (
   component: Extract<DecisionComponentName, "Canvas" | "Preview">,
   props: Record<string, unknown>,
-  card: string | undefined
+  { block, card }: { block: boolean; card: string | undefined }
 ): ProgramRead["artifacts"][number] => {
+  if (block) {
+    return {
+      component,
+      id: text(props.artifact),
+      frame: text(props.frame).trim() || null,
+    };
+  }
   const { width } = props;
   const stories = component === "Preview" ? strings(props.stories) : [];
   const piece = {
@@ -592,7 +601,9 @@ export const readProgram = (root: ElementNode | null): ProgramRead => {
     } else if (typeName === "Decision") {
       decision(props, section);
     } else if (typeName === "Canvas" || typeName === "Preview") {
-      read.artifacts.push(artifactOf(typeName, props, card));
+      read.artifacts.push(
+        artifactOf(typeName, props, { block: root.typeName === "Column", card })
+      );
     } else if (
       typeName === "Image" ||
       typeName === "Video" ||
@@ -603,6 +614,9 @@ export const readProgram = (root: ElementNode | null): ProgramRead => {
       read.setup = { shape: text(props.shape) };
     } else {
       walk(props.children, section, card);
+      // A kept block's Pick, and what each of its Options shows.
+      walk(props.options, section, card);
+      walk(props.shows, section, card);
     }
   };
   walk(root.props.children, null);

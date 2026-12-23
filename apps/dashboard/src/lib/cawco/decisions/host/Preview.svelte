@@ -114,6 +114,7 @@
 
   let {
     props,
+    screen = false,
   }: OpenUIRenderProps<{
     artifact: unknown;
     /** The args a direction sets over the stories it draws (a reply's block's direction); none where it sets none. */
@@ -121,7 +122,10 @@
     caption?: unknown;
     stories?: unknown;
     width?: unknown;
-  }> = $props();
+  }> & {
+    /** A page naming no width stands at a screen's 16:10, as a reply's block frames it, however tall its content is. */
+    screen?: boolean;
+  } = $props();
   /** Where it finds what it draws and tells its shape: the decision page's media, or a reply's block's (page.svelte.ts `PreviewSource`). */
   const source = previewSourceHere();
   const id = $derived(String(props.artifact ?? ""));
@@ -147,7 +151,8 @@
     if (!(held && embed && build?.state === "built")) {
       return [];
     }
-    const runs = storyRuns(build, stories, namedWidth, held.inPage);
+    // Args set over a story may draw what its read at rest, which says it stands in the page, never saw.
+    const runs = storyRuns(build, stories, namedWidth, args ? [] : held.inPage);
     return runs.map((run) => {
       // The names its shape is kept by: this view's own where it is one document.
       const drew = runs.length === 1 ? stories : run.stories;
@@ -287,9 +292,9 @@
   const screenTall = $derived(
     pageSized && namedWidth !== null ? screenHeight(namedWidth) : null
   );
-  /** The frame's height: its screen's own, or as tall as it says it is; none until then, its class's 16:10. */
+  /** The frame's height: its screen's own, or as tall as it says it is (never where it stands at a `screen`'s); none until then, its class's 16:10. */
   const framedHeight = $derived.by(() => {
-    const height = screenTall ?? tall;
+    const height = screenTall ?? (screen ? null : tall);
     return height === null ? undefined : `${height}px`;
   });
 
@@ -524,7 +529,7 @@
           "block rounded-xs border-0 ground-here transition-opacity duration-(--duration-base) not-data-more-below:data-more-above:mask-(--fade-above) not-data-more-above:data-more-below:mask-(--fade-below) data-more-above:data-more-below:mask-(--fade-both)",
           screenTall === null && "max-h-vb-80",
           picture === undefined ? "w-full" : "flex-none",
-          tall === null && screenTall === null && "aspect-16/10",
+          framedHeight === undefined && "aspect-16/10",
           !standing && UNSHOWN,
         ]}
         data-cawco-artifact={id}
