@@ -129,6 +129,8 @@ export interface TraceFrame {
 /** One repeat as the page answers it, or why it could not be made. */
 export type MeasureRun =
   | {
+      /** What the move changed for a person, a line each, as Compare says two states' differences (canvas diff.ts): read by a `scan` pass, none by the others. */
+      changed: string[];
       /** How many times the section was loaded again, swapped or broken by a save since the page opened: a save landed while it measured when this moves. */
       edits: number;
       /** The story the move starts from, and the one it plays into (null for a one-off press). */
@@ -283,6 +285,8 @@ export interface MeasureRead {
     width: number;
     window: [number, number];
   };
+  /** What the move changed in the drawing and the layers over it, a line each: words, values, availability, parts that came and went. Empty when a person sees nothing of it changed; absent from a daemon older than it. */
+  changed?: string[];
   /** The render's deadline came before every repeat asked could run: `runs.repeats` says how many did. */
   cut?: true;
   faults: MeasureFault[];

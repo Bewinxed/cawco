@@ -20,22 +20,47 @@ import {
   isInaccessible,
   isSubtreeInaccessible,
 } from "dom-accessibility-api";
-import { isA } from "./realm";
+import { isA, viewOf } from "./realm";
 
 const settle = () =>
   new Promise<void>((done) => requestAnimationFrame(() => done()));
 
 const POINTER = { bubbles: true, cancelable: true, composed: true } as const;
 
-function pointer(el: Element, type: string): void {
+/** Where a pointer on `el` stands: its middle, in its own window. */
+const middleOf = (el: Element) => {
   const box = el.getBoundingClientRect();
-  const at = {
-    clientX: box.x + box.width / 2,
-    clientY: box.y + box.height / 2,
-  };
+  return { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+};
+
+/**
+ * What stands where `el` stood, at `at`: `el` itself while it is in the
+ * page, else the control drawn in its place. A control may draw itself again
+ * as the pointer enters it (one that builds its tooltip then), and a hand
+ * presses what is under it: pressed on, the one taken out heard nothing.
+ */
+function standing(
+  el: Element,
+  { clientX, clientY }: ReturnType<typeof middleOf>
+): Element {
+  if (el.isConnected) {
+    return el;
+  }
+  const hit = el.ownerDocument.elementFromPoint(clientX, clientY);
+  return hit?.closest(el.localName) ?? hit ?? el;
+}
+
+/**
+ * Every event here is made by its element's own window (realm.ts
+ * `viewOf`): one the page made is no `PointerEvent`, nor an `Event`, to the
+ * story's code, which then takes a scripted press for none of a mouse's.
+ */
+function pointer(el: Element, type: string): void {
+  const view = viewOf(el);
+  const at = middleOf(el);
   if (type.startsWith("pointer")) {
     el.dispatchEvent(
-      new PointerEvent(type, {
+      new view.PointerEvent(type, {
         ...POINTER,
         ...at,
         pointerId: 1,
@@ -46,12 +71,39 @@ function pointer(el: Element, type: string): void {
     );
   } else {
     el.dispatchEvent(
-      new MouseEvent(type, {
+      new view.MouseEvent(type, {
         ...POINTER,
         ...at,
         bubbles: !(type === "mouseenter" || type === "mouseleave"),
       })
     );
+  }
+}
+
+/**
+ * `char` typed in `el` as the browser enters it: a field's value and its
+ * `input`; in an editable element, its document's own editing at the end of
+ * its words, which says the `beforeinput` and `input` a real key does.
+ */
+function enter(el: Element, char: string): void {
+  if (isA(el, "HTMLInputElement") || isA(el, "HTMLTextAreaElement")) {
+    const view = viewOf(el);
+    el.value += char;
+    el.dispatchEvent(
+      new view.InputEvent("input", {
+        ...POINTER,
+        data: char,
+        inputType: "insertText",
+      })
+    );
+  } else if (isA(el, "HTMLElement") && el.isContentEditable) {
+    const doc = el.ownerDocument;
+    const selection = doc.getSelection();
+    if (!el.contains(selection?.focusNode ?? null)) {
+      selection?.selectAllChildren(el);
+      selection?.collapseToEnd();
+    }
+    doc.execCommand("insertText", false, char);
   }
 }
 
@@ -71,8 +123,11 @@ export interface UserEvent {
 /** Events made in script into a frame, its focus kept inside it: the person's browser's plays, which no DevTools Protocol reaches. */
 export function userEventIn(frame: HTMLElement): UserEvent {
   const key = async (target: Element, name: string) => {
+    const view = viewOf(target);
     for (const type of ["keydown", "keypress", "keyup"]) {
-      target.dispatchEvent(new KeyboardEvent(type, { ...POINTER, key: name }));
+      target.dispatchEvent(
+        new view.KeyboardEvent(type, { ...POINTER, key: name })
+      );
     }
     await settle();
   };
@@ -88,8 +143,10 @@ export function userEventIn(frame: HTMLElement): UserEvent {
       ]) {
         pointer(el, type);
       }
+      const at = middleOf(el);
       el.classList.add("cawco-hover");
       await settle();
+      standing(el, at).classList.add("cawco-hover");
     },
     async unhover(el) {
       el.classList.remove("cawco-hover", "cawco-active");
@@ -103,8 +160,10 @@ export function userEventIn(frame: HTMLElement): UserEvent {
       }
       await settle();
     },
-    async click(el) {
-      await this.hover(el);
+    async click(aimed) {
+      const at = middleOf(aimed);
+      await this.hover(aimed);
+      const el = standing(aimed, at);
       pointer(el, "pointerdown");
       pointer(el, "mousedown");
       el.classList.add("cawco-active");
@@ -123,23 +182,17 @@ export function userEventIn(frame: HTMLElement): UserEvent {
       if (isA(el, "HTMLElement")) {
         el.focus();
       }
+      const view = viewOf(el);
       for (const char of text) {
         el.dispatchEvent(
-          new KeyboardEvent("keydown", { ...POINTER, key: char })
+          new view.KeyboardEvent("keydown", { ...POINTER, key: char })
         );
-        if (isA(el, "HTMLInputElement") || isA(el, "HTMLTextAreaElement")) {
-          el.value += char;
-          el.dispatchEvent(
-            new InputEvent("input", {
-              ...POINTER,
-              data: char,
-              inputType: "insertText",
-            })
-          );
-        }
-        el.dispatchEvent(new KeyboardEvent("keyup", { ...POINTER, key: char }));
+        enter(el, char);
+        el.dispatchEvent(
+          new view.KeyboardEvent("keyup", { ...POINTER, key: char })
+        );
       }
-      el.dispatchEvent(new Event("change", { bubbles: true }));
+      el.dispatchEvent(new view.Event("change", { bubbles: true }));
       await settle();
     },
     keyboard: (name) => {

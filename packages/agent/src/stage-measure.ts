@@ -333,6 +333,7 @@ export async function measureMove(
         by: move.by,
         ...(scan.on ? { on: scan.on } : {}),
       },
+      changed: scan.changed,
       at: {
         width: scan.width,
         scheme: task.scheme,

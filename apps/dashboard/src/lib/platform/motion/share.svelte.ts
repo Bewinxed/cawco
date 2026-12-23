@@ -54,6 +54,19 @@ const departures = new Map<string, Departure>();
 /** A departure waits this long for its destination to mount. */
 const TTL = 1200;
 
+/** `departure` waits under `key` for what is left of its time, then is let go: one no destination came for held its source, and the whole tree the source stood in, for as long as the page lived. */
+function wait(key: string, departure: Departure): void {
+  departures.set(key, departure);
+  setTimeout(
+    () => {
+      if (departures.get(key) === departure) {
+        departures.delete(key);
+      }
+    },
+    departure.at + departure.ttl - performance.now()
+  );
+}
+
 export function depart(
   source: HTMLElement,
   by: Departure["by"] = "click"
@@ -74,7 +87,7 @@ export function depart(
   ) {
     return;
   }
-  departures.set(key, {
+  wait(key, {
     by,
     rect: source.getBoundingClientRect(),
     radius: getComputedStyle(source).borderRadius,
@@ -113,7 +126,7 @@ export function departBox(
   rect: DOMRect = source.getBoundingClientRect(),
   radius: string = getComputedStyle(source).borderRadius
 ): void {
-  departures.set(key, {
+  wait(key, {
     by: "click",
     rect,
     radius,
@@ -209,7 +222,7 @@ export function handOver(from: string, to: string): void {
   const taken = departures.get(from);
   if (taken) {
     departures.delete(from);
-    departures.set(to, taken);
+    wait(to, taken);
   }
 }
 

@@ -7056,6 +7056,7 @@ const MeasureReadShape = /* @__PURE__ */ builtOnUse(() =>
         width: z.number(),
         window: z.tuple([z.number(), z.number()]),
       }),
+      changed: z.array(z.string()).optional(),
       cut: z.literal(true).optional(),
       faults: z.array(MeasureFaultShape.unwrap()),
       frames: z.object({

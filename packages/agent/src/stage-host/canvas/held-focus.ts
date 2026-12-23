@@ -14,8 +14,8 @@
  *
  * Taking the focus back afterwards is no answer: the element the story
  * focused then reads as unfocused, so a play that focused a field would no
- * longer see it focused. So, in a frame, a focus asked for while the frame
- * lacks the window's focus, outside the person's own press or key in it,
+ * longer see it focused. So, on a page in a frame (a panel's, a Preview's),
+ * a focus asked for while its window lacks the window's focus, outside the person's own press or key in it,
  * is held in the page instead: the element is its document's
  * `activeElement`, it hears `blur`, `focusout`, `focus` and `focusin` as a
  * real focus moves, and it is drawn focused by the classes the
@@ -65,8 +65,8 @@ interface Hold {
 }
 
 /**
- * Every focus window `win` asks for: held while its frame lacks the
- * window's focus (in a frame alone), and taken with `preventScroll` while
+ * Every focus window `win` asks for: held while it lacks the window's focus
+ * (where the page itself stands in a frame), and taken with `preventScroll` while
  * the stage mounts or plays a story. Once per window.
  */
 export function holdFocus(win: Window & typeof globalThis): void {
@@ -74,7 +74,8 @@ export function holdFocus(win: Window & typeof globalThis): void {
     return;
   }
   const doc = win.document;
-  const framed = win.parent !== win;
+  // The page's own window, whichever window is held: a width's document always stands in a frame of it, and on a page of its own (the daemon's, that real keys are typed in) the focus is no one's to take.
+  const framed = window.parent !== window;
   const html = win.HTMLElement.prototype;
   const svg = win.SVGElement.prototype;
   const nativeFocus = { html: html.focus, svg: svg.focus };

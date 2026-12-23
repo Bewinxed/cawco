@@ -38,6 +38,14 @@ const plural = (count: number, one: string, many = `${one}s`): string =>
 const trendSaid = (name: string, trend: MeasureTrend, unit = ""): string =>
   `${name} ${trend.start}${unit} → ${trend.end}${unit}, ${trend.perRepeat}${unit} a repeat${trend.fit === undefined ? "" : ` (fit ${trend.fit})`}`;
 
+/** What the move changed, as a line says it: the first few, and how many more. */
+const changedSaid = (changed: readonly string[]): string => {
+  const { more, shown } = firstNames(changed);
+  return changed.length === 0
+    ? "It changed no words, value, availability or part of the drawing."
+    : `It changed: ${shown.join("; ")}${more > 0 ? `; and ${more} more` : ""}.`;
+};
+
 /** A call as a line says it: the way it went, package by package, to the function its time went to. */
 const callSaid = (call: FrameCall): string =>
   call.path
@@ -158,6 +166,7 @@ export const measureWords = {
     const { frames, style, layout, memory } = read;
     return [
       `Measured ${read.move.from} → ${read.move.to ?? `${read.move.by}${read.move.on ? ` on ${read.move.on}` : ""}`} at ${read.at.width}px ${read.at.scheme}, main thread ${read.at.speed === "slowed" ? "slowed 4×" : "at the machine's speed"}${read.at.hz ? `, ${read.at.hz} Hz` : ""}: ${read.runs.traced} traced plays, ${read.runs.attributed} attribution plays, ${read.runs.repeats} repeats, ${(read.took / 1000).toFixed(1)} s${read.cut ? " (cut at the render's deadline)" : ""}.`,
+      ...(read.changed ? [changedSaid(read.changed)] : []),
       `Motion ${read.length} ms. Frames: ${frames.count} drawn, ${frames.dropped} dropped, longest ${frames.longest} ms (script ${frames.longestWork.script}, style ${frames.longestWork.style}, layout ${frames.longestWork.layout}, paint ${frames.longestWork.paint} ms).`,
       ...(frames.input.length > 0
         ? [
@@ -177,7 +186,7 @@ export const measureWords = {
             `Faults (${read.faults.length}):`,
             ...read.faults.map((one) => `- ${one.kind}: ${one.says}`),
           ]
-        : ["No faults: the move is clean."]),
+        : ["No performance faults."]),
     ];
   },
 };
