@@ -177,12 +177,16 @@
   const seen = $derived(isFocusedLeaf || !layoutPolicy.deck);
   /**
    * The focus rail marks which group the keyboard is in, so it shows only
-   * when there is another group to tell it from. With one group (a phone's
-   * deck, an unsplit desk) it would be a line down the edge saying nothing;
-   * in Full size this group alone is drawn, so neither has it.
+   * when there is another group on screen to tell it from. With one group
+   * (an unsplit desk), or one shown at a time (a phone's deck, however many
+   * it holds), it would be a line down the edge saying nothing; in Full size
+   * this group alone is drawn, so neither has it.
    */
   const railShown = $derived(
-    isFocusedLeaf && workspace.leaves.length > 1 && !fullSize.on
+    isFocusedLeaf &&
+      workspace.leaves.length > 1 &&
+      !layoutPolicy.deck &&
+      !fullSize.on
   );
 
   /* ── Slots ─────────────────────────────────────────────────────────
