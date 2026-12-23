@@ -10,7 +10,7 @@
  */
 import type { AccountJoined, PendingAccountSignin } from "@cawco/core/accounts";
 import { accountsWords } from "@cawco/core/words/accounts";
-import { failureWords } from "#lib/platform/hub-read.js";
+import { failureWords, unreachable } from "#lib/platform/hub-read.js";
 import { beginSignin, completeSignin } from "../stores/accounts.svelte";
 
 export type SigninPhase =
@@ -137,14 +137,28 @@ export class SigninFlow implements PasteSignin {
       // any other (signed out, or a code still waited on) the code didn't
       // take, and the field says so, as the app's does.
       if (result.state !== "signed-in" && result.state !== "mismatch") {
-        this.phase = "ready";
-        this.problem = accountsWords.signin.refused;
+        this.#spent(accountsWords.signin.refused);
         return;
       }
       this.phase = result.state;
     } catch (error) {
-      this.phase = "ready";
-      this.problem = failureWords(error);
+      const said = failureWords(error);
+      // Part of a code is refused before it is typed, and one the hub never
+      // heard was not typed either: the link still waits for the whole of it.
+      if (unreachable(error) || said.includes(accountsWords.signin.notWhole)) {
+        this.phase = "ready";
+        this.problem = said;
+        return;
+      }
+      this.#spent(said);
     }
+  }
+
+  /** The login took one code and ended on it (agent login.ts `finishSignIn`): its link is good for nothing more, so the way on is a new one. */
+  #spent(problem: string): void {
+    this.phase = "idle";
+    this.url = null;
+    this.code = "";
+    this.problem = problem;
   }
 }

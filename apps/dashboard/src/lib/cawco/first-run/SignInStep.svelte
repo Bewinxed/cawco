@@ -29,6 +29,8 @@
   const problem = $derived(
     signing.problem === null ? null : quotedScreen(signing.problem)
   );
+  /** The code was tried and refused: a new one is what puts it right. */
+  const spent = $derived(paste !== null && paste.url === null);
   const uid = $props.id();
 
   let field = $state<HTMLInputElement | null>(null);
@@ -137,8 +139,13 @@
       in:appear
     >
       <p class="m-0 text-pretty wrap-anywhere text-danger type-body">
-        {problem.sentence}
+        {spent ? words.spent : problem.sentence}
       </p>
+      {#if spent}
+        <p class="m-0 text-pretty wrap-anywhere text-tx-2 type-meta">
+          {problem.sentence}
+        </p>
+      {/if}
       {#if problem.lines}
         <pre
           class="m-0 text-tx-2 type-code whitespace-pre-wrap wrap-anywhere">{problem.lines}</pre>

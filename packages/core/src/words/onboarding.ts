@@ -349,6 +349,7 @@ export const firstRunWords = {
     checking: "Checking…",
     newCode: "Get a new code",
     expired: "That code expired.",
+    spent: "That didn't sign you in. Open the sign-in page for a new code.",
     done: (who: string | null) => (who ? `Signed in as ${who}` : "Signed in"),
     /** Over the request that goes once the sign-in is done. */
     then: "Then this starts",
