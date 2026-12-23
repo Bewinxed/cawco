@@ -29,6 +29,8 @@ import {
   type Socket,
 } from "node:net";
 import { dirname, relative } from "node:path";
+import type { Readable } from "node:stream";
+import { readWithin } from "@cawco/core/bounded";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import {
   cgroupMembers,
@@ -765,7 +767,8 @@ export class SessiondServer {
     const existing = this.#procs.get(procId);
     // A spawn for a live procId is the agent's deliberate relaunch (the
     // kill-and-replace semantics it has today): the agent never sends a
-    // spawn twice, so nothing but a relaunch lands here.
+    // spawn twice, so nothing but a relaunch lands here. Its end is told as
+    // the successor takes its id ({@link #replaced}).
     if (existing?.alive) {
       // The kill lands once its tree is read; the successor starts now, under
       // its own process group, so nothing of it is in what gets killed.
@@ -864,6 +867,9 @@ export class SessiondServer {
       ...(group ? { group: group.path } : {}),
       ...this.#startsIn(group),
     };
+    if (existing?.alive) {
+      this.#replaced(existing);
+    }
     this.#procs.set(procId, proc);
 
     child.stdout.setEncoding("utf8");
@@ -899,12 +905,13 @@ export class SessiondServer {
       });
     }
     child.on("error", () => this.#reap(proc, null, null));
-    // Reaped once what it wrote on stderr is in: a child that refuses to
-    // start says why and exits at once, and node may tell its exit before
-    // the last of its stderr has been read ({@link stderrRead}).
+    // Reaped once what it wrote is in, on stdout and on stderr: its followers
+    // hear nothing of it after its exit, a child that refuses to start says
+    // why and exits at once, and node may tell its exit before the last of
+    // either has been read ({@link outputRead}).
     child.on("exit", (code, signal) => {
       detach(
-        stderrRead(child).then(() => this.#reap(proc, code, signal)),
+        outputRead(child).then(() => this.#reap(proc, code, signal)),
         "sessiond reap"
       );
     });
@@ -1118,6 +1125,11 @@ export class SessiondServer {
       proc.sizes = [];
       proc.bytes = 0;
     }
+    // A replaced child's followers heard its end ({@link #replaced}), and the
+    // id's are its successor's now.
+    if (this.#procs.get(proc.procId) !== proc) {
+      return;
+    }
     const line: SessiondLine = { seq: event.seq, procId: proc.procId, data };
     for (const conn of this.#conns) {
       if (!conn.cursors.has(proc.procId)) {
@@ -1145,18 +1157,37 @@ export class SessiondServer {
         `[sessiond] ${proc.procId}: what it started could not be read, so it was not swept: ${reasonOf(error)}`
       );
     });
-    // A proc `#spawn` has already replaced under its id is nobody's session
-    // any more: its exit, announced under that id, would land on the
-    // successor's subscriber as the successor's own death.
+    // A proc `#spawn` has already replaced under its id was told ended then
+    // ({@link #replaced}): announced now, it would land on the successor's
+    // subscriber as the successor's own death.
     if (this.#procs.get(proc.procId) !== proc) {
       return;
     }
+    this.#tellExit(proc, code, signal);
+  }
+
+  /**
+   * A live child whose id its successor takes now: told ended to whoever
+   * follows it before the first line of the successor, or its followers
+   * would read the successor's lines as its own. By the exit it has had, if
+   * it is only still to be reaped; else by the kill it was sent.
+   */
+  #replaced(proc: Proc): void {
+    const { exitCode, signalCode } = proc.child;
+    this.#tellExit(
+      proc,
+      exitCode,
+      signalCode ?? (exitCode === null ? "SIGKILL" : null)
+    );
+  }
+
+  #tellExit(proc: Proc, exitCode: number | null, signal: string | null): void {
     for (const conn of this.#conns) {
       send(conn, {
         type: "proc.exit",
         procId: proc.procId,
         pid: proc.pid,
-        exitCode: code,
+        exitCode,
         signal,
         ...stderrOf(proc),
       });
@@ -1425,26 +1456,25 @@ const neverRan = async (
 };
 
 /**
- * How long a child's exit waits for the end of its stderr before it is
+ * How long a child's exit waits for the end of its output before it is
  * reaped. Ours: a pipe the child alone held ends within a tick of its exit;
  * one a process it started still holds never ends, and is not waited on.
  */
-const STDERR_SETTLE_MS = 250;
+const OUTPUT_SETTLE_MS = 250;
 
-/** Settles once `child`'s stderr has ended, or {@link STDERR_SETTLE_MS} on. */
-const stderrRead = (child: ChildProcessWithoutNullStreams): Promise<void> =>
-  child.stderr.readableEnded
+/** Settles once `child`'s stdout and stderr have ended, or {@link OUTPUT_SETTLE_MS} on. */
+const outputRead = (child: ChildProcessWithoutNullStreams): Promise<unknown> =>
+  readWithin(OUTPUT_SETTLE_MS, () =>
+    Promise.all([ended(child.stdout), ended(child.stderr)])
+  );
+
+/** Settles once `stream` has been read to its end, or closed before it. */
+const ended = (stream: Readable): Promise<void> =>
+  stream.readableEnded || stream.closed
     ? Promise.resolve()
     : new Promise((resolve) => {
-        const timer = setTimeout(resolve, STDERR_SETTLE_MS);
-        child.stderr.once("end", () => {
-          clearTimeout(timer);
-          resolve();
-        });
-        child.stderr.once("close", () => {
-          clearTimeout(timer);
-          resolve();
-        });
+        stream.once("end", () => resolve());
+        stream.once("close", () => resolve());
       });
 
 /** `kept` with `chunk` after it, cut to its last {@link STDERR_TAIL_BYTES}. */
