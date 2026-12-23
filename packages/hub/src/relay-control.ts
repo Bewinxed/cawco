@@ -291,7 +291,13 @@ export const createRelayControl = (ctx: RelayControlContext) => {
         ctx.db.asks.get(requestId)?.instanceId ?? "",
       ]);
       if (asker) {
-        ctx.recordDelegateAnswer(asker.machineId, asker.id, requestId, answer);
+        ctx.recordDelegateAnswer(
+          asker.machineId,
+          asker.id,
+          requestId,
+          answer,
+          from
+        );
       }
       return;
     }
@@ -380,7 +386,13 @@ export const createRelayControl = (ctx: RelayControlContext) => {
       if (receipt.outcome !== "answered") {
         throw new Error("That request is no longer pending.");
       }
-      ctx.recordDelegateAnswer(parked.machineId, instanceId, requestId, result);
+      ctx.recordDelegateAnswer(
+        parked.machineId,
+        instanceId,
+        requestId,
+        result,
+        from
+      );
     } finally {
       ctx.answeringPermissions.delete(requestId);
     }

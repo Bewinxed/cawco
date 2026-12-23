@@ -20,6 +20,7 @@ import { keysOf } from "./keys-of";
 import { lineCounts, linesOf } from "./line-diff";
 import { answerShare, TOOL_ANSWER_CHARS } from "./prompt-budget";
 import { isRegistrableDomain } from "./registrable-domain";
+import { usabilityFeedbackWords } from "./words/usability-feedback";
 
 /** Which body an opened call shows; each exists once per client. */
 export type Renderer =
@@ -603,6 +604,19 @@ export const TOOL_KINDS: ToolKind[] = [
       object: { from: ["title", "name"] },
       objectMono: false,
     },
+    variants: [
+      {
+        when: {
+          names: ["artifact_create", "cawco_artifact_create"],
+          status: "error",
+        },
+        sentence: {
+          label: "Artifact not made",
+          object: { from: ["title", "name"] },
+          objectMono: false,
+        },
+      },
+    ],
   },
   {
     id: "screen",
@@ -1649,12 +1663,15 @@ export function resultField(
     : { text, more: 0 };
 }
 
-/** A failed call's reason, its harness's tags off. */
+/** A failed call's reason as the person reads it: its harness's tags off, and the hub's line to the agent that ends a refusal. */
 export function refusalOf(
   result: { text: string } | undefined
 ): string | undefined {
   return (
-    result?.text.replace(new RegExp(REFUSAL_TAGS, "gu"), "").trim() || undefined
+    result?.text
+      .replace(new RegExp(REFUSAL_TAGS, "gu"), "")
+      .replace(usabilityFeedbackWords.refusalLine, "")
+      .trim() || undefined
   );
 }
 

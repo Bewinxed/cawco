@@ -241,6 +241,7 @@
     large: "changes",
     quiet: "files",
     collapsed: "files",
+    split: "files",
     caw: "files",
   } as const;
   // The pane as wide as the story has it: 400 px, 700 px, or as it opens.
@@ -250,7 +251,9 @@
   });
   keepPane(ID, {
     tab: TAB[scene],
-    ...(scene === "collapsed" ? { away: true as const } : {}),
+    ...(scene === "collapsed" || scene === "split"
+      ? { away: true as const }
+      : {}),
   });
 
   $effect.pre(() => {
@@ -259,6 +262,9 @@
         workspace.reveal(id);
       }
       workspace.reveal(ID);
+      if (scene === "split") {
+        workspace.split(workspace.focusedLeafId, "left", ID);
+      }
     });
   });
   // Caw's panel floats over the screen only in its own situation; every
@@ -289,6 +295,7 @@
       !asked &&
       phone.current &&
       scene !== "collapsed" &&
+      scene !== "split" &&
       scene !== "caw"
     ) {
       asked = true;

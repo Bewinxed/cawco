@@ -5706,6 +5706,13 @@
               "type": "string"
             },
             "additionalProperties": {}
+          },
+          "by": {
+            "type": "string",
+            "enum": [
+              "person",
+              "session"
+            ]
           }
         },
         "required": [

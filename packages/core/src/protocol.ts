@@ -1637,6 +1637,9 @@ interface DelegateEventBase {
   toolName: string | null;
 }
 
+/** Who answered a delegate's ask: the person, or a session that directs it (its parent, its project's conversation). */
+export type DelegateAnswerer = "person" | "session";
+
 /**
  * One line of what a delegate and its parent said to each other through the
  * hub — a `delegate_events` row (packages/hub `db/schema.ts`), summed up per
@@ -1654,7 +1657,12 @@ export type DelegateEvent =
     })
   | (DelegateEventBase & {
       kind: "answer";
-      payload: { behavior: string; answers?: Record<string, unknown> };
+      /** `by`: who gave it; absent when no one did (Full Send) or on one recorded before the hub kept it. */
+      payload: {
+        behavior: string;
+        answers?: Record<string, unknown>;
+        by?: DelegateAnswerer;
+      };
     })
   | (DelegateEventBase & {
       kind: "report";
@@ -1711,6 +1719,8 @@ export const DELEGATE_SUMMARIES_LIMIT = 64;
 
 /** An ask that waits no more, by its request, and how it ended. */
 export interface SettledDelegateAsk {
+  /** Who answered; absent when it was withdrawn, or its record doesn't say. */
+  by?: DelegateAnswerer;
   requestId: string;
   requestKind: DelegateEventBase["requestKind"];
   status: Exclude<DelegateAskStatus, "pending">;

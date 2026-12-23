@@ -5,9 +5,17 @@
  * parts' fleet (fleet.ts).
  */
 
+import {
+  parseReportMarker,
+  reportFrom,
+  reportMarker,
+} from "@cawco/core/injected";
+import type { DelegateAnswerer } from "@cawco/core/protocol";
 import { REACH_ASK_TOOL, type ReachRight } from "@cawco/core/reach-rights";
 import { sessionLink } from "@cawco/core/references";
+import { shortId } from "@cawco/core/short-id";
 import { MINUTE_MS } from "@cawco/core/time";
+import { usabilityFeedbackWords } from "@cawco/core/words/usability-feedback";
 import {
   DELEGATES,
   SESSIONS,
@@ -24,12 +32,14 @@ const ASKING = {
   personOnly: DELEGATES.asking,
   /** Asks for what its parent can grant as well. */
   either: idOf(50),
-  /** Asked, and was allowed. */
+  /** Asked, and I allowed it. */
   answered: idOf(51),
-  /** Asked, and was refused. */
+  /** Asked, and I refused it. */
   denied: idOf(52),
   /** Asked, and stopped at its budget before any answer. */
   ended: idOf(53),
+  /** Asked, and its orchestrator allowed it. */
+  granted: idOf(54),
 } as const;
 
 const LINKS = "Open copied links in the preview tab";
@@ -95,7 +105,9 @@ const peer = (
 });
 
 /** `delegate`'s reach ask as its parent's transcript holds it. */
-const asked = (key: "answered" | "denied" | "either" | "ended"): Message =>
+const asked = (
+  key: "answered" | "denied" | "either" | "ended" | "granted"
+): Message =>
   peer(
     key,
     "user.delegate_ask",
@@ -107,32 +119,53 @@ const asked = (key: "answered" | "denied" | "either" | "ended"): Message =>
     }
   );
 
+/** A report as the hub sends it and the transcript reads it back. */
+const reported = (
+  key: string,
+  delegate: string,
+  title: string,
+  body: string,
+  { failed = false, headline }: { failed?: boolean; headline?: string } = {}
+): Message => {
+  const read = parseReportMarker(
+    `${reportMarker(`${title}#${shortId(delegate)}`, failed, false, headline)}${reportFrom(sessionLink(delegate, title))}\n\n${body}`
+  );
+  return peer(key, "user.peer", read?.body ?? "", {
+    peerName: `${read?.name}#${read?.short}`,
+    peerSession: read?.session,
+    reportHeadline: read?.headline,
+    reportKind: read?.failed ? "failed" : "report",
+  });
+};
+
 export const PEERS = {
-  report: peer(
+  report: reported(
     "report",
-    "user.peer",
-    `From ${sessionLink(DELEGATES.done, COMMENTS)}.\n\nThe comment field stands in the panel, and a reload keeps what was written.`,
-    {
-      peerName: `${COMMENTS}#${DELEGATES.done.slice(0, 8)}`,
-      peerSession: DELEGATES.done.slice(0, 8),
-      reportKind: "report",
-    }
+    DELEGATES.done,
+    COMMENTS,
+    `**The comment field stands in the panel**, and a reload keeps what was written. ${sessionLink(SESSIONS.idle, "Usage tracker cleanup")} found the first leak.`
   ),
-  headlined: peer(
+  reportFailed: reported(
+    "report-failed",
+    ASKING.ended,
+    VERSIONS,
+    "It ran 45 of its 45 minutes, so the hub stopped it.",
+    { failed: true }
+  ),
+  headlined: reported(
     "headlined",
-    "user.peer",
+    ASKING.either,
+    LINKS,
     "Every hub in the fleet reads a stored version now.",
     {
-      peerName: `${VERSIONS}#${DELEGATES.asking.slice(0, 8)}`,
-      peerSession: DELEGATES.asking.slice(0, 8),
-      reportHeadline: `Two hubs still stand at 0141; ${sessionLink(SESSIONS.failed, "Reconcile the ledger export")} moves them.`,
-      reportKind: "report",
+      headline: `Two hubs still stand at 0141; ${sessionLink(SESSIONS.failed, "Reconcile the ledger export")} moves them.`,
     }
   ),
   either: asked("either"),
   answered: asked("answered"),
   denied: asked("denied"),
   ended: asked("ended"),
+  granted: asked("granted"),
 };
 
 const MESSAGE = [
@@ -212,7 +245,7 @@ export const MESSAGED = {
     "refused",
     `cawco:session/${SESSIONS.away}`,
     "error",
-    "nimbus-build-02 is offline, so nothing was sent. Send it again once the machine is back."
+    `nimbus-build-02 is offline, so nothing was sent. Send it again once the machine is back.\n\n${usabilityFeedbackWords.refusalLine}`
   ),
 };
 
@@ -227,15 +260,14 @@ const asks = (
   status: "pending" | "withdrawn" = "pending"
 ): void => {
   eventId += 1;
-  hearDelegateEvent({
+  const ask = {
     id: eventId,
-    kind: "ask",
+    kind: "ask" as const,
     createdAt: minutesAgo(2),
     instanceId: delegate,
     parentInstanceId: SESSIONS.asking,
     requestId: `reach-${delegate}`,
-    requestKind: "tool",
-    status,
+    requestKind: "tool" as const,
     toolName: REACH_ASK_TOOL,
     payload: {
       input: {
@@ -246,7 +278,11 @@ const asks = (
         thing: `cawco:session/${at}`,
       },
     },
-  });
+  };
+  hearDelegateEvent({ ...ask, status: "pending" });
+  if (status === "withdrawn") {
+    hearDelegateEvent({ ...ask, status });
+  }
 };
 
 let seeded = false;
@@ -272,6 +308,7 @@ export function seedToolBlocks(): void {
         row(ASKING.either, LINKS),
         row(ASKING.answered, COMMENTS),
         row(ASKING.denied, COMMENTS),
+        row(ASKING.granted, COMMENTS),
         {
           ...row(ASKING.ended, VERSIONS),
           status: "error" as const,
@@ -298,6 +335,7 @@ export function seedToolBlocks(): void {
   );
   asks(ASKING.answered, "see", SESSIONS.failed, false, SEE_WHY);
   asks(ASKING.denied, "see", SESSIONS.failed, false, SEE_WHY);
+  asks(ASKING.granted, "see", SESSIONS.failed, false, SEE_WHY);
   asks(ASKING.ended, "see", SESSIONS.failed, false, SEE_WHY, "withdrawn");
   eventId += 1;
   hearDelegateEvent({
@@ -317,10 +355,12 @@ export function seedToolBlocks(): void {
         "The comment field stands in the panel, and a reload keeps what was written.",
     },
   });
-  for (const [delegate, behavior] of [
-    [ASKING.answered, "allow"],
-    [ASKING.denied, "deny"],
-  ] as const) {
+  const answers: [string, "allow" | "deny", DelegateAnswerer][] = [
+    [ASKING.answered, "allow", "person"],
+    [ASKING.granted, "allow", "session"],
+    [ASKING.denied, "deny", "person"],
+  ];
+  for (const [delegate, behavior, by] of answers) {
     eventId += 1;
     hearDelegateEvent({
       id: eventId,
@@ -332,7 +372,7 @@ export function seedToolBlocks(): void {
       requestKind: null,
       status: null,
       toolName: null,
-      payload: { behavior },
+      payload: { behavior, by },
     });
   }
 }

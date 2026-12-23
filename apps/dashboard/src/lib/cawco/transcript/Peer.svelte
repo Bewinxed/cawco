@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { referenceHref } from "@cawco/core/references";
   import { delegateAskSettledWord } from "@cawco/core/words/delegates";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import {
@@ -9,10 +10,9 @@
     IconReportFailed,
     IconRules,
   } from "#lib/icons.js";
-  import { conversationHref } from "../links";
   import MessageBody from "../MessageBody.svelte";
-  import { sessionNamed, sessionTitle } from "../session-names.svelte";
-  import { boardStore } from "../stores/board.svelte";
+  import NamedThing from "../NamedThing.svelte";
+  import { sessionTitle } from "../session-names.svelte";
   import { delegatesStore, readDelegate } from "../stores/delegates.svelte";
   /**
    * What cawco put into this session on someone else's behalf: a rule that
@@ -24,7 +24,12 @@
   import type { Message } from "../types";
   import { disclosure } from "./disclosure.svelte";
   import LineWords from "./LineWords.svelte";
-  import { askProse, askShort, headline as firstLine } from "./present";
+  import {
+    askProse,
+    askShort,
+    headline as firstLine,
+    reachAskedIn,
+  } from "./present";
 
   let { message }: { message: Message } = $props();
 
@@ -64,13 +69,14 @@
   });
 
   /**
-   * A report's or an ask's delegate or a hand-off's sender, by its full or short id,
-   * linked wherever it lives (session-names.svelte.ts): on the board, or
-   * named by the hub after it aged off it.
+   * A report's or an ask's delegate or a hand-off's sender, by its full or
+   * short id: its chip wherever it lives (references.ts `session`), its name
+   * as written while nothing names it. Null for a rule, and for a sender
+   * whose id was never kept.
    */
-  const senderId = $derived(
+  const sender = $derived(
     row.kind !== "rule" && meta.peerSession
-      ? sessionNamed(meta.peerSession)
+      ? referenceHref("session", meta.peerSession)
       : null
   );
 
@@ -104,6 +110,15 @@
           .settled.find((ask) => ask.requestId === meta.askRequestId)
       : undefined
   );
+
+  /** Whether the line says how what it names stands: not sent, failed, queued, or how an ask ended. */
+  const stated = $derived(
+    message.state === "failed" ||
+      message.state === "pending" ||
+      row.failed ||
+      settled !== undefined
+  );
+  const excerptShown = $derived(!(open || headline) && excerpt !== "");
 </script>
 
 <!-- Sent and not read yet: the same row at reduced presence, saying so,
@@ -113,7 +128,7 @@
      Every one of these arrives folded to its line: what it is, from whom,
      its state, and a report's headline whole (else the first line of what
      it says). The line is the
-     disclosure (the trigger stretches over it; the sender's link stands
+     disclosure (the trigger stretches over it; the sender's chip stands
      above it), the body opens under it on the tool rows' own reveal, and it
      stays however the reader left it. `data-message` on the outer element
      is what the delegate tray's chip flies onto. -->
@@ -122,7 +137,7 @@
 <div
   data-slot="rail-row"
   data-tx-rail
-  class="group/peer rail-row data-waiting:opacity-70"
+  class="group/peer @container/peer rail-row data-waiting:opacity-70"
   data-message={message.id}
   data-err={row.failed || undefined}
   data-waiting={message.state === "pending" || undefined}
@@ -134,11 +149,18 @@
          all of it, the line and a headline hung under it. The line is its
          own flex row, so the headline is never laid out beside the label. -->
     <p data-slot="peer-label" class="relative m-0 type-label text-tx-2">
-      <span data-slot="line" class="min-h-6 rail-line">
+      <!-- One baseline for its words, the glyph and the chevron centred
+           on them. In a narrow row (a phone, a split, Caw's column) its
+           state and what it says take a line of their own under the name:
+           beside it they left the name a letter, and nothing of the words. -->
+      <span
+        data-slot="line"
+        class="min-h-6 rail-line items-baseline gap-y-0 @max-phone/peer:flex-wrap"
+      >
         <span
           data-rail-cell
           data-slot="glyph"
-          class="text-accent group-data-err/peer:text-danger rail-cell"
+          class="text-accent group-data-err/peer:text-danger rail-cell self-center"
         >
           {#if row.kind === "rule"}
             <IconRules class="size-icon-16" />
@@ -152,50 +174,59 @@
             <IconHandoff class="size-icon-16" />
           {/if}
         </span>
-        <!-- Its clip padded over and under by the link's padding and pulled
-           back as far, so the ellipsis still cuts a long name while the
-           link's padded hit area is not clipped with it. The sender's link stands above the line's stretched
-           trigger, so it stays a link; vertical padding on an inline box
-           grows its hit area to the 24px floor without moving the line. -->
+        <!-- The sender's chip stands above the line's stretched trigger, so
+           it keeps its own press. -->
         <span
           data-slot="text"
-          class="-my-inside min-w-0 overflow-clip py-inside text-ellipsis whitespace-nowrap"
+          class="flex min-w-0 items-baseline gap-inside @max-phone/peer:flex-1"
+          data-box
         >
-          {row.lead}
-          {#if senderId}
-            <a
-              data-slot="name"
-              class="text-tx relative z-1 py-inside underline decoration-line underline-offset-2 hover:text-accent can-hover:motion-safe:transition-[color] can-hover:motion-safe:duration-(--duration-fast) can-hover:motion-safe:ease-out"
-              href={conversationHref(senderId, boardStore.instanceIndex)}
-              >{row.name}</a
+          <span class="flex-none">{row.lead}</span>
+          {#if sender}
+            <span data-slot="name" class="relative z-1 min-w-0"
+              ><NamedThing href={sender} label={row.name} /></span
             >
           {:else}
-            <span data-slot="name" class="text-tx">{row.name}</span>
+            <span data-slot="name" class="min-w-0 truncate text-tx"
+              >{row.name}</span
+            >
           {/if}
         </span>
-        {#if message.state === "failed"}
-          <span class="flex-none text-danger">not sent</span>
-        {:else if row.kind === "report" && row.failed}
-          <span class="flex-none text-danger">failed</span>
-        {:else if message.state === "pending"}
-          <span class="flex-none">queued</span>
-        {:else if settled}
-          <span class="flex-none">{delegateAskSettledWord(settled)}</span>
-        {/if}
-        <!-- Folded, the first line of what it says, quieter than the label and
+        {#if stated || excerptShown}
+          <span
+            data-slot="said"
+            class="contents @max-phone/peer:order-last @max-phone/peer:flex @max-phone/peer:basis-full @max-phone/peer:items-baseline @max-phone/peer:gap-items @max-phone/peer:ps-x-hang @max-phone/peer:min-w-0"
+          >
+            {#if message.state === "failed"}
+              <span class="flex-none text-danger">not sent</span>
+            {:else if row.kind === "report" && row.failed}
+              <span class="flex-none text-danger">failed</span>
+            {:else if message.state === "pending"}
+              <span class="flex-none">queued</span>
+            {:else if settled}
+              <span class="flex-none"
+                >{delegateAskSettledWord(
+                  settled,
+                  reachAskedIn(message.content) !== null
+                )}</span
+              >
+            {/if}
+            <!-- Folded, the first line of what it says, quieter than the label and
            cut to the one line, its clip padded as the name's is, so a chip
            in it keeps its rim. -->
-        {#if !(open || headline) && excerpt}
-          <span
-            class="-my-inside py-inside grow shrink basis-0 min-w-0 overflow-clip text-ellipsis whitespace-nowrap font-normal text-tx-2"
-            ><LineWords source={excerpt} /></span
-          >
+            {#if excerptShown}
+              <span
+                class="-my-inside py-inside grow shrink basis-0 min-w-0 overflow-clip text-ellipsis whitespace-nowrap font-normal text-tx-2"
+                ><LineWords source={excerpt} /></span
+              >
+            {/if}
+          </span>
         {/if}
         <!-- Its chevron trails the line, as a tool row's does, and turns down
            while the body is open. -->
         <Collapsible.Trigger
           aria-label="{row.lead} {row.name}"
-          class="group/toggle ms-auto flex-none"
+          class="group/toggle ms-auto flex-none self-center"
           data-box
           look="chevron"
         >

@@ -39,10 +39,19 @@ export const Messaged = {
   args: { messages: ["sent", "sending", "refused"] },
 };
 
-/** What delegates told it: a report, one with its own headline, and an ask waiting, allowed, refused, and left by a delegate that stopped. */
+/** What delegates told it: a report, one with its own headline, one that failed, and an ask waiting, allowed by me, allowed by the orchestrator, refused, and left by a delegate that stopped. */
 export const Told = {
   args: {
-    peers: ["report", "headlined", "either", "answered", "denied", "ended"],
+    peers: [
+      "report",
+      "headlined",
+      "reportFailed",
+      "either",
+      "answered",
+      "granted",
+      "denied",
+      "ended",
+    ],
   },
 };
 

@@ -65,6 +65,7 @@ import {
   type OfferedMode,
 } from "@cawco/core/harness/modes";
 import { traitsOf } from "@cawco/core/harness/traits";
+import { contextLines } from "@cawco/core/injected";
 import type { MachinePath } from "@cawco/core/machine-path";
 import type { OutsiderRule } from "@cawco/core/outsiders";
 import {
@@ -349,7 +350,12 @@ export const eventContext = (
   kind: EventKind,
   trigger: string
 ): string =>
-  `[CawCo] ${projectLink(project.id, project.name)}: ${trigger}.\nFor how to handle a ${kind.replaceAll("-", " ")}, use the ${EVENT_SKILLS[kind]} skill.`;
+  contextLines(
+    projectLink(project.id, project.name),
+    trigger,
+    kind.replaceAll("-", " "),
+    EVENT_SKILLS[kind]
+  );
 
 /**
  * One send as it goes to the conversation's session: its content (the

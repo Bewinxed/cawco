@@ -519,7 +519,10 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
           parentInstanceId: parent,
           kind: "answer",
           requestId,
-          payload: { behavior: allow ? "allow" : "deny" },
+          payload: {
+            behavior: allow ? "allow" : "deny",
+            by: caller === "person" ? "person" : "session",
+          },
         })
       );
       deps.db.settleDelegateAsk(requestId, allow ? "answered" : "denied");

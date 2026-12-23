@@ -94,3 +94,6 @@ export const PutAway = { beforeEach: inScene("collapsed") };
 
 /** Caw's panel floating over the screen, the pane beside the conversation. */
 export const CawOver = { beforeEach: inScene("caw") };
+
+/** Two conversations side by side, the first one mine: its focus rail runs from the tab bar down the pane. */
+export const Split = { beforeEach: inScene("split") };

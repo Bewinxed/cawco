@@ -2049,6 +2049,15 @@ const DelegateEventBaseShape = /* @__PURE__ */ builtOnUse(() =>
   )
 );
 
+const DelegateAnswererShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["person", "session"]),
+    "DelegateAnswerer",
+    "packages/core/src/protocol.ts"
+  )
+);
+export type DelegateAnswererOutput = z.output<typeof DelegateAnswererShape>;
+
 const DelegateEventShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.union([
@@ -2063,6 +2072,7 @@ const DelegateEventShape = /* @__PURE__ */ builtOnUse(() =>
         payload: z.object({
           behavior: z.string(),
           answers: z.record(z.string(), z.unknown()).optional(),
+          by: DelegateAnswererShape.unwrap().optional(),
         }),
       }),
       DelegateEventBaseShape.unwrap().extend({

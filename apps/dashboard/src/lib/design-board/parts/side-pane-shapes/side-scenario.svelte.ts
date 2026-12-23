@@ -21,6 +21,7 @@ export type SideScene =
   | "large"
   | "quiet"
   | "collapsed"
+  | "split"
   | "caw";
 
 export const sideScenario = $state<{ scene: SideScene }>({ scene: "open" });

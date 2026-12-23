@@ -1,4 +1,5 @@
 import type {
+  DelegateAnswerer,
   DelegateEvent,
   DelegateSummary,
   SettledDelegateAsk,
@@ -23,13 +24,14 @@ export interface DelegateRecord {
   settled: SettledDelegateAsk[];
 }
 
-/** `ask` as it ended, kept with how; null for one with no request to know it by. */
+/** `ask` as it ended, kept with how and who answered it; null for one with no request to know it by. */
 export const settledAsk = (
   ask: Pick<DelegateEvent, "requestId" | "requestKind">,
-  status: SettledDelegateAsk["status"]
+  status: SettledDelegateAsk["status"],
+  by?: DelegateAnswerer
 ): SettledDelegateAsk | null =>
   ask.requestId
-    ? { requestId: ask.requestId, requestKind: ask.requestKind, status }
+    ? { by, requestId: ask.requestId, requestKind: ask.requestKind, status }
     : null;
 
 /** The ask `event` says is over, and how: one it answers, of those `pending`, or one withdrawn; null when it settles none. */
@@ -41,7 +43,8 @@ const settledBy = (
     const asked = pending.find((ask) => ask.requestId === event.requestId);
     return settledAsk(
       asked ?? event,
-      event.payload.behavior === "deny" ? "denied" : "answered"
+      event.payload.behavior === "deny" ? "denied" : "answered",
+      event.payload.by
     );
   }
   return event.status && event.status !== "pending"

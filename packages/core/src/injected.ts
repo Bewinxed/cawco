@@ -129,6 +129,32 @@ const afterLine = (rest: string, line: string): string => {
   return (rest.startsWith(head) ? rest.slice(head.length) : rest).trim();
 };
 
+/**
+ * The two lines a send to a project's conversation opens with (hub caw.ts
+ * `eventContext`): the project by its link and what happened, then the skill
+ * for its kind.
+ */
+export const contextLines = (
+  project: string,
+  trigger: string,
+  kind: string,
+  skill: string
+): string =>
+  `[CawCo] ${project}: ${trigger}.\nFor how to handle a ${kind}, use the ${skill} skill.`;
+
+/** {@link contextLines} at the start of a send, with the blank line after them. */
+const CONTEXT = /^\[CawCo\] [^\n]+\nFor how to handle an? [^\n]+ skill\.\s*/u;
+
+/** `text` past the {@link contextLines} it opens with: how its agent handles it, which no row draws. */
+const pastContext = (text: string): string => text.replace(CONTEXT, "");
+
+/** The line a report opens with where its reader has no {@link contextLines}: its delegate, by its link. */
+export const reportFrom = (delegate: string): string => `From ${delegate}.`;
+
+/** {@link reportFrom} at the start of a report's body: a session's link, its label escaped as markdown writes it, and the blank line after it. */
+const REPORT_FROM =
+  /^From \[(?:\\.|[^\\\]\n])*\]\(cawco:session\/([^()\s]+)\)\.(?:\s+|$)/u;
+
 /** The tag `text` opens with when it is of `kind`, else null. */
 const tagOf = (text: string, kind: MarkerKind): MarkerTag | null => {
   const tag = readMarkerTag(text);
@@ -1266,7 +1292,7 @@ export function parseDelegateWaitNotice(
   const { line = "", delegate, request, what } = tag.fields;
   return {
     line,
-    body: afterLine(tag.rest, delegateWaitLine(line)),
+    body: afterLine(pastContext(tag.rest), delegateWaitLine(line)),
     ...(delegate ? { delegate } : {}),
     ...(request ? { request } : {}),
     ...(what ? { what } : {}),
@@ -1313,8 +1339,10 @@ export const reportMarker = (
 };
 
 /**
- * A report read back. Only the 8-character short id survives, so consumers
- * pair it with the delegate's full id by prefix. `headline` is absent on a
+ * A report read back, its body past the line that names its delegate, which
+ * its row names. That line's link holds the delegate's full id (`session`);
+ * a report without it keeps the tag's 8-character short id alone, so
+ * consumers pair either with the delegate's id by prefix. `headline` is absent on a
  * report without one (a turn's own words, a hub notice).
  */
 export function parseReportMarker(text: string): {
@@ -1323,21 +1351,24 @@ export function parseReportMarker(text: string): {
   failed: boolean;
   headline?: string;
   body: string;
+  session?: string;
 } | null {
   const tag = tagOf(text, "report");
   if (!tag) {
     return null;
   }
   const { name = "", short = "", outcome = "", headline } = tag.fields;
+  const said = pastContext(
+    afterLine(tag.rest, reportLine(`${name}#${short}`, outcome, headline))
+  );
+  const session = REPORT_FROM.exec(said)?.[1];
   return {
     name,
     short,
     failed: outcome === "failed",
     ...(headline ? { headline } : {}),
-    body: afterLine(
-      tag.rest,
-      reportLine(`${name}#${short}`, outcome, headline)
-    ),
+    body: said.replace(REPORT_FROM, ""),
+    ...(session ? { session } : {}),
   };
 }
 
@@ -1374,7 +1405,7 @@ export function parseDelegateAsk(text: string): {
     return null;
   }
   const { label = "", instance = "", request = "" } = tag.fields;
-  const asked = afterLine(tag.rest, askLine(label));
+  const asked = afterLine(pastContext(tag.rest), askLine(label));
   const ids = askIds(instance, request).trim();
   const at = asked.indexOf(ids);
   return {
