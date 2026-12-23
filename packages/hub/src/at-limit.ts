@@ -18,6 +18,7 @@ import {
   type WaitReason,
 } from "@cawco/core/accounts";
 import { WORK_IN_FLIGHT } from "@cawco/core/binary-updates";
+import { AGY_PROVIDER } from "@cawco/core/harness/agy-account";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { OVER_STATUSES } from "@cawco/core/protocol";
 import { shortId } from "@cawco/core/short-id";
@@ -2369,16 +2370,31 @@ export const createAtLimit = (ports: AtLimitPorts) => {
   };
 
   /**
+   * Whether signing in another account is no way out for one held at `seat`:
+   * on its machine's own sign-in, which no account replaces; on a plan its
+   * terms keep it on (core `isOnePlan`); or on Antigravity, whose
+   * conversation stands in its account's own store and is read from no other.
+   */
+  const staysOn = ({ account }: Seat): boolean =>
+    !account || account.provider === AGY_PROVIDER || isOnePlan(account);
+
+  /**
    * A hold as its stalled words say it: held past the cutoff, carried on
    * once written to ({@link goneStale}); on a refused sign-in; its move
    * waiting for work in flight ({@link carryStall}); or until the earliest
-   * reset, its own account's or another's that frees first.
+   * reset, its own account's or another's that frees first. `stays`:
+   * {@link staysOn}.
    */
   const heldStall = (held: LimitHold): Stall => {
-    const words = accountsWords.stalled;
     const row = rowOf(held.instanceId);
     const seat = row ? seatOf(row, held.accountId) : undefined;
-    const name = seat?.named.name ?? "its account";
+    const stall = heldWords(held, seat?.named.name ?? "its account");
+    return seat && staysOn(seat) ? { ...stall, stays: true } : stall;
+  };
+
+  /** {@link heldStall}'s words, `name` the account or sign-in it is held on. */
+  const heldWords = (held: LimitHold, name: string): Stall => {
+    const words = accountsWords.stalled;
     if (held.staleAt !== null) {
       const day = dayWords(held.since ?? held.staleAt);
       return {

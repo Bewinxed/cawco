@@ -62,8 +62,7 @@ const WAIT_WHY: Record<WaitReason, (tokens: string) => string> = {
     `Another account has room, but re-reading ${tokens} there would take more than half of what it has left`,
   soon: (tokens) =>
     `The reset comes sooner than re-reading ${tokens} elsewhere is worth`,
-  stays: () =>
-    "It isn’t moved to another account, so it carries on here at the reset",
+  stays: () => "It carries on here at the reset",
   work: () => "Its work item carries on here after the reset",
 };
 

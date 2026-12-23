@@ -59,6 +59,8 @@ export interface Stall {
   offer?: StallOffer;
   /** Held past the cutoff: nothing carries it on until a person or its parent writes (at-limit.ts `goneStale`). */
   stale?: true;
+  /** Signing in another account is no way out of it (at-limit.ts `staysOn`). */
+  stays?: true;
   until?: number;
   words: string;
 }

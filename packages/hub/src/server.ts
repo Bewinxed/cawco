@@ -13395,6 +13395,7 @@ export const createServer = (
             harnessName(row.harness),
             clockWords(until)
           ),
+          stays: true,
           until,
         }
       : undefined;
