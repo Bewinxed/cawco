@@ -25,7 +25,7 @@
  * apart is ordered most-required-keys first: z.union keeps the first option
  * that parses, and an object schema strips the keys it does not name.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import ts from "typescript";
 
@@ -137,6 +137,7 @@ const SDK_TYPES = ["shared/auth.js", "client/auth.js"].map((path) =>
 /* ---------------------------------------------------------- the roots */
 
 const SCANNED = DASHBOARD ? /\.(?:ts|svelte)$/u : /\.ts$/u;
+// A tracked file deleted in the tree is still listed until the deletion is staged.
 const listed = Bun.spawnSync(
   ["git", "ls-files", DASHBOARD ? "apps/dashboard/src" : "packages"],
   { env: process.env, cwd: ROOT }
@@ -145,7 +146,10 @@ const listed = Bun.spawnSync(
   .split("\n")
   .filter((path) => SCANNED.test(path) && !TEST_FILE.test(path))
   .map((path) => join(ROOT, path))
-  .filter((path) => !(OUTS.includes(path) || PROOF_FILE.test(path)));
+  .filter(
+    (path) =>
+      !(OUTS.includes(path) || PROOF_FILE.test(path)) && existsSync(path)
+  );
 const roots = new Set<string>();
 /** Each `XSchema` or `XShape` a file outside the generated ones imports: the names a generated file exports. */
 const imported = new Set<string>();

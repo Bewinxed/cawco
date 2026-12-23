@@ -19,11 +19,11 @@
  */
 import { join } from "node:path";
 import ts from "typescript";
+import { ROOT, repoFiles } from "./lib/repo-files";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
 export const checkReads = ["packages/"];
 
-const ROOT = join(import.meta.dir, "..");
 const EPHEMERAL = { first: 32_768, last: 60_999 } as const;
 const STAGE = { file: "packages/agent/src/stage.ts", name: "STAGE_PORTS" };
 const NAMED = /_PORTS?$/u;
@@ -46,17 +46,9 @@ interface Found {
   name: string;
 }
 
-const listed =
-  await Bun.$`git ls-files --cached --others --exclude-standard -- ${"packages/*.ts"}`
-    .cwd(ROOT)
-    .quiet();
-const files = listed.stdout
-  .toString()
-  .split("\n")
-  .filter(
-    (path) =>
-      path && !path.includes("node_modules/") && !path.endsWith(".test.ts")
-  );
+const files = repoFiles(["packages/*.ts"]).filter(
+  (path) => !(path.includes("node_modules/") || path.endsWith(".test.ts"))
+);
 
 interface Span {
   first: number;
