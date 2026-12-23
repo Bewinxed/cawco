@@ -1,18 +1,21 @@
 /**
  * How an agy turn really ended. agy answers a prompt Google's API failed
- * with `end_turn` and writes the failure only as an error step in the
- * conversation's own store (`<app-data>/conversations/<id>.db`, its `steps`
- * table), and maps a spent quota to the stop reason `refusal`. So the turn's
- * end reads the steps the prompt added, read-only, and says a spent quota as
- * CawCo's limit stop with its reset time, and any other error in its own
- * words. This follows T3 Code's `AntigravityTurnOutcome.ts` (its step types
- * and the patterns of agy's error text are read from it).
+ * with `end_turn`, writes the failure as an error step in the conversation's
+ * own store (`<app-data>/conversations/<id>.db`, its `steps` table), and
+ * maps a spent quota to the stop reason `refusal`. So the turn's end reads
+ * the steps the prompt added, read-only, and says a spent quota as CawCo's
+ * limit stop with its reset time, and any other error in its own words. A
+ * turn that ends before agy has written that step says the error agy ended
+ * it on (its `Stop` hook's, or its {@link streamedError}). This follows T3
+ * Code's `AntigravityTurnOutcome.ts` (its step types and the patterns of
+ * agy's error text are read from it).
  *
  * In agy's own default home, which CawCo reads only as plain files and
  * never writes (a SQLite read of a store agy has open writes its shared
  * index beside it), the steps are read from the end of the conversation's
  * transcript instead, whose `ERROR_MESSAGE` step holds the same error
- * (agy-history.ts).
+ * (agy-history.ts). agy 1.5.29 writes there the calls to Google it tries
+ * again, but not the error that ended the turn, which it only streams.
  */
 import { Database } from "bun:sqlite";
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
@@ -23,7 +26,7 @@ import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import { agyWords } from "@cawco/core/words/agy";
 import { Effect } from "effect";
 import { runSync } from "../daemon-runtime";
-import { agySteps } from "./agy-history";
+import { type AgyStep, agySteps } from "./agy-history";
 import { agyTranscriptPath } from "./agy-store-files";
 
 /** `CORTEX_STEP_TYPE_ERROR_MESSAGE` in agy's store. */
@@ -55,6 +58,19 @@ const API_ERROR =
 const STATUS_ERROR = /(?<![A-Z_])([A-Z_]+) \(code (\d{3})\): (\P{Cc}+)/u;
 
 /**
+ * How agy 1.5.29 streams the error that ended a turn, as one part of its
+ * reply (its binary's format `\n⚠ %s\n`): `agent executor error: …` with the
+ * error its `Stop` hook names, or a sentence of its own for a lost network.
+ */
+const STREAMED_ERROR = /^\n⚠ (?:agent executor error: )?([\s\S]+)\n$/u;
+/** What agy's error names of its own steps, before Google's or the network's words. */
+const ERROR_LEAD = /^(?:generating and executing: )+/u;
+
+/** The error that ended agy's turn, when `text`, a part of its reply, is agy saying it. */
+export const streamedError = (text: string): string | undefined =>
+  STREAMED_ERROR.exec(text)?.[1]?.trim();
+
+/**
  * Where a conversation's steps are read: an account's home, whose store
  * CawCo reads; or agy's own default home, whose transcript it reads.
  */
@@ -71,10 +87,7 @@ const storeOf = (home: string, sessionId: string): string =>
 const TAIL_BYTES = 256 * 1024;
 
 /** The whole steps of the end of session `sessionId`'s transcript in agy's own home `home`, oldest first. */
-const tailSteps = (
-  home: string,
-  sessionId: string
-): { error?: string; index: number; type: string }[] =>
+const tailSteps = (home: string, sessionId: string): AgyStep[] =>
   runSync(
     Effect.acquireUseRelease(
       Effect.try(() =>
@@ -91,13 +104,7 @@ const tailSteps = (
           readSync(fd, bytes, 0, length, size - length);
           const lines = bytes.toString("utf8").split("\n");
           // A read that starts mid-line drops that line.
-          return agySteps(
-            (length < size ? lines.slice(1) : lines).join("\n")
-          ).map((step) => ({
-            index: step.step_index,
-            type: step.type,
-            ...(step.error ? { error: step.error } : {}),
-          }));
+          return agySteps((length < size ? lines.slice(1) : lines).join("\n"));
         }),
       (fd) => Effect.sync(() => closeSync(fd))
     ).pipe(Effect.orElseSucceed(() => []))
@@ -119,7 +126,7 @@ const reading = <A>(
 /** The last step's index of session `sessionId`: where a prompt's steps begin after; -1 for none. */
 export const lastStep = (at: AgySteps, sessionId: string): number =>
   at.own
-    ? (tailSteps(at.home, sessionId).at(-1)?.index ?? -1)
+    ? (tailSteps(at.home, sessionId).at(-1)?.step_index ?? -1)
     : storeLastStep(at.home, sessionId);
 
 const storeLastStep = (home: string, sessionId: string): number =>
@@ -130,6 +137,27 @@ const storeLastStep = (home: string, sessionId: string): number =>
     return row?.idx ?? -1;
   }) ?? -1;
 
+/**
+ * The last step of session `sessionId` in agy's own home `home`, when it is
+ * the model's closing words of the turn that began after step `after`: a
+ * reply that calls no tool. The one word there of a turn's end while a
+ * command runs in the background, as no hook of CawCo's runs in that home.
+ */
+export const closingStep = (
+  home: string,
+  sessionId: string,
+  after: number
+): number | undefined => {
+  const last = tailSteps(home, sessionId).at(-1);
+  return last &&
+    last.step_index > after &&
+    last.type === "PLANNER_RESPONSE" &&
+    last.status === "DONE" &&
+    !last.tool_calls?.length
+    ? last.step_index
+    : undefined;
+};
+
 /** The error's words of the last step after `after`, when that step is an error. */
 const errorAfter = (
   at: AgySteps,
@@ -138,7 +166,7 @@ const errorAfter = (
 ): string | undefined => {
   if (at.own) {
     const last = tailSteps(at.home, sessionId).at(-1);
-    return last && last.index > after && last.type === "ERROR_MESSAGE"
+    return last && last.step_index > after && last.type === "ERROR_MESSAGE"
       ? (last.error ?? "")
       : undefined;
   }
@@ -219,16 +247,22 @@ const quotaFault = (said: string, now: number): TurnFault => {
  * badly, if it did: agy's stop reason `refusal` or a `QUOTA_EXHAUSTED`
  * error is the account's limit; a 429 from Google's API too; any other
  * error step is said in its own words, a request Google refused as invalid
- * marked so.
+ * marked so. `told` is the error agy ended the turn on where it said one,
+ * read when no step holds it. A turn that was cancelled did not fail,
+ * whatever call to Google it was trying again.
  */
 export const turnFault = (
   at: AgySteps,
   sessionId: string,
   after: number,
   stopReason: string,
-  now: number
+  now: number,
+  told?: string
 ): TurnFault | undefined => {
-  const text = errorAfter(at, sessionId, after);
+  if (stopReason === "cancelled") {
+    return;
+  }
+  const text = errorAfter(at, sessionId, after) ?? told;
   if (text === undefined && stopReason !== "refusal") {
     return;
   }
@@ -240,7 +274,11 @@ export const turnFault = (
   const status = STATUS_ERROR.exec(said);
   const http = api?.[1] ?? status?.[2];
   const name = api?.[3] ?? status?.[1];
-  const message = (api?.[2] ?? status?.[3])?.trim();
+  const message = (
+    api?.[2] ??
+    status?.[3] ??
+    told?.replace(ERROR_LEAD, "")
+  )?.trim();
   if (http === "429" || name === "RESOURCE_EXHAUSTED") {
     return quotaFault(said, now);
   }
