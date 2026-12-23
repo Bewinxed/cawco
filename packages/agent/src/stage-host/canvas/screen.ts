@@ -38,7 +38,7 @@
  * with the window for one of those is taken off (layers.ts `added`).
  */
 
-import { isA, styleOf } from "@cawco/core/realm";
+import { isA, MutationWatch, styleOf } from "@cawco/core/realm";
 import { screenHeight } from "@cawco/core/stage";
 import { holdsPositioned } from "./held-scroll";
 import { answerList, FAILS, HOLDS, ownText } from "./media-lists";
@@ -291,12 +291,12 @@ class ScreenHeld {
   readonly #boxes = new Map<Element, { rule: string; says: string }>();
   #named = 0;
   #rules: HTMLStyleElement | null = null;
-  readonly #changes: MutationObserver;
+  readonly #changes: MutationWatch;
 
   constructor(win: Win) {
     this.#win = win;
     this.#doc = win.document;
-    this.#changes = new win.MutationObserver((records) => this.#came(records));
+    this.#changes = new MutationWatch((records) => this.#came(records));
     this.#answerScript();
     this.#readWrites();
   }

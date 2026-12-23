@@ -63,7 +63,13 @@
 import { readWithin } from "@cawco/core/bounded";
 import type { LayoutRead } from "@cawco/core/layout-guides";
 import type { PageBody } from "@cawco/core/page-wire";
-import { isA, SizeWatch, styleOf, viewOf } from "@cawco/core/realm";
+import {
+  isA,
+  MutationWatch,
+  SizeWatch,
+  styleOf,
+  viewOf,
+} from "@cawco/core/realm";
 import {
   type AnimationRead,
   argDirectionsOf,
@@ -138,7 +144,7 @@ import { measureWords } from "@cawco/core/words/stage-measure";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { inTop, rectOf } from "@cawco/preview/overlay/frames";
 import { firstNames } from "@cawco/providers/names";
-import { markBody, wearScheme } from "./body";
+import { drawingBody, markBody, type StoryBody, wearScheme } from "./body";
 import { differences, partsRead } from "./diff";
 import { forcedPlace } from "./forced";
 import { paintedBy } from "./ground";
@@ -426,19 +432,17 @@ addEventListener("cawco:after-update", tokensMoved);
  */
 interface Drawing {
   /** The story's body: the element it mounts into. */
-  body: HTMLElement;
+  body: StoryBody;
   /** What stands round it: its width, its rings. */
   frame: HTMLElement;
 }
 
-/** A frame and the body a story mounts into. */
+/** A frame, and the body that holds a story's place in it until its width's document opens and makes the one the story mounts into (`bootStage`). */
 function newDrawing(): Drawing {
   const frame = document.createElement("div");
   frame.className = "cawco-stage-frame";
   frame.hidden = true;
-  const body = document.createElement("div");
-  body.className = "cawco-frame-body cawco-stage-drawing";
-  body.toggleAttribute("data-stage-drawing", true);
+  const body = drawingBody(document);
   frame.append(body);
   return { frame, body };
 }
@@ -668,16 +672,20 @@ export function bootStage(
   canvas.classList.add("cawco-stage");
   /** The one drawing: the live instance of the state the panel keeps. */
   const stage = newDrawing();
-  const { frame, body: drawing } = stage;
+  const { frame } = stage;
+  let drawing = stage.body;
   canvas.append(frame);
   const page = openPage(frame, words.drawingFrame);
   const { sections, state, view } = page;
-  // The drawing's body stands in its width's document once it opens; every story mounts there.
+  // The drawing's body is made in its width's document once it opens; every story mounts there.
   page.ready.then(
     (opened) => {
-      opened.holder.append(opened.doc.adoptNode(drawing));
+      layoutRead.unobserve(drawing);
+      drawing.remove();
+      drawing = drawingBody(opened.doc);
+      stage.body = drawing;
+      opened.holder.append(drawing);
       roomInDrawing();
-      // Watched from its own document's window now (core realm.ts `SizeWatch`).
       layoutSoon();
     },
     () => undefined
@@ -2612,7 +2620,7 @@ export function bootStage(
   /** A read of the guides waiting its turn, after the drawing last changed. */
   let guidesDue: ReturnType<typeof setTimeout> | null = null;
   /** The drawing's every change read again while the guides are on: its args, a reach, a dial, its own motion. */
-  const guidesWatch = new MutationObserver(() => guidesSoon());
+  const guidesWatch = new MutationWatch(() => guidesSoon());
 
   /** The guides drawn over the drawing as it stands now, and what they read; none while they are off or no drawing stands. */
   function guidesNow(): LayoutRead | null {
@@ -3051,7 +3059,7 @@ export function bootStage(
     run: () => Promise<void>
   ): Promise<{ length: number; unsettled: boolean }> {
     let last = performance.now();
-    const changes = new MutationObserver(() => {
+    const changes = new MutationWatch(() => {
       last = performance.now();
     });
     for (const root of [drawing, ...layersOut()]) {

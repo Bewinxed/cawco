@@ -24,6 +24,7 @@ import { holdAway } from "./away";
 import {
   type BodyGround,
   bodyGroundIn,
+  drawingBody,
   heightless,
   markBody,
   STORY_CSS,
@@ -104,9 +105,7 @@ const messageOf = (error: unknown): string =>
 function madeFrame(): Pick<MountedStory, "body" | "frame"> {
   const frame = document.createElement("div");
   frame.className = "cawco-column-frame";
-  const body = document.createElement("div");
-  body.className = "cawco-frame-body cawco-stage-drawing";
-  body.toggleAttribute("data-stage-drawing", true);
+  const body = drawingBody(document);
   frame.append(body);
   return { frame, body };
 }

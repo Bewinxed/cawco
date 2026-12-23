@@ -3,10 +3,19 @@
  *
  * The design graph's canvas page draws each story in a document of its own
  * (an iframe as wide as the story's screen, stage-host canvas
- * frame-doc.ts), while its code runs in the page. A node of that document
- * is an instance of its own window's classes, never the page's: `el
- * instanceof HTMLElement` answers false for every element of a story. Each
- * check here holds whichever window made the object.
+ * frame-doc.ts), while its code runs in the page. A node there is an
+ * instance of the classes of the window that first handed it to a script,
+ * for as long as that script's object of it lives: its own window's, which
+ * the story's code tests it against (`node instanceof Text`), and which the
+ * page's `el instanceof HTMLElement` answers false for. Each check here
+ * holds whichever window that was.
+ *
+ * So page code never is the first to be handed a story's node as its own.
+ * Two things did that (Chromium 159, measured), and the story's code then
+ * failed its own tests: a mutation record handed to the page's callback
+ * ({@link MutationWatch}), and an element the page made and moved into the
+ * document, through which its children were first read (stage-host canvas
+ * body.ts `storyBody`).
  */
 
 type Classes = typeof globalThis;
@@ -103,6 +112,60 @@ export const drawnBy = (node: Node): Element | null =>
 /** `el`'s computed style, read by its own window. */
 export const styleOf = (el: Element, pseudo?: string): CSSStyleDeclaration =>
   viewOf(el).getComputedStyle(el, pseudo);
+
+/**
+ * A MutationObserver over nodes of any window, each document's watched by
+ * an observer of its own window's, that calls a function of that window's.
+ * A record hands out its nodes as the classes of the window its callback
+ * belongs to, whichever window made the observer: the page's own callback
+ * was handed the text a person had just typed in a story's field, and the
+ * story read it as no `Text`, its field as empty. A bound function belongs
+ * to the window of the function it binds, so what is bound is that window's
+ * own `call`, to the page's callback. `takeRecords` answers by the
+ * observer's window.
+ */
+export class MutationWatch {
+  readonly #heard: (records: MutationRecord[]) => void;
+  /** By document, never window: a frame that loads another page keeps its window's name and not its classes. */
+  readonly #made = new Map<Document, MutationObserver>();
+
+  constructor(heard: (records: MutationRecord[]) => void) {
+    this.#heard = heard;
+  }
+
+  #of(node: Node): MutationObserver {
+    const doc = documentOf(node) ?? document;
+    let one = this.#made.get(doc);
+    if (!one) {
+      // A document whose frame went, or went on to another page, is let go.
+      for (const kept of this.#made.keys()) {
+        if (!kept.defaultView) {
+          this.#made.delete(kept);
+        }
+      }
+      const view = viewOf(doc);
+      const { call } = view.Function.prototype;
+      one = new view.MutationObserver(call.bind(this.#heard, undefined));
+      this.#made.set(doc, one);
+    }
+    return one;
+  }
+
+  disconnect(): void {
+    for (const one of this.#made.values()) {
+      one.disconnect();
+    }
+    this.#made.clear();
+  }
+
+  observe(node: Node, init: MutationObserverInit): void {
+    this.#of(node).observe(node, init);
+  }
+
+  takeRecords(): MutationRecord[] {
+    return [...this.#made.values()].flatMap((one) => one.takeRecords());
+  }
+}
 
 /**
  * A ResizeObserver over elements of any window, each element observed by

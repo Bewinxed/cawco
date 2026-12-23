@@ -6,6 +6,7 @@
  */
 
 import type { AnchorFound, PageAnchor } from "@cawco/core/comments/anchor";
+import { MutationWatch } from "@cawco/core/realm";
 import { AT, FIND, FOUND, PICTURE, PICTURED, TARGET } from "./embedded";
 import {
   type Box,
@@ -205,7 +206,7 @@ export function answerAsks(deps: AnswersDeps): (event: MessageEvent) => void {
     hearTrees("animationend", moved);
     document.fonts?.addEventListener("loadingdone", moved);
     new ResizeObserver(moved).observe(document.documentElement);
-    const changed = new MutationObserver((records) => {
+    const changed = new MutationWatch((records) => {
       if (records.some(deps.changes)) {
         moved();
       }

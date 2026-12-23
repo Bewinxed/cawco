@@ -167,3 +167,6 @@ no-recommended-text/apps/dashboard/src/planted.ts:9:20 no-recommended-text
 no-recommended-text/apps/dashboard/src/planted.ts:10:21 no-recommended-text
 no-starting-track/apps/dashboard/src/planted.css:4:4 no-starting-track
 no-starting-track/apps/dashboard/src/planted.css:8:2 no-starting-track
+framed-nodes-watch/packages/agent/src/stage-host/canvas/planted.ts:7:13 framed-nodes-watch
+framed-nodes-watch/packages/agent/src/stage-host/canvas/planted.ts:8:16 framed-nodes-watch
+framed-nodes-watch/packages/preview/src/overlay/planted.ts:3:20 framed-nodes-watch

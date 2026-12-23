@@ -55,6 +55,30 @@ ${STORY_CSS}
   animation-name: none !important; transition-property: none !important; }
 `;
 
+declare const STORY_BODY: unique symbol;
+/** An element a story mounts into, made by the document it stands in: {@link storyBody} alone makes one. */
+export type StoryBody = HTMLElement & { readonly [STORY_BODY]: true };
+
+/**
+ * A body for a story, made by `doc`, the document it is to stand in. One
+ * the page made and moved there stays an instance of the page's classes,
+ * and hands every child first read through it out as one too: the story's
+ * own `el instanceof HTMLElement` then answers false (core realm.ts).
+ */
+export function storyBody(doc: Document): StoryBody {
+  const body = doc.createElement("div");
+  body.className = "cawco-frame-body";
+  return body as HTMLElement as StoryBody;
+}
+
+/** A drawing's body, made by `doc`: a {@link storyBody} the page's rules and the overlay know for the one a person sees. */
+export function drawingBody(doc: Document): StoryBody {
+  const body = storyBody(doc);
+  body.classList.add("cawco-stage-drawing");
+  body.toggleAttribute("data-stage-drawing", true);
+  return body;
+}
+
 /** The project's page background and ink, which a body stands on under its own scheme. */
 export interface BodyGround {
   background: string;

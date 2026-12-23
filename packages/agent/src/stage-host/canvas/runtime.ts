@@ -47,6 +47,7 @@
  */
 
 import type { CanvasDial } from "@cawco/core/canvas-dial";
+import { MutationWatch } from "@cawco/core/realm";
 import {
   CANVAS_PLAN_ID,
   type CanvasSpec,
@@ -84,6 +85,7 @@ import {
   bodyGroundIn,
   FRAME_CSS,
   heightless,
+  type StoryBody,
   wearScheme,
 } from "./body";
 import { openFrame } from "./frame-doc";
@@ -802,7 +804,7 @@ function framePage(
     // their depth was delivered: "ResizeObserver loop completed with
     // undelivered notifications" on the page at LimitPickerChecks'
     // ModelsOpen. A task runs once the frame's rendering is done.
-    new win.MutationObserver((records) => {
+    new MutationWatch((records) => {
       // The canvas's own rules, written as it reads a drawing (screen.ts), change nothing it hasn't read: laid out again for them, a drawing was read twice over.
       const projects = records.some(({ addedNodes, removedNodes, target }) =>
         target === doc.head
@@ -977,7 +979,7 @@ function framePage(
 
   /** Mounts a story made ready into `body`, a body of the width's document, its failure kept on `into`. */
   function mountInto(
-    body: HTMLElement,
+    body: StoryBody,
     made: Ready,
     into: { error?: PageError }
   ): Mounted | undefined {
