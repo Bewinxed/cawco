@@ -270,8 +270,12 @@
      opening and closing change no child of the element it is drawn in.
      Drawn in the rail (SessionHover), that element is the rail itself, which
      keeps the same children while a card opens and closes. The box draws nothing (`contents`): the panel
-     places itself on its trigger, on the kit's layer or in the top layer. -->
-<div class="contents" data-slot="hover-panel-slot">
+     places itself on its trigger, on the kit's layer or in the top layer.
+     A span, since a chip stands in a line of text (a `<p>`): the page the
+     server sends is parsed, and a `<div>` there closes the paragraph, so the
+     words after the chip stood on lines of their own until the browser drew
+     the row itself. -->
+<span class="contents" data-slot="hover-panel-slot">
   {#if key}
     <!-- Over a row of chips (`above`, the base): at its chip, pulled back inside
          the row's end, and raised by --rise over whatever stands on the row
@@ -349,4 +353,4 @@
       </div>
     </div>
   {/if}
-</div>
+</span>
