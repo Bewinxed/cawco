@@ -19,6 +19,11 @@ export const heldWords = {
   underWay: (operation: string) => `a ${operation} under way`,
   /** On a branch made with no history (`git switch --orphan`), nothing committed on it. */
   unborn: "a branch with no commit yet",
+  /** Its repository was deleted, so git can't say which of its files are anywhere else. */
+  repositoryGone: (root: string, files: number) =>
+    `${counted(files, "file", "files")}, maybe the last copy, as its repository ${root} is gone`,
+  /** Put away before its repository was deleted, so only what was kept of it is left. */
+  restGone: (root: string) => `the rest of it gone with its repository ${root}`,
   /** The repositories of the submodules checked out in it, which are deleted with it. */
   submodules: "a submodule's own repository",
   /** Something in its git directory CawCo does not know. */

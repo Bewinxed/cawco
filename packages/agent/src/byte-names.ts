@@ -124,12 +124,20 @@ export const hashFile = async (
   }
 };
 
-/** Every entry under the folder at `dir` that is no folder, by its path in it; none when nothing is there. */
+/** Every entry under the folder at `dir` that is no folder, by its path in it; none when nothing is there. A folder its owner may not read is one, ending in `/`: what is in it is there all the same. */
 export const filesUnder = async (
   dir: Bytes,
   at: Bytes = ""
 ): Promise<Bytes[]> => {
-  const names = await namesIn(pathIn(dir, at)).catch(unlessGone([]));
+  let names: Bytes[];
+  try {
+    names = await namesIn(pathIn(dir, at));
+  } catch (error) {
+    if (errnoCode(error) === "EACCES") {
+      return [`${at}/`];
+    }
+    return unlessGone([])(error);
+  }
   const found: Bytes[] = [];
   for (const name of names) {
     const path = pathIn(at, name);

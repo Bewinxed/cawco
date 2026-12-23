@@ -26,6 +26,7 @@ import {
   filesUnder,
   mergeInto,
   moveEntry,
+  pathIn,
   shown,
   statAt,
 } from "./byte-names";
@@ -37,9 +38,35 @@ import { copyWithMode, isOwnSecret, ownSecretsIn } from "./workspace";
 export const keptDirOf = (path: string): string =>
   ownFolderKeptDir(homedir(), path);
 
-/** Every file and link kept of the folder at `path`, by its path in it. */
-export const keptOf = (path: string): Promise<Bytes[]> =>
-  filesUnder(bytesOf(keptDirOf(path)));
+/**
+ * What is kept of the folder at `path`, as its inventory named it (`tops`,
+ * folder-inventory.ts `kept`: a folder whole, ending in `/`), and anything
+ * past those by itself.
+ */
+export const keptOf = async (
+  path: string,
+  tops: readonly Bytes[]
+): Promise<Bytes[]> => {
+  const dir = bytesOf(keptDirOf(path));
+  const there: Bytes[] = [];
+  for (const top of tops) {
+    if (await statAt(pathIn(dir, top.replace(TRAILING_SLASH, "")))) {
+      there.push(top);
+    }
+  }
+  const named = new Set(there);
+  const past = (await filesUnder(dir)).filter(
+    (file) =>
+      !(
+        named.has(file) ||
+        there.some((top) => top.endsWith("/") && file.startsWith(top))
+      )
+  );
+  return [...there, ...past];
+};
+
+/** A folder's entry ends in it. */
+const TRAILING_SLASH = /\/$/u;
 
 /** What is left at `left` of the folder at `path` moved beside its record; nothing when nothing is. */
 export const keepLeft = async (path: string, left: Bytes): Promise<void> => {
@@ -118,7 +145,12 @@ export const placeSecrets = async (
   );
   for (const found of instead ? await filesUnder(bytesOf(instead)) : []) {
     const file = shown(found);
-    if (instead && bytesOf(file) === found && isOwnSecret(file)) {
+    if (
+      instead &&
+      !file.endsWith("/") &&
+      bytesOf(file) === found &&
+      isOwnSecret(file)
+    ) {
       sources.set(file, join(instead, file));
     }
   }

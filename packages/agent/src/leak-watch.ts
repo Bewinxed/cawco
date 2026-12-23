@@ -707,6 +707,39 @@ export const leftBehind = async (
 };
 
 /**
+ * The processes that end as session `instanceId` does: its harness, where
+ * the keeper runs one for that session alone, and everything still below
+ * it. What the session left running behind it ({@link leftBehind}) hangs
+ * from nothing of its own any more, and goes on.
+ */
+export const endsWithSession = async (
+  instanceId: string
+): Promise<ReadonlySet<number>> => {
+  const target = targeting;
+  const tree = new Set<number>();
+  if (!target) {
+    return tree;
+  }
+  for (const child of await keeperChildren()) {
+    const { instanceIds } = target(child.procId, child.pid);
+    if (instanceIds.length === 1 && instanceIds[0] === instanceId) {
+      tree.add(child.pid);
+    }
+  }
+  const rows = tree.size > 0 ? await processLineage() : [];
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const { pid, ppid } of rows) {
+      if (!tree.has(pid) && tree.has(ppid)) {
+        tree.add(pid);
+        grew = true;
+      }
+    }
+  }
+  return tree;
+};
+
+/**
  * The processes among `pids` (a child's cgroup) whose parent has ended, child
  * `root` aside, and every one of `pids` below one of them, from `rows`.
  */

@@ -4868,6 +4868,7 @@ const OwnFolderRetiredShape = /* @__PURE__ */ builtOnUse(() =>
       carry: z.string().nullable(),
       held: WorkspaceHoldingShape.unwrap().optional(),
       inUse: z.literal(true).optional(),
+      programs: z.array(z.string()).optional(),
       stood: FolderStoodShape.unwrap().optional(),
     }),
     "OwnFolderRetired",

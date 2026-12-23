@@ -1896,6 +1896,11 @@ public enum Words {
             "Its folder \(path) stays on \(machine), because it holds work that is nowhere else: \(holds)."
         }
 
+        /// The same, for one that holds nothing but where `programs`, by name, go on running.
+        public static func folderInUse(path: String, machine: String, programs: String) -> String {
+            "Its folder \(path) on \(machine) is deleted too, but not while a program runs in it: \(programs)."
+        }
+
         /// The same, when its machine didn't say what the folder holds.
         public static func folderUnread(path: String, machine: String) -> String {
             "Its folder \(path) on \(machine) is deleted too, unless it holds work that is nowhere else."

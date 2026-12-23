@@ -107,6 +107,8 @@ export interface FolderInventory {
   remade: Bytes[];
   /** Every entry it read, with {@link markOf} it: two readings that match had nothing written between them. */
   seen: ReadonlyMap<Bytes, string>;
+  /** The bytes of the files git lists as changed or untracked: what a patch of them takes at most. */
+  unsavedBytes: number;
 }
 
 /** Whether nothing holds the folder: what is kept goes beside its record. */
@@ -324,6 +326,42 @@ const isRemade = async (dir: Bytes): Promise<boolean> => {
   return false;
 };
 
+/** What is in a worktree whose repository is gone, by path: every file and link but git's own, a folder its owner may not read ending in `/`, and the folders a tool makes again, which are not gone into. */
+export const filesAlone = async (
+  dir: string
+): Promise<{ files: Bytes[]; remade: Bytes[] }> => {
+  const top = bytesOf(dir);
+  const files: Bytes[] = [];
+  const remade: Bytes[] = [];
+  const walk = async (path: Bytes): Promise<void> => {
+    let names: Bytes[];
+    try {
+      names = await namesIn(pathIn(top, path));
+    } catch (error) {
+      if (errnoCode(error) !== "EACCES") {
+        throw error;
+      }
+      files.push(`${path}/`);
+      return;
+    }
+    for (const name of names) {
+      const at = pathIn(path, name);
+      if (at === ".git") {
+        continue;
+      }
+      if (!(await statAt(pathIn(top, at)))?.isDirectory()) {
+        files.push(at);
+      } else if (await isRemade(pathIn(top, at))) {
+        remade.push(at);
+      } else {
+        await walk(at);
+      }
+    }
+  };
+  await walk("");
+  return { files, remade };
+};
+
 // ── The entries on disk ────────────────────────────────────────────────────
 
 /** An entry as it was read: any write to it, or another put in its place, changes this. */
@@ -370,7 +408,14 @@ interface Known extends PlacedThere {
 /** What the walk of the folder found, each by why. */
 interface Walked extends Pick<
   FolderInventory,
-  "attributes" | "files" | "folders" | "kept" | "modes" | "mounted" | "remade"
+  | "attributes"
+  | "files"
+  | "folders"
+  | "kept"
+  | "modes"
+  | "mounted"
+  | "remade"
+  | "unsavedBytes"
 > {
   repositories: Bytes[];
   seen: Map<Bytes, string>;
@@ -399,6 +444,7 @@ const walked = async (top: Bytes, known: Known): Promise<Walked> => {
     special: [],
     unlisted: [],
     unread: [],
+    unsavedBytes: 0,
   };
   const tracked = foldersAbove(index.keys());
   const holding = new Set([
@@ -495,6 +541,9 @@ const walked = async (top: Bytes, known: Known): Promise<Walked> => {
       return;
     }
     found.seen.set(path, markOf(entry));
+    if (changed.has(path) && entry.isFile()) {
+      found.unsavedBytes += Number(entry.size);
+    }
     const kind = index.get(path);
     if (kind && (kind.mode === SUBMODULE || !entry.isDirectory())) {
       trackedEntry(path, entry, kind.mode);
@@ -854,6 +903,7 @@ export const inventoryOf = async (
     modes: walk.modes,
     mounted,
     remade: walk.remade,
+    unsavedBytes: walk.unsavedBytes,
     seen: new Map([...walk.seen, ...marks]),
   };
 };

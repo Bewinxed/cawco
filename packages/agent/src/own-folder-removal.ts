@@ -118,6 +118,8 @@ const LeavingSchema = z.object({
   attributes: z.array(
     z.tuple([z.string(), z.array(z.tuple([z.string(), z.string()]))])
   ),
+  /** What stays, as the inventory named it. */
+  kept: z.array(z.string()).default([]),
   modes: z.array(z.tuple([z.string(), z.number()])),
   remade: z.array(z.string()),
 });
@@ -129,11 +131,11 @@ const leavingFile = (path: string): string =>
 /** What `inventory` read of the folder at `path` that goes, written down beside its record. */
 export const listLeaving = (
   path: string,
-  { attributes, files, folders, modes, remade }: FolderInventory
+  { attributes, files, folders, kept, modes, remade }: FolderInventory
 ): Promise<void> =>
   writeStateFile(
     leavingFile(path),
-    JSON.stringify({ attributes, files, folders, modes, remade })
+    JSON.stringify({ attributes, files, folders, kept, modes, remade })
   );
 
 /** What {@link listLeaving} wrote for the folder at `path`; undefined when nothing did. */

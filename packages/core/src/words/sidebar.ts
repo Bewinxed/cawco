@@ -64,6 +64,9 @@ export const sidebarWords = {
   /** The same, for one holding work that is nowhere else: `holds` its machine's words. */
   folderStays: (path: string, machine: string, holds: string) =>
     `Its folder ${path} stays on ${machine}, because it holds work that is nowhere else: ${holds}.`,
+  /** The same, for one that holds nothing but where `programs`, by name, go on running. */
+  folderInUse: (path: string, machine: string, programs: string) =>
+    `Its folder ${path} on ${machine} is deleted too, but not while a program runs in it: ${programs}.`,
   /** The same, when its machine didn't say what the folder holds. */
   folderUnread: (path: string, machine: string) =>
     `Its folder ${path} on ${machine} is deleted too, unless it holds work that is nowhere else.`,

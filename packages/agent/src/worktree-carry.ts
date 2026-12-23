@@ -23,6 +23,7 @@ import type { FolderStood } from "@cawco/core/workspace/controls";
 import { type Bytes, bytesOf, shown } from "./byte-names";
 import {
   type CarryHeld,
+  type CarrySource,
   carryFolder,
   carryReadme,
   carrySteps,
@@ -67,11 +68,32 @@ const carryFrom = async (
   }
 };
 
+/** Every file of the folder at `path` whose repository `root` is gone, saved to a carry named by `id`; answers the carry's folder. */
+export const carryAlone = (
+  id: string,
+  path: string,
+  {
+    files,
+    remade,
+    root,
+  }: { files: readonly Bytes[]; remade: readonly Bytes[]; root: string }
+): Promise<string> =>
+  intoCarry(
+    id,
+    path,
+    async (carry) => ({
+      left: await copyStrays(path, files, join(carry, "files")),
+      words: "",
+    }),
+    { remade: remade.map(shown), repositoryGone: root }
+  );
+
 /** The carry of the folder at `path`, named by `id`, written by `fill`, which answers what it did not copy and what the carry holds in words. One that cannot be written whole is taken away again and thrown: nothing is removed then. */
 const intoCarry = async (
   id: string,
   path: string,
-  fill: (carry: string) => Promise<{ left: string[]; words: string }>
+  fill: (carry: string) => Promise<{ left: string[]; words: string }>,
+  checkout: CarrySource = "worktree"
 ): Promise<string> => {
   const carry = carryFolder(id);
   await makeFolder(workspaceCarriesDir(), { mode: 0o700 });
@@ -82,7 +104,7 @@ const intoCarry = async (
       join(carry, "README.md"),
       await carryReadme({
         title: `The folder of session ${id}, saved before it was removed`,
-        checkout: "worktree",
+        checkout,
         path,
         words,
         folder: carry,
@@ -173,6 +195,11 @@ export const carryKept = (
           ? await copyStrays(keptDirOf(path), kept, join(carry, "ignored"))
           : []),
         ...(await copyApart(written, { dir: path, gitDir: path }, carry)),
+        ...(common === undefined
+          ? [
+              "the rest of the folder, which its repository would have brought back: that is gone",
+            ]
+          : []),
       ],
       words: holdingWords({
         ...holdingOf({ ahead: 0, also: [], dirty: 0 }, 0, kept),

@@ -533,6 +533,8 @@ export interface OwnFolderRetired {
   carry: string | null;
   held?: WorkspaceHolding;
   inUse?: true;
+  /** The programs working in it, by name, when they alone keep it: it is asked again once they may have ended. */
+  programs?: string[];
   stood?: FolderStood;
 }
 

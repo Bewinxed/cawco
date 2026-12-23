@@ -51,6 +51,14 @@ const namedIn = async (
     : undefined;
 };
 
+/** Whether the git directory the worktree at `path` names is there. */
+export const namesRepository = async (path: string): Promise<boolean> => {
+  const named = await namedIn(path);
+  return (
+    named !== undefined && (await statAt(bytesOf(named.gitDir))) !== undefined
+  );
+};
+
 /** Whether the folder being cut at `cutting` is git's whole checkout: it holds the worktree's lock until it is (builtin/worktree.c `add_worktree`). */
 export const isWholeCut = async (cutting: string): Promise<boolean> => {
   const named = await namedIn(cutting);

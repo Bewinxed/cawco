@@ -71,6 +71,12 @@ const readOr = <T>(look: () => T, otherwise: T): T => {
   }
 };
 
+/** A program that works in a folder. */
+export interface Program {
+  name: string;
+  pid: number;
+}
+
 /** A mount as a process has it: the disk by its device numbers, where on that disk it begins, and where it stands. */
 interface Mounted {
   at: string;
@@ -170,14 +176,14 @@ const worksIn = (
   );
 };
 
-/** {@link programsIn} on macOS, off `lsof -F` (lsof(8), "OUTPUT FOR OTHER PROGRAMS": a `p` line a process, its `c` name, an `n` line each file). It exits 1 when any file of any process could not be read, which its others still were. */
-const programsByLsof = async (root: string): Promise<string[]> => {
+/** {@link programsAt} on macOS, off `lsof -F` (lsof(8), "OUTPUT FOR OTHER PROGRAMS": a `p` line a process, its `c` name, an `n` line each file). It exits 1 when any file of any process could not be read, which its others still were. */
+const programsByLsof = async (root: string): Promise<Program[]> => {
   const uid = String(process.getuid?.());
   const listed = await said(
     ["lsof", "-w", "-n", "-P", "-u", uid, "-F", "pcn"],
     [0, 1]
   );
-  const found = new Map<string, string>();
+  const found = new Map<string, Program>();
   let pid = "";
   let name = "";
   for (const line of listed.split("\n")) {
@@ -191,14 +197,14 @@ const programsByLsof = async (root: string): Promise<string[]> => {
       pid !== String(process.pid) &&
       within(value, root)
     ) {
-      found.set(pid, `${name} (${pid})`);
+      found.set(pid, { name, pid: Number(pid) });
     }
   }
   return [...found.values()];
 };
 
-/** Programs other than this agent that work under `root`, a real path, by name and pid: this user's with their folder, an open file or their program there, and on Linux anyone's given a script there. */
-export const programsIn = async (root: string): Promise<string[]> => {
+/** Programs other than this agent that work under `root`, a real path, this user's with their folder, an open file or their program there, and on Linux anyone's given a script there. */
+export const programsAt = async (root: string): Promise<Program[]> => {
   if (process.platform !== "linux") {
     return await programsByLsof(root);
   }
@@ -206,10 +212,19 @@ export const programsIn = async (root: string): Promise<string[]> => {
   const spaces = new Map<string, Mounted[]>();
   return readdirSync("/proc")
     .filter((pid) => PID.test(pid) && pid !== own && worksIn(pid, root, spaces))
-    .map((pid) =>
-      readOr(
-        () => `${readFileSync(`/proc/${pid}/comm`, "utf8").trim()} (${pid})`,
-        pid
-      )
-    );
+    .map((pid) => ({
+      name: readOr(
+        () => readFileSync(`/proc/${pid}/comm`, "utf8").trim(),
+        "a program"
+      ),
+      pid: Number(pid),
+    }));
 };
+
+/** A program as a person is told of it. */
+export const programNamed = ({ name, pid }: Program): string =>
+  `${name} (${pid})`;
+
+/** {@link programsAt}, each by name and pid. */
+export const programsIn = async (root: string): Promise<string[]> =>
+  (await programsAt(root)).map(programNamed);
