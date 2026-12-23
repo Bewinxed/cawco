@@ -44,7 +44,7 @@ import {
 import { holdFocus } from "./held-focus";
 import { holdPageScroll } from "./held-scroll";
 import { cropHeld } from "./ink";
-import { keepShell, layersOf } from "./layers";
+import { keepShell, standsOverPage } from "./layers";
 import { type MountedStory, type MountStory, StoryRefused } from "./mount";
 import { arriving, atEnd, SETTLE_MOST_MS } from "./page";
 import { holdScreen, pinScreen, screenOf } from "./screen";
@@ -283,7 +283,7 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
       say({
         type: CANVAS_EMBED_SIZE,
         ...now,
-        floats: drawn.some(({ story }) => layersOf(story.body).length > 0),
+        floats: drawn.some(({ story }) => standsOverPage(story.body)),
         stands,
       });
     }

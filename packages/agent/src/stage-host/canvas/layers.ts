@@ -39,8 +39,10 @@ import {
 } from "@cawco/preview/overlay/frames";
 import { arriving, atEnd } from "./page";
 import {
+  clippedAway,
   cut,
   type Edges,
+  inks,
   inkWidth,
   type Painted,
   paintedIn,
@@ -373,14 +375,113 @@ export function paintedBox(layer: HTMLElement, view: Edges): Edges | null {
   return box;
 }
 
-/** What `layers` paint in window `view`, one box round them all ({@link paintedBox}); null where they paint nothing there. */
+/** The most a box may measure both ways and show nothing: the pixel a word meant for a reader alone is laid out in. */
+const PIXEL = 1;
+
+/** Whether an element says something of its own: a word directly in it, or one its style writes before or after it. */
+const speaks = (el: Element): boolean =>
+  [...el.childNodes].some(
+    (one) => one.nodeType === Node.TEXT_NODE && !!one.textContent?.trim()
+  ) ||
+  ["::before", "::after"].some(
+    (pseudo) =>
+      !["none", "normal"].includes(
+        viewOf(el).getComputedStyle(el, pseudo).content
+      )
+  );
+
+/** Whether a box that shows `left` of itself stands there: more than a {@link PIXEL} of it. */
+const standsAt = (style: CSSStyleDeclaration, left: Edges): boolean => {
+  const wide = left.right - left.left;
+  const tall = left.bottom - left.top;
+  return (
+    style.display !== "contents" &&
+    style.visibility === "visible" &&
+    wide > 0 &&
+    tall > 0 &&
+    (wide > PIXEL || tall > PIXEL)
+  );
+};
+
+/** Whether what `style`'s box holds is cut at its edges. */
+const cuts = (style: CSSStyleDeclaration): boolean =>
+  style.display !== "contents" &&
+  (style.overflowX !== "visible" ||
+    style.overflowY !== "visible" ||
+    style.clipPath !== "none");
+
+/** Whether element `el`, not hidden itself, puts anything on the page: ink on a box that `stands`, or words. */
+const puts = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  stands: boolean
+): boolean =>
+  (stands && inks(el, style)) ||
+  ((stands ||
+    (style.display === "contents" && style.visibility === "visible")) &&
+    speaks(el));
+
+/** Whether a box `box` that stands takes a press: at opacity 0 it does still; clipped away it takes none. */
+const takesPress = (style: CSSStyleDeclaration, box: DOMRect): boolean =>
+  style.pointerEvents !== "none" && !clippedAway(style, box);
+
+/**
+ * What the person meets of `layer` in window `view`: whether something of
+ * it shows there, and whether it takes a press there. An app keeps layers
+ * that stand empty until it needs one (a toast region, a live region, a
+ * portal's container, a field kept for the browser's own form), each placed
+ * by the window: one shows nothing where all it holds is clipped away, past
+ * the window, a pixel or less, or puts no ink on its box. A sheet with no
+ * ink that takes presses is met all the same: it stands over what is under
+ * it.
+ */
+function metIn(
+  layer: HTMLElement,
+  view: Edges
+): { pressed: boolean; shown: boolean } {
+  const met = { pressed: false, shown: false };
+  const page = mappingOf(layer);
+  const walk = (el: Element, clip: Edges, seen: boolean): void => {
+    const style = styleOf(el);
+    if (style.display === "none") {
+      return;
+    }
+    const own = el.getBoundingClientRect();
+    const within = style.position === "fixed" ? view : clip;
+    const left = cut(mapped(page, own), within);
+    const shows = seen && !unseen(el, style, own);
+    const stands = standsAt(style, left);
+    met.shown ||= shows && puts(el, style, stands);
+    met.pressed ||= stands && takesPress(style, own);
+    if (style.contentVisibility !== "hidden") {
+      for (const child of childElements(el)) {
+        walk(child, cuts(style) ? left : within, shows);
+      }
+    }
+  };
+  if (layer.checkVisibility()) {
+    walk(layer, view, true);
+  }
+  return met;
+}
+
+/** Whether drawing `body` opened a layer the person meets ({@link metIn}): what stands over the page wherever the drawing does. */
+export const standsOverPage = (body: HTMLElement): boolean => {
+  const view = windowOf(body);
+  return layersOf(body).some((layer) => {
+    const { pressed, shown } = metIn(layer, view);
+    return pressed || shown;
+  });
+};
+
+/** What `layers` paint in window `view`, one box round them all ({@link paintedBox}); null where they paint nothing there. One that shows nothing ({@link metIn}) counts for nothing, however big it stands. */
 export function layersBox(
   layers: readonly HTMLElement[],
   view: Edges
 ): Edges | null {
   let all: Edges | null = null;
   for (const layer of layers) {
-    const box = paintedBox(layer, view);
+    const box = metIn(layer, view).shown ? paintedBox(layer, view) : null;
     if (box) {
       all = all ? round(all, box) : box;
     }

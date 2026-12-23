@@ -164,7 +164,7 @@ export interface BuiltSheets {
 
 /** A story's drawn size, CSS px, laid out in its own window ({@link BuiltWidths}). */
 export interface BuiltSize {
-  /** Whether something of it at rest is placed by its window, not where it stands: in the top layer, fixed, or portalled out of it (agent canvas/layers.ts `layersOf`), as an open menu's, sheet's or dialog's layer is. None in a size read before this was written: unknown, never "no". */
+  /** Whether the person meets something of it at rest that its window places, not where it stands: in the top layer, fixed, or portalled out of it, and seen there or taking presses (agent canvas/layers.ts `standsOverPage`), as an open menu's, sheet's or dialog's layer is and an empty toast region isn't. None in a size read before this was written: unknown, never "no". */
   floats?: boolean;
   h: number;
   /** The rules its scripts put in the document at rest that hit any element there is (a CSS-in-JS library's global styles, a `<style>` it draws), as a hash of them: "" for none. Two stories share a document where theirs are the same. None in a size read before this was written: unknown, never "none". */
