@@ -48,7 +48,8 @@
  *    generation, whose marks are named apart, and the older one is spliced
  *    out where the engine takes a sheet away narrowly (Chromium, Firefox);
  *    WebKit, which restyles the whole document for any sheet taken away,
- *    keeps it adopted until the page itself takes a sheet away.
+ *    keeps it adopted until the page itself changes its sheets in a way
+ *    that restyles it all ({@link Cascade.dropDead}).
  * 4. Building is sliced into tasks of a few ms, the text parsed in parts of
  *    at most {@link PART_RULES} rules, each its own task (K3).
  * 5. Freshness: the version (each sheet's identity, rule count, disabled
@@ -280,7 +281,7 @@ export interface Installed {
   /** Whether its sheets are adopted: Chromium and Firefox take them away as Tune turns off, and adopt them again as it turns on where they still stand for the page's sheets. */
   adopted: boolean;
   built: Built;
-  /** Sheets of older generations WebKit keeps adopted until the page takes a sheet away itself. */
+  /** Sheets of older generations WebKit keeps adopted until it restyles the whole page for a change of the page's own ({@link Cascade.dropDead}). */
   dead: CSSStyleSheet[];
   /** An element whose non-inherited values are the initial ones: a span in a closed shadow root of its own, which no page rule reaches. */
   initial: Element;
@@ -2287,19 +2288,54 @@ function drop(root: Root, sheets: readonly CSSStyleSheet[]): void {
   }
 }
 
-/** Whether a record takes a sheet of the page's away: a `<style>` or a stylesheet `<link>` taken out, or a `<style>`'s text changed (a new sheet in its place). */
-function takesSheet(record: MutationRecord): boolean {
-  const isSheet = (node: Node | null): boolean =>
-    isA(node, "HTMLStyleElement") ||
-    (isA(node, "HTMLLinkElement") && node.rel === "stylesheet");
-  const target = isA(record.target, "Element")
-    ? record.target
-    : record.target.parentElement;
-  return (
-    [...record.removedNodes].some(isSheet) ||
-    (isA(target, "HTMLStyleElement") &&
-      (record.type === "characterData" || record.type === "childList"))
-  );
+/** Whether a rule of `rules` has WebKit restyle the whole page as its sheet goes in: any but a style rule, or an `@media` of them (StyleInvalidator.cpp `shouldDirtyAllStyle`). */
+const dirtiesAll = (rules: CSSRuleList): boolean =>
+  Array.from(rules).some((rule) => {
+    switch (kindOf(rule)) {
+      case "CSSStyleRule":
+      case "CSSImportRule":
+      case "CSSNamespaceRule":
+        return false;
+      case "CSSMediaRule":
+        return dirtiesAll((rule as CSSMediaRule).cssRules);
+      default:
+        return true;
+    }
+  });
+
+/** What `records`, changes under a document's head, do to its sheets. */
+function sheetChange(records: readonly MutationRecord[]): {
+  /** A `<style>` that says something a build reads came in, or its text changed: a build that stood doesn't. */
+  outdates: boolean;
+  /** WebKit restyles the whole page for them: a `<style>` or a stylesheet `<link>` taken out, a `<style>`'s text changed (a new sheet in its place), or one put in that does ({@link dirtiesAll}). */
+  restyles: boolean;
+} {
+  const change = { outdates: false, restyles: false };
+  const came = (style: HTMLStyleElement) => {
+    const { sheet } = style;
+    if (sheet) {
+      change.outdates ||= tellsOf(sheet, sheet.cssRules.length);
+      change.restyles ||= dirtiesAll(sheet.cssRules);
+    }
+  };
+  for (const { addedNodes, removedNodes, target } of records) {
+    const style = isA(target, "Element") ? target : target.parentElement;
+    if (isA(style, "HTMLStyleElement")) {
+      change.restyles = true;
+      came(style);
+    }
+    for (const node of addedNodes) {
+      if (isA(node, "HTMLStyleElement")) {
+        came(node);
+      }
+    }
+    change.restyles ||= [...removedNodes].some(
+      (node) =>
+        isA(node, "HTMLStyleElement") ||
+        (isA(node, "HTMLLinkElement") && node.rel === "stylesheet")
+    );
+  }
+  return change;
 }
 
 /** Every root's probe sheet: built, kept fresh, read only when fresh. */
@@ -2476,25 +2512,34 @@ export class Cascade {
 
   /**
    * In WebKit, the older generations a document keeps adopted taken off in
-   * the microtask of an observer that saw the page take one of its own
-   * sheets away (a `<style>` or `<link>` gone, a `<style>`'s text changed:
-   * a Vite update, `@tailwindcss/browser`): the page's change rebuilds all
-   * of WebKit's style already (`Scope::analyzeStyleSheetChange`, fewer
-   * sheets than before), and both land in that one update.
+   * the microtask of an observer that saw the page change its sheets in a
+   * way WebKit restyles the whole page for ({@link sheetChange}: a Vite
+   * update, a route's sheets with a rule in `@layer`): both land in that one
+   * update. The last one goes with them where the change outdates it, since
+   * nothing is read of it from then on ({@link fresh}). Each is 40 to
+   * 47 MB of the dashboard's page in WebKit, and one stood for as long as
+   * the page took no sheet away.
    */
   dropDead(doc: Document, records: readonly MutationRecord[]): void {
     const installed = this.installs.get(doc);
-    if (
-      DROPS_FREE ||
-      !installed ||
-      installed.dead.length === 0 ||
-      !records.some(takesSheet)
-    ) {
+    if (DROPS_FREE || !installed) {
       return;
     }
-    drop(doc, installed.dead);
+    const { outdates, restyles } = sheetChange(records);
+    if (!restyles) {
+      return;
+    }
+    const gone = installed.dead;
     installed.dead = [];
-    this.adopted();
+    if (outdates) {
+      gone.push(...installed.sheets);
+      installed.sheets = [];
+      installed.stale = true;
+    }
+    if (gone.length > 0) {
+      drop(doc, gone);
+      this.adopted();
+    }
   }
 
   private async rebuild(root: Root): Promise<Installed | null> {
@@ -2591,7 +2636,7 @@ export class Cascade {
    * stand-ins given this generation, the containers an older generation
    * pinned let go, and the older generation's sheets spliced out where the
    * engine takes them away narrowly or kept, in WebKit, until the page
-   * takes a sheet away itself. No element of the page changes. Null where
+   * is restyled whole for a sheet of its own. No element of the page changes. Null where
    * Tune turned off, or the page's sheets changed, while the parts went in.
    */
   private async install(
