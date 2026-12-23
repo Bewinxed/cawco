@@ -2968,13 +2968,10 @@ export const createServer = (
         .join("\n")
         .trim();
     },
-    tell: (instanceId, text, origin, uuid) =>
-      tellSession(instanceId, text, {
-        name: origin,
-        ...(uuid ? { uuid } : {}),
-      }),
-    note: (instanceId, text) =>
-      tellSession(instanceId, text, { name: ASK_ORIGIN, quiet: true }),
+    tell: (instanceId, text, said) =>
+      tellSession(instanceId, text, { name: ASK_ORIGIN, ...said }),
+    note: (instanceId, text, line) =>
+      tellSession(instanceId, text, { name: ASK_ORIGIN, line, quiet: true }),
     // A delegate's question goes to its parent, as its prompts do.
     parentFor: (asker) => delegateAskParent(asker),
     askedAt: (asker) => {
@@ -3005,8 +3002,8 @@ export const createServer = (
     instance: (instanceId) => db.getInstancesByIds([instanceId])[0],
     note: (instanceId, text) =>
       tellSession(instanceId, text, { name: ASK_ORIGIN, quiet: true }),
-    tell: (instanceId, text, origin) =>
-      tellSession(instanceId, text, { name: origin }),
+    tell: (instanceId, text, line) =>
+      tellSession(instanceId, text, { name: ASK_ORIGIN, line }),
   });
   /** The stills a session's blocks keep of the designs they show, drawn by the stage as each reply lands. */
   const blockStills = createBlockStills({
@@ -5071,8 +5068,8 @@ export const createServer = (
     seen: (artifactId, card) => push.decidedSeen(artifactId, card),
     // Under the asks' origin, which finished work takes: a member handed new
     // cards has its item over until it reads them.
-    note: (id, text) =>
-      tellSession(id, text, { name: ASK_ORIGIN, quiet: true }),
+    note: (id, text, line) =>
+      tellSession(id, text, { name: ASK_ORIGIN, line, quiet: true }),
     stop: (id, why) => {
       treeStops.stop(id, { kind: "hub", why });
     },

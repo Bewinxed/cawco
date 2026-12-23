@@ -235,8 +235,8 @@ export interface AsksDeps {
   readonly ended: (instanceId: string) => boolean;
   /** The session that asked, as the hub holds it now. */
   readonly instance: (instanceId: string) => InstanceRow | undefined;
-  /** Says `text` to a session as the hub's quiet note: its next turn reads it, and it starts none. */
-  readonly note: (instanceId: string, text: string) => void;
+  /** Says `text` to a session as the hub's quiet note: its next turn reads it, and it starts none. `line` is what the person reads of it. */
+  readonly note: (instanceId: string, text: string, line: string) => void;
   /**
    * The parent a delegate's question goes to (ask-routing.ts
    * `delegateAskParent`): live, or asleep with a conversation to wake from;
@@ -294,12 +294,11 @@ export interface AsksDeps {
    * with this sentence and is asked again.
    */
   readonly stale: (ask: AskRecord) => Promise<string | undefined>;
-  /** Says something to a session, as the hub, under `origin`; `uuid` names the send when it must be found again. */
+  /** Says something to a session, as the hub, under {@link ASK_ORIGIN}: `line` is what the person reads of it, an answer's own words when unset; `uuid` names the send when it must be found again. */
   readonly tell: (
     instanceId: string,
     text: string,
-    origin: string,
-    uuid?: string
+    said?: { line?: string; uuid?: string }
   ) => void;
 }
 
@@ -395,8 +394,7 @@ export const createAsks = (deps: AsksDeps) => {
     deps.tell(
       ask.instanceId,
       askAnsweredText(ask),
-      ASK_ORIGIN,
-      ask.asked.kind === "permit" ? answerSend(ask.id) : undefined
+      ask.asked.kind === "permit" ? { uuid: answerSend(ask.id) } : {}
     );
 
   /** An approve ask's answer, carried out: run once when approved, and the caller told either way. */
@@ -621,7 +619,7 @@ export const createAsks = (deps: AsksDeps) => {
     } catch (error) {
       said = `It can't be asked again: ${error instanceof Error ? error.message : String(error)}`;
     }
-    deps.tell(ask.instanceId, said, ASK_ORIGIN);
+    deps.tell(ask.instanceId, said, { line: noticeWords.askTold.moved });
   };
 
   /**
@@ -957,7 +955,9 @@ export const createAsks = (deps: AsksDeps) => {
           `[asks] ${unread.id} of ${unread.instanceId} does not read: withdrawn unanswered`
         );
         if (!deps.ended(unread.instanceId)) {
-          deps.tell(unread.instanceId, askUnreadWords(unread.id), ASK_ORIGIN);
+          deps.tell(unread.instanceId, askUnreadWords(unread.id), {
+            line: noticeWords.askTold.unread,
+          });
         }
       }
       for (const ask of deps.asks.underWay()) {
@@ -1128,7 +1128,11 @@ export const createAsks = (deps: AsksDeps) => {
       const ask = openQuestion(id);
       withdraw(ask, `overtaken: ${why}`, { by: "session", session: closer.id });
       if (ask.instanceId !== closer.id) {
-        deps.note(ask.instanceId, askOvertakenText(ask, closerName, why));
+        deps.note(
+          ask.instanceId,
+          askOvertakenText(ask, closerName, why),
+          noticeWords.askTold.overtaken
+        );
       }
       return `Closed ${askLink(ask)} as overtaken: it no longer waits on the person, and its asker reads why at its next turn.`;
     },

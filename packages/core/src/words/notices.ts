@@ -18,7 +18,7 @@ import type { AskOutcome } from "../asks";
 /** Each notice kind's line, by its `system` origin's name, for one made with no line of its own. */
 const BY_KIND: Readonly<Record<string, string>> = {
   act: "Told what you did",
-  ask: "Told your answer on its ask",
+  ask: "Told about its ask",
   browser: "Told about the browser",
   caw: "Woke Caw",
   compaction: "Asked to file its open items and compact",
@@ -93,6 +93,23 @@ export const noticeWords = {
     count === 1
       ? "A wait on its plan ended"
       : `${count} waits on its plan ended`,
+  /**
+   * What a session was told of an ask of its that is no answer of yours
+   * (hub asks.ts, block-picks.ts, settling.ts). That a question was asked is
+   * no line here: the question itself stands in the conversation.
+   */
+  askTold: {
+    /** A question in its reply that could not be put to you. */
+    refused: "Told its question couldn't be asked",
+    /** What you approved, changed since you read it, so it did not run as approved. */
+    moved: "Told what you approved has changed since",
+    /** An ask the hub can no longer read, withdrawn as it came back. */
+    unread: "Told its ask was withdrawn unanswered",
+    /** A question another session closed, its work having moved on. */
+    overtaken: "Told its question no longer waits on you",
+    /** A card it was deciding, withdrawn by its asker. */
+    withdrawn: "Told a card it was deciding was withdrawn",
+  },
   /** A move to another account ended the background work its old process ran. */
   movedEnded: (tasks: number) =>
     `Told the account move ended ${tasks === 1 ? "1 background task" : `${tasks} background tasks`}`,

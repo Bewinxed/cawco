@@ -24,7 +24,6 @@
  */
 
 import type { AskedQuestion, AskRecord } from "@cawco/core/asks";
-import { ASK_ORIGIN } from "@cawco/core/harness/kinds";
 import {
   type BlockPick,
   type BlockPickOption,
@@ -35,6 +34,7 @@ import {
 } from "@cawco/core/inline-blocks";
 import type { InstanceRow } from "@cawco/core/protocol";
 import type { NeutralAssistantMessage } from "@cawco/core/session-messages";
+import { noticeWords } from "@cawco/core/words/notices";
 import { transcriptWords } from "@cawco/core/words/transcript";
 import type { ElementNode } from "@openuidev/lang-core";
 import type { Asks } from "./asks";
@@ -137,10 +137,10 @@ export interface BlockPicksDeps {
   readonly db: Pick<DbShape["asks"], "blockQuestionsOf">;
   /** The session as the hub holds it now. */
   readonly instance: (instanceId: string) => InstanceRow | undefined;
-  /** Says `text` to a session as the hub's quiet note: its next turn reads it, and it starts none. */
+  /** Says `text` to a session as the hub's quiet note, which the person reads no line of: its next turn reads it, and it starts none. */
   readonly note: (instanceId: string, text: string) => void;
-  /** Says `text` to a session under `origin`, which wakes it at rest. */
-  readonly tell: (instanceId: string, text: string, origin: string) => void;
+  /** Says `text` to a session under the ask origin, which wakes it at rest; `line` is what the person reads of it. */
+  readonly tell: (instanceId: string, text: string, line: string) => void;
 }
 
 export const createBlockPicks = (deps: BlockPicksDeps) => {
@@ -172,7 +172,7 @@ export const createBlockPicks = (deps: BlockPicksDeps) => {
       deps.tell(
         instance.id,
         transcriptWords.blockPickRefused(name, pick.id, asked),
-        ASK_ORIGIN
+        noticeWords.askTold.refused
       );
       return;
     }
@@ -194,7 +194,7 @@ export const createBlockPicks = (deps: BlockPicksDeps) => {
           pick.id,
           error instanceof Error ? error.message : String(error)
         ),
-        ASK_ORIGIN
+        noticeWords.askTold.refused
       );
     }
   };

@@ -25,6 +25,7 @@ import {
   FRESH_START,
   firstSentence,
   ITEM_CONCLUDED,
+  isQuietNote,
   LIMIT_REACHED,
   MOVED_HERE,
   NOTICES_ENDED,
@@ -2202,6 +2203,19 @@ function sendRowOnce(
 }
 
 /**
+ * Whether a send only tells a session that its question was asked: CawCo's
+ * quiet note under the ask origin with no line for the person. The question
+ * stands in the conversation and on its card, so it draws no row. Any other
+ * note about an ask carries its line (core words/notices.ts `askTold`), and
+ * an answer is never quiet.
+ */
+const isAskReceipt = (body: SendRecord["body"]): boolean =>
+  isQuietNote(body) &&
+  body.origin?.kind === "system" &&
+  body.origin.name === ASK_ORIGIN &&
+  !body.origin.line;
+
+/**
  * A send's row, from its record alone: the words the sender submitted, the
  * hub's clock, the record's state. `sdkUuid` is the stored entry's own id,
  * when it has one — the handle a rewind goes by.
@@ -2213,6 +2227,9 @@ function sendRow(
   const { state } = record;
   // A replaced record is never drawn (see `placeSends`).
   if (state === "replaced") {
+    return [];
+  }
+  if (isAskReceipt(record.body)) {
     return [];
   }
   const { message, origin } = record.body;
