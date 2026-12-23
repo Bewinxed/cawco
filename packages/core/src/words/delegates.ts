@@ -131,6 +131,12 @@ export const delegateWaitWords = {
    */
   closed: (why: string) =>
     `CawCo closed it before anyone answered, as it no longer applies: ${unstopped(why)}.`,
+  /** An ask its delegate took back, or put again in a newer one (`why`: its own words). */
+  tookBack: (why: string) =>
+    `your delegate took it back before anyone answered: ${unstopped(why)}.`,
+  /** An ask another session of the project closed, with what it gave as evidence. */
+  closedBySession: (why: string) =>
+    `another session of its project closed it before anyone answered: ${unstopped(why)}.`,
   /** An ask whose call ended with the hub that held it, told as the next hub starts. */
   endedWithHub:
     "it ended with a hub restart, and your delegate's call was refused; nobody answered it.",

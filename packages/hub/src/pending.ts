@@ -1,5 +1,5 @@
 import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
-import type { AskAnswer, AskRecord } from "@cawco/core/asks";
+import type { AskAnswer, AskRecord, AskWithdrawnBy } from "@cawco/core/asks";
 import type { ArrivingAsk, ParkedAsk } from "@cawco/core/frames";
 import type { InstanceRow } from "@cawco/core/protocol";
 import type { PermissionResult } from "@cawco/core/session-messages";
@@ -66,16 +66,23 @@ export interface PendingShape {
   readonly unroute: (requestId: string) => void;
 }
 
+/**
+ * An ask closed before anyone answered it: by the hub because it no longer
+ * applies (its session ended for good, a proposal's file changed under it),
+ * by its asker, which took it back, or by another session of its project.
+ */
+export interface AskClosed {
+  by: AskWithdrawnBy;
+  /** A sentence with no stop. */
+  why: string;
+}
+
 /** What the hub can say of how an ask ended, beyond answered or cancelled. */
 interface Settlement {
   /** An answered ask: what won and where it came from. */
   answer?: AskAnswer;
-  /**
-   * A shown ask the hub closed on its own because it no longer applies (its
-   * session ended for good, a proposal's file changed under it): why, a
-   * sentence with no stop, said to whoever hears it end.
-   */
-  closed?: string;
+  /** A shown ask closed before anyone answered it, by whom and why: said to whoever hears it end. */
+  closed?: AskClosed;
   /**
    * A cancellation the hub can explain: an ask it could not show anyone
    * (`askRefusal` in server.ts).

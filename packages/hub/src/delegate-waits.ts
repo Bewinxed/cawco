@@ -59,19 +59,33 @@ import type { ArrivingAsk } from "@cawco/core/frames";
 import type { InstanceRow } from "@cawco/core/protocol";
 
 import { delegateWaitWords } from "@cawco/core/words/delegates";
+import type { AskClosed } from "./pending";
 
 /** What a notice tells of its ask, by which its send is named: each is told once. */
 export type NoticeMark =
   "waits" | "persons-now" | "ended" | "handed-back" | "ended-with-hub";
 
-/** How an ask left the ledger; `closed`: why the hub closed it, when it no longer applied. */
+/** How an ask left the ledger; `closed`: by whom it was closed unanswered, and why. */
 type AskEnd =
   | { kind: "answered"; answer?: AskAnswer }
-  | { kind: "withdrawn"; closed: string | undefined };
+  | { kind: "withdrawn"; closed: AskClosed | undefined };
 
-/** How a withdrawn ask reads: closed by the hub, with why, or withdrawn. */
-const withdrawnHow = (closed: string | undefined): string =>
-  closed ? delegateWaitWords.closed(closed) : delegateWaitWords.withdrawn;
+/** How a withdrawn ask reads: who closed it, with why, or withdrawn. */
+const withdrawnHow = (closed: AskClosed | undefined): string => {
+  if (!closed) {
+    return delegateWaitWords.withdrawn;
+  }
+  switch (closed.by) {
+    case "asker":
+      return delegateWaitWords.tookBack(closed.why);
+    case "session":
+      return delegateWaitWords.closedBySession(closed.why);
+    case "hub":
+      return delegateWaitWords.closed(closed.why);
+    default:
+      return closed.by satisfies never;
+  }
+};
 
 export interface DelegateWaitsDeps {
   /** The name a session's answer carries (`AnswerFrom.name`). */
@@ -304,15 +318,15 @@ export const createDelegateWaits = (deps: DelegateWaitsDeps) => {
      * `ask` left the pending ledger, answered (with what won and where, when
      * the hub knows) or cancelled: its asker's parent hears how, unless the
      * parent answered it itself. `shown` is false for an ask no screen was
-     * shown, which nobody was told of. `closed`: why the hub closed it
-     * because it no longer applied, which the parent hears with it.
+     * shown, which nobody was told of. `closed`: who closed it
+     * unanswered and why, which the parent hears with it.
      */
     ended(
       ask: ArrivingAsk,
       outcome: "answered" | "cancelled",
       answer: AskAnswer | undefined,
       shown: boolean,
-      closed?: string
+      closed?: AskClosed
     ): void {
       const asker = askerOf(ask);
       const pair = asker && shown ? pairOf(asker.id) : undefined;

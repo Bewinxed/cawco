@@ -93,7 +93,7 @@ import { QUESTION_FIELDS, questionRefusal } from "./ask-fields";
 import type { DbShape } from "./db";
 import { tool as mcpTool, sentence } from "./mcp-tool";
 import { uuidOf } from "./named-uuid";
-import type { AnswerFrom } from "./pending";
+import type { AnswerFrom, AskClosed } from "./pending";
 import { askEnvelope } from "./pending";
 import type { ProjectSettings } from "./project-settings";
 import type { AnyProblem, ProblemsOf } from "./refusal";
@@ -239,7 +239,8 @@ export interface AsksDeps {
   readonly settle: (
     id: string,
     outcome:
-      { answer: AnswerFrom & { behavior: "allow" | "deny" } } | { cut: string }
+      | { answer: AnswerFrom & { behavior: "allow" | "deny" } }
+      | { cut: AskClosed }
   ) => void;
   /**
    * What an install's or a link's source is (source-facts.ts), read before
@@ -650,7 +651,7 @@ export const createAsks = (deps: AsksDeps) => {
     console.log(
       `[asks] ${named(ask)} (${ask.id}) withdrawn by ${by?.session ?? "the hub"}: ${why}`
     );
-    deps.settle(ask.id, { cut: why });
+    deps.settle(ask.id, { cut: { by: by?.by ?? "hub", why } });
     return true;
   };
 
