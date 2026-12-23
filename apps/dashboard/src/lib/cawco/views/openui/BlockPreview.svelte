@@ -355,8 +355,10 @@
   <!-- A Pick's option: the drawing alone in its well, at the option's
        width, with no frame or caption of its own: the Pick's frame holds
        it, its option's open act opens it, and why it didn't open stands
-       under it. -->
-  <div class="grid min-w-0 gap-inside" data-slot="block-preview">
+       under it. Its one column is never wider than the tile (`grid-cols-1`):
+       an auto one grows to the drawing's own width, and the well, as wide as
+       what holds it, had nothing to scroll in. -->
+  <div class="grid min-w-0 grid-cols-1 gap-inside" data-slot="block-preview">
     {@render drawing()}
     {#if openRefused}
       <p class="m-0 type-meta text-danger wrap-anywhere" role="alert">

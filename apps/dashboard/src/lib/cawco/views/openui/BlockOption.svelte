@@ -82,7 +82,7 @@
     {value}
   >
     {#snippet picture()}
-      <div class="grid min-w-0" data-slot="option-picture">
+      <div class="grid min-w-0 grid-cols-1" data-slot="option-picture">
         {#if shown}{@render renderNode(props.shows)}{/if}
       </div>
     {/snippet}
