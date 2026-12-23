@@ -108,6 +108,7 @@ import { personsTier } from "./memory";
 import { VIEW_PROMPT } from "./openui";
 import { placeRefOf } from "./place-ref";
 import {
+  folderReadDetailed,
   folderReadWords,
   folderWrittenWords,
   viewDraftedWords,
@@ -2250,12 +2251,13 @@ export const cawRoutes = (caw: Caw) =>
 
 const FOLDER_READ_DEFINITION = defineTool(
   "folder_read",
-  "Files and folders of your project's folder on the hub. Use it to read a file there or list a folder. A long file comes in pages: pass the offset a page names to read the next.",
+  "Files and folders of your project's folder on the hub. Use it to read a file there, see a picture (PNG, JPEG, WebP, GIF) or list a folder. A long file comes in pages: pass the offset a page names to read the next.",
   {
     path: z.string().optional().describe("No path: the root."),
     offset: z.number().int().min(0).optional().describe("Bytes; default 0."),
   },
-  folderReadWords
+  folderReadWords,
+  { detailed: folderReadDetailed }
 );
 
 const FOLDER_WRITE_DEFINITION = defineTool(

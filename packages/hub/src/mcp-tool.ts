@@ -26,10 +26,10 @@ import { ElysiaStatus } from "elysia";
 import { z } from "zod";
 import type { AnyProblem } from "./refusal";
 
-/** A picture beside the words: a canvas's latest, as `artifact_read` answers it. */
+/** A picture beside the words: a canvas's latest, as `artifact_read` answers it, or a project folder's, as `folder_read` does. */
 export interface Picture {
   data: string;
-  mimeType: "image/png";
+  mimeType: "image/jpeg" | "image/png" | "image/webp";
 }
 
 /**

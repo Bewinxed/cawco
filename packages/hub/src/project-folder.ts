@@ -56,6 +56,12 @@ import { projectRulesWords } from "@cawco/core/words/project-rules";
 import { projectTrashWords } from "@cawco/core/words/project-trash";
 import { resolveReal } from "@cawco/core/workspace-judge";
 import { Elysia, ElysiaStatus, problem, t, type UnwrapSchema } from "elysia";
+import { fileTypeFromBlob } from "file-type";
+import {
+  isModelPicture,
+  type ModelPicture,
+  modelPicture,
+} from "./model-picture";
 import { type AnyProblem, isProblem } from "./refusal";
 
 /**
@@ -1089,12 +1095,61 @@ const insideCharacter = (bytes: Uint8Array, back: number): boolean => {
   return false;
 };
 
+/** A picture of the folder, as `folder_read` hands it to the model. */
+export interface FolderPicture {
+  path: string;
+  picture: ModelPicture;
+  /** The file's bytes. */
+  size: number;
+}
+
+/** What an agent can do with a binary file that is no picture it reads, by the type its bytes say. */
+const binaryWayOn = (mime: string | undefined): string => {
+  if (mime?.startsWith("image/")) {
+    return "Save a PNG copy of it and read that.";
+  }
+  if (mime?.startsWith("video/")) {
+    return "Save the frames you need as PNGs and read those.";
+  }
+  return "A finished work item's files reach a session as files: delegate and handoff take them as the input { assets: its id }.";
+};
+
 /**
- * One page of a text file of any size, from byte `offset` (0, or a page's
- * `next`): what `folder_read` answers. A file is binary, and refused, as
+ * A file that is not text: the picture it is, judged by its bytes and never
+ * its name; else refused, saying what it is and what to do instead.
+ */
+const readBinary = async (rel: string, real: string, bytes: number) => {
+  const mime = (await fileTypeFromBlob(Bun.file(real)))?.mime;
+  if (!(mime && isModelPicture(mime))) {
+    return problem(415, {
+      code: "folder-file-binary",
+      detail: `${rel} is ${mime ? `a binary file (${mime})` : "a binary file of no known type"}, ${size(bytes)}. folder_read shows text, and PNG, JPEG, WebP and GIF pictures. ${binaryWayOn(mime)}`,
+    });
+  }
+  const picture = await modelPicture(real, mime);
+  if (picture === "damaged") {
+    return problem(422, {
+      code: "folder-picture-damaged",
+      detail: `${rel} (${mime}, ${size(bytes)}) does not decode: it is damaged or cut short. Have it written again, then read it.`,
+    });
+  }
+  if (picture === "vast") {
+    return problem(413, {
+      code: "folder-picture-too-large",
+      detail: `${rel} (${mime}, ${size(bytes)}) is too large to decode: a picture may have 268 million pixels and 256 MiB at most. Save a smaller copy, or the part you need, and read that.`,
+    });
+  }
+  const read: FolderPicture = { path: rel, picture, size: bytes };
+  return read;
+};
+
+/**
+ * What `folder_read` answers for a file: one page of a text file of any
+ * size, from byte `offset` (0, or a page's `next`), or a picture whole
+ * ({@link readBinary}). A file is binary as
  * git judges it (a NUL in its first {@link BINARY_HEAD} bytes) or when its
  * start is not UTF-8; a stray byte further in reads as U+FFFD, so a long
- * log with one bad byte still reads to its end. An offset past the file's
+ * log with one bad byte still reads to its end. An offset past a file's
  * end, or inside a character, is refused.
  */
 export const readFolderPage = async (
@@ -1120,10 +1175,7 @@ export const readFolderPage = async (
     asText(start.subarray(0, wholeCharsEnd(start, start.length < total))) ===
     undefined
   ) {
-    return problem(415, {
-      code: "folder-file-binary",
-      detail: `${rel} is a binary file, so it cannot be read as text.`,
-    });
+    return await readBinary(rel, real, total);
   }
   // From up to a character's width before `offset`: what tells whether it
   // falls inside one.

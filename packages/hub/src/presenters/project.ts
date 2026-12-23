@@ -16,19 +16,41 @@ import type {
   IngressView,
 } from "../ingress-views";
 import { PAYLOAD_MAX } from "../ingress-views";
-import type { FolderListing, FolderPage } from "../project-folder";
+import type { Presented } from "../mcp-tool";
+import type {
+  FolderListing,
+  FolderPage,
+  FolderPicture,
+} from "../project-folder";
 import type { RelayCreated } from "../relay-created";
 import { ago, ahead, count, lines, listed, quote, valueExcerpt } from "./words";
 
 /** A list line's mark, which a single answer says as its kind. */
 const LIST_MARK = /^- /u;
 
+type FolderRead = FolderListing | FolderPage | FolderPicture;
+
+/** A picture's line, beside it: its path, what it is, its own size, and the size it is shown at when that is another. */
+const pictureLine = ({ path, picture, size }: FolderPicture): string => {
+  const { name, width, height, sent } = picture;
+  const scaled = sent.width !== width || sent.height !== height;
+  return `${path}: ${name}, ${width}×${height} px, ${size} bytes${scaled ? `; shown at ${sent.width}×${sent.height} px` : ""}${name === "GIF" ? "; its first frame" : ""}.`;
+};
+
+/** The picture itself, beside its words. */
+const pictureShown = ({ picture }: FolderPicture) => [
+  { data: picture.data, mimeType: picture.mimeType },
+];
+
 /**
- * `folder_read`: a file's words, or a folder's entries. A file read in pages
- * names, before its words, the bytes this page holds and where the next one
- * starts, so a cut answer never loses the way on.
+ * `folder_read`: a file's words, a picture, or a folder's entries. A file
+ * read in pages names, before its words, the bytes this page holds and where
+ * the next one starts, so a cut answer never loses the way on.
  */
-export const folderReadWords = (read: FolderListing | FolderPage): string => {
+export const folderReadWords = (read: FolderRead): Presented => {
+  if ("picture" in read) {
+    return { text: pictureLine(read), pictures: pictureShown(read) };
+  }
   if ("entries" in read) {
     return lines(
       read.entries.length === 0
@@ -50,6 +72,18 @@ export const folderReadWords = (read: FolderListing | FolderPage): string => {
     `${read.path}, bytes ${read.offset} to ${end} of ${read.size}; ${read.next === null ? "the file's last page" : `the next page is offset ${read.next}`}:`,
     read.content
   );
+};
+
+/** `folder_read`'s whole record: a picture's bytes stand beside it as the picture, never in its JSON. */
+export const folderReadDetailed = (read: FolderRead): Presented => {
+  if (!("picture" in read)) {
+    return JSON.stringify(read);
+  }
+  const { data: _shown, ...picture } = read.picture;
+  return {
+    text: JSON.stringify({ ...read, picture }),
+    pictures: pictureShown(read),
+  };
 };
 
 /** `folder_write`: committed, or proposed for the person. */
