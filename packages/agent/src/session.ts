@@ -3551,7 +3551,14 @@ export class SessionSupervisor {
         this.sink(body);
       },
       permissionResolved: (requestId, outcome, answer) =>
-        this.#settleAsk(instanceId, requestId, outcome, false, answer),
+        this.#settleAsk(
+          instanceId,
+          requestId,
+          outcome,
+          false,
+          answer,
+          recovery && !holder.session
+        ),
       busy: (active) => {
         if (active) {
           this.#live.turnStarted(instanceId);
@@ -5483,10 +5490,18 @@ export class SessionSupervisor {
     outcome: "answered" | "cancelled" = "answered",
     processEnded = false,
     /** Who answered it, when its harness says (Full Send). */
-    answer?: AskAnswer
+    answer?: AskAnswer,
+    /**
+     * Said as the session is taken back, before it is attached: an ask the
+     * agent before this one raised is on the hub alone, which settles it
+     * where it is this session's.
+     */
+    takenBack = false
   ): void {
     const ask = this.#openAsks.get(requestId);
-    if (!(ask && "instanceId" in ask) || ask.instanceId !== instanceId) {
+    if (
+      ask ? !("instanceId" in ask) || ask.instanceId !== instanceId : !takenBack
+    ) {
       return;
     }
     this.#openAsks.delete(requestId);
@@ -5497,7 +5512,8 @@ export class SessionSupervisor {
       kind: "permission_settled" as const,
       instanceId,
       requestId,
-      processGeneration: ask.processGeneration,
+      processGeneration:
+        ask?.processGeneration ?? this.#generations.get(instanceId),
       outcome,
       ...(processEnded ? { processEnded } : {}),
       ...(answer ? { answer } : {}),
@@ -5505,7 +5521,9 @@ export class SessionSupervisor {
     if (!this.sink(settled)) {
       this.#unheardSettles.set(requestId, settled);
     }
-    this.#live.askSettled(instanceId);
+    if (ask) {
+      this.#live.askSettled(instanceId);
+    }
   }
 }
 

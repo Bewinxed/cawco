@@ -3,11 +3,11 @@
  * stdio), held by the session keeper, so it and its turn outlive an agent
  * restart (Codex audit 2026-11-17, Architecture). Its thread's items become
  * CawCo's neutral frames, Codex's asks become CawCo's, and the agent that
- * takes it back over reads the keeper's ring from the hub's mark and asks
- * `thread/resume`, which hands an ask left open over again (checked
- * 2026-11-17 on Codex 0.169.0 against a scripted model: on the same
- * connection, `thread/resume` re-sent the open `requestApproval` under its
- * id).
+ * takes it back over reads what the keeper still holds of its output, says
+ * what comes after the hub's mark, and asks `thread/resume`, which hands an
+ * ask left open over again (checked 2026-11-17 on Codex 0.169.0 against a
+ * scripted model: on the same connection, `thread/resume` re-sent the open
+ * `requestApproval` under its id): {@link CodexSession.takeBack}.
  *
  * The keeper holds its stdio rather than Codex's own unix-socket listener:
  * the keeper's ring already carries a session's output across an agent
@@ -43,6 +43,7 @@ import {
   type MoveEnded,
 } from "@cawco/core/session/controls";
 import {
+  MESSAGES_HELD,
   MESSAGES_READ,
   type ModelTurnUsage,
   type NeutralAssistantBlock,
@@ -71,7 +72,7 @@ import type {
   TurnExtras,
 } from "../harness";
 import { unreadSendsHeld } from "../harness";
-import { KeeperPool } from "../keepers";
+import { type HeldProc, KeeperPool } from "../keepers";
 import { procIdFor } from "../proc-id";
 import { acknowledgeSessionCredential } from "../session-identity";
 import {
@@ -80,6 +81,7 @@ import {
   type SessiondClient,
   writeRefused,
 } from "../sessiond-client";
+import { RING_START, readRing } from "../sessiond-custody";
 import { codexCommandsOf, codexSkills } from "./codex-history";
 import {
   CODEX_NEEDS_ACCOUNT,
@@ -97,6 +99,7 @@ import {
   type CodexNotification,
   CodexPeer,
   type CodexServerRequest,
+  type EarlierAnswer,
 } from "./codex-rpc";
 import { commandEnv, startedCredential } from "./command-env";
 import { credentialControls } from "./credential-controls";
@@ -163,6 +166,27 @@ const answerOf = (kind: ParkedAsk["kind"], result: PermissionResult) => {
   };
 };
 
+/**
+ * CawCo's id for Codex's ask `rpcId` as agents of builds before
+ * {@link CodexSession.#askId} raised it: a process one of them launched may
+ * have such an ask open, or ended, as an update brings this build's agent.
+ */
+const formerAskId = (rpcId: number | string): string => `codex-${rpcId}`;
+
+/**
+ * What an agent that takes a session back reads again of its app-server's
+ * output, until the session stands where Codex says its thread does
+ * ({@link CodexSession.takeBack}).
+ */
+interface Recall {
+  /** Codex's asks open as the last line read was written, by Codex's id. */
+  readonly asks: Set<number | string>;
+  /** Every send Codex was handed. */
+  readonly handed: Set<string>;
+  /** Whether a turn was handed words in a request that doesn't name its send: an agent of a build before they did. */
+  unnamed: boolean;
+}
+
 /** One of Codex's asks, parked with the hub. */
 interface ParkedAsk {
   readonly kind: "command" | "file" | "mcp";
@@ -192,6 +216,21 @@ const spentBetween = (
       now.cacheWriteInputTokens - (before?.cacheWriteInputTokens ?? 0),
   };
 };
+
+/** The thread's tokens before its last request. */
+const tokensBefore = ({
+  last,
+  total,
+}: V2.ThreadTokenUsage): V2.TokenUsageBreakdown => ({
+  cachedInputTokens: total.cachedInputTokens - last.cachedInputTokens,
+  cacheWriteInputTokens:
+    total.cacheWriteInputTokens - last.cacheWriteInputTokens,
+  inputTokens: total.inputTokens - last.inputTokens,
+  outputTokens: total.outputTokens - last.outputTokens,
+  reasoningOutputTokens:
+    total.reasoningOutputTokens - last.reasoningOutputTokens,
+  totalTokens: total.totalTokens - last.totalTokens,
+});
 
 /** Codex's model windows as its turns reported them, by model id: the machine's catalog carries them (descriptor `contextWindow: "catalog"`). */
 export const codexWindows = new Map<string, number>();
@@ -340,8 +379,13 @@ class CodexSession implements HarnessSession {
   readonly #epoch: string;
   readonly #procId: string;
   readonly #peer: CodexPeer;
+  /** The last line the app-server had written when this agent took it back; 0 for one it started. */
   readonly #recoveryHead: number;
-  #seq: number;
+  /** The last line the hub has every frame of: said by the agent before this one. */
+  readonly #heardTo: number;
+  #seq = 0;
+  /** Set while the session is taken back. */
+  #recall: Recall | undefined;
   /** Where the session stands: installed by the supervisor yet, its app-server ended or stopped. */
   readonly #state: { exited: boolean; ready: boolean } = {
     exited: false,
@@ -389,8 +433,7 @@ class CodexSession implements HarnessSession {
     ctx: HarnessContext,
     proc: { epoch: string; pid: number },
     launch: Pick<CodexLaunch, "mode" | "model">,
-    afterSeq: number,
-    recoveryHead = 0
+    taken: { head: number; heardTo: number } = { head: 0, heardTo: 0 }
   ) {
     this.#client = client;
     this.#ctx = ctx;
@@ -399,25 +442,34 @@ class CodexSession implements HarnessSession {
     this.#procId = procIdFor("codex", ctx.instanceId);
     this.#mode = launch.mode;
     this.#model = launch.model;
-    this.#seq = afterSeq;
-    this.#recoveryHead = recoveryHead;
+    this.#heardTo = taken.heardTo;
+    this.#recoveryHead = taken.head;
     this.#launchCredential = ctx.sessionCredential;
     this.#askPrefix = `codex-${shortId(proc.epoch)}-${proc.pid}-`;
     this.#peer = new CodexPeer((line) => this.#write(line), {
       notification: (message) => this.#notified(message),
       request: (message) => this.#asked(message),
+      earlier: (answer) => this.#answeredEarlier(answer),
     });
-    client.subscribe(
+  }
+
+  /** One line the app-server wrote, once. */
+  #line(line: { data: string; seq: number }): void {
+    if (line.seq <= this.#seq) {
+      return;
+    }
+    this.#seq = line.seq;
+    this.#lineSeq = line.seq;
+    this.#peer.receive(line.data);
+  }
+
+  /** The app-server's output followed, from the line after `afterSeq` on. */
+  follow(afterSeq: number): void {
+    const ctx = this.#ctx;
+    this.#client.subscribe(
       this.#procId,
       {
-        line: (line) => {
-          if (line.seq <= this.#seq) {
-            return;
-          }
-          this.#seq = line.seq;
-          this.#lineSeq = line.seq;
-          this.#peer.receive(line.data);
-        },
+        line: (line) => this.#line(line),
         reset: (nextSeq) =>
           ctx.failed(new Error(`Codex's output was lost past line ${nextSeq}`)),
         exit: (code, signal, _pid, stderr) => {
@@ -436,7 +488,7 @@ class CodexSession implements HarnessSession {
           this.#unread.clear();
           this.#setBusy(false);
           ctx.closed?.();
-          client.release(this.#procId, proc.pid);
+          this.#client.release(this.#procId, this.#pid);
         },
       },
       afterSeq
@@ -458,7 +510,15 @@ class CodexSession implements HarnessSession {
     }
   }
 
+  /** Whether the line being read is one the agent before this one said to the hub. */
+  #heard(): boolean {
+    return this.#recall !== undefined && this.#lineSeq <= this.#heardTo;
+  }
+
   #emit(message: NeutralMessage): void {
+    if (this.#heard()) {
+      return;
+    }
     if (!this.#state.ready) {
       this.#early.push({ seq: this.#lineSeq, message });
       return;
@@ -474,8 +534,11 @@ class CodexSession implements HarnessSession {
     this.#ctx.frame(message);
   }
 
+  /** Said as the session is: nothing of the turns read again while it is taken back. */
   #setBusy(active: boolean): void {
-    this.#ctx.busy(active);
+    if (!this.#recall) {
+      this.#ctx.busy(active);
+    }
   }
 
   attached(): void {
@@ -596,32 +659,154 @@ class CodexSession implements HarnessSession {
 
   /**
    * Taken back after an agent restart, on the connection the agent before
-   * it initialized: the session's thread found among those its app-server
-   * holds (the one no other spawned), followed again, and its open asks
-   * handed over again by `thread/resume`.
+   * this one initialized: `thread` is the session's ({@link heldThread}).
+   *
+   * Its output is read again from the oldest line its keeper holds, by the
+   * handlers that read it live, so the running turn, what it spent before,
+   * its subagents, its edits and its sends are this agent's as they were the
+   * last one's. A line up to the hub's mark says nothing more; one after it
+   * is said now. Where the thread stands as the reading ends is Codex's own
+   * word ({@link #caughtUp}), read in the output's order.
    */
-  async reopen(): Promise<void> {
-    const loaded = await this.#peer.request("thread/loaded/list", {});
-    let root: V2.Thread | undefined;
-    for (const id of loaded.data) {
-      const read = await this.#peer.request("thread/read", { threadId: id });
-      if (!read.thread.parentThreadId) {
-        root = read.thread;
-        break;
+  async takeBack(thread: V2.Thread): Promise<void> {
+    this.sessionId = thread.id;
+    const recall: Recall = {
+      asks: new Set(),
+      handed: new Set(),
+      unnamed: false,
+    };
+    this.#recall = recall;
+    const read = await readRing(
+      this.#client,
+      this.#procId,
+      RING_START,
+      this.#recoveryHead,
+      (line) => this.#line(line)
+    );
+    if (read.kind === "gone") {
+      throw new Error(`no keeper holds a live child ${this.#procId}`);
+    }
+    // The keeper dropped lines the hub has not heard.
+    const gap = read.oldest > this.#heardTo + 1;
+    this.follow(Math.max(this.#recoveryHead, read.oldest - 1));
+    await this.#peer.request(
+      "thread/resume",
+      {
+        threadId: thread.id,
+        excludeTurns: true,
+        // The turn's items are read off the output while the keeper holds
+        // its every line.
+        initialTurnsPage: {
+          limit: 1,
+          sortDirection: "desc",
+          itemsView: read.oldest <= 1 ? "notLoaded" : "full",
+        },
+      },
+      { inOrder: (resumed) => this.#caughtUp(resumed, recall, gap) }
+    );
+  }
+
+  /**
+   * The thread as Codex says it stands, at this point of its output: the
+   * turn that runs, or none. What it says from here on is live.
+   */
+  #caughtUp(
+    { initialTurnsPage, thread }: V2.ThreadResumeResponse,
+    recall: Recall,
+    gap: boolean
+  ): void {
+    const last = initialTurnsPage?.data[0];
+    const active = thread.status.type === "active";
+    const running = active && last?.status === "inProgress" ? last : undefined;
+    if (gap) {
+      this.#emit({
+        type: "system",
+        subtype: "sessiond_stream_gap",
+        text: "cawco: sessiond's replay window overflowed; this transcript is Codex's own from here",
+      });
+    }
+    if (running && running.id !== this.#turn) {
+      // It began before the oldest line the keeper holds.
+      for (const item of running.items) {
+        this.#known(item);
       }
+    } else if (gap && last && !running) {
+      // Its end may be among the lines lost: a result said twice is one
+      // turn's, by its id.
+      this.#turnEnded(last);
     }
-    if (!root) {
-      throw new Error("Codex's app-server holds no thread of this session");
-    }
-    const resumed = await this.#peer.request("thread/resume", {
-      threadId: root.id,
-      excludeTurns: true,
+    this.#turn = running?.id;
+    this.#resting = !active;
+    this.#ctx.frame({
+      type: "system",
+      subtype: MESSAGES_HELD,
+      held: [...recall.handed],
+      whole: !(active && (gap || recall.unnamed)),
+      session_id: thread.id,
     });
-    this.#adopted(resumed.thread);
-    if (resumed.thread.status.type === "active") {
-      this.#resting = false;
-      this.#setBusy(true);
+    // Codex asks each one still open again behind this answer: under its id
+    // of this build.
+    for (const rpcId of recall.asks) {
+      this.#ctx.permissionResolved?.(formerAskId(rpcId), "cancelled");
     }
+    this.#recall = undefined;
+    this.#setBusy(active);
+    this.#adopted(thread);
+  }
+
+  /** What a turn's item, its start or its end leaves for the lines after it: an edit's changes, a subagent's thread, the answer's words. */
+  #known(item: V2.ThreadItem): void {
+    if (item.type === "fileChange") {
+      this.#changes.set(item.id, item.changes);
+    } else if (item.type === "collabAgentToolCall") {
+      for (const child of item.receiverThreadIds) {
+        this.#children.set(child, item.id);
+      }
+    } else if (item.type === "agentMessage") {
+      this.#lastText = item.text;
+    }
+  }
+
+  /**
+   * Codex's answer to a request the agent before this one sent, whose send
+   * (none for any other request) this one now reads for it: refused, kept,
+   * or handed to a turn, which holds it until it says it read it.
+   */
+  #answeredEarlier({ error, result, send }: EarlierAnswer): void {
+    const recall = this.#recall;
+    if (!recall) {
+      return;
+    }
+    if (!send) {
+      recall.unnamed ||=
+        isRecord(result) && ("turn" in result || "turnId" in result);
+      return;
+    }
+    const { as, uuid } = send;
+    if (error) {
+      if (!this.#heard()) {
+        this.#refusedSend(uuid, error);
+      }
+      return;
+    }
+    if (as === "kept") {
+      this.#sayRead(uuid);
+    } else if (!recall.handed.has(uuid)) {
+      this.#unread.add(uuid);
+    }
+    recall.handed.add(uuid);
+  }
+
+  /** Send `uuid` said read. */
+  #sayRead(uuid: string, storedAs?: string): void {
+    this.#unread.delete(uuid);
+    this.#emit({
+      type: "system",
+      subtype: MESSAGES_READ,
+      read: [uuid],
+      ...(storedAs ? { storedAs: { [uuid]: storedAs } } : {}),
+      ...(this.sessionId ? { session_id: this.sessionId } : {}),
+    });
   }
 
   /**
@@ -693,6 +878,11 @@ class CodexSession implements HarnessSession {
     if (threadId !== this.sessionId) {
       return;
     }
+    // The first count heard of a thread that ran before: what came ahead of
+    // its last request is no spend of the turn running now.
+    if (!this.#tokens) {
+      this.#turnStartTokens = tokensBefore(usage);
+    }
     this.#tokens = usage;
     const model = codexModelOf(this.#model)?.id;
     if (usage.modelContextWindow && model) {
@@ -735,19 +925,13 @@ class CodexSession implements HarnessSession {
       // before a restart did) is said read all the same.
       const uuid = item.clientId;
       if (uuid && parent === null) {
-        this.#unread.delete(uuid);
-        this.#emit({
-          type: "system",
-          subtype: MESSAGES_READ,
-          read: [uuid],
-          storedAs: { [uuid]: item.id },
-          ...(this.sessionId ? { session_id: this.sessionId } : {}),
-        });
+        this.#recall?.handed.add(uuid);
+        this.#sayRead(uuid, item.id);
       }
       return;
     }
     if (item.type === "fileChange") {
-      this.#changes.set(item.id, item.changes);
+      this.#known(item);
     }
     if (item.type === "contextCompaction") {
       this.#emit({ type: "system", subtype: "status", status: "compacting" });
@@ -794,9 +978,7 @@ class CodexSession implements HarnessSession {
       return;
     }
     if (item.type === "collabAgentToolCall") {
-      for (const child of item.receiverThreadIds) {
-        this.#children.set(child, item.id);
-      }
+      this.#known(item);
     }
     this.#changes.delete(item.id);
     const result = toolResultOf(item);
@@ -818,7 +1000,12 @@ class CodexSession implements HarnessSession {
         },
       });
     }
-    if (item.type === "commandExecution" && parent === null && this.#resting) {
+    if (
+      item.type === "commandExecution" &&
+      parent === null &&
+      this.#resting &&
+      !this.#heard()
+    ) {
       this.#tellEnded(item);
     }
   }
@@ -858,7 +1045,7 @@ class CodexSession implements HarnessSession {
     let block: NeutralAssistantBlock;
     if (item.type === "agentMessage") {
       if (parent === null) {
-        this.#lastText = item.text;
+        this.#known(item);
       }
       block = { type: "text", text: item.text };
     } else {
@@ -937,6 +1124,12 @@ class CodexSession implements HarnessSession {
     const requestId = this.#askId(message.id);
     if (this.#asks.has(requestId)) {
       // Asked again by `thread/resume` while it is parked: the one parked stands.
+      return;
+    }
+    if (this.#recall) {
+      // Codex asks it again once the session is caught up, if it is still
+      // open then ({@link #caughtUp}).
+      this.#recall.asks.add(message.id);
       return;
     }
     if (message.method === "item/commandExecution/requestApproval") {
@@ -1034,6 +1227,11 @@ class CodexSession implements HarnessSession {
     if (this.#asks.delete(requestId)) {
       this.#ctx.permissionResolved?.(requestId, "cancelled");
     }
+    if (this.#recall?.asks.delete(rpcId) && !this.#heard()) {
+      // It ended with no agent there to say so.
+      this.#ctx.permissionResolved?.(requestId, "cancelled");
+      this.#ctx.permissionResolved?.(formerAskId(rpcId), "cancelled");
+    }
   }
 
   resolvePermission(requestId: string, result: PermissionResult): void {
@@ -1078,15 +1276,12 @@ class CodexSession implements HarnessSession {
     }
     if (COMPACT_COMMAND.test(text.trim())) {
       this.#peer
-        .request("thread/compact/start", { threadId: thread })
-        .then(() =>
-          this.#emit({
-            type: "system",
-            subtype: MESSAGES_READ,
-            read: [message.uuid],
-            session_id: thread,
-          })
+        .request(
+          "thread/compact/start",
+          { threadId: thread },
+          { send: { as: "kept", uuid: message.uuid } }
         )
+        .then(() => this.#sayRead(message.uuid))
         .catch((error: unknown) => this.#ctx.rejected(message.uuid, error));
       return;
     }
@@ -1109,32 +1304,28 @@ class CodexSession implements HarnessSession {
    */
   #keepNote(thread: string, uuid: string, text: string): void {
     this.#unread.add(uuid);
-    this.#inject(thread, text)
-      .then(() => {
-        this.#unread.delete(uuid);
-        this.#emit({
-          type: "system",
-          subtype: MESSAGES_READ,
-          read: [uuid],
-          session_id: thread,
-        });
-      })
+    this.#inject(thread, text, uuid)
+      .then(() => this.#sayRead(uuid))
       .catch((error: unknown) => this.#refusedSend(uuid, error));
   }
 
-  /** Words put into the thread's history behind the sends before them: Codex runs nothing on them, and its next turn reads them. */
-  #inject(thread: string, text: string): Promise<unknown> {
+  /** Words put into the thread's history behind the sends before them, those of the note `uuid` where they are one: Codex runs nothing on them, and its next turn reads them. */
+  #inject(thread: string, text: string, uuid?: string): Promise<unknown> {
     return this.#handed.run(() =>
-      this.#peer.request("thread/inject_items", {
-        threadId: thread,
-        items: [
-          {
-            type: "message",
-            role: "user",
-            content: [{ type: "input_text", text }],
-          },
-        ],
-      })
+      this.#peer.request(
+        "thread/inject_items",
+        {
+          threadId: thread,
+          items: [
+            {
+              type: "message",
+              role: "user",
+              content: [{ type: "input_text", text }],
+            },
+          ],
+        },
+        uuid ? { send: { as: "kept", uuid } } : {}
+      )
     );
   }
 
@@ -1185,26 +1376,35 @@ class CodexSession implements HarnessSession {
       ...preloads,
     ];
     const turn = this.#turn;
+    const send = { as: "turn", uuid } as const;
     const sent = turn
-      ? this.#peer.request("turn/steer", {
-          threadId: thread,
-          expectedTurnId: turn,
-          input,
-          clientUserMessageId: uuid,
-        })
-      : this.#peer.request("turn/start", {
-          threadId: thread,
-          input,
-          clientUserMessageId: uuid,
-          approvalPolicy: CODEX_MODES[this.#mode].approval,
-          ...(codexModelOf(this.#model)
-            ? { model: codexModelOf(this.#model)?.id }
-            : {}),
-          ...(this.#effort ? { effort: this.#effort } : {}),
-          ...(this.#environments()
-            ? { environments: this.#environments() }
-            : {}),
-        });
+      ? this.#peer.request(
+          "turn/steer",
+          {
+            threadId: thread,
+            expectedTurnId: turn,
+            input,
+            clientUserMessageId: uuid,
+          },
+          { send }
+        )
+      : this.#peer.request(
+          "turn/start",
+          {
+            threadId: thread,
+            input,
+            clientUserMessageId: uuid,
+            approvalPolicy: CODEX_MODES[this.#mode].approval,
+            ...(codexModelOf(this.#model)
+              ? { model: codexModelOf(this.#model)?.id }
+              : {}),
+            ...(this.#effort ? { effort: this.#effort } : {}),
+            ...(this.#environments()
+              ? { environments: this.#environments() }
+              : {}),
+          },
+          { send }
+        );
     sent.catch((error: unknown) => this.#refusedSend(uuid, error));
   }
 
@@ -1578,7 +1778,8 @@ export const spawnCodex = async (
   if (!held) {
     throw new Error("Codex's app-server did not start");
   }
-  const session = new CodexSession(client, ctx, held, launch, 0);
+  const session = new CodexSession(client, ctx, held, launch);
+  session.follow(0);
   try {
     await session.open(spec, launch);
   } catch (error) {
@@ -1588,25 +1789,64 @@ export const spawnCodex = async (
   return session;
 };
 
+/**
+ * The thread of the session whose app-server `held` is, among those it
+ * holds: the one no other spawned. Asked on the connection the agent before
+ * this one initialized, apart from any session that follows it.
+ */
+const heldThread = async (held: HeldProc): Promise<V2.Thread> => {
+  const { client, procId } = held;
+  const peer: CodexPeer = new CodexPeer((line) => client.write(procId, line), {
+    // Its session's to hear and to answer.
+    notification: () => undefined,
+    request: () => undefined,
+  });
+  const ended = () => peer.close(new Error("Codex's app-server ended"));
+  const stop = client.subscribe(procId, {
+    line: (line) => peer.receive(line.data),
+    exit: ended,
+    gone: ended,
+  });
+  try {
+    const loaded = await peer.request("thread/loaded/list", {});
+    for (const threadId of loaded.data) {
+      const { thread } = await peer.request("thread/read", { threadId });
+      if (!thread.parentThreadId) {
+        return thread;
+      }
+    }
+  } finally {
+    stop();
+  }
+  throw new Error("Codex's app-server holds no thread of this session");
+};
+
+/** Whether a turn of session `instanceId` runs in the app-server a keeper holds for it, as Codex says. */
+export const codexTurnRunning = async (
+  instanceId: string
+): Promise<boolean> => {
+  const held = await codexKeepers.holding(procIdFor("codex", instanceId));
+  return held ? (await heldThread(held)).status.type === "active" : false;
+};
+
 /** A Codex session's app-server, taken back after an agent restart. */
 export const adoptCodex = async (
   spec: SpawnPayload,
   ctx: HarnessContext,
   options: { afterSeq?: number; head: number }
 ): Promise<HarnessSession> => {
-  const procId = procIdFor("codex", spec.instanceId);
-  const proc = await codexKeepers.holding(procId);
-  if (!proc) {
+  const held = await codexKeepers.holding(procIdFor("codex", spec.instanceId));
+  if (!held) {
     throw new Error(`Codex's app-server for ${spec.instanceId} is gone`);
   }
+  const thread = await heldThread(held);
   const session = new CodexSession(
-    proc.client,
+    held.client,
     ctx,
-    proc,
+    held,
     { mode: codexModeOf(spec), model: spec.model },
-    options.afterSeq ?? options.head,
-    options.head
+    { head: options.head, heardTo: options.afterSeq ?? options.head }
   );
-  await session.reopen();
+  await session.takeBack(thread);
   return session;
 };

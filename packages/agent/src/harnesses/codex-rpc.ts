@@ -83,8 +83,37 @@ class CodexRpcError extends Schema.TaggedError<CodexRpcError>()(
   }
 }
 
+/**
+ * The send a request carries, named in the request's id so whoever reads
+ * its answer knows it, an agent that follows the one that asked included:
+ * one that is a turn's (`turn`: Codex says it read it as an item of its own)
+ * or one Codex keeps and runs nothing on (`kept`: the answer is its read).
+ */
+export interface CarriedSend {
+  readonly as: "kept" | "turn";
+  readonly uuid: string;
+}
+
+/** An answer to a request an agent before this one sent. */
+export interface EarlierAnswer {
+  readonly error?: Error;
+  readonly result: unknown;
+  /** The send it carried; none for a request that carried none, or an agent of a build before sends were named. */
+  readonly send?: CarriedSend;
+}
+
+const CARRIED = /^[^:]*:(kept|turn):(.+)$/u;
+
+/** The send request `id` names ({@link CarriedSend}). */
+const carriedBy = (id: string): CarriedSend | undefined => {
+  const [, as, uuid] = CARRIED.exec(id) ?? [];
+  return uuid && (as === "kept" || as === "turn") ? { as, uuid } : undefined;
+};
+
 /** What a peer does with what Codex says on its own. */
 export interface CodexHandlers {
+  /** An answer to another peer's request on the same connection: an agent's before a restart. */
+  earlier?: (answer: EarlierAnswer) => void;
   /** A notification. */
   notification: (message: CodexNotification) => void;
   /** An ask Codex waits on: answered later with {@link CodexPeer.answer}. */
@@ -125,17 +154,21 @@ const isResultOf = <M extends CodexMethod>(
  * matched back, and Codex's notifications and asks handed on. Ids carry a
  * prefix of this peer's own, so an answer to a request an earlier agent sent
  * on the same connection (read again off the keeper's ring after a restart)
- * matches nothing here.
+ * settles nothing here: it is handed on as that ({@link EarlierAnswer}).
  */
 export class CodexPeer {
   readonly #write: (line: string) => Promise<void>;
   readonly #handlers: CodexHandlers;
   readonly #prefix = `cawco-${shortId(crypto.randomUUID())}-`;
   #sent = 0;
-  /** Each request still waiting, by id: its method, and the answer it waits on. */
+  /** Each request still waiting, by id: its method, the answer it waits on, and what reads it in the line's order. */
   readonly #pending = new Map<
     string,
-    { method: string; answer: Deferred.Deferred<unknown, Error> }
+    {
+      answer: Deferred.Deferred<unknown, Error>;
+      inOrder: (result: unknown) => void;
+      method: string;
+    }
   >();
   #closed: Error | undefined;
 
@@ -149,18 +182,35 @@ export class CodexPeer {
     return this.#pending.size;
   }
 
-  /** `method` asked of Codex, and its answer. */
+  /**
+   * `method` asked of Codex, and its answer. `send` is the send it carries;
+   * `inOrder` reads the answer in the connection's own order, before any
+   * later line of Codex's.
+   */
   async request<M extends CodexMethod>(
     method: M,
-    params: ParamsOf<M>
+    params: ParamsOf<M>,
+    options: {
+      inOrder?: (result: ResultOf<M>) => void;
+      send?: CarriedSend;
+    } = {}
   ): Promise<ResultOf<M>> {
     if (this.#closed) {
       throw this.#closed;
     }
     this.#sent += 1;
-    const id = `${this.#prefix}${this.#sent}`;
+    const { inOrder, send } = options;
+    const id = `${this.#prefix}${this.#sent}${send ? `:${send.as}:${send.uuid}` : ""}`;
     const answer = Deferred.makeUnsafe<unknown, Error>();
-    this.#pending.set(id, { method, answer });
+    this.#pending.set(id, {
+      method,
+      answer,
+      inOrder: (answered) => {
+        if (isResultOf(answered, method)) {
+          inOrder?.(answered);
+        }
+      },
+    });
     try {
       await this.#write(`${JSON.stringify({ id, method, params })}\n`);
     } catch (error) {
@@ -216,22 +266,29 @@ export class CodexPeer {
       return;
     }
     const pending = this.#pending.get(id);
+    this.#pending.delete(id);
+    const { error, result } = message;
+    const refused = isRecord(error)
+      ? new CodexRpcError(
+          pending?.method ?? "a request",
+          typeof error.code === "number" ? error.code : 0,
+          typeof error.message === "string" ? error.message : String(error)
+        )
+      : undefined;
     if (!pending) {
+      this.#handlers.earlier?.({
+        result,
+        send: carriedBy(id),
+        ...(refused ? { error: refused } : {}),
+      });
       return;
     }
-    this.#pending.delete(id);
-    const { error } = message;
+    if (!refused) {
+      pending.inOrder(result);
+    }
     Deferred.doneUnsafe(
       pending.answer,
-      isRecord(error)
-        ? Exit.fail(
-            new CodexRpcError(
-              pending.method,
-              typeof error.code === "number" ? error.code : 0,
-              typeof error.message === "string" ? error.message : String(error)
-            )
-          )
-        : Exit.succeed(message.result)
+      refused ? Exit.fail(refused) : Exit.succeed(result)
     );
   }
 

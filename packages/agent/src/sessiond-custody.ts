@@ -91,6 +91,15 @@ type ProcLineListener = Parameters<SessiondClient["subscribe"]>[1];
 export type RingRead = { kind: "read"; oldest: number } | { kind: "gone" };
 
 /**
+ * Where a read of everything a keeper still holds of a child starts, as an
+ * adoption's is: the oldest line in its ring. The keeper refuses this cursor
+ * once the ring has dropped its first line, and {@link readRing} reopens at
+ * the oldest it names: at most a few thousand lines, once per session taken
+ * back.
+ */
+export const RING_START = 0;
+
+/**
  * Read a fixed ring snapshot, reopening at its oldest retained line after a
  * reset. NEVER WAITS ON A CHILD THE KEEPER NO LONGER HOLDS. A subscribe for an
  * id it does not hold is answered `{ type: "proc.backlog", events: [] }`
