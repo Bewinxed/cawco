@@ -788,6 +788,9 @@ export function bootStage(
   let fault: HTMLElement | null = null;
   /** Each section's card saying it didn't load, by its file. */
   const failedCards = new Map<string, HTMLElement>();
+  /** The card saying why states file `file` isn't drawn brought into view, where one stands: the person picked it. */
+  const showFailed = (file: string) =>
+    failedCards.get(file)?.scrollIntoView({ block: "nearest" });
   /** How many reaches the panel has asked for, in the order they came; the last one's place: one still waiting its turn behind it is passed over. */
   let arrivals = 0;
   let latest = 0;
@@ -1437,6 +1440,7 @@ export function bootStage(
     serving = mine;
     const target = await targetOf(asking.to);
     if ("refused" in target) {
+      showFailed(asking.to.file);
       answer(refusal(target.refused));
       return;
     }
@@ -2810,7 +2814,9 @@ export function bootStage(
     const asking = stageLoadOf(event.detail);
     const section = asking && page.sectionOf(asking.file);
     if (section) {
-      page.quietly(page.loadSection(section));
+      page.quietly(
+        page.loadSection(section).then(() => showFailed(section.file))
+      );
     }
   });
   window.addEventListener(STAGE_COMPARE, (event) => {

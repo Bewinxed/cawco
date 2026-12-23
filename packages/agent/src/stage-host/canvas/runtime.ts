@@ -1169,8 +1169,7 @@ function framePage(
             column: null,
           },
         };
-        section.failure = failure;
-        mode()?.failed(section, failure);
+        failSection(section, failure);
         later();
         section.loading = undefined;
         return;
@@ -1191,8 +1190,7 @@ function framePage(
         });
       } catch (error) {
         // Said on the section until it loads, never among the page's errors, which stand for good.
-        section.failure = await loadFailure(error, section.file);
-        mode()?.failed(section, section.failure);
+        failSection(section, await loadFailure(error, section.file));
         later();
         section.loading = undefined;
         return;
@@ -1259,6 +1257,30 @@ function framePage(
   }
 
   /* --- What the page says: the sheet for the inspector ------------------- */
+
+  /**
+   * The section can't be drawn: the mode draws the card that says so, and
+   * the pane hears it on the section's sheet, whose stories stay those last
+   * read, so a design graph names it as the card does. Its sheet read again
+   * ({@link said}) is whole once it draws; one still being read is let go.
+   */
+  function failSection(section: Section, failure: SectionFailure): void {
+    section.failure = failure;
+    mode()?.failed(section, failure);
+    if (by !== "panel") {
+      return;
+    }
+    sheetAsks.set(section.file, (sheetAsks.get(section.file) ?? 0) + 1);
+    tellSheet({
+      ...(window.__cawcoSheetsOnPage?.[section.file] ?? {
+        components: [],
+        meta: { args: {}, code: {}, component: null, title: section.name },
+        stories: [],
+      }),
+      failed: failure.kind,
+      file: section.file,
+    });
+  }
 
   /** `sheet` told the pane, and kept for one that has yet to say hello. */
   const tellSheet = (sheet: SheetOnPage) => {
@@ -1409,10 +1431,10 @@ function framePage(
       for (const section of drawn.filter((one) => one.loaded && !one.failure)) {
         if (threw) {
           brokenAt.set(section.file, performance.now());
-          section.failure = thrownFailure(threw.error);
+          const failure = thrownFailure(threw.error);
           section.loaded = false;
           section.loading = undefined;
-          mode()?.failed(section, section.failure);
+          failSection(section, failure);
         }
         if (!threw || seen !== updatesSeen) {
           loadAgain(section);
@@ -1464,8 +1486,7 @@ function framePage(
             dispatchEvent(new CustomEvent("cawco:hmr"));
           },
           async (error: unknown) => {
-            section.failure = await loadFailure(error, section.file);
-            mode()?.failed(section, section.failure);
+            failSection(section, await loadFailure(error, section.file));
             later();
           }
         )
@@ -1494,8 +1515,7 @@ function framePage(
           continue;
         }
         brokenAt.set(section.file, now);
-        section.failure = failure;
-        mode()?.failed(section, failure);
+        failSection(section, failure);
       }
       later();
     });

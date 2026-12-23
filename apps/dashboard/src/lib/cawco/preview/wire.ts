@@ -25,6 +25,7 @@ import {
   type PropKind,
   type PropMeta,
   type SheetOnPage,
+  STAGE_ERROR_KINDS,
   STORY_NAME,
   type Story,
   storyCropOf,
@@ -517,7 +518,9 @@ export function previewSheet(
   if (!(raw && meta && file)) {
     return null;
   }
-  const sheet = {
+  const failed = STAGE_ERROR_KINDS.find((one) => one === raw.failed);
+  const sheet: SheetOnPage = {
+    ...(failed ? { failed } : {}),
     file,
     stories: list(raw.stories, SHEET_BOUNDS.stories, "stories").flatMap(
       (one) => storyOf(one) ?? []
