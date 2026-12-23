@@ -53239,12 +53239,16 @@
             "type": "string"
           },
           "stalled": {
-            "description": "The session is stopped at its account's limit (or on its refused\nsign-in), in words, as the hub's at-limit controller holds it (hub\nat-limit.ts `stall`): what happened and when it carries on; `until`,\nepoch ms, the moment it does. Absent while it runs. Its row, its head and\nits transcript show it as an error with the way out: another account\nfrom its menu, or, for a ChatGPT session, the offer it makes\n({@link StallOffer}).",
+            "description": "The session is stopped at its account's limit (or on its refused\nsign-in), in words, as the hub's at-limit controller holds it (hub\nat-limit.ts `stall`): what happened and when it carries on; `until`,\nepoch ms, the moment it does. Absent while it runs. Its row, its head and\nits transcript show it as an error with the way out: another account\nfrom its menu, or, for a ChatGPT session, the offer it makes\n({@link StallOffer}). `stays`: signing in another account is no way out\nof it: it runs on its machine's own sign-in, which no account replaces,\non a plan whose terms keep it there (core `isOnePlan`), or on\nAntigravity, whose conversation no other account reads.",
             "type": "object",
             "properties": {
               "offer": {
                 "$ref": "#/components/schemas/StallOffer",
                 "description": "What a ChatGPT session stopped at its plan's limit, or left on no account\nby its plan, offers (core `isOnePlan`): CawCo moves it to no other\nChatGPT plan, so the person may continue it on their OpenAI API key or\non another agent or model, each a Continue they press. `key`: the OpenAI\nAPI-key account signed in on its machine and the session's model as that\nkey opens it; absent when no key is signed in there."
+              },
+              "stays": {
+                "const": true,
+                "type": "boolean"
               },
               "until": {
                 "type": "number"
@@ -98728,12 +98732,16 @@
               "type": "string"
             },
             "stalled": {
-              "description": "The session is stopped at its account's limit (or on its refused\nsign-in), in words, as the hub's at-limit controller holds it (hub\nat-limit.ts `stall`): what happened and when it carries on; `until`,\nepoch ms, the moment it does. Absent while it runs. Its row, its head and\nits transcript show it as an error with the way out: another account\nfrom its menu, or, for a ChatGPT session, the offer it makes\n({@link StallOffer}).",
+              "description": "The session is stopped at its account's limit (or on its refused\nsign-in), in words, as the hub's at-limit controller holds it (hub\nat-limit.ts `stall`): what happened and when it carries on; `until`,\nepoch ms, the moment it does. Absent while it runs. Its row, its head and\nits transcript show it as an error with the way out: another account\nfrom its menu, or, for a ChatGPT session, the offer it makes\n({@link StallOffer}). `stays`: signing in another account is no way out\nof it: it runs on its machine's own sign-in, which no account replaces,\non a plan whose terms keep it there (core `isOnePlan`), or on\nAntigravity, whose conversation no other account reads.",
               "type": "object",
               "properties": {
                 "offer": {
                   "$ref": "#/components/schemas/StallOffer",
                   "description": "What a ChatGPT session stopped at its plan's limit, or left on no account\nby its plan, offers (core `isOnePlan`): CawCo moves it to no other\nChatGPT plan, so the person may continue it on their OpenAI API key or\non another agent or model, each a Continue they press. `key`: the OpenAI\nAPI-key account signed in on its machine and the session's model as that\nkey opens it; absent when no key is signed in there."
+                },
+                "stays": {
+                  "const": true,
+                  "type": "boolean"
                 },
                 "until": {
                   "type": "number"

@@ -2228,11 +2228,11 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     // One a plan left waits for that plan alone (core `isOnePlan`,
     // `routesOnePlan`); a ChatGPT plan's stall carries the offer
     // (chatgpt-offer.ts).
-    const words =
-      left.provider && routesOnePlan(left.provider)
-        ? onePlanWords(left.provider)
-        : accountsWords.stalled;
+    const plan =
+      left.provider && routesOnePlan(left.provider) ? left.provider : undefined;
+    const words = plan ? onePlanWords(plan) : accountsWords.stalled;
     return {
+      ...(plan ? { stays: true as const } : {}),
       words:
         left.why === "removed"
           ? words.removed(left.accountName)

@@ -1466,9 +1466,17 @@ export interface InstanceRow {
    * epoch ms, the moment it does. Absent while it runs. Its row, its head and
    * its transcript show it as an error with the way out: another account
    * from its menu, or, for a ChatGPT session, the offer it makes
-   * ({@link StallOffer}).
+   * ({@link StallOffer}). `stays`: signing in another account is no way out
+   * of it: it runs on its machine's own sign-in, which no account replaces,
+   * on a plan whose terms keep it there (core `isOnePlan`), or on
+   * Antigravity, whose conversation no other account reads.
    */
-  stalled?: { offer?: StallOffer; until?: number; words: string };
+  stalled?: {
+    offer?: StallOffer;
+    stays?: true;
+    until?: number;
+    words: string;
+  };
   /**
    * The folder it was started in: the person's own, which says whose it is
    * wherever a place is matched or a session is named by its folder. {@link
