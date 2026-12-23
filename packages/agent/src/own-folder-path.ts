@@ -20,7 +20,7 @@ import {
   bytesOf,
   dropEmpty,
   dropFolders,
-  filesUnder,
+  holdsFiles,
   permissionsOf,
   statAt,
 } from "./byte-names";
@@ -121,7 +121,7 @@ export const setAside = async (
   if (!there) {
     return;
   }
-  if (there.isDirectory() && (await filesUnder(bytes)).length === 0) {
+  if (there.isDirectory() && !(await holdsFiles(bytes))) {
     await dropFolders(bytes);
     if (!(await statAt(bytes))) {
       return;

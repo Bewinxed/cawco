@@ -52,6 +52,9 @@ export const spawnWords = {
    */
   folderCommitGone: (path: string, commit: string, root: string) =>
     `The session's folder ${path} can't be made again, so it didn't start: its commit ${commit} is no longer in ${root} or its remote. Bring that commit back there, or continue the session in a new one.`,
+  /** A session's own folder that went while it was idle, and the repository it would be cut from again deleted since; `kept`: where what CawCo kept of it is ({@link heldWords.keptIn}). */
+  folderRepositoryGone: (path: string, root: string, kept: readonly string[]) =>
+    `The session's folder ${path} can't be made again, because its repository ${root} is gone. Put that back there, and the session opens again.${kept.length > 0 ? ` What only the folder had is safe: ${andList(kept)}.` : ""}`,
   /** A session's own folder that couldn't be put at its path, since `programs`, named when they are known, keep writing there. */
   folderPathTaken: (path: string, programs: readonly string[]) =>
     `A program keeps writing to ${path}, so the session's folder couldn't be put back there. ${programs.length > 0 ? `End ${andList(programs)}` : "End it"}, then try again.`,

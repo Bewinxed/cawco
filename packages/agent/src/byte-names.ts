@@ -124,30 +124,41 @@ export const hashFile = async (
   }
 };
 
-/** Every entry under the folder at `dir` that is no folder, by its path in it; none when nothing is there. A folder its owner may not read is one, ending in `/`: what is in it is there all the same. */
-export const filesUnder = async (
-  dir: Bytes,
-  at: Bytes = ""
-): Promise<Bytes[]> => {
-  let names: Bytes[];
-  try {
-    names = await namesIn(pathIn(dir, at));
-  } catch (error) {
-    if (errnoCode(error) === "EACCES") {
-      return [`${at}/`];
+/** Every entry under the folder at `dir` that is no folder, by its path in it, one by one; none when nothing is there. A folder its owner may not read is one, ending in `/`: what is in it is there all the same. */
+async function* entriesUnder(dir: Bytes): AsyncGenerator<Bytes> {
+  const waiting: Bytes[] = [""];
+  for (let at = waiting.pop(); at !== undefined; at = waiting.pop()) {
+    let names: Bytes[];
+    try {
+      names = await namesIn(pathIn(dir, at));
+    } catch (error) {
+      if (errnoCode(error) === "EACCES") {
+        yield `${at}/`;
+        continue;
+      }
+      names = unlessGone<Bytes[]>([])(error);
     }
-    return unlessGone([])(error);
-  }
-  const found: Bytes[] = [];
-  for (const name of names) {
-    const path = pathIn(at, name);
-    if ((await statAt(pathIn(dir, path)))?.isDirectory()) {
-      found.push(...(await filesUnder(dir, path)));
-    } else {
-      found.push(path);
+    for (const name of names) {
+      const path = pathIn(at, name);
+      if ((await statAt(pathIn(dir, path)))?.isDirectory()) {
+        waiting.push(path);
+      } else {
+        yield path;
+      }
     }
   }
-  return found;
+}
+
+/** Every one of {@link entriesUnder} the folder at `dir`. */
+export const filesUnder = async (dir: Bytes): Promise<Bytes[]> =>
+  await Array.fromAsync(entriesUnder(dir));
+
+/** Whether anything but folders is under the folder at `dir`: answered at the first. */
+export const holdsFiles = async (dir: Bytes): Promise<boolean> => {
+  for await (const _found of entriesUnder(dir)) {
+    return true;
+  }
+  return false;
 };
 
 /** A mode's permission bits, chmod(2)'s whole range. */

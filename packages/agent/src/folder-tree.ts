@@ -393,7 +393,9 @@ export async function* walkTree(
       }
     }
     // Depth first, in name order: the last pushed is read next.
-    queue.push(...children.reverse());
+    for (const child of children.reverse()) {
+      queue.push(child);
+    }
   }
 }
 
@@ -615,16 +617,16 @@ async function* sendFrames(
     yield jsonFrame(FRAME.entry, entry);
     yield* fileFrames(abs, entry, options.blocked);
   }
-  if (options.recheck) {
-    changed.push(...(await changedSince(tops, entries, options.mounts)));
-  }
+  const since = options.recheck
+    ? await changedSince(tops, entries, options.mounts)
+    : [];
   const only = tops.length === 1 && tops[0]?.name === "" ? tops[0] : undefined;
   yield jsonFrame(FRAME.end, {
     files: found.walk.files,
     bytes: found.walk.bytes,
     dirs: found.walk.dirs,
     links: found.walk.links,
-    changed: [...new Set(changed)],
+    changed: [...new Set([...changed, ...since])],
     git:
       only && !options.repositoryElsewhere ? await gitFacts(only.from) : null,
   } satisfies TreeEnd);
@@ -706,8 +708,7 @@ const changedSince = async (
       before.delete(now.path);
     }
   }
-  changed.push(...before.keys());
-  return changed;
+  return [...changed, ...before.keys()];
 };
 
 // ── The receiving side ─────────────────────────────────────────────────────

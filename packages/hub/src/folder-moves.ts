@@ -1663,14 +1663,14 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
         },
       ]
     );
-    const { left } = removed;
+    let { left } = removed;
     for (const { from, job } of ownParts(row)) {
       const own = await deps.call(
         row.sourceMachineId,
         CONTROL_FOLDER_MOVE_REMOVE,
         [{ jobId: job, source: from, made: false, own: true, sessions: [] }]
       );
-      left.push(...own.left);
+      left = [...left, ...own.left];
     }
     update(row.id, undefined, (now) => ({
       ...now,

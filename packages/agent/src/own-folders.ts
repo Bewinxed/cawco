@@ -38,6 +38,7 @@
 import { chmod, realpath, rename } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
+import { cgroupOf } from "@cawco/core/child-tree";
 import { folderBytes } from "@cawco/core/folder-bytes";
 import { makeFolder } from "@cawco/core/folders";
 import type { FolderBack, FolderCut } from "@cawco/core/injected";
@@ -67,6 +68,7 @@ import {
   shown,
   statAt,
 } from "./byte-names";
+import { REFLOG_BUNDLE } from "./carry";
 import { runPromise } from "./daemon-runtime";
 import { bytesOnDisk, roomSaid, saysNoRoom } from "./disk-full";
 import { isAccessList, setAttributes } from "./file-attributes";
@@ -156,7 +158,10 @@ import {
 import { within } from "./remove-folder";
 import { removeTree } from "./remove-tree";
 import { repoTop } from "./repo-top";
-import { containersMounting } from "./session-containers";
+import {
+  containersMounting,
+  type MountingContainer,
+} from "./session-containers";
 import { errorText, warn } from "./session-log";
 import { inSource } from "./workspace";
 import { cloneHolding } from "./workspace-records";
@@ -458,16 +463,45 @@ const placedRows = async (real: string): Promise<Set<Bytes>> => {
   );
 };
 
-/** What works in the folder at `path`, each as a person is told of it: this user's programs but those `ending` names, and any container that has it mounted. */
-const usersOf = async (
-  path: string,
-  ending: ReadonlySet<number> = new Set()
-): Promise<string[]> => {
+/** A session's end: which one, and the processes that end with it ({@link OwnFoldersHost.endsWith}). */
+interface Ending {
+  instanceId: string;
+  pids: ReadonlySet<number>;
+}
+
+/** Whether process `pid` runs in one of `containers`, whose cgroup every runtime names by its id. */
+const runsIn = async (
+  pid: number,
+  containers: readonly MountingContainer[]
+): Promise<boolean> => {
+  if (containers.length === 0) {
+    return false;
+  }
+  const cgroup = await cgroupOf(pid);
+  return containers.some(({ id }) => cgroup?.includes(id));
+};
+
+/** What works in the folder at `path`, each as a person is told of it: this user's programs, and any container that has it mounted; past what goes with the session `ending`, its containers too (session-containers.ts `finishEnding`). */
+const usersOf = async (path: string, ending?: Ending): Promise<string[]> => {
   const real = await realpath(path);
   const programs = await programsAt(real);
+  const containers = await containersMounting(real);
+  const stopping = containers.filter(
+    ({ session }) => ending && session === ending.instanceId
+  );
+  const staying: string[] = [];
+  for (const program of programs) {
+    if (!(
+      ending?.pids.has(program.pid) || (await runsIn(program.pid, stopping))
+    )) {
+      staying.push(programNamed(program));
+    }
+  }
   return [
-    ...programs.filter(({ pid }) => !ending.has(pid)).map(programNamed),
-    ...(await containersMounting(real)),
+    ...staying,
+    ...containers
+      .filter((container) => !stopping.includes(container))
+      .map(({ name }) => name),
   ];
 };
 
@@ -1232,7 +1266,7 @@ export class OwnFolders {
     }
     if (!(await repositoryStands(root))) {
       throw new Error(
-        `The folder ${path} this session ran in is gone, and so is the repository it was cut from, ${root}.`
+        spawnWords.folderRepositoryGone(path, root, await this.#keptWords(path))
       );
     }
     // A step this agent did not live to finish is its own record's to say.
@@ -1567,10 +1601,10 @@ export class OwnFolders {
       }
       const { at, inventory } = await this.#read(path, root);
       const { ahead, also, dirty, kept } = inventory;
-      const programs = await usersOf(
-        path,
-        await this.#host.endsWith(instanceId)
-      );
+      const programs = await usersOf(path, {
+        instanceId,
+        pids: await this.#host.endsWith(instanceId),
+      });
       return {
         ahead,
         dirty: dirty + also.length + kept.length,
@@ -1587,6 +1621,29 @@ export class OwnFolders {
     return (await repositoryStands(root))
       ? NOTHING_HELD
       : { ...NOTHING_HELD, also: [heldWords.restGone(root)] };
+  }
+
+  /** Where what is kept of the retired folder at `path` is, with its repository gone, and what that is; none when nothing is. */
+  async #keptWords(path: string): Promise<string[]> {
+    const kept = await this.#keptOf(path);
+    return [
+      ...(kept.length > 0
+        ? [
+            heldWords.keptIn(
+              holdingWords(holdingOf(NOTHING_HELD, 0, kept)),
+              keptDirOf(path)
+            ),
+          ]
+        : []),
+      ...((await bundleIsAlone(path, undefined))
+        ? [
+            heldWords.keptIn(
+              heldWords.commitBundle,
+              join(gitKeptOf(path), REFLOG_BUNDLE)
+            ),
+          ]
+        : []),
+    ];
   }
 
   /** What is kept of the retired folder at `path`, by the names its inventory gave each (kept-files.ts `keptOf`). */

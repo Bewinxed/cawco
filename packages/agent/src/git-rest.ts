@@ -11,9 +11,17 @@
  * stopped with a clean tree, and a merge whose result is HEAD's own tree,
  * were (2026-12-23).
  */
+import { readFile } from "node:fs/promises";
 import { unlessGone } from "@cawco/core/absent";
 import { heldWords } from "@cawco/core/words/workspace-holding";
-import { type Bytes, namesIn, pathIn, shown, statAt } from "./byte-names";
+import {
+  type Bytes,
+  namesIn,
+  onDisk,
+  pathIn,
+  shown,
+  statAt,
+} from "./byte-names";
 
 /** What a checkout is to its repository: a linked worktree, whose git directory is its own part of one, or a clone, the whole of one. */
 export type Checkout = "clone" | "worktree";
@@ -101,12 +109,14 @@ export const unrestedIn = async (
     // What is under these says more than their own names: its HEAD's reflog
     // is at rest, and `refs/bisect` is a bisect's.
     for (const dir of ["logs", "refs"]) {
-      const under = await namesIn(pathIn(gitDir, dir)).catch(unlessGone([]));
-      names.push(
-        ...under
-          .map((name) => pathIn(dir, name))
-          .filter((name) => name !== "logs/HEAD")
-      );
+      for (const under of await namesIn(pathIn(gitDir, dir)).catch(
+        unlessGone([])
+      )) {
+        const name = pathIn(dir, under);
+        if (name !== "logs/HEAD") {
+          names.push(name);
+        }
+      }
     }
   }
   const found: Bytes[] = [];
@@ -135,28 +145,75 @@ const OPERATIONS: Readonly<Record<string, string>> = {
   BISECT_START: "bisect",
   BISECT_TERMS: "bisect",
   CHERRY_PICK_HEAD: "cherry-pick",
+  MERGE_AUTOSTASH: "merge",
   MERGE_HEAD: "merge",
   MERGE_MODE: "merge",
-  MERGE_MSG: "merge",
   REVERT_HEAD: "revert",
-  "rebase-apply": "rebase",
   "rebase-merge": "rebase",
   "refs/bisect": "bisect",
   "refs/rewritten": "rebase",
 };
 
-/** Names of {@link unrestedIn} in words: each operation under way once, and any other by its name. */
-export const unrestedWords = (names: readonly Bytes[]): string[] => {
+/**
+ * What any operation that stops leaves beside its own files, which names no
+ * operation, each in the words for it standing alone: the message the next
+ * commit will have (sequencer.c `do_pick_commit` writes MERGE_MSG for a
+ * rebase, a cherry-pick and a revert as a merge does), and the conflicts
+ * rerere watches.
+ */
+const BESIDE: ReadonlyMap<Bytes, string> = new Map([
+  ["MERGE_MSG", heldWords.message],
+  ["MERGE_RR", heldWords.conflict],
+  ["SQUASH_MSG", heldWords.message],
+]);
+
+/** The operation `name` in the git directory at `gitDir` says is under way; undefined for a name that says none. */
+const operationOf = async (
+  gitDir: Bytes,
+  name: Bytes
+): Promise<string | undefined> => {
+  const at = pathIn(gitDir, name);
+  if (name === "rebase-apply") {
+    // Shared with `git am`, which marks its own (builtin/am.c `am_setup`).
+    return (await statAt(pathIn(at, "applying"))) ? "git am" : "rebase";
+  }
+  if (name === "sequencer") {
+    // Several commits picked or reverted, stopped between two of them: its
+    // list says which (sequencer.c `sequencer_get_last_command`).
+    const todo = await readFile(onDisk(pathIn(at, "todo")), "latin1").catch(
+      unlessGone("")
+    );
+    return todo.trimStart().startsWith("revert") ? "revert" : "cherry-pick";
+  }
+  return OPERATIONS[name];
+};
+
+/** Names of {@link unrestedIn} the git directory at `gitDir` in words: each operation under way once, and any other by its name. */
+export const unrestedWords = async (
+  gitDir: Bytes,
+  names: readonly Bytes[]
+): Promise<string[]> => {
   const operations = new Set<string>();
-  const others: string[] = [];
+  const others = new Set<string>();
   for (const name of names) {
-    const operation = OPERATIONS[name];
+    const operation = await operationOf(gitDir, name);
     if (operation) {
       operations.add(operation);
     } else if (name === "modules") {
-      others.push(heldWords.submodules);
-    } else {
-      others.push(heldWords.gitFile(shown(name)));
+      others.add(heldWords.submodules);
+    } else if (!BESIDE.has(name)) {
+      others.add(heldWords.gitFile(shown(name)));
+    }
+  }
+  if (operations.has("rebase")) {
+    // Its own steps: it picks each commit, and makes each merge again.
+    operations.delete("cherry-pick");
+    operations.delete("merge");
+  }
+  for (const name of operations.size === 0 ? names : []) {
+    const words = BESIDE.get(name);
+    if (words) {
+      others.add(words);
     }
   }
   return [...[...operations].map(heldWords.underWay), ...others];

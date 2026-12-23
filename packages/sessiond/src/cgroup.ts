@@ -606,26 +606,6 @@ export async function readGroup(path: string): Promise<GroupReading> {
 export const OWN_LIMIT_SHARE = 0.9;
 
 /**
- * Every process in the group at `path` and in each group below it, by pid,
- * as their `cgroup.procs` list them now. Empty for a group gone.
- */
-export async function groupMembers(path: string): Promise<number[]> {
-  const own = (
-    await readFile(join(path, "cgroup.procs"), "utf8").catch(() => "")
-  )
-    .split("\n")
-    .map(Number)
-    .filter((pid) => Number.isSafeInteger(pid) && pid > 1);
-  const below = await readdir(path, { withFileTypes: true }).catch(() => []);
-  const nested = await Promise.all(
-    below
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => groupMembers(join(path, entry.name)))
-  );
-  return [...own, ...nested.flat()];
-}
-
-/**
  * Ends everything in a child's group at once, its own groups below it
  * included, by the kernel: "Writing “1” to the file causes the cgroup and
  * all descendant cgroups to be killed. This means that all processes

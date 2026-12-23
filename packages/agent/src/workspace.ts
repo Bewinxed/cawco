@@ -1876,7 +1876,7 @@ const unseenIn = async (
   );
   return {
     also: [
-      ...unrestedWords(unrested),
+      ...(await unrestedWords(pathIn(top, ".git"), unrested)),
       ...(flagged.length > 0 ? [heldWords.flagged(flagged.map(shown))] : []),
       ...(filled.length > 0 ? [heldWords.repositories(filled.map(shown))] : []),
     ],
