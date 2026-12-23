@@ -976,20 +976,21 @@ export class FleetMcp {
         "This server has no discovered OAuth authorization server. Check its URL and save it again."
       );
     }
-    // A provider that names clients by a published document and has no
-    // registration is signed in to as CawCo's shared client; any other
-    // registers this install's own client once, kept for every later sign-in.
-    const shared =
-      !row.metadata.registration_endpoint &&
-      row.metadata.client_id_metadata_document_supported === true;
-    let { client } = row;
+    // A provider that names clients by a published document is signed in to
+    // as CawCo's shared client, which it reads afresh and so cannot forget
+    // (the MCP authorization spec prefers it to registration). Any other
+    // registers a client for each sign-in: a server can lose what it
+    // registered (mobbin-mcp's, its store made anew, answered every sign-in
+    // with "Unknown client_id"), and nothing tells the hub before the person
+    // sees it. Refreshes keep using the client their tokens were issued to.
+    const shared = row.metadata.client_id_metadata_document_supported === true;
+    let client: OAuthRow["client"];
     if (shared) {
       client = {
         client_id: SHARED_CLIENT_ID,
         redirect_uris: [SHARED_REDIRECT],
       };
-      // A client registered for another redirect cannot be sent to this one.
-    } else if (!client?.redirect_uris.includes(SHARED_REDIRECT)) {
+    } else {
       try {
         client = await registerClient(row.issuer, {
           metadata: row.metadata,
