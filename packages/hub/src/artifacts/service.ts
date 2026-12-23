@@ -812,6 +812,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     holder,
     inItsSession,
     inPanelOf,
+    inView,
     leftInProject,
     nameable,
     namedFor,
@@ -5291,10 +5292,19 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     return null;
   };
 
-  /** Session `instanceId`'s own artifact `id` ({@link own}), or the refusal of either. */
-  const ownIn = (instanceId: string, id: string) => {
-    const instance = sessionOf(instanceId);
-    return instance instanceof ElysiaStatus ? instance : own(instance, id);
+  /** Artifact `id` as the person acts on it in session `instanceId`'s panel, and that session while the hub keeps it: the session's own, a page of one it keeps no more among them; or the refusal. */
+  const heldBy = (instanceId: string, id: string) => {
+    const instance = deps.instance(instanceId);
+    const row = instance ? own(instance, id) : db.get(id);
+    if (row instanceof ElysiaStatus) {
+      return row;
+    }
+    return row?.instanceId === instanceId
+      ? { instance, row }
+      : problem(404, {
+          code: "artifact-unknown",
+          detail: artifactToolWords.noArtifact(id),
+        });
   };
 
   /** Pin `pinId` on an artifact session `instanceId` reads ({@link pinOf}), or the refusal of either. */
@@ -5309,7 +5319,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * ({@link sendPage}); the refusal of any.
    */
   const sentAs = (
-    instance: InstanceRow,
+    instance: InstanceRow | undefined,
     row: ArtifactRow,
     body: SendBody,
     route: string
@@ -5322,12 +5332,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     }
     // Whoever can take it now, as the hub's own Send of his answers goes; with nobody, its own session, whose refusal says why.
     const to = deps.answersTo(instance, row);
-    return sendPage(
-      row,
-      body,
-      route,
-      "nobody" in to ? { session: instance } : to
-    );
+    if (!("nobody" in to)) {
+      return sendPage(row, body, route, to);
+    }
+    return instance
+      ? sendPage(row, body, route, { session: instance })
+      : problem(409, { code: "page-unheard", detail: to.nobody });
   };
 
   /** Session `instanceId` and artifact `id` as it may change it ({@link revisable}); or why not. */
@@ -6782,14 +6792,13 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
     /**
      * Whether session `instanceId`'s panel may hold artifact `id` (a whole
-     * id) ({@link inPanelOf}): its doc socket, its comments and its Send
-     * (preview-routes.ts) admit exactly these. False for a session or an
-     * artifact the hub doesn't hold.
+     * id) ({@link inView}): its doc socket, its comments and its Send
+     * (preview-routes.ts) admit exactly these. False for an artifact the
+     * hub doesn't hold.
      */
     panelSees: (instanceId: string, id: string): boolean => {
-      const instance = deps.instance(instanceId);
       const row = db.get(id);
-      return !!(instance && row && inPanelOf(instance, row));
+      return row !== undefined && inView(instanceId, row);
     },
 
     /**
@@ -7658,10 +7667,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
     /** A draft canvas went out with a send: it is the session's to hold now. */
     sent: (instanceId: string, id: string) => {
-      const row = ownIn(instanceId, id);
-      if (row instanceof ElysiaStatus) {
-        return row;
+      const mine = heldBy(instanceId, id);
+      if (mine instanceof ElysiaStatus) {
+        return mine;
       }
+      const { row } = mine;
       if (row.kind !== "canvas") {
         return problem(409, {
           code: "artifact-sent-not-canvas",
@@ -8350,10 +8360,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * picture.
      */
     pictures: (instanceId: string, id: string, body: MarkPictures) => {
-      const row = ownIn(instanceId, id);
-      if (row instanceof ElysiaStatus) {
-        return row;
+      const mine = heldBy(instanceId, id);
+      if (mine instanceof ElysiaStatus) {
+        return mine;
       }
+      const { row } = mine;
       // On disk before the page hears it was held: a restart keeps it for the delivery.
       held.hold(row.id, body);
       const kept: { held: number } = { held: held.marks(row.id).length };
@@ -8404,14 +8415,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       body: SendBody,
       route: string
     ) => {
-      const instance = sessionOf(instanceId);
-      if (instance instanceof ElysiaStatus) {
-        return instance;
+      const mine = heldBy(instanceId, id);
+      if (mine instanceof ElysiaStatus) {
+        return mine;
       }
-      const row = own(instance, id);
-      if (row instanceof ElysiaStatus) {
-        return row;
-      }
+      const { instance, row } = mine;
       const doc = docs.doc(row.id);
       const state = stateOf(doc);
       const sent = await sentAs(instance, row, body, route);

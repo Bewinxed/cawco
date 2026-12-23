@@ -456,14 +456,18 @@ export const createAccess = (ctx: AccessContext) => {
   const inPanelOf = (instance: InstanceRow, row: ArtifactRow): boolean =>
     sees(instance, row) ||
     (row.instanceId !== null && deps.under(instance).has(row.instanceId));
-  /** Artifact `id` as the person's view of session `panelId`'s panel names it: one it holds ({@link inPanelOf}), refused as not there otherwise. */
-  const viewed = (panelId: string, id: string) => {
-    const panel = sessionOf(panelId);
-    if (panel instanceof ElysiaStatus) {
-      return panel;
+  /** Whether the person's view of session `panelId`'s panel shows `row`: one that panel holds ({@link inPanelOf}), or a page of that session's own, which outlives a session the hub keeps no more. */
+  const inView = (panelId: string, row: ArtifactRow): boolean => {
+    if (row.instanceId === panelId) {
+      return true;
     }
+    const panel = deps.instance(panelId);
+    return panel !== undefined && inPanelOf(panel, row);
+  };
+  /** Artifact `id` as the person's view of session `panelId`'s panel names it ({@link inView}), refused as not there otherwise. */
+  const viewed = (panelId: string, id: string) => {
     const row = db.get(id);
-    return row && inPanelOf(panel, row)
+    return row && inView(panelId, row)
       ? row
       : problem(404, {
           code: "artifact-unknown",
@@ -501,7 +505,8 @@ export const createAccess = (ctx: AccessContext) => {
   /**
    * The artifacts whose pins a session answers: its own, and, for a
    * project's conversation (Caw), those of every session of its project,
-   * whose ended writer's marks come to him. No other session's.
+   * whose ended writer's marks come to him, one the hub keeps no more
+   * among them. No other session's.
    */
   const answerable = (
     instance: InstanceRow,
@@ -521,7 +526,7 @@ export const createAccess = (ctx: AccessContext) => {
           .filter(
             (row) =>
               row.instanceId !== instance.id &&
-              holder(row)?.projectId === projectId
+              (holder(row)?.projectId ?? projectId) === projectId
           )
       ),
   ];
@@ -617,6 +622,7 @@ export const createAccess = (ctx: AccessContext) => {
     holder,
     inItsSession,
     inPanelOf,
+    inView,
     leftInProject,
     nameable,
     namedFor,

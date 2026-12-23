@@ -31,6 +31,7 @@ import { isHubParent } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
 import { waitArtifact } from "@cawco/core/wait-targets";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
+import { noticeWords } from "@cawco/core/words/notices";
 import { previewWords } from "@cawco/core/words/preview";
 import { workWords } from "@cawco/core/words/work";
 import {
@@ -433,7 +434,9 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
    * takes input, else the project's Caw, as the projects plan's §5.8 says
    * for a page whose writer ended ("wakes the session that wrote the page,
    * or Caw if it has ended"). With neither, they go to the writer, woken,
-   * and its send records why when it is not taken.
+   * and its send records why when it is not taken. A session the hub keeps
+   * no more (discarded, its machine removed) has ended the same way, with no
+   * transcript to keep it in: the marks alone say it wasn't sent.
    *
    * A sheet's compile errors alone (`by: "stage"`) are the stage's word
    * (hub-words.ts `ARTIFACT_ERRORS_ORIGIN`), never the person's
@@ -456,8 +459,19 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     const taker = takerOf(instance, artifact);
     switch (taker.to) {
       case "writer":
+        return marksToSession(
+          taker.session,
+          artifact,
+          delivery,
+          ARTIFACT_ORIGIN
+        );
       case "none":
-        return marksToSession(instance, artifact, delivery, ARTIFACT_ORIGIN);
+        return instance
+          ? marksToSession(instance, artifact, delivery, ARTIFACT_ORIGIN)
+          : Promise.resolve({
+              ok: false,
+              reason: noticeWords.pageNobody(taker.why),
+            });
       case "route":
         return marksRouted(
           instance,
@@ -484,7 +498,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
    * saves to whoever takes those.
    */
   const stageErrors = (
-    holder: InstanceRow,
+    holder: InstanceRow | undefined,
     artifact: ArtifactRow,
     {
       errors,
@@ -494,7 +508,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     }: Extract<MarksDelivery, { by: "stage" }>
   ): Promise<MarksOutcome> => {
     const [maker] =
-      artifact.madeBy && artifact.madeBy !== holder.id
+      artifact.madeBy && artifact.madeBy !== holder?.id
         ? ctx.db.getInstancesByIds([artifact.madeBy])
         : [];
     const makerRefused = maker ? stageRefusal(maker) : undefined;
@@ -508,9 +522,12 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     if (maker && makerRefused === undefined) {
       return told(maker, artifactErrorsNotice(artifact, errors, { previewed }));
     }
-    const refused = stageRefusal(holder);
-    if (refused !== undefined) {
-      return Promise.resolve({ ok: false, reason: refused });
+    const refused = holder ? stageRefusal(holder) : noticeWords.sessionEnded;
+    if (!holder || refused !== undefined) {
+      return Promise.resolve({
+        ok: false,
+        reason: refused ?? noticeWords.sessionEnded,
+      });
     }
     return told(
       holder,
@@ -530,13 +547,13 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
   const artifactRefusal = (id: string): string | undefined =>
     ctx.inputRefusal(id, { kind: "system", name: ARTIFACT_ORIGIN })?.reason;
   /**
-   * {@link deliverArtifactMarks} once the writer takes no input: a trigger
+   * {@link deliverArtifactMarks} once the writer takes no input, or is gone: a trigger
    * on the artifact (triggers.ts), told as marks to the session on it, else
    * briefing a fresh one; held while the project's triggers are off. When
    * nobody took them, the writer's transcript says why not.
    */
   const marksRouted = async (
-    instance: InstanceRow,
+    instance: InstanceRow | undefined,
     artifact: ArtifactRow,
     projectId: string,
     why: string,
@@ -546,6 +563,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     const reply =
       "Answer each in its pin's thread with comment_reply({ pin, text }), naming the pin by its id above.";
     const link = artifactLink(artifact.id, artifact.title || artifact.name);
+    const because = why.replace(CLOSING_STOP, "");
     const routed = ctx.triggers
       ? await ctx.triggers.route(projectId, {
           kind: "person-request",
@@ -554,7 +572,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
             id: artifact.id,
             name: `the ${artifact.kind} ${link}`,
           },
-          what: `The person marked the ${artifact.kind} ${link}, made by ${ctx.sessionName(instance)}, which takes no input now (${why.replace(CLOSING_STOP, "")}).`,
+          what: `The person marked the ${artifact.kind} ${link}, made by ${instance ? ctx.sessionName(instance) : "a session"}, which takes no input now (${because}).`,
           delta: `${text}\n\n${reply}`,
           who: "you",
           ...carrying(images, attachments),
@@ -572,10 +590,10 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     if (routed.to !== "lost" && routed.to !== "kept") {
       console.log(
         artifactToolWords.marksRouted(
-          instance.id,
+          artifact.id,
           projectId,
           heardBy(routed),
-          why.replace(CLOSING_STOP, "")
+          because
         )
       );
       return routed.to === "held"
@@ -583,7 +601,9 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
         : { ok: true, by: routed.instanceId };
     }
     const reason = `This session takes no input now, and no session took them: ${routed.why.replace(CLOSING_STOP, "")}.`;
-    recordUndelivered(instance, text, images, reason, attachments);
+    if (instance) {
+      recordUndelivered(instance, text, images, reason, attachments);
+    }
     return { ok: false, reason };
   };
   /**

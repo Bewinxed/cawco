@@ -32,7 +32,8 @@ export type ArtifactTaker =
 
 /**
  * Its writer while it takes input ({@link takesNoInput}); once it takes
- * none (or no session holds it), a trigger on the artifact in its project
+ * none (or the hub keeps it no more: discarded, or its machine removed; or
+ * no session ever held it), a trigger on the artifact in its project
  * (triggers.ts: the fresh session on it, else a fresh one; the owner's card
  * "What a trigger wakes": "the session that wrote it hears it if it's
  * live; otherwise a fresh session takes it"). `none` when it is in no
@@ -41,14 +42,18 @@ export type ArtifactTaker =
  */
 export const artifactTaker = (
   writer: InstanceRow | undefined,
-  artifact: { projectId: string | null },
+  artifact: { instanceId: string | null; projectId: string | null },
   refusal: (id: string) => string | undefined
 ): ArtifactTaker => {
   const refused = writer ? takesNoInput(writer, refusal) : undefined;
   if (writer && refused === undefined) {
     return { to: "writer", session: writer };
   }
-  const why = refused?.replace(CLOSING_STOP, "") ?? "no session holds it";
+  const why =
+    refused?.replace(CLOSING_STOP, "") ??
+    (artifact.instanceId === null
+      ? "no session holds it"
+      : noticeWords.sessionEnded);
   return artifact.projectId
     ? { to: "route", projectId: artifact.projectId, why }
     : { to: "none", why };
