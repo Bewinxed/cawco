@@ -122,10 +122,13 @@
     modeSeen = mode;
   });
 
+  /** The page it shows, by its id alone: the tab reads the page's row again at every pick, and a prop is told anew by each read though the id is the same. */
+  const shownPage = $derived(artifactId);
+
   // Where the page is served, asked once per page, and again after a Retry
   // or a switch of the preview mode.
   $effect(() => {
-    const artifact = artifactId;
+    const artifact = shownPage;
     track(tries);
     track(modeMoves);
     const wanted = untrack(() => place);
