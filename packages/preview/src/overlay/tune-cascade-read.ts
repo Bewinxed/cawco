@@ -1438,13 +1438,14 @@ export interface MarkHold {
 /** A hold with nothing in it yet. */
 export const newHold = (): MarkHold => ({ held: new Map() });
 
-/** Whether the hold's marks stand on `el` now: put there under its root's install as it stands. */
+/** Whether the hold's marks stand on `el` now, put there under its root's install as it stands, or it was looked at under it and takes none. */
 const inHold = (env: ReadEnv, hold: MarkHold, el: Element): boolean => {
   const one = hold.held.get(el);
   return (
     one !== undefined &&
     one.installed === env.installedOf(rootOf(el)) &&
-    one.installed.pinned.get(el)?.names === one.names
+    (one.names.length === 0 ||
+      one.installed.pinned.get(el)?.names === one.names)
   );
 };
 
@@ -1464,7 +1465,10 @@ export async function holdMarks(
   live: () => boolean,
   turn: () => Promise<void>
 ): Promise<boolean> {
-  const all = [...new Set(els.flatMap(chainOf))];
+  const now = env();
+  const all = [...new Set(els.flatMap(chainOf))].filter(
+    (el) => !inHold(now, hold, el)
+  );
   for (let at = 0; at < all.length; at += room) {
     markHeld(env(), all.slice(at, at + room), hold);
     await turn();
@@ -1488,13 +1492,17 @@ function markHeld(
   for (const [el, name] of marked) {
     names.set(el, [...(names.get(el) ?? []), name]);
   }
-  for (const [el, those] of names) {
+  for (const [el, marking] of fresh) {
     const installed = env.installedOf(rootOf(el));
-    const marking = fresh.get(el);
-    if (installed && marking) {
-      installed.pinned.set(el, { names: those, value: marking.value });
-      hold.held.set(el, { installed, marking, names: those });
+    const those = names.get(el);
+    // One another read pinned keeps its marks as theirs, and is looked at again each time.
+    if (!installed || (!those && installed.pinned.has(el))) {
+      continue;
     }
+    if (those) {
+      installed.pinned.set(el, { names: those, value: marking.value });
+    }
+    hold.held.set(el, { installed, marking, names: those ?? [] });
   }
   return fresh;
 }
@@ -1522,7 +1530,7 @@ export async function releaseHold(
   room: number,
   turn: () => Promise<void>
 ): Promise<void> {
-  const all = [...hold.held];
+  const all = [...hold.held].filter(([, { names }]) => names.length > 0);
   hold.held.clear();
   for (let at = 0; at < all.length; at += Math.max(1, room)) {
     for (const [el, { installed, names }] of all.slice(at, at + room)) {

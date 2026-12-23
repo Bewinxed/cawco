@@ -126,6 +126,20 @@ const posted = (then: () => void): void => {
   port2.postMessage(null);
 };
 
+/**
+ * Runs each job it is given once the one before it has ended, however that
+ * ended: for work spread over tasks that leaves something standing on the
+ * page between them, which another run of it would take for the page's.
+ */
+export const inTurn = (): (<T>(job: () => Promise<T>) => Promise<T>) => {
+  let last: Promise<unknown> = Promise.resolve();
+  return (job) => {
+    const mine = last.then(job, job);
+    last = mine;
+    return mine;
+  };
+};
+
 /** `steps` run to their end in this task. */
 export function finished<T>(steps: Steps<T>): T {
   for (;;) {

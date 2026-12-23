@@ -207,7 +207,7 @@ import {
   valueAtRest,
 } from "./tune-rest";
 import { atTheirEnd, transitionsOf, untilAtRest } from "./tune-settled";
-import { finished, nextTask, type Steps, sliced } from "./tune-slices";
+import { finished, inTurn, nextTask, type Steps, sliced } from "./tune-slices";
 import { type Bodies, type Body, bodiesOf } from "./tune-taken";
 
 /** What the tuner reaches of the overlay: its word to the panel, whether a node is the overlay's own, and the shadow root its marks are drawn in. */
@@ -3541,14 +3541,21 @@ export function startTune(deps: TuneDeps) {
     live: () => boolean
   ): Promise<boolean> => {
     const readNow = () =>
-      sliced(
-        stepsAsPage(
-          [el],
-          readAtRestSteps(envFor(), el, said, cascade.outside(el.ownerDocument))
-        ),
-        live,
-        restTurn(el, live),
-        readAtRestSteps
+      probing(() =>
+        sliced(
+          stepsAsPage(
+            [el],
+            readAtRestSteps(
+              envFor(),
+              el,
+              said,
+              cascade.outside(el.ownerDocument)
+            )
+          ),
+          live,
+          restTurn(el, live),
+          readAtRestSteps
+        )
       );
     const wanted = await readNow();
     if (wanted === null) {
@@ -3582,20 +3589,24 @@ export function startTune(deps: TuneDeps) {
       return null;
     }
     // Task 1b, in slices of its own: what sets each value on each element of the chain itself. Then, in slices too, the proofs' reads (the slot, the runner-ups), which need nothing of the host, as the parts' winners carry the runner-ups to it; and the values the pointer changes, read at rest. What each marks and takes off restyles the chain, a step at a time.
-    const owned = await sliced(
-      stepsAsPage([el], ownSteps(envFor(), el, said)),
-      live,
-      restTurn(el, live),
-      ownSteps
+    const owned = await probing(() =>
+      sliced(
+        stepsAsPage([el], ownSteps(envFor(), el, said)),
+        live,
+        restTurn(el, live),
+        ownSteps
+      )
     );
     if (owned === null || !(await rested(el, live))) {
       return null;
     }
-    const proven = await sliced(
-      stepsAsPage([el], proofSteps(envFor(), el, said)),
-      live,
-      restTurn(el, live),
-      proofSteps
+    const proven = await probing(() =>
+      sliced(
+        stepsAsPage([el], proofSteps(envFor(), el, said)),
+        live,
+        restTurn(el, live),
+        proofSteps
+      )
     );
     if (proven === null || !(await rested(el, live))) {
       return null;
@@ -3749,12 +3760,23 @@ export function startTune(deps: TuneDeps) {
 
   /** The read's steps ({@link readSteps}) in slices, each begun at rest ({@link restTurn}), each step as the page has it (Tune's drawing off); null once a newer pick began. */
   const readSliced = (el: Element, live: () => boolean): Promise<Read | null> =>
-    sliced(
-      stepsAsPage([el], readSteps(envFor(), el)),
-      live,
-      restTurn(el, live),
-      readSteps
+    probing(() =>
+      sliced(
+        stepsAsPage([el], readSteps(envFor(), el)),
+        live,
+        restTurn(el, live),
+        readSteps
+      )
     );
+
+  /**
+   * The reads of the probe sheets, one at a time: each spread over tasks
+   * leaves its attributes on elements between them (a rule left out, a
+   * step's slot tried), and another read of an element meanwhile would take
+   * them for its own. A pick's waits for the batch of a gate's under way,
+   * never for the gate.
+   */
+  const probing = inTurn();
 
   /** `steps` each run as the page has `els` (Tune's drawing off for that step alone, {@link asPage}); a run of it is sliced as the kind of the steps it wraps (tune-slices.ts `sliced`). */
   const stepsAsPage = function* <T>(
@@ -4576,7 +4598,9 @@ export function startTune(deps: TuneDeps) {
     if (!(await between(live, frames.settled))) {
       return null;
     }
-    const jobs = await sliced(verdictSteps(one), live, frames.settled);
+    const jobs = await probing(() =>
+      sliced(verdictSteps(one), live, frames.settled)
+    );
     if (!(jobs && (await between(live, frames.settled)))) {
       return null;
     }
@@ -4966,11 +4990,15 @@ export function startTune(deps: TuneDeps) {
       )) {
         return null;
       }
-      const reading = readMany(envFor(), [el], takes, {
-        trial: false,
-        off: [setter.declaration.entry],
-        gone: removal?.gone,
-      }).get(el);
+      const reading = await probing(() =>
+        Promise.resolve(
+          readMany(envFor(), [el], takes, {
+            trial: false,
+            off: [setter.declaration.entry],
+            gone: removal?.gone,
+          }).get(el)
+        )
+      );
       const beside = besideOn(
         el,
         takes,
@@ -5255,14 +5283,39 @@ export function startTune(deps: TuneDeps) {
     return chainOf(one.el).at(-1) ?? el;
   };
 
+  /** The gates' readings, one at a time: another asked for meanwhile (a keep's, a step drawn again as the element is read anew) finds the gates it waited for standing. */
+  const gating = inTurn();
+
+  /**
+   * The gates of `changes` read, each where none stands. The elements they
+   * mark are held from one to the next and let go after the last: a Remove
+   * of four corners reads the same reach for each, and marked and let go of
+   * it four times over.
+   */
+  const gatesOf = (one: Chosen, changes: readonly TuneChange[]) =>
+    gating(async () => {
+      const hold = newHold();
+      // Who each moves is found by queries and matches, which pay whatever the page has left due.
+      await frames.settled();
+      try {
+        for (const change of changes) {
+          await gateOf(one, change, hold);
+        }
+      } finally {
+        // What the batches held taken off, the restyle of each turn's paid in a task of its own.
+        await releaseHold(hold, GATE_MARKS, frames.settled);
+      }
+    });
+
   /**
    * A source's or a removal's gate (3.5a.1, 4): its reach read in batches,
-   * each its own task, and drawn only where the written change wins too;
-   * for a removal, each element's own fallback.
+   * and drawn only where the written change wins too; for a removal, each
+   * element's own fallback. Its marks go in `hold`.
    */
   const gateOf = async (
     one: Chosen,
-    change: TuneChange
+    change: TuneChange,
+    hold: MarkHold
   ): Promise<Gate | string> => {
     const asked = gatePlanOf(one, change);
     if (typeof asked === "string" || "drawn" in asked) {
@@ -5301,20 +5354,20 @@ export function startTune(deps: TuneDeps) {
       variables: new Map(),
       unsure: plan.unsure || plan.may.unsure,
     };
-    const unread = await readReach(one, plan, gate, asks, live);
+    const unread = await readReach(one, plan, gate, asks, { hold, live });
     if (unread === null) {
       return words.noElement(one.id);
     }
     if (passed()) {
-      return gateOf(one, change);
+      return gateOf(one, change, hold);
     }
     if (unread > 0 && unreadDemotes(one, change, unread)) {
       // Not offered as a write whose drawing shows all it moves: the agent's, drawn on the element alone.
-      return gateOf(one, change);
+      return gateOf(one, change, hold);
     }
     await gateRead(one, plan, gate);
     if (passed()) {
-      return gateOf(one, change);
+      return gateOf(one, change, hold);
     }
     gates.set(plan.key, gate);
     // Who it moves, now each is read: what its outline marks.
@@ -5324,11 +5377,11 @@ export function startTune(deps: TuneDeps) {
 
   /**
    * A gate's reach read (3.5a.1): the page's debts its marking would pay
-   * paid, every element's chain marked and held ({@link MarkHold}), then the
-   * elements read, {@link GATE_ELEMENTS} at a time in slices
-   * ({@link gateBatchSteps}), and the marks let go: how many elements
-   * WebKit's rule leaves unmarked whose read couldn't answer from the
-   * selectors alone; null once `live` says no. Each part is done for the
+   * paid, every element's chain marked and held in `hold`
+   * ({@link MarkHold}), then the elements read, {@link GATE_ELEMENTS} at a
+   * time in slices ({@link gateBatchSteps}): how many elements WebKit's
+   * rule leaves unmarked whose read couldn't answer from the selectors
+   * alone; null once `live` says no. Each part is done for the
    * whole reach before the next, so a turn is shared by as many elements as
    * fit it: a turn waits for a frame, and WebKit's settles for two or three,
    * and taken an element each they made a Remove at every use of the
@@ -5340,51 +5393,44 @@ export function startTune(deps: TuneDeps) {
     plan: GatePlan,
     gate: Gate,
     asks: readonly Element[],
-    live: () => boolean
+    { hold, live }: { hold: MarkHold; live: () => boolean }
   ): Promise<number | null> => {
     // In WebKit, what marking the reach would pay of the page's own style, paid first in tasks that each fit the bound: each batch's reading then marks every element.
-    if (!(await payDebts(envFor(), asks, live, frames.settled))) {
+    if (!(
+      (await payDebts(envFor(), asks, live, frames.settled)) &&
+      (await holdMarks(envFor, asks, hold, GATE_MARKS, live, frames.settled))
+    )) {
       return null;
     }
     const readings = new Map<Element, Reached>();
-    const hold = newHold();
-    try {
-      if (
-        !(await holdMarks(envFor, asks, hold, GATE_MARKS, live, frames.settled))
-      ) {
-        return null;
-      }
-      for (let at = 0; at < asks.length; at += GATE_ELEMENTS) {
-        const batch = asks.slice(at, at + GATE_ELEMENTS);
-        const read = await sliced(
+    for (let at = 0; at < asks.length; at += GATE_ELEMENTS) {
+      const batch = asks.slice(at, at + GATE_ELEMENTS);
+      const read = await probing(() =>
+        sliced(
           gateBatchSteps(one, plan, batch, gate, hold),
           live,
           frames.settled
-        );
-        if (!read) {
-          return null;
-        }
-        for (const [el, reading] of read) {
-          readings.set(el, reading);
-        }
-        // What its last round took off again restyled in a task of its own, before anything reads a style again.
-        await frames.settled();
-        if (!live()) {
-          return null;
-        }
+        )
+      );
+      if (!read) {
+        return null;
       }
-      // One WebKit's rule still leaves unmarked whose read couldn't answer from the selectors alone: what the write does there can't be told. In slices of their own, the elements read one a step.
-      const unmarked = await sliced(unmarkedSteps(envFor(), asks), live);
-      return unmarked === null
-        ? null
-        : unmarked.filter((el) => {
-            const reading = readings.get(el);
-            return !reading || untold(reading);
-          }).length;
-    } finally {
-      // What the batches held taken off, the restyle of each turn's paid in a task of its own.
-      await releaseHold(hold, GATE_MARKS, frames.settled);
+      for (const [el, reading] of read) {
+        readings.set(el, reading);
+      }
+      // What its last round took off again restyled in a task of its own, before anything reads a style again.
+      if (!(await between(live, frames.settled))) {
+        return null;
+      }
     }
+    // One WebKit's rule still leaves unmarked whose read couldn't answer from the selectors alone: what the write does there can't be told. In slices of their own, the elements read one a step.
+    const unmarked = await sliced(unmarkedSteps(envFor(), asks), live);
+    return unmarked === null
+      ? null
+      : unmarked.filter((el) => {
+          const reading = readings.get(el);
+          return !reading || untold(reading);
+        }).length;
   };
 
   /** A write some of whose elements can't be read (tune-cascade-read.ts `unmarkedSteps`) made the agent's, as a proof that fails makes it ({@link proveDrawn}), the panel told its offer anew; whether it was a write. */
@@ -6198,9 +6244,7 @@ export function startTune(deps: TuneDeps) {
   /** The newest preview `one` waits on drawn once its gates are read: a newer one asked while they are read is gated and drawn instead. */
   const gateThenDraw = async (one: Chosen): Promise<void> => {
     for (let next = waiting.get(one.id); next; next = waiting.get(one.id)) {
-      for (const change of next.changes) {
-        await gateOf(one, change);
-      }
+      await gatesOf(one, next.changes);
       if (waiting.get(one.id) === next) {
         waiting.delete(one.id);
         draw(one, next);
@@ -7634,9 +7678,7 @@ export function startTune(deps: TuneDeps) {
         besidesRead(one, change, keptOn(one, change))
       );
       // Who each change moves, where its drawing hasn't found it yet (kept before it was drawn).
-      for (const change of changes) {
-        await gateOf(one, change);
-      }
+      await gatesOf(one, changes);
       if (one.el.isConnected) {
         return checkOf(one, changes, ask, rest);
       }
