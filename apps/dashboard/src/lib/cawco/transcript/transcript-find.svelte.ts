@@ -115,14 +115,21 @@ export class TranscriptFind {
     );
   }
 
-  /** The reader moves on from the place find closed at (a wheel, a touch, a scroll key): its wash goes, and the way back with it. */
-  movedOn = (event: Event): void => {
-    if (
-      this.findHere.landed &&
-      (event.type !== "keydown" ||
-        (event instanceof KeyboardEvent && SCROLL_KEYS.has(event.key)))
-    ) {
+  /**
+   * The reader moves on from the place find closed at: its wash goes, and the
+   * way back with it. Any scroll of theirs is that, a drag of the scrollbar
+   * included (ScrollPin `whoseScroll`), and so is a wheel, a touch or a
+   * scroll key that finds nothing left to scroll.
+   */
+  movedOn = (): void => {
+    if (this.findHere.landed) {
       this.findHere.leave();
+    }
+  };
+
+  readonly #scrollKey = (event: KeyboardEvent): void => {
+    if (SCROLL_KEYS.has(event.key)) {
+      this.movedOn();
     }
   };
 
@@ -225,11 +232,11 @@ export class TranscriptFind {
       }
       node.addEventListener("wheel", this.movedOn, { passive: true });
       node.addEventListener("touchstart", this.movedOn, { passive: true });
-      node.addEventListener("keydown", this.movedOn);
+      node.addEventListener("keydown", this.#scrollKey);
       return () => {
         node.removeEventListener("wheel", this.movedOn);
         node.removeEventListener("touchstart", this.movedOn);
-        node.removeEventListener("keydown", this.movedOn);
+        node.removeEventListener("keydown", this.#scrollKey);
       };
     });
   }
