@@ -319,7 +319,7 @@ import {
 import { probeStarted } from "../probe-count";
 import { parseProcId, procIdFor } from "../proc-id";
 import { withAccountReads } from "../provider-usage";
-import { redactText } from "../redaction";
+import { redactText, sessionCredentialOf } from "../redaction";
 import { fromPromise, type Rejected } from "../rejected";
 import {
   acknowledgeSessionCredential,
@@ -3939,7 +3939,7 @@ class ClaudeSession implements HarnessSession {
     });
     try {
       const read = await readWithin(OPEN_ITEMS_READ_MS, () =>
-        openItemsText(this.instanceId, this.#launchCredential)
+        openItemsText(this.instanceId, sessionCredentialOf(this.instanceId))
       );
       if (read.kind === "unanswered") {
         console.warn(
