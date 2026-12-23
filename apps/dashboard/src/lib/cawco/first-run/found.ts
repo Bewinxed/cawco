@@ -58,19 +58,23 @@ export const installable = (machine: Machine): HarnessKind[] =>
   );
 
 /**
- * The model OpenCode runs on `machine` with nobody signed in to it: its own
- * default where that is one of its keyless provider's, else the first of
- * them (hub server.ts `cawFreeWay` holds the same of a project's Caw).
- * Undefined where it is signed in, or lists none.
+ * The model `kind` runs on `machine` with nobody signed in to it: a harness
+ * that lists models of a provider of its own name has a keyless tier there
+ * (OpenCode's `opencode/…`; hub server.ts `cawFreeWay` holds the same of a
+ * project's Caw). Its own default where that is one, else the first listed;
+ * undefined where it is signed in, or has none.
  */
-export const freeModelOn = (machine: Machine): string | undefined => {
-  const report = machine.harnesses?.find((one) => one.harness === "opencode");
+export const freeModelOn = (
+  machine: Machine,
+  kind: HarnessKind
+): string | undefined => {
+  const report = machine.harnesses?.find((one) => one.harness === kind);
   if (!report?.installed || report.auth !== "unauthenticated") {
     return;
   }
   const models = report.models ?? [];
   const free = (value: string | undefined): value is string =>
-    value?.startsWith("opencode/") === true;
+    value?.startsWith(`${kind}/`) === true;
   return [
     models.find((one) => one.value === "default")?.resolvedModel,
     ...models.map((one) => one.value),

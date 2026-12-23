@@ -350,7 +350,7 @@ export const firstRunWords = {
     spent: "That didn't sign you in. Open the sign-in page for a new code.",
     done: (who: string | null) => (who ? `Signed in as ${who}` : "Signed in"),
     /** Over the request that goes once the sign-in is done. */
-    then: "Then this starts",
+    next: "Then this starts",
   },
   machine: {
     none: "Connect a computer",

@@ -185,7 +185,7 @@
       if (!flow.ready || flow.goesOn) {
         return null;
       }
-      const held = flow.held;
+      const { held } = flow;
       return held ? { title: held } : null;
     }
   );
@@ -325,7 +325,60 @@
           {:else if step === "sign-in" && signing}
             <SignInStep labelledby={titleId} {signing} />
           {:else if step === "machine"}
-            {@render machine()}
+            <div class="flex max-w-136 flex-col items-start gap-groups">
+              {#if flow.waiting}
+                <p class="m-0 text-pretty text-tx-2 type-body">
+                  {words.machine.waitingLine}
+                </p>
+                <div class="flex gap-items">
+                  <Button
+                    label={words.machine.admit}
+                    onclick={() => answer(true)}
+                    pending={admitting}
+                    {primary}
+                    size="lg"
+                  />
+                  <Button
+                    disabled={admitting}
+                    label={words.machine.refuse}
+                    onclick={() => answer(false)}
+                    size="lg"
+                    variant="neutral"
+                  />
+                </div>
+                {#if refused}
+                  <ErrorText
+                    message={refused}
+                    title={words.machine.notAnswered}
+                  />
+                {/if}
+              {:else if flow.machine}
+                <p class="m-0 text-pretty text-tx-2 type-body">
+                  {words.machine.offlineLine}
+                </p>
+                <div class="w-full">
+                  <MonoWell
+                    copy={words.machine.command}
+                    copyLabel={words.machine.copy}
+                    label={words.machine.commandLabel}
+                    lines={[words.machine.command]}
+                  />
+                </div>
+              {:else}
+                <p class="m-0 text-pretty text-tx-2 type-body">
+                  {words.machine.noneLine}
+                </p>
+                <Button
+                  aria-haspopup="dialog"
+                  label={words.machine.connect}
+                  onclick={(
+                    event: MouseEvent & { currentTarget: HTMLElement }
+                  ) => connect.openNew(event.currentTarget, "ssh")}
+                  {primary}
+                  size="lg"
+                />
+              {/if}
+            </div>
           {/if}
         </section>
 
@@ -417,7 +470,7 @@
     <p
       class="m-0 min-w-0 truncate text-tx-2 type-body max-desk:-order-1 desk:ms-auto"
     >
-      {words.signIn.then}: <span class="text-tx">{draft.prompt.text}</span>
+      {words.signIn.next}: <span class="text-tx">{draft.prompt.text}</span>
     </p>
   {/if}
   {#if signing && !flow.choosing && !signing.done}
@@ -480,57 +533,4 @@
       />
     {/if}
   {/if}
-{/snippet}
-
-{#snippet machine()}
-  <div class="flex max-w-136 flex-col items-start gap-groups">
-    {#if flow.waiting}
-      <p class="m-0 text-pretty text-tx-2 type-body">
-        {words.machine.waitingLine}
-      </p>
-      <div class="flex gap-items">
-        <Button
-          label={words.machine.admit}
-          onclick={() => answer(true)}
-          pending={admitting}
-          {primary}
-          size="lg"
-        />
-        <Button
-          disabled={admitting}
-          label={words.machine.refuse}
-          onclick={() => answer(false)}
-          size="lg"
-          variant="neutral"
-        />
-      </div>
-      {#if refused}
-        <ErrorText message={refused} title={words.machine.notAnswered} />
-      {/if}
-    {:else if flow.machine}
-      <p class="m-0 text-pretty text-tx-2 type-body">
-        {words.machine.offlineLine}
-      </p>
-      <div class="w-full">
-        <MonoWell
-          copy={words.machine.command}
-          copyLabel={words.machine.copy}
-          label={words.machine.commandLabel}
-          lines={[words.machine.command]}
-        />
-      </div>
-    {:else}
-      <p class="m-0 text-pretty text-tx-2 type-body">
-        {words.machine.noneLine}
-      </p>
-      <Button
-        aria-haspopup="dialog"
-        label={words.machine.connect}
-        onclick={(event: MouseEvent & { currentTarget: HTMLElement }) =>
-          connect.openNew(event.currentTarget, "ssh")}
-        {primary}
-        size="lg"
-      />
-    {/if}
-  </div>
 {/snippet}

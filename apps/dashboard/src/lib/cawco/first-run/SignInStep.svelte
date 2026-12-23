@@ -73,13 +73,13 @@
     }
   }
   const FIELD =
-    "first-code w-full max-w-first-code border-0 border-b border-b-ui-3 bg-transparent px-0 py-items text-tx caret-accent outline-none placeholder:text-tx-3 aria-invalid:border-b-danger disabled:opacity-50";
+    "type-code first-code w-full max-w-first-code border-0 border-b border-b-ui-3 bg-transparent px-0 py-items text-tx caret-accent outline-none placeholder:text-tx-3 aria-invalid:border-b-danger disabled:opacity-50";
 </script>
 
 <div class="flex min-w-0 flex-col items-start gap-groups">
   {#if signing.done}
     <span class="sr-only" role="status">{words.done(signing.who)}</span>
-  {:else if paste && paste.url}
+  {:else if paste?.url}
     <input
       aria-describedby={problem ? `${uid}-problem` : undefined}
       aria-invalid={problem ? "true" : undefined}
@@ -107,9 +107,7 @@
       variant="neutral"
     />
   {:else if device?.phase === "waiting"}
-    <p
-      class="first-code-shown m-0 text-tx select-all"
-    >
+    <p class="type-code first-code-shown m-0 text-tx select-all">
       <span class="sr-only">{accountsWords.device.said(device.code ?? "")}</span
       ><span aria-hidden="true">{device.code}</span>
     </p>

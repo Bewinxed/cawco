@@ -6261,17 +6261,16 @@
 }
 /* A field that sets no type of its own: its box's. */
 @utility type-inherit {
+  --tw-sort: vertical-align;
   font: inherit;
   letter-spacing: inherit;
 }
 /* A sign-in's code or key, typed or read across to another screen. */
 @utility first-code {
-  font-family: var(--font-mono);
   font-size: var(--first-middle);
   line-height: 1.2;
 }
 @utility first-code-shown {
-  font-family: var(--font-mono);
   font-size: var(--first-display);
   line-height: 1;
 }
