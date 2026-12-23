@@ -1709,11 +1709,18 @@ export type DelegateEventPayload = DelegateEvent["payload"];
 // @limit measured: a page; a reader with more asks again in batches of this size. 64 delegate cards are a screen of them, as the comment above says
 export const DELEGATE_SUMMARIES_LIMIT = 64;
 
+/** An ask that waits no more, by its request, and how it ended. */
+export interface SettledDelegateAsk {
+  requestId: string;
+  requestKind: DelegateEventBase["requestKind"];
+  status: Exclude<DelegateAskStatus, "pending">;
+}
+
 /**
  * What a delegate's card in its parent's transcript draws of its traffic
  * with that parent, as `POST /api/delegate-summaries` answers it: the newest
- * report whole, the asks still waiting whole, and how many of each there
- * were. The rest of its events stay on the hub; the card draws none of them.
+ * report whole, the asks still waiting whole, how each other ask ended, and
+ * how many of each there were. The rest of its events stay on the hub; the card draws none of them.
  */
 export interface DelegateSummary {
   /** How many asks it routed to the parent, answered or not. */
@@ -1725,6 +1732,8 @@ export interface DelegateSummary {
   report: Extract<DelegateEvent, { kind: "report" }> | null;
   /** How many turns it reported. */
   reports: number;
+  /** How each of its asks that waits no more ended: its line in the parent's transcript says so. */
+  settled: SettledDelegateAsk[];
   /**
    * The highest event id the summary counts. A pushed `delegate_event` at or
    * below it is already in here; one above it came after.

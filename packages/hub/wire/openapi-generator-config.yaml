@@ -85,6 +85,7 @@ typeOverrides:
     ErrorFrameLastErrorKind: OpenEnums.ErrorFrameLastErrorKind
     ErrorSaidKind: OpenEnums.ErrorSaidKind
     Exclude: OpenEnums.Exclude
+    Exclude_1: OpenEnums.Exclude_1
     ExternalActorKind: OpenEnums.ExternalActorKind
     ExternalRefState: OpenEnums.ExternalRefState
     FindConversationOutcome: OpenEnums.FindConversationOutcome

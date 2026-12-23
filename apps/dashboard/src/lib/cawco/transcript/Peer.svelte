@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { delegateAskSettledWord } from "@cawco/core/words/delegates";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import {
     IconAsk,
@@ -12,6 +13,7 @@
   import MessageBody from "../MessageBody.svelte";
   import { sessionNamed, sessionTitle } from "../session-names.svelte";
   import { boardStore } from "../stores/board.svelte";
+  import { delegatesStore, readDelegate } from "../stores/delegates.svelte";
   /**
    * What cawco put into this session on someone else's behalf: a rule that
    * fired, a delegate's report or ask, another session's hand-off.
@@ -83,10 +85,24 @@
   );
   /** What the folded line shows of the body: its first line (LineWords). */
   const excerpt = $derived(
-    (row.kind === "ask" ? askShort(message.content) : body)
-      .split("\n")
-      .map((line) => line.replace(MARKUP, "").trim())
-      .find(Boolean) ?? ""
+    firstLine(row.kind === "ask" ? askShort(message.content) : body)
+  );
+
+  /** The delegate whose ask this is, by the full id its line carries, named yet or not. */
+  const asker = $derived(row.kind === "ask" ? meta.peerSession : undefined);
+  // How a delegate's ask ended is the hub's record of it, read as its row
+  // comes on screen, as its delegate's card reads it.
+  $effect(() => {
+    if (asker) {
+      readDelegate(message.instanceId, asker);
+    }
+  });
+  const settled = $derived(
+    asker
+      ? delegatesStore
+          .delegateOf(asker)
+          .settled.find((ask) => ask.requestId === meta.askRequestId)
+      : undefined
   );
 </script>
 
@@ -163,6 +179,8 @@
           <span class="flex-none text-danger">failed</span>
         {:else if message.state === "pending"}
           <span class="flex-none">queued</span>
+        {:else if settled}
+          <span class="flex-none">{delegateAskSettledWord(settled)}</span>
         {/if}
         <!-- Folded, the first line of what it says, quieter than the label and
            cut to the one line, its clip padded as the name's is, so a chip

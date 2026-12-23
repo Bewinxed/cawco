@@ -1,3 +1,4 @@
+import type { SettledDelegateAsk } from "../protocol";
 import type { ReachRight } from "../reach-rights";
 import { unhandled } from "../unhandled";
 import { unstopped } from "./ask-lines";
@@ -220,6 +221,24 @@ export const delegateCostWords = {
         return unhandled("cache state", cost.cache);
     }
   },
+};
+
+/** How a delegate's ask that waits no more ended, beside its line in its parent's transcript: a question is answered, anything else allowed. */
+export const delegateAskSettledWord = ({
+  requestKind,
+  status,
+}: Pick<SettledDelegateAsk, "requestKind" | "status">): string => {
+  const question = requestKind === "question";
+  switch (status) {
+    case "answered":
+      return question ? "answered" : "approved";
+    case "denied":
+      return question ? "declined" : "denied";
+    case "withdrawn":
+      return "withdrawn";
+    default:
+      return unhandled("ask status", status);
+  }
 };
 
 /** What a delegate asks to do to a thing, before the thing's name: what allowing it lets it do (reach-rights.ts). */
