@@ -1,18 +1,19 @@
 /**
  * THE SKILLS A SESSION WAS LAUNCHED WITH, KEPT ON ITS MACHINE UNTIL IT READS
- * THEM. Claude Code, OpenCode and Codex are given them with the session's
- * first message (each adapter's own way), so until then only the agent holds
- * them: the launch alone names them (core protocol.ts `SpawnPayload.skills`),
- * never the spawn that takes the session back or starts it again. An agent
- * that restarted before the first message sent it without them. pi's host
- * loads them as it starts.
+ * THEM. A harness is given them with the session's first message (each
+ * adapter's own way), so until then only the agent holds them: the launch
+ * alone names them (core protocol.ts `SpawnPayload.skills`), never the spawn
+ * that takes the session back. An agent that restarted before the first
+ * message sent it without them. pi's host loads them as it starts, into a
+ * conversation pi stores only with its first message: a start after its
+ * process ended before one loads them again.
  *
  * One file per session, removed once the message they went with is read
  * (session.ts `#noteRead`), or the session is stopped. A record that is
  * damaged is reported and skipped: the session runs on without them.
  */
 import { rmSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { sessionLaunchSkillsDir } from "@cawco/core/paths/cawco";
 import {
   isDamagedRecord,
@@ -82,6 +83,14 @@ export const launchedWith = (
   }
   return owedSkills(instanceId);
 };
+
+/**
+ * A skill's file as the model is handed it whole, for a harness with no way
+ * of its own to load one: where it is, and its words without their front
+ * matter.
+ */
+export const skillText = (name: string, path: string, words: string): string =>
+  `<skill name="${name}" location="${path}">\nReferences are relative to ${dirname(path)}.\n\n${words.trim()}\n</skill>`;
 
 /** `instanceId`'s launch skills go to its harness with `send`: kept, on disk, before this returns. */
 export const skillsGoWith = (instanceId: string, send: string): void => {

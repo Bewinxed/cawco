@@ -5,13 +5,14 @@
  * (pi-sessiond.ts): the ring read from the hub's mark, the host's state
  * read, each ask it still holds parked again.
  */
-import { realpath } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { RestartHold } from "@cawco/core/binary-updates";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import { CONTROL_REPLIES } from "@cawco/core/control-replies";
 import { inStartingSet } from "@cawco/core/delegate-types";
+import { frontMatterBlock } from "@cawco/core/fleet";
 import { SESSION_STOPPED } from "@cawco/core/harness";
 import {
   type AgyHostCommand,
@@ -21,6 +22,7 @@ import {
   agyHostEvent,
   agyHostState,
 } from "@cawco/core/harness/agy-host-state";
+import { remindedContent } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
 import { fleetMemoryFile } from "@cawco/core/paths/fleet";
 import { AGY_SESSION_DIR_NAME } from "@cawco/core/paths/harnesses";
@@ -32,6 +34,7 @@ import { CONTROL_SET_PERMISSION_MODE } from "@cawco/core/session/controls";
 import type {
   NeutralMessage,
   PermissionResult,
+  SentMessage,
 } from "@cawco/core/session-messages";
 import { unhandled } from "@cawco/core/unhandled";
 import { agyWords } from "@cawco/core/words/agy";
@@ -40,14 +43,22 @@ import { Effect } from "effect";
 import { runPromise } from "../daemon-runtime";
 import { MCP_SERVER_NAME } from "../delegation";
 import { fleetMcpAt } from "../fleet-mcp-set";
+import { withFleetNamed } from "../fleet-named";
 import { gateForm } from "../gate-form";
 import {
   type HarnessContext,
   type HarnessSession,
   HeldProcessRefused,
   type SessionControls,
+  type TurnExtras,
 } from "../harness";
 import { KeeperPool } from "../keepers";
+import {
+  launchedWith,
+  owedSkills,
+  skillsGoWith,
+  skillText,
+} from "../launch-skills";
 import { enterSpawn } from "../layer";
 import { gatedCawco, throughMcpGate } from "../mcp-gate";
 import { procIdFor } from "../proc-id";
@@ -323,6 +334,34 @@ class AgyRemoteSession
     }
   }
 
+  /** Its launch skills' words, until its first message takes them to agy, which has no way of its own to load one. */
+  #launchSkills: readonly string[] = [];
+
+  /** The launch skills it has still to be given ({@link launchedWith}). */
+  owes(skills: readonly string[]): void {
+    this.#launchSkills = skills;
+  }
+
+  override send(message: SentMessage, extras: TurnExtras): void {
+    const skills = this.#launchSkills;
+    if (skills.length === 0) {
+      super.send(message, extras);
+      return;
+    }
+    this.#launchSkills = [];
+    skillsGoWith(this.ctx.instanceId, message.uuid);
+    super.send(
+      {
+        ...message,
+        message: {
+          ...message.message,
+          content: remindedContent(message.message.content, [...skills]),
+        },
+      },
+      extras
+    );
+  }
+
   write(command: AgyHostCommand): Promise<void> {
     return this.line.write(command);
   }
@@ -526,6 +565,31 @@ const atCloneRoot = async (ctx: HarnessContext): Promise<void> => {
   }
 };
 
+/** The words of each skill `names` names, read from CawCo's own files ({@link withFleetNamed}); one this machine has not refuses the start. */
+const skillWords = async (
+  names: readonly string[],
+  cwd: string
+): Promise<string[]> => {
+  if (names.length === 0) {
+    return [];
+  }
+  const known = await withFleetNamed(
+    names.map((name) => `/${name}`).join(" "),
+    { keys: () => [], get: () => undefined },
+    cwd
+  );
+  return await Promise.all(
+    names.map(async (name) => {
+      const path = known.get(name)?.path;
+      if (!path) {
+        throw new Error(`Antigravity has no skill “${name}” at ${cwd}.`);
+      }
+      const words = await readFile(path, "utf8");
+      return skillText(name, path, frontMatterBlock(words)?.body ?? words);
+    })
+  );
+};
+
 /**
  * Whether `spec` continues a conversation of agy's own default home: one
  * the person started in agy's terminal, which runs there, under agy's own
@@ -569,6 +633,10 @@ export const spawnAgy = async (
   if (!own && accountId && spec.resume) {
     await bringAgyConversation(spec.resume.sessionKey, accountId);
   }
+  const skills = await skillWords(
+    launchedWith(ctx.instanceId, spec.skills),
+    ctx.cwd
+  );
   const place = own ? undefined : await placeOf(spec, ctx);
   const launch = await runPromise(
     (own || !accountId
@@ -667,6 +735,7 @@ export const spawnAgy = async (
     await session.stop().catch(() => undefined);
     throw error;
   }
+  session.owes(skills);
   return session;
 };
 
@@ -715,6 +784,9 @@ export const adoptAgy = async (
   const state = agyHostState(await session.request({ type: "snapshot" }));
   session.sayHeld(state);
   session.parkAgain(state);
+  session.owes(
+    await skillWords(owedSkills(instanceId, new Set(state.held)), ctx.cwd)
+  );
   return session;
 };
 

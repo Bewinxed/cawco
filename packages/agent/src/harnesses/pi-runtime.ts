@@ -114,6 +114,7 @@ import type {
   TurnExtras,
 } from "../harness";
 import { cannot } from "../harness";
+import { skillText } from "../launch-skills";
 import type { McpGate } from "../mcp-gate";
 import { acknowledgeSessionCredential } from "../session-identity";
 import { piCompactsAt } from "./compaction-points";
@@ -2197,12 +2198,10 @@ const loadSkills = async (
     if (!skill) {
       throw new Error(`pi has no skill “${name}” at ${cwd}.`);
     }
-    const body = stripFrontmatter(
-      await readFile(skill.filePath, "utf8")
-    ).trim();
+    const body = stripFrontmatter(await readFile(skill.filePath, "utf8"));
     await session.sendCustomMessage({
       customType: LOADED_SKILL,
-      content: `<skill name="${skill.name}" location="${skill.filePath}">\nReferences are relative to ${skill.baseDir}.\n\n${body}\n</skill>`,
+      content: skillText(skill.name, skill.filePath, body),
       display: false,
     });
   }
