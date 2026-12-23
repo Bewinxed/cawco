@@ -249,12 +249,15 @@ import {
 import { installMoved, installProject, type ProjectAt } from "./stage-install";
 import { StageRefusal, WorkspaceNotHere } from "./stage-refusal";
 import {
+  acrossRestarts,
   closeReaders,
   idleReaders,
   listenerFor,
   measureBuilt,
+  newViteServer,
   type Rendered,
   renderCanvas,
+  type ViteServer,
 } from "./stage-render";
 import { userBun } from "./user-bun";
 import { keepPlace, workspaceRefs } from "./workspace-records";
@@ -475,6 +478,8 @@ interface Stage {
   status: StageStatus;
   /** Open sockets through a preview of it. */
   viewers: number;
+  /** Its toolchain's Vite server, as its host says it ({@link heard}). */
+  readonly vite: ViteServer;
   /** The workspace or place the hub names it by. */
   readonly workspace: WorkspaceRef;
 }
@@ -884,6 +889,7 @@ type StagePlace = Omit<
   | "slept"
   | "startedAt"
   | "viewers"
+  | "vite"
 >;
 
 /** A preview server's place: the command it runs, known. */
@@ -904,6 +910,7 @@ function newStage(found: StagePlace): Stage {
     slept: false,
     startedAt: 0,
     viewers: 0,
+    vite: newViteServer(),
   };
   stages.set(found.key, stage);
   return stage;
@@ -1093,7 +1100,9 @@ const watchStage = (
  * long as the stage shows life (core `boundedWhileLive`): each chunk of its
  * answer, each chunk its process writes, each beat its processes spent CPU
  * time ({@link watchStage}). One quiet for the fleet's quiet spell fails
- * with {@link Unanswered} "timeout"; its process's exit, "dead".
+ * with {@link Unanswered} "timeout"; its process's exit, "dead". It waits
+ * for a Vite that is starting its server again, and a read one cut is made
+ * again ({@link acrossRestarts}); a write is sent once.
  */
 const askStage = Effect.fnUntraced(function* <T>(
   stage: Stage,
@@ -1126,7 +1135,7 @@ const askStage = Effect.fnUntraced(function* <T>(
     child.once("exit", exit);
     return Effect.sync(() => child.off("exit", exit));
   });
-  return yield* boundedWhileLive((alive) =>
+  const asked = boundedWhileLive((alive) =>
     Effect.raceFirst(
       fromPromise(async (signal) => {
         // An abort is the read's own let-go, which its bound answers.
@@ -1164,6 +1173,9 @@ const askStage = Effect.fnUntraced(function* <T>(
       exited
     )
   );
+  return yield* body
+    ? Effect.andThen(stage.vite.serving.await, asked)
+    : acrossRestarts(stage.vite, asked);
 });
 
 /** The refusal in words a stage's failed answer carries (`{ error }`); none when it carries none. */
@@ -1241,6 +1253,7 @@ function kill(stage: Stage): void {
   const { life } = stage;
   stage.life = undefined;
   stage.child = undefined;
+  stage.vite.serving.openUnsafe();
   if (life) {
     runFork(Scope.close(life, Exit.void));
   }
@@ -1580,6 +1593,13 @@ const heard = (stage: Stage, word: HostWord): boolean => {
   if (word.cawco === "ready") {
     stage.restartsOn = word.restartsOn ?? [];
     return true;
+  }
+  if (word.cawco === "restarting") {
+    stage.vite.begun += 1;
+    stage.vite.serving.closeUnsafe();
+  }
+  if (word.cawco === "restarted") {
+    stage.vite.serving.openUnsafe();
   }
   if (word.cawco === "errors") {
     stage.errors = word.errors ?? [];
@@ -2370,7 +2390,8 @@ export async function renderStage(
       reached,
       stage.port,
       { ...ask, files },
-      signal
+      signal,
+      stage.vite
     );
   } finally {
     release();

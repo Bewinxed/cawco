@@ -269,6 +269,8 @@ interface DevServer {
       ) => void
     ) => void;
   };
+  /** Vite's start of its whole server again, its own answer to a config or env file's change and what a plugin calls for its own. */
+  restart: (forceOptimize?: boolean) => Promise<void>;
   /** Vite's SSR transform (its `ssrTransform`, exported as `moduleRunnerTransform`): code in the shape a `ModuleRunner` evaluates, its map from the code it was handed, and what that imports statically. */
   ssrTransform: (
     code: string,
@@ -3034,6 +3036,42 @@ function freshen(dev: DevServer): void {
   }
 }
 
+/** Whether Vite is starting its server again now. */
+let restarting = false;
+/** The process's own `fetch`, before any plugin wrapped it. */
+const ownFetch = globalThis.fetch;
+
+/**
+ * Tells the daemon each time Vite starts its server again, as it begins and
+ * once it has ended (agent stage-render.ts `ViteServer`): the old server
+ * closes every connection it holds before the new one listens on its port
+ * (Vite 8.4 `restartServer`: `_closeServer`, then `listen`), so what the
+ * daemon asks between the two is refused by a stage that is well. Asked
+ * again while one runs, Vite joins it.
+ *
+ * The new server's plugins find the process's own `fetch`: SvelteKit's
+ * wraps the global one each time a dev server starts and never puts it back
+ * (Kit 3.5 `exports/vite/dev/index.js`, github.com/sveltejs/kit/issues/18145), so each wrapper kept the server
+ * before it, its module graph and all, some 200 MB a restart.
+ */
+function sayRestarts(dev: DevServer): void {
+  const restart = dev.restart.bind(dev);
+  dev.restart = (forceOptimize) => {
+    globalThis.fetch = ownFetch;
+    const run = restart(forceOptimize);
+    if (!restarting) {
+      restarting = true;
+      say("restarting");
+      const ended = () => {
+        restarting = false;
+        say("restarted");
+      };
+      run.then(ended, ended);
+    }
+    return run;
+  };
+}
+
 /** The key a page loaded now asks for its modules under: the files' generation and the dependencies' build. */
 const generationOf = (dev: DevServer): string => {
   const deps = dev.environments.client.depsOptimizer?.metadata.browserHash;
@@ -5195,6 +5233,7 @@ function cawcoStage() {
       // A server Vite (re)started (its config, a file the config imports or an env file changed: its own restart) serves at new addresses, and so does one that let go of a module.
       rekey();
       rekeyOnInvalidate(dev);
+      sayRestarts(dev);
       // A file the watcher reports is Vite's to let go of: no page load need look at it again (freshen).
       const reported = (abs: string) => {
         readAs.delete(abs);

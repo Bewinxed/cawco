@@ -450,9 +450,17 @@ function newDrawing(): Drawing {
 /** A state named by the panel or the page's address, resolved to its section, the story drawn and its args; or why it can't be, in words. */
 function resolveState(page: Page, ref: StateRef): Target | { refused: string } {
   const section = page.sectionOf(ref.file);
-  const sheet = section?.mod?.SHEET;
-  if (!(section && sheet)) {
+  if (!section) {
     return { refused: `${ref.file} is no states file of this canvas.` };
+  }
+  const sheet = section.mod?.SHEET;
+  if (!sheet) {
+    return {
+      refused: stageRenderWords.sectionUnloaded(
+        ref.file,
+        section.failure?.error.message ?? null
+      ),
+    };
   }
   const drawn = storyOf(ref);
   const story = sheet.stories.find((one) => one.name === drawn);
@@ -1483,7 +1491,7 @@ export function bootStage(
     failed: { message: said, stack: said },
   });
 
-  /** A state the panel names, resolved once its states file has loaded. */
+  /** A state the panel or a measured move names, resolved once its states file has loaded. */
   async function targetOf(
     ref: StateRef
   ): Promise<Target | { refused: string }> {
@@ -3108,7 +3116,7 @@ export function bootStage(
     if (file === undefined || story === undefined) {
       return { refused: `No state ${ask.key} on this page.` };
     }
-    const target = resolved({ file, story });
+    const target = await targetOf({ file, story });
     if ("refused" in target) {
       return target;
     }
