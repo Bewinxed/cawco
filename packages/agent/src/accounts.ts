@@ -1110,6 +1110,21 @@ const shareDirNow = async (
 export const accountClaudeJsons = (): string[] =>
   accountIds().map(accountClaudeJson);
 
+/** What each harness keeps of an account before its store goes ({@link beforeAccountGoes}). */
+const keepers = new Set<(account: string) => Promise<void>>();
+
+/**
+ * Has `keep` run before any account's store here is deleted
+ * ({@link removeAccountDir}): a harness that keeps conversations in it moves
+ * them out (Antigravity's, harnesses/agy-move.ts). One that throws stops the
+ * deletion, and the store stays.
+ */
+export const beforeAccountGoes = (
+  keep: (account: string) => Promise<void>
+): void => {
+  keepers.add(keep);
+};
+
 /**
  * The account's store on this machine (`~/.cawco/accounts/<id>`), gone: its
  * credential with it, once its harness signed it out. The one way any
@@ -1117,7 +1132,8 @@ export const accountClaudeJsons = (): string[] =>
  * Claude session that ran in its dir is carried out first ({@link
  * retireConfigDir}), into `into`'s dir when the account is joined into
  * another, else into {@link claudeHome}, the dir of a session on no account,
- * which is what each of their rows says once the account is gone.
+ * which is what each of their rows says once the account is gone; what
+ * another harness keeps there is moved out by it ({@link beforeAccountGoes}).
  */
 export const removeAccountDir = async (
   account: string,
@@ -1132,6 +1148,9 @@ export const removeAccountDir = async (
         `[accounts] ${account}: ${moved} session(s) carried into ${target} before its dir goes`
       );
     }
+  }
+  for (const keep of keepers) {
+    await keep(account);
   }
   await removeAccountRoot(account);
 };

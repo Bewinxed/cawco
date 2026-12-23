@@ -8,6 +8,7 @@ import {
   accountProvidersOf,
   CLAUDE_PROVIDER,
   moveBar,
+  moveBarWords,
   routesOnePlan,
 } from "@cawco/core/accounts";
 import { AGY_PROVIDER } from "@cawco/core/harness/agy-account";
@@ -61,10 +62,12 @@ export const createLaunchAccounts = (ctx: LaunchAccountsContext) => {
           one.machineId === machineId &&
           one.state === "signed-in"
       );
-  /** The account `instanceId`'s last turn ran on. */
+  /** The account `instanceId`'s last turn ran on, one the hub removed since included. */
   const ranOn = (instanceId: string): MovableAccount | undefined => {
     const last = ctx.db.turnUsage.lastAccountOf(instanceId);
-    return last ? ctx.db.accounts.get(last) : undefined;
+    return last
+      ? (ctx.db.accounts.get(last) ?? ctx.db.accounts.removedAgy(last))
+      : undefined;
   };
   /**
    * The account `row`'s conversation is on: the one it names, but where the
@@ -202,6 +205,37 @@ export const createLaunchAccounts = (ctx: LaunchAccountsContext) => {
   };
 
   /**
+   * `row` placed (placement.ts `place`) among `input`'s accounts its
+   * conversation can go on on (core `moveBar`); refused, saying why, when
+   * there are accounts and none is one. It keeps off an account a provider
+   * refused its model, as a start whose model the hub picks does
+   * (account-marks.ts).
+   */
+  const placedWhole = (
+    machineId: string,
+    row: { harness: HarnessKind; id: string; model?: string | null },
+    input: NonNullable<ReturnType<typeof ctx.placementInput>>
+  ): ReturnType<typeof placeAccount> => {
+    const ran = ranOn(row.id);
+    const accounts = input.accounts.filter(
+      (one) => !(ran && moveBar(ran, one))
+    );
+    const [barred] = input.accounts;
+    if (ran && barred && accounts.length === 0) {
+      return { ok: false, refusal: `${moveBarWords(ran, barred)}.` };
+    }
+    return placeAccount({
+      ...input,
+      accounts,
+      ...keptOffIn(
+        ctx.db,
+        row.harness,
+        ctx.resolvedModel(machineId, row.harness, row.model)
+      ),
+    });
+  };
+
+  /**
    * The account a row with no account would be placed on now, like a new
    * session, and why, without placing it: a launch already placed holds its
    * account ({@link heldClaim}); one that ran from the machine's own login,
@@ -246,18 +280,7 @@ export const createLaunchAccounts = (ctx: LaunchAccountsContext) => {
       { projectId: row.projectId },
       undefined
     );
-    // It keeps off an account a provider refused its model, as a start
-    // whose model the hub picks does (account-marks.ts).
-    const placed = input
-      ? placeAccount({
-          ...input,
-          ...keptOffIn(
-            ctx.db,
-            row.harness,
-            ctx.resolvedModel(machineId, row.harness, row.model)
-          ),
-        })
-      : undefined;
+    const placed = input && placedWhole(machineId, row, input);
     if (!placed?.ok) {
       return placed ? { refusal: placed.refusal } : {};
     }
@@ -266,6 +289,21 @@ export const createLaunchAccounts = (ctx: LaunchAccountsContext) => {
       : {};
   };
 
+  /**
+   * An Antigravity row a sign-out left on no account, back on the account
+   * its last turn ran on once that is signed in on its machine again: its
+   * conversation was that account's. Undefined for any other row.
+   */
+  const backWhereItRan = (
+    machineId: string,
+    row: { harness: HarnessKind; id: string }
+  ): { accountId: string; placed: string } | undefined => {
+    const ran = ranOn(row.id);
+    return ran?.provider === AGY_PROVIDER &&
+      signedInFor(row.harness, ran.id, machineId)
+      ? { accountId: ran.id, placed: "its conversation ran there last" }
+      : undefined;
+  };
   /**
    * A row a one plan's removal or sign-out left on no account (core
    * `isOnePlan`, `routesOnePlan`): back on that plan once it is signed in
@@ -281,7 +319,7 @@ export const createLaunchAccounts = (ctx: LaunchAccountsContext) => {
     { accountId: string; placed: string } | { refusal: string } | undefined => {
     const left = ctx.db.accounts.strandedOf(row.id);
     if (!(left?.provider && routesOnePlan(left.provider))) {
-      return;
+      return backWhereItRan(machineId, row);
     }
     const words = onePlanWords(left.provider);
     const plan = left.accountId

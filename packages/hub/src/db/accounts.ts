@@ -16,15 +16,17 @@ import {
   CLAUDE_PROVIDER,
   defaultRouting,
   type HomeStore,
+  type MovableAccount,
   type ProviderRouting,
   RESTRICTIVE_AT_LIMIT,
   type RefusalReach,
 } from "@cawco/core/accounts";
 import { ACCOUNT_HUES, type AccountHue } from "@cawco/core/accounts/kinds";
 import { withClaudeReleases } from "@cawco/core/claude-releases";
-import type {
-  AgyAccountRecord,
-  AgyMethod,
+import {
+  AGY_PROVIDER,
+  type AgyAccountRecord,
+  type AgyMethod,
 } from "@cawco/core/harness/agy-account";
 import type { ModelInfo } from "@cawco/core/harness/kinds";
 import type { BuildInfo } from "@cawco/core/protocol";
@@ -275,6 +277,8 @@ export interface AccountsDb {
     why: "removed" | "joined",
     leavesOn?: readonly string[]
   ) => boolean;
+  /** The Antigravity account `id` this hub removed, as far as a move of its conversations reads it (core `moveBar`). */
+  readonly removedAgy: (id: string) => MovableAccount | undefined;
   /** Of `ids`, the ones this hub removed. */
   readonly removedOf: (ids: readonly string[]) => string[];
   readonly removeMove: (
@@ -776,7 +780,7 @@ export const accountsDb = (db: BunSQLiteDatabase): AccountsDb => {
             .run();
           const removedAt = new Date();
           tx.insert(removedAccounts)
-            .values({ id, removedAt, why })
+            .values({ id, removedAt, why, agyMethod: gone.agyMethod })
             .onConflictDoNothing()
             .run();
           if (leavesOn.length > 0) {
@@ -820,6 +824,16 @@ export const accountsDb = (db: BunSQLiteDatabase): AccountsDb => {
             .where(inArray(removedAccounts.id, [...ids]))
             .all()
             .map((row) => row.id),
+    removedAgy: (id) => {
+      const method = db
+        .select({ method: removedAccounts.agyMethod })
+        .from(removedAccounts)
+        .where(eq(removedAccounts.id, id))
+        .get()?.method;
+      return method
+        ? { id, provider: AGY_PROVIDER, agy: { method } }
+        : undefined;
+    },
     signins: () =>
       db
         .select()

@@ -27,6 +27,8 @@ import {
   AGY_SESSION_DIR_NAME,
   agyAccountHome,
   agyAccountRecord,
+  agyKeptHome,
+  agyKeptRoot,
   agyOwnHome,
   agySessionDir,
 } from "@cawco/core/paths/harnesses";
@@ -43,6 +45,8 @@ export interface AgyStore {
   /** Its app-data dir, where its conversations are. */
   readonly dir: string;
   readonly home: string;
+  /** What the account's conversations were kept in as it left this machine (agy-move.ts `keepAgyConversations`): no agy runs on it. */
+  readonly kept?: true;
 }
 
 const GcpPlaceSchema = Schema.Struct({
@@ -79,9 +83,44 @@ export const accountStore = (accountId: string): AgyStore => {
   return { accountId, home, dir: join(home, AGY_APP_DATA) };
 };
 
+/** Where account `accountId`'s conversations are kept once it leaves this machine. */
+export const keptStore = (accountId: string): AgyStore => {
+  const home = agyKeptHome(accountId);
+  return { accountId, home, dir: join(home, AGY_APP_DATA), kept: true };
+};
+
+/** The method a kept store's account signed in by: its record's `method` alone, never a place or a credential. */
+const keptMethodFile = (store: AgyStore): string =>
+  join(store.home, "method.json");
+
+/** Kept store `store` says its account signed in by `method`; none when its record named none. */
+export const noteKeptMethod = async (
+  store: AgyStore,
+  method: AgyMethod | undefined
+): Promise<void> => {
+  if (method) {
+    await writeStateFile(
+      keptMethodFile(store),
+      `${JSON.stringify({ method })}\n`,
+      { mode: 0o600 }
+    );
+  }
+};
+
 /** The method the account of store `store` signs in by; none when nothing here says. */
 export const agyStoreMethod = (store: AgyStore): AgyMethod | undefined =>
-  store.accountId ? agyRecordOn(store.accountId)?.method : undefined;
+  recordAt(
+    store.kept ? keptMethodFile(store) : agyAccountRecord(store.accountId ?? "")
+  )?.method;
+
+/** The accounts whose conversations are kept here ({@link keptStore}). */
+const keptAccountIds = (): string[] => {
+  try {
+    return readdirSync(agyKeptRoot()).toSorted();
+  } catch {
+    return [];
+  }
+};
 
 /** The store of agy's own default home. */
 const ownStore = (): AgyStore => {
@@ -104,9 +143,10 @@ export const agyAccountIds = (): string[] => {
   }
 };
 
-/** Every store on this machine: each account's, then agy's own when it has one. */
+/** Every store on this machine: each account's, what an account that left kept, then agy's own when it has one. */
 export const allStores = (): AgyStore[] => [
   ...agyAccountIds().map(accountStore),
+  ...keptAccountIds().map(keptStore),
   ...(existsSync(ownStore().dir) ? [ownStore()] : []),
 ];
 

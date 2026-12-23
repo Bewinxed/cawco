@@ -374,7 +374,7 @@ export const accountRoutes = ({
           code: "not-signed-out",
           detail: [
             failed.length > 0
-              ? `${failed.join(", ")} did not sign ${named} out.`
+              ? `${named} was not removed. ${failed.join("; ")}.`
               : "",
             silent.length > 0
               ? `${silent.join("; ")}, so whether ${named} was signed out there is not known.`

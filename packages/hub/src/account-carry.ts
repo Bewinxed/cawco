@@ -572,7 +572,7 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
 
   /**
    * {@link forgetOn} on each of `machineIds`, one at a time: the machines
-   * that refused (`failed`), the ones that did not answer in time, in words
+   * that refused and why, in words (`failed`), the ones that did not answer in time, in words
    * (`silent`), and those not connected, which forget it when they next
    * connect (`later`).
    */
@@ -595,7 +595,9 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
           break;
         case "answered":
           if (!answer.value.ok) {
-            failed.push(ctx.machineName(machineId));
+            failed.push(
+              `${ctx.machineName(machineId)} did not sign it out: ${answer.value.error ?? "it gave no reason"}`
+            );
           }
           break;
         default:

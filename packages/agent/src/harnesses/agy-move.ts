@@ -1,6 +1,7 @@
 /**
  * An Antigravity conversation moved between the stores CawCo keeps on this
- * machine: into the home of the account its session is to run on.
+ * machine: into the home of the account its session is to run on, and out
+ * of an account's home before that goes.
  *
  * agy opens a conversation by its own files alone ({@link
  * conversationFiles}): moved into another account's home, the conversation
@@ -26,6 +27,7 @@ import { onePlanWords } from "@cawco/core/words/one-plan";
 import { runPromise } from "../daemon-runtime";
 import { fromPromise } from "../rejected";
 import { relocate } from "../relocate";
+import { scrubAgyStore } from "./agy-scrub";
 import { findAgyConversation } from "./agy-store";
 import {
   type AgyStore,
@@ -33,7 +35,10 @@ import {
   agyStoreMethod,
   agyStoresHeld,
   conversationFiles,
+  conversationIds,
   keepAgyDeleted,
+  keptStore,
+  noteKeptMethod,
   sessionDirOf,
   unkeepAgyDeleted,
 } from "./agy-store-files";
@@ -75,7 +80,7 @@ const moveConversation = async (
 
 /** Store `store`, which holds a conversation, as the one `accountId`'s sessions run on. */
 const isHome = (store: AgyStore, accountId: string): boolean =>
-  store.accountId === accountId;
+  !store.kept && store.accountId === accountId;
 
 /** Why the conversation store `from` holds can't go into `accountId`'s home, in a clause; undefined when it can. */
 const barOf = (from: AgyStore, accountId: string): string | undefined => {
@@ -134,9 +139,15 @@ export const bringAgyConversation = (
     }
     const to = accountStore(accountId);
     // Read before the move, which the note's own store decides.
-    const dir = await sessionDirOf(from, id);
+    const dir = from.kept ? undefined : await sessionDirOf(from, id);
     const entries = await moveConversation(from, to, id);
     await unkeepAgyDeleted(to, id);
+    if (from.kept) {
+      if ((await conversationIds(from)).length === 0) {
+        await rm(from.home, { recursive: true, force: true });
+      }
+      return entries;
+    }
     // The account it left lists it no more.
     await keepAgyDeleted(from, id);
     if (dir) {
@@ -144,3 +155,39 @@ export const bringAgyConversation = (
     }
     return entries;
   });
+
+/**
+ * Account `accountId`'s conversations kept aside before its home on this
+ * machine goes (signed out here, or removed): each moved whole into its
+ * kept store, with the method the account signed in by, which says where
+ * each may go on, and nothing of its sign-in. A credential a tool call
+ * printed into one is scrubbed there as in any store. One that can't be
+ * moved throws, and the home stays.
+ */
+export const keepAgyConversations = async (
+  accountId: string
+): Promise<void> => {
+  const from = accountStore(accountId);
+  const ids = await conversationIds(from);
+  if (ids.length === 0) {
+    return;
+  }
+  const to = keptStore(accountId);
+  try {
+    await held(async () => {
+      await noteKeptMethod(to, agyStoreMethod(from));
+      for (const id of ids) {
+        await moveConversation(from, to, id);
+      }
+    });
+    await runPromise(scrubAgyStore(to));
+  } catch (error) {
+    throw new Error(
+      agyWords.notKept(error instanceof Error ? error.message : String(error)),
+      { cause: error }
+    );
+  }
+  console.info(
+    `[agy] account ${accountId}: ${ids.length} conversation(s) kept in ${to.home} before its home goes`
+  );
+};

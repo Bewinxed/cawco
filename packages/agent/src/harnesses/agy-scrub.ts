@@ -360,7 +360,7 @@ const scrubStore = async (store: AgyStore): Promise<void> => {
 };
 
 /** Account store `store` scrubbed of every credential CawCo holds, one at a time in this agent: each reads its record afresh and writes it whole. */
-const scrubAgyStore = (store: AgyStore) =>
+export const scrubAgyStore = (store: AgyStore) =>
   agyStoresHeld.withPermit(fromPromise(() => scrubStore(store)));
 
 /** {@link scrubAgyStore} on its own fiber, its failure said: a launch or a host's end goes on without waiting for it. */
