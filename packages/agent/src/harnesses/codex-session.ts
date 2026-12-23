@@ -97,7 +97,7 @@ import {
   CodexPeer,
   type CodexServerRequest,
 } from "./codex-rpc";
-import { commandEnv } from "./command-env";
+import { commandEnv, startedCredential } from "./command-env";
 import { credentialControls } from "./credential-controls";
 import { sessionMemory } from "./session-memory";
 import { sessionOpened } from "./session-opened";
@@ -1400,9 +1400,13 @@ class CodexSession implements HarnessSession {
     };
   }
 
-  /** A session taken back keeps the credential its thread started with, which this agent was handed again in the spawn. */
-  async #verifyCredential(): Promise<{ credential?: string }> {
-    const credential = this.#ctx.sessionCredential;
+  /**
+   * The credential a session taken back was launched with, which its
+   * app-server holds for its commands ({@link startedCredential}) and in its
+   * thread's config: proved to the hub again, which refuses one it revoked.
+   */
+  async #verifyCredential(): Promise<{ credential: string }> {
+    const credential = await startedCredential(this.#pid, this.#ctx.instanceId);
     if (!credential) {
       throw new Error("This Codex session holds no CawCo session credential.");
     }
