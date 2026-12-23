@@ -15,6 +15,7 @@ import type {
   AccountSigninAnswer,
   PendingAccountSignin,
 } from "@cawco/core/accounts";
+import { readWithin } from "@cawco/core/bounded";
 import { detach } from "@cawco/core/detach";
 import { isLoopbackSource } from "@cawco/core/fleet";
 import { accountsWords } from "@cawco/core/words/accounts";
@@ -61,15 +62,10 @@ async function comesBack(link: string): Promise<boolean> {
   if (!(back && isLoopbackSource(location.href))) {
     return false;
   }
-  try {
-    await fetch(back.origin, {
-      mode: "no-cors",
-      signal: AbortSignal.timeout(REACH_MS),
-    });
-    return true;
-  } catch {
-    return false;
-  }
+  const asked = await readWithin(REACH_MS, (signal) =>
+    fetch(back.origin, { mode: "no-cors", signal })
+  ).catch(() => null);
+  return asked?.kind === "answered";
 }
 
 /** How long to leave the hub, once it went unheard, before it is asked again. Our call. */
