@@ -7,7 +7,9 @@
    * (preview/open-in-panel.ts), and says so (`picked`), for the focus to go
    * there and come back to its card (SideSplit). One the hub would not show brings the pane back to
    * this list (`refused`), the refusal said over it with Try again, kept
-   * through a reload (refusals.svelte.ts). The empty state's
+   * through a reload (refusals.svelte.ts); one an address asked for (a chip
+   * on a task's page, reference-open.svelte.ts `openRefusedIn`) is said here
+   * the same way. The empty state's
    * ask and Attach move the focus into the session's composer and Files goes
    * (`leave`); Show in conversation takes the transcript to the message and
    * puts Files away.
@@ -18,6 +20,7 @@
   import { failureClause } from "#lib/platform/hub-read.js";
   import { barGlass } from "../bar-glass.svelte";
   import { openInPanel } from "../preview/open-in-panel";
+  import { openRefusedIn } from "../reference-open.svelte";
   import { refusals } from "../refusals.svelte";
   import { askOpenAt } from "../transcript/open-at.svelte";
   import FilesList from "./FilesList.svelte";
@@ -52,7 +55,7 @@
   const pickRefused = $derived.by(() => {
     const said = refusals.get(pickKey);
     if (!said) {
-      return null;
+      return openRefusedIn(instanceId);
     }
     const asked = PickedArtifact.safeParse(said.asked);
     return asked.success
@@ -89,6 +92,10 @@
       ...(project ? { project } : {}),
     };
     refusals.delete(`files-pick:${session}`);
+    const addressed = openRefusedIn(session);
+    if (addressed) {
+      refusals.delete(addressed.key);
+    }
     const opening = openInPanel(session, id, { listed });
     picked(id, !barGlass.byPointer);
     try {

@@ -25,6 +25,7 @@
   import { type MarkLook, markLook, REFERENCE_LOOKS } from "./reference-looks";
   import { openThing } from "./reference-open.svelte";
   import { isThingKind, thingNamed } from "./reference-things.svelte";
+  import { sessionHere } from "./session-here";
   import { projectsStore } from "./stores/projects.svelte";
   import { besideHere } from "./tasks/beside-here";
 
@@ -55,6 +56,8 @@
 
   /** The conversation it stands in, which a task or a to-do stands beside. */
   const beside = besideHere();
+  /** The session whose panel an artifact opens in from here. */
+  const here = sessionHere();
 
   let chip = $state<HTMLElement>();
   // Inside the viewport: a chip near its end side peeks back from it.
@@ -82,7 +85,7 @@
     onclick={() => {
       peek.leave();
       if (thing) {
-        openThing(thing, beside?.(), chip);
+        openThing(thing, beside?.(), here?.(), chip);
       }
     }}
     onpointerenter={peek.rest}

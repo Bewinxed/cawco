@@ -102,10 +102,10 @@ const thing = (kind: ThingKind): ReferenceElement => ({
           : null,
     };
   },
-  follow: async (id, _here, beside) => {
+  follow: async (id, here, beside) => {
     const named = thingNamed(kind, id);
     if (named) {
-      await openThing(named, beside);
+      await openThing(named, beside, here);
     }
     return null;
   },

@@ -52,7 +52,11 @@
     sideToggles,
   } from "../session-side/side-state.svelte";
   import { SwitchHome } from "../session-side/switch-home.svelte";
-  import { closePreview, previewsStore } from "../stores/previews.svelte";
+  import {
+    closePreview,
+    previewsStore,
+    takePaneAsk,
+  } from "../stores/previews.svelte";
   import { besideAsked, putAway } from "../tasks/beside.svelte";
   import { type SideExpand, setSideExpand } from "./expand";
   import { pageAnchorOf } from "./page-anchor";
@@ -194,13 +198,11 @@
   }
 
   // An agent showing a preview brings it to the front; so does a task stood
-  // beside it, each time one is.
-  let previewAsks = untrack(() => previewsStore.previewRequests[viewId] ?? 0);
+  // beside it, each time one is, before this pane was built too.
   $effect(() => {
-    const now = previewsStore.previewRequests[viewId] ?? 0;
-    if (now !== previewAsks) {
-      previewAsks = now;
-      untrack(() => openOn("preview"));
+    const asked = takePaneAsk(viewId, tabs);
+    if (asked) {
+      untrack(() => openOn(asked));
     }
   });
   let previewWas = untrack(() => data.preview);
