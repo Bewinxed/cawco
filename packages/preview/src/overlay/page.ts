@@ -125,6 +125,12 @@ import {
   staysInView,
   watchFrames,
 } from "./frames";
+import {
+  giveHeadRoom,
+  headRoomAgain,
+  headRoomRule,
+  roomOverHead,
+} from "./head-room";
 import { hold, isHeld } from "./hold";
 import { heardFromHost, toHost } from "./host-origin";
 import { keepFoot, roomUnderFoot, startInk } from "./ink";
@@ -318,7 +324,7 @@ const anchoring = document.createElement("style");
 anchoring.textContent = `cawco-overlay::part(${TARGET_PART}) { ${onAnchor(TARGET_ANCHOR)} }
 :root[data-cawco-bare-scroll] { scrollbar-width: none !important; }
 :root[data-cawco-bare-scroll]::-webkit-scrollbar { display: none !important; }`;
-host.append(anchoring);
+host.append(anchoring, headRoomRule);
 const overlayBox = overlayTop(document);
 overlayBox.append(host);
 
@@ -989,16 +995,19 @@ function drawsDark(root: HTMLElement): boolean {
 /**
  * A light page in a dark frame stands on its own white canvas: its root
  * painted `Canvas` (white, in the light scheme the root now has) when
- * neither it nor its body paints a ground, so no body background loses its
- * way to the canvas.
+ * neither it nor its body paints a ground, a colour or a picture (a
+ * gradient), so no body background loses its way to the canvas.
  */
 function groundLight(root: HTMLElement) {
   const { body, defaultView: view } = root.ownerDocument;
-  if (
-    view &&
-    CLEAR.test(view.getComputedStyle(root).backgroundColor) &&
-    (!body || CLEAR.test(view.getComputedStyle(body).backgroundColor))
-  ) {
+  const bare = (el: HTMLElement | null) => {
+    const style = el && view?.getComputedStyle(el);
+    return (
+      !style ||
+      (CLEAR.test(style.backgroundColor) && style.backgroundImage === "none")
+    );
+  };
+  if (bare(root) && bare(body)) {
     root.style.backgroundColor = "Canvas";
   }
 }
@@ -1098,12 +1107,12 @@ const HEAD_ROOM_MOST = 200;
  * The room the host's floating head takes over the page's top, px (the
  * artifact panel's head, its glass over the frame), as iOS insets a scroll
  * view under a floating top bar ({@link headRoom}, which the pins' pills keep
- * clear of on any page). Only a document CawCo draws itself takes
- * it, one whose root says so (`data-cawco-head-room`: a decision page): its
- * own scroller pads its top by `--page-inset-top`, and the page's layout is
- * never pushed down. The host knows it takes it before it loads (core
- * `PreviewFrame.underHead`), and runs its frame to the card's top beneath the
- * head; any other page it stands under the room.
+ * clear of on any page). The host runs every page's frame to its card's top,
+ * under the head. A document CawCo draws itself (`data-cawco-head-room` on
+ * its root: a decision page) pads its own scroller by `--page-inset-top`; a
+ * page an agent wrote is given the room by the overlay (head-room.ts). A
+ * preview is someone's own app, and its layout is never changed: the head
+ * stands over its top.
  */
 function takeHeadRoom(said: unknown) {
   if (typeof said !== "number" || !Number.isFinite(said)) {
@@ -1113,7 +1122,18 @@ function takeHeadRoom(said: unknown) {
   const root = document.documentElement;
   if (root.hasAttribute("data-cawco-head-room")) {
     root.style.setProperty(PAGE_INSETS.top, `${headRoom}px`);
+  } else if (artifact.kind() === "page") {
+    giveHeadRoom(headRoom);
   }
+}
+
+/** Where the host last said the page stands ({@link takePlace}). */
+let stands: FramePlace = {};
+/** What of it the root's attributes say: written again once a morph has written the root as the new HTML has it. */
+function markPlace() {
+  const root = document.documentElement;
+  root.toggleAttribute("data-cawco-headed", stands.headed === true);
+  root.toggleAttribute("data-cawco-bare-scroll", stands.bareScroll === true);
 }
 
 /**
@@ -1127,9 +1147,8 @@ function takeHeadRoom(said: unknown) {
  * without it, the page moved as the hello stood it in its place.
  */
 function takePlace(place: FramePlace) {
-  const root = document.documentElement;
-  root.toggleAttribute("data-cawco-headed", place.headed === true);
-  root.toggleAttribute("data-cawco-bare-scroll", place.bareScroll === true);
+  stands = place;
+  markPlace();
   takeInset(place.inset);
   takeHeadRoom(place.headRoom);
 }
@@ -1140,9 +1159,11 @@ function takePlace(place: FramePlace) {
   }
 }
 
-/** The page as the doc has it, before the first paint the page reaches; a morph's new root takes the theme again. */
+/** The page as the doc has it, before the first paint the page reaches; a morph's new root takes the theme, its place and the head's room again. */
 function filled() {
   themed();
+  markPlace();
+  headRoomAgain();
   state.fill();
 }
 if (document.readyState === "loading") {
@@ -1663,9 +1684,15 @@ async function pageDrawn(
   heard: (message: string) => void,
   failedYet: () => boolean
 ): Promise<string | null> {
+  // The page's own top is the picture's: the room under the host's head is the host's (head-room.ts).
   const draw = () =>
     cropPicture(
-      { x: scrollX, y: scrollY, w: innerWidth, h: innerHeight },
+      {
+        x: scrollX,
+        y: Math.max(scrollY, roomOverHead()),
+        w: innerWidth,
+        h: innerHeight,
+      },
       heard,
       { area: THUMB_AREA, thumbnail: true }
     );
@@ -3004,7 +3031,7 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
     },
     "cawco:place": (message) => takeInset(message.inset),
     // The host's floating head over the page's top, px (the artifact
-    // panel's): a document CawCo draws takes it (`takeHeadRoom`).
+    // panel's): a page takes it (`takeHeadRoom`).
     "cawco:head-room": (message) => {
       takeHeadRoom(message.px);
       pins.draw();

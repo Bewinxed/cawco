@@ -3,9 +3,12 @@
  * space (reading.ts `contentAt`) names the page, and its pin stands at that
  * point of it. Its box is all the page scrolls through, never less than its
  * window, so a press under a short page's content lies in it, and a point
- * kept as fractions of it lies on the page at every width.
+ * kept as fractions of it lies on the page at every width. The room a host's
+ * head takes over the page (head-room.ts) is no part of it: a point kept
+ * without one stands on the same content under it.
  */
 import { type Box, inTop } from "./frames";
+import { roomOverHead } from "./head-room";
 import { roomUnderFoot } from "./ink";
 import { pageSized } from "./reading";
 import { scrollerRound } from "./scrollers";
@@ -20,7 +23,7 @@ import { hitsAt, isWhole } from "./trees";
 const pageCarrier = (doc: Document): Element | null => {
   const view = doc.defaultView ?? window;
   const root = doc.scrollingElement ?? doc.documentElement;
-  if (root.scrollHeight - roomIn(doc) > root.clientHeight) {
+  if (heightIn(doc) > root.clientHeight) {
     return null;
   }
   for (const hit of hitsAt(doc, view.innerWidth / 2, view.innerHeight / 2)) {
@@ -35,6 +38,19 @@ const pageCarrier = (doc: Document): Element | null => {
 /** What the overlay's own layers add to `doc`'s scroll, px: they stand in this page's alone. */
 const roomIn = (doc: Document): number =>
   doc === document ? roomUnderFoot() : 0;
+
+/** The room a host's head takes over `doc`'s content, px: given this page's alone. */
+const roomOver = (doc: Document): number =>
+  doc === document ? roomOverHead() : 0;
+
+/** How tall `doc`'s own page is, px, with none of the room round it: never less than its window. */
+const heightIn = (doc: Document): number => {
+  const root = doc.scrollingElement ?? doc.documentElement;
+  return Math.max(
+    root.scrollHeight - roomIn(doc) - roomOver(doc),
+    root.clientHeight
+  );
+};
 
 /** `doc`'s whole page in its own window, px: `carrier`'s content ({@link pageCarrier}), else the document's. */
 const wholeIn = (
@@ -54,9 +70,9 @@ const wholeIn = (
   const root = doc.scrollingElement ?? doc.documentElement;
   return new DOMRect(
     -view.scrollX,
-    -view.scrollY,
+    roomOver(doc) - view.scrollY,
     root.scrollWidth,
-    root.scrollHeight - roomIn(doc)
+    heightIn(doc)
   );
 };
 
@@ -89,9 +105,11 @@ export const placesOn = (doc: Document) => {
   const whole = wholeIn(doc, carrier);
   const x = whole.x + (carrier ? 0 : view.scrollX);
   const y = whole.y + (carrier ? 0 : view.scrollY);
+  const root = doc.scrollingElement ?? doc.documentElement;
+  const foot = carrier ? y + whole.height : root.scrollHeight - roomIn(doc);
   return (point: { x: number; y: number }) => ({
     left: `${(x + point.x * whole.width).toFixed(2)}px`,
     position: carrier ? "fixed" : "absolute",
-    top: `${(y + point.y * whole.height).toFixed(2)}px`,
+    top: `${Math.min(foot, y + point.y * whole.height).toFixed(2)}px`,
   });
 };
