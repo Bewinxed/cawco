@@ -62,6 +62,7 @@ import {
   SECTION_MENDED,
   SECTION_MISSING,
   SECTION_SWAPPED,
+  SECTION_THREW,
   SECTION_WRITTEN,
   type SectionPlan,
   type SheetOnPage,
@@ -641,18 +642,18 @@ function framePage(
     }
     return saidSince(since);
   }
+  /** What a section's own code threw, in the page's words. */
+  const thrownFailure = (error: unknown): SectionFailure => ({
+    kind: "page",
+    frame: null,
+    error: pageError(error, root, base),
+  });
   /** Why a section's import that began at `since` failed: the stage's words for it; else the page's own error. */
   async function loadFailure(
     error: unknown,
     since: number
   ): Promise<SectionFailure> {
-    return (
-      (await stageWords(since)) ?? {
-        kind: "page",
-        frame: null,
-        error: pageError(error, root, base),
-      }
-    );
+    return (await stageWords(since)) ?? thrownFailure(error);
   }
   /**
    * `load`'s modules, loaded again once the stage answers when the stage
@@ -698,13 +699,7 @@ function framePage(
         return { failure: await loadFailure(error, since) };
       }
     },
-    (error: unknown) => ({
-      failure: {
-        kind: "page" as const,
-        frame: null,
-        error: pageError(error, root, base),
-      },
-    })
+    (error: unknown) => ({ failure: thrownFailure(error) })
   );
 
   /* --- The CSS: interaction states and motion, rewritten as sheets come -- */
@@ -923,6 +918,8 @@ function framePage(
    * posted with the report (`threw`), so the stage tells its agent.
    */
   const thrown = new Map<string, StoryThrew>();
+  /** The sections a story of which threw since the section last loaded. */
+  const threwSinceLoad = new Set<Section>();
 
   /** What runs before each story's mount and after it; what a clean-up throws is a page error. */
   const preparer = new StoryPreparer(heard);
@@ -930,6 +927,7 @@ function framePage(
   /** A story's failure as its frame and the report say it. */
   const threwIn = (section: Section, name: string, error: unknown) => {
     const failure = pageError(error, root, base);
+    threwSinceLoad.add(section);
     thrown.set(`${section.file}|${name}`, {
       file: section.file,
       story: name,
@@ -1140,8 +1138,11 @@ function framePage(
 
   /** What the stage holds of a section's own stories, asked as it first loads. */
   const ownAsked = new Map<Section, Promise<OwnAsked>>();
-  /** Loads a section's states file into the width's document; the mode draws its stories. */
-  function loadSection(section: Section): Promise<void> {
+  /** Loads a section's states file into the width's document, at an address of its own (`fresh`) where it was loaded before; the mode draws its stories. */
+  function loadSection(
+    section: Section,
+    fresh = !!section.failure
+  ): Promise<void> {
     open();
     if (
       !(section.loading || section.loaded) &&
@@ -1175,15 +1176,15 @@ function framePage(
       const { entry } = frame;
       const since = performance.now();
       section.loadedFrom = Date.now();
+      threwSinceLoad.delete(section);
       let loaded: SectionModule;
       try {
         loaded = await fromStage(async () => {
-          const mod = namedOnly(
-            await entry.load(section.file, !!section.failure)
-          );
-          section.mod = mod;
+          // One load's alone: a load tried again asks anew, since a save between them moved what the first was answered.
           const own = ownAsked.get(section);
           ownAsked.delete(section);
+          const mod = namedOnly(await entry.load(section.file, fresh));
+          section.mod = mod;
           await ownMade(section, own);
           return mod;
         });
@@ -1326,14 +1327,56 @@ function framePage(
      * one the save broke waits for the save that mends it.
      */
     const swapPending = new Set<Section>();
+    /**
+     * The sections the coming update's save reaches that failed, or a story
+     * of which threw: loaded again as it applies. A framework swaps only
+     * what it drew, and a module a story imports as it renders that threw
+     * once throws the same at its address for good.
+     */
+    const failedReached = new Set<Section>();
     win.addEventListener(SECTION_SWAPPED, (event) => {
       for (const file of event.detail ?? []) {
         const section = sectionOf(file);
-        if (section?.loaded) {
+        if (section?.loaded && !threwSinceLoad.has(section)) {
           swapPending.add(section);
+        } else if (section) {
+          failedReached.add(section);
         }
       }
     });
+    /** A section that failed, or threw, loaded again as a save reaches it. */
+    const loadAgain = (section: Section) => {
+      section.loaded = false;
+      section.loading = undefined;
+      section.interactions.clear();
+      section.probes.clear();
+      quietly(
+        loadSection(section, true).then(() => {
+          dispatchEvent(new CustomEvent("cawco:hmr"));
+        })
+      );
+    };
+    /** The sections a save reached while they loaded. */
+    const reachedLoading = new Set<Section>();
+    /**
+     * A save reached a section that failed, threw or is still loading: it is
+     * loaded again, one still loading once that settles, however it does.
+     * What it loads may be from before the save, and Vite's client passes an
+     * update by for a module that has yet to run.
+     */
+    const saveReached = (section: Section) => {
+      if (section.loaded || (section.failure && !section.loading)) {
+        loadAgain(section);
+      } else if (section.loading && !reachedLoading.has(section)) {
+        reachedLoading.add(section);
+        quietly(
+          section.loading.then(() => {
+            reachedLoading.delete(section);
+            loadAgain(section);
+          })
+        );
+      }
+    };
     /** The sections a save swapped in place, read again off screen; a task after the update, when the words of a save that broke one, queued behind it in Vite's client, are heard. */
     const readSwapped = async (swapped: Section[]) => {
       await nextTask();
@@ -1353,6 +1396,7 @@ function framePage(
       if (!section) {
         return;
       }
+      threwSinceLoad.delete(section);
       // Loaded again: it is read as it is shown, never as swapped too.
       swapPending.delete(section);
       section.mod = mod;
@@ -1363,8 +1407,9 @@ function framePage(
       quietly(
         fromStage(() => ownMade(section)).then(
           () => {
-            // A save that broke it was said after this update began: it stays said until the next.
+            // Loaded again since, or a save that broke it was said after this update began: it stays said until the next.
             if (
+              section.mod !== mod ||
               (brokenAt.get(section.file) ?? Number.NEGATIVE_INFINITY) >= since
             ) {
               return;
@@ -1422,22 +1467,46 @@ function framePage(
         }
       }
     });
+    /*
+     * A module a drawn section is drawn from compiled and threw as the
+     * update ran it (its own code, or an import of a name that isn't
+     * there): the section says so as a load that threw does. Its framework
+     * can't swap it from here on, the module's run having let go of what it
+     * accepted (`createHotContext` clears its callbacks), so it stands as
+     * never loaded, and the next save that reaches it loads it again; at
+     * once where one has come already. One the stage broke says its words.
+     */
+    win.addEventListener(SECTION_THREW, (event) => {
+      const { error, files: reached, passed } = event.detail;
+      for (const file of reached) {
+        const section = sectionOf(file);
+        if (!section?.loaded || section.failure) {
+          continue;
+        }
+        brokenAt.set(section.file, performance.now());
+        section.failure = thrownFailure(error);
+        section.loaded = false;
+        section.loading = undefined;
+        mode()?.failed(section, section.failure);
+        if (passed) {
+          loadAgain(section);
+        }
+      }
+      later();
+    });
     // A states file it found missing is written: its section loads again, with no reload of the canvas.
     win.addEventListener(SECTION_WRITTEN, (event) => {
       const section = sectionOf(event.detail ?? "");
       if (!section || section.loaded || section.loading) {
         return;
       }
-      quietly(
-        loadSection(section).then(() => {
-          dispatchEvent(new CustomEvent("cawco:hmr"));
-        })
-      );
+      loadAgain(section);
     });
     /*
-     * A section that failed to load, named in an update Vite sends (a file
+     * A section that failed, named in an update Vite sends (a file
      * its graph imports changed: Vite's propagation reaches its section's
-     * module, which accepts itself), loads again. Its module never ran, so it
+     * module, which accepts itself) or drawn from the component it swaps
+     * (SECTION_SWAPPED, ahead of it), loads again. Its module never ran, so it
      * accepted nothing in this page, and Vite's client passes the update by
      * (`fetchUpdate`: no module of that path in `hotModulesMap`). The browser
      * keeps every module it fetched by its address, the failed one too ("If
@@ -1452,18 +1521,17 @@ function framePage(
      */
     win.addEventListener("cawco:updates", (event) => {
       const updated = new Set((event.detail ?? []).map(sectionOfPath));
+      const reached = new Set(failedReached);
+      failedReached.clear();
       for (const section of sections) {
+        const named = updated.has(section.file);
+        // One drawn and named, Vite loads again itself (`cawco:section`).
         if (
-          section.failure &&
-          !section.loaded &&
-          !section.loading &&
-          updated.has(section.file)
+          section.loaded
+            ? reached.has(section) && !named
+            : named || reached.has(section)
         ) {
-          quietly(
-            loadSection(section).then(() => {
-              dispatchEvent(new CustomEvent("cawco:hmr"));
-            })
-          );
+          saveReached(section);
         }
       }
     });

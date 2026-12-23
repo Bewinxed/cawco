@@ -3383,10 +3383,11 @@ export function bootStage(
     // A drawing whose story threw is mounted again: the save that broke it
     // may be fixed by this one, which its framework could not apply to a
     // story its boundary had taken down. One that throws again says so again.
+    // One whose section is loading again is drawn as that comes (`shown`).
     updated: () => {
       laid();
       const now = live;
-      if (fault && now && !failedCards.has(now.section.file)) {
+      if (fault && now?.section.loaded && !failedCards.has(now.section.file)) {
         page.quietly(queue(() => open(now, false)));
       }
     },

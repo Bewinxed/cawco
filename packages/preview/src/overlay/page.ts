@@ -52,6 +52,7 @@ import { REFERENCE_FACES } from "@cawco/core/reference-faces";
 import { OPEN_REFERENCE_ASK } from "@cawco/core/reference-href";
 import { paneKeyOf, shellShortcutOf } from "@cawco/core/shell-shortcuts";
 import {
+  LISTENING,
   STAGE_COMPARE,
   STAGE_DIALS,
   STAGE_DIALS_WRITTEN,
@@ -839,16 +840,17 @@ const documentDrawn = new Promise<void>((done) => {
 /** Whether this document's host greeted it (`cawco:hello`): its ready then says the page stands in the host's theme and place. */
 let greeted = false;
 
-function ready() {
-  documentDrawn.then(() => {
-    post("cawco:ready", {
-      url: location.href,
-      title: document.title,
-      greeted,
-    });
-    // A page that broke as it loaded is still broken, whatever it answers.
-    tellBroken();
+/** Tells the host the page stands drawn and hears it: once its document is drawn, and what it set at `LISTENING` (core stage-graph.ts), if anything, has come. */
+async function ready() {
+  await documentDrawn;
+  await (window as { [LISTENING]?: Promise<void> })[LISTENING];
+  post("cawco:ready", {
+    url: location.href,
+    title: document.title,
+    greeted,
   });
+  // A page that broke as it loaded is still broken, whatever it answers.
+  tellBroken();
 }
 
 /**

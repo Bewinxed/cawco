@@ -24,6 +24,7 @@ import {
   SECTION_BROKEN,
   SECTION_MENDED,
   SECTION_SWAPPED,
+  SECTION_THREW,
   SECTION_WRITTEN,
   type SectionPlan,
   type SectionSheet,
@@ -709,6 +710,12 @@ declare global {
     [SECTION_BROKEN]: CustomEvent<string[]>;
     [SECTION_MENDED]: CustomEvent<string[]>;
     [SECTION_SWAPPED]: CustomEvent<string[]>;
+    /** `passed`: another update came before the stage's answer, so the error may be of code already mended. */
+    [SECTION_THREW]: CustomEvent<{
+      error: unknown;
+      files: string[];
+      passed: boolean;
+    }>;
   }
 }
 
