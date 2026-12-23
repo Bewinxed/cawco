@@ -32,6 +32,7 @@ import {
   statAt,
 } from "./byte-names";
 import { REFLOG_BUNDLE } from "./carry";
+import { saysNoRoom } from "./disk-full";
 import type { WorktreeAt } from "./folder-inventory";
 import { removeTree } from "./remove-tree";
 
@@ -340,7 +341,12 @@ export const putGitBack = async (
   const kept = gitKeptOf(path);
   const refused = await putCommitsBack(path, at.common).then(
     () => undefined,
-    (error: Error) => error.message
+    (error: Error) => {
+      if (saysNoRoom(error)) {
+        throw error;
+      }
+      return error.message;
+    }
   );
   if (refused) {
     return refused;

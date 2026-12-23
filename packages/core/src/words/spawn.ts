@@ -51,6 +51,15 @@ export const spawnWords = {
    */
   folderCommitGone: (path: string, commit: string, root: string) =>
     `The session's folder ${path} can't be made again, so it didn't start: its commit ${commit} is no longer in ${root} or its remote. Bring that commit back there, or continue the session in a new one.`,
+  /** A session's own folder that couldn't be made, or put away, because a disk is full: `disk` where it is mounted, `free` what it has, and `need` what the folder takes, when that is known. */
+  folderNoRoom: (
+    path: string,
+    act: "made" | "put away",
+    disk: string,
+    free: string,
+    need: string | undefined
+  ) =>
+    `The disk at ${disk} is full, so the session's folder ${path} couldn't be ${act}: it has ${free} free${need ? `, and the folder needs ${need}` : ""}. Free up space there, then try again.`,
   /**
    * A start refused because its project's starting-set file does not read
    * (hub server.ts `startingSetOf`), to the agent or person who asked: it

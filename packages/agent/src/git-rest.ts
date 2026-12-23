@@ -11,6 +11,7 @@
  * stopped with a clean tree, and a merge whose result is HEAD's own tree,
  * were (2026-12-23).
  */
+import { unlessGone } from "@cawco/core/absent";
 import { heldWords } from "@cawco/core/words/workspace-holding";
 import { type Bytes, namesIn, pathIn, shown, statAt } from "./byte-names";
 
@@ -48,7 +49,7 @@ const RESTING: Record<Checkout, ReadonlySet<Bytes>> = (() => {
     "logs",
   ];
   return {
-    worktree: new Set([...both, "commondir", "gitdir"]),
+    worktree: new Set([...both, "commondir", "gitdir", "refs"]),
     clone: new Set([
       ...both,
       "branches",
@@ -96,12 +97,17 @@ export const unrestedIn = async (
   const names = (await namesIn(gitDir)).filter(
     (name) => !(RESTING[checkout].has(name) || SHARED_INDEX.test(name))
   );
-  if (checkout === "worktree" && (await statAt(pathIn(gitDir, "logs")))) {
-    names.push(
-      ...(await namesIn(pathIn(gitDir, "logs")))
-        .filter((name) => name !== "HEAD")
-        .map((name) => pathIn("logs", name))
-    );
+  if (checkout === "worktree") {
+    // What is under these says more than their own names: its HEAD's reflog
+    // is at rest, and `refs/bisect` is a bisect's.
+    for (const dir of ["logs", "refs"]) {
+      const under = await namesIn(pathIn(gitDir, dir)).catch(unlessGone([]));
+      names.push(
+        ...under
+          .map((name) => pathIn(dir, name))
+          .filter((name) => name !== "logs/HEAD")
+      );
+    }
   }
   const found: Bytes[] = [];
   for (const name of names) {
@@ -119,9 +125,15 @@ export const unrestedIn = async (
 
 /** The operation a name in a git directory says is under way, by git's own files for it (wt-status.c `wt_status_get_state`). */
 const OPERATIONS: Readonly<Record<string, string>> = {
+  BISECT_ANCESTORS_OK: "bisect",
+  BISECT_EXPECTED_REV: "bisect",
+  BISECT_FIRST_PARENT: "bisect",
+  BISECT_HEAD: "bisect",
   BISECT_LOG: "bisect",
   BISECT_NAMES: "bisect",
+  BISECT_RUN: "bisect",
   BISECT_START: "bisect",
+  BISECT_TERMS: "bisect",
   CHERRY_PICK_HEAD: "cherry-pick",
   MERGE_HEAD: "merge",
   MERGE_MODE: "merge",
@@ -129,6 +141,8 @@ const OPERATIONS: Readonly<Record<string, string>> = {
   REVERT_HEAD: "revert",
   "rebase-apply": "rebase",
   "rebase-merge": "rebase",
+  "refs/bisect": "bisect",
+  "refs/rewritten": "rebase",
 };
 
 /** Names of {@link unrestedIn} in words: each operation under way once, and any other by its name. */

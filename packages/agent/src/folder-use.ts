@@ -5,6 +5,7 @@
  * answered as nothing found.
  */
 import { readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { isAbsolute } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
 import { runCaptured } from "@cawco/core/run-captured";
 import { GIT_LOCALE } from "@cawco/core/safe-git";
@@ -72,12 +73,16 @@ const readOr = <T>(look: () => T, otherwise: T): T => {
   }
 };
 
-/** Whether process `pid` works in `root`: its folder or an open file is there. */
+/** Whether process `pid` works in `root`: its folder, an open file, the program it runs or the script that was given it is there. */
 const worksIn = (pid: string, root: string): boolean => {
   const inside = (link: string): boolean =>
     readOr(() => within(readlinkSync(link), root), false);
   return (
     inside(`/proc/${pid}/cwd`) ||
+    inside(`/proc/${pid}/exe`) ||
+    readOr(() => readFileSync(`/proc/${pid}/cmdline`, "utf8"), "")
+      .split("\0", 2)
+      .some((word) => isAbsolute(word) && within(word, root)) ||
     readOr(() => readdirSync(`/proc/${pid}/fd`), []).some((fd) =>
       inside(`/proc/${pid}/fd/${fd}`)
     )
@@ -111,7 +116,7 @@ const programsByLsof = async (root: string): Promise<string[]> => {
   return [...found.values()];
 };
 
-/** This user's programs other than this agent with their folder or an open file under `root`, a real path, by name and pid. */
+/** Programs other than this agent that work under `root`, a real path, by name and pid: this user's with their folder, an open file or their program there, and on Linux anyone's given a script there. */
 export const programsIn = async (root: string): Promise<string[]> => {
   if (process.platform !== "linux") {
     return await programsByLsof(root);
