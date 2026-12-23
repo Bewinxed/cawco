@@ -53,6 +53,7 @@ import {
   type SentMessage,
   type SlashCommand,
 } from "@cawco/core/session-messages";
+import { shortId } from "@cawco/core/short-id";
 import { withSkillMarkers } from "@cawco/core/skill-words";
 import { MINUTE_MS } from "@cawco/core/time";
 import { withPastedText } from "@cawco/core/transcript-rules";
@@ -363,6 +364,8 @@ class CodexSession implements HarnessSession {
   /** The account's windows as the provider's last answer said them. */
   #windows: V2.RateLimitSnapshot | undefined;
   #lastText = "";
+  /** What CawCo's ids of Codex's asks start with ({@link #askId}). */
+  readonly #askPrefix: string;
   /** Codex's asks parked with the hub, by CawCo's request id. */
   readonly #asks = new Map<string, ParkedAsk>();
   /** Each fileChange item's changes, by item id: what its ask shows. */
@@ -399,6 +402,7 @@ class CodexSession implements HarnessSession {
     this.#seq = afterSeq;
     this.#recoveryHead = recoveryHead;
     this.#launchCredential = ctx.sessionCredential;
+    this.#askPrefix = `codex-${shortId(proc.epoch)}-${proc.pid}-`;
     this.#peer = new CodexPeer((line) => this.#write(line), {
       notification: (message) => this.#notified(message),
       request: (message) => this.#asked(message),
@@ -930,7 +934,7 @@ class CodexSession implements HarnessSession {
    * and anything else it asks, is refused: CawCo's `ask` is the one route.
    */
   #asked(message: CodexServerRequest): void {
-    const requestId = `codex-${message.id}`;
+    const requestId = this.#askId(message.id);
     if (this.#asks.has(requestId)) {
       // Asked again by `thread/resume` while it is parked: the one parked stands.
       return;
@@ -1015,9 +1019,18 @@ class CodexSession implements HarnessSession {
     });
   }
 
+  /**
+   * CawCo's id for Codex's ask `rpcId`: Codex numbers each app-server's asks
+   * from 0, and the hub keeps every session's by id alone, so an ask is named
+   * by its app-server too, the same for whichever agent reads it.
+   */
+  #askId(rpcId: number | string): string {
+    return `${this.#askPrefix}${rpcId}`;
+  }
+
   /** Codex took its ask `rpcId` back, or it was answered: one still parked is said cancelled. */
   #resolvedElsewhere(rpcId: number | string): void {
-    const requestId = `codex-${rpcId}`;
+    const requestId = this.#askId(rpcId);
     if (this.#asks.delete(requestId)) {
       this.#ctx.permissionResolved?.(requestId, "cancelled");
     }
