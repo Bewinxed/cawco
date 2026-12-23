@@ -606,6 +606,7 @@
                 aria-busy={busy || undefined}
                 aria-disabled={busy || !called || undefined}
                 aria-label={preview?.title || name}
+                data-opens-artifact={called?.id}
                 data-slot="artifact-open"
                 class="select-none flex items-center gap-items flex-1 min-w-0 p-0 text-tx type-label text-start coarse:min-h-control-lg after:absolute after:inset-0 after:rounded-sm focus-halo"
                 onclick={whileIdle(

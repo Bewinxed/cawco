@@ -1184,6 +1184,7 @@
         {#if onScreen}
           <Button
             class="mt-items self-start"
+            data-opens-artifact={onScreen.artifact}
             label={elementAskWords.answerOnScreen}
             onclick={() => openScreen(onScreen.artifact)}
             pending={opening}

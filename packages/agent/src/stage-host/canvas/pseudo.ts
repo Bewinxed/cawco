@@ -16,6 +16,10 @@
  * reaches before it draws a column; a rule that will not take its rewrite
  * is kept as not forced (§7.1's report); and reduced motion is forced the
  * same way, by the media rules' own text.
+ *
+ * Every rule of an app is read for it (40 ms of the dashboard's), so a
+ * document's are rewritten once something in it is first put in a state
+ * ({@link forceable}): a drawing at rest needs none.
  */
 
 import { isA } from "@cawco/core/realm";
@@ -40,6 +44,14 @@ const EXCLUDED_PSEUDO_ELEMENT_PATTERNS = [
 const PREFIX = "cawco-";
 /** The class an element carries to stand in a state itself (`.cawco-focus`). */
 export const stateClass = (state: PseudoState): string => `${PREFIX}${state}`;
+/** How each document's rules are made to answer the state classes, by the document. */
+const forcing = new WeakMap<Document, () => void>();
+/** Document `doc`'s rules answer the state classes once `rewrite` has run. */
+export const forceableBy = (doc: Document, rewrite: () => void): void => {
+  forcing.set(doc, rewrite);
+};
+/** Document `doc`'s rules answer {@link stateClass} and {@link allClass} from now on: called before either is put on anything in it. */
+export const forceable = (doc: Document): void => forcing.get(doc)?.();
 /** The class a frame's body carries to force a state on everything in it. */
 export const allClass = (state: PseudoState): string => `${PREFIX}${state}-all`;
 

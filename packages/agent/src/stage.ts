@@ -18,9 +18,9 @@
  *
  * - starts on the first {@link ensureStage} (an `artifact_create` of a
  *   sheet, an agent's read), the first warm-up of a design graph waiting
- *   on the person ({@link warmStage}), a build of a design graph whose
- *   files moved ({@link buildStage}), or the first request a preview of it
- *   relays ({@link wakeSource}),
+ *   on the person, or that they are about to open ({@link warmStage}), a
+ *   build of a design graph whose files moved ({@link buildStage}), or the
+ *   first request a preview of it relays ({@link wakeSource}),
  *   answering `live` within {@link STAGE_READY_MS} or `error`;
  * - installs its project first when its lockfile or package.json moved past
  *   its last install (stage-install.ts), and, live, is installed and started
@@ -65,7 +65,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
 import { totalmem } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { PictureCut } from "@cawco/core/artifact-picture";
@@ -87,7 +86,6 @@ import {
 import { makeJoin } from "@cawco/core/effect/join";
 import { lookUntil } from "@cawco/core/effect/poll";
 import { browserGatePort } from "@cawco/core/env-ports";
-import { makeFolder } from "@cawco/core/folders";
 import { OUTPUT_TAIL_KEPT } from "@cawco/core/output-tail";
 import { mcpGatewayPort } from "@cawco/core/ports";
 import type { PreviewSource } from "@cawco/core/preview/protocol";
@@ -244,7 +242,11 @@ import {
   standingCloneOf,
 } from "./stage-clone";
 import { designsGone, dropDesign, keepDesign } from "./stage-design";
-import { HOST_RUNTIME_ENV, stageHost, stageHostKey } from "./stage-host/build";
+import {
+  HOST_RUNTIME_ENV,
+  stageHostKey,
+  writeStageHost,
+} from "./stage-host/build";
 import { installMoved, installProject, type ProjectAt } from "./stage-install";
 import { StageRefusal, WorkspaceNotHere } from "./stage-refusal";
 import {
@@ -269,7 +271,8 @@ const FRAMEWORK_PACKAGES: readonly (readonly [StageFramework, string])[] = [
 
 /** Where the host is written, in the toolchain root: git-excluded, never the project's. */
 const HOST_DIR = ".cawco/stage";
-const HOST_FILE = `${HOST_DIR}/host.mjs`;
+const HOST_NAME = "host.mjs";
+const HOST_FILE = `${HOST_DIR}/${HOST_NAME}`;
 
 /**
  * The ports a stage takes on its boundary's loopback (the host's on macOS),
@@ -1227,13 +1230,7 @@ const answered = <T>(
 
 /** Writes the host into the toolchain root when it is not there as this build has it, git-excluded. */
 async function writeHost(stage: Stage): Promise<void> {
-  const text = await stageHost();
-  const file = join(stage.root, HOST_FILE);
-  if ((await readFile(file, "utf8").catch(() => null)) === text) {
-    return;
-  }
-  await makeFolder(join(stage.root, HOST_DIR));
-  await writeFile(file, text);
+  await writeStageHost(join(stage.root, HOST_DIR), HOST_NAME);
   await excludeFromCheckout(join(stage.root, ".cawco"));
 }
 
@@ -2470,8 +2467,8 @@ const walkedAsPanel = (
 };
 
 /**
- * A stage warmed for a design graph waiting on the person (core
- * `StageWarm`): started or woken as {@link ensureStage} starts it, a use,
+ * A stage warmed for a design graph waiting on the person, or as they come
+ * to something that opens it (core `StageWarm`): started or woken as {@link ensureStage} starts it, a use,
  * then each canvas walked as the person's panel walks it
  * ({@link walkedAsPanel}). A stage in `error` is started again, as the
  * page's open would start it anyway: the warm-up gives it a head start.

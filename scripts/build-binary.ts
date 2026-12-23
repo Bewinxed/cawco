@@ -33,7 +33,10 @@ import { createRequire } from "node:module";
 import { availableParallelism } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import type * as RealHarnesses from "../packages/agent/src/harnesses/index";
-import { buildStageHost } from "../packages/agent/src/stage-host/build";
+import {
+  buildStageHost,
+  linkerBinding,
+} from "../packages/agent/src/stage-host/build";
 import { bundled } from "../packages/core/src/bundled";
 import { fileViewerAssets } from "../packages/core/src/file-viewer";
 import { publishedFile } from "../packages/core/src/runtime";
@@ -571,6 +574,58 @@ export const binaryBundle = (
   };
 };
 
+/**
+ * The stage's linker's native half for `target` (agent stage-host build.ts
+ * `linkerBinding`), each file as the binary names it: Rolldown publishes one
+ * package a platform, and an install brings this machine's alone, so another
+ * target's comes from the registry, held to the lockfile's own hash of it.
+ */
+async function stageLinker(target: string): Promise<[string, string][]> {
+  const agent = join(ROOT, "packages/agent/package.json");
+  const installed = linkerBinding(target, agent);
+  const named = (files: [string, string][]) =>
+    files.map(([one, file]): [string, string] => [`stage/${one}`, file]);
+  if (installed.length > 0) {
+    return named(installed);
+  }
+  const name = `@rolldown/binding-${target}${target.startsWith("linux-") ? "-gnu" : ""}`;
+  const { version } = JSON.parse(
+    await readFile(
+      join(packageDir("rolldown", requireAgent), "package.json"),
+      "utf8"
+    )
+  );
+  const lock = Bun.JSONC.parse(
+    await readFile(join(ROOT, "bun.lock"), "utf8")
+  ) as { packages: Record<string, unknown[]> };
+  const [spec, , , integrity] = lock.packages[name] ?? [];
+  if (spec !== `${name}@${version}` || typeof integrity !== "string") {
+    throw new Error(`bun.lock names no ${name}@${version}`);
+  }
+  const folder = join(WORK, "linker", target);
+  const answer = await fetch(
+    `https://registry.npmjs.org/${name}/-/${basename(name)}-${version}.tgz`
+  );
+  const tarball = await answer.bytes();
+  const hash = `sha512-${new Bun.CryptoHasher("sha512").update(tarball).digest("base64")}`;
+  if (!answer.ok || hash !== integrity) {
+    throw new Error(
+      `${name}@${version} from the registry (${answer.status}) is not what bun.lock names`
+    );
+  }
+  await rm(folder, { recursive: true, force: true });
+  await mkdir(folder, { recursive: true });
+  await new Bun.Archive(tarball).extract(folder);
+  const at = join(folder, "package");
+  const { main } = JSON.parse(await readFile(join(at, "package.json"), "utf8"));
+  return named(
+    [main, "package.json"].map((file): [string, string] => [
+      `node_modules/${name}/${file}`,
+      join(at, file),
+    ])
+  );
+}
+
 /** One target compiled from the prepared assets; release.ts owns locking, gates, signing and archives. */
 export async function compileBinary(
   options: BinaryVariant & {
@@ -596,12 +651,18 @@ export async function compileBinary(
   const { tui } = piPackages();
   const linuxTarget = options.target.startsWith("linux-");
   const ripgrep = packageDir("@vscode/ripgrep-universal", requireAgent);
-  const own: [string, string][] = linuxTarget
-    ? [
-        ...prepared.linux,
-        ["srt/rg", join(ripgrep, "bin", options.target, "rg")],
-      ]
-    : [];
+  const own: [string, string][] = [
+    ...(linuxTarget
+      ? [
+          ...prepared.linux,
+          ["srt/rg", join(ripgrep, "bin", options.target, "rg")] as [
+            string,
+            string,
+          ],
+        ]
+      : []),
+    ...(await stageLinker(options.target)),
+  ];
   const assets = [...prepared.shared, ...own];
   const hashes = {
     ...Object.fromEntries(

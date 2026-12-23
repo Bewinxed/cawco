@@ -58,6 +58,7 @@ import { json as streamJson } from "node:stream/consumers";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { QUIET_MS } from "@cawco/core/bounded";
+import { type CodePlace, placeAskedIn } from "@cawco/core/code-place";
 import {
   linkedFolder as linkedFolderFrom,
   linkedRebundle,
@@ -74,7 +75,6 @@ import {
   HEALTH_PATH,
   MODULES_PATH,
   OWN_PATH,
-  PACK_PLAN_ID,
   PACKS_PATH,
   PAGE_FILE,
   PAGES_PATH,
@@ -126,7 +126,12 @@ import {
   type CanvasBuildAsk,
   type CanvasBuildOutput,
 } from "@cawco/core/stage-build";
-import type { OwnAnswer, OwnCode } from "@cawco/core/stage-own";
+import {
+  OWN_CODE_PATH,
+  type OwnAnswer,
+  type OwnCode,
+  type OwnModuleCodes,
+} from "@cawco/core/stage-own";
 import { TUNE_PATH, tuneAskOf } from "@cawco/core/stage-tune";
 import {
   PostedReportSchema,
@@ -153,7 +158,18 @@ import { builtSheets, noSheets, sheetReader } from "./build-sheets";
 import { compiledOnce, type ResolvedConfig } from "./compiled-once";
 import { answerDocgen, DOCGEN_CHILD, holdCheckers, propsOf } from "./docgen";
 import { type ImportLiteral, importLiterals } from "./import-literals";
-import { packed, packPlanOf, packServed } from "./packs";
+import {
+  type GraphModule,
+  generationIn,
+  holdLink,
+  linked,
+  linkedKey,
+  linkedModule,
+  linkHead,
+  packServed,
+  REGISTRY_ADDRESS,
+  releaseLinks,
+} from "./link";
 import {
   codeWordOf,
   readStoryFile,
@@ -250,13 +266,13 @@ interface DevServer {
       ) => void
     ) => void;
   };
-  /** Vite's SSR transform (its `ssrTransform`, exported as `moduleRunnerTransform`): code in the shape a `ModuleRunner` evaluates, its map from the code it was handed. */
+  /** Vite's SSR transform (its `ssrTransform`, exported as `moduleRunnerTransform`): code in the shape a `ModuleRunner` evaluates, its map from the code it was handed, and what that imports statically. */
   ssrTransform: (
     code: string,
     inMap: null,
     url: string,
     originalCode: string
-  ) => Promise<{ code: string; map?: unknown } | null>;
+  ) => Promise<{ code: string; deps?: string[]; map?: unknown } | null>;
   transformIndexHtml: (
     url: string,
     html: string,
@@ -349,14 +365,11 @@ declare const __CANVAS_STORY__: string;
 declare const __CANVAS_TOKENS__: string;
 declare const __CANVAS_FACES__: string;
 declare const __CANVAS_FACE_FILES__: Record<string, string>;
-/** Bundled in by build.ts: what loads a width's document's modules from their packs (canvas/packs.ts). */
-declare const __CANVAS_PACKS__: string;
 /** Bundled in by build.ts: a design folder's canvas (canvas/pages.ts). */
 declare const __PAGES_STAGE__: string;
 const CANVAS_RUNTIME = __CANVAS_RUNTIME__;
 const CANVAS_READER = __CANVAS_READER__;
 const CANVAS_STORY = __CANVAS_STORY__;
-const CANVAS_PACKS = __CANVAS_PACKS__;
 const PAGES_STAGE = __PAGES_STAGE__;
 const CANVAS_TOKENS = __CANVAS_TOKENS__;
 const CANVAS_FACES = __CANVAS_FACES__;
@@ -892,13 +905,13 @@ async function drawnFrom(abs: string, text: string): Promise<Drawn> {
   };
 }
 
-/** The event a canvas page sends the stage over Vite's HMR channel as it loads a section: `{ file }`, its states file from the root. */
+/** The event a canvas page sends the stage over Vite's HMR channel as it loads a section: `{ file, key }`, its states file from the root and the module key its document stands at. */
 const SECTION_HELD = "cawco:section-held";
 
 /** The stage's own events over Vite's HMR channel, in Vite's own map of them (`vite/types/customEvent.d.ts`), so `hot.send` and `hot.on` carry their payloads. */
 declare module "vite/types/customEvent.d.ts" {
   interface CustomEventMap {
-    [SECTION_HELD]: { file: string };
+    [SECTION_HELD]: { file: string; key: string };
     [SECTION_WRITTEN]: { file: string };
     [SECTION_BROKEN]: { files: string[] };
     [SECTION_MENDED]: { files: string[] };
@@ -977,6 +990,7 @@ function forgetUnheldSheet(
 
 /** Page `page` closed: each section no other page holds is let go. */
 function releasePage(page: object): void {
+  releaseLinks(page);
   for (const file of pageSections.get(page) ?? []) {
     const left = (heldSections.get(file) ?? 1) - 1;
     if (left > 0) {
@@ -1460,6 +1474,10 @@ function previewFile(): string | null {
  * nothing and stand blank, which the panel takes for a page that crashed.
  * Loaded on the page's ask, the break is said in each section's place, and
  * Vite's reload on the next save that compiles draws the page again.
+ * It hands out the page's one instance of any other module too
+ * (`pageModule`), for the story runners (canvas own.ts), at its address
+ * whole, origin and all: Vite's client adds `?import` to an `import()` of a
+ * path it can't read, and the module at that address is another instance.
  * Vite's HMR words reach the page as the width's document's window events:
  * `cawco:updates` with the modules an update names, before it applies (a
  * section that failed to load, among them, loads again),
@@ -1476,16 +1494,23 @@ function previewFile(): string | null {
  */
 function entryModule(runtime: "runtime.js" | "reader.js"): string {
   return `const BASE = new URL(import.meta.url).pathname.replace(/\\/@id\\/.*$/, "");
+const at = (address) => new URL(BASE + address, location.href).href;
+let linked;
 if (new URLSearchParams(location.search).has(${JSON.stringify(WIDTH_DOCUMENT_PARAM)})) {
-  window.__cawcoEntered(import("${VIRTUAL_STAGE}adapter.js").then(({ mountStory }) => ({
+  window.__cawcoFrame = import("${VIRTUAL_STAGE}adapter.js").then(({ mountStory }) => ({
     adapter: { mountStory },
     shared: ${sharedLoad()},
     load: (file, fresh) => {
-      import.meta.hot?.send(${JSON.stringify(SECTION_HELD)}, { file });
+      import.meta.hot?.send(${JSON.stringify(SECTION_HELD)}, { file, key: BASE.slice(${JSON.stringify(MODULES_PATH)}.length) });
       return import(/* @vite-ignore */ BASE + "/@id/__x00__${VIRTUAL}" + encodeURIComponent(file) + ".js" + (fresh ? "?t=" + Date.now() : ""));
     },
     moduleRunner: () => import(/* @vite-ignore */ BASE + "/@id/__x00__${VIRTUAL_STAGE}module-runner.js"),
-  })));
+    pageModule: async (address) => {
+      linked ??= import(/* @vite-ignore */ at(${JSON.stringify(REGISTRY_ADDRESS)}));
+      const modules = (await linked).default;
+      return modules[address] ?? import(/* @vite-ignore */ at(address));
+    },
+  }));
   if (import.meta.hot) {
     import.meta.hot.on("vite:beforeUpdate", (payload) => dispatchEvent(new CustomEvent("cawco:updates", { detail: payload.updates.map((one) => one.path) })));
     import.meta.hot.on("vite:afterUpdate", () => dispatchEvent(new CustomEvent("cawco:after-update")));
@@ -1630,6 +1655,15 @@ function intoHead(html: string, markup: string): string {
     ? html.replace(after, (tag) => `${tag}${markup}`)
     : `${markup}${html}`;
 }
+
+const HEAD_START = /<head\b[^>]*>/iu;
+const FIRST_LOAD = /<(?:script|link)\b/iu;
+
+/** `html` with `markup` ahead of every script and link of it: at its head's start, or, in a page that leaves the tag out, before the first of them. */
+const aheadOfModules = (html: string, markup: string): string =>
+  HEAD_START.test(html)
+    ? html.replace(HEAD_START, (tag) => `${tag}${markup}`)
+    : html.replace(FIRST_LOAD, (tag) => `${markup}${tag}`);
 
 /** `html` with `markup` at the end of its body, as Vite puts a plugin's body tags (its `injectToBody`): before `</body>`; with none, before `</html>`; with neither, last. */
 function intoBody(html: string, markup: string): string {
@@ -1987,58 +2021,27 @@ const json = (res: ServerResponse, status: number, body: unknown) => {
  * browser fetches each at once, ahead of the entry's import of it. The
  * page's key is put on each as on its scripts ({@link keyedPage}). Its
  * width's documents, which hold the stories' graph, load theirs in packs
- * ({@link packedPage}).
+ * ({@link widthDocumentLink}).
  */
 const graphPreloads = (urls: string[]): string =>
   urls
     .map((url) => `<link rel="modulepreload" href="${escapeAttr(url)}">`)
     .join("");
 
-/** A module script's tag, up to its type. */
-const MODULE_SCRIPT = /(<script\b[^>]*\btype=")module"/gu;
-
-/**
- * A width's document, its graph `urls` in packs (packs.ts): the plan, and
- * the script that loads it (canvas packs.ts) at the head's start. The
- * page's own module scripts are held back until that script lets them go:
- * the import map it makes has to stand before the page's first module
- * loads. What those scripts name (Vite's client, the entry) is asked for at
- * its own address, as a script's tag asks: no import map is read for it.
- */
-async function packedPage(
-  dev: DevServer,
-  html: string,
-  graph: { entry: string; key: string; loaded: string[]; urls: string[] }
-): Promise<string> {
-  const { entry, key, loaded, urls } = graph;
-  const at = `${MODULES_PATH}${key}`;
-  const tagged = new Set(
-    [...html.matchAll(MODULE_TAG)].map(([, , url = ""]) => url.slice(at.length))
-  );
-  const modules = await Promise.all(
+/** A graph `urls` as the linker takes it (link.ts): each module's address with the transform Vite's graph holds of it. */
+const graphModules = (dev: DevServer, urls: string[]): Promise<GraphModule[]> =>
+  Promise.all(
     urls.map(async (address) => {
-      const result = tagged.has(address)
-        ? null
-        : (
-            await dev.environments.client.moduleGraph
-              .getModuleByUrl(graphAddress(address, dev.config.base))
-              .catch(() => undefined)
-          )?.transformResult;
+      const mod = await dev.environments.client.moduleGraph
+        .getModuleByUrl(graphAddress(address, dev.config.base))
+        .catch(() => undefined);
       return {
         address,
-        piece: result ? packed(address, result) : null,
         prebundled: PREBUNDLED.test(address),
+        result: mod?.transformResult ?? null,
       };
     })
   );
-  const plan = JSON.stringify(
-    packPlanOf(widthGraphName(entry, loaded), at, loaded, modules)
-  ).replaceAll("<", "\\u003c");
-  return intoHead(
-    html.replace(MODULE_SCRIPT, '$1cawco-module"'),
-    `<script id="${PACK_PLAN_ID}" type="application/json">${plan}</script><script>${CANVAS_PACKS.replaceAll("</script", "<\\/script")}</script>`
-  );
-}
 
 /**
  * The graph a canvas page's width's documents load (canvas frame-doc.ts:
@@ -2048,23 +2051,26 @@ async function packedPage(
  * at ({@link GENERATION_PARAM}), so each names the modules of the page's
  * own generation, an edit between the two or none.
  */
-let widthGraphs: { key: string; graphs: Map<string, string[]> } | null = null;
+let widthGraphs: { key: string; graphs: Map<string, GraphModule[]> } | null =
+  null;
 
 /** The graph a width's document loads, by its entry and its sections. */
 const widthGraphName = (entry: string, loaded: string[]): string =>
   [entry, ...loaded].join("\n");
 
 /**
- * A width's document's whole graph: its sections', and everything its entry
- * brings in with an `import()` as the page asks for it, at once and always
- * (the adapter, the app's global styles, the preview file;
- * {@link entryModule}), all but the canvas page's own runtime.
+ * A width's document's graph as its packs hold it (link.ts): its sections',
+ * and everything its entry brings in with an `import()` as the page asks for
+ * it, at once and always (the adapter, the app's global styles, the preview
+ * file; {@link entryModule}), all but the canvas page's own runtime and what
+ * the document runs from its own tags: its entry and Vite's client, which
+ * holds the page's key.
  */
 async function widthClosure(
   dev: DevServer,
   entry: string,
   loaded: string[]
-): Promise<string[]> {
+): Promise<GraphModule[]> {
   const env = dev.environments.client;
   const own = graphAddress(entry, dev.config.base);
   await env.warmupRequest(own);
@@ -2076,7 +2082,12 @@ async function widthClosure(
     .filter(
       (one) => one !== CANVAS_RUNTIME_MODULE && one !== CANVAS_READER_RUNTIME
     );
-  return settledClosureOf(dev, loaded, [entry, ...brought]);
+  const urls = await settledClosureOf(dev, loaded, [entry, ...brought]);
+  const tagged = new Set(await closureOf(dev, [], [entry]));
+  return graphModules(
+    dev,
+    urls.filter((one) => !tagged.has(one))
+  );
 }
 
 /** A canvas page's graph, its runtime's, and its width's documents' ({@link widthGraphs}), at the key the page is served at. */
@@ -2095,26 +2106,31 @@ async function canvasPageGraph(
   if (widthGraphs?.key !== key) {
     widthGraphs = { key, graphs: new Map() };
   }
-  widthGraphs.graphs.set(widthGraphName(entry, loaded), frames);
+  const name = widthGraphName(entry, loaded);
+  widthGraphs.graphs.set(name, frames);
+  // Linked while the page loads: its width's document asks for it next, and says what went wrong.
+  linked(name, frames).catch(() => undefined);
   return { key, urls };
 }
 
-/** A width's document's graph at its canvas page's key: the one listed as the page was served, else read now. */
-async function widthDocumentGraph(
+/** A width's document's link and the key it stands at: of the graph listed as its canvas page was served, else read now. */
+async function widthDocumentLink(
   dev: DevServer,
   pageKey: string | null,
   entry: string,
   loaded: string[]
-): Promise<{ key: string; urls: string[] }> {
+): Promise<{ head: string; key: string }> {
+  const name = widthGraphName(entry, loaded);
   const listed =
     pageKey && widthGraphs?.key === pageKey
-      ? widthGraphs.graphs.get(widthGraphName(entry, loaded))
+      ? widthGraphs.graphs.get(name)
       : undefined;
-  if (pageKey && listed) {
-    return { key: pageKey, urls: listed };
-  }
-  const urls = await widthClosure(dev, entry, loaded);
-  return { key: pageKey || generationOf(dev), urls };
+  const link = await linked(
+    name,
+    listed ?? (await widthClosure(dev, entry, loaded))
+  );
+  const key = linkedKey(pageKey || generationOf(dev), link);
+  return { head: linkHead(link, key), key };
 }
 
 /** The canvas's page, through the project's own HTML transforms. */
@@ -2140,32 +2156,27 @@ async function serveCanvas(
     // The stage's own page reads the report: its entry is the reader's; every other page's draws alone.
     const entry = by === "stage" ? CANVAS_READER_ENTRY : CANVAS_ENTRY;
     const width = asked.has(WIDTH_DOCUMENT_PARAM);
-    const { key, urls } = width
-      ? await widthDocumentGraph(
-          dev,
-          asked.get(GENERATION_PARAM),
-          entry,
-          loaded
-        )
-      : await canvasPageGraph(dev, by, entry, loaded);
+    const { key, head } = width
+      ? await widthDocumentLink(dev, asked.get(GENERATION_PARAM), entry, loaded)
+      : await canvasPageGraph(dev, by, entry, loaded).then(
+          ({ key: at, urls }) => ({
+            key: at,
+            head: `${graphPreloads(urls)}<meta name="${GENERATION_PARAM}" content="${escapeAttr(at)}">`,
+          })
+        );
     const page = keyedPage(
       await dev.transformIndexHtml(
         req.url ?? CANVAS_PATH,
         intoHead(
           canvasPage(entry),
-          `<script id="${CANVAS_PLAN_ID}" type="application/json">${plan}</script>${
-            width
-              ? ""
-              : `${graphPreloads(urls)}<meta name="${GENERATION_PARAM}" content="${escapeAttr(key)}">`
-          }`
+          `<script id="${CANVAS_PLAN_ID}" type="application/json">${plan}</script>${width ? "" : head}`
         ),
         req.originalUrl
       ),
       key
     );
-    const html = width
-      ? await packedPage(dev, page, { entry, key, loaded, urls })
-      : page;
+    // Before any module's tag: an import map stands only ahead of them.
+    const html = width ? aheadOfModules(page, head) : page;
     res.setHeader("content-type", "text/html");
     res.setHeader("cache-control", "no-store");
     res.end(html);
@@ -3126,7 +3137,7 @@ async function keyedModule(
   if (answer instanceof Response) {
     return { failed: answer };
   }
-  const lasting = key === generationOf(dev);
+  const lasting = generationIn(key) === generationOf(dev);
   if (lasting) {
     keyedServed.set(at, answer);
   }
@@ -3195,6 +3206,13 @@ async function serveKeyed(
   const asked = `${rest.slice(cut)}${url.search}`;
   const forMap = asked.startsWith(`${MAP_AT}/`);
   const address = forMap ? asked.slice(MAP_AT.length) : asked;
+  const packed = forMap ? undefined : linkedModule(key, address);
+  if (packed !== undefined) {
+    res.setHeader("content-type", "text/javascript");
+    res.setHeader("cache-control", KEPT);
+    res.end(packed);
+    return;
+  }
   const read = await keyedModule(dev, req, key, address);
   if ("failed" in read) {
     res.statusCode = read.failed.status;
@@ -3292,7 +3310,7 @@ async function staticImportsOf(dev: DevServer, url: string): Promise<string[]> {
  * section's module, and what each imports statically, all the way down
  * ({@link staticImportsOf}), each transformed here first when no page has
  * asked for it yet. The canvas page preloads its own (`modulepreload`),
- * and a width's document takes its graph in packs ({@link packedPage}), so
+ * and a width's document takes its graph in packs (link.ts), so
  * no level of imports is a round trip of its own: cold, NeedsCard's 665
  * modules came 21 levels deep, drawn 11.4 s in at 350 ms a request (the
  * hub's preview proxy, as the comment card's trace read it). Nothing a
@@ -3383,12 +3401,17 @@ const CANVAS_RUNTIME_MODULE = `/@id/__x00__${VIRTUAL_STAGE}runtime.js`;
 const CANVAS_READER_RUNTIME = `/@id/__x00__${VIRTUAL_STAGE}reader.js`;
 const VITE_CLIENT = "/@vite/client";
 
+/** What sets a story up before it mounts, in a states file's text. */
+const SETS_UP = /\bbeforeEach\b/u;
+
 /** States file `file`'s {@link SectionPlan} (from the toolchain root), read from the file as it stands, no transform; throws, in its parser's words, where it doesn't read. */
 function planRead(file: string): SectionPlan {
   const abs = resolve(root, file);
-  const { meta, stories } = readStoryFile(abs, readFileSync(abs, "utf8"));
+  const text = readFileSync(abs, "utf8");
+  const { meta, stories } = readStoryFile(abs, text);
   return {
     name: sectionName(meta.title, meta.component, file),
+    seeds: SETS_UP.test(text),
     stories: stories.map((story) => ({
       name: story.name,
       label: story.label,
@@ -3413,7 +3436,10 @@ function planOf(files: string[]): Record<string, SectionPlan> {
           // Said by its module's load.
         }
       }
-      return [file, { name: sectionName(null, null, file), stories: [] }];
+      return [
+        file,
+        { name: sectionName(null, null, file), seeds: false, stories: [] },
+      ];
     })
   );
 }
@@ -4166,11 +4192,19 @@ async function serveStage(
     return;
   }
   if (url.pathname.startsWith(PACKS_PATH)) {
-    const pack = packServed(url.pathname);
+    const pack = packServed(url);
     res.statusCode = pack ? 200 : 404;
-    res.setHeader("content-type", "text/javascript");
+    res.setHeader("content-type", pack?.type ?? "text/plain");
     res.setHeader("cache-control", pack ? KEPT : "no-store");
-    res.end(pack);
+    res.end(pack?.body);
+    return;
+  }
+  if (url.pathname.startsWith(OWN_CODE_PATH)) {
+    const code = ownCodeServed(url.pathname.slice(OWN_CODE_PATH.length));
+    res.statusCode = code === undefined ? 404 : 200;
+    res.setHeader("content-type", "application/json");
+    res.setHeader("cache-control", code === undefined ? "no-store" : KEPT);
+    res.end(code);
     return;
   }
   const base = dev.config.base.replace(TRAILING_SLASH, "");
@@ -4239,11 +4273,24 @@ async function serveStage(
       });
       return;
     }
-    await ownAnswer(
-      dev,
-      file,
-      Number(url.searchParams.get("stories")) || 0
-    ).then(
+    // The page says how many runners it made once its section has loaded; the code it asks for before.
+    const stories = url.searchParams.get("stories");
+    const place = placeAskedIn(url.searchParams);
+    const answered = (): Promise<object | null> => {
+      if (place) {
+        const { searchParams: asked } = url;
+        return ownPlaceAsked(
+          dev,
+          asked.get("module") ?? "",
+          asked.get("etag"),
+          place
+        );
+      }
+      return stories === null
+        ? ownAnswer(dev, file)
+        : holdOwn(file, Number(stories) || 0).then(() => ({}));
+    };
+    await answered().then(
       (answer) => json(res, 200, answer),
       (error) => refusedWith(res, error)
     );
@@ -5027,6 +5074,10 @@ function cawcoStage() {
         if (file) {
           holdSection(client, file);
         }
+        const key: unknown = data?.key;
+        if (typeof key === "string") {
+          holdLink(client, key);
+        }
       });
       hot.on("vite:client:disconnect", (_data, client) => releasePage(client));
       // A states file written lets its missing problem go; one a loaded section draws from, taken away, is missing.
@@ -5425,6 +5476,8 @@ async function ownSet(file: string): Promise<OwnSet> {
 
 /** Each module's code as a runner evaluates it, by the transform it was made from: converted once however many runners ask. */
 const runnerKept = new WeakMap<object, Effect.Effect<OwnCode, Error>>();
+/** Each runner code's map back to the client code it was made from, by that transform: read only for a place in it ({@link ownPlaceAsked}). */
+const runnerMaps = new WeakMap<object, unknown>();
 
 /** The line Vite's import analysis gives a module the page's hot context with: in a runner, the runner's own HMR client gives it one. */
 const HOT_CONTEXT = /import\.meta\.hot = __vite__createHotContext\("[^"]*"\);/u;
@@ -5436,8 +5489,8 @@ const HOT_CONTEXT = /import\.meta\.hot = __vite__createHotContext\("[^"]*"\);/u;
  * its hot-context line blanked, put in the runner's shape by Vite's SSR
  * transform (`moduleRunnerTransform`). Its map goes from that code to the
  * client's, whose own map the stage reads an error's place with
- * ({@link sourced}): the page maps a runner's frame back first (canvas
- * own.ts).
+ * ({@link sourced}): the page asks for a runner's frame's place there first
+ * (canvas own.ts, {@link ownPlaceAsked}).
  */
 async function runnerCode(dev: DevServer, url: string): Promise<OwnCode> {
   let result: Transformed | null;
@@ -5458,13 +5511,11 @@ async function runnerCode(dev: DevServer, url: string): Promise<OwnCode> {
         " ".repeat(line.length)
       );
       const shaped = await dev.ssrTransform(code, null, url, code);
+      runnerMaps.set(served, shaped?.map);
       return shaped
         ? {
             code: shaped.code,
-            // Its places alone: the code it maps to is what the stage serves, and whole it doubled the answer.
-            map: shaped.map
-              ? { ...shaped.map, sourcesContent: undefined }
-              : null,
+            deps: shaped.deps ?? [],
             etag:
               served.etag ?? createHash("sha256").update(code).digest("hex"),
           }
@@ -5476,12 +5527,8 @@ async function runnerCode(dev: DevServer, url: string): Promise<OwnCode> {
   return runPromise(kept);
 }
 
-/** States file `file`'s own set with every private module's code ({@link runnerCode}), for the `stories` the page makes runners for: one answer for every runner of its section. */
-async function ownAnswer(
-  dev: DevServer,
-  file: string,
-  stories: number
-): Promise<OwnAnswer> {
+/** The page makes runners for `stories` stories of states file `file`: which of its files load the section again turns on whether it does. */
+async function holdOwn(file: string, stories: number): Promise<void> {
   const { urls } = await ownSetOf(file);
   const held = urls.length > 0 ? stories : 0;
   if ((ownHolders.get(file) ?? 0) > 0 !== held > 0) {
@@ -5489,16 +5536,72 @@ async function ownAnswer(
     runSync(Cache.invalidateAll(drawnKept));
   }
   ownHolders.set(file, held);
-  const modules = await Promise.all(
-    urls.map(
-      async (url) =>
-        [
-          url,
-          await runnerCode(dev, graphAddress(url, dev.config.base)),
-        ] as const
-    )
+}
+
+/** Private modules' code as a page takes it: what it was made of, its text, and that text's name. */
+interface OwnCodes {
+  body: string;
+  name: string;
+  of: readonly OwnCode[];
+}
+
+/** Each states file's private modules' code as last answered, by the file, and as answered before: a page may still be asking for that. */
+const ownCodes = new Map<string, OwnCodes[]>();
+
+/** The private modules' code named `name` ({@link ownCodes}); undefined for one the stage answers no more. */
+const ownCodeServed = (name: string): string | undefined =>
+  [...ownCodes.values()].flat().find((one) => one.name === name)?.body;
+
+/** The place in the client code of private module `address` that a place in its runner code at `etag` came from; null where the stage holds that code no more. */
+async function ownPlaceAsked(
+  dev: DevServer,
+  address: string,
+  etag: string | null,
+  { column, line }: { column: number; line: number }
+): Promise<CodePlace | null> {
+  const url = graphAddress(address, dev.config.base);
+  const code = await runnerCode(dev, url);
+  const served = (await dev.environments.client.moduleGraph.getModuleByUrl(url))
+    ?.transformResult;
+  const map = served ? mapOf({ map: runnerMaps.get(served) }) : null;
+  if ("error" in code || code.etag !== etag || !map) {
+    return null;
+  }
+  const traced = originalPositionFor(new TraceMap(JSON.stringify(map)), {
+    line,
+    column: column - 1,
+  });
+  return traced.line === null || traced.column === null
+    ? null
+    : { path: address, line: traced.line, column: traced.column + 1 };
+}
+
+/** States file `file`'s own set, with where every private module's code ({@link runnerCode}) stands: one answer for every runner of its section. */
+async function ownAnswer(dev: DevServer, file: string): Promise<OwnAnswer> {
+  const { urls } = await ownSetOf(file);
+  const of = await Promise.all(
+    urls.map((url) => runnerCode(dev, graphAddress(url, dev.config.base)))
   );
-  return { modules: Object.fromEntries(modules), urls };
+  const kept = ownCodes.get(file) ?? [];
+  let [last] = kept;
+  // Each module's code is one object while its transform stands ({@link runnerKept}).
+  if (
+    last?.of.length !== of.length ||
+    last.of.some((one, at) => one !== of[at])
+  ) {
+    const modules: OwnModuleCodes = Object.fromEntries(
+      urls.flatMap((url, at) => (of[at] ? [[url, of[at]] as const] : []))
+    );
+    const body = JSON.stringify(modules);
+    const before = last;
+    last = {
+      body,
+      name: createHash("sha256").update(body).digest("base64url"),
+      of,
+    };
+    ownCodes.set(file, [last, ...(before ? [before] : [])]);
+  }
+  return { code: `${OWN_CODE_PATH}${last.name}`, urls };
 }
 
 /** An `import()` of anything but a literal: Vite's import analysis warns of each that says no `@vite-ignore`. */

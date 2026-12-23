@@ -507,6 +507,7 @@
 
 <Well
   action={pageSized ? full : undefined}
+  artifact={id}
   caption={props.caption ? String(props.caption) : undefined}
   fills={pageSized && namedWidth === null}
   {picture}

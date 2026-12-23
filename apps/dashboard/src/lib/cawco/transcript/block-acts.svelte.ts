@@ -15,6 +15,8 @@ import { SvelteSet } from "svelte/reactivity";
 export interface BlockAct {
   icon: Component<SVGAttributes<SVGSVGElement>>;
   label: string;
+  /** The artifact it opens, whose stage starts waking as the person comes to it (openers.ts). */
+  opens?: string | undefined;
   run: () => unknown;
 }
 

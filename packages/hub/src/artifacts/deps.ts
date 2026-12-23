@@ -727,8 +727,8 @@ export interface ArtifactServiceDeps {
    */
   verify: DesignAsk;
   /**
-   * One stage warmed for a decision page as it goes out (agent stage.ts
-   * `warmStage`): started or woken there and every canvas of `warm` compiled
+   * One stage warmed for a design graph waiting on the person, or as they
+   * come to something that opens it (agent stage.ts `warmStage`): started or woken there and every canvas of `warm` compiled
    * as its Preview's page loads it. Settles once the machine took it, before
    * the warm-up runs; refused when it can't be reached.
    */

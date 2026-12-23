@@ -35,6 +35,8 @@ export interface PageStateDeps {
   failed: (of: "field" | "send" | "state", message: string) => void;
   /** Whether a press on an option picks: not while the overlay takes the page's presses. */
   interacting: () => boolean;
+  /** The host hears the person came to something that opens artifact `artifact`. */
+  near: (artifact: string) => void;
   /** Another page only shows this one (framed.ts): its options take no pick and show none, and its script hears none; the page showing it asks for the pick itself. */
   onlyShown?: true;
   /** The page as it was served, or morphed to since. */
@@ -240,7 +242,14 @@ export function startPageState(deps: PageStateDeps): PageState {
 
   /** Writes the pick a press on an option makes: Comment mode's, which the page never hears. */
   const pick = listenForPicks(window, {
-    choose: standBridge({ ask: deps.ask, change, on, pageHash, send }),
+    choose: standBridge({
+      ask: deps.ask,
+      change,
+      near: deps.near,
+      on,
+      pageHash,
+      send,
+    }),
     interacting: deps.interacting,
     picked: (choice) => artifact.state()[choice]?.options ?? [],
     refused: toldHost,

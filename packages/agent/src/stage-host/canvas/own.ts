@@ -12,9 +12,9 @@
  *   runner shape. Every runner of the page shares one copy of each
  *   module's code, fetched once for a section (`OWN_PATH`), and evaluates
  *   it itself ({@link evaluatorOf}).
- * - every other module is `{ externalize }` at the page's own address (its
- *   key, its HMR stamp): the page's one instance, the framework's runtime
- *   and the `$app` stand-ins among them.
+ * - every other module is `{ externalize }` at its address (its HMR stamp
+ *   with it): the page's one instance, the framework's runtime and the
+ *   `$app` stand-ins among them.
  *
  * The runner's code comes from the same transform the page imports, so
  * every address it names is one the page's graph has, and a runner's
@@ -33,19 +33,42 @@
  * stage's map of that module takes it to the source (host.ts `sourced`).
  */
 
+import type { CodePlace } from "@cawco/core/code-place";
 import { isRecord } from "@cawco/core/is-record";
 import { MODULES_PATH, OWN_PATH } from "@cawco/core/stage";
-import { type OwnAnswer, ownAnswer } from "@cawco/core/stage-own";
-import { originalPositionFor, TraceMap } from "@jridgewell/trace-mapping";
+import {
+  type OwnModuleCodes,
+  ownAnswer,
+  ownModuleCodes,
+} from "@cawco/core/stage-own";
 import type {
   ModuleEvaluator,
   ModuleRunner,
   ModuleRunnerTransport,
   ModuleRunnerTransportHandlers,
 } from "vite/module-runner";
+import { askedPlace } from "./asked-place";
 
 /** The Vite module the stage serves as `cawco:stage/module-runner.js`. */
 export type RunnerModule = typeof import("vite/module-runner");
+
+/** What a states file's stories hold of their own: the private modules, the states file's first, and their code. */
+export interface OwnAsked {
+  modules: OwnModuleCodes;
+  urls: string[];
+}
+
+/** What a section's runners load by. */
+interface OwnLoads {
+  /** What the stage holds of its own stories ({@link ownAnswerOf}). */
+  answer: Promise<OwnAsked>;
+  pageModule: PageModule;
+  /** Vite's runner, loaded the first time a section needs one. */
+  runnerModule: () => Promise<RunnerModule>;
+}
+
+/** The page's one instance of a module, by its address on the stage (page.ts `FrameEntry`). */
+type PageModule = (address: string) => Promise<unknown>;
 
 /** A section's own stories once their runners stand. */
 export interface OwnModules {
@@ -76,44 +99,41 @@ const RUNNER_CODE = "/@cawco/runner/";
 const TIME_QUERY = /([?&])t=\d+&?/u;
 const IMPORT_QUERY = /([?&])import=?(?:&|$)/u;
 const TRAILING_SEPARATOR = /[?&]$/u;
+/** The module address `asked` names, those off it. */
+const moduleAddress = (asked: string): string =>
+  asked
+    .replace(TIME_QUERY, "$1")
+    .replace(IMPORT_QUERY, "$1")
+    .replace(TRAILING_SEPARATOR, "");
 const KEYED_AT = new RegExp(`^${MODULES_PATH}[^/]+`, "u");
 
-/** The page's key on its module addresses (`/@cawco/m/<key>`), read off this module's own: an externalized module is the page's at it. */
+/** The page's key on its module addresses (`/@cawco/m/<key>`), read off this module's own: what a private module's `import.meta.url` stands at. */
 const keyPrefix = (): string =>
   new URL(import.meta.url).pathname.match(KEYED_AT)?.[0] ?? "";
 
-/**
- * An address the page's code imports, whole (origin and all) at the page's
- * key; another origin's or a `data:` one as it is. Whole, because Vite's
- * client adds `?import` to an `import()` of a path it can't read (its
- * `__vite__injectQuery`, the evaluator's `import(url)` among them), and the
- * page's module at that address is another instance.
- */
-const keyedAt = (url: string, prefix: string): string =>
-  url.startsWith("/") && !url.startsWith("//")
-    ? new URL(`${prefix}${url}`, location.href).href
-    : url;
-
-/** A private module's code on this page: its ETag, its code with its own address, and its map from that code to the client's. */
+/** A private module's code on this page: its ETag, and its code with its own address. */
 interface Shared {
   code: string;
+  /** What it imports statically, as its code names each. */
+  deps: string[];
   etag: string;
   place: string;
 }
 
 /** Each private module's code, one copy for every runner on the page, by address; replaced when the stage answers another ETag. */
 const sharedCode = new Map<string, Shared>();
-/** Each runner code's own address, by the place it names: the module's address, its map, and the lines the evaluator wraps it in. */
+/** Each runner code's own address, by the place it names: the module's address, its ETag and states file, and the lines the evaluator wraps it in. */
 const places = new Map<
   string,
-  { map: unknown; offset: number; traced?: TraceMap; url: string }
+  { etag: string; file: string; offset: number; url: string }
 >();
 let placesMade = 0;
 
 /** The page's one copy of module `url`'s code at `code.etag`, named by an address of its own. */
 function sharedOf(
+  file: string,
   url: string,
-  code: { code: string; etag: string; map: unknown }
+  code: { code: string; deps: string[]; etag: string }
 ): Shared {
   const kept = sharedCode.get(url);
   if (kept?.etag === code.etag) {
@@ -124,9 +144,10 @@ function sharedOf(
   }
   placesMade += 1;
   const place = `${RUNNER_CODE}${placesMade}${url}`;
-  places.set(place, { map: code.map, offset: 0, url });
+  places.set(place, { etag: code.etag, file, offset: 0, url });
   const shared = {
     code: `${code.code.trimEnd()}\n//# sourceURL=${location.origin}${place}\n`,
+    deps: code.deps,
     etag: code.etag,
     place,
   };
@@ -144,41 +165,28 @@ export function ownPlace(
   path: string,
   line: number,
   column: number
-): { column: number; line: number; path: string } | null {
+): CodePlace | null {
   const place = places.get(path);
   if (!place) {
     return null;
   }
-  const { map } = place;
-  if (!(map && typeof map === "object" && "mappings" in map)) {
-    return null;
-  }
-  place.traced ??= new TraceMap(JSON.stringify(map));
-  const traced = originalPositionFor(place.traced, {
-    line: line - place.offset,
-    column: column - 1,
-  });
-  return traced.line === null || traced.column === null
-    ? null
-    : {
-        path: place.url.split("?")[0] ?? place.url,
-        line: traced.line,
-        column: traced.column + 1,
-      };
+  const { etag, file, offset, url } = place;
+  return askedPlace(ownAt({ etag, file, module: url }), line - offset, column);
 }
 
-/** What the stage holds of states file `file`'s own stories (`OWN_PATH`). */
-async function ownAnswerOf(file: string, stories: number): Promise<OwnAnswer> {
-  // Beside the page, as its sheet is read (core `OWN_PATH`).
+/** Where the stage answers for states file `file`'s own stories (`OWN_PATH`), `asked` with it: beside the page, as its sheet is read. */
+const ownAt = (asked: Record<string, string>): URL => {
   const at = new URL(
     OWN_PATH.slice(OWN_PATH.lastIndexOf("/") + 1),
     location.href
   );
-  at.search = new URLSearchParams({
-    file,
-    stories: String(stories),
-  }).toString();
-  const answer = await fetch(at);
+  at.search = new URLSearchParams(asked).toString();
+  return at;
+};
+
+/** What the stage holds of states file `file`'s own stories: asked as its section loads, so its runners wait on none of it. */
+export async function ownAnswerOf(file: string): Promise<OwnAsked> {
+  const answer = await fetch(ownAt({ file }));
   const body: unknown = await answer.json();
   if (!answer.ok) {
     const said =
@@ -187,7 +195,14 @@ async function ownAnswerOf(file: string, stories: number): Promise<OwnAnswer> {
         : `The stage answered ${answer.status} for ${file}'s own modules.`;
     throw new Error(said);
   }
-  return ownAnswer(file, body);
+  const { code, urls } = ownAnswer(file, body);
+  const modules = await fetch(code);
+  if (!modules.ok) {
+    throw new Error(
+      `The stage answered ${modules.status} for the code of ${file}'s own modules.`
+    );
+  }
+  return { modules: ownModuleCodes(file, await modules.json()), urls };
 }
 
 /**
@@ -217,13 +232,34 @@ const fetchArgs = (
  * Story runners' transport: a private module's code from the page's copy,
  * `{ cache: true }` for one this runner holds at the ETag the page has
  * (per runner: Vite's own answer assumes one runner an environment), and
- * every other address the page's own module (`{ externalize }`).
+ * every other address the page's own module (`{ externalize }`). As it hands
+ * out a private module's code it loads every page module that code's static
+ * graph reaches (`load`), together, as a browser loads a module's: the
+ * runner's own `import()` of each, one after the other, waits a task of the
+ * browser's for each of hundreds.
  */
 function transportOf(
   codes: Map<string, Shared | { error: string }>,
-  prefix: string
+  load: (address: string) => void
 ): ModuleRunnerTransport {
   const known = new Map<string, string>();
+  const walked = new Set<string>();
+  /** The page's modules that private module `url`'s static graph reaches, loaded. */
+  const ahead = (url: string): void => {
+    const code = codes.get(url);
+    if (walked.has(url) || !code || "error" in code) {
+      return;
+    }
+    walked.add(url);
+    for (const dep of code.deps) {
+      const own = moduleAddress(dep);
+      if (codes.has(own)) {
+        ahead(own);
+      } else {
+        load(dep);
+      }
+    }
+  };
   return {
     connect(_handlers: ModuleRunnerTransportHandlers) {
       // The runner's HMR client hears nothing: its section makes it anew on an edit.
@@ -251,14 +287,11 @@ function transportOf(
         });
       }
       const { asked, cached, offset } = fetched;
-      const url = asked
-        .replace(TIME_QUERY, "$1")
-        .replace(IMPORT_QUERY, "$1")
-        .replace(TRAILING_SEPARATOR, "");
+      const url = moduleAddress(asked);
       const shared = codes.get(url);
       if (!shared) {
         return Promise.resolve({
-          result: { externalize: keyedAt(asked, prefix), type: "module" },
+          result: { externalize: asked, type: "module" },
         });
       }
       if ("error" in shared) {
@@ -273,6 +306,7 @@ function transportOf(
       }
       // Asked by another address of it (an `import()` of an expression, with Vite's `?import`): the runner finds the module it holds by its id, and keeps it.
       known.set(url, shared.etag);
+      ahead(url);
       return Promise.resolve({
         result: { code: shared.code, file: url, id: url, url },
       });
@@ -303,7 +337,10 @@ const pageModulesBy = new WeakMap<
  * compiled by the evaluator's own realm, the width's document's, so its
  * globals are that window's.
  */
-function evaluatorOf(vite: RunnerModule): ModuleEvaluator {
+function evaluatorOf(
+  vite: RunnerModule,
+  pageModule: PageModule
+): ModuleEvaluator {
   const stock = new vite.ESModulesEvaluator();
   const AsyncFunction = stock.runInlinedModule.constructor as new (
     ...said: string[]
@@ -315,11 +352,13 @@ function evaluatorOf(vite: RunnerModule): ModuleEvaluator {
   pageModulesBy.set(vite, pageModules);
   return {
     startOffset: stock.startOffset,
-    // Each the page's one instance, at its address: taken again from here, never through another `import()`, which waits a task of its own, and Shell's private modules ask for hundreds one by one (a second story of SessionPane drawn beside the first took 25 s).
+    // Each the page's one instance: taken again from here, never through another `import()`, which waits a task of its own, and Shell's private modules ask for hundreds one by one (a second story of SessionPane drawn beside the first took 25 s).
     runExternalModule: (file) => {
       let held = pageModules.get(file);
       if (!held) {
-        held = stock.runExternalModule(file);
+        held = file.startsWith("/")
+          ? pageModule(file)
+          : stock.runExternalModule(file);
         pageModules.set(file, held);
         held.catch(() => pageModules.delete(file));
       }
@@ -346,34 +385,42 @@ function evaluatorOf(vite: RunnerModule): ModuleEvaluator {
 function runnerOf(
   vite: RunnerModule,
   codes: Map<string, Shared | { error: string }>,
-  prefix: string
+  prefix: string,
+  pageModule: PageModule
 ): ModuleRunner {
+  const evaluator = evaluatorOf(vite, pageModule);
   return new vite.ModuleRunner(
     {
-      transport: transportOf(codes, prefix),
+      transport: transportOf(codes, (address) => {
+        // One that doesn't load fails the runner's own import of it, which says so.
+        evaluator.runExternalModule(address).catch(() => undefined);
+      }),
       hmr: { logger: false },
       sourcemapInterceptor: false,
       // As the page's own module has it: its address on the page.
       createImportMeta: (path) => ({
         ...vite.createDefaultImportMeta(path),
-        url: keyedAt(path, prefix),
+        url: new URL(`${prefix}${path}`, location.href).href,
       }),
     },
-    evaluatorOf(vite)
+    evaluator
   );
 }
 
 /**
  * Stories `stories` of states file `file`, each evaluated in a runner of
- * its own as it mounts; null when their setup brings in no module for them. `runnerModule` loads Vite's
- * runner the first time a section needs one.
+ * its own as it mounts; null when their setup brings in no module for them.
  */
 export async function ownModulesOf(
   file: string,
   stories: readonly string[],
-  runnerModule: () => Promise<RunnerModule>
+  { answer: asked, pageModule, runnerModule }: OwnLoads
 ): Promise<OwnModules | null> {
-  const answer = await ownAnswerOf(file, stories.length);
+  const [answer] = await Promise.all([
+    asked,
+    // An edit to one of its modules loads the section again from here on (host.ts `holdOwn`).
+    fetch(ownAt({ file, stories: String(stories.length) })),
+  ]);
   // The states file, every runner's entry (host.ts `ownSet`).
   const [entry] = answer.urls;
   if (entry === undefined) {
@@ -388,7 +435,9 @@ export async function ownModulesOf(
       if (!code) {
         return [];
       }
-      return [[url, "error" in code ? code : sharedOf(url, code)] as const];
+      return [
+        [url, "error" in code ? code : sharedOf(file, url, code)] as const,
+      ];
     })
   );
   /** Every runner that stands, each a mount's. */
@@ -408,7 +457,7 @@ export async function ownModulesOf(
     await Promise.all([...runners].map(end));
   };
   const fresh = async (story: string) => {
-    const runner = runnerOf(vite, codes, prefix);
+    const runner = runnerOf(vite, codes, prefix, pageModule);
     runners.add(runner);
     try {
       const module = await runner.import(entry);

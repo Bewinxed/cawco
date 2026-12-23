@@ -1105,6 +1105,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     previewSource,
     serveFirst,
     waitingStages,
+    wakeAhead,
     warmPreviews,
   } = createPreviewKind({
     above,
@@ -5680,6 +5681,15 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           );
         }
       }
+    },
+
+    /** The person's pointer, focus or press is on something that opens artifact `id`: its stage starts waking (preview.ts `wakeAhead`). One that is gone wakes nothing. */
+    wakeAhead: (id: string): { ok: true } => {
+      const row = db.get(id);
+      if (row) {
+        wakeAhead(row);
+      }
+      return { ok: true };
     },
 
     /**

@@ -255,6 +255,8 @@ export interface Bridge {
   choose: (choice: string, option: string | string[] | null) => Promise<void>;
   /** Opens what a `cawco:` reference in the page's words names, where a chip of it opens (core reference-faces.ts): the refusal's words, or null once it opened. */
   follow: (href: string) => Promise<string | null>;
+  /** The person is on something here that opens artifact `artifact`: its stage starts waking (openers.ts). */
+  near: (artifact: string) => void;
   note: (choice: string, text: string) => Promise<void>;
   on: {
     (

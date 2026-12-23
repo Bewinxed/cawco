@@ -290,6 +290,8 @@ export interface FrameEntry {
   load: (file: string, fresh?: boolean) => Promise<SectionModule>;
   /** Vite's module runner, from the Vite serving the page. */
   moduleRunner: () => Promise<RunnerModule>;
+  /** The page's one instance of the module at `address` on the stage: out of the document's packs (host link.ts), else imported at its address. */
+  pageModule: (address: string) => Promise<unknown>;
   /** The app's global styles and the project's preview file, loaded once into this document. */
   shared: () => Promise<StoryStands>;
 }
@@ -809,6 +811,8 @@ export interface Page {
     ready: Ready,
     into: { error?: PageError }
   ) => Mounted | undefined;
+  /** Its width's document opened, if it isn't yet: a section's load opens it otherwise. */
+  open: () => void;
   /** The args a story is written with: as `argsOf`, no dial's in them. */
   ownArgsOf: (section: Section, name: string) => Record<string, unknown>;
   readonly plans: Record<string, SectionPlan>;

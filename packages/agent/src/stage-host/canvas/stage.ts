@@ -189,6 +189,7 @@ import {
   untilSettled,
 } from "./page";
 import { personScroll } from "./person-scroll";
+import { forceable } from "./pseudo";
 import { type RealUser, realUserEvent } from "./real-input";
 import {
   answerMoves,
@@ -1091,8 +1092,11 @@ export function bootStage(
     wide: windowRoom(),
   });
 
+  /** The drawing has come to rest since it was mounted: its own arrivals are landed until then ({@link restOf}). */
+  let atRest = true;
   /** What the drawing's frame asks of the stage as it holds it, and tells it. */
   const stageHolding: Holding = {
+    rested: () => atRest,
     // It stands elsewhere in its frame: what is placed over it is placed again.
     moved: () => {
       ringLit();
@@ -1124,6 +1128,7 @@ export function bootStage(
     posed = null;
     moved = new Map();
     const swap = () => {
+      atRest = false;
       live = mountDrawing(
         page,
         stage,
@@ -1159,6 +1164,7 @@ export function bootStage(
     const { into } = crossing ? await crossFade(swap) : swap();
     await frameTick();
     if (into.error) {
+      atRest = true;
       holdHeight(false);
       faulted(target, into.error);
       return;
@@ -1167,6 +1173,7 @@ export function bootStage(
     fillDue = target;
     layoutSoon();
     await restOf(drawing);
+    atRest = true;
     holdHeight(false);
     laid();
     tellDials(target);
@@ -1611,6 +1618,8 @@ export function bootStage(
   /** `to`'s story's `play` on the live instance: its args and `update` the instance's own. */
   async function runPlay(play: PlayFn, target: Target): Promise<void> {
     let current = { ...(live?.args ?? {}) };
+    // Its hovers and presses are drawn by the state classes (core stage-play.ts).
+    forceable(drawing.ownerDocument);
     inPlay = true;
     try {
       await play({
@@ -3267,6 +3276,10 @@ export function bootStage(
     }
   }
 
+  // A person waits on this drawing: its document, and what every story stands on, load while the panel is still to say which state it stands at.
+  if (page.by === "panel") {
+    page.open();
+  }
   // The stage's own page sweeps its files for the report in the rig's page (runtime.ts, rig.ts); a page opened to measure a move sweeps them into the drawing's own page, where the move plays, reading nothing (`shown`); a page a person uses loads them to draw.
   const measuring = measuredBy?.(page) ?? null;
   if (measuring) {

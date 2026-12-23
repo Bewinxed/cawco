@@ -384,6 +384,28 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
     }
   };
   /**
+   * The person is on something that opens `row`: a design graph's stage
+   * woken there and then, its canvas compiled as its panel asks for it
+   * (agent stage.ts `warmStage`), so the open finds it on its way. A use of
+   * the stage, never a look at it. Any other artifact opens with no stage.
+   * One that can't run says so as it opens.
+   */
+  const wakeAhead = (row: ArtifactRow): void => {
+    const sheet = sheetOf(row);
+    if (!sheet) {
+      return;
+    }
+    deps.lifetime.fork(
+      "stage woken ahead of its open",
+      Effect.tryPromise(() =>
+        deps.warmStage(stageOf(sheet).at, {
+          by: `${row.name} about to be opened`,
+          canvases: [sheet.files],
+        })
+      )
+    );
+  };
+  /**
    * Whether `port` on `machineId` is one CawCo serves: the dashboard's on
    * every machine (the agent's loopback carries it), and on the hub's
    * machine the hub's API and the dashboard's socket, at the ports this hub
@@ -527,6 +549,7 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
     previewSource,
     serveFirst,
     waitingStages,
+    wakeAhead,
     warmPreviews,
   };
 };

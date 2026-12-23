@@ -64,6 +64,7 @@ const TEXT_FILE = /\.(?:svelte|ts|html)$/u;
 const ASCII = String.fromCharCode(
   ...Array.from({ length: 0x7f - 0x20 }, (_, at) => 0x20 + at)
 );
+const PAST_ASCII = /[^ -~]/gu;
 /** An element set in the wordmark face (design.css `wordmark`), and the text it holds. */
 const WORDMARK = /class="(?:[^"]*\s)?wordmark(?:\s[^"]*)?"[^>]*>([^<]*)</gu;
 const ENTITIES: Record<string, string> = {
@@ -90,7 +91,13 @@ const firstPaintText = (): FirstPaintText => {
   const texts = [...sourcesIn(WORDS), ...sourcesIn(SOURCE)].map((file) =>
     readFileSync(file, "utf8")
   );
-  const every = [...new Set([...ASCII, ...texts.join("")])].join("");
+  // Told apart from ASCII by the pattern, never a character at a time: 0.3 s of every start of the dev server.
+  const every = [
+    ...new Set([
+      ...ASCII,
+      ...texts.flatMap((text) => text.match(PAST_ASCII) ?? []),
+    ]),
+  ].join("");
   const wordmark = texts.flatMap((text) =>
     [...text.matchAll(WORDMARK)].map(([, inner = ""]) =>
       inner.replace(ENTITY, (entity) => ENTITIES[entity] ?? entity)

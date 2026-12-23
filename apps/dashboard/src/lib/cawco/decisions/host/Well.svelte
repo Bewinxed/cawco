@@ -48,6 +48,7 @@
 
   let {
     action,
+    artifact,
     caption,
     children,
     fills = false,
@@ -57,6 +58,8 @@
     status,
   }: {
     action?: Snippet;
+    /** The artifact its action opens, whose stage starts waking as the person comes to the piece (openers.ts). */
+    artifact?: string;
     caption?: string;
     children: Snippet;
     /** Its piece takes its card's whole width (a page-sized design that names no width of its own, Preview.svelte): the card stands the column it is in one to a row (`data-fills`, Decision.svelte). */
@@ -96,6 +99,7 @@
     ratio !== undefined && "picture-row",
   ]}
   data-fills={fills || undefined}
+  data-opens-artifact={artifact}
   data-picture={picture}
   data-slot="media"
   style:--picture-w={picture === undefined ? undefined : `${picture}px`}

@@ -79,7 +79,7 @@ import { inTop, rectOf } from "@cawco/preview/overlay/frames";
 import { seeThrough } from "./ground";
 import { inTopLayer } from "./layers";
 import { describe, sourceOf } from "./measure";
-import { stateClass } from "./pseudo";
+import { forceable, stateClass } from "./pseudo";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -1886,6 +1886,7 @@ function fillsInState(el: Element): boolean {
   }
   const held = el.style.getPropertyValue("transition");
   const heldWeight = el.style.getPropertyPriority("transition");
+  forceable(el.ownerDocument);
   el.style.setProperty("transition", "none", "important");
   try {
     return FILL_STATES.some((state) => {

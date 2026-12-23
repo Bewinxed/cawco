@@ -139,6 +139,7 @@
     return acts.add({
       icon: IconExternal,
       label: transcriptWords.blockOpenInPanel,
+      opens: found?.id,
       run: openInPanel,
     });
   });
@@ -355,7 +356,11 @@
        under it. Its one column is never wider than the tile (`grid-cols-1`):
        an auto one grows to the drawing's own width, and the well, as wide as
        what holds it, had nothing to scroll in. -->
-  <div class="grid min-w-0 grid-cols-1 gap-inside" data-slot="block-preview">
+  <div
+    class="grid min-w-0 grid-cols-1 gap-inside"
+    data-opens-artifact={found?.id}
+    data-slot="block-preview"
+  >
     {@render drawing()}
     {#if openRefused}
       <p class="m-0 type-meta text-danger wrap-anywhere" role="alert">
@@ -364,13 +369,16 @@
     {/if}
   </div>
 {:else}
-  <BlockPreviewFrame
-    act={openAct}
-    {caption}
-    {carded}
-    refused={openRefused && transcriptWords.blockOpenFailed(title, openRefused)}
-    {size}
-  >
-    {@render drawing()}
-  </BlockPreviewFrame>
+  <div class="contents" data-opens-artifact={found?.id}>
+    <BlockPreviewFrame
+      act={openAct}
+      {caption}
+      {carded}
+      refused={openRefused &&
+        transcriptWords.blockOpenFailed(title, openRefused)}
+      {size}
+    >
+      {@render drawing()}
+    </BlockPreviewFrame>
+  </div>
 {/if}

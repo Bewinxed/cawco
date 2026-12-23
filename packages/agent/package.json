@@ -66,6 +66,7 @@
     "postcss": "8.5.35",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "rolldown": "1.5.1",
     "turn-server": "0.8.0",
     "wayland-client": "3.0.0",
     "y-excalidraw": "2.0.12",
@@ -76,6 +77,7 @@
   },
   "devDependencies": {
     "@cawco/hub": "workspace:*",
+    "@jridgewell/remapping": "2.3.5",
     "@jridgewell/trace-mapping": "0.3.31",
     "@opencode/plugin": "2.3.0",
     "@types/bun": "^1.4.3",

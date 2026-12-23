@@ -14,8 +14,10 @@
   import { detach } from "@cawco/core/detach";
   import type { Snippet } from "svelte";
   import { onMount } from "svelte";
+  import { watchOpeners } from "#lib/cawco/openers.js";
   import ScreenEdges from "#lib/cawco/ScreenEdges.svelte";
   import { FIRST_MEASURE_HTML } from "#lib/cawco/transcript/first-measure.generated.js";
+  import { wakeAhead } from "#lib/cawco/wake-ahead.js";
   import { TooltipProvider } from "#lib/components/ui/tooltip/index.js";
   import { followLinksWith } from "#lib/components/ui/top-layer.js";
   import { keepDevicePixel } from "#lib/platform/device-ratio.svelte.js";
@@ -40,6 +42,8 @@
   onMount(trackKeyed);
   // Each edge fade stands only on a scroller that runs past its box.
   onMount(() => watchEdgeFades());
+  // A design graph's stage starts waking as the person comes to what opens it.
+  onMount(() => watchOpeners(document, wakeAhead));
   // A link pressed in a float (a sheet, a dialog) goes by the router, as
   // one on the page does: the float stops its presses at its edge.
   onMount(() =>
