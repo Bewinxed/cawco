@@ -300,6 +300,12 @@ export interface ArtifactDocs {
    */
   merge: (from: string, to: string, origin: ChangeOrigin) => void;
   /**
+   * Whether the artifact's own page stands before the person now, wherever a
+   * dashboard frames it: a main view joined ({@link ArtifactClient.placer})
+   * whose page is shown, an agent's browser's left out.
+   */
+  onScreen: (id: string) => boolean;
+  /**
    * The record of what the hub let go (core doc-swap.ts `Retired`), to tell
    * a client its doc was replaced, when what it sent names a client of a
    * replaced doc: its sync step 1's state vector (`vector`) or an update it
@@ -796,6 +802,10 @@ export const createArtifactDocs = (deps: {
     placers: (id) =>
       [...(loaded.get(id)?.clients ?? [])].flatMap((client) =>
         client.placer ? [client.placer] : []
+      ),
+    onScreen: (id) =>
+      [...(loaded.get(id)?.clients ?? [])].some(
+        (client) => !client.agent && client.placer?.shown === true
       ),
     screens: (id) =>
       [...(loaded.get(id)?.clients ?? [])].filter((client) => client.screen)

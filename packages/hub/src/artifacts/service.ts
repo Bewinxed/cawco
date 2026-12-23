@@ -2440,6 +2440,23 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     );
   });
 
+  /**
+   * What is known of `revision` of artifact `id` on the person's screen:
+   * {@link shownBy}'s word, else the page's own. Only a view that follows
+   * the session answers for its panel; one that frames the artifact
+   * elsewhere (the Decisions tab, its own tab) follows none, and its page,
+   * joined to the artifact's doc and shown, says it. None when nothing does.
+   */
+  const onScreen = (id: string, revision: string, panel: string) =>
+    shownBy(id, revision, panel).pipe(
+      Effect.option,
+      Effect.map((answered): Option.Option<Pick<ShownAck, "error" | "ok">> =>
+        Option.isNone(answered) && docs.onScreen(id)
+          ? Option.some({ ok: true })
+          : answered
+      )
+    );
+
   /** Why a view could not load the artifact, in DESIGN.md's error formula: what failed, and why. */
   const notLoaded = (row: Placed, failure: ShownFailure): string => {
     const { source } = row;
@@ -2556,9 +2573,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       row,
       panel,
       () =>
-        deps.lifetime.run(
-          Effect.option(shownBy(row.id, published.revision, panel ?? ""))
-        ),
+        deps.lifetime.run(onScreen(row.id, published.revision, panel ?? "")),
       Option.isSome
     );
     if (Option.isNone(shown)) {
