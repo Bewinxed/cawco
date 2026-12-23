@@ -71,12 +71,13 @@ import {
   viewAskedKey,
 } from "@cawco/core/stage";
 import { BUILT_PATH, type BuiltSize, builtUrl } from "@cawco/core/stage-build";
+import { LISTENING } from "@cawco/core/stage-graph";
 import type { MeasureRead } from "@cawco/core/stage-measure";
 import { ReportAnswerSchema } from "@cawco/core/stored-shapes";
 import { measureWords } from "@cawco/core/words/stage-measure";
 import { stageRenderWords as words } from "@cawco/core/words/stage-render";
 import type { Socket, TCPSocketListener } from "bun";
-import { Duration, Effect } from "effect";
+import { Duration, Effect, Latch } from "effect";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import { hearPage } from "./artifact-picture";
 import { chromiumSandboxed } from "./capabilities";
@@ -96,6 +97,7 @@ import {
   partsNow,
   readAgainNow,
   rulesMade,
+  setNow,
   shapeStill,
   sweepNow,
   textNow,
@@ -652,19 +654,63 @@ async function keptReader(
   // A page that did not load is closed and forgotten: the next read opens
   // another. Its load has no time of its own: the read waiting on it lets
   // it go once the page goes quiet ({@link loadedLive}).
-  kept.loaded = page
-    .goto(pageUrl(pages.origin, { files, directions }), { timeout: 0 })
-    .then(
-      () => undefined,
-      (error: unknown) => {
-        closeReader(pages, key, kept);
-        throw error;
-      }
-    );
+  kept.loaded = gotoCanvas(
+    page,
+    pageUrl(pages.origin, { files, directions })
+  ).catch((error: unknown) => {
+    closeReader(pages, key, kept);
+    throw error;
+  });
   pages.readers.set(key, kept);
   // A page that ends on its own (Chromium's crash, its browser gone) is forgotten: the next read opens another.
   page.on("close", () => closeReader(pages, key, kept));
   return kept;
+}
+
+/**
+ * The Vite server of a stage's toolchain, as its host says it (host.ts
+ * `sayRestarts`): it starts itself again on a config or env file's change,
+ * and refuses every connection from the old server's close until the new one
+ * listens, its process and its stage well throughout.
+ */
+export interface ViteServer {
+  /** How many times it has begun to start again. */
+  begun: number;
+  /** Closed while it starts again. */
+  readonly serving: Latch.Latch;
+}
+
+/** A stage's Vite server that has not started again yet. */
+export const newViteServer = (): ViteServer => ({
+  begun: 0,
+  serving: Latch.makeUnsafe(true),
+});
+
+/** `ask`, a read of the stage served by `vite`, made once it serves; one that failed while it started again is made again, on the server as it is then. */
+export const acrossRestarts = <A, E>(
+  vite: ViteServer,
+  ask: Effect.Effect<A, E>
+): Effect.Effect<A, E> =>
+  Effect.gen(function* () {
+    yield* vite.serving.await;
+    const { begun } = vite;
+    return yield* ask.pipe(
+      Effect.catch((error) =>
+        vite.begun === begun ? Effect.fail(error) : acrossRestarts(vite, ask)
+      )
+    );
+  });
+
+/**
+ * `page` loaded at `url`, its entry run: a document whose entry never came
+ * (the stage went away between the two) draws nothing and says nothing, so
+ * it fails here in words, never as a page gone quiet.
+ */
+async function gotoCanvas(page: Page, url: string): Promise<void> {
+  await page.goto(url, { timeout: 0 });
+  if (!(await page.evaluate(setNow, LISTENING))) {
+    throw new Error(words.notLoaded);
+  }
 }
 
 /** The stage's report of `files`, as it keeps it now, the host's problems left out (the daemon reads them as the stage's, `ensureStage`). */
@@ -848,7 +894,7 @@ async function gotoLive(
   asker: AbortSignal
 ): Promise<void> {
   const loaded = await pageLive(page, asker, (signal) =>
-    untilLetGo(signal, page.goto(url, { timeout: 0 }))
+    untilLetGo(signal, gotoCanvas(page, url))
   );
   if (loaded.kind === "unanswered") {
     throw new Error(
@@ -1006,7 +1052,8 @@ async function drawAsked(
  * stage's report once the canvas's kept reader has read the files as they
  * stand; a picture, a state's or the stage's in view, or a measured move
  * is drawn on a page of its own (with `layout`, the state's alignment
- * guides laid over its picture and their read beside it).
+ * guides laid over its picture and their read beside it). A read Vite's own
+ * restart cut is made again ({@link acrossRestarts}).
  */
 export async function renderCanvas(
   key: string,
@@ -1015,15 +1062,23 @@ export async function renderCanvas(
   ask: RenderAsk,
   /** Its asker's: aborts once the hub lets the read go, which answers what it drew by then. */
   signal: AbortSignal,
+  vite: ViteServer,
   /** Chromium's own sandbox: the daemon's rule ({@link chromiumSandboxed}) unless the caller knows its own. */
   sandbox = chromiumSandboxed()
 ): Promise<Rendered> {
   const pages = pagesOf(key, reached, port);
   pages.using += 1;
   try {
-    return ask.state || ask.png || ask.measure
-      ? await drawAsked(pages, ask, sandbox, signal)
-      : await readKept(pages, ask, sandbox, signal);
+    return await runPromise(
+      acrossRestarts(
+        vite,
+        fromPromise(() =>
+          ask.state || ask.png || ask.measure
+            ? drawAsked(pages, ask, sandbox, signal)
+            : readKept(pages, ask, sandbox, signal)
+        )
+      )
+    );
   } finally {
     pages.using -= 1;
     letGoIfIdle(key, pages);

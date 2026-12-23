@@ -50,10 +50,10 @@ function frameAddress(): string {
 
 /**
  * A width's document opened in `holder`, as its last child:
- * resolved once its entry has run, rejected where it never did (the
- * document's own error, or Vite's answer for an entry it couldn't serve).
- * It stays where it is opened: an iframe moved in the page loads its
- * document again.
+ * resolved once its entry has run, rejected and taken out where it never did
+ * (the document's own error, Vite's answer for an entry it couldn't serve,
+ * or a stage that went away between the two). It stays where it is opened:
+ * an iframe moved in the page loads its document again.
  */
 export function openFrame(holder: Element, title: string): Promise<WidthFrame> {
   const el = document.createElement("iframe");
@@ -61,31 +61,33 @@ export function openFrame(holder: Element, title: string): Promise<WidthFrame> {
   el.title = title;
   el.src = frameAddress();
   holder.append(el);
-  return new Promise((done, fail) => {
+  return new Promise((done, reject) => {
+    const fail = (error: unknown) => {
+      el.remove();
+      reject(error);
+    };
     el.addEventListener(
       "load",
       () => {
-        const win = el.contentWindow as (Window & typeof globalThis) | null;
+        // Null for the browser's own error page, which stands on another origin: asked of its window, it throws.
+        const doc = el.contentDocument;
+        const win = doc?.defaultView;
         const entry = win?.__cawcoFrame;
-        const doc = win?.document;
         if (!(win && entry && doc)) {
           fail(
             new Error(`[cawco] the width's document at ${el.src} ran no entry`)
           );
           return;
         }
-        entry.then(
-          (ran) => {
-            // The app's page it opened with is no layer any story opens.
-            keepShell(doc);
-            // Where its drawings stand, one under another from its top (page-style.ts FRAME_CSS); the app's own page left empty beside it.
-            const into = doc.createElement("div");
-            into.id = "cawco-frame";
-            doc.body.prepend(into);
-            done({ el, win, doc, entry: ran, holder: into });
-          },
-          (error: unknown) => fail(error)
-        );
+        entry.then((ran) => {
+          // The app's page it opened with is no layer any story opens.
+          keepShell(doc);
+          // Where its drawings stand, one under another from its top (page-style.ts FRAME_CSS); the app's own page left empty beside it.
+          const into = doc.createElement("div");
+          into.id = "cawco-frame";
+          doc.body.prepend(into);
+          done({ el, win, doc, entry: ran, holder: into });
+        }, fail);
       },
       { once: true }
     );

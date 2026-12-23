@@ -185,11 +185,14 @@ export const sweepNow = () => {
     : null;
 };
 
-/** The stage's own page reads `files` again for the report; false where the page holds no reader. */
+/** Whether the page has set the global `name`. */
+export const setNow = (name: string): boolean => name in window;
+
 /** The text of the element `id` names, as the page holds it now (the stage's plans, core `CANVAS_PLAN_ID`): null when it has none; no wait for it to appear. */
 export const textNow = (id: string): string | null =>
   document.getElementById(id)?.textContent ?? null;
 
+/** The stage's own page reads `files` again for the report; false where the page holds no reader. */
 export const readAgainNow = (files: string[]): boolean => {
   const read = window.__cawcoCanvas?.readAgain;
   read?.(files);

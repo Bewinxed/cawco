@@ -75,6 +75,9 @@ export const stageRenderWords = {
    */
   stateUndrawn: (state: string, at: SweepAt | null) =>
     `State ${state}'s section did not finish drawing${at ? `: its page went quiet while it was still ${stageRenderWords.step(at)} in ${at.file}` : ": its page went quiet before it began it"}. Read the design graph without render to see its stage's errors, or split its states file in two (each a section of the design graph, with its own moves), then read the state again.`,
+  /** A state asked of a states file whose module the page doesn't hold: why its load failed, where it did. */
+  sectionUnloaded: (file: string, message: string | null) =>
+    `${file} did not load${message === null ? "." : `: ${message}`}`,
   /** A state read of a story no browser has drawn. */
   storyUndrawn: (story: string) =>
     `No frame of ${story} is drawn: read with render: true to draw it now.`,

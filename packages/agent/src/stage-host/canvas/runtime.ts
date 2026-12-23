@@ -607,7 +607,8 @@ function framePage(
       return;
     }
     openAsked = true;
-    openFrame(holder, title).then((one) => {
+    // Opened again where the stage was away as it loaded, as any load of it is ({@link fromStage}).
+    fromStage(null, () => openFrame(holder, title)).then((one) => {
       frame = one;
       settle(one);
       frameOpened.resolve(one);
@@ -731,7 +732,7 @@ function framePage(
         return { failure: await loadFailure(error, null) };
       }
     },
-    (error: unknown) => ({ failure: thrownFailure(error) })
+    async (error: unknown) => ({ failure: await loadFailure(error, null) })
   );
 
   /* --- The CSS: interaction states and motion, rewritten as sheets come -- */
