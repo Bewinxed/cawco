@@ -483,9 +483,14 @@ export interface SessiondWelcomeInfo {
   procs: SessiondProcInfo[];
 }
 
+/** How a child ended, as its keeper says it. */
+type ProcEnd = Parameters<NonNullable<ProcListener["exit"]>>;
+
 /** One subscription to a child on a connection: its listener, and whether the keeper's answer to it (its backlog or reset) has come. */
 interface Subscription {
   answered: boolean;
+  /** An end read before its answer: its own child's only if the keeper holds none under the id by then ({@link SessiondClient.subscribe}). */
+  endedBefore?: ProcEnd;
   listener: ProcListener;
 }
 
@@ -552,7 +557,8 @@ export class SessiondClient {
   readonly #holds = new Map<string, () => void>();
   /**
    * EVERY SUBSCRIPTION TO A CHILD ON THIS CONNECTION HEARS IT, each until its
-   * own unsubscribe ({@link subscribe}). It was one listener per id, and a
+   * own unsubscribe or that child's end ({@link subscribe}): the id names the
+   * session's next process after it. It was one listener per id, and a
    * second subscribe took the first one's place: the first heard nothing
    * more, its `gone` and its `exit` included, and waited for good (two ring
    * reads of one child at once; a pi host's state read, which then
@@ -568,8 +574,6 @@ export class SessiondClient {
    * dropped.
    */
   readonly #awaitingAnswer = new Map<string, Subscription[]>();
-  /** Listeners already told their child is gone: a death reaches each once. */
-  readonly #toldExit = new WeakSet<ProcListener>();
   #closedValue = false;
   get #closed(): boolean {
     return this.#closedValue;
@@ -835,16 +839,30 @@ export class SessiondClient {
     }
   }
 
-  /** A child's end, to every subscription to it, each listener once. */
-  #tellExit(
-    procId: string,
-    exitCode: number | null,
-    signal: string | null,
-    pid: number | undefined,
-    stderr: string | undefined
-  ): void {
-    for (const { listener } of this.#subscriptions.get(procId) ?? []) {
-      this.#exit(listener, exitCode, signal, pid, stderr);
+  /**
+   * A child's end, to every subscription to it, which ends with it: told
+   * once, and never handed a line of the process started next under the id.
+   * One still waiting on its answer keeps this end until then: what the child
+   * wrote comes in that answer, ahead of its end, and the child it follows
+   * may be the next one.
+   */
+  #tellExit(procId: string, ...end: ProcEnd): void {
+    for (const subscription of [...(this.#subscriptions.get(procId) ?? [])]) {
+      if (subscription.answered) {
+        this.#drop(procId, subscription);
+        subscription.listener.exit?.(...end);
+      } else {
+        subscription.endedBefore = end;
+      }
+    }
+  }
+
+  /** `subscription` hears nothing more. */
+  #drop(procId: string, subscription: Subscription): void {
+    const held = this.#subscriptions.get(procId);
+    held?.delete(subscription);
+    if (held?.size === 0) {
+      this.#subscriptions.delete(procId);
     }
   }
 
@@ -864,20 +882,6 @@ export class SessiondClient {
     }
     subscription.answered = true;
     return subscription;
-  }
-
-  #exit(
-    listener: ProcListener,
-    exitCode: number | null,
-    signal: string | null,
-    pid: number | undefined,
-    stderr: string | undefined
-  ): void {
-    if (this.#toldExit.has(listener)) {
-      return;
-    }
-    this.#toldExit.add(listener);
-    listener.exit?.(exitCode, signal, pid, stderr);
   }
 
   #send(message: SessiondClientMessage): void {
@@ -1050,8 +1054,9 @@ export class SessiondClient {
    * again.
    *
    * Every subscription to the same child on this connection hears it, each
-   * from its own backlog on ({@link #subscriptions}). Answers its own
-   * unsubscribe: from then on it hears nothing more, and every other
+   * from its own backlog on ({@link #subscriptions}), to that child's end:
+   * the id's next process is followed by a subscribe of its own. Answers its
+   * own unsubscribe: from then on it hears nothing more, and every other
    * subscription goes on.
    */
   subscribe(
@@ -1078,22 +1083,22 @@ export class SessiondClient {
     // instead is the listener's word.
     this.#welcomeWaiters.push((answer) => {
       if (
-        Exit.isSuccess(answer) &&
-        listener.gone &&
-        this.#subscriptions.get(procId)?.has(subscription) &&
-        !this.#toldExit.has(listener) &&
-        !answer.value.procs.some((proc) => proc.procId === procId)
+        Exit.isFailure(answer) ||
+        !this.#subscriptions.get(procId)?.has(subscription) ||
+        answer.value.procs.some((proc) => proc.procId === procId)
       ) {
-        listener.gone();
+        return;
       }
+      if (subscription.endedBefore) {
+        // It ended, and was released elsewhere, as this subscribe was on its
+        // way: that end is this child's.
+        this.#drop(procId, subscription);
+        listener.exit?.(...subscription.endedBefore);
+        return;
+      }
+      listener.gone?.();
     });
-    return () => {
-      const held = this.#subscriptions.get(procId);
-      held?.delete(subscription);
-      if (held?.size === 0) {
-        this.#subscriptions.delete(procId);
-      }
-    };
+    return () => this.#drop(procId, subscription);
   }
 
   /** Ask again what is alive. Answered with a fresh `welcome`. */
