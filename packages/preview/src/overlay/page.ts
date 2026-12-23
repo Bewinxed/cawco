@@ -47,7 +47,7 @@ import {
 } from "@cawco/core/page-wire";
 import { pinName } from "@cawco/core/pin-name";
 import { NEAR_ARTIFACT } from "@cawco/core/preview/protocol";
-import { drawnBy, observersOf } from "@cawco/core/realm";
+import { drawnBy, MutationWatch } from "@cawco/core/realm";
 import { REFERENCE_FACES } from "@cawco/core/reference-faces";
 import { OPEN_REFERENCE_ASK } from "@cawco/core/reference-href";
 import { paneKeyOf, shellShortcutOf } from "@cawco/core/shell-shortcuts";
@@ -324,8 +324,9 @@ const TARGET_ANCHOR = anchorName();
 const TARGET_PART = "cawco-target";
 const overlayBox = overlayTop(document);
 overlayBox.append(host);
-// A press on the overlay's own layer (Comment mode's) names what stands under it.
-witness.own(host, overlayBox);
+// A press on Comment mode's layer names what stands under it (an option's own
+// mark picks there, `commentAt`); one on any control here names nothing of the page's.
+witness.own(host, layer, ".comment");
 // The anchor's rule, and the page's scrollbar left undrawn where the host
 // asks (`:root[data-cawco-bare-scroll]`, the artifact panel's): the page
 // still scrolls, by wheel, touch and keys, and no bar of its own stands
@@ -1533,7 +1534,7 @@ const restyledNow = (records: MutationRecord[]) => {
  * stylesheet put in or taken out. A stylesheet finishing its load, and the
  * viewport's size (a media query), change it too.
  */
-const restyled = new (observersOf(window).MutationObserver)(restyledNow);
+const restyled = new MutationWatch(restyledNow);
 watchTrees(restyled, document, {
   attributes: true,
   characterData: true,
@@ -1737,7 +1738,7 @@ async function pageDrawn(
       alive();
       changed?.();
     };
-    const seen = new (observersOf(window).MutationObserver)((records) => {
+    const seen = new MutationWatch((records) => {
       if (records.some((record) => !ownNode(record.target))) {
         moved();
       }

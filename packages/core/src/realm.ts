@@ -188,7 +188,9 @@ export class MutationWatch {
       }
       const view = viewOf(doc);
       const { call } = view.Function.prototype;
-      one = new view.MutationObserver(call.bind(this.#heard, undefined));
+      one = new (observersOf(view).MutationObserver)(
+        call.bind(this.#heard, undefined)
+      );
       this.#made.set(doc, one);
     }
     return one;
