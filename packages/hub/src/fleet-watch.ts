@@ -287,6 +287,9 @@ interface CauseRef {
   projectId: string;
 }
 
+/** The identity of an answer whose words name nothing (core `firstClause` empty): two of it share no cause. */
+const NAMELESS = "clause ";
+
 /** What a signal's cause is known by, from code: its tool and its identity. */
 interface CauseSeen {
   /** Its tool is CawCo's own, or the signal is the harness's: the cause is the fleet's. */
@@ -732,7 +735,8 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
    * tool, the harness's own failure or stall), else the session's records'
    * project. A session new to the cause is commented on its task, when it
    * has one; a second session on a cause not yet diagnosed wakes its
-   * overseer. An overseer run's own episodes have no cause.
+   * overseer. An overseer run's own episodes have no cause, nor has a
+   * signal whose words name nothing ({@link NAMELESS}).
    */
   const attachCause = (
     row: InstanceRow,
@@ -742,7 +746,12 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     line: string
   ): void => {
     const seen = watch.seen.get(kind);
-    if (episode.hit || !seen || row.role === "overseer") {
+    if (
+      episode.hit ||
+      !seen ||
+      seen.identity === NAMELESS ||
+      row.role === "overseer"
+    ) {
       return;
     }
     const cause: CauseRef = {
@@ -1049,7 +1058,9 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     const words = [
       `Fleet watch: ${line}.`,
       evidenceOf(watch, kind),
-      known ? `Fleet watch knows this cause already: ${known}` : "",
+      known
+        ? `The same words from the same tool were diagnosed before, in another case. Check that it is what happened here: ${known}`
+        : "",
       "Doing it again will not change the result. Read what it returned for what it says is wrong, then take a different step: change the input or the approach, check your assumption another way, or, when you wait on something, write it as a wait on a step of your plan (todo_write with waitsOn, within) and end your turn.",
     ]
       .filter(Boolean)
