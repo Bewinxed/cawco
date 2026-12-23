@@ -86,13 +86,16 @@ const storeOf = (home: string, sessionId: string): string =>
 /** How much of a transcript's end is read for its last steps: the few the turn's end needs. */
 const TAIL_BYTES = 256 * 1024;
 
-/** The whole steps of the end of session `sessionId`'s transcript in agy's own home `home`, oldest first. */
-const tailSteps = (home: string, sessionId: string): AgyStep[] =>
+/** The whole steps of the end of session `sessionId`'s transcript, oldest first. */
+const tailSteps = ({ home, own }: AgySteps, sessionId: string): AgyStep[] =>
   runSync(
     Effect.acquireUseRelease(
       Effect.try(() =>
         openSync(
-          agyTranscriptPath(join(home, AGY_OWN_APP_DATA), sessionId),
+          agyTranscriptPath(
+            join(home, own ? AGY_OWN_APP_DATA : AGY_APP_DATA),
+            sessionId
+          ),
           "r"
         )
       ),
@@ -126,7 +129,7 @@ const reading = <A>(
 /** The last step's index of session `sessionId`: where a prompt's steps begin after; -1 for none. */
 export const lastStep = (at: AgySteps, sessionId: string): number =>
   at.own
-    ? (tailSteps(at.home, sessionId).at(-1)?.step_index ?? -1)
+    ? (tailSteps(at, sessionId).at(-1)?.step_index ?? -1)
     : storeLastStep(at.home, sessionId);
 
 const storeLastStep = (home: string, sessionId: string): number =>
@@ -148,7 +151,7 @@ export const closingStep = (
   sessionId: string,
   after: number
 ): number | undefined => {
-  const last = tailSteps(home, sessionId).at(-1);
+  const last = tailSteps({ home, own: true }, sessionId).at(-1);
   return last &&
     last.step_index > after &&
     last.type === "PLANNER_RESPONSE" &&
@@ -158,6 +161,18 @@ export const closingStep = (
     : undefined;
 };
 
+/** The steps after `after` that are prompts of session `sessionId`, by index, in the order agy took them up: none it has not written yet. */
+export const promptSteps = (
+  at: AgySteps,
+  sessionId: string,
+  after: number
+): number[] =>
+  tailSteps(at, sessionId).flatMap((step) =>
+    step.type === "USER_INPUT" && step.step_index > after
+      ? [step.step_index]
+      : []
+  );
+
 /** The error's words of the last step after `after`, when that step is an error. */
 const errorAfter = (
   at: AgySteps,
@@ -165,7 +180,7 @@ const errorAfter = (
   after: number
 ): string | undefined => {
   if (at.own) {
-    const last = tailSteps(at.home, sessionId).at(-1);
+    const last = tailSteps(at, sessionId).at(-1);
     return last && last.step_index > after && last.type === "ERROR_MESSAGE"
       ? (last.error ?? "")
       : undefined;

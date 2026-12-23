@@ -8,10 +8,12 @@
  * - what its host saw (`<id>.json`, agy-runtime.ts): the account whose home
  *   holds it, absent for one in agy's own default home; the session dir it
  *   runs in on that account; the folder it ran in; when it began; the
- *   title agy gave it (`session_info_update`), its default name; and each
+ *   title agy gave it (`session_info_update`), its default name; each
  *   time CawCo cancelled its turn (`cancels`), which ends every call then
  *   running with no result written of it, so a transcript read back closes
- *   each such call where it was cancelled (agy-history.ts);
+ *   each such call where it was cancelled (agy-history.ts); and each call by
+ *   the id its live row has (`calls`), which agy's transcript leaves out, so
+ *   a transcript read back gives the call that id;
  * - what the person and the agent did (`<id>.person.json`): the person's
  *   title, which outranks agy's; its tag; the folder it moved to with its
  *   project; and each stop CawCo made of it for failing the same way again
@@ -30,7 +32,17 @@ import { Option, Schema, Semaphore } from "effect";
 import { runPromise } from "../daemon-runtime";
 import { fromPromise } from "../rejected";
 
+const CallSchema = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  after: Schema.Number,
+});
+
+/** A tool call as its live row names it: agy's id for it, its tool, and the last step agy had made before the turn that made it. */
+type AgyCall = typeof CallSchema.Type;
+
 const HostNoteSchema = Schema.Struct({
+  calls: Schema.optional(Schema.Array(CallSchema)),
   accountId: Schema.optional(Schema.String),
   dir: Schema.optional(Schema.String),
   cwd: Schema.optional(Schema.String),
@@ -59,6 +71,8 @@ export type AgyPersonNote = typeof PersonNoteSchema.Type;
 /** One conversation's note, both files read as one: its folder the one it moved to, if it moved. */
 export interface AgyNote {
   readonly accountId?: string;
+  /** Its tool calls as their live rows name them, in the order they were made. */
+  readonly calls?: readonly AgyCall[];
   /** Each time CawCo cancelled its turn: when, and the last step agy had made then. */
   readonly cancels?: readonly { after: number; at: number }[];
   readonly createdAt?: number;

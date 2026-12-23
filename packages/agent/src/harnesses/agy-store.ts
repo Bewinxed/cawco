@@ -310,6 +310,7 @@ export const agyConversationEntries = async (
     sessionId: id,
     ...(note.stops ? { stops: note.stops } : {}),
     ...(note.cancels ? { cancels: note.cancels } : {}),
+    ...(note.calls ? { calls: note.calls } : {}),
   });
 };
 

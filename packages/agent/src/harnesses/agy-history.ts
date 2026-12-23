@@ -151,8 +151,16 @@ interface AgyStop {
   readonly words: string;
 }
 
+/** One call of the conversation as its live row named it (agy-notes.ts `AgyNote.calls`). */
+interface AgyNamedCall {
+  readonly after: number;
+  readonly id: string;
+  readonly name: string;
+}
+
 /** What the reader needs of the conversation beyond its steps. */
 interface ReadAs {
+  readonly calls?: readonly AgyNamedCall[];
   readonly cancels?: readonly AgyCancel[];
   readonly sessionId: string;
   readonly stops?: readonly AgyStop[];
@@ -225,6 +233,8 @@ const stopEntry = (sessionId: string, stop: AgyStop): SessionMessage => {
 interface Reading {
   /** The calls of the last response whose results have not come yet, in order. */
   awaiting: string[];
+  /** The calls' live names not met yet, in the order they were made. */
+  readonly calls: AgyNamedCall[];
   readonly entries: SessionMessage[];
   /** Where the last prompt's entry stands in {@link entries}: what a notice written after it closes goes before it. */
   input: number | undefined;
@@ -287,6 +297,22 @@ const userInput = (read: Reading, step: AgyStep, id: string): void => {
   );
 };
 
+/** The id of a call of `tool` that step `index` made: its live row's, else CawCo's own `otherwise`. */
+const callId = (
+  read: Reading,
+  tool: string,
+  index: number,
+  otherwise: string
+): string => {
+  const at = read.calls.findIndex(
+    ({ after, name }) => after < index && name === tool
+  );
+  // Those before it were never written.
+  return at < 0
+    ? otherwise
+    : (read.calls.splice(0, at + 1).at(-1)?.id ?? otherwise);
+};
+
 const plannerResponse = (read: Reading, step: AgyStep, id: string): void => {
   const { sessionId, entries } = read;
   const at = step.created_at;
@@ -296,7 +322,7 @@ const plannerResponse = (read: Reading, step: AgyStep, id: string): void => {
       entry(
         sessionId,
         "assistant",
-        `${id}:thinking`,
+        thinkingRow(id),
         {
           role: "assistant",
           content: [{ type: "thinking", thinking: step.thinking }],
@@ -321,19 +347,23 @@ const plannerResponse = (read: Reading, step: AgyStep, id: string): void => {
       )
     );
   }
-  read.awaiting = calls.map((_, index) => `${id}-${index}`);
+  const ids = calls.map((call, index) =>
+    callId(read, call.name, step.step_index, `${id}-${index}`)
+  );
+  read.awaiting = [...ids];
   calls.forEach((call, index) => {
+    const toolUseId = ids[index] ?? `${id}-${index}`;
     entries.push(
       entry(
         sessionId,
         "assistant",
-        `${id}-${index}:call`,
+        `${toolUseId}:call`,
         {
           role: "assistant",
           content: [
             {
               type: "tool_use",
-              id: `${id}-${index}`,
+              id: toolUseId,
               name: call.name,
               input: { ...call.args },
             },
@@ -478,10 +508,19 @@ const STEP_ROWS: Readonly<
   ERROR_MESSAGE: errorMessage,
 };
 
+/** The name of the row step `index` of a conversation is drawn as: its prompt, its reply's words, its notice. */
+export const stepRow = (index: number): string => `agy-${index}`;
+
+/** The name of the row of what the model thought in the reply {@link stepRow} names. */
+export const thinkingRow = (row: string): string => `${row}:thinking`;
+
 /**
  * The steps as transcript entries, oldest first, every compaction where it
- * happened. A tool call's id is CawCo's own (`agy-<step>-<n>`): agy stores
- * none, and its results follow its calls in their order.
+ * happened. Each row has the name its live one had, so a transcript read
+ * again finds the rows it was drawn as: agy names a part of its reply by its
+ * step live too (agy-runtime.ts {@link stepRow}). It stores no call's id:
+ * one CawCo's note names (`calls`) has its live one, any other is CawCo's
+ * own (`agy-<step>-<n>`), and a call's results follow in their order.
  */
 export const agyEntries = (
   steps: readonly AgyStep[],
@@ -491,6 +530,7 @@ export const agyEntries = (
     sessionId: as.sessionId,
     entries: [],
     awaiting: [],
+    calls: [...(as.calls ?? [])],
     input: undefined,
     lastAt: undefined,
     tasks: new Map(),
@@ -522,7 +562,7 @@ export const agyEntries = (
       stopsUntil(at);
     }
     cancelsBefore(step.step_index);
-    STEP_ROWS[step.type]?.(read, step, `agy-${step.step_index}`);
+    STEP_ROWS[step.type]?.(read, step, stepRow(step.step_index));
     read.lastAt = step.created_at ?? read.lastAt;
   }
   stopsUntil(Number.POSITIVE_INFINITY);

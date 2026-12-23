@@ -81,6 +81,7 @@ import {
 } from "@cawco/core/session/controls";
 import {
   MESSAGES_READ,
+  MESSAGES_STORED,
   type NeutralMessage,
   OWN_SETTINGS,
   type PermissionResult,
@@ -131,6 +132,7 @@ import {
   promptAnswer,
   takesAppend,
 } from "./agy-frames";
+import { stepRow, thinkingRow } from "./agy-history";
 import { serveAgyJudge } from "./agy-hook";
 import type { AgyTurnEvent, AgySession as Judged } from "./agy-judge";
 import {
@@ -145,6 +147,7 @@ import {
   type AgySteps,
   closingStep,
   lastStep,
+  promptSteps,
   streamedError,
   type TurnFault,
   turnFault,
@@ -222,6 +225,9 @@ const AGY_EXIT_WAIT = "5 seconds";
 /** How often a turn in agy's own home is looked at for its end, which no hook tells there; it ends once two looks in a row read it over, as agy may write its closing step just before it streams the last of its words. Ours. */
 const CLOSING_LOOK = "500 millis";
 
+/** How agy names the reply a part it streams is of: by its step in the conversation (1.5.29). */
+const STEP_MESSAGE = /^step-(\d+)$/u;
+
 /** What the running turn has said so far. */
 interface Turn {
   /** The conversation's last step before it began (agy-outcome.ts `lastStep`), or before it went on in a new one ({@link AgySession.#setAside}). */
@@ -232,6 +238,8 @@ interface Turn {
   pictures: number;
   /** Whether agy said anything in it: text, thinking, a tool call. */
   said: boolean;
+  /** The step of agy's that what is kept of `text` and `thinking` is of, as agy names it; none where it named none. */
+  step?: number;
   text: string;
   thinking: string;
   /** Its prompts' tokens, one entry per prompt answered. */
@@ -350,6 +358,12 @@ class AgySession {
     string,
     { ended: boolean; name: string; since: number }
   >();
+  /**
+   * The conversation's prompts whose step agy had not written yet, in the
+   * order it was handed them: the last step before each, and the send it is,
+   * none for one of CawCo's own ({@link #namePrompts}).
+   */
+  #unnamed: { after: number; send?: string }[] = [];
   /**
    * The conversations set aside whose background commands run on, each by
    * its calls still running: open in agy until the last of them ends, as
@@ -644,6 +658,9 @@ class AgySession {
     if (this.sessionId && this.sessionId !== sessionId && running.length > 0) {
       this.#aside.set(this.sessionId, new Set(running));
     }
+    if (this.sessionId !== sessionId) {
+      this.#unnamed = [];
+    }
     this.sessionId = sessionId;
     sessionOpened(this.#ctx, (message) => this.#emit(message), sessionId, {
       cwd: this.#start.spec.cwd,
@@ -909,13 +926,13 @@ class AgySession {
         if (update.content.type === "text") {
           const { text } = update.content;
           if (!this.#failedAloud(streamedError(text))) {
-            this.#streamed("text", text);
+            this.#streamed("text", text, update.messageId);
           }
         }
         return;
       case "agent_thought_chunk":
         if (update.content.type === "text") {
-          this.#streamed("thinking", update.content.text);
+          this.#streamed("thinking", update.content.text, update.messageId);
         }
         return;
       case "tool_call":
@@ -1084,9 +1101,22 @@ class AgySession {
   }
 
   /** A part of agy's reply or thinking as it streams, kept for the whole frame it closes into. */
-  #streamed(kind: "text" | "thinking", text: string): void {
+  #streamed(
+    kind: "text" | "thinking",
+    text: string,
+    messageId: string | null | undefined
+  ): void {
     const turn = this.#turn;
     if (turn) {
+      const named = Number(
+        STEP_MESSAGE.exec(messageId ?? "")?.[1] ?? Number.NaN
+      );
+      const step = Number.isNaN(named) ? undefined : named;
+      if (step !== turn.step) {
+        // Another reply of the model's: a row of its own.
+        this.#flush();
+        turn.step = step;
+      }
       turn.said = true;
       if (kind === "text") {
         turn.text += text;
@@ -1112,10 +1142,13 @@ class AgySession {
     if (!turn) {
       return;
     }
+    this.#namePrompts();
+    const row =
+      turn.step === undefined ? crypto.randomUUID() : stepRow(turn.step);
     if (turn.thinking) {
       this.#emit({
         type: "assistant",
-        uuid: crypto.randomUUID(),
+        uuid: thinkingRow(row),
         parent_tool_use_id: null,
         message: { content: [{ type: "thinking", thinking: turn.thinking }] },
       });
@@ -1128,7 +1161,7 @@ class AgySession {
       }
       this.#emit({
         type: "assistant",
-        uuid: crypto.randomUUID(),
+        uuid: row,
         parent_tool_use_id: null,
         message: {
           ...(this.#model ? { model: this.#model } : {}),
@@ -1140,12 +1173,50 @@ class AgySession {
     turn.text = "";
   }
 
+  /**
+   * Each prompt handed to agy named by the step agy made of it, once agy has
+   * written that: a send's row is that step's in a transcript read back
+   * ({@link MESSAGES_STORED}).
+   */
+  #namePrompts(): void {
+    const { sessionId } = this;
+    const [first] = this.#unnamed;
+    if (!(sessionId && first)) {
+      return;
+    }
+    for (const step of promptSteps(this.#steps(), sessionId, first.after)) {
+      const prompt = this.#unnamed.shift();
+      const [next] = this.#unnamed;
+      if (next) {
+        next.after = Math.max(next.after, step);
+      }
+      if (prompt?.send) {
+        this.#emit({
+          type: "system",
+          subtype: MESSAGES_STORED,
+          storedAs: { [prompt.send]: stepRow(step) },
+          session_id: sessionId,
+        });
+      }
+      if (!next) {
+        return;
+      }
+    }
+  }
+
   /** A tool call agy began, as a tool use. */
   #called(id: string, name: string, update: { rawInput?: unknown }): void {
     if (this.#calls.has(id)) {
       return;
     }
     this.#calls.set(id, { ended: false, name, since: Date.now() });
+    if (this.sessionId) {
+      const call = { id, name, after: this.#turn?.after ?? -1 };
+      this.#note(this.sessionId, (note) => ({
+        ...note,
+        calls: [...(note.calls ?? []), call],
+      }));
+    }
     if (this.#turn) {
       this.#turn.said = true;
     }
@@ -1417,6 +1488,10 @@ class AgySession {
       this.#beginTurn();
     }
     this.#prompts += 1;
+    this.#unnamed.push({
+      after: lastStep(this.#steps(), sessionId),
+      ...(again ? {} : { send: uuid }),
+    });
     if (this.#turn) {
       this.#turn.pictures += pictures;
       // What an earlier prompt of it failed of is not this one's.
