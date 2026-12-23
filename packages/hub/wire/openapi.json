@@ -41467,7 +41467,7 @@
         ]
       },
       "BrowserAskFrame": {
-        "description": "A browser ask (Projects spec §5.11): a session asks the person to take\nover its project's browser, with one sentence of reason and the page's\norigin. It parks as a `permission_request` for {@link BROWSER_ASK_TOOL}\ncarrying this beside the tool's input, so it lands in Needs you, the\ntranscript and push as every ask does. Take over answers it as taken\n(`POST /api/browsers/:key/takeover`, an Approve from an app that has no\nTake over yet); Decline denies it with the person's words. The tool's\ncall waits on until the person hands back.",
+        "description": "A browser ask (Projects spec §5.11): a session asks the person to take\nover its project's browser, with one sentence of reason and the page's\norigin. It parks as a `permission_request` for `BROWSER_ASK_TOOL`\ncarrying this beside the tool's input, so it lands in Needs you, the\ntranscript and push as every ask does. Take over answers it as taken\n(`POST /api/browsers/:key/takeover`); Decline denies it with the person's\nwords. The tool's call answered as it asked: the session is told by a\nmessage once the person hands back, or declines (core asks.ts).",
         "type": "object",
         "properties": {
           "artifactId": {
@@ -41553,7 +41553,7 @@
         ]
       },
       "BrowserHandedBackFrame": {
-        "description": "Daemon-originated: a take-over ended on the machine, whichever way: the\nperson's Hand back, no view open for {@link TAKEOVER_UNWATCHED_MS}, or the\nbrowser stopped. Sent before the record's own frame, so the hub learns\nevery end the same way and the ask's call answers with the page's origin.",
+        "description": "Daemon-originated: a take-over ended on the machine, whichever way: the\nperson's Hand back, no view open for {@link TAKEOVER_UNWATCHED_MS}, or the\nbrowser stopped. Sent before the record's own frame, so the hub learns\nevery end the same way and the ask's session is told the page's origin.",
         "type": "object",
         "properties": {
           "key": {
@@ -43238,7 +43238,7 @@
         ]
       },
       "ConnectAskFrame": {
-        "description": "A connect ask: a session asks the person to sign the hub in to one of the\nfleet's MCP servers that signs in with OAuth (Configure › MCP), so the\nsession gets its tools. It parks as a `permission_request` for\n{@link CONNECT_ASK_TOOL} carrying this beside the tool's input. Connect\nstarts the hub's sign-in (`POST /api/fleet/mcp/:name/sign-in` with its\n`requestId` and `access`) in a tab of its own; the hub keeps the\ncredential, and its sign-in landing answers the call. Not now declines it.\n\nIt stands as a card in the session's transcript at the call that asked\nit, and that card becomes the call's record once it is answered.",
+        "description": "A connect ask: a session asks the person to sign the hub in to one of the\nfleet's MCP servers that signs in with OAuth (Configure › MCP), so the\nsession gets its tools. It parks as a `permission_request` for\n`CONNECT_ASK_TOOL` carrying this beside the tool's input. Connect\nstarts the hub's sign-in (`POST /api/fleet/mcp/:name/sign-in` with its\n`requestId` and `access`) in a tab of its own; the hub keeps the\ncredential, and its sign-in landing answers the ask. Not now declines it.\nThe tool's call answered as it asked: the session is told by a message\nwhat the answer came to (core asks.ts).\n\nIt stands as a card in the session's transcript at the call that asked\nit; the message its answer arrives as is its record there.",
         "type": "object",
         "properties": {
           "access": {

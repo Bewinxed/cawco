@@ -687,7 +687,7 @@ interface WorkItemDeps extends Pick<
   /**
    * Whether session `instanceId` is at work now: in a turn, or its
    * subagents are. One stopped on a prompt it put, or inside a call that
-   * waits on the person, is not (server.ts `atWork`).
+   * waits by design, is not (server.ts `atWork`).
    */
   readonly atWork: (instanceId: string) => boolean;
   /**
@@ -1286,8 +1286,7 @@ const CAWCO_READ = /^list_|_list$|_read$/u;
 /**
  * Whether a tool call is no work of the session's own: one of the designed
  * waits (core fleet-watch.ts `DESIGNED_WAITS`: finish_item settles the
- * item itself, browser_ask and connect_ask wait on the person,
- * no_reply_needed is refused to a work item yet listed by OpenCode's shared
+ * item itself, no_reply_needed is refused to a work item yet listed by OpenCode's shared
  * discovery, roles.ts, so a turn of it alone is still a quiet one), a
  * CawCo read, Claude's ToolSearch, which only loads a
  * deferred tool, or OpenCode's Code Mode program, whose own calls are judged

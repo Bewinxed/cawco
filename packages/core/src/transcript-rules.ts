@@ -12,6 +12,7 @@
 import { quote } from "@cawco/providers/quote";
 import { answersOf, dismissedOf, parseAskAnswered } from "./asks";
 import { attachedFiles, withoutPictureLines } from "./attachments";
+import { connectToldOf } from "./connect-ask";
 import type { ContextLine } from "./context-filing";
 import {
   ACCOUNT_MOVE,
@@ -86,6 +87,7 @@ import type {
   TranscriptBranch,
 } from "./transcript-types";
 import { accountMoveWords } from "./words/account-lines";
+import { connectRecordLine } from "./words/connect-lines";
 import { contextWords } from "./words/context";
 import { delegateWaitWords } from "./words/delegates";
 import { FRESH_START_LINE } from "./words/harness-lines";
@@ -2316,8 +2318,9 @@ function cawcoRow(
  * What the person reads of an answer CawCo told a session: for a question
  * answered, the answers themselves ("Your answer: A renewal"), and for one
  * dismissed, what it asked ("You dismissed: Where are you job hunting?"), so
- * each stays in the conversation where it was asked; else the outcome in
- * words.
+ * each stays in the conversation where it was asked; for a connect ask, its
+ * record line ("Connected figma as you@example.com, read-only"); else the
+ * outcome in words.
  */
 function askAnsweredTitle(
   answered: Pick<
@@ -2326,6 +2329,10 @@ function askAnsweredTitle(
   >,
   text: string
 ): string {
+  const connect = answered.kind === "connect" ? connectToldOf(text) : null;
+  if (connect) {
+    return connectRecordLine(connect);
+  }
   const question = answered.kind === "question";
   const answers =
     question && answered.outcome === "answered" ? answersOf(text) : [];

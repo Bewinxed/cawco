@@ -27,19 +27,3 @@ export const parkedToolAsk = (
     ...fields,
   },
 });
-
-/** Refuses `instanceId` a second `what` ask while one of its own waits in `waiting` (by request id). */
-export const refuseSecondAsk = (
-  waiting: ReadonlyMap<string, { instanceId: string }>,
-  instanceId: string,
-  what: string
-): void => {
-  const open = [...waiting].find(
-    ([, waiter]) => waiter.instanceId === instanceId
-  )?.[0];
-  if (open) {
-    throw new Error(
-      `This session already has a ${what} ask open (${open}); its answer comes back to that call.`
-    );
-  }
-};

@@ -1,6 +1,6 @@
 /**
  * The asks the hub owns (core asks.ts, its `asks` row): the one path by
- * which a session asks the person something and carries on. Two kinds:
+ * which a session asks the person something and carries on. Its kinds:
  *
  * - **question**: the session's own `ask` call ({@link tools}), questions in
  *   the house shape and whether its work waits on them. Nothing on the
@@ -13,6 +13,13 @@
  *   opening a relay or installing a build when they ask: the hub records it
  *   naming the exact tool and arguments, and the call answers at once
  *   ({@link askRecordedWords}).
+ * - **connect** and **browser**: a sign-in to a fleet MCP server
+ *   (connect-asks.ts) and a take-over of the session's browser
+ *   (browser-tools.ts), each answered by what the person does past its card
+ *   ({@link Asks.acted}), never by an Approve. The act takes the card down
+ *   and starts what the ask carries; its outcome ends it and tells the
+ *   session ({@link Asks.outcome}). A decline on the card is an answer as
+ *   any other.
  *
  * - **permit**: a harness's own permission prompt (an edit, a command) whose
  *   process went before the person answered ({@link keep}). The session
@@ -29,9 +36,9 @@
  * The answer is taken once, in one write with the start of what it
  * carries; a second is refused. An approved call runs once, as the session
  * that asked, with the arguments that were shown ({@link carryOut});
- * denied, nothing runs. A question runs nothing. Either way the session is
- * told under {@link ASK_ORIGIN}, which reaches it as the person's own words
- * do, waking it when it is at rest. A hub that went while running a call
+ * denied, nothing runs. A question, a sign-in and a take-over run nothing.
+ * Either way the session is told under {@link ASK_ORIGIN}, which reaches it
+ * as the person's own words do, waking it when it is at rest. A hub that went while running a call
  * tells the session so as it comes back, and never runs it again.
  *
  * The ask is the session's for as long as the session may act: it stays
@@ -56,6 +63,8 @@
 
 import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
 import {
+  type AskedBrowser,
+  type AskedConnect,
   type AskedPermit,
   type AskedQuestion,
   type AskRecord,
@@ -86,6 +95,8 @@ import {
   askQuestionWords,
   askRecordedWords,
   askUnreadWords,
+  browserAskedWords,
+  connectAskedWords,
 } from "@cawco/core/words/ask-lines";
 import { noticeWords } from "@cawco/core/words/notices";
 import { z } from "zod";
@@ -112,9 +123,33 @@ const ASK_DESCRIPTION =
 /** An approve ask's own: the CawCo call it runs on yes. */
 type Approve = Extract<AskRecord["asked"], { kind: "approve" }>;
 
-/** What an ask names in the hub's log: the tool it approves, or that it is a question. */
-const named = (ask: AskRecord): string =>
-  ask.asked.kind === "question" ? "a question" : ask.asked.tool;
+/** What an ask names in the hub's log: the tool it approves, or what it asks for. */
+const named = ({ asked }: AskRecord): string => {
+  switch (asked.kind) {
+    case "question":
+      return "a question";
+    case "connect":
+      return `a sign-in to ${asked.connect.server}`;
+    case "browser":
+      return `a take-over of ${asked.browser.key} on ${asked.browser.origin}`;
+    case "approve":
+    case "permit":
+      return asked.tool;
+    default:
+      return asked satisfies never;
+  }
+};
+
+/** An ask the person answers by an act past its card. */
+type AskedAct = AskedBrowser | AskedConnect;
+
+/** What an Approve of an ask answered by an act is refused with: the act that answers it. */
+const ACT_ANSWERS: Record<AskedAct["kind"], string> = {
+  browser:
+    "A browser ask is answered by taking over the browser, not by approving it. Press Take over on its card, or Decline.",
+  connect:
+    "A connect ask is answered by signing in. Press Connect on its card, or Not now.",
+};
 
 /**
  * A question's answer as its row keeps it: the answers folded in the shape
@@ -234,12 +269,14 @@ export interface AsksDeps {
   ) => Promise<string | ApprovedRunProblem>;
   /**
    * Takes an ask off every screen (pending.ts `resolve`): answered, with who
-   * answered, or withdrawn, with why.
+   * answered; answered by the person's act past its card; or withdrawn, with
+   * why.
    */
   readonly settle: (
     id: string,
     outcome:
       | { answer: AnswerFrom & { behavior: "allow" | "deny" } }
+      | { acted: true }
       | { cut: AskClosed }
   ) => void;
   /**
@@ -601,6 +638,12 @@ export const createAsks = (deps: AsksDeps) => {
     if (!asked) {
       return false;
     }
+    if (
+      result.behavior === "allow" &&
+      (asked.kind === "connect" || asked.kind === "browser")
+    ) {
+      throw new Error(ACT_ANSWERS[asked.kind]);
+    }
     let kept: AskResult;
     if (asked.kind === "question") {
       kept = questionResult(asked, result);
@@ -655,6 +698,56 @@ export const createAsks = (deps: AsksDeps) => {
     return true;
   };
 
+  /**
+   * The ask `id` its own asker takes back: open, and one it put itself (a
+   * question, a sign-in, a take-over). Throws, in a sentence, for any other.
+   */
+  const openOwn = (actor: InstanceRow, id: string): AskRecord => {
+    const ask = deps.asks.get(id);
+    if (ask?.asked.kind !== "connect" && ask?.asked.kind !== "browser") {
+      return openQuestion(id);
+    }
+    if (ask.instanceId === actor.id && ask.state !== "open") {
+      throw new Error(askClosedWords(ask));
+    }
+    return ask;
+  };
+
+  /** The asks of kind `kind` that wait on the person or on what their act led to, `instanceId`'s alone when given. */
+  const standing = (kind: AskedAct["kind"], instanceId?: string): AskRecord[] =>
+    [
+      ...(instanceId === undefined
+        ? deps.asks.open()
+        : deps.asks.openOf(instanceId)),
+      ...deps.asks.underWay(instanceId),
+    ].filter((ask) => ask.asked.kind === kind);
+
+  /** Throws, in a sentence, when `actor` has an ask of kind `kind` standing: a session has one at a time. */
+  const oneAtATime = (actor: InstanceRow, kind: AskedAct["kind"]): void => {
+    const [ask] = standing(kind, actor.id);
+    if (ask) {
+      throw new Error(
+        `This session already has a ${kind} ask with the person, ${askLink(ask)} (request ${ask.id}); its answer arrives as a message.${ask.state === "open" ? " To ask for something else, withdraw it first with question_close." : ""}`
+      );
+    }
+  };
+
+  /** What the act `id` was answered by came to: recorded once, and its session told while it may still act. False when nothing of it was under way. */
+  const outcome = (
+    id: string,
+    end: { said: string } | { failed: string }
+  ): boolean =>
+    deps.atomically(() => {
+      const ended = deps.asks.carried(id, { at: Date.now(), ...end });
+      if (!ended) {
+        return false;
+      }
+      if (!deps.ended(ended.instanceId)) {
+        tellAnswered(ended);
+      }
+      return true;
+    });
+
   /** Whether `ask` is a question `asker`'s session may close: one it asked, open. */
   const openQuestion = (id: string): AskRecord & { asked: AskedQuestion } => {
     const ask = deps.asks.get(id);
@@ -692,6 +785,57 @@ export const createAsks = (deps: AsksDeps) => {
       return await put(actor, name, input, toolUseId);
     },
 
+    oneAtATime,
+    outcome,
+    standing,
+
+    /**
+     * Records the sign-in or take-over `actor` asks the person for, parks
+     * its card, and answers the words its session reads: nothing waits, and
+     * the answer reaches it as every ask's does.
+     */
+    act(actor: InstanceRow, asked: AskedAct, toolUseId?: string): string {
+      oneAtATime(actor, asked.kind);
+      const ask: AskRecord = {
+        id: newAskId(),
+        instanceId: actor.id,
+        state: "open",
+        raisedAt: Date.now(),
+        asked,
+        ...(toolUseId ? { toolUseId } : {}),
+      };
+      deps.asks.add(ask);
+      deps.park(askEnvelope(ask, actor));
+      console.log(
+        `[asks] ${actor.id} asks the person for ${named(ask)} (${ask.id})`
+      );
+      const told = { id: ask.id, link: askLink(ask) };
+      return asked.kind === "connect"
+        ? connectAskedWords(told, asked.connect.server)
+        : browserAskedWords(told);
+    },
+
+    /**
+     * The person did what the sign-in or take-over `id` asked: it leaves
+     * every screen, and its session is told once {@link outcome} says what
+     * came of it. False when it was not open.
+     */
+    acted(id: string): boolean {
+      return deps.atomically(() => {
+        const taken = deps.asks.answer(id, {
+          at: Date.now(),
+          by: { via: "page", behavior: "allow" },
+          result: { behavior: "allow" },
+        });
+        if (taken?.kind !== "answered") {
+          return false;
+        }
+        console.log(`[asks] ${named(taken.ask)} (${id}): the person did it`);
+        deps.settle(id, { acted: true });
+        return true;
+      });
+    },
+
     /**
      * The person's answer, when `id` is an ask the hub owns: taken once, off
      * every screen, then carried out. Throws when it was answered or
@@ -706,7 +850,8 @@ export const createAsks = (deps: AsksDeps) => {
      * its harness's own word, a start or relaunch in it): when its row reads
      * Full Send, every approval it has open is approved by Full Send and
      * carried out, as one it asks from now on runs at once ({@link put}). A
-     * question stays the person's, and so does a permit for one.
+     * question stays the person's, and so does a permit for one, a sign-in
+     * and a take-over.
      */
     fullSendFiled(instanceId: string): void {
       if (!inFullSend(instanceId)) {
@@ -714,8 +859,9 @@ export const createAsks = (deps: AsksDeps) => {
       }
       for (const ask of deps.asks.openOf(instanceId)) {
         const { asked } = ask;
+        // The person's own: a question, and what only their act answers.
         if (
-          asked.kind === "question" ||
+          !(asked.kind === "approve" || asked.kind === "permit") ||
           (asked.kind === "permit" && asked.tool === ASK_USER_QUESTION)
         ) {
           continue;
@@ -814,7 +960,11 @@ export const createAsks = (deps: AsksDeps) => {
           deps.tell(unread.instanceId, askUnreadWords(unread.id), ASK_ORIGIN);
         }
       }
-      for (const ask of deps.asks.cutShort()) {
+      for (const ask of deps.asks.underWay()) {
+        // A sign-in or a take-over goes on: its machine says how it ends.
+        if (ask.asked.kind !== "approve") {
+          continue;
+        }
         const ended = deps.asks.carried(ask.id, {
           at: Date.now(),
           failed: HUB_RESTARTED,
@@ -861,15 +1011,23 @@ export const createAsks = (deps: AsksDeps) => {
     /**
      * `instanceId`'s open asks withdrawn when it ended for good (stopped,
      * its workspace archived, stranded, or gone); kept through anything
-     * else: its process ending, a restart, a finished turn.
+     * else: its process ending, a restart, a finished turn. A sign-in no
+     * session is left to take ends with it; a browser the person holds
+     * stays theirs until they hand it back.
      */
     withdrawEnded(instanceId: string): void {
       const open = deps.asks.openOf(instanceId);
-      if (open.length === 0 || !deps.ended(instanceId)) {
+      const connecting = deps.asks
+        .underWay(instanceId)
+        .filter((ask) => ask.asked.kind === "connect");
+      if (open.length + connecting.length === 0 || !deps.ended(instanceId)) {
         return;
       }
       for (const ask of open) {
         withdraw(ask, ENDED_WHY);
+      }
+      for (const ask of connecting) {
+        outcome(ask.id, { failed: ENDED_WHY });
       }
     },
 
@@ -943,9 +1101,9 @@ export const createAsks = (deps: AsksDeps) => {
       }
     },
 
-    /** `actor` takes back its own open question `id`, saying why: off every screen, waiting on no one. */
+    /** `actor` takes back its own open question, sign-in or take-over `id`, saying why: off every screen, waiting on no one. */
     withdrawOwn(actor: InstanceRow, id: string, why: string): string {
-      const ask = openQuestion(id);
+      const ask = openOwn(actor, id);
       if (ask.instanceId !== actor.id) {
         throw new Error(
           `${id} is another session's question. To close it as overtaken, give the evidence: the task or to-do it held closed or ticked, or a newer question on the same thing.`

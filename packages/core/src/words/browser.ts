@@ -132,13 +132,12 @@ export const passkeyWords = {
 };
 
 /**
- * What a `browser_ask` call answers its agent (hub browser-tools.ts): the
- * person's decline, their hand-back, or its refusal when the agent has no
- * page open on the origin it named (agent shield.ts `askedPage`); and the
- * person's refusal of a take-over whose page closed after the ask.
+ * What a browser ask says: to its agent, the person's hand-back (hub
+ * browser-tools.ts) and the call's refusal when the agent has no page open
+ * on the origin it named (agent shield.ts `askedPage`); to the person, the
+ * refusal of a take-over whose page closed after the ask.
  */
 export const browserAskWords = {
-  declined: (words: string) => `They declined: ${words}`,
   handedBack: (origin: string | null) =>
     `They handed the browser back${origin ? `, on ${origin}` : "; it did not say which origin it was on"}. Go on in your browser tool.`,
   noPage: (origin: string) =>

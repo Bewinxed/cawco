@@ -10,11 +10,11 @@
  *   privately (agent shield.ts): every agent connection cut, the page the
  *   browser ask was pinned to in front (browser-tools.ts), else the
  *   session's own newest, control the person's; a browser ask it
- *   answers is taken off every screen and its call waits on; the session's
+ *   answers is taken off every screen; the session's
  *   panel opens on its browser artifact; every other live session of the
  *   project on that machine is told in one line.
  * - `POST /api/browsers/:key/handback`: control taken back, the page loaded
- *   again, the gate open; the ask's call answers with the page's origin.
+ *   again, the gate open; the ask's session is told the page's origin.
  * - `POST /api/browsers/:key/start`, `/stop`, `GET /api/browsers`.
  * - `POST /api/browsers/:key/remove`: the browser stopped and its profile
  *   deleted on its machine (its sign-ins forgotten), refused while the
@@ -105,7 +105,7 @@ export type LiveBrowserFacts = Pick<
 >;
 
 export interface BrowsersDeps {
-  /** The browser asks waiting on the person (browser-tools.ts), made after this. */
+  /** The browser asks that wait on the person or on their hand-back (browser-tools.ts), made after this. */
   asks: () => BrowserAsks;
   call: AgentCall;
   db: { artifacts: ArtifactsDb; browsers: BrowsersDb };
@@ -337,9 +337,11 @@ export const createBrowsers = (deps: BrowsersDeps) => {
   };
 
   /**
-   * The one place a take-over ends on the hub: its row holds none, and the
-   * browser ask it answered (its call waiting on) answers with the page's
-   * origin, or none when the machine could not say.
+   * The one place a take-over ends on the hub: the session whose browser
+   * ask it answered is told the page's origin, or none when the machine
+   * could not say, and its row holds none. In that order: a hub that dies
+   * between them finds the row's take-over gone from the machine's next
+   * frame, and ends it here again.
    */
   const ended = (
     machineId: string,
@@ -347,12 +349,12 @@ export const createBrowsers = (deps: BrowsersDeps) => {
     origin: string | null,
     requestId: string | undefined
   ): void => {
+    deps.asks().handedBack(machineId, key, origin, requestId);
     const row = db.browsers.get(machineId, key);
     if (row?.takeover) {
       db.browsers.put(machineId, { ...row, takeover: null });
       told();
     }
-    deps.asks().handedBack(machineId, key, origin, requestId);
   };
 
   /** Where a take-over of `key` happens: the ask it answers, its session and its machine; refused as {@link askOf} and {@link machineOf} refuse. */
@@ -513,7 +515,7 @@ export const createBrowsers = (deps: BrowsersDeps) => {
 
     /**
      * The person takes `key` over: for the browser ask `requestId` when
-     * given (its session's page in front, its call waiting on), else from
+     * given (its session's page in front), else from
      * session `instanceId`'s panel.
      */
     async takeover(
@@ -559,7 +561,7 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       return { artifactId, row };
     },
 
-    /** The person hands `key` back: the ask's call answers with the page's origin. */
+    /** The person hands `key` back: the ask's session is told the page's origin. */
     async handback(key: BrowserKey, named: string | undefined) {
       const machineId = machineOf(key, named);
       if (machineId instanceof ElysiaStatus) {

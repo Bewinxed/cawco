@@ -53,6 +53,8 @@
  * open again on those addresses as the door comes back (its browser tool
  * connects again, or its session asks the person about a page): a delegate
  * whose item is reopened in a clone cut again finds the pages it had. A
+ * door that ends while the person holds the browser has its pages left as
+ * they are until the shield opens: they may be the ones in his hands. A
  * session forgotten for good has its pages closed and nothing kept. A
  * connection holds its browser awake, and one to a browser that sleeps
  * wakes it. A session's
@@ -495,6 +497,8 @@ export class Gate {
   readonly #deps: GateDeps;
   readonly #links = new Set<Link>();
   #closedWhy: string | undefined;
+  /** The doors that ended while the shield held the gate closed, each with whether its pages are kept ({@link forget}). */
+  readonly #endedHeld = new Map<string, boolean>();
   #owners: Owners = { addresses: {}, closed: {}, contexts: {}, targets: {} };
   #loaded: Promise<void> | undefined;
   readonly #saving = makeLock();
@@ -567,9 +571,24 @@ export class Gate {
     }
   }
 
-  /** The shield lifted: connections are taken again. */
-  open(): void {
+  /**
+   * The shield lifted: connections are taken again. The doors that ended
+   * meanwhile end now ({@link forget}), but for `back`, the one whose page
+   * the person handed back: its session is told so and comes back to it.
+   */
+  open(back?: string): void {
     this.#closedWhy = undefined;
+    const ended = [...this.#endedHeld];
+    this.#endedHeld.clear();
+    for (const [id, keep] of ended) {
+      if (!(keep && id === back)) {
+        this.forget(id, keep).catch((error: unknown) =>
+          console.warn(
+            `[browser] ${this.key}: ${id}'s pages were not closed: ${String(error)}`
+          )
+        );
+      }
+    }
   }
 
   /** Whether the shield holds the gate closed now, and why. */
@@ -594,9 +613,14 @@ export class Gate {
    * address of each page it had is kept, so its pages open again as it
    * comes back ({@link restore}); without, they are gone for good. A
    * browser that does not run now closes nothing, and the addresses its
-   * pages were last seen on are kept.
+   * pages were last seen on are kept. While the person holds the browser
+   * nothing is closed: it waits for the shield to open ({@link open}).
    */
   async forget(id: string, keep: boolean): Promise<void> {
+    if (this.#closedWhy) {
+      this.#endedHeld.set(id, keep);
+      return;
+    }
     await this.#load();
     const driven = this.#driven.get(id);
     this.#driven.delete(id);

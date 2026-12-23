@@ -165,10 +165,8 @@ export type RelayControlContext = Pick<
   | "accountProviderFor"
   | "answeredFrom"
   | "answeringPermissions"
-  | "browserAsks"
   | "byIdNow"
   | "claimAccount"
-  | "connectAsks"
   | "cutTurn"
   | "db"
   | "designSystem"
@@ -333,24 +331,6 @@ export const createRelayControl = (ctx: RelayControlContext) => {
         if (failed) {
           return failed;
         }
-        if (receipt.outcome !== "answered") {
-          throw new Error("That request is no longer pending.");
-        }
-        return;
-      }
-      // A browser ask (browser-tools.ts): a Decline answers its call; an
-      // Approve is refused with the sentence saying to take over.
-      if (ctx.browserAsks.owns(requestId)) {
-        await ctx.browserAsks.answer(requestId, result);
-        if (receipt.outcome !== "answered") {
-          throw new Error("That request is no longer pending.");
-        }
-        return;
-      }
-      // A connect ask (connect-asks.ts): Not now answers its call; an
-      // Approve is refused with the sentence saying to connect.
-      if (ctx.connectAsks.owns(requestId)) {
-        await ctx.connectAsks.answer(requestId, result);
         if (receipt.outcome !== "answered") {
           throw new Error("That request is no longer pending.");
         }

@@ -2934,6 +2934,100 @@
               "tool",
               "input"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "connect": {
+                "type": "object",
+                "properties": {
+                  "access": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "read",
+                          "write"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "again": {
+                    "type": "boolean"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "server": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "access",
+                  "again",
+                  "reason",
+                  "server",
+                  "url"
+                ]
+              }
+            },
+            "required": [
+              "connect"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "browser": {
+                "type": "object",
+                "properties": {
+                  "artifactId": {
+                    "type": "string"
+                  },
+                  "key": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^project:[\\s\\S]{0,}$"
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^machine:[\\s\\S]{0,}$"
+                      }
+                    ]
+                  },
+                  "machineId": {
+                    "type": "string"
+                  },
+                  "origin": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "artifactId",
+                  "key",
+                  "machineId",
+                  "origin",
+                  "reason"
+                ]
+              },
+              "targetId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "browser",
+              "targetId"
+            ]
           }
         ]
       },
@@ -3048,7 +3142,9 @@
     "enum": [
       "approve",
       "question",
-      "permit"
+      "permit",
+      "connect",
+      "browser"
     ]
   },
   "asks.state": {

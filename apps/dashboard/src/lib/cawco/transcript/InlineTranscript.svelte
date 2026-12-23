@@ -29,6 +29,7 @@
   import AccountMoveDivider from "./AccountMoveDivider.svelte";
   import Behind from "./Behind.svelte";
   import CompactionDivider from "./CompactionDivider.svelte";
+  import ConnectRow from "./ConnectRow.svelte";
   import MessageRow from "./MessageRow.svelte";
   import NoticeRun from "./NoticeRun.svelte";
   import { foldMessages, newestCompaction, wellRuns } from "./rows";
@@ -203,6 +204,10 @@
         {#if r.kind === "tools"}
           <ToolGroup messages={r.messages} />
         {:else if r.kind === "question" || r.kind === "parked"}
+          <ToolGroup messages={[r.message]} />
+        {:else if r.kind === "connect" && r.answer}
+          <ConnectRow answer={r.answer} />
+        {:else if r.kind === "connect" && r.message}
           <ToolGroup messages={[r.message]} />
         {:else if r.kind === "delegate"}
           {@render delegate(r.message)}

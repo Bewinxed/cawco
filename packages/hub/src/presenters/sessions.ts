@@ -54,6 +54,13 @@ const tagOf = (node: Pick<DelegateNode, "instanceId" | "name">): string =>
     ? node.name
     : `${node.name}#${shortId(node.instanceId)}`;
 
+/** Who an ask waits on, in words. */
+const ASKED_OF: Record<AnswerWait["asks"][number]["on"], string> = {
+  controller: delegateWaitWords.theController,
+  machine: delegateWaitWords.itsMachine,
+  person: delegateWaitWords.thePerson,
+};
+
 /** The open questions a delegate waits on, by who is to answer each: a card by its link, an ask by what it asks and the request its answer names, each with since when. */
 const answerWords = (wait: AnswerWait, now: number): string[] => {
   const since = (asked: number | null) =>
@@ -70,10 +77,7 @@ const answerWords = (wait: AnswerWait, now: number): string[] => {
         ),
       })),
       ...wait.asks.map((one) => ({
-        on:
-          one.on === "controller"
-            ? delegateWaitWords.theController
-            : delegateWaitWords.thePerson,
+        on: ASKED_OF[one.on],
         said: delegateWaitWords.listedAsk(
           quote(one.what),
           one.requestId,

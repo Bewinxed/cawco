@@ -32,8 +32,8 @@ export const ASK_USER_QUESTION = "AskUserQuestion";
  */
 export const CODE_MODE_TOOL = "execute";
 
-/** The tool a browser ask parks under (hub browser-tools.ts). */
+/** The tool a browser ask parks under (hub pending.ts `askEnvelope`). */
 export const BROWSER_ASK_TOOL = "mcp__cawco__browser_ask";
 
-/** The tool a connect ask parks under (hub connect-asks.ts). */
+/** The tool a connect ask parks under (hub pending.ts `askEnvelope`). */
 export const CONNECT_ASK_TOOL = "mcp__cawco__connect_ask";

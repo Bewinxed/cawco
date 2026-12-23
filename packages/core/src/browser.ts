@@ -213,8 +213,9 @@ export interface BrowserAskedPage {
  * shield, agent `browser/shield.ts`): every agent connection cut and new
  * ones refused, a page brought to the front, control given to the person.
  * A browser ask taken names `targetId`, the page it was pinned to as it
- * parked ({@link BROWSER_PAGE}): that page comes to the front, and the
- * take-over is refused when it is closed. With none (a take-over from a
+ * parked ({@link BROWSER_PAGE}): that page comes to the front, open again
+ * when it went with its session's process or the browser's run, and the
+ * take-over is refused when the agent closed it. With none (a take-over from a
  * session's panel), the newest page of `workspaceId` (the session's door),
  * else the page the view shows now. `origin` is the page the ask named.
  * Sent again (after the daemon restarted) it keeps the take-over it holds.
@@ -446,7 +447,7 @@ export interface BrowserListFrame {
  * Daemon-originated: a take-over ended on the machine, whichever way: the
  * person's Hand back, no view open for {@link TAKEOVER_UNWATCHED_MS}, or the
  * browser stopped. Sent before the record's own frame, so the hub learns
- * every end the same way and the ask's call answers with the page's origin.
+ * every end the same way and the ask's session is told the page's origin.
  */
 export interface BrowserHandedBackFrame extends BrowserHandback {
   kind: "browser_handback";

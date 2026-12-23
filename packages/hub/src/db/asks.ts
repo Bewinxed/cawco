@@ -1,7 +1,7 @@
 /**
  * The asks the hub owns (core asks.ts, hub asks.ts): every change is one
  * write, and an answer is taken in one transaction with the start of what
- * it carries (an approved call's; a question carries nothing), so a second
+ * it carries (core asks.ts `carries`; a question carries nothing), so a second
  * answer is refused and an approved call runs at most once, and a permit's
  * grant is spent or lapsed in one write, so it allows a call at most once
  * and none after it lapsed. What the hub decides by is the row's columns
@@ -9,13 +9,14 @@
  * reads and agrees with them ({@link recordOf}).
  */
 
-import type {
-  AskAnswer,
-  AskKept,
-  AskKind,
-  AskRecord,
-  AskResult,
-  AskWithdrawnBy,
+import {
+  type AskAnswer,
+  type AskKept,
+  type AskKind,
+  type AskRecord,
+  type AskResult,
+  type AskWithdrawnBy,
+  carries,
 } from "@cawco/core/asks";
 import type { ParkedAsk } from "@cawco/core/frames";
 import {
@@ -47,8 +48,8 @@ export interface UnreadAsk {
 export interface AsksDb {
   readonly add: (ask: AskRecord) => void;
   /**
-   * The person's answer, with the start of the approved call when an approve ask allows,
-   * in one transaction; undefined when no ask has `id`, or its row does not read as one.
+   * The person's answer, with the start of what it carries when it allows
+   * (core asks.ts `carries`), in one transaction; undefined when no ask has `id`, or its row does not read as one.
    */
   readonly answer: (
     id: string,
@@ -61,13 +62,11 @@ export interface AsksDb {
    * asks.ts `block`), whatever their state, the oldest raised first.
    */
   readonly blockQuestionsOf: (instanceId: string) => AskRecord[];
-  /** How the approved call ended: what it said, or why it failed. */
+  /** How what the answer started ended: what it said, or why it failed; undefined when nothing was under way. */
   readonly carried: (
     id: string,
     end: { at: number; said?: string; failed?: string }
   ) => AskRecord | undefined;
-  /** Approved calls started and never ended: the hub went while running them. A row that does not read as an ask is none. */
-  readonly cutShort: () => AskRecord[];
   /** The ask `id`; undefined when there is none, or its row does not read as one. */
   readonly get: (id: string) => AskRecord | undefined;
   /**
@@ -95,6 +94,12 @@ export interface AsksDb {
   readonly openOf: (instanceId: string) => AskRecord[];
   /** Every open row that does not read as an ask (migration 0408's `record_unread`), oldest first. */
   readonly openUnread: () => UnreadAsk[];
+  /**
+   * The answered asks whose answer started something that has not ended,
+   * `instanceId`'s alone when given, oldest first. A row that does not read
+   * as an ask is none.
+   */
+  readonly underWay: (instanceId?: string) => AskRecord[];
   /** An ask routed to its session's parent made the person's (`routedTo` gone). */
   readonly unroute: (id: string) => void;
   /**
@@ -121,6 +126,12 @@ const askedOf = (
   }
   if ("carry" in asked) {
     return kind === "approve" ? { kind, ...asked } : undefined;
+  }
+  if ("connect" in asked) {
+    return kind === "connect" ? { kind, ...asked } : undefined;
+  }
+  if ("browser" in asked) {
+    return kind === "browser" ? { kind, ...asked } : undefined;
   }
   return kind === "permit" ? { kind, ...asked } : undefined;
 };
@@ -160,7 +171,7 @@ const answerOf = (
     : { value: { at, by, result: { behavior, message: result.message } } };
 };
 
-/** The approved call: when it started and ended, the row's; what it said, kept. */
+/** What the answer started: when it started and ended, the row's; what it said, kept. */
 const carriedOf = (
   row: AskRow,
   kept: AskKept["carried"]
@@ -373,8 +384,7 @@ export const asksDb = (db: BunSQLiteDatabase): AsksDb => {
             ...ask,
             state: "answered",
             answer,
-            ...(answer.result.behavior === "allow" &&
-            ask.asked.kind === "approve"
+            ...(answer.result.behavior === "allow" && carries(ask.asked.kind)
               ? { carried: { startedAt: answer.at } }
               : {}),
           }),
@@ -383,7 +393,7 @@ export const asksDb = (db: BunSQLiteDatabase): AsksDb => {
     carried: (id, { at, said, failed }) => {
       const row = read(id);
       const ask = row && recordOf(row);
-      if (!ask?.carried) {
+      if (!ask?.carried || ask.carried.endedAt !== undefined) {
         return;
       }
       return put({
@@ -396,21 +406,6 @@ export const asksDb = (db: BunSQLiteDatabase): AsksDb => {
         },
       });
     },
-    cutShort: () =>
-      readable(
-        db
-          .select()
-          .from(asks)
-          .where(
-            and(
-              eq(asks.state, "answered"),
-              isNotNull(asks.carriedStartedAt),
-              isNull(asks.carriedEndedAt),
-              isNull(asks.recordUnread)
-            )
-          )
-          .all()
-      ),
     get: (id) => {
       const row = read(id);
       return row && recordOf(row);
@@ -470,6 +465,25 @@ export const asksDb = (db: BunSQLiteDatabase): AsksDb => {
     openUnread: () =>
       openRows().flatMap((row) =>
         recordOf(row) ? [] : [{ id: row.id, instanceId: row.instanceId }]
+      ),
+    underWay: (instanceId) =>
+      readable(
+        db
+          .select()
+          .from(asks)
+          .where(
+            and(
+              eq(asks.state, "answered"),
+              isNotNull(asks.carriedStartedAt),
+              isNull(asks.carriedEndedAt),
+              isNull(asks.recordUnread),
+              instanceId === undefined
+                ? undefined
+                : eq(asks.instanceId, instanceId)
+            )
+          )
+          .orderBy(asc(asks.raisedAt))
+          .all()
       ),
     withdraw: (id, at, why, by) =>
       db.transaction(() => {

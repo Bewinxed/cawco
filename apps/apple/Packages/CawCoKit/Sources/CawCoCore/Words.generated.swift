@@ -1722,7 +1722,7 @@ public enum Words {
         /// While the session's machine is offline.
         public static let connectOffline = "The machine is offline, so it can't connect yet."
 
-        /// The line the card becomes once it settled, in the tool row's form: connected, as whom and with what access; not connected; and a kept sign-in that later lapsed.
+        /// The line an answer is recorded by where it arrived, in the tool row's form: connected, as whom and with what access; not connected; and a kept sign-in that later lapsed.
         public static func recordConnected(server: String) -> String {
             "Connected \(server)"
         }
@@ -1750,13 +1750,17 @@ public enum Words {
             "\(server)'s tools are denied to every session by the fleet's denied tools. Tell the person; the fleet's list is theirs to change."
         }
 
-        /// A connect ask whose sign-in landed, answered from the asking session's own take of it (hub connect-asks.ts): its tools did not reach the session, in its harness's words, or its machine did not say in time.
+        /// A connect ask whose sign-in landed, answered from the asking session's own take of it (hub connect-asks.ts): its tools did not reach the session, in its harness's words, or its machine did not say in time; or the session had no process to take it, and this message starts one.
         public static func connectNotTaken(server: String, said: String) -> String {
             "Signed in to \(server), but its tools did not reach this session: \(said). The sign-in is kept: a new session gets them."
         }
 
         public static func connectTakeUnanswered(server: String) -> String {
             "Signed in to \(server), but this session's machine did not say whether its tools arrived. Search for them before calling one."
+        }
+
+        public static func connectAsleep(server: String) -> String {
+            "Signed in to \(server). This session was not running then, so this message started it with \(server) signed in. Search for its tools before calling one; if they are missing, call connect_ask for \(server) again: it asks nobody now, and says what this session holds."
         }
 
         /// The record's tail, the server's name, opens the MCP page.

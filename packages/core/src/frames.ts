@@ -1,6 +1,7 @@
 /** Named frame shapes keep schema and generated-client names independent of union order. */
 
 import type { AccountBorrowFrame } from "./accounts";
+import type { BrowserAskFrame, ConnectAskFrame } from "./act-asks";
 import type { ActionsFrame } from "./actions";
 import type { ArtifactKind } from "./artifact-kinds";
 import type { ArtifactNeedsFrame } from "./artifact-needs";
@@ -9,7 +10,6 @@ import type { AwayNote } from "./away-note";
 import type {
   BrowserFrame,
   BrowserHandedBackFrame,
-  BrowserKey,
   BrowserListFrame,
   ListedBrowser,
   PasskeyAdvertFrame,
@@ -366,82 +366,6 @@ interface BoardFrame extends BoardChanges {
   kind: "board";
   version: number;
 }
-
-/**
- * A browser ask (Projects spec §5.11): a session asks the person to take
- * over its project's browser, with one sentence of reason and the page's
- * origin. It parks as a `permission_request` for {@link BROWSER_ASK_TOOL}
- * carrying this beside the tool's input, so it lands in Needs you, the
- * transcript and push as every ask does. Take over answers it as taken
- * (`POST /api/browsers/:key/takeover`, an Approve from an app that has no
- * Take over yet); Decline denies it with the person's words. The tool's
- * call waits on until the person hands back.
- */
-export interface BrowserAskFrame {
-  /** The browser artifact in the asking session's panel: Take over opens the panel on it. */
-  artifactId: string;
-  key: BrowserKey;
-  /** The machine the browser runs on: the asking session's. */
-  machineId: string;
-  /** The page's origin the agent named, `scheme://host[:port]`. */
-  origin: string;
-  /** One sentence: what the person is needed for. */
-  reason: string;
-}
-
-/**
- * The access a sign-in may ask of its provider: what its scopes let an agent
- * do there. `read` is the server's read scopes alone; `write`, every scope it
- * names.
- */
-export type ConnectAccess = "read" | "write";
-
-/** One access a connect ask offers, and the provider's scopes it asks for. */
-export interface ConnectAccessSet {
-  access: ConnectAccess;
-  scopes: string[];
-}
-
-/**
- * A connect ask: a session asks the person to sign the hub in to one of the
- * fleet's MCP servers that signs in with OAuth (Configure › MCP), so the
- * session gets its tools. It parks as a `permission_request` for
- * {@link CONNECT_ASK_TOOL} carrying this beside the tool's input. Connect
- * starts the hub's sign-in (`POST /api/fleet/mcp/:name/sign-in` with its
- * `requestId` and `access`) in a tab of its own; the hub keeps the
- * credential, and its sign-in landing answers the call. Not now declines it.
- *
- * It stands as a card in the session's transcript at the call that asked
- * it, and that card becomes the call's record once it is answered.
- */
-export interface ConnectAskFrame {
-  /**
-   * The access Connect asks the provider for: the one the agent named, a
-   * reconnect's held from the sign-in that ended, or the server's one; null
-   * for a server that names no scopes.
-   */
-  access: ConnectAccess | null;
-  /** Asked again: the server's sign-in ended (`auth.ended`), its access held. */
-  again: boolean;
-  /** One sentence: why the session needs it. */
-  reason: string;
-  /** The fleet MCP server, as Configure › MCP names it. */
-  server: string;
-  /** The provider's sign-in address (its authorization endpoint), shown whole before anything opens. */
-  url: string;
-}
-
-/** What a connect ask's call is answered with. */
-export type ConnectAnswer =
-  | {
-      outcome: "connected";
-      server: string;
-      /** As whom the provider signed the hub in, when it said. */
-      as: string | null;
-      /** The access the sign-in was made with, when it was known. */
-      access: ConnectAccess | null;
-    }
-  | { outcome: "declined"; server: string; words: string };
 
 export interface PermissionRequestFrame {
   /** The hub's own ask this frame stands for (core asks.ts), absent on a session process's own prompt. */

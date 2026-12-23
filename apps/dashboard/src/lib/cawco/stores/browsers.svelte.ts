@@ -3,8 +3,9 @@
  * the socket opens with, then one on each change; and the person taking one
  * over.
  */
+
+import type { BrowserAskFrame } from "@cawco/core/act-asks";
 import type { ListedBrowser } from "@cawco/core/browser";
-import type { BrowserAskFrame } from "@cawco/core/frames";
 import { askWords } from "@cawco/core/words/asks";
 import { hub } from "#lib/platform/hub.js";
 import { hubDone } from "#lib/platform/hub-read.js";
