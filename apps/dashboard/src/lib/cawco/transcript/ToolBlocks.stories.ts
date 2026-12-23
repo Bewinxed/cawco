@@ -38,3 +38,18 @@ export const ReachAnswered = { args: { delegates: ["answered"] } };
 export const Messaged = {
   args: { messages: ["sent", "sending", "refused"] },
 };
+
+/** What delegates told it: a report, one with its own headline, and an ask waiting, allowed, refused, and left by a delegate that stopped. */
+export const Told = {
+  args: {
+    peers: ["report", "headlined", "either", "answered", "denied", "ended"],
+  },
+};
+
+/** A delegate that stopped at its budget with an ask open: nothing on its card waits. */
+export const ReachEnded = { args: { delegates: ["ended"] } };
+
+/** An artifact made, and one the hub refused with why. */
+export const Artifacts = {
+  args: { messages: ["artifactRefused", "artifactMade"] },
+};

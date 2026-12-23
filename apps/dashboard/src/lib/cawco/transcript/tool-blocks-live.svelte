@@ -9,24 +9,27 @@
   /**
    * An orchestrator's blocks at the transcript's column, each the real
    * component on the pane's ground: its delegates' cards (Delegate), the
-   * turn thinking under them (LiveRow), and the messages it sent
-   * (ToolGroup).
+   * turn thinking under them (LiveRow), what its delegates told it (Peer),
+   * and the calls it made (ToolGroup).
    */
   import { provideMarkdownFleet } from "#lib/cawco/markdown-fleet.js";
   import { liveMarkdown } from "#lib/cawco/markdown-live.js";
   import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
   import Delegate from "./Delegate.svelte";
   import LiveRow from "./LiveRow.svelte";
+  import Peer from "./Peer.svelte";
   import ToolGroup from "./ToolGroup.svelte";
-  import { DELEGATED, MESSAGED } from "./tool-blocks-fixture";
+  import { DELEGATED, MESSAGED, PEERS } from "./tool-blocks-fixture";
 
   let {
     delegates = [],
     messages = [],
+    peers = [],
     thinking = false,
   }: {
     delegates?: (keyof typeof DELEGATED)[];
     messages?: (keyof typeof MESSAGED)[];
+    peers?: (keyof typeof PEERS)[];
     /** The orchestrator thinks on, under its newest call. */
     thinking?: boolean;
   } = $props();
@@ -41,6 +44,9 @@
   >
     {#each delegates as one (one)}
       <Delegate message={DELEGATED[one]} />
+    {/each}
+    {#each peers as one (one)}
+      <Peer message={PEERS[one]} />
     {/each}
     {#if messages.length > 0}
       <ToolGroup messages={messages.map((one) => MESSAGED[one])} />

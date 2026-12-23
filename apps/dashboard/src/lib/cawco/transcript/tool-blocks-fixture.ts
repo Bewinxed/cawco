@@ -26,6 +26,10 @@ const ASKING = {
   either: idOf(50),
   /** Asked, and was allowed. */
   answered: idOf(51),
+  /** Asked, and was refused. */
+  denied: idOf(52),
+  /** Asked, and stopped at its budget before any answer. */
+  ended: idOf(53),
 } as const;
 
 const LINKS = "Open copied links in the preview tab";
@@ -70,6 +74,65 @@ export const DELEGATED = {
   personOnly: delegated(ASKING.personOnly, VERSIONS, 18),
   either: delegated(ASKING.either, LINKS, 9),
   answered: delegated(ASKING.answered, COMMENTS, 14),
+  ended: delegated(ASKING.ended, VERSIONS, 21),
+};
+
+const SEE_WHY = "Its report lists the comments it already moved.";
+
+/** A line the hub put into the orchestrator's transcript for a delegate. */
+const peer = (
+  key: string,
+  type: "user.delegate_ask" | "user.peer",
+  content: string,
+  metadata: Message["metadata"]
+): Message => ({
+  id: `blocks-peer-${key}`,
+  instanceId: SESSIONS.asking,
+  type,
+  content,
+  timestamp: minutesAgo(2),
+  metadata,
+});
+
+/** `delegate`'s reach ask as its parent's transcript holds it. */
+const asked = (key: "answered" | "denied" | "either" | "ended"): Message =>
+  peer(
+    key,
+    "user.delegate_ask",
+    `reach_ask: the right to see session Reconcile the ledger export (${SESSIONS.failed.slice(0, 8)}). Why: ${SEE_WHY}`,
+    {
+      askLabel: COMMENTS,
+      askRequestId: `reach-${ASKING[key]}`,
+      peerSession: ASKING[key],
+    }
+  );
+
+export const PEERS = {
+  report: peer(
+    "report",
+    "user.peer",
+    `From ${sessionLink(DELEGATES.done, COMMENTS)}.\n\nThe comment field stands in the panel, and a reload keeps what was written.`,
+    {
+      peerName: `${COMMENTS}#${DELEGATES.done.slice(0, 8)}`,
+      peerSession: DELEGATES.done.slice(0, 8),
+      reportKind: "report",
+    }
+  ),
+  headlined: peer(
+    "headlined",
+    "user.peer",
+    "Every hub in the fleet reads a stored version now.",
+    {
+      peerName: `${VERSIONS}#${DELEGATES.asking.slice(0, 8)}`,
+      peerSession: DELEGATES.asking.slice(0, 8),
+      reportHeadline: `Two hubs still stand at 0141; ${sessionLink(SESSIONS.failed, "Reconcile the ledger export")} moves them.`,
+      reportKind: "report",
+    }
+  ),
+  either: asked("either"),
+  answered: asked("answered"),
+  denied: asked("denied"),
+  ended: asked("ended"),
 };
 
 const MESSAGE = [
@@ -101,7 +164,43 @@ const messaged = (
   },
 });
 
+/** An `artifact_create` call for `title`, as it stands. */
+const made = (
+  key: string,
+  toolStatus: "error" | "success",
+  toolResult: string
+): Message => ({
+  id: `blocks-${key}`,
+  instanceId: SESSIONS.asking,
+  type: "tool.use",
+  content: "mcp__cawco__artifact_create",
+  timestamp: minutesAgo(3),
+  toolCallId: `toolu_blocks_${key}`,
+  metadata: {
+    toolName: "mcp__cawco__artifact_create",
+    toolInput: {
+      ask: "Judge the ledger's empty state",
+      does: "judge",
+      kind: "component",
+      name: "ledger-empty",
+      title: "Ledger, empty",
+    },
+    toolStatus,
+    toolResult,
+  },
+});
+
 export const MESSAGED = {
+  artifactRefused: made(
+    "artifact-refused",
+    "error",
+    "src/ledger/Empty.stories.ts exports no story named Empty, so nothing was made. Its stories: Loading, Failed."
+  ),
+  artifactMade: made(
+    "artifact-made",
+    "success",
+    "Opened [Ledger, empty](cawco:artifact/6b0f7a52-3c1e-4a57-9f0e-2d1c8b7a4e90) in the panel."
+  ),
   sent: messaged(
     "sent",
     `cockpit#${SESSIONS.failed.slice(0, 8)}`,
@@ -124,7 +223,8 @@ const asks = (
   right: ReachRight,
   at: string,
   onlyPerson: boolean,
-  reason: string
+  reason: string,
+  status: "pending" | "withdrawn" = "pending"
 ): void => {
   eventId += 1;
   hearDelegateEvent({
@@ -135,7 +235,7 @@ const asks = (
     parentInstanceId: SESSIONS.asking,
     requestId: `reach-${delegate}`,
     requestKind: "tool",
-    status: "pending",
+    status,
     toolName: REACH_ASK_TOOL,
     payload: {
       input: {
@@ -168,7 +268,17 @@ export function seedToolBlocks(): void {
       title,
     });
     patchBoardRows(
-      [row(ASKING.either, LINKS), row(ASKING.answered, COMMENTS)],
+      [
+        row(ASKING.either, LINKS),
+        row(ASKING.answered, COMMENTS),
+        row(ASKING.denied, COMMENTS),
+        {
+          ...row(ASKING.ended, VERSIONS),
+          status: "error" as const,
+          lastError:
+            "The hub stopped this item at its budget: it ran 45 of its 45 minutes.",
+        },
+      ],
       []
     );
   }
@@ -186,13 +296,9 @@ export function seedToolBlocks(): void {
     false,
     "It owns the preview tab's address bar, and I need to know which links it already opens."
   );
-  asks(
-    ASKING.answered,
-    "see",
-    SESSIONS.failed,
-    false,
-    "Its report lists the comments it already moved."
-  );
+  asks(ASKING.answered, "see", SESSIONS.failed, false, SEE_WHY);
+  asks(ASKING.denied, "see", SESSIONS.failed, false, SEE_WHY);
+  asks(ASKING.ended, "see", SESSIONS.failed, false, SEE_WHY, "withdrawn");
   eventId += 1;
   hearDelegateEvent({
     id: eventId,
@@ -211,17 +317,22 @@ export function seedToolBlocks(): void {
         "The comment field stands in the panel, and a reload keeps what was written.",
     },
   });
-  eventId += 1;
-  hearDelegateEvent({
-    id: eventId,
-    kind: "answer",
-    createdAt: minutesAgo(1),
-    instanceId: ASKING.answered,
-    parentInstanceId: SESSIONS.asking,
-    requestId: `reach-${ASKING.answered}`,
-    requestKind: null,
-    status: null,
-    toolName: null,
-    payload: { behavior: "allow" },
-  });
+  for (const [delegate, behavior] of [
+    [ASKING.answered, "allow"],
+    [ASKING.denied, "deny"],
+  ] as const) {
+    eventId += 1;
+    hearDelegateEvent({
+      id: eventId,
+      kind: "answer",
+      createdAt: minutesAgo(1),
+      instanceId: delegate,
+      parentInstanceId: SESSIONS.asking,
+      requestId: `reach-${delegate}`,
+      requestKind: null,
+      status: null,
+      toolName: null,
+      payload: { behavior },
+    });
+  }
 }

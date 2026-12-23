@@ -561,7 +561,7 @@
         <!-- By its record's id, as a message's row is (MessageRow): what a
              seek to it finds it by (Transcript `recordDrawn`). -->
         <div data-slot="row" data-err={failed || undefined} data-message={m.id}>
-          {#if d.expanded === "preview"}
+          {#if d.expanded === "preview" && !failed}
             {const called = $derived(
               calledArtifact(
                 m.metadata?.toolInput ?? undefined,

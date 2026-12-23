@@ -598,7 +598,11 @@ export const TOOL_KINDS: ToolKind[] = [
     one: "artifact",
     many: "artifacts",
     renderer: "preview",
-    sentence: { label: "Artifact" },
+    sentence: {
+      label: "Artifact",
+      object: { from: ["title", "name"] },
+      objectMono: false,
+    },
   },
   {
     id: "screen",
@@ -1668,8 +1672,9 @@ export function hasBody(
 ): boolean {
   const result = resultField(raw);
   switch (renderer) {
+    // Made or shown, it is the artifact's card; refused, a call like any other.
     case "preview":
-      return false;
+      return failed && (inputFields(input).length > 0 || !!result);
     case "diff":
       return (
         fileChanges(input, toolName, patch).length > 0 ||
