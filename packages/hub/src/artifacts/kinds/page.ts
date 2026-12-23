@@ -3,6 +3,7 @@ import {
   choiceEntryProblem,
   isChoiceEntry,
   noteText,
+  takenBack,
 } from "@cawco/core/choices";
 import {
   activityLines,
@@ -68,6 +69,23 @@ import type {
 import type { KindContext } from "./context";
 import type { createPreviewKind } from "./preview";
 
+/** An entry with no pick, as an answer: a pick taken back, with no note, is cleared; a card that never held one is still open, its note there or emptied. */
+const unpickedAnswer = <Said extends { note?: string }, Withdrawn>(
+  { unpicked }: ChoiceEntry,
+  said: Said,
+  withdrawn: Withdrawn
+) => {
+  if (unpicked && !said.note) {
+    return { answer: "cleared" as const, ...said };
+  }
+  const { note } = said;
+  return {
+    answer: "open" as const,
+    ...(note ? { note } : {}),
+    ...withdrawn,
+  };
+};
+
 /** How the person answered one choice a page asks ({@link DecisionAnswer}), from its entry in the doc's state. */
 const answerOf = (
   asked: { card?: DecisionCard; id: string },
@@ -101,10 +119,7 @@ const answerOf = (
     return { id, ...question, answer: "dismissed", ...said };
   }
   if (entry.options.length === 0) {
-    // A note with no pick is still open; a pick taken back, cleared.
-    return said.note
-      ? { id, ...question, answer: "open", note: said.note, ...withdrawn }
-      : { id, ...question, answer: "cleared", ...said };
+    return { id, ...question, ...unpickedAnswer(entry, said, withdrawn) };
   }
   // Picked by the one rule every count reads (core `pickMade`); else a pick on options a revision took out.
   if (!pickMade(card, entry)) {
@@ -154,8 +169,9 @@ const patchedEntries = (
       continue;
     }
     const given = isObject(value) ? value : {};
+    const options = given.options ?? [];
     const entry = {
-      options: given.options ?? [],
+      options,
       note:
         typeof given.note === "string"
           ? noteText(given.note)
@@ -163,6 +179,7 @@ const patchedEntries = (
       value: given.value ?? null,
       pageHash: given.pageHash ?? before[key]?.pageHash ?? hash,
       at,
+      ...(Array.isArray(options) ? takenBack(before[key], options) : {}),
     };
     if (!isChoiceEntry(key, entry)) {
       return problem(422, {
