@@ -7,10 +7,13 @@
  * Babel and all (5.8 MB, the spike's measure); its MIT notice heads the file.
  */
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { binaryAssets } from "@cawco/core/binary-assets";
 import { refuseSchemeLowering } from "@cawco/core/bundle-css-guard";
 import { bundled } from "@cawco/core/bundled";
+import { makeFolder } from "@cawco/core/folders";
 import { houseFaceSheet } from "@cawco/core/house-faces";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
 import { themeVariablesCss } from "@cawco/core/theme-css";
@@ -34,7 +37,9 @@ const BUNDLED: [name: string, home: string, through?: string][] = [
     "https://github.com/styleguidist/react-docgen-typescript",
   ],
   ["@jridgewell/trace-mapping", "https://github.com/jridgewell/sourcemaps"],
+  ["@jridgewell/remapping", "https://github.com/jridgewell/sourcemaps"],
   ["css-tree", "https://github.com/csstree/csstree"],
+  ["rolldown", "https://github.com/rolldown/rolldown"],
   ["postcss", "https://github.com/postcss/postcss"],
   // The agent reaches tailwindcss only through @cawco/design-tokens, whose dependency it is.
   [
@@ -123,9 +128,6 @@ const CANVAS = new URL("./canvas/runtime.ts", import.meta.url).pathname;
 const READER = new URL("./canvas/reader.ts", import.meta.url).pathname;
 const STORY = new URL("./canvas/story.ts", import.meta.url).pathname;
 const PAGES = new URL("./canvas/pages.ts", import.meta.url).pathname;
-const PACKS = new URL("./canvas/packs.ts", import.meta.url).pathname;
-const PACKS_WORKER = new URL("./canvas/packs-worker.ts", import.meta.url)
-  .pathname;
 
 /**
  * The house faces the canvas page's own style is set in (DESIGN.md's type), as every
@@ -180,18 +182,13 @@ async function canvasRuntime(entry: string, what: string): Promise<string> {
   return await outputText(what, result.outputs);
 }
 
-/** A script a document the stage serves carries inline, bundled: a browser IIFE. A design folder's canvas (canvas/pages.ts, host.ts `servePages`), and what loads a width's document's modules (canvas/packs.ts, host.ts `packedPage`). */
-async function inlineScript(
-  entry: string,
-  what: string,
-  define?: Record<string, string>
-): Promise<string> {
+/** A script a document the stage serves carries inline, bundled: a browser IIFE. A design folder's canvas (canvas/pages.ts, host.ts `servePages`). */
+async function inlineScript(entry: string, what: string): Promise<string> {
   const result = await bundled(what, {
     entrypoints: [entry],
     target: "browser",
     format: "iife",
     minify: true,
-    ...(define ? { define } : {}),
   });
   await refuseSchemeLowering(what, result.outputs);
   return await outputText(what, result.outputs);
@@ -199,20 +196,14 @@ async function inlineScript(
 
 /** The host, bundled: its text. */
 export async function buildStageHost(): Promise<string> {
-  const [runtime, reader, story, packs, pages, tokens, faces] =
-    await Promise.all([
-      canvasRuntime(CANVAS, "The canvas runtime"),
-      canvasRuntime(READER, "The stage's reading runtime"),
-      canvasRuntime(STORY, "A build's mount"),
-      inlineScript(PACKS_WORKER, "The packs' worker").then((worker) =>
-        inlineScript(PACKS, "The packs' loader", {
-          __PACKS_WORKER__: JSON.stringify(worker),
-        })
-      ),
-      inlineScript(PAGES, "A design's canvas"),
-      themeVariablesCss(),
-      canvasFaces(),
-    ]);
+  const [runtime, reader, story, pages, tokens, faces] = await Promise.all([
+    canvasRuntime(CANVAS, "The canvas runtime"),
+    canvasRuntime(READER, "The stage's reading runtime"),
+    canvasRuntime(STORY, "A build's mount"),
+    inlineScript(PAGES, "A design's canvas"),
+    themeVariablesCss(),
+    canvasFaces(),
+  ]);
   const result = await bundled("The stage host", {
     entrypoints: [HOST],
     target: "node",
@@ -220,13 +211,12 @@ export async function buildStageHost(): Promise<string> {
     minify: true,
     banner: await notice(),
     plugins: [noClient],
-    external: PEERS,
+    external: [...PEERS, `${LINKER_BINDING}*`],
     define: {
       __SVELTE_SHIMS__: JSON.stringify(await svelteShims()),
       __CANVAS_RUNTIME__: JSON.stringify(runtime),
       __CANVAS_READER__: JSON.stringify(reader),
       __CANVAS_STORY__: JSON.stringify(story),
-      __CANVAS_PACKS__: JSON.stringify(packs),
       __PAGES_STAGE__: JSON.stringify(pages),
       __CANVAS_TOKENS__: JSON.stringify(tokens),
       __CANVAS_FACES__: JSON.stringify(faces.css),
@@ -264,7 +254,7 @@ let built: Promise<string> | undefined;
  * The host's text: the binary's own copy, or built once per process from
  * the checkout. A failed build is not kept, so the next stage tries again.
  */
-export function stageHost(): Promise<string> {
+function stageHost(): Promise<string> {
   built ??= (
     standalone
       ? Bun.file(embeddedFile("stage/host.mjs")).text()
@@ -274,6 +264,77 @@ export function stageHost(): Promise<string> {
     throw error;
   });
   return built;
+}
+
+/** The packages Rolldown (link.ts) takes its native half from, one a platform: asked for as it links, never in the host's text. */
+const LINKER_BINDING = "@rolldown/binding-";
+/** Where a package stands under the host's folder, for the host to resolve it before any of the project's. */
+const PACKAGES = "node_modules";
+
+/** The binding of Rolldown's for `target` (`linux-x64`) installed where `from` finds it, none where this machine isn't of that kind: each file by its place under the host's folder, its manifest last. A Linux machine has one for its libc. */
+export function linkerBinding(
+  target: string,
+  from: string
+): [name: string, file: string][] {
+  const rolldown = Bun.resolveSync("rolldown", from);
+  return ["", "-gnu", "-musl"].flatMap((libc) => {
+    const name = `${LINKER_BINDING}${target}${libc}`;
+    let manifest: string;
+    try {
+      manifest = Bun.resolveSync(`${name}/package.json`, rolldown);
+    } catch {
+      return [];
+    }
+    const { main } = JSON.parse(readFileSync(manifest, "utf8"));
+    return [main, "package.json"].map((file): [string, string] => [
+      `${PACKAGES}/${name}/${file}`,
+      join(manifest, "..", file),
+    ]);
+  });
+}
+
+/** What stands beside the host for it to load: its linker's native half, the binary's own copy or the checkout's. */
+const besideHost = (): [name: string, file: string][] =>
+  standalone
+    ? Object.keys(binaryAssets)
+        .filter((name) => name.startsWith(`stage/${PACKAGES}/`))
+        .map((name) => [name.slice("stage/".length), embeddedFile(name)])
+    : linkerBinding(`${process.platform}-${process.arch}`, HOST);
+
+/** `bytes` at `path`, whole or not at all: a stage that runs keeps the file it opened. */
+async function place(path: string, bytes: Uint8Array | string): Promise<void> {
+  const part = `${path}.${crypto.randomUUID()}`;
+  await writeFile(part, bytes);
+  await rename(part, path);
+}
+
+/** The host written into `folder` as `file`, with what it loads from beside it; each file only where it isn't there already. */
+export async function writeStageHost(
+  folder: string,
+  file: string
+): Promise<void> {
+  await makeFolder(folder);
+  const files = besideHost();
+  const manifestOf = (name: string) => join(name, "..", "package.json");
+  // A package's manifest, which names its version, is written after its other files: one that stands as this build's says they do too.
+  for (const [name, source] of files) {
+    const manifest = files.find(([one]) => one === manifestOf(name))?.[1];
+    const stands =
+      manifest !== undefined &&
+      (await readFile(join(folder, manifestOf(name)), "utf8").catch(
+        () => null
+      )) === (await Bun.file(manifest).text());
+    if (!stands) {
+      const path = join(folder, name);
+      await makeFolder(join(path, ".."));
+      await place(path, await Bun.file(source).bytes());
+    }
+  }
+  const text = await stageHost();
+  const path = join(folder, file);
+  if ((await readFile(path, "utf8").catch(() => null)) !== text) {
+    await place(path, text);
+  }
 }
 
 let hostKey: { key: string; text: string } | undefined;

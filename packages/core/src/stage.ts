@@ -73,6 +73,8 @@ export const unkeyedPath = (path: string): string => {
 export interface SectionPlan {
   /** The states file's `title`, else its component's name, else its file's. */
   name: string;
+  /** Whether it sets a story up (`beforeEach`), which may hold modules of its own ({@link OWN_PATH}): the page asks for them as it opens. */
+  seeds: boolean;
   /** Each story with the window it is laid out in ({@link storyWindow}). */
   stories: { label: string | null; name: string; width: number }[];
 }
@@ -361,9 +363,11 @@ export const SHEET_PATH = "/@cawco/sheet";
 /**
  * Where a canvas page reads what a states file's stories hold of their own
  * (`?file=…`), beside the page as {@link SHEET_PATH} is: the modules each
- * of its stories with a `beforeEach` (`stories`, how many the page found)
- * evaluates in its own Vite `ModuleRunner`, and their code (stage-host
- * canvas own.ts).
+ * of its stories with a `beforeEach` evaluates in its own Vite
+ * `ModuleRunner`, and where their code stands (stage-own.ts); told how many
+ * such stories the page found (`stories`), nothing; asked for a place in
+ * one's code (`module`, `etag` and code-place.ts `PLACE_PARAM`), that place
+ * in the code Vite serves (stage-host canvas own.ts).
  */
 export const OWN_PATH = "/@cawco/own";
 
@@ -421,37 +425,13 @@ export const MEASURE_PARAM = "measure";
 /** The canvas page's query that serves it as a width's document (agent canvas frame-doc.ts): the stories' document, not the canvas's own page. */
 export const WIDTH_DOCUMENT_PARAM = "frame";
 
-/** Where a stage serves a pack ({@link PackPlan}), by its content's hash: kept by a browser for good. */
-export const PACKS_PATH = "/@cawco/pack/";
-
-/** The element of a width's document that carries its {@link PackPlan}, as JSON. */
-export const PACK_PLAN_ID = "cawco-packs";
-
 /**
- * A width's document's module graph as it loads (agent stage-host packs.ts
- * makes it, canvas packs.ts loads it): each module's code in one of a few
- * packs, its text one after another, in place of a request a module. A
- * module keeps its own address on the page: an import map sends that
- * address, and the name its importers in a pack say it by
- * ({@link PACKED_NAME}), to its code.
+ * Where a stage serves a pack of a width's document's modules (agent
+ * stage-host link.ts), by its content's hash: kept by a browser for good.
+ * `?at=<line>:<column>` answers the place in the module's own code that a
+ * place in it came from, for an error's stack (agent canvas measure.ts).
  */
-export interface PackPlan {
-  /** The page's module key as a prefix (`/@cawco/m/<key>`), before each address. */
-  at: string;
-  /** The addresses asked for one by one: none of their code is in a pack (Vite's client, which holds the page's key; a module that doesn't compile; what a module imports only as its code runs). */
-  outside: string[];
-  packs: {
-    /** Its address ({@link PACKS_PATH}). */
-    at: string;
-    /** Its modules in order: each one's address, its bytes, and whether its code reads `import.meta.url`. */
-    modules: [address: string, bytes: number, readsUrl: 0 | 1][];
-  }[];
-  /** The states files whose sections the packs hold. */
-  sections: string[];
-}
-
-/** How a packed module's code names an address it imports (`cawco:/src/x.ts`): the same text whatever key or origin its page stands at, so a pack moves only with its modules' own code. */
-export const PACKED_NAME = "cawco:";
+export const PACKS_PATH = "/@cawco/pack/";
 
 /**
  * A width's document's query naming its canvas page's module key (the
@@ -1324,7 +1304,9 @@ export const sectionPlansOf = (value: unknown): Record<string, SectionPlan> =>
                 ]
               : [];
           });
-          return name === undefined ? [] : [[file, { name, stories }]];
+          return name === undefined
+            ? []
+            : [[file, { name, seeds: plan.seeds === true, stories }]];
         })
       )
     : {};
@@ -1436,15 +1418,15 @@ export interface DesignOpened {
 }
 
 /**
- * The daemon's control method that warms one stage for a design graph
- * waiting on the person ({@link StageWarm}): answered at once, the warm-up
- * run after.
+ * The daemon's control method that warms one stage for a design graph the
+ * person is to open ({@link StageWarm}): answered at once, the warm-up run
+ * after.
  */
 export const STAGE_WARM = "stageWarm";
 
 /**
- * A stage warmed for a design graph waiting on the person in its panel:
- * started or woken, and each canvas's page asked of it as the panel asks
+ * A stage warmed for a design graph waiting on the person in its panel, or
+ * as they come to something that opens it: started or woken, and each canvas's page asked of it as the panel asks
  * for it, which compiles its module graph before the person opens it. A
  * decision page's Previews draw from the design's build instead
  * (stage-build.ts).

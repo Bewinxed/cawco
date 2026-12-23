@@ -261,6 +261,10 @@ const PLACED = /(?:^|; )(?:top|bottom|left|right):/u;
 /** The attribute a box stands in its screen by ({@link standInScreen}). */
 const STANDS = "data-cawco-in-screen";
 
+/** How a write to a style is made: at once, or with others. */
+type Owe = (write: () => void) => void;
+const now: Owe = (write) => write();
+
 /** One document held to its screen. */
 class ScreenHeld {
   readonly #win: Win;
@@ -324,6 +328,15 @@ class ScreenHeld {
     if (first) {
       this.#heard = screen;
     }
+    this.#sizeProbe(screen);
+    const known = new Map<string, string>();
+    /** What the sheets and inline styles are to say, written once every query is answered. */
+    const owed: (() => void)[] = [];
+    if (first) {
+      this.#sweep((write) => owed.push(write));
+    }
+    // Asked before anything is written: each write restyles the document an answer waits on.
+    this.#ask([...this.#lists], known);
     const root = this.#doc.documentElement;
     const upright = styleOf(root).writingMode === "horizontal-tb";
     const wide = `${screen.wide / 100}px`;
@@ -333,19 +346,19 @@ class ScreenHeld {
       ["vw", wide],
       ["vb", upright ? tall : wide],
       ["vi", upright ? wide : tall],
-      ["screen-tall", `${screen.tall}px`],
-      ["screen-wide", `${screen.wide}px`],
     ] as const) {
       root.style.setProperty(`--cawco-${name}`, value);
+    }
+    for (const write of owed) {
+      write();
     }
     // What stood a box in the screen of before is no part of its own style.
     this.#boxes.clear();
     if (this.#rules) {
       this.#write();
     }
-    const known = new Map<string, string>();
+    this.#answer([...this.#lists], known);
     if (first) {
-      this.#sweep(known);
       this.#changes.observe(root, {
         attributeFilter: ["media", "style"],
         characterData: true,
@@ -354,7 +367,6 @@ class ScreenHeld {
       });
       this.#doc.addEventListener("load", this.#loaded, true);
     } else {
-      this.#answer([...this.#lists], known);
       this.#turned(screen, said);
     }
   }
@@ -388,7 +400,7 @@ class ScreenHeld {
     this.#changes.disconnect();
     this.#doc.removeEventListener("load", this.#loaded, true);
     const { style } = this.#doc.documentElement;
-    for (const name of ["vh", "vw", "vb", "vi", "screen-tall", "screen-wide"]) {
+    for (const name of ["vh", "vw", "vb", "vi"]) {
       style.removeProperty(`--cawco-${name}`);
     }
     for (const list of this.#lists) {
@@ -405,22 +417,27 @@ class ScreenHeld {
     return this.#across ? READS_SIZE : READS_HEIGHT;
   }
 
-  /** Whether `query` holds in the screen. */
-  #holds(query: string): boolean {
+  /** The probe as big as `screen`. */
+  #sizeProbe({ tall, wide }: StoryScreen): void {
+    const probe = this.#probe ?? this.#doc.createElement("iframe");
+    probe.setAttribute(
+      "style",
+      `position:fixed;inset:0 auto auto 0;border:0;visibility:hidden;inline-size:${wide}px;block-size:${tall}px`
+    );
     if (!this.#probe) {
-      const probe = this.#doc.createElement("iframe");
-      probe.setAttribute(
-        "style",
-        "position:fixed;inset:0 auto auto 0;border:0;visibility:hidden;inline-size:var(--cawco-screen-wide,100%);block-size:var(--cawco-screen-tall,100%)"
-      );
       probe.inert = true;
       probe.dataset.cawcoProbe = "";
       this.#doc.documentElement.append(probe);
       this.#probe = probe;
     }
+  }
+
+  /** Whether `query` holds in the screen. */
+  #holds(query: string): boolean {
     // Laid out first: its window takes a new screen's size with its box.
-    this.#probe.getBoundingClientRect();
-    return (this.#probe.contentWindow as Win).matchMedia(query).matches;
+    this.#probe?.getBoundingClientRect();
+    return !!(this.#probe?.contentWindow as Win | undefined)?.matchMedia(query)
+      .matches;
   }
 
   /** A script's own ask of the window's size answered by the screen while the document is pinned, whenever it asked: neither a query it holds nor its listener of `resize` hears the window grow for the drawing alone. */
@@ -513,8 +530,8 @@ class ScreenHeld {
     };
   }
 
-  /** Every sheet and inline style of the document, its open shadow trees' too, read. */
-  #sweep(known: Map<string, string>): void {
+  /** Every sheet and inline style of the document, its open shadow trees' too, read, each write to one handed to `owe`. */
+  #sweep(owe: Owe): void {
     const sheets = new Set(this.#written);
     const trees: (Document | ShadowRoot)[] = [this.#doc];
     for (let tree = trees.pop(); tree; tree = trees.pop()) {
@@ -522,19 +539,18 @@ class ScreenHeld {
         sheets.add(sheet);
       }
       for (const el of tree.querySelectorAll("*")) {
-        this.#inline(el);
+        this.#inline(el, owe);
         if (el.shadowRoot) {
           trees.push(el.shadowRoot);
         }
       }
     }
     for (const sheet of sheets) {
-      this.#sheet(sheet);
+      this.#sheet(sheet, owe);
     }
-    this.#answer([...this.#lists], known);
   }
 
-  #sheet(sheet: CSSStyleSheet): void {
+  #sheet(sheet: CSSStyleSheet, owe: Owe = now): void {
     const node = sheet.ownerNode;
     // The canvas's own rules name no window's size but the units themselves.
     if (isA(node, "HTMLElement") && node.dataset.cawcoCanvas !== undefined) {
@@ -547,11 +563,11 @@ class ScreenHeld {
       return;
     }
     this.#list(sheet.media);
-    this.#read(rules);
+    this.#read(rules, owe);
   }
 
   /** `rules` and every rule inside them: their lengths written by the screen's, the media lists that read a size gathered, and the selectors placed by an anchor. */
-  #read(rules: Iterable<CSSRule>): void {
+  #read(rules: Iterable<CSSRule>, owe: Owe = now): void {
     for (const rule of rules) {
       const { cssRules, media, style, styleSheet } = rule as CSSRule & {
         cssRules?: CSSRuleList;
@@ -564,16 +580,16 @@ class ScreenHeld {
       }
       const text = style?.cssText;
       if (style && text && MAY_HOLD.test(text)) {
-        writeByScreen(style, text);
+        owe(() => writeByScreen(style, text));
       }
       if (text && BY_ANCHOR.test(text) && isA(rule, "CSSStyleRule")) {
         this.#anchors.add(selectorOf(rule));
       }
       if (styleSheet) {
-        this.#sheet(styleSheet);
+        this.#sheet(styleSheet, owe);
       }
       if (cssRules?.length) {
-        this.#read(cssRules);
+        this.#read(cssRules, owe);
       }
     }
   }
@@ -584,31 +600,40 @@ class ScreenHeld {
     }
   }
 
-  /** `lists` answered by the screen while the document is pinned: every feature asked before any is written, for each write restyles the document the next answer waits on. */
-  #answer(lists: readonly MediaList[], known: Map<string, string>): void {
-    if (!this.#screen) {
-      return;
-    }
+  /** Each feature `lists` read of the window's size answered by the screen, into `known`; what answers a list's text by them. */
+  #ask(
+    lists: readonly MediaList[],
+    known: Map<string, string>
+  ): (text: string) => string {
     const answer = (feature: string): string => {
       const said = known.get(feature) ?? (this.#holds(feature) ? HOLDS : FAILS);
       known.set(feature, said);
       return said;
     };
-    for (const list of lists) {
-      sizesAnswered(ownText(list), this.#reads, answer);
-    }
     const read = (text: string) => sizesAnswered(text, this.#reads, answer);
+    for (const list of lists) {
+      read(ownText(list));
+    }
+    return read;
+  }
+
+  /** `lists` answered by the screen while the document is pinned: every feature asked before any is written, for each write restyles the document the next answer waits on. */
+  #answer(lists: readonly MediaList[], known: Map<string, string>): void {
+    if (!this.#screen) {
+      return;
+    }
+    const read = this.#ask(lists, known);
     for (const list of lists) {
       answerList(list, "screen", read);
     }
   }
 
-  #inline(el: Element): void {
+  #inline(el: Element, owe: Owe = now): void {
     const text = el.getAttribute("style");
     if (text && MAY_HOLD.test(text) && el !== this.#probe) {
       const next = byScreen(text);
       if (next !== text) {
-        el.setAttribute("style", next);
+        owe(() => el.setAttribute("style", next));
       }
     }
   }

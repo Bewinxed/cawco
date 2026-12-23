@@ -10,6 +10,7 @@ import { isA, styleOf } from "@cawco/core/realm";
 import {
   type AnimationRead,
   MODULES_PATH,
+  PACKS_PATH,
   type PageError,
   type PartUse,
   type StyleDelta,
@@ -17,6 +18,7 @@ import {
 } from "@cawco/core/stage";
 import { cutShort } from "@cawco/core/words/helpers";
 import { derivedName } from "@cawco/providers/derived-name";
+import { askedPlace } from "./asked-place";
 import { ownPlace } from "./own";
 
 /** Svelte's dev stack on an element (a dev compile's `__svelte_meta`). */
@@ -629,35 +631,6 @@ export function readAnimation(animation: Animation, t0: number): AnimationRead {
   };
 }
 
-/**
- * Each width's document's packed modules, by the `blob:` address each runs
- * at: its own address on the stage (canvas packs.ts). WebKit names a
- * module's `blob:` address in a stack, past the `sourceURL` the module says
- * it is at, which Chromium names instead.
- */
-const packedBy = new Set<ReadonlyMap<string, string>>();
-
-/** A width's document's packed modules, read back in what it throws from now on. */
-export const readPacked = (addresses: ReadonlyMap<string, string>): void => {
-  packedBy.add(addresses);
-};
-
-const BLOB_ADDRESS = /blob:https?:\/\/[^\s)/]+\/[\w-]+/gu;
-
-/** `text` with each packed module's `blob:` address as its own. */
-const unpacked = (text: string): string =>
-  packedBy.size === 0
-    ? text
-    : text.replace(BLOB_ADDRESS, (blob) => {
-        for (const addresses of packedBy) {
-          const own = addresses.get(blob);
-          if (own) {
-            return own;
-          }
-        }
-        return blob;
-      });
-
 /** A thrown value as the report says it: its message and, from its stack, the first place in the project's code. */
 export function pageError(
   error: unknown,
@@ -667,34 +640,37 @@ export function pageError(
   // Its first line: a framework's own trail ("in <unknown>") is not the message.
   // A module it names at the stage's key, or with Vite's stamp ("The requested module '/@cawco/m/<key>/src/x.ts?t=…' does not provide …"), is named by its own address.
   const first =
-    unpacked(
-      isA(error, "Error") ? error.message : String(error ?? "error")
-    ).split("\n")[0] ?? "";
+    (isA(error, "Error") ? error.message : String(error ?? "error")).split(
+      "\n"
+    )[0] ?? "";
   const message = cutShort(
     first.replace(KEYED_PREFIX, "").replace(VITE_STAMP, "").trim(),
     300
   );
-  const stack = isA(error, "Error") ? unpacked(error.stack ?? "") : "";
+  const stack = isA(error, "Error") ? (error.stack ?? "") : "";
   for (const frame of stack.split("\n")) {
     const at = frame.match(STACK_PLACE);
     if (!at) {
       continue;
     }
-    let path: string;
-    let line = Number(at[2]);
-    let column = Number(at[3]);
+    let url: URL;
     try {
-      // A module the stage keyed at its generation is named by its own address.
-      path = unkeyedPath(new URL(at[1] ?? "").pathname);
+      url = new URL(at[1] ?? "");
     } catch {
       continue;
     }
-    // A story runner's code, at its place in the client code the stage's map reads.
-    const placed = ownPlace(path, line, column);
+    // A module the stage keyed at its generation is named by its own address.
+    let path = unkeyedPath(url.pathname);
+    let line = Number(at[2]);
+    let column = Number(at[3]);
+    // A pack's, or a story runner's code, at its place in the client code the stage's map reads.
+    const placed = path.startsWith(PACKS_PATH)
+      ? askedPlace(new URL(url.pathname, url), line, column)
+      : ownPlace(path, line, column);
     if (placed) {
       ({ path, line, column } = placed);
     }
-    if (notProjects(path)) {
+    if (notProjects(path) || path.startsWith(PACKS_PATH)) {
       continue;
     }
     return { message, file: fileOfPath(path, root, base), line, column };

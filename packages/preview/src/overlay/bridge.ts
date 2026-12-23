@@ -55,6 +55,8 @@ declare global {
        * it. Answers the refusal's words, or null once it opened.
        */
       open: (artifact: string) => Promise<string | null>;
+      /** Says the person is on something here that opens artifact `artifact`: its stage starts waking, before they press. */
+      near: (artifact: string) => void;
       /**
        * Opens what a `cawco:` reference in the page's words names, where a
        * chip of it opens in the dashboard (core reference-faces.ts): only a
@@ -92,6 +94,8 @@ export interface BridgeDeps {
   ask: (method: string, params: object) => Promise<unknown>;
   /** One change of the page's state kept, or refused with why. */
   change: (entry: ChoiceChange) => Promise<void>;
+  /** Told the page's host, which answers nothing. */
+  near: (artifact: string) => void;
   on: Window["cawco"]["on"];
   pageHash: () => string;
   /** The person's Send. */
@@ -136,6 +140,7 @@ export function standBridge(deps: BridgeDeps): Window["cawco"]["choose"] {
         await change({ choice: "place", pageHash: pageHash(), value: picked });
         return picked;
       },
+      near: (id: string) => deps.near(String(id)),
       open: async (id: string) => {
         const refused = await ask("cawco/open-artifact", { artifact: id });
         return typeof refused === "string" ? refused : null;

@@ -3820,7 +3820,7 @@ const startDaemon = (rediscover = false) =>
       (ref, ask) => dropStageBuild(ports, ref, ask),
       stageBuildLane
     );
-    // A stage warmed for a decision page as it goes out: answered at once, the warm-up run after and never failing (stage.ts `warmStage`).
+    // A stage warmed for a design graph the person is to open: answered at once, the warm-up run after and never failing (stage.ts `warmStage`).
     supervisor.declareFencedControl(STAGE_WARM, (ref, warm) => {
       warmStage(ports, ref, warm);
       return Promise.resolve();

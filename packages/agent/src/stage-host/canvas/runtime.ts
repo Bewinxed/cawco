@@ -88,7 +88,7 @@ import { openFrame } from "./frame-doc";
 import { holdFocus } from "./held-focus";
 import { holdPageScroll } from "./held-scroll";
 import { fromRoot, pageError } from "./measure";
-import { ownModulesOf } from "./own";
+import { type OwnAsked, ownAnswerOf, ownModulesOf } from "./own";
 import {
   type BodyWidth,
   type BootOptions,
@@ -119,6 +119,8 @@ import { PageStyle, WINDOW_INSET } from "./page-style";
 import {
   allClass,
   emptyReach,
+  forceable,
+  forceableBy,
   forceMotion,
   type Rewrite,
   rewriteSheet,
@@ -589,10 +591,11 @@ function framePage(
   const sheetAsks = new Map<string, number>();
   let frame: WidthFrame | null = null;
   /**
-   * The width's document, opened the first time a section is loaded into
-   * it: a document loads its whole graph as it opens, so the stage's own
-   * page opens its drawing's only once a picture asks for it, after the
-   * rig's has read its states files.
+   * The width's document, opened as its page starts where a person waits on
+   * it (stage.ts), else the first time a section is loaded into it: a
+   * document loads its whole graph as it opens, so the stage's own page
+   * opens its drawing's only once a picture asks for it, after the rig's
+   * has read its states files.
    */
   const frameOpened = Promise.withResolvers<WidthFrame>();
   const ready = frameOpened.promise;
@@ -708,21 +711,23 @@ function framePage(
 
   const sheetsNow = (): CSSStyleSheet[] =>
     frame ? [...frame.doc.styleSheets, ...frame.doc.adoptedStyleSheets] : [];
-  /** A sheet the canvas writes for itself in the width's document: nothing of the project's. */
-  const canvasOwned = (sheet: CSSStyleSheet) => {
-    const node = sheet.ownerNode;
+  /** Whether `node` is a style the canvas writes for itself in the width's document, or its text: nothing of the project's. */
+  const canvasOwned = (node: Node | null): boolean => {
+    const el = node?.nodeType === Node.TEXT_NODE ? node.parentNode : node;
     return (
-      !!node &&
-      "dataset" in node &&
-      "cawcoCanvas" in (node as HTMLElement).dataset
+      !!el && "dataset" in el && "cawcoCanvas" in (el as HTMLElement).dataset
     );
   };
+  /** The document's rules answer the state classes (pseudo.ts): from the first use of one, on the stage's own page from its first sheet, whose read asks which states each story reaches. */
+  let forces = by === "stage";
   const rewriteAll = () => {
     for (const sheet of sheetsNow()) {
-      if (canvasOwned(sheet)) {
+      if (canvasOwned(sheet.ownerNode)) {
         continue;
       }
-      rewriteSheet(sheet, rewrite);
+      if (forces) {
+        rewriteSheet(sheet, rewrite);
+      }
       // A sheet comes as the browser answers motion: only with motion reduced has it a condition to rewrite (setView rewrites and puts back every sheet's as the motion turns).
       if (view.motion === "reduce") {
         forceMotion(sheet, view.motion);
@@ -804,8 +809,14 @@ function framePage(
     // their depth was delivered: "ResizeObserver loop completed with
     // undelivered notifications" on the page at LimitPickerChecks'
     // ModelsOpen. A task runs once the frame's rendering is done.
-    new win.MutationObserver(() => {
-      if (rewriting) {
+    new win.MutationObserver((records) => {
+      // The canvas's own rules, written as it reads a drawing (screen.ts), change nothing it hasn't read: laid out again for them, a drawing was read twice over.
+      const projects = records.some(({ addedNodes, removedNodes, target }) =>
+        target === doc.head
+          ? [...addedNodes, ...removedNodes].some((one) => !canvasOwned(one))
+          : !canvasOwned(target)
+      );
+      if (rewriting || !projects) {
         return;
       }
       rewriting = true;
@@ -832,6 +843,12 @@ function framePage(
       true
     );
     rewriteAll();
+    forceableBy(doc, () => {
+      if (!forces) {
+        forces = true;
+        rewriteAll();
+      }
+    });
 
     answerMotion(win, view);
     hearUpdates(win);
@@ -1099,6 +1116,7 @@ function framePage(
       }
     }
     if (column.interaction !== "rest") {
+      forceable(body.ownerDocument);
       for (const one of FORCED[column.interaction]) {
         body.classList.add(allClass(one));
       }
@@ -1120,9 +1138,21 @@ function framePage(
         };
   }
 
+  /** What the stage holds of a section's own stories, asked as it first loads. */
+  const ownAsked = new Map<Section, Promise<OwnAsked>>();
   /** Loads a section's states file into the width's document; the mode draws its stories. */
   function loadSection(section: Section): Promise<void> {
     open();
+    if (
+      !(section.loading || section.loaded) &&
+      shared.plans[section.file]?.seeds
+    ) {
+      // Once its document is open: the stage serves that first.
+      const own = ready.then(() => ownAnswerOf(section.file));
+      // Said by whoever takes it, if any story of it needs one.
+      own.catch(() => undefined);
+      ownAsked.set(section, own);
+    }
     section.loading ??= (async () => {
       const standing = await sharedLoaded;
       if (standing || !frame) {
@@ -1152,7 +1182,9 @@ function framePage(
             await entry.load(section.file, !!section.failure)
           );
           section.mod = mod;
-          await ownMade(section);
+          const own = ownAsked.get(section);
+          ownAsked.delete(section);
+          await ownMade(section, own);
           return mod;
         });
       } catch (error) {
@@ -1183,13 +1215,20 @@ function framePage(
    * closed. What it writes there is its own, run before each of its mounts
    * ({@link readyStory}).
    */
-  async function ownMade(section: Section): Promise<void> {
+  async function ownMade(
+    section: Section,
+    asked?: Promise<OwnAsked>
+  ): Promise<void> {
     const was = section.own;
-    const runner = frame?.entry.moduleRunner;
+    const entry = frame?.entry;
     const stories = seededIn(section);
     section.own =
-      (runner && stories.length > 0
-        ? await ownModulesOf(section.file, stories, runner)
+      (entry && stories.length > 0
+        ? await ownModulesOf(section.file, stories, {
+            answer: asked ?? ownAnswerOf(section.file),
+            pageModule: entry.pageModule,
+            runnerModule: entry.moduleRunner,
+          })
         : null) ?? undefined;
     await was?.close();
   }
@@ -1219,12 +1258,22 @@ function framePage(
 
   /* --- What the page says: the sheet for the inspector ------------------- */
 
+  /** `sheet` told the pane, and kept for one that has yet to say hello. */
+  const tellSheet = (sheet: SheetOnPage) => {
+    window.__cawcoSheetsOnPage = {
+      ...window.__cawcoSheetsOnPage,
+      [sheet.file]: sheet,
+    };
+    dispatchEvent(new CustomEvent("cawco:sheet", { detail: sheet }));
+  };
+
   /**
-   * The section's whole sheet, its components' props too, read from the
-   * stage (core `SHEET_PATH`) once it has drawn, and told the pane (the
-   * inspector, the design graph's model): its module carries none, so no
-   * draw waits on docgen. The stage's own page, which no pane reads, asks for none. An answer older than the section's newest ask is
-   * let go.
+   * The section's sheet told the pane (the inspector, the design graph's
+   * model) as its module carries it, its props those last read: the pane
+   * reaches its first state from the stories it names, so no draw waits on
+   * docgen. Then whole, its components' props too, read from the stage
+   * (core `SHEET_PATH`). The stage's own page, which no pane reads, asks
+   * for none. An answer older than the section's newest ask is let go.
    */
   async function said(section: Section): Promise<void> {
     // No pane reads a stage's render: it asks for no sheet's docgen.
@@ -1233,6 +1282,10 @@ function framePage(
     }
     const asked = (sheetAsks.get(section.file) ?? 0) + 1;
     sheetAsks.set(section.file, asked);
+    tellSheet({
+      ...section.mod.SHEET,
+      components: window.__cawcoSheetsOnPage?.[section.file]?.components ?? [],
+    });
     // Beside the page, as its report is posted (core `SHEET_PATH`).
     const at = new URL("sheet", location.href);
     at.search = new URLSearchParams({ file: section.file }).toString();
@@ -1250,16 +1303,11 @@ function framePage(
     if (sheetAsks.get(section.file) !== asked) {
       return;
     }
-    const sheet: SheetOnPage = {
+    tellSheet({
       ...read,
       stories: namedKept(read.stories, spec.named?.[section.file]),
       file: section.file,
-    };
-    window.__cawcoSheetsOnPage = {
-      ...window.__cawcoSheetsOnPage,
-      [section.file]: sheet,
-    };
-    dispatchEvent(new CustomEvent("cawco:sheet", { detail: sheet }));
+    });
   }
 
   /**
@@ -1462,6 +1510,7 @@ function framePage(
     measuring: by === "stage" && shared.params.get(MEASURE_PARAM) === "1",
     mountInto,
     readyStory,
+    open,
     ownArgsOf,
     quietly,
     get reader() {

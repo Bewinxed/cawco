@@ -37,7 +37,7 @@
  */
 import { isA } from "@cawco/core/realm";
 import { pageStill, personActing } from "./held-scroll";
-import { stateClass } from "./pseudo";
+import { forceable, stateClass } from "./pseudo";
 
 /** What a real `focus()` reaches: the elements that take the focus. */
 const FOCUSABLE =
@@ -134,6 +134,7 @@ export function holdFocus(win: Window & typeof globalThis): void {
     const now = () => (held?.isConnected ? held : null);
     /** `el` drawn focused: its own classes, and `:focus-within` on it and each element round it. */
     const markHeld = (el: Focusable) => {
+      forceable(doc);
       const visible = el.matches(TEXT_FIELD) || lastInput !== "pointer";
       mark(
         el,

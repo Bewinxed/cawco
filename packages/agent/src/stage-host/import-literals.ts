@@ -1,4 +1,4 @@
-/** What a module imports, read off its code where it stands: the stage keys these addresses (host.ts), and names them in a pack (packs.ts). */
+/** What a module imports, read off its code where it stands: the stage keys these addresses (host.ts), and names them in a pack (link.ts). */
 import { parse as lex } from "es-module-lexer";
 
 /** The quote a string literal opens with: an `import("…")` of one names a module; of a template or an expression, none the stage reads. */

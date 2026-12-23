@@ -78,6 +78,9 @@
 {#if look}<ReferenceFace
     agent={mark?.agent}
     aria-label={name}
+    data-opens-artifact={thing && "artifact" in thing.place
+      ? thing.place.artifact
+      : undefined}
     data-reference-chip={kind}
     data-reference-id={id}
     glyph={mark?.glyph}

@@ -1,5 +1,8 @@
 /** What an artifact's preview shows and why it can't: its source, the failures its page names, and the daemon's preview verbs. */
 
+/** A page shown in CawCo → its host: the person came to something on it that opens the artifact it names (overlay bridge.ts `near`), whose stage starts waking. */
+export const NEAR_ARTIFACT = "cawco:near-artifact";
+
 /**
  * A preview's start page: a path on the previewed server, one leading slash
  * (never `//host`, which would leave it), no whitespace.

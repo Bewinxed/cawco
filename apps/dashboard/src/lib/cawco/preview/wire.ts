@@ -8,6 +8,7 @@
 
 import { ASK_MESSAGES } from "@cawco/core/element-asks";
 import type { PageSays } from "@cawco/core/page-wire";
+import { NEAR_ARTIFACT } from "@cawco/core/preview/protocol";
 import {
   isReferenceHref,
   OPEN_REFERENCE_ASK,
@@ -168,6 +169,16 @@ export function previewOpenArtifact(
   const artifact = ask?.params?.artifact;
   return ask && typeof artifact === "string" && artifact.length > 0
     ? { artifact, id: ask.id }
+    : null;
+}
+
+/** The artifact the page says the person came to an opener of (`cawco.near`, core `NEAR_ARTIFACT`); null when the message is not one. */
+export function previewNearArtifact(value: unknown): string | null {
+  const raw = record(value);
+  return raw?.type === NEAR_ARTIFACT &&
+    typeof raw.artifact === "string" &&
+    raw.artifact.length > 0
+    ? raw.artifact
     : null;
 }
 

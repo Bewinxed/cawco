@@ -189,6 +189,11 @@ export async function showArtifact(
   return "passed" in shown && shown.passed ? "passed" : "shown";
 }
 
+/** The person is on something that opens artifact `id`: the hub starts its stage waking (wake-ahead.ts). */
+export async function wakeArtifact(id: string): Promise<void> {
+  await hubDone(hub.api.artifacts({ artifact: id }).wake.post());
+}
+
 /** Whether a show of artifact `id` opens in session `instanceId`'s own panel (hub access.ts `inPanelOf`), rather than where another session or a project holds it. */
 export async function opensHere(
   instanceId: string,

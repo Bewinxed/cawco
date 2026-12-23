@@ -514,6 +514,7 @@
   aria-label={title}
   as="button"
   data-comment-chip={id}
+  data-opens-artifact={named?.artifact}
   data-pin-chip={answer ? undefined : id}
   data-state={pin ? markState(pin) : undefined}
   data-unread={unread || undefined}

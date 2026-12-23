@@ -23,11 +23,18 @@
     loadPhotoSwipe,
     slideOf,
   } from "../../lightbox/photoswipe";
+  import { watchOpeners } from "../../openers.js";
   import { fileAt, provideBlockMedia } from "../../views/openui/block-media";
   import OpenUiRenderer from "../../views/openui/OpenUiRenderer.svelte";
   import { decisionCardOf } from "./card-fault";
   import { DECISION_LIBRARY, HOST_BLOCK_LIBRARY } from "./library.js";
-  import { overlayTag, programIn, served, takeServed } from "./page.svelte.js";
+  import {
+    bridge,
+    overlayTag,
+    programIn,
+    served,
+    takeServed,
+  } from "./page.svelte.js";
   import { stillCaw } from "./StillCaw.svelte";
 
   let program = $state(programIn(document));
@@ -60,6 +67,9 @@
     await tick();
     dispatchEvent(new CustomEvent("cawco:hmr", { detail: { pageHash: hash } }));
   };
+
+  // Its host wakes the stage of what the person comes to here, before they open it.
+  onMount(() => watchOpeners(document, (id) => bridge()?.near(id)));
 
   onMount(() => {
     drawn(overlayTag().hash);

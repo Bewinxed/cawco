@@ -94,7 +94,7 @@
     /** The agent is still writing it. */
     streaming?: boolean;
     /** The artifact it moved into, once promoted. */
-    artifact?: { title: string } | null;
+    artifact?: { id?: string; title: string } | null;
     /** Its folded drawing as plain markup, cloned in instead of drawing the program again. */
     frozen?: Element;
     /** Jumped to: the selection tint over it, fading in, then out (`off`). */
@@ -324,6 +324,7 @@
         {#if mode === "promoted"}
           <BarGlass form="group">
             <BarItem
+              data-opens-artifact={artifact?.id}
               icon={IconExternal}
               label={transcriptWords.openArtifact(artifact?.title ?? name)}
               onclick={onopen}
@@ -344,7 +345,12 @@
              capsule wide. -->
         {#each handed.list as act (act)}
           <BarGlass form="group">
-            <BarItem icon={act.icon} label={act.label} onclick={act.run} />
+            <BarItem
+              data-opens-artifact={act.opens}
+              icon={act.icon}
+              label={act.label}
+              onclick={act.run}
+            />
           </BarGlass>
         {/each}
       </div>

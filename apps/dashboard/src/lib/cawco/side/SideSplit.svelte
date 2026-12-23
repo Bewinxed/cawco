@@ -578,7 +578,14 @@
     {/if}
   </div>
   <div bind:this={home.parking}>
-    <div bind:this={home.box} class="flex" data-slot="side-switch">
+    <div
+      bind:this={home.box}
+      class="flex"
+      data-opens-artifact={shown === "preview" && holder !== "corner"
+        ? undefined
+        : previewsStore.previews[viewId]?.artifact?.id}
+      data-slot="side-switch"
+    >
       <SideSwitch
         onchoose={openOn}
         {tabs}

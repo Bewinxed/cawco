@@ -73,6 +73,7 @@ const state = startPageState({
   ask: () => new Promise(() => undefined),
   failed: () => undefined,
   interacting: () => false,
+  near: () => undefined,
   onlyShown: true,
   pageHash: () => pageHash,
   resolved: () => undefined,

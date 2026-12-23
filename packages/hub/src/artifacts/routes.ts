@@ -490,6 +490,14 @@ export const artifactRoutes = (artifacts: Artifacts, blockPicks: BlockPicks) =>
       { detail: { hide: true } },
       ({ params }) => artifacts.cardMedia(params.id, params.artifact)
     )
+    // The person is on something that opens it: a design graph's sleeping
+    // stage starts waking before the press lands. The dashboard's alone, so
+    // out of the app's API document.
+    .post(
+      "/api/artifacts/:artifact/wake",
+      { detail: { hide: true } },
+      ({ params }) => artifacts.wakeAhead(params.artifact)
+    )
     // A picture an option of a decision page shows, for the same composer
     // (option-shows.ts). Served on the dashboard's own origin: shown, never
     // run (no script, no frame), as a project folder's file is.

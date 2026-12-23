@@ -106,6 +106,7 @@
 <FileCard
   {age}
   below={card.within ? within : undefined}
+  data-opens-artifact={artifact.id}
   facts={short}
   glyph={Glyph}
   label={[artifact.title, ...facts].join(", ")}

@@ -18,12 +18,11 @@
 
 import { GENERATION_PARAM, WIDTH_DOCUMENT_PARAM } from "@cawco/core/stage";
 import { keepShell } from "./layers";
-import { readPacked } from "./measure";
 import type { FrameEntry, WidthFrame } from "./page";
 
 declare global {
   interface Window {
-    /** A width's document's entry, once its adapter has loaded: the promise stands from the document's head (packs.ts) and the entry module settles it (host.ts `entryModule`). */
+    /** A width's document's entry, once its adapter has loaded (host.ts `entryModule`). */
     __cawcoFrame?: Promise<FrameEntry>;
   }
 }
@@ -34,8 +33,8 @@ const WIDTH_FRAME = "cawco-width-frame";
 /**
  * Where a width's document is served: the canvas page's own address with
  * `frame=1`, the rest of its address kept, so the stage hands it its
- * states files' graph in packs (host.ts `packedPage`), at the page's own
- * module key, which the page's meta carries.
+ * states files' graph in packs (link.ts), at the page's own module key,
+ * which the page's meta carries.
  */
 function frameAddress(): string {
   const query = new URLSearchParams(location.search);
@@ -77,10 +76,6 @@ export function openFrame(holder: Element, title: string): Promise<WidthFrame> {
         }
         entry.then(
           (ran) => {
-            // What it throws names its packed modules by their own addresses: its import map stands once its entry has run.
-            if (win.__cawcoPacked) {
-              readPacked(win.__cawcoPacked);
-            }
             // The app's page it opened with is no layer any story opens.
             keepShell(doc);
             // Where its drawings stand, one under another from its top (page-style.ts FRAME_CSS); the app's own page left empty beside it.

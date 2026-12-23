@@ -77,6 +77,7 @@
   />
 {:else}
   <ReferenceFace
+    data-opens-artifact={artifact}
     glyph={Glyph}
     {mark}
     onclick={() => {

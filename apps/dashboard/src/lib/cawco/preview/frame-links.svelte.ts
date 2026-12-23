@@ -30,8 +30,13 @@ import { decisionsWords } from "@cawco/core/words/decisions";
 import { untrack } from "svelte";
 import { artifactLinks } from "../artifact-api";
 import { besideHere } from "../tasks/beside-here";
+import { wakeAhead } from "../wake-ahead";
 import type { PaneLinks } from "./pane-fleet";
-import { previewOpenArtifact, previewOpenReference } from "./wire";
+import {
+  previewNearArtifact,
+  previewOpenArtifact,
+  previewOpenReference,
+} from "./wire";
 
 /** What the frame says that asks for the links to be read again: its overlay joined, its doc changed. */
 const READ_AGAIN = new Set(["cawco:ready", "cawco:doc"]);
@@ -158,7 +163,8 @@ export class FrameLinks {
 
   /**
    * Whether `data`, heard from the frame, was an ask to open a reference or
-   * an artifact: answered, opened only when the page's links hold it. Its
+   * an artifact: answered, opened only when the page's links hold it; or its
+   * word that the person came to what opens one, whose stage starts waking. Its
    * load and its doc's changes read the links again, and are left for the
    * host to hear too.
    */
@@ -167,6 +173,13 @@ export class FrameLinks {
     if (typeof type === "string" && READ_AGAIN.has(type)) {
       this.#read();
       return false;
+    }
+    const near = previewNearArtifact(data);
+    if (near !== null) {
+      if (this.#links?.artifacts.includes(near)) {
+        wakeAhead(near);
+      }
+      return true;
     }
     const opening = this.#opening(data);
     if (!opening) {

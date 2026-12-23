@@ -46,6 +46,7 @@ import {
   VIEW_SCREENS,
 } from "@cawco/core/page-wire";
 import { pinName } from "@cawco/core/pin-name";
+import { NEAR_ARTIFACT } from "@cawco/core/preview/protocol";
 import { drawnBy } from "@cawco/core/realm";
 import { REFERENCE_FACES } from "@cawco/core/reference-faces";
 import { OPEN_REFERENCE_ASK } from "@cawco/core/reference-href";
@@ -867,6 +868,7 @@ const state = startPageState({
   failed,
   // Until its host says hello, or where it stands opened alone, nothing keeps what it picks: another page's frame may have moved on to this page, and never will.
   interacting: () => modeNow === "interact" && (greeted || alone),
+  near: (id) => post(NEAR_ARTIFACT, { artifact: id }),
   pageHash: () => pageHash,
   resolved: (of) => post("cawco:resolved", { of }),
   send: sendState,
