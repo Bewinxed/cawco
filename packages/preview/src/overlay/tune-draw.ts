@@ -17,6 +17,7 @@
  */
 
 import { observersOf } from "@cawco/core/realm";
+import { flatParent } from "./tune-cascade";
 import { withInline } from "./tune-inline";
 
 /** How many times one element's drawing is put back after the page writes over it before it is let go. */
@@ -238,12 +239,14 @@ export class Drawings {
 
   /**
    * `take`'s answer with Tune's drawing off each of `els`, as the page drew
-   * it: taken off and put back in this task, nothing easing either way. The
-   * transitions of every element `take` reads (`els` and those it names in
-   * `reads`, such as the ones that inherit from them) are held before the
-   * drawing comes off: an element whose own transition sees the drawing go
-   * would start easing back at the read's style flush, and the read would
-   * see that transition's start, the drawn value, as its rest.
+   * it: taken off and put back in this task, nothing easing either way. Of
+   * what `take` reads (`els` and those it names in `reads`, such as the ones
+   * that inherit from them), the transitions of each element a drawing
+   * stands on, or on one it stands in, are held before the drawing comes
+   * off: an element whose own transition sees the drawing go would start
+   * easing back at the read's style flush, and the read would see that
+   * transition's start, the drawn value, as its rest. What the drawn ones
+   * stand in themselves computes the same either way, and is left as it is.
    */
   atRest<T>(
     els: readonly Element[],
@@ -255,8 +258,11 @@ export class Drawings {
       return set ? [{ set, style: (el as HTMLElement).style }] : [];
     });
     const read = reads.length > 0 ? [...new Set([...els, ...reads])] : els;
-    const still = drawn.length > 0 || read.some(this.gliding) ? read : [];
-    return withInline(new Map(still.map((el) => [el, []])), () => {
+    const moving = new Set(
+      read.filter((el) => this.held.has(el) || this.gliding(el))
+    );
+    const still = moving.size > 0 ? read.filter(standsIn(moving)) : [];
+    const off = () => {
       for (const { set, style } of drawn) {
         for (const [name, one] of set) {
           restore(style, name, one.was, one.wasPriority);
@@ -271,7 +277,12 @@ export class Drawings {
           }
         }
       }
-    });
+    };
+    // One that eases to or from a drawing eases whatever it drew before.
+    const moves = read.some(this.gliding)
+      ? null
+      : new Set(drawn.flatMap(({ set }) => [...set.keys()]));
+    return withInline(new Map(still.map((el) => [el, []])), off, moves);
   }
 
   /** `el`'s inline style as the page set it: Tune's declarations replaced by what they replaced; its own style where Tune draws nothing on it. */
@@ -342,6 +353,21 @@ export class Drawings {
     }
   }
 }
+
+/** Whether an element is one of `those` or stands in one, slots and shadow hosts followed as what inherits is: each asked once. */
+const standsIn = (those: ReadonlySet<Element>): ((el: Element) => boolean) => {
+  const known = new Map<Element, boolean>();
+  const within = (el: Element): boolean => {
+    let said = known.get(el);
+    if (said === undefined) {
+      const up = flatParent(el);
+      said = those.has(el) || (up !== null && within(up));
+      known.set(el, said);
+    }
+    return said;
+  };
+  return within;
+};
 
 /** What `el`'s drawing gives in a state put on where the state holds now, and taken off where it doesn't. */
 const restated = (el: Element, held: Held): void => {
