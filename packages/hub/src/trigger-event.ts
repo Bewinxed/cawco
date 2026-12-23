@@ -46,6 +46,8 @@ export interface TriggerEvent {
   by?: string;
   /** Pictures and files that came with it. */
   carried?: Carried;
+  /** The person's comments on its task it carries, each by when it was written, ms: held on the project, each says so on the task (core held-sends.ts). */
+  comments?: number[];
   /**
    * How it is said to the thing's own session when its kind says it its own
    * way (the person's marks on an artifact, folded with what is still

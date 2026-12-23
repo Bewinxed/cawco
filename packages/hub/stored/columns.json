@@ -7795,6 +7795,25 @@
       }
     }
   },
+  "held_triggers.cause": {
+    "type": "string",
+    "enum": [
+      "asleep",
+      "cap",
+      "checking",
+      "folder",
+      "machine",
+      "session"
+    ]
+  },
+  "held_triggers.comments": {
+    "type": "array",
+    "items": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    }
+  },
   "held_triggers.thing_kind": {
     "type": "string",
     "enum": [

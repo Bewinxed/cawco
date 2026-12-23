@@ -1,3 +1,4 @@
+import type { HeldSends, HoldCause } from "@cawco/core/held-sends";
 import {
   byTriggerKind,
   type Thing,
@@ -24,6 +25,10 @@ export interface HeldTrigger {
   at: Date;
   /** The pictures and files that came with it. */
   carried?: Carried;
+  /** Why it waits; a delegate's report held for Caw says none. */
+  cause?: HoldCause;
+  /** The person's comments on its task it carries, each by when it was written, ms. */
+  comments?: number[];
   delta: string;
   kind: string;
   thing: Thing & { name: string };
@@ -35,6 +40,11 @@ export interface HeldTrigger {
 export interface TriggersDb {
   /** The fleet's own setting for each kind; unset fields null. */
   readonly fleetSettings: () => Record<TriggerKind, TriggerSetting>;
+  /** The person's comments on task `taskId` that project `projectId` holds, each by when it was written, ms, with why it waits; none whose hold says no reason yet. */
+  readonly heldComments: (
+    projectId: string,
+    taskId: string
+  ) => ReadonlyMap<number, HeldSends>;
   /** What the person sent of artifact `artifactId` that a project holds: its Sends and its comments (core held-sends.ts), oldest first. */
   readonly heldOf: (artifactId: string) => HeldTriggerRow[];
   /** The triggers held on the project, oldest first, left where they are. */
@@ -49,6 +59,12 @@ export interface TriggersDb {
   readonly projectSettings: (
     projectId: string
   ) => Record<TriggerKind, TriggerSetting>;
+  /** Why held triggers `ids` wait now, with `why` a session refused them. */
+  readonly sayWhy: (
+    ids: readonly string[],
+    cause: HoldCause,
+    why: string | null
+  ) => void;
   /** Writes the fleet's setting for `kind` as given whole. */
   readonly setFleet: (kind: TriggerKind, setting: TriggerSetting) => void;
   /** Writes the project's setting for `kind` as given whole. */
@@ -127,6 +143,38 @@ export const triggersDb = (db: BunSQLiteDatabase): TriggersDb => ({
       )
       .orderBy(asc(heldTriggers.at))
       .all(),
+  heldComments: (projectId, taskId) =>
+    new Map(
+      db
+        .select()
+        .from(heldTriggers)
+        .where(
+          and(
+            eq(heldTriggers.projectId, projectId),
+            eq(heldTriggers.thingKind, "task"),
+            eq(heldTriggers.thingId, taskId)
+          )
+        )
+        .all()
+        .flatMap(({ at, cause, causeWhy, comments }) =>
+          cause && comments
+            ? comments.map((written): [number, HeldSends] => [
+                written,
+                {
+                  at: at.toISOString(),
+                  cause,
+                  ...(causeWhy ? { why: causeWhy } : {}),
+                },
+              ])
+            : []
+        )
+    ),
+  sayWhy: (ids, cause, why) => {
+    db.update(heldTriggers)
+      .set({ cause, causeWhy: why })
+      .where(inArray(heldTriggers.id, [...ids]))
+      .run();
+  },
   hold: (projectId, held) => {
     db.insert(heldTriggers)
       .values({
@@ -141,6 +189,8 @@ export const triggersDb = (db: BunSQLiteDatabase): TriggersDb => ({
         carried: held.carried ?? null,
         who: held.who,
         at: held.at,
+        comments: held.comments ?? null,
+        cause: held.cause ?? null,
       })
       .run();
   },

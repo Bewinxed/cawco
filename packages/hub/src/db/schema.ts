@@ -43,6 +43,7 @@ import {
   WIRE_PERMISSION_MODES,
 } from "@cawco/core/harness/modes";
 import { HARNESS_CONFIG_KINDS } from "@cawco/core/harness-config";
+import { HOLD_CAUSES } from "@cawco/core/held-sends";
 import { IMAGE_PROVIDERS } from "@cawco/core/image-generation";
 import { type CheckoutMove, LANDS_MODES } from "@cawco/core/injected";
 import type { MachinePath } from "@cawco/core/machine-path";
@@ -7797,6 +7798,12 @@ export const heldTriggers = sqliteTable(
     carried: storedJson(CarriedSchema)("carried"),
     who: text("who").notNull(),
     at: timestamp("at").notNull(),
+    /** The person's comments on its task it carries, each by when it was written, ms; null for any other, and for one held before the hub kept them. */
+    comments: storedJson(z.array(z.number().int()))("comments"),
+    /** Why it waits, as last read (core held-sends.ts); null for one held before the hub kept it, until its project is looked at again. */
+    cause: storedEnum(z.enum(HOLD_CAUSES))("cause"),
+    /** What kept the session that would have read it from starting, in the hub's sentence (cause `session`). */
+    causeWhy: text("cause_why"),
   },
   (table) => [index("held_triggers_project").on(table.projectId, table.at)]
 );

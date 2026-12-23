@@ -39,6 +39,7 @@
   } from "./ActivityStream.svelte";
 
   let {
+    projectId,
     taskId,
     comments,
     history,
@@ -47,6 +48,8 @@
     reaches,
     oncomment,
   }: {
+    /** Its project, whose Caw its waiting comments may wait on. */
+    projectId: string;
     /** The task's id: its skeleton keeps the shape this task's activity last took. */
     taskId: string;
     comments: TaskComment[];
@@ -184,6 +187,7 @@
         who: comment.via ? comment.via.author.login : who(comment.author.name),
         text: comment.text,
         via: comment.via,
+        waits: comment.waits ?? null,
       };
     });
   });
@@ -256,6 +260,7 @@
         ? "No comments yet."
         : "Nothing has happened yet."}
       {pieces}
+      {projectId}
     />
   </SkeletonOf>
   <div data-slot="composer" class="flex flex-col gap-inside">

@@ -9729,6 +9729,7 @@ export const createServer = (
     workItemsOfParents: db.workItemsOfParents,
     commentSaid: db.taskCommentSaid,
     noteComment: db.noteTaskComment,
+    heldComments: db.triggers.heldComments,
     input: db.taskInput,
     saveResult: (workItemId, taskResult) => {
       db.updateWorkItem(workItemId, { taskResult });
@@ -10338,6 +10339,7 @@ export const createServer = (
   };
   const triggers = createTriggers({
     artifactWaits: (id, now, by) => artifacts.waits(id, now, by),
+    taskWaits: (projectId, taskId) => tasks.heldMoved(projectId, taskId),
     caps,
     checking: (machineId, harness) =>
       harnessReportOf(machineId, harness) === undefined,

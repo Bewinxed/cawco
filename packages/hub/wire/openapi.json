@@ -51564,7 +51564,6 @@
         ]
       },
       "HoldCause": {
-        "description": "Why a project's held sends wait: its Caw is asleep (its triggers off), it\nis past its spend cap, no machine of its is online, the one it would run\non is still checking which harnesses it runs, no folder of its can take the\nwork, or the session that would have read them took no input.",
         "type": "string",
         "enum": [
           "asleep",
@@ -69147,32 +69146,6 @@
           "trigger"
         ]
       },
-      "TaskComment": {
-        "description": "One entry of a task's `## Comments`, written only by the hub (tasks.ts `comment`).",
-        "type": "object",
-        "properties": {
-          "at": {
-            "description": "When it was written, ms epoch: on its source, for one carried from there.",
-            "type": "number"
-          },
-          "author": {
-            "$ref": "#/components/schemas/TaskCommentAuthor"
-          },
-          "text": {
-            "description": "Its markdown, as written.",
-            "type": "string"
-          },
-          "via": {
-            "description": "Set when it was written on an outside source, as its heading names it\n(its author's login, the source, its URL); the hub's `external_comments`\nrow adds its author's picture and when it was edited (tasks.ts). The\nboard draws the words under `via.author` with the source's mark and a\nlink to `via.url`.",
-            "$ref": "#/components/schemas/ExternalComment"
-          }
-        },
-        "required": [
-          "at",
-          "author",
-          "text"
-        ]
-      },
       "TaskCommentAuthor": {
         "description": "Who wrote a comment, as its entry's heading says: the hub's actor.",
         "type": "object",
@@ -69202,6 +69175,36 @@
           "routine",
           "session",
           "you"
+        ]
+      },
+      "TaskCommentView": {
+        "description": "A comment as its task is read.",
+        "type": "object",
+        "properties": {
+          "at": {
+            "description": "When it was written, ms epoch: on its source, for one carried from there.",
+            "type": "number"
+          },
+          "author": {
+            "$ref": "#/components/schemas/TaskCommentAuthor"
+          },
+          "text": {
+            "description": "Its markdown, as written.",
+            "type": "string"
+          },
+          "via": {
+            "description": "Set when it was written on an outside source, as its heading names it\n(its author's login, the source, its URL); the hub's `external_comments`\nrow adds its author's picture and when it was edited (tasks.ts). The\nboard draws the words under `via.author` with the source's mark and a\nlink to `via.url`.",
+            "$ref": "#/components/schemas/ExternalComment"
+          },
+          "waits": {
+            "$ref": "#/components/schemas/HeldSends",
+            "description": "The person's own, which no session has yet, and why (core held-sends.ts); absent once one has it."
+          }
+        },
+        "required": [
+          "at",
+          "author",
+          "text"
         ]
       },
       "TaskHistory": {
@@ -69825,7 +69828,7 @@
             "description": "Its `## Comments`, oldest first: each written by the hub with who and when.",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TaskComment"
+              "$ref": "#/components/schemas/TaskCommentView"
             }
           },
           "completedAt": {
@@ -211235,7 +211238,7 @@
             "description": "Its `## Comments`, oldest first: each written by the hub with who and when.",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TaskComment"
+              "$ref": "#/components/schemas/TaskCommentView"
             }
           },
           "completedAt": {

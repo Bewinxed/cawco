@@ -112,7 +112,9 @@
       };
     }
     const open = task.kind !== "done" && task.kind !== "dropped";
-    return task.attempts.length > 0 && open
+    // One of yours that waits says what it waits for: no session continues with the next one either.
+    const waits = task.comments.some((comment) => comment.waits);
+    return task.attempts.length > 0 && open && !waits
       ? { kind: "resumes" as const }
       : null;
   });
@@ -325,6 +327,7 @@
     oncomment={async (text, id) => {
       onchanged(await addComment(projectId, task.id, text, id));
     }}
+    {projectId}
     {reaches}
     {rereadHistory}
     taskId={task.id}

@@ -57,7 +57,6 @@
   import { artifactWords as words } from "@cawco/core/words/artifacts";
   import { commentWords as said } from "@cawco/core/words/comments";
   import { commonWords } from "@cawco/core/words/common";
-  import { notSent } from "@cawco/core/words/held-sends";
   import { previewWords } from "@cawco/core/words/preview";
   import { type Snippet, tick, untrack } from "svelte";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
@@ -86,6 +85,7 @@
   import { Asker, type AskHereRequest } from "../ask-here.svelte";
   import MessageBody from "../MessageBody.svelte";
   import { markdownFleetHere, plainReferenceOf } from "../markdown-fleet";
+  import NotSent from "../NotSent.svelte";
   import RowFault from "../RowFault.svelte";
   import { refusals } from "../refusals.svelte";
   import { keysChecked } from "../repeated-keys";
@@ -825,31 +825,17 @@
   {/if}
   {#if whyNotSent}
     <!-- Its delivery reached no one, it stands only on the page, or the hub refused a write of it: why, with Try again (the pane's `notSentWhy` says when); held on its project, it goes by itself, and Caw's switch stands where it waits on him. -->
-    <div
-      data-slot="not-sent"
-      data-not-sent=""
-      class="flex shrink-0 flex-wrap items-baseline gap-x-items gap-y-inside type-meta"
-    >
-      <p
-        class="m-0 min-w-0 text-pretty wrap-anywhere text-danger"
-        role="status"
-      >
-        {notSent(whyNotSent)}
-      </p>
-      {#if heldFor?.cause === "asleep"}
-        <div class="basis-full">{@render wake?.()}</div>
-      {:else if heldFor === null}
-        <Button
-          aria-label={said.retryComment(pin.number)}
-          data-slot="pin-retry"
-          label={said.tryAgain}
-          onclick={onretry}
-          pending={retrying}
-          size="sm"
-          variant="neutral"
-        />
-      {/if}
-    </div>
+    <NotSent held={heldFor} {wake} why={whyNotSent}>
+      <Button
+        aria-label={said.retryComment(pin.number)}
+        data-slot="pin-retry"
+        label={said.tryAgain}
+        onclick={onretry}
+        pending={retrying}
+        size="sm"
+        variant="neutral"
+      />
+    </NotSent>
   {/if}
   <!-- The transcript's turns: a run of one speaker's entries is one turn
          (its later entries under the first's speaker line), the person's

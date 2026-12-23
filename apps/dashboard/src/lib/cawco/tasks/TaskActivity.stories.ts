@@ -7,8 +7,10 @@
  * (`### robinvale · github · <url> · <time>`).
  */
 import type { ExternalComment } from "@cawco/core/external-items";
+import type { HeldSends } from "@cawco/core/held-sends";
 import { HOUR_MS } from "@cawco/core/time";
 import type { TaskComment } from "../project-tasks";
+import { COCKPIT } from "../spawn/fixtures/new-session-fleet";
 import TaskActivity from "./TaskActivity.svelte";
 
 const HOOK_TEST_AT = Date.parse("2026-10-25T18:25:48.675Z");
@@ -50,6 +52,8 @@ export default {
   title: "Tasks/Activity",
   component: TaskActivity,
   args: {
+    projectId: COCKPIT,
+    taskId: "tsk-127",
     comments: [carried],
     history: [],
     historyProblem: null,
@@ -77,3 +81,55 @@ export const EditedOnGitHub = {
 
 /** A comment from GitHub beside one the hub wrote. */
 export const BesideTheHubs = { args: { comments: [carried, seeAlso] } };
+
+const ASLEEP: HeldSends = { at: "2026-10-26T09:41:12.000Z", cause: "asleep" };
+
+/** A comment of yours, which no session has yet, and why. */
+const yours = (at: string, text: string, waits: HeldSends): TaskComment => ({
+  at: Date.parse(at),
+  author: { name: "you", mover: "you", id: null },
+  text,
+  via: null,
+  waits,
+});
+
+/** Caw asleep: each of your comments since says it isn't sent, his one switch under the last. */
+export const WaitsOnCaw = {
+  args: {
+    comments: [
+      seeAlso,
+      yours(
+        "2026-10-26T09:41:02.000Z",
+        "Keep the source's own time on a mirrored comment, not the time we read it.",
+        ASLEEP
+      ),
+      yours(
+        "2026-10-26T09:44:30.000Z",
+        "And link the author's profile.",
+        ASLEEP
+      ),
+    ],
+  },
+  async beforeEach() {
+    const fleet = await import("../spawn/fixtures/new-session-fleet");
+    const { projectsState } = await import("../stores/projects.svelte");
+    fleet.seedNewSession();
+    projectsState.projects = projectsState.projects.map((project) => ({
+      ...project,
+      eventsOn: false,
+    }));
+  },
+};
+
+/** No machine online: the comment goes by itself once one is, so nothing is offered. */
+export const WaitsOnAMachine = {
+  args: {
+    comments: [
+      yours(
+        "2026-10-26T09:41:02.000Z",
+        "Keep the source's own time on a mirrored comment, not the time we read it.",
+        { at: "2026-10-26T09:41:12.000Z", cause: "machine" }
+      ),
+    ],
+  },
+};

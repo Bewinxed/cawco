@@ -24,7 +24,7 @@ import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { taskLink } from "@cawco/core/references";
 import { unhandled } from "@cawco/core/unhandled";
 import { ElysiaStatus } from "elysia";
-import type { TaskInputDb, TaskInputRow, Written } from "./db/task-input";
+import type { TaskInputDb, TaskInputRow } from "./db/task-input";
 import type { HubLifetimeShape, HubTimer } from "./lifetime";
 import type { TaskEvent, Tasks, TaskView } from "./tasks";
 import type { TriggerEvent } from "./trigger-event";
@@ -67,7 +67,7 @@ const stands = (one: TaskInputRow, task: TaskView): boolean => {
 const inputEvent = (
   projectId: string,
   task: { id: string; title: string },
-  written: readonly Written[]
+  written: readonly TaskInputRow[]
 ): TriggerEvent => {
   const link = taskLink(projectId, task.id, task.title);
   const comments = written.flatMap((one) =>
@@ -99,6 +99,13 @@ const inputEvent = (
     thing: { kind: "task", id: task.id, name: link },
     what,
     delta: [...comments, ...acts].join("\n\n"),
+    ...(comments.length > 0
+      ? {
+          comments: written.flatMap((one) =>
+            one.kind === "comment" ? [one.at.getTime()] : []
+          ),
+        }
+      : {}),
     who: "you",
   };
 };

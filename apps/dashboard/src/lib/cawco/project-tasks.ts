@@ -12,6 +12,7 @@
 
 import { type AttemptResult, outputArtifacts } from "@cawco/core/deliverables";
 import type { ExternalComment, ExternalRef } from "@cawco/core/external-items";
+import type { HeldSends } from "@cawco/core/held-sends";
 import type { LandsMode } from "@cawco/core/injected";
 import { shortSha } from "@cawco/core/short-id";
 import type {
@@ -196,6 +197,8 @@ export interface TaskComment {
   text: string;
   /** Set when it was written on an outside source: drawn as the words under its author, with the source's mark and a link out. */
   via: ExternalComment | null;
+  /** Yours, which no session has yet, and why (core held-sends.ts); absent once one has it. */
+  waits?: HeldSends;
 }
 
 export interface TaskPatch {

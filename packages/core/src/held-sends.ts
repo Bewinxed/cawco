@@ -1,5 +1,6 @@
 /**
- * What the person sent that no session has yet (hub triggers.ts): an
+ * What the person sent that no session has yet (hub triggers.ts): a task's
+ * comment, or an
  * artifact whose session has ended sends to its project, which holds it
  * while no session can start there. It has left the person, so nothing is
  * owed or sent again, and nobody has it, so nothing says it is sent: every
@@ -10,6 +11,8 @@
  * (`Pin.waitedAt`). The artifact says whether what its project holds of it
  * still waits, and why (`meta.waits`): the project's held rows, said on the
  * artifact as they are kept, given to a session, or kept for another reason.
+ * A task's comment is said to wait by its row alone, which names it, as the
+ * task is read (hub tasks.ts `TaskView.comments`).
  */
 
 /**
@@ -18,8 +21,15 @@
  * on is still checking which harnesses it runs, no folder of its can take the
  * work, or the session that would have read them took no input.
  */
-export type HoldCause =
-  "asleep" | "cap" | "checking" | "folder" | "machine" | "session";
+export const HOLD_CAUSES = [
+  "asleep",
+  "cap",
+  "checking",
+  "folder",
+  "machine",
+  "session",
+] as const;
+export type HoldCause = (typeof HOLD_CAUSES)[number];
 
 /**
  * The session that heard a send, or wrote a reply (core comments/model.ts
