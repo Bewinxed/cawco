@@ -38,7 +38,7 @@ import {
 import { isPin } from "@cawco/core/comments/validate";
 import type { DocMap } from "@cawco/core/doc-maps";
 import { keepIn, pageElementOf } from "@cawco/core/house-edge";
-import { CARDS_HOST, PAGE_INSETS } from "@cawco/core/house-root";
+import { CARDS_HOST, OVERLAY_TOP, PAGE_INSETS } from "@cawco/core/house-root";
 import type { InkGroup } from "@cawco/core/ink";
 import {
   type FramePlace,
@@ -114,7 +114,6 @@ import {
   TUNE_STAMPER_ENGINES,
   type TuneStamperEngine,
 } from "@cawco/core/words/tune";
-import { type Alone, startAlone } from "./alone";
 import { answerElsewhere } from "./answer-elsewhere";
 import { answerAsks } from "./answers";
 import { artifact, type Link } from "./artifact";
@@ -126,6 +125,7 @@ import { startDesignMarks } from "./design-marks";
 import { greetEmbedder, tellBroken } from "./embedded";
 import { startEmbeds } from "./embeds";
 import { faultsGoTo } from "./faults";
+import { holdTyped } from "./fields";
 import { inViewer } from "./file-spot";
 import { startFinger } from "./finger";
 import {
@@ -186,7 +186,7 @@ import {
 } from "./reading";
 import { scrollsContent } from "./scrollers";
 import { setResizing, steadyFrame } from "./steady-frame";
-import { hitIn, overlayTop, TOP_TAG, treeRule } from "./top-layer";
+import { hitIn, overlayTop, treeRule } from "./top-layer";
 import { hearTouches, tellTouched } from "./touch";
 import { beganOn, focusedIn, hearTrees, isWhole, watchTrees } from "./trees";
 import { startTune } from "./tune";
@@ -331,10 +331,14 @@ witness.own(host, overlayBox);
 // in the panel between the page and the glass beside it.
 treeRule(
   document,
-  `${TOP_TAG}::part(${TARGET_PART}) { ${onAnchor(TARGET_ANCHOR)} }
+  `${OVERLAY_TOP}::part(${TARGET_PART}) { ${onAnchor(TARGET_ANCHOR)} }
 :root[data-cawco-bare-scroll] { scrollbar-width: none !important; }
 :root[data-cawco-bare-scroll]::-webkit-scrollbar { display: none !important; }`
 );
+// The room a host's head takes over the page: a rule of the page's own tree, which a revision's morph leaves be with the box that holds it.
+overlayBox.host.append(headRoomRule);
+// What is typed in the overlay's own tools stays in them: the box is what the page's document sees of them.
+keepIn(overlayBox.host);
 
 const chrome = inkChrome(shadow);
 
@@ -1644,8 +1648,7 @@ const readFoot = () => {
  * style and layout, it paid the page's pending restyle in the overlay's
  * task (395 ms of 10,595 elements in Chromium at 4x as a menu opened with
  * 400 rows more, 15 to 22 ms in WebKit); read on each frame of a drag, it
- * laid the page out ahead of the frame's own layout. Read only once a host has said hello,
- * or once a page with its own tools in its tab stands drawn (alone.ts): on
+ * laid the page out ahead of the frame's own layout. Read only once a host has said hello: on
  * a page nothing floats over, it laid the whole page out as it mounted, for
  * no one.
  */
@@ -2563,7 +2566,7 @@ function lastOfKey(heard: (event: KeyboardEvent) => void): {
     wait: (event) => {
       drop();
       const began = pageElementOf(event);
-      const ours = began === host || began?.id === CARDS_HOST;
+      const ours = began === overlayBox.host || began?.id === CARDS_HOST;
       at = began && ours && event.key !== "Escape" ? began : window;
       press = event;
       at.addEventListener("keydown", last);
