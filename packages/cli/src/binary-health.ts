@@ -116,8 +116,15 @@ async function askWithin<T>(
   }
 }
 
-/** GETs `url` once as this machine; `read` takes the body of a 2xx answer, waited on while it arrives and ended by `byMs` at the latest. */
-const ask = <T>(
+/**
+ * GETs `url` of the dashboard once; `read` takes the body of a 2xx answer,
+ * waited on while it arrives and ended by `byMs` at the latest. Unsigned: the
+ * dashboard's server hands its pages to anyone, and holds no `/health` that
+ * names a hub to sign for (agent machine-fetch.ts). Asked as this machine, it
+ * read as down on every hub that requires paired devices, and each update of
+ * one was rolled back.
+ */
+const askDashboard = <T>(
   url: string,
   read: (response: Response) => Promise<T>,
   byMs = Number.POSITIVE_INFINITY
@@ -125,12 +132,7 @@ const ask = <T>(
   askWithin(
     url,
     async (signal, alive) => {
-      // As this machine: a hub that requires paired devices answers an
-      // admitted machine its own row (machine-key.ts).
-      const response = await heardBody(
-        await machineFetch(url, { signal }),
-        alive
-      );
+      const response = await heardBody(await fetch(url, { signal }), alive);
       alive();
       if (!response.ok) {
         return { status: response.status };
@@ -144,7 +146,7 @@ const ask = <T>(
     byMs
   );
 
-/** One of the hub's routes asked once as this machine: its data when it is what the route answers, within the same time. */
+/** One of the hub's routes asked once as this machine (a hub that requires paired devices answers an admitted machine its own row, machine-key.ts): its data when it is what the route answers, within the same time. */
 const askHub = <A extends HubAnswer>(
   url: string,
   hub: string,
@@ -262,7 +264,7 @@ async function probeHubMachine(
   if (!installation.dashboardUrl) {
     return undefined;
   }
-  const dashboard = await ask(
+  const dashboard = await askDashboard(
     installation.dashboardUrl,
     async (response) => {
       await response.body?.cancel();
