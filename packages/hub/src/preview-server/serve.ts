@@ -146,6 +146,7 @@ import type { PreviewStore } from "./store";
 import {
   AGENT_VIEWER,
   BROWSER_HEADER,
+  KEYLESS_HEADER,
   LOCK_HEADER,
   ORIGIN_PATH,
   REACHED_HEADER,
@@ -199,6 +200,8 @@ export interface ServeEnv {
   allow: (key: string, origin: string) => void;
   /** The origins that may frame what origin `key` serves beside the dashboards. */
   ancestorsOf: (key: string | undefined) => string[];
+  /** The dashboards a browser that reached a preview at `at` reaches (preview-dashboards.ts). */
+  dashboards: (at: URL) => string[];
   /** Host mode's pattern while its listener stands. */
   hostPattern: () => HostPattern | undefined;
   /** Work let go, named `what`, for as long as the server runs (main.ts). */
@@ -693,12 +696,21 @@ const downstreamHeaders = (response: Response, direct: boolean): Headers => {
  * (hub person-acts.ts); a paired browser's names its device, whose pages'
  * keys its write keys stand on.
  */
-const sayViewer = (headers: Headers, url: URL, pass: LivePass | null): void => {
+const sayViewer = (
+  headers: Headers,
+  url: URL,
+  pass: LivePass | null,
+  store: Pick<PreviewStore, "beforeKeys">
+): void => {
   headers.delete(VIEWER_HEADER);
   headers.delete(BROWSER_HEADER);
+  headers.delete(KEYLESS_HEADER);
   url.searchParams.delete(VIEWER_PARAM);
   if (pass?.browser && pass.deviceId) {
     headers.set(BROWSER_HEADER, pass.deviceId);
+    if (store.beforeKeys(pass)) {
+      headers.set(KEYLESS_HEADER, "1");
+    }
   }
   if (pass?.instanceId) {
     headers.set(VIEWER_HEADER, AGENT_VIEWER);
@@ -759,7 +771,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     headers.set(TOKEN_HEADER, env.link.token);
     headers.set(REACHED_HEADER, url.href);
     headers.set(LOCK_HEADER, lock.domain ?? "port");
-    sayViewer(headers, url, passOf(request, lock, key));
+    sayViewer(headers, url, passOf(request, lock, key), env.store);
     if (asksUpgrade(request)) {
       const synced = url.pathname.match(ARTIFACT_PATH);
       const stored = url.pathname.match(STORE_PATH)?.[1];
@@ -1810,18 +1822,18 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
 
   /**
    * The dashboard paired browser `deviceId` holds its page's key at, where a
-   * tab at `at` is sent round by it: one that may frame a preview (the hub's
-   * own record of its dashboards), on the tab's own host before any other.
+   * tab at `at` is sent round by it: one that browser reaches
+   * (preview-dashboards.ts), on the tab's own host before any other.
    */
   const dashboardOf = (
     deviceId: string | null,
     at: URL
   ): string | undefined => {
-    const parents = env.parents();
+    const reached = env.dashboards(at);
     const held = deviceId
       ? env.store
           .pageKeyOrigins(deviceId)
-          .filter((origin) => parents.includes(origin))
+          .filter((origin) => reached.includes(origin))
       : [];
     return (
       held.find((origin) => new URL(origin).hostname === at.hostname) ?? held[0]
@@ -1980,6 +1992,10 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     }
   };
 
+  /** The dashboards the script at `url` may speak with. The reader of unsent words hands a tab on to one ({@link toOwnTab}), so it takes each a browser there reaches, a hub just started having heard from none yet. */
+  const parentsOf = (url: URL): readonly string[] =>
+    url.pathname === UNSENT_SCRIPT_PATH ? env.dashboards(url) : env.parents();
+
   /** One request to origin `key`, past the lock; `direct`: it came to an origin's own port, which no CDN stands before. */
   async function serveOrigin(
     received: Request,
@@ -2002,7 +2018,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     if (isPreviewScript(pathname)) {
       return scriptResponse(
         pathname,
-        env.parents(),
+        parentsOf(url),
         request.headers.get("accept-encoding"),
         url.searchParams.get(SCRIPT_KEY)
       );

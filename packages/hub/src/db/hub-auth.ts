@@ -50,7 +50,11 @@ export interface HubAuthDb {
 /** A device's page keys, read at every request a paired browser makes: prepared once. */
 export const pageKeysOf = (db: BunSQLiteDatabase) =>
   db
-    .select({ keyHash: ownerPageKeys.keyHash, origin: ownerPageKeys.origin })
+    .select({
+      createdAt: ownerPageKeys.createdAt,
+      keyHash: ownerPageKeys.keyHash,
+      origin: ownerPageKeys.origin,
+    })
     .from(ownerPageKeys)
     .where(eq(ownerPageKeys.deviceId, sql.placeholder("deviceId")))
     .prepare();
