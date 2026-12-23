@@ -11,11 +11,11 @@
  * holds whichever window that was.
  *
  * So page code never is the first to be handed a story's node as its own.
- * Two things did that (Chromium 159, measured), and the story's code then
- * failed its own tests: a mutation record handed to the page's callback
- * ({@link MutationWatch}), and an element the page made and moved into the
- * document, through which its children were first read (stage-host canvas
- * body.ts `storyBody`).
+ * Two things did that (measured in Chromium 159, Firefox 162 and WebKit
+ * 27.2), and the story's code then failed its own tests: a mutation record
+ * handed to the page's callback ({@link MutationWatch}), in Chromium, and an
+ * element the page made and moved into the document, in all three, its
+ * children too in Chromium (stage-host canvas body.ts `storyBody`).
  */
 
 type Classes = typeof globalThis;

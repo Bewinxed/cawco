@@ -1,0 +1,17 @@
+language js
+
+// An event sent to an element is made by the element's own window
+// (packages/core/src/realm.ts `viewOf`): the stage's page and the overlay
+// send them into a story's frame, where one of the page's is no
+// `PointerEvent`, nor an `Event`, to the story's code. What a page sends its
+// own window (`dispatchEvent(…)`, `window.dispatchEvent(…)`) is its own.
+`$to.dispatchEvent(new $made($...))` as $hit where {
+  $filename <: or {
+    includes "packages/agent/src/stage-host/canvas/",
+    includes "packages/preview/src/overlay/",
+    includes "packages/core/src/"
+  },
+  $to <: not `window`,
+  $made <: r"^\(*[A-Za-z]*Event\)*$",
+  register_diagnostic(span=$hit, message="Make the event with the element's own window: `new view.PointerEvent(…)`, `view` being viewOf(el) (@cawco/core/realm). One of this window's is no Event to the code of a framed document.")
+}

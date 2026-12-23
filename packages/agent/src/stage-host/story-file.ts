@@ -546,6 +546,15 @@ const propertyOf = (object: Node | null, key: string): Node | undefined =>
     (property) => property.type === "ObjectProperty" && keyOf(property) === key
   );
 
+/** Whether an object literal gives `key` a function, written as a property (`play: async () => …`) or a method (`async play() {…}`). */
+const givesFunction = (object: Node | null, key: string): boolean =>
+  children(object ?? { type: "" }, "properties").some(
+    (property) =>
+      (property.type === "ObjectProperty" ||
+        property.type === "ObjectMethod") &&
+      keyOf(property) === key
+  );
+
 /** An identifier's name, when the expression is one. */
 const identifier = (node: Node | null): string | null => {
   const at = bare(node);
@@ -974,7 +983,7 @@ export function readStoryFile(file: string, text: string): StaticSheet {
           ? `${one.name}'s viewport can't be read here: ${read.why}. Write it in the states file, as \`parameters: { viewport: 390 }\`.`
           : null,
       from: typeof from === "string" ? from : null,
-      play: Boolean(propertyOf(one.object, "play") || later?.has("play")),
+      play: givesFunction(one.object, "play") || !!later?.has("play"),
       ...shownBy(reading, one),
     };
   };

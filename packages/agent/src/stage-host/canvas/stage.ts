@@ -3182,11 +3182,33 @@ export function bootStage(
     return { on: elementSaid(el), ...pressOf(user, move, el) };
   }
 
+  /** The parts of the drawing and of each layer over it as they stand (diff.ts), by the element that holds them. */
+  const partsNow = (): Map<Element, PartRead[]> =>
+    new Map(
+      [drawing, ...layersOut()].map((root) => [
+        root,
+        partsRead(root, frame, Number(frame.style.zoom) || 1),
+      ])
+    );
+
+  /** What differs from the parts `before` to those that stand now, a line each. */
+  function changedSince(before: Map<Element, PartRead[]>): string[] {
+    const after = partsNow();
+    return [...new Set([...before.keys(), ...after.keys()])].flatMap((root) =>
+      differences(before.get(root) ?? [], after.get(root) ?? []).map(
+        ({ line }) => line
+      )
+    );
+  }
+
   /** The move made for `ask`'s pass once it is ready and at rest, answered with `said`; a throw or a play past its limit refused in words. */
   async function measuredRun(
     { ready, run }: Pressing,
     ask: MeasureRepeatAsk,
-    said: Omit<Exclude<MeasureRun, { refused: string }>, "length" | "unsettled">
+    said: Omit<
+      Exclude<MeasureRun, { refused: string }>,
+      "changed" | "length" | "unsettled"
+    >
   ): Promise<MeasureRun> {
     try {
       if (ready) {
@@ -3194,10 +3216,12 @@ export function bootStage(
         await restOf(drawing);
       }
       if (ask.pass === "scan") {
-        return { ...said, ...(await scanned(run)) };
+        const before = partsNow();
+        const read = await scanned(run);
+        return { ...said, ...read, changed: changedSince(before) };
       }
       await unwatched(run, ask);
-      return { ...said, length: 0, unsettled: false };
+      return { ...said, changed: [], length: 0, unsettled: false };
     } catch (error) {
       if (error instanceof PlayTooLong) {
         return { refused: measureWords.playTooLong(PLAY_MS / 1000) };

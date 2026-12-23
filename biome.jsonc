@@ -83,6 +83,9 @@
     // through its own window, so its nodes stay its classes'
     // (packages/core/src/realm.ts MutationWatch).
     "./scripts/lint/framed-nodes-watch.grit",
+    // An event sent into a framed document is made by its own window
+    // (packages/core/src/realm.ts viewOf).
+    "./scripts/lint/framed-events-own.grit",
     // A Bun spawn names its env: with none it gets the environment its
     // process started with (oven-sh/bun#40846).
     "./scripts/lint/spawn-names-env.grit",
