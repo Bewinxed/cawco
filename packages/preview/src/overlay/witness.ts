@@ -266,8 +266,10 @@ const { stringify, parse } = JSON;
 
 /** The presses standing now, as the worker keeps them too: what the page may write before it asks. */
 const credits: Credits = new Map();
-/** The overlay's own elements (its layer's host): a press there names what stands under it. */
+/** The overlay's own elements (its layer's host): a press there is on CawCo's own control, and lets the page write nothing. */
 const own: Element[] = [];
+/** The one thing in them a press goes through, to what stands under it: the layer that covers the page, while `when` names it. */
+let cover: { el: Element; when: string } | null = null;
 
 // The lists are read with the browser's own `some` and `find`, which index
 // them as they stand: an iterator a page installs on arrays never runs.
@@ -471,19 +473,29 @@ const fieldEntry = (el: Element): string => {
  * The node a press began on: its composed path's first. Inside an open
  * shadow root (a decision page's cards drawn as a custom element, beside the
  * project's own components in one page) the window's `target` is the root's
- * host, which stands in no choice and no option. A press on the overlay's
- * own layer, whose shadow root is open too, names the layer's host, as its
- * `target` did, so what stands under the point is read in its place.
+ * host, which stands in no choice and no option.
+ *
+ * One on the overlay is on nothing of the page's (null): the person pressed
+ * a control of CawCo's (a grip, a popover, a menu), whatever of the page
+ * stands under it, and no hit test runs. The layer that covers the page is
+ * no control: a `pointed` press on it, in Comment mode, is on what stands
+ * under the point.
  */
-const pressedOn = (event: Event): unknown => {
+const pressedOn = (event: Event, pointed: boolean): Element | null => {
   const path = call<unknown[]>(composedPath, event);
-  const mine = call<unknown>(find, path, (node: unknown) => {
-    const at = asElement(node);
-    return (
-      at !== null && call<boolean>(some, own, (one: Element) => one === at)
-    );
-  });
-  return mine ?? path[0] ?? null;
+  const first = asElement(path[0]);
+  const mine = call<boolean>(some, path, (node: unknown) =>
+    call<boolean>(some, own, (one: Element) => one === node)
+  );
+  if (!mine) {
+    return first;
+  }
+  return pointed &&
+    cover !== null &&
+    first === cover.el &&
+    call<boolean>(matches, first, cover.when)
+    ? underPoint(call<number>(xOf, event), call<number>(yOf, event))
+    : null;
 };
 
 const isPointer = (type: string): boolean =>
@@ -496,10 +508,7 @@ const isPointer = (type: string): boolean =>
 const entriesOf = (event: Event): string => {
   const type = call<string>(typeOf, event);
   const pointed = isPointer(type);
-  let at = asElement(pressedOn(event));
-  if (at && pointed && isOwn(at)) {
-    at = underPoint(call<number>(xOf, event), call<number>(yOf, event));
-  }
+  const at = pressedOn(event, pointed);
   if (!at) {
     return "";
   }
@@ -711,9 +720,10 @@ export const witness = {
   hear: (listener: (message: FromWorker) => void): void => {
     heard = listener;
   },
-  /** One of the overlay's own elements: a press on it names what stands under it. */
-  own: (el: Element): void => {
+  /** One of the overlay's own elements, a press on which is on nothing of the page's; but one on `layer`, which covers the page, goes through to it while `when` names the layer. */
+  own: (el: Element, layer: Element, when: string): void => {
     own.push(el);
+    cover = { el: layer, when };
   },
   /** The Apple app hosts this page. */
   app: inApp,

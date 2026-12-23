@@ -309,8 +309,9 @@ label.className = "label";
 highlight.hidden = true;
 label.hidden = true;
 shadow.append(sheet, layer, highlight, label);
-// A press on the overlay's own layer (Comment mode's) names what stands under it.
-witness.own(host);
+// A press on Comment mode's layer names what stands under it (an option's own
+// mark picks there, `commentAt`); one on any control here names nothing of the page's.
+witness.own(host, layer, ".comment");
 // What is typed in the overlay's own tools stays in them.
 keepIn(host);
 /**
