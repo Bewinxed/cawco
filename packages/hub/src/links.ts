@@ -7,7 +7,7 @@
  *   written on a source comes through, from the door's comment events
  *   (a synced issue's as any other's): filed once on its task
  *   as an entry headed by its author's login, the source and its URL, kept
- *   in `external_comments` under the source's own id; filed again with new
+ *   in `external_comments` under the source's own id on its host; filed again with new
  *   words (the source says it was edited since, which the door hands over
  *   as an edit, db/intake.ts), its entry is rewritten in place (tasks.ts
  *   `editComment`). A comment the hub posted out is never
@@ -268,7 +268,7 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
     if (task instanceof ElysiaStatus) {
       return task;
     }
-    db.taskLinks.updateComment(projectId, comment.source, comment.externalId, {
+    db.taskLinks.updateComment(kept, {
       editedAt: comment.editedAt,
       author: comment.author,
     });
@@ -278,14 +278,14 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
 
   /**
    * THE door for a comment from a source: filed once on `taskId`, under the
-   * source's own id; an edit since (its `editedAt` past the one kept)
-   * rewrites its entry. `ref` names its item in the commit's words. The
-   * task's refusal of the comment.
+   * source's own id on its item's host; an edit since (its `editedAt` past
+   * the one kept) rewrites its entry. `item` is what it was written on, its
+   * `ref` naming it in the commit's words. The task's refusal of the comment.
    */
   const fileComment = async (
     projectId: string,
     taskId: string,
-    ref: string,
+    item: Pick<ItemRow, "host" | "ref">,
     comment: ExternalComment,
     body: string,
     ours = false
@@ -295,12 +295,14 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
     if (!text) {
       return none;
     }
-    const kept = db.taskLinks.comment(
+    const key = {
       projectId,
-      comment.source,
-      comment.externalId
-    );
-    const actor = carrierOf(comment, ref, ours);
+      source: comment.source,
+      host: item.host,
+      externalId: comment.externalId,
+    };
+    const kept = db.taskLinks.comment(key);
+    const actor = carrierOf(comment, item.ref, ours);
     if (kept) {
       return await rewrite(projectId, kept, comment, text, actor);
     }
@@ -316,10 +318,8 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
       return task;
     }
     db.taskLinks.putComment({
-      projectId,
+      ...key,
       taskId,
-      source: comment.source,
-      externalId: comment.externalId,
       url: comment.url,
       author: comment.author,
       at: comment.at,
@@ -371,7 +371,7 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
     const filed = await fileComment(
       row.projectId,
       link.taskId,
-      item.ref,
+      item,
       comment,
       event.body ?? "",
       posted !== undefined

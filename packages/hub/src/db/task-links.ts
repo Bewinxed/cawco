@@ -262,6 +262,21 @@ export const syncTaskLinks = (
 };
 
 /** The rows sync.ts and links.ts keep: links with their items, and comments carried. */
+/** What names a carried comment: its project, its source and host, and its own id there. */
+export type CommentKey = Pick<
+  ExternalCommentRow,
+  "externalId" | "host" | "projectId" | "source"
+>;
+
+/** The row of one carried comment. */
+const commentAt = (key: CommentKey) =>
+  and(
+    eq(externalComments.projectId, key.projectId),
+    eq(externalComments.source, key.source),
+    eq(externalComments.host, key.host),
+    eq(externalComments.externalId, key.externalId)
+  );
+
 export interface TaskLinksDb {
   /**
    * THE matcher: the links naming an item, each task's record first and
@@ -275,12 +290,8 @@ export interface TaskLinksDb {
     item: ItemKey,
     held?: "any" | "board"
   ) => LinkedItem[];
-  /** One carried comment by the source's id; undefined while it was never carried. */
-  readonly comment: (
-    projectId: string,
-    source: ProviderId,
-    externalId: string
-  ) => ExternalCommentRow | undefined;
+  /** One carried comment; undefined while it was never carried. */
+  readonly comment: (key: CommentKey) => ExternalCommentRow | undefined;
   /** A task's carried comments, either way. */
   readonly comments: (
     projectId: string,
@@ -302,9 +313,7 @@ export interface TaskLinksDb {
   /** THE writer over an item a link names (db external-items.ts `writeItemById`); answers whether its state or title moved. */
   readonly revise: (itemId: string, revision: ItemPatch) => boolean;
   readonly updateComment: (
-    projectId: string,
-    source: ProviderId,
-    externalId: string,
+    key: CommentKey,
     patch: Partial<Pick<ExternalCommentRow, "author" | "editedAt" | "url">>
   ) => void;
 }
@@ -365,18 +374,8 @@ export const taskLinksDb = (db: BunSQLiteDatabase): TaskLinksDb => {
             .orderBy(recordFirst, asc(projectTasks.number))
             .all();
     },
-    comment: (projectId, source, externalId) =>
-      db
-        .select()
-        .from(externalComments)
-        .where(
-          and(
-            eq(externalComments.projectId, projectId),
-            eq(externalComments.source, source),
-            eq(externalComments.externalId, externalId)
-          )
-        )
-        .get(),
+    comment: (key) =>
+      db.select().from(externalComments).where(commentAt(key)).get(),
     comments: (projectId, taskId) =>
       db
         .select()
@@ -429,17 +428,8 @@ export const taskLinksDb = (db: BunSQLiteDatabase): TaskLinksDb => {
           )
         )
         .get(),
-    updateComment: (projectId, source, externalId, patch) => {
-      db.update(externalComments)
-        .set(patch)
-        .where(
-          and(
-            eq(externalComments.projectId, projectId),
-            eq(externalComments.source, source),
-            eq(externalComments.externalId, externalId)
-          )
-        )
-        .run();
+    updateComment: (key, patch) => {
+      db.update(externalComments).set(patch).where(commentAt(key)).run();
     },
   };
 };
