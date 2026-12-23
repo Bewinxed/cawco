@@ -26,7 +26,7 @@ export interface ChoiceEntry {
    */
   from?: PickFrom;
   note: string | null;
-  /** Options picked, in the order picked; empty when cleared. */
+  /** Options picked, in the order picked; empty for none, taken back or never made (`unpicked`). */
   options: string[];
   /**
    * The person answered the question in his own words, with no pick (a
@@ -42,6 +42,12 @@ export interface ChoiceEntry {
    * the person's own pick, whose why is its note. Only the hub writes it.
    */
   settled?: SettledBy;
+  /**
+   * A pick was made here and taken back: `options` is empty. Absent on an
+   * entry that never held a pick (a note alone, later emptied), so the two
+   * are told apart. A pick of his clears it.
+   */
+  unpicked?: true;
   /** What `cawco.set` stored under this id; null when nothing was set. */
   value: unknown;
 }
@@ -171,6 +177,7 @@ export const choiceEntryProblem = (
   return (
     dismissedProblem(key, entry, entry.options) ??
     ownWordsProblem(key, entry, entry.options, entry.note) ??
+    unpickedProblem(key, entry, entry.options) ??
     recordsProblem(key, entry)
   );
 };
@@ -232,6 +239,24 @@ const ownWordsProblem = (
   }
   return "dismissed" in entry && entry.dismissed !== undefined
     ? `${key} is both dismissed and answered in his own words: it is one or the other.`
+    : null;
+};
+
+/** Why an entry's taken-back pick ({@link ChoiceEntry.unpicked}) is not one, or null when it is or there is none: true, on no options. */
+const unpickedProblem = (
+  key: string,
+  entry: object,
+  options: readonly unknown[]
+): string | null => {
+  const unpicked = "unpicked" in entry ? entry.unpicked : undefined;
+  if (unpicked === undefined) {
+    return null;
+  }
+  if (unpicked !== true) {
+    return `${key}'s unpicked is true or absent.`;
+  }
+  return options.length > 0
+    ? `${key} is unpicked: a pick taken back holds no options.`
     : null;
 };
 
@@ -307,6 +332,15 @@ const settledProblem = (given: unknown): string | null => {
 export const noteText = (note: string | null | undefined): string | null =>
   note?.trimEnd() || null;
 
+/** What an entry holding `options` over `before` says of a pick taken back ({@link ChoiceEntry.unpicked}): that one was, when `before` held a pick or had one taken back, and `options` holds none. */
+export const takenBack = (
+  before: ChoiceEntry | undefined,
+  options: readonly unknown[]
+): Pick<ChoiceEntry, "unpicked"> =>
+  options.length === 0 && (before?.unpicked || before?.options.length)
+    ? { unpicked: true }
+    : {};
+
 /**
  * The entry `change` makes of `before` (absent: nothing kept yet), stamped
  * `at`. A pick the hub settled, or recorded from the person's words, keeps
@@ -335,6 +369,7 @@ export const changedEntry = (
     value: "value" in change ? (change.value ?? null) : (before?.value ?? null),
     pageHash: change.pageHash,
     at,
+    ...takenBack(before, options),
     ...(same && before.settled ? { settled: before.settled } : {}),
     ...(same && before.from ? { from: before.from } : {}),
     ...(before?.ownWords && "note" in change && note !== null
