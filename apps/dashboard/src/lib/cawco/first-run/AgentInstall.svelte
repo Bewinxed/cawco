@@ -26,9 +26,10 @@
       <button
         class={iconCardVariants({
           class:
-            "gap-items desk:grid desk:min-h-40 desk:grid-rows-[1fr_auto_2lh] max-desk:grid max-desk:grid-cols-(--row) max-desk:items-center max-desk:gap-x-groups max-desk:gap-y-0",
+            "gap-items desk:grid desk:min-h-40 desk:grid-rows-(--rows) max-desk:grid max-desk:grid-cols-(--row) max-desk:items-center max-desk:gap-x-groups max-desk:gap-y-0",
         })}
         onclick={() => flow.install(kind)}
+        style:--rows="1fr auto 2lh"
         style:--row="calc(var(--spacing) * 10) minmax(0, 1fr)"
         type="button"
       >

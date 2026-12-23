@@ -6,6 +6,7 @@
    * code goes as it lands. What was refused stands under the field, which
    * keeps what was typed.
    */
+  import { detach } from "@cawco/core/detach";
   import { accountsWords } from "@cawco/core/words/accounts";
   import { firstRunWords } from "@cawco/core/words/onboarding";
   import { onMount, tick } from "svelte";
@@ -62,6 +63,13 @@
       Math.floor((left % 60_000) / 1000)
     )
   );
+  /** Enter sends what was typed, as the act does. */
+  function enters(event: KeyboardEvent, send: () => Promise<void>) {
+    if (event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      detach(send(), "sign in");
+    }
+  }
   const FIELD =
     "w-full max-w-[24ch] border-0 border-b border-b-ui-3 bg-transparent px-0 py-items font-mono text-(length:--display-middle) leading-[1.2] text-tx caret-accent outline-none placeholder:text-tx-3 focus:border-b-tx-2 aria-invalid:border-b-danger disabled:opacity-50";
 </script>
@@ -78,6 +86,7 @@
       autocomplete="one-time-code"
       class={FIELD}
       disabled={paste.phase === "checking"}
+      onkeydown={(event) => enters(event, () => paste.done())}
       onpaste={async () => {
         await tick();
         await paste.done();
@@ -121,6 +130,7 @@
       autocomplete="off"
       class={FIELD}
       disabled={signing.sending}
+      onkeydown={(event) => enters(event, () => signing.sendKey())}
       placeholder={words.keyLabel}
       spellcheck="false"
       type="password"

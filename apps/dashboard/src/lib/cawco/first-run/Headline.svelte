@@ -9,14 +9,26 @@
 
   let { text, id }: { text: string; id?: string } = $props();
 
+  /**
+   * The screen before went with what held the focus: it comes here, so a
+   * keyboard and a screen reader start from what this screen is about. A
+   * field that takes it (the request, a code) takes it after.
+   */
+  const takesFocus = (node: HTMLElement) => {
+    if (!document.activeElement || document.activeElement === document.body) {
+      node.focus({ preventScroll: true });
+    }
+  };
   const words = $derived(text.split(" "));
 </script>
 
 {#key text}
   <h1
     {id}
-    class="m-0 max-w-[32ch] text-(length:--display) leading-[1.08] font-medium tracking-tight text-balance text-tx"
+    class="m-0 outline-none max-w-[32ch] text-(length:--display) leading-[1.08] font-medium tracking-tight text-balance text-tx"
     in:fades
+    tabindex="-1"
+    {@attach takesFocus}
   >
     <span class="sr-only">{text}</span>
     <span aria-hidden="true"

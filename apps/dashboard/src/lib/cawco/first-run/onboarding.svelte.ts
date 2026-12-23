@@ -36,7 +36,6 @@ import { dropStart, parkKey } from "../spawn/parked.svelte";
 import { parkedStart } from "../spawn/parked-list.svelte";
 import { startSession } from "../spawn/start-session.svelte";
 import { HarnessKindSchema } from "../stored-shapes";
-import { moveHomeLogin, readHomeLogin } from "../stores/accounts.svelte";
 import { boardStore } from "../stores/board.svelte";
 import { firstRunLeaves, firstRunOver } from "../stores/first-run.svelte";
 import { TabDraft } from "../tab-draft.svelte";
@@ -76,10 +75,6 @@ const landed = (key: string): Promise<void> =>
     look();
   });
 
-/** Claude Code with no account of CawCo's to run on: the one agent whose terminal login CawCo can take over. */
-const claudeOut = (agent: FoundAgent): boolean =>
-  agent.kind === "claude" && agent.state === "signed-out";
-
 /** The screen shown: the first thing not settled. */
 export type OnboardingStep =
   "reading" | "machine" | "agent" | "sign-in" | "ask";
@@ -112,11 +107,7 @@ export class Onboarding {
   /** The folders found on the computer; null until it has answered. */
   folders = $state.raw<FoundFolder[] | null>(null);
   #signing = $state.raw<SigningIn | null>(null);
-  /** Who the computer's own Claude Code is signed in as, for its terminal. */
-  #home = $state<string | null>(null);
-  /** That login is moving into CawCo, for the request to start on. */
-  moving = $state(false);
-  /** An install the machine never took, or a login that didn't move: why. */
+  /** An install the machine never took: why. */
   refused = $state<string | null>(null);
   #opening = false;
   /** The row the request is sent as, which its words land in. */
@@ -169,26 +160,6 @@ export class Onboarding {
           }
         }),
         "foldersOn"
-      );
-      return () => {
-        here = false;
-      };
-    });
-    // A Claude signed out in CawCo may be signed in for the terminal.
-    const out = $derived(this.agents?.some(claudeOut) === true);
-    $effect(() => {
-      const id = online;
-      if (!(id && out)) {
-        return;
-      }
-      let here = true;
-      detach(
-        readHomeLogin(id).then((who) => {
-          if (here) {
-            this.#home = who;
-          }
-        }),
-        "readHomeLogin"
       );
       return () => {
         here = false;
@@ -343,10 +314,6 @@ export class Onboarding {
       (this.agent?.state === "signed-out" ||
         this.draft.refusal?.fix === "sign-in")
   );
-  /** The login the computer has already for the agent, which a start can take over: who it is. */
-  readonly login = $derived.by((): string | null =>
-    this.agent && claudeOut(this.agent) ? this.#home : null
-  );
   /** The agent is there and signed in. */
   readonly ready = $derived(
     (this.agent?.state === "ready" || this.free !== undefined) &&
@@ -484,31 +451,9 @@ export class Onboarding {
     await signing?.settle();
   }
 
-  /** Takes the computer's own login over for CawCo, then the request goes. */
-  async #takeOver(): Promise<void> {
-    const { machine } = this;
-    if (!machine || this.moving || this.draft.prompt.text.trim() === "") {
-      return;
-    }
-    this.moving = true;
-    this.refused = null;
-    try {
-      await moveHomeLogin(machine.machineId);
-      this.#kept.value.goesOn = true;
-    } catch (error) {
-      this.refused = failureWords(error);
-    } finally {
-      this.moving = false;
-    }
-  }
-
   /** The one press: signs in where that is what is missing, else starts. */
   send(): void {
     if (this.starting) {
-      return;
-    }
-    if (this.login) {
-      detach(this.#takeOver(), "takeOver");
       return;
     }
     if (this.signedOut) {
