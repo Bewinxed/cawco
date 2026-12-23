@@ -968,7 +968,13 @@ export const createWorkspaces = ({
         boundaryPid: null,
         holding: null,
         heldAt: null,
-        ...headColumns(cutAgainAt(head, carry, unlanded === "carry")),
+        // A deleted session's folder that held nothing is cut again where it
+        // stood, though the commits its reflog alone named went to a carry.
+        ...headColumns(
+          isSessionFolder(workspace) && unlanded !== "discard"
+            ? (head ?? null)
+            : cutAgainAt(head, carry, unlanded === "carry")
+        ),
         ...(carry ? { carry } : {}),
       }) ?? workspace;
     workspaceChanged?.(archived);

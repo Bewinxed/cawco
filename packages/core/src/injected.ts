@@ -279,6 +279,8 @@ export interface FolderBack {
   beside?: string;
   /** The branch it was on, which is elsewhere now, so it is on none. */
   branch?: string;
+  /** `branch` is gone from the repository, and was not made again. */
+  branchDeleted?: true;
   /** The checkout's secret files copied in again, other than its session left them. */
   changed?: string[];
   /** Where the commits only its reflog named are, when they could not be put back in the repository. */
@@ -358,6 +360,7 @@ const leafOf = (path: string): string =>
 const folderBackLine = ({
   beside,
   branch,
+  branchDeleted,
   changed = [],
   commits,
   gone = [],
@@ -367,7 +370,9 @@ const folderBackLine = ({
     "While you slept your folder was put away and cut again at the commit you left it on, with what you wrote in it.",
     ...(branch
       ? [
-          `Its branch ${branch} has moved or is checked out elsewhere since, so you are on no branch.`,
+          branchDeleted
+            ? `Its branch ${branch} was deleted since, so you are on no branch, at the commit you left.`
+            : `Its branch ${branch} has moved or is checked out elsewhere since, so you are on no branch.`,
         ]
       : []),
     ...(changed.length > 0

@@ -964,6 +964,7 @@ const StoredRunShape = object({
 const SpinOffHeldShape = object({
   ahead: count,
   dirty: count,
+  dropped: optional(literal(true)),
   holds: text,
   path: text,
 });

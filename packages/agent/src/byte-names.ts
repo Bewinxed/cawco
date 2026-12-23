@@ -30,6 +30,41 @@ export const onDisk = (path: Bytes): Buffer => Buffer.from(path, "latin1");
 /** `path` as a person reads it: a byte that is no UTF-8 as U+FFFD. */
 export const shown = (path: Bytes): string => onDisk(path).toString("utf8");
 
+/** Where a byte that is no UTF-8 stands in a {@link textName}: U+DC80 to U+DCFF, halves of a pair no text holds alone. */
+const LONE_BYTES = 0xdc_00;
+const LONE = /[\u{dc80}-\u{dcff}]/u;
+
+/**
+ * A name as text that JSON carries and {@link diskName} gives back byte for
+ * byte: itself, and one that is no UTF-8 with each byte past ASCII as a lone
+ * surrogate (as Python's `surrogateescape` has them, PEP 383).
+ */
+export const textName = (name: Buffer): string => {
+  const text = name.toString("utf8");
+  return Buffer.from(text, "utf8").equals(name)
+    ? text
+    : Array.from(name, (byte) =>
+        String.fromCharCode(byte < 0x80 ? byte : LONE_BYTES + byte)
+      ).join("");
+};
+
+/** The {@link textName} or path of them `name` in the folder `dir`: Bun's `path.join` answers U+FFFD for a surrogate alone (1.4.5). */
+export const nameIn = (dir: string, name: string): string =>
+  dir.endsWith("/") ? `${dir}${name}` : `${dir}/${name}`;
+
+/** A path of {@link textName}s as a file call takes it. */
+export const diskName = (path: string): Buffer | string =>
+  LONE.test(path)
+    ? Buffer.concat(
+        Array.from(path, (char) => {
+          const code = char.charCodeAt(0);
+          return LONE.test(char)
+            ? Buffer.from([code - LONE_BYTES])
+            : Buffer.from(char, "utf8");
+        })
+      )
+    : path;
+
 /** `name` in the folder `dir`; `dir` itself for no name, and `name` alone for no folder. */
 export const pathIn = (dir: Bytes, name: Bytes): Bytes =>
   dir && name ? `${dir}/${name}` : dir || name;
@@ -37,6 +72,25 @@ export const pathIn = (dir: Bytes, name: Bytes): Bytes =>
 /** What stands at `path`, a link as the link itself; undefined when nothing does. Any other failure throws. */
 export const statAt = (path: Bytes) =>
   lstat(onDisk(path), { bigint: true }).catch(unlessGone(undefined));
+
+/** How many entries are looked at or removed at once: past this the disk's own queue is the wait. */
+const AT_ONCE = 128;
+
+/** `act` on each of `items`, {@link AT_ONCE} side by side; the first that fails fails it, once those beside it have ended. */
+export const forEach = async <T>(
+  items: readonly T[],
+  act: (item: T) => Promise<void>
+): Promise<void> => {
+  for (let at = 0; at < items.length; at += AT_ONCE) {
+    const ended = await Promise.allSettled(
+      items.slice(at, at + AT_ONCE).map(act)
+    );
+    const failed = ended.find((one) => one.status === "rejected");
+    if (failed) {
+      throw failed.reason;
+    }
+  }
+};
 
 /** What {@link statAt} reads of an entry. */
 export type Stat = NonNullable<Awaited<ReturnType<typeof statAt>>>;
@@ -141,6 +195,33 @@ const whileWritable = async (
       await chmod(onDisk(done ? now(folder) : folder), mode).catch(
         unlessGone(undefined)
       );
+    }
+  }
+};
+
+/** What stands at `path`, and everything under it, given its owner's read, and a folder its search too, where it lacks one; but for the folders `but` names. A link is left as it is; one of another user's throws. */
+export const openToOwner = async (
+  path: Bytes,
+  but: ReadonlySet<Bytes>
+): Promise<void> => {
+  if (but.has(path)) {
+    return;
+  }
+  const found = await statAt(path);
+  if (!(found?.isDirectory() || found?.isFile())) {
+    return;
+  }
+  const mode = permissionsOf(found);
+  const owner = Math.floor(mode / 0o100) % 0o10;
+  // Read is 4 and search is 1.
+  const lacks =
+    (owner < 4 ? 4 : 0) + (found.isDirectory() && owner % 2 === 0 ? 1 : 0);
+  if (lacks > 0) {
+    await chmod(onDisk(path), mode + lacks * 0o100);
+  }
+  if (found.isDirectory()) {
+    for (const name of await namesIn(path)) {
+      await openToOwner(pathIn(path, name), but);
     }
   }
 };

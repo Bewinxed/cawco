@@ -202,7 +202,10 @@
     }
     return held.ahead > 0 || held.dirty > 0
       ? sidebarWords.folderStays(held.path, where, held.holds)
-      : sidebarWords.folderGoes(held.path, where);
+      : [
+          sidebarWords.folderGoes(held.path, where),
+          ...(held.dropped ? [sidebarWords.folderDropped] : []),
+        ].join(" ");
   }
 
   async function askDeleteTranscript() {

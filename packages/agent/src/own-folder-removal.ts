@@ -14,10 +14,16 @@
  *    as a whole: whatever is left is what was kept, and what nobody listed.
  * 4. What is left is moved beside the record in one rename (kept-files.ts).
  *
+ * The folders a tool makes again are only renamed out of the way here, and
+ * deleted once the folder's turn is over ({@link emptyTrash}): its session
+ * may be asked for meanwhile.
+ *
  * An agent that ended before step 3 left a whole worktree beside its path,
  * and one that ended after it left the list to go on by ({@link standsAside}).
  */
+import { readdir, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
+import { errnoCode, unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { z } from "zod";
@@ -25,7 +31,9 @@ import {
   bytesOf,
   dropEmpty,
   dropFile,
+  forEach,
   moveEntry,
+  onDisk,
   pathIn,
   shown,
   statAt,
@@ -39,13 +47,77 @@ import { warn } from "./session-log";
 /** Where the folder at `path` stands from its rename until it is gone. */
 export const asideOf = (path: string): string => `${path}.cawco-aside`;
 
-/** Where what is only to be deleted stands while it is: nothing in it is ever put back. */
-export const goingOf = (path: string): string => `${path}.cawco-removing`;
+/** Where what is only to be deleted is gathered as the folder at `path` is taken apart: nothing in it is ever put back. */
+const goingOf = (path: string): string => `${path}.cawco-removing`;
+const GOING = goingOf("");
+
+/** What marks a folder that is only waiting to be deleted. */
+const TRASH = ".cawco-trash-";
+
+/** A place of its own beside `path`, on its disk, for what is only to be deleted. */
+export const trashOf = (path: string): string =>
+  `${path}${TRASH}${process.pid}-${Date.now()}`;
+
+/** What {@link leave} was gathering in `dir` (`~/.worktrees`) as this agent's last process ended, by the path of each folder, that no folder beside it waits for. */
+export const leftGoing = async (dir: string): Promise<string[]> => {
+  const left: string[] = [];
+  for (const name of (await readdir(dir).catch(unlessGone([]))).filter((one) =>
+    one.endsWith(GOING)
+  )) {
+    left.push(join(dir, name.slice(0, -GOING.length)));
+  }
+  return left;
+};
+
+/** What was gathered for the folder at `path` made trash; nothing when nothing was. */
+export const goingToTrash = (path: string): Promise<void> =>
+  rename(goingOf(path), trashOf(path)).catch(unlessGone(undefined));
+
+/** How far down trash is deleted tree by tree: a package's own folder in a `node_modules` (`<folder>/node_modules/<package>`, `<folder>/node_modules/.bun/<package>`). */
+const TREES_DOWN = 3;
+
+/** The folder at `path` emptied a tree at a time, each once `calm` settles. What refuses is left for the removal of the whole, which opens it or says why. */
+const emptied = async (
+  path: string,
+  down: number,
+  calm: () => Promise<void>
+): Promise<void> => {
+  for (const entry of await readdir(path, { withFileTypes: true })) {
+    const inner = join(path, entry.name);
+    if (down > 0 && entry.isDirectory()) {
+      await emptied(inner, down - 1, calm).catch(() => undefined);
+    }
+    await calm();
+    await removeTree(inner).catch(() => undefined);
+  }
+};
+
+/**
+ * Everything in `dir` (`~/.worktrees`) that waits to be deleted, deleted:
+ * whole trees of packages, which take many times what the rest of a removal
+ * does. Nothing waits for it, and it waits for `calm` between one tree and
+ * the next: a folder cut again beside it shares the disk with it.
+ */
+export const emptyTrash = async (
+  dir: string,
+  calm: () => Promise<void>
+): Promise<void> => {
+  for (const name of await readdir(dir).catch(unlessGone([]))) {
+    if (name.includes(TRASH)) {
+      const trash = join(dir, name);
+      await emptied(trash, TREES_DOWN, calm);
+      await removeTree(trash);
+    }
+  }
+};
 
 /** What goes with a folder, as it was read just before ({@link FolderInventory}), each path as bytes. */
 const LeavingSchema = z.object({
   files: z.array(z.tuple([z.string(), z.string()])),
   folders: z.array(z.string()),
+  attributes: z.array(
+    z.tuple([z.string(), z.array(z.tuple([z.string(), z.string()]))])
+  ),
   modes: z.array(z.tuple([z.string(), z.number()])),
   remade: z.array(z.string()),
 });
@@ -57,11 +129,11 @@ const leavingFile = (path: string): string =>
 /** What `inventory` read of the folder at `path` that goes, written down beside its record. */
 export const listLeaving = (
   path: string,
-  { files, folders, modes, remade }: FolderInventory
+  { attributes, files, folders, modes, remade }: FolderInventory
 ): Promise<void> =>
   writeStateFile(
     leavingFile(path),
-    JSON.stringify({ files, folders, modes, remade })
+    JSON.stringify({ attributes, files, folders, modes, remade })
   );
 
 /** What {@link listLeaving} wrote for the folder at `path`; undefined when nothing did. */
@@ -105,20 +177,30 @@ export const leave = async (path: string): Promise<void> => {
       );
     }
   }
-  for (const [file, mark] of list.files) {
+  // Those in a folder its owner may not write, which is opened for one at a time.
+  const closed: string[] = [];
+  await forEach(list.files, async ([file, mark]) => {
     const found = await statAt(pathIn(aside, file));
     if (found && markOf(found) === mark) {
-      await dropFile(pathIn(aside, file));
+      await unlink(onDisk(pathIn(aside, file))).catch((error: unknown) => {
+        if (errnoCode(error) !== "EACCES") {
+          throw error;
+        }
+        closed.push(file);
+      });
     } else if (found) {
       warn(
         `${path}: ${shown(file)} was written as the folder went, so it is kept`
       );
     }
+  });
+  for (const file of closed) {
+    await dropFile(pathIn(aside, file));
   }
   for (const folder of list.folders) {
     await dropEmpty(pathIn(aside, folder));
   }
   await dropEmpty(aside);
   await keepLeft(path, aside);
-  await removeTree(going);
+  await goingToTrash(path);
 };

@@ -31,6 +31,7 @@ import {
   type ByteRan,
   type Bytes,
   bytesOf,
+  forEach,
   hashFile,
   namesIn,
   onDisk,
@@ -42,6 +43,7 @@ import {
   statAt,
 } from "./byte-names";
 import { type Apart, LOST_COMMITS } from "./carry";
+import { attributesOf, type FileAttribute } from "./file-attributes";
 import { mountTable } from "./folder-use";
 import {
   filledSubmodules,
@@ -83,9 +85,11 @@ export interface FolderInventory {
   also: string[];
   /** What a carry of it copies as it is. */
   apart: Apart[];
+  /** What each tracked entry carries that git keeps none of. */
+  attributes: [path: Bytes, attributes: FileAttribute[]][];
   /** The branch it is on; undefined on none. */
   branch: string | undefined;
-  /** The commit its HEAD is on. */
+  /** The commit its HEAD is on; empty on a branch with no commit yet, which holds it. */
   commit: string;
   /** Its `git status` entries that are not ignored. */
   dirty: number;
@@ -199,7 +203,10 @@ const headOf = async (
   git: ReadGit
 ): Promise<{ branch: string | undefined; commit: string }> => {
   const [commit, branch] = await Promise.all([
-    git(["rev-parse", "--verify", "HEAD^{commit}"]),
+    // Exit 1: a branch with no commit yet.
+    git(["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], {
+      exits: [0, 1],
+    }),
     // Exit 1: on no branch.
     git(["symbolic-ref", "--quiet", "--short", "HEAD"], { exits: [0, 1] }),
   ]);
@@ -363,7 +370,7 @@ interface Known extends PlacedThere {
 /** What the walk of the folder found, each by why. */
 interface Walked extends Pick<
   FolderInventory,
-  "files" | "folders" | "kept" | "modes" | "mounted" | "remade"
+  "attributes" | "files" | "folders" | "kept" | "modes" | "mounted" | "remade"
 > {
   repositories: Bytes[];
   seen: Map<Bytes, string>;
@@ -380,6 +387,7 @@ interface Walked extends Pick<
 const walked = async (top: Bytes, known: Known): Promise<Walked> => {
   const { changed, ignored, index, linked, rows, secrets } = known;
   const found: Walked = {
+    attributes: [],
     files: [],
     folders: [],
     kept: [],
@@ -413,6 +421,14 @@ const walked = async (top: Bytes, known: Known): Promise<Walked> => {
     found.modes.push(["", permissionsOf(root)]);
   }
 
+  /** What git keeps none of at the tracked `path`, kept to be set again. */
+  const noteAttributes = (path: Bytes): void => {
+    const attributes = attributesOf(pathIn(top, path));
+    if (attributes.length > 0) {
+      found.attributes.push([path, attributes]);
+    }
+  };
+
   /** The tracked entry `path`: git's status says whether it is what the index has. */
   const trackedEntry = (path: Bytes, entry: Stat, mode: string): void => {
     if (mode === SUBMODULE) {
@@ -421,6 +437,7 @@ const walked = async (top: Bytes, known: Known): Promise<Walked> => {
       return;
     }
     found.files.push([path, markOf(entry)]);
+    noteAttributes(path);
     const given = mode === "100755" ? folderMode : plain;
     if (entry.isFile() && permissionsOf(entry) !== given) {
       found.modes.push([path, permissionsOf(entry)]);
@@ -444,6 +461,7 @@ const walked = async (top: Bytes, known: Known): Promise<Walked> => {
     }
     if (tracked.has(path)) {
       found.folders.push(path);
+      noteAttributes(path);
       if (permissionsOf(entry) !== folderMode) {
         found.modes.push([path, permissionsOf(entry)]);
       }
@@ -662,7 +680,7 @@ const wordsOf = (
 ): string[] => (paths.length > 0 ? [words(paths.toSorted().map(shown))] : []);
 
 /** Where a disk is mounted in the folder at `dir`, by its path there: a mount of the same disk shows by nothing else. */
-const mountsIn = async (dir: string): Promise<Bytes[]> => {
+export const mountsIn = async (dir: string): Promise<Bytes[]> => {
   const real = await realpath(dir);
   return (await mountTable())
     .filter(({ at }) => at !== real && within(at, real))
@@ -697,21 +715,52 @@ export const stillAs = async (
   if (!root || seen.get("") !== topMark(root)) {
     return false;
   }
-  for (const [path, mark] of seen) {
+  let same = true;
+  await forEach([...seen], async ([path, mark]) => {
     if (path === "") {
-      continue;
+      return;
     }
     const found = await statAt(
       path.startsWith(IN_GIT)
         ? pathIn(git, path.slice(IN_GIT.length))
         : pathIn(top, path)
     );
-    if (!found || markOf(found) !== mark) {
-      return false;
-    }
-  }
-  return true;
+    same &&= found !== undefined && markOf(found) === mark;
+  });
+  return same;
 };
+
+/** Every entry at and under each of `paths` in the folder at `dir`, by {@link markOf} it: what a copy of them was taken from. */
+export const marksUnder = async (
+  dir: string,
+  paths: readonly Bytes[]
+): Promise<ReadonlyMap<Bytes, string>> => {
+  const marks = new Map<Bytes, string>();
+  const top = bytesOf(dir);
+  const read = async (path: Bytes): Promise<void> => {
+    const at = pathIn(top, path);
+    const found = await statAt(at);
+    if (found) {
+      marks.set(path, markOf(found));
+      if (found.isDirectory()) {
+        await Promise.all(
+          (await namesIn(at)).map((name) => read(pathIn(path, name)))
+        );
+      }
+    }
+  };
+  for (const path of paths) {
+    await read(path.replace(TRAILING_SLASH, ""));
+  }
+  return marks;
+};
+
+/** Whether two readings of the same entries saw the same. */
+export const sameMarks = (
+  a: ReadonlyMap<Bytes, string>,
+  b: ReadonlyMap<Bytes, string>
+): boolean =>
+  a.size === b.size && [...a].every(([path, mark]) => b.get(path) === mark);
 
 /** The one line of the file a linked worktree has for its `.git` (gitrepository-layout(5)). */
 const GIT_FILE = /^gitdir: (.+)\n?$/u;
@@ -742,16 +791,17 @@ export const inventoryOf = async (
   const gitDir = bytesOf(at.gitDir);
   // Before the rest: what is written from here on is another reading's.
   const marks = await gitMarks(gitDir);
-  const [head, ahead, status, listed, unrested, mounts, linked] =
-    await Promise.all([
-      headOf(git),
-      git(["rev-list", "--count", ...LOST_COMMITS.worktree.split(" ")]),
-      statusOf(git),
-      git(INDEX_LISTING),
-      unrestedIn(gitDir, "worktree"),
-      mountsIn(at.dir),
-      isLink(at),
-    ]);
+  const head = await headOf(git);
+  const [ahead, status, listed, unrested, mounts, linked] = await Promise.all([
+    head.commit
+      ? git(["rev-list", "--count", ...LOST_COMMITS.worktree.split(" ")])
+      : undefined,
+    statusOf(git),
+    git(INDEX_LISTING),
+    unrestedIn(gitDir, "worktree"),
+    mountsIn(at.dir),
+    isLink(at),
+  ]);
   const index = indexOf(listed.stdout);
   const [walk, filled, filtered] = await Promise.all([
     walked(top, {
@@ -773,8 +823,9 @@ export const inventoryOf = async (
   ];
   return {
     ...head,
-    ahead: Number(ahead.stdout.trim()),
+    ahead: Number(ahead?.stdout.trim() ?? 0),
     also: [
+      ...(head.commit ? [] : [heldWords.unborn]),
       ...unrestedWords(unrested),
       ...wordsOf(flagged, heldWords.flagged),
       ...wordsOf(filtered, heldWords.filtered),
@@ -795,6 +846,7 @@ export const inventoryOf = async (
       ].map((path): Apart => ({ from: "folder", path })),
       ...unrested.map((path): Apart => ({ from: "git", path })),
     ],
+    attributes: walk.attributes,
     dirty: status.changed.size,
     files: walk.files,
     folders: walk.folders,
@@ -808,5 +860,4 @@ export const inventoryOf = async (
 
 /** Whether two readings of a folder saw the same: every entry, and what each was. */
 export const sameSeen = (a: FolderInventory, b: FolderInventory): boolean =>
-  a.seen.size === b.seen.size &&
-  [...a.seen].every(([path, mark]) => b.seen.get(path) === mark);
+  sameMarks(a.seen, b.seen);

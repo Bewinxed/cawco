@@ -301,6 +301,8 @@ export const CONTROL_SPIN_OFF_HELD = "spinOffHeld";
 export interface SpinOffHeld {
   ahead: number;
   dirty: number;
+  /** Its reflog alone names commits (a `reset --hard`, an amend): they go to a carry as the folder is deleted, and keep no folder. */
+  dropped?: true;
   /** In words: "2 commits on no remote, 3 changed files". */
   holds: string;
   path: string;
