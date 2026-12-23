@@ -10,12 +10,14 @@
  *     session id and folder, one line, for the stack to hand a fixture row.
  *   bun scripts/scratch-machine.ts run <dir> <hub port>
  *     Runs the agent against the hub on 127.0.0.1:<hub port> until it is
- *     stopped. Its MCP gateway takes <hub port>+3, and its browsers' ports
- *     are moved off the fixed range (core browser.ts `BROWSER_PORTS`) to
- *     <hub port>+299 on, past the stack's previews (scratch-stack.sh: its
- *     dashboard port, the hub one above, previews 200 to 250 above), so it
- *     runs beside a machine's own agent and beside another stack. Its
- *     runtime dir is <dir>/run (mode 0700, made fresh, removed on stop). A
+ *     stopped. Its MCP gateway takes <hub port>+3, and its DevTools gate and
+ *     its browsers' ports are moved off the fixed range (core browser.ts
+ *     `BROWSER_PORTS`, env-ports.ts `browserGatePort`) to <hub port>+299 on,
+ *     past the stack's previews (scratch-stack.sh: its dashboard port, the
+ *     hub one above, previews 200 to 250 above), so it runs beside a
+ *     machine's own agent and beside another stack, and its sessions reach
+ *     its own browsers alone. Its runtime dir is <dir>/run (mode 0700, made
+ *     fresh, removed on stop). A
  *     TERM or INT, or the agent's own exit, ends every process the agent
  *     started, however it left the agent's process group (a sessiond, a
  *     workspace's view, a served preview), then this one: see {@link sweep}.
@@ -400,52 +402,44 @@ switch (verb) {
     mkdirSync(runtime, { recursive: true });
     chmodSync(runtime, 0o700);
     const reapBeside = takeOrphans();
-    const agent = spawn(
-      process.execPath,
-      [
-        "--preload",
-        join(repo, "scripts", "scratch-machine-ports.ts"),
-        "src/cli.ts",
-      ],
-      {
-        cwd: join(repo, "packages", "agent"),
-        stdio: "inherit",
-        env: {
-          PATH: process.env.PATH,
-          HOME: home,
-          TMPDIR: join(dir, "tmp"),
-          XDG_CONFIG_HOME: join(home, ".config"),
-          XDG_DATA_HOME: join(home, ".local", "share"),
-          XDG_RUNTIME_DIR: runtime,
-          LANG: process.env.LANG ?? "en_US.UTF-8",
-          CAWCO_MACHINE_ID: MACHINE,
-          CAWCO_HUB_URL: `ws://127.0.0.1:${hubPort}/ws`,
-          CAWCO_HUB_PORT: String(hubPort),
-          CAWCO_MCP_PORT: String(hubPort + 3),
-          SCRATCH_BROWSER_PORTS_FROM: String(browsersFrom),
-          CAWCO_NO_MDNS: "1",
-          // The PATH finds this computer's own Claude Code, OpenCode and
-          // the rest, and the hub keeps a joined machine's tools current:
-          // it ran `claude update` here (2026-12-16). This machine's agent
-          // installs and updates none of them, and a Claude Code it starts
-          // does not update itself.
-          CAWCO_KEEP_TOOLS: "1",
-          DISABLE_UPDATES: "1",
-          BUN_CONFIG_MAX_HTTP_REQUESTS: "65535",
-          // Run inside a session's boundary, the one way out is its proxy
-          // and the one bun store it can write is the one named: without
-          // them a workspace's install fails ("DNSResolveFailed downloading
-          // tarball"). Outside one none is set, and none is passed.
-          ...Object.fromEntries(
-            WAY_OUT.flatMap((name) => {
-              const value = process.env[name];
-              return value ? [[name, value]] : [];
-            })
-          ),
-          ...(process.env[MARK] ? { [MARK]: process.env[MARK] } : {}),
-        },
-      }
-    );
+    const agent = spawn(process.execPath, ["src/cli.ts"], {
+      cwd: join(repo, "packages", "agent"),
+      stdio: "inherit",
+      env: {
+        PATH: process.env.PATH,
+        HOME: home,
+        TMPDIR: join(dir, "tmp"),
+        XDG_CONFIG_HOME: join(home, ".config"),
+        XDG_DATA_HOME: join(home, ".local", "share"),
+        XDG_RUNTIME_DIR: runtime,
+        LANG: process.env.LANG ?? "en_US.UTF-8",
+        CAWCO_MACHINE_ID: MACHINE,
+        CAWCO_HUB_URL: `ws://127.0.0.1:${hubPort}/ws`,
+        CAWCO_HUB_PORT: String(hubPort),
+        CAWCO_MCP_PORT: String(hubPort + 3),
+        CAWCO_BROWSER_GATE_PORT: String(browsersFrom),
+        CAWCO_NO_MDNS: "1",
+        // The PATH finds this computer's own Claude Code, OpenCode and
+        // the rest, and the hub keeps a joined machine's tools current:
+        // it ran `claude update` here (2026-12-16). This machine's agent
+        // installs and updates none of them, and a Claude Code it starts
+        // does not update itself.
+        CAWCO_KEEP_TOOLS: "1",
+        DISABLE_UPDATES: "1",
+        BUN_CONFIG_MAX_HTTP_REQUESTS: "65535",
+        // Run inside a session's boundary, the one way out is its proxy
+        // and the one bun store it can write is the one named: without
+        // them a workspace's install fails ("DNSResolveFailed downloading
+        // tarball"). Outside one none is set, and none is passed.
+        ...Object.fromEntries(
+          WAY_OUT.flatMap((name) => {
+            const value = process.env[name];
+            return value ? [[name, value]] : [];
+          })
+        ),
+        ...(process.env[MARK] ? { [MARK]: process.env[MARK] } : {}),
+      },
+    });
     reapBeside(agent.pid);
     // One stop, whichever comes first: a signal to this process, or the
     // agent ending on its own (its sessiond and views would outlive it).

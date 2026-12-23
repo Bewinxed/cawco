@@ -70,7 +70,6 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { PictureCut } from "@cawco/core/artifact-picture";
 import type { BackoffPolicy } from "@cawco/core/backoff";
 import { type Bounded, fetchHeard, QUIET_MS } from "@cawco/core/bounded";
-import { BROWSER_PORTS } from "@cawco/core/browser";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { BuiltSheetsSchema } from "@cawco/core/control-replies";
 import {
@@ -85,7 +84,7 @@ import {
 } from "@cawco/core/effect/bounded";
 import { makeJoin } from "@cawco/core/effect/join";
 import { lookUntil } from "@cawco/core/effect/poll";
-import { browserGatePort } from "@cawco/core/env-ports";
+import { heldBrowserPorts } from "@cawco/core/env-ports";
 import { OUTPUT_TAIL_KEPT } from "@cawco/core/output-tail";
 import { mcpGatewayPort } from "@cawco/core/ports";
 import type { PreviewSource } from "@cawco/core/preview/protocol";
@@ -292,22 +291,19 @@ const SYNCTHING_PORT = 22_000;
 /**
  * The stage port of a key whose hash is `hash`: the hash-th port of
  * {@link STAGE_PORTS} past every port CawCo holds as this agent names it now
- * (its gateway and browser gate, a scratch fleet's moved ones among them,
- * and its browsers' range) and Syncthing's. scripts/fixed-ports-check.ts
+ * (its gateway and its browsers' range, a scratch fleet's moved ones among
+ * them) and Syncthing's. scripts/fixed-ports-check.ts
  * keeps every other port constant of CawCo's out of the range.
  */
 const stagePort = (hash: number): number => {
   const held = new Set<number>([
     mcpGatewayPort(),
-    browserGatePort(),
+    ...heldBrowserPorts(),
     SYNCTHING_PORT,
   ]);
   const ports: number[] = [];
   for (let port = STAGE_PORTS.first; port <= STAGE_PORTS.last; port += 1) {
-    if (!(
-      held.has(port) ||
-      (port >= BROWSER_PORTS.first && port <= BROWSER_PORTS.last)
-    )) {
+    if (!held.has(port)) {
       ports.push(port);
     }
   }
