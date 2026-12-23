@@ -885,11 +885,19 @@ install_hub() {
   as_user "$hubc" sh -c 'for tool in git bun node openssl; do if command -v $tool > /dev/null; then echo "$tool is already there"; exit 1; fi; done; echo pristine'
   as_user "$hubc" env ${channel:+CAWCO_CHANNEL=$channel} ${HUB_DB_PATH:+CAWCO_DB_PATH=$HUB_DB_PATH} sh /shared/installer.sh
   as_user "$hubc" curl -fsS http://127.0.0.1:3456/health | grep -q '"ok":true'
-  # A machine with no screen installs a hub open to its network, which requires paired devices from its first start: the
-  # rig, which asks everything of the hub's API with no credential, is no device of anyone's. Its own user says so.
+  # A new hub requires paired devices from its first start, and for good (hub hub-auth.ts `mode`).
   [[ "$(as_user "$hubc" curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3456/api/agents)" == 401 ]] \
     || { echo "ASSERTION FAILED: a new hub answered a caller nobody paired"; return 1; }
-  as_user "$hubc" /home/cawco/.local/bin/cawco pairing off
+  # The rig asks everything of the hub's API with no credential, and its other machine joins over the network: from here
+  # it is a hub made before hubs kept a record of where they answer (core hub-listens.ts), as those this build updates
+  # are. It has a database and no record, answers every address, and pairs only where its person said so.
+  local cawco=(as_user "$hubc" env ${HUB_DB_PATH:+CAWCO_DB_PATH=$HUB_DB_PATH} /home/cawco/.local/bin/cawco)
+  local db=${HUB_DB_PATH:-/home/cawco/.local/share/cawco/cawco.db}
+  as_user "$hubc" rm "${db%/*}/listens.json"
+  "${cawco[@]}" service install preview hub dashboard
+  "${cawco[@]}" service restart preview hub
+  as_user "$hubc" timeout 60 sh -c 'until curl -fsS http://127.0.0.1:3456/health 2> /dev/null | grep -q "\"ok\":true"; do sleep 0.5; done'
+  "${cawco[@]}" pairing off
   # On the hub's machine 3455 is the dashboard on every address its sockets name: the network's (0.0.0.0, so the
   # machine's own address and 127.0.0.1) and [::1] where the machine has it (the loopback socket names it there
   # alone). `/` answers 307 to /session, the page with the app's markup. Nothing listens on 3000.
