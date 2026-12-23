@@ -71,7 +71,7 @@ export function declareOn(
 }
 
 /** What an element hands a value besides its custom properties: what `em`, `ex`, `ch` and `lh` are of, what `currentcolor` and `light-dark()` give, and which side a logical name is. */
-const HANDED = [
+export const HANDED = [
   "color",
   "color-scheme",
   "direction",
@@ -323,7 +323,7 @@ const revertsAlike = (el: Element, longhand: string): boolean =>
   !(longhand.startsWith("outline-") && el.matches(":focus-visible"));
 
 /** Whether `one` computes on a box like its element ({@link boxLike}) as on the element. */
-function isAlike(
+export function isAlike(
   { beside, declaration, el, longhand }: Tried,
   outside: ShadowRoot
 ): boolean {

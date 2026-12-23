@@ -38,11 +38,14 @@ const OF_COLOR =
 
 /**
  * Whether declarations of `names` set or taken off can move `prop`, a
- * transition's property: itself, one it is a part of or that is a part of
+ * longhand or a transition's property: itself, one it is a part of or that is a part of
  * it; what a type size or a colour is read for; every property where a
  * custom one is among them, or where `names` is null (a class).
  */
-const movedBy = (names: ReadonlySet<string> | null, prop: string): boolean => {
+export const movedBy = (
+  names: ReadonlySet<string> | null,
+  prop: string
+): boolean => {
   if (names === null || prop === "all") {
     return true;
   }
