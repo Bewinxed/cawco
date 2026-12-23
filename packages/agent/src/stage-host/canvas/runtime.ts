@@ -1023,6 +1023,7 @@ function framePage(
       );
       returned = true;
       return {
+        arrived: mounted.arrived,
         cleanup: made.cleanup,
         loaded,
         unmount: () => {

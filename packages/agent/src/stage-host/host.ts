@@ -1289,6 +1289,12 @@ function globalStyles(): string[] {
  * (`cawco:stage/svelte-props.js`, compiled by the project's own Svelte),
  * as its docs pass reactive props to `mount`; React's and Preact's render
  * again on the same root; Vue's and Solid's are their own reactive objects.
+ * Svelte's `mount` returns with nothing in the page while a component it
+ * mounts awaits (`await` in a component, compiled with `experimental.async`:
+ * its root keeps the drawing in a fragment until every await in it has
+ * answered), so its `arrived` answers once the drawing is in the page: the
+ * boundary's own effect, which Svelte runs as it puts it there. Svelte's
+ * `settled()` answers before that, as the root's own batch commits.
  */
 const ADAPTERS: Record<StageFramework, string> = {
   svelte: `import { createRawSnippet, flushSync, getAllContexts, mount, unmount } from "svelte";
@@ -1303,9 +1309,20 @@ export function mountStory(target, s, failed) {
     const outer = decorator(() => wrapped, s.context);
     result = outer && outer !== wrapped && outer.Component ? { ...outer, child: wrapped } : (outer ?? wrapped);
   }
-  const undo = mountSvelte(target, result, undefined, failed);
+  const arrival = Promise.withResolvers();
+  const undo = mountSvelte(target, result, undefined, {
+    arrived: arrival.resolve,
+    failed(error) {
+      arrival.resolve();
+      failed(error);
+    },
+  });
   return {
-    unmount: undo,
+    arrived: arrival.promise,
+    unmount() {
+      arrival.resolve();
+      undo();
+    },
     update(next) {
       s.args = { ...s.args, ...next };
       s.context.args = s.args;
@@ -1316,19 +1333,21 @@ export function mountStory(target, s, failed) {
     },
   };
 }
-function mountSvelte(target, { Component, props = {}, child }, context, failed) {
+function mountSvelte(target, { Component, props = {}, child }, context, hears) {
   if (child) {
     props.children = createRawSnippet(() => ({
       render: () => '<div style="display:contents"></div>',
-      setup: (el) => mountSvelte(el, child, getAllContexts(), failed),
+      setup: (el) => mountSvelte(el, child, getAllContexts(), hears),
     }));
     const instance = mount(Component, { target, props, context });
     return () => unmount(instance);
   }
   // The story itself inside its boundary, so what it throws later (an edit applied in place, an effect) is its frame's alone.
   const instance = Boundary
-    ? mount(Boundary, { target, props: { Component, props, failed }, context })
+    ? mount(Boundary, { target, props: { Component, props, ...hears }, context })
     : mount(Component, { target, props, context });
+  // A Svelte with no boundary has no await in a component either: its drawing is in the page.
+  if (!Boundary) hears.arrived();
   return () => unmount(instance);
 }`,
   vue: `import { createApp, h, reactive } from "vue";
@@ -1435,13 +1454,16 @@ const solidParts = (): string =>
  * it stands (Svelte applies an edit to a mounted component in place, and an
  * effect may throw any time) is caught here and handed the canvas
  * (`failed`), which says it in that story's frame, and nothing else of the
- * page goes down with it. `<svelte:boundary>` is Svelte's own since 5.3
+ * page goes down with it. Its effect says the story is in the page
+ * (`arrived`): Svelte holds it until what the story awaits has answered.
+ * `<svelte:boundary>` is Svelte's own since 5.3
  * (svelte.dev/docs/svelte/svelte-boundary): "Boundaries allow you to guard
  * against errors in part of your app from breaking the app as a whole."
  * Compiled by the project's own Svelte.
  */
 const SVELTE_BOUNDARY = `<script>
-  let { Component, props, failed } = $props();
+  let { Component, props, arrived, failed } = $props();
+  $effect(() => arrived?.());
 </script>
 <svelte:boundary onerror={(error) => failed?.(error)}><Component {...props} /></svelte:boundary>
 `;

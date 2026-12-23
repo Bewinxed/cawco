@@ -55,6 +55,8 @@ export interface MountSpec {
 
 /** What an adapter mounted: taken down, or its props changed in place. */
 interface Drawn {
+  /** Answers once the drawing is in the page, has thrown or is taken down, where the framework may mount it after `mountStory` returns (Svelte's `await` in a component); absent, it stands there as that returns. */
+  arrived?: Promise<void>;
   unmount: () => void;
   update: (next: Record<string, unknown>) => void;
 }
@@ -630,6 +632,32 @@ export async function untilSettled(
   } finally {
     changes.disconnect();
   }
+}
+
+/** The longest a drawing is waited on to come into the page, ms: one that awaits what never answers. Ours: well past a cold module's load on a busy machine. */
+export const ARRIVE_MOST_MS = 10_000;
+
+/**
+ * The frame after `mounted`'s drawing came into the page ({@link Drawn}
+ * `arrived`): what every read of a new mount waits on before it asks what
+ * was drawn or how tall it is. Read sooner, a story whose component awaits
+ * its module read as empty, and as having no height of its own. At most
+ * {@link ARRIVE_MOST_MS}, or until `stop` says no one waits on it; answers
+ * whether it came.
+ */
+export async function untilArrived(
+  mounted: Pick<Drawn, "arrived"> | undefined,
+  stop: () => boolean = () => false
+): Promise<boolean> {
+  const end = performance.now() + ARRIVE_MOST_MS;
+  let here = !mounted?.arrived;
+  mounted?.arrived?.then(() => {
+    here = true;
+  });
+  do {
+    await frameTick();
+  } while (!(here || stop()) && performance.now() < end);
+  return here;
 }
 
 /** The canvas's state, for the stage's daemon render and the probe kit. */

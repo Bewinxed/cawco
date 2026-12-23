@@ -27,6 +27,9 @@ export const stageRenderWords = {
   /** A story whose drawing threw on a page, as the stage tells its agent: the story by its export, then the browser's error. */
   storyThrew: (story: string, message: string) =>
     `Story ${story} threw as it drew: ${message}`,
+  /** A story whose component still awaited what it draws with when the reader's wait for it ended (agent canvas page.ts `untilArrived`). */
+  stillAwaits: (seconds: number) =>
+    `Nothing of it was drawn after ${seconds} s: its component awaits something that has not answered.`,
   /** An error met where a Preview shows a design's build, in the frame that draws `stories`. */
   storyThrewPreviewed: (stories: readonly string[], message: string) =>
     `Threw in the preview of ${stories.join(", ")}: ${message}`,

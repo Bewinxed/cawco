@@ -192,6 +192,7 @@ import {
   type SectionFailure,
   settledIn,
   statesOwn,
+  untilArrived,
   untilSettled,
 } from "./page";
 import { personScroll } from "./person-scroll";
@@ -1177,8 +1178,9 @@ export function bootStage(
     // Another states file in the drawing's place (a design's directions):
     // the two cross-fade as one change.
     const crossing = !!live && live.section !== target.section && moving();
-    const { into } = crossing ? await crossFade(swap) : swap();
-    await frameTick();
+    const { into, mounted } = crossing ? await crossFade(swap) : swap();
+    // A newer reach replaces this drawing: no one waits for it.
+    await untilArrived(mounted, () => latest !== serving);
     if (into.error) {
       atRest = true;
       holdHeight(false);
