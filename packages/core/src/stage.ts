@@ -1595,6 +1595,14 @@ export const SECTION_MENDED = "cawco:section-mended";
  */
 export const SECTION_SWAPPED = "cawco:section-swapped";
 
+/**
+ * The stage's answer to a page one of whose modules threw as an update of
+ * Vite's ran it (its client only logs that): the states files (from the
+ * toolchain root) whose sections are drawn from that module. Each says the
+ * error in its own place, and its next save loads it again.
+ */
+export const SECTION_THREW = "cawco:section-threw";
+
 /** A CSF story file: `Who.stories.ts`, `Card.stories.tsx`, `Page.stories.js`. */
 export const STORY_FILE = /\.stories\.[cm]?[jt]sx?$/u;
 

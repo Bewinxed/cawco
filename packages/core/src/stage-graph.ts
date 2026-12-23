@@ -234,6 +234,14 @@ export interface StageRoom {
  * for, by this or by a reach or a Compare naming it.
  */
 export const STAGE_LOAD = "cawco:stage-load";
+/**
+ * On a page's `window`: the promise that it hears what the pane says to it.
+ * A page whose code runs whole as its document is parsed listens by then and
+ * sets none; one that listens from a module it loads after sets it as its
+ * entry runs, and the overlay's `cawco:ready` waits for it, since the pane
+ * sends its first words ({@link STAGE_LOAD}) on that ready and never again.
+ */
+export const LISTENING = "__cawcoListening";
 export interface StageLoad {
   /** The states file, from the toolchain root. */
   file: string;
