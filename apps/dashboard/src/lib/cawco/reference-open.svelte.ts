@@ -4,7 +4,8 @@
  * session whose conversation the chip stands in when that session holds it
  * (its own, one it made, or its delegation tree's), else of its own
  * session's, which opens as a tab beside the one on screen (on a phone in
- * its place, Back returning): the hub's show answers which (hub
+ * its place, Back returning), as it does from a chip that stands in no
+ * conversation (a task's page, a routine's, a project's): the hub's show answers which (hub
  * artifacts/service.ts `show`), every view of that panel follows it, the
  * phone's sheet too, and the pane holding it opens it at the place the chip
  * names once its page is ready (artifact-names.svelte.ts `askOpen`). A
@@ -15,7 +16,8 @@
  * press made before the chip knew what it names waits for the hub's word,
  * so the first press lands.
  */
-import { setupPageAt } from "@cawco/core/artifact-needs";
+import { artifactStopHref, setupPageAt } from "@cawco/core/artifact-needs";
+import { z } from "zod";
 import { failureClause } from "#lib/platform/hub-read.js";
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
@@ -40,7 +42,10 @@ const cardOf = (at: OpenAt): string | null => ("card" in at ? at.card : null);
  * where there is one and it holds the artifact (owns it, made it, or its
  * delegation tree does), so it opens on the session on screen; else the
  * panel of the session it belongs to, which the hub's answer opens as a
- * tab beside the one on screen (preview/open-in-panel.ts). Answers the hub's refusal in the
+ * tab beside the one on screen (preview/open-in-panel.ts). With no `here`
+ * no panel is on screen, so it goes to the address that opens it in its
+ * session's (core `artifactStopHref`), as a Needs-you row's does: shown in
+ * that panel alone, it opened where nobody was looking. Answers the hub's refusal in the
  * error formula, for the chip that was pressed to say beside itself with
  * Try again (never a toast: DESIGN.md, The Work Outlives Its Surface Rule),
  * or null once it opened.
@@ -62,25 +67,61 @@ export async function openReference(
     await goto(setupPageAt(named.project, cardOf(at)));
     return null;
   }
-  const session = here ?? named.instanceId;
+  if (here === undefined) {
+    await goto(artifactStopHref(named.instanceId, id, at));
+    return null;
+  }
   askOpen(id, at);
   try {
-    await openInPanel(session, id, { at });
+    await openInPanel(here, id, { at });
     return null;
   } catch (error) {
     return `${named.name} was not opened: ${failureClause(error)}. The panel stays as it was.`;
   }
 }
 
+/** What every artifact's refused open is kept under. */
+const OPEN_REFUSED = "artifact-open:";
 /** Where an artifact's refused open is said: its Needs-you row and its notice (refusals.svelte.ts). */
-export const artifactOpenKey = (id: string): string => `artifact-open:${id}`;
+export const artifactOpenKey = (id: string): string => `${OPEN_REFUSED}${id}`;
+
+/** What a refused open asked for, kept as data for Try again. */
+const AskedOpen = z.object({
+  at: z.union([
+    z.object({ pin: z.number() }),
+    z.object({ card: z.string() }),
+    z.object({ change: z.string() }),
+    z.object({ top: z.literal(true) }),
+  ]),
+  id: z.string(),
+  instanceId: z.string(),
+});
+
+/**
+ * The refused open that brought the person to session `instanceId`'s panel
+ * and left it on its Files, which say it (FilesHere): an artifact that
+ * waits on nobody has no Needs-you row to say it on. With Try again, which
+ * asks for the same open.
+ */
+export const openRefusedIn = (
+  instanceId: string
+): { again: () => Promise<unknown>; key: string; reason: string } | null => {
+  for (const [key, { asked, reason }] of refusals.under(OPEN_REFUSED)) {
+    const open = AskedOpen.safeParse(asked).data;
+    if (open?.instanceId === instanceId) {
+      const { at, id } = open;
+      return { again: () => openArtifactIn(instanceId, id, at), key, reason };
+    }
+  }
+  return null;
+};
 
 /**
  * Artifact `id` in session `instanceId`'s panel, opened at `at`: a
  * Needs-you row's or notice's press, and its address
  * (`?artifact=<id>&stop=…`, core `artifactStopHref`) wherever it is
  * followed from. The hub's refusal is kept at {@link artifactOpenKey}, where
- * the row says it with Try again (never a toast), and answered; null once
+ * the row and the session's Files ({@link openRefusedIn}) say it with Try again (never a toast), and answered; null once
  * it opened, which takes a refusal said before away.
  */
 export async function openArtifactIn(
@@ -113,11 +154,13 @@ export async function openArtifactIn(
  * a step opens over its session's composer, at the step; a machine opens
  * the machines onto its row, where the dashboard keeps them (a card
  * from its chip, a phone's sidebar); an artifact (a design folder's workspace) opens
- * where a chip of it opens.
+ * where a chip of it opens: from `here`, the session whose conversation the
+ * chip stands in (session-here.ts).
  */
 export async function openThing(
   thing: Thing,
   beside?: string | null,
+  here?: string,
   /** The chip pressed, which the machines open from. */
   from: HTMLElement | null = null
 ): Promise<void> {
@@ -127,7 +170,7 @@ export async function openThing(
     return;
   }
   if ("artifact" in place) {
-    await openReference(place.artifact, { top: true });
+    await openReference(place.artifact, { top: true }, here);
     return;
   }
   if ("plan" in place) {

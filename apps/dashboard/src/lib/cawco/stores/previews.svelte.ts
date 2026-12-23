@@ -4,8 +4,10 @@
  * shows this page brought forward, and the fleet's preview mode the board
  * carries.
  */
+
 import type { FramePayload, PreviewFrame } from "@cawco/core/frames";
 import type { PreviewSettings } from "@cawco/core/preview/routes";
+import { SvelteMap } from "svelte/reactivity";
 import { heardFrame } from "../heard";
 import type { BoardFrame, FrameOf } from "../hub/frames";
 import { closedHere, closeHere } from "../preview/closed-here";
@@ -41,6 +43,9 @@ export const previewsState = $state<PreviewsState>({
   previewRequests: {},
   previewSettings: null,
 });
+
+/** A tab of a session's pane something brings forward. */
+type PaneAsk = "files" | "preview";
 
 /** An artifact the person pressed, on its way into a session's panel. */
 interface Opening {
@@ -216,6 +221,36 @@ export function takePreviewSettings(frame: BoardFrame): void {
 export function revealPreview(instanceId: string): void {
   previewsState.previewRequests[instanceId] =
     (previewsState.previewRequests[instanceId] ?? 0) + 1;
+  paneAsks.set(instanceId, "preview");
+}
+
+/** The tab of its pane each session was last asked for, until the pane comes forward on it. */
+const paneAsks = new SvelteMap<string, PaneAsk>();
+
+/**
+ * Asks session `instanceId`'s pane for its Library: where an open the hub
+ * refused is said, in place of the preview it was asked for.
+ */
+export function revealFiles(instanceId: string): void {
+  paneAsks.set(instanceId, "files");
+}
+
+/**
+ * The tab session `instanceId`'s pane is asked for, taken as answered here
+ * once it is one of `tabs`, those with something in them; null when none is.
+ * Kept for the page, not the pane: a press that opens a conversation asks
+ * before its pane is built, and the pane answers as it comes.
+ */
+export function takePaneAsk(
+  instanceId: string,
+  tabs: readonly string[]
+): PaneAsk | null {
+  const asked = paneAsks.get(instanceId);
+  if (!(asked && tabs.includes(asked))) {
+    return null;
+  }
+  paneAsks.delete(instanceId);
+  return asked;
 }
 
 /**

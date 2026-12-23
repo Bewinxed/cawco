@@ -43,6 +43,7 @@ import { conversationHref, isSessionRow } from "../links";
 import { openArtifactIn } from "../reference-open.svelte";
 import { boardStore } from "../stores/board.svelte";
 import { followTabs } from "../stores/follows.svelte";
+import { revealFiles } from "../stores/previews.svelte";
 import { storedStore } from "../stores/stored.svelte";
 import { askOpenAt, carryOpenAt, MATCH } from "../transcript/open-at.svelte";
 import { workingSet } from "../working-set.svelte";
@@ -703,7 +704,13 @@ export const workspace = {
           holder,
           artifact,
           artifactStopOf(url.searchParams.get("stop"))
-        ),
+        ).then((refused) => {
+          // Said in Library, whatever the pane stood on: whoever followed
+          // the address left the place that asked behind.
+          if (refused) {
+            revealFiles(holder);
+          }
+        }),
         "openArtifactIn"
       );
     }
