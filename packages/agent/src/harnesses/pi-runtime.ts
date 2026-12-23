@@ -5,6 +5,7 @@ import {
   atProviderLimit,
   modelNotEnabled,
   outOfCredit,
+  PROVIDER_PAUSE_MS,
   type ProviderRefusal,
   providerErrorOf,
   providerFault,
@@ -1039,6 +1040,22 @@ const loaderSources = async (
 };
 
 /**
+ * When a `retry-after` names the reset of a usage limit, epoch ms: seconds
+ * from now or a date (RFC 9110, 10.2.3), further off than a pause between
+ * requests (core `PROVIDER_PAUSE_MS`); undefined for any other.
+ */
+const retryAt = (header: string | null): number | undefined => {
+  if (!header) {
+    return;
+  }
+  const seconds = Number(header);
+  const at = Number.isFinite(seconds)
+    ? Date.now() + seconds * 1000
+    : Date.parse(header);
+  return at - Date.now() > PROVIDER_PAUSE_MS ? at : undefined;
+};
+
+/**
  * The HTTP status of the provider's last answer to a session, read off the
  * response itself: {@link fetch} is the fetch every request the session's
  * agent streams is made with (pi-ai `StreamOptions.fetch`, "Defaults to
@@ -1049,7 +1066,8 @@ const loaderSources = async (
  * provider's own error code and type too (core `providerErrorOf`): OpenAI's
  * no-credit answer is a 429 that only its code tells from a rate limit, and
  * a model the account may not use is a 403 that only its type tells
- * (`permission_error`) from any other refusal.
+ * (`permission_error`) from any other refusal. When its limit resets is the
+ * body's word, else its `retry-after`'s ({@link retryAt}).
  */
 class ProviderAnswers {
   #answer: ProviderRefusal = {};
@@ -1074,7 +1092,12 @@ class ProviderAnswers {
               .text()
               .catch(() => undefined)
           );
-      this.#answer = { status: response.status, ...body };
+      const resetsAt = retryAt(response.headers.get("retry-after"));
+      this.#answer = {
+        status: response.status,
+        ...(resetsAt === undefined ? {} : { resetsAt }),
+        ...body,
+      };
       return response;
     },
     { preconnect: globalThis.fetch.preconnect }
@@ -1577,6 +1600,9 @@ class PiSession implements HarnessSession {
           total_cost_usd: this.#costSoFar(turnUsage),
           ...(failed ? { errors } : {}),
           ...(failed && atProviderLimit(answer) ? { atLimit: true } : {}),
+          ...(failed && atProviderLimit(answer) && answer.resetsAt !== undefined
+            ? { limitResetsAt: answer.resetsAt }
+            : {}),
           ...(failed && outOfCredit(answer) ? { outOfCredit: true } : {}),
           ...(failed && providerFault(answer) ? { providerFault: true } : {}),
           ...(failed && modelNotEnabled(answer) ? { modelRefused: true } : {}),

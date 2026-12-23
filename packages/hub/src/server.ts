@@ -272,8 +272,10 @@ import type { StageKind } from "@cawco/core/views";
 import { WIRE_MESSAGE_LIMIT_BYTES } from "@cawco/core/wire";
 import {
   accountMoveSentence,
+  clockWords,
   rebalanceWords,
 } from "@cawco/core/words/account-lines";
+import { accountsWords } from "@cawco/core/words/accounts";
 import { areaWords } from "@cawco/core/words/areas";
 import { ARTIFACT_GONE } from "@cawco/core/words/artifact-session";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
@@ -4401,7 +4403,12 @@ export const createServer = (
    */
   const noteLimitStop = (
     instanceId: string,
-    neutral: { atLimit?: true; is_error?: boolean }
+    neutral: {
+      atLimit?: true;
+      is_error?: boolean;
+      limitResetsAt?: number;
+      recovered?: boolean;
+    }
   ): void => {
     const limited =
       !(credentialTurns.has(instanceId) || interruptedTurns.has(instanceId)) &&
@@ -4409,14 +4416,28 @@ export const createServer = (
         (neutral.is_error === true && neutral.atLimit === true));
     if (!limited) {
       db.atLimit.dropStop(instanceId);
+      if (!(
+        neutral.is_error ||
+        neutral.recovered ||
+        interruptedTurns.has(instanceId)
+      )) {
+        atLimit.wentOn(instanceId);
+      }
       return;
     }
     const [row] = db.getInstancesByIds([instanceId]);
+    const again = db.atLimit.stopped(instanceId);
     db.atLimit.putStop({
       instanceId,
       accountId: row?.accountId ?? null,
       at: Date.now(),
+      resetsAt: neutral.limitResetsAt ?? null,
     });
+    // No reset to hold it until: its transcript says so, and its turn ends
+    // as a failed one.
+    if (!atLimit.carries(instanceId, neutral.limitResetsAt)) {
+      atLimit.resetUnnamed(instanceId, again);
+    }
   };
   /**
    * A work item's turn its account's refused credential ended and the hub
@@ -9567,6 +9588,7 @@ export const createServer = (
   // that: the item fails, its parent told, and its turn is halted, which
   // stops the harness retrying too (provider-retries.ts).
   const providerRetries = createProviderRetries({
+    waitsMoved: () => publishStalls(),
     again: (instanceId, words) => workItems.tellSession(instanceId, words),
     db,
     lifetime,
@@ -13332,8 +13354,29 @@ export const createServer = (
       "triggers held for an account"
     );
   });
+  /**
+   * A session on its machine's own sign-in whose harness itself waits out
+   * its limit, its turn still open (OpenCode's; provider-retries.ts
+   * `limitWaits`), in the words of one the controller holds.
+   */
+  const retryStall = (instanceId: string): Stall | undefined => {
+    const until = providerRetries.limitWait(instanceId);
+    const [row] = until === undefined ? [] : db.getInstancesByIds([instanceId]);
+    return until !== undefined && row?.status === "running"
+      ? {
+          words: accountsWords.stalled.waiting(
+            harnessName(row.harness),
+            clockWords(until)
+          ),
+          until,
+        }
+      : undefined;
+  };
   stallOfPort.fill((instanceId) => {
-    const stall = atLimit.stall(instanceId) ?? strandedStall(instanceId);
+    const stall =
+      atLimit.stall(instanceId) ??
+      strandedStall(instanceId) ??
+      retryStall(instanceId);
     // A ChatGPT session stopped on its plan offers its way on.
     const offer =
       stall &&
@@ -13349,6 +13392,7 @@ export const createServer = (
     ...new Set([
       ...atLimit.stalled(),
       ...db.accounts.stranded().map((one) => one.instanceId),
+      ...providerRetries.limitWaits(),
     ]),
   ]);
   // Every stop at a limit nothing carries on is held (at-limit.ts `holdStops`).

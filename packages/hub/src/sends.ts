@@ -1,4 +1,4 @@
-import { AT_LIMIT_PROVIDERS, atProviderLimit } from "@cawco/core/accounts";
+import { atProviderLimit } from "@cawco/core/accounts";
 import {
   ATTACHMENTS_HOME,
   attachedFileLine,
@@ -1612,7 +1612,8 @@ export const createSends = (ctx: SendsContext) => {
 
   /**
    * Whether `neutral` is a session's account's limit refusing its turn, for a
-   * session the at-limit controller carries on: Claude Code's answer whose
+   * session the at-limit controller carries on (at-limit.ts `carries`: one
+   * with no reset to wait for is not): Claude Code's answer whose
    * `error` is its limit, the result of a turn already marked refused, or
    * one its agent marked `atLimit`. Each by core
    * `atProviderLimit`, never by words.
@@ -1621,24 +1622,18 @@ export const createSends = (ctx: SendsContext) => {
     instanceId: string,
     neutral: (FramePayload & { kind: "frame" })["message"]
   ): boolean => {
-    let refused = false;
     if (neutral.type === "assistant" && !neutral.parent_tool_use_id) {
-      refused = atProviderLimit({
-        type: neutral.error,
-      });
-    } else if (neutral.type === "result") {
-      const [row] = ctx.db.getInstancesByIds([instanceId]);
-      const provider = row?.accountId
-        ? ctx.db.accounts.get(row.accountId)?.provider
-        : undefined;
-      refused =
-        ctx.limitRefused.has(instanceId) ||
-        (neutral.is_error &&
-          !!provider &&
-          AT_LIMIT_PROVIDERS.includes(provider) &&
-          neutral.atLimit === true);
+      return (
+        atProviderLimit({ type: neutral.error }) &&
+        ctx.atLimit.carries(instanceId, neutral.limitResetsAt)
+      );
     }
-    return refused && ctx.atLimit.manages(instanceId);
+    return (
+      neutral.type === "result" &&
+      (ctx.limitRefused.has(instanceId) ||
+        (neutral.is_error && neutral.atLimit === true)) &&
+      ctx.atLimit.carries(instanceId, neutral.limitResetsAt)
+    );
   };
 
   /** The sends a session read and nothing answered, failed for `reason`: their uuids. */

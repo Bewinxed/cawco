@@ -924,7 +924,12 @@ export interface ClosureContext {
   noteInterrupt: (instanceId: string, hold?: boolean) => void;
   noteLimitStop: (
     instanceId: string,
-    neutral: { atLimit?: true | undefined; is_error?: boolean | undefined }
+    neutral: {
+      atLimit?: true | undefined;
+      is_error?: boolean | undefined;
+      limitResetsAt?: number | undefined;
+      recovered?: boolean | undefined;
+    }
   ) => void;
   notifications: ReturnType<typeof createNotifications>;
   /** The hub's offers waiting on the person, as Needs you lists them (offers-waiting.ts). */

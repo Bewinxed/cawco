@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { AccountMove } from "@cawco/core/accounts";
+  import { type AccountMove, isOwnSignin } from "@cawco/core/accounts";
   import type { StallOffer } from "@cawco/core/protocol";
   import {
     accountMoveWords,
@@ -133,7 +133,8 @@
       case "waiting":
       case "stopped":
       case "signed-out":
-        return one.account.hue;
+        // A machine's own sign-in is no account: the neutral ink.
+        return isOwnSignin(one.account) ? null : one.account.hue;
       case "unmoved":
         return (one.from ?? one.to)?.hue ?? null;
       // A stop names no account: drawn in the neutral ink, never a failure's.

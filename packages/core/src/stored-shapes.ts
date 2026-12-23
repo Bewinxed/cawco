@@ -281,7 +281,7 @@ export type HeldAccountOutput = z.output<typeof HeldAccountShape>;
 
 const WaitReasonShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
-    z.enum(["fork", "off", "full", "free", "room", "soon", "work"]),
+    z.enum(["fork", "off", "full", "free", "room", "soon", "stays", "work"]),
     "WaitReason",
     "packages/core/src/accounts.ts"
   )
@@ -403,6 +403,7 @@ const AccountMoveShape = /* @__PURE__ */ builtOnUse(() =>
         kind: z.literal("stopped"),
         account: NamedAccountShape.unwrap(),
         because: StoppedBecauseShape.unwrap().optional(),
+        unknownReset: z.literal(true).optional(),
         resetsAt: z.number().nullable(),
       }),
       z.object({

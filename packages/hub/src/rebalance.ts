@@ -620,7 +620,11 @@ export const createRebalancer = (deps: RebalancerDeps) => {
   ): { holds: LimitHold[]; tokens: Map<string, number | null> } => {
     const holds = db.atLimit
       .holds()
-      .filter((one) => db.accounts.get(one.accountId)?.provider === provider);
+      .filter(
+        ({ accountId }) =>
+          accountId !== null &&
+          db.accounts.get(accountId)?.provider === provider
+      );
     const rows = db
       .getInstancesByIds(holds.map((one) => one.instanceId))
       .filter((row) => row.machineId === machineId);
@@ -638,7 +642,7 @@ export const createRebalancer = (deps: RebalancerDeps) => {
   ): RebalanceNotice["held"] => {
     const groups = new Map<string, RebalanceNotice["held"][number]>();
     for (const held of before) {
-      const from = db.accounts.get(held.accountId);
+      const from = held.accountId ? db.accounts.get(held.accountId) : undefined;
       const row = rowOf(held.instanceId);
       if (!(from && row)) {
         continue;

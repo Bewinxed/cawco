@@ -21,8 +21,8 @@ import type {
 
 /** A session waiting out its account's limit. */
 export interface LimitHold {
-  /** The account at its limit. */
-  accountId: string;
+  /** The account at its limit; null for the machine's own sign-in. */
+  accountId: string | null;
   instanceId: string;
   /**
    * Since when it is held, epoch ms: a put keeps the first, unless it names
@@ -51,12 +51,14 @@ export interface HeldMove {
 
 /**
  * A session whose latest turn a usage limit ended (schema `limitStops`):
- * when, and the account that refused it (null: the machine's own sign-in).
+ * when, the account that refused it (null: the machine's own sign-in), and
+ * when its limit resets, as the refusal named it (null: it named none).
  */
 export interface LimitStop {
   accountId: string | null;
   at: number;
   instanceId: string;
+  resetsAt: number | null;
 }
 
 /** What every compaction plan has: its steps, by their sends, and where it stands. */
@@ -214,6 +216,8 @@ export interface AtLimitDb {
    * account, or a message's turn).
    */
   readonly standingStops: () => LimitStop[];
+  /** Whether `instanceId`'s latest turn ended at a usage limit, standing or not. */
+  readonly stopped: (instanceId: string) => boolean;
   /**
    * The line of `instanceId`'s move waiting for work in flight, while it
    * waits ({@link waitsLine}): one per session, said again in its place.
@@ -526,8 +530,12 @@ export const atLimitDb = (db: BunSQLiteDatabase): AtLimitDb => ({
       .where(eq(limitCompactions.instanceId, instanceId))
       .run();
   },
-  putStop: ({ instanceId, accountId, at }) => {
-    const values = { accountId, at: new Date(at) };
+  putStop: ({ instanceId, accountId, at, resetsAt }) => {
+    const values = {
+      accountId,
+      at: new Date(at),
+      resetsAt: resetsAt === null ? null : new Date(resetsAt),
+    };
     db.insert(limitStops)
       .values({ instanceId, ...values })
       .onConflictDoUpdate({ target: limitStops.instanceId, set: values })
@@ -542,6 +550,7 @@ export const atLimitDb = (db: BunSQLiteDatabase): AtLimitDb => ({
         instanceId: limitStops.instanceId,
         accountId: limitStops.accountId,
         at: limitStops.at,
+        resetsAt: limitStops.resetsAt,
       })
       .from(limitStops)
       .innerJoin(instances, eq(instances.id, limitStops.instanceId))
@@ -560,7 +569,17 @@ export const atLimitDb = (db: BunSQLiteDatabase): AtLimitDb => ({
         )
       )
       .all()
-      .map((row) => ({ ...row, at: row.at.getTime() })),
+      .map((row) => ({
+        ...row,
+        at: row.at.getTime(),
+        resetsAt: row.resetsAt?.getTime() ?? null,
+      })),
+  stopped: (instanceId) =>
+    db
+      .select({ at: limitStops.at })
+      .from(limitStops)
+      .where(eq(limitStops.instanceId, instanceId))
+      .get() !== undefined,
   dropEvent: (id) => {
     db.delete(limitEvents).where(eq(limitEvents.id, id)).run();
   },

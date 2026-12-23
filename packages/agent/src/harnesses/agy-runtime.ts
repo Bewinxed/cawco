@@ -1454,6 +1454,9 @@ class AgySession {
       ),
       ...(fault ? { errors: [fault.words] } : {}),
       ...(fault?.atLimit ? { atLimit: true } : {}),
+      ...(fault?.atLimit && fault.resetsAt !== undefined
+        ? { limitResetsAt: fault.resetsAt }
+        : {}),
       ...(fault && !fault.atLimit && fault.providerFault
         ? { providerFault: true }
         : {}),
