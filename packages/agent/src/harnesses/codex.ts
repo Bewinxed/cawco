@@ -73,6 +73,7 @@ import {
 import {
   adoptCodex,
   codexKeepers,
+  codexTurnRunning,
   codexWindows,
   spawnCodex,
 } from "./codex-session";
@@ -274,9 +275,8 @@ class CodexHarness implements Harness<"codex"> {
     ...keeperCustody("codex", codexKeepers),
     adopt: (spec, ctx, options) => adoptCodex(spec, ctx, options),
     // The keeper holds the app-server, whose turn runs on through an agent
-    // restart (C-r); whether one runs is the thread's own status, read on
-    // the adoption.
-    turnRunning: () => Promise.resolve(false),
+    // restart (C-r).
+    turnRunning: (instanceId) => codexTurnRunning(instanceId),
   };
 
   async reattach(

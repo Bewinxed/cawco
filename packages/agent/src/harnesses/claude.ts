@@ -335,6 +335,7 @@ import {
 } from "../sessiond-client";
 import {
   ChildActivity,
+  RING_START,
   type RingLine,
   RingLineSchema,
   readRing,
@@ -5257,15 +5258,6 @@ const readAsk = (
     asks.clear();
   }
 };
-
-/**
- * Where an adoption's read starts: the oldest line sessiond still holds. Every
- * send the CLI was handed is somewhere in it, so the read is the whole ring:
- * one pass over at most a few thousand retained lines, once per adopted
- * session, and nothing read here is emitted. Sessiond refusing this cursor is
- * the answer to "how far back do you go" ({@link readRing}).
- */
-const RING_START = 0;
 
 class ClaudeHarness implements Harness<"claude"> {
   carrier(host: CarryHost): SessionCarry {
