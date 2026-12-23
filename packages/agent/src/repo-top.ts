@@ -7,6 +7,8 @@
  * it. None is ever read as "no repository": a folder in none gets a view of
  * the live folder as its workspace on Linux (layer.ts `makeLayer`), which is
  * the last thing a repository git would not read as a checkout should get.
+ * On a machine with no git, the folders above it answer: no `.git` there, no
+ * repository.
  *
  * It was read so until 2026-11-10: `kindAt` took any failure of
  * `git rev-parse --show-toplevel` for a plain folder. While
@@ -119,6 +121,18 @@ export const repoTop = async (path: string): Promise<string | undefined> => {
     if (unread) {
       throw new Error(
         `${path} is under ${unread}, which git does not read as a repository (it said: ${saidBy(found)}), so CawCo leaves the folder as it is. Repair or remove that .git, and start the work again.`
+      );
+    }
+    return;
+  }
+  if (found.code !== 0 && !found.signalCode) {
+    // git dies with 128 alone: another exit is of a machine with no git (127,
+    // the shell's; on macOS 1, of the stand-in that offers Apple's tools).
+    // A folder with no `.git` above it is in no repository, and is worked in
+    // as it is; one with a `.git` waits for git to read it.
+    if (await gitAbove(path)) {
+      throw new Error(
+        `${path} is in a git repository, and git didn't run on this machine (${saidBy(found)}). Install git there, and start the work again.`
       );
     }
     return;
