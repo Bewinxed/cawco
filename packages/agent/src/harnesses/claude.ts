@@ -302,6 +302,7 @@ import type { HarnessCli } from "../harness-cli";
 import { HUB_AWAY_BOUND_MS } from "../hub-away";
 import { fieldOf } from "../json-field";
 import { KeeperPool } from "../keepers";
+import { launchedWith, owedSkills, skillsGoWith } from "../launch-skills";
 import { enterSpawn } from "../layer";
 import {
   beginAccountLogin,
@@ -3087,8 +3088,10 @@ class ClaudeSession implements HarnessSession {
     this.#startFleetMcp(fleetMcp);
 
     // Its skills ride in with its first message ({@link #loadSkills}). A
-    // launch's alone: a child taken back loaded them when it started.
-    this.#launchSkills = skills?.length && !sessiond.attach ? [...skills] : [];
+    // child taken back is told apart by what it was handed ({@link owes}).
+    this.#launchSkills = sessiond.attach
+      ? []
+      : launchedWith(instanceId, skills);
 
     this.#pump = this.#pumpMessages(ctx, handle, turn);
     detach(this.#readEffort(), "readEffort");
@@ -4105,8 +4108,13 @@ class ClaudeSession implements HarnessSession {
     // read (measured 2.1.280).
     this.#ctx.busy(true);
     this.#turn.start();
-    this.#loadSkills();
+    this.#loadSkills(message.uuid);
     this.#input.push(outgoing);
+  }
+
+  /** The launch skills a child taken back was never handed: its first message still carries them ({@link #loadSkills}). */
+  owes(skills: readonly string[]): void {
+    this.#launchSkills = skills;
   }
 
   /** `message`, a quiet note, to the CLI, which stores it and says so of the uuid it goes under; `send` is the note's own ({@link #notes}). */
@@ -4131,9 +4139,13 @@ class ClaudeSession implements HarnessSession {
    * transcript, answered "No response requested." (2026-12-06, a
    * fleet-watch run whose mode the CLI refused).
    */
-  #loadSkills(): void {
+  #loadSkills(send: string): void {
     const skills = this.#launchSkills;
+    if (skills.length === 0) {
+      return;
+    }
     this.#launchSkills = [];
+    skillsGoWith(this.instanceId, send);
     for (const skill of skills) {
       const uuid = crypto.randomUUID();
       this.#pushNote(
@@ -5767,6 +5779,7 @@ class ClaudeHarness implements Harness<"claude"> {
       }
     );
     session.sessionId = sessionId;
+    session.owes(owedSkills(instanceId, handed));
     if (launched && launched !== "unknown") {
       session.boundedBy(launched);
     }

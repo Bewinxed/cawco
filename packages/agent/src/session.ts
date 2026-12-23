@@ -266,6 +266,7 @@ import { folderTurn, runHubCommand } from "./hub-command";
 import { generateImage } from "./image-generation";
 import { isDirectory } from "./is-directory";
 import { KeeperPool, type KeeperReading, withKeepers } from "./keepers";
+import { forgetLaunchSkills, skillsRead } from "./launch-skills";
 import { endsWithSession, watchLeaks } from "./leak-watch";
 import { createLeftRunning } from "./left-running";
 import { LiveSessions } from "./live-sessions";
@@ -4431,6 +4432,7 @@ export class SessionSupervisor {
     if (carried.length > 0) {
       message.read = [...(message.read ?? []), ...carried];
     }
+    skillsRead(instanceId, taken);
     try {
       noteTaken(instanceId, taken);
     } catch (error) {
@@ -5106,6 +5108,7 @@ export class SessionSupervisor {
       this.#resumable.delete(instanceId);
       this.#handed.delete(instanceId);
       forgetTaken(instanceId);
+      forgetLaunchSkills(instanceId);
       if (
         discard &&
         !sharedConversation &&

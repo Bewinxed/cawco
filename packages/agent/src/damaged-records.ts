@@ -21,7 +21,10 @@
  */
 import { readdir, rm, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
-import { sessionTakenDir } from "@cawco/core/paths/cawco";
+import {
+  sessionLaunchSkillsDir,
+  sessionTakenDir,
+} from "@cawco/core/paths/cawco";
 import { accountsRoot } from "@cawco/core/paths/claude";
 import { cawcoDataDir } from "@cawco/core/paths/roots";
 import { workspacesDir } from "@cawco/core/paths/workspace";
@@ -173,7 +176,7 @@ const WORKSPACE_TEXT = /^gate$/u;
 /**
  * Reads every record this agent keeps once, as it starts, and reports each
  * damaged one ({@link reportDamaged}): each workspace's, each session's
- * taken sends, each account's credential and login marker.
+ * taken sends and launch skills, each account's credential and login marker.
  */
 export const sweepRecords = async (): Promise<void> => {
   const checks: Promise<void>[] = [];
@@ -189,6 +192,9 @@ export const sweepRecords = async (): Promise<void> => {
   }
   for (const name of await withoutTemporaries(sessionTakenDir())) {
     checks.push(check(join(sessionTakenDir(), name), anyRecord));
+  }
+  for (const name of await withoutTemporaries(sessionLaunchSkillsDir())) {
+    checks.push(check(join(sessionLaunchSkillsDir(), name), anyRecord));
   }
   // Claude's wake-up counts, kept by builds before a session's wakes were
   // CawCo's own (hub step-waits.ts): nothing reads them any more.
