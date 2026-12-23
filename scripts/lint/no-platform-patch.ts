@@ -66,7 +66,7 @@ const ALLOWED: { file: string; text: string; why: string }[] = [
   {
     file: "apps/dashboard/src/lib/platform/frame-observer.ts",
     text: "window.ResizeObserver =",
-    why: "Every observer the page or a library makes is batched in the shared one: removal pending measurement.",
+    why: "A library's own observer (virtua's) runs after our sites' writes and lays the page out again: the longest frame as a live turn arrives goes from 200 to 250ms on the desk and from 183 to 250ms on the phone (Chromium at 4x CPU throttle, medians of 15). No ResizeObserver option orders one observer's callback before another's writes.",
   },
   {
     file: "apps/dashboard/src/routes/dev/browser-panel/+page.svelte",

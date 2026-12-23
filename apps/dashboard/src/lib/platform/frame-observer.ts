@@ -287,7 +287,7 @@ const sizeOf = (entry: ResizeObserverEntry, box: ResizeObserverBoxOptions) => {
  * there: one site's `first` (a session row's trail, a pill) laid the page out
  * under the next site's `read`, inside the same delivery (fluid-tabs `rects`,
  * 2x 121ms of style in a reply's frame at 4x, decision-pages (o)), and under
- * virtua's own observer's `offsetParent` (20–31ms of style the same frame).
+ * what a library's observer read (`ForeignResizeObserver`).
  *
  * A target several sites observe is observed once, on the border box if any
  * of them asked for it: each site hears an entry only when its own box's
@@ -389,6 +389,8 @@ const readInNextDelivery = (site: Site) => {
  * as still in the rendering.
  */
 let deliveredAt: number | null = null;
+/** What the frame's last round delivered: a target observed now reports in this frame only if it is deeper than the shallowest of it ({@link reachable}). */
+let lastRound: readonly ResizeObserverEntry[] = [];
 const frameTime = () => Number(document.timeline.currentTime ?? 0);
 const rendering = () => deliveredAt !== null && frameTime() === deliveredAt;
 
@@ -402,6 +404,7 @@ export const deliveringNow = (): boolean => rendering();
 let frameDone: MessageChannel | null = null;
 const frameDrawn = () => {
   deliveredAt = null;
+  lastRound = [];
 };
 /** A delivery came: in its frame's rendering until the frame is drawn. */
 const delivered = () => {
@@ -426,6 +429,7 @@ const delivered = () => {
 
 const deliver = (entries: ResizeObserverEntry[]) => {
   delivered();
+  lastRound = entries;
   const sites = [...sitesOf(entries)];
   const asked: Site[] = [];
   if (entries.some((entry) => entry.target === document.documentElement)) {
@@ -608,56 +612,86 @@ export function deliverWithRoot(): void {
   rootHold.observe(document.documentElement);
 }
 
-/** The scrollers that take their rows' height (`sizesToContent`). */
-const growing = new WeakSet<Element>();
+/** How deep `target` stands, as a ResizeObserver counts it. */
+const depthOf = (target: Element): number => {
+  let depth = 0;
+  for (let box: Element | null = target; box; box = box.parentElement) {
+    depth += 1;
+  }
+  return depth;
+};
+
+/**
+ * Whether `target`, observed now, reports in this frame. A frame's rounds
+ * each deliver only targets deeper than the shallowest the round before
+ * delivered (w3.org/TR/resize-observer/#gather-active-observations-h), and
+ * one that is not is held back as "ResizeObserver loop completed with
+ * undelivered notifications", its report the next frame's.
+ */
+const reachable = (target: Element): boolean => {
+  if (!rendering()) {
+    return true;
+  }
+  const depth = depthOf(target);
+  return lastRound.some((entry) => depthOf(entry.target) < depth);
+};
+
+/** The scrollers that take their rows' height (`sizesToContent`), each with what it does as a row in it is observed. */
+const growing = new WeakMap<Element, () => void>();
 
 /**
  * Attachment for a virtual list's scroller that is as tall as its rows, up
  * to its cap (find's places, the composer's layer: the layer and the
  * composer grow with it). Every box it stands in that an observer watches
- * is shallower than its rows, and a row's report resizes them: virtua writes
- * a row's measured height inside the delivery, the list grows in the flush
- * after it, and so do they. A ResizeObserver delivers only boxes deeper than
- * the shallowest one its last round delivered, so they were held back as
- * "ResizeObserver loop completed with undelivered notifications": at every
- * load of find, the rows mounting in the flush after the delivery that
- * measured the list's viewport, their first report a round later.
+ * is shallower than its rows, and virtua writes a row's measured height
+ * inside the delivery: the scroller, and they with it, would resize at a
+ * depth the frame's rounds have passed, and be held back ({@link reachable}).
  *
- * So each row a library's observer (`ForeignResizeObserver`) starts
- * observing inside it is observed with the page's root, whose report comes
- * in the same round (`deliverWithRoot`): every box is deeper than the root,
- * so what the row's report resizes is delivered in that frame. A row
- * observed after a delivery, while the frame's rounds go on, waits for the
- * next frame's callbacks: the root asked for there reports in the frame's
- * first round (`readInNextDelivery`), where asked now it would come in a
- * round already past its depth. That row is measured, and drawn, a frame
- * later. It is virtua's own rule for a row observed inside its callback
- * (driver.ts `createResizeObserver`: one the delivery's targets do not hold
- * waits for the next frame, after the spec's depth rule, w3.org/TR/
- * resize-observer/#deliver-resize-error), taken to the flush after the
- * delivery, where Svelte mounts the rows, and to what the rows resize.
+ * So a row observed before the frame's delivery (`ForeignResizeObserver`)
+ * reports with the page's root (`deliverWithRoot`): every box is deeper, and
+ * what the row's report resizes is delivered in that frame. A row observed
+ * after a delivery (put in by Svelte's flush of what virtua heard) reports
+ * in that frame too, and is drawn in it, and the scroller keeps the height
+ * the delivery found it at until the next frame's callbacks. Held back to
+ * the next frame whole, as each such row was, find's rows stood mounted and
+ * unseen for a frame or two (first seen 931ms after the words are typed at
+ * 4x, and 476ms drawn in the frame they mount).
  *
- * A list whose scroller is as tall as its box (the transcript's) is not one
- * of these: its rows resize nothing shallower, and are measured in the
- * frame they mount. Deferred for every list, the transcript's rows landed
- * elsewhere at load, and a touch scroll painted a 3px strip with no rows
- * for two frames.
+ * A list whose scroller is as tall as its box (the transcript's) needs none
+ * of this: its rows resize nothing shallower.
  */
 export const sizesToContent: Attachment<HTMLElement> = (node) => {
-  growing.add(node);
+  let drawn: string | null = null;
+  let frame = 0;
+  const sized = frameObserver(null, {
+    read: () => {
+      drawn = getComputedStyle(node).height;
+    },
+  });
+  sized.observe(node);
+  growing.set(node, () => {
+    if (!rendering()) {
+      deliverWithRoot();
+    } else if (frame === 0) {
+      node.style.height = drawn ?? getComputedStyle(node).height;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        node.style.height = "";
+      });
+    }
+  });
   return () => {
     growing.delete(node);
+    cancelAnimationFrame(frame);
+    sized.disconnect();
   };
 };
 
-/** Whether `target` stands inside a scroller that takes its rows' height (`sizesToContent`). */
-const insideGrowing = (target: Element): boolean => {
+/** `target` is observed: the scroller it stands in that takes its rows' height (`sizesToContent`) hears it. */
+const rowObserved = (target: Element): void => {
   for (let box = target.parentElement; box; box = box.parentElement) {
-    if (growing.has(box)) {
-      return true;
-    }
+    growing.get(box)?.();
   }
-  return false;
 };
 
 /**
@@ -665,15 +699,19 @@ const insideGrowing = (target: Element): boolean => {
  * delivered by the shared one: its callback runs once every site has read
  * and before any site writes, so what it reads (virtua's `offsetParent`, on
  * each row it hears) is the layout the frame has just done. Its own
- * observer, a callback of its own after the shared one's, read it after the
- * sites' writes, and laid the page out again for it.
+ * observer, a callback of its own after the shared one's, ran after the
+ * sites' writes, and the first read there or after it (virtua's
+ * `offsetParent`; without that, the next one) laid the page out again: the
+ * longest frame as a live turn arrives went from 200 to 250ms on the desk
+ * and from 183 to 250ms on the phone (4x, medians of 15).
  *
- * A target inside a scroller that takes its rows' height is observed with
- * the root (`sizesToContent`).
+ * A target the frame's rounds can no longer reach ({@link reachable}) is
+ * observed in the next frame's callbacks. One inside a scroller that takes
+ * its rows' height is told to it (`sizesToContent`).
  */
 class ForeignResizeObserver {
   readonly #holds: ReturnType<typeof holdsOf>;
-  /** Rows observed after a delivery in this frame, observed in the next frame's callbacks. */
+  /** Targets this frame's rounds can no longer reach, observed in the next frame's callbacks. */
   readonly #later = new Map<Element, ResizeObserverOptions | undefined>();
   #frame = 0;
 
@@ -689,13 +727,9 @@ class ForeignResizeObserver {
   }
 
   observe(target: Element, options?: ResizeObserverOptions): void {
-    if (!insideGrowing(target)) {
+    if (reachable(target)) {
       this.#holds.observe(target, options);
-      return;
-    }
-    if (!rendering()) {
-      this.#holds.observe(target, options);
-      deliverWithRoot();
+      rowObserved(target);
       return;
     }
     this.#later.set(target, options);
@@ -704,10 +738,10 @@ class ForeignResizeObserver {
       for (const [row, how] of this.#later) {
         if (row.isConnected) {
           this.#holds.observe(row, how);
+          rowObserved(row);
         }
       }
       this.#later.clear();
-      deliverWithRoot();
     });
   }
 
