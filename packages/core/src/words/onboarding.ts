@@ -280,7 +280,7 @@ export const firstRunWords = {
     label: "Your first request",
     start: "Start",
     starting: "Starting…",
-    startingIn: (agent: string, folder: string) =>
+    startingIn: (agent: string, folder: string | null) =>
       folder ? `Starting ${agent} in ${folder}` : `Starting ${agent}`,
     /** The agent is signed out, and nothing is typed yet. */
     signIn: (account: string) => `Sign in to ${account}`,
@@ -316,6 +316,7 @@ export const firstRunWords = {
     title: (machine: string) => `Folder on ${machine}`,
     other: "Another folder",
     otherLine: "Browse, or clone a repository",
+    clonedInto: (folder: string) => `Cloned into ${folder}`,
     /** The folder a person with none yet starts in, made as the work starts. */
     fresh: "New folder",
   },

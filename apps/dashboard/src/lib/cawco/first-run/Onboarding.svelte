@@ -268,7 +268,7 @@
             <RequestField
               busy={flow.starting}
               draft={draft.prompt}
-              folder={flow.fresh ? null : (flow.folder?.name ?? null)}
+              folder={flow.place}
               labelledby={titleId}
               onsend={() => {
                 if (!act.busy) {
@@ -288,7 +288,7 @@
                 <span
                   >{words.ask.startingIn(
                     flow.agent?.name ?? "",
-                    flow.folder?.name ?? ""
+                    flow.place
                   )}</span
                 >
               </p>
@@ -358,7 +358,7 @@
               {#if flow.login && !flow.moving}
                 <!-- What the press does to the terminal's own login, and the way that leaves it. -->
                 <p
-                  class="m-0 ms-auto max-w-[52ch] text-pretty text-tx-2 type-meta"
+                  class="m-0 max-w-[52ch] text-pretty desk:ms-auto text-tx-2 type-meta"
                   in:appear
                 >
                   {words.ask.takesOver}

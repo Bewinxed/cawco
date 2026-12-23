@@ -52,7 +52,7 @@
   <span
     class={chipVariants({
       variant: "setting",
-      class: "motion-safe:animate-ns-sec",
+      class: "self-start motion-safe:animate-ns-sec desk:self-center",
     })}
     data-variant="static">{@render face(flow.agents[0])}</span
   >

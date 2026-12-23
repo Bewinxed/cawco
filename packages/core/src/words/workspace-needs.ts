@@ -27,6 +27,9 @@ export const workspaceNeedsWords = {
   /** The way out on a machine whose package manager CawCo does not know. */
   installAnyway: (packages: string) =>
     `Install ${packages} with this machine's package manager.`,
+  /** On the machine's row on Fleet, before any delegate was refused: what waits on the tools, and that sessions don't. */
+  waits: (packages: string) =>
+    `Delegates need ${packages} before they can start here. Sessions run without ${packages.includes(" and ") ? "them" : "it"}.`,
   /** The row's copy control for the command. */
   copyCommand: "Copy install command",
   /** A program CawCo runs that this machine lacks: what it is, what needs it, and where it was looked for. */
@@ -41,11 +44,10 @@ export const workspaceNeedsWords = {
 };
 
 /**
- * What happened and the way out, the command left out: the row's line,
- * which draws `command` in its own well (empty when this machine's package
- * manager is not known, and the line says so).
+ * What happened and the way out, the command left out: a refusal's
+ * sentence ({@link workspaceNeedsRefusal}).
  */
-export const workspaceNeedsReason = (
+const workspaceNeedsReason = (
   missing: readonly WorkspaceTool[],
   command: string
 ): string => {
@@ -58,6 +60,23 @@ export const workspaceNeedsReason = (
     command
       ? workspaceNeedsWords.install(packages.length)
       : workspaceNeedsWords.installAnyway(andList(packages))
+  }`;
+};
+
+/**
+ * What a machine without them can't do yet, and the way out: its row's line
+ * on Fleet, which draws `command` in its own well (empty when this machine's
+ * package manager is not known, and the line says so).
+ */
+export const workspaceNeedsRow = (
+  missing: readonly WorkspaceTool[],
+  command: string
+): string => {
+  const packages = andList(missing.map((tool) => tool.package));
+  return `${workspaceNeedsWords.waits(packages)} ${
+    command
+      ? workspaceNeedsWords.install(missing.length)
+      : workspaceNeedsWords.installAnyway(packages)
   }`;
 };
 

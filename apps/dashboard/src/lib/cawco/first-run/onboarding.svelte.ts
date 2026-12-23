@@ -19,6 +19,7 @@ import { detach } from "@cawco/core/detach";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { harnessName } from "@cawco/core/harness/kinds";
 import { machineLabel } from "@cawco/core/machine-names";
+import { repoPath } from "@cawco/core/protocol";
 import { onMount, tick, untrack } from "svelte";
 import { z } from "zod";
 import { failureWords } from "#lib/platform/hub-read.js";
@@ -42,11 +43,13 @@ import { TabDraft } from "../tab-draft.svelte";
 import { keepDraft } from "../transcript/keep-draft.svelte";
 import {
   agentsOn,
+  atHome,
   type FoundAgent,
   type FoundFolder,
   foldersOn,
   freeModelOn,
   freshFolder,
+  parentOf,
 } from "./found";
 import { SigningIn, usualWay } from "./signing-in.svelte";
 
@@ -55,6 +58,9 @@ const WORDS_BOX = "first-run";
 
 /** How long the conversation has to draw the message the words travel into; past it the screen goes without them. Our call. */
 const LANDS_MS = 1500;
+
+/** How long a request waits, after a sign-in, for the hub to say it can start: its machine reads an account's models in seconds. Past it the page says what holds it. Our call. */
+const READY_MS = 45_000;
 
 /** Once what departed under `key` has been taken by where it lands. */
 const landed = (key: string): Promise<void> =>
@@ -204,17 +210,29 @@ export class Onboarding {
       }
     });
     // Its request goes by itself: signed in, once the hub says it can start.
+    // What the hub still waits on (the account's models, just after a
+    // sign-in) is waited out; anything else it refuses is the person's to
+    // put right, and to press Start on again.
     $effect(() => {
-      if (
-        this.#kept.value.goesOn &&
-        this.step === "ask" &&
-        this.ready &&
-        this.draft.holds.length === 0 &&
-        !this.draft.check.pending &&
-        this.draft.checked
-      ) {
-        untrack(() => this.#start());
+      const { check, checked, holds, refusal } = this.draft;
+      if (!(this.goesOn && this.step === "ask" && this.ready)) {
+        return;
       }
+      if (check.pending || !checked) {
+        return;
+      }
+      if (holds.length === 0) {
+        untrack(() => this.#start());
+        return;
+      }
+      if (refusal && !(refusal.fix === "accounts" || this.signedOut)) {
+        this.#kept.value.goesOn = false;
+        return;
+      }
+      const late = setTimeout(() => {
+        this.#kept.value.goesOn = false;
+      }, READY_MS);
+      return () => clearTimeout(late);
     });
     // It started: its conversation opens, the words travelling into it.
     $effect(() => {
@@ -281,6 +299,22 @@ export class Onboarding {
     return (
       this.offered.find((one) => one.path === folder) ?? this.offered[0] ?? null
     );
+  });
+  /** The computer's home folder. */
+  readonly home = $derived(this.machine?.home);
+  /** The repository the work is cloned from, where one was picked. */
+  readonly cloning = $derived.by(() => this.draft.repo?.trim() || null);
+  /** Where the person's folders stand: beside the first found, else their home. */
+  readonly beside = $derived.by(() => {
+    const first = this.folders?.[0]?.path;
+    return first ? parentOf(first) : (this.home ?? "~");
+  });
+  /** What the place the work runs in is called; null while it is only a folder still to be made. */
+  readonly place = $derived.by((): string | null => {
+    if (this.cloning) {
+      return repoPath(this.cloning).split("/").at(-1) ?? null;
+    }
+    return this.fresh ? null : (this.folder?.name ?? null);
   });
   /** None of the person's own folders was found: the one offered is made as the work starts. */
   readonly fresh = $derived(this.folders?.length === 0);
@@ -360,9 +394,16 @@ export class Onboarding {
   }
 
   pickFolder(path: string): void {
+    const at = atHome(path, this.home);
     this.draft.repo = undefined;
-    this.#kept.value.folder = path;
-    this.draft.cwd = path;
+    this.#kept.value.folder = at;
+    this.draft.cwd = at;
+  }
+
+  /** The work starts in a clone of `repo`, made in `into`. */
+  clone(repo: string, into: string): void {
+    this.draft.repo = repo;
+    this.draft.cwd = atHome(into, this.home);
   }
 
   /** Puts an agent on the computer; the request can be written meanwhile. */
