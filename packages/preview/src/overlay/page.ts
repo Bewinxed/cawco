@@ -1645,7 +1645,11 @@ function tellPageFoot() {
     const px = pageFootNow();
     if (px !== pageFootTold) {
       pageFootTold = px;
-      post("cawco:page-foot", { px });
+      post("cawco:page-foot", {
+        px,
+        // A decision page's foot says what its Send waits for (dashboard decisions/host/Decisions.svelte).
+        saysHeld: document.getElementById(CARDS_HOST) !== null,
+      });
     }
   });
 }

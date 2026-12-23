@@ -10,6 +10,7 @@
   import { STAGE_READY_MS } from "@cawco/core/stage";
   import { browserWords } from "@cawco/core/words/browser";
   import { commentWords } from "@cawco/core/words/comments";
+  import { notSent } from "@cawco/core/words/held-sends";
   import { previewWords } from "@cawco/core/words/preview";
   import { sheetWords } from "@cawco/core/words/sheet";
   import { shellWords } from "@cawco/core/words/shell";
@@ -450,12 +451,11 @@
    * lighter curve inside the card's ring.
    */
   const covered = $derived(well.kind !== "ready");
-  /** A page stands drawn and its hub can't be reached (pane-doc `linkDown`): a canvas says it itself, and a browser keeps nothing in a doc. */
-  const hubAway = $derived(
-    paneDoc.linkDown !== null &&
-      !(covered || paneSubject.isCanvas || paneSubject.isBrowser)
+  /** A page stands drawn: a canvas stands on a layer of its own over the pane, and a browser keeps nothing in a doc. */
+  const pageStands = $derived(
+    !(covered || paneSubject.isCanvas || paneSubject.isBrowser)
   );
-  /** The pane's own line: a frame's failure, else the hub not reached; null with neither. */
+  /** The pane's own line: a frame's failure, else the hub not reached, else a Send no session has, where the page has no foot that says it; null with none. */
   const line = $derived.by((): PaneLineSaid | null => {
     const { failure } = paneNotice;
     if (failure) {
@@ -467,8 +467,20 @@
             : undefined,
       };
     }
-    return hubAway
-      ? { message: commentWords.hubAway, again: { onclick: paneDoc.relink } }
+    if (!pageStands) {
+      return null;
+    }
+    if (paneDoc.linkDown !== null) {
+      return {
+        message: commentWords.hubAway,
+        again: { onclick: paneDoc.relink },
+      };
+    }
+    const { view } = paneDoc;
+    return view?.notSent &&
+      changeTour.footSaysHeld !== null &&
+      !(changeTour.footSaysHeld && view.notSentHeld)
+      ? { message: notSent(view.notSent) }
       : null;
   });
   /** The pane's own line's height as it stands over the page's foot, 0 with none: the tools stand clear of it. */
@@ -2015,7 +2027,7 @@
     </div>
   {/if}
   {#if line}
-    <!-- The pane's own line: a frame's failure, or the hub not reached. -->
+    <!-- The pane's own line, over the page's foot. -->
     <div
       data-slot="failure"
       data-pane-failure

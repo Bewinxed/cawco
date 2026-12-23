@@ -70,6 +70,9 @@ export class ChangeTour {
    */
   pageFoot = $state<number | null>(null);
 
+  /** The page's own foot says what a Send of it waits for (a decision page's, beside its count), so the pane doesn't. Null until the page said its foot, as {@link pageFoot}. */
+  footSaysHeld = $state<boolean | null>(null);
+
   /** The page's tools over the well's foot (PreviewTools), px tall: Changed since you looked stands above them. */
   toolsHeight = $state(0);
 
@@ -266,6 +269,7 @@ export class ChangeTour {
       track(this.#deps.paneSubject.artifactId);
       untrack(() => {
         this.pageFoot = null;
+        this.footSaysHeld = null;
       });
     });
     // Ringed on the page only while the tour is on (ChangesTag turned on).
@@ -364,5 +368,6 @@ export class ChangeTour {
       typeof message.px === "number" && Number.isFinite(message.px)
         ? Math.max(0, message.px)
         : 0;
+    this.footSaysHeld = message.saysHeld === true;
   }
 }
