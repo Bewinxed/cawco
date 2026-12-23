@@ -1196,6 +1196,7 @@ const FleetFaultCauseShape = /* @__PURE__ */ builtOnUse(() =>
     FaultCauseShape.unwrap().exclude([
       "auth-discovery",
       "needs-auth",
+      "server-down",
       "ssh-refused",
       "unfetchable",
     ]),

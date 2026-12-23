@@ -39,6 +39,7 @@
     faultHref,
     faultLabel,
     readToolchain,
+    serverDownLine,
   } from "./fleet-faults";
   import MachineAway from "./MachineAway.svelte";
   import { MachineWait } from "./machine-wait.svelte";
@@ -63,6 +64,11 @@
   } = $props();
 
   const copy = $derived(CAUSE[group.cause]);
+  const title = $derived(
+    (group.cause === "server-down" &&
+      serverDownLine(group.faults[0]?.detail)) ||
+      copy.title
+  );
   /** The section that settles it; none for a scope said only on its machine. */
   const href = $derived(faultHref(group.faults[0]));
   const machine = $derived(
@@ -233,7 +239,7 @@
         data-slot="top"
         class="mark-line flex flex-wrap items-center gap-items"
       >
-        <span data-slot="title" class="type-label">{copy.title}</span>
+        <span data-slot="title" class="type-label">{title}</span>
         <!-- Where, never left implicit: the whole point of the investigation this
          came out of was that a badge named no machine. The machine sits beside
          the title, not pushed to the far edge: "what broke" and "where" read

@@ -31,6 +31,7 @@ import {
   type FleetSkillMeta,
   type FleetSyncReport,
 } from "@cawco/core/fleet";
+import { serverDownStatus } from "@cawco/core/fleet-fault-reason";
 import { type HarnessKind, harnessNamed } from "@cawco/core/harness/kinds";
 import { isHarnessConfigKind } from "@cawco/core/harness-config";
 import { fleetFaultWords } from "@cawco/core/words/fleet-faults";
@@ -73,6 +74,14 @@ export const CAUSE: Record<FaultCause, CauseCopy> = {
     why: "The fleet has no usable sign-in for this server.",
     fix: "Open this server and sign in. Every supported agent can use it once approval finishes on the selected computer.",
     action: "none",
+  },
+  // What a gateway answers for a server that is down (core
+  // fleet-fault-reason.ts `serverDownStatus`); {@link serverDownLine} titles it with the status.
+  "server-down": {
+    title: "This server isn't answering",
+    why: "Its address answers, but the server behind it is stopped or its host is down.",
+    fix: "Start the server on its host, then sync this machine again.",
+    action: "resync",
   },
   // `runClaude`'s output for a flag the CLI does not have. The real one:
   // `claude plugin install … --scope user` against a 2.0.x CLI.
@@ -235,6 +244,25 @@ export function causeOf(
   return origin === "hub" ? "unfetchable" : "unknown";
 }
 
+/** The cause of a row a machine could not apply: a remote MCP server that is down, else what its words say. */
+export const rowCauseOf = (
+  scope: FleetReportSection,
+  detail: string | undefined
+): FaultCause =>
+  scope === "mcp" && serverDownStatus(detail ?? "") !== undefined
+    ? "server-down"
+    : causeOf(detail);
+
+/** The line for a server that is down, with the status answered for it; none for words that say anything else. */
+export const serverDownLine = (
+  detail: string | undefined
+): string | undefined => {
+  const status = serverDownStatus(detail ?? "");
+  return status === undefined
+    ? undefined
+    : fleetFaultWords.notAnswering("This server", status);
+};
+
 /** Where the fault happened, which decides what could possibly fix it. */
 export type FaultOrigin = "hub" | "machine";
 
@@ -270,7 +298,10 @@ const scan = (
       key,
       machineId,
       ...(item.detail ? { detail: item.detail } : {}),
-      cause: item.state === "needs-auth" ? item.state : causeOf(item.detail),
+      cause:
+        item.state === "needs-auth"
+          ? item.state
+          : rowCauseOf(scope, item.detail),
     }));
 
 /**
@@ -456,7 +487,10 @@ export interface FaultGroup {
 export function groupFaults(faults: readonly Fault[]): FaultGroup[] {
   const groups = new Map<string, FaultGroup>();
   for (const fault of faults) {
-    const id = `${fault.origin}|${fault.cause}|${fault.scope}|${fault.machineId ?? ""}|${fault.harness ?? ""}`;
+    // Servers down with different statuses are each titled by their own.
+    const status =
+      fault.cause === "server-down" ? serverDownStatus(fault.detail ?? "") : "";
+    const id = `${fault.origin}|${fault.cause}|${status}|${fault.scope}|${fault.machineId ?? ""}|${fault.harness ?? ""}`;
     const existing = groups.get(id);
     if (existing) {
       existing.faults.push(fault);

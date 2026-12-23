@@ -39,6 +39,7 @@ import {
   notCarried,
   pruneHeldCalls,
 } from "./mcp-resume";
+import { answerHeaders, namedDown } from "./mcp-server-down";
 import { freshen as freshenAccount } from "./provider-accounts";
 import { fromPromise } from "./rejected";
 import {
@@ -210,7 +211,10 @@ async function relayMcp(
   let response: Response;
   if (FLEET_PATH.test(incoming.pathname)) {
     try {
-      response = await tryOnce();
+      response = await namedDown(
+        incoming.pathname.replace(FLEET_PATH, ""),
+        await tryOnce()
+      );
     } catch {
       return new Response("The CawCo hub could not be reached.", {
         status: 502,
@@ -250,19 +254,6 @@ async function relayMcp(
     { status: response.status, headers: outgoing }
   );
 }
-
-/** An answer's headers as the gateway hands them on: fetch hands the body on decoded, so its encoding and length go, with the connection's own headers. */
-const answerHeaders = (response: Response): Headers => {
-  const outgoing = new Headers(response.headers);
-  for (const name of [
-    "Content-Encoding",
-    "Content-Length",
-    ...HOP_BY_HOP_HEADERS,
-  ]) {
-    outgoing.delete(name);
-  }
-  return outgoing;
-};
 
 const parsed = (body: ArrayBuffer): unknown => {
   try {
@@ -782,14 +773,17 @@ async function passOn(
   }
   let response: Response;
   try {
-    response = await fetch(upstream, {
-      method: request.method,
-      headers: relayedHeaders(request, remote.headers),
-      body: await bodyOf(request),
-      signal: request.signal,
-      redirect: "error",
-      timeout: false,
-    });
+    response = await namedDown(
+      name,
+      await fetch(upstream, {
+        method: request.method,
+        headers: relayedHeaders(request, remote.headers),
+        body: await bodyOf(request),
+        signal: request.signal,
+        redirect: "error",
+        timeout: false,
+      })
+    );
   } catch (error) {
     return new Response(
       mcpGateWords.unreachable(
