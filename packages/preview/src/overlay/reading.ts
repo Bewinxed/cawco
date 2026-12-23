@@ -1584,6 +1584,37 @@ const drawsWords = (el: Element): boolean =>
     (node) => node.nodeType === Node.TEXT_NODE && !!node.textContent?.trim()
   );
 
+/**
+ * The page's own controls: Enter on one presses it (a card's Clear, its
+ * Continue, Change), and is never the pane's Enter, which opens the focused
+ * pin's thread; the pane's own rule for its controls (PreviewPane
+ * `PANE_CONTROL`). Enter on a card's Clear opened the newest comment's
+ * thread over the page (decision-unpick, 390).
+ */
+export const PAGE_CONTROL =
+  "a[href], button, input, select, textarea, summary, [contenteditable], [role=button], [role=checkbox], [role=link], [role=menuitem], [role=option], [role=radio], [role=switch], [role=tab]";
+
+/**
+ * Whether a press that names `el` lands on blank space it holds, not on a
+ * thing: a wrapper, a card, a section, pressed between what stands in it.
+ * One that draws words of its own is what it says, one that holds nothing
+ * is what it draws (a picture, a swatch), and a control, or what stands in
+ * one, is pressed anywhere on it alike. By what `el` is and never where its
+ * parts are laid, so a pin reads the same at every width.
+ */
+export function holdsBlank(el: Element): boolean {
+  const standIn = embeds.read(el);
+  if (standIn) {
+    return standIn.remote.blank;
+  }
+  return (
+    el.namespaceURI === "http://www.w3.org/1999/xhtml" &&
+    !isContent(el) &&
+    !el.closest(PAGE_CONTROL) &&
+    [...el.children].some((child) => !UNSHOWN.has(child.localName))
+  );
+}
+
 /** Whether `el` is content however big it stands: it draws words, it is a frame, an embed named it, or it is a spot of the file viewer's (an image as big as the page is the image). */
 const isContent = (el: Element): boolean =>
   drawsWords(el) || isFrame(el) || !!embeds.read(el) || spotOf(el) === el;
@@ -1667,6 +1698,7 @@ export function remoteOf(el: Element): Remote {
   const { box: _box, ...anchor } = anchorOf(el);
   return {
     anchor,
+    blank: holdsBlank(el),
     box: { x: rect.x, y: rect.y, w: rect.width, h: rect.height },
     boxed: drawsBox(el),
     corners: cornersOf(el, rect),

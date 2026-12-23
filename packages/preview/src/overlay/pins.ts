@@ -23,9 +23,11 @@
  * (`anchor(<percentage>)`), so the browser moves it with the element through
  * every scroll, the window's or a scroller's, every layout and every
  * resize, and no script of the overlay's runs for it. A pin on words stands
- * on the element round them. The pins on one element are one anchored row,
+ * on the element round them. The pins on one thing are one anchored row,
  * in their numbers' order, `--spacing-inside` apart, so none covers
- * another. Near the viewport's edges the row tries the other sides of its
+ * another. One made on blank space, whichever element holds it (reading.ts
+ * `holdsBlank`) or the page as a whole, stands at its own point, and joins
+ * another's row only where its pill would cover that one's. Near the viewport's edges the row tries the other sides of its
  * point (`@position-try`), its tail corner turned to the point where the
  * browser says which side it took (an anchored container query). A pill
  * whose element its scrollers have scrolled out of view is not drawn
@@ -115,6 +117,7 @@ import { drawnHere } from "./made-view";
 import { motionOk } from "./motion";
 import type { DraftTarget, Pins } from "./pins-types";
 import { durationMs, type InkChrome } from "./radial";
+import { holdsBlank } from "./reading";
 import {
   bandsAt,
   type FootPad,
@@ -347,6 +350,8 @@ interface Spot {
   el: Element | null;
   /** The ink group it stands past, on the group's element. */
   ink?: string;
+  /** On blank space, pressed: it stands at its own point, not in its element's row. */
+  own: boolean;
   /** On the page as a whole at no point of it: the viewport's top-right corner. */
   page: boolean;
   point: { x: number; y: number };
@@ -355,9 +360,13 @@ interface Spot {
 /** A pin standing, and its pill. */
 type Placed = Spot & { pill: HTMLElement };
 
-/** One anchored row of pills: the element they stand on, the point the row's tail stands on, and its pills in order. */
+/** What a row's pills stand on: a thing itself, an ink group, or a point on blank space, by the first pin made there. */
+type RowKey = Element | string;
+
+/** One anchored row of pills: what they stand on, the element its box is anchored to, the point the row's tail stands on, and its pills in order. */
 interface Row {
   anchor: Anchorable;
+  key: RowKey;
   pills: HTMLElement[];
   point: { x: number; y: number };
 }
@@ -678,8 +687,13 @@ export function startPins(deps: PinsDeps): Pins {
     point: { x: number; y: number } | undefined
   ): Spot =>
     isPage(el) && !point
-      ? { el, page: true, point: { x: 0, y: 0 } }
-      : { el, page: false, point: point ?? { x: 1, y: 0 } };
+      ? { el, own: false, page: true, point: { x: 0, y: 0 } }
+      : {
+          el,
+          own: !!point && (isPage(el) || holdsBlank(el)),
+          page: false,
+          point: point ?? { x: 1, y: 0 },
+        };
   /** Whether a pin at `spot` stands at a point of the page as a whole. */
   const onWhole = (spot: Spot): boolean =>
     isPage(spot.el) && !(spot.page || spot.ink);
@@ -696,6 +710,7 @@ export function startPins(deps: PinsDeps): Pins {
     return {
       el: at.el,
       ink,
+      own: false,
       page: false,
       point: fractionsOn(pageBox(at.el), [at.box.x + at.box.w, at.box.y]),
     };
@@ -1305,10 +1320,15 @@ export function startPins(deps: PinsDeps): Pins {
       )
     );
 
-  /** Each row's box on the page, by the element it stands on, the anchor name that element takes for it, and the point it stands on there (fractions of its box, from its left and top). */
+  /** Each row's box on the page, by what it stands on: the element it is anchored to, the anchor name that element takes for it, and the point it stands on there (fractions of its box, from its left and top). */
   const rows = new Map<
-    Anchorable,
-    { box: HTMLElement; name: string; point: { x: number; y: number } }
+    RowKey,
+    {
+      anchor: Anchorable;
+      box: HTMLElement;
+      name: string;
+      point: { x: number; y: number };
+    }
   >();
   /**
    * The mark laid at each point of a page as a whole that a pin stands on,
@@ -1357,16 +1377,31 @@ export function startPins(deps: PinsDeps): Pins {
   const pageRow = document.createElement("cawco-pin-group");
   pageRow.setAttribute("data-page", "");
 
+  /** Row `key`'s box off the page, and its name off its element. */
+  const letGoRow = (key: RowKey) => {
+    const kept = rows.get(key);
+    if (kept) {
+      kept.box.remove();
+      nameOff(kept.anchor, kept.name);
+      rows.delete(key);
+    }
+  };
+
   /** `row`'s box, made with its anchor name on its element where it had none, standing on its point. */
   const rowBox = (row: Row): HTMLElement => {
-    let kept = rows.get(row.anchor);
+    let kept = rows.get(row.key);
+    // What it is anchored to drawn again: another box, on another name.
+    if (kept && kept.anchor !== row.anchor) {
+      letGoRow(row.key);
+      kept = undefined;
+    }
     if (!kept) {
       const name = anchorName();
       nameOn(row.anchor, name);
       const box = row.anchor.ownerDocument.createElement("cawco-pin-group");
       box.style.setProperty("position-anchor", name);
-      kept = { box, name, point: row.point };
-      rows.set(row.anchor, kept);
+      kept = { anchor: row.anchor, box, name, point: row.point };
+      rows.set(row.key, kept);
     }
     kept.point = row.point;
     const { box } = kept;
@@ -1388,12 +1423,10 @@ export function startPins(deps: PinsDeps): Pins {
   };
 
   /** The rows no draw stands now let go: off the page, and their names off their elements. */
-  const letGoRows = (standing: Set<Anchorable>) => {
-    for (const [anchor, { box, name }] of rows) {
-      if (!standing.has(anchor)) {
-        box.remove();
-        nameOff(anchor, name);
-        rows.delete(anchor);
+  const letGoRows = (standing: Set<RowKey>) => {
+    for (const key of [...rows.keys()]) {
+      if (!standing.has(key)) {
+        letGoRow(key);
       }
     }
   };
@@ -1407,7 +1440,7 @@ export function startPins(deps: PinsDeps): Pins {
    */
   const followTransforms = (drawn: Row[]) => {
     const standing = drawn.flatMap((row) => {
-      const kept = rows.get(row.anchor);
+      const kept = rows.get(row.key);
       return kept
         ? [
             {
@@ -1435,8 +1468,8 @@ export function startPins(deps: PinsDeps): Pins {
    * again first ({@link reanchor}), so a pin found again stands in this very
    * draw; what that and the pins gone write is written once the pills stand
    * ({@link settle}), as the overlay's own placing, which wakes no draw.
-   * The pins on one element stand in one row anchored to it, the comment
-   * being written last; every pill and row keeps its node, each brought to
+   * The pins on one thing stand in one row anchored to it, the comment
+   * being written last, and one on blank space at its own point; every pill and row keeps its node, each brought to
    * hold what is drawn now, a node moved only where it stands elsewhere.
    * Nothing here measures where a pill stands: CSS lays it on its element.
    * `following`: ink moved by a scroller and nothing else changed, so only
@@ -1526,15 +1559,80 @@ export function startPins(deps: PinsDeps): Pins {
     fitToPage(room, false);
   };
 
+  /** What {@link leadsOf} read at the last draw. */
+  let ledAt = "";
+  /**
+   * Of the pins on blank space among `standing`, in order, each whose pill
+   * would cover one before it, with the pin whose row it joins: pressed at
+   * nearly one point, two still read as two. Every other stands at its own.
+   */
+  const leadsOf = (
+    standing: { id: string; spot: Spot }[],
+    { gap, height }: Pick<Paint, "gap" | "height">
+  ): Map<string, string> => {
+    const leads = new Map<string, string>();
+    /** Each row so far: its first pin, its document, its tail's point on the page, and how many pills run after it. */
+    const ledBy: {
+      doc: Document | undefined;
+      id: string;
+      pills: number;
+      x: number;
+      y: number;
+    }[] = [];
+    for (const { id, spot } of standing) {
+      if (!spot.own) {
+        continue;
+      }
+      const doc = spot.el?.ownerDocument;
+      const [x, y] = pointOf(spot);
+      const over = ledBy.find(
+        (row) =>
+          row.doc === doc &&
+          Math.abs(y - row.y) < height &&
+          x > row.x - height &&
+          x < row.x + row.pills * (height + gap)
+      );
+      if (over) {
+        over.pills += 1;
+        leads.set(id, over.id);
+      } else {
+        ledBy.push({ doc, id, pills: 1, x, y });
+      }
+    }
+    return leads;
+  };
+  /** Whether the window's new size brought two pills on blank space over one another, or parted two: a draw lays their rows again. */
+  const rowsMoved = (): boolean =>
+    !!painted &&
+    JSON.stringify([
+      ...leadsOf(
+        [
+          ...[...placed].map(([id, spot]) => ({ id, spot })),
+          ...(drafted?.spot ? [{ id: DRAFT_PIN, spot: drafted.spot }] : []),
+        ],
+        painted
+      ),
+    ]) !== ledAt;
+
   /**
    * Each standing pin's pill painted and put in its row, the pins on one
-   * element in one row in their numbers' order, the comment being written
+   * thing, on one ink group or at one place of blank space ({@link
+   * leadsOf}) in one row in their numbers' order, the comment being written
    * last; a pin on the page as a whole in the row at the viewport's
    * corner. The pins whose element no box can anchor to, apart.
    */
   const standAll = (standing: { pin: Pin; spot: Spot }[], paint: Paint) => {
-    /** Each row by its element, in the order its first pill came. */
-    const byAnchor = new Map<Anchorable, Row>();
+    /** Each row by what it stands on, in the order its first pill came. */
+    const byKey = new Map<RowKey, Row>();
+    const draftAt = drafted ? draftSpot(drafted) : null;
+    const leads = leadsOf(
+      [
+        ...standing.map(({ pin, spot }) => ({ id: pin.id, spot })),
+        ...(draftAt ? [{ id: DRAFT_PIN, spot: draftAt }] : []),
+      ],
+      paint
+    );
+    ledAt = JSON.stringify([...leads]);
     const onPageAsWhole: HTMLElement[] = [];
     const unanchored: Pin[] = [];
     /** Where a pill at `spot` goes: the document it stands in, and the row it joins; null where no box can anchor to its element. */
@@ -1544,6 +1642,13 @@ export function startPins(deps: PinsDeps): Pins {
     ): { doc: Document; join: (pill: HTMLElement) => void } | null => {
       if (spot.page) {
         return { doc: document, join: (pill) => onPageAsWhole.push(pill) };
+      }
+      const led = byKey.get(leads.get(id) ?? "");
+      if (led) {
+        return {
+          doc: led.anchor.ownerDocument,
+          join: (pill) => led.pills.push(pill),
+        };
       }
       const at =
         spot.el && onWhole(spot)
@@ -1555,16 +1660,14 @@ export function startPins(deps: PinsDeps): Pins {
       if (!at) {
         return null;
       }
+      // By the thing itself, never what its box is anchored to: every shape of a drawing is anchored to its one `<svg>`.
+      const key = spot.own ? id : (spot.ink ?? spot.el ?? at.anchor);
       return {
         doc: at.anchor.ownerDocument,
         join: (pill) => {
-          const row = byAnchor.get(at.anchor) ?? {
-            anchor: at.anchor,
-            pills: [],
-            point: at.point,
-          };
+          const row = byKey.get(key) ?? { ...at, key, pills: [] };
           row.pills.push(pill);
-          byAnchor.set(at.anchor, row);
+          byKey.set(key, row);
         },
       };
     };
@@ -1578,7 +1681,6 @@ export function startPins(deps: PinsDeps): Pins {
         unanchored.push(pin);
       }
     }
-    const draftAt = drafted ? draftSpot(drafted) : null;
     const draftHome = draftAt ? homeOf(DRAFT_PIN, draftAt) : null;
     const draft = drawDraft(
       draftHome ? draftAt : null,
@@ -1587,7 +1689,7 @@ export function startPins(deps: PinsDeps): Pins {
     if (draft) {
       draftHome?.join(draft);
     }
-    return { onPageAsWhole, rows: [...byAnchor.values()], unanchored };
+    return { onPageAsWhole, rows: [...byKey.values()], unanchored };
   };
 
   /**
@@ -1625,7 +1727,7 @@ export function startPins(deps: PinsDeps): Pins {
       const sheet = held.firstElementChild;
       holdIn(held, sheet ? [sheet, ...holds] : holds);
     }
-    letGoRows(new Set(drawn.map((row) => row.anchor)));
+    letGoRows(new Set(drawn.map((row) => row.key)));
     forgetUnheld();
     laySpots();
     followTransforms(drawn);
@@ -1641,7 +1743,7 @@ export function startPins(deps: PinsDeps): Pins {
    * covers them: the person is reading them now.
    */
   function coverRows(): void {
-    for (const [anchor, { box, point }] of rows) {
+    for (const { anchor, box, point } of rows.values()) {
       const kept = [...box.children].some(
         (pill) =>
           pill === draftPill ||
@@ -1746,7 +1848,7 @@ export function startPins(deps: PinsDeps): Pins {
   // Where each pill stands, CSS keeps. Judged once the window's size holds
   // (steady-frame.ts): on each frame of a drag, every pin was judged again.
   const judgeAgain = () => {
-    if (judgedNow() === judgedAt) {
+    if (judgedNow() === judgedAt && !rowsMoved()) {
       // All the page scrolls through changed with its window.
       laySpots();
     } else {
