@@ -37,7 +37,7 @@ import {
 } from "@cawco/core/git-post";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { isOneOf } from "@cawco/core/one-of";
-import { toolOpens } from "@cawco/core/session-items";
+import { answeredPage, isItemOf, toolOpens } from "@cawco/core/session-items";
 import { secondsOf } from "@cawco/core/time";
 import { externalItemWords } from "@cawco/core/words/external-items";
 import { changeRequestWords } from "@cawco/core/words/forge";
@@ -57,12 +57,7 @@ import type {
 } from "@cawco/providers/provider";
 import { PROVIDER_IDS } from "@cawco/providers/provider";
 import type { ProviderFailure, RefusalKind } from "@cawco/providers/read-stop";
-import {
-  commentOfUrl,
-  itemOfUrl,
-  linkOfUrl,
-  repoAt,
-} from "@cawco/providers/registry";
+import { commentOfUrl, linkOfUrl, repoAt } from "@cawco/providers/registry";
 import { Effect, Schema } from "effect";
 import type { ExternalWriteDraft, WritesDb } from "./db/writes";
 
@@ -527,56 +522,64 @@ export const createWrites = (deps: WritesDeps) => {
   });
 
   /**
-   * What a session's call of a connection's write tool made, read off its
-   * answer (provider spec §2.8, last bullet): each URL in it that names a
-   * comment on a linked service is a comment it posted; each that names an
-   * issue or pull request, one it wrote, and one it opened only when the
-   * call creates one (core `toolOpens`). Answers the rows recorded.
+   * What a session's call of a connection's write tool made, read off where
+   * its answer names it (provider spec §2.8, last bullet; core
+   * `answeredPage`): a comment it posted, an issue or a pull request it
+   * opened when the call creates one (core `toolOpens`), or one it changed.
+   * What the item's description links to is not the call's. Answers whether
+   * it recorded one.
    */
   const recordAnswer = (input: {
+    /** The answer's parts. */
+    answer: readonly string[];
     /** What the tool was called with: with its name, whether it creates what its answer names. */
     input: unknown;
     projectId: string | null;
     sessionId: string;
     taskId: string | null;
-    text: string;
     tool: string;
-  }): number => {
-    const urls = new Set(input.text.match(URLS) ?? []);
+  }): boolean => {
     const opens = toolOpens(input.tool, input.input);
-    let recorded = 0;
-    for (const url of urls) {
-      const item = itemOfUrl(url);
-      const link = linkOfUrl(url);
-      if (!(item && link)) {
-        continue;
-      }
-      const commentId = commentOfUrl(url);
-      deps.db.writes.record({
-        projectId: input.projectId,
-        provider: item.provider,
-        host: item.host,
-        container: item.container,
-        kind: commentId ? "comment" : itemKindOf(link.kind),
-        key: item.key,
-        commentId: commentId ?? null,
-        url: commentId ? url : item.url,
-        by: byOf({ session: input.sessionId }),
-        taskId: input.taskId,
-        entryAt: null,
-        // What a tool's answer says of an item is that it names it: its
-        // opening is the one event it may have caused that it can be
-        // known by, and only a call that creates one opened it. A close or
-        // a label it made is not told apart.
-        events:
-          !commentId && opens.includes(itemKindOf(link.kind))
-            ? [eventKeys.opened(itemKindOf(link.kind), item.key)]
-            : [],
-        at: new Date(),
-      });
-      recorded += 1;
+    const url = answeredPage(
+      input.answer,
+      input.input,
+      opens.length > 0
+        ? isItemOf(opens)
+        : (page) => linkOfUrl(page) !== undefined
+    );
+    const item = url ? linkOfUrl(url) : undefined;
+    if (!(url && item)) {
+      return false;
     }
-    return recorded;
+    const commentId = commentOfUrl(url);
+    const kind = item.kind === "pr" ? "pr" : "issue";
+    const wrote = (): Pick<
+      ExternalWriteDraft,
+      "commentId" | "events" | "kind" | "url"
+    > => {
+      if (commentId) {
+        return { kind: "comment", commentId, url, events: [] };
+      }
+      // An answer says no more of an item than its page: its opening is the
+      // one event the call is known to have caused. A close or a label it
+      // made is not told apart.
+      return opens.length > 0
+        ? { kind, url: item.url, events: [eventKeys.opened(kind, item.key)] }
+        : { kind: "update", url: item.url, events: [] };
+    };
+    deps.db.writes.record({
+      ...wrote(),
+      projectId: input.projectId,
+      provider: item.provider,
+      host: item.host,
+      container: item.container,
+      key: item.key,
+      by: byOf({ session: input.sessionId }),
+      taskId: input.taskId,
+      entryAt: null,
+      at: new Date(),
+    });
+    return true;
   };
 
   /** Done once every write to `host`'s `container` asked before it has been recorded. */
@@ -585,12 +588,5 @@ export const createWrites = (deps: WritesDeps) => {
 
   return { issueOnce, post, recordAnswer, settled };
 };
-
-/** The ledger's kind for an item a tool's answer names. */
-const itemKindOf = (kind: string): "issue" | "pr" =>
-  kind === "pr" ? "pr" : "issue";
-
-/** URLs in a tool's answer: up to a quote, a bracket or whitespace. */
-const URLS = /https?:\/\/[^\s"'<>()[\]{}]+/gu;
 
 export type Writes = ReturnType<typeof createWrites>;
