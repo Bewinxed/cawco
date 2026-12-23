@@ -64,6 +64,9 @@ export interface ScrollPinHost {
   readonly arrivals: {
     readonly tickets: Map<string, Ticket>;
   };
+  readonly finder: {
+    readonly movedOn: () => void;
+  };
   readonly jumper: {
     readonly jumping: boolean;
     readonly jumpScrolled: (node: HTMLElement) => void;
@@ -476,6 +479,7 @@ export class ScrollPin {
     if (this.#host.seek.marked?.state === "on" || this.#host.seek.unfound) {
       this.#host.seek.letGo();
     }
+    this.#host.finder.movedOn();
     // The reader's scroll has the screen until it comes to rest: nothing
     // writes the scroll offset under a finger, its momentum or its bounce,
     // however near the tail it moves. The tail is taken back at rest, and
