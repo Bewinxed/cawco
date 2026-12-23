@@ -31,9 +31,12 @@ import type {
 import { median, tenths } from "@cawco/core/stage-measure";
 import { derivedName } from "@cawco/providers/derived-name";
 import type * as TraceEngine from "@paulirish/trace_engine";
+import { Semaphore } from "effect";
 import type { Browser, Page } from "playwright-core";
 import { z } from "zod";
+import { runPromise } from "./daemon-runtime";
 import { forcedAllNow } from "./in-page/page";
+import { fromPromise } from "./rejected";
 import {
   droppedByHarness,
   type Frame,
@@ -81,22 +84,30 @@ type Node = TraceEngine.Helpers.TreeHelpers.TraceEntryNode;
 type Profile = TraceEngine.Handlers.ModelHandlers.Samples.ProfileData;
 type Mark = TraceEngine.Types.Events.PerformanceMark;
 
-/** One play recorded with `categories`: Playwright's trace of it. */
-export async function recorded(
+/** The one recording under way: Chromium records one trace at a time for the whole browser, and every measured read on the machine shares the daemon's. */
+const recording = Semaphore.makeUnsafe(1);
+
+/** One play recorded with `categories`: Playwright's trace of it, once the recording before it has ended. */
+export const recorded = (
   browser: Browser,
   page: Page,
   categories: readonly string[],
   play: () => Promise<unknown>
-): Promise<Buffer> {
-  await browser.startTracing(page, { categories: [...categories] });
-  let trace: Buffer;
-  try {
-    await play();
-  } finally {
-    trace = await browser.stopTracing();
-  }
-  return trace;
-}
+): Promise<Buffer> =>
+  runPromise(
+    recording.withPermit(
+      fromPromise(async () => {
+        await browser.startTracing(page, { categories: [...categories] });
+        let trace: Buffer;
+        try {
+          await play();
+        } finally {
+          trace = await browser.stopTracing();
+        }
+        return trace;
+      })
+    )
+  );
 
 /** Every node under `node`, itself first, depth first. */
 function* within(node: Node): Generator<Node> {
