@@ -33,7 +33,7 @@
   import { failureWords } from "#lib/platform/hub-read.js";
   import { tickingClock } from "#lib/platform/motion/clock.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
-  import { formatDuration } from "#lib/utils/time.js";
+  import { formatDistanceToNow, formatDuration } from "#lib/utils/time.js";
 
   import ErrorText from "../ErrorText.svelte";
   import { conversationHref } from "../links";
@@ -227,6 +227,8 @@
   const asks = $derived.by(
     (): Array<{
       key: string;
+      /** When it was asked, ms epoch; undefined when its transcript line keeps no time. */
+      at: number | undefined;
       status: DelegateAskStatus;
       short: string;
       detail: string;
@@ -241,6 +243,7 @@
       if (record && record.asks > 0) {
         return record.pending.map((ask) => ({
           key: String(ask.id),
+          at: Date.parse(ask.createdAt),
           status: ask.status ?? "pending",
           short: askShortOf(ask.toolName, ask.payload.input ?? {}),
           detail: askDetailOf(ask.toolName, ask.payload.input ?? {}),
@@ -279,6 +282,7 @@
           }
           return {
             key: ask.id ?? `ask-${index}`,
+            at: ask.timestamp ? Date.parse(ask.timestamp) : undefined,
             status,
             short: askShort(ask.content),
             detail: askDetail(ask.content),
@@ -724,6 +728,18 @@
             </div>
           {:else}
             <span class="min-w-0 wrap-anywhere">{ask.short}</span>
+          {/if}
+          {#if ask.at !== undefined}
+            <!-- How long it has waited: the state of the work behind it. -->
+            <span class="ms-auto flex h-lh shrink-0 items-center">
+              <time
+                data-slot="when"
+                class="type-meta whitespace-nowrap text-tx-2"
+                datetime={new Date(ask.at).toISOString()}
+                title={new Date(ask.at).toLocaleString()}
+                >{formatDistanceToNow(new Date(ask.at))}</time
+              >
+            </span>
           {/if}
         </li>
       {/each}

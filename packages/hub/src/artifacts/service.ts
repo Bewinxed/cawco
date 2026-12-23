@@ -5701,15 +5701,20 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
     /**
      * What session `instanceId` waits on the person for through the
-     * artifacts it made into another session's panel (server.ts
-     * `restsOnPerson`, work-items.ts `onPerson`): each that asks him to
+     * artifacts it made into another session's panel (answer-waits.ts,
+     * work-items.ts `onAnswer`): each that asks him to
      * pick or judge and is handed up unopened to a holder that still takes
      * turns (its move: show it, or tell this maker), or that waits on him
      * there ({@link waitsOnPerson}); at its first open card.
      */
     madeWaiting: (
       instanceId: string
-    ): { artifactId: string; card: string | null; title: string }[] =>
+    ): {
+      artifactId: string;
+      card: string | null;
+      since: number | null;
+      title: string;
+    }[] =>
       db
         .ofMaker(instanceId)
         .filter((row) => {
@@ -5725,11 +5730,15 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
             !actsNoMore(owner);
           return handedAsks || waitsOnPerson(row);
         })
-        .map((row) => ({
-          artifactId: row.id,
-          card: factsOf(row).firstOpen,
-          title: row.title,
-        })),
+        .map((row) => {
+          const { asked, firstOpen } = factsOf(row);
+          return {
+            artifactId: row.id,
+            card: firstOpen,
+            since: asked ? Date.parse(asked.at) : null,
+            title: row.title,
+          };
+        }),
 
     /**
      * The artifacts session `makerId` made into `holderId`'s panel that

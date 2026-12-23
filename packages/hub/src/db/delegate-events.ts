@@ -7,6 +7,7 @@ import type {
   DelegateEventPayload,
   DelegateSummary,
 } from "@cawco/core/protocol";
+import { REACH_ASK_TOOL } from "@cawco/core/reach-rights";
 import { and, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import type { DbCore } from "./core";
 import { completedTurns, delegateEvents } from "./schema";
@@ -102,6 +103,18 @@ export interface DelegateEventsDb {
     parent: string,
     delegates: string[]
   ) => DelegateSummary[];
+  /**
+   * `instanceId`'s reach asks still waiting (reach-calls.ts), oldest first:
+   * on whom (the person, when the session that directs it can't grant it),
+   * since when, and what each asks. No ledger parks one: its row here is
+   * all that says it waits.
+   */
+  readonly openReachAsks: (instanceId: string) => {
+    on: "controller" | "person";
+    requestId: string;
+    since: number;
+    what: string;
+  }[];
   /** Files one exchange between a delegate and its parent, and hands back the row. */
   readonly recordDelegateEvent: (event: {
     instanceId: string;
@@ -229,6 +242,39 @@ export const delegateEventsDb = (core: DbCore): DelegateEventsDb => {
         .get();
       return row && delegateEventOf(row);
     },
+    openReachAsks: (instanceId) =>
+      db
+        .select()
+        .from(delegateEvents)
+        .where(
+          and(
+            eq(delegateEvents.instanceId, instanceId),
+            eq(delegateEvents.kind, "ask"),
+            eq(delegateEvents.status, "pending"),
+            eq(delegateEvents.toolName, REACH_ASK_TOOL)
+          )
+        )
+        .orderBy(delegateEvents.id)
+        .all()
+        .flatMap(({ createdAt, payload, requestId }) => {
+          const input = ("input" in payload && payload.input) || {};
+          return requestId
+            ? [
+                {
+                  on:
+                    input.onlyPerson === true
+                      ? ("person" as const)
+                      : ("controller" as const),
+                  requestId,
+                  since: createdAt.getTime(),
+                  what:
+                    typeof input.reason === "string"
+                      ? input.reason
+                      : REACH_ASK_TOOL,
+                },
+              ]
+            : [];
+        }),
     rewriteDelegateAsk: (requestId, input) => {
       db.update(delegateEvents)
         .set({ payload: { input } })

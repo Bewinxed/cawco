@@ -12,10 +12,10 @@ export type Activity = (typeof ACTIVITIES)[number];
 /**
  * What holds each session on the person: the asks and the Needs you
  * artifacts of its own that wait on them, each as the caller gave it. A
- * session held so is held as it rests (hub work-items.ts `onPerson`),
- * `delegate_list` names what it waits on (delegation-tree.ts), and fleet
- * watch's stall sweep and an account's admission read it. Something of a
- * session holds it while:
+ * session held so is one the person sees as needing them ({@link
+ * shownNeedingYou}), and an account's admission reads it; whether a session
+ * waits on anyone's answer at all is a wider question (hub
+ * answer-waits.ts). Something of a session holds it while:
  *
  * - an ask is parked under it for the person: a permission, a question
  *   `ask` put, a post held for them. One routed to the session's parent

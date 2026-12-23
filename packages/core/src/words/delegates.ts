@@ -73,13 +73,19 @@ export const delegateWaitWords = {
   /** The note's title, by what it tells. */
   waitsLine: (delegate: string) => `${delegate} waits on the person`,
   /**
-   * A delegate's state in `delegate_list` while it waits on the person
-   * itself (hub work-items.ts `onPerson`): `what`, each card as its link and
-   * each ask as {@link listedAsk}.
+   * A delegate's open questions in `delegate_list` (hub answer-waits.ts):
+   * `who` is to answer them, and `what`, each a {@link listedCard} or a
+   * {@link listedAsk}.
    */
-  listed: (what: string) => `waits on the person: ${what}`,
-  /** One ask in {@link listed}, `what` quoted. */
-  listedAsk: (what: string) => `the ask ${what}`,
+  listed: (who: string, what: string) => `waits on ${who}: ${what}`,
+  /** One card in {@link listed}, by its link; `since`: how long ago it was put, when known. */
+  listedCard: (link: string, since: string | null) =>
+    since === null ? link : `${link} (asked ${since})`,
+  /** One ask in {@link listed}, `what` quoted, with the request `answer_delegate` names it by. */
+  listedAsk: (what: string, request: string, since: string | null) =>
+    `the ask ${what} (${[`request ${request}`, ...(since === null ? [] : [`asked ${since}`])].join(", ")})`,
+  /** Who answers an ask routed to its asker's parent, in {@link listed}. */
+  theController: "the session that directs it, by answer_delegate",
   personsNowLine: (delegate: string) => `${delegate}'s ask is the person's now`,
   endedLine: (delegate: string) => `${delegate}'s ask to the person ended`,
   tookOverLine: (delegate: string) =>

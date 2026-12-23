@@ -38,7 +38,7 @@
  *    ({@link ArtifactAsked.movedAt}). That retires its open questions,
  *    never an answer he hasn't read. A writer whose work item is live
  *    never moves on so: its item rests on its asks until they are answered
- *    or it ends (rule 4; hub work-items.ts `onPerson`), whatever its parent
+ *    or it ends (rule 4; hub work-items.ts `onAnswer`), whatever its parent
  *    wakes it to say. Nor does one that showed an artifact another session
  *    made while that maker's item is live: the ask stands while its maker
  *    works, whoever showed it (service.ts `makerWorks`).

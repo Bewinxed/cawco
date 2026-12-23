@@ -27,6 +27,7 @@ import { imageGenerationWords } from "@cawco/core/words/image-generation";
 import { pauseClock } from "@cawco/core/words/machine-pause";
 import { workWords } from "@cawco/core/words/work";
 import { namedAndMore } from "@cawco/providers/names";
+import type { AnswerWait } from "../answer-waits";
 import type { DelegateResult } from "../delegate-result";
 import type { HandoffResult } from "../delegation-actions";
 import {
@@ -39,7 +40,7 @@ import {
 } from "../delegation-tree";
 import type { SessionList, SessionListRow } from "../session-list";
 import type { Step } from "../transcript-steps";
-import type { PersonWait, QueuedDelegate } from "../work-items";
+import type { QueuedDelegate } from "../work-items";
 import { excludedNamed, type HeldWork } from "../workspaces";
 import { ago, ahead, count, lasted, lines, quote } from "./words";
 
@@ -53,18 +54,39 @@ const tagOf = (node: Pick<DelegateNode, "instanceId" | "name">): string =>
     ? node.name
     : `${node.name}#${shortId(node.instanceId)}`;
 
-/** What a delegate resting on the person waits on: each card by its link, each ask by what it asks. */
-const personWords = (wait: PersonWait): string =>
-  delegateWaitWords.listed(
+/** The open questions a delegate waits on, by who is to answer each: a card by its link, an ask by what it asks and the request its answer names, each with since when. */
+const answerWords = (wait: AnswerWait, now: number): string[] => {
+  const since = (asked: number | null) =>
+    asked === null ? null : ago(asked, now);
+  const byWho = Map.groupBy(
     [
-      ...wait.cards.map((one) =>
-        one.card
-          ? decisionLink(one.artifactId, one.card, one.title)
-          : artifactLink(one.artifactId, one.title)
-      ),
-      ...wait.asks.map((what) => delegateWaitWords.listedAsk(quote(what))),
-    ].join(", ")
+      ...wait.cards.map((one) => ({
+        on: one.member ?? delegateWaitWords.thePerson,
+        said: delegateWaitWords.listedCard(
+          one.card
+            ? decisionLink(one.artifactId, one.card, one.title)
+            : artifactLink(one.artifactId, one.title),
+          since(one.since)
+        ),
+      })),
+      ...wait.asks.map((one) => ({
+        on:
+          one.on === "controller"
+            ? delegateWaitWords.theController
+            : delegateWaitWords.thePerson,
+        said: delegateWaitWords.listedAsk(
+          quote(one.what),
+          one.requestId,
+          since(one.since)
+        ),
+      })),
+    ],
+    (one) => one.on
   );
+  return [...byWho].map(([who, questions]) =>
+    delegateWaitWords.listed(who, questions.map((one) => one.said).join(", "))
+  );
+};
 
 /** A delegate's state and its age, in words. */
 const stateWords = (node: DelegateNode, now: number): string => {
@@ -74,11 +96,14 @@ const stateWords = (node: DelegateNode, now: number): string => {
     case "failed":
     case "cancelled": {
       const ended = node.endedAt ? Date.parse(node.endedAt) : now;
-      return `${node.state} ${ago(ended, now)}, after ${lasted(ended - started)}`;
+      return [
+        `${node.state} ${ago(ended, now)}, after ${lasted(ended - started)}`,
+        ...(node.onAnswer ? answerWords(node.onAnswer, now) : []),
+      ].join("; ");
     }
     case "waiting": {
       const said = [
-        ...(node.onPerson ? [personWords(node.onPerson)] : []),
+        ...(node.onAnswer ? answerWords(node.onAnswer, now) : []),
         ...(node.waitingOn
           ? [
               `waiting on ${quote(node.waitingOn.reason)}${node.waitingOn.until ? ` until ${ahead(node.waitingOn.until, now)}` : ""}`,

@@ -57,13 +57,6 @@ export const stepWaitWords = {
   /** finish_item's answer and the report: the waits that ended with the item, never sent. */
   endedWithItem: (waits: readonly string[]) =>
     `Your plan's waits ended with it, unwoken: ${waits.join("; ")}.`,
-  /**
-   * The still-open word to a work item whose turn ended while a step of its
-   * plan waits: once a stretch, since a turn of it ended waiting counts for
-   * nothing.
-   */
-  itemWaiting: (count: number) =>
-    `Your work item is still open, waiting on ${count === 1 ? "a step of your plan" : `${count} steps of your plan`}. End your turn: its end wakes you. If you no longer wait, take the wait off the step or finish the item.`,
   /** A `within` that is no duration. */
   withinUnread: (written: string) =>
     `“${written}” is not a duration the hub reads: write a number and a unit, like 90s, 10m, 2h, 1d or 1h30m.`,

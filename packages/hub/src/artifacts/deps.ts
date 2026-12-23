@@ -314,7 +314,7 @@ export interface ArtifactServiceDeps {
   /**
    * Whether the session runs a work item that is live: its own asks rest
    * on the person until answered or the item ends, so a turn's end never
-   * moves it on from them (needs.ts rule 2, work-items.ts `onPerson`).
+   * moves it on from them (needs.ts rule 2, work-items.ts `onAnswer`).
    */
   itemLive: (instance: InstanceRow) => boolean;
   /**
