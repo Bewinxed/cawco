@@ -235,6 +235,10 @@ export const reachWords = {
   askSettled: (requestId: string) =>
     `${requestId} waits on no one now: it was answered.`,
 
+  /** `answer_delegate`, or the person, on a reach ask whose delegate's work ended before any answer. */
+  askWithdrawn: (requestId: string) =>
+    `${requestId} waits on no one now: its delegate's work ended before it was answered.`,
+
   /** `delegate_list`'s heading over the grants standing under the caller. */
   listHeading:
     "Reach granted under you (reach_grant with revoke=true takes one back):",

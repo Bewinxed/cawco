@@ -107,6 +107,7 @@ export type AskRoutingContext = Pick<
   | "db"
   | "delegateWaits"
   | "endOwedNotices"
+  | "endedForGood"
   | "homeLoginMoveOf"
   | "hubAsks"
   | "inCustody"
@@ -122,6 +123,7 @@ export type AskRoutingContext = Pick<
   | "publishUsage"
   | "pulses"
   | "push"
+  | "reachCalls"
   | "registry"
   | "sessionName"
   | "settlePending"
@@ -172,6 +174,9 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     // unless it ended for good.
     ctx.hubAsks.turnEnded(instanceId);
     ctx.hubAsks.withdrawEnded(instanceId);
+    if (ctx.endedForGood(instanceId)) {
+      ctx.reachCalls.withdrawEnded(instanceId);
+    }
     if (!outlived) {
       // If it runs again, a permission prompt or a question it was halted
       // on stays as the hub's own ask, and the person's answer wakes it.

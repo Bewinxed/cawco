@@ -14,6 +14,8 @@
  *   the route a delegate's ask takes (ask-routing.ts `askParent`), and the
  *   parent's `answer_delegate` answers it ({@link ReachCalls.answer}):
  *   allowed, the grant is written; denied, the delegate is told so.
+ *   One whose delegate's work ends first waits on no one from then
+ *   ({@link ReachCalls.withdrawEnded}).
  * - {@link ReachCalls.messages}: `handoff`'s sender check, the message
  *   right of reach.ts.
  * - {@link ReachCalls.listed}: the grants standing under a session, as
@@ -71,10 +73,12 @@ export interface ReachCallsDeps {
     | "artifacts"
     | "delegateAsk"
     | "getInstancesByIds"
+    | "openReachAsks"
     | "reachGrants"
     | "recordDelegateEvent"
     | "rewriteDelegateAsk"
     | "settleDelegateAsk"
+    | "withdrawDelegateAsk"
   >;
   /** The one send path (sends.ts `deliverSend`): a problem when the send may not go. */
   deliverSend: (envelope: HubEnvelope<"send">) => unknown;
@@ -369,7 +373,10 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
     if (recorded.status !== "pending") {
       return problem(409, {
         code: "reach-ask-settled",
-        detail: reachWords.askSettled(requestId),
+        detail:
+          recorded.status === "withdrawn"
+            ? reachWords.askWithdrawn(requestId)
+            : reachWords.askSettled(requestId),
       });
     }
     const delegate = one(recorded.instanceId);
@@ -517,6 +524,21 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
       );
       deps.db.settleDelegateAsk(requestId, allow ? "answered" : "denied");
       return answered;
+    },
+    /**
+     * The reach asks of `instanceId` still open, withdrawn as its work ends
+     * (its item finished, failed or was stopped) or the session does for
+     * good: no work waits on the reach any more, so nobody is asked for it.
+     */
+    withdrawEnded: (instanceId: string): void => {
+      const open = deps.db.openReachAsks(instanceId);
+      const delegate = open.length > 0 ? one(instanceId) : undefined;
+      for (const { requestId } of open) {
+        const withdrawn = deps.db.withdrawDelegateAsk(requestId);
+        if (withdrawn && delegate) {
+          deps.publishDelegateEvent(delegate.machineId, withdrawn);
+        }
+      }
     },
     /**
      * The reach ask `asked` as `controller`, whose it is since its delegate
