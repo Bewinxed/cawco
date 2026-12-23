@@ -9911,7 +9911,9 @@ export const createServer = (
     if (closed === undefined) {
       pending.resolve(requestId);
     } else {
-      pending.resolve(requestId, "cancelled", { closed });
+      pending.resolve(requestId, "cancelled", {
+        closed: { by: "hub", why: closed },
+      });
     }
   };
 
