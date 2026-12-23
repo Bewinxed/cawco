@@ -141,6 +141,15 @@
   const asks = $derived(PICK.test(source));
   /** What its pieces hand up to its glass group (a Preview's Open in panel). */
   const handed = provideBlockActs();
+  /**
+   * It has an act to stand beside it, now or once it is written whole: the
+   * room at its side is kept for one alone. A Pick with none takes the
+   * reply's whole measure, as its kept page does; short of it by that room,
+   * its options went compact on a desk and left out their lines.
+   */
+  const keepsActs = $derived(
+    !still && (mode === "promoted" || !asks || handed.list.size > 0)
+  );
   function parsed(result: ParseResult | null) {
     unparsed = !result?.root;
   }
@@ -231,7 +240,7 @@
   data-slot="inline-block"
   data-state={mode}
   data-marked={marked}
-  data-acts={still ? undefined : ""}
+  data-acts={keepsActs ? "" : undefined}
   style:--mark-in={marked
     ? "fade-in var(--duration-slow) var(--ease-out)"
     : undefined}
@@ -308,7 +317,7 @@
          at its side, so it never stands on what the block holds; that room
          is the block's own box, so the hover holds on the way to it. There
          under a hover or focus on a desk, always under a finger. -->
-    {#if actShown}
+    {#if actShown && keepsActs}
       <div
         class="absolute end-0 top-0 flex flex-col gap-items opacity-0 transition-opacity duration-(--duration-base) group-hover/block:opacity-100 focus-within:opacity-100 coarse:opacity-100"
       >
