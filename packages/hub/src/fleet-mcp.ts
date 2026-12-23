@@ -152,14 +152,23 @@ const RENEW_TRIES: BackoffPolicy = {
   giveUp: { afterTries: 6 },
 };
 /**
- * After a renewal that landed on none of its tries, the next waits from 30
- * s, doubling to 15 min; renewals that have failed for a day end the
- * sign-in, and the person is asked to sign in again ({@link FleetMcp.#end}).
+ * After a renewal the provider answered with a failure on each of its tries,
+ * the next waits from 30 s, doubling to 15 min; a day of such answers ends
+ * the sign-in, and the person is asked to sign in again ({@link FleetMcp.#end}).
  */
-const RENEW_COOLING: BackoffPolicy = {
+const REFUSED_COOLING: BackoffPolicy = {
   firstMs: 30_000,
   mostMs: 15 * MINUTE_MS,
   giveUp: { afterMs: DAY_MS },
+};
+/** The same waits after a renewal no server answered, which never end the sign-in. */
+const UNANSWERED_COOLING: BackoffPolicy = {
+  firstMs: 30_000,
+  mostMs: 15 * MINUTE_MS,
+  giveUp: {
+    never:
+      "a server that is down has refused nothing: its sign-in is good again once it is back, and only a request for its tools tries",
+  },
 };
 /** A refresh starts this long before its access token expires, behind requests still using it. */
 const REFRESH_AHEAD_MS = 60_000;
@@ -245,14 +254,17 @@ interface Reprobing {
 
 /**
  * A server whose last renewal landed on none of its tries: no renewal before
- * `until`. `next` is the step of its {@link RENEW_COOLING} schedule, whose
- * state is the cool-down's series: it starts over once a renewal lands.
+ * `until`. `next` is the step of its schedule ({@link UNANSWERED_COOLING}
+ * when `unanswered`, else {@link REFUSED_COOLING}), whose state is the
+ * cool-down's series: it starts over once a renewal lands, or fails the
+ * other way.
  */
 interface Cooling {
   next: (
     now: number,
     input: unknown
   ) => Pull.Pull<[BackoffTries, Duration.Duration], never, BackoffTries>;
+  unanswered: boolean;
   until: number;
   why: string;
 }
@@ -1216,7 +1228,7 @@ export class FleetMcp {
       const renewed: Renewed = yield* Effect.retry(once, waits).pipe(
         Effect.catchTag("RenewFailed", (last) =>
           Effect.flatMap(Ref.get(failed), (tries) =>
-            this.#coolDown(name, held, last.words, tries)
+            this.#coolDown(name, held, last, tries)
           )
         )
       );
@@ -1229,20 +1241,25 @@ export class FleetMcp {
 
   /**
    * A renewal that landed on none of its `tried` tries: the next waits,
-   * longer each time ({@link RENEW_COOLING}), the sign-in kept. Renewals
-   * that have failed for a day end it, as a refusal does, so the person is
-   * asked to sign in again.
+   * longer each time, the sign-in kept. A provider that has answered with
+   * failures for a day ends it ({@link REFUSED_COOLING}), so the person is
+   * asked to sign in again; a server that is down never does
+   * ({@link UNANSWERED_COOLING}).
    */
   #coolDown(
     name: string,
     held: NonNullable<OAuthRow["tokens"]>,
-    why: string,
+    { unanswered, words: why }: RenewFailed,
     tried: number
   ): Effect.Effect<Renewed> {
     return Effect.gen({ self: this }, function* () {
+      const cooling = this.#cooling.get(name);
       const next =
-        this.#cooling.get(name)?.next ??
-        (yield* Schedule.toStep(backoffSchedule(RENEW_COOLING)));
+        cooling?.unanswered === unanswered
+          ? cooling.next
+          : yield* Schedule.toStep(
+              backoffSchedule(unanswered ? UNANSWERED_COOLING : REFUSED_COOLING)
+            );
       const now = yield* Clock.currentTimeMillis;
       const step = yield* next(now, why).pipe(
         Effect.map(([, delay]) => ({ ms: Duration.toMillis(delay) })),
@@ -1256,7 +1273,12 @@ export class FleetMcp {
         );
         return { stopped: signedOut() } satisfies Renewed;
       }
-      this.#cooling.set(name, { next, until: Date.now() + step.ms, why });
+      this.#cooling.set(name, {
+        next,
+        unanswered,
+        until: Date.now() + step.ms,
+        why,
+      });
       console.warn(
         `[fleet-mcp] ${name}: renewing the sign-in got ${why} on all ${tried} tries; the sign-in stands, requests that need it are answered 502 to retry, and the hub tries again in ${Math.round(step.ms / 1000)} s`
       );
