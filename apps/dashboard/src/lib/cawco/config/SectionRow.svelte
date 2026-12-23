@@ -92,7 +92,7 @@
 
 <li
   data-slot="item"
-  class="row-cells min-w-0 gap-y-inside rounded-sm data-flash:animate-row-flash"
+  class="row-cells min-w-0 rounded-sm data-flash:animate-row-flash"
   data-flash={flash || undefined}
   data-flip
   data-row-name={name}
@@ -206,8 +206,13 @@
     </span>
   </div>
   {#if below || note}
+    <!-- What stands under the row, with its room round it. Holding no
+         element it is not there at all: `:empty` never matches here, for
+         the space Svelte leaves between two blocks. A line that folds in
+         alone folds its room with it (design.css `folds-room`), so
+         the rows after it move once, with the line. -->
     <div
-      class="col-span-2 col-start-4 flex min-w-0 flex-col gap-items pb-items empty:hidden max-phone:col-span-4 max-phone:col-start-2"
+      class="col-span-2 col-start-4 flex min-w-0 flex-col gap-items folds-room pt-inside pb-items not-has-[>*]:hidden max-phone:col-span-4 max-phone:col-start-2"
     >
       {#if note}
         <p
