@@ -78,11 +78,15 @@ const HANDED_SOCKETS: readonly string[] = [
  *   `credentialHeader`).
  * - `CAWCO_HUB_URL`: `cawco tool` finds its hub by it first (cli/src/discover.ts
  *   `discoverHub`: `const explicit = hub ?? readEnv(CAWCO_ENV.hubUrl)`).
+ * - `CAWCO_SESSIOND_TREE`: read by the session's keeper from the environment
+ *   of whatever the session started, to tell it as the session's where the
+ *   machine keeps no cgroups (core child-tree.ts `markOf`).
  */
 export const SESSION_CAWCO_ENV: readonly string[] = [
   CAWCO_ENV.instanceId,
   CAWCO_ENV.sessionCredential,
   CAWCO_ENV.hubUrl,
+  CAWCO_ENV.sessiondTree,
 ];
 
 /** `env`'s defined entries that are not CawCo's own process's and that `keep` keeps. */

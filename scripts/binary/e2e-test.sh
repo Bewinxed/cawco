@@ -1563,10 +1563,10 @@ start_prunes_stale() {
 export -f env_is_clean handover_on_joined_machine start_prunes_stale
 rig_handover() {
   # The CAWCO_* a session may carry (env_is_clean), read from core so a renamed one cannot fall out of step: those its
-  # tools read (SESSION_CAWCO_ENV), and the keeper's tree mark (CAWCO_ENV.sessiondTree), which sessiond itself puts in
-  # each child it starts and reads back to end what the child left running, and no tool reads.
+  # tools read, and the keeper's tree mark, which sessiond itself puts in each child it starts and reads back to end
+  # what the child left running (SESSION_CAWCO_ENV).
   export SESSION_CAWCO_ALLOWED
-  SESSION_CAWCO_ALLOWED=$(cd "$here/../.." && bun -e 'const { SESSION_CAWCO_ENV } = await import("./packages/core/src/session-env.ts"); const { CAWCO_ENV } = await import("./packages/core/src/cawco-env.ts"); console.log([...SESSION_CAWCO_ENV, CAWCO_ENV.sessiondTree].join("|"))')
+  SESSION_CAWCO_ALLOWED=$(cd "$here/../.." && bun -e 'const { SESSION_CAWCO_ENV } = await import("./packages/core/src/session-env.ts"); console.log(SESSION_CAWCO_ENV.join("|"))')
   [[ -n $SESSION_CAWCO_ALLOWED ]]
   fleet base "$BASE" "hub joiner" "hub joiner"
   setup_done
