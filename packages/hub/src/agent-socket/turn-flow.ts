@@ -20,6 +20,7 @@ import {
 import { briefingsObserve } from "../briefings";
 import type { HubContext } from "../hub-context";
 import { outlivesSession, unreadFields } from "../pending";
+import { showsTurn } from "../turn-state";
 import { type FrameAnswer, type FrameRun, onSessionFrame } from "./frame-run";
 import { runTurnEnded } from "./turn-ended";
 import { type TurnEndedContext, turnEndedStepsOf } from "./turn-ended-steps";
@@ -183,11 +184,7 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
     ({ message, agentFrame, internal }, frame, instanceId) => {
       // A turn's first frame opens it before anything reads it:
       // a refusal below reads this turn's state, not the last's.
-      if (
-        frame.message.type === "assistant" ||
-        frame.message.type === "user" ||
-        frame.message.type === "stream_event"
-      ) {
+      if (showsTurn(frame.message)) {
         ctx.turnUnderWay(instanceId);
       }
       // Claude Code's error in the model's place: what it says of

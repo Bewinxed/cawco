@@ -1,6 +1,33 @@
 import { cawcoToolOf } from "@cawco/core/cawco-tools";
 import { NO_REPLY_TOOL } from "@cawco/core/no-reply";
-import type { NeutralAssistantBlock } from "@cawco/core/session-messages";
+import type {
+  NeutralAssistantBlock,
+  NeutralMessage,
+} from "@cawco/core/session-messages";
+
+/**
+ * Whether `message` shows a turn of its session under way, so opens one: its
+ * model's words or calls, or a prompt it was given. A tool's result alone
+ * opens none, as the call it answers did: one that comes after the turn is a
+ * command's that ran on past it (Codex says it at rest, agy as a cancel
+ * closes its calls), and no turn's end would follow. Nor does a subagent's
+ * frame, which runs on past its parent's turn when it is in the background
+ * (Claude Code, OpenCode).
+ */
+export const showsTurn = (message: NeutralMessage): boolean => {
+  if (message.type === "user") {
+    const { content } = message.message;
+    return (
+      !message.parent_tool_use_id &&
+      (typeof content === "string" ||
+        content.some((block) => block.type !== "tool_result"))
+    );
+  }
+  return (
+    (message.type === "assistant" || message.type === "stream_event") &&
+    !message.parent_tool_use_id
+  );
+};
 
 /** What a turn said by its end, for whoever hears it end. */
 export interface TurnWords {

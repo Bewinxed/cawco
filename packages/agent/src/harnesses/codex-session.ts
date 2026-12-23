@@ -28,6 +28,7 @@ import { CODEX } from "@cawco/core/harness/codex";
 import { type SharedMode, sharedModeNamed } from "@cawco/core/harness/modes";
 import { isRecord } from "@cawco/core/is-record";
 import { makeLock } from "@cawco/core/keyed-lock";
+import { outputTail } from "@cawco/core/output-tail";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import {
   CONTROL_CONTEXT_USAGE,
@@ -55,6 +56,7 @@ import { withSkillMarkers } from "@cawco/core/skill-words";
 import { withPastedText } from "@cawco/core/transcript-rules";
 import { pricedRequest } from "@cawco/core/usage/pricing";
 import { deniedToolWords } from "@cawco/core/words/denied-tools";
+import { workWords } from "@cawco/core/words/work";
 import { Deferred, Exit } from "effect";
 import { runPromise } from "../daemon-runtime";
 import { delegationMcp, MCP_SERVER_NAME } from "../delegation";
@@ -262,6 +264,8 @@ class CodexSession implements HarnessSession {
   #effort: ReasoningEffort | undefined;
   /** The turn running, by Codex's id. */
   #turn: string | undefined;
+  /** Whether no turn of the thread runs, one running as this agent took it back included. */
+  #resting = true;
   /** Settled when the running turn ends, for a send that waits for it ({@link #hand}). */
   #ended: Deferred.Deferred<void> | undefined;
   #turnStartTokens: V2.TokenUsageBreakdown | undefined;
@@ -520,6 +524,7 @@ class CodexSession implements HarnessSession {
     });
     this.#adopted(resumed.thread);
     if (resumed.thread.status.type === "active") {
+      this.#resting = false;
       this.#setBusy(true);
     }
   }
@@ -564,6 +569,7 @@ class CodexSession implements HarnessSession {
       return;
     }
     this.#turn = turn;
+    this.#resting = false;
     this.#turnStartTokens = this.#tokens?.total;
     this.#turnError = undefined;
     this.#lastText = "";
@@ -715,6 +721,35 @@ class CodexSession implements HarnessSession {
         },
       });
     }
+    if (item.type === "commandExecution" && parent === null && this.#resting) {
+      this.#tellEnded(item);
+    }
+  }
+
+  /**
+   * A command that ran on past its turn has ended with none running: put
+   * into the thread's history for its next turn. Codex keeps what the
+   * command printed for a poll of its terminal and never tells the model it
+   * ended (core `unified_exec/async_watcher.rs`: its end is an event for the
+   * client alone).
+   */
+  #tellEnded(item: Extract<V2.ThreadItem, { type: "commandExecution" }>): void {
+    const thread = this.sessionId;
+    if (!thread || this.#state.exited) {
+      return;
+    }
+    const code = item.exitCode === null ? "" : `Exit code ${item.exitCode}\n`;
+    this.#inject(
+      thread,
+      workWords.commandEnded(
+        item.command,
+        `${code}${outputTail(item.aggregatedOutput ?? "")}`
+      )
+    ).catch((error: unknown) =>
+      console.warn(
+        `[codex] ${this.#ctx.instanceId}: its next turn isn't told that command ${item.id} ended: ${error instanceof Error ? error.message : String(error)}`
+      )
+    );
   }
 
   /** An answer, or its thinking, written whole. */
@@ -763,6 +798,7 @@ class CodexSession implements HarnessSession {
 
   #turnEnded(turn: V2.Turn): void {
     this.#turn = undefined;
+    this.#resting = true;
     if (this.#ended) {
       Deferred.doneUnsafe(this.#ended, Exit.void);
     }
@@ -968,19 +1004,7 @@ class CodexSession implements HarnessSession {
    */
   #keepNote(thread: string, uuid: string, text: string): void {
     this.#unread.add(uuid);
-    this.#handed
-      .run(() =>
-        this.#peer.request("thread/inject_items", {
-          threadId: thread,
-          items: [
-            {
-              type: "message",
-              role: "user",
-              content: [{ type: "input_text", text }],
-            },
-          ],
-        })
-      )
+    this.#inject(thread, text)
       .then(() => {
         this.#unread.delete(uuid);
         this.#emit({
@@ -991,6 +1015,22 @@ class CodexSession implements HarnessSession {
         });
       })
       .catch((error: unknown) => this.#refusedSend(uuid, error));
+  }
+
+  /** Words put into the thread's history behind the sends before them: Codex runs nothing on them, and its next turn reads them. */
+  #inject(thread: string, text: string): Promise<unknown> {
+    return this.#handed.run(() =>
+      this.#peer.request("thread/inject_items", {
+        threadId: thread,
+        items: [
+          {
+            type: "message",
+            role: "user",
+            content: [{ type: "input_text", text }],
+          },
+        ],
+      })
+    );
   }
 
   /**
