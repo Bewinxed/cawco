@@ -7941,9 +7941,10 @@ export const createServer = (
     },
   });
   // A hub that requires paired devices keys its own machine at every start,
-  // so its agent never waits for a click.
+  // so its agent never waits for a click. One built only to be read has no
+  // machine of its own: the key would go to the live hub's.
   const keyAtStart = () => {
-    if (hubAuth.mode() === "pairing") {
+    if (serves && hubAuth.mode() === "pairing") {
       detach(keyOwnMachine(), "own machine key");
     }
   };

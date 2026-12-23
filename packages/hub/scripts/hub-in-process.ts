@@ -20,8 +20,8 @@ export const writeFixtureKey = (dir: string): void => {
 /**
  * A hub built in this process on a database file of the caller's: its
  * migrations run as it opens, as a real start's do, and its routes answer
- * through `hub.handle(request)` with no port. HOME and CAWCO_DB_PATH are
- * set before the hub's modules load, since config.ts reads them once, at
+ * through `hub.handle(request)` with no port. HOME, the XDG folders and
+ * CAWCO_DB_PATH are set before the hub's modules load, since config.ts reads them once, at
  * import; so this is the first thing that imports them, and it throws when
  * something in this process loaded them before on another database (a probe
  * spec that calls it runs in a process of its own: probe kit `ownProcess`).
@@ -37,6 +37,10 @@ export const writeFixtureKey = (dir: string): void => {
 export async function hubInProcess(dbPath: string, home: string) {
   process.env.CAWCO_DB_PATH = dbPath;
   process.env.HOME = home;
+  // Named in the shell that runs a check, each stands over HOME (core
+  // paths/roots.ts), and this hub would write in the person's own folders.
+  process.env.XDG_CONFIG_HOME = join(home, ".config");
+  process.env.XDG_DATA_HOME = join(home, ".local", "share");
   process.env.CAWCO_NO_MDNS = "1";
   const { Effect, Layer } = await import("effect");
   const { DB_PATH, HUB_VERSION } = await import("../src/config");
