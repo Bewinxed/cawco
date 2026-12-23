@@ -175,8 +175,6 @@ export const triggerWords = {
   heldThing: (project: string) => `what ${project} held`,
   /** The kind of note a hub-started session's conclusion is, its last line (core harness.ts `ITEM_CONCLUDED`). */
   concludedKind: "Done",
-  /** What came with a trigger, sent after a fresh session's brief. */
-  carried: "What came with it.",
   /** The headline the hub writes on a fresh session it ended idle that wrote none. */
   endedIdle: (idleMinutes: number) =>
     `Ended after ${idleMinutes} idle minutes with nothing of its own pending.`,

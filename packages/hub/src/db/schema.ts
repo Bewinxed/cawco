@@ -342,6 +342,11 @@ const sealedJson = <S extends z.ZodType>(schema: S) =>
  */
 const SendEnvelopeSchema: z.ZodType<Envelope<SendPayload>> =
   EnvelopeShape.unwrap().extend({ payload: SendPayloadShape });
+/** What a send carries beside its words, as a held trigger keeps it ({@link heldTriggers}). */
+const CarriedSchema = SendPayloadShape.unwrap().pick({
+  attachments: true,
+  images: true,
+});
 /** A session's start as its machine is handed it, as its column keeps it (db instances.ts reads it back as one). */
 const SpawnEnvelopeSchema: z.ZodType<Envelope<SpawnPayload>> =
   EnvelopeShape.unwrap().extend({ payload: SpawnPayloadSchema });
@@ -7768,6 +7773,8 @@ export const heldTriggers = sqliteTable(
     what: text("what").notNull(),
     /** What changed, verbatim. */
     delta: text("delta").notNull(),
+    /** The pictures and files that came with it, whole; null for words alone. */
+    carried: storedJson(CarriedSchema)("carried"),
     who: text("who").notNull(),
     at: timestamp("at").notNull(),
   },

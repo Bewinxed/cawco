@@ -7,6 +7,7 @@ import {
 } from "@cawco/core/triggers";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import type { Carried } from "../trigger-event";
 import {
   fleetTriggerSettings,
   heldTriggers,
@@ -21,6 +22,8 @@ export const HELD_REPORT = "delegate-report";
 /** A trigger held on its project, as the router holds it (hub triggers.ts). */
 export interface HeldTrigger {
   at: Date;
+  /** The pictures and files that came with it. */
+  carried?: Carried;
   delta: string;
   kind: string;
   thing: Thing & { name: string };
@@ -135,6 +138,7 @@ export const triggersDb = (db: BunSQLiteDatabase): TriggersDb => ({
         thingName: held.thing.name,
         what: held.what,
         delta: held.delta,
+        carried: held.carried ?? null,
         who: held.who,
         at: held.at,
       })

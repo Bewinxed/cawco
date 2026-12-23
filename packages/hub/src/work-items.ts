@@ -196,7 +196,7 @@ import { chatPointer, chatPointerRefusal } from "./report-pointer";
 import { sessionWord } from "./session-word";
 import type { Todo } from "./task-file";
 import type { Tasks } from "./tasks";
-import { PROJECT_ORIGIN } from "./trigger-event";
+import { type Carried, PROJECT_ORIGIN } from "./trigger-event";
 import { unwatchedMode } from "./unwatched-mode";
 import { LIVE, type Parent } from "./work-item-state";
 import {
@@ -556,6 +556,8 @@ export interface WorkItemRequest extends DelegateCall {
    * dispatcher for an attempt he started from the dashboard.
    */
   byPerson?: boolean;
+  /** Pictures and files its first message carries beside the brief (triggers.ts). Set by the hub alone. */
+  carried?: Carried;
   /**
    * The commit a new workspace's worktree is moved to, detached, before its
    * session starts, and the workspace whose clone holds it, on origin or not
@@ -1213,12 +1215,14 @@ const messageOf = (
   machineId: string,
   parent: Parent,
   content: string,
-  notice?: string
+  notice?: string,
+  carried?: Carried
 ): HubEnvelope<"send"> => ({
   verb: "send",
   machineId,
   instanceId,
   payload: {
+    ...carried,
     instanceId,
     message: {
       type: "user",
@@ -4755,7 +4759,8 @@ export const createWorkItems = ({
         workspace.machineId,
         parent,
         notice ? `${notice}\n\n${placed}` : placed,
-        notice
+        notice,
+        request.carried
       );
       const { briefed } = request;
       if (!briefed) {

@@ -6,6 +6,7 @@ import {
   isImageMediaType,
   type TurnImage,
 } from "@cawco/core/attachments";
+import { picturesAfter } from "@cawco/core/comments/deliver";
 import type { ControlReply } from "@cawco/core/control-replies";
 import type { ControlArgs, ControlName } from "@cawco/core/control-table";
 import { controllerOf } from "@cawco/core/controller";
@@ -62,9 +63,6 @@ import { unreachable } from "./unreachable";
 import { isLive } from "./work-item-state";
 import type { PersonWait } from "./work-items";
 import type { DiscardAsked, Discarded } from "./workspace-discards";
-
-/** A picture's number in a comments delivery's words (core comments.ts `attachedLine`). */
-const PICTURE_NUMBER = /\(picture (\d+) of this message/gu;
 
 /** What a session whose process a signal killed is told of the turn that kill cut. */
 /** A sentence's closing full stop, taken off to set it inside another. */
@@ -625,10 +623,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
               const earlier = parseArtifactComments(one.text);
               return earlier ? [earlier.sections] : [];
             }),
-            (sections ?? "").replace(
-              PICTURE_NUMBER,
-              (_, n: string) => `(picture ${Number(n) + before} of this message`
-            ),
+            picturesAfter(sections ?? "", before),
           ]);
     const pictures = [...withdrawn.flatMap((one) => one.images), ...images];
     const carried = [
