@@ -65645,6 +65645,10 @@
         "description": "What a decision page's media says of an artifact it shows (its program's\nCanvas and Preview pieces): its kind; a design graph's shapes. Never\nits name: the page names each piece by its own words (its caption, its\noption's label, its card's question), and a name in the page's media is a\ntext node of it (a blind benchmark's arms were named there).",
         "type": "object",
         "properties": {
+          "asks": {
+            "description": "What a design a kept block shows asks (core `DecisionMedia.asks`).",
+            "type": "string"
+          },
           "build": {
             "description": "A design graph's build, which its Previews are drawn from (core stage-build.ts); none for anything the hub builds nothing of.",
             "anyOf": [

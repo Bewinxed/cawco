@@ -10,17 +10,10 @@
    * direction's states file; it draws the direction's story (else its
    * file's first as the build holds it) with the args the direction sets.
    */
-  import {
-    canvasOf,
-    canvasPath,
-    type EmbedShape,
-    fileStoryRef,
-  } from "@cawco/core/stage";
+  import { drawnStory } from "@cawco/core/block-stills";
+  import { canvasOf, canvasPath, type EmbedShape } from "@cawco/core/stage";
   import Preview from "../decisions/host/Preview.svelte";
-  import type {
-    MediaArtifact,
-    ToldShape,
-  } from "../decisions/host/page.svelte.js";
+  import type { ToldShape } from "../decisions/host/page.svelte.js";
   import type { DesignDrawn } from "./design-drawing";
   import FollowedDrawing from "./FollowedDrawing.svelte";
 
@@ -54,20 +47,6 @@
     /** The shape its frame said at rest, kept for the next view of it. */
     tell: (told: ToldShape) => void;
   } = $props();
-
-  /** The stories it draws: the one named, else its file's first as the build holds it; none for a design folder's page, whose file is its one drawing. */
-  const storiesOf = (media: MediaArtifact): string[] => {
-    if (story) {
-      return [fileStoryRef(file, story)];
-    }
-    const build = media?.build;
-    if (build?.state !== "built") {
-      return [];
-    }
-    const [first] = Object.keys(build.stories[file] ?? {});
-    // A file the build holds no story of: named so, the Preview says the build holds none.
-    return [fileStoryRef(file, first ?? "")];
-  };
 </script>
 
 {#snippet nothing(_value: unknown)}{/snippet}
@@ -96,7 +75,7 @@
     <Preview
       props={{
         artifact,
-        stories: storiesOf(media),
+        stories: [drawnStory({ file, story }, media?.build)],
         ...(args ? { args: $state.snapshot(args) } : {}),
       }}
       renderNode={nothing}
