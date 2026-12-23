@@ -87,7 +87,10 @@ const storeOf = (home: string, sessionId: string): string =>
 const TAIL_BYTES = 256 * 1024;
 
 /** The whole steps of the end of session `sessionId`'s transcript, oldest first. */
-const tailSteps = ({ home, own }: AgySteps, sessionId: string): AgyStep[] =>
+export const tailSteps = (
+  { home, own }: AgySteps,
+  sessionId: string
+): AgyStep[] =>
   runSync(
     Effect.acquireUseRelease(
       Effect.try(() =>

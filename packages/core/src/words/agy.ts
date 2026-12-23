@@ -106,9 +106,17 @@ export const agyWords = {
   emptyTurn:
     "No reply; Google Cloud sign-in may have expired. Send again, or sign in with gcloud on this machine.",
   /**
-   * A call's result when it ended without one: an interrupt, or agy's own
-   * end, stopped it (a timer, a command in the background, a command
-   * part-way), and agy wrote no result of it. Said live and read back alike.
+   * A call's result when agy refused it before it ran (its arguments, a tool
+   * it has not), in agy's own words.
+   */
+  callRefused: (said: string) =>
+    `Didn't run. ${said.charAt(0).toUpperCase()}${said.slice(1)}`,
+  /** A call's result when the ask agy put about it was denied. */
+  callDenied: "Didn't run. Permission was denied.",
+  /**
+   * A call's result when it was stopped: an interrupt, or agy's own end,
+   * stopped it (a timer, a command in the background, a command part-way).
+   * Said live and read back alike.
    */
   callCancelled: "Cancelled",
   /**
