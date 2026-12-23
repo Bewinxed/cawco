@@ -7,6 +7,7 @@ import type { DelegateWaitAbout } from "@cawco/core/injected";
 import {
   delegateAskText,
   delegateWaitNotice,
+  reportFrom,
   reportMarker,
 } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
@@ -825,7 +826,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     const sent = ctx.deliverSend(
       sessionWord(
         parent,
-        `${reportMarker(label, failed, notice, headline)}${conversationContext(parent, `${sessionLink(delegate.id, boardTitle(delegate))} ${failed ? "failed" : "reported"}`) ?? `From ${sessionLink(delegate.id, boardTitle(delegate))}.`}\n\n${body}${handed}`,
+        `${reportMarker(label, failed, notice, headline)}${conversationContext(parent, `${sessionLink(delegate.id, boardTitle(delegate))} ${failed ? "failed" : "reported"}`) ?? reportFrom(sessionLink(delegate.id, boardTitle(delegate)))}\n\n${body}${handed}`,
         {
           kind: "peer",
           from: delegate.id,

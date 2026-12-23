@@ -1,4 +1,4 @@
-import type { SettledDelegateAsk } from "../protocol";
+import type { DelegateAnswerer, SettledDelegateAsk } from "../protocol";
 import type { ReachRight } from "../reach-rights";
 import { unhandled } from "../unhandled";
 import { unstopped } from "./ask-lines";
@@ -230,19 +230,31 @@ export const delegateCostWords = {
   },
 };
 
-/** How a delegate's ask that waits no more ended, beside its line in its parent's transcript: a question is answered, anything else allowed. */
-export const delegateAskSettledWord = ({
-  requestKind,
-  status,
-}: Pick<SettledDelegateAsk, "requestKind" | "status">): string => {
+/** Who answered an ask, after what they answered. */
+const answeredBy: Record<DelegateAnswerer, string> = {
+  person: "by you",
+  session: "by an agent",
+};
+
+/** How a delegate's ask that waits no more ended, beside its line in its parent's transcript: a question is answered, anything else allowed, by whom where that is known. A reach ask (`reach`) is withdrawn only as its delegate's work ends (hub reach-calls.ts `withdrawEnded`). */
+export const delegateAskSettledWord = (
+  {
+    by,
+    requestKind,
+    status,
+  }: Pick<SettledDelegateAsk, "by" | "requestKind" | "status">,
+  reach: boolean
+): string => {
   const question = requestKind === "question";
+  const said = (answer: string) =>
+    by ? `${answer} ${answeredBy[by]}` : answer;
   switch (status) {
     case "answered":
-      return question ? "answered" : "approved";
+      return said(question ? "answered" : "approved");
     case "denied":
-      return question ? "declined" : "denied";
+      return said(question ? "declined" : "denied");
     case "withdrawn":
-      return "withdrawn";
+      return reach ? "delegate ended" : "withdrawn";
     default:
       return unhandled("ask status", status);
   }

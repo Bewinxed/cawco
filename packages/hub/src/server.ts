@@ -8513,7 +8513,8 @@ export const createServer = (
     machineId: string,
     instanceId: string,
     requestId: string,
-    result: PermissionResult
+    result: PermissionResult,
+    from: AnswerFrom
   ): void => {
     const parentInstanceId = db.delegateAsk(requestId)?.parentInstanceId;
     if (!parentInstanceId) {
@@ -8529,7 +8530,13 @@ export const createServer = (
         parentInstanceId,
         kind: "answer",
         requestId,
-        payload: { behavior, ...(answers ? { answers } : {}) },
+        payload: {
+          behavior,
+          ...(answers ? { answers } : {}),
+          ...(from.via === "fullSend"
+            ? {}
+            : { by: from.via === "session" ? "session" : "person" }),
+        },
       })
     );
     db.settleDelegateAsk(

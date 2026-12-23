@@ -45352,6 +45352,7 @@
                     ]
                   },
                   "payload": {
+                    "description": "`by`: who gave it; absent when no one did (Full Send) or on one recorded before the hub kept it.",
                     "type": "object",
                     "properties": {
                       "answers": {
@@ -45359,6 +45360,10 @@
                       },
                       "behavior": {
                         "type": "string"
+                      },
+                      "by": {
+                        "$ref": "#/components/schemas/ArtifactStatusWaitingOn",
+                        "description": "Who answered a delegate's ask: the person, or a session that directs it (its parent, its project's conversation)."
                       }
                     },
                     "required": [
@@ -66605,6 +66610,10 @@
         "description": "An ask that waits no more, by its request, and how it ended.",
         "type": "object",
         "properties": {
+          "by": {
+            "$ref": "#/components/schemas/ArtifactStatusWaitingOn",
+            "description": "Who answered; absent when it was withdrawn, or its record doesn't say."
+          },
           "requestId": {
             "type": "string"
           },

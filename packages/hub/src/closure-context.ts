@@ -1090,7 +1090,8 @@ export interface ClosureContext {
     machineId: string,
     instanceId: string,
     requestId: string,
-    result: PermissionResult
+    result: PermissionResult,
+    from: AnswerFrom
   ) => void;
   recordSessionAddress: (
     agent: MachineSocket,

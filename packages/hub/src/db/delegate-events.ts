@@ -1,6 +1,7 @@
 /** A delegate's reports and asks, and the turns already recorded. */
 
 import type {
+  DelegateAnswerer,
   DelegateAskStatus,
   DelegateEvent,
   DelegateEventKind,
@@ -339,7 +340,7 @@ export const delegateEventsDb = (core: DbCore): DelegateEventsDb => {
     // Counted in SQL, and only the rows a card draws read whole: the newest
     // report and the asks still waiting. Every other payload (each earlier
     // report's body, each settled ask's tool input) stays on disk; of a
-    // settled ask only how it ended is read.
+    // settled ask only how it ended, and by whom, is read.
     delegateSummaries: (parent, delegates) => {
       if (delegates.length === 0) {
         return [];
@@ -399,16 +400,34 @@ export const delegateEventsDb = (core: DbCore): DelegateEventsDb => {
         .where(and(mine, eq(delegateEvents.kind, "ask")))
         .orderBy(delegateEvents.id)
         .all();
+      // Who gave each answer, the newest where an ask holds several.
+      const answerers = new Map(
+        db
+          .select({
+            requestId: delegateEvents.requestId,
+            by: sql<DelegateAnswerer | null>`json_extract(${delegateEvents.payload}, '$.by')`,
+          })
+          .from(delegateEvents)
+          .where(and(mine, eq(delegateEvents.kind, "answer")))
+          .orderBy(delegateEvents.id)
+          .all()
+          .map(({ requestId, by }) => [requestId, by])
+      );
       return counts.map(({ report, ...row }) => ({
         ...row,
         settled: settled.flatMap(
-          ({ instanceId, requestId, requestKind, status }) =>
-            instanceId === row.instanceId &&
-            requestId &&
-            status &&
-            status !== "pending"
-              ? [{ requestId, requestKind, status }]
-              : []
+          ({ instanceId, requestId, requestKind, status }) => {
+            if (
+              instanceId !== row.instanceId ||
+              !requestId ||
+              !status ||
+              status === "pending"
+            ) {
+              return [];
+            }
+            const by = status === "withdrawn" ? null : answerers.get(requestId);
+            return [{ requestId, requestKind, status, ...(by ? { by } : {}) }];
+          }
         ),
         report:
           whole.find(

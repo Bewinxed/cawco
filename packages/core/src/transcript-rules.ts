@@ -1887,8 +1887,8 @@ function injectedBlock(text: string, base: BlockBase): TranscriptBlock | null {
       },
     };
   }
-  // Only the short id survives storage; consumers pair it with the delegate's
-  // full id by prefix.
+  // Its delegate's full id where the report names it, else the short one its
+  // tag keeps; consumers pair either with the delegate's id by prefix.
   const report = parseReportMarker(text);
   if (report) {
     return {
@@ -1897,7 +1897,7 @@ function injectedBlock(text: string, base: BlockBase): TranscriptBlock | null {
       content: report.body,
       metadata: {
         peerName: `${report.name}#${report.short}`,
-        peerSession: report.short,
+        peerSession: report.session ?? report.short,
         reportKind: report.failed ? "failed" : "report",
         ...(report.headline ? { reportHeadline: report.headline } : {}),
       },
