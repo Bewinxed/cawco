@@ -1050,14 +1050,22 @@ export const withRetiredMoverAsSession = (content: string): string | null => {
   return changed ? lines.join("\n") : null;
 };
 
+/** Each template as it reads: its text is the hub's own, so it is read once. */
+const templatesRead = new Map<StagesTemplate, Stages>();
+
 /** A template, read: every template reads cleanly, or the hub would not start. */
 export const templateStages = (name: StagesTemplate): Stages => {
+  const read = templatesRead.get(name);
+  if (read) {
+    return read;
+  }
   const reading = readStages(templateText(name));
   if (!reading.ok) {
     throw new Error(
       `The ${name} stages template does not read: ${reading.problems.join(" ")}`
     );
   }
+  templatesRead.set(name, reading.stages);
   return reading.stages;
 };
 

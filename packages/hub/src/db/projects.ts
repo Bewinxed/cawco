@@ -58,7 +58,6 @@ import {
   workItems,
   workspaces,
 } from "./schema";
-import type { Tx } from "./tx";
 import { foldWatches, followLink } from "./watches";
 
 export type PlaceRow = typeof projectPlaces.$inferSelect;
@@ -536,13 +535,14 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
       )
       .get()?.usd ?? 0;
 
+  const onCapSet = db
+    .select({ value: spendSettings.onCap })
+    .from(spendSettings)
+    .where(eq(spendSettings.id, SPEND_SETTINGS_ID))
+    .prepare();
+
   /** What reaching a cap does across the fleet (`spend_settings`): `both` until it is set. */
-  const fleetOnCap = (): OnCap =>
-    db
-      .select({ value: spendSettings.onCap })
-      .from(spendSettings)
-      .where(eq(spendSettings.id, SPEND_SETTINGS_ID))
-      .get()?.value ?? "both";
+  const fleetOnCap = (): OnCap => onCapSet.get()?.value ?? "both";
 
   /** Whether passkey relay is enabled across the fleet (`passkey_settings`): false until set. */
   const fleetPasskeyRelay = (): boolean =>
@@ -558,14 +558,13 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
    * effect ({@link withPlaces}).
    */
   const aboveProjects = (
-    from: Pick<Tx, "select">,
     areaIds?: string[]
   ): { areas: AreaRow[]; fleet: FleetSettings } => {
     const fleet = { cawMode: supervisorChoices().cawMode, onCap: fleetOnCap() };
     if (areaIds?.length === 0) {
       return { areas: [], fleet };
     }
-    const query = from.select().from(areas);
+    const query = db.select().from(areas);
     return {
       areas: areaIds
         ? query.where(inArray(areas.id, areaIds)).all()
@@ -574,33 +573,43 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
     };
   };
 
+  // One project is read by nearly every request and by each project of a
+  // read across them: prepared once. They run on the hub's one connection,
+  // so inside a transaction they read what it has written.
+  const named = sql.placeholder("id");
+  const rowOf = db
+    .select()
+    .from(projects)
+    .where(eq(projects.id, named))
+    .prepare();
+  const placesOf = db
+    .select()
+    .from(projectPlaces)
+    .where(eq(projectPlaces.projectId, named))
+    .prepare();
+  const accountsOf = db
+    .select()
+    .from(projectAccounts)
+    .where(eq(projectAccounts.projectId, named))
+    .orderBy(sql`rowid`)
+    .prepare();
+  const linksOf = db
+    .select()
+    .from(projectLinks)
+    .where(eq(projectLinks.projectId, named))
+    .orderBy(asc(projectLinks.createdAt), sql`rowid`)
+    .prepare();
+
   /** One project and its places, read inside a transaction or out of one. */
-  const projectOf = (
-    from: Pick<Tx, "select">,
-    id: string
-  ): ProjectRow | undefined => {
-    const row = from.select().from(projects).where(eq(projects.id, id)).get();
+  const projectOf = (id: string): ProjectRow | undefined => {
+    const row = rowOf.get({ id });
     return row
       ? withPlaces(
           [row],
-          from
-            .select()
-            .from(projectPlaces)
-            .where(eq(projectPlaces.projectId, id))
-            .all(),
-          from
-            .select()
-            .from(projectAccounts)
-            .where(eq(projectAccounts.projectId, id))
-            .orderBy(sql`rowid`)
-            .all(),
-          from
-            .select()
-            .from(projectLinks)
-            .where(eq(projectLinks.projectId, id))
-            .orderBy(asc(projectLinks.createdAt), sql`rowid`)
-            .all(),
-          aboveProjects(from, row.areaId ? [row.areaId] : [])
+          placesOf.all({ id }),
+          accountsOf.all({ id }),
+          linksOf.all({ id }),
+          aboveProjects(row.areaId ? [row.areaId] : [])
         )[0]
       : undefined;
   };
@@ -621,9 +630,9 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
           .from(projectLinks)
           .orderBy(asc(projectLinks.createdAt), sql`rowid`)
           .all(),
-        aboveProjects(db)
+        aboveProjects()
       ),
-    project: (id) => projectOf(db, id),
+    project: (id) => projectOf(id),
     projectsWorkedOn: (machineId) =>
       db
         .selectDistinct({ projectId: workItems.projectId })
@@ -646,7 +655,7 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
         .orderBy(asc(projects.createdAt), asc(projects.id))
         .limit(1)
         .all();
-      return oldest && projectOf(db, oldest.id);
+      return oldest && projectOf(oldest.id);
     },
     checkoutsOn: (machineId) =>
       db
@@ -1076,7 +1085,7 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
             })
             .run();
         }
-        const created = projectOf(tx, id);
+        const created = projectOf(id);
         if (!created) {
           throw new Error(`project ${id} was not filed`);
         }

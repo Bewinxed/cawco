@@ -74,13 +74,26 @@ export type TaskIndexRow = typeof projectTasks.$inferSelect & {
   trigger?: TriggerIndex | null;
 };
 
+/** What a task's row says of it without its lists: enough to tell its file has changed, and whether it waits on the person. */
+export type TaskHead = Pick<
+  TaskIndexRow,
+  "hash" | "id" | "path" | "stage" | "title" | "updatedAt"
+>;
+
 export interface TaskIndexDb {
   /** Forgets the index rows of task files that are gone. */
   readonly dropTaskIndex: (projectId: string, paths: string[]) => void;
   /** Files or refreshes rows of a project's task index, each by its file's path, its lists with it. */
   readonly putTaskIndex: (rows: TaskIndexRow[]) => void;
+  /** Every task of a project's index as its row alone says it, in no order: no list, field or link is read. */
+  readonly taskHeads: (projectId: string) => TaskHead[];
   /** Every row of a project's task index, in id order. */
   readonly taskIndex: (projectId: string) => TaskIndexRow[];
+  /** The files of the project's tasks that hold front matter field `key`: an indexed lookup. */
+  readonly taskPathsHolding: (
+    projectId: string,
+    key: string
+  ) => ReadonlySet<string>;
   /** The indexed tasks that wait on `target` (`waits_on:`, a task as `tsk-12`), by number: an indexed lookup. */
   readonly taskWaiters: (
     projectId: string,
@@ -182,8 +195,33 @@ export const taskIndexDb = (core: DbCore): TaskIndexDb => {
     .where(eq(projectTasks.projectId, ofProject))
     .orderBy(asc(projectTasks.number), asc(projectTasks.path))
     .prepare();
+  const headsOf = db
+    .select({
+      hash: projectTasks.hash,
+      id: projectTasks.id,
+      path: projectTasks.path,
+      stage: projectTasks.stage,
+      title: projectTasks.title,
+      updatedAt: projectTasks.updatedAt,
+    })
+    .from(projectTasks)
+    .where(eq(projectTasks.projectId, ofProject))
+    .prepare();
+  const holdingOf = db
+    .select({ path: projectTaskFields.path })
+    .from(projectTaskFields)
+    .where(
+      and(
+        eq(projectTaskFields.projectId, ofProject),
+        eq(projectTaskFields.key, sql.placeholder("key"))
+      )
+    )
+    .prepare();
 
   return {
+    taskHeads: (projectId) => headsOf.all({ projectId }),
+    taskPathsHolding: (projectId, key) =>
+      new Set(holdingOf.all({ projectId, key }).map((row) => row.path)),
     taskIndex: (projectId) => {
       const ofTask = new Map<
         string,
