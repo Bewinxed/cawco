@@ -1,6 +1,7 @@
 import {
   RESTART_HOLD_MS,
   RESUMABLE_CAWCO_TOOLS,
+  TOOL_CALL_AGAIN_HEADER,
   TOOL_CALL_KEY_HEADER,
 } from "@cawco/core/binary-updates";
 import { portHolder } from "@cawco/core/live-processes";
@@ -34,6 +35,7 @@ import {
   type JsonRpcId,
   keepCall,
   keptCall,
+  mayRunAnew,
   notCarried,
   pruneHeldCalls,
 } from "./mcp-resume";
@@ -478,7 +480,11 @@ const keptToolCall = async (
 /**
  * A harness asking again for a call whose stream it lost
  * (`Last-Event-ID: <token>`): the call kept under the token carried on
- * here, under its own key, so it runs once whichever agent sends it.
+ * here, under its own key, so it runs once whichever agent sends it. One
+ * made too long ago to run anew ({@link mayRunAnew}) was sent long since, as
+ * no fence holds a call that long: only its answer is asked for
+ * ({@link TOOL_CALL_AGAIN_HEADER}), with no fence before it and no hold on a
+ * restart, which would only have the harness ask once more.
  */
 const askedAgain = async (
   request: Request,
@@ -495,6 +501,10 @@ const askedAgain = async (
   headers.delete("last-event-id");
   headers.set("content-type", "application/json");
   headers.set("accept", "application/json, text/event-stream");
+  const anew = mayRunAnew(call);
+  if (!anew) {
+    headers.set(TOOL_CALL_AGAIN_HEADER, "1");
+  }
   const body = new TextEncoder().encode(call.body).buffer as ArrayBuffer;
   const again = new Request(new URL(call.route, request.url).href, {
     method: "POST",
@@ -505,7 +515,10 @@ const askedAgain = async (
   return carriedAnswer(
     token,
     id,
-    () => carryCall(again, body, call, hubUrl),
+    () =>
+      anew
+        ? carryCall(again, body, call, hubUrl)
+        : relayMcp(again, body, hubUrl, call.key),
     request.signal
   );
 };

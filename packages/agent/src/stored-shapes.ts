@@ -252,6 +252,7 @@ export const FleetPlaceSetShape = /* @__PURE__ */ builtOnUse(() =>
       cwd: z.string(),
       hooks: z.record(z.string(), SetHookShape.unwrap()),
       mcp: z.record(z.string(), FleetMcpConfigSchema.unwrap()),
+      signedOut: z.array(z.string()).optional(),
       skills: z.record(z.string(), z.string()),
     }),
     "FleetPlaceSet",

@@ -34,6 +34,8 @@ export interface FleetPlaceSet {
   hooks: Record<string, SetHook>;
   /** Its MCP servers as this machine launches them, by the name sessions see. */
   mcp: Record<string, FleetMcpConfig>;
+  /** Those of {@link mcp} the hub holds no sign-in for (fleet-mcp-set.ts `signedOutOf`), by name; none in a file written before it was kept. */
+  signedOut?: string[];
   /** Its skills' dirs (`<cwd>/.claude/skills/<name>`), by name: pi, which reads no `.claude/skills`, loads them from here. */
   skills: Record<string, string>;
 }

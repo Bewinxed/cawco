@@ -55,7 +55,7 @@ import { feedbackHeard } from "./feedback-line";
 import { placeFolder, probeToolchain } from "./fleet";
 import { basisMoved, type ConvergeBasis } from "./fleet-converged";
 import { FleetLedger, itemStatuses } from "./fleet-ledger";
-import { within, writeFleetMcpSet } from "./fleet-mcp-set";
+import { signedOutOf, within, writeFleetMcpSet } from "./fleet-mcp-set";
 import {
   FLEET_PARTS,
   type FleetMoves,
@@ -182,8 +182,8 @@ export class FleetConverger {
   /**
    * Asks each named live Claude session, one after another, to take again
    * what of the fleet it reads that moved: with `mcp`, every fleet server
-   * the hub proxies that it holds broken: failed, or connected with none of
-   * the tools the proxy lists (claude.ts `healFleetMcp`); with `settings`,
+   * it holds broken: failed, or connected with none of the tools the hub's
+   * proxy lists (claude.ts `healFleetMcp`); with `settings`,
    * the fleet's hooks and Claude Code settings placed at its folder
    * (claude.ts `#takeFleetSettings`), so one placed while it runs reaches its
    * next tool call, as OpenCode's and pi's read the set at each call. At an
@@ -453,6 +453,7 @@ export class FleetConverger {
       mcp: Object.fromEntries(
         Object.values(taken).map((row) => [row.name, row.config])
       ),
+      signedOut: signedOutOf(Object.values(taken)),
     });
     return { states, taken };
   }
@@ -884,22 +885,20 @@ export class FleetConverger {
         ),
         // The hub's own word that it holds no sign-in for a server: each
         // harness reports it needing one and starts it for no status read.
-        signedOut: config.mcp
-          .filter((row) => row.enabled && row.auth?.state === "needs-auth")
-          .map((row) => row.name),
+        signedOut: signedOutOf(config.mcp),
       });
       // Each place's copies into its own file, a place with none taking
       // none (fleet-place-set.ts).
       await Promise.all(
-        config.places.map((cwd) =>
-          keepPlaceSet(cwd, {
-            mcp: Object.fromEntries(
-              config.placedMcp
-                .filter((row) => row.enabled && row.cwd === cwd)
-                .map((row) => [row.name, row.config])
-            ),
-          })
-        )
+        config.places.map((cwd) => {
+          const rows = config.placedMcp.filter(
+            (row) => row.enabled && row.cwd === cwd
+          );
+          return keepPlaceSet(cwd, {
+            mcp: Object.fromEntries(rows.map((row) => [row.name, row.config])),
+            signedOut: signedOutOf(rows),
+          });
+        })
       );
     }
     type State = import("@cawco/core/fleet").FleetItemState;

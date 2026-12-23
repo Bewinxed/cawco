@@ -636,6 +636,8 @@ export function createDelegationMcp(options: {
     actor: InstanceRow | undefined,
     toolUseId?: string
   ) => ConnectTool[];
+  /** The fleet MCP servers a sign-in would bring `actor`'s session (connect-asks.ts `waiting`), named in its instructions. */
+  signInsWaiting: (actor: InstanceRow) => readonly string[];
   /** `account_read` and `account_move` (account-tools.ts): the router's view of the accounts, and a move the person named. */
   accountTools?: AccountTools["tools"];
   /** `ask` (asks.ts): the session asks the person something and carries on. */
@@ -1690,6 +1692,7 @@ export function createDelegationMcp(options: {
       { mayStart: bound ? bound.mayStart : [ANY_TYPE] },
       listableOf(bound),
       options.decidesKinds(),
+      bound ? options.signInsWaiting(bound) : [],
       bound !== undefined && options.isCaw(bound)
     );
 

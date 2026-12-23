@@ -14,6 +14,7 @@ import { sep } from "node:path";
 import {
   type FleetItemState,
   type FleetMcpConfig,
+  type FleetMcpServer,
   MCP_NEEDS_SIGN_IN,
 } from "@cawco/core/fleet";
 import { fleetMcpSetFile } from "@cawco/core/paths/fleet";
@@ -25,11 +26,11 @@ export interface FleetMcpSet {
   /** The fleet's own servers, by the name sessions see. */
   servers: Record<string, FleetMcpConfig>;
   /**
-   * The fleet's servers the hub holds no sign-in for (`auth.state`
-   * `needs-auth` on the sync's row): sessions still take them, so the
-   * sign-in reaches them in place, but no harness starts or reads one for
-   * its status ({@link apartSignedOut}). The hub's sync after the sign-in
-   * drops the name.
+   * The fleet's servers the hub holds no sign-in for
+   * ({@link signedOutOf}): no harness starts or reads one for its
+   * status ({@link apartSignedOut}), and a session whose harness takes a
+   * server in place loads none ({@link loadedMcpAt}). The hub's sync after
+   * the sign-in drops the name.
    */
   signedOut: string[];
 }
@@ -51,6 +52,12 @@ export const readFleetMcpSet = async (): Promise<FleetMcpSet> => {
     return EMPTY;
   }
 };
+
+/** The servers of `rows` the hub says it holds no sign-in for (`auth.state` `needs-auth` on the sync's row), by name. */
+export const signedOutOf = (rows: readonly FleetMcpServer[]): string[] =>
+  rows
+    .filter((row) => row.enabled && row.auth?.state === "needs-auth")
+    .map((row) => row.name);
 
 /** The set, written whole. */
 export const writeFleetMcpSet = (set: FleetMcpSet): Promise<void> =>
@@ -81,9 +88,10 @@ export const within = (cwd: string, folder: string): boolean =>
   cwd.startsWith(folder.endsWith(sep) ? folder : `${folder}${sep}`);
 
 /**
- * The servers a session in `cwd` loads: the fleet's, with the placed copies
- * of the deepest place at or above `cwd` over them (fleet-place-set.ts
- * `placeSetAt`), as Claude Code read a folder's own map over its user scope.
+ * The servers the fleet has for a session in `cwd`: the fleet's own, with the
+ * placed copies of the deepest place at or above `cwd` over them
+ * (fleet-place-set.ts `placeSetAt`), as Claude Code read a folder's own map
+ * over its user scope.
  */
 export const fleetMcpAt = async (
   cwd: string
@@ -91,3 +99,30 @@ export const fleetMcpAt = async (
   ...(await readFleetMcpSet()).servers,
   ...(await placeSetAt(cwd))?.mcp,
 });
+
+/**
+ * {@link fleetMcpAt} as a harness that takes a server in place loads it:
+ * without the ones that wait on the person's sign-in. Dialled, such a server
+ * answers 503, which its harness tells the model is a server that failed to
+ * connect, one for the person to fix or retry; what it waits on is a
+ * sign-in, which the session asks for with `connect_ask` (the hub's
+ * instructions name the servers that wait, hub delegation-tools.ts). The
+ * sign-in then brings it as a server added.
+ */
+export const loadedMcpAt = async (
+  cwd: string
+): Promise<Record<string, FleetMcpConfig>> => {
+  const { servers, signedOut } = await readFleetMcpSet();
+  const place = await placeSetAt(cwd);
+  const placed = place?.mcp ?? {};
+  // A placed copy stands over the fleet's server of its name, its sign-in too.
+  const waits = new Set([
+    ...signedOut.filter((name) => !(name in placed)),
+    ...(place?.signedOut ?? []),
+  ]);
+  return Object.fromEntries(
+    Object.entries({ ...servers, ...placed }).filter(
+      ([name]) => !waits.has(name)
+    )
+  );
+};

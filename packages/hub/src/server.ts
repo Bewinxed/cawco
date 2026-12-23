@@ -3232,6 +3232,9 @@ export const createServer = (
     facts: (server) => fleetMcp.askFacts(server),
     instance: (instanceId) => db.getInstancesByIds([instanceId])[0],
     signedIn: (server) => Boolean(db.getMcpOauth(server)?.tokens),
+    waits: (server) =>
+      db.getMcpServer(server)?.enabled === true &&
+      !db.getMcpOauth(server)?.tokens,
     synced: (machineId, server) =>
       fleetSyncs.isReady(machineId) && !mcpChanges.waits(machineId, server),
     wakes: (instanceId) => {
@@ -12648,6 +12651,7 @@ export const createServer = (
     browserTools: (actor, toolUseId) => browserAsks.tools(actor, toolUseId),
     accountTools: (actor) => accountTools.tools(actor),
     connectTools: (actor, toolUseId) => connectAsks.tools(actor, toolUseId),
+    signInsWaiting: (actor) => connectAsks.waiting(actor),
     askTools: (actor, toolUseId) => hubAsks.tools(actor, toolUseId),
     workItemTask: (id) => db.workItem(id)?.taskId,
     recordsProject: (actor) => recordsProjectOf(db, actor),

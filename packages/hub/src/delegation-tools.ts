@@ -1646,11 +1646,25 @@ const BLOCKS =
 const CAW_TITLE =
   "This session is its project's Caw. Its title is its focus, what you are on now, read in the sidebar beside Caw's mark under the project's name: as a turn starts on an ask, task or report that moves your focus, call set_title with the new one, like 'Measure Arabic encoders for reader'.";
 
-/** The server's instructions for one session, from what it can be listed; `caw` for a project's conversation ({@link CAW_TITLE}). */
+/**
+ * The fleet's servers that wait on the person's sign-in, for a session that
+ * can ask for one: none of them is among its servers, so nothing else says
+ * they are there.
+ */
+const signInsLine = (
+  waiting: readonly string[],
+  names: readonly string[]
+): string =>
+  waiting.length > 0 && names.includes("connect_ask")
+    ? `\n\nMCP servers that need the person's sign-in first (connect_ask): ${waiting.join(", ")}.`
+    : "";
+
+/** The server's instructions for one session, from what it can be listed; `waiting` for {@link signInsLine}; `caw` for a project's conversation ({@link CAW_TITLE}). */
 export function handoffInstructions(
   view: Pick<ToolView, "mayStart">,
   listable: Listable,
   kinds: readonly Kind[],
+  waiting: readonly string[],
   caw = false
 ): string {
   const { names } = listable;
@@ -1664,7 +1678,7 @@ export function handoffInstructions(
   const images = names.includes("generate_image")
     ? `\n\ngenerate_image makes images on any model through this machine's own sign-in to an image provider (the fleet's default, ${DEFAULT_IMAGE_PROVIDER} unless changed, or the one provider names): this session makes its own.`
     : "";
-  const loading = `\n\n${loadingLine(listable)}`;
+  const loading = `${signInsLine(waiting, names)}\n\n${loadingLine(listable)}`;
   const { mayStart } = view;
   if (!startsAny(mayStart)) {
     // A leaf that may start a few types hands them the work they name and

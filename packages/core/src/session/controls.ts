@@ -125,10 +125,10 @@ export interface FleetMcpTakeAnswer {
   servers: FleetMcpTaken[];
 }
 /**
- * Every fleet server the hub proxies that the session holds failed, or
- * connected with fewer tools than the proxy lists (none), or not at all, is
- * taken again as a sign-in would take it (arg: the server names to read, or
- * none for every one). Asked by the machine of a live Claude Code session at
+ * Every fleet server the session holds failed or not at all, and every one
+ * the hub proxies that it holds connected with none of the tools the proxy
+ * lists, is taken again (arg: the server names to read, or none for every
+ * one). Asked by the machine of a live Claude Code session at
  * its attach and after each fleet sync, unnamed; and by the hub of any
  * session, named, for a connect ask on a server it is signed in to already
  * (hub connect-asks.ts). Answers {@link FleetMcpTakeAnswer}: each named
