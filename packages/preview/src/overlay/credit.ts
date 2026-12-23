@@ -30,6 +30,7 @@ import type { ChoiceEntry } from "@cawco/core/choices";
 import { entryPin } from "@cawco/core/comments/model";
 import type { MapDoc } from "@cawco/core/doc-maps";
 import type { WriteOp } from "./doc-wire";
+import { keyIsOf } from "./field-key";
 
 /**
  * How long a press lets the page write, ms: Chromium's and Firefox's
@@ -180,7 +181,8 @@ const lets = (
  * Whether the presses standing now let the page write `after` over
  * `before` at `key`, at `at`: one of them does. A write that takes a key
  * out of `state` (`after` undefined) none lets: a page clears a pick by
- * writing it with no option.
+ * writing it with no option. A press on a field is credited by its name
+ * alone, so it lets its own key among several of that name (field-key.ts).
  */
 export const credited = (
   credits: Credits,
@@ -190,8 +192,12 @@ export const credited = (
   at: number
 ): boolean =>
   after !== undefined &&
-  (credits.get(key) ?? []).some(
-    (one) => at - one.at < CREDIT_MS && lets(one.credit, before, after)
+  [...credits].some(
+    ([name, held]) =>
+      keyIsOf(key, name) &&
+      held.some(
+        (one) => at - one.at < CREDIT_MS && lets(one.credit, before, after)
+      )
   );
 
 /** Whether a Send's press stands now, at `at`; spent as it is read, so one press sends once. */

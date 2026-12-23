@@ -432,7 +432,7 @@ const unkeptType = (type: string): boolean =>
   type === "reset" ||
   type === "submit";
 
-/** A field's own key (fields.ts `keyOf`) and what a press on it lets: its text as typed, or which options it holds. */
+/** A field's name (fields.ts `nameOf`), which its own key stands under (credit.ts `credited`), and what a press on it lets: its text as typed, or which options it holds. */
 const fieldEntry = (el: Element): string => {
   if (!call<boolean>(matches, el, FIELDS)) {
     return "";
