@@ -104,6 +104,8 @@ export interface ArtifactView extends ArtifactChoices {
   gone: ReadonlySet<string>;
   /** Why no session has his answers: the hub's own Send of them reached none (`meta.notSent`), or his Send is held on the project (core held-sends.ts); null once a session has them. */
   notSent: string | null;
+  /** {@link notSent} is a Send his project holds, which a decision page's own foot says; false for one that reached no session, which no page says. */
+  notSentHeld: boolean;
   /** A decision page, carrying its own Send at its foot (`meta.ownSend`): the panel's head stands none for it. */
   ownSend: boolean;
   /** The pins, by number. */
@@ -243,6 +245,7 @@ const viewOf = (doc: Doc): ArtifactView => {
     sentAt: meta.get("sentAt") ?? null,
     sentTo: meta.get("sentTo") ?? null,
     notSent: meta.get("notSent")?.why ?? (held ? goesOnce(held) : null),
+    notSentHeld: held !== null && meta.get("notSent") === undefined,
     ownSend: meta.get("ownSend") === true,
     pins: pins.sort((a, b) => a.number - b.number),
     revisedAt: meta.get("revisedAt") ?? null,
