@@ -811,6 +811,10 @@
   --color-ground-above: var(--ground-up);
   --color-ground-float: var(--ground-float);
   --color-ground-clear: var(--ground-clear);
+  /* The rail down the focused group's edge (workspace/FocusRail): half the
+     muted ink on the pane's ground, opaque, so it is one colour over the
+     pane, the bar's tabs and their lines. */
+  --color-focus-rail: color-mix(in srgb, var(--color-tx-2), var(--ground));
 
   --default-font-family: var(--font-sans);
   --default-mono-font-family: var(--font-mono);
