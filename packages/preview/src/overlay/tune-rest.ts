@@ -15,6 +15,13 @@
  * Either is computed from the setter at rest, where it is held, in a box
  * like its holder (tune-outside.ts) that is handed everything the value
  * reads as it is at rest.
+ *
+ * What Tune draws on the element moves a value too, and is told the same
+ * way: with a padding taken off for the read, an element picked again while
+ * it stood drawn laid the page out and walked its every layer in one task
+ * (13 to 21 ms in WebKit with 400 rows more). Only a value no box can say
+ * (`auto`, a percentage, one the read didn't settle) is read off the element
+ * with the drawing off.
  */
 
 import { styleOf } from "@cawco/core/realm";
@@ -34,7 +41,14 @@ import {
   readManySteps,
   rootOf,
 } from "./tune-cascade-read";
-import { boxLike, declareOn, measureNodeIn } from "./tune-outside";
+import {
+  boxLike,
+  declareOn,
+  HANDED,
+  isAlike,
+  measureNodeIn,
+  ofPlace,
+} from "./tune-outside";
 import type { Steps } from "./tune-slices";
 
 const CURRENT_COLOR = /\bcurrentcolor\b/iu;
@@ -270,10 +284,63 @@ function declaredAtRest(name: string, { setter }: Link): Declared | null {
   };
 }
 
+/** What the element hands on: Tune's drawing of it is off all through a read. */
+const HANDS_ON: ReadonlySet<string> = new Set(HANDED);
+
+/** Whether no box says `longhand`'s value on `el`, set at rest by `ask`, while Tune draws on its chain: one drawn on it that a box like it computes otherwise, or one its place gives. */
+const onlyUndrawn = (
+  env: ReadEnv,
+  el: Element,
+  longhand: string,
+  ask: Declared | null,
+  outside: ShadowRoot
+): boolean =>
+  env.drawn(el, longhand)
+    ? !(
+        ask &&
+        isAlike(
+          { declaration: [ask.declared, ask.text], el, longhand },
+          outside
+        )
+      )
+    : ofPlace(longhand, ask?.text ?? null);
+
+/** `el`'s values its computed style doesn't say at rest: by the element that holds it, each to compute from its setter ({@link Declared}); and the ones to read with Tune's drawing off. */
+function restAsks(
+  env: ReadEnv,
+  el: Element,
+  said: Read,
+  reader: RestReader,
+  outside: ShadowRoot
+): { byHolder: Map<Element, Declared[]>; undrawn: string[] } {
+  const pointed = new Set(pointedLonghands(env, el, said));
+  const drawnOn = chainOf(el).some(env.drawnOn);
+  const byHolder = new Map<Element, Declared[]>();
+  const undrawn: string[] = [];
+  for (const [longhand, answer] of said.answers) {
+    const [link] = answer.kind === "chain" ? answer.links : [];
+    const ask = link ? declaredAtRest(longhand, link) : null;
+    const holder = link?.holder ?? el;
+    const moved =
+      pointed.has(longhand) ||
+      (ask && readsOf(ask).some((name) => reader.moves(holder, name)));
+    const drawn = drawnOn && !HANDS_ON.has(longhand);
+    if (ask && moved) {
+      byHolder.set(holder, [...(byHolder.get(holder) ?? []), ask]);
+    } else if (drawn && onlyUndrawn(env, el, longhand, ask, outside)) {
+      undrawn.push(longhand);
+    } else if (drawn && ask && env.drawn(el, longhand)) {
+      byHolder.set(holder, [...(byHolder.get(holder) ?? []), ask]);
+    }
+  }
+  return { byHolder, undrawn };
+}
+
 /**
  * The element's values at rest, into `said.values`, which the parts and
- * their winners read: each one the pointer moves, computed from its setter
- * at rest where that is held, as steps a slicer cuts apart. The custom
+ * their winners read: each one the pointer or Tune's drawing moves, computed
+ * from its setter at rest where that is held, as steps a slicer cuts apart;
+ * and those no box says, read with the drawing off. The custom
  * properties it met that no probe reads yet: tracked by the next build, it
  * is read again.
  */
@@ -284,19 +351,20 @@ export function* readAtRestSteps(
   outside: ShadowRoot
 ): Steps<{ name: string; root: Root }[]> {
   const reader = new RestReader(env, outside, { el, read: said });
-  const pointed = new Set(pointedLonghands(env, el, said));
-  const byHolder = new Map<Element, Declared[]>();
-  for (const [longhand, answer] of said.answers) {
-    const [link] = answer.kind === "chain" ? answer.links : [];
-    const ask = link ? declaredAtRest(longhand, link) : null;
-    const holder = link?.holder ?? el;
-    if (
-      ask &&
-      (pointed.has(longhand) ||
-        readsOf(ask).some((name) => reader.moves(holder, name)))
-    ) {
-      byHolder.set(holder, [...(byHolder.get(holder) ?? []), ask]);
+  const { byHolder, undrawn } = restAsks(env, el, said, reader, outside);
+  if (undrawn.length > 0) {
+    const values = env.asPage(
+      [el],
+      () => {
+        const style = styleOf(el);
+        return undrawn.map((name) => style.getPropertyValue(name));
+      },
+      null
+    );
+    for (const [at, longhand] of undrawn.entries()) {
+      said.values.set(longhand, values[at] ?? "");
     }
+    yield;
   }
   for (const [holder, asks] of byHolder) {
     for (const [longhand, value] of yield* reader.measured(holder, asks)) {
