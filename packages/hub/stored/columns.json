@@ -5593,7 +5593,8 @@
     "enum": [
       "pending",
       "answered",
-      "denied"
+      "denied",
+      "withdrawn"
     ]
   },
   "delegate_type_starting_set.kind": {

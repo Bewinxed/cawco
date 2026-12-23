@@ -6,6 +6,14 @@ import type { problem } from "elysia";
 import type { ArtifactRow } from "./db/artifacts";
 import type { FolderProblem } from "./decision-page";
 
+/** A card's withdrawal (`question_close`): when, by which session, what it asked and why it asks no more. */
+export interface CardWithdrawal {
+  at: Date;
+  by: string;
+  question: string;
+  why: string;
+}
+
 /** A page's cards as a brief reads them: the page, the cards to settle, all its cards, its picks, and the agent's closes (`question_close`) by card id. */
 export interface PageCards {
   all: DecisionCard[];

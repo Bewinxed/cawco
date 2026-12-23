@@ -15690,6 +15690,16 @@
               }
             }
           },
+          "410": {
+            "description": "postApiInstancesByIdArtifactsByArtifactCite 410",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdArtifactsByArtifactCite410"
+                }
+              }
+            }
+          },
           "422": {
             "description": "postApiInstancesByIdArtifactsByArtifactCite 422",
             "content": {
@@ -16474,6 +16484,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/postApiInstancesByIdArtifactsByArtifactSettle409"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "postApiInstancesByIdArtifactsByArtifactSettle 410",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiInstancesByIdArtifactsByArtifactSettle410"
                 }
               }
             }
@@ -44416,7 +44436,7 @@
         ]
       },
       "DecisionAnswer": {
-        "description": "One choice a page asks the person (a decision page's question, or a\n`data-cawco-choice` an HTML page declares), as they answered it: not yet\n(`open`, perhaps with a note), with options (`picked`), picked then\nunpicked (`cleared`), or with an option a revision took out (`gone`).\n`earlierRevision`: answered on a revision before the one shown now.",
+        "description": "One choice a page asks the person (a decision page's question, or a\n`data-cawco-choice` an HTML page declares), as they answered it: not yet\n(`open`, perhaps with a note, or withdrawn unanswered), with options (`picked`), picked then\nunpicked (`cleared`), or with an option a revision took out (`gone`).\n`earlierRevision`: answered on a revision before the one shown now.",
         "anyOf": [
           {
             "allOf": [
@@ -44592,6 +44612,22 @@
                   },
                   "note": {
                     "type": "string"
+                  },
+                  "withdrawn": {
+                    "description": "A session withdrew it (`question_close`), when and why: it asks no one.",
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string"
+                      },
+                      "why": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "at",
+                      "why"
+                    ]
                   }
                 },
                 "required": [
@@ -45424,7 +45460,8 @@
         "enum": [
           "answered",
           "denied",
-          "pending"
+          "pending",
+          "withdrawn"
         ]
       },
       "DelegateEventFrame": {
@@ -157113,6 +157150,42 @@
           }
         ]
       },
+      "postApiInstancesByIdArtifactsByArtifactCite410": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "artifact-card-withdrawn"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              410
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
       "postApiInstancesByIdArtifactsByArtifactCite422": {
         "anyOf": [
           {
@@ -160651,6 +160724,42 @@
               "type"
             ]
           }
+        ]
+      },
+      "postApiInstancesByIdArtifactsByArtifactSettle410": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "artifact-card-withdrawn"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              410
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
         ]
       },
       "postApiInstancesByIdArtifactsByArtifactSettle413": {

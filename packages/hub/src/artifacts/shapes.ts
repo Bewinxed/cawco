@@ -245,7 +245,7 @@ export type ReadEntry = ChoiceEntry & { earlierRevision?: true };
 /**
  * One choice a page asks the person (a decision page's question, or a
  * `data-cawco-choice` an HTML page declares), as they answered it: not yet
- * (`open`, perhaps with a note), with options (`picked`), picked then
+ * (`open`, perhaps with a note, or withdrawn unanswered), with options (`picked`), picked then
  * unpicked (`cleared`), or with an option a revision took out (`gone`).
  * `earlierRevision`: answered on a revision before the one shown now.
  */
@@ -254,7 +254,12 @@ export type DecisionAnswer = {
   /** Its question; a choice an HTML page declares has none. */
   question?: string;
 } & (
-  | { answer: "open"; note?: string }
+  | {
+      answer: "open";
+      note?: string;
+      /** A session withdrew it (`question_close`), when and why: it asks no one. */
+      withdrawn?: { at: string; why: string };
+    }
   | {
       answer: "picked";
       at: string;

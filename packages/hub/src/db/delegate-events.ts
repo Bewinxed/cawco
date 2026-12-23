@@ -141,6 +141,10 @@ export interface DelegateEventsDb {
     requestId: string,
     status: DelegateAskStatus
   ) => void;
+  /** Closes a pending ask as withdrawn, unanswered; answers it as it stands then, or nothing when none was pending. */
+  readonly withdrawDelegateAsk: (
+    requestId: string
+  ) => DelegateEvent | undefined;
 }
 
 export const delegateEventsDb = (core: DbCore): DelegateEventsDb => {
@@ -296,6 +300,21 @@ export const delegateEventsDb = (core: DbCore): DelegateEventsDb => {
           )
         )
         .run();
+    },
+    withdrawDelegateAsk: (requestId) => {
+      const row = db
+        .update(delegateEvents)
+        .set({ status: "withdrawn" })
+        .where(
+          and(
+            eq(delegateEvents.kind, "ask"),
+            eq(delegateEvents.requestId, requestId),
+            eq(delegateEvents.status, "pending")
+          )
+        )
+        .returning()
+        .get();
+      return row && delegateEventOf(row);
     },
     // By id after the timestamp: an ask and the answer it settles can land in
     // the same millisecond, and a reader who sees the answer first sees a

@@ -61,6 +61,13 @@ export const askStanceLine = (asked: {
       )
     : sentences("Work goes on", asked.meanwhile);
 
+/** The stop a sentence ends with. */
+const ENDING_STOP = /[.]$/u;
+
+/** Words an agent gave as a reason, to stand inside a sentence that ends itself: their own stop off. */
+export const unstopped = (words: string): string =>
+  words.trim().replace(ENDING_STOP, "");
+
 /** Who gave an answer, as a refusal names them. */
 const answererWords = (by: AskAnswer): string => {
   if (by.name) {
@@ -90,5 +97,5 @@ export const askClosedWords = (ask: AskRecord): string => {
     const { at, by } = ask.answer;
     return `That ask was already answered by ${answererWords(by)} at ${dayWords(at)} ${clockWords(at)}.`;
   }
-  return `That ask was closed: ${ask.withdrawn?.why ?? "its session ended"}.`;
+  return `That ask was closed: ${unstopped(ask.withdrawn?.why ?? "its session ended")}.`;
 };

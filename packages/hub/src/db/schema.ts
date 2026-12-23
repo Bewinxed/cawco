@@ -2507,6 +2507,8 @@ export const delegateEvents = sqliteTable(
     // index entry carries after its key, so no sort), a continuation moving
     // pending asks, and a session's deletion.
     index("delegate_events_parent").on(table.parentInstanceId),
+    // An ask by its request: its answer, its withdrawal, its forward.
+    index("delegate_events_request").on(table.requestId),
   ]
 );
 

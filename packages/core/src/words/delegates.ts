@@ -1,5 +1,6 @@
 import type { ReachRight } from "../reach-rights";
 import { unhandled } from "../unhandled";
+import { unstopped } from "./ask-lines";
 
 /**
  * What `delegate_list` with a `target` says of one delegate, as its parent
@@ -87,7 +88,8 @@ export const delegateWaitWords = {
   /** Who answers an ask routed to its asker's parent, in {@link listed}. */
   theController: "the session that directs it, by answer_delegate",
   personsNowLine: (delegate: string) => `${delegate}'s ask is the person's now`,
-  endedLine: (delegate: string) => `${delegate}'s ask to the person ended`,
+  endedLine: (delegate: string, persons: boolean) =>
+    `${delegate}'s ask to ${persons ? "the person" : "you"} ended`,
   tookOverLine: (delegate: string) =>
     `The person took over ${delegate}'s browser`,
   /** An ask only the person answers: a browser to take over, or anything else. */
@@ -127,7 +129,7 @@ export const delegateWaitWords = {
    * deciding whether to ask or propose again from where things stand now.
    */
   closed: (why: string) =>
-    `CawCo closed it before anyone answered, as it no longer applies: ${why}.`,
+    `CawCo closed it before anyone answered, as it no longer applies: ${unstopped(why)}.`,
   /** An ask whose call ended with the hub that held it, told as the next hub starts. */
   endedWithHub:
     "it ended with a hub restart, and your delegate's call was refused; nobody answered it.",
@@ -137,9 +139,6 @@ export const delegateWaitWords = {
   refused:
     "That ask waits on the person; only they answer it. Tell them, or plan around the wait.",
 };
-
-/** The stop a sentence ends with. */
-const ENDING_STOP = /[.]$/u;
 
 /** How an item that is over ended, after "had". */
 const ITEM_OVER: Partial<Record<string, string>> = {
@@ -158,7 +157,7 @@ export const delegateAnswerWords = {
     `The answer is recorded, but did not reach it: ${why}.`,
   /** Its item ended before the answer: how. */
   itemOver: (state: string, error: string | null) =>
-    `Its work item had ${ITEM_OVER[state] ?? `ended ${state}`}${error ? `: ${error.split("\n")[0].replace(ENDING_STOP, "")}` : ""}.`,
+    `Its work item had ${ITEM_OVER[state] ?? `ended ${state}`}${error ? `: ${unstopped(error.split("\n")[0])}` : ""}.`,
   /** An answer read after its item ended runs that item again. */
   reopens:
     "Reading it runs that item again in the same session, and you hear its new report.",

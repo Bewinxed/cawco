@@ -2907,6 +2907,7 @@ public enum OpenEnums {
         case answered
         case denied
         case pending
+        case withdrawn
         /// A value this app does not know: a newer hub's.
         case unrecognized(String)
 
@@ -2915,6 +2916,7 @@ public enum OpenEnums {
             case "answered": self = .answered
             case "denied": self = .denied
             case "pending": self = .pending
+            case "withdrawn": self = .withdrawn
             default: self = .unrecognized(rawValue)
             }
         }
@@ -2924,6 +2926,7 @@ public enum OpenEnums {
             case .answered: "answered"
             case .denied: "denied"
             case .pending: "pending"
+            case .withdrawn: "withdrawn"
             case let .unrecognized(rawValue): rawValue
             }
         }
@@ -2932,7 +2935,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.answered, .denied, .pending]
+        public static let allCases: [Self] = [.answered, .denied, .pending, .withdrawn]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

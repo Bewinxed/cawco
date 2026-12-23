@@ -2104,6 +2104,27 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     );
 
   /**
+   * The refusal of an agent's pick on `card` of page `row`, which a session
+   * withdrew (`question_close`): it asks no one, and the withdrawal is what
+   * its record shows. Read with no await before the pick is written, so none
+   * lands behind it. `words`: when the person said what the pick rests on;
+   * said after the withdrawal, they are him taking the card up again.
+   */
+  const withdrawnRefusal = (
+    row: ArtifactRow,
+    card: DecisionCard,
+    words?: Date
+  ) => {
+    const close = cardCloses(docs.doc(row.id))[card.id];
+    return close?.as === "withdrawn" && !(words && words > new Date(close.at))
+      ? problem(410, {
+          code: "artifact-card-withdrawn",
+          detail: decidesWords.withdrawnAlready(card.question, close.why),
+        })
+      : undefined;
+  };
+
+  /**
    * Each of `cards` (of all `all` on artifact `id`), routed by Who decides
    * and said as a line ({@link ArtifactServiceDeps.decides}). A reading's
    * cards (`meta.reading`) are its maker's own: none is routed, so none
@@ -2280,13 +2301,12 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           detail: artifactToolWords.citeNoPin(wanted, row.name),
         });
       }
+      const his = pin.thread.filter((entry) => entry.by === "person");
       return {
         source: "pin" as const,
         id: pin.id,
-        text: pin.thread
-          .filter((entry) => entry.by === "person")
-          .map((entry) => entry.text)
-          .join("\n\n"),
+        at: his.map((entry) => new Date(entry.at)).at(-1),
+        text: his.map((entry) => entry.text).join("\n\n"),
       };
     }
     const ref = asked.message ?? "";
@@ -2308,22 +2328,33 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         detail: artifactToolWords.citeOtherProject(ref),
       });
     }
-    return { source: "message" as const, id: said.uuid, text: said.text };
+    return {
+      source: "message" as const,
+      id: said.uuid,
+      at: said.acceptedAt,
+      text: said.text,
+    };
   };
 
   /**
    * What a pick `record_pick` records came from ({@link citedWords}), its
    * quote trimmed and signed by the citing session; refused in words when
+   * `card` was withdrawn after he said them ({@link withdrawnRefusal}), or
    * the quote does not stand in his words.
    */
   const citedFrom = (
     instance: InstanceRow,
     row: ArtifactRow,
+    card: DecisionCard,
     asked: { message?: string; pin?: string; quote: string }
   ) => {
     const said = citedWords(instance, row, asked);
     if (said instanceof ElysiaStatus) {
       return said;
+    }
+    const withdrawn = withdrawnRefusal(row, card, said.at);
+    if (withdrawn) {
+      return withdrawn;
     }
     if (!quoteIn(asked.quote, said.text)) {
       return problem(422, {
@@ -6572,8 +6603,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * there it takes the person's path: the doc's update is logged and sent
      * to every open view (docs.ts `keep`), and the hub's `updated` moves the
      * card's waits and any build held for it. Refused in words when the
-     * session may not settle it (settling.ts `settler`), when it is
-     * picked already (the person picks again to reverse), or when the
+     * session may not settle it (settling.ts `settler`), when it was
+     * withdrawn ({@link withdrawnRefusal}) or is picked already (the person picks again to reverse), or when the
      * option is not the card's.
      */
     settle: async (
@@ -6600,6 +6631,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         return signs;
       }
       const { member, ...signed } = signs;
+      const withdrawn = withdrawnRefusal(row, card);
+      if (withdrawn) {
+        return withdrawn;
+      }
       const doc = docs.doc(row.id);
       const before = stateOf(doc)[card.id];
       if (pickMade(card, before)) {
@@ -6699,7 +6734,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           detail: artifactToolWords.citePickedByHim(card.question),
         });
       }
-      const from = citedFrom(instance, row, asked);
+      const from = citedFrom(instance, row, card, asked);
       if (from instanceof ElysiaStatus) {
         return from;
       }
@@ -8335,12 +8370,13 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         `[artifacts] ${row.name} ${question.key} ${close.as} by ${instance.id}`
       );
       if (close.as === "withdrawn" && question.kind === "card") {
-        // Its member of Who decides has it no more (db decides.ts `holds`).
-        deps.decides.withdrawn(
-          row.id,
-          question.key.slice(CARD_KEY.length),
-          new Date(close.at)
-        );
+        // Its member of Who decides has it no more, and stops.
+        deps.decides.withdrawn(row.id, question.key.slice(CARD_KEY.length), {
+          at: new Date(close.at),
+          by: instance.id,
+          question: question.words,
+          why: close.why,
+        });
       }
       deps.needsMoved();
       deps.questionsMoved(row.id);
