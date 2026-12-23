@@ -487,6 +487,8 @@ export interface FolderStood {
   branch?: string;
   /** The commit its HEAD was on. */
   commit: string;
+  /** The checkout's secret files its session had deleted there: the next cut places none of them. */
+  deleted?: string[];
   /** The folders git ignores that a tool makes again (`node_modules`, a cache): they went with it. */
   ignored?: string[];
   /** Every other file and folder git ignores (a folder ends in `/`), by its path in it: kept beside its record (core `ownFolderKeptDir`) and put back as it is cut again. */

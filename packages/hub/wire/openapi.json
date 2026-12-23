@@ -49601,6 +49601,13 @@
             "description": "The commit its HEAD was on.",
             "type": "string"
           },
+          "deleted": {
+            "description": "The checkout's secret files its session had deleted there: the next cut places none of them.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "ignored": {
             "description": "The folders git ignores that a tool makes again (`node_modules`, a cache): they went with it.",
             "type": "array",

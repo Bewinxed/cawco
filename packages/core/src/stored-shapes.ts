@@ -3222,6 +3222,7 @@ const FolderStoodShape = /* @__PURE__ */ builtOnUse(() =>
     z.object({
       branch: z.string().optional(),
       commit: z.string(),
+      deleted: z.array(z.string()).optional(),
       ignored: z.array(z.string()).optional(),
       kept: z.array(z.string()).optional(),
     }),

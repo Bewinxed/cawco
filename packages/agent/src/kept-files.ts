@@ -88,12 +88,17 @@ export type Placed = Readonly<Record<string, string>>;
  * cut's the agent did not live to finish, which is the checkout's own by its
  * hash, else what `before` says of it. `instead` is a folder whose files go
  * in place of the checkout's: the kept ones of a retired folder this one is
- * forked from.
+ * forked from. Never one of `deleted`, which the session deleted: it stays in
+ * the answer, so the next retirement knows it too.
  */
 export const placeSecrets = async (
   from: string,
   path: string,
-  { before, instead }: { before?: Placed; instead?: string } = {}
+  {
+    before,
+    deleted = [],
+    instead,
+  }: { before?: Placed; deleted?: readonly string[]; instead?: string } = {}
 ): Promise<Record<string, string>> => {
   const sources = new Map(
     (await ownSecretsIn(from, gitLive())).map((file) => [
@@ -107,11 +112,17 @@ export const placeSecrets = async (
       sources.set(file, join(instead, file));
     }
   }
-  const placed: Record<string, string> = {};
+  // With no hash on record any file there is the session's, as it must be.
+  const placed: Record<string, string> = Object.fromEntries(
+    deleted.map((file) => [file, before?.[file] ?? ""])
+  );
   const making = `${path}.cawco-secret`;
   for (const [file, source] of sources) {
     const target = join(path, file);
     const there = await hashAt(target);
+    if (there === undefined && file in placed) {
+      continue;
+    }
     if (there === undefined) {
       await copyWithMode(source, making);
       const hash = await hashAt(making);
@@ -155,6 +166,28 @@ export const stillPlaced = async (
         ? [file]
         : [];
     })
+  );
+  return found.flat();
+};
+
+/**
+ * The checkout's secret files the session of the folder at `path` deleted:
+ * each `placed` there and there no more. With no record of what was placed
+ * (one from another machine), every one the checkout at `root` has and the
+ * folder does not, so the folder comes back as it was left either way.
+ */
+export const deletedSecrets = async (
+  root: string,
+  path: string,
+  placed: Placed | undefined
+): Promise<string[]> => {
+  const files = placed
+    ? Object.keys(placed)
+    : await ownSecretsIn(root, gitLive());
+  const found = await Promise.all(
+    files.map(async (file) =>
+      (await statAt(bytesOf(join(path, file)))) ? [] : [file]
+    )
   );
   return found.flat();
 };

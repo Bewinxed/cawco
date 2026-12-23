@@ -7368,6 +7368,12 @@
                     "commit": {
                       "type": "string"
                     },
+                    "deleted": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "ignored": {
                       "type": "array",
                       "items": {
@@ -8122,6 +8128,12 @@
                   "commit": {
                     "type": "string"
                   },
+                  "deleted": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "ignored": {
                     "type": "array",
                     "items": {
@@ -8276,6 +8288,12 @@
           },
           "commit": {
             "type": "string"
+          },
+          "deleted": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "ignored": {
             "type": "array",

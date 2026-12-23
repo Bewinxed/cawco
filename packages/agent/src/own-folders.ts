@@ -67,6 +67,7 @@ import {
   statAt,
 } from "./byte-names";
 import { runPromise } from "./daemon-runtime";
+import { roomSaid, saysNoRoom } from "./disk-full";
 import { isAccessList, setAttributes } from "./file-attributes";
 import { placedAsMade } from "./fleet";
 import { dropPlaceSet } from "./fleet-place-set";
@@ -94,6 +95,7 @@ import { useHubCredentialHelper } from "./git-credential";
 import { fillFromFolder } from "./host-store-fill";
 import { isDirectory } from "./is-directory";
 import {
+  deletedSecrets,
   dropKept,
   keepsOnOneDisk,
   keptDirOf,
@@ -323,10 +325,14 @@ const commitHere = async (root: string, commit: string): Promise<boolean> => {
     return false;
   }
   await git(root, "fetch", "--quiet", "--no-tags", "origin", commit).catch(
-    (error: unknown) =>
+    (error: unknown) => {
+      if (saysNoRoom(error)) {
+        throw error;
+      }
       warn(
         `${root}: ${commit} was not fetched from origin: ${errorText(error)}`
-      )
+      );
+    }
   );
   return await has();
 };
@@ -334,6 +340,51 @@ const commitHere = async (root: string, commit: string): Promise<boolean> => {
 /** The git directory of the repository `root` is a checkout of. */
 const commonOf = (git: Git, root: string): Promise<string> =>
   git(root, "rev-parse", "--path-format=absolute", "--git-common-dir");
+
+/** What a disk gives a file at least. */
+const BLOCK_BYTES = 4096;
+
+/** What a disk writes for a checkout past its files' own blocks: the index, and the disk's record of each. */
+const CHECKOUT_MARGIN = 0.1;
+
+/** The bytes a checkout of `commit` of `root` takes on disk, each file in whole blocks, {@link CHECKOUT_MARGIN} on top. */
+const checkoutBytes = async (root: string, commit: string): Promise<number> => {
+  const sizes = await gitLive()(
+    root,
+    "ls-tree",
+    "-r",
+    "--full-tree",
+    "--format=%(objectsize)",
+    commit
+  );
+  // A submodule's is "-", and its folder is empty.
+  const files = sizes
+    .split("\n")
+    .reduce(
+      (sum, size) =>
+        sum + Math.ceil((Number(size) || 0) / BLOCK_BYTES) * BLOCK_BYTES,
+      0
+    );
+  return Math.ceil(files * (1 + CHECKOUT_MARGIN));
+};
+
+/** `add`, git's checkout of `commit` of `root` at `path`, a disk too full for it said (disk-full.ts). */
+const checkedOut = async (
+  root: string,
+  path: string,
+  commit: string,
+  add: () => Promise<string>
+): Promise<void> => {
+  await roomSaid(
+    {
+      act: "made",
+      need: () => checkoutBytes(root, commit),
+      path,
+      places: [path],
+    },
+    add
+  );
+};
 
 /** What git lists of a worktree of `root` at `path` (`git worktree list --porcelain`); undefined when it lists none. */
 const listedAt = async (
@@ -664,6 +715,17 @@ export class OwnFolders {
     });
   }
 
+  /** {@link #turn}, with a full disk said when that is what `work`, which makes the folder cut from `root` or puts it away (`act`), fails for. */
+  async #written<T>(
+    act: "made" | "put away",
+    { path, root }: Pick<OwnFolder, "path" | "root">,
+    work: () => Promise<T>
+  ): Promise<T> {
+    return await this.#turn(path, () =>
+      roomSaid({ act, path, places: [path, keptDirOf(path), root] }, work)
+    );
+  }
+
   /** `work` in the turn of the folder at `path`. */
   async #turn<T>(path: string, work: () => Promise<T>): Promise<T> {
     this.#turning += 1;
@@ -735,7 +797,7 @@ export class OwnFolders {
     const path = expandHome(
       `~/.worktrees/${basename(root)}-${shortId(instanceId)}`
     );
-    return await this.#turn(path, async () => {
+    return await this.#written("made", { path, root }, async () => {
       const cut = await this.#cutNew(path, root, {
         // One not made yet is made in the copy.
         holding: inside && (await isDirectory(ask.cwd)) ? inside : undefined,
@@ -827,7 +889,9 @@ export class OwnFolders {
         return;
       }
       const saved = await clearListed(plain, root, path, { kept: false });
-      await from.git(root, "worktree", "add", "--detach", path, commit);
+      await checkedOut(root, path, commit, () =>
+        from.git(root, "worktree", "add", "--detach", path, commit)
+      );
       return saved ? { ...from, cut: { ...from.cut, saved } } : from;
     });
     if (!start) {
@@ -857,13 +921,23 @@ export class OwnFolders {
     like: CutAt | undefined
   ): Promise<Placed> {
     if (like && (await isDirectory(like.from))) {
-      return await placeSecrets((await repoTop(like.from)) ?? root, path);
+      const placed = await placeSecrets(
+        (await repoTop(like.from)) ?? root,
+        path
+      );
+      // What the session it is like deleted, this one never had either.
+      const never = await deletedSecrets(root, path, undefined);
+      return {
+        ...placed,
+        ...Object.fromEntries(never.map((file) => [file, ""])),
+      };
     }
     const other = like && (await this.#holding(like.from));
+    const { deleted = [] } = other?.retired ?? {};
     return await placeSecrets(
       root,
       path,
-      other ? { instead: keptDirOf(other.path) } : {}
+      other ? { deleted, instead: keptDirOf(other.path) } : {}
     );
   }
 
@@ -939,7 +1013,7 @@ export class OwnFolders {
       this.#folders.set(instanceId, { ...folder, ...(await known()) });
       return;
     }
-    await this.#turn(folder.path, async () => {
+    await this.#written("made", folder, async () => {
       const cut = await this.#stands(folder, worktree.retired);
       const now = await known();
       const placed = cut.placed ?? now.placed;
@@ -1101,10 +1175,14 @@ export class OwnFolders {
     await inSource(root, async () => {
       // Its own bundle first: the remote may have let the commit go as well.
       await putCommitsBack(path, await commonOf(plain, root)).catch(
-        (error: unknown) =>
+        (error: unknown) => {
+          if (saysNoRoom(error)) {
+            throw error;
+          }
           warn(
             `[own-folders] ${path}: its commits were not put back in ${root}: ${errorText(error)}`
-          )
+          );
+        }
       );
       if (!(await commitHere(root, commit))) {
         throw new Error(spawnWords.folderCommitGone(path, commit, root));
@@ -1119,11 +1197,13 @@ export class OwnFolders {
         !(await plain(root, "worktree", "list", "--porcelain"))
           .split("\n")
           .includes(`branch refs/heads/${branch}`);
-      await git(
-        root,
-        "worktree",
-        "add",
-        ...(free ? [path, branch] : ["--detach", path, commit])
+      await checkedOut(root, path, commit, () =>
+        git(
+          root,
+          "worktree",
+          "add",
+          ...(free ? [path, branch] : ["--detach", path, commit])
+        )
       );
     });
     console.info(
@@ -1170,25 +1250,34 @@ export class OwnFolders {
     }
     this.#attributesBack(path, left, isAccessList);
     const before = await this.#placedAt(path);
-    const placed = await placeSecrets(root, path, before ? { before } : {});
+    const { deleted = [] } = stood;
+    const placed = await placeSecrets(root, path, {
+      ...(before ? { before } : {}),
+      deleted,
+    });
     await this.#furnished(path, projectId);
     await makeFolder(dir);
     const missing = await absentOf(path, stood.ignored);
-    const gone = await absentOf(path, Object.keys(before ?? {}));
+    const gone = await absentOf(
+      path,
+      Object.keys(before ?? {}).filter((file) => !deleted.includes(file))
+    );
     const { branch } = stood;
     const moved =
       branch !== undefined &&
       (await gitLive()(path, "branch", "--show-current")) !== branch;
-    const deleted =
+    const branchDeleted =
       moved &&
       (await gitLive()(root, "for-each-ref", `refs/heads/${branch}`)) === "";
     const changed = before
-      ? Object.keys(placed).filter((file) => before[file] !== placed[file])
+      ? Object.keys(placed).filter(
+          (file) => before[file] !== placed[file] && !deleted.includes(file)
+        )
       : [];
     const differs: FolderBack = {
       ...(beside ? { beside } : {}),
       ...(moved ? { branch } : {}),
-      ...(deleted ? { branchDeleted: true as const } : {}),
+      ...(branchDeleted ? { branchDeleted: true as const } : {}),
       ...(changed.length > 0 ? { changed } : {}),
       ...(commits ? { commits } : {}),
       ...(gone.length > 0 ? { gone } : {}),
@@ -1238,10 +1327,19 @@ export class OwnFolders {
       return await work();
     }
     return await this.#turn(folder.path, async () => {
-      await this.#settledAside(folder.path, folder.root);
-      if (await this.#retiredAt(folder.path)) {
-        await this.#stands(folder, undefined);
-      }
+      await roomSaid(
+        {
+          act: "made",
+          path: folder.path,
+          places: [folder.path, keptDirOf(folder.path), folder.root],
+        },
+        async () => {
+          await this.#settledAside(folder.path, folder.root);
+          if (await this.#retiredAt(folder.path)) {
+            await this.#stands(folder, undefined);
+          }
+        }
+      );
       return await work();
     });
   }
@@ -1364,33 +1462,37 @@ export class OwnFolders {
    */
   async retire(asked: OwnFolderRetire): Promise<OwnFolderRetired> {
     const { path, root } = asked;
-    return await this.#turn(path, async (): Promise<OwnFolderRetired> => {
-      if (this.#inUse(path)) {
-        return { carry: null, inUse: true };
-      }
-      await this.#completed(path, root);
-      const stood = await this.#retiredAt(path);
-      const done =
-        stood || !(await stands(path))
-          ? await this.#retiredBefore(asked, stood)
-          : await this.#retireNow(asked);
-      if (asked.over && !done.held) {
-        // Nobody comes back to its reflog: what only that names goes to a carry.
-        const commits = await carryCommits(
-          path,
-          done.stood,
-          (await stands(root)) ? await commonOf(gitLive(), root) : undefined
-        );
-        if (commits) {
-          console.info(
-            `[own-folders] ${path}: the commits its reflog alone named are in ${commits}`
-          );
+    return await this.#written(
+      "put away",
+      asked,
+      async (): Promise<OwnFolderRetired> => {
+        if (this.#inUse(path)) {
+          return { carry: null, inUse: true };
         }
-        await this.#forgotten(path);
-        return { ...done, carry: done.carry ?? commits ?? null };
+        await this.#completed(path, root);
+        const stood = await this.#retiredAt(path);
+        const done =
+          stood || !(await stands(path))
+            ? await this.#retiredBefore(asked, stood)
+            : await this.#retireNow(asked);
+        if (asked.over && !done.held) {
+          // Nobody comes back to its reflog: what only that names goes to a carry.
+          const commits = await carryCommits(
+            path,
+            done.stood,
+            (await stands(root)) ? await commonOf(gitLive(), root) : undefined
+          );
+          if (commits) {
+            console.info(
+              `[own-folders] ${path}: the commits its reflog alone named are in ${commits}`
+            );
+          }
+          await this.#forgotten(path);
+          return { ...done, carry: done.carry ?? commits ?? null };
+        }
+        return done;
       }
-      return done;
-    }).finally(() => this.#emptied());
+    ).finally(() => this.#emptied());
   }
 
   /** Every removal's trash deleted, in the background and one run after another: whole trees of packages, which no turn waits for. */
@@ -1526,7 +1628,14 @@ export class OwnFolders {
       // Its record alone would say what was kept of it, and where it stood.
       throw new Error(`This computer has no record of ${path}, so it stays.`);
     }
-    const stood = stoodOf(inventory);
+    const placedAt = await this.#placedAt(path);
+    const deleted = (await stands(root))
+      ? await deletedSecrets(root, path, placedAt)
+      : [];
+    const stood: FolderStood = {
+      ...stoodOf(inventory),
+      ...(deleted.length > 0 ? { deleted } : {}),
+    };
     const taken = await this.#takenAside(path, read.at, async (aside) => {
       const again = await inventoryOf(aside, read.placed);
       const programs = await usersOf(aside.dir);
@@ -1540,11 +1649,11 @@ export class OwnFolders {
         await dropGitKept(path);
         return false;
       }
-      const placed = await this.#placedAt(path);
-      const secrets = placed
+      const secrets = placedAt
         ? Object.fromEntries(
-            Object.entries(placed).filter(([file]) =>
-              read.placed.secrets.has(bytesOf(file))
+            Object.entries(placedAt).filter(
+              ([file]) =>
+                read.placed.secrets.has(bytesOf(file)) || deleted.includes(file)
             )
           )
         : undefined;

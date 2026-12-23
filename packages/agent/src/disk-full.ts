@@ -1,0 +1,123 @@
+/**
+ * A step on a session's own folder (own-folders.ts) that failed because a
+ * disk is full, said in those words. git does not always say it: a checkout
+ * whose write fails ends in "unable to write file <path>" with no reason
+ * (entry.c `write_entry`), and takes what it had written away again, so the
+ * room is there once more when anybody looks.
+ */
+import { realpath } from "node:fs/promises";
+import { dirname } from "node:path";
+import { errnoCode } from "@cawco/core/absent";
+import { freeBytes } from "@cawco/core/free-bytes";
+import { lastOutput } from "@cawco/core/output-tail";
+import { spawnWords } from "@cawco/core/words/spawn";
+import { sizeWords } from "@cawco/core/words/workspace-holding";
+import { Schema } from "effect";
+import { bytesOf, statAt } from "./byte-names";
+import { mountTable } from "./folder-use";
+import { within } from "./remove-folder";
+import { errorText, warn } from "./session-log";
+
+/** A step that failed for want of room, in the words a person is told. */
+class DiskFull extends Schema.TaggedError<DiskFull>()("DiskFull", {
+  cause: Schema.Defect(),
+  message: Schema.String,
+}) {}
+
+/** The system's own words for ENOSPC, which git quotes in the C locale. */
+const NO_SPACE = "No space left on device";
+
+/** Whether `error` says a disk had no room left. */
+export const saysNoRoom = (error: unknown): boolean =>
+  error instanceof DiskFull ||
+  errnoCode(error) === "ENOSPC" ||
+  errorText(error).includes(NO_SPACE);
+
+/** Less than this free is a full disk, whatever a failure says of it: no file git makes of ours fits with its record. */
+const NEXT_TO_NOTHING = 1024 * 1024;
+
+/** The deepest folder at or above `path` that stands, by its real path. */
+const standingAbove = async (path: string): Promise<string> => {
+  let at = path;
+  while (!(await statAt(bytesOf(at))) && dirname(at) !== at) {
+    at = dirname(at);
+  }
+  return await realpath(at);
+};
+
+/** Of the disks `places` are on, the one with the least room: where it is mounted, and its free bytes. */
+const fullest = async (
+  places: readonly string[]
+): Promise<{ disk: string; free: number } | undefined> => {
+  const mounts = (await mountTable()).map(({ at }) => at);
+  const disks = await Promise.all(
+    places.map(async (place) => {
+      const real = await standingAbove(place);
+      const [disk = real] = mounts
+        .filter((at) => within(real, at))
+        .sort((a, b) => b.length - a.length);
+      return { disk, free: await freeBytes(real) };
+    })
+  );
+  return disks.sort((a, b) => a.free - b.free)[0];
+};
+
+/** What a step wrote to, and what it was doing to the folder. */
+interface Writing {
+  act: "made" | "put away";
+  need?: () => Promise<number>;
+  path: string;
+  places: readonly string[];
+}
+
+/** `cause` as the full disk it was for ({@link roomSaid}); undefined when it was for something else, or says so already. */
+const fullDisk = async (
+  cause: unknown,
+  { act, need, path, places }: Writing
+): Promise<DiskFull | undefined> => {
+  if (cause instanceof DiskFull) {
+    return;
+  }
+  // A look that fails too takes nothing from the failure it is about.
+  const [least, needed] = await Promise.all([
+    fullest(places).catch(() => undefined),
+    need?.().catch(() => undefined),
+  ]);
+  if (!least) {
+    return;
+  }
+  const short = needed !== undefined && least.free < needed;
+  if (!(short || saysNoRoom(cause) || least.free < NEXT_TO_NOTHING)) {
+    return;
+  }
+  // Its end alone: git names every file it could not write.
+  warn(`[own-folders] ${path}: ${lastOutput(errorText(cause))}`);
+  return new DiskFull({
+    cause,
+    message: spawnWords.folderNoRoom(
+      path,
+      act,
+      least.disk,
+      sizeWords(least.free),
+      short ? sizeWords(needed) : undefined
+    ),
+  });
+};
+
+/**
+ * `work` on the session's folder at `path`, a failure for want of room
+ * thrown as that, naming the fullest disk of `places` and what it has free:
+ * one the system says, or any failure on a disk with less than `need`, the
+ * bytes `work` had to write, or {@link NEXT_TO_NOTHING}. `act` is what was
+ * being done to the folder. Any other failure stands.
+ */
+export const roomSaid = async <T>(
+  said: Writing,
+  work: () => Promise<T>
+): Promise<T> => {
+  try {
+    return await work();
+  } catch (error) {
+    throw (await fullDisk(error, said)) ?? error;
+  }
+};
