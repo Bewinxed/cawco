@@ -7,7 +7,7 @@
  *
  * - `git_post` (session-calls.ts), what the machine answered it made;
  * - a connection's tool that opens one (connections.ts `wrote`, core
- *   `toolOpens`), each item its answer names;
+ *   `toolOpens`), the one item its answer says it made;
  * - a forge's CLI in the session's shell (core `shellOpens`), read off
  *   the session's stream as fleet watch reads it: the call is kept until its
  *   result comes, and each item the result names is the session's.
@@ -28,10 +28,10 @@ import type { InstanceRow } from "@cawco/core/protocol";
 import {
   backgroundRunOf,
   commentUrlsIn,
-  itemUrlsIn,
   OPENED_KINDS,
   type OpenedKind,
   type OpenedVia,
+  openedByTool,
   openedUrlsIn,
   shellComments,
   shellOpens,
@@ -52,22 +52,23 @@ export interface SessionItemsDeps {
   readonly db: Pick<DbShape, "getInstancesByIds" | "sessionItems" | "workItem">;
 }
 
-/** A tool result's words, whatever shape the harness gave them. */
-export const resultText = (content: unknown): string => {
+/** A tool result's text parts, whatever shape the harness gave them. */
+const resultParts = (content: unknown): string[] => {
   if (typeof content === "string") {
-    return content;
+    return [content];
   }
-  if (Array.isArray(content)) {
-    return content
-      .map((part: unknown) =>
+  return Array.isArray(content)
+    ? content.map((part: unknown) =>
         part && typeof part === "object" && "text" in part
           ? String(part.text)
           : ""
       )
-      .join("\n");
-  }
-  return "";
+    : [];
 };
+
+/** A tool result's words, its parts joined. */
+export const resultText = (content: unknown): string =>
+  resultParts(content).join("\n");
 
 /** A tool result block's call id, words and whether it failed; undefined for any other block. */
 export const toolResultOf = (
@@ -114,10 +115,11 @@ const commandOf = (input: unknown): string => {
 const GIT_POST_NAMES = ["forge_post", "git_post"] as const;
 const GIT_POST = new RegExp(`(?:^|_)(?:${GIT_POST_NAMES.join("|")})$`, "u");
 
-/** A call read for what it writes: when it was made, ms (null when its harness did not say), the way, the kinds it opens, and whether it writes a comment. */
+/** A call read for what it writes: when it was made, ms (null when its harness did not say), what it was called with (a shell's command, a tool's input), the way, the kinds it opens, and whether it writes a comment. */
 interface WritingCall {
   at: number | null;
   comments: boolean;
+  given: unknown;
   opens: readonly OpenedKind[];
   via: OpenedVia;
 }
@@ -155,6 +157,7 @@ const writingOf = (
   const shell: WritingCall = {
     at,
     comments: shellComments(command),
+    given: command,
     opens: shellOpens(command),
     via: "shell",
   };
@@ -164,7 +167,13 @@ const writingOf = (
   const posts = GIT_POST.test(name);
   const opens = posts ? gitPostOpens(input) : toolOpens(name, input);
   return opens.length > 0
-    ? { at, comments: false, opens, via: posts ? "git_post" : "connection" }
+    ? {
+        at,
+        comments: false,
+        given: input,
+        opens,
+        via: posts ? "git_post" : "connection",
+      }
     : undefined;
 };
 
@@ -238,14 +247,23 @@ export const itemReader = (ways: ReadonlySet<OpenedVia>) => {
       background.set(run, call);
       return [];
     }
+    if (via !== "shell") {
+      const url = openedByTool(
+        resultParts(result.content),
+        call.given,
+        call.opens
+      );
+      return url ? [{ act: "opened", at, url, via }] : [];
+    }
+    const command = String(call.given);
     return [
-      ...openedUrlsIn(text, call.opens).map((url): SessionWrote => ({
+      ...openedUrlsIn(text, call.opens, command).map((url): SessionWrote => ({
         act: "opened",
         at,
         url,
         via,
       })),
-      ...(call.comments ? commentUrlsIn(text) : []).map(
+      ...(call.comments ? commentUrlsIn(text, command) : []).map(
         (url): SessionWrote => ({ act: "commented", at, url, via })
       ),
     ];
@@ -315,12 +333,17 @@ export const createSessionItems = ({ commented, db }: SessionItemsDeps) => {
     return made;
   };
 
-  /** What a connection's `tool`, called with `input`, opened: each item of its kinds the answer `text` names is `actor`'s. */
+  /** What a connection's `tool`, called with `input`, opened: the item its `answer`, by its parts, says it made is `actor`'s. */
   const ownAnswered = (
     actor: Pick<InstanceRow, "id">,
-    { input, text, tool }: { input: unknown; text: string; tool: string }
+    {
+      answer,
+      input,
+      tool,
+    }: { answer: readonly string[]; input: unknown; tool: string }
   ): void => {
-    for (const url of itemUrlsIn(text, toolOpens(tool, input))) {
+    const url = openedByTool(answer, input, toolOpens(tool, input));
+    if (url) {
       own(actor.id, url, "connection");
     }
   };

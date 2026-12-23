@@ -3631,20 +3631,20 @@ export const createServer = (
   const meaningJudge = new MeaningJudge(db);
   /** Counts skill, tool and MCP server uses for suggestion ranking. */
   const usageCounter = new UsageCounter(db);
-  /** What a session's own call wrote on an outside service, recorded as its own (writes.ts): for its project and its attempt's task. Answers how many it recorded. */
+  /** What a session's own call wrote on an outside service, by its answer's parts, recorded as its own (writes.ts): for its project and its attempt's task. Answers whether it recorded one. */
   const recordWritten = (
     actor: InstanceRow,
-    text: string,
+    answer: readonly string[],
     tool: string,
     input?: unknown
-  ): number => {
+  ): boolean => {
     const projectId = actor.projectId ?? null;
     const item = actor.workItemId ? db.workItem(actor.workItemId) : undefined;
     return writeDoor.recordAnswer({
       projectId,
       sessionId: actor.id,
       taskId: item?.projectId === projectId ? (item?.taskId ?? null) : null,
-      text,
+      answer,
       tool,
       input,
     });
@@ -3652,7 +3652,7 @@ export const createServer = (
   const sessionItems = createSessionItems({
     db,
     commented: (row, url) => {
-      recordWritten(row, url, "shell");
+      recordWritten(row, [url], "shell");
     },
   });
   /**
@@ -11675,11 +11675,10 @@ export const createServer = (
     wrote: (actor, answer, tool, input) => {
       // What a tool that opens a request or an issue answered is the
       // session's own: its updates come to it (session-items.ts).
-      sessionItems.ownAnswered(actor, { input, text: answer, tool });
-      const recorded = recordWritten(actor, answer, tool, input);
-      if (recorded > 0) {
+      sessionItems.ownAnswered(actor, { answer, input, tool });
+      if (recordWritten(actor, answer, tool, input)) {
         console.info(
-          `[writes] ${actor.id}'s connection call wrote ${recorded} item${recorded === 1 ? "" : "s"} or comment${recorded === 1 ? "" : "s"}, recorded`
+          `[writes] ${actor.id}'s connection call wrote an item or a comment, recorded`
         );
       }
     },

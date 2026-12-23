@@ -391,13 +391,14 @@ export interface ConnectionsDeps {
   readonly typeConnections: (row: InstanceRow) => readonly string[];
   /**
    * A session's call of a tool its server does not mark read-only answered:
-   * what the answer names is recorded as the session's write (writes.ts
-   * `recordAnswer`), so it is CawCo's own when it comes back; `tool`, its
-   * own name on its server, `input` what it was called with.
+   * what the answer, given by its parts, says it wrote is recorded as the
+   * session's write (writes.ts `recordAnswer`), so it is CawCo's own when it
+   * comes back; `tool`, its own name on its server, `input` what it was
+   * called with.
    */
   readonly wrote: (
     actor: InstanceRow,
-    answer: string,
+    answer: readonly string[],
     tool: string,
     input: unknown
   ) => void;
@@ -502,14 +503,13 @@ const inputProblem = (input: ConnectionInput): string | undefined => {
   return input.transport === "stdio" ? stdioProblem(input) : httpProblem(input);
 };
 
-/** A tool's answer as one text: its text parts and its structured content. */
-const answerText = (result: CallToolResult): string =>
-  [
-    ...result.content.map((part) => (part.type === "text" ? part.text : "")),
-    result.structuredContent === undefined
-      ? ""
-      : JSON.stringify(result.structuredContent),
-  ].join("\n");
+/** A tool's answer in words, by its parts: each text, then its structured content as JSON. */
+const answerParts = (result: CallToolResult): string[] => [
+  ...result.content.flatMap((part) => (part.type === "text" ? part.text : [])),
+  ...(result.structuredContent === undefined
+    ? []
+    : [JSON.stringify(result.structuredContent)]),
+];
 
 /** A Linear app's registration as the person gives it, for {@link Connections.setApp}. */
 export interface AppInput {
@@ -1870,7 +1870,7 @@ export const createConnections = (deps: ConnectionsDeps) => {
     );
     const result = await callConnection(parsed.connection, tool.name, args);
     if (!(readsOnly(tool) || result.isError)) {
-      deps.wrote(actor, answerText(result), tool.name, args);
+      deps.wrote(actor, answerParts(result), tool.name, args);
     }
     return result;
   };

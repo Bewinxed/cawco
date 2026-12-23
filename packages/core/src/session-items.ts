@@ -8,7 +8,8 @@
  * A session opens one three ways, and each is read here or in the hub:
  * `git_post`, a connection's tool that creates one ({@link toolOpens}),
  * and a forge's CLI in its shell ({@link shellOpens}), whose printed URL
- * names it. A comment it writes from its shell ({@link shellComments}) is
+ * names it. Only what the call made is its: an answer also carries the
+ * item's description, and what that links to is someone else's. A comment it writes from its shell ({@link shellComments}) is
  * read the same way, so its own words never come back to it.
  */
 import { commentOfUrl, itemOfUrl } from "@cawco/providers/registry";
@@ -122,18 +123,30 @@ export const toolOpens = (tool: string, input: unknown): OpenedKind[] =>
 
 const URLS = /https?:\/\/[^\s"'<>)\]}]+/gu;
 
-/** The items of `kinds` a text names by URL, each once, as the forges' own URLs say them. */
-export const itemUrlsIn = (
-  text: string,
-  kinds: readonly OpenedKind[]
-): string[] => [
-  ...new Set(
-    (text.match(URLS) ?? []).flatMap((url) => {
-      const item = itemOfUrl(url);
-      return item && isOneOf(kinds, item.kind) ? [item.url] : [];
-    })
-  ),
-];
+/** What a page names, as one word: its item, and its comment when it is one's. Undefined for a page that names no item. */
+const pageKey = (url: string): string | undefined => {
+  const item = itemOfUrl(url);
+  return item && `${item.url}#${commentOfUrl(url) ?? ""}`;
+};
+
+/** Every string a call was given, at any depth. */
+const stringsIn = (value: unknown): string[] => {
+  if (typeof value === "string") {
+    return [value];
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap(stringsIn);
+  }
+  return isRecord(value) ? Object.values(value).flatMap(stringsIn) : [];
+};
+
+/** The pages a call was given (its description's links among them): what it made was not there yet to be named, so none of them is it. */
+const givenPages = (input: unknown): ReadonlySet<string> =>
+  new Set(
+    stringsIn(input).flatMap((text) =>
+      (text.match(URLS) ?? []).flatMap((url) => pageKey(url) ?? [])
+    )
+  );
 
 /**
  * A forge CLI's words for a request it did not open because one stands
@@ -142,41 +155,187 @@ export const itemUrlsIn = (
  */
 const ALREADY = /already exists/iu;
 
+/** A text's lines but each one that says an item already stood, and the line after it. */
+const linesOfNew = (text: string): string[] =>
+  text
+    .split("\n")
+    .filter(
+      (line, at, lines) =>
+        !(ALREADY.test(line) || ALREADY.test(lines[at - 1] ?? ""))
+    );
+
 /**
- * The items of `kinds` a call's printed words say it opened: each one a
- * line names, but one a line, or the line before it, says already stood.
- * Read whether or not the call failed: a create chained before a command
- * that exits non-zero (`gh pr create … && gh pr checks`, which exits 8
- * while checks run) printed the request it opened all the same.
+ * The fields an answer names its own page in: `html_url` (GitHub's REST
+ * API, gitea-mcp's whole item), `web_url` (GitLab's REST API), `webUrl`
+ * (GitLab's GraphQL, its `save_work_item`), and `url` (GitHub's MCP server,
+ * gitea-mcp's short answer, GitLab's note, Linear).
+ */
+const PAGE_FIELDS = ["html_url", "web_url", "webUrl", "url"] as const;
+
+/** The page an object says is its own, of those `reads` takes. */
+const ownPage = (
+  value: unknown,
+  reads: (url: string) => boolean
+): string | undefined => {
+  if (!isRecord(value)) {
+    return;
+  }
+  for (const field of PAGE_FIELDS) {
+    const url = value[field];
+    if (typeof url === "string" && reads(url)) {
+      return url;
+    }
+  }
+};
+
+/** An answer's part as the JSON object it is; none for words, or for an object that says nothing (GitLab's structured content beside words alone). */
+const objectsIn = (part: string): Record<string, unknown>[] => {
+  try {
+    const read: unknown = JSON.parse(part);
+    return isRecord(read) && Object.keys(read).length > 0 ? [read] : [];
+  } catch {
+    // Words, no JSON.
+    return [];
+  }
+};
+
+/** The one value of `all`; undefined for none or several. */
+const theOne = (all: readonly string[]): string | undefined => {
+  const [first, ...rest] = new Set(all);
+  return rest.length === 0 ? first : undefined;
+};
+
+/**
+ * The page of what a tool's call made or changed, read from where its
+ * answer names it: its object's own field, or that of the one object a
+ * level down that has one (GitLab's `{ workItem: { webUrl } }`). Any other
+ * page in the answer is one its item's words link to. An answer that is
+ * words alone is read only where they name one page the call was not given;
+ * where they name several, which it is can't be told, and it is none.
+ * `answer` is its parts, `reads` what pages are looked for.
+ */
+export const answeredPage = (
+  answer: readonly string[],
+  input: unknown,
+  reads: (url: string) => boolean
+): string | undefined => {
+  const objects = answer.flatMap(objectsIn);
+  for (const object of objects) {
+    const own =
+      ownPage(object, reads) ??
+      theOne(
+        Object.values(object).flatMap((value) => ownPage(value, reads) ?? [])
+      );
+    if (own) {
+      return own;
+    }
+  }
+  if (objects.length > 0) {
+    return;
+  }
+  const given = givenPages(input);
+  const pages = new Map(
+    answer
+      .flatMap(linesOfNew)
+      .flatMap((line) => line.match(URLS) ?? [])
+      .flatMap((url): [string, string][] => {
+        const key = pageKey(url);
+        return key && !given.has(key) && reads(url) ? [[key, url]] : [];
+      })
+  );
+  return theOne([...pages.values()]);
+};
+
+/** Whether a page is an item's own, of `kinds`, and no comment's. */
+export const isItemOf =
+  (kinds: readonly OpenedKind[]) =>
+  (url: string): boolean => {
+    const item = itemOfUrl(url);
+    return (
+      item !== undefined && isOneOf(kinds, item.kind) && !commentOfUrl(url)
+    );
+  };
+
+/** The item of `kinds` a tool's call opened, by its page, from its answer's parts ({@link answeredPage}); undefined when the answer doesn't tell. */
+export const openedByTool = (
+  answer: readonly string[],
+  input: unknown,
+  kinds: readonly OpenedKind[]
+): string | undefined => {
+  const page =
+    kinds.length > 0 ? answeredPage(answer, input, isItemOf(kinds)) : undefined;
+  return page && itemOfUrl(page)?.url;
+};
+
+/** The heading tea prints an item under before its description and its page (`# #12 Title (open)`): its number. */
+const TEA_HEADING = /^\s*#\s+#(\d+)\s/gmu;
+
+/** How many times a command runs a CLI that opens one of `kinds`. */
+const createsIn = (command: string, kinds: readonly OpenedKind[]): number =>
+  kinds.reduce(
+    (sum, kind) =>
+      sum + [...command.matchAll(new RegExp(OPENS[kind], "gu"))].length,
+    0
+  );
+
+/**
+ * The items of `kinds` a shell call's printed words say its `command`
+ * opened. Each forge's CLI prints the page of what it opened on a line of
+ * its own, so those lines are read; where there is none (a script that
+ * prints it among its words), the pages its words name, when they are no
+ * more than the command opens. A page the command itself holds is one its
+ * description links to, and so is one on a Gitea under another number's
+ * heading: tea prints the description too. A page a line, or the line
+ * before it, says already stood was not opened. Read whether or not the
+ * call failed: a create chained before a command that exits non-zero (`gh
+ * pr create … && gh pr checks`, which exits 8 while checks run) printed the
+ * request it opened all the same.
  */
 export const openedUrlsIn = (
   text: string,
-  kinds: readonly OpenedKind[]
+  kinds: readonly OpenedKind[],
+  command: string
 ): string[] => {
-  const lines = text.split("\n");
-  return [
-    ...new Set(
-      lines.flatMap((line, at) =>
-        ALREADY.test(line) || ALREADY.test(lines[at - 1] ?? "")
-          ? []
-          : itemUrlsIn(line, kinds)
-      )
-    ),
+  const given = givenPages(command);
+  const headed = new Set(
+    [...text.matchAll(TEA_HEADING)].map(([, number]) => number)
+  );
+  const printed = linesOfNew(text).flatMap((line) =>
+    (line.match(URLS) ?? []).flatMap((url) => {
+      const item = itemOfUrl(url);
+      const other =
+        item?.provider === "gitea" && headed.size > 0 && !headed.has(item.key);
+      return item &&
+        isItemOf(kinds)(url) &&
+        !(other || given.has(pageKey(url) ?? ""))
+        ? [{ url: item.url, alone: line.trim() === url }]
+        : [];
+    })
+  );
+  const alone = printed.filter((each) => each.alone);
+  const urls = [
+    ...new Set((alone.length > 0 ? alone : printed).map((each) => each.url)),
   ];
+  return alone.length > 0 || urls.length <= createsIn(command, kinds)
+    ? urls
+    : [];
 };
 
 /** A line that is one URL, as a forge's CLI prints the comment it wrote; or the URL field of an API's answer. */
 const WRITTEN = /^\s*(https?:\/\/\S+)\s*$|"html_url"\s*:\s*"([^"\\]+)"/gmu;
 
-/** The comments a comment call's printed words say it wrote, by URL, each once. A URL among other words is one the comment quotes. */
-export const commentUrlsIn = (text: string): string[] => [
-  ...new Set(
-    [...text.matchAll(WRITTEN)].flatMap(([, line, field]) => {
-      const url = line ?? field ?? "";
-      return commentOfUrl(url) ? [url] : [];
-    })
-  ),
-];
+/** The comments a comment call's printed words say its `command` wrote, by URL, each once. A URL among other words, or one the command itself holds, is one the comment quotes. */
+export const commentUrlsIn = (text: string, command: string): string[] => {
+  const given = givenPages(command);
+  return [
+    ...new Set(
+      [...text.matchAll(WRITTEN)].flatMap(([, line, field]) => {
+        const url = line ?? field ?? "";
+        return commentOfUrl(url) && !given.has(pageKey(url) ?? "") ? [url] : [];
+      })
+    ),
+  ];
+};
 
 /**
  * The id a harness gives a shell call it runs in the background, from the
