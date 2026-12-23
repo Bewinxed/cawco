@@ -12,7 +12,6 @@
  * copy took, which is all the removal ever goes by. Nothing here removes the
  * old folder as a whole.
  */
-import { dlopen, FFIType, ptr, read } from "bun:ffi";
 import {
   appendFile,
   lstat,
@@ -76,6 +75,7 @@ import { forgetMade, moveMade, recordMade } from "./made-folders";
 import { forgetFoldersAt } from "./own-folder-records";
 import { machineFloor, within } from "./remove-folder";
 import { removeTree } from "./remove-tree";
+import { renameExclusive } from "./rename-flags";
 import { TreeEntrySchema } from "./stored-shapes";
 
 /** How long a read walks a folder before it answers with what it counted. */
@@ -336,76 +336,6 @@ export const folderMoveRead = async (
 };
 
 // ── A rename that never replaces ───────────────────────────────────────────
-
-/** `renameat2`'s and `renamex_np`'s flag: fail with EEXIST where something stands. */
-const RENAME_NOREPLACE = 1;
-const RENAME_EXCL = 4;
-const AT_FDCWD = -100;
-
-const openLinux = () =>
-  dlopen("libc.so.6", {
-    renameat2: {
-      args: [
-        FFIType.i32,
-        FFIType.ptr,
-        FFIType.i32,
-        FFIType.ptr,
-        FFIType.u32,
-      ] as const,
-      returns: FFIType.i32,
-    },
-    __errno_location: { args: [] as const, returns: FFIType.ptr },
-  });
-const openDarwin = () =>
-  dlopen("libSystem.B.dylib", {
-    renamex_np: {
-      args: [FFIType.ptr, FFIType.ptr, FFIType.u32] as const,
-      returns: FFIType.i32,
-    },
-    __error: { args: [] as const, returns: FFIType.ptr },
-  });
-let linux: ReturnType<typeof openLinux> | undefined;
-let darwin: ReturnType<typeof openDarwin> | undefined;
-
-const ERRNO: Record<number, string> = {
-  1: "EPERM",
-  2: "ENOENT",
-  13: "EACCES",
-  16: "EBUSY",
-  17: "EEXIST",
-  18: "EXDEV",
-  22: "EINVAL",
-  38: "ENOSYS",
-  39: "ENOTEMPTY",
-  45: "ENOTSUP",
-  66: "ENOTEMPTY",
-  78: "ENOSYS",
-  95: "ENOTSUP",
-};
-
-/** One rename(2) that fails rather than replace what stands at `to`: the errno's name when it fails. */
-const renameExclusive = (from: string, to: string): string | undefined => {
-  const a = Buffer.from(`${from}\0`);
-  const b = Buffer.from(`${to}\0`);
-  let code: number;
-  let errno: number;
-  if (process.platform === "darwin") {
-    darwin ??= openDarwin();
-    code = darwin.symbols.renamex_np(ptr(a), ptr(b), RENAME_EXCL);
-    errno = code === 0 ? 0 : read.i32(darwin.symbols.__error() ?? 0, 0);
-  } else {
-    linux ??= openLinux();
-    code = linux.symbols.renameat2(
-      AT_FDCWD,
-      ptr(a),
-      AT_FDCWD,
-      ptr(b),
-      RENAME_NOREPLACE
-    );
-    errno = code === 0 ? 0 : read.i32(linux.symbols.__errno_location() ?? 0, 0);
-  }
-  return code === 0 ? undefined : (ERRNO[errno] ?? `errno ${errno}`);
-};
 
 /**
  * `from` renamed to `to` in one step, never over anything standing there

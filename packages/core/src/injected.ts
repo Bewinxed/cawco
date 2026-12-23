@@ -261,6 +261,8 @@ export interface FolderCut {
   back?: FolderBack;
   /** The remote's default branch, which it was cut from unless `forkOf`; absent when none is known. */
   base?: string;
+  /** Where each thing written at its path while it was away is now, from every try to put it back. */
+  beside?: string[];
   /** The folder the session was started in. */
   cwd: string;
   /** For a fork, the folder its origin runs in, whose commit it was cut at. */
@@ -275,8 +277,6 @@ export interface FolderCut {
 
 /** What differs in a session's own folder cut again where it stood (agent own-folders.ts), of which at least one is there. */
 export interface FolderBack {
-  /** Where what was written at its path while it was away is now. */
-  beside?: string;
   /** The branch it was on, which is elsewhere now, so it is on none. */
   branch?: string;
   /** `branch` is gone from the repository, and was not made again. */
@@ -321,10 +321,27 @@ const cutFromWords = ({
  * it stood says only what differs ({@link folderBackLine}).
  */
 export const ownFolderLine = (cut: FolderCut): string => {
-  const { again, at, back, base, cwd, forkOf, saved, unsaved } = cut;
-  const came = back ? [folderBackLine(back)] : [];
+  const {
+    again,
+    at,
+    back,
+    base,
+    beside = [],
+    cwd,
+    forkOf,
+    saved,
+    unsaved,
+  } = cut;
+  const came = [
+    ...(back ? [folderBackLine(back)] : []),
+    ...(beside.length > 0
+      ? [
+          `What was written at your folder's path while it was away is in ${andList(beside)}.`,
+        ]
+      : []),
+  ];
   // Its cut was said already: only what differs since is.
-  if (back && !at) {
+  if (came.length > 0 && !at) {
     return came.join(" ");
   }
   const fresh = base
@@ -358,7 +375,6 @@ const leafOf = (path: string): string =>
 
 /** What a session is told of its folder cut again where it stood: only what differs from before. */
 const folderBackLine = ({
-  beside,
   branch,
   branchDeleted,
   changed = [],
@@ -394,9 +410,6 @@ const folderBackLine = ({
       ? [
           `The commits only your reflog named could not be put back in the repository; they are in ${commits}.`,
         ]
-      : []),
-    ...(beside
-      ? [`What was written at its path while it was away is in ${beside}.`]
       : []),
   ].join(" ");
 

@@ -5,7 +5,7 @@
  * answered as nothing found.
  */
 import { readdirSync, readFileSync, readlinkSync } from "node:fs";
-import { isAbsolute } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
 import { runCaptured } from "@cawco/core/run-captured";
 import { GIT_LOCALE } from "@cawco/core/safe-git";
@@ -45,9 +45,7 @@ export const mountTable = async (): Promise<{ id: string; at: string }[]> => {
         const fields = line.split(" ");
         return {
           id: fields[0] ?? "",
-          at: (fields[4] ?? "").replace(OCTAL, (_, code: string) =>
-            String.fromCharCode(Number.parseInt(code, 8))
-          ),
+          at: unescaped(fields[4] ?? ""),
         };
       });
   }
@@ -73,16 +71,99 @@ const readOr = <T>(look: () => T, otherwise: T): T => {
   }
 };
 
+/** A mount as a process has it: the disk by its device numbers, where on that disk it begins, and where it stands. */
+interface Mounted {
+  at: string;
+  device: string;
+  root: string;
+}
+
+/** A path of `/proc/<pid>/mountinfo` as it is, its spaces and newlines no longer in octal. */
+const unescaped = (path: string): string =>
+  path.replace(OCTAL, (_, code: string) =>
+    String.fromCharCode(Number.parseInt(code, 8))
+  );
+
+/** The mounts process `pid` has, in the order they were made (proc_pid_mountinfo(5): the third field is the device, the fourth the root of the mount on it, the fifth where it stands). */
+const mountsOf = (pid: string): Mounted[] =>
+  readOr(() => readFileSync(`/proc/${pid}/mountinfo`, "utf8"), "")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [, , device = "", root = "", at = ""] = line.split(" ");
+      return { at: unescaped(at), device, root: unescaped(root) };
+    });
+
+/** Where `path` is on its disk, as a process with `mounts` sees it: the same for every process, wherever each has the disk mounted. A later mount hides an earlier one at the same place. */
+const onDevice = (
+  mounts: readonly Mounted[],
+  path: string
+): { device: string; path: string } | undefined => {
+  const on = mounts
+    .filter(({ at }) => within(path, at))
+    .reduce<Mounted | undefined>(
+      (deepest, one) =>
+        deepest && deepest.at.length > one.at.length ? deepest : one,
+      undefined
+    );
+  return (
+    on && { device: on.device, path: join(on.root, relative(on.at, path)) }
+  );
+};
+
+/**
+ * Whether a path process `pid` names is in the folder at `root`, by where
+ * both are on their disk and not by name: a sandbox may have the folder, or
+ * a folder in it, mounted anywhere (`bwrap --bind <folder> /mnt`), and its
+ * `/proc/<pid>/cwd` reads as it sees it. `spaces` holds each mount
+ * namespace's mounts, read once.
+ */
+const seenIn = (
+  pid: string,
+  root: string,
+  spaces: Map<string, Mounted[]>
+): ((path: string) => boolean) => {
+  const mountsIn = (one: string): Mounted[] => {
+    const space = readOr(() => readlinkSync(`/proc/${one}/ns/mnt`), "");
+    const held = spaces.get(space) ?? mountsOf(one);
+    if (space) {
+      spaces.set(space, held);
+    }
+    return held;
+  };
+  const folder = onDevice(mountsIn("self"), root);
+  return (path) => {
+    if (!isAbsolute(path)) {
+      return false;
+    }
+    if (within(path, root)) {
+      return true;
+    }
+    const there = onDevice(mountsIn(pid), path);
+    return (
+      folder !== undefined &&
+      there !== undefined &&
+      there.device === folder.device &&
+      within(there.path, folder.path)
+    );
+  };
+};
+
 /** Whether process `pid` works in `root`: its folder, an open file, the program it runs or the script that was given it is there. */
-const worksIn = (pid: string, root: string): boolean => {
+const worksIn = (
+  pid: string,
+  root: string,
+  spaces: Map<string, Mounted[]>
+): boolean => {
+  const seen = seenIn(pid, root, spaces);
   const inside = (link: string): boolean =>
-    readOr(() => within(readlinkSync(link), root), false);
+    readOr(() => seen(readlinkSync(link)), false);
   return (
     inside(`/proc/${pid}/cwd`) ||
     inside(`/proc/${pid}/exe`) ||
     readOr(() => readFileSync(`/proc/${pid}/cmdline`, "utf8"), "")
       .split("\0", 2)
-      .some((word) => isAbsolute(word) && within(word, root)) ||
+      .some(seen) ||
     readOr(() => readdirSync(`/proc/${pid}/fd`), []).some((fd) =>
       inside(`/proc/${pid}/fd/${fd}`)
     )
@@ -122,8 +203,9 @@ export const programsIn = async (root: string): Promise<string[]> => {
     return await programsByLsof(root);
   }
   const own = String(process.pid);
+  const spaces = new Map<string, Mounted[]>();
   return readdirSync("/proc")
-    .filter((pid) => PID.test(pid) && pid !== own && worksIn(pid, root))
+    .filter((pid) => PID.test(pid) && pid !== own && worksIn(pid, root, spaces))
     .map((pid) =>
       readOr(
         () => `${readFileSync(`/proc/${pid}/comm`, "utf8").trim()} (${pid})`,
