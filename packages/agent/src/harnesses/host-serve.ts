@@ -7,8 +7,8 @@
  *
  * The commands every host takes alike are answered here: a control's call,
  * read as the wire's controls are (core control-args.ts `readCall`) and run
- * on the session's own controls, and a stop. Every other command is the
- * host's to handle. A command that fails answers its id with why, the
+ * on the session's own controls. Every other command is the host's to
+ * handle. A command that fails answers its id with why, the
  * credential an install named left out of the words; a send that fails is
  * said refused; anything else that fails is the host's failure. Its stdin's
  * end stops the session and the process.
@@ -90,14 +90,14 @@ const answerControl = async (
 export const serveHostLine = <C extends LineCommand>(options: {
   /** Stops the session as the line ends. */
   close: () => Promise<void>;
-  /** Every command but a control's call and a stop. */
+  /** Every command but a control's call. */
   handle: (command: C) => Promise<void>;
   /** One line's JSON as one of the host's commands; throws on one that is not. */
   read: (value: unknown) => C;
   /** A send that failed: the host forgets it before it says it refused. */
   sendFailed: (uuid: string) => void;
-  /** The started session, once it is: what a control's call and a stop reach. */
-  session: () => Promise<Pick<HarnessSession, "controls" | "stop">>;
+  /** The started session, once it is: what a control's call reaches. */
+  session: () => Promise<Pick<HarnessSession, "controls">>;
 }): void => {
   const run = async (command: C): Promise<void> => {
     const id = idOf(command);
@@ -108,11 +108,6 @@ export const serveHostLine = <C extends LineCommand>(options: {
         "method" in command ? String(command.method) : "",
         "args" in command && Array.isArray(command.args) ? command.args : []
       );
-      return;
-    }
-    if (command.type === "stop" && id !== undefined) {
-      await (await options.session()).stop();
-      sayOnLine({ type: "reply", id });
       return;
     }
     await options.handle(command);
@@ -144,6 +139,8 @@ export const serveHostLine = <C extends LineCommand>(options: {
       options
         .close()
         .catch((error: unknown) => console.error(error))
-        .finally(() => process.exit(0));
+        // Once what the stop said last is written: its agent reads the
+        // session's end from it.
+        .finally(() => process.stdout.write("", () => process.exit(0)));
     });
 };

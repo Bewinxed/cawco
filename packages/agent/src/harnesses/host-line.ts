@@ -82,6 +82,8 @@ export class HostLine<E extends { type: string }> {
   /** The host's keeper's boot epoch and the host's pid, which its seqs count in (design §7). */
   readonly epoch: string;
   #seq: number;
+  /** Settled once the host has exited. */
+  readonly #gone = Deferred.makeUnsafe<void>();
 
   constructor(options: {
     afterSeq: number;
@@ -125,6 +127,7 @@ export class HostLine<E extends { type: string }> {
             );
           }
           this.#pending.clear();
+          Deferred.doneUnsafe(this.#gone, Exit.void);
           listener.exit(code, signal);
           client.release(procId, host.pid);
         },
@@ -192,9 +195,18 @@ export class HostLine<E extends { type: string }> {
     return await runPromise(Deferred.await(reply));
   }
 
-  /** The host's stdin ended: it stops once it has read what came before. */
+  /**
+   * Stops the host: its stdin ended, its session stops and the process
+   * exits, which this waits for. The keeper reads the host's tree before it
+   * ends the stdin (sessiond server.ts `#stdinEnd`), while a command that
+   * began a moment ago still hangs under its harness: once agy is gone the
+   * command is init's, and no reading would find it. So nothing tells a host
+   * to stop but this.
+   */
   async end(): Promise<void> {
     await this.#client.stdinEnd(this.#procId);
+    // The promise edge of the host's exit.
+    await runPromise(Deferred.await(this.#gone));
   }
 }
 
