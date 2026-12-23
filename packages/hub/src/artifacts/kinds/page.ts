@@ -22,7 +22,9 @@ import {
   type ArtifactChanges,
   type ChangedItem,
   docMeta,
+  getMeta,
   type MetaMap,
+  type QuestionClose,
   setMeta,
 } from "@cawco/core/doc-meta";
 import type { InstanceRow } from "@cawco/core/protocol";
@@ -50,6 +52,7 @@ import {
   pictureChanges,
 } from "../page-changes";
 import { folderAt } from "../place-reads";
+import { CARD_KEY } from "../questions";
 import type {
   ArtifactInput,
   ArtifactRead,
@@ -69,12 +72,17 @@ import type { createPreviewKind } from "./preview";
 const answerOf = (
   asked: { card?: DecisionCard; id: string },
   entry: ChoiceEntry | undefined,
-  current: string | null
+  current: string | null,
+  close: QuestionClose | undefined
 ): DecisionAnswer => {
   const { card, id } = asked;
+  const withdrawn =
+    close?.as === "withdrawn"
+      ? { withdrawn: { at: close.at, why: close.why } }
+      : {};
   const question = card ? { question: card.question } : {};
   if (!entry) {
-    return { id, ...question, answer: "open" };
+    return { id, ...question, answer: "open", ...withdrawn };
   }
   const note = noteText(entry.note);
   const said = {
@@ -95,7 +103,7 @@ const answerOf = (
   if (entry.options.length === 0) {
     // A note with no pick is still open; a pick taken back, cleared.
     return said.note
-      ? { id, ...question, answer: "open", note: said.note }
+      ? { id, ...question, answer: "open", note: said.note, ...withdrawn }
       : { id, ...question, answer: "cleared", ...said };
   }
   // Picked by the one rule every count reads (core `pickMade`); else a pick on options a revision took out.
@@ -505,7 +513,16 @@ export const createPageKind = (ctx: PageKindContext) => {
     const asked = ctx.choicesAsked(row);
     return asked.length > 0
       ? {
-          decisions: asked.map((one) => answerOf(one, state[one.id], current)),
+          decisions: asked.map((one) =>
+            answerOf(
+              one,
+              state[one.id],
+              current,
+              getMeta(docs.doc(row.id), "questionsClosed")?.[
+                `${CARD_KEY}${one.id}`
+              ]
+            )
+          ),
         }
       : {};
   };

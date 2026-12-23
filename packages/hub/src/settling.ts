@@ -34,6 +34,11 @@ import type { AnyProblem } from "./refusal";
  * member settled that he picked otherwise, and one still waiting on it that
  * he picked first. Its row leaves the member's open cards, and its record
  * counts as decided only what the member settled itself.
+ *
+ * A card withdrawn (`question_close`) asks no one: its member's row is let
+ * go of, and the member stops (`withdrawn`): its run ends when no other
+ * card waits on it, else it is told to leave that one. A pick that comes
+ * after is refused (artifacts/service.ts `withdrawnRefusal`).
  */
 
 import type { ChoiceEntry } from "@cawco/core/choices";
@@ -61,6 +66,7 @@ import type { HandoffActions } from "./delegation-actions";
 import { sessionLabel } from "./labels";
 import type {
   CardsRouted,
+  CardWithdrawal,
   Decided,
   PageCards,
   Settler,
@@ -90,10 +96,12 @@ export interface SettlingDeps {
   /** A member answered with `hear: "each"`: one push (push.ts). */
   readonly heard: (decided: Decided) => void;
   readonly instance: (id: string) => InstanceRow | undefined;
-  /** Whether work item `id` is still starting or running. */
+  /** Whether work item `id` is still starting or running, or is about to run again: a message is on its way to its session. */
   readonly live: (workItemId: string) => boolean;
   /** A model's name on a harness: "Opus 5.5"; the id itself when no report names it. */
   readonly modelName: (harness: string, model: string) => string;
+  /** Says `text` to session `id` as the hub's quiet note: its running or next turn reads it, and it starts none. */
+  readonly note: (id: string, text: string) => void;
   /** The open cards of page `artifactId` among `cards`, as a brief reads them; undefined when the page is gone. */
   readonly pageCards: (
     artifactId: string,
@@ -115,6 +123,8 @@ export interface SettlingDeps {
   readonly seen: (artifactId: string, card: string) => void;
   /** Files and spawns a work item (work-items.ts `start`): what dispatch starts an attempt through. */
   readonly start: (request: WorkItemRequest) => ReturnType<WorkItems["start"]>;
+  /** Stops a member's run, session `id`, for `why`, as the hub (tree-stops.ts). */
+  readonly stop: (id: string, why: string) => void;
   /** A trigger on the cards Caw settles, to the router (triggers.ts `route`): the session that took it, or why none did. */
   readonly trigger: (
     projectId: string,
@@ -416,6 +426,71 @@ export const createSettling = (deps: SettlingDeps) => {
     ...on,
   });
 
+  /**
+   * The member that held `kept`'s card stops at its withdrawal: its live run
+   * ends when no open card is left with it; one with other cards, or Caw's
+   * session, is told to leave this one. Nothing for the session that
+   * withdrew it itself, nor for a run that is over.
+   */
+  const stopMember = (
+    kept: CardSettlingRow,
+    withdrawal: Omit<CardWithdrawal, "at">
+  ): void => {
+    const { instanceId, workItemId } = kept;
+    if (
+      instanceId === null ||
+      instanceId === withdrawal.by ||
+      kept.route === BUILT_IN.asker.id ||
+      (workItemId !== null && !deps.live(workItemId))
+    ) {
+      return;
+    }
+    const others = deps.db
+      .open()
+      .some(
+        (one) =>
+          one.instanceId === instanceId &&
+          (deps.pageCards(one.artifactId, [one.card])?.cards.length ?? 0) > 0
+      );
+    if (workItemId === null || others) {
+      deps.note(
+        instanceId,
+        decidesWords.withdrawnLeave(withdrawal.question, withdrawal.why)
+      );
+      return;
+    }
+    console.log(
+      `[settling] ${kept.artifactId}#${kept.card} was withdrawn: ${kept.route}'s run ${workItemId} stops`
+    );
+    deps.stop(
+      instanceId,
+      decidesWords.withdrawnStop(withdrawal.question, withdrawal.why)
+    );
+  };
+
+  /**
+   * The ledger rows of cards a member was just sent. A card withdrawn while
+   * its member was being started had no row yet to let go of, so each row's
+   * page is read again as it is written.
+   */
+  const putSent = (rows: CardSettlingRow[]): void => {
+    deps.db.putSettlings(rows);
+    for (const row of rows) {
+      const page = deps.pageCards(row.artifactId, []);
+      const close = page?.closes[row.card];
+      if (close?.as === "withdrawn") {
+        deps.db.markWithdrawn(row.artifactId, row.card, new Date(close.at));
+        stopMember(row, {
+          by: close.by,
+          question:
+            page?.all.find((card) => card.id === row.card)?.question ??
+            row.card,
+          why: close.why,
+        });
+      }
+    }
+  };
+
   /** Caw's cards: one `decision` trigger on the page's cards (triggers.ts), for the session on them or a fresh one. */
   const toCaw = async (
     fleet: FleetDecides,
@@ -438,7 +513,7 @@ export const createSettling = (deps: SettlingDeps) => {
     if (told.to === "held" || told.to === "kept" || told.to === "lost") {
       return { state: "failed", why: told.why };
     }
-    deps.db.putSettlings(
+    putSent(
       page.cards.map((card) =>
         rowOf(page.row, card, asker, "caw", {
           instanceId: told.instanceId,
@@ -479,7 +554,7 @@ export const createSettling = (deps: SettlingDeps) => {
     if (handed instanceof ElysiaStatus) {
       return handed;
     }
-    deps.db.putSettlings(
+    putSent(
       page.cards.map((card) =>
         rowOf(page.row, card, asker, member.id, {
           instanceId: session.id,
@@ -548,7 +623,7 @@ export const createSettling = (deps: SettlingDeps) => {
       };
       return unstarted;
     }
-    deps.db.putSettlings(
+    putSent(
       pages.flatMap((one) =>
         one.cards.map((card) =>
           rowOf(one.row, card, asker, member.id, {
@@ -852,6 +927,19 @@ export const createSettling = (deps: SettlingDeps) => {
           label: answer.label,
           why: answer.why,
         });
+      }
+    },
+
+    /** Card `card` of `artifactId` was withdrawn: its member has it no more, for good, and stops ({@link stopMember}). */
+    withdrawn: (
+      artifactId: string,
+      card: string,
+      { at, ...withdrawal }: CardWithdrawal
+    ): void => {
+      const kept = deps.db.settling(artifactId, card);
+      deps.db.markWithdrawn(artifactId, card, at);
+      if (kept && holds(kept)) {
+        stopMember(kept, withdrawal);
       }
     },
 

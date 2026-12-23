@@ -2001,7 +2001,7 @@ export type CustodyPresenceOutput = z.output<typeof CustodyPresenceShape>;
 
 const DelegateAskStatusShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
-    z.enum(["pending", "answered", "denied"]),
+    z.enum(["pending", "answered", "denied", "withdrawn"]),
     "DelegateAskStatus",
     "packages/core/src/protocol.ts"
   )

@@ -205,7 +205,7 @@ const answerLine = (answer: DecisionAnswer, now: number): string => {
       : "";
   switch (answer.answer) {
     case "open":
-      return `- ${asked}: no pick yet${answer.note ? `; note ${verbatim(answer.note)}` : ""}`;
+      return `- ${asked}: ${answer.withdrawn ? `withdrawn ${ago(answer.withdrawn.at, now)}, asking no one: ${verbatim(answer.withdrawn.why)}` : "no pick yet"}${answer.note ? `; note ${verbatim(answer.note)}` : ""}`;
     case "picked":
       return `- ${asked}: picked ${listed(answer.options.map((option) => (option.label ? `${option.id} ${quote(option.label)}` : option.id)))} ${ago(answer.at, now)}${earlier}${note}${answer.settled ? `. ${decidedByLine(answer.settled)}${answer.settled.sources.length > 0 ? `: ${answer.settled.sources.join(", ")}` : ""}` : ""}${answer.from ? `. ${recordedFromLead(answer.from)} ${verbatim(answer.from.quote)}` : ""}`;
     case "cleared":

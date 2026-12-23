@@ -903,6 +903,7 @@ import {
   sendToClient,
 } from "./wire-socket";
 import { workItemCalls } from "./work-item-calls";
+import { isLive } from "./work-item-state";
 import {
   blockWords,
   createWorkItems,
@@ -3401,9 +3402,14 @@ export const createServer = (
     }
     // Over on every device: its push taken down.
     notifications.clear([askCollapseId(parked.requestId)], "settled");
-    // An ask that left unanswered (its session ended) never runs.
+    // An ask that left unanswered (withdrawn, its session ended) never
+    // runs, and its record with the parent it was routed to says so.
     if (outcome === "cancelled") {
       browserAsks.withdrawn(parked.requestId);
+      const routed = db.withdrawDelegateAsk(parked.requestId);
+      if (routed) {
+        publishDelegateEvent(parked.machineId, routed);
+      }
     }
     // A delegate's parent hears how its ask ended; of one no screen was
     // shown, nobody was told.
@@ -5005,9 +5011,10 @@ export const createServer = (
     db: db.decides,
     instance: (id) => db.getInstancesByIds([id])[0],
     start: (request) => workItems.start(request),
+    // An ended item runs again once its session reads what it was handed.
     live: (id) => {
-      const state = db.workItem(id)?.state;
-      return state === "starting" || state === "running";
+      const item = db.workItem(id);
+      return !!item && (isLive(item.state) || awaitsSend(item.instanceId));
     },
     delegateType: (name) => db.delegateTypes.get(name),
     harnessName: deciderHarnessName,
@@ -5034,6 +5041,13 @@ export const createServer = (
     trigger: (projectId, event) => triggers.route(projectId, event),
     heard: (decided) => push.decided(decided),
     seen: (artifactId, card) => push.decidedSeen(artifactId, card),
+    // Under the asks' origin, which finished work takes: a member handed new
+    // cards has its item over until it reads them.
+    note: (id, text) =>
+      tellSession(id, text, { name: ASK_ORIGIN, quiet: true }),
+    stop: (id, why) => {
+      treeStops.stop(id, { kind: "hub", why });
+    },
   });
   /**
    * Each workspace's stages as their machines last said, by its id (a
@@ -5296,8 +5310,8 @@ export const createServer = (
   const artifacts: Artifacts = createArtifacts({
     decides: {
       routed: (asker, row, page) => settling.routed(asker, row, page),
-      withdrawn: (artifactId, card, at) =>
-        db.decides.markWithdrawn(artifactId, card, at),
+      withdrawn: (artifactId, card, withdrawal) =>
+        settling.withdrawn(artifactId, card, withdrawal),
       settler: (settler, row, card, reading) =>
         settling.settler(settler, row, card, reading),
       settled: (row, card, member, answer) =>

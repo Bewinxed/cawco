@@ -348,7 +348,7 @@ export const createDelegateWaits = (deps: DelegateWaitsDeps) => {
         persons,
         taken
           ? delegateWaitWords.tookOverLine(title)
-          : delegateWaitWords.endedLine(title),
+          : delegateWaitWords.endedLine(title, persons),
         delegateWaitWords.ended(
           deps.link(pair.asker),
           askWhat(ask),
@@ -375,7 +375,7 @@ export const createDelegateWaits = (deps: DelegateWaitsDeps) => {
         pair,
         { mark: "handed-back", requestId, what: reason },
         true,
-        delegateWaitWords.endedLine(deps.title(pair.asker)),
+        delegateWaitWords.endedLine(deps.title(pair.asker), true),
         delegateWaitWords.ended(
           deps.link(pair.asker),
           reason,
@@ -399,7 +399,7 @@ export const createDelegateWaits = (deps: DelegateWaitsDeps) => {
         pair,
         { mark: "ended-with-hub", requestId, what },
         true,
-        delegateWaitWords.endedLine(deps.title(pair.asker)),
+        delegateWaitWords.endedLine(deps.title(pair.asker), true),
         delegateWaitWords.ended(
           deps.link(pair.asker),
           what,

@@ -157,6 +157,20 @@ async function loadDelegates(
  * already counts, is dropped ({@link delegateRecord} folds the rest).
  */
 export function hearDelegateEvent(event: DelegateEvent): void {
+  // An ask withdrawn is the same row again: it waits on no one from here.
+  if (event.kind === "ask" && event.status === "withdrawn") {
+    const read = delegatesState.delegateRead[event.instanceId];
+    if (read) {
+      read.pending = read.pending.filter((ask) => ask.id !== event.id);
+    }
+    const heard = delegatesState.delegateHeard[event.instanceId];
+    if (heard) {
+      delegatesState.delegateHeard[event.instanceId] = heard.map((row) =>
+        row.id === event.id ? event : row
+      );
+    }
+    return;
+  }
   if (
     event.id <= (delegatesState.delegateRead[event.instanceId]?.through ?? 0)
   ) {

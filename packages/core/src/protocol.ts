@@ -1614,8 +1614,8 @@ export interface WorkItemSummary {
   title: string;
 }
 
-/** An ask's life: parked on the parent, then allowed or refused by it. */
-export type DelegateAskStatus = "pending" | "answered" | "denied";
+/** An ask's life: parked on the parent, then allowed or refused, or withdrawn before either. */
+export type DelegateAskStatus = "pending" | "answered" | "denied" | "withdrawn";
 
 /** What every kind of {@link DelegateEvent} carries, whichever it is. */
 interface DelegateEventBase {

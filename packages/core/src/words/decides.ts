@@ -5,7 +5,9 @@
  * §3.8). Said by the hub and the dashboard only: the app draws none of it,
  * so it is not written into it (scripts/words-swift.ts).
  */
+
 import { andList } from "@cawco/providers/names";
+import { unstopped } from "./ask-lines";
 
 /** A removed member's kinds, coming back to him. */
 const kindsBack = (kinds: readonly string[]): string => {
@@ -171,6 +173,15 @@ export const decidesWords = {
   /** Why `settle` is refused to anyone but the member's session. */
   settleMember: (kind: string, member: string) =>
     `${kind} goes to ${member} here: only ${member}'s session for this card settles it, and the work that depends on it waits on the card.`,
+  /** An agent's pick on a card a session withdrew, refused. */
+  withdrawnAlready: (question: string, why: string) =>
+    `“${question}” was withdrawn: ${unstopped(why)}. It asks no one now, so nothing was picked.`,
+  /** Why the hub stops a member's run whose card was withdrawn. */
+  withdrawnStop: (question: string, why: string) =>
+    `“${question}”, the card it was settling, was withdrawn: ${unstopped(why)}`,
+  /** What a member still on other cards is told of one withdrawn. */
+  withdrawnLeave: (question: string, why: string) =>
+    `“${question}” was withdrawn: ${unstopped(why)}. Leave that card; what else you were given stands.`,
   /** Common practice settles with no https source. */
   practiceCites:
     "Common practice cites: name at least one https link in sources.",
