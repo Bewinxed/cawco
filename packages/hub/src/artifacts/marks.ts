@@ -7,6 +7,7 @@ import {
 } from "@cawco/core/attachments";
 import {
   type Carried,
+  entryLines,
   pinDelivery,
   pinStandsOn,
   withoutHeld,
@@ -20,6 +21,7 @@ import {
   readPin,
   readPins,
   stampHeard,
+  type ThreadEntry,
   unheardEntries,
   writeDelivery,
 } from "@cawco/core/comments/model";
@@ -43,7 +45,6 @@ import {
   askedAgainLine,
   elsewhereSection,
   notedLine,
-  wroteLine,
 } from "@cawco/core/words/comment-lines";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { Effect } from "effect";
@@ -349,8 +350,8 @@ export const createMarks = (ctx: MarksContext) => {
    * The person's Ask again on comments `again` of artifact `row`: an update
    * changed what each stands on and the agent never answered it there
    * (core `ChangedItem.answered`). Each goes to the session again, whole:
-   * what it stands on, every word of the person's in its thread, and what
-   * changed under it, before and after, with its link to answer by. Refused
+   * what it stands on, every word of the person's in its thread with what
+   * each carries, and what changed under it, before and after, with its link to answer by. Refused
    * while a delivery is on its way, when none of them stands, or when no one
    * takes it.
    */
@@ -373,12 +374,20 @@ export const createMarks = (ctx: MarksContext) => {
     }
     const changes = getMeta(doc, "changes");
     const url = ctx.addressOf(row.id, doc);
-    const sections = pins.map((pin) =>
+    const said = pins.map((pin) => ({
+      pin,
+      entries: pin.thread.filter(
+        (entry) => entry.by === "person" && !entry.held
+      ),
+    }));
+    const { images, attachments, carried } = carryAttachments(
+      said,
+      (pin) => held.picture(row.id, pin.id) ?? undefined
+    );
+    const sections = said.map(({ entries, pin }) =>
       [
         ...pinStandsOn(pin, url, directionsOf(row)),
-        ...pin.thread
-          .filter((entry) => entry.by === "person" && entry.text.trim())
-          .map((entry) => wroteLine(entry.text)),
+        ...entryLines(entries, (one) => carried.get(one.ref) ?? { as: "file" }),
         ...(changes?.items ?? [])
           .filter((item) => item.pin === pin.id && !item.answered)
           .map((item) => askedAgainLine(item)),
@@ -391,8 +400,8 @@ export const createMarks = (ctx: MarksContext) => {
     try {
       const outcome = await deps.deliverMarks(instance, row, {
         text: artifactCommentsNotice(row, sections),
-        images: [],
-        attachments: [],
+        images,
+        attachments,
         by: "person",
       });
       sayDelivery(row, {
@@ -484,24 +493,24 @@ export const createMarks = (ctx: MarksContext) => {
     return path && existsSync(path) ? readFileSync(path) : null;
   };
   /**
-   * How one delivery carries what the person's unheard entries attach
+   * How one delivery carries what the person's `entries` of each pin attach
    * (attachments design §5): each picture as an image block after its pin's
    * crop, in the order attached; each text folded in; anything else a file the session's machine keeps.
    * A picture's number is its place in the message.
    */
   const carryAttachments = (
-    owed: Pin[],
+    said: { entries: ThreadEntry[]; pin: Pin }[],
     crop: (of: Pin) => string | undefined
   ) => {
     const images: TurnImage[] = [];
     const attachments: SendAttachment[] = [];
     const carried = new Map<string, Carried>();
-    for (const pin of owed) {
+    for (const { entries, pin } of said) {
       const picture = crop(pin);
       if (picture) {
         images.push({ data: picture, mediaType: "image/png" });
       }
-      const stored = unheardEntries(pin).flatMap((entry) =>
+      const stored = entries.flatMap((entry) =>
         (entry.attachments ?? []).flatMap((one) => {
           const bytes = storedBytes(one.ref);
           return bytes ? [{ one, bytes }] : [];
@@ -610,7 +619,7 @@ export const createMarks = (ctx: MarksContext) => {
     }
     const url = ctx.addressOf(id, doc);
     const { images, attachments, carried } = carryAttachments(
-      owed,
+      owed.map((pin) => ({ pin, entries: unheardEntries(pin) })),
       (pin) => held.picture(id, pin.id) ?? undefined
     );
     // The person's note with what they held goes with the first delivery that carries any of it.
