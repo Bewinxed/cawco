@@ -300,12 +300,16 @@ export const CONTROL_SPIN_OFF_HELD = "spinOffHeld";
 /** What {@link CONTROL_SPIN_OFF_HELD} answers. */
 export interface SpinOffHeld {
   ahead: number;
+  /** The folder itself is put away already: `path` is what is kept of it. */
+  away?: true;
   dirty: number;
   /** Its reflog alone names commits (a `reset --hard`, an amend): they go to a carry as the folder is deleted, and keep no folder. */
   dropped?: true;
   /** In words: "2 commits on no remote, 3 changed files". */
   holds: string;
   path: string;
+  /** What goes on running in it once the session has ended, by name: no work of anyone's, and it keeps the folder until it ends. */
+  programs?: string[];
 }
 
 /** Full-text search across all transcripts on a machine (daemon-scoped). */

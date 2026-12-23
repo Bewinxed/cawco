@@ -30,6 +30,7 @@ import {
   type WorkspaceArchived,
 } from "@cawco/core/workspace/controls";
 import { stageCloneId } from "@cawco/core/workspace-policy";
+import { andList } from "@cawco/providers/names";
 import { Effect } from "effect";
 import type { DbShape } from "./db";
 import type { OwnFolderRow } from "./db/own-folders";
@@ -159,13 +160,17 @@ export const createOwnFolderSettle = ({
   /** What the machine answered of folder `own`, kept: retired where it stood, or why it stays. */
   const answered = (
     own: OwnFolderRow,
-    { held, inUse, stood }: OwnFolderRetired
+    { held, inUse, programs, stood }: OwnFolderRetired
   ): FolderSettled => {
     const { folder, machineId } = own;
     const { path } = folder;
     const key = keyOf(machineId, path);
     if (inUse) {
       return { kind: "deferred", hold: "a session starts or runs in it" };
+    }
+    if (programs) {
+      tries.stayed(key);
+      return { kind: "deferred", hold: `${andList(programs)} running in it` };
     }
     if (held) {
       tries.stayed(key);
@@ -228,7 +233,7 @@ export const createOwnFolderSettle = ({
       { id, machineId, path, repoRoot }: WorkspaceRow,
       discard: boolean
     ): Promise<WorkspaceArchived> => {
-      const { carry, held, inUse, stood } = await call(
+      const { carry, held, inUse, programs, stood } = await call(
         machineId,
         CONTROL_OWN_FOLDER_RETIRE,
         [
@@ -242,6 +247,9 @@ export const createOwnFolderSettle = ({
       );
       if (inUse) {
         throw new Error(`a session starts or runs in ${path}`);
+      }
+      if (programs) {
+        throw new Error(`${path} has ${andList(programs)} running in it`);
       }
       return {
         carry,

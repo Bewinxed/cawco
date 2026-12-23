@@ -963,10 +963,12 @@ const StoredRunShape = object({
 });
 const SpinOffHeldShape = object({
   ahead: count,
+  away: optional(literal(true)),
   dirty: count,
   dropped: optional(literal(true)),
   holds: text,
   path: text,
+  programs: optional(array(text)),
 });
 const McpServerStatusShape = object({
   config: optional(record(string(), unknown())),

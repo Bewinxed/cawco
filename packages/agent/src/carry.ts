@@ -46,7 +46,7 @@ import {
   readlink,
   stat,
 } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
 import { workspaceCarriesDir } from "@cawco/core/paths/workspace";
@@ -87,7 +87,16 @@ export type CarryCheckout = "clone" | "worktree";
 export type CarrySource =
   | CarryCheckout
   | "folder"
-  | (FolderCopy & { /** The workspace's id. */ id: string });
+  | (FolderCopy & { /** The workspace's id. */ id: string })
+  | RepositoryGone;
+
+/** A worktree whose repository was deleted: its files are all there is to save. */
+interface RepositoryGone {
+  /** The folders a tool makes again, which are not saved. */
+  remade: readonly string[];
+  /** Where the repository was. */
+  repositoryGone: string;
+}
 
 /**
  * Copies `entries` (paths in the folder `from`: one that is no git clone, or
@@ -276,6 +285,104 @@ const carried = (dir: string, name: string): Promise<string> =>
     () => ""
   );
 
+/** A submodule's repository in a carry: where it is under {@link APART_DIRS} `git`, and the path its files were at in the checkout, as its own config says. */
+interface CarriedModule {
+  files: string | undefined;
+  name: string;
+}
+
+/** The line of a submodule's config that says where its files are, from its repository. */
+const WORKTREE_LINE = /^\s*worktree = (.+)$/mu;
+
+/** The submodules' repositories in the carry `folder`, those of submodules in them too: each folder of `modules` with a `HEAD` of its own. */
+const carriedModules = async (folder: string): Promise<CarriedModule[]> => {
+  const git = join(folder, APART_DIRS.git);
+  const found: CarriedModule[] = [];
+  const look = async (dir: string): Promise<void> => {
+    const entries = await readdir(join(git, dir), {
+      withFileTypes: true,
+    }).catch(unlessGone([]));
+    for (const entry of entries) {
+      const name = join(dir, entry.name);
+      if (!entry.isDirectory()) {
+        continue;
+      }
+      if ((await carried(join(git, name), "HEAD")) === "") {
+        await look(name);
+        continue;
+      }
+      const at = WORKTREE_LINE.exec(await carried(join(git, name), "config"));
+      found.push({
+        files: at ? await carriedFiles(folder, at[1]) : undefined,
+        name,
+      });
+      await look(join(name, "modules"));
+    }
+  };
+  await look("modules");
+  return found;
+};
+
+/** Whether the repository `name` is of a submodule in another: it is in that one's own `modules`. */
+const isInner = (name: string): boolean =>
+  name.slice("modules/".length).includes("/modules/");
+
+/** Where in the carry the files are of a submodule whose repository says they are at `worktree`: the longest end of that path the carry has; undefined when it has none. */
+const carriedFiles = async (
+  folder: string,
+  worktree: string
+): Promise<string | undefined> => {
+  const parts = worktree.split("/");
+  for (let from = 0; from < parts.length; from += 1) {
+    const path = parts.slice(from).join("/");
+    const there =
+      !path.startsWith("..") &&
+      (await statAt(bytesOf(join(folder, APART_DIRS.folder, path))));
+    if (there) {
+      return path;
+    }
+  }
+};
+
+/**
+ * How a submodule's repository is had again whole, its branches, stash,
+ * index and files, and those of the submodules in it (`inner`): its own
+ * folder put together as it was. A clone brings no stash, and no git command
+ * runs in a repository whose config names a folder that is gone.
+ */
+const moduleSteps = (
+  folder: string,
+  { files, name }: CarriedModule,
+  inner: readonly CarriedModule[]
+): string[] => {
+  const again = relative("modules", name).replaceAll("/", "-");
+  const at = (path: string): string => shellQuote(join(again, path));
+  return [
+    `- \`${APART_DIRS.git}/${name}\`: the repository of ${files ? `the submodule at \`${files}\`` : "a submodule"}, with its branches and its stash. To have it whole again in a new folder:`,
+    "",
+    "  ```sh",
+    files
+      ? `  cp -a ${shellQuote(join(folder, APART_DIRS.folder, files))} ${shellQuote(again)} && rm -rf ${at(".git")}`
+      : `  mkdir ${shellQuote(again)}`,
+    `  cp -a ${shellQuote(join(folder, APART_DIRS.git, name))} ${at(".git")}`,
+    `  git config --file ${at(".git/config")} --unset core.worktree`,
+    // Each points at the other by a path between them, as git writes them.
+    ...inner.flatMap((one) => {
+      if (!(files && one.files)) {
+        return [];
+      }
+      const tree = relative(files, one.files);
+      const repository = join(".git", relative(name, one.name));
+      return [
+        `  echo ${shellQuote(`gitdir: ${relative(tree, repository)}`)} > ${at(join(tree, ".git"))}`,
+        `  git config --file ${at(join(repository, "config"))} core.worktree ${shellQuote(relative(repository, tree))}`,
+      ];
+    }),
+    "  ```",
+    "",
+  ];
+};
+
 /** The README of the carry in `folder`: what it holds and how each part is taken back. */
 export const carryReadme = async ({
   title,
@@ -294,6 +401,28 @@ export const carryReadme = async ({
   /** A folder's entries not copied ({@link copyStrays}). */
   left?: readonly string[];
 }): Promise<string> => {
+  const notCopied =
+    left.length > 0
+      ? ["", "Not copied:", ...left.map((one) => `- ${one}`)]
+      : [];
+  if (typeof checkout === "object" && "repositoryGone" in checkout) {
+    const { remade, repositoryGone } = checkout;
+    return [
+      `# ${title}`,
+      "",
+      `Its repository ${repositoryGone} was gone when a person let this folder, ${path}, go, on ${new Date().toISOString()}. So git could read nothing of it, and \`files/\` is every file that was in it, each at its path there.`,
+      "",
+      "Not saved, since only the repository had them: the commits made in the folder and their messages, its branches and stash, and every version of a file but the one that was on disk.",
+      ...(remade.length > 0
+        ? [
+            "",
+            `Left out, since the tool that made each makes it again: ${remade.join(", ")}.`,
+          ]
+        : []),
+      ...notCopied,
+      "",
+    ].join("\n");
+  }
   if (typeof checkout === "object") {
     return [
       `# ${title}`,
@@ -304,9 +433,7 @@ export const carryReadme = async ({
         words,
         new Date().toISOString()
       ),
-      ...(left.length > 0
-        ? ["", "Not copied:", ...left.map((one) => `- ${one}`)]
-        : []),
+      ...notCopied,
       "",
     ].join("\n");
   }
@@ -315,9 +442,7 @@ export const carryReadme = async ({
       `# ${title}`,
       "",
       `Its folder ${path}, which was no git clone any more, held ${words} when a person let it go, on ${new Date().toISOString()}. Each of them is in this folder at the path it had there; the folder is gone.`,
-      ...(left.length > 0
-        ? ["", "Not copied:", ...left.map((one) => `- ${one}`)]
-        : []),
+      ...notCopied,
       "",
     ].join("\n");
   }
@@ -325,9 +450,10 @@ export const carryReadme = async ({
     carried(folder, "head"),
     carried(folder, "branch"),
   ]);
+  // An empty patch says nothing and applies nowhere.
   const has = (name: string): Promise<boolean> =>
     stat(join(folder, name)).then(
-      () => true,
+      (found) => found.isDirectory() || found.size > 0,
       () => false
     );
   const [
@@ -353,32 +479,41 @@ export const carryReadme = async ({
       REFLOG_BUNDLE,
     ].map(has)
   );
+  const modules = await carriedModules(folder);
+  const quoted = (name: string): string => shellQuote(join(folder, name));
   return [
     `# ${title}`,
     "",
     `Its ${checkout} ${path} held ${words} when it went, on ${new Date().toISOString()}, on ${branch || "no branch"} at ${head || "an unread commit"}. This folder is that work; the ${checkout} is gone.`,
     "",
     bundle &&
-      `- \`commits.bundle\`: the commits only the ${checkout} had (\`${LOST_COMMITS[checkout]}\`). In a clone of the repository: \`git fetch ${folder}/commits.bundle 'HEAD:refs/heads/carry'\`.`,
+      `- \`commits.bundle\`: the commits only the ${checkout} had (\`${LOST_COMMITS[checkout]}\`). In a clone of the repository: \`git fetch ${quoted("commits.bundle")} 'HEAD:refs/heads/carry'\`.`,
     commits &&
-      `- \`commits/\`: the commits on HEAD among them, as patches: \`git am ${folder}/commits/*.patch\`.`,
+      `- \`commits/\`: the commits on HEAD among them, as patches: \`git am ${quoted("commits")}/*.patch\`.`,
     uncommitted &&
-      `- \`uncommitted.patch\`: every changed, deleted and untracked file against ${head || "HEAD"}: \`git apply ${folder}/uncommitted.patch\` at that commit.`,
+      `- \`uncommitted.patch\`: every changed, deleted and untracked file against ${head || "HEAD"}: \`git apply ${quoted("uncommitted.patch")}\` ${head ? "at that commit" : "in an empty folder"}.`,
     stashes &&
       "- `stashes/<n>.patch`: stash entry n, untracked files included: `git apply`.",
     excluded &&
-      `- \`excluded/\`: the files the ${checkout}'s own excludes kept out of git, each at its path in it: \`cp -a ${folder}/excluded/. <a clone>\`.`,
+      `- \`excluded/\`: the files the ${checkout}'s own excludes kept out of git, each at its path in it: \`cp -a ${quoted("excluded")}/. .\` in a checkout.`,
     ignored &&
-      `- \`ignored/\`: the files git ignores that no tool makes again, each at its path in it: \`cp -a ${folder}/ignored/. <a checkout>\`.`,
+      `- \`ignored/\`: the files git ignores that no tool makes again, each at its path in it: \`cp -a ${quoted("ignored")}/. .\` in a checkout.`,
     unseen &&
-      `- \`${APART_DIRS.folder}/\`: what \`git status\` did not show of the ${checkout} (files git was told to pass over, repositories of their own), each at its path in it.`,
+      `- \`${APART_DIRS.folder}/\`: what \`git status\` did not show of the ${checkout} (files git was told to pass over, repositories of their own), each at its path in it and whole.`,
     gitFolder &&
-      `- \`${APART_DIRS.git}/\`: what the ${checkout}'s git directory held of an operation under way or of its submodules (\`modules/<name>\` is a repository: \`git clone\` it).`,
+      `- \`${APART_DIRS.git}/\`: what the ${checkout}'s git directory held besides its commits: the files of an operation under way, to read what was left to do, and its submodules' repositories.`,
+    ...modules
+      .filter(({ name }) => !isInner(name))
+      .flatMap((one) =>
+        moduleSteps(
+          folder,
+          one,
+          modules.filter(({ name }) => name.startsWith(`${one.name}/modules/`))
+        )
+      ),
     reflog &&
-      `- \`${REFLOG_BUNDLE}\`: the commits only the ${checkout}'s reflog named. In a clone of the repository: \`git fetch ${folder}/${REFLOG_BUNDLE} 'refs/*:refs/carry/*'\`.`,
-    ...(left.length > 0
-      ? ["", "Not copied:", ...left.map((one) => `- ${one}`)]
-      : []),
+      `- \`${REFLOG_BUNDLE}\`: the commits only the ${checkout}'s reflog named. In a clone of the repository: \`git fetch ${quoted(REFLOG_BUNDLE)} 'refs/*:refs/carry/*'\`.`,
+    ...notCopied,
     "",
   ]
     .filter((line): line is string => line !== false)

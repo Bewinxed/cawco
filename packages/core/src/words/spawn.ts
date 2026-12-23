@@ -55,15 +55,18 @@ export const spawnWords = {
   /** A session's own folder that couldn't be put at its path, since `programs`, named when they are known, keep writing there. */
   folderPathTaken: (path: string, programs: readonly string[]) =>
     `A program keeps writing to ${path}, so the session's folder couldn't be put back there. ${programs.length > 0 ? `End ${andList(programs)}` : "End it"}, then try again.`,
-  /** A session's own folder that couldn't be made, or put away, because a disk is full: `disk` where it is mounted, `free` what it has, and `need` what the folder takes, when that is known. */
+  /** A session's own folder that couldn't be made, or put away, because a disk is full: `disk` where it is mounted, `free` what it has, and `need` what the step had to write, when that is known; or because the person's `quota` there is used up. */
   folderNoRoom: (
     path: string,
-    act: "made" | "put away",
+    act: "made" | "put away" | "saved",
     disk: string,
     free: string,
-    need: string | undefined
+    need: string | undefined,
+    quota: boolean
   ) =>
-    `The disk at ${disk} is full, so the session's folder ${path} couldn't be ${act}: it has ${free} free${need ? `, and the folder needs ${need}` : ""}. Free up space there, then try again.`,
+    quota
+      ? `Your quota on the disk at ${disk} is used up, so the session's folder ${path} couldn't be ${act}. Free up space there, then try again.`
+      : `The disk at ${disk} is full, so the session's folder ${path} couldn't be ${act}: it has ${free} free${need ? `, and this needs ${need}` : ""}. Free up space there, then try again.`,
   /**
    * A start refused because its project's starting-set file does not read
    * (hub server.ts `startingSetOf`), to the agent or person who asked: it

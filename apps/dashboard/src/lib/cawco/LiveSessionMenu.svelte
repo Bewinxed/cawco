@@ -22,6 +22,7 @@
   import { CONTROL_SPIN_OFF_HELD } from "@cawco/core/session/controls";
   import { sidebarWords } from "@cawco/core/words/sidebar";
   import { holdsNothing } from "@cawco/core/workspace/controls";
+  import { andList } from "@cawco/providers/names";
   import type { Snippet } from "svelte";
   import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
   import {
@@ -200,12 +201,17 @@
     if (!held) {
       return;
     }
-    return held.ahead > 0 || held.dirty > 0
-      ? sidebarWords.folderStays(held.path, where, held.holds)
-      : [
-          sidebarWords.folderGoes(held.path, where),
-          ...(held.dropped ? [sidebarWords.folderDropped] : []),
-        ].join(" ");
+    if (held.ahead > 0 || held.dirty > 0) {
+      return sidebarWords.folderStays(held.path, where, held.holds);
+    }
+    const goes = held.programs?.length
+      ? sidebarWords.folderInUse(held.path, where, andList(held.programs))
+      : sidebarWords.folderGoes(held.path, where);
+    return [
+      // Put away already, it has no folder left to speak of.
+      ...(held.away ? [] : [goes]),
+      ...(held.dropped ? [sidebarWords.folderDropped] : []),
+    ].join(" ");
   }
 
   async function askDeleteTranscript() {

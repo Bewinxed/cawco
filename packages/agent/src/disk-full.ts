@@ -24,14 +24,36 @@ class DiskFull extends Schema.TaggedError<DiskFull>()("DiskFull", {
   message: Schema.String,
 }) {}
 
-/** The system's own words for ENOSPC, which git quotes in the C locale. */
-const NO_SPACE = "No space left on device";
+/** How a failure says there was no room, in the C locale git runs in: the system's words for ENOSPC, and git's own where a write took nothing (csum-file.c `flush`: "Out of diskspace"). */
+const NO_SPACE =
+  /no space left on device|out of disk ?space|disk (?:is )?full/iu;
+/** The same for the person's share of a disk used up (EDQUOT). */
+const NO_QUOTA = /disk quota exceeded/iu;
 
-/** Whether `error` says a disk had no room left. */
+/** Whether `error` says the person's quota is used up. */
+const saysNoQuota = (error: unknown): boolean =>
+  errnoCode(error) === "EDQUOT" || NO_QUOTA.test(errorText(error));
+
+/** Whether `error` says a disk had no room left for this person. */
 export const saysNoRoom = (error: unknown): boolean =>
   error instanceof DiskFull ||
   errnoCode(error) === "ENOSPC" ||
-  errorText(error).includes(NO_SPACE);
+  NO_SPACE.test(errorText(error)) ||
+  saysNoQuota(error);
+
+/** What a disk writes for files past their own blocks: a folder's entries, its record of each. */
+const MARGIN = 0.1;
+/** What a disk gives a file at least. */
+const BLOCK_BYTES = 4096;
+
+/** The bytes files of these `sizes` take on disk, each in whole blocks, {@link MARGIN} on top. */
+export const bytesOnDisk = (sizes: Iterable<number>): number => {
+  let sum = 0;
+  for (const size of sizes) {
+    sum += Math.ceil(size / BLOCK_BYTES) * BLOCK_BYTES;
+  }
+  return Math.ceil(sum * (1 + MARGIN));
+};
 
 /** Less than this free is a full disk, whatever a failure says of it: no file git makes of ours fits with its record. */
 const NEXT_TO_NOTHING = 1024 * 1024;
@@ -64,7 +86,8 @@ const fullest = async (
 
 /** What a step wrote to, and what it was doing to the folder. */
 interface Writing {
-  act: "made" | "put away";
+  act: "made" | "put away" | "saved";
+  /** The bytes it writes ({@link bytesOnDisk}), read once it has failed. */
   need?: () => Promise<number>;
   path: string;
   places: readonly string[];
@@ -99,7 +122,8 @@ const fullDisk = async (
       act,
       least.disk,
       sizeWords(least.free),
-      short ? sizeWords(needed) : undefined
+      short ? sizeWords(needed) : undefined,
+      saysNoQuota(cause)
     ),
   });
 };

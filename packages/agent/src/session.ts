@@ -257,7 +257,7 @@ import { folderTurn, runHubCommand } from "./hub-command";
 import { generateImage } from "./image-generation";
 import { isDirectory } from "./is-directory";
 import { KeeperPool, type KeeperReading, withKeepers } from "./keepers";
-import { watchLeaks } from "./leak-watch";
+import { endsWithSession, watchLeaks } from "./leak-watch";
 import { createLeftRunning } from "./left-running";
 import { LiveSessions } from "./live-sessions";
 import { measureMemoryRoom } from "./machine-room";
@@ -1146,6 +1146,7 @@ export class SessionSupervisor {
     placeRows: (cwd, projectId) => this.fleet.placeClone(cwd, projectId),
     runs: (instanceId) =>
       this.#live.sessions.has(instanceId) || this.#adopting.has(instanceId),
+    endsWith: endsWithSession,
   });
   /** The spin-offs running here and their transcripts (spin-offs.ts). */
   readonly #spinOffs = new SpinOffs({

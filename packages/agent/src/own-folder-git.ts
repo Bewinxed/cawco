@@ -13,7 +13,7 @@
  * As the folder is cut again they are put in the worktree git made for it.
  * The person's repository gets no ref for any of it.
  */
-import { copyFile, rm } from "node:fs/promises";
+import { copyFile, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
@@ -32,7 +32,7 @@ import {
   statAt,
 } from "./byte-names";
 import { REFLOG_BUNDLE } from "./carry";
-import { saysNoRoom } from "./disk-full";
+import { bytesOnDisk, roomSaid, saysNoRoom } from "./disk-full";
 import type { WorktreeAt } from "./folder-inventory";
 import { removeTree } from "./remove-tree";
 
@@ -203,6 +203,37 @@ const pastTips = async (
     ).trim()
   ) > 0;
 
+/** The bytes a bundle of `commits` of the repository at `common` takes, but for what `tips` reach: their objects as the repository packs them. */
+const bundleBytes = async (
+  common: string,
+  commits: readonly string[],
+  tips: readonly string[]
+): Promise<number> =>
+  commits.length === 0
+    ? 0
+    : bytesOnDisk([
+        Number(
+          (
+            await inRepository(
+              common,
+              ["rev-list", "--objects", "--disk-usage", "--stdin"],
+              listed([...commits, ...tips.map((id) => `^${id}`)])
+            )
+          ).trim()
+        ),
+      ]);
+
+/** {@link bundleBytes} of every commit the worktree of `at` names past its repository's refs, `head` with them: what a carry's bundles take. */
+export const carriedCommitBytes = async (
+  at: Pick<WorktreeAt, "common" | "gitDir">,
+  head: string
+): Promise<number> =>
+  await bundleBytes(
+    at.common,
+    [...new Set([...(head ? [head] : []), ...(await namedIn(at, NAMING))])],
+    await refTips(at.common)
+  );
+
 /**
  * `commits` of the repository at `common`, but for what `tips` reach,
  * written to the bundle `file`; answers whether there were any. A bundle
@@ -293,11 +324,16 @@ export const keepGit = async (
   const kept = gitKeptOf(path);
   await dropGitKept(path);
   await makeFolder(kept);
-  await bundled(
-    at.common,
-    [...new Set([commit, ...(await namedIn(at, NAMING))])],
-    await defaultTip(at.common),
-    join(kept, REFLOG_BUNDLE)
+  const commits = [...new Set([commit, ...(await namedIn(at, NAMING))])];
+  const tips = await defaultTip(at.common);
+  await roomSaid(
+    {
+      act: "put away",
+      need: () => bundleBytes(at.common, commits, tips),
+      path,
+      places: [kept],
+    },
+    () => bundled(at.common, commits, tips, join(kept, REFLOG_BUNDLE))
   );
   for (const name of LASTING) {
     const target = join(kept, "files", name);
@@ -324,7 +360,15 @@ export const putCommitsBack = async (
   }
   const heads = await bundleHeads(common, bundle);
   if ((await commitsAmong(common, heads)).length < heads.length) {
-    await inRepository(common, ["bundle", "unbundle", bundle]);
+    await roomSaid(
+      {
+        act: "made",
+        need: async () => bytesOnDisk([(await stat(bundle)).size]),
+        path,
+        places: [common],
+      },
+      () => inRepository(common, ["bundle", "unbundle", bundle])
+    );
   }
 };
 
