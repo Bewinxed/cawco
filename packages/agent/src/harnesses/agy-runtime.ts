@@ -96,6 +96,7 @@ import { withPastedText } from "@cawco/core/transcript-rules";
 import { unhandled } from "@cawco/core/unhandled";
 import { pricedRequest } from "@cawco/core/usage/pricing";
 import { agyWords } from "@cawco/core/words/agy";
+import { workWords } from "@cawco/core/words/work";
 import { readPolicy } from "@cawco/core/workspace-judge";
 import {
   Deferred,
@@ -1067,7 +1068,7 @@ class AgySession {
       [
         {
           type: "text",
-          text: `A command you ran in the background has ended${update.title ? `: ${update.title}` : "."}\n\n${said}`,
+          text: workWords.commandEnded(update.title, said),
         },
       ],
       true,
