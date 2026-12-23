@@ -6,8 +6,8 @@
  * (`tsk-12`, `td-3`, a step's) inside the link's destination: the person
  * cannot read an id, and an agent names things as its tools answered them.
  * A to-do with no marker yet by its position (`2.1`). What a task leaves
- * unset reads as the default it falls back to. A task's links are two lines
- * and appear nowhere else: "Waits on" (every wait, unsettled first, each
+ * unset reads as the default it falls back to. A task's links are three
+ * lines and appear nowhere else: "Part of" (its whole), "Waits on" (every wait, unsettled first, each
  * with where it stands) and "Unblocks"; a write of them, a filing and a
  * close each answer in three lines at most.
  */
@@ -70,7 +70,7 @@ export interface LinkScope {
 const NO_LINKS: LinkScope = { project: null, session: null };
 
 /** Tasks' titles by id, what an answer names other tasks by (task-tools.ts reads them with the answer). */
-type TaskTitles = Readonly<Record<string, string>>;
+export type TaskTitles = Readonly<Record<string, string>>;
 
 /** A task by its link in the project, labelled by its title; with no project (discovery), its id and its words in quotes. */
 const taskName = (links: LinkScope, id: string, title: string): string =>
@@ -116,6 +116,13 @@ const unblocksLine = (
   task.unblocks.length > 0
     ? `${taskLinkWords.unblocks} ${edgesNamed(links, task.unblocks)}.`
     : "";
+
+/** The whole a task is part of, by its link: "Part of [Ship the tray](…)"; nothing when it is part of none. */
+const partWords = (
+  task: { partOf: string | null },
+  links: LinkScope
+): string =>
+  task.partOf ? `${taskLinkWords.partOf} ${edgeName(links, task.partOf)}` : "";
 
 /** When a to-do task is ready, said once: now, when its waits settle, or once its coordinator lets it go. */
 const readyWords = (
@@ -239,6 +246,7 @@ const taskLine = (task: TaskLine, now: number, links: LinkScope): string => {
   const facts = [
     task.stage,
     ...(task.needsYou ? ["needs the operator"] : []),
+    ...(task.partOf ? [partWords(task, links)] : []),
     ...(task.routine
       ? [
           `routine: ${task.routine.schedule.words}${task.routine.lastRun ? `, last run ${task.routine.lastRun.outcome ?? task.routine.lastRun.state}${task.routine.lastRun.verdict ? ` ${task.routine.lastRun.verdict}` : ""}` : ""}`,
@@ -276,16 +284,18 @@ const taskListWords = (
   board: {
     list: TaskList;
     stages: StagesView;
+    titles?: TaskTitles;
   },
   links: LinkScope = NO_LINKS
 ): string => {
   const now = Date.now();
   const { list, stages } = board;
-  // The board's own tasks name the edges between them.
+  // The list's own tasks name the edges between them; `titles`, the wholes it leaves out.
   const named: LinkScope = {
     ...links,
     titles: {
       ...Object.fromEntries(list.tasks.map((task) => [task.id, task.title])),
+      ...board.titles,
       ...links.titles,
     },
   };
@@ -475,6 +485,7 @@ const taskBody = (task: TaskAnswer, links: LinkScope): string => {
   const now = Date.now();
   return lines(
     timeWords(task, now),
+    task.partOf && `${partWords(task, links)}.`,
     waitsLine(task, links),
     unblocksLine(task, links),
     builtOnLine(task),
@@ -496,7 +507,8 @@ const taskWords = (task: TaskAnswer, links: LinkScope = NO_LINKS): string => {
 
 /** `task_read`: the board, or one task. */
 export const taskReadWords = (
-  read: { list: TaskList; stages: StagesView } | TaskAnswer,
+  read:
+    { list: TaskList; stages: StagesView; titles?: TaskTitles } | TaskAnswer,
   links: LinkScope = NO_LINKS
 ): string =>
   "list" in read ? taskListWords(read, links) : taskWords(read, links);
