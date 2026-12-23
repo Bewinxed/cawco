@@ -55,8 +55,8 @@ export class ArrivalLedger {
   /** Arrivals decided and not yet mounted. A row takes its own, once. */
   readonly tickets = new Map<string, Ticket>();
 
-  /** The array the last build folded. Live frames push onto it; history replaces it. */
-  lastArray: unknown = null;
+  /** The history the last build's rows stood on (`SessionState.history`). */
+  lastHistory: number | null = null;
 
   /** Whether the ledger has seen a build: the first one is everything already there. */
   seeded: boolean;
@@ -88,8 +88,9 @@ export class ArrivalLedger {
   // is where it runs: once per build, over every id the build holds.
 
   ledger(fold: Fold): void {
-    const live = this.#host.session.messages === this.lastArray;
-    this.lastArray = this.#host.session.messages;
+    const { history } = this.#host.session;
+    const live = history === this.lastHistory;
+    this.lastHistory = history;
     const open = this.seeded && untrack(() => this.watched);
     this.seeded = true;
     const fresh = this.unheld(fold.rows);

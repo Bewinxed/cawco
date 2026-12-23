@@ -34,6 +34,14 @@ export type Message = Omit<TranscriptBlock, "state" | "metadata"> & {
 export type SendRowState =
   "sending" | "unreached" | Exclude<SendState, "replaced">;
 
+/**
+ * A list of rows as the stores hold one, in `$state.raw`: Svelte makes no
+ * proxy for the list or for any row in it, and hears of a change only when
+ * the list is replaced. So neither can be written in place: a change is a new
+ * row in a new list.
+ */
+export type Rows = readonly Readonly<Message>[];
+
 /** A block's metadata, and what this tab's own rows carry beside it. */
 interface MessageMetadata extends BlockMetadata {
   /** A folded command line's command (SystemLine). */

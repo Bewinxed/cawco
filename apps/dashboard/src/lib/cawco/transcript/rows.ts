@@ -21,7 +21,7 @@ import { COMPACT_SUMMARY_KIND } from "@cawco/core/transcript-rules";
 import type { ToolGlance } from "@cawco/core/transcript-types";
 import type { SubagentState } from "#lib/utils/flow-types.js";
 import type { SessionState } from "../stores/sessions.svelte";
-import type { Message } from "../types";
+import type { Message, Rows } from "../types";
 import { parkedAsks } from "./present";
 
 /**
@@ -680,7 +680,7 @@ const isCompactReport = (m: Message | undefined): boolean =>
  * {@link compactionAt} folds: its boundary, or its summary when that was read
  * back without one. -1 when they hold none.
  */
-export function newestCompaction(messages: Message[]): number {
+export function newestCompaction(messages: Rows): number {
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     if (isCompactBoundary(messages[i])) {
       return i;
@@ -700,7 +700,7 @@ export function newestCompaction(messages: Message[]): number {
  * ({@link isCompactReport}). `null` for any other message.
  */
 function compactionAt(
-  messages: Message[],
+  messages: Rows,
   i: number,
   said: ReadonlyMap<string, string>
 ): { row: Row; span: number } | null {
@@ -743,7 +743,7 @@ function compactionAt(
  * at anything else, and at a line whose opening has not arrived yet.
  */
 function continuedAt(
-  messages: Message[],
+  messages: Rows,
   i: number
 ): { row: Extract<Row, { kind: "account" }>; span: number } | null {
   const m = messages[i];
@@ -780,7 +780,7 @@ const isAccountLine = (m: Message | undefined): m is Message =>
  * run. Null at anything but an account line.
  */
 function accountRunAt(
-  messages: Message[],
+  messages: Rows,
   i: number
 ): { row: Extract<Row, { kind: "account" }>; span: number } | null {
   if (!isAccountLine(messages[i])) {
@@ -829,7 +829,7 @@ const isAnswer = (m: Message): boolean => m.metadata?.notice === ASK_ORIGIN;
  * stays where it was given. Null at anything but a notice.
  */
 function noticeRunAt(
-  messages: Message[],
+  messages: Rows,
   i: number
 ): { row: Extract<Row, { kind: "notices" }>; span: number } | null {
   const first = messages[i];
@@ -872,7 +872,7 @@ const keyOf = (m: Message, _index: number): string => m.id;
  * at the end of the list until they are read ({@link Message.queued}), so this
  * reads only the last few.
  */
-export function queuedFrom(messages: Message[]): number {
+export function queuedFrom(messages: Rows): number {
   let from = messages.length;
   while (from > 0 && messages[from - 1].queued) {
     from -= 1;
@@ -881,7 +881,7 @@ export function queuedFrom(messages: Message[]): number {
 }
 
 /** The messages that have happened: everything but what is still waiting. */
-const settledOf = (messages: Message[]): Message[] => {
+const settledOf = (messages: Rows): Rows => {
   const from = queuedFrom(messages);
   return from === messages.length ? messages : messages.slice(0, from);
 };
@@ -900,7 +900,7 @@ const settledOf = (messages: Message[]): Message[] => {
  * reader. Bypass and Full Send included — Full Send approves every approval,
  * never a question — so its ask always comes to the composer.
  */
-const drawnOf = (session: SessionState): Message[] => {
+const drawnOf = (session: SessionState): Rows => {
   const settled = settledOf(session.messages);
   const gated = new Set(gatedCalls(session));
   const waiting = (m: Message): boolean =>
@@ -923,7 +923,7 @@ const gatedCalls = (session: SessionState): string[] =>
  * the parent's rather than like a printed log.
  */
 export function foldMessages(
-  messages: Message[],
+  messages: Rows,
   subagents: Record<string, SubagentState>
 ): Row[] {
   return withoutEndedWaits(
@@ -981,7 +981,7 @@ function ownRow(
  * same `voices`, the rows are the ones one fold would have made.
  */
 function foldRange(
-  messages: Message[],
+  messages: Rows,
   subagents: Record<string, SubagentState>,
   from: number,
   voices: Voices,
@@ -1157,8 +1157,10 @@ export interface FoldMemo {
    */
   drawn: {
     gate: string;
-    list: Message[];
-    messages: Message[];
+    /** The history that list stood on (`SessionState.history`): a page in front moved it. */
+    history: number;
+    list: Rows;
+    messages: Rows;
     rev: number;
     rows: Row[];
     voices: Voices;
@@ -1221,7 +1223,7 @@ const unpainted = (row: Row): boolean =>
   row.kind === "single" && voiceOfMessage(row.message) === "none";
 
 /** Where the drawn message `id` is, from the end; -1 when it is not. */
-function indexOfId(messages: Message[], id: string): number {
+function indexOfId(messages: Rows, id: string): number {
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     if (messages[i].id === id) {
       return i;
@@ -1237,7 +1239,7 @@ function indexOfId(messages: Message[], id: string): number {
  * frame ahead of the word that it is compacting.
  */
 function beganAfter(
-  messages: Message[],
+  messages: Rows,
   rows: Row[],
   starts: number[]
 ): string | null {
@@ -1264,7 +1266,7 @@ function beganAfter(
  */
 function tell(
   session: SessionState,
-  messages: Message[],
+  messages: Rows,
   settled: { rows: Row[]; starts: number[] },
   memo: FoldMemo | null,
   said: ReadonlyMap<string, string>
@@ -1325,7 +1327,7 @@ interface Tie {
  */
 function tieBoundary(
   each: Told,
-  messages: Message[],
+  messages: Rows,
   starts: number[],
   tie: Tie
 ): Told {
@@ -1353,7 +1355,7 @@ function tieBoundary(
 /** Where the boundary `each` is told by stands among `rows`, or -1. */
 function boundaryOf(
   each: Told,
-  messages: Message[],
+  messages: Rows,
   rows: Row[],
   starts: number[]
 ): number {
@@ -1406,7 +1408,7 @@ function quietWhileSettling(
   content: LiveContent | null,
   told: readonly Told[],
   rows: Row[],
-  messages: Message[]
+  messages: Rows
 ): LiveContent | null {
   if (!content?.indicating || content.text) {
     return content;
@@ -1508,7 +1510,7 @@ function presentTold(
   rows: Row[],
   starts: number[],
   told: readonly Told[],
-  messages: Message[],
+  messages: Rows,
   session: string,
   voices: Voices
 ): { rows: Row[]; voices: Voices } {
@@ -1617,7 +1619,7 @@ export interface Fold {
 
 /**
  * Whether two positions hold the same message: identity, deliberately not
- * the uuid. The store hands back the same proxy for the same entry, and a
+ * the uuid. The store hands back the same object for the same entry, and a
  * read that replaced the array with equal entries has replaced the objects
  * the kept rows would point at — a result attached to the new copy of a
  * call would never reach a row still holding the old one.
@@ -1645,7 +1647,7 @@ export const opensTurn = (m: Message): boolean =>
  * is then the last turn opener at or before the old end, or before the
  * first message the hub has changed since.
  */
-function cutFor(messages: Message[], memo: FoldMemo, branches: number): number {
+function cutFor(messages: Rows, memo: FoldMemo, branches: number): number {
   if (
     memo.count === 0 ||
     messages.length < memo.count ||
@@ -1773,6 +1775,7 @@ export function buildRowsFrom(
       count: messages.length,
       drawn: {
         gate,
+        history: session.history,
         list: session.messages,
         messages,
         rev: session.rev,
@@ -1826,8 +1829,8 @@ function stillDrawn(
  * session said meanwhile in the task behind the switch's paint.
  */
 export interface StepFold {
-  /** The store's list it folds: a fold for another list is no longer wanted. */
-  list: Message[];
+  /** The history of the rows it folds (`SessionState.history`): on another, it is no longer wanted. */
+  history: number;
   /** The fold, once every message is folded: the memo the next build folds onto. */
   memo: () => FoldMemo;
   /** Folds on for about `ms`; true once every message is folded. */
@@ -1845,16 +1848,16 @@ const STEP_MESSAGES = 24;
  * for any other change, which the build folds as it always has. A page in
  * front is folded from the first message, as one fold would (`foldRange`
  * with an end, the voices carried on); messages after are folded from the
- * memo's cut, the rows before it kept (`foldOnto`). The memo they make folds
- * onto it at once (`foldOnto`'s nothing new), and the rows the last fold had
- * the same are its rows (`keptFrom`).
+ * memo's cut, the rows before it kept (`foldOnto`). The build that takes the
+ * memo they make folds its last turn alone (`foldOnto`), and the rows the
+ * last fold had the same are its rows (`keptFrom`).
  */
 export function stepFold(
   session: SessionState,
   memo: FoldMemo | null,
   appended: boolean
 ): StepFold | null {
-  const list = session.messages;
+  const { history } = session;
   if (!memo || memo.count === 0) {
     return null;
   }
@@ -1865,7 +1868,7 @@ export function stepFold(
   }
   const added = messages.length - memo.count;
   const front =
-    memo.drawn.list !== list &&
+    memo.drawn.history !== history &&
     added > 0 &&
     sameMessage(messages[added], memo.first) &&
     sameMessage(messages.at(-1), memo.last);
@@ -1886,7 +1889,7 @@ export function stepFold(
   const starts = memo.starts.slice(0, keep);
   let at = front ? 0 : cut;
   return {
-    list,
+    history,
     step: (ms) => {
       const until = performance.now() + ms;
       while (at < messages.length && performance.now() < until) {
@@ -1925,7 +1928,7 @@ export function stepFold(
 function foldAgain(
   session: SessionState,
   memo: FoldMemo | null
-): { appended: boolean; folded: Settled; messages: Message[] } {
+): { appended: boolean; folded: Settled; messages: Rows } {
   const messages = drawnOf(session);
   const branches = Object.keys(session.subagents).length;
   const cut = memo ? cutFor(messages, memo, branches) : -1;
@@ -2030,7 +2033,7 @@ interface Settled {
 
 /** Every message, folded from the start; a row the last fold had the same (`before`) is that row. */
 function foldAll(
-  messages: Message[],
+  messages: Rows,
   subagents: Record<string, SubagentState>,
   said: ReadonlyMap<string, string>,
   before: readonly Row[]
@@ -2047,17 +2050,19 @@ function foldAll(
   return { rows: keptFrom(rows, before), starts, voices };
 }
 
-/** The memo's rows, with only the turn at the cut and what follows it folded again. */
+/**
+ * The memo's rows, with only the turn at the cut and what follows it folded
+ * again: a block added, or one the hub changed in its place, the list as long
+ * as it was. A row of that turn that comes out the same is the row it was
+ * ({@link keptFrom}), so a call taking its result, or a row landing after a
+ * long turn, draws itself and none of its neighbours.
+ */
 function foldOnto(
-  messages: Message[],
+  messages: Rows,
   subagents: Record<string, SubagentState>,
   memo: FoldMemo,
   cut: number
 ): Settled {
-  // Nothing new: the settled rows are the last fold's, untouched.
-  if (messages.length === memo.count) {
-    return memo;
-  }
   // The first row at or past the cut: an opener always begins a row, so the
   // rows before it cover exactly the messages before it.
   let keep = memo.starts.length;
@@ -2080,7 +2085,7 @@ function foldOnto(
     LISTED_CALLS_PER_ROW
   );
   return {
-    rows: kept.concat(tail.rows),
+    rows: kept.concat(keptFrom(tail.rows, memo.rows.slice(keep))),
     starts: memo.starts.slice(0, keep).concat(tail.starts),
     voices,
   };

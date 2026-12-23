@@ -51,7 +51,7 @@
   import { followTabs } from "#lib/cawco/stores/follows.svelte.js";
   import { previewsState } from "#lib/cawco/stores/previews.svelte.js";
   import {
-    blankSession,
+    SessionState,
     sessionsState,
     takePulseFrame,
   } from "#lib/cawco/stores/sessions.svelte.js";
@@ -156,7 +156,7 @@
     ...OTHERS.map(([id, title]) => rowOf(id, title)),
   ]);
 
-  const session = blankSession(ID);
+  const session = new SessionState(ID);
   session.machineId = "build-box-frankfurt-02";
   session.cwd = "/home/you/cockpit";
   session.messages = history();

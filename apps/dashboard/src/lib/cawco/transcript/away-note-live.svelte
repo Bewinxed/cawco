@@ -41,7 +41,7 @@
   import { takeAwayNote } from "../stores/away-notes.svelte";
   import { boardState } from "../stores/board.svelte";
   import { takeProjectOffer } from "../stores/offers.svelte";
-  import { blankSession, sessionsState } from "../stores/sessions.svelte";
+  import { SessionState, sessionsState } from "../stores/sessions.svelte";
   import {
     composerBindings,
     composerOf,
@@ -106,7 +106,7 @@
   // The board and what is parked are read: the composer grows into an ask.
   boardState.liveRead = true;
   boardState.asksRead = true;
-  const seeded = blankSession(ID);
+  const seeded = new SessionState(ID);
   seeded.machineId = "build-box";
   seeded.cwd = "/home/you/cockpit";
   seeded.blocks = nightOf(ID);

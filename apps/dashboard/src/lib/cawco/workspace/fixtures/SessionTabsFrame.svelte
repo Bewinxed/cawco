@@ -11,7 +11,7 @@
   import { onDestroy } from "svelte";
   import { adoptInstances } from "#lib/cawco/client.svelte.js";
   import {
-    blankSession,
+    SessionState,
     sessionsState,
     takePulseFrame,
   } from "#lib/cawco/stores/sessions.svelte.js";
@@ -80,7 +80,7 @@
   const asker = ids[asking];
   if (asker) {
     const input = { command: "bun run --cwd apps/dashboard build" };
-    const session = blankSession(asker);
+    const session = new SessionState(asker);
     session.pending = [
       {
         heard: 0,

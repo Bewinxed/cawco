@@ -745,9 +745,9 @@ export class KeptPlace {
 
     $effect.pre(() => {
       // The prop reads null while its owner tears this down.
-      const id = this.#host.session?.instanceId;
-      if (id) {
-        this.landingFor = id;
+      const session: SessionState | null = this.#host.session;
+      if (session) {
+        this.landingFor = session.instanceId;
       }
     });
 

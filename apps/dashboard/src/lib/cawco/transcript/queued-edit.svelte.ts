@@ -12,7 +12,7 @@ import { felt } from "#lib/platform/feel.svelte.js";
 import { failureWords } from "#lib/platform/hub-read.js";
 import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import type MentionField from "../find/MentionField.svelte";
-import type { Message } from "../types";
+import type { Message, Rows } from "../types";
 import type { ComposerDraft } from "./composer-draft.svelte";
 import type { ComposerFleet } from "./composer-fleet";
 import type { ComposerStack, OpenedSurface } from "./composer-stack.svelte";
@@ -32,7 +32,7 @@ export interface QueuedEditParts {
   onstop: () => void;
   pill: () => HTMLFormElement | undefined;
   /** The session being written to, as the sessions store reads it. */
-  recalled: () => { messages: Message[] } | null | undefined;
+  recalled: () => { messages: Rows } | null | undefined;
   /** The conversation whose queued message it lifts out of the transcript to edit. */
   recallOf: () => string | undefined;
   /** What stops the send, said over the field. */
