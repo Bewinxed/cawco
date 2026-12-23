@@ -331,6 +331,8 @@ const PRESS_SLOP = 10;
 const PRESS_AGAIN_MS = 500;
 /** How long the page's sheets stand still after a change before their probe sheet is built again, ms. Ours: a Vite update lands its sheets within a frame or two. */
 const SETTLE_MS = 120;
+/** How long a pick or a step waits for the page's sheets to stand still before it says they don't, ms. Ours: a dev page takes its sheets in for seconds as it loads or an update lands, longer on a loaded machine; one that writes a sheet on every frame never stops. */
+const READY_MS = 30_000;
 /**
  * How many elements of a gate's reach and their chains are marked, or let
  * go, a turn (3.5a.1), restyled in one frame of the page's: WebKit's
@@ -3405,30 +3407,55 @@ export function startTune(deps: TuneDeps) {
   const ready = (el: Element, live: () => boolean): Promise<boolean> =>
     readyIn(rootsFor(el), chainOf(el), live);
 
-  /** {@link ready} for the trees `roots`, with the size and named containers of `chain` pinned. */
+  /**
+   * {@link ready} for the trees `roots`, with the size and named containers
+   * of `chain` pinned: false only once `live` says no. While the page's
+   * sheets go on changing (a dev page taking them in, an update landing) it
+   * waits for them to stand still and builds again, for {@link READY_MS} at
+   * most, then throws, which whoever asked says. Given up on after three
+   * builds, a pick made while a sheet changed for 3 s was never answered.
+   */
   const readyIn = async (
     roots: Root[],
     chain: Element[],
     live: () => boolean
   ): Promise<boolean> => {
-    for (let round = 0; round < 3; round += 1) {
+    const latestBy = performance.now() + READY_MS;
+    for (let round = 0; performance.now() < latestBy; round += 1) {
+      // Changed under two builds already: the next one waits for the sheets to stand still.
+      if (round > 1 && !(await between(live, sheetsStill))) {
+        return false;
+      }
       const missing = roots.filter((root) => !cascade.fresh(root));
       if (missing.length === 0 && !cascade.pin(chain)) {
         return true;
       }
-      for (const root of missing) {
-        await cascade.ensure(root);
-        if (!live()) {
-          return false;
-        }
+      if (!(await builtIn(missing, live))) {
+        return false;
       }
-      await new Promise((done) => requestAnimationFrame(() => done(null)));
-      await frames.settled();
+    }
+    throw new Error(words.stylesMove);
+  };
+
+  /** As long as the page's sheets stand still once a change of theirs is over ({@link SETTLE_MS}). */
+  const sheetsStill = (): Promise<void> =>
+    new Promise((done) => {
+      setTimeout(done, SETTLE_MS);
+    });
+
+  /** The probe sheets of `roots` built, then what they and the containers just pinned leave the browser, its next frame's, with what is still due settled. False once `live` says no. */
+  const builtIn = async (
+    roots: readonly Root[],
+    live: () => boolean
+  ): Promise<boolean> => {
+    for (const root of roots) {
+      await cascade.ensure(root);
       if (!live()) {
         return false;
       }
     }
-    return roots.every((root) => cascade.fresh(root));
+    await nextFrame();
+    return between(live, frames.settled);
   };
 
   /**
@@ -3491,6 +3518,13 @@ export function startTune(deps: TuneDeps) {
     }
   };
 
+  /** Why `el` couldn't be read, in the product's words. */
+  const unreadable = (el: Element, error: unknown): string =>
+    words.unreadable(
+      nameOf(el),
+      error instanceof Error ? error.message : String(error)
+    );
+
   /** Press → offers: rung `rung` of `ladder` chosen, its marks drawn now, then read, asked and offered in tasks of their own. */
   const choose = (ladder: Element[], rung: number, ask: number): void => {
     const el = ladder[rung] ?? null;
@@ -3522,13 +3556,7 @@ export function startTune(deps: TuneDeps) {
         // A defect in a later task: said, the marks left standing.
         deps.post(TUNE_SELECTED, {
           ask,
-          refusal: refusalOf(
-            "unreadable",
-            words.unreadable(
-              nameOf(el),
-              error instanceof Error ? error.message : String(error)
-            )
-          ),
+          refusal: refusalOf("unreadable", unreadable(el, error)),
         });
       }
     );
@@ -6253,23 +6281,29 @@ export function startTune(deps: TuneDeps) {
     }
   };
 
+  /** A preview answered with none of its changes drawn, `why` said of each: the panel waits on an answer before it keeps, so one is always given. */
+  const previewFailed = (
+    { id }: { id: string },
+    { ask, changes }: Pick<Asked, "ask" | "changes">,
+    why: string
+  ): void => {
+    deps.post(TUNE_PREVIEWED, {
+      ask,
+      id,
+      failed: changes.map((_, change) => ({ change, words: why })),
+      moves: null,
+      still: [],
+    } satisfies TunePreviewed);
+  };
+
   /** A chosen element's changes drawn, replacing what was drawn of them: each on the elements it moves, inline. */
   const preview = (id: string, asked: Asked) => {
-    const { ask, changes } = asked;
+    const { changes } = asked;
     const one = chosen.get(id);
     if (!one) {
       held.delete(id);
       drawHeld();
-      deps.post(TUNE_PREVIEWED, {
-        ask,
-        id,
-        failed: changes.map((_, change) => ({
-          change,
-          words: words.noElement(id),
-        })),
-        moves: null,
-        still: [],
-      } satisfies TunePreviewed);
+      previewFailed({ id }, asked, words.noElement(id));
       return;
     }
     latest.set(id, asked);
@@ -6285,7 +6319,12 @@ export function startTune(deps: TuneDeps) {
       const had = waiting.has(id);
       waiting.set(id, asked);
       if (!had) {
-        gateThenDraw(one).catch(() => undefined);
+        gateThenDraw(one).catch((error: unknown) => {
+          // The newest one asked meanwhile: none after it is waited on.
+          const newest = waiting.get(id) ?? asked;
+          waiting.delete(id);
+          previewFailed(one, newest, unreadable(one.el, error));
+        });
       }
       return;
     }
@@ -6586,7 +6625,11 @@ export function startTune(deps: TuneDeps) {
     held.set(one.id, { ask, changes, drawn, states });
     drawHeld();
     answerOnceDrawn(one, { ask, changes }, { failed, proofs }).catch(
-      () => undefined
+      (error: unknown) => {
+        if (held.get(one.id)?.ask === ask) {
+          previewFailed(one, { ask, changes }, unreadable(one.el, error));
+        }
+      }
     );
   };
 
