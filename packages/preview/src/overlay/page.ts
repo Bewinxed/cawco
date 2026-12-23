@@ -3035,7 +3035,10 @@ function tuneAsks(): Record<string, (message: HostMessage) => void> {
       }
     },
     [TUNE_WRITTEN]: (message) => {
-      tune.written(tuneWroteAtOf(message)?.wrote ?? []);
+      const said = tuneWroteAtOf(message);
+      if (said) {
+        tune.written(said);
+      }
     },
   };
 }
