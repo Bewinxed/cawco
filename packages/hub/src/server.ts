@@ -812,7 +812,7 @@ import { sessionLimitRoutes } from "./session-limits";
 import { sessionReads } from "./session-list";
 import { createSessionNotes } from "./session-notes";
 import { SessionRuntime } from "./session-runtime";
-import { sessionWord } from "./session-word";
+import { LIMIT_ORIGIN, sessionWord } from "./session-word";
 import type { SettingPick } from "./setting-pick-shapes";
 import { createSettingPicks } from "./setting-picks";
 import { nameSettledOnce } from "./settled-names";
@@ -1802,6 +1802,7 @@ export const createServer = (
     installArgs: () => installArgs,
     installAsk: () => installAsk,
     noteInterrupt: () => noteInterrupt,
+    stoppedByPerson: () => stoppedByPerson,
     ownsPermission: () => ownsPermission,
     pendingInstalls: () => pendingInstalls,
     recordDelegateAnswer: () => recordDelegateAnswer,
@@ -1934,6 +1935,7 @@ export const createServer = (
     interruptedTurns,
     losePending,
     noteInterrupt,
+    stoppedByPerson,
     notesOnly,
     observeTurn,
     personsMessage,
@@ -4401,14 +4403,15 @@ export const createServer = (
    * (schema `limitStops`): one a usage limit ended is kept, on any harness
    * and account, the machine's own sign-in included and whatever the
    * at-limit controller does with it next; any other end takes that away. A
-   * turn its credential ended is no limit's.
+   * turn its credential ended is no limit's, and one an interrupt cut is the
+   * cut's.
    */
   const noteLimitStop = (
     instanceId: string,
     neutral: { atLimit?: true; is_error?: boolean }
   ): void => {
     const limited =
-      !credentialTurns.has(instanceId) &&
+      !(credentialTurns.has(instanceId) || interruptedTurns.has(instanceId)) &&
       (limitRefused.has(instanceId) ||
         (neutral.is_error === true && neutral.atLimit === true));
     if (!limited) {
@@ -8088,8 +8091,7 @@ export const createServer = (
       if (!row) {
         return;
       }
-      noteInterrupt(instanceId);
-      db.setPersonStopped(instanceId, Date.now());
+      stoppedByPerson(instanceId);
       cutTurn(instanceId, turnCutWords.stop);
       await callAgent(
         row.machineId,
@@ -13127,8 +13129,8 @@ export const createServer = (
       return;
     }
     const at = result.timestamp ? Date.parse(result.timestamp) : Date.now();
-    // What started it: the send it read last, as the at-limit controller
-    // reads it (its `startedBy`), so the hub's own turns can be summed.
+    // What started it: the send it read last, so the hub's own turns can be
+    // summed.
     const started = keepAlive
       ? undefined
       : db
@@ -13259,6 +13261,16 @@ export const createServer = (
     move: moveAs,
     moving: (row) =>
       db.atLimit.compaction(row.id) !== undefined || continuingAsMove(row.id),
+    goingOn: (row) =>
+      db.atLimit.compaction(row.id) !== undefined ||
+      owedCarries.has(row.id) ||
+      db
+        .continuationSlips()
+        .some(
+          (job) => job.sourceInstanceId === row.id && !SETTLED.has(job.stage)
+        ),
+    carryRefusal: (row) =>
+      inputRefusal(row.id, { kind: "system", name: LIMIT_ORIGIN })?.reason,
     dropCompaction: (row) => {
       const plan = db.atLimit.compaction(row.id);
       if (!plan) {
@@ -13302,15 +13314,6 @@ export const createServer = (
         });
       }
     },
-    // What its process was last handed: what it kept for later never reached
-    // it. A turn the limit refused leaves the send that started it read.
-    startedBy: (row) => {
-      const body = db
-        .sendsIn(row.id, ["read", "pending", "failed"])
-        .filter((send) => !(send.owedHeld || isKeepAlive(send.body)))
-        .at(-1)?.body;
-      return body?.origin ? { origin: body.origin } : undefined;
-    },
     note: noteAtLimit,
     unnote: unnoteAtLimit,
     // Whatever it decided, what a session it no longer holds was kept goes,
@@ -13350,6 +13353,8 @@ export const createServer = (
       ...db.accounts.stranded().map((one) => one.instanceId),
     ]),
   ]);
+  // Every stop at a limit nothing carries on is held (at-limit.ts `holdStops`).
+  atLimit.start();
   // The board was laid before the controller existed: its stalls now.
   board.stallsMoved();
 
@@ -15229,8 +15234,7 @@ export const createServer = (
   const stopAskedByDashboard: DashboardVerbs["stop"] = (ws, message) => {
     stopFromDashboard(ws, message);
     if (message.instanceId) {
-      noteInterrupt(message.instanceId);
-      db.setPersonStopped(message.instanceId, Date.now());
+      stoppedByPerson(message.instanceId);
       cutTurn(message.instanceId, turnCutWords.stop);
     }
   };

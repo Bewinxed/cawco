@@ -1641,6 +1641,12 @@ const LIMIT_LINES: string[] = [
       preparedAtPct: null,
     },
     { kind: "stopped", account: WORK, resetsAt: null },
+    {
+      kind: "stopped",
+      account: WORK,
+      resetsAt: null,
+      because: { kind: "stale", since: RESETS, hours: 24 },
+    },
     { kind: "signed-out", account: HOME },
     { kind: "ended", by: { kind: "person" } },
     {

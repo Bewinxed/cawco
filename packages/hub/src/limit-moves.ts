@@ -37,7 +37,7 @@ import { machineAccount } from "./accounts";
 import { accountsRead } from "./at-limit";
 import type { ClosureContext } from "./closure-context";
 import type { DbShape } from "./db";
-import type { MovedLine } from "./db/at-limit";
+import type { LimitHold, MovedLine } from "./db/at-limit";
 import type { ContinuationRow, ContinuationSlip } from "./db/continuations";
 import type { PublicInstanceRow } from "./db/instances";
 import type { OwedCarry, OwedMove } from "./db/owed-moves";
@@ -68,6 +68,7 @@ import {
   planOf,
   refusedUntil,
   type Stall,
+  type TakenUpBy,
 } from "./limit-decision";
 import type { PlacementInput, TaskAccounts } from "./placement";
 import { runningAccounts, signedInForWords } from "./placement";
@@ -149,6 +150,7 @@ export type LimitMovesContext = Pick<
   | "signinsFor"
   | "startCompaction"
   | "startContinuation"
+  | "takenUpBy"
   | "taskAccounts"
   | "unstrand"
   | "tickLeaves"
@@ -1302,12 +1304,22 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
           ctx.db.getInstancesByIds([held.instanceId])[0]?.machineId ===
           machineId
       );
+    /** Who wrote to a held session while its machine was away, since its hold went stale: their word takes it up. */
+    const wroteTo = (held: LimitHold): TakenUpBy | undefined => {
+      const [row] = ctx.db.getInstancesByIds([held.instanceId]);
+      return ctx.db
+        .sendsIn(held.instanceId, ["pending"])
+        .filter((send) => send.acceptedAt.getTime() > (held.staleAt ?? 0))
+        .map(({ body }) => body.origin && ctx.takenUpBy(row, body.origin))
+        .find((by) => by !== undefined);
+    };
     for (const held of heldHere) {
       ctx.lifetime.fork(
         "at-limit look",
         ctx.atLimit.lookNow(
           held.instanceId,
-          `${ctx.machineName(machineId)} is connected again`
+          `${ctx.machineName(machineId)} is connected again`,
+          wroteTo(held)
         )
       );
     }

@@ -182,7 +182,7 @@ export type RelayControlContext = Pick<
   | "installAsk"
   | "machineFault"
   | "moves"
-  | "noteInterrupt"
+  | "stoppedByPerson"
   | "notifications"
   | "owedMoves"
   | "ownsPermission"
@@ -875,7 +875,7 @@ export const createRelayControl = (ctx: RelayControlContext) => {
     console.log(`${turnWords.interruptOpening(instanceId)} ${by}`);
   };
 
-  /** A control that interrupts a session's turn cuts into it ({@link noteInterrupt}). */
+  /** A control that interrupts a session's turn stops it ({@link stoppedByPerson}). */
   const noteControl = (message: HubEnvelope<"control">): void => {
     // A setting's pick, which every later launch of the session runs on
     // (launches.ts `bounded`), once the process answers: its row takes it
@@ -904,10 +904,7 @@ export const createRelayControl = (ctx: RelayControlContext) => {
             )
           : turnWords.fromScreen
       );
-      ctx.noteInterrupt(message.instanceId);
-      // The person stopped it: no turn of the hub's own starts it until they
-      // write to it again (decide.ts `personStopped`).
-      ctx.db.setPersonStopped(message.instanceId, Date.now());
+      ctx.stoppedByPerson(message.instanceId);
       // The error closing that turn is the stop's receipt, on every screen,
       // and the call it cut says it was the person's Stop.
       ctx.cutTurn(message.instanceId, turnCutWords.stop);

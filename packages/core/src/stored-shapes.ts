@@ -290,6 +290,26 @@ const WaitReasonShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type WaitReasonOutput = z.output<typeof WaitReasonShape>;
 
+const StoppedBecauseShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        kind: z.literal("stale"),
+        hours: z.number(),
+        signedOut: z.literal(true).optional(),
+        since: z.number(),
+      }),
+      z.object({
+        kind: z.literal("person"),
+        signedOut: z.literal(true).optional(),
+      }),
+    ]),
+    "StoppedBecause",
+    "packages/core/src/accounts.ts"
+  )
+);
+export type StoppedBecauseOutput = z.output<typeof StoppedBecauseShape>;
+
 const EndedByShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.union([
@@ -384,6 +404,7 @@ const AccountMoveShape = /* @__PURE__ */ builtOnUse(() =>
       z.object({
         kind: z.literal("stopped"),
         account: NamedAccountShape.unwrap(),
+        because: StoppedBecauseShape.unwrap().optional(),
         resetsAt: z.number().nullable(),
       }),
       z.object({

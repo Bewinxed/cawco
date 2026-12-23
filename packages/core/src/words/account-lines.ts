@@ -167,11 +167,30 @@ const waitingDetail = (
   );
 };
 
-/** A stop (Caw off) in words at `now`: it counts down to its account's reset, then asks for a message. */
+/** A stop in words at `now`: why nothing carries it on; with Caw off, it counts down to its account's reset, then asks for a message. */
 const stoppedWords = (
   move: Extract<AccountMove, { kind: "stopped" }>,
   now: number
 ): { line: string; detail: string } => {
+  const { account, because } = move;
+  const { staleNotice } = accountsWords;
+  if (because?.kind === "stale") {
+    const day = dayWords(because.since);
+    return {
+      line: because.signedOut
+        ? staleNotice.signedOutTitle(account.name, day)
+        : staleNotice.title(account.name, day),
+      detail: staleNotice.body(because.hours),
+    };
+  }
+  if (because?.kind === "person") {
+    return {
+      line: "You stopped it, so it isn’t carried on by itself",
+      detail: because.signedOut
+        ? `${account.name}’s sign-in was refused. Write to it to carry on`
+        : `It was waiting at ${account.name}’s limit. Write to it to carry on`,
+    };
+  }
   const left = move.resetsAt === null ? 0 : move.resetsAt - now;
   return {
     line: `Stopped at ${move.account.name}'s limit, with Caw off`,

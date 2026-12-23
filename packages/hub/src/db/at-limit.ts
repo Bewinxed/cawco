@@ -31,8 +31,8 @@ export interface LimitHold {
   since?: number;
   /**
    * When it went stale, epoch ms: held past the cutoff (core
-   * `AtLimit.staleAfterHours`), nothing carries it on until a person or its
-   * parent writes. Null while it is carried on; every put clears it.
+   * `AtLimit.staleAfterHours`), or its session stopped by the person,
+   * nothing carries it on until a person or its parent writes. Null while it is carried on; every put clears it.
    */
   staleAt: number | null;
   /** When it goes on: the earliest moment an account takes it again; null when none was named. */
@@ -209,8 +209,9 @@ export interface AtLimitDb {
   readonly rise: (instanceId: string) => ContextRise | undefined;
   /**
    * Every stop that stands: its session not continued in another, never a
-   * continuation's summariser, and no turn of it under way since the stop
-   * (a carry-on at the reset, on another account, or a message's turn).
+   * continuation's summariser, not stopped by the person since, and no turn
+   * of it under way since the stop (a carry-on at the reset, on another
+   * account, or a message's turn).
    */
   readonly standingStops: () => LimitStop[];
   /**
@@ -551,6 +552,10 @@ export const atLimitDb = (db: BunSQLiteDatabase): AtLimitDb => ({
           or(
             isNull(instances.turnOpenAt),
             lt(instances.turnOpenAt, limitStops.at)
+          ),
+          or(
+            isNull(instances.personStoppedAt),
+            lt(instances.personStoppedAt, limitStops.at)
           )
         )
       )

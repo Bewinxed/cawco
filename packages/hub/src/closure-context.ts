@@ -1399,6 +1399,8 @@ export interface ClosureContext {
     }
   >;
   stopProjectBrowsers: (projectId: string) => Promise<string | undefined>;
+  /** The person stopped the session, by a Stop or an interrupt (sends.ts). */
+  stoppedByPerson: (instanceId: string) => void;
   storedAnswer: (
     id: string,
     ended: boolean,

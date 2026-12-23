@@ -48,7 +48,7 @@ import {
   tagSession,
 } from "@anthropic-ai/claude-agent-sdk";
 import { errnoCode, isGone } from "@cawco/core/absent";
-import { identityOf } from "@cawco/core/accounts";
+import { atProviderLimit, identityOf } from "@cawco/core/accounts";
 import {
   CONTROL_BEGIN_ACCOUNT_LOGIN,
   CONTROL_CHECK_ACCOUNT,
@@ -2698,6 +2698,8 @@ class ClaudeSession implements HarnessSession {
    * compacts it ({@link claudeCompactsAt}).
    */
   #answeredBy: string | undefined;
+  /** Whether that message was its account's limit refusing the request: said again on the turn's result (`atLimit`). */
+  #refusedAtLimit = false;
   #startedOn: string | undefined;
   /**
    * The auto-compact window its CLI was handed, which caps its model's
@@ -3222,6 +3224,7 @@ class ClaudeSession implements HarnessSession {
         }
         if (message.type === "assistant" && !message.parent_tool_use_id) {
           this.#answeredBy = message.message.model;
+          this.#refusedAtLimit = atProviderLimit({ type: message.error });
         }
         let started = false;
         const lifecycle = commandLifecycleOf(message);
@@ -3394,6 +3397,14 @@ class ClaudeSession implements HarnessSession {
           if (neutral.type === "result" && compactsAt !== undefined) {
             neutral.compactsAt = compactsAt;
           }
+          if (
+            neutral.type === "result" &&
+            neutral.is_error &&
+            this.#refusedAtLimit
+          ) {
+            neutral.atLimit = true;
+          }
+          this.#refusedAtLimit = false;
           // What will wake it as the turn ends: the CLI's background tasks
           // (its `background_tasks_changed` list, ambient ones left out).
           if (neutral.type === "result") {
