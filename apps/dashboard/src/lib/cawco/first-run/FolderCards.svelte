@@ -54,7 +54,8 @@
 <!-- The cards share one width, the strip's own share, so Caw's place is a
      count of them. On a phone they run past the edge and scroll. -->
 <div
-  class="relative -mx-inset overflow-x-auto overflow-y-clip px-inset pb-inside no-scrollbar desk:-mx-sections desk:px-sections"
+  class="group relative -mx-inset overflow-x-auto overflow-y-clip px-inset pb-inside no-scrollbar desk:-mx-sections desk:px-sections"
+  data-worked={flow.offered.some((one) => one.last) || undefined}
   style:--rise="{CAW / 2}px"
   style:--count={flow.offered.length + 1}
 >
@@ -86,7 +87,7 @@
       <RadioGroup.Item
         class={iconCardVariants({
           class:
-            "min-h-28 min-w-0 content-start gap-items motion-safe:animate-ns-sec",
+            "group-data-worked:min-h-28 min-w-0 content-start gap-items motion-safe:animate-ns-sec",
         })}
         style="--delay: {staggered(index)}"
         value={one.path}
@@ -126,7 +127,8 @@
       {open}
       tall
       triggerClass={iconCardVariants({
-        class: "min-h-28 w-full min-w-0 gap-items motion-safe:animate-ns-sec",
+        class:
+          "group-data-worked:min-h-28 w-full min-w-0 gap-items motion-safe:animate-ns-sec",
       })}
       triggerData={cloning ? { "data-chosen": true } : {}}
       width="calc(var(--spacing) * 100)"

@@ -57,6 +57,26 @@ export const installable = (machine: Machine): HarnessKind[] =>
     (kind) => machine.tools?.[descriptorOf(kind).tool]?.state !== "unsupported"
   );
 
+/**
+ * The model OpenCode runs on `machine` with nobody signed in to it: its own
+ * default where that is one of its keyless provider's, else the first of
+ * them (hub server.ts `cawFreeWay` holds the same of a project's Caw).
+ * Undefined where it is signed in, or lists none.
+ */
+export const freeModelOn = (machine: Machine): string | undefined => {
+  const report = machine.harnesses?.find((one) => one.harness === "opencode");
+  if (!report?.installed || report.auth !== "unauthenticated") {
+    return;
+  }
+  const models = report.models ?? [];
+  const free = (value: string | undefined): value is string =>
+    value?.startsWith("opencode/") === true;
+  return [
+    models.find((one) => one.value === "default")?.resolvedModel,
+    ...models.map((one) => one.value),
+  ].find(free);
+};
+
 /** A folder the work could run in. */
 export interface FoundFolder {
   /** The last session there: the agent it ran on, what it was asked, and when. */
