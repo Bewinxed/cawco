@@ -875,7 +875,7 @@ export const inventoryOf = async (
     ahead: Number(ahead?.stdout.trim() ?? 0),
     also: [
       ...(head.commit ? [] : [heldWords.unborn]),
-      ...unrestedWords(unrested),
+      ...(await unrestedWords(gitDir, unrested)),
       ...wordsOf(flagged, heldWords.flagged),
       ...wordsOf(filtered, heldWords.filtered),
       ...wordsOf(repositories, heldWords.repositories),

@@ -21,7 +21,7 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { chmod, readFile, stat, unlink } from "node:fs/promises";
+import { chmod, stat, unlink } from "node:fs/promises";
 import {
   createConnection,
   createServer,
@@ -30,6 +30,12 @@ import {
 } from "node:net";
 import { dirname, relative } from "node:path";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
+import {
+  cgroupMembers,
+  cgroupNamed,
+  type TreeRow,
+  treeOf,
+} from "@cawco/core/child-tree";
 import { detach } from "@cawco/core/detach";
 import { makeFolder } from "@cawco/core/folders";
 import type { ChildLimit } from "@cawco/core/harness";
@@ -69,7 +75,6 @@ import { systemProgram } from "@cawco/core/workspace-needs";
 import {
   type ChildGroup,
   type Children,
-  groupMembers,
   JOIN_CHILDREN,
   killGroup,
   LIMITS,
@@ -78,7 +83,7 @@ import {
   readGroup,
   removeGroup,
 } from "./cgroup";
-import { type Listed, processTable } from "./table";
+import { processTable } from "./table";
 import { capChildTasks, START_ROOM, spawnRefusal, TASK_RESERVE } from "./tasks";
 
 /**
@@ -183,49 +188,6 @@ interface Watched {
 
 const reasonOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
-
-/** The cgroup v2 path a `/proc/<pid>/cgroup` text names (its `0::` line); undefined where it has none. */
-const cgroupOf = (text: string): string | undefined =>
-  text
-    .split("\n")
-    .find((line) => line.startsWith("0::"))
-    ?.slice(3)
-    .trim();
-
-/**
- * Of `running`, what is still in `proc`'s cgroup or one below it: the child
- * itself while it lives, wherever it is, and every other process whose
- * `/proc/<pid>/cgroup` names the child's group. One gone since the table was
- * read is dropped too: there is nothing left to signal. Everything is kept
- * where the child has no cgroup to read (no cgroup v2).
- */
-const stillIn = async (
-  proc: Proc,
-  running: Map<number, string>
-): Promise<Map<number, string>> => {
-  const own = proc.cgroup;
-  if (own === undefined) {
-    return running;
-  }
-  const read = await Promise.all(
-    [...running].map(async ([pid, started]) => {
-      if (pid === proc.pid && proc.alive) {
-        return [pid, started, true] as const;
-      }
-      const at = cgroupOf(
-        await readFile(`/proc/${pid}/cgroup`, "utf8").catch(() => "")
-      );
-      return [
-        pid,
-        started,
-        at !== undefined && (at === own || at.startsWith(`${own}/`)),
-      ] as const;
-    })
-  );
-  return new Map(
-    read.flatMap(([pid, started, inside]) => (inside ? [[pid, started]] : []))
-  );
-};
 
 /**
  * A child's environment: the spec's over this keeper's own as the child gets
@@ -386,7 +348,7 @@ export class SessiondServer {
   constructor(options: SessiondOptions = {}) {
     this.#build = options.build ?? DEFAULT_BUILD;
     this.#children = options.children;
-    this.#ownCgroup = cgroupOf(
+    this.#ownCgroup = cgroupNamed(
       process.platform === "linux"
         ? readFileSync("/proc/self/cgroup", "utf8")
         : ""
@@ -1232,7 +1194,7 @@ export class SessiondServer {
         );
       });
       await Promise.all(
-        (table ? alive : []).map((proc) => survey(proc, table as Listed[]))
+        (table ? alive : []).map((proc) => survey(proc, table as TreeRow[]))
       );
     }
     for (const proc of alive) {
@@ -1261,7 +1223,7 @@ export class SessiondServer {
     });
     const trees = await Promise.all(
       (table ? [...this.#procs.values()] : []).map((proc) =>
-        survey(proc, table as Listed[])
+        survey(proc, table as TreeRow[])
       )
     );
     for (const pid of trees.flat()) {
@@ -1355,7 +1317,7 @@ async function signalTree(proc: Proc, sig: NodeJS.Signals): Promise<void> {
  */
 async function treePids(proc: Proc): Promise<Pid[]> {
   const tree = await readTree(proc);
-  const members = proc.group ? await groupMembers(proc.group) : [];
+  const members = proc.group ? await cgroupMembers(proc.group) : [];
   return [...new Set([...tree, ...members.map(listedPid)])];
 }
 
@@ -1400,74 +1362,16 @@ function send(conn: Conn, message: SessiondServerMessage): void {
 
 /**
  * Everything `proc` started that is running now, itself included while it
- * lives: its descendants by parentage, the process group it leads, what
- * an earlier reading found that is still the same process, every process
- * that carries its tree mark ({@link Proc.mark}) in a marked reading, and
- * the descendants of all those. Recorded on the proc, so the next reading
- * still knows them after the child has exited and they have been
+ * lives (core child-tree.ts `treeOf`). Recorded on the proc, so the next
+ * reading still knows them after the child has exited and they have been
  * reparented.
- *
- * Parentage alone misses what was reparented before the reading, and the
- * group alone misses what left it: a shell the child ran with job control,
- * a browser its driver launched detached. Both together still miss a
- * process that left the group and was orphaned since the last reading: an
- * MCP server's helper started with `setsid` whose launcher exited, under
- * init by the time the child dies. Its environment still carries the
- * child's mark, and every reading taken where the tree is ended or
- * signalled is marked ({@link readTree}). macOS withholds the
- * environment of Apple's platform binaries (`/bin/sleep`, `/bin/bash`), so
- * there the mark finds only the rest (node, a browser, any tool installed
- * apart from the system).
  *
  * Every live child is read on a clock as well ({@link SURVEY_INTERVAL_MS}):
  * one the kernel kills for memory is asked nothing first, and what it had
  * started is known only from the reading before.
- *
- * ONLY WHAT IS STILL IN THE CHILD'S CGROUP IS ITS TREE. A process that left
- * it was put elsewhere on purpose, by itself or by the service manager:
- * conmon, which podman moves into a `libpod-conmon-<id>.scope` of its own
- * after its double fork and `setsid()`, or anything a user moved into a
- * scope of its own. It is dropped from the tree, here and in every later
- * reading, and never signalled: CawCo signals no process it did not start.
- * A container a session's work started is ended through its runtime as the
- * session ends (agent session-containers.ts), never by a signal from here.
- * The child itself is its own while it lives, wherever it is.
  */
-async function survey(proc: Proc, table: Listed[]): Promise<Pid[]> {
-  const root = proc.pid;
-  const byParent = new Map<number, Listed[]>();
-  for (const row of table) {
-    const siblings = byParent.get(row.ppid);
-    if (siblings) {
-      siblings.push(row);
-    } else {
-      byParent.set(row.ppid, [row]);
-    }
-  }
-  const running = new Map<number, string>();
-  const take = (row: Listed): void => {
-    if (running.has(row.pid)) {
-      return;
-    }
-    running.set(row.pid, row.started);
-    for (const child of byParent.get(row.pid) ?? []) {
-      take(child);
-    }
-  };
-  for (const row of table) {
-    // The child's own pid is the child only while it lives: afterwards the
-    // number is the system's to hand out again.
-    const own =
-      row.tree === proc.mark ||
-      (row.pid === root
-        ? proc.alive
-        : row.pgid === root || proc.tree.get(row.pid) === row.started);
-    if (own) {
-      take(row);
-    }
-  }
-  const kept = await stillIn(proc, running);
-  proc.tree = kept;
+async function survey(proc: Proc, table: TreeRow[]): Promise<Pid[]> {
+  proc.tree = await treeOf({ ...proc, known: proc.tree }, table);
   const named = table.flatMap((row) =>
     row.command !== undefined && row.tree === proc.mark
       ? [[row.pid, row.command] as const]
@@ -1476,7 +1380,7 @@ async function survey(proc: Proc, table: Listed[]): Promise<Pid[]> {
   if (named.length > 0) {
     proc.named = new Map(named);
   }
-  return [...kept.keys()].map(listedPid);
+  return [...proc.tree.keys()].map(listedPid);
 }
 
 const ack = (

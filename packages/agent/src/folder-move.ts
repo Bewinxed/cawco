@@ -749,13 +749,13 @@ export const folderMoveRemove = async (
     }
   }
   if (await lstat(source).catch(() => undefined)) {
-    left.push(
-      ...(await addedSince(
-        source,
-        new Set(list.map((entry) => entry.path)),
-        left
-      ))
-    );
+    for (const added of await addedSince(
+      source,
+      new Set(list.map((entry) => entry.path)),
+      left
+    )) {
+      left.push(added);
+    }
     if (
       await rmdir(source).then(
         () => true,

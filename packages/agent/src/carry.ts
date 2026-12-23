@@ -178,23 +178,35 @@ export const copyApart = async (
   { dir, gitDir }: { dir: string; gitDir: string },
   carry: string
 ): Promise<string[]> => {
-  const left: string[] = [];
+  const left: string[][] = [];
   for (const [from, source] of [
     ["folder", dir],
     ["git", gitDir],
   ] as const) {
-    const paths = apart.flatMap((one) => (one.from === from ? [one.path] : []));
-    // A path inside another is copied with it.
-    const tops = [...new Set(paths)].filter(
-      (path) => !paths.some((other) => path.startsWith(`${other}/`))
+    const paths = new Set(
+      apart.flatMap((one) => (one.from === from ? [one.path] : []))
     );
+    // A path inside another is copied with it.
+    const tops = [...paths].filter((path) => !isUnder(path, paths));
     if (tops.length > 0) {
-      left.push(
-        ...(await copyStrays(source, tops, join(carry, APART_DIRS[from])))
-      );
+      left.push(await copyStrays(source, tops, join(carry, APART_DIRS[from])));
     }
   }
-  return left;
+  return left.flat();
+};
+
+/** Whether a folder above `path` is one of `paths`. */
+const isUnder = (path: Bytes, paths: ReadonlySet<Bytes>): boolean => {
+  for (
+    let at = path.lastIndexOf("/", path.length - 2);
+    at > 0;
+    at = path.lastIndexOf("/", at - 1)
+  ) {
+    if (paths.has(path.slice(0, at))) {
+      return true;
+    }
+  }
+  return false;
 };
 
 /** Where a carry holds what it copied {@link Apart}. */

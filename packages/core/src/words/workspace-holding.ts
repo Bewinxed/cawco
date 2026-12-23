@@ -15,6 +15,10 @@ const countedNamed = (
 
 /** What holds a folder besides its commits, its changes and its ignored files ({@link WorkspaceHolding} `also`), each in words. */
 export const heldWords = {
+  /** A message git has ready for the next commit, with nothing else under way (`merge --squash`, `cherry-pick -n`). */
+  message: "a commit message git has ready",
+  /** Conflicts git still watches with nothing else under way (a `stash pop` that met one, with rerere on). */
+  conflict: "a conflict not settled yet",
   /** A git operation stopped in it: "a rebase under way". */
   underWay: (operation: string) => `a ${operation} under way`,
   /** On a branch made with no history (`git switch --orphan`), nothing committed on it. */
@@ -24,6 +28,10 @@ export const heldWords = {
     `${counted(files, "file", "files")}, maybe the last copy, as its repository ${root} is gone`,
   /** Put away before its repository was deleted, so only what was kept of it is left. */
   restGone: (root: string) => `the rest of it gone with its repository ${root}`,
+  /** What was kept of a folder put away, and where: "2 ignored files in ~/.cawco/…". */
+  keptIn: (what: string, where: string) => `${what} in ${where}`,
+  /** The commits kept of a folder put away. */
+  commitBundle: "a git bundle of its commits",
   /** The repositories of the submodules checked out in it, which are deleted with it. */
   submodules: "a submodule's own repository",
   /** Something in its git directory CawCo does not know. */

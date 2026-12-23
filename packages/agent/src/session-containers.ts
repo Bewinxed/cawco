@@ -883,6 +883,22 @@ const ListedContainer = z.object({
 });
 type ListedContainer = z.infer<typeof ListedContainer>;
 
+/** Whether what carries `labels` was made through a door of `own`, this agent for this hub. */
+const isOwned = (
+  labels: ListedContainer["Labels"],
+  own: Awaited<ReturnType<typeof owner>>
+): boolean =>
+  labels?.[MACHINE_LABEL] === own.machine && labels?.[HUB_LABEL] === own.hub;
+
+/** A running container that has a folder mounted. */
+export interface MountingContainer {
+  id: string;
+  /** Its name and image, as a person is told of it. */
+  name: string;
+  /** The session it stops with, for one made through this agent's doors. */
+  session: string | undefined;
+}
+
 /** One container a session's end reached, in words: `` `name` (image) ``. */
 // @limit external: Docker's short container id, 12 hex characters
 const namedContainer = (container: ListedContainer): string =>
@@ -1020,8 +1036,11 @@ const UNREACHED: ReadonlySet<string | undefined> = new Set([
  * one no session of theirs started anything on; one that answers and cannot
  * say throws.
  */
-export const containersMounting = async (folder: string): Promise<string[]> => {
-  const found: string[] = [];
+export const containersMounting = async (
+  folder: string
+): Promise<MountingContainer[]> => {
+  const found: MountingContainer[] = [];
+  const own = await owner();
   for (const socketPath of await runtimeSockets()) {
     const containers = await containersWith(socketPath, []).catch(
       (error: unknown) => {
@@ -1031,15 +1050,20 @@ export const containersMounting = async (folder: string): Promise<string[]> => {
         throw error;
       }
     );
-    found.push(
-      ...containers
-        .filter(
-          ({ Mounts, State }) =>
-            State === "running" &&
-            Mounts?.some(({ Source }) => Source && within(Source, folder))
-        )
-        .map(namedContainer)
-    );
+    for (const container of containers) {
+      if (
+        container.State === "running" &&
+        container.Mounts?.some(({ Source }) => Source && within(Source, folder))
+      ) {
+        found.push({
+          id: container.Id,
+          name: namedContainer(container),
+          session: isOwned(container.Labels, own)
+            ? container.Labels?.[SESSION_LABEL]
+            : undefined,
+        });
+      }
+    }
   }
   return found;
 };
@@ -1059,8 +1083,8 @@ const madeBy = async (
 ): Promise<{ containers: ListedContainer[]; pods: ListedPod[] }> => {
   const own = await owner();
   const session = [`${SESSION_LABEL}=${instanceId}`];
-  const ours = (labels: Record<string, string> | null | undefined): boolean =>
-    labels?.[MACHINE_LABEL] === own.machine && labels?.[HUB_LABEL] === own.hub;
+  const ours = (labels: ListedContainer["Labels"]): boolean =>
+    isOwned(labels, own);
   try {
     const [pods, containers] = await Promise.all([
       podsWith(socketPath, session),

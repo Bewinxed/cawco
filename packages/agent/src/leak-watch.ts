@@ -53,15 +53,24 @@
  * the agent can fix it. But it doesn't stop it."
  */
 
-import { readdir, readFile, readlink } from "node:fs/promises";
+import { readFile, readlink } from "node:fs/promises";
 import { hostname } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { CAWCO_ENV } from "@cawco/core/cawco-env";
+import {
+  cgroupMembers,
+  cgroupOf,
+  markedRow,
+  markOf,
+  treeOf,
+} from "@cawco/core/child-tree";
 import type { LeakFound } from "@cawco/core/harness";
 import {
   commandLine,
   cpuTimeUsed,
   executablePath,
   type ProcessLineage,
+  processArgs,
   processLineage,
   residentBytes,
 } from "@cawco/core/process-identity";
@@ -69,6 +78,7 @@ import { shortId } from "@cawco/core/short-id";
 import { cutShort } from "@cawco/core/words/helpers";
 import { leakWords } from "@cawco/core/words/leaks";
 import { firstNames } from "@cawco/providers/names";
+import { parseProcId } from "./proc-id";
 import { keeperChildren } from "./sessiond-client";
 
 const GIB = 1024 ** 3;
@@ -145,14 +155,6 @@ const threshold = (): number => {
 const gib = (bytes: number): string =>
   `${(bytes / GIB).toFixed(bytes < GIB ? 2 : 1)} GiB`;
 
-/** A process's cgroup v2 path, from the mount; undefined where it has none. */
-const cgroupOf = async (pid: number): Promise<string | undefined> =>
-  (await readFile(`/proc/${pid}/cgroup`, "utf8").catch(() => ""))
-    .split("\n")
-    .find((line) => line.startsWith("0::"))
-    ?.slice(3)
-    .trim();
-
 /** What a keeper's cgroup name keeps of a procId: the rest becomes `_` (sessiond cgroup.ts `openChildGroup`). */
 const UNNAMEABLE = /[^A-Za-z0-9_-]/gu;
 
@@ -177,27 +179,6 @@ const ownGroup = async (
     basename(path).startsWith(`${procId.replace(UNNAMEABLE, "_")}-`)
     ? join(CGROUP_ROOT, path)
     : undefined;
-};
-
-/** Every pid in cgroup `dir` and the groups below it. */
-const groupPids = async (dir: string): Promise<number[]> => {
-  const [procs, entries] = await Promise.all([
-    readFile(join(dir, "cgroup.procs"), "utf8").catch(() => ""),
-    readdir(dir, { withFileTypes: true }).catch(() => []),
-  ]);
-  const below = await Promise.all(
-    entries
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => groupPids(join(dir, entry.name)))
-  );
-  return [
-    ...procs
-      .split("\n")
-      .filter(Boolean)
-      .map(Number)
-      .filter((pid) => pid > 0),
-    ...below.flat(),
-  ];
 };
 
 /** The pid a process has in its innermost pid namespace: what its session's shell calls it. */
@@ -271,7 +252,7 @@ const membersOf = async (
   const members = new Map<number, ProcessLineage>();
   const group = await ownGroup(procId, root.pid);
   if (group) {
-    for (const pid of await groupPids(group)) {
+    for (const pid of await cgroupMembers(group)) {
       const row = rows.get(pid);
       if (row) {
         members.set(pid, row);
@@ -698,7 +679,11 @@ export const leftBehind = async (
       touched.instanceIds[0] === instanceId;
     const group = own ? await ownGroup(child.procId, child.pid) : undefined;
     if (group) {
-      for (const row of orphansIn(child.pid, await groupPids(group), rows)) {
+      for (const row of orphansIn(
+        child.pid,
+        await cgroupMembers(group),
+        rows
+      )) {
         found.set(row.pid, row);
       }
     }
@@ -707,36 +692,89 @@ export const leftBehind = async (
 };
 
 /**
- * The processes that end as session `instanceId` does: its harness, where
- * the keeper runs one for that session alone, and everything still below
- * it. What the session left running behind it ({@link leftBehind}) hangs
- * from nothing of its own any more, and goes on.
+ * The processes that end as session `instanceId` does. Its harness, where
+ * the keeper runs one for that session alone, ends with everything it
+ * started, a command left behind with `&`, `nohup` or `setsid` among them:
+ * read by the keeper's own rule for what it ends (core child-tree.ts
+ * `treeOf`, and the child's cgroup). A server several sessions may share
+ * (OpenCode's) runs on: what still hangs from it and names no other session
+ * ends with this one's turn and its folder's services, and what a command
+ * left behind goes on.
  */
 export const endsWithSession = async (
   instanceId: string
 ): Promise<ReadonlySet<number>> => {
+  const ending = new Set<number>();
   const target = targeting;
-  const tree = new Set<number>();
   if (!target) {
-    return tree;
+    return ending;
   }
-  for (const child of await keeperChildren()) {
-    const { instanceIds } = target(child.procId, child.pid);
-    if (instanceIds.length === 1 && instanceIds[0] === instanceId) {
-      tree.add(child.pid);
+  for (const { pid, procId } of await keeperChildren()) {
+    if (!target(procId, pid).instanceIds.includes(instanceId)) {
+      continue;
+    }
+    const { kind } = parseProcId(procId);
+    if (kind === "boundary") {
+      // A workspace's, which no session with a folder of its own runs in.
+      continue;
+    }
+    for (const one of await (kind === "opencode-server"
+      ? endsOnServer(pid, instanceId)
+      : endsWithChild(procId, pid))) {
+      ending.add(one);
     }
   }
-  const rows = tree.size > 0 ? await processLineage() : [];
+  return ending;
+};
+
+/** What the keeper ends with its child `procId` (process `pid`), itself included, as it would read it now. */
+const endsWithChild = async (
+  procId: string,
+  pid: number
+): Promise<number[]> => {
+  const [group, cgroup, marked, lineage] = await Promise.all([
+    ownGroup(procId, pid),
+    cgroupOf(pid),
+    markOf(pid),
+    processLineage(),
+  ]);
+  const tree = await treeOf(
+    { alive: true, cgroup, mark: marked?.tree, pid },
+    // Its own cgroup holds whatever its mark would find.
+    group ? lineage : await Promise.all(lineage.map(markedRow))
+  );
+  return [...tree.keys(), ...(group ? await cgroupMembers(group) : [])];
+};
+
+/** What still hangs from the server at `pid` and is not another session's than `instanceId`, by the session its environment names. */
+const endsOnServer = async (
+  pid: number,
+  instanceId: string
+): Promise<number[]> => {
+  const rows = await processLineage();
+  const below = new Set([pid]);
   for (let grew = true; grew;) {
     grew = false;
-    for (const { pid, ppid } of rows) {
-      if (!tree.has(pid) && tree.has(ppid)) {
-        tree.add(pid);
+    for (const row of rows) {
+      if (!below.has(row.pid) && below.has(row.ppid)) {
+        below.add(row.pid);
         grew = true;
       }
     }
   }
-  return tree;
+  below.delete(pid);
+  const named = `${CAWCO_ENV.instanceId}=`;
+  const ends = await Promise.all(
+    [...below].map(async (one) =>
+      ((await processArgs(one))?.env ?? []).some(
+        (variable) =>
+          variable.startsWith(named) && variable !== `${named}${instanceId}`
+      )
+        ? []
+        : [one]
+    )
+  );
+  return ends.flat();
 };
 
 /**

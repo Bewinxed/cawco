@@ -26,24 +26,9 @@
  * sat in `kevent64` with its socket open, and sent no `welcome` to anyone for
  * 35 minutes. The worker reads the kernel directly, never through a process.
  */
+import type { TreeRow } from "@cawco/core/child-tree";
 import { standalone } from "@cawco/core/runtime";
 import type { TableAnswer, TableAsk } from "./table-worker";
-
-/**
- * One process as the operating system lists it. `started` is its start time
- * as `ps -o lstart=` prints it: with the pid, what says a pid seen later is
- * still the same process and not another that was since given its number.
- */
-export interface Listed {
-  /** Its command line, in a marked reading, for a process that carries a tree mark. */
-  command?: string;
-  pgid: number;
-  pid: number;
-  ppid: number;
-  started: string;
-  /** The child whose tree it is, by the mark its environment carries (`CAWCO_SESSIOND_TREE`), in a marked reading. */
-  tree?: string;
-}
 
 const SPACES = /\s+/u;
 
@@ -56,7 +41,7 @@ const WORKER_URL = new URL(
 let worker: Worker | undefined;
 /** The reading the worker is taking now: one at a time. */
 let answering:
-  | { resolve: (rows: Listed[]) => void; reject: (error: Error) => void }
+  | { resolve: (rows: TreeRow[]) => void; reject: (error: Error) => void }
   | undefined;
 
 /** A worker that failed or ended fails the reading it was taking, and the next ask starts another. */
@@ -107,17 +92,17 @@ const tableWorker = (): Worker => {
   return started;
 };
 
-const readOnce = (marked: boolean): Promise<Listed[]> =>
+const readOnce = (marked: boolean): Promise<TreeRow[]> =>
   new Promise((resolve, reject) => {
     answering = { resolve, reject };
     tableWorker().postMessage({ marked } satisfies TableAsk);
   });
 
-let inFlight: Promise<Listed[]> | undefined;
+let inFlight: Promise<TreeRow[]> | undefined;
 /** The reading that starts once the one in flight ends, marked when any ask sharing it wants the marks. */
-let queued: { marked: boolean; reading: Promise<Listed[]> } | undefined;
+let queued: { marked: boolean; reading: Promise<TreeRow[]> } | undefined;
 
-const startReading = (marked: boolean): Promise<Listed[]> => {
+const startReading = (marked: boolean): Promise<TreeRow[]> => {
   const reading = readOnce(marked).finally(() => {
     if (inFlight === reading) {
       inFlight = undefined;
@@ -135,10 +120,10 @@ const nothing = (): void => undefined;
  * pid=,ppid=,pgid=,lstart=` listed it. Neither system has a call that lists a
  * process's descendants, so the whole table is read. `marked`, each
  * process's environment is read too, for the child whose tree mark it
- * carries ({@link Listed.tree}): asked where a child's tree is ended or
+ * carries (core child-tree.ts `TreeRow.tree`): asked where a child's tree is ended or
  * signalled, never on the survey's clock.
  */
-export const processTable = (marked = false): Promise<Listed[]> => {
+export const processTable = (marked = false): Promise<TreeRow[]> => {
   if (!inFlight) {
     return startReading(marked);
   }
@@ -146,9 +131,9 @@ export const processTable = (marked = false): Promise<Listed[]> => {
     queued.marked ||= marked;
     return queued.reading;
   }
-  const next: { marked: boolean; reading: Promise<Listed[]> } = {
+  const next: { marked: boolean; reading: Promise<TreeRow[]> } = {
     marked,
-    reading: inFlight.then(nothing, nothing).then((): Promise<Listed[]> => {
+    reading: inFlight.then(nothing, nothing).then((): Promise<TreeRow[]> => {
       queued = undefined;
       return startReading(next.marked);
     }),
