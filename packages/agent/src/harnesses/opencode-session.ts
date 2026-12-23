@@ -135,6 +135,7 @@ import type {
   SessionControls,
 } from "../harness";
 import { cannot } from "../harness";
+import { forgetLaunchSkills } from "../launch-skills";
 import { placedMemoryIn } from "../placed-memory";
 import { fromPromise } from "../rejected";
 import { holdRestart, withRestartHold } from "../restart";
@@ -3801,6 +3802,8 @@ export class OpencodeSession implements HarnessSession {
           unhandled("read", loaded);
       }
     }
+    // The server keeps them, through a restart of this agent.
+    forgetLaunchSkills(this.instanceId);
   }
 
   // ------------------------------------------------------------- controls

@@ -55,6 +55,13 @@ export const sessionTakenDir = (): string =>
   join(cawcoDataDir(), "session-taken");
 
 /**
+ * The skills each session was launched with and has not read, one file per
+ * session named by its instance id (agent `launch-skills.ts`).
+ */
+export const sessionLaunchSkillsDir = (): string =>
+  join(cawcoDataDir(), "session-launch-skills");
+
+/**
  * This machine's Claude Code version as its last `claude --version` answered,
  * with the binary it was read from (agent `claude-version.ts`), so an agent's
  * restart, which every update is, starts knowing it.

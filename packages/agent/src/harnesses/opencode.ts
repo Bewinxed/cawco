@@ -197,6 +197,7 @@ import {
   writeJson,
 } from "../json-file";
 import { KeeperPool } from "../keepers";
+import { launchedWith, owedSkills } from "../launch-skills";
 import { enterSpawn, inView, overlaySync, viewMember } from "../layer";
 import { isMachineAgent } from "../machine-agent";
 import { fleetMcpMoved, MCP_CONNECT_MS } from "../mcp-status";
@@ -6672,7 +6673,9 @@ class OpencodeHarness implements Harness<"opencode"> {
       ready,
       // Skills load natively, each as a message of its own, at its first
       // dispatch: before that, the session is not yet published.
-      skills: existing?.running ? [] : (spec.skills ?? []),
+      skills: existing
+        ? owedSkills(ctx.instanceId)
+        : launchedWith(ctx.instanceId, spec.skills),
       // Only the machine's server sends with the machine's own sign-ins; an
       // account's runs on the account, whose faults stand on its own row.
       turnOutcome: (provider, refusal) => {

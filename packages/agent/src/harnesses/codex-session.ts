@@ -75,6 +75,7 @@ import type {
 } from "../harness";
 import { unreadSendsHeld } from "../harness";
 import { type HeldProc, KeeperPool } from "../keepers";
+import { launchedWith, owedSkills, skillsGoWith } from "../launch-skills";
 import { procIdFor } from "../proc-id";
 import { acknowledgeSessionCredential } from "../session-identity";
 import {
@@ -602,8 +603,7 @@ class CodexSession implements HarnessSession {
     if (spec.effort) {
       this.#effort = spec.effort;
     }
-    // A launch's alone: a session taken back (`reopen`) loaded them when it started.
-    this.#launchSkills = spec.skills ?? [];
+    this.#launchSkills = launchedWith(ctx.instanceId, spec.skills);
   }
 
   /**
@@ -768,6 +768,7 @@ class CodexSession implements HarnessSession {
     for (const rpcId of recall.asks) {
       this.#ctx.permissionResolved?.(formerAskId(rpcId), "cancelled");
     }
+    this.#launchSkills = owedSkills(this.#ctx.instanceId, recall.handed);
     this.#recall = undefined;
     this.#setBusy(active);
     this.#adopted(thread);
@@ -1361,7 +1362,10 @@ class CodexSession implements HarnessSession {
     extras: TurnExtras
   ): Promise<void> {
     const launched = this.#launchSkills;
-    this.#launchSkills = [];
+    if (launched.length > 0) {
+      this.#launchSkills = [];
+      skillsGoWith(this.#ctx.instanceId, uuid);
+    }
     const skills =
       launched.length > 0 || text.includes("/")
         ? await this.#skillFiles()
