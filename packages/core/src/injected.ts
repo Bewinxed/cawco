@@ -701,10 +701,11 @@ export const withWrittenLine = (
  *   `turnEnded`); every other turn is silent, reaching them only with a
  *   question or a choice;
  * - `away`: away since `since` (HH:MM on the hub's clock; null when no
- *   device has ever said): the same. What they must read on their return
- *   reaches them in the note the session keeps over its composer ({@link
- *   AWAY_NOTE_TOOL}, hub away-notes.ts), its own words and nothing the hub
- *   adds.
+ *   device has ever said): work goes on without their verdict
+ *   ({@link AWAY_WORKS}), and turns end silent as elsewhere. What they must
+ *   read on their return reaches them in the note the session keeps over its
+ *   composer ({@link AWAY_NOTE_TOOL}, hub away-notes.ts), its own words and
+ *   nothing the hub adds.
  *
  * On a chat or here, `room` is where they read, from the device they were
  * last active on ({@link RoomSaid}); none when that device measures none.
@@ -746,7 +747,16 @@ const roomLine = (room: RoomSaid): string =>
 const withRoom = (line: string, room: RoomSaid | undefined): string =>
   room ? `${line} ${roomLine(room)}` : line;
 
-/** The away rule: how a turn ends, and what reaches the person: a question or a choice now, and the note on their return. */
+/**
+ * The away rule's first half: the hours they are gone are for work. A verdict
+ * they have not given holds nothing a later correction could change, so a
+ * session goes on with what it recommends; what it holds is named here, and
+ * nothing else is.
+ */
+const AWAY_WORKS =
+  "Use the time: go on with every part of the work a later correction could still change. Where their verdict, pick or yes is missing, take the option you recommend, kept where it can be changed (a branch, a draft), and put the question as one that does not block, naming what you go ahead with. Something they wanted to see first has been shown once it is in front of them: start the long render, build or run then. Hold only what cannot be undone, what people outside would see, and what they said waits for their yes. Before a turn ends, take the next step of your plan that needs none of those; end it when each step left is held or waits on something running.";
+
+/** The away rule's second half: how a turn ends, and what reaches the person: a question or a choice now, and the note on their return. */
 const WORK_SILENT = `Work silent: end each turn on ${NO_REPLY_TOOL} as its last call. A question or a choice reaches them now, by ask or a decision card. What they must read when they come back (what landed, what waits on them, what changed for them) goes in the one note ${AWAY_NOTE_TOOL} keeps over this chat's composer, rewritten whole as it changes; a turn that changed none of that leaves the note as it is.`;
 
 /**
@@ -779,7 +789,7 @@ const whereTheyAre = (said: PresenceSaid): string => {
         said.room
       );
     case "away":
-      return `[CawCo presence] The person is away${said.since ? ` since ${said.since}` : ""}. ${WORK_SILENT}`;
+      return `[CawCo presence] The person is away${said.since ? ` since ${said.since}` : ""}. ${AWAY_WORKS} ${WORK_SILENT}`;
   }
 };
 
