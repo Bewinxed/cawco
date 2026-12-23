@@ -130,7 +130,6 @@ export const triggerWords = {
    */
   brief: (
     project: string,
-    folder: string,
     thing: string,
     idleMinutes: number,
     trigger: TriggerLines
@@ -138,7 +137,7 @@ export const triggerWords = {
     [
       detailOf(trigger),
       "",
-      `The hub started you in ${project} (${folder}) to handle ${thing}. Once you know what it is about, name yourself for it with set_title.`,
+      `The hub started you in ${project} to handle ${thing}. Once you know what it is about, name yourself for it with set_title.`,
       "",
       WHERE_IT_GOES,
       `Later triggers on ${thing} come to you. You end after ${idleMinutes} idle minutes with no ask or delegate of yours pending; call finish_item when done sooner, its headline your conclusion in one sentence.`,
@@ -151,13 +150,12 @@ export const triggerWords = {
   /** The brief of the session that reads what the project held while nothing could start for it, after {@link triggerWords.heldNotice}. */
   held: (
     project: string,
-    folder: string,
     idleMinutes: number,
     skill: string,
     things: HeldThing[]
   ) =>
     [
-      `You are a fresh session the hub started in ${project} (in ${folder}): these arrived while nothing could start for them (its triggers were off, it was past its spend cap, or none of its machines was online), and now a session can start. Nothing was started for any of them. Decide, thing by thing, what to act on now, what to start, and what to leave.`,
+      `You are a fresh session the hub started in ${project}: these arrived while nothing could start for them (its triggers were off, it was past its spend cap, or none of its machines was online), and now a session can start. Nothing was started for any of them. Decide, thing by thing, what to act on now, what to start, and what to leave.`,
       "",
       ...things.flatMap((thing) => [
         `## ${thing.name}`,

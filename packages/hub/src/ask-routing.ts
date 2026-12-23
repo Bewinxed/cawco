@@ -422,7 +422,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
   /**
    * The context line a send for a delegate's report or question opens with
    * when `parent` is its project's conversation (caw.ts `eventContext`):
-   * where it runs, what `trigger` happened, the skill. Undefined for any
+   * its project, what `trigger` happened, the skill. Undefined for any
    * other session.
    */
   const conversationContext = (
@@ -432,7 +432,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     const [row] = ctx.db.getInstancesByIds([parent.id]);
     const project = row?.projectId ? ctx.db.project(row.projectId) : undefined;
     return row && project && isProjectConversation(row, ctx.db.project)
-      ? eventContext(project, row.cwd, "delegate-report", trigger)
+      ? eventContext(project, "delegate-report", trigger)
       : undefined;
   };
 

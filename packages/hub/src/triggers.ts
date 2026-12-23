@@ -609,7 +609,7 @@ export const createTriggers = (deps: TriggersDeps) => {
     kind: TriggerKind | undefined,
     event: StartingEvent,
     notice: string,
-    prompt: (folder: string) => string,
+    prompt: string,
     briefed?: (instanceId: string) => void
   ): Promise<Routed> => {
     const set = deps.settings.forEvent(project, kind, event);
@@ -631,7 +631,7 @@ export const createTriggers = (deps: TriggersDeps) => {
       {
         title,
         notice,
-        prompt: prompt(place.cwd),
+        prompt,
         ...(briefed ? { briefed } : {}),
         host: true,
         cwd: place.cwd,
@@ -912,14 +912,12 @@ export const createTriggers = (deps: TriggersDeps) => {
       settingKindOf(event),
       event,
       triggerWords.headline(event.what, event.who),
-      (folder) =>
-        triggerWords.brief(
-          `the project “${project.name}”`,
-          folder,
-          event.thing.name,
-          idleMinutes,
-          linesOf(event)
-        )
+      triggerWords.brief(
+        `the project “${project.name}”`,
+        event.thing.name,
+        idleMinutes,
+        linesOf(event)
+      )
     );
   };
 
@@ -1124,14 +1122,12 @@ export const createTriggers = (deps: TriggersDeps) => {
         title: triggerWords.title(project.name, "held-triggers"),
       },
       triggerWords.heldNotice(project.name),
-      (folder) =>
-        triggerWords.held(
-          `the project “${project.name}”`,
-          folder,
-          idleMinutes,
-          skill,
-          heldThings(kept)
-        ),
+      triggerWords.held(
+        `the project “${project.name}”`,
+        idleMinutes,
+        skill,
+        heldThings(kept)
+      ),
       (instanceId) => {
         db.triggers.letGo(kept.map((one) => one.id));
         sayTaken(kept, instanceId);
