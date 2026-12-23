@@ -20,6 +20,10 @@ import { MutationWatch } from "@cawco/core/realm";
 import { flatParent } from "./tune-cascade";
 import { movedBy, withInline } from "./tune-inline";
 
+/** What a read made with the drawing off reads: these names, of every element or as each says, or anything (null). */
+export type NamesRead =
+  readonly string[] | null | ((el: Element) => readonly string[] | null);
+
 /** How many times one element's drawing is put back after the page writes over it before it is let go. */
 const PUT_BACKS = 200;
 
@@ -256,13 +260,14 @@ export class Drawings {
     els: readonly Element[],
     take: () => T,
     reads: readonly Element[] = [],
-    names: readonly string[] | null = null
+    names: NamesRead = null
   ): T {
     const drawn = els.flatMap((el) => {
+      const read = typeof names === "function" ? names(el) : names;
       const set = new Map(
         [...(this.held.get(el)?.set ?? [])].filter(
           ([name]) =>
-            names === null || names.some((one) => movedBy(new Set([name]), one))
+            read === null || read.some((one) => movedBy(new Set([name]), one))
         )
       );
       return set.size > 0
@@ -270,11 +275,9 @@ export class Drawings {
         : [];
     });
     const off = new Set(drawn.map(({ el }) => el));
-    const read = reads.length > 0 ? [...new Set([...els, ...reads])] : els;
-    const moving = new Set(
-      read.filter((el) => off.has(el) || this.gliding(el))
-    );
-    const still = moving.size > 0 ? read.filter(standsIn(moving)) : [];
+    const all = reads.length > 0 ? [...new Set([...els, ...reads])] : els;
+    const moving = new Set(all.filter((el) => off.has(el) || this.gliding(el)));
+    const still = moving.size > 0 ? all.filter(standsIn(moving)) : [];
     const undrawn = () => {
       for (const { set, style } of drawn) {
         for (const [name, one] of set) {
@@ -292,7 +295,7 @@ export class Drawings {
       }
     };
     // One that eases to or from a drawing eases whatever it drew before.
-    const moves = read.some(this.gliding)
+    const moves = all.some(this.gliding)
       ? null
       : new Set(drawn.flatMap(({ set }) => [...set.keys()]));
     return withInline(new Map(still.map((el) => [el, []])), undrawn, moves);
