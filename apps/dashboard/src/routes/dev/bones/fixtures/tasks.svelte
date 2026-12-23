@@ -244,10 +244,18 @@
 </Piece>
 
 <Piece name="tasks-activity">
-  <ActivityStream empty="Nothing has happened yet." pieces={activity} />
+  <ActivityStream
+    empty="Nothing has happened yet."
+    pieces={activity}
+    projectId={PROJECT}
+  />
 </Piece>
 <Piece name="tasks-activity.empty">
-  <ActivityStream empty="Nothing has happened yet." pieces={[]} />
+  <ActivityStream
+    empty="Nothing has happened yet."
+    pieces={[]}
+    projectId={PROJECT}
+  />
 </Piece>
 
 <Piece name="tasks-link-title">

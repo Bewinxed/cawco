@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import type { ExternalComment } from "@cawco/core/external-items";
+  import type { HeldSends } from "@cawco/core/held-sends";
 
   /**
    * One line of a task's activity: a comment, or a change its file's
@@ -17,6 +18,8 @@
         who: string;
         text: string;
         via: ExternalComment | null;
+        /** What it waits for, no session having it yet (core held-sends.ts); null once one has. */
+        waits: HeldSends | null;
       }
     | { kind: "change"; key: string; at: number; who: string; text: string };
   /** A line standing alone, or a run of changes folded under one row. */
@@ -30,17 +33,36 @@
    * A task's activity as TaskActivity has put it in order: each comment and
    * change, a long run of changes folded (`pieces`), or `empty` where there
    * is none. Each top-level row is one of the list's rows its skeleton
-   * repeats (`data-bones-row`).
+   * repeats (`data-bones-row`). A comment no session has yet says so and
+   * why under its words, as a page's does (NotSent); while they wait on Caw
+   * his one switch stands under the last of them.
    */
   import { externalItemWords } from "@cawco/core/words/external-items";
+  import { goesOnce } from "@cawco/core/words/held-sends";
   import MessageBody from "#lib/cawco/MessageBody.svelte";
+  import NotSent from "#lib/cawco/NotSent.svelte";
+  import CawWake from "#lib/cawco/project/CawWake.svelte";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconChevronRight, IconHistory } from "#lib/icons.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
 
-  let { pieces, empty }: { pieces: ActivityPiece[]; empty: string } = $props();
+  let {
+    pieces,
+    empty,
+    projectId,
+  }: { pieces: ActivityPiece[]; empty: string; projectId: string } = $props();
+
+  /** The last comment that waits on Caw. */
+  const lastAsleep = $derived(
+    pieces.findLast(
+      (piece) =>
+        piece.kind === "one" &&
+        piece.line.kind === "comment" &&
+        piece.line.waits?.cause === "asleep"
+    )
+  );
 
   const ago = (at: number) => formatDistanceToNow(new Date(at));
 </script>
@@ -59,7 +81,11 @@
   >
 {/snippet}
 
-{#snippet line(each: ActivityLine, row: boolean)}
+{#snippet wake()}
+  <CawWake {projectId} />
+{/snippet}
+
+{#snippet line(each: ActivityLine, row: boolean, wakes = false)}
   {#if each.kind === "comment"}
     <li
       data-bones-row={row || undefined}
@@ -99,6 +125,13 @@
       >
         <MessageBody source={each.text} />
       </div>
+      {#if each.waits}
+        <NotSent
+          held={each.waits}
+          wake={wakes ? wake : undefined}
+          why={goesOnce(each.waits)}
+        />
+      {/if}
     </li>
   {:else}
     <!-- mark-line: the glyph heads words that may wrap: it stands in a mark cell, one line tall, on the first line -->
@@ -127,7 +160,7 @@
     <!-- Comments are append-only: the hub puts back one taken out of the file by hand (tasks.ts strayComments). -->
     {#each pieces as piece (piece.kind === "one" ? piece.line.key : piece.key)}
       {#if piece.kind === "one"}
-        {@render line(piece.line, true)}
+        {@render line(piece.line, true, piece === lastAsleep)}
       {:else}
         <li data-bones-row data-slot="fold">
           <Collapsible.Root>

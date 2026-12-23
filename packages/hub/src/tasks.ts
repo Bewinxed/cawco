@@ -71,6 +71,7 @@ import type {
   TaskLinkSummary,
 } from "@cawco/core/external-items";
 import { PERMISSION_MODES } from "@cawco/core/harness/modes";
+import type { HeldSends } from "@cawco/core/held-sends";
 import { LANDS_MODES, type LandsMode } from "@cawco/core/injected";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { closeFences, someLineOutsideFences } from "@cawco/core/markdown-code";
@@ -424,6 +425,11 @@ export interface TaskStore {
    */
   readonly doneByYou: (projectId: string) => Promise<boolean>;
   readonly drop: (projectId: string, paths: string[]) => void;
+  /** The person's comments on a task that its project holds for a session, each by when it was written, ms (triggers.ts). */
+  readonly heldComments: (
+    projectId: string,
+    taskId: string
+  ) => ReadonlyMap<number, HeldSends>;
   readonly index: (projectId: string) => TaskIndexRow[];
   /** Keeps what the person writes on a task until a session has it (task-input.ts). */
   readonly input: Pick<TaskInputDb, "landed" | "letGo" | "writing">;
@@ -526,6 +532,12 @@ export interface StagesTemplateView {
   views: StageView[];
 }
 
+/** A comment as its task is read. */
+export interface TaskCommentView extends TaskComment {
+  /** The person's own, which no session has yet, and why (core held-sends.ts); absent once one has it. */
+  waits?: HeldSends;
+}
+
 /** One task, its file read whole, and what its attempts and edges say. */
 export interface TaskView extends TaskFlags, TaskTimes, TaskReviewRead {
   acceptance: string;
@@ -541,7 +553,7 @@ export interface TaskView extends TaskFlags, TaskTimes, TaskReviewRead {
   budgetUnread: string | null;
   checks: string[];
   /** Its `## Comments`, oldest first: each written by the hub with who and when. */
-  comments: TaskComment[];
+  comments: TaskCommentView[];
   /** Project folder files its attempt's brief carries (`context:`), the conversation's pick. */
   context: string[];
   description: string;
@@ -1389,6 +1401,7 @@ const viewOf = (
   result: TaskResult | null,
   links: ExternalRef[],
   carried: ExternalComment[],
+  held: ReadonlyMap<number, HeldSends>,
   triggerRuns: TaskAttempt[]
 ): TaskView => ({
   id: taskId(number),
@@ -1427,6 +1440,11 @@ const viewOf = (
   acceptance: parsed.acceptance,
   todos: parsed.todos,
   comments: parsed.comments.map((comment) => {
+    const waits =
+      comment.author.mover === "you" ? held.get(comment.at) : undefined;
+    if (waits) {
+      return { ...comment, waits };
+    }
     const kept = comment.via
       ? carried.find((each) => each.url === comment.via?.url)
       : undefined;
@@ -3712,6 +3730,7 @@ export const createTasks = (store: TaskStore) => {
       ),
       store.links(projectId, taskId(number)),
       store.carried(projectId, taskId(number)),
+      store.heldComments(projectId, taskId(number)),
       store
         .workItemsOfParents([
           thingParentId({ kind: "task", id: taskId(number) }),
@@ -6550,6 +6569,11 @@ export const createTasks = (store: TaskStore) => {
       for (const task of list.tasks) {
         tellMoved(projectId, task, waitsUnread);
       }
+    },
+
+    /** Whether a comment of the person's on task `id` waits for a session, or why, moved ({@link TaskStore.heldComments}): whoever shows the task reads it again. */
+    heldMoved(projectId: string, id: string): void {
+      emit({ kind: "changed", projectId, id });
     },
 
     /** Every wait the project's tasks name in their own `waits_on`, each once, as a file keeps it: what waits.ts asks of a date passing. */

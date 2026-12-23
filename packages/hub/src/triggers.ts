@@ -273,6 +273,8 @@ export interface TriggersDeps {
   /** The sessions whose panel shows the artifact `artifactId` to the person now (preview.ts `previewTargets`). */
   readonly showing: (artifactId: string) => string[];
   readonly tasks: Pick<Tasks, "get">;
+  /** What a project holds of the person's comments on task `taskId`, or why, moved (tasks.ts `heldMoved`). */
+  readonly taskWaits: (projectId: string, taskId: string) => void;
   /**
    * The oldest message the session has not read, a keep-alive ping aside,
    * with the hold that keeps it at the hub (null: the hub has handed it to
@@ -710,24 +712,46 @@ export const createTriggers = (deps: TriggersDeps) => {
       held.flatMap((one) => (one.thingKind === "artifact" ? [one.thingId] : []))
     );
 
-  /** {@link sayWaits} for every artifact among `held`. */
+  /** The tasks `held` carries comments of read again, once each: whether each still waits, or why, moved. */
+  const sayTasks = (held: HeldTriggerRow[]): void => {
+    const tasks = new Map(
+      held.flatMap((one) =>
+        one.comments ? [[`${one.projectId}\0${one.thingId}`, one] as const] : []
+      )
+    );
+    for (const { projectId, thingId } of tasks.values()) {
+      deps.taskWaits(projectId, thingId);
+    }
+  };
+
+  /** Why all of `held` waits now, kept on each and said on every artifact and task among them. */
   const sayAllWait = (
     held: HeldTriggerRow[],
     cause: HoldCause,
     why?: string
   ): void => {
+    const moved = held.filter(
+      (one) => one.cause !== cause || one.causeWhy !== (why ?? null)
+    );
+    db.triggers.sayWhy(
+      moved.map((one) => one.id),
+      cause,
+      why ?? null
+    );
     for (const id of artifactsOf(held)) {
       sayWaits(id, cause, why);
     }
+    sayTasks(moved);
   };
 
-  /** Session `by` has `taken`: no artifact among them waits on its project any more, but one held anew since, which says why by itself. */
+  /** Session `by` has `taken`: no artifact or task's comment among them waits on its project any more, but one held anew since, which says why by itself. */
   const sayTaken = (taken: HeldTriggerRow[], by: string): void => {
     for (const id of artifactsOf(taken)) {
       if (db.triggers.heldOf(id).length === 0) {
         deps.artifactWaits(id, null, by);
       }
     }
+    sayTasks(taken);
   };
 
   /** Holds `event` on its project for `cause`: nothing started for it. */
@@ -746,6 +770,8 @@ export const createTriggers = (deps: TriggersDeps) => {
         thing: event.thing,
         what: event.what,
         who: event.who,
+        cause,
+        ...(event.comments ? { comments: event.comments } : {}),
       });
       event.taken?.();
     });
@@ -754,6 +780,8 @@ export const createTriggers = (deps: TriggersDeps) => {
     );
     if (event.thing.kind === "artifact") {
       sayWaits(event.thing.id, cause);
+    } else if (event.comments) {
+      deps.taskWaits(project.id, event.thing.id);
     }
     return { to: "held" as const, cause, why };
   };
