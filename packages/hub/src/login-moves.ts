@@ -16,8 +16,10 @@ import {
 import type { Bounded } from "@cawco/core/bounded";
 import { traitsOf } from "@cawco/core/harness/traits";
 import { CONTROL_RESTLESS, CONTROL_SLEEP } from "@cawco/core/session/controls";
+import { catalogHarnessOf } from "@cawco/core/model-names";
 import { secondsOf } from "@cawco/core/time";
 import { Effect } from "effect";
+import { refreshCatalog } from "./accounts";
 import type { ClosureContext } from "./closure-context";
 import type { LoginMove } from "./db/accounts";
 import type { LoginMoveResults } from "./hub-shapes";
@@ -45,6 +47,7 @@ export type LoginMovesContext = Pick<
   | "movingFor"
   | "movingLogins"
   | "placedOn"
+  | "probeAccount"
   | "publishUsage"
   | "registry"
   | "sessionName"
@@ -189,6 +192,19 @@ export const createLoginMoves = (ctx: LoginMovesContext) => {
       `[hub] moved ${what} (${move.identity.email}) into account ${move.accountId}${borrowed}, kept in ${kept}; ${moved} session(s) that ran on it re-pinned to it, ${running} when their process ends`
     );
     ctx.publishUsage(machineId);
+    // Its models are its own (core `catalogHarnessOf`), and nothing starts on
+    // it until they are read: read now, rather than on the machine's next look.
+    const account = ctx.db.accounts.get(move.accountId);
+    if (account && catalogHarnessOf(account.provider)) {
+      await refreshCatalog(
+        ctx.db,
+        machineId,
+        account,
+        ctx.probeAccount,
+        "missing"
+      );
+      ctx.publishUsage(machineId);
+    }
   };
 
   /** The machines `accountId` is signed in on in CawCo, other than `machineId`: who could lend it there. */
