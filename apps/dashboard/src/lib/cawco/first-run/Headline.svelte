@@ -15,7 +15,7 @@
 {#key text}
   <h1
     {id}
-    class="m-0 max-w-[24ch] text-(length:--display) leading-[1.08] font-medium tracking-tight text-balance text-tx"
+    class="m-0 max-w-[32ch] text-(length:--display) leading-[1.08] font-medium tracking-tight text-balance text-tx"
     in:fades
   >
     <span class="sr-only">{text}</span>

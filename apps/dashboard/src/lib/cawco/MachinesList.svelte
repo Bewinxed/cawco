@@ -6,7 +6,7 @@
   import { connectWords } from "@cawco/core/words/connect";
   import {
     workspaceNeedsDetails,
-    workspaceNeedsReason,
+    workspaceNeedsRow,
     workspaceNeedsWords,
   } from "@cawco/core/words/workspace-needs";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -179,20 +179,22 @@
   }
   /**
    * What the machine lacks for a delegate's workspace, as its report says
-   * (core workspace-needs.ts): the refusal a delegate there gets, read
-   * before one is sent, its install command in a well of its own with Copy,
-   * and where each tool was looked for under Show details.
+   * (core workspace-needs.ts), its install command in a well of its own with
+   * Copy, and where each tool was looked for under Show details. On Fleet
+   * alone, where the machines are what the page is about: nothing but a
+   * delegate waits on it, a delegate's refusal says it whole, and in the
+   * sidebar it stood as an alarm beside a session that ran without any of it.
    */
   function needsOf(machine: Machine) {
     const needs = machine.machineCapabilities?.items.find(
       (item) => item.id === "workspace"
     );
-    if (!needs || needs.available) {
+    if (edges || !needs || needs.available) {
       return null;
     }
     const missing = needs.missing ?? [];
     return {
-      reason: workspaceNeedsReason(missing, needs.installCommand),
+      reason: workspaceNeedsRow(missing, needs.installCommand),
       command: needs.installCommand,
       details: workspaceNeedsDetails(missing),
     };

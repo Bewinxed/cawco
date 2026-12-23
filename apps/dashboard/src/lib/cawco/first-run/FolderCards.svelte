@@ -5,20 +5,17 @@
    * Caw stands on the one picked (his ledge peek, as on New project's
    * cards), so the eye finds where the work goes; a pick moves him.
    */
-  import { spawnWords } from "@cawco/core/words/spawn";
   import { firstRunWords } from "@cawco/core/words/onboarding";
   import { RadioGroup } from "bits-ui";
   import { iconCardVariants } from "#lib/components/ui/icon-card/index.js";
-  import MiddleClip from "#lib/components/ui/middle-clip/middle-clip.svelte";
-  import { IconFolder, IconFolderOpen } from "#lib/icons.js";
+  import { IconFolder } from "#lib/icons.js";
   import { dueText } from "#lib/platform/due-text.svelte.js";
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
   import HarnessLogo from "../HarnessLogo.svelte";
   import Caw from "../home/Caw.svelte";
-  import LocationSection from "../spawn/LocationSection.svelte";
-  import NsPopover from "../spawn/NsPopover.svelte";
   import { waitSpan } from "../span";
-  import { type FoundFolder, underHome } from "./found";
+  import { type FoundFolder, parentOf, underHome } from "./found";
+  import OtherFolder from "./OtherFolder.svelte";
   import type { Onboarding } from "./onboarding.svelte";
 
   let {
@@ -33,11 +30,7 @@
   } = $props();
 
   const words = firstRunWords.folders;
-  const { draft } = $derived(flow);
-  let open = $state(false);
-
-  /** A repository to clone, picked in the popover: the last card says it. */
-  const cloning = $derived(draft.repo?.trim() ?? "");
+  const { cloning } = $derived(flow);
   const at = $derived(
     cloning
       ? flow.offered.length
@@ -63,7 +56,7 @@
     aria-label={words.title(flow.machineName)}
     class="relative grid min-w-max auto-cols-(--card) grid-flow-col gap-items pt-(--rise)"
     onValueChange={(path) => flow.pickFolder(path)}
-    style="--card: clamp(calc(var(--spacing) * 48), calc((100cqi - (var(--count) - 1) * var(--spacing-items)) / var(--count)), calc(var(--spacing) * 96))"
+    style="--card: clamp(calc(var(--spacing) * 48), calc((100cqi - (var(--count) - 1) * var(--spacing-items)) / var(--count)), calc(var(--spacing) * 120))"
     value={cloning ? "" : (flow.folder?.path ?? "")}
   >
     {#if at >= 0 && flow.folders}
@@ -104,8 +97,9 @@
             >
           {/if}
         </span>
-        <span class="min-w-0 text-tx-2 type-code"
-          ><MiddleClip text={underHome(one.path, flow.machine?.home)} /></span
+        <!-- Where it is, its own name aside: the line over says that. -->
+        <span class="min-w-0 truncate text-tx-2 type-code"
+          >{underHome(parentOf(one.path), flow.home)}</span
         >
         {#if lineOf(one)}
           <span class="mt-auto flex min-w-0 items-start gap-inside text-tx-2"
@@ -116,57 +110,6 @@
         {/if}
       </RadioGroup.Item>
     {/each}
-    <!-- Any other folder, or a repository cloned: New Session's own picker. -->
-    <NsPopover
-      gap={2}
-      id="first-run-folder"
-      label={words.other}
-      onchange={(next) => {
-        open = next;
-      }}
-      {open}
-      tall
-      triggerClass={iconCardVariants({
-        class:
-          "group-data-worked:min-h-28 w-full min-w-0 gap-items motion-safe:animate-ns-sec",
-      })}
-      triggerData={cloning ? { "data-chosen": true } : {}}
-      width="calc(var(--spacing) * 100)"
-    >
-      {#snippet trigger()}
-        <span class="flex min-w-0 items-center gap-items">
-          <IconFolderOpen
-            aria-hidden="true"
-            class="size-icon-20 flex-none text-tx-2"
-          />
-          <span class="min-w-0 flex-1 truncate type-label"
-            >{cloning || words.other}</span
-          >
-        </span>
-        <span class="text-pretty text-tx-2">{words.otherLine}</span>
-      {/snippet}
-      <LocationSection
-        dir={draft.cwd}
-        informational
-        locked={false}
-        machineId={flow.machine?.machineId ?? ""}
-        machineName={flow.machineName}
-        mode={draft.repo === undefined ? "dir" : "repo"}
-        oncommit={() => {
-          open = false;
-        }}
-        ondir={(path) => flow.pickFolder(path)}
-        onmode={(mode) => draft.setSource(mode)}
-        onoverride={() => draft.unlock()}
-        onrepo={(repo) => {
-          draft.repo = repo;
-        }}
-        reading={open && draft.check.pending
-          ? spawnWords.form.reading
-          : draft.folderNote}
-        repo={draft.repo ?? ""}
-        shown={open}
-      />
-    </NsPopover>
+    <OtherFolder {flow} />
   </RadioGroup.Root>
 </div>

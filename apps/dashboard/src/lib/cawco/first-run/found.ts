@@ -114,6 +114,16 @@ export const underHome = (path: string, home: string | undefined): string =>
     ? `~${path.slice(home.length)}`
     : path;
 
+/** The path that names, whole: `~` as their home. */
+export const atHome = (path: string, home: string | undefined): string =>
+  home && (path === "~" || path.startsWith("~/"))
+    ? `${home}${path.slice(1)}`
+    : path;
+
+/** The folder a path stands in. */
+export const parentOf = (path: string): string =>
+  path.slice(0, path.lastIndexOf("/")) || "/";
+
 const leafOf = (path: string): string =>
   path.split("/").filter(Boolean).at(-1) ?? path;
 
