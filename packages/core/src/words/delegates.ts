@@ -138,6 +138,34 @@ export const delegateWaitWords = {
     "That ask waits on the person; only they answer it. Tell them, or plan around the wait.",
 };
 
+/** The stop a sentence ends with. */
+const ENDING_STOP = /[.]$/u;
+
+/** How an item that is over ended, after "had". */
+const ITEM_OVER: Partial<Record<string, string>> = {
+  cancelled: "been cancelled",
+  done: "finished",
+  failed: "failed",
+};
+
+/** What `answer_delegate` says became of an answer, after whose ask it answered (hub delegation-sends.ts `answerAsk`). */
+export const delegateAnswerWords = {
+  /** The delegate's process is up: the answer is in its turn, or starts one. */
+  reaches: "It reads the answer in its running turn, or as its next.",
+  /** The delegate is at rest: the hub keeps the answer and starts it. */
+  wakes: "It was asleep: the hub keeps the answer and wakes it with it.",
+  unreached: (why: string) =>
+    `The answer is recorded, but did not reach it: ${why}.`,
+  /** Its item ended before the answer: how. */
+  itemOver: (state: string, error: string | null) =>
+    `Its work item had ${ITEM_OVER[state] ?? `ended ${state}`}${error ? `: ${error.split("\n")[0].replace(ENDING_STOP, "")}` : ""}.`,
+  /** An answer read after its item ended runs that item again. */
+  reopens:
+    "Reading it runs that item again in the same session, and you hear its new report.",
+  /** Refused: the ask is closed, or its session takes no turn again. */
+  notRecorded: "Your answer was not recorded and nothing was sent.",
+};
+
 /** Dollars as the hub says money: "$4.17". */
 const usd = (dollars: number): string => `$${dollars.toFixed(2)}`;
 

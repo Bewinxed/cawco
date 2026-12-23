@@ -3,12 +3,12 @@
  * the caller's row read fresh, then the hub's one send path (sends.ts
  * `sessionSend`), the one step that writes a send's inputs and sends it
  * (work-items.ts `handOff`), or a start held until the session is in place
- * (spawns.ts `spawnSession`); and what it carries out on its delegates
- * (`forward`): a send, an interrupt, or an answer to a delegate's ask.
+ * (spawns.ts `spawnSession`); what it carries out on its delegates
+ * (`forward`): a send or an interrupt; and its answer to a delegate's ask
+ * (`answerAsk`), which reaches the delegate running, asleep or done.
  * delegation-mcp.ts and delegation-actions.ts type their deps from these.
  */
 
-import { RESOLVE_PERMISSION } from "@cawco/core/ask-tools";
 import { controllerOf } from "@cawco/core/controller";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import type { PermissionMode } from "@cawco/core/harness/modes";
@@ -18,23 +18,26 @@ import type {
   SpawnPayload,
 } from "@cawco/core/protocol";
 import { CONTROL_INTERRUPT } from "@cawco/core/session/controls";
+import type { PermissionResult } from "@cawco/core/session-messages";
+import { askClosedWords } from "@cawco/core/words/ask-lines";
 
 import { turnCutWords } from "@cawco/core/words/cuts";
-import { delegateWaitWords } from "@cawco/core/words/delegates";
+import {
+  delegateAnswerWords as answerWords,
+  delegateWaitWords,
+} from "@cawco/core/words/delegates";
 import { ElysiaStatus, problem } from "elysia";
 import type { ClosureContext } from "./closure-context";
 import type { DbShape } from "./db";
+import { answeredAskOf } from "./db/sends";
 import type { createDelegateWaits } from "./delegate-waits";
 import { sessionLabel } from "./labels";
 import { awayProblem } from "./machine-answers";
 import { answerPermission } from "./pending";
-import {
-  ANSWER_UNREAD,
-  answerOfControl,
-  type createRelayControl,
-} from "./relay-control";
+import type { createRelayControl } from "./relay-control";
 import type { createSends, SessionSendEnvelope } from "./sends";
 import { type createSpawns, peekParent } from "./spawns";
+import { isLive } from "./work-item-state";
 import { type HandoffInputs, mayStartRefusal } from "./work-items";
 
 export type DelegationSendsDeps = Pick<
@@ -48,7 +51,10 @@ export type DelegationSendsDeps = Pick<
   | "sessionName"
   | "workItems"
 > & {
-  db: Pick<DbShape, "asks" | "getInstancesByIds" | "instanceIdOf">;
+  db: Pick<
+    DbShape,
+    "asks" | "getInstancesByIds" | "instanceIdOf" | "sendsIn" | "workItem"
+  >;
   delegateWaits: Pick<ReturnType<typeof createDelegateWaits>, "personOnly">;
   saidInterrupt: ReturnType<typeof createRelayControl>["saidInterrupt"];
   sessionSend: ReturnType<typeof createSends>["sessionSend"];
@@ -80,9 +86,9 @@ export const createDelegationSends = (deps: DelegationSendsDeps) => {
    * The delegate `instanceId` names, which `requester` may control: the
    * session that directs it (core `controllerOf`), or its project's conversation (a co-parent of every work item of
    * the project, which may answer, steer and stop it); refused when it is
-   * neither's, or retired.
+   * neither's.
    */
-  const delegateControlled = (
+  const delegateDirected = (
     instanceId: string | undefined,
     requester: InstanceRow
   ) => {
@@ -101,41 +107,63 @@ export const createDelegationSends = (deps: DelegationSendsDeps) => {
           "you can only control the sessions you direct, or the work items of the project whose conversation you are",
       });
     }
-    const retired = deps.workItems.refusal(row, {
+    return row;
+  };
+
+  /** Why `requester` can give its delegate `row` no turn again; undefined when it can. */
+  const retiredReason = (
+    row: InstanceRow,
+    requester: InstanceRow
+  ): string | undefined =>
+    deps.workItems.refusal(row, {
       kind: "peer",
       from: requester.id,
       fromSession: requester.id,
-    });
-    if (retired) {
-      return problem(409, {
-        code: "delegation-control-retired",
-        detail: retired.reason,
-      });
+    })?.reason;
+
+  /**
+   * What became of the answer to the hub's own ask `requestId`, which
+   * `delegate` (as its row read before) is told: it has it, or it is kept at
+   * the hub and is its next turn, waking it when it is at rest; or why it
+   * did not reach it. Undefined for a harness's own prompt, whose process
+   * took the answer.
+   */
+  const answerReached = (
+    delegate: InstanceRow,
+    requestId: string
+  ): string | undefined => {
+    const told = deps.db
+      .sendsIn(delegate.id, ["pending", "read", "failed"])
+      .findLast((send) => answeredAskOf(send) === requestId);
+    if (!told) {
+      return;
     }
-    return row;
+    if (told.state === "failed") {
+      return answerWords.unreached(told.reason ?? "the send failed");
+    }
+    return delegate.status === "sleeping"
+      ? answerWords.wakes
+      : answerWords.reaches;
   };
 
   /**
    * A delegate's ask answered by `requester`, its parent or its project's
-   * conversation: a question the hub owns (asks.ts) is its asker's parent's
+   * conversation, whether the delegate runs, sleeps or its item has ended: a question the hub owns (asks.ts) is its asker's parent's
    * to answer too, and a permit is, as the prompt it was kept from was; an
    * ask the hub raised and settles itself (an approval, a browser or connect
    * ask, a move, a proposal) only the person answers (delegate-waits.ts
    * `personOnly`). The answer's problem goes on in its status and code,
-   * said for the delegate the target named.
+   * said for the delegate the target named. Answers what became of the
+   * answer, and of the delegate's item when it had ended before.
    */
   const answerForDelegate = async (
     row: InstanceRow,
     requester: InstanceRow,
-    control: ControlPayload
+    requestId: string,
+    result: PermissionResult
   ) => {
-    const answer = answerOfControl(control);
-    if (!answer) {
-      throw new Error(ANSWER_UNREAD);
-    }
-    const { result } = answer;
-    const owned = deps.db.asks.get(answer.requestId);
-    const parked = deps.pending.get(answer.requestId);
+    const owned = deps.db.asks.get(requestId);
+    const parked = deps.pending.get(requestId);
     if (parked && deps.delegateWaits.personOnly(parked)) {
       return problem(403, {
         code: "delegation-ask-person-only",
@@ -151,11 +179,32 @@ export const createDelegationSends = (deps: DelegationSendsDeps) => {
     // Its refusal says which delegate the target named: an ask that is
     // no longer pending reads the same for every session otherwise.
     const said = (why: string) =>
-      `Your delegate ${sessionLabel(row).tag}, ask ${answer.requestId}: ${why}`;
+      `Your delegate ${sessionLabel(row).tag}, ask ${requestId}: ${why}`;
+    const item = row.workItemId ? deps.db.workItem(row.workItemId) : undefined;
+    const over =
+      item && !isLive(item.state)
+        ? answerWords.itemOver(item.state, item.error)
+        : undefined;
+    // Closed before this answer, or its session past any turn: said with how
+    // its item stands, and nothing is recorded.
+    const unanswerable =
+      owned && owned.state !== "open"
+        ? askClosedWords(owned)
+        : retiredReason(row, requester);
+    if (unanswerable) {
+      return problem(409, {
+        code: "delegation-ask-unanswerable",
+        detail: said(
+          [unanswerable, over, answerWords.notRecorded]
+            .filter(Boolean)
+            .join(" ")
+        ),
+      });
+    }
     const answered = await answerPermission(
       deps.pending,
       row.id,
-      answer.requestId,
+      requestId,
       result,
       { via: "session", name: deps.sessionName(requester) }
     ).catch((error: unknown) => {
@@ -170,6 +219,13 @@ export const createDelegationSends = (deps: DelegationSendsDeps) => {
         detail: said(answered.response.detail),
       });
     }
+    return [
+      over,
+      answerReached(row, requestId),
+      over ? answerWords.reopens : undefined,
+    ]
+      .filter(Boolean)
+      .join(" ");
   };
 
   /**
@@ -291,11 +347,10 @@ export const createDelegationSends = (deps: DelegationSendsDeps) => {
 
     /**
      * Carries out what a call emitted, as session `actor`: a send through
-     * the one send path, or a control on a delegate it may control (an
-     * interrupt, or an answer to its ask), each checked in that order before
-     * the answer or the control goes; the hub's problem when it may not.
+     * the one send path, or an interrupt of a delegate it may control; the
+     * hub's problem when it may not.
      */
-    forward: async (envelope: SessionEmitted, actor: InstanceRow) => {
+    forward: (envelope: SessionEmitted, actor: InstanceRow) => {
       // The MCP resolver supplies the caller separately, never from provenance
       // on an envelope. Recheck the row in case its permission changed mid-call.
       const requester = caller(actor);
@@ -308,19 +363,40 @@ export const createDelegationSends = (deps: DelegationSendsDeps) => {
       }
       if (!(
         envelope.verb === "control" &&
-        (envelope.payload.method === CONTROL_INTERRUPT ||
-          envelope.payload.method === RESOLVE_PERMISSION)
+        envelope.payload.method === CONTROL_INTERRUPT
       )) {
         throw new Error(`Unsupported delegation operation ${envelope.verb}`);
       }
-      const control = envelope.payload;
-      const row = delegateControlled(envelope.instanceId, requester);
+      const row = delegateDirected(envelope.instanceId, requester);
       if (row instanceof ElysiaStatus) {
         return row;
       }
-      return control.method === RESOLVE_PERMISSION
-        ? await answerForDelegate(row, requester, control)
-        : controlDelegate(envelope, row, requester, control);
+      const retired = retiredReason(row, requester);
+      return retired
+        ? problem(409, { code: "delegation-control-retired", detail: retired })
+        : controlDelegate(envelope, row, requester, envelope.payload);
+    },
+
+    /**
+     * `answer_delegate` from `actor`: `result` answers the ask `requestId`
+     * of its delegate `instanceId`, in whatever state that is ({@link
+     * answerForDelegate}). Answers what became of it; the hub's problem when
+     * it may not be answered.
+     */
+    answerAsk: async (
+      instanceId: string,
+      requestId: string,
+      result: PermissionResult,
+      actor: InstanceRow
+    ) => {
+      const requester = caller(actor);
+      if (requester instanceof ElysiaStatus) {
+        return requester;
+      }
+      const row = delegateDirected(instanceId, requester);
+      return row instanceof ElysiaStatus
+        ? row
+        : await answerForDelegate(row, requester, requestId, result);
     },
   };
 };

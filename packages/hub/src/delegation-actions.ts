@@ -734,6 +734,12 @@ const deliveryWords = (delivery: SendDelivery): string => {
 type Reads = Pick<HubLifetimeShape, "run">;
 
 export interface HandoffDeps {
+  /** Answers its delegate's ask, the delegate running, asleep or done; what became of the answer, or the hub's problem (delegation-sends.ts `answerAsk`). */
+  readonly answerAsk: (
+    delegate: string,
+    requestId: string,
+    result: PermissionResult
+  ) => ReturnType<DelegationSends["answerAsk"]>;
   /** `set_away_note`: writes the note the person reads over this session's composer on their return (away-notes.ts `write`), its result's words; throws while they are not away. */
   readonly awayNote: (note: string) => string;
   /**
@@ -866,7 +872,11 @@ export interface HandoffActions {
     requestId: string,
     answers?: Record<string, string>,
     deny?: boolean
-  ) => string | Exclude<ReturnType<ReachFor["answer"]>, string | undefined>;
+  ) => Promise<
+    | string
+    | Exclude<ReturnType<ReachFor["answer"]>, string | undefined>
+    | ProblemsOf<ReturnType<DelegationSends["answerAsk"]>>
+  >;
   /** The session's artifact tools' calls (artifacts/calls.ts). */
   readonly artifacts: ReturnType<SessionCalls["artifacts"]>;
   /** `question_close` naming a question to the person (ask-closes.ts `close`). */
@@ -1527,6 +1537,7 @@ export const handoffActions = ({
   cwd,
   deliver,
   handOff,
+  answerAsk,
   emit,
   spawn,
   callId,
@@ -1559,6 +1570,28 @@ export const handoffActions = ({
       ledBy,
       forkOrigins()
     );
+    return { peer, followed };
+  };
+  /**
+   * A delegate of the caller's that `target` names, in whatever state: by
+   * id, else by name among the running, else by name among the rest, so a
+   * name an older session shares still means the one at work.
+   */
+  const delegateAnyState = (target: string) => {
+    const { peers, hosts, rows } = roster(fleet, instanceId);
+    const followed = formerOf(formerIds(), target);
+    const name = followed?.now ?? target;
+    const others = rows
+      .filter((each) => each.id !== instanceId)
+      .map((each) => toPeer(each, hosts));
+    // One off the board is still named by its id.
+    const byItsId =
+      instanceById(handleId(name)) ?? resolveById(others, name)?.row;
+    let among = named(peers, name).length > 0 ? peers : others;
+    if (byItsId) {
+      among = [toPeer(byItsId, hosts)];
+    }
+    const peer = resolveDelegate(among, name, instanceId, ledBy, forkOrigins());
     return { peer, followed };
   };
   /**
@@ -2017,27 +2050,7 @@ export const handoffActions = ({
       if (withdrawn !== undefined) {
         return withdrawn;
       }
-      const { peers } = roster(fleet, instanceId);
-      const followed = formerOf(formerIds(), asked);
-      const target = followed?.now ?? asked;
-      // An id, full or short, names a session in any state: asleep, failed,
-      // its conversation gone. Only a name is looked up among the running.
-      const { rows, hosts } = fleetInstances(fleet);
-      const ended =
-        instanceById(handleId(target)) ??
-        resolveById(
-          rows
-            .filter((row) => row.id !== instanceId)
-            .map((row) => toPeer(row, hosts)),
-          target
-        )?.row;
-      const peer = resolveDelegate(
-        ended ? [toPeer(ended, new Map())] : peers,
-        target,
-        instanceId,
-        ledBy,
-        forkOrigins()
-      );
+      const { peer, followed } = delegateAnyState(asked);
       // The hub walks its tree (tree-stops.ts): what is under it ends first.
       const stopped = work.stop(instanceId, peer.row.id);
       if (stopped instanceof ElysiaStatus) {
@@ -2113,7 +2126,7 @@ export const handoffActions = ({
         : `Paused ${name} until ${pauseClock(row.pausedUntil)}: its running turns were stopped${row.pauseStopped ? `, it ${row.pauseStopped}` : ""}, and nothing starts there until then. Work for it waits and runs when the pause ends.`;
     },
 
-    answerDelegate(
+    async answerDelegate(
       target: string,
       requestId: string,
       answers?: Record<string, string>,
@@ -2124,7 +2137,7 @@ export const handoffActions = ({
       if (reached !== undefined) {
         return reached;
       }
-      const { peer, followed } = runningDelegate(target);
+      const { peer, followed } = delegateAnyState(target);
       // The answers alone are all this side has: the delegate's tool call never
       // came here, only the question text and its options did. A question's
       // `updatedInput` has to carry the whole call back or the harness refuses it
@@ -2140,22 +2153,12 @@ export const handoffActions = ({
       } else {
         result = { behavior: "allow" };
       }
-      emit({
-        verb: "control",
-        machineId: peer.row.machineId,
-        instanceId: peer.row.id,
-        requestId,
-        payload: {
-          instanceId: peer.row.id,
-          requestId,
-          method: "resolvePermission",
-          args: [requestId, result],
-          from: instanceId,
-        } satisfies AddressedControl,
-      });
-      return deny
-        ? `Denied your delegate ${peer.label}${continuesWords(followed)}'s ask (${requestId}).`
-        : `Answered your delegate ${peer.label}${continuesWords(followed)}'s ask (${requestId}).`;
+      const became = await answerAsk(peer.row.id, requestId, result);
+      if (became instanceof ElysiaStatus) {
+        return became;
+      }
+      const head = `${deny ? "Denied" : "Answered"} your delegate ${peer.label}${continuesWords(followed)}'s ask (${requestId}).`;
+      return [head, became].filter(Boolean).join(" ");
     },
 
     reachAsk: (input) => reach.ask(input),
