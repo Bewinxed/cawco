@@ -61,6 +61,7 @@
   import { disclosure, disclosureAt } from "./disclosure.svelte";
   import FoldedWords from "./FoldedWords.svelte";
   import InlineTranscript from "./InlineTranscript.svelte";
+  import LineWords from "./LineWords.svelte";
   import {
     askDetail,
     askDetailOf,
@@ -618,7 +619,11 @@
                 <LiveDot />
               {/if}</span
             >
-            <span>{status.text}</span>
+            <span
+              >{#if status.kind === "report"}<LineWords
+                  source={status.text}
+                />{:else}{status.text}{/if}</span
+            >
           </p>
         {/key}
       </div>

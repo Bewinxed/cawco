@@ -431,12 +431,18 @@ export function askProse(body: string): string {
   return askBodyParts(body) ? `~~~~\n${askDetail(body)}\n~~~~` : body;
 }
 
-/** A delegate's or a branch's headline: the first line of its words; the element wraps it. */
-export const headline = (text: string): string => {
-  const line =
-    text
-      .split("\n")
-      .map((each) => each.trim())
-      .find(Boolean) ?? "";
-  return line;
-};
+/** A link written to any address but a `cawco:` one: said by its label in a line of bare words. */
+const LINK = /\[((?:\\.|[^\\\]])*)\]\((?!cawco:)[^)\s]*\)/gu;
+/** Emphasis, code ticks, and a line's heading and quote marks: noise in one line. An underscore inside a name is the name's. */
+const MARKUP = /[*`]|^\s*[#>]+\s*|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu;
+
+/** Words bare of markup, the spaces round them kept. */
+export const bareWords = (text: string): string =>
+  text.replace(LINK, "$1").replace(MARKUP, "");
+
+/** A delegate's or a branch's headline: the first line of its words that says something, as written; LineWords draws it. */
+export const headline = (text: string): string =>
+  text
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => bareWords(line).trim()) ?? "";

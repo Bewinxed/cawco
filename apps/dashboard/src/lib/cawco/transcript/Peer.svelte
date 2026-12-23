@@ -21,10 +21,8 @@
    */
   import type { Message } from "../types";
   import { disclosure } from "./disclosure.svelte";
-  import { askProse, askShort } from "./present";
-
-  /** Emphasis, code ticks, heading and quote marks: noise in a one-line glimpse. */
-  const MARKUP = /[*_`#>]/gu;
+  import LineWords from "./LineWords.svelte";
+  import { askProse, askShort, headline as firstLine } from "./present";
 
   let { message }: { message: Message } = $props();
 
@@ -83,7 +81,7 @@
   const body = $derived(
     row.kind === "ask" ? askProse(message.content) : message.content
   );
-  /** What the folded line shows of the body: its first line, bare of markup. */
+  /** What the folded line shows of the body: its first line (LineWords). */
   const excerpt = $derived(
     (row.kind === "ask" ? askShort(message.content) : body)
       .split("\n")
@@ -167,11 +165,12 @@
           <span class="flex-none">queued</span>
         {/if}
         <!-- Folded, the first line of what it says, quieter than the label and
-           cut to the one line. -->
+           cut to the one line, its clip padded as the name's is, so a chip
+           in it keeps its rim. -->
         {#if !(open || headline) && excerpt}
           <span
-            class="grow shrink basis-0 min-w-0 overflow-clip text-ellipsis whitespace-nowrap font-normal text-tx-2"
-            >{excerpt}</span
+            class="-my-inside py-inside grow shrink basis-0 min-w-0 overflow-clip text-ellipsis whitespace-nowrap font-normal text-tx-2"
+            ><LineWords source={excerpt} /></span
           >
         {/if}
         <!-- Its chevron trails the line, as a tool row's does, and turns down
@@ -198,7 +197,7 @@
         <span
           data-slot="headline"
           class="block min-w-0 pb-inside whitespace-normal wrap-anywhere font-normal text-tx-2 rail-hang"
-          >{headline}</span
+          ><LineWords source={headline} /></span
         >
       {/if}
     </p>
