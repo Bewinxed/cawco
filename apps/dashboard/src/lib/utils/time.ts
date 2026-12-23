@@ -84,27 +84,28 @@ export function formatDuration(ms: number): string {
  * spend "minutes ago" on — `now`, `12m`, `3h`, `2d`, `5w`. The sidebar's
  * session rows are the caller: they need to answer "which one was I just in"
  * inside about 30px, beside a name that wants every other pixel.
+ * Each unit counts whole ones gone by, as {@link formatDistanceToNow} does, so
+ * a row's age and its tooltip say the same.
  */
 export function formatAgeShort(at: number, now: number = Date.now()): string {
   const seconds = Math.max(0, Math.floor((now - at) / 1000));
-  if (seconds < 45) {
+  if (seconds < 60) {
     return "now";
   }
-  const minutes = Math.round(seconds / 60);
+  const minutes = Math.floor(seconds / 60);
   if (minutes < 60) {
     return `${minutes}m`;
   }
-  const hours = Math.round(minutes / 60);
+  const hours = Math.floor(minutes / 60);
   if (hours < 24) {
     return `${hours}h`;
   }
-  const days = Math.round(hours / 24);
+  const days = Math.floor(hours / 24);
   if (days < 7) {
     return `${days}d`;
   }
-  const weeks = Math.round(days / 7);
-  if (weeks < 52) {
-    return `${weeks}w`;
+  if (days < 365) {
+    return `${Math.floor(days / 7)}w`;
   }
-  return `${Math.round(days / 365)}y`;
+  return `${Math.floor(days / 365)}y`;
 }
