@@ -406,10 +406,10 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
         };
   };
 
-  /** An account as a line names it: its email (or the name a person gave it); none is the machine's own login. */
+  /** An account as a line names it, whatever harness the line is about: its email (or the name a person gave it); none is the machine's own sign-in. */
   const accountWords = (accountId: string | null | undefined): string => {
     if (!accountId) {
-      return "the machine's own Claude Code login";
+      return "the machine's own sign-in";
     }
     const account = ctx.db.accounts.get(accountId);
     return account
@@ -609,12 +609,14 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
 
   /**
    * The rows on an account that is gone (from every machine, or from
-   * `machines` alone) say where their sessions' data went with its dir
-   * ({@link forgetOn}): the account it joined, else none. Every row kept,
-   * however long ago it last ran: one a person wakes a month on starts
-   * where its data is. A machine that was away carries the data out when it
-   * next connects (its account sweep, then the carry of every session into
-   * its row's dir).
+   * `machines` alone) name the account it joined, else none. No
+   * conversation goes with the account: its machine moves each one it holds
+   * out before its folder goes, to where that harness's next start finds it
+   * ({@link forgetOn}; agent accounts.ts `removeAccountDir`,
+   * provider-accounts.ts `carryOutOpencode`). Every row, however long ago it
+   * last ran: one a person wakes a month on starts where its data is. A
+   * machine that was away moves them out when it next connects (its account
+   * sweep, then the carry of every session into its row's dir).
    */
   const rowsLeave = (
     accountId: string,
@@ -637,9 +639,12 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
       ctx.db.patchInstance(row.id, { accountId: into });
     }
     if (rows.length > 0) {
-      const named = accountWords(accountId);
+      const where = machines
+        ? machines.map(ctx.machineName).join(", ")
+        : "every machine";
+      const one = rows.length === 1;
       console.log(
-        `[accounts] ${rows.length} session${rows.length === 1 ? "" : "s"} that ran on ${named} ${rows.length === 1 ? "runs" : "run"} on ${accountWords(into)} now: ${named} left ${machines ? machines.map(ctx.machineName).join(", ") : "every machine"}, and its conversations went with its store. Each one's next start runs there.`
+        `[accounts] ${rows.length} session${one ? "" : "s"} that ran on ${accountWords(accountId)} ${one ? "names" : "name"} ${into ? accountWords(into) : "no account"} now, as it left ${where}. ${into ? "Each one's next start runs there." : "Where each one goes on is settled as it next starts."}`
       );
     }
   };
@@ -779,7 +784,7 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
     }
     ctx.db.accounts.dropLeave(accountId, machineId);
     console.log(
-      `[accounts] ${ctx.machineName(machineId)} signed out ${accountId}, removed while a session there still ran on it: none does now.`
+      `[accounts] ${ctx.machineName(machineId)} signed out ${accountId}, which waited for the sessions there that ran on it: none does now.`
     );
     rowsLeave(accountId, null, [machineId], "all", of);
     // A session it left on no account is stopped from now on.
