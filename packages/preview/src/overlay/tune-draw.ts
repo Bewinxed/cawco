@@ -16,7 +16,7 @@
  * set it ({@link Drawings.pageStyle}).
  */
 
-import { observersOf } from "@cawco/core/realm";
+import { MutationWatch } from "@cawco/core/realm";
 import { flatParent } from "./tune-cascade";
 import { withInline } from "./tune-inline";
 
@@ -73,7 +73,7 @@ interface Drawn {
 /** Every drawing standing, across the documents Tune reaches. */
 export class Drawings {
   private readonly held = new Map<Element, Held>();
-  private readonly observers = new WeakMap<Window, MutationObserver>();
+  private readonly observers = new WeakMap<Window, MutationWatch>();
   /** Called when the page writes over a drawing past its put-backs, or takes a drawn element out. */
   onLost: (el: Element) => void = () => undefined;
   /** Whether an element is easing to or from a drawing. */
@@ -183,7 +183,7 @@ export class Drawings {
       return;
     }
     const again = () => this.restate(doc);
-    const heard = new (observersOf(view).MutationObserver)(again);
+    const heard = new MutationWatch(again);
     heard.observe(doc, { attributes: true, subtree: true });
     for (const type of STATE_EVENTS) {
       doc.addEventListener(type, again, { capture: true, passive: true });
@@ -307,9 +307,7 @@ export class Drawings {
     }
     let observer = this.observers.get(view);
     if (!observer) {
-      observer = new (observersOf(view).MutationObserver)((records) =>
-        this.heard(records)
-      );
+      observer = new MutationWatch((records) => this.heard(records));
       this.observers.set(view, observer);
     }
     observer.observe(el, { attributes: true, attributeFilter: ["style"] });
