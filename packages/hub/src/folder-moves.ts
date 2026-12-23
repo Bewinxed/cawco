@@ -120,6 +120,8 @@ export interface FolderMovesDeps {
     machines: Iterable<string>,
     folderMoved: boolean
   ) => void;
+  /** What sessions were sent while the move held them goes to them, waking one at rest. */
+  readonly release: (instanceIds: readonly string[]) => void;
   /** A paused session started again on its conversation, in its row's folder: why not, or nothing. */
   readonly resume: (instanceId: string) => string | undefined;
   /** A session's name as the board shows it. */
@@ -1833,6 +1835,10 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
     }
   };
 
+  /** A move is over: what its sessions were sent meanwhile goes to them, those it could not start again included. */
+  const releaseHeld = ({ state }: FolderMoveRow): void =>
+    deps.release(state.sessions.map((one) => one.instanceId));
+
   const stepFailed = (id: string, error: unknown): void => {
     const row = db.folderMoves.row(id);
     if (!(row && isStep(row.stage))) {
@@ -1864,7 +1870,13 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
       }
       advancing.add(id);
       return Effect.tryPromise({
-        try: () => runSteps(id),
+        try: async () => {
+          await runSteps(id);
+          const row = db.folderMoves.row(id);
+          if (row?.stage === "done") {
+            releaseHeld(row);
+          }
+        },
         catch: (error) => error,
       }).pipe(
         Effect.catch((error) => Effect.sync(() => stepFailed(id, error))),
@@ -1954,6 +1966,7 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
         : { ...one, resumed: true };
     });
     const settled = update(id, undefined, (state) => ({ ...state, sessions }));
+    releaseHeld(settled ?? row);
     console.log(`[folder-moves] ${id}: called off at ${step}`);
     return resultOf(settled ?? row);
   };
@@ -2044,6 +2057,7 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
   const resumeAll = (): void => {
     for (const row of db.folderMoves.rows()) {
       if (row.stage === "done" || row.stage === "calledOff") {
+        releaseHeld(row);
         forgetLater(row.id);
       } else if (isStep(row.stage)) {
         goOn(row.id);

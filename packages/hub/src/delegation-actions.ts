@@ -695,6 +695,8 @@ const HOLD_WORDS: Record<Exclude<SendHold, "paused">, string> = {
     "It is stopped, and only a person or its parent starts it again, so the message is kept at the hub and goes to it when one of them next writes to it.",
   limit:
     "Its account is at its usage limit, so the message is kept at the hub and goes to the session as soon as it can run again: at the reset, on another account, or once it goes on from a summary.",
+  moving:
+    "Its project's folder is moving and it is paused for that, so the message is kept at the hub and goes to it once the move has started it again, or has been called off.",
   signin:
     "Its account's sign-in was refused and no other account can take it, so the message is kept at the hub and goes to the session once its account is signed in again or another account comes free.",
   compacting:

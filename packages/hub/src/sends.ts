@@ -57,6 +57,7 @@ import type { PublicInstanceRow } from "./db/instances";
 import { keptSend, type SentMessageRow } from "./db/sends";
 import type { SendHold, StoredSendRefusal } from "./db/stored-types";
 import type { TurnChoice } from "./decide";
+import { folderMoveHold } from "./folder-move-holds";
 import type { Unstored } from "./hub-shapes";
 import {
   FORK_ORIGIN,
@@ -387,12 +388,13 @@ interface WorkHolds {
   finishing: boolean;
   first: WorkHold | undefined;
   held: boolean;
+  moving: boolean;
   paused: boolean;
 }
 
 type WorkHold = Extract<
   SendHold,
-  "paused" | "finishing" | "held" | "recut" | "blocked"
+  "paused" | "moving" | "finishing" | "held" | "recut" | "blocked"
 >;
 
 const NO_WORK_HOLD: WorkHolds = {
@@ -400,6 +402,7 @@ const NO_WORK_HOLD: WorkHolds = {
   finishing: false,
   first: undefined,
   held: false,
+  moving: false,
   paused: false,
 };
 
@@ -408,11 +411,15 @@ const firstWorkHold = (holds: {
   blocked: boolean;
   finishing: boolean;
   held: boolean;
+  moving: boolean;
   paused: boolean;
   recut: boolean;
 }): WorkHold | undefined => {
   if (holds.paused) {
     return "paused";
+  }
+  if (holds.moving) {
+    return "moving";
   }
   if (holds.blocked) {
     return "blocked";
@@ -2565,15 +2572,15 @@ export const createSends = (ctx: SendsContext) => {
     const limited =
       !(refused || keepAlive || ahead) &&
       heldAtLimit(instanceId, message.origin, message.uuid);
-    // Kept while the owner has its machine paused, its item is blocked or
-    // held or finishing ({@link workHoldOf}): the cut of a retired workspace
+    // Kept while the owner has its machine paused, its folder is moving, its
+    // item is blocked or held or finishing ({@link workHoldOf}): the cut of a retired workspace
     // starts as soon as anything holds this send.
-    const { paused, held, blocked, finishing } =
+    const { paused, moving, held, blocked, finishing } =
       refused || keepAlive
         ? NO_WORK_HOLD
         : workHoldOf(instanceId, machineId, message.origin, "every-hold");
     const agent = refused ? undefined : ctx.registry.agent(machineId);
-    const keptForItsSession = kept || held || finishing || blocked;
+    const keptForItsSession = kept || moving || held || finishing || blocked;
     const keptInHub = keptForItsSession || paused;
     // Held for a machine inside its window, never failed there (core
     // handover.ts `send`). Kept for its machine alone, it waits only on a
@@ -2804,7 +2811,8 @@ export const createSends = (ctx: SendsContext) => {
   /**
    * THE ONE READING of what a session's machine and item hold a send for
    * (its order, {@link holdOf}, {@link owedHeld} and
-   * {@link deliverToSession} all read it): its machine's pause, its item
+   * {@link deliverToSession} all read it): its machine's pause, a move of its
+   * folder (folder-moves.ts, which releases it as it ends), its item
    * blocked, its item's finish, its item's hold, the workspace of a held item
    * retired and cut again. `first` is what the send is said to wait for.
    *
@@ -2824,6 +2832,7 @@ export const createSends = (ctx: SendsContext) => {
     const paused = ctx.machinePause.until(machineId) !== undefined;
     const held = !!origin && ctx.workItems.heldFor(instanceId, origin);
     const blocked = ctx.workItems.blockedFor(instanceId);
+    const moving = folderMoveHold(instanceId) !== undefined;
     // Kept while a retired workspace is cut again for it: the cut starts now.
     if (cutWhen === "every-hold" && held) {
       ctx.workItems.recutFor(instanceId);
@@ -2835,11 +2844,18 @@ export const createSends = (ctx: SendsContext) => {
       !!origin && ctx.workItems.finishingFor(instanceId, origin);
     const recut =
       held && !!origin && ctx.workItems.recutHold(instanceId, origin);
-    const first = firstWorkHold({ paused, blocked, finishing, recut, held });
+    const first = firstWorkHold({
+      paused,
+      moving,
+      blocked,
+      finishing,
+      recut,
+      held,
+    });
     if (cutWhen === "recut-only" && first === "recut") {
       ctx.workItems.recutFor(instanceId);
     }
-    return { paused, held, blocked, finishing, first };
+    return { paused, moving, held, blocked, finishing, first };
   };
 
   /**

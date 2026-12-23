@@ -37,6 +37,7 @@ import type { DbShape } from "./db";
 import type { PublicInstanceRow } from "./db/instances";
 import { headOf } from "./db/project-work";
 import type { StoredSendRefusal } from "./db/stored-types";
+import { folderMoveHold } from "./folder-move-holds";
 import type { AccountUse, SettledSpawn } from "./hub-shapes";
 import {
   documentFacts,
@@ -1128,7 +1129,12 @@ export const createLaunches = (ctx: LaunchesContext) => {
     if (plan.kind === "refused") {
       return { refused: { reason: plan.reason } };
     }
-    const unlaunched = ctx.launchRefusal(row.id);
+    // A folder move holds what it is sent, never refuses it (sends.ts
+    // `workHoldOf`): only its start is refused meanwhile.
+    const unlaunched =
+      use === "ask" && folderMoveHold(row.id)
+        ? undefined
+        : ctx.launchRefusal(row.id);
     if (unlaunched) {
       return { refused: { reason: unlaunched } };
     }

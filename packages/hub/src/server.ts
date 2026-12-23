@@ -8035,6 +8035,11 @@ export const createServer = (
     },
     projectMoved: (projectId, machines, folderMoved) =>
       projectMoved(projectId, machines, folderMoved),
+    release: (instanceIds) => {
+      for (const instanceId of instanceIds) {
+        releaseOwed({ instanceId });
+      }
+    },
     resume: (instanceId) => {
       const [row] = db.getInstancesByIds([instanceId]);
       if (!row) {

@@ -308,16 +308,19 @@ export const controlDb = (db: BunSQLiteDatabase): ControlDb => {
 
   /** `ids`' rows as a handover reads them. */
   const rowsOf = (tx: Pick<Tx, "select">, ids: readonly string[]) =>
-    tx
-      .select({
-        controlledBy: instances.controlledBy,
-        id: instances.id,
-        parentInstanceId: instances.parentInstanceId,
-        workItemId: instances.workItemId,
-      })
-      .from(instances)
-      .where(inArray(instances.id, [...ids]))
-      .all();
+    // Asked for none, SQLite walks the whole table to say so.
+    ids.length === 0
+      ? []
+      : tx
+          .select({
+            controlledBy: instances.controlledBy,
+            id: instances.id,
+            parentInstanceId: instances.parentInstanceId,
+            workItemId: instances.workItemId,
+          })
+          .from(instances)
+          .where(inArray(instances.id, [...ids]))
+          .all();
 
   /** The delegates among `rows`, by the session each reports to. */
   const byParent = (rows: ReturnType<typeof rowsOf>) =>
