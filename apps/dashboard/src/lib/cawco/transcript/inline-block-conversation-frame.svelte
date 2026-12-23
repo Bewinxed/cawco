@@ -5,7 +5,10 @@
    * transcript's own block (TranscriptBlock) over the conversation's
    * versions (inline-blocks.svelte.ts), so a block's state is the one the
    * transcript gives it: the newest under its name `latest` (or `promoted`
-   * once kept), every earlier one a frozen `fossil`.
+   * once kept), every earlier one a frozen `fossil`. A block draws once it
+   * is near the view, so a conversation taller than a screen stands in a
+   * pane (`pane`), as the app's does: out of one, each window tall enough
+   * for more of its blocks made it taller.
    */
   import MessageBody from "../MessageBody.svelte";
   import { provideMarkdownBlocks } from "../markdown-blocks";
@@ -31,6 +34,7 @@
     kept = [],
     files = {},
     pages = [],
+    pane = false,
   }: {
     /** The agent's replies, oldest first. */
     replies: string[];
@@ -40,6 +44,8 @@
     files?: Record<string, string>;
     /** The page artifacts it made. */
     pages?: FixturePage[];
+    /** It stands in a pane a screen tall, scrolled to its newest reply. */
+    pane?: boolean;
   } = $props();
   provideBlockSources(
     fixtureSources(
@@ -75,14 +81,17 @@
   loadedBlock.InlineBlock = InlineBlock;
 </script>
 
-<div
-  data-slot="transcript"
-  class="tx-columns min-h-0 px-inset pt-items pb-inset"
->
-  {#each messages as message (message.id)}
-    <Turn>
-      <Who name="Claude" timestamp={message.timestamp} />
-      <MessageBody at={message.id} source={message.content} />
-    </Turn>
-  {/each}
+<!-- A reversed column stands at its foot from its first frame. -->
+<div class={[pane && "flex h-220 flex-col-reverse overflow-y-auto fold-flat"]}>
+  <div
+    data-slot="transcript"
+    class={["tx-columns px-inset pt-items pb-inset", pane && "shrink-0"]}
+  >
+    {#each messages as message (message.id)}
+      <Turn>
+        <Who name="Claude" timestamp={message.timestamp} />
+        <MessageBody at={message.id} source={message.content} />
+      </Turn>
+    {/each}
+  </div>
 </div>

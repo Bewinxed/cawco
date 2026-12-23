@@ -69,7 +69,11 @@
 
 <!-- The window the form opens in, whole: its states file crops each frame
      to it, so the form's popovers and tooltips are drawn where they land,
-     placed against this window as the product places them. -->
+     placed against this window as the product places them. A crop to a part
+     of the form never stands still: the cut moves this window so the part
+     meets the frame's corner, the form's popover hangs from the trigger in
+     it but is held inside the screen, so each cut moved the part again,
+     until its trigger was off the screen and the popover hid. -->
 <div class="h-220 w-screen p-inset" data-form-window>
   <button
     bind:this={anchor}

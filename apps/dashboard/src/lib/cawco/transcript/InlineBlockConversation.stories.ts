@@ -35,9 +35,10 @@ export default {
 /** One reply that draws a block, then redraws it under the same name: the first folds, the second is the newest. */
 export const RevisedInOneReply = {};
 
-/** Twelve replies, each redrawing the release figures: eleven frozen versions and one live block. */
+/** Twelve replies, each redrawing the release figures: eleven frozen versions and one live block, in a pane at its newest reply. */
 export const LongConversation = {
   args: {
+    pane: true,
     replies: Array.from(
       { length: 12 },
       (_, at) =>

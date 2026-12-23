@@ -12,16 +12,12 @@ const row = (n: number) =>
   `[data-slot="model"] [data-slot="list"] > :nth-child(${n} of :has([data-pick-row])) [data-pick-row]`;
 const EFFORT = "#session-effort";
 const MODE = "#session-permission";
-/** The row and the popover its chips open. */
-const WITH_POPOVER = {
-  crop: { selector: ['[data-slot="model"]', "[data-ns-pop]"], pad: 8 },
-};
 
 export default {
   title: "Spawn/Model row chips",
   component: NewSessionPressesLive,
   args: { presses: [], again: 0 },
-  parameters: { viewport: 1440, crop: { selector: '[data-slot="model"]' } },
+  parameters: { viewport: 1440, crop: { selector: "[data-form-window]" } },
   async beforeEach() {
     const fleet = await import("./fixtures/new-session-fleet");
     const { standHub } = await import("../hub/hub-fixture");
@@ -36,16 +32,14 @@ export const Chips = {};
 /** Opus 5.5's effort, its picker open. */
 export const OpusEffort = {
   args: { presses: [EFFORT] },
-  parameters: WITH_POPOVER,
 };
 
 /** The permission mode's picker open. */
-export const Mode = { args: { presses: [MODE] }, parameters: WITH_POPOVER };
+export const Mode = { args: { presses: [MODE] } };
 
 /** Sonnet 5.5 picked (the list's fourth row), its effort's picker open. */
 export const SonnetEffort = {
   args: { presses: [row(4), EFFORT] },
-  parameters: WITH_POPOVER,
 };
 
 /** pi's GPT-5 picked, its effort's picker open. */
@@ -57,7 +51,6 @@ export const PiEffort = {
       EFFORT,
     ],
   },
-  parameters: WITH_POPOVER,
 };
 
 /** On a phone: Opus 5.5's effort, its picker open. */
@@ -65,6 +58,6 @@ export const OpusEffortPhone = {
   args: { presses: [EFFORT] },
   parameters: {
     viewport: 390,
-    crop: { selector: '[data-slot="drawer-content"]' },
+    crop: { selector: "[data-form-window]" },
   },
 };
