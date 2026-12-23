@@ -32,6 +32,7 @@ import {
 } from "effect";
 import { dataOf, reached, refusalText, succeeded } from "../client";
 import { LOCAL_DASHBOARD_PORT } from "../config";
+import { dashboardsAt } from "../preview-dashboards";
 import { labelOf, originFor } from "../preview-hosts";
 import { createStaleTabs } from "../preview-stale";
 import { createTailnetDoors } from "../tailnet-doors";
@@ -220,10 +221,24 @@ const previewServer = Effect.gen(function* () {
     },
   };
 
+  /** Host mode's pattern when `at` is a name of its; undefined for a preview reached at its port. */
+  const namedAt = (at: URL) => {
+    const pattern = listeners.hostPattern();
+    return pattern &&
+      (at.hostname === pattern.domain ||
+        at.hostname.endsWith(`.${pattern.domain}`))
+      ? pattern
+      : undefined;
+  };
+  /** The dashboards a browser that reached a preview at `at` reaches (preview-dashboards.ts). */
+  const dashboards = (at: URL): string[] =>
+    dashboardsAt(at, parents, namedAt(at) === undefined);
+
   // Late-bound: the listeners answer through serve, which reads their ports.
   const env = {
     letGo,
     parents: () => parents,
+    dashboards,
     allow: (key: string, origin: string) => {
       const held = ancestors.get(key) ?? new Set<string>();
       held.add(origin);
@@ -239,7 +254,7 @@ const previewServer = Effect.gen(function* () {
   };
   const serve = createServe(env, createUpstreams(env));
   const stale = createStaleTabs({
-    dashboards: () => parents,
+    dashboardAt: (at) => dashboards(at)[0],
     kindOf: (id) => store.artifact(id)?.kind,
     originOf: (id) => {
       const row = store.artifact(id);
@@ -267,13 +282,9 @@ const previewServer = Effect.gen(function* () {
         }
         ({ port } = dataOf(answer));
       }
-      const pattern = listeners.hostPattern();
-      const named =
-        pattern &&
-        (at.hostname === pattern.domain ||
-          at.hostname.endsWith(`.${pattern.domain}`));
+      const pattern = namedAt(at);
       return {
-        origin: named
+        origin: pattern
           ? originFor(pattern, pattern.key === "port" ? port : labelOf(key))
           : `${at.protocol}//${at.hostname}:${port}`,
       };

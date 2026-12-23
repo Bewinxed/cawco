@@ -38,7 +38,11 @@ import {
   type StoreSocketEnd,
   type storeSocket,
 } from "./artifacts/sync";
-import { type WriteKeyring, writesWith } from "./artifacts/write-key";
+import {
+  keyringFor,
+  type WriteKeyring,
+  writesWith,
+} from "./artifacts/write-key";
 import { takeErrorReport } from "./dashboard-errors";
 import type { StoreKey } from "./db/page-stores";
 import type { PreviewPassesDb } from "./db/preview-passes";
@@ -61,6 +65,7 @@ import {
   DOCUMENT_PATH,
   type HubSays,
   isPreviewServer,
+  KEYLESS_HEADER,
   LOCK_HEADER,
   OPEN_PATH,
   ORIGIN_PATH,
@@ -320,6 +325,7 @@ const asSent = (
   request: Request
 ): {
   agent: boolean;
+  keyless: boolean;
   browser: string | null;
   sent: Request;
   lockDomain: string | null;
@@ -337,6 +343,8 @@ const asSent = (
   headers.delete(VIEWER_HEADER);
   const browser = headers.get(BROWSER_HEADER);
   headers.delete(BROWSER_HEADER);
+  const keyless = headers.has(KEYLESS_HEADER);
+  headers.delete(KEYLESS_HEADER);
   const hasBody = !(request.method === "GET" || request.method === "HEAD");
   return {
     sent: new Request(reached, {
@@ -347,6 +355,7 @@ const asSent = (
     lockDomain: lock === null || lock === "port" ? null : lock,
     agent,
     browser,
+    keyless,
   };
 };
 
@@ -354,9 +363,12 @@ export const previewControlRoutes = (
   link: PreviewLinkShape,
   deps: PreviewControlDeps
 ) => {
-  /** The page keys that paired browser `device`'s write keys stand on; null for a pass that is no paired browser's. */
-  const keyringOf = (device: string | null | undefined): WriteKeyring =>
-    device ? deps.pageKeys(device) : null;
+  /** The page keys that paired browser `device`'s write keys stand on, and none where its pass is from before it had any (`keyless`); null for a pass that is no paired browser's. */
+  const keyringOf = (
+    device: string | null | undefined,
+    keyless: boolean
+  ): WriteKeyring =>
+    device ? keyringFor(deps.pageKeys(device), keyless) : null;
   /** Each origin's doc sockets the server relays, by the hub's socket id. */
   const synced = new Map<string, ArtifactSocketEnd>();
   /** Each page's store socket the preview server relays, by Elysia's socket id. */
@@ -580,7 +592,7 @@ export const previewControlRoutes = (
         try {
           return await onOrigin(relayed.sent, key, relayed.lockDomain, {
             agent: relayed.agent,
-            keyring: keyringOf(relayed.browser),
+            keyring: keyringOf(relayed.browser, relayed.keyless),
           });
         } catch (error) {
           previewFailed(
@@ -603,7 +615,10 @@ export const previewControlRoutes = (
           ws.close(4404, "This origin serves no such artifact.");
           return;
         }
-        const keyring = keyringOf(ws.headers[BROWSER_HEADER]);
+        const keyring = keyringOf(
+          ws.headers[BROWSER_HEADER],
+          ws.headers[KEYLESS_HEADER] !== undefined
+        );
         const end: ArtifactSocketEnd = {
           data: {
             artifactId: artifact,

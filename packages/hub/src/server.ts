@@ -2110,6 +2110,7 @@ export const createServer = (
     pageProject,
     publishPreview,
     runsCode,
+    sharedKeyOf,
     shownFrame,
   } = createArtifactPages(ctx);
   const {
@@ -5950,8 +5951,18 @@ export const createServer = (
       ) {
         return true;
       }
-      if (runsCode(artifactId)) {
+      // An HTML page nowhere else. A decision page that shows a design still
+      // is on the origins every other one stands on: a view of it opened
+      // there before it had its own (by an earlier hub, or before it showed
+      // the design) goes on writing there, on its write key, for as long as
+      // that origin and the view's pass stand. No document of it is served
+      // there (preview-server/store.ts `servedOn`): a tab that loads that
+      // address goes on to the artifact's own (preview-stale.ts).
+      if (artifacts.program(artifactId) === undefined && runsCode(artifactId)) {
         return false;
+      }
+      if (sharedKeyOf(artifactId) === key) {
+        return true;
       }
       // Another session's artifact its delegation tree's session shows in
       // its own panel, or as a Canvas or Preview piece of a decision page of

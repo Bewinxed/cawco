@@ -52,10 +52,25 @@ const writeKeyOf = (
 
 /**
  * The page keys whose write keys a pass or a caller may write with: those of
- * the paired browser it is, as they stand now (db hub-auth.ts `pageKeys`);
- * null for one that has none, whose write key stands on no page key.
+ * the paired browser it is, as they stand now (db hub-auth.ts `pageKeys`),
+ * and none (null) where its pass is from before its pages had keys, for the
+ * pages that pass opened then ({@link keyringFor}); null for one that has
+ * none, whose write key stands on no page key.
  */
-export type WriteKeyring = readonly string[] | null;
+export type WriteKeyring = readonly (string | null)[] | null;
+
+/**
+ * The keyring of a paired browser whose page keys are `pages`. A page it
+ * opened before its pages had keys, still open since, holds a write key that
+ * stands on none, and writes with it for as long as the pass that opened it
+ * stands (`keyless`: the pass is from before every page key of its browser,
+ * preview-server/store.ts `beforeKeys`). No load brings such a browser that
+ * write key now (preview-server/serve.ts `personsLoad`).
+ */
+export const keyringFor = (
+  pages: readonly string[],
+  keyless: boolean
+): WriteKeyring => (keyless ? [...pages, null] : pages);
 
 /** The grants `keyring` may hold a write key on. */
 const grantsOf = (
@@ -65,7 +80,8 @@ const grantsOf = (
     ? [{ page: null, words: false }]
     : keyring.flatMap((page) => [
         { page, words: false },
-        { page, words: true },
+        // One that stands on no page key was never of the comments alone.
+        ...(page === null ? [] : [{ page, words: true }]),
       ]);
 
 const same = (want: string, said: string): boolean => {

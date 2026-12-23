@@ -5,9 +5,10 @@
  *
  * - a tab (`Sec-Fetch-Dest: document`) at a page's or a canvas's
  *   address on an origin that doesn't serve it: the person's pass to the
- *   artifact's own tab on the dashboard (core `artifactTabPath`), on the
- *   dashboard origin this browser reached the same host by; a session's
- *   pass that opens the artifact's origin (`artifact_browse`) to that
+ *   artifact's own tab on the dashboard (core `artifactTabPath`), where
+ *   this browser reaches it (preview-dashboards.ts); a session's
+ *   pass that opens the artifact's origin (`artifact_browse`), and the
+ *   person's while no dashboard is known to answer it, to that
  *   origin where it stands now, the same path, its pass carried there
  *   (a port's pass is set on its host, a name's on the names' domain).
  *   The preview server sends these ({@link createStaleTabs}).
@@ -63,8 +64,8 @@ export const staleEntry = async (
 
 /** What the stale tabs need of the server around them. */
 export interface StaleTabsEnv {
-  /** Every origin that may frame a preview now: the dashboards a tab is sent to. */
-  dashboards: () => string[];
+  /** The dashboard a tab at `at` is sent to (preview-dashboards.ts); undefined while none is known to answer there. */
+  dashboardAt: (at: URL) => string | undefined;
   /** An artifact's kind; undefined when there is none. */
   kindOf: (artifactId: string) => ArtifactKind | undefined;
   /** The origin that serves an artifact, by its key; undefined when there is none. */
@@ -75,7 +76,7 @@ export interface StaleTabsEnv {
 }
 
 export function createStaleTabs({
-  dashboards,
+  dashboardAt,
   kindOf,
   originOf,
   servedOn,
@@ -107,14 +108,12 @@ export function createStaleTabs({
     if (!artifactId) {
       return null;
     }
-    if (passOf(request, lock, undefined)) {
-      const parents = dashboards();
-      const dashboard =
-        parents.find((one) => new URL(one).hostname === url.hostname) ??
-        parents[0];
-      return dashboard
-        ? Response.redirect(`${dashboard}${artifactTabPath(artifactId)}`, 302)
-        : null;
+    const dashboard = passOf(request, lock, undefined) && dashboardAt(url);
+    if (dashboard) {
+      return Response.redirect(
+        `${dashboard}${artifactTabPath(artifactId)}`,
+        302
+      );
     }
     const origin = originOf(artifactId);
     if (!(origin && passOf(request, lock, origin))) {

@@ -116,16 +116,17 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
    */
   const runsCode = (id: string): boolean => ctx.artifacts.runsCode(id);
 
-  /** The key of the origin that serves artifact `id` (preview.ts `originOf`): its own where it runs code ({@link runsCode}), a project's page its project's, else its session's. */
-  const originKeyOf = (id: string): string | undefined => {
-    if (runsCode(id)) {
-      return embedKeyOf(id);
-    }
+  /** The key of the origin artifact `id` shares with its project's or its session's others; undefined for one neither holds. */
+  const sharedKeyOf = (id: string): string | undefined => {
     const project = pageProject(id);
     return project
       ? projectOrigin(project)
       : (ctx.db.artifacts.get(id)?.instanceId ?? undefined);
   };
+
+  /** The key of the origin that serves artifact `id` (preview.ts `originOf`): its own where it runs code ({@link runsCode}), else the one it shares ({@link sharedKeyOf}). */
+  const originKeyOf = (id: string): string | undefined =>
+    runsCode(id) ? embedKeyOf(id) : sharedKeyOf(id);
 
   /**
    * The key of the origin a frame of what the hub itself serves (a page, a
@@ -859,6 +860,7 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     pageProject,
     runsCode,
     originKeyOf,
+    sharedKeyOf,
     browserKeyOf,
     frameOrigin,
     embedKeyOf,

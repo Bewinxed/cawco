@@ -19,7 +19,7 @@ import {
 } from "../db/artifact-documents";
 import { type ArtifactRow, artifactOf } from "../db/artifacts";
 import { pageKeysOf } from "../db/hub-auth";
-import { previewPassesDb } from "../db/preview-passes";
+import { type LivePass, previewPassesDb } from "../db/preview-passes";
 import {
   artifactOrigin,
   originOfKey,
@@ -129,6 +129,10 @@ export const openPreviewStore = (path = DB_PATH) => {
     /** The dashboard origins paired browser `deviceId`'s pages hold a key at (db/hub-auth.ts). */
     pageKeyOrigins: (deviceId: string): string[] =>
       pageKeys.all({ deviceId }).map(({ origin }) => origin),
+    /** Whether paired browser's pass `pass` was given before any page key the browser holds: what it opened then holds a write key that stands on none (artifacts/write-key.ts `keyringFor`). */
+    beforeKeys: ({ createdAt, deviceId }: LivePass): boolean =>
+      deviceId !== null &&
+      pageKeys.all({ deviceId }).every((key) => createdAt < key.createdAt),
     /** Whether the person holds a live pass on a device (db/preview-passes.ts `person`). */
     person: passes.person,
     artifact,

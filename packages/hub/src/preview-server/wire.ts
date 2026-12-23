@@ -80,6 +80,8 @@ export const AGENT_VIEWER = "agent";
  * stands on that device's page keys (artifacts/write-key.ts).
  */
 export const BROWSER_HEADER = "x-cawco-preview-browser";
+/** Beside {@link BROWSER_HEADER}: that pass is from before the browser's pages had keys (store.ts `beforeKeys`). */
+export const KEYLESS_HEADER = "x-cawco-preview-keyless";
 
 const TOKEN_LABEL = "cawco preview server v1";
 
