@@ -1,4 +1,8 @@
-import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
+import {
+  ASK_USER_QUESTION,
+  BROWSER_ASK_TOOL,
+  CONNECT_ASK_TOOL,
+} from "@cawco/core/ask-tools";
 import type { AskAnswer, AskRecord, AskWithdrawnBy } from "@cawco/core/asks";
 import type { ArrivingAsk, ParkedAsk } from "@cawco/core/frames";
 import type { InstanceRow } from "@cawco/core/protocol";
@@ -107,7 +111,8 @@ type Presenter = (envelope: ArrivingAsk) => void;
  * an {@link ASK_USER_QUESTION}, which every card, push and answer path
  * draws and answers as a question, its `blocks` with it for the card's line
  * (core permission-presentation.ts); an approve ask as the CawCo call it
- * approves. `askId` marks both as the hub's own. A permit routed to its
+ * approves; a connect or browser ask as the call that asked it, its card's
+ * facts beside the input. `askId` marks each as the hub's own. A permit routed to its
  * session's parent carries `routedTo`, as its live prompt did, so every
  * screen and push that left the prompt to the parent leaves the permit too.
  */
@@ -132,6 +137,27 @@ export const askEnvelope = (
   // A permit is the harness's own prompt, by the harness's tool name.
   if (asked.kind === "permit") {
     return parkedToolAsk(asker, ask.id, asked.tool, asked.input, where);
+  }
+  if (asked.kind === "connect") {
+    const { access, reason, server } = asked.connect;
+    return parkedToolAsk(
+      asker,
+      ask.id,
+      CONNECT_ASK_TOOL,
+      { reason, server, access },
+      { ...where, connectAsk: asked.connect }
+    );
+  }
+  // The page it is pinned to stays with the hub.
+  if (asked.kind === "browser") {
+    const { origin, reason } = asked.browser;
+    return parkedToolAsk(
+      asker,
+      ask.id,
+      BROWSER_ASK_TOOL,
+      { reason, origin },
+      { ...where, browserAsk: asked.browser }
+    );
   }
   return parkedToolAsk(
     asker,

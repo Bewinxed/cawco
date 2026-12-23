@@ -1,63 +1,68 @@
 /**
  * `connect_ask`: a session asks the person to sign the hub in to one of the
  * fleet's MCP servers that signs in with OAuth (Configure › MCP, hub
- * fleet-mcp.ts), so its tools reach the session. The ask parks as the
- * session's `permission_request` for {@link CONNECT_ASK_TOOL}, carrying the
- * server, the reason, the provider's page and the access it signs in with
- * ({@link ConnectAskFrame}), so it stands as a card in the session's
- * transcript at the call, in Needs you and on the phone, and the call waits.
+ * fleet-mcp.ts), so its tools reach the session. The ask is a row of the
+ * hub's asks (asks.ts, kind `connect`), carrying the server, the reason,
+ * the provider's page and the access it signs in with
+ * ({@link ConnectAskFrame}): a card in the session's transcript at the
+ * call, in Needs you and on the phone. The call answers as it asks, and the
+ * ask's answer reaches the session as a message that wakes it, as every
+ * ask's does; it stays through the session's process ending and a restart
+ * of the hub.
  *
  * Connect is the hub's own sign-in for that server (`POST
  * /api/fleet/mcp/:name/sign-in`, with the ask's access): the hub keeps the
  * credential, sealed, and every session with the server gets its tools.
- * The sign-in landing ({@link ConnectAsks.signedIn}) takes the card down;
- * the call is answered once the asking session has taken the sign-in
- * ({@link ConnectAsks.taking}: its machine's fleet sync wrote it, and its
- * harness redialled the server), with as whom and with what access when
- * the server's tools are in its tool list, and with its harness's words
- * when they are not. Not now answers it as declined. A server the hub is
- * signed in to already raises no card: the session is asked whether it
- * holds the server's tools, taking it again where it holds it broken
- * ({@link ConnectAsksDeps.heal}), and its answer is read the same way. So
- * "connected" is said only of a server the session holds. A session has
- * one connect ask open at a time; one whose session ends before it is
- * answered is refused with it ({@link ConnectAsks.ended}). A waiting call
- * ends with the hub that held it.
+ * The sign-in landing, from the card or the MCP page
+ * ({@link ConnectAsks.signedIn}), takes the card down; the session is told
+ * once it has taken the sign-in ({@link ConnectAsks.taking}: its machine's
+ * fleet sync wrote it, and its harness redialled the server), with as whom
+ * and with what access when the server's tools are in its tool list, and
+ * with its harness's words when they are not. So "connected" is said only
+ * of a server the session holds. A sign-in no such take answered is looked
+ * at again as its machine's next fleet report or register comes
+ * ({@link ConnectAsks.look}), the one after a hub restart included: a
+ * session with a process is asked what it holds
+ * ({@link ConnectAsksDeps.heal}), and one with none is woken by the word
+ * that the hub is signed in, which claims no more than that. Not now
+ * answers the ask as declined (asks.ts `answer`).
+ *
+ * A server the hub is signed in to already raises no card: the session is
+ * asked whether it holds the server's tools, taking it again where it holds
+ * it broken, and the call answers what it said. That is its machine's
+ * answer, never a wait on the person. A session has one connect ask at a
+ * time.
  *
  * A session whose denied tools cover every tool of the server (its
  * delegate type's, or the fleet baseline's) is refused at once, before any
  * card, in words that say which: a sign-in would bring it nothing.
  */
 
-import { CONNECT_ASK_TOOL } from "@cawco/core/ask-tools";
-import { mcpServerDeniedBy } from "@cawco/core/delegate-types";
 import type {
-  ArrivingAsk,
   ConnectAccess,
   ConnectAccessSet,
-  ConnectAnswer,
   ConnectAskFrame,
-} from "@cawco/core/frames";
+} from "@cawco/core/act-asks";
+import type { AskRecord } from "@cawco/core/asks";
+import { mcpServerDeniedBy } from "@cawco/core/delegate-types";
+import { detach } from "@cawco/core/detach";
 import type { InstanceRow } from "@cawco/core/protocol";
 import type {
   FleetMcpChange,
   FleetMcpTaken,
 } from "@cawco/core/session/controls";
-import type { PermissionResult } from "@cawco/core/session-messages";
 import { askWords } from "@cawco/core/words/asks";
 import { connectAnsweredWords } from "@cawco/core/words/connect-lines";
-import { Deferred, Effect } from "effect";
 import { z } from "zod";
+import type { Asks } from "./asks";
 import type { AskFacts } from "./fleet-mcp";
-import type { HubLifetimeShape } from "./lifetime";
-import { defineTool } from "./mcp-tool";
-import { parkedToolAsk, refuseSecondAsk } from "./parked-ask";
+import { defineTool, sentence } from "./mcp-tool";
 
 /** The session tools connect asks give, by name: what a call is routed by (delegation-mcp.ts). */
 export const CONNECT_TOOLS: ReadonlySet<string> = new Set(["connect_ask"]);
 
 const DESCRIPTION =
-  "Asks the person to sign in to one of the fleet's MCP servers, so its tools reach this session without any credential reaching you. " +
+  "Asks the person to sign in to one of the fleet's MCP servers, so its tools reach this session without any credential reaching you; the answer arrives later as a message while you carry on. " +
   "Use it when you need a server's tools and they are missing or refused for want of a sign-in.";
 
 /** What a session is denied, by where each denial comes from. */
@@ -74,6 +79,8 @@ export type FleetMcpTook =
 
 /** How connect asks reach the rest of the hub. */
 export interface ConnectAsksDeps {
+  /** The hub's asks (asks.ts), which keep each one and tell its answer. */
+  readonly asks: Pick<Asks, "act" | "acted" | "outcome" | "standing">;
   /** What `actor`'s session is denied, as its spawn resolved it. */
   readonly denials: (actor: InstanceRow) => SessionDenials;
   /** What an ask for the server says (fleet-mcp.ts `askFacts`); throws the sentence the agent reads. */
@@ -84,23 +91,19 @@ export interface ConnectAsksDeps {
    * named): its harness's answer, or none in time. Never rejects.
    */
   readonly heal: (actor: InstanceRow, server: string) => Promise<FleetMcpTook>;
-  /** The hub's lifetime, which a call waiting on the person's answer awaits it on. */
-  readonly lifetime: HubLifetimeShape;
-  /** Parks the ask for the person: the pending ledger, every screen, push. */
-  readonly park: (envelope: ArrivingAsk) => void;
+  /** The session `instanceId`, as the hub holds it now. */
+  readonly instance: (instanceId: string) => InstanceRow | undefined;
   /** The fleet's MCP servers that sign in with OAuth and reach `actor`'s sessions, by name. */
   readonly servers: (actor: InstanceRow) => string[];
-  /** Takes an answered ask off the pending ledger. */
-  readonly settle: (requestId: string) => void;
-}
-
-interface Waiter {
-  /** The call's answer, settled once: the person's, or its session's take after a sign-in. */
-  answer: Deferred.Deferred<ConnectAnswer, Error>;
-  instanceId: string;
-  server: string;
-  /** The hub signed in to the server: the card is down, and the call waits for the session's take. */
-  signedIn: boolean;
+  /** Whether the hub is signed in to `server` now. */
+  readonly signedIn: (server: string) => boolean;
+  /**
+   * Whether `machineId` is here, with nothing of `server` still on its way
+   * to it: a change that is lands with its fleet sync, whose take answers.
+   */
+  readonly synced: (machineId: string, server: string) => boolean;
+  /** Whether the session has no process, and a message starts one (server.ts `wakesForSend`). */
+  readonly wakes: (instanceId: string) => boolean;
 }
 
 /**
@@ -148,90 +151,113 @@ const refuseDenied = (server: string, denials: SessionDenials): void => {
 };
 
 /**
- * A signed-in ask's call answered by its session's take: connected when the
- * server's tools are in the session's tool list, else refused in its
- * harness's words, or because its machine did not say.
+ * What a session's take of a signed-in server came to, in words: connected
+ * when the server's tools are in its tool list (`said`), else its
+ * harness's words, or that its machine did not say (`failed`).
  */
-/** Answers `waiter`'s call with `answer`. */
-const resolveWaiter = (waiter: Waiter, answer: ConnectAnswer): void => {
-  Deferred.doneUnsafe(waiter.answer, Effect.succeed(answer));
-};
-
-/** Answers `waiter`'s call with a refusal in `error`'s words. */
-const rejectWaiter = (waiter: Waiter, error: Error): void => {
-  Deferred.doneUnsafe(waiter.answer, Effect.fail(error));
-};
-
-const answerFromTake = (
-  waiter: Waiter,
+const tookWords = (
+  server: string,
   took: FleetMcpTook,
   facts: ConnectAsksDeps["facts"]
-): void => {
-  const { server } = waiter;
+): { said: string } | { failed: string } => {
   const taken =
     took.kind === "taken"
       ? took.servers.find((one) => one.name === server)
       : undefined;
   if (!taken) {
-    rejectWaiter(waiter, new Error(askWords.connectTakeUnanswered(server)));
-  } else if (taken.holds) {
-    const now = facts(server);
-    resolveWaiter(waiter, {
+    return { failed: askWords.connectTakeUnanswered(server) };
+  }
+  if (!taken.holds) {
+    const said = `${taken.status}${taken.error ? `, ${taken.error}` : ""}`;
+    return { failed: askWords.connectNotTaken(server, said) };
+  }
+  const { as, held } = facts(server);
+  return {
+    said: connectAnsweredWords({
       outcome: "connected",
       server,
-      as: now.as,
-      access: now.held,
-    });
-  } else {
-    const said = `${taken.status}${taken.error ? `, ${taken.error}` : ""}`;
-    rejectWaiter(waiter, new Error(askWords.connectNotTaken(server, said)));
-  }
+      as,
+      access: held,
+    }),
+  };
 };
 
-export const createConnectAsks = (deps: ConnectAsksDeps) => {
-  /** Calls waiting on the person, by the ask's request id. */
-  const waiting = new Map<string, Waiter>();
+/** The connect asks of `asks`, each with the server it names. */
+const connects = (
+  asks: readonly AskRecord[]
+): { ask: AskRecord; server: string }[] =>
+  asks.flatMap((ask) =>
+    ask.asked.kind === "connect"
+      ? [{ ask, server: ask.asked.connect.server }]
+      : []
+  );
 
-  /** `requestId`'s call, if it still waits, answered from its session's take ({@link answerFromTake}). */
-  const answerOne = (requestId: string, took: FleetMcpTook): void => {
-    const waiter = waiting.get(requestId);
-    if (waiter) {
-      waiting.delete(requestId);
-      answerFromTake(waiter, took, deps.facts);
-    }
+export const createConnectAsks = (deps: ConnectAsksDeps) => {
+  /** The signed-in asks whose session is being asked what it holds now, by request id: one question each. */
+  const asking = new Set<string>();
+
+  /** Ask `id`'s session answered `took`: it is told what that comes to. */
+  const answerFromTake = (
+    id: string,
+    server: string,
+    took: FleetMcpTook
+  ): void => {
+    asking.delete(id);
+    deps.asks.outcome(id, tookWords(server, took, deps.facts));
   };
 
+  /**
+   * A signed-in ask nothing is answering yet, answered from its session as
+   * it stands: asked what it holds, or, with no process, told that the hub
+   * is signed in, which starts one. Nothing while its machine is away or
+   * has yet to take the sign-in: its next sync or register looks again.
+   */
+  const lookOne = (ask: AskRecord, server: string): void => {
+    const row = deps.instance(ask.instanceId);
+    if (!row || asking.has(ask.id) || !deps.synced(row.machineId, server)) {
+      return;
+    }
+    if (deps.wakes(row.id)) {
+      deps.asks.outcome(ask.id, { failed: askWords.connectAsleep(server) });
+      return;
+    }
+    asking.add(ask.id);
+    detach(
+      deps.heal(row, server).then((took) => {
+        answerFromTake(ask.id, server, took);
+      }),
+      `connect ask ${ask.id}`
+    );
+  };
+
+  /** The asks signed in for whose session is yet to answer. */
+  const signedInAsks = () =>
+    connects(deps.asks.standing("connect")).filter(
+      ({ ask }) => ask.state === "answered"
+    );
+
   const asks = {
-    /** Parks `actor`'s connect ask and waits for the person's answer. */
+    /** Puts `actor`'s connect ask to the person, or, for a server signed in to already, asks its session what it holds: the words the call answers. */
     async ask(
       actor: InstanceRow,
       input: { access?: ConnectAccess; reason: string; server: string },
       toolUseId?: string
-    ): Promise<ConnectAnswer> {
+    ): Promise<string> {
       const server = serverNamed(input.server, deps.servers(actor));
       refuseDenied(server, deps.denials(actor));
-      refuseSecondAsk(waiting, actor.id, "connect");
       const facts = deps.facts(server);
-      const requestId = crypto.randomUUID();
-      const answer = Deferred.makeUnsafe<ConnectAnswer, Error>();
-      waiting.set(requestId, {
-        answer,
-        instanceId: actor.id,
-        server,
-        signedIn: facts.signedIn,
-      });
-      // The promise edge of the wait for the call's answer.
-      const answered = deps.lifetime.run(Deferred.await(answer));
       if (facts.signedIn) {
-        // Signed in already: no card, and the session's own reading of the
-        // server answers, as a sign-in's take does ({@link taking}).
         console.log(
-          `[connect] ${actor.id} asks for ${server}, signed in already: its session says whether it holds it (${requestId})`
+          `[connect] ${actor.id} asks for ${server}, signed in already: its session says whether it holds it`
         );
-        answerOne(requestId, await deps.heal(actor, server));
-        return await answered;
+        const took = await deps.heal(actor, server);
+        const told = tookWords(server, took, deps.facts);
+        if ("failed" in told) {
+          throw new Error(told.failed);
+        }
+        return told.said;
       }
-      const ask: ConnectAskFrame = {
+      const connect: ConnectAskFrame = {
         access: accessOf(
           facts.offers,
           input.access,
@@ -242,74 +268,26 @@ export const createConnectAsks = (deps: ConnectAsksDeps) => {
         server,
         url: facts.url,
       };
-      deps.park(
-        parkedToolAsk(
-          actor,
-          requestId,
-          CONNECT_ASK_TOOL,
-          { reason: input.reason, server, access: ask.access },
-          {
-            connectAsk: ask,
-            ...(toolUseId ? { toolUseId } : {}),
-          }
-        )
-      );
-      console.log(
-        `[connect] ${actor.id} asks the person to connect ${server}${ask.again ? " again" : ""} (${requestId})`
-      );
-      return await answered;
-    },
-
-    /** Whether `requestId` is a connect ask still waiting: {@link answer}'s to settle. */
-    owns(requestId: string): boolean {
-      return waiting.has(requestId);
-    },
-
-    /**
-     * The person's answer from an ask card (`answerPendingPermission`): Not
-     * now answers the call with their words. An Approve is refused: a
-     * connect ask is answered by signing in (Connect on its card).
-     */
-    answer(requestId: string, result: PermissionResult): Promise<void> {
-      const waiter = waiting.get(requestId);
-      if (!waiter || waiter.signedIn) {
-        return Promise.reject(new Error("That request is no longer pending."));
-      }
-      if (result.behavior === "allow") {
-        return Promise.reject(
-          new Error(
-            "A connect ask is answered by signing in. Press Connect on its card, or Not now."
-          )
-        );
-      }
-      waiting.delete(requestId);
-      deps.settle(requestId);
-      resolveWaiter(waiter, {
-        outcome: "declined",
-        server: waiter.server,
-        words: result.message.trim(),
-      });
-      return Promise.resolve();
+      return deps.asks.act(actor, { kind: "connect", connect }, toolUseId);
     },
 
     /**
      * The hub signed in to `server`: every card asking for it comes down.
-     * Each call waits on, for its session to take the sign-in
-     * ({@link taking}): the session's tools are not the hub's to answer for.
+     * Each session is told once it has taken the sign-in ({@link taking}):
+     * its tools are not the hub's to answer for.
      */
     signedIn(server: string): void {
-      for (const [requestId, waiter] of waiting) {
-        if (waiter.server === server && !waiter.signedIn) {
-          waiter.signedIn = true;
-          deps.settle(requestId);
+      for (const one of connects(deps.asks.standing("connect"))) {
+        if (one.server === server && deps.asks.acted(one.ask.id)) {
+          lookOne(one.ask, server);
         }
       }
     },
 
     /**
-     * `instanceId`'s session is sent `changes` to take (hub server.ts
+     * `instanceId`'s session is sent `changes` to take (hub fleet-sources.ts
      * `sendMcpChanges`, after its machine's fleet sync wrote them): the
-     * answer to each of its calls whose sign-in landed before, on a server
+     * answer to each of its asks whose sign-in landed before, on a server
      * the changes name, is what that take comes to. Called as the take is
      * sent, so a take sent before the sign-in answers nothing.
      */
@@ -318,41 +296,47 @@ export const createConnectAsks = (deps: ConnectAsksDeps) => {
       changes: readonly FleetMcpChange[]
     ): ((took: FleetMcpTook) => void) | undefined {
       const named = new Set(changes.map(({ name }) => name));
-      const mine = [...waiting].filter(
-        ([, waiter]) =>
-          waiter.instanceId === instanceId &&
-          waiter.signedIn &&
-          named.has(waiter.server)
+      const mine = signedInAsks().filter(
+        ({ ask, server }) =>
+          ask.instanceId === instanceId &&
+          named.has(server) &&
+          !asking.has(ask.id)
       );
       if (mine.length === 0) {
         return;
       }
+      for (const { ask } of mine) {
+        asking.add(ask.id);
+      }
       return (took) => {
-        for (const [requestId] of mine) {
-          answerOne(requestId, took);
+        for (const { ask, server } of mine) {
+          answerFromTake(ask.id, server, took);
         }
       };
     },
 
     /**
-     * `instanceId`'s session ended (hub ask-routing.ts `forgetPending`): each of
-     * its calls still waiting is refused, its card with it, so none
-     * outlives its session.
+     * `machineId` reported its fleet, or answered its register's welcome:
+     * each ask signed in for there that no take is answering is answered
+     * from its session as it stands ({@link lookOne}).
      */
-    ended(instanceId: string): void {
-      for (const [requestId, waiter] of waiting) {
-        if (waiter.instanceId !== instanceId) {
-          continue;
+    look(machineId: string): void {
+      for (const { ask, server } of signedInAsks()) {
+        if (deps.instance(ask.instanceId)?.machineId === machineId) {
+          lookOne(ask, server);
         }
-        waiting.delete(requestId);
-        rejectWaiter(
-          waiter,
-          new Error(
-            waiter.signedIn
-              ? askWords.connectTakeUnanswered(waiter.server)
-              : `The connect ask was withdrawn before the person answered it; ${waiter.server} was not connected.`
-          )
-        );
+      }
+    },
+
+    /** As the hub comes back: an open ask whose server it signed in to as it went is answered by that sign-in. */
+    boot(): void {
+      const servers = connects(deps.asks.standing("connect")).map(
+        ({ server }) => server
+      );
+      for (const server of new Set(servers)) {
+        if (deps.signedIn(server)) {
+          asks.signedIn(server);
+        }
       }
     },
 
@@ -395,7 +379,7 @@ const CONNECT_ASK_DEFINITION = defineTool(
         "What you need to do there: read (look only) or write (change things too). Ask for read unless the work changes something there."
       ),
   },
-  connectAnsweredWords
+  sentence
 );
 
 /** The tools as a listing reads them, before any session's handlers are bound. */

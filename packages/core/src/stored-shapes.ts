@@ -13,6 +13,7 @@ import type {
   SigninState as SigninStateType,
 } from "./accounts";
 import { ACCOUNT_HUES } from "./accounts/kinds";
+import type { ConnectAccess as ConnectAccessType } from "./act-asks";
 import type { CapPeriod as CapPeriodType, OnCap as OnCapType } from "./areas";
 import type { AskState as AskStateType } from "./asks";
 import { IMAGE_MEDIA_TYPES } from "./attachments";
@@ -32,10 +33,7 @@ import type {
 import { FAULT_CAUSES, MCP_PLATFORMS, PLACED_SECTIONS } from "./fleet";
 import type { FleetScope as FleetScopeType } from "./fleet-placement";
 import { FOLDER_MOVE_STEPS } from "./folder-move";
-import type {
-  ConnectAccess as ConnectAccessType,
-  ProjectOfferReason as ProjectOfferReasonType,
-} from "./frames";
+import type { ProjectOfferReason as ProjectOfferReasonType } from "./frames";
 import { HARNESS_TOOLS, HARNESSES } from "./harness/kinds";
 import { WIRE_PERMISSION_MODES } from "./harness/modes";
 import {
@@ -1468,7 +1466,7 @@ const ConnectAccessShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.enum(["read", "write"]),
     "ConnectAccess",
-    "packages/core/src/frames.ts"
+    "packages/core/src/act-asks.ts"
   )
 );
 export const ConnectAccessSchema: z.ZodLazy<z.ZodType<ConnectAccessType>> =
@@ -4934,7 +4932,7 @@ const BrowserAskFrameShape = /* @__PURE__ */ builtOnUse(() =>
       reason: z.string(),
     }),
     "BrowserAskFrame",
-    "packages/core/src/frames.ts"
+    "packages/core/src/act-asks.ts"
   )
 );
 export type BrowserAskFrameOutput = z.output<typeof BrowserAskFrameShape>;
@@ -4949,7 +4947,7 @@ const ConnectAskFrameShape = /* @__PURE__ */ builtOnUse(() =>
       url: z.string(),
     }),
     "ConnectAskFrame",
-    "packages/core/src/frames.ts"
+    "packages/core/src/act-asks.ts"
   )
 );
 export type ConnectAskFrameOutput = z.output<typeof ConnectAskFrameShape>;

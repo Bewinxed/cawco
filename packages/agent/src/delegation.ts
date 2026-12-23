@@ -159,10 +159,9 @@ export async function callDelegationTool(
   callId?: string
 ) {
   // A long call (workspace creation, continuation, checks, image generation)
-  // may take minutes without a response byte, and a wait (on the person, on a
-  // command) answers when that ends: each runs to CawCo's one long-call wall
-  // clock, as it does from Claude Code and OpenCode, with Bun's idle fetch
-  // timeout off. Any other call is quick.
+  // may take minutes without a response byte: it runs to CawCo's one
+  // long-call wall clock, as it does from Claude Code and OpenCode, with
+  // Bun's idle fetch timeout off. Any other call is quick.
   const long = runsLong(name);
   const ms = long ? LONG_CALL_WALL_MS : 30_000;
   // The call's one key, however often it goes ({@link throughAgentRestart}).

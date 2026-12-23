@@ -15,8 +15,16 @@
  * answered: the hub keeps it, and on yes grants that exact call once, for
  * the session to make again in the turn the answer reaches it in; the turn
  * ending without it lapses the grant (hub asks.ts `turnEnded`).
+ *
+ * A `connect` ask (hub connect-asks.ts) and a `browser` ask (hub
+ * browser-tools.ts) are answered by what the person does past their card: a
+ * sign-in, a take-over. That act answers the ask and starts what it
+ * carries, as an approval starts its call; the outcome ends it and is what
+ * the session is told: what the session holds of the server's tools, or the
+ * browser handed back.
  */
 import { z } from "zod";
+import type { BrowserAskFrame, ConnectAskFrame } from "./act-asks";
 import { canonicalJson } from "./canonical-json";
 import { ASKED_ON } from "./element-asks";
 import { everyOf } from "./every-of";
@@ -25,6 +33,7 @@ import { answerShare } from "./prompt-budget";
 import { sessionLink } from "./references";
 import type { UserAnswers, UserQuestion } from "./session-messages";
 import { askLinkWords } from "./words/ask-link";
+import { connectAnsweredWords } from "./words/connect-lines";
 
 export type AskState = "open" | "answered" | "withdrawn";
 
@@ -72,6 +81,39 @@ const PERMIT_ASKED = z.object({
 });
 const PERMIT = PERMIT_ASKED.extend({ kind: z.literal("permit") });
 export type AskedPermit = z.infer<typeof PERMIT>;
+
+/** What a `connect` ask asks: its card (core act-asks.ts `ConnectAskFrame`), whole. */
+const CONNECT_ASKED = z.object({
+  connect: z.object({
+    access: z.enum(["read", "write"]).nullable(),
+    again: z.boolean(),
+    reason: z.string(),
+    server: z.string(),
+    url: z.string(),
+  }) satisfies z.ZodType<ConnectAskFrame>,
+});
+const CONNECT = CONNECT_ASKED.extend({ kind: z.literal("connect") });
+export type AskedConnect = z.infer<typeof CONNECT>;
+
+/**
+ * What a `browser` ask asks: its card (core act-asks.ts `BrowserAskFrame`),
+ * whole, and the page it is pinned to, which no screen is sent.
+ */
+const BROWSER_ASKED = z.object({
+  browser: z.object({
+    artifactId: z.string(),
+    key: z.union([
+      z.templateLiteral(["project:", z.string()]),
+      z.templateLiteral(["machine:", z.string()]),
+    ]),
+    machineId: z.string(),
+    origin: z.string(),
+    reason: z.string(),
+  }) satisfies z.ZodType<BrowserAskFrame>,
+  targetId: z.string(),
+});
+const BROWSER = BROWSER_ASKED.extend({ kind: z.literal("browser") });
+export type AskedBrowser = z.infer<typeof BROWSER>;
 
 /**
  * Whether two tool calls are the same call, as a permit's grant matches the
@@ -196,8 +238,22 @@ const RESULT = z.discriminatedUnion("behavior", [
 export type AskResult = z.infer<typeof RESULT>;
 
 /** What each kind of ask is, as its row's `kind` column holds it (hub db/asks.ts). */
-export const ASK_KINDS = ["approve", "question", "permit"] as const;
+export const ASK_KINDS = [
+  "approve",
+  "question",
+  "permit",
+  "connect",
+  "browser",
+] as const;
 export type AskKind = (typeof ASK_KINDS)[number];
+
+/**
+ * The kinds an answer that allows starts something for, whose end is what
+ * the session is told: an approved call, a sign-in's tools reaching the
+ * session, a browser in the person's hands.
+ */
+export const carries = (kind: AskKind): boolean =>
+  kind === "approve" || kind === "connect" || kind === "browser";
 
 /**
  * An ask as the hub reads it, its row's columns and its kept record
@@ -207,7 +263,13 @@ export type AskKind = (typeof ASK_KINDS)[number];
 const ASK_RECORD = z.object({
   /** The tool call the card is drawn at. */
   toolUseId: z.string().optional(),
-  asked: z.discriminatedUnion("kind", [APPROVE, QUESTION, PERMIT]),
+  asked: z.discriminatedUnion("kind", [
+    APPROVE,
+    QUESTION,
+    PERMIT,
+    CONNECT,
+    BROWSER,
+  ]),
   /**
    * A permit whose prompt the hub routed to its session's parent (server.ts
    * `deliverDelegateAsk`): kept so, it stays that parent's to answer and off
@@ -218,7 +280,7 @@ const ASK_RECORD = z.object({
   answer: z
     .object({ at: z.number(), by: ANSWER_BY, result: RESULT })
     .optional(),
-  /** The approved call as the hub ran it: started in the answer's own write, so it runs at most once. */
+  /** What the answer started ({@link carries}), in the answer's own write: an approved call, so it runs at most once; or what the person's act led to. */
   carried: z
     .object({
       startedAt: z.number(),
@@ -255,12 +317,18 @@ const ASK_RECORD = z.object({
  * whether it was allowed, when its call started and ended, when it was
  * withdrawn, and when its grant was spent or lapsed. What was asked is one
  * kind's fields without the kind, which is the column's: an approve ask's
- * names who carries it, a question's holds its questions, a permit's
- * neither.
+ * names who carries it, a question's holds its questions, a connect or
+ * browser ask's its card, a permit's none of them.
  */
 export const ASK_KEPT = z.object({
   toolUseId: z.string().optional(),
-  asked: z.union([APPROVE_ASKED, QUESTION_ASKED, PERMIT_ASKED]),
+  asked: z.union([
+    APPROVE_ASKED,
+    QUESTION_ASKED,
+    PERMIT_ASKED,
+    CONNECT_ASKED,
+    BROWSER_ASKED,
+  ]),
   /** Who answered, and a question's answers or a denial's message; whether it allowed is the row's. */
   answer: z
     .object({
@@ -271,7 +339,7 @@ export const ASK_KEPT = z.object({
       }),
     })
     .optional(),
-  /** What the carried call said, or why it failed; when it started and ended are the row's. */
+  /** What the carried call or the person's act came to, or why it failed; when it started and ended are the row's. */
   carried: z
     .object({ said: z.string().optional(), failed: z.string().optional() })
     .optional(),
@@ -327,10 +395,21 @@ export const FULL_SEND_ANSWER = {
 export const newAskId = (): string => `ask_${crypto.randomUUID()}`;
 
 /** What an ask is called where its link names it: "approval of admin_hooks_write", "question: Keep /v1?". */
-const askLabel = (asked: AskRecord["asked"]): string =>
-  asked.kind === "question"
-    ? askLinkWords.question(asked.questions[0]?.question ?? "")
-    : askLinkWords.approval(asked.tool);
+const askLabel = (asked: AskRecord["asked"]): string => {
+  switch (asked.kind) {
+    case "question":
+      return askLinkWords.question(asked.questions[0]?.question ?? "");
+    case "connect":
+      return askLinkWords.connect(asked.connect.server);
+    case "browser":
+      return askLinkWords.browser(new URL(asked.browser.origin).host);
+    case "approve":
+    case "permit":
+      return askLinkWords.approval(asked.tool);
+    default:
+      return asked satisfies never;
+  }
+};
 
 /** An ask's link, in the session that asked it. */
 export const askLink = (ask: Pick<AskRecord, "asked" | "instanceId">): string =>
@@ -340,7 +419,9 @@ export const askLink = (ask: Pick<AskRecord, "asked" | "instanceId">): string =>
  * How an answered ask went, as its message's marker says it: an approve
  * ask's call ran, failed, was declined or cut short; a permit was granted,
  * and lapsed if its turn ended unspent; a question was answered or
- * dismissed.
+ * dismissed; a sign-in left its session holding the server's tools
+ * (`connected`), or not shown to hold them (`signedin`); a browser was
+ * handed back.
  */
 export type AskOutcome =
   | "ran"
@@ -350,7 +431,10 @@ export type AskOutcome =
   | "granted"
   | "lapsed"
   | "answered"
-  | "dismissed";
+  | "dismissed"
+  | "connected"
+  | "signedin"
+  | "handedback";
 
 /** Why a carried call has no end of its own: the hub that ran it went. */
 export const HUB_RESTARTED =
@@ -366,6 +450,12 @@ export const askOutcome = (ask: AskRecord): AskOutcome => {
   }
   if (ask.asked.kind === "permit") {
     return ask.lapsed ? "lapsed" : "granted";
+  }
+  if (ask.asked.kind === "connect") {
+    return ask.carried?.said === undefined ? "signedin" : "connected";
+  }
+  if (ask.asked.kind === "browser") {
+    return "handedback";
   }
   if (ask.carried?.said !== undefined) {
     return "ran";
@@ -397,13 +487,24 @@ const MARKER = "ask-answered";
  */
 export const askAnsweredText = (ask: AskRecord): string => {
   const outcome = askOutcome(ask);
-  const tag = markerTag(MARKER, { id: ask.id, kind: ask.asked.kind, outcome });
   const { asked } = ask;
+  const tag = markerTag(MARKER, {
+    id: ask.id,
+    kind: asked.kind,
+    outcome,
+    ...(asked.kind === "connect" ? { server: asked.connect.server } : {}),
+  });
   if (asked.kind === "question") {
     return `${tag}${questionAnsweredText(ask, asked)}`;
   }
   if (asked.kind === "permit") {
     return `${tag}${permitAnsweredText(ask, asked)}`;
+  }
+  if (asked.kind === "connect") {
+    return `${tag}${connectAnsweredText(ask, asked)}`;
+  }
+  if (asked.kind === "browser") {
+    return `${tag}${browserAnsweredText(ask)}`;
   }
   const { tool } = asked;
   switch (outcome) {
@@ -424,6 +525,9 @@ export const askAnsweredText = (ask: AskRecord): string => {
     case "lapsed":
     case "answered":
     case "dismissed":
+    case "connected":
+    case "signedin":
+    case "handedback":
       throw new Error(`An approve ask has no ${outcome} outcome.`);
     default:
       return outcome satisfies never;
@@ -447,6 +551,32 @@ const permitAnsweredText = (ask: AskRecord, asked: AskedPermit): string => {
       ? `\n\n${input}`
       : " (its input is the cut call's in your conversation).";
   return `${answeredBy(ask)} approved the ${tool} call your harness asked to make before your last process ended. Make that call again with the same input in this turn and it runs without asking, once; when this turn ends, the approval lapses and the call asks again${shown}`;
+};
+
+/**
+ * A connect ask's answer, in words: whose act it was, then on a line of its
+ * own what the session holds now, or that it is not connected, as
+ * connect-ask.ts `connectToldOf` reads it back.
+ */
+const connectAnsweredText = (ask: AskRecord, asked: AskedConnect): string => {
+  const link = askLink(ask);
+  const result = ask.answer?.result;
+  if (result?.behavior !== "allow") {
+    const { server } = asked.connect;
+    return `The person declined ${link}.\n${connectAnsweredWords({ outcome: "declined", server, words: result?.message ?? "" })}`;
+  }
+  return `The person signed in for ${link}.\n${ask.carried?.said ?? ask.carried?.failed ?? ""}`;
+};
+
+/** A browser ask's answer, in words: handed back and on which origin, or declined. */
+const browserAnsweredText = (ask: AskRecord): string => {
+  const link = askLink(ask);
+  const result = ask.answer?.result;
+  if (result?.behavior !== "allow") {
+    const words = result?.message.trim();
+    return `The person declined ${link}.${words ? ` They said: ${words}` : ""}\nNobody took over the browser.`;
+  }
+  return `The person is done with ${link}.\n${ask.carried?.said ?? ""}`;
 };
 
 /** One answer as its line reads: the labels chosen, joined, or the words typed. */
@@ -510,6 +640,9 @@ const OUTCOMES = everyOf<AskOutcome>()([
   "lapsed",
   "answered",
   "dismissed",
+  "connected",
+  "signedin",
+  "handedback",
 ]);
 
 /**
@@ -546,11 +679,9 @@ export const parseAskAnswered = (
   const tag = readMarkerTag(text);
   const { id, kind, outcome: said } = tag?.fields ?? {};
   const outcome = OUTCOMES.find((known) => known === said);
-  return tag?.kind === MARKER &&
-    id &&
-    (kind === "approve" || kind === "question" || kind === "permit") &&
-    outcome
-    ? { id, kind, outcome }
+  const asked = ASK_KINDS.find((known) => known === kind);
+  return tag?.kind === MARKER && id && asked && outcome
+    ? { id, kind: asked, outcome }
     : null;
 };
 

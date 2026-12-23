@@ -10,7 +10,9 @@
  *   stand in it. The question is answered with his words and reaches its
  *   asker as his answer (asks.ts `answerInWords`).
  * - **Withdrawn by its asker** (`question_close`): it takes it back, saying
- *   why (asks.ts `withdrawOwn`).
+ *   why (asks.ts `withdrawOwn`), as it does a sign-in or a take-over it
+ *   asked for, which no other session closes: only the person's act or their
+ *   decline answers one.
  * - **Overtaken** (`question_close` from another session of the project):
  *   with evidence the hub checks: the task it held done or dropped or
  *   gone, a to-do of it ticked or gone, the step it was asked at ticked or
@@ -89,6 +91,25 @@ export const createAskCloses = (deps: AskClosesDeps) => {
       );
     }
     return { ask, asker, projectId };
+  };
+
+  /** A sign-in or take-over withdrawn by the session that asked it; throws in words otherwise. */
+  const withdrawAct = (
+    actor: InstanceRow,
+    id: string,
+    closing: CloseAsked
+  ): string => {
+    if (deps.db.asks.get(id)?.instanceId !== actor.id) {
+      throw new Error(
+        `${id} is another session's ask for the person to act; only that session withdraws it.`
+      );
+    }
+    if (closing.as === "taken") {
+      throw new Error(
+        `${id} is answered by what the person does, and its answer arrives as a message. When it no longer applies, close it with question_close { question: "${id}", as: "withdrawn", why }.`
+      );
+    }
+    return deps.asks.withdrawOwn(actor, id, closing.why);
   };
 
   /** Why the question `said` names is no newer open or answered one of the project's; undefined when it is. */
@@ -242,6 +263,10 @@ export const createAskCloses = (deps: AskClosesDeps) => {
       id: string,
       closing: CloseAsked
     ): Promise<string> {
+      const kind = deps.db.asks.get(id.trim())?.asked.kind;
+      if (kind === "connect" || kind === "browser") {
+        return withdrawAct(actor, id.trim(), closing);
+      }
       const { ask, asker, projectId } = questionIn(actor, id);
       if (closing.as === "taken") {
         throw new Error(

@@ -131,15 +131,11 @@ export interface DelegateWaitsDeps {
   readonly title: (row: InstanceRow) => string;
 }
 
-/** Whether `ask`'s payload holds a field only the person answers: an ask the hub raised and settles itself. */
+/** Whether `ask`'s payload holds a field only the person answers: an ask the hub raised with no row of its own (asks.ts) and settles itself. */
 const personsAsk = ({ payload }: ArrivingAsk): boolean =>
-  [
-    payload.browserAsk,
-    payload.connectAsk,
-    payload.designProposal,
-    payload.typeProposal,
-    payload.move,
-  ].some((one) => one !== undefined);
+  [payload.designProposal, payload.typeProposal, payload.move].some(
+    (one) => one !== undefined
+  );
 
 /** What the ask asks, in one line, as every surface says it. */
 export const askWhat = (ask: ArrivingAsk): string => {
@@ -265,6 +261,8 @@ export const createDelegateWaits = (deps: DelegateWaitsDeps) => {
         // A question on an artifact's screen is answered by his press there.
         return (
           owned.kind === "approve" ||
+          owned.kind === "connect" ||
+          owned.kind === "browser" ||
           (owned.kind === "question" && owned.on !== undefined)
         );
       }
@@ -344,7 +342,7 @@ export const createDelegateWaits = (deps: DelegateWaitsDeps) => {
         return;
       }
       const title = deps.title(pair.asker);
-      // A take-over takes the ask off every screen; its call waits on.
+      // A take-over takes the ask off every screen; its hand-back is told apart.
       const taken =
         end.kind === "answered" && !answer && !!ask.payload.browserAsk;
       // The person's: one only they answer, or one handed to the parent
@@ -373,7 +371,7 @@ export const createDelegateWaits = (deps: DelegateWaitsDeps) => {
 
     /**
      * The person handed back the browser `instanceId`'s ask `reason` had them
-     * take over: its call goes on, and its parent hears so.
+     * take over: it goes on, and its parent hears so.
      */
     handedBack(
       instanceId: string,
@@ -400,9 +398,9 @@ export const createDelegateWaits = (deps: DelegateWaitsDeps) => {
 
     /**
      * The ask `requestId`, which `delegate` asked and its parent was told
-     * waits on the person (`what`), ended with the hub that held it: its
-     * call was refused as that hub went, and it never settled. Its parent
-     * hears so, once, as the next hub starts (server.ts, the boot's sweep).
+     * waits on the person (`what`), ended across a hub restart without
+     * leaving a ledger that told of it: a proposal closed as the hub
+     * started. Its parent hears so, once (server.ts, the boot's sweep).
      */
     endedWithHub(delegate: string, requestId: string, what: string): void {
       const pair = pairOf(delegate);

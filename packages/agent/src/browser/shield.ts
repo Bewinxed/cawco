@@ -25,7 +25,7 @@
  * - the person's Hand back (`browser.handback`), answered to the hub's call;
  * - no view open for {@link TAKEOVER_UNWATCHED_MS}: the daemon hands back
  *   itself, and tells the hub ({@link BrowserHandedBackFrame}) before the
- *   record's frame, so the ask's call answers with the page's origin;
+ *   record's frame, so the ask's session is told the page's origin;
  * - the browser stopped (`cawco browser stop`, a stop route, its process or
  *   container gone): the registry clears the record's `takeover`, the watch
  *   below releases it and tells the hub, with no page.
@@ -247,9 +247,52 @@ const pagesOf = async (link: CdpLink): Promise<Page[]> => {
 const HISTORY_ENTRY = z.object({ url: z.string().optional() });
 
 /**
+ * The page door `workspaceId` has open on `origin`: the one it drove last
+ * when it has several there (gate.ts `drivenBy`), else the newest it
+ * opened; none when it has none there.
+ */
+const pageOn = async (
+  key: BrowserKey,
+  link: CdpLink,
+  { origin, workspaceId }: { origin: string; workspaceId: string }
+): Promise<string | undefined> => {
+  const at = new Map(
+    (await pagesOf(link)).map((page) => [page.targetId, originOf(page.url)])
+  );
+  const owners = await pageOwners(key);
+  const own = Object.keys(owners).filter(
+    (target) => owners[target] === workspaceId && at.get(target) === origin
+  );
+  const driven = gateOf(key)?.drivenBy(workspaceId);
+  return driven && own.includes(driven) ? driven : own.at(-1);
+};
+
+/**
+ * A browser ask's page once the one it was pinned to is gone. The ask
+ * outlives the session's process and the browser's run, either of which
+ * takes its pages with it: the pages the door had open again (gate.ts
+ * `restore`), and its page on the asked origin is the one. Refused when the
+ * door has none there: the agent closed it.
+ */
+const pageAgain = async (
+  key: BrowserKey,
+  link: CdpLink,
+  { origin, workspaceId }: Pick<BrowserShieldArgs, "origin" | "workspaceId">
+): Promise<string> => {
+  if (origin && workspaceId) {
+    await gateOf(key)?.restore(workspaceId);
+    const again = await pageOn(key, link, { origin, workspaceId });
+    if (again) {
+      return again;
+    }
+  }
+  throw new Error(browserAskWords.pageClosed);
+};
+
+/**
  * The page a take-over brings to the front. A browser ask's is the page it
- * was pinned to as it parked ({@link askedPage}), and a take-over of it is
- * refused once that page is closed. A take-over from a session's panel
+ * was pinned to as it parked ({@link askedPage}), or that page open again
+ * ({@link pageAgain}). A take-over from a session's panel
  * (no ask) brings the session's newest page, else keeps the page the view
  * shows now (front-origin.ts). Never the browser's first page as it lists
  * them: that is any tab at all (an extension's, another session's).
@@ -257,14 +300,13 @@ const HISTORY_ENTRY = z.object({ url: z.string().optional() });
 const frontPage = async (
   key: BrowserKey,
   link: CdpLink,
-  args: Pick<BrowserShieldArgs, "targetId" | "workspaceId">
+  args: Pick<BrowserShieldArgs, "origin" | "targetId" | "workspaceId">
 ): Promise<string | undefined> => {
   const open = new Set((await pagesOf(link)).map((page) => page.targetId));
   if (args.targetId) {
-    if (!open.has(args.targetId)) {
-      throw new Error(browserAskWords.pageClosed);
-    }
-    return args.targetId;
+    return open.has(args.targetId)
+      ? args.targetId
+      : await pageAgain(key, link, args);
   }
   if (args.workspaceId) {
     const owners = await pageOwners(key);
@@ -282,8 +324,7 @@ const frontPage = async (
 
 /**
  * A browser ask as it parks (core `BROWSER_PAGE`): the page of `key` that
- * door `workspaceId` has open on `origin`, the one it drove last when it
- * has several there (gate.ts `drivenBy`), else the newest it opened. The
+ * door `workspaceId` has open on `origin` ({@link pageOn}). The
  * ask is pinned to it, so a take-over shows the page the agent asked about
  * whatever tab opens after (a site's pop-up, an extension's page, another
  * session's). A browser asleep is woken first, as the door's browser tool
@@ -324,16 +365,7 @@ export const askedPage = async ({
     throw new Error(browserAskWords.noBrowser(origin), { cause: error });
   });
   try {
-    const at = new Map(
-      (await pagesOf(link)).map((page) => [page.targetId, originOf(page.url)])
-    );
-    const owners = await pageOwners(key);
-    const own = Object.keys(owners).filter(
-      (target) => owners[target] === workspaceId && at.get(target) === origin
-    );
-    const driven = gate?.drivenBy(workspaceId);
-    const targetId =
-      driven && own.includes(driven) ? driven : (own.at(-1) ?? null);
+    const targetId = await pageOn(key, link, { origin, workspaceId });
     if (!targetId) {
       throw new Error(browserAskWords.noPage(origin));
     }
@@ -741,7 +773,7 @@ const restorePages = async (key: BrowserKey): Promise<void> => {
 /**
  * The one place a take-over ends: forgotten here and in the browser's dir,
  * the gate open, and the hub told. The hand-back is told first, whoever
- * ended it (`said`), so the ask's call answers with the page's origin; then
+ * ended it (`said`), so the ask's session is told the page's origin; then
  * the record, whose frame every screen follows. The take-over's view is
  * ended and every page set to its window's size before the gate opens,
  * whichever way it ends: the layout its DevTools link set dies with the
@@ -768,7 +800,7 @@ const release = async (
   await recordTakeover(ports, key, undefined).catch((error: unknown) =>
     console.warn(`[browser] ${key}'s take-over was not cleared: ${why(error)}`)
   );
-  gateOf(key)?.open();
+  gateOf(key)?.open(take?.workspaceId);
 };
 
 const keptOf = async (key: BrowserKey): Promise<Held | undefined> => {

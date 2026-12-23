@@ -21,6 +21,7 @@ import type {
   CompactMethod as CompactMethodType,
   PlacementStrategy as PlacementStrategyType,
 } from "@cawco/core/accounts/kinds";
+import type { BrowserAskFrame as BrowserAskFrameType } from "@cawco/core/act-asks";
 import type { ArtifactKind as ArtifactKindType } from "@cawco/core/artifact-kinds";
 import type {
   FileAttachment as FileAttachmentType,
@@ -71,7 +72,6 @@ import type {
 import type {
   ArtifactQuestionFrame as ArtifactQuestionFrameType,
   ArtifactSessionFrame as ArtifactSessionFrameType,
-  BrowserAskFrame as BrowserAskFrameType,
   PreviewFrame as PreviewFrameType,
 } from "@cawco/core/frames";
 import type {

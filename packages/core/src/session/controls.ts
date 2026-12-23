@@ -100,7 +100,7 @@ export interface FleetMcpChange {
  * the change to its harness files. The session takes it in place: its
  * conversation stays and no new session starts. Answers
  * {@link FleetMcpTakeAnswer}: what each named server reads in the session
- * afterwards. A connect ask's call is answered from it (hub connect-asks.ts).
+ * afterwards. A connect ask is answered from it (hub connect-asks.ts).
  */
 export const CONTROL_MCP_FLEET_CHANGED = "fleetMcpChanged";
 

@@ -103,7 +103,6 @@ export type AskRoutingContext = Pick<
   | "accountWords"
   | "artifacts"
   | "awaitingFirstTurn"
-  | "connectAsks"
   | "db"
   | "delegateWaits"
   | "endOwedNotices"
@@ -183,8 +182,6 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
       if (keep === "all") {
         keepParked(instanceId);
       }
-      // Its connect asks' calls end with it, signed in or not.
-      ctx.connectAsks.ended(instanceId);
       ctx.pending.forget(instanceId);
     }
     // Nor is it doing anything any more: a pulse outliving its process is the

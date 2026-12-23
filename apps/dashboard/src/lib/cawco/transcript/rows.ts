@@ -7,9 +7,14 @@
  */
 
 import type { AccountMove } from "@cawco/core/accounts";
+import type { ConnectAnswer } from "@cawco/core/act-asks";
 import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
-import { connectAnswerOf, isConnectAskTool } from "@cawco/core/connect-ask";
-import type { ConnectAnswer } from "@cawco/core/frames";
+import {
+  connectAnswerOf,
+  connectAskedAs,
+  connectToldOf,
+  isConnectAskTool,
+} from "@cawco/core/connect-ask";
 import { CAWCO_NOTICE } from "@cawco/core/harness";
 import { ASK_ORIGIN } from "@cawco/core/harness/kinds";
 import { COMPACT_SUMMARY_KIND } from "@cawco/core/transcript-rules";
@@ -47,10 +52,12 @@ export type Row =
    */
   | { kind: "parked"; key: string; message: Message }
   /**
-   * A `connect_ask` call: its card while the person is asked (ConnectCard),
-   * the same row its record once answered (`answer`). Keyed by the call, so
-   * the card that stood at the tail before the call's message landed
-   * (`message` null) is the row the call becomes.
+   * A connect ask (ConnectCard). At its `connect_ask` call, its card while
+   * the person is asked, and the call's tool row after; keyed by the call,
+   * so the card that stood at the tail before the call's message landed
+   * (`message` null) is the row the call becomes. Its record (`answer`)
+   * where the answer arrived: the message CawCo told the agent, or the call
+   * itself for a server signed in to already.
    */
   | {
       kind: "connect";
@@ -514,9 +521,11 @@ const tailKeys = new Map<string, string>();
 const keptKeys = new Map<string, string>();
 
 /**
- * A connect ask's call as its own row: waiting on the person (no answer
- * yet), or answered, what its result says read back (core connect-ask.ts).
- * A call refused or withdrawn is no record, and stays a tool row (null).
+ * A connect ask's call as its own row: one that put an ask to the person,
+ * read off its result (core connect-ask.ts `connectAskedAs`) or still in
+ * flight, whose card stands there while the ask is open; or one answered in
+ * the call, its record. A call refused is neither, and stays a tool row
+ * (null).
  */
 const connectRowOf = (m: Message): Extract<Row, { kind: "connect" }> | null => {
   if (!(isToolMsg(m) && isConnectAskTool(m.metadata?.toolName))) {
@@ -539,7 +548,54 @@ const connectRowOf = (m: Message): Extract<Row, { kind: "connect" }> | null => {
   }
   const answer =
     typeof server === "string" ? connectAnswerOf(server.trim(), result) : null;
-  return answer ? { kind: "connect", key, message: m, answer } : null;
+  return answer || connectAskedAs(result)
+    ? { kind: "connect", key, message: m, answer }
+    : null;
+};
+
+/**
+ * CawCo's message telling the agent what a connect ask came to, as the ask's
+ * record; null for any other message, and for a sign-in the session's tools
+ * did not follow, which is a notice in its own words.
+ */
+const connectToldRow = (
+  m: Message,
+  i: number
+): Extract<Row, { kind: "connect" }> | null => {
+  const answer = isNotice(m) && isAnswer(m) ? connectToldOf(m.content) : null;
+  return answer
+    ? { kind: "connect", key: keyOf(m, i), message: m, answer }
+    : null;
+};
+
+/**
+ * The connect ask among `pending` that stands at `call`: the one the call's
+ * result names, else the one parked for the call, or, while the call is in
+ * flight, one parked for no call by name (OpenCode's). With no call, the one
+ * its card stands ahead of. Null when none is.
+ */
+export const connectAskOf = <
+  A extends { connectAsk?: unknown; requestId: string; toolUseId?: string },
+>(
+  call: Message | null,
+  pending: readonly A[]
+): A | null => {
+  const asks = pending.filter((request) => request.connectAsk);
+  if (!call) {
+    return asks[0] ?? null;
+  }
+  const result = call.metadata?.toolResult;
+  if (typeof result === "string" && result !== "") {
+    const id = connectAskedAs(result);
+    return asks.find((request) => request.requestId === id) ?? null;
+  }
+  return (
+    asks.find(
+      (request) =>
+        !(request.toolUseId && call.toolCallId) ||
+        request.toolUseId === call.toolCallId
+    ) ?? null
+  );
 };
 
 /**
@@ -560,7 +616,7 @@ function connectTail(
     (row) =>
       row.kind === "connect" &&
       row.answer === null &&
-      (!ask.toolUseId || row.key === connectKey(ask.toolUseId))
+      connectAskOf(row.message, [ask]) !== null
   );
   if (drawn) {
     return null;
@@ -946,6 +1002,13 @@ function foldRange(
     if (compaction) {
       rows.push(compaction.row);
       i += compaction.span;
+      continue;
+    }
+
+    const told = connectToldRow(m, i);
+    if (told) {
+      rows.push(told);
+      i += 1;
       continue;
     }
 
@@ -2274,9 +2337,10 @@ function tailRows(
     // A notice waiting on the session is CawCo's row already, under the
     // key it keeps once read; never the person's message waiting.
     waiting.push(
-      isNotice(message)
-        ? { kind: "notices", key: keyOf(message, i), messages: [message] }
-        : { kind: "queued", key: keyOf(message, i), message, grouped: false }
+      connectToldRow(message, i) ??
+        (isNotice(message)
+          ? { kind: "notices", key: keyOf(message, i), messages: [message] }
+          : { kind: "queued", key: keyOf(message, i), message, grouped: false })
     );
   }
   const rows: Row[] = waiting.filter((row) => ahead.has(row.key));

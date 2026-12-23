@@ -25,6 +25,7 @@
    */
   import type { Message } from "../types";
   import CompactionDivider from "./CompactionDivider.svelte";
+  import ConnectRow from "./ConnectRow.svelte";
   import { disclosure } from "./disclosure.svelte";
   import LineWords from "./LineWords.svelte";
   import MessageRow from "./MessageRow.svelte";
@@ -220,6 +221,10 @@
             {#if row.kind === "tools"}
               <ToolGroup messages={row.messages} />
             {:else if row.kind === "question" || row.kind === "parked"}
+              <ToolGroup messages={[row.message]} />
+            {:else if row.kind === "connect" && row.answer}
+              <ConnectRow answer={row.answer} />
+            {:else if row.kind === "connect" && row.message}
               <ToolGroup messages={[row.message]} />
             {:else if row.kind === "compaction"}
               <CompactionDivider {row} />

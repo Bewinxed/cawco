@@ -48,6 +48,21 @@ export const askQuestionWords = (
     : `${head} Go ahead with ${asked.meanwhile ?? ""}; if the answer differs, it arrives as a message naming it and you change course.`;
 };
 
+/** What a call that asked the person to act past its card says of the wait, after what it asked and before how to take it back. */
+const ACT_ENDS =
+  "With nothing else to do, end your turn: the answer wakes you. If it stops applying, withdraw it with question_close.";
+
+/** What a `connect_ask` call answers at once: the sign-in asked for, and how its answer comes. */
+export const connectAskedWords = (
+  ask: { id: string; link: string },
+  server: string
+): string =>
+  `Asked the person as ${ask.link} (request ${ask.id}). Carry on with work that needs none of ${server}'s tools. The answer arrives as a message that names it: once they have signed in, whether this session holds the tools, or that they said not now. ${ACT_ENDS}`;
+
+/** What a `browser_ask` call answers at once: the take-over asked for, how its answer comes, and that the browser is theirs meanwhile. */
+export const browserAskedWords = (ask: { id: string; link: string }): string =>
+  `Asked the person as ${ask.link} (request ${ask.id}). Leave that page as it is, and carry on with work that needs no browser: from their take-over until they hand it back, your browser tools are refused. The answer arrives as a message that names it: the browser handed back, or their decline. ${ACT_ENDS}`;
+
 /** The line a question's card and push carry: whether work waits on it. */
 export const askStanceLine = (asked: {
   blocks: boolean;
@@ -94,7 +109,14 @@ const answererWords = (by: AskAnswer): string => {
 /** Why a second answer to an ask is refused. */
 export const askClosedWords = (ask: AskRecord): string => {
   if (ask.answer) {
-    const { at, by } = ask.answer;
+    const { at, by, result } = ask.answer;
+    // Answered by an act past the card, which is nobody's button.
+    if (result.behavior === "allow" && ask.asked.kind === "browser") {
+      return `The person took over the browser for that ask at ${dayWords(at)} ${clockWords(at)}.`;
+    }
+    if (result.behavior === "allow" && ask.asked.kind === "connect") {
+      return `The person signed in for that ask at ${dayWords(at)} ${clockWords(at)}.`;
+    }
     return `That ask was already answered by ${answererWords(by)} at ${dayWords(at)} ${clockWords(at)}.`;
   }
   return `That ask was closed: ${unstopped(ask.withdrawn?.why ?? "its session ended")}.`;

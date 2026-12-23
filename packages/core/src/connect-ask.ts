@@ -1,11 +1,14 @@
 /**
  * A connect ask's answer as the asking agent reads it, and the same words
- * read back as the transcript's record of it. The call's result is the one
- * record every harness keeps of the ask (Claude Code's tool result, a Code
- * Mode program's call in OpenCode, pi's), so the record line is drawn from
- * it, whatever reloads the transcript, and nothing else keeps a copy.
+ * read back as the transcript's record of it. They stand where the agent
+ * read them: in the message its answer came as (core asks.ts
+ * `askAnsweredText`), or, for a server the hub was signed in to already, in
+ * the call's own result. Every harness keeps both, so the record line is
+ * drawn from them, whatever reloads the transcript, and nothing else keeps
+ * a copy.
  */
-import type { ConnectAccess, ConnectAnswer } from "./frames";
+import type { ConnectAccess, ConnectAnswer } from "./act-asks";
+import { readMarkerTag } from "./injected";
 import { askWords } from "./words/asks";
 
 /** What the agent is told once its tools reach it. */
@@ -24,10 +27,11 @@ const opens = (text: string, head: string): boolean =>
   text.slice(0, head.length).toLowerCase() === head.toLowerCase();
 
 /**
- * The answer {@link connectAnsweredWords} wrote, read back from the call's
- * result, for the server the call named (`asked`, as the agent wrote it:
+ * The answer {@link connectAnsweredWords} wrote, read back from `result`,
+ * for the server the call named (`asked`, as the agent wrote it:
  * the hub matches it without regard to case and answers in the name the
- * fleet gives it); null for any other result (a refusal, a withdrawn ask).
+ * fleet gives it); null for any other result (a refusal, the call saying it
+ * asked).
  */
 export const connectAnswerOf = (
   asked: string,
@@ -60,6 +64,28 @@ export const connectAnswerOf = (
   const as = middle.startsWith(" as ") ? middle.slice(4).trim() : "";
   return { outcome: "connected", server, as: as || null, access };
 };
+
+/** The answer the message of an answered connect ask tells, read back; null for any other message, and for a sign-in whose session does not hold the tools. */
+export const connectToldOf = (message: string): ConnectAnswer | null => {
+  const tag = readMarkerTag(message);
+  const server = tag?.fields.server;
+  if (!(
+    tag?.kind === "ask-answered" &&
+    tag.fields.kind === "connect" &&
+    server
+  )) {
+    return null;
+  }
+  return connectAnswerOf(server, tag.rest.slice(tag.rest.indexOf("\n") + 1));
+};
+
+/** The request a call's result names (words/ask-lines.ts `connectAskedWords`): the ask it put to the person. */
+const ASKED_AS =
+  /^\s*Asked the person as [^\n]*?\(request (ask_[0-9a-f-]{36})\)/u;
+
+/** The ask a `connect_ask` call put to the person, by its request id, read off its result; undefined when it put none. */
+export const connectAskedAs = (result: string): string | undefined =>
+  ASKED_AS.exec(result)?.[1];
 
 const CONNECT_ASK_NAME = /(?:^|_)connect_ask$/u;
 

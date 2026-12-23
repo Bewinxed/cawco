@@ -113,6 +113,9 @@ export const noticeWords = {
     lapsed: "You approved it; it lapsed unused when the turn ended",
     answered: "You answered it",
     dismissed: "You dismissed it",
+    connected: "You signed in; the session has its tools",
+    signedin: "You signed in; the session hasn't confirmed its tools",
+    handedback: "You handed the browser back",
   } satisfies Record<AskOutcome, string>,
   /**
    * A question's answer told to the session, with the answers given, in

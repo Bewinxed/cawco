@@ -16,6 +16,9 @@
  * - an ask parked under it (pending.ts): a question, an approval, a
  *   harness's prompt; with the session that directs it while its frame says
  *   `routedTo: "parent"`, else with the person;
+ * - a sign-in or a take-over the person did (asks.ts `acted`), off every
+ *   screen while what came of it is still to come: the browser in their
+ *   hands, or its machine's word on the server's tools;
  * - a reach ask (reach-calls.ts), which no ledger parks: its
  *   `delegate_events` row, pending;
  * - an artifact of it in the lane (artifacts/lane.ts), put away or not;
@@ -24,6 +27,7 @@
  */
 
 import type { ArtifactNeed } from "@cawco/core/artifact-needs";
+import type { AskRecord } from "@cawco/core/asks";
 import { memberOf } from "@cawco/core/decides";
 import type { ParkedAsk } from "@cawco/core/frames";
 import type { DbShape } from "./db";
@@ -31,8 +35,8 @@ import { holds } from "./db/decides";
 import { askWhat } from "./delegate-waits";
 import { isLive } from "./work-item-state";
 
-/** Who an ask waits on: the person, or the session that directs its asker. */
-type AskedOf = "controller" | "person";
+/** Who an ask waits on: the person, the session that directs its asker, or its asker's machine. */
+type AskedOf = "controller" | "machine" | "person";
 
 /** The open questions a session waits on, each with when it was asked (ms epoch; null when nothing kept it). */
 export interface AnswerWait {
@@ -54,7 +58,7 @@ export interface AnswerWait {
 }
 
 export interface AnswerWaitsDeps {
-  readonly db: Pick<DbShape, "decides" | "openReachAsks" | "workItem">;
+  readonly db: Pick<DbShape, "asks" | "decides" | "openReachAsks" | "workItem">;
   /** The artifacts it made into another session's panel that wait on an answer (artifacts/service.ts `madeWaiting`). */
   readonly made: (instanceId: string) => {
     artifactId: string;
@@ -67,6 +71,23 @@ export interface AnswerWaitsDeps {
   /** Every ask parked now (pending.ts `list`). */
   readonly parked: () => readonly ParkedAsk[];
 }
+
+/** An ask the person's act answered, as what its session still waits on; an approved call is the hub's to run, and nobody's to answer. */
+const underWayAsk = ({
+  asked,
+  id,
+  raisedAt,
+}: AskRecord): AnswerWait["asks"] => {
+  if (asked.kind === "browser") {
+    const what = asked.browser.reason;
+    return [{ on: "person", requestId: id, since: raisedAt, what }];
+  }
+  if (asked.kind === "connect") {
+    const what = asked.connect.reason;
+    return [{ on: "machine", requestId: id, since: raisedAt, what }];
+  }
+  return [];
+};
 
 export const createAnswerWaits = (deps: AnswerWaitsDeps) => {
   /** The member settling card `card` of `artifactId` now, by name; null while it is the person's, as it is once its member's run is over with the card open. */
@@ -96,6 +117,7 @@ export const createAnswerWaits = (deps: AnswerWaitsDeps) => {
           since: ask.payload.raisedAt ?? null,
           what: askWhat(ask),
         })),
+      ...deps.db.asks.underWay(instanceId).flatMap(underWayAsk),
       ...deps.db.openReachAsks(instanceId),
     ];
     const cards = [

@@ -2,8 +2,8 @@
  * Where each connect ask's sign-in stands on this tab, by the ask's request
  * id: asked, waiting on the provider's tab, landed, or failed and why. The
  * sign-in is the hub's (fleet.ts `signInToMcp`): this opens its tab, and
- * the hub's own word that it landed settles the ask, which turns the card
- * (ConnectCard) into its record. The tab's handle is never read: a
+ * the hub's own word that it landed settles the ask, which takes its card
+ * (ConnectCard) down. The tab's handle is never read: a
  * provider's page with Cross-Origin-Opener-Policy cuts it off from this
  * page, which then reads it closed while the sign-in goes on. A sign-in not
  * landed by its start's `expiresAt` never will, and fails then.
@@ -14,7 +14,7 @@
  * leaves open goes on as before: its expiry is kept, and a landing still
  * reaches the card through the hub.
  */
-import type { ConnectAccess } from "@cawco/core/frames";
+import type { ConnectAccess } from "@cawco/core/act-asks";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import { z } from "zod";
 import { ConnectSignInSchema } from "#lib/cawco/stored-shapes.js";
@@ -27,7 +27,7 @@ type ConnectStage =
   | "asking"
   /** Connect pressed: the provider's page is open in a tab of its own. */
   | "waiting"
-  /** The hub signed in: a beat in the card before it becomes the record. */
+  /** The hub signed in: a beat in the card before it goes. */
   | "done"
   /** The sign-in did not come back. */
   | "failed";
@@ -163,7 +163,7 @@ export const connectSignIns = {
 
   /**
    * The hub signed in while this ask waited on it (its server reads signed
-   * in): it is done, and its card holds a beat before it is the record.
+   * in): it is done, and its card holds a beat before it goes.
    */
   landed(requestId: string): void {
     if (!waiting(requestId)) {

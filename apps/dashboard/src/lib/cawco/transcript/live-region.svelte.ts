@@ -15,7 +15,7 @@ import { type SessionState, sessionsStore } from "../stores/sessions.svelte";
 import { connectReveal } from "./connect-sign-ins.svelte";
 import { blockKey, blockReveal } from "./inline-blocks.svelte";
 import type { Built } from "./row-build.svelte";
-import type { Row } from "./rows";
+import { connectAskOf, type Row } from "./rows";
 
 export interface LiveRegionHost {
   readonly active: boolean;
@@ -218,8 +218,12 @@ export class LiveRegion {
       }
       untrack(() => {
         connectReveal.delete(this.#host.session.instanceId);
+        const { pending } = this.#host.session;
         const index = this.#host.rowDraw.renderedRows.findLastIndex(
-          (row) => row.kind === "connect" && row.answer === null
+          (row) =>
+            row.kind === "connect" &&
+            row.answer === null &&
+            connectAskOf(row.message, pending) !== null
         );
         if (index < 0) {
           // No open card of its own among the rows: a delegate's, after them.

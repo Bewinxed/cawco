@@ -2907,8 +2907,11 @@ export const createServer = (
     settle: (id, outcome) => {
       if ("cut" in outcome) {
         pending.resolve(id, "cancelled", { closed: outcome.cut });
-      } else {
+      } else if ("answer" in outcome) {
         pending.resolve(id, "answered", { answer: outcome.answer });
+      } else {
+        // The person's own act past the card: no answer of a card's to name.
+        pending.resolve(id);
       }
     },
     bind: (actor, name, input) =>
@@ -3012,16 +3015,13 @@ export const createServer = (
    * approval-waits, "Halts until you answer, and survives restarts", and on
    * cold-wakes, 2026-11-23: "The hub keeps it"). The person's answer
    * reaches the session as their act, which wakes it; nothing wakes it to
-   * ask again. False for anything else parked, which goes with its
-   * process: an ask the hub raised, a browser's or a connect ask, one an
-   * answer is already in flight for.
+   * ask again. False for anything else parked: an ask the hub raised,
+   * one an answer is already in flight for.
    */
   const keepPrompt = (parked: ArrivingAsk): boolean => {
     const { payload } = parked;
     if (
       payload.processGeneration === undefined ||
-      payload.browserAsk ||
-      payload.connectAsk ||
       outlivesSession(parked) ||
       answeringPermissions.has(parked.requestId ?? "")
     ) {
@@ -3183,7 +3183,7 @@ export const createServer = (
     },
   });
   const browserAsks = createBrowserAsks({
-    lifetime,
+    asks: hubAsks,
     browserFor: (actor) => browsers.browserFor(actor),
     // The asking door's page on the asked origin, on the browser's machine
     // (agent shield.ts `askedPage`), its browser woken first if it sleeps,
@@ -3206,19 +3206,14 @@ export const createServer = (
       }
       return asked.targetId;
     },
-    // Not kept across a restart: the call that waits on it ends with the hub.
-    park: (envelope) => parkForPerson(envelope),
-    settle: (requestId) => {
-      pending.resolve(requestId);
-    },
     handedBack: (instanceId, requestId, ask, origin) => {
-      db.askPushes.drop(requestId);
       delegateWaits.handedBack(instanceId, requestId, ask.reason, origin);
     },
   });
   // A session's ask that the person sign the hub in to a fleet MCP server
   // (connect-asks.ts), answered by the hub's own sign-in landing.
   const connectAsks = createConnectAsks({
+    asks: hubAsks,
     // The fleet baseline and the type's denials, as a wake or restore
     // re-spawns the session with them (`typeSettingsOf`).
     denials: (actor) => {
@@ -3231,7 +3226,14 @@ export const createServer = (
       };
     },
     facts: (server) => fleetMcp.askFacts(server),
-    lifetime,
+    instance: (instanceId) => db.getInstancesByIds([instanceId])[0],
+    signedIn: (server) => Boolean(db.getMcpOauth(server)?.tokens),
+    synced: (machineId, server) =>
+      fleetSyncs.isReady(machineId) && !mcpChanges.waits(machineId, server),
+    wakes: (instanceId) => {
+      const [row] = db.getInstancesByIds([instanceId]);
+      return row !== undefined && wakesForSend(row);
+    },
     // Its session's own reading of the server, taken again if broken.
     heal: (actor, server) =>
       callAgent(
@@ -3257,11 +3259,6 @@ export const createServer = (
               : !row.areaId || row.areaId === areaId)
         )
         .map((row) => row.name);
-    },
-    // Not kept across a restart: the call that waits on it ends with the hub.
-    park: (envelope) => parkForPerson(envelope),
-    settle: (requestId) => {
-      pending.resolve(requestId);
     },
   });
   /** One forge write made on `machineId` with its own sign-in there (agent forges/forge.ts). */
@@ -3399,17 +3396,13 @@ export const createServer = (
     const answer =
       outcome === "answered" ? (answering?.answer ?? said?.answer) : undefined;
     push.onSettled(parked.requestId);
-    // The person's wait is over, its mark with it; but a browser taken over
-    // leaves every screen while its call waits on, until it is handed back.
-    if (!(outcome === "answered" && !answer && parked.payload.browserAsk)) {
-      db.askPushes.drop(parked.requestId);
-    }
+    // The person's wait is over, its mark with it.
+    db.askPushes.drop(parked.requestId);
     // Over on every device: its push taken down.
     notifications.clear([askCollapseId(parked.requestId)], "settled");
     // An ask that left unanswered (withdrawn, its session ended) never
     // runs, and its record with the parent it was routed to says so.
     if (outcome === "cancelled") {
-      browserAsks.withdrawn(parked.requestId);
       const routed = db.withdrawDelegateAsk(parked.requestId);
       if (routed) {
         publishDelegateEvent(parked.machineId, routed);
@@ -4491,9 +4484,12 @@ export const createServer = (
       return true;
     },
     // Online once it answered its welcome: its status is laid again.
+    // A sign-in its sessions were yet to answer for as the hub went is read
+    // off them now.
     ready: (machineId) => {
       db.markAgentReady(machineId);
       board.machineStatusMoved(machineId);
+      connectAsks.look(machineId);
     },
     keep: (machineId, outcome) => {
       db.setAgentFleetSync(machineId, outcome);
@@ -8609,6 +8605,7 @@ export const createServer = (
       hooks: hooksChanged,
     });
     sendMcpChanges(machineId, riding);
+    connectAsks.look(machineId);
   };
 
   /** Why a fleet row cannot be bound to `projectId`, or nothing when it can (null and left out always can). */
@@ -8882,7 +8879,7 @@ export const createServer = (
     ended: (ended) => push.mcpSignInEnded(ended),
     signedIn: (name) => {
       push.mcpSignedIn(name);
-      // Every connect ask waiting on it is answered.
+      // Every connect ask for it leaves the screens, its session told once it has taken the sign-in.
       connectAsks.signedIn(name);
     },
   });
@@ -13201,6 +13198,7 @@ export const createServer = (
   // An approved ask this hub was running when it went is told, never run
   // again; the asks of sessions that ended meanwhile are withdrawn.
   hubAsks.boot();
+  connectAsks.boot();
   // An open continuation whose asker no longer reads goes no further.
   unreadAskersFail();
 
@@ -14270,9 +14268,9 @@ export const createServer = (
           // Last off the boot path, once every ask the hub parks again as it starts
           // is parked (design proposals at once, type proposals once read): the
           // waits the person was told of whose asks are parked no more ended with
-          // the hub that held them (a browser or connect ask's call, refused as it
-          // went) and never settled. Their marks go here (db `askPushes`), and a
-          // parent told one waits hears it ended, once (delegate-waits.ts).
+          // the last hub or as this one started (a proposal closed before it was
+          // parked again) and never settled here. Their marks go (db `askPushes`),
+          // and a parent told one waits hears it ended, once (delegate-waits.ts).
           {
             name: "parked ask pushes",
             run: () =>

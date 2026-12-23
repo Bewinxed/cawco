@@ -735,13 +735,13 @@ export const commentResolve = {
 export const questionClose = {
   name: "question_close" as const,
   description:
-    "Closes a question put to the person; nothing is deleted. Use it when you acted on his answer, or when a question's work has moved on.",
+    "Closes a question put to the person, or withdraws a sign-in or browser take-over you asked for; nothing is deleted. Use it when you acted on his answer, or when a question's work has moved on.",
   input: {
     question: z
       .string()
       .min(1)
       .describe(
-        "A card's link from open_items or <page>#<card>, or a question's request id (ask_…)."
+        "A card's link from open_items or <page>#<card>, or an ask's request id (ask_…)."
       ),
     as: z
       .enum(["taken", "withdrawn"])

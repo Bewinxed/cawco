@@ -128,6 +128,11 @@ export class FleetMcpChanges {
     return changes;
   }
 
+  /** Whether a change of server `name` has yet to land on this machine. */
+  waits(machineId: string, name: string): boolean {
+    return this.#pending.get(machineId)?.has(name) ?? false;
+  }
+
   /** What a sync to this machine carries: taken as it reads the fleet. */
   ride(machineId: string): RidingChanges {
     return new Map(this.#pending.get(machineId));

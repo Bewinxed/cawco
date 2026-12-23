@@ -88,6 +88,8 @@ export const delegateWaitWords = {
     `the ask ${what} (${[`request ${request}`, ...(since === null ? [] : [`asked ${since}`])].join(", ")})`,
   /** Who answers an ask routed to its asker's parent, in {@link listed}. */
   theController: "the session that directs it, by answer_delegate",
+  /** What a sign-in the person made waits on, in {@link listed}: whether its session holds the tools. */
+  itsMachine: "its own machine",
   personsNowLine: (delegate: string) => `${delegate}'s ask is the person's now`,
   endedLine: (delegate: string, persons: boolean) =>
     `${delegate}'s ask to ${persons ? "the person" : "you"} ended`,
@@ -119,7 +121,7 @@ export const delegateWaitWords = {
   fullSend: "Full Send",
   harness: "it was answered in its session's own interface.",
   tookOver:
-    "the person took over its browser. Its call waits until they hand it back; you hear here when they do.",
+    "the person took over its browser. Its browser tools are refused until they hand it back; you hear here when they do.",
   handedBack: (origin: string | null) =>
     `the person handed its browser back${origin ? ` on ${origin}` : ""}, and your delegate goes on.`,
   connected: "the person signed the hub in, and your delegate goes on.",
@@ -137,9 +139,8 @@ export const delegateWaitWords = {
   /** An ask another session of the project closed, with what it gave as evidence. */
   closedBySession: (why: string) =>
     `another session of its project closed it before anyone answered: ${unstopped(why)}.`,
-  /** An ask whose call ended with the hub that held it, told as the next hub starts. */
-  endedWithHub:
-    "it ended with a hub restart, and your delegate's call was refused; nobody answered it.",
+  /** An ask that ended across a hub restart, told as the next hub starts. */
+  endedWithHub: "it ended as the hub restarted; nobody answered it.",
   /** Settled by the hub with no answer it can name (a move whose job ended). */
   settled: "it no longer waits on anyone.",
   /** A parent's answer_delegate to an ask only the person answers, refused. */

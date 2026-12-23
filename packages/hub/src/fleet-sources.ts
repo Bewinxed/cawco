@@ -285,8 +285,8 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
    * The fleet MCP changes a landed sync carried, to every live session on
    * that machine: each takes them in place, conversation and all, and its
    * harness says on the machine what it did with each. What a session's
-   * take came to answers its connect asks waiting on a sign-in among them
-   * (connect-asks.ts `taking`): their calls end only once the session holds
+   * take came to answers its connect asks whose sign-in is among them
+   * (connect-asks.ts `taking`): each is told only once the session holds
    * the server's tools, or says why not.
    */
   const sendMcpChanges = (

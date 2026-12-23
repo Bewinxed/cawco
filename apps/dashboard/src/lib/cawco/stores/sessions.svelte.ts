@@ -5,8 +5,8 @@
  * in of a session this page did not start.
  */
 
+import type { BrowserAskFrame, ConnectAskFrame } from "@cawco/core/act-asks";
 import type { AvailableCommand } from "@cawco/core/fleet";
-import type { BrowserAskFrame, ConnectAskFrame } from "@cawco/core/frames";
 import type { HarnessKind, SessionEffort } from "@cawco/core/harness/kinds";
 import {
   type PermissionMode,

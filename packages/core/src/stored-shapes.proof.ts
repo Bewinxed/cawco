@@ -64,6 +64,11 @@ import type {
   WaitReason as WaitReasonType,
 } from "./accounts";
 import type { AccountHue as AccountHueType } from "./accounts/kinds";
+import type {
+  BrowserAskFrame as BrowserAskFrameType,
+  ConnectAccess as ConnectAccessType,
+  ConnectAskFrame as ConnectAskFrameType,
+} from "./act-asks";
 import type { CapPeriod as CapPeriodType, OnCap as OnCapType } from "./areas";
 import type {
   PictureCut as PictureCutType,
@@ -214,9 +219,6 @@ import type {
   PausedForMove as PausedForMoveType,
 } from "./folder-move";
 import type {
-  BrowserAskFrame as BrowserAskFrameType,
-  ConnectAccess as ConnectAccessType,
-  ConnectAskFrame as ConnectAskFrameType,
   ParkedAsk as ParkedAskType,
   PermissionRequestFrame as PermissionRequestFrameType,
   ProjectOfferReason as ProjectOfferReasonType,

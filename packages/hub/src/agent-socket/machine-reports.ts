@@ -187,7 +187,7 @@ export const machineReportStagesOf = (ctx: MachineReportsContext) => {
   const browserHandedBack = (run: FrameRun): FrameAnswer => {
     const { message } = run;
     const body = message.payload;
-    // A take-over its machine ended itself: the ask's call answers.
+    // A take-over its machine ended itself: the ask's session is told.
     if (body.kind === "browser_handback") {
       ctx.browsers.heardHandback({
         ...body,

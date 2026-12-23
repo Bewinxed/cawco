@@ -1,12 +1,12 @@
 <script lang="ts">
-  import type { ConnectAnswer } from "@cawco/core/frames";
+  import type { ConnectAnswer } from "@cawco/core/act-asks";
   import { unhandled } from "@cawco/core/unhandled";
   import { askWords } from "@cawco/core/words/asks";
   import { configureWords } from "@cawco/core/words/configure";
   /**
    * A connect ask (hub connect-asks.ts) as a card in the conversation, at the
-   * point the agent asked it, that becomes the record of it where it stands
-   * (Cofounder's card in the conversation; Tines's two marks at its head).
+   * point the agent asked it (Cofounder's card in the conversation; Tines's
+   * two marks at its head), and its record where its answer arrived.
    * The composer stays free: an ask never grows it.
    *
    * It is the house's ask in the page (DESIGN.md, Asking in the page:
@@ -23,14 +23,14 @@
    * fresh sign-in in a new tab), a sign-in that did not come
    * back takes the card's centre in the error formula with Try again and
    * Show details, and while the session's machine is offline both wait.
-   * The hub's landing answers the call: Connect holds "Connected as …" for
-   * a beat, then the card becomes the record (ConnectRow), the row's box
-   * tweening to the record's height as one gives way to the other. Not now
-   * answers the call too, and the record says so.
+   * The hub's landing answers the ask: Connect holds "Connected as …" for
+   * a beat, then the card gives way to the call's plain tool row, the row's
+   * box tweening to its height. The agent's turn went on past the call, so
+   * the record (ConnectRow) stands further down, where the answer reached
+   * it (`answer`). Not now takes the card down too, and its record says so.
    *
-   * The row is the call's (rows.ts): `message` is null while the card
-   * stands at the tail ahead of the call's message, and a call with no ask
-   * behind it (the hub that held it restarted) is the plain tool row it is.
+   * At a call (rows.ts), `message` is the call, null while the card stands
+   * at the tail ahead of its message.
    */
   import { accessLabel } from "@cawco/core/words/connect-lines";
   import { shellWords } from "@cawco/core/words/shell";
@@ -59,6 +59,7 @@
   import ConnectAddress from "./ConnectAddress.svelte";
   import ConnectRow from "./ConnectRow.svelte";
   import { type ConnectFault, connectSignIns } from "./connect-sign-ins.svelte";
+  import { connectAskOf } from "./rows";
   import ToolGroup from "./ToolGroup.svelte";
 
   const primary = claimPrimary();
@@ -71,33 +72,21 @@
   }: {
     /** The session the ask is parked on. */
     instanceId: string;
-    /** The `connect_ask` call; null while its card stands ahead of it. */
+    /** The `connect_ask` call, or the message its answer arrived as; null while its card stands ahead of the call. */
     message: Message | null;
-    /** The call's answer, read back: the record. */
+    /** The ask's answer, read back: the record. */
     answer: ConnectAnswer | null;
     /** Who asks, as the conversation names its agent. */
     asker: string;
   } = $props();
 
-  /**
-   * The ask parked for this call: one connect ask a session at a time. A
-   * call already answered parks none: the session's next ask is the next
-   * call's (a harness that names no call, OpenCode, parks it unnamed).
-   */
+  /** The ask parked for this call (rows.ts `connectAskOf`): one a session at a time. A record has none. */
   const ask = $derived(
     answer
       ? null
-      : ((sessionsStore.session(instanceId)?.pending ?? []).find(
-          (request) =>
-            request.connectAsk &&
-            (!(request.toolUseId && message?.toolCallId) ||
-              request.toolUseId === message.toolCallId)
-        ) ?? null)
+      : connectAskOf(message, sessionsStore.session(instanceId)?.pending ?? [])
   );
-  /**
-   * The ask as last parked: it leaves the hub's ledger a moment before the
-   * call's answer lands, and the card stands until then.
-   */
+  /** The ask as last parked: its card holds a beat past it once the hub signed in. */
   let held = $state<PendingPermission | null>(null);
   $effect.pre(() => {
     if (ask) {
@@ -105,38 +94,37 @@
     }
   });
   const signIn = $derived(connectSignIns.of(held?.requestId ?? ""));
-  /**
-   * The hub signed in from this card, by whichever of its two words reached
-   * this tab first: the server read signed in (the fleet's MCP list), or the
-   * call answered connected (the transcript). Each comes by its own road, and
-   * waiting on the first alone lost the beat whenever the answer won.
-   */
+  /** The server as the fleet reads it now: signed in, and as whom. */
+  const server = $derived(
+    held?.connectAsk
+      ? ((mcpServersStore.fleetMcp ?? []).find(
+          (one) => one.name === held?.connectAsk?.server
+        ) ?? null)
+      : null
+  );
+  /** The hub signed in from this card: the fleet's MCP list, which it sends before it takes the ask down, reads the server signed in. */
   const done = $derived(
     signIn.stage === "done" ||
-      (signIn.stage === "waiting" && answer?.outcome === "connected")
+      (signIn.stage === "waiting" && server?.auth?.state === "signed-in")
   );
   /** The sign-in still out: Connect pressed, no word from the hub yet. */
   const signingIn = $derived(signIn.stage === "waiting" && !done);
-  /** The hub signed in from this card: its beat holds before the record. */
-  const landing = $derived(!!(answer && held && done));
-  /** The card that stands now, if any: the record takes its place after. */
-  const card = $derived(ask ?? (landing || (message && !answer) ? held : null));
+  /** The hub signed in from this card: its beat holds before the card goes. */
+  const landing = $derived(!ask && !!held && done);
+  /** The card that stands now, if any: the call's tool row takes its place after. */
+  const card = $derived(ask ?? (landing ? held : null));
   const connect = $derived(card?.connectAsk ?? null);
 
-  // The beat, then the record; an answer from anywhere else forgets the
+  // The beat, then the card goes; an answer from anywhere else forgets the
   // sign-in this tab kept for it at once.
   $effect(() => {
     const id = held?.requestId;
-    if (!(answer && id)) {
+    if (ask || !id || connectionStore.hub !== "connected") {
       return;
     }
     if (!landing) {
       untrack(() => connectSignIns.forget(id));
       return;
-    }
-    // Landed by the call's answer: the sign-in is done here too.
-    if (signIn.stage === "waiting") {
-      untrack(() => connectSignIns.landed(id));
     }
     const hold = setTimeout(
       () => connectSignIns.forget(id),
@@ -145,22 +133,10 @@
     return () => clearTimeout(hold);
   });
 
-  /** The server as the fleet reads it now: signed in, and as whom. */
-  const server = $derived(
-    connect
-      ? ((mcpServersStore.fleetMcp ?? []).find(
-          (one) => one.name === connect.server
-        ) ?? null)
-      : null
-  );
   // The hub's word that it signed in, while this card waited on it.
   $effect(() => {
-    const id = card?.requestId;
-    if (
-      id &&
-      signIn.stage === "waiting" &&
-      server?.auth?.state === "signed-in"
-    ) {
+    const id = held?.requestId;
+    if (id && signIn.stage === "waiting" && done) {
       untrack(() => connectSignIns.landed(id));
     }
   });
@@ -289,10 +265,7 @@
       return "";
     }
     if (done) {
-      // As whom: the call's answer says it when it came first.
-      const as =
-        (answer?.outcome === "connected" ? answer.as : null) ??
-        server?.auth?.as;
+      const as = server?.auth?.as;
       return as ? askWords.connectedAs(as) : askWords.connected;
     }
     if (failed) {
@@ -313,7 +286,7 @@
   });
 </script>
 
-<!-- The row's box tweens to what stands in it: the card, then its record. -->
+<!-- The row's box tweens to what stands in it: the card, then its call's row. -->
 <div class="relative flex flex-col" data-slot="connect" {@attach morph()}>
   {#if card && connect}
     <div

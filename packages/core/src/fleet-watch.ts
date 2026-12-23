@@ -38,25 +38,22 @@ export type FleetWatchSignal = (typeof FLEET_WATCH_SIGNALS)[number];
 /**
  * THE DESIGNED WAITS: the CawCo tools whose call goes on until something
  * happens, so the same call made again is the wait going on, never a loop:
- * `browser_ask` (waits for the person to hand the
- * browser back), `connect_ask` (waits for the person to sign in),
  * `finish_item` (waits its landing's turn) and `no_reply_needed` (stands
- * where a turn's closing words would). By the tool's own name, its
+ * where a turn's closing words would). None waits on the person: a call that
+ * asks them answers at once (core asks.ts). By the tool's own name, its
  * harness's prefix off. Fleet watch never counts one toward `repeat`; a
  * work item's turn of them alone keeps its wait on (hub work-items.ts
  * `restsInWait`).
  */
 export const DESIGNED_WAITS: ReadonlySet<string> = new Set([
-  "browser_ask",
-  "connect_ask",
   "finish_item",
   NO_REPLY_TOOL,
 ]);
 
 /**
  * Whether a session's pulse says work is under way: a turn, or subagents of
- * it. One stopped on a prompt (`blocked`), or inside a call that waits on
- * someone by design ({@link DESIGNED_WAITS}), is not at work.
+ * it. One stopped on a prompt (`blocked`), or inside a call that waits by
+ * design ({@link DESIGNED_WAITS}), is not at work.
  */
 export const pulseAtWork = (pulse: SessionPulse): boolean =>
   pulse.runningSubagents > 0 ||

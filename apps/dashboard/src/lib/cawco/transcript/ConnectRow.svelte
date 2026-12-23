@@ -1,16 +1,16 @@
 <script lang="ts">
-  import type { ConnectAnswer } from "@cawco/core/frames";
+  import type { ConnectAnswer } from "@cawco/core/act-asks";
   import { askWords } from "@cawco/core/words/asks";
   /**
-   * What a connect ask's card (ConnectCard) becomes once it has settled, where
-   * the agent's turn goes on: a row in the tool rows' own recipe (ToolGroup:
+   * The record of a connect ask (ConnectCard) where its answer reached the
+   * agent, and its turn goes on: a row in the tool rows' own recipe (ToolGroup:
    * the 2px rail, the glyph in the rail cell, the words at the text column,
    * the muted mono tail), so it reads as one more thing the turn did.
    * Connected says as whom and with what access; not connected says Not
    * now (or the words an answer carried); a kept sign-in that later lapsed (the fleet reads
    * the server's sign-in ended) changes it in place to sign-in expired, and
    * back once someone signs in again. Its tail is the MCP server's name,
-   * which opens the MCP page. Its words are the call's answer, read back
+   * which opens the MCP page. Its words are the ask's answer, read back
    * (rows.ts), so every harness's transcript draws it alike.
    *
    * The glyph carries the state's hue and the words carry the state, so

@@ -5430,10 +5430,8 @@ export const machineKeys = sqliteTable("machine_keys", {
 /**
  * The asks the push outlet took (push.ts `onAsk`), by request id: each ask
  * is one moment for the person's phone, however often it is parked again
- * (a design proposal as the hub starts). Gone as its wait ends: its ask
- * settles (a browser taken over is no end: its call waits on until it is
- * handed back), or, for an ask that ended with the hub that took it, as the
- * next hub starts.
+ * (a design proposal as the hub starts). Gone as its ask settles, or, for
+ * an ask that left with the hub that took it, as the next hub starts.
  */
 export const askPushes = sqliteTable("ask_pushes", {
   requestId: text("request_id").primaryKey(),
@@ -7629,11 +7627,11 @@ export const parkedAsks = sqliteTable(
  * one row per ask, open until answered or withdrawn, kept after as its
  * record. Everything the hub decides an ask by is a column: the asker, its
  * state, when it was raised, its kind, whether it is routed to its
- * session's parent, when it was answered and whether that allowed, when its
- * approved call started and ended, when it was withdrawn, and when a
+ * session's parent, when it was answered and whether that allowed, when what
+ * the answer started (core asks.ts `carries`) began and ended, when it was withdrawn, and when a
  * permit's grant was spent or lapsed. A permit's grant is found by them
- * alone (db/asks.ts `grants`), and so is a call the hub went while running
- * (`cutShort`). What was asked, who answered and what the call said are
+ * alone (db/asks.ts `grants`), and so is what an answer started and has not
+ * ended (`underWay`). What was asked, who answered and what the call said are
  * `kept` (core `ASK_KEPT`).
  */
 export const asks = sqliteTable(
@@ -7652,7 +7650,7 @@ export const asks = sqliteTable(
     answeredAt: integer("answered_at"),
     /** Whether the answer allowed; set with `answered_at`. Never `allow` where `record_unread` is set. */
     answerBehavior: storedEnum(z.enum(["allow", "deny"]))("answer_behavior"),
-    /** When the hub started the approved call: in the answer's own write, so it runs at most once. */
+    /** When what the answer started began: in the answer's own write, so an approved call runs at most once. */
     carriedStartedAt: integer("carried_started_at"),
     carriedEndedAt: integer("carried_ended_at"),
     withdrawnAt: integer("withdrawn_at"),

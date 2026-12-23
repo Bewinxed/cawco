@@ -7,6 +7,7 @@
  * `instances` frames say what came of it.
  */
 
+import type { ConnectAccess } from "@cawco/core/act-asks";
 import type { Bounded } from "@cawco/core/bounded";
 import type { FsReply } from "@cawco/core/control-replies";
 import { PACKAGE_MANAGERS } from "@cawco/core/deps";
@@ -26,7 +27,7 @@ import type {
   FleetMcpConfigWrite,
   FleetMcpServerView,
 } from "@cawco/core/fleet-secrets";
-import type { ConnectAccess, FleetFetchFrame } from "@cawco/core/frames";
+import type { FleetFetchFrame } from "@cawco/core/frames";
 import type { FsEntry } from "@cawco/core/protocol";
 import { shortId } from "@cawco/core/short-id";
 import { unhandled } from "@cawco/core/unhandled";
