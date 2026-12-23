@@ -6769,6 +6769,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         const seen = piece ? db.get(piece.id) : undefined;
         return {
           build: piece?.build,
+          sheets: piece ? deps.builtSheets(piece.id) : undefined,
           workspace: seen && sheetOf(seen)?.workspace,
         };
       });

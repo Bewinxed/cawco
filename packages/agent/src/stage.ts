@@ -73,6 +73,7 @@ import type { BackoffPolicy } from "@cawco/core/backoff";
 import { type Bounded, fetchHeard, QUIET_MS } from "@cawco/core/bounded";
 import { BROWSER_PORTS } from "@cawco/core/browser";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
+import { BuiltSheetsSchema } from "@cawco/core/control-replies";
 import {
   type BackoffTries,
   backoffSchedule,
@@ -2548,6 +2549,7 @@ const CanvasBuildOutputSchema = z.object({
     seeds: z.array(z.string()),
   }),
   shared: z.array(z.string()),
+  sheets: BuiltSheetsSchema,
   stories: z.record(z.string(), z.record(z.string(), z.array(z.string()))),
   widths: z.record(z.string(), z.record(z.string(), z.number())),
 });

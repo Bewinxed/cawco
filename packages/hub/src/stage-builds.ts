@@ -54,6 +54,7 @@ import { storiesMissing } from "@cawco/core/reserved-shape";
 import { shortId } from "@cawco/core/short-id";
 import { fileStoryRef } from "@cawco/core/stage";
 import type {
+  BuiltSheets,
   MediaBuild,
   StageBuild,
   StageBuildAnswer,
@@ -668,6 +669,9 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     ensure,
     standing,
     shows,
+    /** What the stylesheets of artifact `id`'s build held do to one another's drawings (core `BuiltSheets`): read by the hub alone, as it says which stories a page draws itself. */
+    sheets: (id: string): BuiltSheets | undefined =>
+      heldBuild(id)?.built.sheets,
     /**
      * Artifact `row`'s build let go as the artifact is deleted: its record
      * and every kept file no other build names at once, and its machine's

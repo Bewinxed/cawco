@@ -5603,6 +5603,7 @@ export const createServer = (
       );
     },
     builtMedia: (id) => stageBuilds.media(id),
+    builtSheets: (id) => stageBuilds.sheets(id),
     buildStanding: (id, why, view) => stageBuilds.standing(id, why, view),
     buildShows: (id, view) => stageBuilds.shows(id, view),
     removeBuild: (row) => stageBuilds.remove(row),

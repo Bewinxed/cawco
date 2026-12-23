@@ -21,7 +21,7 @@ import type {
   StageWarm,
   StageWritten,
 } from "@cawco/core/stage";
-import type { MediaBuild } from "@cawco/core/stage-build";
+import type { BuiltSheets, MediaBuild } from "@cawco/core/stage-build";
 import type { TuneAsk, TuneTraced } from "@cawco/core/stage-tune";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import type { problem } from "elysia";
@@ -149,6 +149,8 @@ export interface ArtifactServiceDeps {
   ) => Promise<BuildStanding>;
   /** What a decision page's media says of design graph `id`'s build (stage-builds.ts `media`); none for anything the hub builds nothing of. */
   builtMedia: (id: string) => MediaBuild | undefined;
+  /** What the stylesheets of design graph `id`'s build do to one another's drawings (stage-builds.ts `sheets`); none where no build that says it is held. */
+  builtSheets: (id: string) => BuiltSheets | undefined;
   /** Closes session `instanceId`'s panel: it shows nothing, and every view of it hears so. */
   close: (instanceId: string) => void;
   /**

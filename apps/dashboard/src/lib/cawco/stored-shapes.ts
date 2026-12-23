@@ -1225,6 +1225,7 @@ const BuiltSizeShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({
     floats: z.boolean().optional(),
     h: z.number(),
+    restyles: z.string().optional(),
     typable: z.boolean().optional(),
     w: z.number().nullable(),
   })

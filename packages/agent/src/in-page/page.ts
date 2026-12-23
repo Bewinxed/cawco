@@ -440,3 +440,16 @@ export function fieldHolds(): { clips: boolean; text: string | null } {
   const text = field?.holds() ?? null;
   return { clips: field?.clips() ?? false, text };
 }
+
+/** The text of each rule a build's page holds in a sheet its scripts made: a `<style>` they put in it, or one they adopted; never a file the build links, the canvas's own, nor one the page's HTML (`served`) says itself, the app's shell's, which no other page carries. */
+export const rulesMade = (served: string): string[] =>
+  [...document.styleSheets, ...document.adoptedStyleSheets].flatMap((sheet) => {
+    const { ownerNode } = sheet;
+    const own =
+      ownerNode instanceof HTMLElement &&
+      ("cawcoCanvas" in ownerNode.dataset ||
+        (!!ownerNode.textContent && served.includes(ownerNode.textContent)));
+    return sheet.href || own
+      ? []
+      : [...sheet.cssRules].map((rule) => rule.cssText);
+  });

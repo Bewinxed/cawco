@@ -58,6 +58,8 @@ export interface CanvasBuildOutput {
   page: BuiltForPage;
   /** Every file all its stories stand on, whichever one is drawn: the framework's adapter, the app's global styles and its preview file. */
   shared: string[];
+  /** What its stories' stylesheets do to one another's drawings in one document. */
+  sheets: BuiltSheets;
   /** Each states file's stories, by their export names, each with its own files: its chunk, what it imports statically, and their sheets. */
   stories: Record<string, Record<string, string[]>>;
   /** The window each states file's stories are laid out in (stage.ts `storyWindow`). */
@@ -85,12 +87,14 @@ export interface StageBuilt {
   document: string;
   /** Each file but the page, by its path under {@link builtFilesBase}: its content's hash (sha256, hex) and size. */
   files: Record<string, { hash: string; size: number }>;
-  /** The whole build's key: the page's and every file's content. */
+  /** The whole build's key: the stage host that made it, the page's and every file's content. */
   key: string;
   /** How long the build took, ms. */
   ms: number;
   /** What a page draws its stories in itself by; none in a build kept from before it was written, whose stories stand in frames. */
   page?: BuiltForPage;
+  /** What its stories' stylesheets do to one another's drawings in one document; none in a build kept from before it was written, whose stories share none. */
+  sheets?: BuiltSheets;
   /** Each story read at rest, as its build draws it ({@link BuiltSizes}): the stories a view was asked to show, read by name after the build is answered ({@link StageBuild} `read`). A story with none is unread, or `unsized`. */
   sizes?: BuiltSizes;
   /** Each states file's stories ({@link BuiltStories}). */
@@ -127,11 +131,44 @@ export interface BuiltForPage {
   seeds: string[];
 }
 
+/**
+ * What a stylesheet reaches past the component it was written for, as its
+ * compiled text says (agent stage-host css-reach.ts). A mark is what a
+ * selector names of its component: a class, an id, an attribute or a tag of
+ * its own, or a custom property a rule sets.
+ */
+export interface BuiltSheet {
+  /** Each rule's marks, all of which an element stands among where it hits; one with none hits any element there is. */
+  hits: string[][];
+  /** The cascade layers it names, in order: a document takes each layer's place from the sheet that names it first. */
+  layers: string[];
+  /** The marks it speaks of, and the custom properties it reads: what another sheet's rule may hit by. Empty for a sheet every story of its build loads: what a rule does through it is weighed as it is built. */
+  marks: string[];
+  /** What it gives a name the document holds one of (keyframes, a font family, a registered property), by the name: a hash of what it gives it. */
+  names: Record<string, string>;
+}
+
+/** What a build's stylesheets do to one story of it, each by its key. */
+interface StorySheets {
+  /** Those it doesn't load that would hit its drawing: some rule's marks are all said in the story's own code or its own sheets. */
+  hitBy: string[];
+  /** Those it loads, at once or later on a press, the ones every story loads first. */
+  loads: string[];
+}
+
+/** The stylesheets of a build by their source's key, one source the same in every build of its workspace, and what they do to each story, by its states file. */
+export interface BuiltSheets {
+  read: Record<string, BuiltSheet>;
+  stories: Record<string, Record<string, StorySheets>>;
+}
+
 /** A story's drawn size, CSS px, laid out in its own window ({@link BuiltWidths}). */
 export interface BuiltSize {
   /** Whether something of it at rest is placed by its window, not where it stands: in the top layer, fixed, or portalled out of it (agent canvas/layers.ts `layersOf`), as an open menu's, sheet's or dialog's layer is. None in a size read before this was written: unknown, never "no". */
   floats?: boolean;
   h: number;
+  /** The rules its scripts put in the document at rest that hit any element there is (a CSS-in-JS library's global styles, a `<style>` it draws), as a hash of them: "" for none. Two stories share a document where theirs are the same. None in a size read before this was written: unknown, never "none". */
+  restyles?: string;
   /** Whether what the person types in a field beside it arrives whole: typed by the browser itself, past where CawCo's own part of a page ends (house-edge.ts), as its build is read. False for one whose listener cancels it on the window or the document in capture, or that takes the focus back. None in a size read before this was written: unknown, never "yes". */
   typable?: boolean;
   w: number | null;

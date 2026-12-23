@@ -188,10 +188,12 @@ export async function keepBuild(
     at: Date.now(),
     document: output.document,
     files: hashed,
-    key: hashOf(output.document, ...contentOf(output.files)).slice(0, 16),
+    // The host too: one that says more of a build whose files stand is another build to whoever holds the last.
+    key: hashOf(host, output.document, ...contentOf(output.files)).slice(0, 16),
     ms,
     sizes: sizesKept(stories, before),
     page: output.page,
+    sheets: output.sheets,
     stories,
     widths: output.widths,
   };
