@@ -435,8 +435,12 @@ export interface DecisionsDeps {
   tasks: (
     projectId: string
   ) => Promise<DecidedTask[] | ProblemsOf<ReturnType<Tasks["list"]>>>;
-  /** The person's words or act to a session ({@link PersonsSend}), through the one send path, as the send `uuid`. */
-  tell: (instance: InstanceRow, said: PersonsSend, uuid: string) => void;
+  /** The person's words or act to a session ({@link PersonsSend}), through the one send path, as the send `uuid`: why it did not take them, or nothing. */
+  tell: (
+    instance: InstanceRow,
+    said: PersonsSend,
+    uuid: string
+  ) => string | undefined;
   /** A trigger on a page whose session takes no input now, to the router (triggers.ts `route`): who took it, or why none did. */
   trigger: (projectId: string, event: TriggerEvent) => Promise<Routed>;
 }
@@ -951,6 +955,12 @@ export const createDecisions = (deps: DecisionsDeps) => {
     who: "you",
   });
 
+  /** Why its session did not take what the person sent there (`why`), as a refusal; undefined when it did. */
+  const untaken = (why: string | undefined) =>
+    why === undefined
+      ? undefined
+      : problem(409, { code: "decision-unheard", detail: why });
+
   /** Why a trigger reached no session, as a refusal; undefined when one took it (held counts: it waits on the project). */
   const unrouted = (routed: Routed) =>
     routed.to === "lost"
@@ -1269,8 +1279,9 @@ export const createDecisions = (deps: DecisionsDeps) => {
     read: DecisionPageRead
   ) => {
     if ("instance" in to) {
-      deps.tell(to.instance, ask, record.askedSend ?? crypto.randomUUID());
-      return;
+      return untaken(
+        deps.tell(to.instance, ask, record.askedSend ?? crypto.randomUUID())
+      );
     }
     const routed = await deps.trigger(
       projectId,
@@ -1461,11 +1472,16 @@ export const createDecisions = (deps: DecisionsDeps) => {
   ) => {
     const page = `They wrote it on the decision page “${read.title}” (decisions/${name}/).`;
     if ("instance" in to) {
-      deps.tell(
-        to.instance,
-        { by: "you", words, note: page },
-        crypto.randomUUID()
+      const refused = untaken(
+        deps.tell(
+          to.instance,
+          { by: "you", words, note: page },
+          crypto.randomUUID()
+        )
       );
+      if (refused) {
+        return refused;
+      }
       deps.changed(projectId);
       const sent: DecisionSent = { to: "session" };
       return sent;

@@ -10845,22 +10845,7 @@ export const createServer = (
     },
     // The person's note, their words alone with the page beside them for
     // the agent; or their act, CawCo's notice of it.
-    tell: (instance, said, uuid) => {
-      const sent = deliverSend({
-        verb: "send",
-        machineId: instance.machineId,
-        instanceId: instance.id,
-        payload: {
-          instanceId: instance.id,
-          message: personsMessage(said, uuid),
-        },
-      });
-      if (sent instanceof ElysiaStatus) {
-        console.warn(
-          `[decisions] the person's note was not sent: ${sent.response.detail}`
-        );
-      }
-    },
+    tell: (instance, said, uuid) => sendYours(instance, said, uuid),
     // The person on a page whose session takes no input: a trigger on it (triggers.ts).
     trigger: (projectId, event) => triggers.route(projectId, event),
     // The send's own record: unread while pending, then the turn that read
@@ -11136,13 +11121,14 @@ export const createServer = (
     tasks,
   });
   tasks.listen(waitFlags.taskChanged);
-  /** Your words or act about a task to a session ({@link personsMessage}): why it did not take them, or nothing. */
+  /** Your words or act to a session ({@link personsMessage}): why it did not take them, or nothing. */
   const sendYours = (
     row: InstanceRow,
-    said: PersonsSend
+    said: PersonsSend,
+    uuid: string = crypto.randomUUID()
   ): string | undefined => {
     const unsent = (why: string) => {
-      console.warn(`[tasks] your words did not reach ${row.id}: ${why}`);
+      console.warn(`[sends] your words did not reach ${row.id}: ${why}`);
       return why;
     };
     try {
@@ -11152,7 +11138,7 @@ export const createServer = (
         instanceId: row.id,
         payload: {
           instanceId: row.id,
-          message: personsMessage(said, crypto.randomUUID()),
+          message: personsMessage(said, uuid),
         },
       });
       if (sent instanceof ElysiaStatus) {
