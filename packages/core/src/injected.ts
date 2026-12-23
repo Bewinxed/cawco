@@ -26,7 +26,7 @@ import {
   type ArtifactKind,
 } from "./artifact-kinds";
 import { AWAY_NOTE_TOOL } from "./away-note";
-import { NO_REPLY_TOOL } from "./no-reply";
+import { NO_REPLY_TOOL, type ReplyOwed } from "./no-reply";
 import type { DeviceForm } from "./notifications";
 import { isOneOf } from "./one-of";
 import type { SentMessage } from "./session-messages";
@@ -711,8 +711,8 @@ export const withWrittenLine = (
  * last active on ({@link RoomSaid}); none when that device measures none.
  */
 export type PresenceSaid = {
-  /** Their last message to this session has no reply after it (hub db `personUnanswered`): this turn answers it. */
-  unanswered?: boolean;
+  /** Who has a message to this session with no reply after it (hub db `personUnanswered`, `peerUnanswered`): this turn answers them. */
+  unanswered?: ReplyOwed | null;
 } & (
   | { kind: "on"; room?: RoomSaid }
   | { kind: "elsewhere"; room?: RoomSaid }
@@ -763,12 +763,17 @@ const AWAY_WORKS = `Their decisions wait for their answer, however long they are
 const ON_CHAT_ACTS =
   "A request, and an answer to a question, is the go for all the work it takes: do it, fix the defects you find on the way, and say what you did. A defect, a regression and a clean-up go ahead without a word. Talk through here first only what the request leaves open and only they can settle, where two answers they could plausibly give lead to different work (a feature, a design, what the product is for): say what you would do and why, put the question through ask, and start that part once they answer. This outranks any standing instruction to proceed without asking. Their words are thinking out loud: read them for what they want, not as a spec. A picture with no words is a question to ask.";
 
-/** Their message with no reply yet outranks how {@link whereTheyAre} says a turn ends. */
-const UNANSWERED = `Their last message to you has no reply yet: this turn's closing words answer it, whatever woke this turn, and it does not end on ${NO_REPLY_TOOL}.`;
+/** A message with no reply yet outranks how {@link whereTheyAre} says a turn ends. */
+const UNANSWERED: Readonly<Record<ReplyOwed, string>> = {
+  person: `Their last message to you has no reply yet: this turn's closing words answer it, whatever woke this turn, and it does not end on ${NO_REPLY_TOOL}.`,
+  controller: `The session that directs you has a message to you with no reply yet: this turn's closing words answer it and go to that session, and it does not end on ${NO_REPLY_TOOL}.`,
+};
 
 /** What a session reads of the person, at the head of its turn ({@link PresenceSaid}). */
 export const presenceLine = (said: PresenceSaid): string =>
-  said.unanswered ? `${whereTheyAre(said)} ${UNANSWERED}` : whereTheyAre(said);
+  said.unanswered
+    ? `${whereTheyAre(said)} ${UNANSWERED[said.unanswered]}`
+    : whereTheyAre(said);
 
 /** Where the person is, and how a turn ends for it. */
 const whereTheyAre = (said: PresenceSaid): string => {

@@ -241,6 +241,16 @@ export interface SendsDb {
    * alone, each once, by the pending sends' index, no send read whole.
    */
   readonly owedSessionsHeld: (holds: readonly SendHold[]) => string[];
+  /**
+   * A message session `from` sent session `id` that has no reply after it,
+   * as {@link personUnanswered} reads the person's: any of them, a turn's or
+   * a note's alike, since a hand-off is stored as either. Null when none is
+   * owed.
+   */
+  readonly peerUnanswered: (
+    id: string,
+    from: string
+  ) => "read" | "pending" | null;
   /** Every send still pending (accepted, not yet read by its session), each session's oldest first. */
   readonly pendingSends: () => SentMessageRow[];
   /**
@@ -650,6 +660,26 @@ export const sendsDb = (core: DbCore): SendsDb => {
         return null;
       }
       return last.state === "read" ? "read" : "pending";
+    },
+    peerUnanswered: (id, from) => {
+      const owed = db
+        .select({ state: sentMessages.state })
+        .from(sentMessages)
+        .where(
+          and(
+            eq(sentMessages.instanceId, id),
+            inArray(sentMessages.state, ["pending", "read"]),
+            eq(sentMessages.originKind, "peer"),
+            eq(sentMessages.originFrom, from),
+            isNull(sentMessages.answeredAt),
+            isNull(sentMessages.replacedBy)
+          )
+        )
+        .all();
+      if (owed.length === 0) {
+        return null;
+      }
+      return owed.some(({ state }) => state === "read") ? "read" : "pending";
     },
     personSaidOf: (id) => {
       const [said] = sends()

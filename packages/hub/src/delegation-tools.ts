@@ -381,7 +381,7 @@ export interface ToolView {
 /** What a session's tool acts through as it is called: its actions, and whether the person is owed an answer. */
 interface HandoffOn {
   readonly actions: HandoffActions;
-  readonly personOwed: HandoffDeps["personOwed"];
+  readonly replyOwed: HandoffDeps["replyOwed"];
 }
 
 /** What `list_delegate_types` acts through: the catalog alone, which a call with no session reads too. */
@@ -1250,8 +1250,9 @@ export function handoffTools(view: ToolView) {
       (_asked, _format, bound) => {
         // Thrown, the result is an error with no end-of-turn mark: the model
         // takes its next step, on any harness (core no-reply.ts).
-        if (bound.personOwed()) {
-          throw new Error(NO_REPLY_OWED);
+        const owed = bound.replyOwed();
+        if (owed) {
+          throw new Error(NO_REPLY_OWED[owed]);
         }
         return Promise.resolve(descriptorOf(view.harness).words.noReply.result);
       },

@@ -8,6 +8,7 @@ import {
 } from "@cawco/core/attachments";
 import { backoffWait } from "@cawco/core/backoff";
 import type { Bounded } from "@cawco/core/bounded";
+import { controllerOf } from "@cawco/core/controller";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import type { FramePayload } from "@cawco/core/frames";
 import { byPerson, isQuietNote } from "@cawco/core/harness";
@@ -27,6 +28,7 @@ import {
 } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
+import type { ReplyOwed } from "@cawco/core/no-reply";
 import type { ReadingRoom } from "@cawco/core/notifications";
 import type { InstanceRow, SendPayload } from "@cawco/core/protocol";
 import { relaunchOf } from "@cawco/core/relaunch";
@@ -2395,21 +2397,34 @@ export const createSends = (ctx: SendsContext) => {
     };
   };
 
+  /** Whom `row` owes a reply, read or on its way to it: the person before the session that directs it. */
+  const replyOwedBy = (row: InstanceRow): ReplyOwed | null => {
+    if (ctx.db.personUnanswered(row.id) !== null) {
+      return "person";
+    }
+    const controller = controllerOf(row);
+    return controller && ctx.db.peerUnanswered(row.id, controller) !== null
+      ? "controller"
+      : null;
+  };
+
   /**
    * What the session is told of the person as this send starts its turn
    * (core injected.ts `presenceLine`): on this chat (the person's own words
    * always are), here elsewhere, or away since when, and, on any other
-   * send, that their last message still waits for its reply.
+   * send, whose message still waits for its reply: theirs, or the session's
+   * that directs it.
    */
   const personSaid = (
-    instanceId: string,
+    row: InstanceRow,
     { origin }: { origin: NeutralOrigin }
   ): PresenceSaid => {
+    const instanceId = row.id;
     if (origin.kind === "human") {
       return { kind: "on" };
     }
     const person = ctx.notifications.person();
-    const owed = ctx.db.personUnanswered(instanceId) !== null;
+    const owed = replyOwedBy(row);
     const room = roomSaid(person.room, instanceId);
     if (person.state === "here" && person.chats.includes(instanceId)) {
       return { kind: "on", unanswered: owed, ...(room ? { room } : {}) };
@@ -2467,7 +2482,7 @@ export const createSends = (ctx: SendsContext) => {
       said.kind !== "away" && said.room
         ? ` on a ${said.room.form}, column ${said.room.measurePx}px, full ${said.room.fullPx}px, composer ${said.room.composerPx ?? "none"}`
         : "";
-    return `${said.kind}${room}${said.unanswered ? ", their last message unanswered" : ""}`;
+    return `${said.kind}${room}${said.unanswered ? `, a message of the ${said.unanswered}'s unanswered` : ""}`;
   };
 
   /**
@@ -2491,7 +2506,7 @@ export const createSends = (ctx: SendsContext) => {
     }
     const [row] = ctx.db.getInstancesByIds([instanceId]);
     const said =
-      row && !toldOfPerson(row) ? undefined : personSaid(instanceId, message);
+      row && toldOfPerson(row) ? personSaid(row, message) : undefined;
     const asking = turnAsks(row, message);
     const { reminder, ...sent } = message;
     const lines = [
