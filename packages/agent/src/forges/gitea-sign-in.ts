@@ -15,12 +15,18 @@
  */
 import { join } from "node:path";
 import { hostEnvironment } from "@cawco/core/session-env";
-import { GITEA_TOOLS, type McpToolCaller } from "@cawco/providers/gitea/client";
+import {
+  GITEA_TOOLS,
+  GiteaAnswerLost,
+  type McpToolCaller,
+} from "@cawco/providers/gitea/client";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import {
   type CallToolResult,
   CallToolResultSchema,
+  ErrorCode,
+  McpError,
 } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { hostProgram } from "../host-gh";
@@ -84,10 +90,28 @@ const callTool = async (
     return CallToolResultSchema.parse(
       await client.callTool({ name: tool, arguments: args })
     );
+  } catch (error) {
+    throw refusedByServer(error)
+      ? error
+      : new GiteaAnswerLost(
+          error instanceof Error ? error.message : String(error),
+          { cause: error }
+        );
   } finally {
-    await client.close();
+    // What the tool answered stands however its process ends.
+    await client.close().catch(() => undefined);
   }
 };
+
+/** What the SDK itself says of a call whose answer never came: it timed out, or the server's process ended. */
+const NO_ANSWER: ReadonlySet<number> = new Set([
+  ErrorCode.RequestTimeout,
+  ErrorCode.ConnectionClosed,
+]);
+
+/** Whether the server answered a call with a refusal of it (no such tool, arguments it does not take), so nothing ran. */
+const refusedByServer = (error: unknown): boolean =>
+  error instanceof McpError && !NO_ANSWER.has(error.code);
 
 export const giteaLogin: ForgeLogin = {
   forge: "gitea",

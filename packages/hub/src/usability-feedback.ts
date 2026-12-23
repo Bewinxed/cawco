@@ -56,7 +56,7 @@ import { z } from "zod";
 import type { HubLifetimeShape } from "./lifetime";
 import { awayProblem } from "./machine-answers";
 import { defineTool, refusalCode, withoutRefusalCode } from "./mcp-tool";
-import type { Writes } from "./writes";
+import type { WriteRefused, Writes } from "./writes";
 
 /** What a report came to: a new issue, or a comment on the one it found (reopened, when it was closed and this build is newer). */
 interface Filed {
@@ -248,6 +248,10 @@ export const createUsabilityFeedback = (deps: UsabilityFeedbackDeps) => {
     });
   };
 
+  /** What a filing that did not go, or that may have, is told as. */
+  const unfiled = ({ reason, words: why }: WriteRefused): string =>
+    reason === "unanswered" ? words.unsure(why) : words.failed(why);
+
   /**
    * One filing, through the write door on `sender`, under its fingerprint's
    * lock: a new issue, or a comment on the one marked so (reopened when it
@@ -290,7 +294,7 @@ export const createUsabilityFeedback = (deps: UsabilityFeedbackDeps) => {
       }
       return problem(502, {
         code: "feedback-not-filed",
-        detail: words.failed(failure.words),
+        detail: unfiled(failure),
       });
     }
     const made = outcome.success;

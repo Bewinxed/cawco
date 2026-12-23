@@ -3267,13 +3267,15 @@ export const createServer = (
   ): Effect.fn.Return<MachineWriteCall> {
     const answer = yield* askMachine(machineId, CONTROL_GIT_POST, [ask]);
     if (answer.kind === "unanswered") {
-      return {
-        kind: "failed",
-        why:
-          answer.reason === "dead"
-            ? `${machineName(machineId)} is not connected, so nothing was posted.`
-            : `${machineName(machineId)} did not say how the post went in time; it may or may not be there.`,
-      };
+      return answer.reason === "dead"
+        ? {
+            kind: "failed",
+            why: `${machineName(machineId)} is not connected, so nothing was posted.`,
+          }
+        : {
+            kind: "unsure",
+            why: `${machineName(machineId)} did not say how the post went in time, so it may have been made. Look on ${ask.repo} before you post it again.`,
+          };
     }
     return answer.value.ok
       ? { kind: "answered", verdict: answer.value.result }

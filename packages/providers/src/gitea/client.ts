@@ -27,7 +27,12 @@ export interface GiteaAnswer {
   isError?: boolean;
 }
 
-/** One gitea-mcp tool called with its arguments. */
+/** A tool that was called and whose answer never came whole: a write it was asked for may have been made. */
+export class GiteaAnswerLost extends Error {
+  override name = "GiteaAnswerLost";
+}
+
+/** One gitea-mcp tool called with its arguments; one whose answer is lost once it was called throws {@link GiteaAnswerLost}. */
 export type McpToolCaller = (
   tool: string,
   args: Record<string, unknown>

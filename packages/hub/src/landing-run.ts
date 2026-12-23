@@ -1010,6 +1010,15 @@ export const createLandingRun = ({
       const said = Result.isFailure(outcome)
         ? outcome.failure.words
         : "the forge returned no pull or merge request.";
+      if (
+        Result.isFailure(outcome) &&
+        outcome.failure.reason === "unanswered"
+      ) {
+        return {
+          kind: "refused",
+          line: `Pushed to branch ${at}, but ${machine} can't tell whether it opened the pull or merge request. It said:${fenced(said)}\nWhere none stands from ${branch} into ${base}, open it by hand.`,
+        };
+      }
       return {
         kind: "refused",
         line: `Pushed to branch ${at}, but ${machine} did not open the pull or merge request. It said:${fenced(said)}\nOpen it by hand from ${branch} into ${base}, or start the task again once ${machine} can.`,

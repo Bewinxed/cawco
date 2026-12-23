@@ -35,7 +35,13 @@ import { Effect } from "effect";
 import { eventKeys } from "../event-keys";
 import type { BoardAt, ItemRef, WriteOp, Writes } from "../provider";
 import { issueWriteEvents, writesOf } from "../provider-writes";
-import { refusedWith } from "../read-stop";
+import {
+  mayBeMade,
+  type RefusalKind,
+  refusedWith,
+  request,
+} from "../read-stop";
+import { refusalOf, refusalWords } from "./answer";
 import { boardAsk } from "./board";
 import type { GitHubClient } from "./client";
 import { github } from "./descriptor";
@@ -85,9 +91,27 @@ interface OptionInput {
   name: string;
 }
 
-/** The item a page of GitHub's names (an issue, a pull request, a comment's item), read off its URL; refused when it names none. */
+/** One request that writes, its refusal {@link githubAsk}'s; one GitHub may have taken without its answer coming back is `unsure`. */
+const write = <A>(
+  what: string,
+  repo: string,
+  run: (signal: AbortSignal) => Promise<A>
+) =>
+  request("GitHub", REQUEST_MS, run, (error) => {
+    const said = refusalWords(error, what, repo);
+    // Octokit names a request that got no answer with a status of its own
+    // (500) and no response.
+    return refusedWith(
+      said.words,
+      mayBeMade(error, refusalOf(error)?.status) ? "unsure" : said.code,
+      said.resumeAt
+    );
+  });
+
+/** The item a page of GitHub's names (an issue, a pull request, a comment's item), read off its URL; refused when it names none, `unsure` for the page of something GitHub just made. */
 const itemAt = (
-  url: string
+  url: string,
+  kind: RefusalKind = "input"
 ): Effect.Effect<ItemRef, ReturnType<typeof refusedWith>> => {
   let parsed: URL | undefined;
   try {
@@ -98,7 +122,9 @@ const itemAt = (
   const item = parsed ? github.itemOfUrl(parsed) : undefined;
   return item
     ? Effect.succeed(item)
-    : Effect.fail(refusedWith(`GitHub returned an unreadable page: ${url}`));
+    : Effect.fail(
+        refusedWith(`GitHub returned an unreadable page: ${url}`, kind)
+      );
 };
 
 /** GitHub's state and reason for a state token the sync names. */
@@ -135,11 +161,12 @@ const answeredIssue = Effect.fnUntraced(function* (
   op: Extract<WriteOp, { op: "issue.create" | "issue.update" }>,
   before: ReadonlySet<string> = new Set()
 ) {
-  const item = yield* itemAt(data.html_url);
+  const item = yield* itemAt(data.html_url, "unsure");
   const revision = issueRevisionOf(data, item);
   if (!revision) {
     return yield* refusedWith(
-      `GitHub returned ${data.html_url}, not an issue.`
+      `GitHub returned ${data.html_url}, not an issue.`,
+      "unsure"
     );
   }
   return {
@@ -175,25 +202,20 @@ export const githubWrites: Writes<GitHubClient> = writesOf("GitHub", {
   "issue.create": (octokit, repo, op) =>
     Effect.gen(function* () {
       const target = yield* repoParts(repo);
-      const { data } = yield* githubAsk(
-        REQUEST_MS,
-        "create an issue",
-        repo,
-        (signal) =>
-          octokit.request("POST /repos/{owner}/{repo}/issues", {
-            ...target,
-            title: op.title,
-            body: op.body,
-            ...(op.labels === undefined ? {} : { labels: [...op.labels] }),
-            request: { signal },
-          })
+      const { data } = yield* write("create an issue", repo, (signal) =>
+        octokit.request("POST /repos/{owner}/{repo}/issues", {
+          ...target,
+          title: op.title,
+          body: op.body,
+          ...(op.labels === undefined ? {} : { labels: [...op.labels] }),
+          request: { signal },
+        })
       );
       // A new issue is open; a task filed already closed closes it.
       if (op.stateToken === undefined || op.stateToken === "open") {
         return yield* answeredIssue(data, op);
       }
-      const closed = yield* githubAsk(
-        REQUEST_MS,
+      const closed = yield* write(
         `close issue #${data.number}`,
         repo,
         (signal) =>
@@ -203,8 +225,12 @@ export const githubWrites: Writes<GitHubClient> = writesOf("GitHub", {
             ...writeState(op.stateToken ?? "open"),
             request: { signal },
           })
+      ).pipe(
+        Effect.map((answer): AnsweredIssue => answer.data),
+        // Made and not closed: it is answered as it stands, open.
+        Effect.catch(() => Effect.succeed<AnsweredIssue>(data))
       );
-      return yield* answeredIssue(closed.data, op);
+      return yield* answeredIssue(closed, op);
     }),
 
   "issue.update": (octokit, repo, op) =>
@@ -231,18 +257,14 @@ export const githubWrites: Writes<GitHubClient> = writesOf("GitHub", {
                   )
               )).data.labels
             );
-      const { data } = yield* githubAsk(
-        REQUEST_MS,
-        `change issue #${op.key}`,
-        repo,
-        (signal) =>
-          octokit.request("PATCH /repos/{owner}/{repo}/issues/{issue_number}", {
-            ...target,
-            issue_number: Number(op.key),
-            ...issueFields(op),
-            ...(op.stateToken === undefined ? {} : writeState(op.stateToken)),
-            request: { signal },
-          })
+      const { data } = yield* write(`change issue #${op.key}`, repo, (signal) =>
+        octokit.request("PATCH /repos/{owner}/{repo}/issues/{issue_number}", {
+          ...target,
+          issue_number: Number(op.key),
+          ...issueFields(op),
+          ...(op.stateToken === undefined ? {} : writeState(op.stateToken)),
+          request: { signal },
+        })
       );
       return yield* answeredIssue(data, op, before);
     }),
@@ -250,8 +272,7 @@ export const githubWrites: Writes<GitHubClient> = writesOf("GitHub", {
   "comment.create": (octokit, repo, op) =>
     Effect.gen(function* () {
       const target = yield* repoParts(repo);
-      const { data } = yield* githubAsk(
-        REQUEST_MS,
+      const { data } = yield* write(
         `comment on #${op.on.key}`,
         repo,
         (signal) =>
@@ -268,7 +289,7 @@ export const githubWrites: Writes<GitHubClient> = writesOf("GitHub", {
           )
       );
       return {
-        item: yield* itemAt(data.html_url),
+        item: yield* itemAt(data.html_url, "unsure"),
         comment: {
           id: String(data.id),
           url: data.html_url,
@@ -297,22 +318,18 @@ export const githubWrites: Writes<GitHubClient> = writesOf("GitHub", {
       if (existing) {
         return { item: yield* itemAt(existing.html_url), existing: true };
       }
-      const { data } = yield* githubAsk(
-        REQUEST_MS,
-        "open the pull request",
-        repo,
-        (signal) =>
-          octokit.rest.pulls.create({
-            ...target,
-            base: op.base,
-            head: op.head,
-            title: op.title,
-            body: op.body,
-            request: { signal },
-          })
+      const { data } = yield* write("open the pull request", repo, (signal) =>
+        octokit.rest.pulls.create({
+          ...target,
+          base: op.base,
+          head: op.head,
+          title: op.title,
+          body: op.body,
+          request: { signal },
+        })
       );
       return {
-        item: yield* itemAt(data.html_url),
+        item: yield* itemAt(data.html_url, "unsure"),
         existing: false,
         events: [eventKeys.opened("pr", String(data.number))],
       };
@@ -494,17 +511,13 @@ export const githubWrites: Writes<GitHubClient> = writesOf("GitHub", {
 
   "repo.create": (octokit, _owner, op) =>
     Effect.gen(function* () {
-      const { data } = yield* githubAsk(
-        REQUEST_MS,
-        `create ${op.name}`,
-        "GitHub",
-        (signal) =>
-          octokit.rest.repos.createForAuthenticatedUser({
-            name: op.name,
-            private: op.private,
-            auto_init: false,
-            request: { signal, redirect: "error" },
-          })
+      const { data } = yield* write(`create ${op.name}`, "GitHub", (signal) =>
+        octokit.rest.repos.createForAuthenticatedUser({
+          name: op.name,
+          private: op.private,
+          auto_init: false,
+          request: { signal, redirect: "error" },
+        })
       );
       return {
         item: null,

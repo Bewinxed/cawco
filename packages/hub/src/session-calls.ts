@@ -55,7 +55,7 @@ import type { Tasks } from "./tasks";
 import { unreachable } from "./unreachable";
 import { titleProblem } from "./work-items";
 import type { Unlanded } from "./workspaces";
-import { madeWords, type Writes } from "./writes";
+import { madeWords, type WriteRefused, type Writes } from "./writes";
 
 /** What the session calls act through (server.ts's hub context holds each). */
 export interface SessionCallsDeps {
@@ -439,6 +439,12 @@ export const mediaCalls = ({
       })
     );
   };
+  /** A `git_post` that did not go, or that may have, in its words. */
+  const postProblem = ({ reason, words }: WriteRefused) =>
+    problem(422, {
+      code: reason === "unanswered" ? "git-post-unsure" : "git-post-refused",
+      detail: words,
+    });
   /** A request or an issue a session's `git_post` opened is its own: its updates come to it. */
   const ownOpened = (
     row: InstanceRow,
@@ -500,10 +506,7 @@ export const mediaCalls = ({
       }
       return Result.isSuccess(outcome)
         ? madeWords(op, outcome.success)
-        : problem(422, {
-            code: "git-post-refused",
-            detail: outcome.failure.words,
-          });
+        : postProblem(outcome.failure);
     },
 
     /**

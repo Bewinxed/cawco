@@ -6,15 +6,21 @@
  * write door (hub writes.ts), on a session's machine with tea's login.
  * gitea-mcp's tools listed search no issues, so no marked issue is found.
  */
-import { Effect, Predicate, Result, Schema } from "effect";
+import { Effect, Option, Predicate, Result, Schema } from "effect";
 import { eventKeys } from "../event-keys";
 import type { ItemRef, WriteOp, Writes } from "../provider";
 import { writesOf, writtenIssue } from "../provider-writes";
+import { quote } from "../quote";
 import { refusedWith } from "../read-stop";
-import { type GiteaAnswer, type GiteaClient, repoArgs } from "./client";
+import {
+  type GiteaAnswer,
+  GiteaAnswerLost,
+  type GiteaClient,
+  repoArgs,
+} from "./client";
 import { gitea } from "./descriptor";
 
-/** What a gitea-mcp tool's answer is read for: an object's `html_url`, at its top or one level down, and a pull request's state. */
+/** What a gitea-mcp tool's answer is read for: an object naming its page, at its top or one level down, and a pull request's state. */
 const Answered = Schema.Record(Schema.String, Schema.Unknown);
 
 /** A tool's answer as text, or its failure in its words. */
@@ -40,19 +46,40 @@ const objectOf = (text: string): Record<string, unknown> | undefined => {
   return Result.isSuccess(read) ? read.success : undefined;
 };
 
-/** An object's `html_url` at its top or one level down, as Gitea's answers carry it. */
-const htmlUrl = (text: string): string | undefined => {
+/**
+ * The fields an answer names its page in: `html_url` in a whole item
+ * (gitea-mcp's `slimIssue`, `slimPullRequest` and `slimComment`; its writes'
+ * answers up to v1.14.0), `url` in a write's short answer
+ * (`issueWriteResult` and `pullWriteResult`, on its main since f84ba96).
+ */
+const PAGE_FIELDS = ["html_url", "url"] as const;
+
+/** The page an object names that reads as a Gitea item's, and the item. */
+const pageIn = (value: unknown): { item: ItemRef; url: string } | undefined => {
+  for (const field of PAGE_FIELDS) {
+    const url = Predicate.hasProperty(value, field) ? value[field] : undefined;
+    if (typeof url !== "string" || !URL.canParse(url)) {
+      continue;
+    }
+    const item = gitea.itemOfUrl(new URL(url));
+    if (item) {
+      return { item, url };
+    }
+  }
+};
+
+/** The page an answer names, at its top or one level down. */
+const pageOf = (text: string) => {
   const read = objectOf(text);
   if (!read) {
     return;
   }
-  const nested = Object.values(read)
-    .map((value) =>
-      Predicate.hasProperty(value, "html_url") ? value.html_url : undefined
-    )
-    .find((each) => typeof each === "string");
-  const url = read.html_url ?? nested;
-  return typeof url === "string" ? url : undefined;
+  return (
+    pageIn(read) ??
+    Object.values(read)
+      .map(pageIn)
+      .find((each) => each !== undefined)
+  );
 };
 
 /** One tool's answer, as text, through the client. */
@@ -66,22 +93,31 @@ const call = (
     catch: (error) =>
       refusedWith(
         `gitea-mcp's ${tool} failed: ${error instanceof Error ? error.message : String(error)}`,
-        "unreachable"
+        error instanceof GiteaAnswerLost ? "unsure" : "unreachable"
       ),
   });
 
-/** The item a Gitea page names; refused when the answer named none it reads. */
-const itemAt = (text: string, what: string) => {
-  const url = htmlUrl(text);
-  let item: ItemRef | undefined;
-  try {
-    item = url ? gitea.itemOfUrl(new URL(url)) : undefined;
-  } catch {
-    item = undefined;
-  }
-  return item
-    ? Effect.succeed({ item, url: url ?? "" })
-    : Effect.fail(refusedWith(`gitea-mcp returned no ${what}: ${text}`));
+/** A tool that reads, called: a lost answer of it made nothing. */
+const reads = (
+  client: GiteaClient,
+  tool: string,
+  args: Record<string, unknown>
+) =>
+  call(client, tool, args).pipe(
+    Effect.mapError((failure) => refusedWith(failure.words, "unreachable"))
+  );
+
+/** The item a write's answer names; `unsure` when it names none that reads, since the tool did not fail. */
+const madeAt = (text: string, tool: string) => {
+  const page = pageOf(text);
+  return page
+    ? Effect.succeed(page)
+    : Effect.fail(
+        refusedWith(
+          `gitea-mcp's ${tool} answered without a page CawCo can read: “${quote(text)}”.`,
+          "unsure"
+        )
+      );
 };
 
 /** What a written issue's answer is read for (gitea-mcp's `slimIssue`). */
@@ -96,27 +132,55 @@ const AnsweredIssue = Schema.Struct({
   updated_at: Schema.String,
 });
 
+/** An answer as a whole issue; undefined for a write's short answer. */
+const wholeOf = (text: string) =>
+  Option.getOrUndefined(
+    Schema.decodeUnknownOption(AnsweredIssue)(objectOf(text))
+  );
+
+/** Issue `number` of `path`, read whole. */
+const readIssue = (client: GiteaClient, path: string, number: number) =>
+  reads(client, "issue_read", {
+    method: "get",
+    ...repoArgs(path),
+    issue_number: number,
+  }).pipe(
+    Effect.flatMap((answer) => answerText(answer, "issue_read")),
+    Effect.map(wholeOf)
+  );
+
 /**
  * An issue a write answered, as its ref, its revision, and the events the
  * write itself caused (event-keys.ts): its opening when it made it, its
  * close at the `closed_at` it set, its reopen at the version it left, and
- * each label it put on.
+ * each label it put on. A short answer names the issue alone, so the issue
+ * is read; one that can't be read was written all the same, and says only
+ * what the answer did.
  */
 const answeredIssue = Effect.fnUntraced(function* (
+  client: GiteaClient,
+  path: string,
   text: string,
   op: Extract<WriteOp, { op: "issue.create" | "issue.update" }>,
   before: readonly string[] = []
 ) {
-  const { item } = yield* itemAt(text, "issue");
-  const read = Schema.decodeUnknownResult(AnsweredIssue)(objectOf(text));
-  if (Result.isFailure(read)) {
-    return yield* refusedWith(`gitea-mcp returned no whole issue: ${text}`);
+  const { item } = yield* madeAt(text, "issue_write");
+  const issue =
+    wholeOf(text) ??
+    (yield* readIssue(client, path, Number(item.key)).pipe(
+      Effect.catch(() => Effect.succeed(undefined))
+    ));
+  if (!issue) {
+    return {
+      item,
+      events:
+        op.op === "issue.create" ? [eventKeys.opened("issue", item.key)] : [],
+    };
   }
-  const made = read.success;
   return writtenIssue(
     item,
-    made,
-    { labels: made.labels ?? [], body: op.body ?? null },
+    issue,
+    { labels: issue.labels ?? [], body: op.body ?? null },
     op,
     before
   );
@@ -141,19 +205,20 @@ export const giteaWrites: Writes<GiteaClient> = writesOf("Gitea", {
       );
       // A new issue is open; one asked closed is closed after.
       if (op.stateToken === undefined || op.stateToken === "open") {
-        return yield* answeredIssue(text, op);
+        return yield* answeredIssue(client, path, text, op);
       }
-      const { item } = yield* itemAt(text, "issue");
-      const closed = yield* answerText(
-        yield* call(client, "issue_write", {
-          method: "update",
-          ...repoArgs(path),
-          issue_number: Number(item.key),
-          state: "closed",
-        }),
-        "issue_write"
+      const { item } = yield* madeAt(text, "issue_write");
+      const closed = yield* call(client, "issue_write", {
+        method: "update",
+        ...repoArgs(path),
+        issue_number: Number(item.key),
+        state: "closed",
+      }).pipe(
+        Effect.flatMap((answer) => answerText(answer, "issue_write")),
+        // Made and not closed: it is answered as it stands, open.
+        Effect.catch(() => Effect.succeed(text))
       );
-      return yield* answeredIssue(closed, op);
+      return yield* answeredIssue(client, path, closed, op);
     }),
 
   "issue.update": (client, path, op) =>
@@ -163,20 +228,8 @@ export const giteaWrites: Writes<GiteaClient> = writesOf("Gitea", {
       // events it causes are those of the labels it adds.
       const before: string[] = [];
       if (op.labels !== undefined) {
-        const had = Schema.decodeUnknownResult(AnsweredIssue)(
-          objectOf(
-            yield* answerText(
-              yield* call(client, "issue_read", {
-                method: "get",
-                ...repoArgs(path),
-                issue_number: number,
-              }),
-              "issue_read"
-            )
-          )
-        );
         before.push(
-          ...(Result.isSuccess(had) ? (had.success.labels ?? []) : [])
+          ...((yield* readIssue(client, path, number))?.labels ?? [])
         );
       }
       // Labels next: the update's answer then holds them as they end.
@@ -204,7 +257,7 @@ export const giteaWrites: Writes<GiteaClient> = writesOf("Gitea", {
         }),
         "issue_write"
       );
-      return yield* answeredIssue(text, op, before);
+      return yield* answeredIssue(client, path, text, op, before);
     }),
 
   "issue.find-marked": () =>
@@ -219,7 +272,7 @@ export const giteaWrites: Writes<GiteaClient> = writesOf("Gitea", {
       // The open one for these branches, when there is one: an answer that
       // is no error is it; a refusal, none ("get_by_branches"). Gitea's
       // lookup answers its latest, closed or not.
-      const found = yield* call(client, "pull_request_read", {
+      const found = yield* reads(client, "pull_request_read", {
         method: "get_by_branches",
         ...repoArgs(path),
         base: op.base,
@@ -227,11 +280,9 @@ export const giteaWrites: Writes<GiteaClient> = writesOf("Gitea", {
       });
       if (!found.isError) {
         const text = yield* answerText(found, "pull_request_read");
-        if (objectOf(text)?.state === "open") {
-          return {
-            item: (yield* itemAt(text, "pull request")).item,
-            existing: true,
-          };
+        const page = pageOf(text);
+        if (page && objectOf(text)?.state === "open") {
+          return { item: page.item, existing: true };
         }
       }
       const made = yield* answerText(
@@ -245,7 +296,7 @@ export const giteaWrites: Writes<GiteaClient> = writesOf("Gitea", {
         }),
         "pull_request_write"
       );
-      const opened = (yield* itemAt(made, "pull request")).item;
+      const { item: opened } = yield* madeAt(made, "pull_request_write");
       return {
         item: opened,
         existing: false,
@@ -264,14 +315,17 @@ export const giteaWrites: Writes<GiteaClient> = writesOf("Gitea", {
         }),
         "issue_write"
       );
-      const { item, url } = yield* itemAt(text, "comment");
+      const { item, url } = yield* madeAt(text, "issue_write");
       const answered = objectOf(text);
       const id =
         typeof answered?.id === "number"
           ? String(answered.id)
           : gitea.commentOfUrl(new URL(url));
       if (!id) {
-        return yield* refusedWith(`gitea-mcp returned no comment id: ${text}`);
+        return yield* refusedWith(
+          `gitea-mcp's issue_write answered without the comment's id: “${quote(text)}”.`,
+          "unsure"
+        );
       }
       const at = Date.parse(String(answered?.created_at ?? ""));
       return {

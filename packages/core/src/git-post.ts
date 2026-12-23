@@ -51,9 +51,10 @@ export const readForgeAsk = (value: unknown): ForgeAsk | undefined => {
 
 /**
  * What a write came to on the machine: written on `provider`'s `host`, in
- * `container` (as the mirror keys it: lower case), with what it made; or
+ * `container` (as the mirror keys it: lower case), with what it made;
  * refused before it reached a forge (no repository named, no sign-in
- * there), or by the forge, in words.
+ * there), or by the forge, in words; or `unsure`: the forge took it, or may
+ * have, and what it made can't be read, `why` saying where to look.
  */
 export type ForgeVerdict =
   | {
@@ -63,4 +64,4 @@ export type ForgeVerdict =
       readonly made: WriteMade;
       readonly provider: ProviderId;
     }
-  | { readonly kind: "refused"; readonly why: string };
+  | { readonly kind: "refused" | "unsure"; readonly why: string };

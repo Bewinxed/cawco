@@ -129,15 +129,21 @@ const causedBy = (
 /** An issue a write answered, whole, as its ref, its revision and the events the write caused. */
 const madeIssue = Effect.fnUntraced(function* (
   client: LinearClientFor,
-  raw: LinearRawIssue | null,
+  { issue: raw, success }: { issue: LinearRawIssue | null; success: boolean },
   failed: string,
   op: Extract<WriteOp, { op: "issue.create" | "issue.update" }>
 ) {
+  if (!success) {
+    return yield* refusedWith(failed);
+  }
   const full = raw ? yield* wholeIssue(client, REQUEST_MS, raw) : null;
   const revision = full ? linearIssueRevision(full) : undefined;
   const item = revision ? linkOfUrl(revision.item.url ?? "") : undefined;
   if (!(full && revision && item)) {
-    return yield* refusedWith(failed);
+    return yield* refusedWith(
+      "Linear took the write and returned no issue CawCo can read.",
+      "unsure"
+    );
   }
   const ref: ItemRef = item;
   return {
@@ -158,7 +164,7 @@ export const linearWrites: Writes<LinearClientFor> = writesOf("Linear", {
       });
       return yield* madeIssue(
         client,
-        made.issueCreate.success ? made.issueCreate.issue : null,
+        made.issueCreate,
         "Linear did not create the issue.",
         op
       );
@@ -175,7 +181,7 @@ export const linearWrites: Writes<LinearClientFor> = writesOf("Linear", {
       });
       return yield* madeIssue(
         client,
-        changed.issueUpdate.success ? changed.issueUpdate.issue : null,
+        changed.issueUpdate,
         `Linear did not change ${op.key}.`,
         op
       );
@@ -209,9 +215,15 @@ export const linearWrites: Writes<LinearClientFor> = writesOf("Linear", {
       });
       const { comment } = created.commentCreate;
       const item = linkOfUrl(comment?.issue?.url ?? comment?.url ?? "");
-      if (!(created.commentCreate.success && comment && item)) {
+      if (!created.commentCreate.success) {
         return yield* refusedWith(
           `Linear did not add the comment to ${op.on.key}.`
+        );
+      }
+      if (!(comment && item)) {
+        return yield* refusedWith(
+          `Linear took the comment on ${op.on.key} and returned none CawCo can read.`,
+          "unsure"
         );
       }
       return {

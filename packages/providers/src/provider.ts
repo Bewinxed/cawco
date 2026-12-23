@@ -624,9 +624,10 @@ export interface WrittenOf {
   "board.place": WriteMade & { placed: BoardItem };
   "change-request.open": WriteMade & { existing: boolean; item: ItemRef };
   "comment.create": WriteMade & { comment: MadeComment; item: ItemRef };
-  "issue.create": WriteMade & { item: ItemRef; revision: ItemRevision };
+  /** No `revision` where the service named the issue it made and no more could be read of it. */
+  "issue.create": WriteMade & { item: ItemRef; revision?: ItemRevision };
   "issue.find-marked": WriteMade;
-  "issue.update": WriteMade & { item: ItemRef; revision: ItemRevision };
+  "issue.update": WriteMade & { item: ItemRef; revision?: ItemRevision };
   "repo.create": WriteMade & {
     repo: { cloneUrl: string; fullName: string; url: string };
   };
