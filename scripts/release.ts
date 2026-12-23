@@ -24,7 +24,7 @@
  *   each darwin archive.
  * - The info build (the binary build-info is asked of, which gives the manifest its protocol) comes before the
  *   `run` check of each linux archive. The container tests are not a release step: `bun run test:binary`
- *   (scripts/binary-tests.ts) runs them for any commit.
+ *   (scripts/binary-tests.ts) runs them for any commit, and ship.sh starts no release of one they have not passed on.
  * - The four targets compile at once, from assets prepared once; each linux
  *   archive is made at once, each darwin bundle signed
  *   on this host (rcodesign, sign-agent-bundle.ts) at once with the other.

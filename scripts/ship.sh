@@ -2,7 +2,8 @@
 # The one way a commit on main becomes a published release, for the nightly and for whoever releases by hand:
 #
 #   bash scripts/ship.sh --commit SHA --notes FILE [--channel nightly|stable] [--tag vX.Y.Z]
-#       Checks the commit is on origin/main and this host is the hub's (each refused, exit 2), then starts the
+#       Checks the commit is on origin/main, this host is the hub's and the binary's tests passed on the commit
+#       (`bun scripts/binary-tests.ts --commit SHA`), each refused with exit 2, then starts the
 #       release as a user unit of its own, `cawco-ship-<sha12>-<time>`, which outlives whoever asked
 #       (the release restarts the hub it is asked from), prints the unit's name and returns.
 #   bash scripts/ship.sh --run --commit SHA --notes FILE [--channel …] [--tag …]
@@ -61,6 +62,8 @@ if ((run == 0)); then
   # The release migrates the hub's database, read only on the hub's own machine: refused here, before a unit is
   # started, on any other host (release/hub-host.ts; release.ts refuses the same run again).
   bun "$here/release/hub-host.ts" || exit 2
+  # No release goes out whose install, update and rollback nobody ran (release/binary-tested.ts).
+  bun "$here/release/binary-tested.ts" "$sha" || exit 2
   unit="cawco-ship-${sha:0:12}-$(date +%s)"
   # The notes are kept with the unit: whoever handed them over may remove theirs as soon as this returns.
   kept=
