@@ -23,8 +23,8 @@
  * a transcript read back and the live one agree. CawCo's own stops of the
  * conversation (agy-notes.ts) are drawn where they happened.
  *
- * A call agy ended without a result reads {@link agyWords.callCancelled},
- * as it does live: agy writes no step for a call a cancel or its own end
+ * A call reads by how agy ended it, as it does live ({@link stepResult}).
+ * One it ended without a step reads {@link agyWords.callCancelled}: agy writes no step for a call a cancel or its own end
  * stopped, a timer, a command in the background or one part-way
  * (`assets/b61a7f1b/REPORT.md` §3). Such a call is closed at the first of:
  * a cancel CawCo noted (agy-notes.ts `cancels`), after the last step agy
@@ -126,17 +126,63 @@ export const taskEnd = (
     : undefined;
 };
 
-/** A call's result step that is whole, as its result: its error for one that failed, else its content, without CawCo's notice. */
+/** When a call ran, which agy 1.5.29 writes ahead of its result: the step's own `created_at`, none of what the call said. */
+const RAN_AT = /^Created At: [^\n]*\nCompleted At: [^\n]*\n/u;
+
+/**
+ * A call's result step that is whole, as its result, by how it ended: what
+ * agy refused before it ran (`INVALID`: its arguments, a tool it has not),
+ * in agy's words; one that failed (`ERROR`), its
+ * error; one stopped part-way (`CANCELED`); else what it said, without
+ * CawCo's notice.
+ */
 export const stepResult = (
   step: AgyStep
 ): { readonly content: string; readonly isError: boolean } => {
-  const isError = step.status === "ERROR" || step.status === "INVALID";
-  return {
-    content: withoutHookNotice(
-      isError ? (step.error ?? step.content ?? "") : (step.content ?? "")
-    ),
-    isError,
-  };
+  const said = withoutHookNotice((step.content ?? "").replace(RAN_AT, ""));
+  switch (step.status ?? "") {
+    case "INVALID":
+      return {
+        content: agyWords.callRefused(step.error ?? said),
+        isError: true,
+      };
+    case "ERROR":
+      return {
+        content: withoutHookNotice(step.error ?? said),
+        isError: true,
+      };
+    case "CANCELED":
+      return { content: agyWords.callCancelled, isError: true };
+    default:
+      return { content: said, isError: false };
+  }
+};
+
+/**
+ * What agy wrote of each of `calls` it refused before it ran, by the call's
+ * id: it says no end of one over ACP, and runs no hook on it. `steps` may
+ * open anywhere before them.
+ */
+export const refusedCalls = (
+  steps: readonly AgyStep[],
+  calls: readonly AgyNamedCall[]
+): ReadonlyMap<string, string> => {
+  const left = [...calls];
+  const refused = new Map<string, string>();
+  let awaiting: (string | undefined)[] = [];
+  for (const step of steps) {
+    if (step.type === "PLANNER_RESPONSE") {
+      awaiting = (step.tool_calls ?? []).map(({ name }) =>
+        takeCall(left, name, step.step_index)
+      );
+    } else if (step.type === "GENERIC") {
+      const id = awaiting.shift();
+      if (id && step.status === "INVALID") {
+        refused.set(id, stepResult(step).content);
+      }
+    }
+  }
+  return refused;
 };
 
 /** One cancel CawCo made of the conversation's turn (agy-notes.ts `AgyNote.cancels`): when, and the last step agy had made then. */
@@ -152,8 +198,10 @@ interface AgyStop {
 }
 
 /** One call of the conversation as its live row named it (agy-notes.ts `AgyNote.calls`). */
-interface AgyNamedCall {
+export interface AgyNamedCall {
   readonly after: number;
+  /** The ask about it was denied. */
+  readonly denied?: true;
   readonly id: string;
   readonly name: string;
 }
@@ -235,6 +283,8 @@ interface Reading {
   awaiting: string[];
   /** The calls' live names not met yet, in the order they were made. */
   readonly calls: AgyNamedCall[];
+  /** The calls whose ask was denied, by their live names. */
+  readonly denied: ReadonlySet<string>;
   readonly entries: SessionMessage[];
   /** Where the last prompt's entry stands in {@link entries}: what a notice written after it closes goes before it. */
   input: number | undefined;
@@ -255,7 +305,7 @@ const cancelledEntry = (
     read.sessionId,
     `${toolUseId}:result`,
     toolUseId,
-    agyWords.callCancelled,
+    read.denied.has(toolUseId) ? agyWords.callDenied : agyWords.callCancelled,
     true,
     at
   );
@@ -297,20 +347,17 @@ const userInput = (read: Reading, step: AgyStep, id: string): void => {
   );
 };
 
-/** The id of a call of `tool` that step `index` made: its live row's, else CawCo's own `otherwise`. */
-const callId = (
-  read: Reading,
+/** The live id of a call of `tool` that step `index` made, off `calls` in the order they were made; none when none names it. */
+const takeCall = (
+  calls: AgyNamedCall[],
   tool: string,
-  index: number,
-  otherwise: string
-): string => {
-  const at = read.calls.findIndex(
+  index: number
+): string | undefined => {
+  const at = calls.findIndex(
     ({ after, name }) => after < index && name === tool
   );
   // Those before it were never written.
-  return at < 0
-    ? otherwise
-    : (read.calls.splice(0, at + 1).at(-1)?.id ?? otherwise);
+  return at < 0 ? undefined : calls.splice(0, at + 1).at(-1)?.id;
 };
 
 const plannerResponse = (read: Reading, step: AgyStep, id: string): void => {
@@ -347,8 +394,10 @@ const plannerResponse = (read: Reading, step: AgyStep, id: string): void => {
       )
     );
   }
-  const ids = calls.map((call, index) =>
-    callId(read, call.name, step.step_index, `${id}-${index}`)
+  const ids = calls.map(
+    (call, index) =>
+      // One no live row names has CawCo's own id.
+      takeCall(read.calls, call.name, step.step_index) ?? `${id}-${index}`
   );
   read.awaiting = [...ids];
   calls.forEach((call, index) => {
@@ -392,7 +441,7 @@ const toolResult = (read: Reading, step: AgyStep): void => {
       read.sessionId,
       `${toolUseId}:result`,
       toolUseId,
-      content,
+      isError && read.denied.has(toolUseId) ? agyWords.callDenied : content,
       isError,
       step.created_at
     )
@@ -531,6 +580,9 @@ export const agyEntries = (
     entries: [],
     awaiting: [],
     calls: [...(as.calls ?? [])],
+    denied: new Set(
+      (as.calls ?? []).flatMap(({ denied, id }) => (denied ? [id] : []))
+    ),
     input: undefined,
     lastAt: undefined,
     tasks: new Map(),

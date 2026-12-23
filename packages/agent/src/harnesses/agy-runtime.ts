@@ -132,7 +132,7 @@ import {
   promptAnswer,
   takesAppend,
 } from "./agy-frames";
-import { stepRow, thinkingRow } from "./agy-history";
+import { refusedCalls, stepRow, thinkingRow } from "./agy-history";
 import { serveAgyJudge } from "./agy-hook";
 import type { AgyTurnEvent, AgySession as Judged } from "./agy-judge";
 import {
@@ -150,6 +150,7 @@ import {
   promptSteps,
   streamedError,
   type TurnFault,
+  tailSteps,
   turnFault,
 } from "./agy-outcome";
 import { sendRefusal } from "./agy-pictures";
@@ -356,7 +357,7 @@ class AgySession {
    */
   readonly #calls = new Map<
     string,
-    { ended: boolean; name: string; since: number }
+    { after: number; ended: boolean; name: string; since: number }
   >();
   /**
    * The conversation's prompts whose step agy had not written yet, in the
@@ -374,6 +375,8 @@ class AgySession {
   readonly #decisions = new AgyDecisions();
   /** The calls refused because the judge decided nothing of them, until their ends are said. */
   readonly #undecided = new Set<string>();
+  /** The calls whose ask was denied, until their ends are said: agy says a denied command's in words to its model, and a denied write's not at all. */
+  readonly #denied = new Set<string>();
   /** Why the host stopped agy as no longer to be trusted, once it has. */
   #refused: string | undefined;
   /** Where agy writes each ended call's result, by agy's id, until its end is said (agy-transcript.ts). */
@@ -1113,8 +1116,10 @@ class AgySession {
       );
       const step = Number.isNaN(named) ? undefined : named;
       if (step !== turn.step) {
-        // Another reply of the model's: a row of its own.
+        // Another reply of the model's: a row of its own, after what agy
+        // refused of the calls before it.
         this.#flush();
+        this.#sayRefused();
         turn.step = step;
       }
       turn.said = true;
@@ -1209,9 +1214,10 @@ class AgySession {
     if (this.#calls.has(id)) {
       return;
     }
-    this.#calls.set(id, { ended: false, name, since: Date.now() });
+    const after = this.#turn?.after ?? -1;
+    this.#calls.set(id, { after, ended: false, name, since: Date.now() });
     if (this.sessionId) {
-      const call = { id, name, after: this.#turn?.after ?? -1 };
+      const call = { id, name, after };
       this.#note(this.sessionId, (note) => ({
         ...note,
         calls: [...(note.calls ?? []), call],
@@ -1242,16 +1248,14 @@ class AgySession {
   ): string {
     const call = this.#calls.get(id);
     this.#calls.set(id, {
+      after: call?.after ?? -1,
       ended: true,
       name: call?.name ?? "tool",
       since: call?.since ?? Date.now(),
     });
     this.#writtenAt.delete(id);
-    // agy says nothing of why a call it asked about was refused.
-    const undecided = this.#undecided.delete(id) && failed;
-    const said = undecided
-      ? agyWords.callNotDecided
-      : (written?.content ?? callResult(update));
+    const refused = this.#refusalOf(id, failed);
+    const said = refused ?? written?.content ?? callResult(update);
     // A call CawCo's cancel ended that agy wrote no result of reads as it
     // does read back (agy-history.ts).
     const cancelled =
@@ -1259,6 +1263,19 @@ class AgySession {
     const result = cancelled ? agyWords.callCancelled : said;
     this.#result(id, result, cancelled || (written?.isError ?? failed));
     return result;
+  }
+
+  /** What CawCo's own refusal of a call that `failed` says, which agy's end of it does not; none for a call it let run. */
+  #refusalOf(id: string, failed: boolean): string | undefined {
+    const denied = this.#denied.delete(id);
+    const undecided = this.#undecided.delete(id);
+    if (!failed) {
+      return undefined;
+    }
+    if (denied) {
+      return agyWords.callDenied;
+    }
+    return undecided ? agyWords.callNotDecided : undefined;
   }
 
   /** A call's result, said. */
@@ -1275,8 +1292,37 @@ class AgySession {
     });
   }
 
+  /**
+   * Each call still running that agy refused before it ran, said so in agy's
+   * words, off the transcript: agy tells its model alone, and goes on
+   * ({@link refusedCalls}). A call its hook was run on is none.
+   */
+  #sayRefused(): void {
+    const { sessionId } = this;
+    const running = this.#pendingHere().filter(
+      (id) => !this.#writtenAt.has(id)
+    );
+    if (!sessionId || running.length === 0) {
+      return;
+    }
+    const refused = refusedCalls(
+      tailSteps(this.#steps(), sessionId),
+      [...this.#calls].map(([id, { after, name }]) => ({ after, id, name }))
+    );
+    for (const id of running) {
+      const said = refused.get(id);
+      const call = this.#calls.get(id);
+      if (said !== undefined && call) {
+        this.#calls.set(id, { ...call, ended: true });
+        this.#decisions.ended(id);
+        this.#result(id, said, true);
+      }
+    }
+  }
+
   /** Every call the running conversation still ran ended with its prompt's answer or a cancel, said as cancelled, as a transcript read back closes it (agy-history.ts), and forgotten. */
   #closePending(): void {
+    this.#sayRefused();
     for (const id of this.#pendingHere()) {
       this.#result(id, agyWords.callCancelled, true);
       this.#calls.delete(id);
@@ -1351,8 +1397,21 @@ class AgySession {
     if (!ask) {
       return;
     }
-    if (result.behavior === "allow" && ask.asked.toolUseId) {
-      this.#decisions.approve(ask.asked.toolUseId);
+    const { toolUseId } = ask.asked;
+    if (toolUseId) {
+      if (result.behavior === "allow") {
+        this.#decisions.approve(toolUseId);
+      } else {
+        this.#denied.add(toolUseId);
+        if (this.sessionId) {
+          this.#note(this.sessionId, (note) => ({
+            ...note,
+            calls: note.calls?.map((call) =>
+              call.id === toolUseId ? { ...call, denied: true as const } : call
+            ),
+          }));
+        }
+      }
     }
     this.#settle(
       requestId,
@@ -1746,6 +1805,7 @@ class AgySession {
     }
     this.#writtenAt.clear();
     this.#cancelled.clear();
+    this.#denied.clear();
     this.#ctx.busy(false);
     if (stopReason === "end_turn" && !fault && !this.#own) {
       this.#stopHooks().catch((error: unknown) => this.#ctx.failed(error));

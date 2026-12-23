@@ -13,7 +13,9 @@
  *   running with no result written of it, so a transcript read back closes
  *   each such call where it was cancelled (agy-history.ts); and each call by
  *   the id its live row has (`calls`), which agy's transcript leaves out, so
- *   a transcript read back gives the call that id;
+ *   a transcript read back gives the call that id, and whether the person
+ *   denied it, which agy writes as a failure in words to its model or as a
+ *   stop with no word of why;
  * - what the person and the agent did (`<id>.person.json`): the person's
  *   title, which outranks agy's; its tag; the folder it moved to with its
  *   project; and each stop CawCo made of it for failing the same way again
@@ -36,9 +38,10 @@ const CallSchema = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   after: Schema.Number,
+  denied: Schema.optional(Schema.Literal(true)),
 });
 
-/** A tool call as its live row names it: agy's id for it, its tool, and the last step agy had made before the turn that made it. */
+/** A tool call as its live row names it: agy's id for it, its tool, the last step agy had made before the turn that made it, and whether the ask about it was denied. */
 type AgyCall = typeof CallSchema.Type;
 
 const HostNoteSchema = Schema.Struct({
