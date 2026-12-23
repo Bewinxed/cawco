@@ -12,6 +12,7 @@ import {
   type Pin,
   pinHeld,
   pinKnown,
+  type ThreadEntry,
   unheardEntries,
 } from "./model";
 
@@ -195,6 +196,18 @@ export const picturesAfter = (words: string, before: number): string =>
           `${named}${Number(number) + before}`
       );
 
+/** What the person's `entries` say in a delivery: each one's words, and a line for each thing it carries, as `carried` says the delivery does. */
+export const entryLines = (
+  entries: readonly ThreadEntry[],
+  carried?: (attachment: CommentAttachment) => Carried
+): string[] =>
+  entries.flatMap((entry) => [
+    ...(entry.text.trim() ? [wroteLine(entry.text)] : []),
+    ...(entry.attachments ?? []).map((attachment) =>
+      attachedLine(attachment, carried?.(attachment) ?? { as: "file" })
+    ),
+  ]);
+
 /** One pin's section: what it stands on, where, and what the session has not heard of its thread. */
 export function pinSection(
   pin: Pin,
@@ -224,18 +237,6 @@ export function pinSection(
   if (pin.movedAt) {
     lines.push("- Its element is gone from the page since a revision.");
   }
-  for (const entry of unheardEntries(pin)) {
-    if (entry.text.trim()) {
-      lines.push(wroteLine(entry.text));
-    }
-    for (const attachment of entry.attachments ?? []) {
-      lines.push(
-        attachedLine(
-          attachment,
-          context.carried?.(attachment) ?? { as: "file" }
-        )
-      );
-    }
-  }
+  lines.push(...entryLines(unheardEntries(pin), context.carried));
   return lines.join("\n");
 }
