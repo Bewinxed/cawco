@@ -57,6 +57,8 @@
  *   `holdReport`), and at the same moments goes on to him, not to that
  *   session.
  */
+
+import { picturesAfter } from "@cawco/core/comments/deliver";
 import { ANY_TYPE } from "@cawco/core/delegate-types";
 import { type HarnessKind, harnessLabel } from "@cawco/core/harness/kinds";
 import type { HeldSends, HoldCause } from "@cawco/core/held-sends";
@@ -599,8 +601,8 @@ export const createTriggers = (deps: TriggersDeps) => {
    * A fresh session for `thing` at `place`, on the settings its kind takes,
    * named for it (its trigger's `title`, else its thing's name and what
    * happened), its brief opening with `notice`, why it was started, as
-   * CawCo's notice, then `prompt`. `briefed` runs in the transaction that
-   * records that brief as sent to it (work-items.ts `WorkItemRequest`).
+   * CawCo's notice, then `prompt`, and carrying what came with its trigger.
+   * `briefed` runs in the transaction that records that brief as sent to it (work-items.ts `WorkItemRequest`).
    */
   const startFresh = async (
     project: ProjectRow,
@@ -632,6 +634,7 @@ export const createTriggers = (deps: TriggersDeps) => {
         title,
         notice,
         prompt,
+        ...(event.carried ? { carried: event.carried } : {}),
         ...(briefed ? { briefed } : {}),
         host: true,
         cwd: place.cwd,
@@ -656,14 +659,6 @@ export const createTriggers = (deps: TriggersDeps) => {
     );
     if (begun instanceof ElysiaStatus) {
       return { to: "lost", why: waitsWhy(begun.response) };
-    }
-    const session = row(begun.item.instanceId);
-    if (event.carried && session) {
-      deps.send(session, {
-        carried: event.carried,
-        content: triggerWords.carried,
-        origin: originOf(event),
-      });
     }
     console.log(
       `[triggers] ${project.name}: a fresh session for ${thing.kind} ${thing.id} started (item ${begun.item.id}, session ${shortId(begun.item.instanceId)})`
@@ -722,6 +717,7 @@ export const createTriggers = (deps: TriggersDeps) => {
   ) => {
     db.triggers.hold(project.id, {
       at: event.at ?? new Date(),
+      ...(event.carried ? { carried: event.carried } : {}),
       delta: event.delta,
       kind: event.kind,
       thing: event.thing,
@@ -1066,21 +1062,32 @@ export const createTriggers = (deps: TriggersDeps) => {
     return kept;
   };
 
-  /** The held rows grouped by thing, oldest first within each. */
-  const heldThings = (held: HeldTriggerRow[]): HeldThing[] => {
+  /** The held rows grouped by thing, oldest first within each, and the pictures and files that came with them, which one message carries together: each picture is named by its place there. */
+  const heldThings = (
+    held: HeldTriggerRow[]
+  ): { carried?: Carried; things: HeldThing[] } => {
     const things = new Map<string, HeldThing>();
+    const images: NonNullable<Carried["images"]> = [];
+    const attachments: NonNullable<Carried["attachments"]> = [];
     for (const one of held) {
       const key = `${one.thingKind}\0${one.thingId}`;
       const thing = things.get(key) ?? { name: one.thingName, held: [] };
       thing.held.push({
         at: one.at.toISOString(),
-        delta: one.delta,
+        delta: picturesAfter(one.delta, images.length),
         what: one.what,
         who: one.who,
       });
       things.set(key, thing);
+      images.push(...(one.carried?.images ?? []));
+      attachments.push(...(one.carried?.attachments ?? []));
     }
-    return [...things.values()];
+    return {
+      things: [...things.values()],
+      ...(images.length + attachments.length > 0
+        ? { carried: { attachments, images } }
+        : {}),
+    };
   };
 
   /** {@link rerunHeld} in the project's turn. */
@@ -1108,6 +1115,7 @@ export const createTriggers = (deps: TriggersDeps) => {
       return;
     }
     const skill = EVENT_SKILLS["held-triggers"];
+    const { carried, things } = heldThings(kept);
     const started = await startFresh(
       project,
       place,
@@ -1119,6 +1127,7 @@ export const createTriggers = (deps: TriggersDeps) => {
       undefined,
       {
         ...HELD_START,
+        ...(carried ? { carried } : {}),
         title: triggerWords.title(project.name, "held-triggers"),
       },
       triggerWords.heldNotice(project.name),
@@ -1126,7 +1135,7 @@ export const createTriggers = (deps: TriggersDeps) => {
         `the project “${project.name}”`,
         idleMinutes,
         skill,
-        heldThings(kept)
+        things
       ),
       (instanceId) => {
         db.triggers.letGo(kept.map((one) => one.id));

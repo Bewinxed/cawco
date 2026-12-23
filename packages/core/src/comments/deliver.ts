@@ -179,6 +179,20 @@ const attachedLine = (
   return `- I attached: ${attachment.name} (${size}, ${attachment.mediaType}), its "Attached file" line below`;
 };
 
+/** A delivery's line naming a picture by its place in the message ({@link attachedLine}). */
+const PICTURE_LINE =
+  /^(?<named>\s*- I attached: .*\(picture )(?<number>\d+)(?= of this message)/gmu;
+
+/** A delivery's `words` in a message whose first `before` pictures are not its own: each picture it names, by its place there. */
+export const picturesAfter = (words: string, before: number): string =>
+  before === 0
+    ? words
+    : words.replace(
+        PICTURE_LINE,
+        (_line, named: string, number: string) =>
+          `${named}${Number(number) + before}`
+      );
+
 /** One pin's section: what it stands on, where, and what the session has not heard of its thread. */
 export function pinSection(
   pin: Pin,

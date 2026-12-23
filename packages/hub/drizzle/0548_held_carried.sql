@@ -1,0 +1,1 @@
+ALTER TABLE `held_triggers` ADD `carried` text;

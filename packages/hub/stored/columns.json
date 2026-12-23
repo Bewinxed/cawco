@@ -7557,6 +7557,92 @@
       "fullSend"
     ]
   },
+  "held_triggers.carried": {
+    "type": "object",
+    "properties": {
+      "attachments": {
+        "type": "array",
+        "items": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "content": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "const": "text"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "content",
+                "kind",
+                "name"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "file"
+                },
+                "mediaType": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "ref": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "kind",
+                "mediaType",
+                "name",
+                "ref",
+                "size"
+              ]
+            }
+          ]
+        }
+      },
+      "images": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "string"
+            },
+            "mediaType": {
+              "type": "string",
+              "enum": [
+                "image/jpeg",
+                "image/png",
+                "image/gif",
+                "image/webp",
+                "image/heic",
+                "image/heif"
+              ]
+            }
+          },
+          "required": [
+            "data",
+            "mediaType"
+          ]
+        }
+      }
+    }
+  },
   "held_triggers.thing_kind": {
     "type": "string",
     "enum": [
