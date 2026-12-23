@@ -125,6 +125,7 @@ export interface LoginChallenge {
  * for {@link hereLink} to read. In the account's folder, since a system's
  * temporary folder may refuse to run a file.
  */
+// biome-ignore lint/plugin/no-system-path: the first line of a script Claude Code runs: every OS CawCo runs on has its POSIX shell at /bin/sh, NixOS too.
 const BROWSER = `#!/bin/sh
 printf '%s' "$1" > "$0.new" && mv -f "$0.new" "$0.link"
 `;
@@ -138,9 +139,7 @@ const LINK_WAIT_MS = 1000;
 /** The link the sign-in opened its browser at, when it comes back to this machine; undefined when it opened none in {@link LINK_WAIT_MS}. */
 const hereLink = async (account: string): Promise<string | undefined> => {
   const link = await runPromise(
-    Effect.tryPromise(() =>
-      readFile(`${browserFile(account)}.link`, "utf8")
-    ).pipe(
+    fromPromise(() => readFile(`${browserFile(account)}.link`, "utf8")).pipe(
       Effect.retry(Schedule.spaced(LINK_POLL_MS)),
       Effect.timeoutOption(LINK_WAIT_MS),
       Effect.map((read) => (read._tag === "Some" ? read.value : undefined))

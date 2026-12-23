@@ -62963,7 +62963,7 @@
         ]
       },
       "ProviderSigninChallenge": {
-        "description": "A provider sign-in begun: a device code to enter on any device, where, and\nuntil when (`expiresAt` from the provider's own device-code expiry); or,\nfor a provider with no device code, a link to authorise at, after which\nthe person pastes the code or redirect URL it ends on.",
+        "description": "A provider sign-in begun: a device code to enter on any device, where, and\nuntil when (`expiresAt` from the provider's own device-code expiry); or,\nfor a provider with no device code, a link to authorise at, after which\nthe person pastes the code or redirect URL it ends on. `here`: the same\nsign-in for a browser on the machine itself, which it finishes in with\nnothing pasted (Claude Code's own listener there).",
         "anyOf": [
           {
             "type": "object",
@@ -62987,6 +62987,9 @@
           {
             "type": "object",
             "properties": {
+              "here": {
+                "type": "string"
+              },
               "url": {
                 "type": "string"
               }

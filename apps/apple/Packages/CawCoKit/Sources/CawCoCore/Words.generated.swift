@@ -366,6 +366,8 @@ public enum Words {
 
             public static let waitingPaste = "Waiting for the pasted code"
 
+            public static let waitingApproval = "Waiting for your approval"
+
             /// The sign-in's label: "Sign in you@x.com on build-box".
             public static func signInOn(verb: String, account: String, machine: String) -> String {
                 "\(verb) \(account) on \(machine)"
@@ -417,6 +419,11 @@ public enum Words {
             public static let opening = "Opening…"
 
             public static let thenPaste = "then paste the code"
+
+            /// In a browser on the machine: the approval comes back by itself.
+            public static let approve = "Waiting for you to approve it there"
+
+            public static let useCode = "Use a code instead"
 
             /// Gemini Enterprise's: Google sends the browser back to the machine, whose address is pasted.
             public static let thenPasteAddress = "then paste the redirect URL"
