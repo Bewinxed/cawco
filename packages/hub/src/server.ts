@@ -1764,6 +1764,8 @@ export const createServer = (
     triggers: () => triggersPort.now(),
     leftoverWords: () => leftoverWords,
     sentFrame: () => sentFrame,
+    oweBack: () => oweBack,
+    withdrawOwed: () => withdrawOwed,
     withdrawPending: () => withdrawPending,
     accountProviderFor: () => accountProviderFor,
     accountStartRefusal: () => accountStartRefusal,
@@ -1952,6 +1954,8 @@ export const createServer = (
     turnsWritten,
     unanswered,
     sendsPending,
+    oweBack,
+    withdrawOwed,
     withdrawPending,
   } = createSends(ctx);
   const {

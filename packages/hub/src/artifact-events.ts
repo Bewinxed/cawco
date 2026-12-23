@@ -48,6 +48,7 @@ import { artifactTaker, takesNoInput } from "./artifacts/taker";
 import { stagePlaceRef } from "./caw";
 import { ARTIFACTS_ROOT } from "./config";
 import type { ArtifactRow } from "./db/artifacts";
+import type { SentMessageRow } from "./db/sends";
 import { askWhat } from "./delegate-waits";
 import { goneDownOf } from "./design-revive";
 import type { HubContext } from "./hub-context";
@@ -71,6 +72,16 @@ const CLOSING_STOP = /\.$/u;
 
 /** Why a send no session took wasn't, where its record says nothing. */
 const NOT_TAKEN = "The session didn't take them.";
+
+/** The person's marks were refused with earlier unread ones folded in: nothing of the step that took those back stands. */
+class FoldRefused extends Error {
+  readonly withdrawn: readonly { row: SentMessageRow }[];
+  constructor(why: string, withdrawn: readonly { row: SentMessageRow }[]) {
+    super(why);
+    this.name = "FoldRefused";
+    this.withdrawn = withdrawn;
+  }
+}
 
 /** The pictures and files a trigger carries beside its words; nothing for one of words alone. */
 const carrying = (
@@ -113,6 +124,8 @@ export type ArtifactEventsContext = Pick<
   | "sessionName"
   | "stepWaits"
   | "tasks"
+  | "oweBack"
+  | "withdrawOwed"
   | "withdrawPending"
   | "workItems"
   | "workspaceArchived"
@@ -157,58 +170,34 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
   const attachmentsOf = (
     whole: Pick<HubEnvelope<"send">, "payload"> | null
   ): SendAttachment[] => whole?.payload.attachments ?? [];
-  /**
-   * Withdraws each of the session's unread artifact events `same` names
-   * (by its words), in order: the words, pictures, texts and files of each
-   * one withdrawn, and the last one's uuid, which the new event `replaces`.
-   */
-  const withdrawArtifactEvents = async (
+  /** The session's unread artifact events `same` names (by its words), in order: each one's record, words, pictures, texts and files. */
+  const unreadEvents = (
     instance: InstanceRow,
-    artifact: ArtifactRow,
     same: (text: string) => boolean
-  ): Promise<{
-    replaces?: string;
-    withdrawn: {
-      attachments: SendAttachment[];
-      images: TurnImage[];
-      text: string;
-    }[];
-  }> => {
-    let replaces: string | undefined;
-    const withdrawn: {
-      attachments: SendAttachment[];
-      images: TurnImage[];
-      text: string;
-    }[] = [];
-    for (const row of ctx.db.sendsIn(instance.id, ["pending"])) {
+  ) =>
+    ctx.db.sendsIn(instance.id, ["pending"]).flatMap((row) => {
       const { body } = row;
-      if (!(
-        body?.origin?.kind === "system" && body.origin.name === ARTIFACT_ORIGIN
-      )) {
-        continue;
-      }
       const text = transcriptUserText(body.message) ?? "";
-      if (!same(text)) {
-        continue;
-      }
-      // Read before the withdrawal, which clears what the record held.
-      const images = picturesOf(row.envelope);
-      const attachments = attachmentsOf(row.envelope);
-      const outcome = await ctx
-        .withdrawPending(row, instance.machineId)
-        .catch((error: unknown) => {
-          console.warn(
-            `[artifacts] ${artifact.name}: its unread event ${row.uuid} could not be withdrawn, so it stands: ${error instanceof Error ? error.message : String(error)}`
-          );
-          return "started" as const;
-        });
-      if (outcome === "withdrawn") {
-        withdrawn.push({ text, images, attachments });
-        replaces = row.uuid;
-      }
-    }
-    return { withdrawn, ...(replaces ? { replaces } : {}) };
-  };
+      return body.origin?.kind === "system" &&
+        body.origin.name === ARTIFACT_ORIGIN &&
+        same(text)
+        ? [
+            {
+              row,
+              text,
+              images: picturesOf(row.envelope),
+              attachments: attachmentsOf(row.envelope),
+            },
+          ]
+        : [];
+    });
+  /** An unread event that could not be taken back stands: the log says why. */
+  const stands =
+    (artifact: ArtifactRow, uuid: string) =>
+    (error: unknown): void =>
+      console.warn(
+        `[artifacts] ${artifact.name}: its unread event ${uuid} could not be withdrawn, so it stands: ${error instanceof Error ? error.message : String(error)}`
+      );
   /**
    * An artifact event's payload to `instance`: its words, its pictures
    * first, the texts and files it carries, the unread event it replaces,
@@ -389,11 +378,20 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     { since }: { since: number }
   ): Promise<{ ok: true; send: string } | { ok: false; reason: string }> =>
     artifactEvents.run(`${artifact.id}:picks`, async () => {
-      const { withdrawn, replaces } = await withdrawArtifactEvents(
+      const withdrawn: { text: string }[] = [];
+      let replaces: string | undefined;
+      for (const { row, text } of unreadEvents(
         instance,
-        artifact,
-        (text) => parseArtifactResponses(text)?.id === artifact.id
-      );
+        (said) => parseArtifactResponses(said)?.id === artifact.id
+      )) {
+        const came = await ctx
+          .withdrawPending(row, instance.machineId)
+          .catch(stands(artifact, row.uuid));
+        if (came === "withdrawn") {
+          withdrawn.push({ text });
+          replaces = row.uuid;
+        }
+      }
       const earliest = Math.min(
         since,
         ...withdrawn.map(
@@ -625,14 +623,103 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     origin: typeof ARTIFACT_ORIGIN | typeof ARTIFACT_ERRORS_ORIGIN
   ): Promise<MarksOutcome> => {
     const sections = parseArtifactComments(text)?.sections;
-    const { withdrawn, replaces } =
+    const earlier = () =>
       sections === undefined
-        ? { withdrawn: [], replaces: undefined }
-        : await withdrawArtifactEvents(
+        ? []
+        : unreadEvents(
             instance,
-            artifact,
             (said) => parseArtifactComments(said)?.id === artifact.id
           );
+    // Each back at the hub first, still owed: none is let go of before the
+    // step below has it in the message that stands in its place.
+    for (const { row } of earlier()) {
+      await ctx
+        .oweBack(row, instance.machineId)
+        .catch(stands(artifact, row.uuid));
+    }
+    let went: { folded: number; record: ReturnType<typeof sendArtifactEvent> };
+    try {
+      went = ctx.db.atomically(() => {
+        const withdrawn = earlier().filter(({ row }) => ctx.withdrawOwed(row));
+        const record = sendFolded(
+          instance,
+          artifact,
+          { text, images, attachments },
+          withdrawn,
+          origin
+        );
+        if (withdrawn.length > 0 && unsentWhy(record) !== undefined) {
+          throw new FoldRefused(unsentWhy(record) ?? NOT_TAKEN, withdrawn);
+        }
+        return { folded: withdrawn.length, record };
+      });
+    } catch (error) {
+      if (!(error instanceof FoldRefused)) {
+        throw error;
+      }
+      // Undone: the earlier ones wait for the session as they did.
+      for (const { row } of error.withdrawn) {
+        ctx.publishSend(ctx.db.sendRecord(row.uuid) ?? row);
+      }
+      recordUndelivered(
+        instance,
+        text,
+        images,
+        error.message,
+        attachments,
+        origin
+      );
+      return { ok: false, reason: error.message };
+    }
+    const { folded, record } = went;
+    if (record instanceof ElysiaStatus) {
+      // A problem the send path answers (a conversation gone) keeps no record of its own.
+      const reason = record.response.detail;
+      recordUndelivered(instance, text, images, reason, attachments, origin);
+      return { ok: false, reason };
+    }
+    if (record && record.state !== "failed") {
+      console.log(
+        artifactToolWords.marksWent(
+          artifact.id,
+          instance.id,
+          record.uuid,
+          `${record.state}, ${record.mode}${folded > 0 ? `, folding in ${folded} unread earlier one(s)` : ""}`
+        )
+      );
+      // Its record's: a continuation that went on for the session has it.
+      return { ok: true, by: record.instanceId };
+    }
+    return {
+      ok: false,
+      reason: record?.reason ?? NOT_TAKEN,
+    };
+  };
+
+  /** Why `record` says a send went to no one, or nothing when it went. */
+  const unsentWhy = (
+    record: ReturnType<typeof sendArtifactEvent>
+  ): string | undefined => {
+    if (record instanceof ElysiaStatus) {
+      return record.response.detail;
+    }
+    return record && record.state !== "failed"
+      ? undefined
+      : (record?.reason ?? NOT_TAKEN);
+  };
+
+  /** The person's marks as one message to `instance`, what the `withdrawn` ones said and carried before them. */
+  const sendFolded = (
+    instance: InstanceRow,
+    artifact: ArtifactRow,
+    {
+      text,
+      images,
+      attachments,
+    }: Pick<MarksDelivery, "images" | "attachments"> & { text: string },
+    withdrawn: ReturnType<typeof unreadEvents>,
+    origin: string
+  ) => {
     // The earlier event's pictures lead, so this one's are numbered after them.
     const before = withdrawn.reduce((n, one) => n + one.images.length, 0);
     const words =
@@ -643,43 +730,16 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
               const earlier = parseArtifactComments(one.text);
               return earlier ? [earlier.sections] : [];
             }),
-            picturesAfter(sections ?? "", before),
+            picturesAfter(parseArtifactComments(text)?.sections ?? "", before),
           ]);
-    const pictures = [...withdrawn.flatMap((one) => one.images), ...images];
-    const carried = [
-      ...withdrawn.flatMap((one) => one.attachments),
-      ...attachments,
-    ];
-    const record = sendArtifactEvent(
+    return sendArtifactEvent(
       instance,
       words,
-      pictures,
-      replaces,
-      carried,
+      [...withdrawn.flatMap((one) => one.images), ...images],
+      withdrawn.at(-1)?.row.uuid,
+      [...withdrawn.flatMap((one) => one.attachments), ...attachments],
       origin
     );
-    if (record instanceof ElysiaStatus) {
-      // A problem the send path answers (a conversation gone) keeps no record of its own.
-      const reason = record.response.detail;
-      recordUndelivered(instance, words, pictures, reason, carried, origin);
-      return { ok: false, reason };
-    }
-    if (record && record.state !== "failed") {
-      console.log(
-        artifactToolWords.marksWent(
-          artifact.id,
-          instance.id,
-          record.uuid,
-          `${record.state}, ${record.mode}${withdrawn.length > 0 ? `, folding in ${withdrawn.length} unread earlier one(s)` : ""}`
-        )
-      );
-      // Its record's: a continuation that went on for the session has it.
-      return { ok: true, by: record.instanceId };
-    }
-    return {
-      ok: false,
-      reason: record?.reason ?? NOT_TAKEN,
-    };
   };
 
   /**
