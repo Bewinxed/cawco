@@ -7873,12 +7873,10 @@ public enum OpenEnums {
     public enum PostApiInstancesByIdArtifactsByArtifactSend403Code: OpenEnum {
         case ambiguous
         case artifactAskAgainGone
-        case artifactAskAgainNoSession
         case artifactCommentHeard
         case artifactCommentUndelivered
         case artifactCommentsOnTheirWay
         case artifactOthers
-        case artifactSessionUnknown
         case artifactUnknown
         case artifactUnnamed
         case atLimitNeedsAccount
@@ -7938,12 +7936,10 @@ public enum OpenEnums {
             switch rawValue {
             case "ambiguous": self = .ambiguous
             case "artifact-ask-again-gone": self = .artifactAskAgainGone
-            case "artifact-ask-again-no-session": self = .artifactAskAgainNoSession
             case "artifact-comment-heard": self = .artifactCommentHeard
             case "artifact-comment-undelivered": self = .artifactCommentUndelivered
             case "artifact-comments-on-their-way": self = .artifactCommentsOnTheirWay
             case "artifact-others": self = .artifactOthers
-            case "artifact-session-unknown": self = .artifactSessionUnknown
             case "artifact-unknown": self = .artifactUnknown
             case "artifact-unnamed": self = .artifactUnnamed
             case "at-limit-needs-account": self = .atLimitNeedsAccount
@@ -8004,12 +8000,10 @@ public enum OpenEnums {
             switch self {
             case .ambiguous: "ambiguous"
             case .artifactAskAgainGone: "artifact-ask-again-gone"
-            case .artifactAskAgainNoSession: "artifact-ask-again-no-session"
             case .artifactCommentHeard: "artifact-comment-heard"
             case .artifactCommentUndelivered: "artifact-comment-undelivered"
             case .artifactCommentsOnTheirWay: "artifact-comments-on-their-way"
             case .artifactOthers: "artifact-others"
-            case .artifactSessionUnknown: "artifact-session-unknown"
             case .artifactUnknown: "artifact-unknown"
             case .artifactUnnamed: "artifact-unnamed"
             case .atLimitNeedsAccount: "at-limit-needs-account"
@@ -8070,7 +8064,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.ambiguous, .artifactAskAgainGone, .artifactAskAgainNoSession, .artifactCommentHeard, .artifactCommentUndelivered, .artifactCommentsOnTheirWay, .artifactOthers, .artifactSessionUnknown, .artifactUnknown, .artifactUnnamed, .atLimitNeedsAccount, .dispatchProjectUnknown, .dispatchRunsOnUnknown, .dispatchSettingsUnfit, .folderAreaIdUnfit, .folderChangeNone, .folderChangeTwice, .folderDeleteFolder, .folderFileBinary, .folderFileMissing, .folderFileTooLarge, .folderFileUnnamed, .folderForgotten, .folderGitFailed, .folderGitMissing, .folderGitUnanswered, .folderLinkInGit, .folderLinkOutside, .folderListedFile, .folderMessageMissing, .folderPathAbsolute, .folderPathBackslash, .folderPathControl, .folderPathInGit, .folderPathOutside, .folderPathThroughLink, .folderPathTooLong, .folderPlaceTaken, .folderProjectIdUnfit, .folderReadFolder, .folderWriteNone, .folderWriteOntoFolder, .folderWriteTooLarge, .folderWriteUnderFile, .folderWriteUnfit, .giveUrlAloneConnection, .largeFilesLiveHttps, .largeFilesLiveUrl, .lfsRefused, .nameNeeded, .nameOneLine, .noAccount, .noArea, .noProject, .notAllowed, .pageUnheard, .taskIdUnfit, .taskLinkUnread, .taskProjectUnknown, .workLandsNoneThem]
+        public static let allCases: [Self] = [.ambiguous, .artifactAskAgainGone, .artifactCommentHeard, .artifactCommentUndelivered, .artifactCommentsOnTheirWay, .artifactOthers, .artifactUnknown, .artifactUnnamed, .atLimitNeedsAccount, .dispatchProjectUnknown, .dispatchRunsOnUnknown, .dispatchSettingsUnfit, .folderAreaIdUnfit, .folderChangeNone, .folderChangeTwice, .folderDeleteFolder, .folderFileBinary, .folderFileMissing, .folderFileTooLarge, .folderFileUnnamed, .folderForgotten, .folderGitFailed, .folderGitMissing, .folderGitUnanswered, .folderLinkInGit, .folderLinkOutside, .folderListedFile, .folderMessageMissing, .folderPathAbsolute, .folderPathBackslash, .folderPathControl, .folderPathInGit, .folderPathOutside, .folderPathThroughLink, .folderPathTooLong, .folderPlaceTaken, .folderProjectIdUnfit, .folderReadFolder, .folderWriteNone, .folderWriteOntoFolder, .folderWriteTooLarge, .folderWriteUnderFile, .folderWriteUnfit, .giveUrlAloneConnection, .largeFilesLiveHttps, .largeFilesLiveUrl, .lfsRefused, .nameNeeded, .nameOneLine, .noAccount, .noArea, .noProject, .notAllowed, .pageUnheard, .taskIdUnfit, .taskLinkUnread, .taskProjectUnknown, .workLandsNoneThem]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

@@ -168,17 +168,9 @@ export const labelOf = (
   row: Pick<ArtifactRow, "id" | "kind" | "name">
 ): string => `${row.id} (${row.kind} "${row.name}")`;
 
-/** The person's marks on artifact `row` found no session holding it: the journal says they stay owed. */
-const sayNoHolder = (row: ArtifactRow, owed: number) => {
-  if (owed > 0) {
-    console.warn(artifactToolWords.marksUnheld(labelOf(row)));
-  }
-};
-
 /** One delivery of artifact `row`'s marks in the journal: what it carried, for which session, and whether someone took it. */
 const sayDelivery = (
   row: ArtifactRow,
-  instance: InstanceRow,
   went: {
     errors: number;
     outcome: MarksOutcome;
@@ -197,14 +189,14 @@ const sayDelivery = (
       artifactToolWords.marksDelivered(
         labelOf(row),
         carried,
-        instance.id,
+        row.instanceId,
         went.retry
       )
     );
   } else {
     console.warn(
       artifactToolWords.marksOwed(
-        `${labelOf(row)} (${carried}, for session ${instance.id})`,
+        `${labelOf(row)} (${carried}, for ${row.instanceId ? `session ${row.instanceId}` : "no session"})`,
         went.outcome.reason
       )
     );
@@ -364,12 +356,6 @@ export const createMarks = (ctx: MarksContext) => {
    */
   const askAgain = async (row: ArtifactRow, again: ReadonlySet<string>) => {
     const instance = holder(row);
-    if (!instance) {
-      return problem(409, {
-        code: "artifact-ask-again-no-session",
-        detail: artifactToolWords.askAgainNoSession,
-      });
-    }
     const doc = docs.doc(row.id);
     const pins = [...readPins(doc).values()].filter((pin) => again.has(pin.id));
     if (pins.length === 0) {
@@ -409,7 +395,7 @@ export const createMarks = (ctx: MarksContext) => {
         attachments: [],
         by: "person",
       });
-      sayDelivery(row, instance, {
+      sayDelivery(row, {
         pins,
         errors: 0,
         saves: 0,
@@ -581,11 +567,14 @@ export const createMarks = (ctx: MarksContext) => {
    */
   const whoseWord = (
     row: ArtifactRow,
-    heldBy: InstanceRow,
+    heldBy: InstanceRow | undefined,
     acts: number
   ): { by: MarksDelivery["by"]; elsewhere: string | undefined } =>
     acts > 0
-      ? { by: "person", elsewhere: placeElsewhere(row, heldBy) }
+      ? {
+          by: "person",
+          elsewhere: heldBy && placeElsewhere(row, heldBy),
+        }
       : { by: "stage", elsewhere: undefined };
   /**
    * Delivers what artifact `id` owes its session as one message: every pin
@@ -611,10 +600,6 @@ export const createMarks = (ctx: MarksContext) => {
     const instance = holder(row);
     const doc = docs.doc(id);
     const all = marksOwed(doc);
-    if (!instance) {
-      sayNoHolder(row, all.owed.length);
-      return "nothing";
-    }
     const { pins, groups } = all;
     // A comment's Try again carries that comment alone.
     const owed = all.owed.filter((pin) => !only || only.has(pin.id));
@@ -655,7 +640,7 @@ export const createMarks = (ctx: MarksContext) => {
       images,
       attachments,
     });
-    sayDelivery(row, instance, {
+    sayDelivery(row, {
       pins: owed,
       errors: errors.length,
       saves: saves.length,

@@ -92,9 +92,6 @@ export const artifactToolWords = {
   /** The person's Ask again, its section's last line: an update changed what the comment stands on and it got no answer. */
   askedAgain:
     "- The person asks again: your update changed what this comment stands on, and you didn't answer it. Answer it with comment_reply.",
-  /** An Ask again on an artifact no session holds. */
-  askAgainNoSession:
-    "No session holds this page now, so the comment wasn't asked again.",
   /** An Ask again on a comment gone from the page. */
   askAgainGone: "This comment is gone from the page, so it wasn't asked again.",
   /** A create by a session that reports to another (hub artifacts/service.ts `ownerFor`) opened nothing: that session opens it. */
@@ -326,10 +323,10 @@ export const artifactToolWords = {
   marksDelivered: (
     id: string,
     carried: string,
-    session: string,
+    session: string | null,
     retry: boolean
   ) =>
-    `[artifacts] ${id}: ${carried} delivered${retry ? " on the person's Try again" : ""}, for session ${session}`,
+    `[artifacts] ${id}: ${carried} delivered${retry ? " on the person's Try again" : ""}, for ${session ? `session ${session}` : "no session"}`,
   /**
    * The hub's log: one page Send, the control its sender named and the
    * route that took it, then what it carried or why it was refused (the
@@ -365,9 +362,6 @@ export const artifactToolWords = {
   /** The hub's log: one step of a show (open, reach, publish, shown wait) that took longer than it should, for which panel. */
   showStepSlow: (id: string, step: string, ms: number, panel: string | null) =>
     `[artifacts] ${id}: its show's ${step} took ${ms} ms, ${panel ? `for session ${panel}'s panel` : "with no session holding it"}`,
-  /** The hub's log: the person's marks on an artifact no session holds. */
-  marksUnheld: (id: string) =>
-    `[artifacts] ${id}: the person's marks found no session holding it, and stay owed`,
   /** The hub's log: the send that carried the person's marks to a session, as which message and where it stands. */
   marksWent: (id: string, session: string, message: string, state: string) =>
     `[artifacts] ${id}: the person's marks went to session ${session} as message ${message} (${state})`,
@@ -418,6 +412,6 @@ export const artifactToolWords = {
   answersKeptAtMerge: (id: string, keys: readonly string[]) =>
     `[artifacts] ${id}: its next version's merge kept the person's answers on ${keys.join(", ")}, written after the version was made`,
   /** The hub's log: the person's marks were a trigger on the artifact, their writer taking no input. */
-  marksRouted: (session: string, project: string, to: string, why: string) =>
-    `[artifacts] the person's marks on session ${session}'s artifact went to the trigger router in project ${project} (${to}): the session takes no input now (${why})`,
+  marksRouted: (id: string, project: string, to: string, why: string) =>
+    `[artifacts] ${id}: the person's marks went to the trigger router in project ${project} (${to}): its session takes no input now (${why})`,
 };

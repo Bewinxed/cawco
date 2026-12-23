@@ -197,13 +197,14 @@ export interface ArtifactServiceDeps {
   /**
    * Delivers the person's marks on `artifact` to `instance`, the session
    * that holds it, waking it as their own words do; a trigger on the
-   * artifact (triggers.ts) when that session takes no input any more
+   * artifact (triggers.ts) when that session takes no input any more, or
+   * the hub keeps it no more (`instance` undefined)
    * (server.ts `deliverMarks`). A sheet's compile errors alone go to the
    * session that made it, else to `instance` told whose sheet it is
    * (artifact-events.ts `stageErrors`).
    */
   deliverMarks: (
-    instance: InstanceRow,
+    instance: InstanceRow | undefined,
     artifact: ArtifactRow,
     delivery: MarksDelivery
   ) => Promise<MarksOutcome>;
