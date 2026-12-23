@@ -29,13 +29,11 @@ import {
   type ArtifactView,
   type DocSync,
   joinArtifact,
-  keepOpenWrites,
-  LINK_DOWN_MS,
   type ListHold,
 } from "./artifact-doc";
+import { PageLink } from "./page-link.svelte";
 import type { PaneNotice } from "./pane-notice.svelte";
 import type { PaneSubject } from "./pane-subject.svelte";
-import { enterBeside } from "./pass";
 import type { PreviewFrame } from "./preview-frame.svelte";
 import type { PreviewReach } from "./preview-reach.svelte";
 import { endUnsent, onUnsent, unsentOf } from "./unsent-words";
@@ -44,16 +42,6 @@ const refusedKey = (id: string) => `cawco-refused-replies:${id}`;
 const sendRefusedKey = (id: string) => `cawco-refused-send:${id}`;
 /** The person's comments the hub refused, whole. */
 const refusedPinsKey = (id: string) => `cawco-refused-comments:${id}`;
-/**
- * How long the page's link has to come back once the pane's own stands,
- * before the page is read as standing where the hub serves it no more, ms:
- * past y-websocket's longest wait between two tries (2.5 s) and an entry
- * made beside it. Our call.
- */
-const GONE_AFTER_MS = 6000;
-/** What closed the page's link, as the page said it (artifact.ts `closedBecause`). */
-const lostWhy = (error: unknown): string =>
-  typeof error === "string" ? error : previewWords.linkClosed;
 export interface PaneDocDeps {
   /** The name a sheet's state is shown by, as the design graph's States menu says it (core `shownName`); null where the graph hasn't said that sheet. */
   readonly directionName: (key: string) => string | null;
@@ -201,36 +189,35 @@ export class PaneDoc {
     return this.readingLong.current ? "reading" : "quiet";
   });
 
-  /** The page's doc's link to the hub, as the page says it (`cawco:sync`): what closed it, while it stands lost. */
-  pageLost = $state<string | null>(null);
-
-  readonly pageIsLost = $derived(this.pageLost !== null);
-
-  /** The page's link was lost to silence (overlay artifact.ts `Link.silent`): its silence was the grace. */
-  pageSilent = $state(false);
-
-  /** The page's link has stood lost {@link LINK_DOWN_MS} from its first close, whatever each close said, or was lost to silence. */
-  pageDown = $state(false);
+  /** The page's own doc's link to the hub, and its way back in (page-link.svelte.ts). */
+  readonly pageLink: PageLink;
 
   /**
    * The comments aren't reaching the agent: the page's link or the pane's
-   * has stood lost {@link LINK_DOWN_MS} (the pane's own is graced in
-   * artifact-doc.ts), or fell silent (core doc-link.ts `SILENT_MS`), so a
-   * drop y-websocket reopens says nothing; what
+   * stands down (page-link.svelte.ts; the pane's own is graced in
+   * artifact-doc.ts), so a drop y-websocket reopens says nothing; what
    * closed it, word for word. The pane's own line over the page says the hub
    * can't be reached while it stands: what the person picks then is on the
    * page alone, and reaches the hub once it is back. What the person marks meanwhile is kept on
    * the device (artifact-doc.ts, overlay artifact.ts).
    */
-  readonly linkDown = $derived(
-    (this.pageDown ? this.pageLost : null) ??
+  readonly linkDown = $derived.by(
+    () =>
+      this.pageLink.down ??
       (this.docSync.state === "lost" ? this.docSync.why : null)
   );
 
-  /** Try again on the comments' links: the pane's socket opened again now, and the page's through a new entry. */
+  /** Try again on the comments' links: the pane's socket opened again now, and the page's through a new entry; one the hub won't give is the failure band. */
   relink = () => {
     this.doc?.retry();
-    this.enterAgain(true);
+    this.pageLink.enterAgain().then((refused) => {
+      if (refused) {
+        this.#deps.paneNotice.say({
+          message: previewWords.passRefused(refused),
+          again: null,
+        });
+      }
+    });
   };
 
   /**
@@ -318,6 +305,13 @@ export class PaneDoc {
 
   constructor(deps: PaneDocDeps) {
     this.#deps = deps;
+    this.pageLink = new PageLink({
+      origin: () => deps.previewReach.paneOrigin,
+      post: (message) => deps.previewFrame.post(message),
+      hubStands: () => this.docSync.state === "synced",
+      artifactId: () => deps.paneSubject.artifactId ?? null,
+      loadElsewhere: () => deps.previewFrame.loadElsewhere(),
+    });
     $effect(() => {
       const key = this.#filesAsked;
       const { filesAt } = this.#deps.previewReach;
@@ -337,37 +331,6 @@ export class PaneDoc {
       });
     });
     $effect(() => {
-      if (!this.pageIsLost) {
-        this.pageDown = false;
-        return;
-      }
-      if (this.pageSilent) {
-        this.pageDown = true;
-        return;
-      }
-      const said = setTimeout(() => {
-        this.pageDown = true;
-      }, LINK_DOWN_MS);
-      return () => clearTimeout(said);
-    });
-    // The page's link stood down: its socket's own backoff goes on, carrying a
-    // pass entered once in the spell, whatever ended the one it loaded with.
-    $effect(() => {
-      if (this.pageDown) {
-        untrack(() => this.enterAgain(false));
-      }
-    });
-    // The hub is back on the pane's link and the page's stays lost: its address is another's by now.
-    $effect(() => {
-      if (!(this.pageDown && this.docSync.state === "synced")) {
-        return;
-      }
-      const gone = setTimeout(() => {
-        this.leaveGone();
-      }, GONE_AFTER_MS);
-      return () => clearTimeout(gone);
-    });
-    $effect(() => {
       const id = this.#deps.paneSubject.artifactId;
       const session = this.#deps.instanceId();
       // A browser keeps nothing in a doc: no pins, no ink, no picks (§5.11, "Private").
@@ -375,8 +338,7 @@ export class PaneDoc {
         return;
       }
       this.docSync = { state: "reading" };
-      this.pageLost = null;
-      this.pageSilent = false;
+      this.pageLink.reset();
       this.pageUnplaced = {};
       this.refusedPins = readJson(
         refusedPinsKey(id),
@@ -613,54 +575,6 @@ export class PaneDoc {
     }
   }
 
-  /**
-   * The page's socket opened again through the entry a frame's load takes
-   * (preview/pass.ts): the lock refuses a socket whose pass ended or was
-   * replaced since the page loaded (hub preview.ts `atTheLock`, a 401 the
-   * browser says only as code 1006), and only a new entry gives the browser
-   * a pass its next open carries, with no reload. `said`: the person asked
-   * (Try again), so an entry the hub won't give is the failure band.
-   */
-  async enterAgain(said: boolean) {
-    const origin = this.#deps.previewReach.paneOrigin;
-    if (!origin) {
-      return;
-    }
-    const refused = await enterBeside(origin);
-    if (refused && said) {
-      this.#deps.paneNotice.say({
-        message: previewWords.passRefused(refused),
-        again: null,
-      });
-    }
-    this.#deps.previewFrame.post({ type: "cawco:reconnect" });
-  }
-
-  /**
-   * The page stands at an address the hub serves it no more at (its port
-   * went to another while the tab slept, hub preview-ports.ts
-   * `reclaimOne`), so its own link never comes back: what it shows that the
-   * hub never had is kept first, over the pane's link (artifact-doc.ts
-   * `keepOpenWrites`), and then the page is loaded where it is served now.
-   * One whose writes weren't kept stays as it stands, the pane's own line
-   * saying the hub can't be reached, until the pane's link next comes back.
-   */
-  leaveGone = async (): Promise<void> => {
-    const id = this.#deps.paneSubject.artifactId;
-    if (!id) {
-      return;
-    }
-    try {
-      await keepOpenWrites(this.#deps.instanceId(), id);
-    } catch (error) {
-      console.warn("[cawco] this page's writes weren't kept:", error);
-      return;
-    }
-    if (this.pageDown && id === this.#deps.paneSubject.artifactId) {
-      this.#deps.previewFrame.loadElsewhere();
-    }
-  };
-
   /** The pins the page said it doesn't draw, and why (`cawco:pins-unplaced`), every one each time: each keeps when it was first heard so. */
   heardUnplaced(message: Record<string, unknown>) {
     const at = new Date().toISOString();
@@ -670,11 +584,5 @@ export class PaneDoc {
         { ...one, at: this.pageUnplaced[id]?.at ?? at },
       ])
     );
-  }
-
-  /** The page's doc's link to the hub (overlay artifact.ts `Link`): a lost one is said once it has stood, or at once when lost to silence (`cawco:sync`). */
-  heardSync(message: Record<string, unknown>) {
-    this.pageLost = message.state === "lost" ? lostWhy(message.error) : null;
-    this.pageSilent = message.state === "lost" && message.silent === true;
   }
 }

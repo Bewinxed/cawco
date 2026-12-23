@@ -333,7 +333,7 @@ export class PageWire {
         paneDoc.heardFilesMoved(message);
         break;
       case "cawco:sync":
-        paneDoc.heardSync(message);
+        paneDoc.pageLink.heard(message);
         break;
       case "cawco:press":
         // A press on the page, outside the composer: the outside-press rule,

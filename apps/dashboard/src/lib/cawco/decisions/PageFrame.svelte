@@ -11,28 +11,36 @@
    * composer (`inset.bottom`), which its frame's name says before the page's
    * first paint (core `framePlaceName`) as the hello says it after its load. It loads at once; turned away by its origin
    * (no pass yet, or one that ran out), it goes through the entry once,
-   * which lands it where it was loading (preview/pass.ts `entryTo`). Loaded and in view, it tells the hub
+   * which lands it where it was loading (preview/pass.ts `entryTo`); a pass
+   * that runs out while it stands open is entered again beside it, its page
+   * not loaded again, and one whose address is gone hands over what it holds
+   * and loads where it is served now (page-link.svelte.ts). Loaded and in view, it tells the hub
    * that each session's panel showing this page has it on screen, as the
    * pane does (PreviewPane): the agent's artifact_create or artifact_show
    * answers from it. Until its frame has loaded it waits as the frame's
    * bones, the frame mounted under them.
    */
+  import { detach } from "@cawco/core/detach";
   import { type FrameSays, framePlaceName } from "@cawco/core/page-wire";
   import {
     PAGE_TOUCHED_MESSAGE,
     PREVIEW_LOCKED_MESSAGE,
   } from "@cawco/core/preview/routes";
+  import { commentWords } from "@cawco/core/words/comments";
   import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import { artifactShown } from "#lib/cawco/artifact-api.js";
 
   import { artifactReached } from "#lib/cawco/files/reached.js";
+  import { connectionStore } from "#lib/cawco/hub/socket.svelte.js";
   import { pageVisible } from "#lib/cawco/page-visible.svelte.js";
   import FrameDown from "#lib/cawco/preview/FrameDown.svelte";
   import { fleetPane } from "#lib/cawco/preview/fleet-pane.svelte.js";
   import { type Down, hearDown } from "#lib/cawco/preview/frame-down.js";
   import { FrameLinks } from "#lib/cawco/preview/frame-links.svelte.js";
   import { frameHand, holdOpen } from "#lib/cawco/preview/open-pages.js";
+  import type { PaneLineSaid } from "#lib/cawco/preview/PaneLine.svelte";
+  import { PageLink } from "#lib/cawco/preview/page-link.svelte.js";
   import { pageSource } from "#lib/cawco/preview/page-source.js";
   import { entryTo, turnedAwayWords } from "#lib/cawco/preview/pass.js";
   import {
@@ -43,7 +51,6 @@
   import { heardInput } from "#lib/cawco/reload.svelte.js";
   import { sessionHere } from "#lib/cawco/session-here.js";
   import { previewsStore } from "#lib/cawco/stores/previews.svelte.js";
-  import { Alert, AlertTitle } from "#lib/components/ui/alert/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import pageBones from "#lib/components/ui/skeleton/bones/decisions-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
@@ -57,6 +64,7 @@
     title,
     card = null,
     insetBottom,
+    line = $bindable(null),
   }: {
     artifactId: string;
     name: string;
@@ -65,6 +73,8 @@
     card?: string | null;
     /** What the docked composer covers of the page's foot, px. */
     insetBottom: number;
+    /** The frame's own line, which the tab draws in its docked composer: over the page's foot, the page padding for it, so it covers nothing of the page and moves none of its cards. */
+    line?: PaneLineSaid | null;
   } = $props();
 
   let frame = $state<HTMLIFrameElement | null>(null);
@@ -140,6 +150,7 @@
     connected = false;
     notSent = null;
     turnedAway = 0;
+    untrack(() => pageLink.reset());
     pageSource({ artifact }, wanted).then((found) => {
       if (!live) {
         return;
@@ -178,6 +189,39 @@
       frame?.contentWindow?.postMessage(message, origin);
     }
   }
+
+  /** The page's own link to the hub, which its picks go by, and its way back in. */
+  const pageLink = new PageLink({
+    artifactId: () => shownPage,
+    hubStands: () => connectionStore.status === "connected",
+    loadElsewhere: () => {
+      tries += 1;
+    },
+    origin: () => origin,
+    post,
+  });
+
+  /** The frame's own line: the page's Send that didn't go, else the hub not reached. */
+  const said = $derived.by((): PaneLineSaid | null => {
+    if (problem || down) {
+      return null;
+    }
+    if (notSent) {
+      return { message: notSent };
+    }
+    return pageLink.down === null
+      ? null
+      : {
+          message: commentWords.hubAway,
+          again: { onclick: () => detach(pageLink.enterAgain(), "try again") },
+        };
+  });
+  $effect(() => {
+    line = said;
+    return () => {
+      line = null;
+    };
+  });
 
   /** The page's links, as its program names them: their faces said, and an ask to open one answered. */
   const links = new FrameLinks(
@@ -238,7 +282,7 @@
   });
 
   /** The open frames already said on screen, by revision. */
-  const said = new Set<string>();
+  const told = new Set<string>();
   // Each session's panel showing this page, at its open frame's revision:
   // the page is on screen here, which the waiting show answers.
   $effect(() => {
@@ -251,17 +295,17 @@
         // Pressed, its show not said by the hub yet: no revision to answer.
         panel.opening ||
         panel.artifact.id !== artifactId ||
-        said.has(panel.revision)
+        told.has(panel.revision)
       ) {
         continue;
       }
       const { revision } = panel;
-      said.add(revision);
+      told.add(revision);
       artifactShown(instanceId, artifactId, { revision, ok: true }).then(
         () => artifactReached(instanceId, artifactId),
         () => {
           // Unheard: the next change of state says it again.
-          said.delete(revision);
+          told.delete(revision);
         }
       );
     }
@@ -276,6 +320,25 @@
       }
     )
   );
+
+  /** The page's word on itself: that it is ready, its link, a Send of it. */
+  function heardPage(data: unknown) {
+    // Read as the panel's pane reads it: named by its `type`, each other field where it is used.
+    const message = pageMessage(data);
+    if (message?.type === "cawco:ready") {
+      connected = true;
+      turnedAway = 0;
+    } else if (message?.type === "cawco:sync") {
+      pageLink.heard(message);
+    } else if (message?.type === "cawco:resolved") {
+      notSent = null;
+    } else if (
+      message?.type === "cawco:error" &&
+      previewErrorOf(message.of) === "send"
+    ) {
+      notSent = previewError(message.message);
+    }
+  }
 
   // Only its own frame, from its own origin, is heard.
   $effect(() => {
@@ -305,19 +368,7 @@
       if (links.heard(event.data)) {
         return;
       }
-      // Read as the panel's pane reads it: named by its `type`, each other field where it is used.
-      const message = pageMessage(event.data);
-      if (message?.type === "cawco:ready") {
-        connected = true;
-        turnedAway = 0;
-      } else if (message?.type === "cawco:resolved") {
-        notSent = null;
-      } else if (
-        message?.type === "cawco:error" &&
-        previewErrorOf(message.of) === "send"
-      ) {
-        notSent = previewError(message.message);
-      }
+      heardPage(event.data);
     };
     window.addEventListener("message", heard);
     return () => window.removeEventListener("message", heard);
@@ -349,15 +400,6 @@
     why={down.why}
   />
 {:else}
-  {#if notSent}
-    <!-- The page's Send that didn't go: said over the page, never over its
-         Send, which goes again from where it stands. -->
-    <div class="flex-none pb-items" in:reveal>
-      <Alert variant="destructive">
-        <AlertTitle>{notSent}</AlertTitle>
-      </Alert>
-    </div>
-  {/if}
   <!-- The frame's bones until the page has loaded, the frame mounted under
        them from the moment its address is known. -->
   <SkeletonOf

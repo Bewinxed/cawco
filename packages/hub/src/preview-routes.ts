@@ -104,7 +104,7 @@ export const previewRoutes = (deps: {
   ) => Promise<Browsed | AnyProblem>;
   /** Whether session `instanceId`'s panel may hold artifact `artifactId`: its own, one it made, or its delegation tree's (artifacts/service.ts `panelSees`). */
   panelSees: (instanceId: string, artifactId: string) => boolean;
-  listener: Pick<PreviewOriginDeps, "ownerOf" | "send" | "socket">;
+  listener: Pick<PreviewOriginDeps, "kindOf" | "ownerOf" | "send" | "socket">;
   listeners: PreviewListeners;
   /** The page keys that the writes of the browser that asks are sealed on (hub-auth.ts). */
   keyringOf: (request: Request) => WriteKeyring;
@@ -308,18 +308,19 @@ export const previewRoutes = (deps: {
               });
         }
       )
-      // What a page in the pane's frame shows that the hub never had, its
-      // origin gone from under it (dashboard pane-doc.svelte.ts
-      // `leaveGone`): sealed by the page's worker as a Send's is, and kept
-      // as its socket's would be. It sends nothing to the session.
+      // What a page in a frame of the dashboard's shows that the hub never
+      // had, its origin gone from under it (dashboard page-link.svelte.ts
+      // `#leaveGone`): sealed by the page's worker as a Send's is, and kept
+      // as its socket's would be. It sends nothing to the session, and names
+      // none: a decision page stands in the Decisions tab without one.
       .post(
-        "/api/instances/:id/artifacts/:artifact/writes",
+        "/api/artifacts/:artifact/writes",
         {
           ...hidden,
           body: t.Object({ writes: t.String({ maxLength: SEND_WRITES_MAX }) }),
         },
         ({ params, body, request }) => {
-          if (!deps.panelSees(params.id, params.artifact)) {
+          if (deps.listener.kindOf(params.artifact) === undefined) {
             return problem(404, {
               code: "no-such-artifact",
               detail: NO_SUCH_ARTIFACT,
