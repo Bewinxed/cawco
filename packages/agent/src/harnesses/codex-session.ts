@@ -16,6 +16,8 @@
  * dirs.
  */
 
+import { stat } from "node:fs/promises";
+import { isGone } from "@cawco/core/absent";
 import { providerFault } from "@cawco/core/accounts";
 import type { RestartHold } from "@cawco/core/binary-updates";
 import { askToolOn, cawcoToolOf } from "@cawco/core/cawco-tools";
@@ -689,6 +691,18 @@ class CodexSession implements HarnessSession {
     // The keeper dropped lines the hub has not heard.
     const gap = read.oldest > this.#heardTo + 1;
     this.follow(Math.max(this.#recoveryHead, read.oldest - 1));
+    if (!(await stored(thread))) {
+      // No message has reached it: Codex writes a thread's file with its
+      // first, and refuses `thread/resume` before then ("no rollout found
+      // for thread id", Codex 0.169.0). It holds no turn and no ask to hand
+      // over, and this connection follows it already.
+      await this.#peer.request(
+        "thread/read",
+        { threadId: thread.id },
+        { inOrder: (held) => this.#caughtUp(held, recall, gap) }
+      );
+      return;
+    }
     await this.#peer.request(
       "thread/resume",
       {
@@ -711,7 +725,11 @@ class CodexSession implements HarnessSession {
    * turn that runs, or none. What it says from here on is live.
    */
   #caughtUp(
-    { initialTurnsPage, thread }: V2.ThreadResumeResponse,
+    {
+      initialTurnsPage,
+      thread,
+    }: Pick<V2.ThreadResumeResponse, "thread"> &
+      Partial<Pick<V2.ThreadResumeResponse, "initialTurnsPage">>,
     recall: Recall,
     gap: boolean
   ): void {
@@ -735,7 +753,8 @@ class CodexSession implements HarnessSession {
       // turn's, by its id.
       this.#turnEnded(last);
     }
-    this.#turn = running?.id;
+    // With no page, its first turn, if one runs, is the one its output began.
+    this.#turn = initialTurnsPage || !active ? running?.id : this.#turn;
     this.#resting = !active;
     this.#ctx.frame({
       type: "system",
@@ -1788,6 +1807,19 @@ export const spawnCodex = async (
   }
   return session;
 };
+
+/** Whether Codex has written `thread`'s file, which it does with the thread's first message. */
+const stored = async ({ path }: V2.Thread): Promise<boolean> =>
+  path === null ||
+  (await stat(path).then(
+    () => true,
+    (error: unknown) => {
+      if (isGone(error)) {
+        return false;
+      }
+      throw error;
+    }
+  ));
 
 /**
  * The thread of the session whose app-server `held` is, among those it
