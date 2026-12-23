@@ -62,6 +62,7 @@ import {
   valuesOf,
 } from "./measure";
 import {
+  ARRIVE_MOST_MS,
   type Column,
   FORCED,
   frameTick,
@@ -74,6 +75,7 @@ import {
   type Reader,
   type Section,
   statesOwn,
+  untilArrived,
   untilSettled,
 } from "./page";
 import { allClass, type PseudoState } from "./pseudo";
@@ -374,7 +376,7 @@ export function readerOf(page: Page): Reader {
     );
     const { args } = ready.spec;
     const mounted = page.mountInto(body, ready, into);
-    await frameTick();
+    await untilArrived(mounted);
     const seen = new Set<Animation>();
     const reads: AnimationRead[] = [];
     const t0 = Number(body.ownerDocument.timeline.currentTime);
@@ -593,7 +595,15 @@ export function readerOf(page: Page): Reader {
     // As it mounts and comes to rest, the component's own scrolls of the page are stopped (held-scroll.ts).
     const one = await stillPage(async () => {
       const mounted = await mountInRig(section, story, way.args);
-      await frameTick();
+      // One that never came into the page says so: read as it stands, it would pass for a story that draws nothing.
+      if (!(await untilArrived(mounted.mounted))) {
+        mounted.into.error ??= {
+          message: stageRenderWords.stillAwaits(ARRIVE_MOST_MS / 1000),
+          file: null,
+          line: null,
+          column: null,
+        };
+      }
       // Read once it has settled (page.ts `untilSettled`), as the stage's drawing is: a story that grows or animates in after it mounts is read where its motion ends, never half drawn. Its forced states are read off this one mount, after it.
       await untilSettled(mounted.body, 0);
       // And each layer it opened outside its body, which its frame holds (layers.ts).

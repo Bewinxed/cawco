@@ -33,7 +33,12 @@ import {
 } from "./body";
 import { holdCrop } from "./ink";
 import { CUT_FRAME, type Holding, holdLayers } from "./layers";
-import type { Adapter, SectionModule, StoryStands } from "./page";
+import {
+  type Adapter,
+  type SectionModule,
+  type StoryStands,
+  untilArrived,
+} from "./page";
 import { StoryPreparer, storySpec, writtenArgs } from "./story-ready";
 
 /** What a build hands its mount: its framework's adapter, what every story stands in, and each story's own code, by its states file then its name. */
@@ -203,6 +208,8 @@ export function storyMounter(loads: BuiltLoads): MountStory {
       };
       const drawn = adapter.mountStory(body, spec, (error) => hear(error));
       undo.push(() => drawn.unmount());
+      // Measured below, so in the page first: what it awaits may be on its way.
+      await untilArrived(drawn);
       if (thrown.length > 0) {
         throw thrown[0];
       }
