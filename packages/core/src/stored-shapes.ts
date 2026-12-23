@@ -5724,7 +5724,7 @@ const ProviderSigninChallengeShape = /* @__PURE__ */ builtOnUse(() =>
         userCode: z.string(),
         verificationUrl: z.string(),
       }),
-      z.object({ url: z.string() }),
+      z.object({ here: z.string().optional(), url: z.string() }),
     ]),
     "ProviderSigninChallenge",
     "packages/core/src/accounts.ts"

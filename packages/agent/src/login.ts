@@ -1,14 +1,17 @@
 import { rmSync } from "node:fs";
+import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   type AccountIdentity,
   type AccountKind,
+  type AccountSigninAnswer,
   type AccountSigninResult,
   sameIdentity,
 } from "@cawco/core/accounts";
 import { QUIET_MS } from "@cawco/core/bounded";
 import { failureOf } from "@cawco/core/detach";
 import { boundedRead, boundedWhileLive } from "@cawco/core/effect/bounded";
+import { isLoopbackHost } from "@cawco/core/hub-listens";
 import {
   accountConfigDir,
   accountIds,
@@ -35,12 +38,13 @@ import { accountsWords } from "@cawco/core/words/accounts";
 import { configurePage } from "@cawco/core/words/configure";
 import { cutShort, lastLines as lastLinesOf } from "@cawco/core/words/helpers";
 import type { Subprocess } from "bun";
-import { Effect, Exit, Schema, Scope } from "effect";
+import { Effect, Exit, Schedule, Schema, Scope } from "effect";
 import type { z } from "zod";
 import {
   accountEnv,
   authStatusIn,
   bareEnv,
+  changingSignins,
   heldChild,
   linkUserLayer,
   probeAccount,
@@ -104,9 +108,53 @@ interface SignIn extends TerminalRun {
 const inFlight = new Map<string, SignIn>();
 
 export interface LoginChallenge {
+  /**
+   * Where a browser on this machine authorises, ending on the CLI's own
+   * listener here (`redirect_uri` `http://localhost:<port>/callback`), so no
+   * code is copied: the link Claude Code opens itself. Absent when it asked
+   * for no browser.
+   */
+  here?: string;
   /** Where the reader authorises. Opened in *their* browser, not on the machine. */
   url: string;
 }
+
+/**
+ * The browser a sign-in is given (`BROWSER`): it opens nothing, and keeps
+ * the link Claude Code asked it to open, whole or not at all, beside itself
+ * for {@link hereLink} to read. In the account's folder, since a system's
+ * temporary folder may refuse to run a file.
+ */
+const BROWSER = `#!/bin/sh
+printf '%s' "$1" > "$0.new" && mv -f "$0.new" "$0.link"
+`;
+const browserFile = (account: string): string =>
+  join(accountsRoot(), account, "login.browser");
+
+/** How often the link's file is looked for, and for how long: Claude Code opens its browser within 5 ms of printing its link (2.1.345, measured). Our call. */
+const LINK_POLL_MS = 25;
+const LINK_WAIT_MS = 1000;
+
+/** The link the sign-in opened its browser at, when it comes back to this machine; undefined when it opened none in {@link LINK_WAIT_MS}. */
+const hereLink = async (account: string): Promise<string | undefined> => {
+  const link = await runPromise(
+    Effect.tryPromise(() =>
+      readFile(`${browserFile(account)}.link`, "utf8")
+    ).pipe(
+      Effect.retry(Schedule.spaced(LINK_POLL_MS)),
+      Effect.timeoutOption(LINK_WAIT_MS),
+      Effect.map((read) => (read._tag === "Some" ? read.value : undefined))
+    )
+  );
+  const url = link === undefined ? null : URL.parse(link);
+  const back = URL.parse(url?.searchParams.get("redirect_uri") ?? "");
+  return url &&
+    AUTHORIZE.has(`${url.origin}${url.pathname}`) &&
+    back?.protocol === "http:" &&
+    isLoopbackHost(back.hostname)
+    ? url.href
+    : undefined;
+};
 
 /** Ends the sign-in: its scope closed, the CLI killed and its terminal closed. */
 const end = (signIn: SignIn) => {
@@ -375,6 +423,9 @@ const beginSignIn = async (
     inFlight.delete(account);
   }
   const executable = await claudeToStart();
+  const browser = browserFile(account);
+  await rm(`${browser}.link`, { force: true });
+  await writeStateFile(browser, BROWSER, { mode: 0o700 });
   const decoder = new TextDecoder();
   let signIn: SignIn | undefined;
   const scope = Scope.makeUnsafe();
@@ -389,9 +440,8 @@ const beginSignIn = async (
           ...(kind === "console" ? ["--console"] : []),
         ],
         {
-          // `true` as the browser: the link is for the reader's browser, not
-          // one on this machine.
-          env: { ...bareEnv(), ...accountEnv(account), BROWSER: "true" },
+          // The link is the page's to open, in the reader's browser.
+          env: { ...bareEnv(), ...accountEnv(account), BROWSER: browser },
           terminal: opened,
         }
       ),
@@ -439,7 +489,8 @@ const beginSignIn = async (
     }
     throw new Error(failure ?? noLink(current, "ended"));
   }
-  return { url };
+  const here = await hereLink(account);
+  return { url, ...(here ? { here } : {}) };
 };
 
 /**
@@ -472,15 +523,25 @@ const finishSignIn = async (account: string, code: string): Promise<void> => {
   const from = signIn.output.length;
   signIn.terminal.write(`${trimmed}\r`);
   const exited = await until(signIn, () => signIn.child.exitCode !== null);
-  const { exitCode } = signIn.child;
-  end(signIn);
   // The terminal echoed the code back: shown as what it was, never itself.
   const screen = `Open the sign-in link again for a new code. Its screen said:\n${lastLines(signIn, from).replaceAll(trimmed, "(the pasted code)")}`;
   if (exited === "quiet") {
+    end(signIn);
     throw new Error(
       `Claude Code on this machine said nothing for ${secondsOf(QUIET_MS)} s before it finished signing in, so the sign-in stopped. ${screen}`
     );
   }
+  await signedInBy(account, signIn, screen);
+};
+
+/** The account's sign-in ended by itself: refused with its `screen` unless it left the account's dir signed in. */
+const signedInBy = async (
+  account: string,
+  signIn: SignIn,
+  screen: string
+): Promise<void> => {
+  const { exitCode } = signIn.child;
+  end(signIn);
   if (exitCode !== 0) {
     throw new Error(
       `Claude Code's sign-in on this machine ended without signing in (exit ${exitCode}). ${screen}`
@@ -590,17 +651,62 @@ const signOut = Effect.fn("signOut")(function* (
 const LOGOUT_MS = 30_000;
 
 /**
- * Finishes an account's sign-in, then asks the dir's Claude Code who it is
- * signed in as. One that answers as someone other than the account already
- * is (`expected`) is signed straight out again: the dir is that account's
- * and nobody else's.
+ * Finishes an account's sign-in, by the code the reader pasted or, with
+ * none, by their approval in a browser on this machine
+ * ({@link LoginChallenge.here}): waited for up to a minute, `pending` while
+ * it has not come. Then asks the dir's Claude Code who it is signed in as.
+ * One that answers as someone other than the account already is
+ * (`expected`) is signed straight out again: the dir is that account's and
+ * nobody else's. Only the finishing is a change the machine's reports wait
+ * out (`changingSignins`), never the wait on the person.
  */
 export const completeAccountLogin = async (
-  code: string,
+  code: string | null,
+  account: string,
+  expected: AccountIdentity | null
+): Promise<AccountSigninAnswer> => {
+  if (code !== null) {
+    return changingSignins(
+      finishSignIn(account, code).then(() => signedInAs(account, expected))
+    );
+  }
+  const signIn = inFlight.get(account);
+  if (!signIn) {
+    throw new Error(
+      "That sign-in isn't waiting on this machine any more. Open the sign-in link again."
+    );
+  }
+  // The promise edge of the wait on the person: a minute, then "still waiting".
+  const over = await runPromise(
+    Effect.promise(() => signIn.child.exited).pipe(
+      Effect.timeoutOption(COMPLETE_WAIT_MS)
+    )
+  );
+  // Still waiting; or ended by the one begun after it, which now waits.
+  if (
+    over._tag === "None" ||
+    (inFlight.has(account) && inFlight.get(account) !== signIn)
+  ) {
+    return { state: "pending" };
+  }
+  inFlight.delete(account);
+  return changingSignins(
+    signedInBy(
+      account,
+      signIn,
+      `Open the sign-in link again. Its screen said:\n${lastLines(signIn)}`
+    ).then(() => signedInAs(account, expected))
+  );
+};
+
+/** How long a completion waits on the person's browser before it says the sign-in still waits. */
+const COMPLETE_WAIT_MS = 60_000;
+
+/** Who the account's dir signed in as; signed straight out again when that isn't `expected`. */
+const signedInAs = async (
   account: string,
   expected: AccountIdentity | null
 ): Promise<AccountSigninResult> => {
-  await finishSignIn(account, code);
   const probe = await probeAccount(account);
   if (!probe.identity) {
     return { state: "signed-out", probe };

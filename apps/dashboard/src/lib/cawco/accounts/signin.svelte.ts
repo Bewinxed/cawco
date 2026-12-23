@@ -1,14 +1,22 @@
 /**
  * One account signing in on one machine, with Claude Code's own login there:
- * the hub asks the machine for the link, the link opens in a new tab, the
- * code it shows is pasted back, and the machine says who it signed in as.
- * The sign-in popover and the setup's machine rows both draw this.
+ * the hub asks the machine for the link, the link opens in a new tab, and
+ * the machine says who it signed in as. In a browser on that machine the
+ * approval comes back to the login by itself, and this waits for it
+ * (`waits`); in any other, the code the page shows is pasted back. The
+ * onboarding, the sign-in popover and the setup's machine rows draw this.
  *
  * The tab is opened in the press itself, blank, and sent to the link once
  * the machine answers: a tab opened after an `await` is a popup the
  * browser blocks.
  */
-import type { AccountJoined, PendingAccountSignin } from "@cawco/core/accounts";
+import type {
+  AccountJoined,
+  AccountSigninAnswer,
+  PendingAccountSignin,
+} from "@cawco/core/accounts";
+import { detach } from "@cawco/core/detach";
+import { isLoopbackSource } from "@cawco/core/fleet";
 import { accountsWords } from "@cawco/core/words/accounts";
 import { failureWords, unreachable } from "#lib/platform/hub-read.js";
 import { beginSignin, completeSignin } from "../stores/accounts.svelte";
@@ -21,6 +29,8 @@ export type SigninPhase =
  * pasted back: an account's (`SigninFlow`).
  */
 export interface PasteSignin {
+  /** The link whose page shows a code; `url` is it, but while the sign-in `waits`. */
+  readonly byCode: string | null;
   code: string;
   done: () => Promise<void>;
   /** Who it signed in as, where the sign-in says. */
@@ -29,7 +39,41 @@ export interface PasteSignin {
   readonly phase: SigninPhase;
   readonly problem: string | null;
   readonly url: string | null;
+  /** The code is pasted after all, from the page at `byCode`: the approval didn't come back. */
+  useCode: () => void;
+  /** The approval comes back by itself: there is no code to paste. */
+  readonly waits: boolean;
 }
+
+/** How long the login's own listener has to answer this browser, on one machine with it. Our call. */
+const REACH_MS = 1000;
+
+/**
+ * Whether this browser is on the machine that signs in: the page is this
+ * computer's own, and what listens for `link`'s approval answers it (a page
+ * forwarded from another computer finds nothing there). Asked nothing but
+ * whether it is there: any path but the approval's own is a 404 to it.
+ */
+async function comesBack(link: string): Promise<boolean> {
+  const back = URL.parse(
+    URL.parse(link)?.searchParams.get("redirect_uri") ?? ""
+  );
+  if (!(back && isLoopbackSource(location.href))) {
+    return false;
+  }
+  try {
+    await fetch(back.origin, {
+      mode: "no-cors",
+      signal: AbortSignal.timeout(REACH_MS),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** How long to leave the hub, once it went unheard, before it is asked again. Our call. */
+const AGAIN_MS = 2000;
 
 /**
  * Opens a sign-in's link in a new tab: the tab opens in the press itself,
@@ -65,6 +109,11 @@ export class SigninFlow implements PasteSignin {
   email = $state<string | null>(null);
   /** The sign-in came out as an account the hub already had: it is that account's now. */
   joined = $state<AccountJoined | null>(null);
+  /** The approval comes back to the machine by itself (`url` is that link). */
+  waits = $state(false);
+  byCode = $state<string | null>(null);
+  /** Bumped by each link: an older one's wait stops asking. */
+  #round = 0;
 
   readonly #account: () => Promise<string>;
   readonly #machineId: string;
@@ -95,8 +144,8 @@ export class SigninFlow implements PasteSignin {
     if (this.phase !== "idle" || !pending || !("url" in pending.challenge)) {
       return;
     }
-    this.url = pending.challenge.url;
-    this.phase = "ready";
+    this.phase = "opening";
+    detach(this.#take(pending.challenge), "take up the sign-in");
   }
 
   /** Asks the machine for the link and opens it in a new tab. */
@@ -104,18 +153,69 @@ export class SigninFlow implements PasteSignin {
     if (this.busy) {
       return;
     }
-    const opened = openSigninTab(async () =>
-      beginSignin(await this.#account(), this.#machineId)
-    );
+    const opened = openSigninTab(async () => {
+      await this.#take(
+        await beginSignin(await this.#account(), this.#machineId)
+      );
+      return { url: this.url ?? "" };
+    });
     this.phase = "opening";
     this.problem = null;
     try {
-      const { url } = await opened;
-      this.url = url;
-      this.phase = "ready";
+      await opened;
     } catch (error) {
       this.phase = this.url ? "ready" : "idle";
       this.problem = failureWords(error);
+    }
+  }
+
+  /** The sign-in's link for this browser: the one that comes back by itself, waited on, where it can. */
+  async #take({ here, url }: { here?: string; url: string }): Promise<void> {
+    this.#round += 1;
+    const round = this.#round;
+    const back = here !== undefined && (await comesBack(here));
+    if (round !== this.#round) {
+      return;
+    }
+    this.byCode = url;
+    this.waits = back;
+    this.url = back ? here : url;
+    this.phase = "ready";
+    if (back) {
+      detach(this.#wait(round), "wait for the approval");
+    }
+  }
+
+  /** To the page that shows a code, in place of the one that comes back; either finishes the sign-in. */
+  useCode(): void {
+    if (this.byCode) {
+      this.waits = false;
+      this.url = this.byCode;
+    }
+  }
+
+  async #wait(round: number): Promise<void> {
+    while (round === this.#round) {
+      try {
+        const id = await this.#account();
+        const result = await completeSignin(id, this.#machineId);
+        if (round !== this.#round) {
+          return;
+        }
+        if (result.state !== "pending") {
+          this.#came(result);
+          return;
+        }
+      } catch (error) {
+        if (round !== this.#round) {
+          return;
+        }
+        if (!unreachable(error)) {
+          this.#spent(failureWords(error));
+          return;
+        }
+        await new Promise((again) => setTimeout(again, AGAIN_MS));
+      }
     }
   }
 
@@ -129,18 +229,7 @@ export class SigninFlow implements PasteSignin {
     this.problem = null;
     try {
       const id = await this.#account();
-      const result = await completeSignin(id, this.#machineId, code);
-      this.email = result.probe?.identity?.email ?? null;
-      this.joined = result.joined ?? null;
-      this.code = "";
-      // Signed in, or signed in as someone else, is the machine's answer;
-      // any other (signed out, or a code still waited on) the code didn't
-      // take, and the field says so, as the app's does.
-      if (result.state !== "signed-in" && result.state !== "mismatch") {
-        this.#spent(accountsWords.signin.refused);
-        return;
-      }
-      this.phase = result.state;
+      this.#came(await completeSignin(id, this.#machineId, code));
     } catch (error) {
       const said = failureWords(error);
       // Part of a code is refused before it is typed, and one the hub never
@@ -154,11 +243,32 @@ export class SigninFlow implements PasteSignin {
     }
   }
 
+  /** What the machine says it came to: signed in, or as someone else; anything else, it didn't take. */
+  #came(result: AccountSigninAnswer): void {
+    if (result.state !== "signed-in" && result.state !== "mismatch") {
+      this.#spent(accountsWords.signin.refused);
+      return;
+    }
+    this.#round += 1;
+    this.email = result.probe?.identity?.email ?? null;
+    this.joined = result.joined ?? null;
+    this.code = "";
+    this.problem = null;
+    this.phase = result.state;
+  }
+
   /** The login took one code and ended on it (agent login.ts `finishSignIn`): its link is good for nothing more, so the way on is a new one. */
   #spent(problem: string): void {
+    this.#round += 1;
     this.phase = "idle";
+    this.waits = false;
     this.url = null;
     this.code = "";
     this.problem = problem;
+  }
+
+  /** Stops waiting: its account went away, or its outcome was read. */
+  dispose(): void {
+    this.#round += 1;
   }
 }

@@ -40,6 +40,21 @@ export type MachineControl<K extends ControlName> =
       read: (signal: AbortSignal, ...args: ControlArgs<K>) => ControlAnswer<K>;
     };
 
+/**
+ * A sign-in's completion, each ask in a lane of its own: with no code it
+ * waits up to a minute on the person, and neither a code pasted meanwhile,
+ * nor the page asking again after a reload, nor another account's sign-in
+ * waits behind it.
+ */
+export const signinWaitLane: ControlLane<
+  "completeAccountLogin" | "completeCodexLogin" | "completeProviderLogin"
+> = (control) => `signin-wait:${control.requestId}`;
+
+/** The lanes of the controls a harness owns (harness.ts `machineControls`), for those that take one. */
+export const HARNESS_LANES: { [K in ControlName]?: ControlLane<K> } = {
+  completeAccountLogin: signinWaitLane,
+};
+
 /** The machine-scoped controls declared, each under its own name. */
 export type MachineControls = { [K in ControlName]?: MachineControl<K> };
 

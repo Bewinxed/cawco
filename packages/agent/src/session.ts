@@ -218,6 +218,7 @@ import {
 import {
   type ControlAnswer,
   type ControlLane,
+  HARNESS_LANES,
   imageLane,
   type MachineControl,
   type MachineControls,
@@ -2587,7 +2588,8 @@ export class SessionSupervisor {
     args: ControlArgs<K>,
     requestId: string
   ): string | undefined {
-    return this.#controls[method]?.lane?.({ args, requestId });
+    const lane = this.#controls[method]?.lane ?? HARNESS_LANES[method];
+    return lane?.({ args, requestId });
   }
 
   /**

@@ -1192,15 +1192,20 @@ export interface AccountSigninResult {
   state: SigninState;
 }
 
+/** A sign-in asked after with no code: how it ended, or `pending` while the person has not approved it in their browser. */
+export type AccountSigninAnswer = AccountSigninResult | { state: "pending" };
+
 /**
  * A provider sign-in begun: a device code to enter on any device, where, and
  * until when (`expiresAt` from the provider's own device-code expiry); or,
  * for a provider with no device code, a link to authorise at, after which
- * the person pastes the code or redirect URL it ends on.
+ * the person pastes the code or redirect URL it ends on. `here`: the same
+ * sign-in for a browser on the machine itself, which it finishes in with
+ * nothing pasted (Claude Code's own listener there).
  */
 export type ProviderSigninChallenge =
   | { expiresAt: number; userCode: string; verificationUrl: string }
-  | { url: string };
+  | { here?: string; url: string };
 
 /**
  * A sign-in a machine has started for an account and not finished: the link

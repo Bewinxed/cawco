@@ -251,7 +251,9 @@ export const accountSigninRoutes = ({
           }
         }
       )
-      // Claude: types the pasted code into the waiting `claude auth login`.
+      // Claude: types the pasted code into the waiting `claude auth login`,
+      // or with none waits up to a minute for it to be approved in a browser
+      // on the machine, and says `pending` when it has not been yet.
       // Any other provider: a pasted code for a sign-in that asked for one;
       // else it waits up to a minute for the person to enter the device code,
       // and says `pending` when they have not yet, `expired` once it lapsed.
@@ -265,8 +267,7 @@ export const accountSigninRoutes = ({
           if (account instanceof ElysiaStatus) {
             return account;
           }
-          const claude = account.provider === CLAUDE_PROVIDER;
-          if ((claude || account.agy) && !body.code) {
+          if (account.agy && !body.code) {
             return problem(400, {
               code: "paste-code-authorisation-page",
               detail: "Paste the code from the authorisation page.",

@@ -286,6 +286,9 @@ export const firstRunWords = {
     signIn: (account: string) => `Sign in to ${account}`,
     /** The agent is signed out, and a request waits: signing in starts it. */
     signInAndStart: "Sign in and start",
+    /** Beside that press, the agent being on the computer already: what it asks, and what it leaves alone. */
+    ownSignIn: (agent: string) =>
+      `CawCo needs its own sign-in. ${agent} in your terminal stays as it is.`,
     /** What is still being read before a start can go: the agent's models, right after a sign-in. */
     readying: (agent: string) => `Getting ${agent} ready…`,
     installing: (agent: string) => `Installing ${agent}…`,
@@ -302,7 +305,7 @@ export const firstRunWords = {
   },
   agents: {
     label: "Agent",
-    signedOut: "Signed out",
+    signedOut: "Needs a sign-in",
     installing: "Installing",
     failed: "Didn't install",
     outdated: "Needs an update",
@@ -338,6 +341,12 @@ export const firstRunWords = {
     closed: (account: string) => `Sign in to ${account}`,
     open: "Open sign-in page",
     openAgain: "Open the page again",
+    /** The provider's page is open, in this browser on the agent's own computer: approving it there is all it takes. */
+    approve: (account: string) => `Approve it on ${account}'s page`,
+    /** Under the request that waits for it. */
+    startsOnceApproved: "Starts as soon as you approve it",
+    waiting: "Waiting for you to approve it",
+    useCode: "Use a code instead",
     paste: (account: string) => `Paste the code from ${account}`,
     /** The code is this page's to show: it is typed on the provider's. */
     enter: (account: string) => `Enter this code at ${account}`,
@@ -347,10 +356,8 @@ export const firstRunWords = {
     checking: "Checking…",
     newCode: "Get a new code",
     expired: "That code expired.",
-    spent: "That didn't sign you in. Open the sign-in page for a new code.",
+    spent: "That didn't sign you in. Open the sign-in page again.",
     done: (who: string | null) => (who ? `Signed in as ${who}` : "Signed in"),
-    /** Over the request that goes once the sign-in is done. */
-    next: "Then this starts",
   },
   machine: {
     none: "Connect a computer",

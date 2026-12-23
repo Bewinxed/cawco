@@ -870,7 +870,11 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
           [code ?? null, signinId, expectedOf(account)],
           "claude"
         ),
-        (result): SigninFinished => ({ kind: "account", result })
+        // Still waited on, it says no more than a provider's does.
+        (result): SigninFinished =>
+          result.state === "pending"
+            ? { kind: "provider", result }
+            : { kind: "account", result }
       );
     }
     // Antigravity: what the person pasted, handed to agy's own sign-in

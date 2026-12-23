@@ -7,6 +7,7 @@
    */
   import { firstRunWords } from "@cawco/core/words/onboarding";
   import { RadioGroup } from "bits-ui";
+  import { untrack } from "svelte";
   import { iconCardVariants } from "#lib/components/ui/icon-card/index.js";
   import { IconFolder } from "#lib/icons.js";
   import { dueText } from "#lib/platform/due-text.svelte.js";
@@ -30,6 +31,8 @@
   } = $props();
 
   const words = firstRunWords.folders;
+  /** Read once, as the cards come: the welcome is over as he stands, and he stays where he is. */
+  const enters = untrack(() => arrives);
   const { cloning } = $derived(flow);
   const at = $derived(
     cloning
@@ -53,7 +56,7 @@
 >
   <RadioGroup.Root
     aria-label={words.title(flow.machineName)}
-    class="relative grid min-w-max auto-cols-(--spacing-folder-card) grid-flow-col gap-items pt-folder-perch"
+    class="relative grid min-w-max grid-flow-col gap-items pt-folder-perch"
     onValueChange={(path) => flow.pickFolder(path)}
     value={cloning ? "" : (flow.folder?.path ?? "")}
   >
@@ -69,7 +72,7 @@
             onentered={onarrived}
             size={CAW}
             status="ready"
-            still={!arrives}
+            still={!enters}
           />
         </div>
       </div>
@@ -78,7 +81,7 @@
       <RadioGroup.Item
         class={iconCardVariants({
           class:
-            "group-data-worked:min-h-28 min-w-0 content-start gap-items motion-safe:animate-ns-sec",
+            "group-data-worked:min-h-28 w-folder-card min-w-0 content-start gap-items motion-safe:animate-ns-sec",
         })}
         style="--delay: {staggered(index)}"
         value={one.path}

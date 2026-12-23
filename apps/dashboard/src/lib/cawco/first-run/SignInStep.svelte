@@ -1,10 +1,12 @@
 <script lang="ts">
   /**
-   * One account signing in: the provider's page is open in another tab, and
-   * what this one needs is the code it gives (or gives it: a device code,
-   * set large to be read across to a phone), or a key. Pasting is enough: a
-   * code goes as it lands. What was refused stands under the field, which
-   * keeps what was typed.
+   * One account signing in, under the request it is for: the provider's page
+   * is open in another tab. In a browser on the agent's own computer,
+   * approving it there is all it takes, and this waits; in any other, it
+   * asks for the code that page gives (or gives it one: a device code, set
+   * large to be read across to a phone), or a key. Pasting is enough: a code
+   * goes as it lands. What was refused stands under the field, which keeps
+   * what was typed.
    */
   import { detach } from "@cawco/core/detach";
   import { accountsWords } from "@cawco/core/words/accounts";
@@ -20,8 +22,16 @@
   import { quotedScreen } from "../signin-screen";
   import type { SigningIn } from "./signing-in.svelte";
 
-  let { signing, labelledby }: { signing: SigningIn; labelledby: string } =
-    $props();
+  let {
+    signing,
+    labelledby,
+    waits,
+  }: {
+    signing: SigningIn;
+    labelledby: string;
+    /** The request over this starts once it is done. */
+    waits: boolean;
+  } = $props();
 
   const words = firstRunWords.signIn;
   const { flow } = $derived(signing);
@@ -33,13 +43,13 @@
   /** The code was tried and refused: a new one is what puts it right. */
   const spent = $derived(paste !== null && paste.url === null);
   /** The way on, as the machine's sentence ends with it: said over it already. */
-  const NEW_CODE = / Open the sign-in link again for a new code\.$/u;
+  const AGAIN = / Open the sign-in link again(?: for a new code)?\.$/u;
   const uid = $props.id();
 
   let field = $state<HTMLInputElement | null>(null);
   /** The field takes the caret as it can be typed in: the person comes back from the other tab to paste. */
   const open = $derived(
-    paste ? paste.url !== null && !signing.done : flow === null && !signing.done
+    paste ? paste.url !== null && !paste.waits : flow === null
   );
   $effect(() => {
     if (open) {
@@ -77,8 +87,36 @@
 </script>
 
 <div class="flex min-w-0 flex-col items-start gap-groups">
-  {#if signing.done}
-    <span class="sr-only" role="status">{words.done(signing.who)}</span>
+  {#if paste && (paste.waits || (paste.phase === "opening" && !paste.url))}
+    <p
+      class="mark-line m-0 flex items-center gap-items text-tx-2 type-body motion-safe:animate-ns-sec"
+      role="status"
+    >
+      <LiveDot />
+      <span>{waits ? words.startsOnceApproved : words.waiting}</span>
+    </p>
+    {#if paste.waits && paste.url}
+      <div
+        class="flex flex-wrap items-center gap-items motion-safe:animate-ns-sec"
+      >
+        <Button
+          href={paste.url}
+          icon={IconArrowUpRight}
+          label={words.openAgain}
+          rel="noopener noreferrer"
+          target="_blank"
+          variant="neutral"
+        />
+        <Button
+          href={paste.byCode ?? undefined}
+          label={words.useCode}
+          onclick={() => paste.useCode()}
+          rel="noopener noreferrer"
+          target="_blank"
+          variant="ghost"
+        />
+      </div>
+    {/if}
   {:else if paste?.url}
     <input
       aria-describedby={problem ? `${uid}-problem` : undefined}
@@ -141,7 +179,7 @@
   {#if device?.phase === "expired"}
     <p class="m-0 text-tx-2 type-body">{words.expired}</p>
   {/if}
-  {#if problem && !signing.done}
+  {#if problem}
     <div
       class="flex max-w-measure flex-col gap-items"
       id="{uid}-problem"
@@ -153,7 +191,7 @@
       </p>
       {#if spent}
         <p class="m-0 text-pretty wrap-anywhere text-tx-2 type-meta">
-          {problem.sentence.replace(NEW_CODE, "")}
+          {problem.sentence.replace(AGAIN, "")}
         </p>
       {/if}
       {#if problem.lines}

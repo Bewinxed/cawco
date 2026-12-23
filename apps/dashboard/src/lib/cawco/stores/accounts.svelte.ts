@@ -16,7 +16,7 @@ import type {
   AccountReading,
   AccountSetupStep,
   AccountSignin,
-  AccountSigninResult,
+  AccountSigninAnswer,
   PendingAccountSignin,
   ProviderAccountReading,
   ProviderChoice,
@@ -221,7 +221,7 @@ export const putRouting = (
 export const beginSignin = (
   id: string,
   machineId: string
-): Promise<{ url: string }> =>
+): Promise<{ here?: string; url: string }> =>
   accountsWrite(
     hubData(hub.api.accounts({ id }).machines({ machineId }).signin.post())
   ).then((challenge) => {
@@ -231,12 +231,16 @@ export const beginSignin = (
     return challenge;
   });
 
-/** Types the pasted code into that login: signed in, or someone else's account. */
+/**
+ * Types the pasted code into that login, or with none waits up to a minute
+ * for it to be approved in a browser on the machine: signed in, someone
+ * else's account, or still waited on.
+ */
 export const completeSignin = (
   id: string,
   machineId: string,
-  code: string
-): Promise<AccountSigninResult> =>
+  code?: string
+): Promise<AccountSigninAnswer> =>
   accountsWrite(
     hubData(
       hub.api
@@ -245,10 +249,8 @@ export const completeSignin = (
         .signin.complete.post({ code })
     )
   ).then((result) =>
-    // Claude's login never says `expired` or `pending`: a code that did not take is signed out.
-    result.state === "expired" || result.state === "pending"
-      ? { state: "signed-out" }
-      : result
+    // Claude's login never says `expired`: a code that did not take is signed out.
+    result.state === "expired" ? { state: "signed-out" } : result
   );
 
 /**

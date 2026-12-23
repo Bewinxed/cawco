@@ -15,9 +15,7 @@
    * Caw comes in once, as the computer is met, onto the folder the work
    * goes to (first-run/FolderCards).
    */
-  import { detach } from "@cawco/core/detach";
   import { firstRunWords } from "@cawco/core/words/onboarding";
-  import { untrack } from "svelte";
   import cawcoIcon from "#lib/assets/brand/cawco-icon.png";
   import * as A from "#lib/components/ui/alert/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
@@ -51,25 +49,20 @@
   const uid = $props.id();
   const titleId = `${uid}-title`;
 
-  /** Whether Caw's coming in is this page's to play: read once, as it opens. */
-  const arrives = untrack(() => firstRun.welcomeOwed);
-
   const step = $derived(flow.step);
   const signing = $derived(flow.signing);
   const account = $derived(signing ? choiceLabel(signing.way) : "");
   const empty = $derived(draft.prompt.text.trim() === "");
 
-  // Signed in: said for as long as it takes to read, then on.
-  const READ_MS = 1100;
-  $effect(() => {
-    if (signing?.done) {
-      const timer = setTimeout(
-        () => detach(flow.signedIn(), "signedIn"),
-        READ_MS
-      );
-      return () => clearTimeout(timer);
-    }
-  });
+  /**
+   * A sign-in stands over the request it is for: the same screen, its line
+   * changed and the words where they were typed. The list of accounts to
+   * choose from takes a screen of its own.
+   */
+  const asksSignIn = $derived(step === "sign-in" && !flow.choosing);
+  const screen = $derived(asksSignIn ? "ask" : step);
+  /** The request waits on its sign-in, or on what follows it: nothing else is asked meanwhile. */
+  const waits = $derived(flow.goesOn && !empty);
 
   /** What the sign-in asks for now, as its line says it. */
   const signInTitle = $derived.by(() => {
@@ -77,13 +70,10 @@
     if (!signing || flow.choosing) {
       return said.which(flow.agent?.name ?? "");
     }
-    if (signing.done) {
-      return said.done(signing.who);
-    }
     const { flow: way } = signing;
     if (way instanceof SigninFlow) {
-      if (way.phase === "opening") {
-        return said.opening(account);
+      if (way.phase === "opening" || (way.waits && way.url)) {
+        return said.approve(account);
       }
       return way.url ? said.paste(account) : said.closed(account);
     }
@@ -113,7 +103,7 @@
       case "sign-in":
         return signInTitle;
       case "ask":
-        return words.ask.title;
+        return flow.came ? words.signIn.done(flow.came.who) : words.ask.title;
       default:
         return step satisfies never;
     }
@@ -195,6 +185,8 @@
    * app comes in under them. A start that fails brings it all back.
    */
   const sent = $derived(flow.starting);
+  /** Its sign-in is done and it goes by itself: the question is over already. */
+  const goes = $derived(sent || (waits && step === "ask"));
   const RESTS =
     "transition-opacity duration-(--duration-base) ease-out data-gone:opacity-0";
 
@@ -253,10 +245,10 @@
   </header>
 
   <div class="relative flex min-h-0 flex-1 flex-col">
-    {#key step === "sign-in" ? `sign-in ${flow.choosing}` : step}
+    {#key screen}
       <div
         class="flex min-h-0 flex-1 flex-col"
-        data-step={step}
+        data-step={screen}
         in:crossIn
         out:crossOut
       >
@@ -264,11 +256,14 @@
           class="flex min-h-0 flex-1 flex-col gap-groups overflow-y-auto fold-room-groups -mx-inset px-inset desk:-mx-sections desk:px-sections pt-first-top no-scrollbar desk:pt-first-top-desk desk:gap-sections"
         >
           {#if title}
-            <div class={RESTS} data-gone={sent || undefined}>
+            <div
+              class={[RESTS, screen === "ask" && "first-line-stays"]}
+              data-gone={goes || undefined}
+            >
               <Headline id={titleId} text={title} />
             </div>
           {/if}
-          {#if step === "ask"}
+          {#if screen === "ask"}
             <RequestField
               busy={flow.starting}
               draft={draft.prompt}
@@ -276,25 +271,26 @@
               settled={flow.folders !== null}
               labelledby={titleId}
               onsend={() => {
-                if (!act.busy) {
+                if (!(act.busy || asksSignIn)) {
                   act.run?.();
                 }
               }}
               share={flow.share}
+              {waits}
               bind:ref={field}
             />
-            {#if sent}
+            {#if asksSignIn && signing}
+              <SignInStep labelledby={titleId} {signing} {waits} />
+            {:else if goes}
               <p
                 class="mark-line m-0 flex items-center gap-items text-tx-2 type-body motion-safe:animate-ns-sec"
                 role="status"
-                style:--delay="var(--duration-slow)"
               >
                 <LiveDot />
                 <span
-                  >{words.ask.startingIn(
-                    flow.agent?.name ?? "",
-                    flow.place
-                  )}</span
+                  >{sent
+                    ? words.ask.startingIn(flow.agent?.name ?? "", flow.place)
+                    : words.ask.readying(flow.agent?.name ?? "")}</span
                 >
               </p>
             {/if}
@@ -320,10 +316,8 @@
             {/if}
           {:else if step === "agent"}
             <AgentInstall {flow} />
-          {:else if step === "sign-in" && flow.choosing}
+          {:else if step === "sign-in"}
             <SignInWays {flow} />
-          {:else if step === "sign-in" && signing}
-            <SignInStep labelledby={titleId} {signing} />
           {:else if step === "machine"}
             <div class="flex max-w-136 flex-col items-start gap-groups">
               {#if flow.waiting}
@@ -382,7 +376,7 @@
           {/if}
         </section>
 
-        {#if step === "ask" && flow.folders}
+        {#if step === "ask" && flow.folders && !waits}
           <section
             class={[
               // A phone's keyboard leaves room for the words and the act alone.
@@ -396,7 +390,7 @@
               {words.folders.title(flow.machineName)}
             </h2>
             <FolderCards
-              {arrives}
+              arrives={firstRun.welcomeOwed}
               {flow}
               onarrived={() => {
                 if (firstRun.welcomeOwed) {
@@ -415,8 +409,19 @@
           <div
             class="flex min-h-control-lg items-center justify-between gap-groups max-desk:flex-col max-desk:items-stretch"
           >
-            {#if step === "ask"}
+            {#if step === "sign-in"}
+              {@render signInFoot()}
+            {:else if step === "ask" && !waits}
               <AgentChips {flow} />
+              {#if flow.signedOut && !act.busy && flow.agent}
+                <!-- Said before the press: the sign-in's own page covers this one after it. -->
+                <p
+                  class="m-0 min-w-0 text-pretty text-tx-2 type-body desk:ms-auto desk:text-end"
+                  id="{uid}-own"
+                >
+                  {words.ask.ownSignIn(flow.agent.name)}
+                </p>
+              {/if}
               {#if flow.agentless}
                 <Button
                   class="flex-none"
@@ -427,6 +432,7 @@
                 />
               {/if}
               <Button
+                aria-describedby={flow.signedOut ? `${uid}-own` : undefined}
                 class="flex-none"
                 disabled={act.off || !act.run}
                 label={act.label}
@@ -436,8 +442,6 @@
                 {primary}
                 size="lg"
               />
-            {:else if step === "sign-in"}
-              {@render signInFoot()}
             {/if}
           </div>
         </footer>
@@ -449,34 +453,27 @@
 
 {#snippet signInFoot()}
   <div class="flex min-w-0 items-center gap-items max-desk:order-1">
-    {#if !signing?.done}
+    <Button
+      label={words.back}
+      onclick={() => flow.back()}
+      size="lg"
+      variant="neutral"
+    />
+    {#if !flow.choosing}
       <Button
-        label={words.back}
-        onclick={() => flow.back()}
+        label={words.signIn.another}
+        onclick={() => flow.otherWays()}
         size="lg"
-        variant="neutral"
+        variant="ghost"
       />
-      {#if !flow.choosing}
-        <Button
-          label={words.signIn.another}
-          onclick={() => flow.otherWays()}
-          size="lg"
-          variant="ghost"
-        />
-      {/if}
     {/if}
   </div>
-  {#if flow.goesOn && !empty}
-    <p
-      class="m-0 min-w-0 truncate text-tx-2 type-body max-desk:-order-1 desk:ms-auto"
-    >
-      {words.signIn.next}: <span class="text-tx">{draft.prompt.text}</span>
-    </p>
-  {/if}
-  {#if signing && !flow.choosing && !signing.done}
+  {#if signing && !flow.choosing}
     {const way = $derived(signing.flow)}
     {#if way instanceof SigninFlow}
-      {#if way.url}
+      {#if way.waits || (way.phase === "opening" && !way.url)}
+        <!-- Nothing to press here: it is approved on the provider's page. -->
+      {:else if way.url}
         <Button
           class="flex-none"
           disabled={way.code.trim() === ""}

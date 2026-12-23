@@ -127,9 +127,7 @@ export const heldFlow = (key: string): SigninFlow | DeviceFlow | undefined =>
 /** The sign-in is over and acknowledged: the next one starts afresh. */
 export function dropFlow(key: string): void {
   const held = flows.get(key);
-  if (held instanceof DeviceFlow) {
-    held.dispose();
-  }
+  held?.dispose();
   flows.delete(key);
 }
 

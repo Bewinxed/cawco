@@ -14,7 +14,7 @@ import type {
   AccountJoinedOn,
   AccountKind,
   AccountProbe,
-  AccountSigninResult,
+  AccountSigninAnswer,
   HomeCredential,
   HomeLogin,
   HomeLoginMoved,
@@ -312,7 +312,7 @@ interface ControlTable {
   cloneHolding: Entry<[path: string], WorkspaceRef | null>;
   completeAccountLogin: Entry<
     [code: string | null, account: string, expected?: AccountIdentity | null],
-    AccountSigninResult
+    AccountSigninAnswer
   >;
   completeAgyLogin: Entry<
     [pasted: string, account: string],
