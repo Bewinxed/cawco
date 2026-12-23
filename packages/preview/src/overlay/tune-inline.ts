@@ -30,20 +30,67 @@ const putBack = (
   }
 };
 
-/** Whether `el` eases a change of its style in, or is easing one now. */
-const eases = (el: Element): boolean =>
-  styleOf(el)
-    .transitionDuration.split(",")
-    .some((one) => Number.parseFloat(one) > 0) ||
-  el.getAnimations().some((one) => isA(one, "CSSTransition"));
+/** A property of a colour's, which a length of the font never moves. */
+const A_COLOR = /(?:^|-)color$/u;
+/** The properties `currentcolor` may stand in. */
+const OF_COLOR =
+  /color|shadow|fill|stroke|background|border|outline|decoration|emphasis|rule/u;
 
-/** `take`'s answer with each element's declarations set on it, every element at once. */
+/**
+ * Whether declarations of `names` set or taken off can move `prop`, a
+ * transition's property: itself, one it is a part of or that is a part of
+ * it; what a type size or a colour is read for; every property where a
+ * custom one is among them, or where `names` is null (a class).
+ */
+const movedBy = (names: ReadonlySet<string> | null, prop: string): boolean => {
+  if (names === null || prop === "all") {
+    return true;
+  }
+  return [...names].some(
+    (name) =>
+      name.startsWith("--") ||
+      setsLonghand(name, prop) ||
+      setsLonghand(prop, name) ||
+      (name === "color" && OF_COLOR.test(prop)) ||
+      ((name === "font-size" || name === "line-height") && !A_COLOR.test(prop))
+  );
+};
+
+/** Whether `el` eases in, or is easing now, a property that declarations of `names` move ({@link movedBy}). */
+const eases = (el: Element, names: ReadonlySet<string> | null): boolean => {
+  const { transitionDuration, transitionProperty } = styleOf(el);
+  return (
+    (transitionDuration.split(",").some((one) => Number.parseFloat(one) > 0) &&
+      transitionProperty
+        .split(",")
+        .some((prop) => movedBy(names, prop.trim()))) ||
+    el
+      .getAnimations()
+      .some(
+        (one) =>
+          isA(one, "CSSTransition") && movedBy(names, one.transitionProperty)
+      )
+  );
+};
+
+/**
+ * `take`'s answer with each element's declarations set on it, every element
+ * at once. `moves`: the names of every declaration set or taken off
+ * meanwhile, where `take` changes more than `wanted` declares (null for a
+ * class, which may move any). The transitions of an element that eases none
+ * of what they move are left alone: held, each is two writes more and a
+ * style asked for once the declarations are back, a restyle of all that
+ * inherits from it.
+ */
 export function withInline<T>(
   wanted: ReadonlyMap<Element, readonly Declaration[]>,
-  take: () => T
+  take: () => T,
+  moves: ReadonlySet<string> | null = new Set(
+    [...wanted.values()].flatMap((each) => each.map(([name]) => name))
+  )
 ): T {
   const els = [...wanted.keys()].filter((el) => inlineOf(el));
-  const eased = els.filter(eases);
+  const eased = els.filter((el) => eases(el, moves));
   const set = (el: Element, name: string, value: string): Was => {
     const style = inlineOf(el) as CSSStyleDeclaration;
     const was: Was = [

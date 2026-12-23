@@ -96,6 +96,7 @@ import {
   supportsSelector,
   wholeOf,
 } from "./tune-cascade-selectors";
+import { type ClassTest, ClassTests } from "./tune-class-text";
 import { referTo } from "./tune-container";
 import { nextFrame } from "./tune-frames";
 import { askOrder, declareNone, type LayerDeclaration } from "./tune-layers";
@@ -220,6 +221,8 @@ export interface Built {
   bodyConditions: Condition[];
   /** Copied entries by every tracked name they declare (WebKit): what a read of an element Tune doesn't mark asks by selector alone. */
   byName: Map<string, Entry[]>;
+  /** What the page's rules test of a class attribute's text (tune-class-text.ts). */
+  classTests: readonly ClassTest[];
   /** Every condition the probe rules carry as a token. */
   conditions: Condition[];
   /** By mark key, the conditions of the probe rules filed under it: what a pick decides on an element that carries the key. */
@@ -241,6 +244,8 @@ export interface Built {
   notCopied: Map<string, Entry[]>;
   /** Entries a pick state reaches (`:hover`, `:active`), by every name they declare, a custom property tracked or not: copied at rest, so the page's computed value may be the pointer's while the read is the element's at rest. */
   pointed: Map<string, Entry[]>;
+  /** By custom property, the selectors of the page rules that give a longhand a value reading it. */
+  readBy: ReadonlyMap<string, ReadonlySet<string>>;
   /** Every custom property some page rule's value reads (`var(--x)`), tracked or not, with the properties of the declarations that read it. */
   reads: ReadonlyMap<string, ReadonlySet<string>>;
   root: Root;
@@ -597,6 +602,7 @@ const layerIn = (parent: string, name: string): string =>
 
 /** The walk's first pass: every rule with relevant items, in page order, and every layer declaration. */
 class Walk {
+  readonly classTests = new ClassTests();
   readonly found: Found[] = [];
   /** Whether a page rule styles a highlight. */
   highlights = false;
@@ -685,6 +691,10 @@ class Walk {
     if (items.length === 0) {
       return;
     }
+    this.classTests.add(
+      whole,
+      items.map(({ name }) => name)
+    );
     this.found.push({
       kind: "rule",
       items,
@@ -1097,6 +1107,7 @@ interface Copy {
 /** The probe sheet being written from the walk's rules: its declarations, its parts' text and what it indexes. */
 class Writing {
   readonly allCustoms = new Set<string>();
+  readonly readBy = new Map<string, Set<string>>();
   readonly reads = new Map<string, Set<string>>();
   readonly declarations: Declaration[] = [];
   readonly keys = new Set<string>([ANY_KEY]);
@@ -1210,6 +1221,12 @@ class Writing {
           name,
           (this.reads.get(name) ?? new Set()).add(item.name)
         );
+        if (!item.name.startsWith("--")) {
+          this.readBy.set(
+            name,
+            (this.readBy.get(name) ?? new Set()).add(entry.whole)
+          );
+        }
       }
     }
     if (pointed) {
@@ -1900,6 +1917,7 @@ function* finish(options: {
     built: {
       allCustoms: [...writing.allCustoms],
       bodyConditions: writing.bodyConditions,
+      classTests: walk.classTests.all(),
       byName: writing.byName,
       conditions: writing.conditions,
       conditionsOf: writing.conditionsOf,
@@ -1912,6 +1930,7 @@ function* finish(options: {
       nonInheriting: walk.nonInheriting,
       notCopied: writing.notCopied,
       pointed: writing.pointed,
+      readBy: writing.readBy,
       reads: writing.reads,
       root,
       scoped: writing.scoped,

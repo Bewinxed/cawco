@@ -36,6 +36,7 @@ import {
 } from "@cawco/core/stage-graph";
 import {
   TUNE_CHECKED,
+  TUNE_CHECKING,
   TUNE_GRIP,
   TUNE_PREVIEWED,
   TUNE_READING,
@@ -543,6 +544,7 @@ export class PageWire {
       case TUNE_READING:
       case TUNE_SELECTED:
       case TUNE_PREVIEWED:
+      case TUNE_CHECKING:
       case TUNE_CHECKED:
       case TUNE_GRIP:
         // Tune: each read by its own reader (core stage-tune.ts), the page being untrusted.
