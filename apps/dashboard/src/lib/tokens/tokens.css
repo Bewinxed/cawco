@@ -201,6 +201,10 @@
   syntax: "*";
   inherits: false;
 }
+@property --from-color-focus-rail {
+  syntax: "*";
+  inherits: false;
+}
 @property --from-edge-ink {
   syntax: "*";
   inherits: false;
@@ -453,6 +457,7 @@
       color-mix(in oklab, var(--base-950) 8%, var(--ground))
     );
     --color-ground-here: var(--ground);
+    --color-focus-rail: color-mix(in srgb, var(--color-tx-2), var(--ground));
     --edge-ink: var(--color-ui);
     --edge-ink-hover: var(--color-ui-2);
     --edge-ink-press: var(--color-ui-3);
@@ -552,6 +557,7 @@
       color-mix(in oklab, var(--base-950) 8%, var(--ground))
     );
     --color-ground-here: var(--ground);
+    --color-focus-rail: color-mix(in srgb, var(--color-tx-2), var(--ground));
     --edge-ink: var(--color-ui);
     --edge-ink-hover: var(--color-ui-2);
     --edge-ink-press: var(--color-ui-3);
@@ -647,6 +653,7 @@
       color-mix(in oklab, var(--base-950) 8%, var(--ground))
     );
     --color-ground-here: var(--ground);
+    --color-focus-rail: color-mix(in srgb, var(--color-tx-2), var(--ground));
     --edge-ink: var(--color-ui);
     --edge-ink-hover: var(--color-ui-2);
     --edge-ink-press: var(--color-ui-3);
@@ -10361,6 +10368,7 @@
       color-mix(in oklab, var(--base-950) 8%, var(--ground))
     );
     --color-ground-here: var(--ground);
+    --color-focus-rail: color-mix(in srgb, var(--color-tx-2), var(--ground));
     --edge-ink: var(--color-ui);
     --edge-ink-hover: var(--color-ui-2);
     --edge-ink-press: var(--color-ui-3);
@@ -10417,6 +10425,11 @@
       color-mix(in oklab, var(--base-950) 8%, var(--from-ground))
     );
     --from-color-ground-here: var(--from-ground);
+    --from-color-focus-rail: color-mix(
+      in srgb,
+      var(--color-tx-2),
+      var(--from-ground)
+    );
     --from-edge-ink: var(--from-color-ui);
     --from-edge-ink-hover: var(--from-color-ui-2);
     --from-edge-ink-press: var(--from-color-ui-3);
@@ -10467,6 +10480,7 @@
     --from-color-label-magenta-tint: inherit;
     --from-color-label-neutral-tint: inherit;
     --from-color-ground-here: inherit;
+    --from-color-focus-rail: inherit;
     --from-edge-ink: inherit;
     --from-edge-ink-hover: inherit;
     --from-edge-ink-press: inherit;

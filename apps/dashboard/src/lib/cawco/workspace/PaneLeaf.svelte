@@ -52,6 +52,7 @@
   import DropPreview from "./DropPreview.svelte";
   import { paneDropTarget } from "./dnd.svelte";
   import { drawnPanes, settling, slot } from "./dock.svelte";
+  import FocusRail from "./FocusRail.svelte";
   import { fullSize } from "./full-size.svelte";
   import { createSwipe } from "./gesture.svelte";
   import { gridView } from "./grid-view.svelte";
@@ -443,20 +444,7 @@
   onfocusincapture={() => workspace.focus(leaf.id)}
   onpointerdowncapture={() => workspace.focus(leaf.id)}
 >
-  <!-- The focus mark is graphite, never the accent: the one loud colour in
-       this product means a session is asking for something, and "you are
-       typing here" must not compete with it. Said on the mark itself: said
-       on the group, every focus change invalidated the group's whole
-       subtree, both panes and their composer. Which group the keyboard
-       belongs to, said without colour: a hairline rail down the leading
-       edge, and nothing at all on the others. Rank by position and weight —
-       the accent budget belongs to "needs you". -->
-  <span
-    data-pane-leaf-shown={railShown || undefined}
-    data-slot="rail"
-    aria-hidden="true"
-    class="pointer-events-none absolute inset-y-0 start-0 z-2 w-1 bg-tx-2 opacity-0 data-pane-leaf-shown:opacity-50 motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
-  ></span>
+  <FocusRail shown={railShown} />
 
   <!-- Full size puts the strip away with the rail (full-size.svelte.ts). -->
   {#if railFloats}

@@ -114,6 +114,7 @@
   import { parkedStart } from "./spawn/parked-list.svelte";
   import { projectsStore } from "./stores/projects.svelte";
   import { composerBindings } from "./workspace/composer-dock.svelte";
+  import FocusRail from "./workspace/FocusRail.svelte";
   import { fullSize } from "./workspace/full-size.svelte";
   import PaneTabs from "./workspace/PaneTabs.svelte";
   import { regionFailed } from "./workspace/pane-root";
@@ -1281,8 +1282,8 @@
     return left;
   };
 
-  /** A column, its start and width, and where its group's side pane starts in it (none while it is shut). */
-  type Place = [HTMLElement, string, string, string | null];
+  /** A column, its start and width, where its group's side pane starts in it (none while it is shut), and where its focus rail does. */
+  type Place = [HTMLElement, string, string, string | null, string];
 
   const followPanes: Attachment<HTMLElement> = (slot) => {
     const written = new WeakMap<HTMLElement, string>();
@@ -1342,16 +1343,20 @@
           `${left - areaLeft}px`,
           `${Math.max(0, right - left)}px`,
           sideStart(group, left),
+          // A column on the page's hairline starts before its group: its
+          // rail still stands on the group's edge, where the group's own runs on.
+          `${Math.max(0, groupLeft - left)}px`,
         ]);
       }
       return places;
     };
     const write = (places: Place[]) => {
-      for (const [col, x, w, sideAt] of places) {
-        if (written.get(col) === `${x} ${w} ${sideAt}`) {
+      for (const [col, x, w, sideAt, railAt] of places) {
+        const now = `${x} ${w} ${sideAt} ${railAt}`;
+        if (written.get(col) === now) {
           continue;
         }
-        written.set(col, `${x} ${w} ${sideAt}`);
+        written.set(col, now);
         // The box's own start and width, not custom properties: one of
         // those, inherited by every tab in the column, restyled them all
         // when it changed (a rail drag on nightly 7148, 151 elements a
@@ -1364,6 +1369,12 @@
         if (seam) {
           seam.hidden = sideAt === null;
           seam.style.insetInlineStart = sideAt ?? "";
+        }
+        const rail = col.querySelector<HTMLElement>(
+          ':scope > [data-slot="focus-rail"]'
+        );
+        if (rail) {
+          rail.style.insetInlineStart = railAt;
         }
       }
     };
@@ -1855,25 +1866,22 @@
                    The script then writes the same box. -->
               <div
                 data-slot="col"
-                class="group/col absolute inset-y-0 start-0 w-full flex min-w-0 overflow-hidden fold-flat data-seam:shadow-(--seam-line) data-lone:start-lone-start data-lone:w-(--lone-w)"
+                class="absolute inset-y-0 start-0 w-full flex min-w-0 overflow-hidden fold-flat data-seam:shadow-(--seam-line) data-lone:start-lone-start data-lone:w-(--lone-w)"
                 data-col={leaf.id}
                 data-lone={(barLeaves.length === 1 && !railHidden) || undefined}
                 style:--lone-start={"calc(var(--rail-w, var(--spacing-rail)) - var(--spacing-glass-item) - 2 * var(--spacing-items))"}
                 style:--lone-w={"min(100% - var(--lone-start), 100cqi - var(--rail-w, var(--spacing-rail)))"}
-                data-focused={(groupsApart &&
-                  workspace.focusedLeafId === leaf.id) ||
-                  undefined}
                 data-seam={i > 0 || undefined}
                 style:--seam-line="-1px 0 0 var(--color-seam)"
               >
                 <!-- The group the keyboard belongs to, as the group says
-                     it: a hairline rail down the leading edge, where
-                     there are groups to tell apart (one alone drew a
-                     stray line at the start of the shelf). -->
-                <span
-                  aria-hidden="true"
-                  class="absolute inset-y-0 start-0 w-1 bg-tx-2 opacity-0 z-2 pointer-events-none group-data-focused/col:opacity-50 motion-safe:transition-[opacity] motion-safe:duration-(--duration-fast) motion-safe:ease-out"
-                ></span>
+                     it, where there are groups to tell apart (one alone
+                     drew a stray line at the start of the shelf). It
+                     stands over the group's own rail (followPanes writes
+                     its start). -->
+                <FocusRail
+                  shown={groupsApart && workspace.focusedLeafId === leaf.id}
+                />
                 <RegionBoundary face="strip" part="tabs">
                   <PaneTabs hosted {leaf} />
                 </RegionBoundary>
