@@ -32,7 +32,7 @@ import {
   partsIn,
   WHOLE,
 } from "./parts";
-import { overlayTop, TOP_TAG } from "./top-layer";
+import { overlayTop } from "./top-layer";
 
 /** The pixels a picture may hold, so its PNG stays inside a send's bound. Our call. */
 const PICTURE_AREA = 1_200_000;
@@ -343,7 +343,9 @@ function blankFrame(doc: Document): HTMLIFrameElement {
   frame.width = "0";
   frame.height = "0";
   frame.style.cssText = "position:fixed;visibility:hidden;border:0";
-  (doc.querySelector(TOP_TAG)?.shadowRoot ?? doc.documentElement).append(frame);
+  (doc.querySelector(OVERLAY_TOP)?.shadowRoot ?? doc.documentElement).append(
+    frame
+  );
   const blank = frame.contentDocument;
   blank?.open();
   blank?.write("<!DOCTYPE html><title></title><body>");
@@ -1259,7 +1261,7 @@ function canvasOf(view: Window, el: Element): string {
   const root = doc.documentElement;
   const probe = doc.createElement("i");
   probe.style.cssText = `all:initial;position:fixed;inline-size:0;block-size:0;visibility:hidden;color-scheme:${view.getComputedStyle(el).colorScheme};background-color:Canvas`;
-  const holder = doc.querySelector(TOP_TAG)?.shadowRoot ?? root;
+  const holder = doc.querySelector(OVERLAY_TOP)?.shadowRoot ?? root;
   holder.append(probe);
   const colour = view.getComputedStyle(probe).backgroundColor;
   probe.remove();
