@@ -124,7 +124,7 @@ import type {
   SessionMessageInfo,
   V2Event,
 } from "@opencode/client";
-import { Effect } from "effect";
+import { Deferred, Effect, Exit } from "effect";
 import { z } from "zod";
 import { later, runPromise } from "../daemon-runtime";
 import { readFleetMemory } from "../fleet-memory";
@@ -1124,6 +1124,8 @@ export class OpencodeSession implements HarnessSession {
   readonly #lifeOf: (client: OpencodeClient) => ServerLife;
   readonly #serverPid: () => number | undefined;
   readonly #prepareDispatch: (forTurn?: boolean) => Promise<void>;
+  /** Its location's readiness ({@link OpencodeSessionOptions.ready}), on the server it opened on or one it was moved to, whichever is first. */
+  readonly #location = Deferred.makeUnsafe<McpNotConnected[], unknown>();
   readonly #lifetime = new AbortController();
   /** The MCP servers that did not connect, by name, said for this start of the session. */
   readonly #mcpSaid = new Set<string>();
@@ -1283,7 +1285,19 @@ export class OpencodeSession implements HarnessSession {
     // session runs without it.
     // Awaited at dispatch, never at publication (bb65de38: publishing must
     // not wait on cold MCP servers).
-    const admitted = options.ready.catch(takesNoWork);
+    // A session handed to another server meanwhile is ready there
+    // ({@link mcpUnconnected}), whatever becomes of the server it left: one
+    // that dials an MCP gateway its agent no longer serves never connects,
+    // and is ended once the session has moved.
+    options.ready.then(
+      (unconnected) =>
+        Deferred.doneUnsafe(this.#location, Exit.succeed(unconnected)),
+      (error: unknown) => Deferred.doneUnsafe(this.#location, Exit.fail(error))
+    );
+    // The promise edge of its location's readiness.
+    const admitted = runPromise(Deferred.await(this.#location)).catch(
+      takesNoWork
+    );
     // Its rejection is a send's, at dispatch; unawaited it is not unhandled.
     admitted.catch(() => undefined);
     // The skills it starts with load once, at its first dispatch, after its
@@ -1324,8 +1338,14 @@ export class OpencodeSession implements HarnessSession {
     return this.#directory;
   }
 
-  /** The servers that did not connect where the session was moved (a handoff onto a new generation): each said once, as at its start. */
+  /**
+   * The session was moved (a handoff onto a new generation) to a server
+   * where its location is ready: a send that waits on the one it left waits
+   * no more. The servers that did not connect there are each said once, as
+   * at its start.
+   */
   mcpUnconnected(unconnected: McpNotConnected[]): Promise<void> {
+    Deferred.doneUnsafe(this.#location, Exit.succeed([]));
     return this.#sayUnconnected(unconnected);
   }
 

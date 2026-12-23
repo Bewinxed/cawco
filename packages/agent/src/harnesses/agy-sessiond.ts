@@ -65,7 +65,7 @@ import { changeAgyPersonNote, readAgyNote } from "./agy-notes";
 import { scrubAgyStoreSoon } from "./agy-scrub";
 import { findAgyConversation } from "./agy-store";
 import { accountStore } from "./agy-store-files";
-import { commandEnv } from "./command-env";
+import { commandEnv, movedGateway } from "./command-env";
 import { hostSnapshot } from "./host-line";
 import { HostedSession } from "./hosted-session";
 import { sessionMemory } from "./session-memory";
@@ -90,6 +90,8 @@ class AgyRemoteSession
   #hostForm: string | undefined;
   /** Whether its host handed agy its MCP servers on the gate alone (core agy-host-state.ts `gated`). */
   #hostGated = true;
+  /** The MCP gateway port its host was started on, when it is not this agent's ({@link movedGateway}). */
+  readonly #movedFrom: string | undefined;
   /** Why this session was refused, once it has been: said once. */
   #refusal: string | undefined;
   /** The tool calls agy began that have not ended, by id ({@link beforeFrame}). */
@@ -107,6 +109,7 @@ class AgyRemoteSession
       accountId?: string;
       afterSeq: number;
       installed?: string;
+      movedFrom?: string;
       recoveryHead?: number;
     }
   ) {
@@ -123,6 +126,7 @@ class AgyRemoteSession
       read: agyHostEvent,
     });
     this.#installed = options.installed;
+    this.#movedFrom = options.movedFrom;
     this.#accountId = options.accountId;
   }
 
@@ -181,13 +185,14 @@ class AgyRemoteSession
    * ({@link gateForm}), as a pi host's is (pi-sessiond.ts `askRelaunch`);
    * any session whose host handed agy a server's own headers, started
    * before the gate relayed them (core agy-host-state.ts `gated`), so agy
-   * stops writing them to its store.
+   * stops writing them to its store, or whose MCP servers are on another
+   * port than this agent's gateway, so it reaches CawCo's tools again.
    */
   askRelaunch(): void {
     this.relaunchIf({
       boundary:
         this.ctx.boundary !== undefined && this.#hostForm !== gateForm("agy"),
-      gateway: !this.#hostGated,
+      gateway: this.#movedFrom !== undefined || !this.#hostGated,
     });
   }
 
@@ -696,6 +701,7 @@ export const adoptAgy = async (
       Effect.orElseSucceed(() => undefined)
     )
   );
+  const movedFrom = await movedGateway(proc.pid);
   const accountId = (await continuesOwn(spec, ctx))
     ? undefined
     : spec.accountDir?.accountId;
@@ -704,6 +710,7 @@ export const adoptAgy = async (
     afterSeq: options.afterSeq ?? options.head,
     recoveryHead: options.head,
     ...(installed ? { installed } : {}),
+    ...(movedFrom ? { movedFrom } : {}),
   });
   const state = agyHostState(await session.request({ type: "snapshot" }));
   session.sayHeld(state);

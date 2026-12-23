@@ -61,7 +61,9 @@ let gatewayPort: number | undefined;
  * So when the port changes (an update that moves the default, or a new
  * `CAWCO_MCP_PORT`), the agent asks the hub to relaunch each session whose
  * process names another port, between its turns ({@link GATEWAY_RELAUNCH}:
- * a Claude CLI by its CawCo slot's URL, a pi host by the port it says),
+ * a Claude CLI by its CawCo slot's URL, a pi host by the port it says, a
+ * Codex app-server and an Antigravity host by the one its launch named in its
+ * environment),
  * and each OpenCode server, whose config and plugin carry the URL, fails its
  * launch check and is replaced at rest.
  */
