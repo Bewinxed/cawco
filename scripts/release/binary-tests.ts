@@ -37,7 +37,7 @@ const fail = (why: string): never => {
   throw new Error(`Binary tests: ${why}`);
 };
 
-/** Each passed result, by the inputs it stands on: `<inputs>/smoke`, and `<inputs>/e2e/<rig>` per end-to-end rig. */
+/** Each passed result, by the inputs it stands on: `<inputs>/smoke`, `<inputs>/e2e/<rig>` per end-to-end rig, and `<inputs>/all` once a run ended with every one passed. */
 const testResults = join(homedir(), ".cache", "cawco-release", "test-results");
 
 const passed = (path: string): Promise<boolean> => Bun.file(path).exists();
@@ -45,6 +45,21 @@ const recordPassed = async (path: string, commitId: string): Promise<void> => {
   await mkdir(resolve(path, ".."), { recursive: true });
   await writeFile(path, `${commitId}\n`);
 };
+const allPassed = (inputs: string): string => join(testResults, inputs, "all");
+
+/** The commit the smoke test and every rig passed on with `inputs`; undefined while they have not. */
+export const allPassedAt = (inputs: string): Promise<string | undefined> =>
+  readFile(allPassed(inputs), "utf8").then(
+    (text) => text.trim(),
+    () => undefined
+  );
+
+/** The smoke test and every rig have passed on these inputs: what a release asks for (binary-tested.ts). */
+export const recordAllPassed = (
+  learned: TestState,
+  commitId: string
+): Promise<void> => recordPassed(allPassed(inputsOf(learned)), commitId);
+
 const inputsOf = (learned: TestState): string =>
   learned.inputs ?? fail("the test inputs are read by the version step");
 

@@ -23,6 +23,7 @@ import {
   podmanRefusal,
   pruneTestCache,
   type Runner,
+  recordAllPassed,
   smokeTest,
   type TestState,
 } from "./release/binary-tests";
@@ -177,6 +178,9 @@ try {
     }
   }
   await printRigTimes(state);
+  if (!failed && only === undefined) {
+    await recordAllPassed(state, commit);
+  }
   if (!failed && only !== "smoke") {
     await pruneTestCache(run, tree, state);
   }

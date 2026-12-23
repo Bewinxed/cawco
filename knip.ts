@@ -204,6 +204,7 @@ export default {
         // scripts/ship.sh
         "scripts/republish.ts",
         // scripts/ship.sh
+        "scripts/release/binary-tested.ts",
         "scripts/release/hub-host.ts",
         // scripts/release-setup.sh
         "scripts/release-setup.ts",
