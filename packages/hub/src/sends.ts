@@ -3299,8 +3299,9 @@ export const createSends = (ctx: SendsContext) => {
   /**
    * Whether an owed send waits on its machine: not one kept for a session at
    * rest, nor at its account's limit (it goes once the limit is over or the
-   * session has moved, its machine back by then), nor one whose start an
-   * update still holds.
+   * session has moved, its machine back by then), nor while its folder moves
+   * (the move waits for its machines, and releases it as it ends), nor one
+   * whose start an update still holds.
    */
   const waitsOnMachine = (send: SentMessageRow): boolean => {
     const [row] = ctx.db.getInstancesByIds([send.instanceId]);
@@ -3308,6 +3309,7 @@ export const createSends = (ctx: SendsContext) => {
     return !(
       ctx.db.owesSpawn(send.instanceId) ||
       (row && ctx.keptAsleep(row)) ||
+      folderMoveHold(send.instanceId) !== undefined ||
       (origin && heldAtLimit(send.instanceId, origin, send.uuid))
     );
   };
