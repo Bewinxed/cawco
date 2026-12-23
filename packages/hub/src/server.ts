@@ -10143,6 +10143,7 @@ export const createServer = (
     blocks,
     caps,
     db,
+    decisionMissing: (projectId, path) => decisions.missing(projectId, path),
     proposeType: (actor, path, content, toolUseId) =>
       typeProposals.proposeType(actor, path, content, toolUseId),
     online: (machineId) =>
