@@ -148,7 +148,9 @@ export function pinDelivery(
     pinSection(pin, context),
     `- Pin: ${pin.id}`,
     `- Link: ${context.link}`,
-    ...(pin.resolvedAt ? ["- Resolved by the person."] : []),
+    ...(pin.resolvedAt && pin.resolvedBy !== "agent"
+      ? ["- Resolved by the person."]
+      : []),
   ].join("\n");
 }
 
