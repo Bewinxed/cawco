@@ -223,7 +223,7 @@ export class MutationWatch {
     }
     const view = viewOf(doc);
     const { call } = view.Function.prototype;
-    const observer = new view.MutationObserver(
+    const observer = new (observersOf(view).MutationObserver)(
       call.bind(this.#heard, undefined)
     );
     const stop = whenGone(view, () => {

@@ -530,7 +530,7 @@ export function watchFrames(
       doc.fonts?.addEventListener("loadingdone", changed);
     }
     // A frame added after load (a route that mounts one) is watched as it comes.
-    const comes = new (observersOf(window).MutationObserver)((records) => {
+    const comes = new MutationWatch((records) => {
       if (records.some((record) => [...record.addedNodes].some(hasFrame))) {
         watchDoc(doc);
         changed();

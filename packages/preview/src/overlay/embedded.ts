@@ -8,7 +8,7 @@
  * answers.ts. A document at the top has no parent and says nothing.
  */
 
-import { observersOf } from "@cawco/core/realm";
+import { MutationWatch, observersOf } from "@cawco/core/realm";
 import {
   EMBED_ARRIVING,
   EMBED_DRAWN,
@@ -198,7 +198,7 @@ function tellDrawn({ changes, own }: GreetingDeps): void {
     }
     broke = thrownBeforeLoad();
     tellBroken();
-    const drawing = new (observersOf(window).MutationObserver)((records) => {
+    const drawing = new MutationWatch((records) => {
       if (records.some(changes) && tell()) {
         drawing.disconnect();
       }

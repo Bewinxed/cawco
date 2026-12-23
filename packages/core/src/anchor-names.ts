@@ -36,7 +36,7 @@
  * (`exportparts`), Firefox 162 leaves the box unanchored.
  */
 
-import { observersOf } from "./realm";
+import { MutationWatch } from "./realm";
 
 /** An element that takes an inline style: what a box can anchor to. */
 export type Anchorable = Element & ElementCSSInlineStyle;
@@ -108,23 +108,14 @@ function give(el: Anchorable, hold: Hold) {
   hold.given = el.style.getPropertyValue("anchor-name");
 }
 
-/**
- * The page wrote the element's style again: its boxes' names are given back
- * at once. Made on the first hold, in the browser: this module is loaded by
- * the server's render too, which has no MutationObserver.
- */
-let restyled: MutationObserver | undefined;
-function restyledWatch(): MutationObserver {
-  if (!restyled) {
-    restyled = new (observersOf(window).MutationObserver)((records) => {
-      for (const { target } of records) {
-        const el = target as Anchorable;
-        const hold = held.get(el);
-        if (hold && el.style.getPropertyValue("anchor-name") !== hold.given) {
-          give(el, hold);
-        }
-      }
-    });
+/** The page wrote the element's style again: its boxes' names are given back at once. */
+const restyled = new MutationWatch((records) => {
+  for (const { target } of records) {
+    const el = target as Anchorable;
+    const hold = held.get(el);
+    if (hold && el.style.getPropertyValue("anchor-name") !== hold.given) {
+      give(el, hold);
+    }
   }
 });
 
