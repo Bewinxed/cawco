@@ -62,7 +62,6 @@ import {
   SECTION_MENDED,
   SECTION_MISSING,
   SECTION_SWAPPED,
-  SECTION_THREW,
   SECTION_WRITTEN,
   type SectionPlan,
   type SheetOnPage,
@@ -1189,7 +1188,7 @@ function framePage(
           return mod;
         });
       } catch (error) {
-        heard(error);
+        // Said on the section until it loads, never among the page's errors, which stand for good.
         section.failure = await loadFailure(error, since);
         mode()?.failed(section, section.failure);
         later();
@@ -1377,6 +1376,30 @@ function framePage(
         );
       }
     };
+    /**
+     * The drawn sections an update reached that a module of the update
+     * failed for: it compiled and threw as it ran, or imports a name that
+     * isn't there. The section is loaded again, which says the error where
+     * the module still stands in its way, as a fresh open does. Its
+     * framework can't swap that module from here on: its run let go of what
+     * it accepted.
+     */
+    const updateFailed = new Set<Section>();
+    win.addEventListener("cawco:update-failed", (event) => {
+      const named = event.detail === null ? null : sectionOf(event.detail);
+      for (const section of named ? [named] : swapPending) {
+        updateFailed.add(section);
+      }
+    });
+    /** Each of `failed` loaded again, a task after the update: one the stage broke has its words by then, and waits for the save that mends it. */
+    const loadFailed = async (failed: Section[]) => {
+      await nextTask();
+      for (const section of failed) {
+        if (section.loaded && !section.failure) {
+          loadAgain(section);
+        }
+      }
+    };
     /** The sections a save swapped in place, read again off screen; a task after the update, when the words of a save that broke one, queued behind it in Vite's client, are heard. */
     const readSwapped = async (swapped: Section[]) => {
       await nextTask();
@@ -1399,6 +1422,7 @@ function framePage(
       threwSinceLoad.delete(section);
       // Loaded again: it is read as it is shown, never as swapped too.
       swapPending.delete(section);
+      updateFailed.delete(section);
       section.mod = mod;
       section.loadedFrom = Date.now();
       section.interactions.clear();
@@ -1418,7 +1442,6 @@ function framePage(
             dispatchEvent(new CustomEvent("cawco:hmr"));
           },
           async (error: unknown) => {
-            heard(error);
             section.failure = await loadFailure(error, since);
             mode()?.failed(section, section.failure);
             later();
@@ -1467,33 +1490,6 @@ function framePage(
         }
       }
     });
-    /*
-     * A module a drawn section is drawn from compiled and threw as the
-     * update ran it (its own code, or an import of a name that isn't
-     * there): the section says so as a load that threw does. Its framework
-     * can't swap it from here on, the module's run having let go of what it
-     * accepted (`createHotContext` clears its callbacks), so it stands as
-     * never loaded, and the next save that reaches it loads it again; at
-     * once where one has come already. One the stage broke says its words.
-     */
-    win.addEventListener(SECTION_THREW, (event) => {
-      const { error, files: reached, passed } = event.detail;
-      for (const file of reached) {
-        const section = sectionOf(file);
-        if (!section?.loaded || section.failure) {
-          continue;
-        }
-        brokenAt.set(section.file, performance.now());
-        section.failure = thrownFailure(error);
-        section.loaded = false;
-        section.loading = undefined;
-        mode()?.failed(section, section.failure);
-        if (passed) {
-          loadAgain(section);
-        }
-      }
-      later();
-    });
     // A states file it found missing is written: its section loads again, with no reload of the canvas.
     win.addEventListener(SECTION_WRITTEN, (event) => {
       const section = sectionOf(event.detail ?? "");
@@ -1537,6 +1533,14 @@ function framePage(
     });
     win.addEventListener("cawco:after-update", () => {
       mode()?.updated();
+      if (updateFailed.size > 0) {
+        const failed = [...updateFailed];
+        updateFailed.clear();
+        for (const section of failed) {
+          swapPending.delete(section);
+        }
+        quietly(loadFailed(failed));
+      }
       if (swapPending.size > 0) {
         const swapped = [...swapPending];
         swapPending.clear();

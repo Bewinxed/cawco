@@ -93,7 +93,6 @@ import {
   SECTION_MENDED,
   SECTION_MISSING,
   SECTION_SWAPPED,
-  SECTION_THREW,
   SECTION_WRITTEN,
   type SectionPlan,
   type SectionRender,
@@ -909,19 +908,15 @@ async function drawnFrom(abs: string, text: string): Promise<Drawn> {
 
 /** The event a canvas page sends the stage over Vite's HMR channel as it loads a section: `{ file, key }`, its states file from the root and the module key its document stands at. */
 const SECTION_HELD = "cawco:section-held";
-/** The event a canvas page sends the stage as a module threw while an update ran it: `{ path }`, the module as the update names it. Answered with {@link SECTION_THREW}. */
-const MODULE_THREW = "cawco:module-threw";
 
 /** The stage's own events over Vite's HMR channel, in Vite's own map of them (`vite/types/customEvent.d.ts`), so `hot.send` and `hot.on` carry their payloads. */
 declare module "vite/types/customEvent.d.ts" {
   interface CustomEventMap {
     [SECTION_HELD]: { file: string; key: string };
-    [MODULE_THREW]: { path: string };
     [SECTION_WRITTEN]: { file: string };
     [SECTION_BROKEN]: { files: string[] };
     [SECTION_MENDED]: { files: string[] };
     [SECTION_SWAPPED]: { files: string[] };
-    [SECTION_THREW]: { files: string[]; path: string };
   }
 }
 
@@ -1125,31 +1120,6 @@ async function heldReached(
     })
   );
   return { reloaded, swapped: swapped.sort() };
-}
-
-/** The held sections drawn from the module an update names `path` ({@link MODULE_THREW}): the one it is the section module of, else each whose files hold its file. */
-async function sectionsFrom(dev: DevServer, path: string): Promise<string[]> {
-  const mod = await dev.environments.client.moduleGraph.getModuleByUrl(
-    graphAddress(path, dev.config.base)
-  );
-  const section = mod?.id ? sectionOfId(mod.id) : null;
-  if (section !== null) {
-    return [section];
-  }
-  const file = mod?.file;
-  if (!file) {
-    return [];
-  }
-  const held = await Promise.all(
-    [...heldSections.keys()].map((sheet) =>
-      drawnSet(sheet).then(
-        ({ files }) => (files.has(file) ? [sheet] : []),
-        // Taken away, or it doesn't read: its section says that itself.
-        (): string[] => []
-      )
-    )
-  );
-  return held.flat();
 }
 
 /**
@@ -1520,12 +1490,9 @@ function previewFile(): string | null {
  * {@link SECTION_WRITTEN} with a states file found missing that is written
  * now, whose section loads again, fresh (`?t=`: its failed import is never
  * the browser's to reuse), {@link SECTION_BROKEN} with the sections that
- * error breaks, {@link SECTION_MENDED} with those a save that compiles
- * draws again, and {@link SECTION_THREW} with what a module threw as an
- * update ran it and the sections drawn from it. Vite's client has no event
- * for that throw: it logs it and calls each accept with nothing. It is
- * caught where the client imports the module (`importUpdatedModule`, the
- * same in Vite 6, 7 and 8) and thrown on to it.
+ * error breaks, and {@link SECTION_MENDED} with those a save that compiles
+ * draws again. A module an update names that didn't run says so itself
+ * (`cawco:update-failed`, {@link hearsFailure}).
  */
 function entryModule(runtime: "runtime.js" | "reader.js"): string {
   return `const BASE = new URL(import.meta.url).pathname.replace(/\\/@id\\/.*$/, "");
@@ -1547,28 +1514,7 @@ if (new URLSearchParams(location.search).has(${JSON.stringify(WIDTH_DOCUMENT_PAR
     },
   }));
   if (import.meta.hot) {
-    const client = import.meta.hot.hmrClient;
-    const imported = client.importUpdatedModule;
-    const threw = new Map();
-    let updates = 0;
-    client.importUpdatedModule = async (update) => {
-      try {
-        return await imported(update);
-      } catch (error) {
-        threw.set(update.path, { error, updates });
-        import.meta.hot.send(${JSON.stringify(MODULE_THREW)}, { path: update.path });
-        throw error;
-      }
-    };
-    import.meta.hot.on(${JSON.stringify(SECTION_THREW)}, ({ files, path }) => {
-      const one = threw.get(path);
-      threw.delete(path);
-      if (one) dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_THREW)}, { detail: { error: one.error, files, passed: one.updates !== updates } }));
-    });
-    import.meta.hot.on("vite:beforeUpdate", (payload) => {
-      updates += 1;
-      dispatchEvent(new CustomEvent("cawco:updates", { detail: payload.updates.map((one) => one.path) }));
-    });
+    import.meta.hot.on("vite:beforeUpdate", (payload) => dispatchEvent(new CustomEvent("cawco:updates", { detail: payload.updates.map((one) => one.path) })));
     import.meta.hot.on("vite:afterUpdate", () => dispatchEvent(new CustomEvent("cawco:after-update")));
     import.meta.hot.on("vite:error", (payload) => dispatchEvent(new CustomEvent("cawco:stage-error", { detail: payload.err })));
     import.meta.hot.on(${JSON.stringify(SECTION_WRITTEN)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_WRITTEN)}, { detail: data.file })));
@@ -1638,7 +1584,9 @@ export const SHEET = ${JSON.stringify(sheet)};
 export { module };
 if (import.meta.hot) {
   import.meta.hot.accept((next) => {
-    if (next) dispatchEvent(new CustomEvent("cawco:section", { detail: next }));
+    dispatchEvent(next
+      ? new CustomEvent("cawco:section", { detail: next })
+      : new CustomEvent("cawco:update-failed", { detail: ${JSON.stringify(file)} }));
   });
 }
 `;
@@ -2994,8 +2942,6 @@ function readStamps() {
  * Lets go of every module whose file changed since Vite read it and that
  * Vite's watcher never reported, before a page is keyed: the page's key is
  * the stage's files as they stand, never only the watcher's record of them.
- * And as a page's module throws ({@link MODULE_THREW}): its error stands
- * until the save that mends it is heard.
  * Vite's watcher (chokidar 3, bundled in Vite 8.3.5) misses some writes:
  * its per-file listener reports a change only when the file's modification
  * time moved or its access time is no later ("if (!at || at <= mt || mt !==
@@ -5043,6 +4989,33 @@ async function stageHotUpdate(
 }
 
 /**
+ * Module `id` with a word to its page when an update to it fails: Vite
+ * calls a module's accepts with `undefined` when its new code didn't run
+ * (vite.dev/guide/api-hmr `hot.accept(cb)`), and a framework's own accept
+ * says nothing of it. Vite counts a module as accepting itself by the text
+ * `import.meta.hot.accept(` alone (the same page), so an accept called
+ * through a name of its own hears each update the module takes, and never
+ * makes a module that takes none take one. A module with no hot code of
+ * its own takes none; a section's says it itself ({@link sectionModule}).
+ * Written at its end, so its map stands.
+ */
+function hearsFailure(code: string, id: string) {
+  return code.includes("import.meta.hot") && !id.startsWith("\0")
+    ? {
+        code: `${code}
+if (import.meta.hot) {
+  const hot = import.meta.hot;
+  hot.accept((next) => {
+    if (!next) globalThis.dispatchEvent(new CustomEvent("cawco:update-failed", { detail: null }));
+  });
+}
+`,
+        map: null,
+      }
+    : null;
+}
+
+/**
  * The plugin: the sheet's page, its virtual module and its stories; every
  * compile error the client is sent, kept until its module compiles again
  * or no page asks for it, and told to the daemon; and Vite's launch-editor endpoint refused, which
@@ -5083,10 +5056,10 @@ function cawcoStage() {
     // A good compile of a module clears the error it had; the sections it broke, and nothing else breaks now, are drawn again ({@link SECTION_MENDED}).
     transform: {
       order: "post" as const,
-      handler(_code: string, id: string) {
+      handler(code: string, id: string) {
         tuneWarmCss(root, id);
         letGo([errorKeyOf(id)]);
-        return null;
+        return hearsFailure(code, id);
       },
     },
     configureServer(dev: DevServer) {
@@ -5136,18 +5109,6 @@ function cawcoStage() {
         const key: unknown = data?.key;
         if (typeof key === "string") {
           holdLink(client, key);
-        }
-      });
-      hot.on(MODULE_THREW, (data, client) => {
-        const path: unknown = data?.path;
-        if (typeof path === "string") {
-          // The save that mends it, a moment after the one that broke it, may be one the watcher missed.
-          freshen(dev);
-          sectionsFrom(dev, path).then(
-            (files) => client.send(SECTION_THREW, { files, path }),
-            // An address no module of the graph stands at: no section is drawn from it.
-            () => undefined
-          );
         }
       });
       hot.on("vite:client:disconnect", (_data, client) => releasePage(client));

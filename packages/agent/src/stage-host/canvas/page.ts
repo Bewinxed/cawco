@@ -24,7 +24,6 @@ import {
   SECTION_BROKEN,
   SECTION_MENDED,
   SECTION_SWAPPED,
-  SECTION_THREW,
   SECTION_WRITTEN,
   type SectionPlan,
   type SectionSheet,
@@ -705,17 +704,13 @@ declare global {
     "cawco:after-update": CustomEvent<null>;
     "cawco:section": CustomEvent<SectionModule>;
     "cawco:stage-error": CustomEvent<ViteError | undefined>;
+    /** A module an update names didn't run: the states file of a section's own module, null for any other's. */
+    "cawco:update-failed": CustomEvent<string | null>;
     "cawco:updates": CustomEvent<string[]>;
     [SECTION_WRITTEN]: CustomEvent<string>;
     [SECTION_BROKEN]: CustomEvent<string[]>;
     [SECTION_MENDED]: CustomEvent<string[]>;
     [SECTION_SWAPPED]: CustomEvent<string[]>;
-    /** `passed`: another update came before the stage's answer, so the error may be of code already mended. */
-    [SECTION_THREW]: CustomEvent<{
-      error: unknown;
-      files: string[];
-      passed: boolean;
-    }>;
   }
 }
 
