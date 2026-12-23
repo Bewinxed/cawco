@@ -269,6 +269,33 @@ const OUT_OF_VIEW_MS = 1000;
 /** A threshold any part of an element in view crosses (floating-ui's). */
 const ANY_OF_IT = 1e-7;
 
+/** Where a notice saw an element, and the viewport it saw it in. */
+interface Seen {
+  box: DOMRectReadOnly;
+  height: number;
+  width: number;
+}
+/** How far each of its box's sides stands in from the viewport's, whole pixels; none where it wasn't seen yet. */
+const insetOf = (seen: Seen | null) => ({
+  bottom: seen ? Math.floor(seen.height - seen.box.bottom) : 0,
+  left: seen ? Math.floor(seen.box.left) : 0,
+  right: seen ? Math.floor(seen.width - seen.box.right) : 0,
+  top: seen ? Math.floor(seen.box.top) : 0,
+});
+
+/** What a notice saw, its viewport cut in by `inset`; null where the viewport is smaller now than what was cut from it, which says nothing of its size. */
+const seenBy = (
+  { boundingClientRect: box, rootBounds }: IntersectionObserverEntry,
+  inset: ReturnType<typeof insetOf>
+): Seen | null =>
+  rootBounds && rootBounds.width > 0 && rootBounds.height > 0
+    ? {
+        box,
+        height: rootBounds.height + inset.top + inset.bottom,
+        width: rootBounds.width + inset.left + inset.right,
+      }
+    : null;
+
 /**
  * Hears one element move in its own window's viewport, whether or not its
  * size changes: a sibling above it grows, its list reorders, its root
@@ -277,7 +304,9 @@ const ANY_OF_IT = 1e-7;
  * much of it stands inside, and the frame it moves in says so with the box
  * it laid out; armed again at each notice (floating-ui's `autoUpdate`
  * hears a layout shift so). It reads no layout of its own: the first box
- * is its first notice's.
+ * is its first notice's, and so is the viewport's size each time (read off
+ * the page's root it laid out what a step had just drawn, 53 ms in Chromium
+ * for the 614 elements of an empty state's figure).
  */
 export class MoveWatch {
   readonly #moved: (box: DOMRectReadOnly) => void;
@@ -311,23 +340,20 @@ export class MoveWatch {
     this.#io = null;
   }
 
-  /** Watches `el` at `box` (none yet: its first notice gives it), noticed as the part of it in view leaves `threshold`. */
-  #arm(el: Element, box: DOMRectReadOnly | null, threshold: number): void {
+  /** Watches `el` where `seen` says it stands (none yet: its first notice gives it), noticed as the part of it in view leaves `threshold`. */
+  #arm(el: Element, seen: Seen | null, threshold: number): void {
     this.#stop();
     const view = viewOf(el);
-    const root = el.ownerDocument.documentElement;
     const options: IntersectionObserverInit = { root: el.ownerDocument };
+    const box = seen?.box ?? null;
+    if (box && !(box.width && box.height)) {
+      return;
+    }
+    const inset = insetOf(seen);
     if (box) {
-      if (!(box.width && box.height)) {
-        return;
-      }
-      const inset = [
-        box.top,
-        root.clientWidth - box.right,
-        root.clientHeight - box.bottom,
-        box.left,
-      ].map((side) => `${-Math.floor(side)}px`);
-      options.rootMargin = inset.join(" ");
+      options.rootMargin = [inset.top, inset.right, inset.bottom, inset.left]
+        .map((side) => `${-side}px`)
+        .join(" ");
       options.threshold = Math.max(0, Math.min(1, threshold)) || 1;
     }
     let first = true;
@@ -335,17 +361,25 @@ export class MoveWatch {
       if (!entry || this.#io !== io || this.#el !== el) {
         return;
       }
-      const now = entry.boundingClientRect;
+      const now = seenBy(entry, inset);
       const ratio = entry.intersectionRatio;
       const was = first;
       first = false;
       if (!box) {
-        this.#arm(el, now, 1);
+        // A viewport of no size draws nothing to follow.
+        if (now) {
+          this.#arm(el, now, 1);
+        }
         return;
       }
-      const moved = !sameBox(box, now);
+      if (!now) {
+        this.#moved(entry.boundingClientRect);
+        this.#arm(el, null, 1);
+        return;
+      }
+      const moved = !sameBox(box, now.box);
       if (moved || (!was && ratio !== threshold)) {
-        this.#moved(now);
+        this.#moved(now.box);
         this.#arm(el, now, 1);
       } else if (ratio !== threshold) {
         // Not all of it in view: watched at the part that is, or, wholly out of view, for any of it coming back.

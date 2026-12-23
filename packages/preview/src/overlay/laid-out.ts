@@ -30,6 +30,14 @@
  * read's hit test run after the marks' paint (a ghost put in, the hover's
  * and the bands' styles) paid their restyle, 4 to 38 ms in WebKit with 0
  * and 100 rows more.
+ *
+ * What runs there may ask for the next frame's step in turn, or watch
+ * another box. One observed anew within the step is not told of in it, and
+ * the page hears so as an error of its window ("ResizeObserver loop
+ * completed with undelivered notifications"), which its error reports take
+ * for its own: 2 as Tune turned on and at each pick 4 in WebKit and 7 in
+ * Chromium, none with Tune not pressed. So a box asked for within a step is
+ * observed as the next frame begins ({@link observeSoon}).
  */
 
 import { observersOf, SizeWatch } from "@cawco/core/realm";
@@ -47,6 +55,11 @@ const byNode = new WeakMap<Element, Probe>();
 
 /** Every probe's notice, heard first in each frame's step ({@link inLaidOutFrame}), and the size watches' ({@link FirstSizeWatch}). */
 let notices: ResizeObserver | null = null;
+/** The frame the probes' notice last came in, by the time its animations stand at, which holds from one frame's start to the next's. */
+let noticedIn: CSSNumberish | null = null;
+/** Whether this frame's step has told the probes: it goes on, with what a notice awaited, or is over, and the next frame's is asked for alike. */
+const stepping = (): boolean =>
+  noticedIn !== null && noticedIn === document.timeline.currentTime;
 /** The size watches each element of this window is heard for. */
 const watchedBy = new WeakMap<Element, Set<FirstSizeWatch>>();
 
@@ -56,6 +69,7 @@ export function watchLaidOut(): ResizeObserver {
     return notices;
   }
   notices = new (observersOf(window).ResizeObserver)((entries) => {
+    noticedIn = document.timeline.currentTime;
     const reads: (() => void)[] = [];
     const writes: (() => void)[] = [];
     const heard = new Map<FirstSizeWatch, ResizeObserverEntry[]>();
@@ -92,6 +106,19 @@ export function watchLaidOut(): ResizeObserver {
   return notices;
 }
 
+/** `el` heard by the probes' observer from now, or, asked within a frame's step, from the start of the next frame if it is `wanted` still then. */
+const observeSoon = (el: Element, wanted: () => boolean): void => {
+  if (!stepping()) {
+    watchLaidOut().observe(el);
+    return;
+  }
+  requestAnimationFrame(() => {
+    if (wanted()) {
+      watchLaidOut().observe(el);
+    }
+  });
+};
+
 /** A size watch's notice: what it reads there, then what it writes once every read of the step has run (none where it writes nothing). */
 export type SizeHeard = (
   entries: readonly ResizeObserverEntry[]
@@ -125,7 +152,7 @@ export class FirstSizeWatch {
     const by = watchedBy.get(el) ?? new Set<FirstSizeWatch>();
     by.add(this);
     watchedBy.set(el, by);
-    watchLaidOut().observe(el);
+    observeSoon(el, () => watchedBy.has(el));
   }
 
   unobserve(el: Element): void {
@@ -182,7 +209,7 @@ export function inLaidOutFrame(
   }
   const due = reads ? probe.reads : probe.writes;
   due.add(run);
-  watchLaidOut().observe(probe.node);
+  observeSoon(probe.node, () => probe.reads.size + probe.writes.size > 0);
   return () => {
     due.delete(run);
   };
