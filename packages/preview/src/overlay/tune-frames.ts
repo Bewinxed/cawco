@@ -45,7 +45,7 @@
  * layout clean, finds no layers due either; the read goes on in that task.
  */
 
-import { observersOf } from "@cawco/core/realm";
+import { MutationWatch } from "@cawco/core/realm";
 import { engine } from "./engine";
 import { inLaidOutFrame } from "./laid-out";
 import { ownNode } from "./own-nodes";
@@ -122,7 +122,7 @@ export class PageFrames {
    * ms of a task in Nightly 164 with 400 rows more; in Chromium a first
    * pick's read paid the page's pending layout (above).
    */
-  private readonly heard: MutationObserver;
+  private readonly heard: MutationWatch;
   /** Whether the page may have changed since the last settle: its elements, or a state its rules test. */
   private moved = true;
   /**
@@ -146,9 +146,7 @@ export class PageFrames {
       this.touched.hidden = true;
       own.appendChild(this.touched);
     }
-    this.heard = new (observersOf(window).MutationObserver)((records) =>
-      this.hear(records)
-    );
+    this.heard = new MutationWatch((records) => this.hear(records));
     this.heard.observe(document, {
       attributes: true,
       characterData: true,

@@ -270,6 +270,8 @@ const { stringify, parse } = JSON;
 const credits: Credits = noCredits();
 /** The overlay's own elements (its layer's host): a press there is on CawCo's own control, and lets the page write nothing. */
 const own: Element[] = [];
+/** The one thing in them a press goes through, to what stands under it: the layer that covers the page, while `when` names it. */
+let cover: { el: Element; when: string } | null = null;
 /** The root every layer of the overlay's stands in (top-layer.ts), which the document's hits name by its host. */
 let layers: ShadowRoot | null = null;
 
@@ -1236,10 +1238,12 @@ export const witness = {
   hear: (listener: (message: FromWorker) => void): void => {
     heard = listener;
   },
-  /** One of the overlay's own elements, in the root its layers stand in: a press on it names what stands under it. */
-  own: (el: Element, root: ShadowRoot): void => {
+  /** One of the overlay's own elements, a press on which is on nothing of the page's; but one on `layer`, which covers the page, goes through to it while `when` names the layer. */
+  own: (el: Element, layer: Element, when: string): void => {
     own.push(el);
-    layers = root;
+    cover = { el: layer, when };
+    const root = call<Node>(getRootNode, el);
+    layers = root === doc ? null : (root as ShadowRoot);
   },
   /** The Apple app hosts this page. */
   app: inApp,

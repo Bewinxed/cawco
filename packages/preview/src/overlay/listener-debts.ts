@@ -37,7 +37,7 @@
  * styles only once shown.
  */
 
-import { observersOf } from "@cawco/core/realm";
+import { MutationWatch } from "@cawco/core/realm";
 import { engine } from "./engine";
 
 /** The kinds whose types a style carries, with whether a non-passive listener adds a second (`touchcancel`'s is the same type). */
@@ -135,7 +135,7 @@ export function watchDebts(view: Window): void {
       counted();
     }
   };
-  const insertions = new (observersOf(win).MutationObserver)(inserted);
+  const insertions = new MutationWatch(inserted);
   insertions.observe(doc, { childList: true, subtree: true });
   counted();
 
