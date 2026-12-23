@@ -6,9 +6,11 @@
    */
   import { choiceKey } from "@cawco/core/accounts";
   import { accountsWords } from "@cawco/core/words/accounts";
+  import { firstRunWords } from "@cawco/core/words/onboarding";
   import { conversationWords } from "@cawco/core/words/project-conversation";
   import { iconCardVariants } from "#lib/components/ui/icon-card/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { IconChevronRight } from "#lib/icons.js";
   import { choiceLabel } from "../accounts/model.svelte";
@@ -77,8 +79,15 @@
         </button>
       </li>
     {:else}
-      <li class="px-inset py-items text-tx-2 type-meta">
-        {words.noMatch(query.trim())}
+      <li
+        class="mark-line flex items-center gap-items px-inset py-items text-tx-2 type-meta"
+      >
+        {#if query.trim()}
+          <span>{words.noMatch(query.trim())}</span>
+        {:else}
+          <!-- An agent just put there names its providers on its computer's next word. -->
+          <LiveDot /><span>{firstRunWords.signIn.reading}</span>
+        {/if}
       </li>
     {/each}
   </ul>

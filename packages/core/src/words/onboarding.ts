@@ -332,6 +332,7 @@ export const firstRunWords = {
     /** Which account the agent signs in with, where it takes several. */
     which: (agent: string) => `Which account should ${agent} use?`,
     another: "Use another account",
+    reading: "Reading the accounts it takes…",
     opening: (account: string) => `Opening ${account}'s sign-in…`,
     /** The tab didn't open, or its link lapsed. */
     closed: (account: string) => `Sign in to ${account}`,

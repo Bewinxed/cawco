@@ -107,6 +107,12 @@ export class Onboarding {
   /** The folders found on the computer; null until it has answered. */
   folders = $state.raw<FoundFolder[] | null>(null);
   #signing = $state.raw<SigningIn | null>(null);
+  /**
+   * The agent being put on the computer from this page: installing from the
+   * press until the computer says it is there, whichever of its reports
+   * (the tool's, the agent's) comes first.
+   */
+  #putting = $state<HarnessKind | null>(null);
   /** An install the machine never took: why. */
   refused = $state<string | null>(null);
   #opening = false;
@@ -228,9 +234,16 @@ export class Onboarding {
     this.machine ? machineLabel(this.machine.hostname) : ""
   );
   /** The agents on it; null until it has said. */
-  readonly agents = $derived.by((): FoundAgent[] | null =>
-    this.machine?.harnesses ? agentsOn(this.machine) : null
-  );
+  readonly agents = $derived.by((): FoundAgent[] | null => {
+    if (!this.machine?.harnesses) {
+      return null;
+    }
+    const there = agentsOn(this.machine);
+    const kind = this.#putting;
+    return kind && !there.some((one) => one.kind === kind)
+      ? [...there, { kind, name: harnessName(kind), state: "installing" }]
+      : there;
+  });
   /** The agent the request goes to: the pick, else the first that can start, else the first there. */
   readonly agent = $derived.by((): FoundAgent | null => {
     const all = this.agents ?? [];
@@ -381,12 +394,15 @@ export class Onboarding {
     }
     this.pickAgent(kind);
     this.refused = null;
+    this.#putting = kind;
     try {
       const read = await fixHarness(machine.machineId, kind);
       if (read.kind === "unanswered") {
+        this.#putting = null;
         this.refused = `${harnessName(kind)}: ${this.machineName} didn't answer.`;
       }
     } catch (error) {
+      this.#putting = null;
       this.refused = failureWords(error);
     }
   }

@@ -415,7 +415,9 @@
     {/if}
   </div>
   {#if flow.goesOn && !empty}
-    <p class="m-0 ms-auto min-w-0 truncate text-tx-2 type-body max-desk:hidden">
+    <p
+      class="m-0 min-w-0 truncate text-tx-2 type-body max-desk:-order-1 desk:ms-auto"
+    >
       {words.signIn.then}: <span class="text-tx">{draft.prompt.text}</span>
     </p>
   {/if}
