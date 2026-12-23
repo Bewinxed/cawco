@@ -58,6 +58,10 @@ const takenBy = (instanceId: string): string[] => {
 export const hasTaken = (instanceId: string, uuid: string): boolean =>
   takenBy(instanceId).includes(uuid);
 
+/** Whether `instanceId` has taken any send, as far as this machine kept it. */
+export const hasTakenAny = (instanceId: string): boolean =>
+  takenBy(instanceId).length > 0;
+
 /** `instanceId` has taken these sends: kept, on disk, before this returns. */
 export const noteTaken = (instanceId: string, uuids: string[]): void => {
   const taken = takenBy(instanceId);

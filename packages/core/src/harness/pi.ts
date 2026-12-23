@@ -49,6 +49,8 @@ export const PI = {
   permissionModes: [],
   requiredOnEveryMachine: false,
   startsWithoutConversation: false,
+  // pi writes a session's file with its first message (session-manager.js `_persist`).
+  keepsUnwritten: false,
   spills: true,
   // Its store names each provider by pi-ai's id, the accounts' own.
   storeOAuthProviders: {},
@@ -180,7 +182,7 @@ export const PI = {
   rewindAnchor: "assistant-before",
   queuesSends: false,
   // `AgentSession.sendCustomMessage` with `triggerTurn: false`.
-  quietNotes: "stored",
+  quietNotes: "stored-once-written",
   promptCacheMaxMs: null,
   boundaryBeforeCompactionFailure: false,
   subagentEndsWithCall: false,

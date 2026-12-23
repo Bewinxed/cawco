@@ -302,6 +302,13 @@ interface HarnessDescriptorFacts<K extends string> {
   readonly deniedTools: DeniedToolNames;
   /** Who runs the fleet's hooks for its sessions. */
   readonly hooks: HookRunner;
+  /**
+   * Whether it stores a conversation as it begins it, so one nobody has
+   * written in resumes. Without: it stores one with its first message, and
+   * one its process ended before has nothing to resume (core relaunch.ts
+   * `relaunchOf`).
+   */
+  readonly keepsUnwritten: boolean;
   /** Its name in every table, URL and row: the plugin's kind. */
   readonly kind: K;
   /** Whether a machine's listing names every conversation it holds, so one it doesn't name is gone; a filtered listing proves nothing by leaving one out. */
@@ -396,8 +403,10 @@ interface HarnessDescriptorFacts<K extends string> {
    * the note is stored there as soon as the session is at rest, and read by
    * whatever starts its next turn. `with-next-send`: it has no such way, so
    * the note waits in CawCo and goes with the next send, after its words.
+   * `stored-once-written`: stored in a conversation it keeps, and until the
+   * first message, before which it keeps none, as `with-next-send`.
    */
-  readonly quietNotes: "stored" | "with-next-send";
+  readonly quietNotes: "stored" | "stored-once-written" | "with-next-send";
   /** Whether its machine can read a stored conversation's context back. */
   readonly readsStoredContext: boolean;
   /**

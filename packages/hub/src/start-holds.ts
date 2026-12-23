@@ -434,7 +434,7 @@ export const createStartHolds = (
       machineId,
       // Its own launch directory (revivePayloadOf): a revive never moves it.
       cwd: row.cwd,
-      sessionId: row.sessionId ?? undefined,
+      sessionId: plan.kind === "resume" ? plan.sessionKey : undefined,
       harness: row.harness,
       origin: row.origin,
       kind: row.kind ?? undefined,

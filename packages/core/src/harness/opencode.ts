@@ -48,6 +48,8 @@ export const OPENCODE = {
   permissionModes: SHARED_MODES,
   requiredOnEveryMachine: false,
   startsWithoutConversation: true,
+  // Its server stores a session as it creates it.
+  keepsUnwritten: true,
   spills: true,
   // Its `openai` OAuth sign-in is ChatGPT's.
   storeOAuthProviders: { openai: "openai-codex" },

@@ -303,7 +303,7 @@ import {
 } from "./sessiond-client";
 import { SpinOffs } from "./spin-offs";
 import { StreamsSoFar } from "./stream-so-far";
-import { forgetTaken, hasTaken, noteTaken } from "./taken-sends";
+import { forgetTaken, hasTaken, hasTakenAny, noteTaken } from "./taken-sends";
 import { installTool, probeTools } from "./tools";
 import { cloneHolding, workspaceHolding } from "./workspace-records";
 
@@ -2118,8 +2118,9 @@ export class SessionSupervisor {
    *  - a prompt cache the hub's keep-alive is pinging to keep warm: a ping is
    *    a turn of this process, and the hub sends none to a sleeping session
    *    ({@link keepAwake});
-   *  - a conversation not stored yet: a session that has never taken a turn
-   *    has nothing to wake from.
+   *  - a conversation not named yet: a session that has never taken a turn
+   *    has nothing to wake from. A move takes one all the same, as the hub
+   *    starts one nobody wrote in from nothing (core `relaunchOf`).
    *
    * `serverBusy` is opencode's own word on its turns ({@link Harness.busyInstances}),
    * which no local set can stand in for; a sweep reads it once for every
@@ -2159,7 +2160,7 @@ export class SessionSupervisor {
     if (this.#live.subagentsRunning(instanceId) > 0) {
       return { why: "a subagent is running" };
     }
-    if (!session.sessionId) {
+    if (!(session.sessionId || forMove)) {
       return { why: "it has no conversation to wake from yet" };
     }
     if (!(keepAliveAside || this.#keptAwake)) {
@@ -4350,8 +4351,7 @@ export class SessionSupervisor {
     const session = this.#live.sessions.get(instanceId);
     const sends = [...(this.#handed.get(instanceId)?.values() ?? [])];
     if (
-      !session ||
-      traitsOf(session.harness).quietNotes !== "stored" ||
+      !(session && this.#keepsNotes(instanceId, session)) ||
       this.#live.turnRunning(instanceId) ||
       sends.some((send) => !isQuietNote(send.payload.message))
     ) {
@@ -4367,9 +4367,22 @@ export class SessionSupervisor {
   }
 
   /**
+   * Whether the harness stores a quiet note at rest (core descriptor.ts
+   * `quietNotes`): one that stores a conversation only with its first
+   * message would lose a note before it with its process.
+   */
+  #keepsNotes(instanceId: string, session: HarnessSession): boolean {
+    const { quietNotes } = traitsOf(session.harness);
+    return (
+      quietNotes === "stored" ||
+      (quietNotes === "stored-once-written" && hasTakenAny(instanceId))
+    );
+  }
+
+  /**
    * `message` with the quiet notes that wait here for session `instanceId`
-   * after its words, on a harness that stores none (core descriptor.ts
-   * `quietNotes`): in one reminder block, as the hub's own words to the
+   * after its words, on a harness that stores none now
+   * ({@link #keepsNotes}): in one reminder block, as the hub's own words to the
    * agent go, so a command stays one and the sender's bubble is their words.
    * Each is read when `message` is ({@link #noteRead}), and goes with the
    * next send when this one is refused.
@@ -4379,7 +4392,7 @@ export class SessionSupervisor {
     session: HarnessSession,
     message: SentMessage
   ): SentMessage {
-    if (traitsOf(session.harness).quietNotes !== "with-next-send") {
+    if (this.#keepsNotes(instanceId, session)) {
       return message;
     }
     const handed = this.#handed.get(instanceId);

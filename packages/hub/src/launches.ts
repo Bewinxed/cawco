@@ -565,6 +565,12 @@ export const createLaunches = (ctx: LaunchesContext) => {
     ...(row.startingSet && !row.clean ? { startingSet: row.startingSet } : {}),
   });
 
+  /** The skills its first start named, for one that starts it from nothing. */
+  const launchSkillsAgain = (instanceId: string): { skills?: string[] } => {
+    const skills = ctx.db.launchSkillsOf(instanceId);
+    return skills.length > 0 ? { skills } : {};
+  };
+
   /** The boundary a session's every spawn carries: its work item's workspace; none for any other session. */
   const sessionWorkspace = (row: InstanceRow): WorkspaceRef | undefined =>
     ctx.workItems.workspaceOf(row);
@@ -778,7 +784,15 @@ export const createLaunches = (ctx: LaunchesContext) => {
         detail: model.refusal,
       });
     }
-    const launching = { ...asked, ...model };
+    const launching = {
+      ...asked,
+      ...model,
+      // A session started again from nothing (core `relaunchOf`) loads what
+      // it was first started with, which no caller of a revive names.
+      ...(payload.reattachOnly || payload.resume || payload.skills
+        ? {}
+        : launchSkillsAgain(row.id)),
+    };
     // The row's harness, on every launch it sends: its conversation is that
     // harness's ({@link enforceRowSessionKey} refused any other).
     const { harness } = read;

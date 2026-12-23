@@ -753,6 +753,7 @@ export interface ClosureContext {
   keptAsleep: (
     row: {
       continuedInto: string | null;
+      harness: string;
       id: string;
       lastErrorKind: LastErrorKind | null;
       sessionId: string | null;
@@ -1524,6 +1525,7 @@ export interface ClosureContext {
   ) => void;
   wakesForSend: (row: {
     continuedInto: string | null;
+    harness: string;
     id: string;
     lastErrorKind: LastErrorKind | null;
     sessionId: string | null;

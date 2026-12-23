@@ -1655,6 +1655,24 @@ export const instanceStartingSet = sqliteTable(
 );
 
 /**
+ * The skills a session was launched with (core `SpawnPayload.skills`), one
+ * row each in the order its start named them: what a start of it from
+ * nothing names again (core relaunch.ts `relaunchOf` fresh). Written by its
+ * first spawn and never after.
+ */
+export const instanceLaunchSkills = sqliteTable(
+  "instance_launch_skills",
+  {
+    instanceId: sessionColumn("instance_id")
+      .notNull()
+      .references(() => instances.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    name: text("name").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.instanceId, table.position] })]
+);
+
+/**
  * The fleet's delegate types (core `DelegateType`): the presets a
  * `delegate` call's `type` names (db/delegate-types.ts). Its lists are the
  * `delegate_type_*` tables, keyed by its name.

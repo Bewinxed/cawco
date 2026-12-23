@@ -53295,6 +53295,10 @@
               }
             ]
           },
+          "unwritten": {
+            "description": "Nobody ever wrote in its conversation: it began with the session and no\nmessage was read in it (hub db instances.ts `unwrittenColumn`). The\nhub's to decide a relaunch by (core relaunch.ts `relaunchOf`), as it\nreads it then: a page's copy is as old as its last read of the row.",
+            "type": "boolean"
+          },
           "updatedAt": {
             "description": "When the row last moved.",
             "anyOf": [
@@ -98774,6 +98778,10 @@
             "turnEndedAt": {
               "type": "string"
             },
+            "unwritten": {
+              "description": "Nobody ever wrote in its conversation ({@link unwrittenColumn}).",
+              "type": "boolean"
+            },
             "updatedAt": {
               "type": "string"
             },
@@ -98806,6 +98814,7 @@
             "origin",
             "startedIn",
             "status",
+            "unwritten",
             "updatedAt",
             "wakesItself"
           ]
@@ -99012,6 +99021,10 @@
           "turnEndedAt": {
             "type": "string"
           },
+          "unwritten": {
+            "description": "Nobody ever wrote in its conversation ({@link unwrittenColumn}).",
+            "type": "boolean"
+          },
           "updatedAt": {
             "type": "string"
           },
@@ -99042,6 +99055,7 @@
           "origin",
           "startedIn",
           "status",
+          "unwritten",
           "updatedAt",
           "wakesItself"
         ]
@@ -127390,6 +127404,10 @@
           "turnEndedAt": {
             "type": "string"
           },
+          "unwritten": {
+            "description": "Nobody ever wrote in its conversation ({@link unwrittenColumn}).",
+            "type": "boolean"
+          },
           "updatedAt": {
             "type": "string"
           },
@@ -127419,6 +127437,7 @@
           "origin",
           "startedIn",
           "status",
+          "unwritten",
           "updatedAt",
           "wakesItself"
         ]

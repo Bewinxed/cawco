@@ -1508,6 +1508,13 @@ export interface InstanceRow {
    * one whose turn never ended.
    */
   turnEndedAt?: string | number | Date | null;
+  /**
+   * Nobody ever wrote in its conversation: it began with the session and no
+   * message was read in it (hub db instances.ts `unwrittenColumn`). The
+   * hub's to decide a relaunch by (core relaunch.ts `relaunchOf`), as it
+   * reads it then: a page's copy is as old as its last read of the row.
+   */
+  unwritten?: boolean;
   /** When the row last moved. */
   updatedAt?: string | number | Date | null;
   /**

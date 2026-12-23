@@ -27,7 +27,7 @@ import {
   CONTROL_MCP_TOGGLE,
   CONTROL_RELOAD_SKILLS,
 } from "@cawco/core/session/controls";
-import type { NeutralMessage } from "@cawco/core/session-messages";
+import type { NeutralMessage, SentMessage } from "@cawco/core/session-messages";
 import { FleetMcpTakeAnswerSchema } from "@cawco/core/stored-shapes";
 import { gateForm } from "../gate-form";
 import { sessionGitEnv } from "../git-credential";
@@ -36,8 +36,10 @@ import {
   type HarnessContext,
   type HarnessSession,
   type SessionControls,
+  type TurnExtras,
 } from "../harness";
 import { KeeperPool } from "../keepers";
+import { launchedWith, skillsGoWith } from "../launch-skills";
 import { enterSpawn } from "../layer";
 import { procIdFor } from "../proc-id";
 import type { SessiondClient } from "../sessiond-client";
@@ -234,6 +236,12 @@ class PiRemoteSession
     }
   }
 
+  /** The host loaded its launch skills as it started: they are read with its first message ({@link launchedWith}). */
+  override send(message: SentMessage, extras: TurnExtras): void {
+    skillsGoWith(this.ctx.instanceId, message.uuid);
+    super.send(message, extras);
+  }
+
   write(command: PiHostCommand): Promise<void> {
     return this.line.write(command);
   }
@@ -366,7 +374,11 @@ export async function spawnPi(
   const form = ctx.boundary ? gateForm("pi") : undefined;
   await session.write({
     type: "start",
-    spec: { ...spec, cwd: ctx.cwd },
+    spec: {
+      ...spec,
+      cwd: ctx.cwd,
+      skills: [...launchedWith(ctx.instanceId, spec.skills)],
+    },
     ...(ctx.boundary ? { boundary: ctx.boundary, gateForm: form } : {}),
     ...(ctx.mcpGate ? { mcpGate: ctx.mcpGate } : {}),
   });

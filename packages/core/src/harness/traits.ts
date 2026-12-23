@@ -44,6 +44,7 @@ export type HarnessTraits = HarnessHomeLogin &
     | "contextWindow"
     | "costMeaning"
     | "custody"
+    | "keepsUnwritten"
     | "listsAllConversations"
     | "loadsPlugins"
     | "mcpPerFolder"
@@ -89,6 +90,7 @@ const UNKNOWN_TRAITS: HarnessTraits = {
   requiredOnEveryMachine: false, // nothing claimed
   startsWithoutConversation: false, // nothing claimed
   custody: "keeper", // as a compare with a name it isn't
+  keepsUnwritten: true, // it is resumed by its key, as any conversation is
   listsAllConversations: true, // as a compare with a name it isn't
   loadsPlugins: false, // nothing claimed
   catalogProvesGone: false, // nothing claimed

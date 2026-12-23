@@ -68,6 +68,7 @@ import type {
   MoveRun,
 } from "@cawco/core/project-folders";
 import type { ScratchWorktree } from "@cawco/core/protocol";
+import { relaunchOf } from "@cawco/core/relaunch";
 import { knowsNotControl } from "@cawco/core/session/controls";
 import { blockWords, folderMoveWords } from "@cawco/core/words/folder-move";
 import { CONTROL_OWN_FOLDERS_POINT } from "@cawco/core/workspace/controls";
@@ -75,6 +76,7 @@ import { Effect } from "effect";
 import { problem } from "elysia";
 import type { DbShape } from "./db";
 import type { FolderMoveRow } from "./db/folder-moves";
+import type { PublicInstanceRow } from "./db/instances";
 import type {
   FolderMoveOwn,
   FolderMovePlace,
@@ -182,6 +184,10 @@ const followsFolder = (
   one: Pick<FolderMoveSession, "way">,
   way: FolderMoveState["way"]
 ): boolean => one.way === "same" || way !== "relay";
+
+/** The conversation a session has to file: none where nobody ever wrote in one (core `relaunchOf` fresh), which its harness never stored. */
+const conversationOf = (row: PublicInstanceRow): string | null =>
+  relaunchOf(row).kind === "fresh" ? null : row.sessionId;
 
 /** Whether a session's conversation is filed for another folder than the one it ran in: not one whose own folder stays where it is. */
 const refiles = (
@@ -398,7 +404,8 @@ export const createFolderMoves = (deps: FolderMovesDeps) => {
         instanceId: row.id,
         name: deps.sessionName(row.id),
         harness: row.harness,
-        sessionId: row.sessionId ?? null,
+        // One nobody has written in has no conversation to file elsewhere.
+        sessionId: conversationOf(row),
         accountId: row.accountId ?? null,
         from: row.cwd,
         to: own

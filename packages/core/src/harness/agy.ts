@@ -308,6 +308,8 @@ export const AGY = {
   permissionModes: SHARED_MODES,
   requiredOnEveryMachine: false,
   startsWithoutConversation: false,
+  // agy stores a conversation as `session/new` answers.
+  keepsUnwritten: true,
   // agy saves an output too large for its model, and each background
   // command's log, in its home's `brain/<conversation>/`, whose name it
   // gives only once the conversation opens: a workspace session's own is

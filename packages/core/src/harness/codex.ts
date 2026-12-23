@@ -91,6 +91,8 @@ export const CODEX = {
   permissionModes: SHARED_MODES,
   requiredOnEveryMachine: false,
   startsWithoutConversation: false,
+  // Codex writes a thread's file with its first message (0.169.0).
+  keepsUnwritten: false,
   // It keeps a large output's head and tail and saves no file (C-s).
   spills: false,
   storeOAuthProviders: {},
