@@ -119,6 +119,7 @@ const WAITS_ITSELF: ReadonlySet<SendHold> = new Set<SendHold>([
   "finishing",
   "hub",
   "limit",
+  "moving",
   "paused",
   "recut",
   "signin",

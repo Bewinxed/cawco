@@ -1132,6 +1132,7 @@ const SendHoldShape = /* @__PURE__ */ builtOnUse(() =>
       "held",
       "hub",
       "limit",
+      "moving",
       "paused",
       "recut",
       "resting",

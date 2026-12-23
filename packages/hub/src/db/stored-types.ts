@@ -352,7 +352,9 @@ export type TrashKind =
  * machine, which go one at a time (`starting`, start-holds.ts `paceSpawn`); or
  * its work item is blocked, its delegate type, machine or
  * account missing, and it goes once that is back (`blocked`, work-items.ts
- * `blockIfMissing`).
+ * `blockIfMissing`); or its project's folder is moving and it was paused for
+ * that, so it goes once the move has started the session again or ended
+ * (`moving`, folder-moves.ts).
  */
 export type SendHold =
   | "agent"
@@ -365,6 +367,7 @@ export type SendHold =
   | "held"
   | "hub"
   | "limit"
+  | "moving"
   | "paused"
   | "recut"
   | "resting"
