@@ -26,6 +26,7 @@
   import type { Message } from "../types";
   import CompactionDivider from "./CompactionDivider.svelte";
   import { disclosure } from "./disclosure.svelte";
+  import LineWords from "./LineWords.svelte";
   import MessageRow from "./MessageRow.svelte";
   import { headline, subagentView } from "./present";
   import { branchRows, wellRuns } from "./rows";
@@ -195,7 +196,7 @@
         data-slot="now"
         class="rail-hang mt-inside mb-0 items-box-start type-meta text-tx max-w-measure"
       >
-        {headline(view.report)}
+        <LineWords source={headline(view.report)} />
       </p>
     {/if}
 
