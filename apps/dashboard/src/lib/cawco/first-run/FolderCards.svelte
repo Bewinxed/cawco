@@ -53,7 +53,7 @@
 >
   <RadioGroup.Root
     aria-label={words.title(flow.machineName)}
-    class="relative grid min-w-max auto-cols-folder-card grid-flow-col gap-items pt-folder-perch"
+    class="relative grid min-w-max auto-cols-(--spacing-folder-card) grid-flow-col gap-items pt-folder-perch"
     onValueChange={(path) => flow.pickFolder(path)}
     value={cloning ? "" : (flow.folder?.path ?? "")}
   >

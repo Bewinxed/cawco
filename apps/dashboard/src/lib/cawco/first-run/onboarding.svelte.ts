@@ -115,7 +115,8 @@ export class Onboarding {
   #putting = $state<HarnessKind | null>(null);
   /** An install the machine never took: why. */
   refused = $state<string | null>(null);
-  #opening = false;
+  /** The session this page is opening. */
+  #opened: string | null = null;
   /** The row the request is sent as, which its words land in. */
   #command = "";
 
@@ -257,7 +258,7 @@ export class Onboarding {
   });
   /** No agent is there, and every install tried here failed. */
   readonly agentless = $derived(
-    this.agents !== null && this.agents.every((one) => one.state === "failed")
+    this.agents?.every((one) => one.state === "failed") === true
   );
   /** The folders offered: those found, with one picked by hand before them; the fresh one where there is none. */
   readonly offered = $derived.by((): FoundFolder[] => {
@@ -312,10 +313,10 @@ export class Onboarding {
   readonly choosing = $derived(this.#kept.value.way === "");
   readonly goesOn = $derived(this.#kept.value.goesOn);
 
-  /** The free model OpenCode has with nobody signed in, which the person may choose. */
+  /** The free model the agent has with nobody signed in, which the person may choose. */
   readonly freeModel = $derived(
-    this.agent?.kind === "opencode" && this.machine
-      ? freeModelOn(this.machine)
+    this.agent && this.machine
+      ? freeModelOn(this.machine, this.agent.kind)
       : undefined
   );
   /** That model, chosen: the request runs on it. */
@@ -499,10 +500,10 @@ export class Onboarding {
 
   /** The app comes in under this screen on the conversation, and the screen goes once its words have left for it. */
   async #open(id: string, target: string): Promise<void> {
-    if (this.#opening) {
+    if (this.#opened === target) {
       return;
     }
-    this.#opening = true;
+    this.#opened = target;
     const { share } = this;
     firstRunLeaves();
     await tick();

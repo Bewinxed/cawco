@@ -8,12 +8,11 @@
  */
 import {
   type Account,
-  CHATGPT_PROVIDER,
-  CLAUDE_PROVIDER,
   choiceKey,
   type ProviderChoice,
 } from "@cawco/core/accounts";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
+import { signsInApart, traitsOf } from "@cawco/core/harness/traits";
 import { accountsWords } from "@cawco/core/words/accounts";
 import { failureWords } from "#lib/platform/hub-read.js";
 import type { DeviceFlow } from "../accounts/device.svelte";
@@ -46,22 +45,21 @@ export const waysOf = (harness: HarnessKind): ProviderChoice[] =>
       !(one.agy !== undefined && NEEDS_PLACE.has(one.agy))
   );
 
-/** The way an agent signs in without asking which: its maker's plan. OpenCode and pi run on any provider's, so theirs is asked. */
+/**
+ * The way an agent signs in without asking which: its maker's plan, where
+ * its accounts are one provider's (descriptor `soleProvider`) or it signs in
+ * to a home of its own (core `signsInApart`), whose sign-in is listed before
+ * its key. One that runs on any provider's account is asked.
+ */
 export const usualWay = (harness: HarnessKind): ProviderChoice | null => {
+  const { soleProvider } = traitsOf(harness);
   const ways = waysOf(harness);
-  switch (harness) {
-    case "claude":
-      return ways.find((one) => one.provider === CLAUDE_PROVIDER) ?? null;
-    case "codex":
-      return ways.find((one) => one.provider === CHATGPT_PROVIDER) ?? null;
-    case "agy":
-      return ways[0] ?? null;
-    case "opencode":
-    case "pi":
-      return null;
-    default:
-      return harness satisfies never;
+  if (soleProvider) {
+    return ways.find((one) => one.provider === soleProvider) ?? null;
   }
+  return signsInApart(harness)
+    ? (ways.find((one) => one.signin !== "api-key") ?? null)
+    : null;
 };
 
 /** An account's setup left at its sign-in on the hub: this one's, made before a reload. */
@@ -102,10 +100,9 @@ export class SigningIn {
         this.#id
       );
     } else if (way.signin === "device-code") {
-      this.flow =
-        harness === "codex"
-          ? codexFlow(account, root, machineId)
-          : deviceFlow(flowKey(root, machineId), account, machineId, this.#id);
+      this.flow = signsInApart(harness)
+        ? codexFlow(account, root, machineId)
+        : deviceFlow(flowKey(root, machineId), account, machineId, this.#id);
     } else {
       this.flow = null;
     }
