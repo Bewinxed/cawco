@@ -49,7 +49,7 @@ const DIR = /^.*\//u;
 const HASH_CLASS = /^(?:svelte-|s-)[\w-]+$/u;
 
 /** A file from the toolchain root: a dev path made relative, its query dropped. */
-export const fromRoot = (file: string, root: string): string => {
+const fromRoot = (file: string, root: string): string => {
   const plain = file.split("?")[0] ?? file;
   return plain.startsWith(`${root}/`) ? plain.slice(root.length + 1) : plain;
 };

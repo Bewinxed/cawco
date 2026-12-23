@@ -28,6 +28,7 @@ import {
   type SectionPlan,
   type SectionSheet,
   type SheetOnPage,
+  type StageError,
   type StageErrorKind,
   type Story,
   type StoryThrew,
@@ -286,6 +287,11 @@ export function detailsOf(text: string): HTMLDetailsElement {
 /** What a width's document hands the canvas page as its entry runs (host.ts `entryModule`, frame-doc.ts): its framework's adapter, and its loads. */
 export interface FrameEntry {
   adapter: Adapter;
+  /** The module at `url` (its `import.meta.url`) that the update now applying failed to run: its address on the stage, and an ask of what it threw, answered off the browser's own record of that import; null for one that runs now. */
+  failed: (url: string) => {
+    module: string;
+    thrown: () => Promise<{ error: unknown } | null>;
+  };
   /** A section's module in this document; `fresh`, past whatever the browser kept of an import of it that failed. */
   load: (file: string, fresh?: boolean) => Promise<SectionModule>;
   /** Vite's module runner, from the Vite serving the page. */
@@ -680,15 +686,6 @@ export interface CanvasState extends Partial<StageMeasuring> {
   view: View;
 }
 
-/** Vite's error as its server sends it to pages (`prepareError`): its message, the module's id and its place. */
-interface ViteError {
-  frame?: string;
-  id?: string;
-  loc?: { column?: number; file?: string; line?: number };
-  message: string;
-  pluginCode?: string;
-}
-
 declare global {
   interface Window {
     __cawcoCanvas?: CanvasState;
@@ -703,12 +700,11 @@ declare global {
   interface WindowEventMap {
     "cawco:after-update": CustomEvent<null>;
     "cawco:section": CustomEvent<SectionModule>;
-    "cawco:stage-error": CustomEvent<ViteError | undefined>;
-    /** A module an update names didn't run: the states file of a section's own module, null for any other's. */
-    "cawco:update-failed": CustomEvent<string | null>;
+    /** A module an update names didn't run: its own address in the document, as it stood. */
+    "cawco:update-failed": CustomEvent<string>;
     "cawco:updates": CustomEvent<string[]>;
     [SECTION_WRITTEN]: CustomEvent<string>;
-    [SECTION_BROKEN]: CustomEvent<string[]>;
+    [SECTION_BROKEN]: CustomEvent<{ error: StageError; files: string[] }>;
     [SECTION_MENDED]: CustomEvent<string[]>;
     [SECTION_SWAPPED]: CustomEvent<string[]>;
   }
