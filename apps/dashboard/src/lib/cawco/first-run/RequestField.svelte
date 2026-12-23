@@ -7,10 +7,10 @@
    * picture or a long paste rides beside the words, as in any composer.
    */
   import { firstRunWords } from "@cawco/core/words/onboarding";
-  import { staggered } from "#lib/platform/motion/curves.svelte.js";
   import { autosize } from "#lib/platform/motion/autosize.svelte.js";
-  import type { ComposerDraft } from "../transcript/composer-draft.svelte";
+  import { staggered } from "#lib/platform/motion/curves.svelte.js";
   import AttachmentChips from "../transcript/AttachmentChips.svelte";
+  import type { ComposerDraft } from "../transcript/composer-draft.svelte";
 
   let {
     draft,
@@ -67,7 +67,7 @@
   style:--delay={staggered(4)}
 >
   <div
-    class="min-w-0 max-w-[38ch] data-[size=middle]:max-w-[44ch] data-[size=title]:max-w-measure text-(length:--display) data-[size=middle]:text-(length:--display-middle) data-[size=title]:text-lg leading-[1.16] data-[size=title]:leading-lg"
+    class="first-words min-w-0"
     data-share={share}
     data-share-ttl="5000"
     data-size={size}
@@ -75,7 +75,7 @@
     <textarea
       aria-labelledby={labelledby}
       autocapitalize="sentences"
-      class="block max-desk:placeholder-shown:min-h-[3lh] max-h-[46dvh] w-full resize-none overflow-y-auto border-0 bg-transparent p-0 text-inherit [font-size:inherit] [line-height:inherit] tracking-tight text-tx caret-accent outline-none placeholder:text-tx-3 wrap-anywhere"
+      class="type-inherit block max-h-first-words-most w-full resize-none overflow-y-auto fold-flat border-0 bg-transparent p-0 text-tx caret-accent outline-none placeholder:text-tx-3 wrap-anywhere max-desk:placeholder-shown:min-h-first-example"
       enterkeyhint="enter"
       onpaste={(event) => {
         if (draft.paste(event.clipboardData)) {

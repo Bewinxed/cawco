@@ -16,7 +16,7 @@ import {
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { accountsWords } from "@cawco/core/words/accounts";
 import { failureWords } from "#lib/platform/hub-read.js";
-import { DeviceFlow } from "../accounts/device.svelte";
+import type { DeviceFlow } from "../accounts/device.svelte";
 import {
   codexFlow,
   codexKey,

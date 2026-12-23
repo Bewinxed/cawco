@@ -6220,3 +6220,74 @@
   padding-block-end: var(--border-w);
   margin-block-end: calc(-1 * (var(--border-w) + (1lh - 1cap) / 2));
 }
+
+/* The onboarding's own type (cawco/first-run/), the one place words stand
+   past the scale: its line, and what the person answers it with, sized from
+   the window between a phone's and a desk's. */
+@utility first-run-type {
+  --first-display: clamp(
+    calc(var(--spacing) * 8),
+    4dvw,
+    calc(var(--spacing) * 15)
+  );
+  --first-middle: clamp(
+    calc(var(--spacing) * 6),
+    2.6dvw,
+    calc(var(--spacing) * 9)
+  );
+}
+@utility first-line {
+  font-size: var(--first-display);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--tracking-tight);
+  line-height: 1.08;
+}
+/* The request: at the line's size while it is short, a step down each time
+   it runs long (`data-size`), so it stays in view whole. */
+@utility first-words {
+  max-inline-size: calc(var(--spacing-first-line) * 1.2);
+  font-size: var(--first-display);
+  letter-spacing: var(--tracking-tight);
+  line-height: 1.16;
+  &[data-size="middle"] {
+    max-inline-size: calc(var(--spacing-first-line) * 1.4);
+    font-size: var(--first-middle);
+  }
+  &[data-size="title"] {
+    max-inline-size: var(--spacing-measure);
+    font-size: var(--text-lg);
+    line-height: var(--leading-lg);
+  }
+}
+/* A field that sets no type of its own: its box's. */
+@utility type-inherit {
+  font: inherit;
+  letter-spacing: inherit;
+}
+/* A sign-in's code or key, typed or read across to another screen. */
+@utility first-code {
+  font-family: var(--font-mono);
+  font-size: var(--first-middle);
+  line-height: 1.2;
+}
+@utility first-code-shown {
+  font-family: var(--font-mono);
+  font-size: var(--first-display);
+  line-height: 1;
+}
+/* One word of a line, standing up from under its own foot: the clip leaves
+   what hangs under the line, and gives its room back. */
+@utility word-mask {
+  overflow: clip;
+  margin-block-end: calc(-1 * (1em - 1cap) / 2);
+  padding-block-end: calc((1em - 1cap) / 2);
+}
+/* The agents to install, sharing the row on a desk however many there are,
+   each card's name and line on the same rows. */
+@utility grid-cols-agents {
+  grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+}
+/* Caw's place over the folder picked: a count of cards along. */
+@utility translate-to-card {
+  translate: calc(var(--at) * (100% + var(--spacing-items))) 0;
+}

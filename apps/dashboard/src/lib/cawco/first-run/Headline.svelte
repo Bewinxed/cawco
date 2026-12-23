@@ -25,7 +25,7 @@
 {#key text}
   <h1
     {id}
-    class="m-0 outline-none max-w-[32ch] text-(length:--display) leading-[1.08] font-medium tracking-tight text-balance text-tx"
+    class="m-0 outline-none max-w-first-line first-line text-balance text-tx"
     in:fades
     tabindex="-1"
     {@attach takesFocus}
@@ -33,7 +33,7 @@
     <span class="sr-only">{text}</span>
     <span aria-hidden="true"
       >{#each words as word, at (at)}<!-- The mask is a line tall, with room for what hangs under it. --><span
-          class="-mb-[0.14em] inline-block overflow-clip pb-[0.14em] align-top"
+          class="word-mask inline-block align-top"
           ><span
             class="inline-block motion-safe:animate-word-rise"
             style:--delay={staggered(at)}>{word}</span

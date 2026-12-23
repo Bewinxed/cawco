@@ -13,12 +13,14 @@
   import type { Onboarding } from "./onboarding.svelte";
 
   let { flow }: { flow: Onboarding } = $props();
+  const kinds = $derived(flow.machine ? installable(flow.machine) : []);
 </script>
 
 <ul
-  class="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,calc(var(--spacing)*56)),1fr))] gap-items p-0"
+  class="m-0 grid list-none gap-items p-0 desk:grid-cols-agents"
+  style:--count={kinds.length}
 >
-  {#each flow.machine ? installable(flow.machine) : [] as kind, index (kind)}
+  {#each kinds as kind, index (kind)}
     <li
       class="grid motion-safe:animate-ns-sec"
       style:--delay={staggered(index)}

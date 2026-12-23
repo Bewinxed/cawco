@@ -32,9 +32,9 @@
   import { startUnsentMove } from "#lib/cawco/preview/unsent-start.js";
   import Shell from "#lib/cawco/Shell.svelte";
   import { startApp } from "#lib/cawco/start.js";
+  import { firstRun } from "#lib/cawco/stores/first-run.svelte.js";
   import { tabIcon } from "#lib/cawco/tab-icon/tab-icon.svelte.js";
   import { composerPast } from "#lib/cawco/transcript/composer-presence.svelte.js";
-  import { firstRun } from "#lib/cawco/stores/first-run.svelte.js";
   import { startUpdateWatch } from "#lib/cawco/updates/update-notice.svelte.js";
   import { workspace } from "#lib/cawco/workspace/workspace.svelte.js";
   import { Toaster } from "#lib/components/ui/sonner/index.js";

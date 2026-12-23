@@ -4,7 +4,6 @@
  * the machine itself.
  */
 
-import { CONTROL_LIST_SESSIONS } from "@cawco/core/session/controls";
 import {
   descriptorOf,
   HARNESSES,
@@ -12,6 +11,7 @@ import {
   harnessName,
 } from "@cawco/core/harness/kinds";
 import type { FsEntry } from "@cawco/core/protocol";
+import { CONTROL_LIST_SESSIONS } from "@cawco/core/session/controls";
 import type { NeutralSessionInfo } from "@cawco/core/session-messages";
 import { harnessBlockOf } from "../harness-block.svelte";
 import { installedOn, signedInOn, signedOutOn } from "../harness-offer.svelte";

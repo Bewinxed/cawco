@@ -18,6 +18,7 @@
   import { detach } from "@cawco/core/detach";
   import { firstRunWords } from "@cawco/core/words/onboarding";
   import { untrack } from "svelte";
+  import cawcoIcon from "#lib/assets/brand/cawco-icon.png";
   import * as A from "#lib/components/ui/alert/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -25,10 +26,9 @@
   import { appear, crossIn, crossOut, fades } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { keyboardRoom } from "#lib/platform/keyboard.svelte.js";
-  import { choiceLabel } from "../accounts/model.svelte";
   import { DeviceFlow } from "../accounts/device.svelte";
+  import { choiceLabel } from "../accounts/model.svelte";
   import { SigninFlow } from "../accounts/signin.svelte";
-  import cawcoIcon from "#lib/assets/brand/cawco-icon.png";
   import ConnectWindow from "../connect/ConnectWindow.svelte";
   import { connect } from "../connect/installs.svelte";
   import MonoWell from "../connect/MonoWell.svelte";
@@ -54,7 +54,8 @@
   /** Whether Caw's coming in is this page's to play: read once, as it opens. */
   const arrives = untrack(() => firstRun.welcomeOwed);
 
-  const { signing, step } = $derived(flow);
+  const step = $derived(flow.step);
+  const signing = $derived(flow.signing);
   const account = $derived(signing ? choiceLabel(signing.way) : "");
   const empty = $derived(draft.prompt.text.trim() === "");
 
@@ -229,12 +230,10 @@
 
 <main
   aria-label={words.title}
-  class="group/onboarding steps-in-page fixed inset-x-0 top-0 h-dvh z-(--layer-sheet) flex flex-col ground-here px-inset pt-host-top pb-safe-inset text-tx desk:px-sections desk:pt-groups"
+  class="group/onboarding first-run-type steps-in-page fixed inset-x-0 top-0 h-dvh z-(--layer-sheet) flex flex-col ground-here px-inset pt-host-top pb-safe-inset text-tx desk:px-sections desk:pt-groups"
   data-keyboard-rides
   data-safe-bottom
   data-slot="onboarding"
-  style:--display={"clamp(calc(var(--spacing) * 8), 4dvw, calc(var(--spacing) * 15))"}
-  style:--display-middle={"clamp(calc(var(--spacing) * 6), 2.6dvw, calc(var(--spacing) * 9))"}
   out:fades={"--duration-slow"}
   {@attach keyboardRoom}
 >
@@ -262,7 +261,7 @@
         out:crossOut
       >
         <section
-          class="flex min-h-0 flex-1 flex-col gap-groups overflow-y-auto -mx-inset px-inset desk:-mx-sections desk:px-sections pt-[4dvh] pb-groups no-scrollbar desk:pt-[11dvh] desk:gap-sections"
+          class="flex min-h-0 flex-1 flex-col gap-groups overflow-y-auto fold-room-groups -mx-inset px-inset desk:-mx-sections desk:px-sections pt-first-top no-scrollbar desk:pt-first-top-desk desk:gap-sections"
         >
           {#if title}
             <div class={RESTS} data-gone={sent || undefined}>
@@ -367,7 +366,7 @@
               <AgentChips {flow} />
               {#if flow.agentless}
                 <Button
-                  class="ms-auto flex-none max-desk:ms-0"
+                  class="flex-none"
                   label={words.ask.otherAgent}
                   onclick={() => flow.otherAgent()}
                   size="lg"
