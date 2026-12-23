@@ -37,6 +37,7 @@ import {
   spanAfter,
   stampKey,
   TUNE_CHECKED,
+  TUNE_CHECKING,
   TUNE_FIELDS,
   TUNE_GRIP,
   TUNE_PREVIEWED,
@@ -49,6 +50,7 @@ import {
   type TuneCall,
   type TuneChange,
   type TuneChecked,
+  type TuneChecking,
   type TuneCovers,
   type TuneDeclared,
   type TuneFallback,
@@ -115,6 +117,7 @@ import {
   readsIn,
 } from "./tune-cascade";
 import {
+  FLOWS,
   type Flow,
   GLIDE,
   inheritsLonghand,
@@ -165,7 +168,7 @@ import {
   STAMP_ATTRIBUTE,
   stampOf,
 } from "./tune-choose";
-import { classTests, turnsAny } from "./tune-class-text";
+import { type ClassTest, turnedTests } from "./tune-class-text";
 import { sameOn, topLevel } from "./tune-color";
 import { Drawings, type DrawnState } from "./tune-draw";
 import { nextFrame, PageFrames } from "./tune-frames";
@@ -207,7 +210,15 @@ import {
   valuesAtRestSteps,
 } from "./tune-rest";
 import { atTheirEnd, transitionsOf, untilAtRest } from "./tune-settled";
-import { finished, inTurn, nextTask, type Steps, sliced } from "./tune-slices";
+import {
+  CUT,
+  finished,
+  inTurn,
+  nextTask,
+  type Steps,
+  sizedSteps,
+  sliced,
+} from "./tune-slices";
 import { type Bodies, type Body, bodiesOf } from "./tune-taken";
 
 /** What the tuner reaches of the overlay: its word to the panel, whether a node is the overlay's own, and the shadow root its marks are drawn in. */
@@ -294,15 +305,27 @@ type Classed = Map<
   Element,
   { added: Set<string>; by: Set<number>; removed: Set<string> }
 >;
-/** What a write's classes move by their names on each element read: the longhands that differ, with what they compute, what they compute with nothing drawn (`rest`), and the changes, by their place, whose classes stand on it or on one holding it. */
+/** What a write's classes move by their names on each element read: the longhands that differ, with what they compute, and the changes, by their place, whose classes stand on it or on one holding it. */
 type Named = Map<
   Element,
-  {
-    by: ReadonlySet<number>;
-    declarations: [string, string][];
-    rest: ReadonlyMap<string, string>;
-  }
+  { by: ReadonlySet<number>; declarations: [string, string][] }
 >;
+/** What the page's rules whose class tests a write turns may move ({@link movesOf}). */
+interface TestsMove {
+  longhands: readonly string[];
+  /** Matches every element one of those rules, or one reading a variable they set, gives a longhand. */
+  selector: string;
+  /** Whether what they give is passed on: every element inside one of those may move too. */
+  wide: boolean;
+}
+/** An element whose class attribute's text a write changes past a test of the page's: the text before and after, the changes that change it, and what the rules that turn may move. */
+interface Turned {
+  after: string;
+  before: string | null;
+  by: ReadonlySet<number>;
+  el: Element;
+  moves: TestsMove;
+}
 
 /** A class attribute's text once `added` stand in it and `removed` don't. */
 const classTextAfter = (
@@ -343,6 +366,8 @@ const READY_MS = 30_000;
 const GATE_MARKS = 24;
 /** How many elements of a gate's reach are read together (3.5a.1): what each round of their read puts on them is restyled in one frame of the page's, about 1 ms an element in WebKit. */
 const GATE_ELEMENTS = 16;
+/** How many elements inside the ones a change is drawn on are read at rest a step. */
+const INSIDE_ELEMENTS = 200;
 /** Values read on measure nodes between two places to cut a task: each batch one recalculation. Ours: an unstamped page of this dashboard names 400 steps, and a batch of 16 after the box's own step made a 12.7 ms task in WebKit with 400 rows more. */
 const MEASURE_BATCH = 8;
 
@@ -1163,6 +1188,24 @@ function* stampedSteps(
 const stamped = (key: string, root: string, selector: string): Element[] =>
   finished(stampedSteps(key, root, selector));
 
+/** Each line's elements of a tag, found once in a read that asks for many of the same ({@link drawnBySteps}). */
+type Lines = Map<string, Element[]>;
+/** The elements of `tag` that line `key` draws, in page order, kept in `lines`. */
+function* drawnBySteps(
+  lines: Lines,
+  key: string,
+  root: string,
+  tag: string
+): Steps<Element[]> {
+  const name = `${tag} ${key}`;
+  let drawn = lines.get(name);
+  if (!drawn) {
+    drawn = yield* stampedSteps(key, root, CSS.escape(tag));
+    lines.set(name, drawn);
+  }
+  return drawn;
+}
+
 /** `el`'s place among the elements its line draws: where it is found again once the page draws it anew. */
 function* placeSteps(el: Element, root: string): Steps<number> {
   const own = lineKeyOf(el, root);
@@ -1251,6 +1294,8 @@ interface Gate {
   around: Map<Element, Map<string, string>>;
   /** For a change: the longhands its step isn't drawn on, on an element, which the written change doesn't win there: a side of the part another rule sets (a cell's `pr-0`), one past its sides (a parent's `space-y` sets a child's top margin that its own `mt-3` keeps). */
   beside: Map<Element, Set<string>>;
+  /** What stands beside the write on each drawn element with nothing drawn ({@link besidesSteps}), as a keep's check compares it. */
+  besides: Map<Element, [string, string][]>;
   /** For a change: every element of its reach the written class stands on once kept, drawn on or not (its declarations may lose there, its name doesn't). */
   carries: Element[];
   drawn: Element[];
@@ -1291,6 +1336,8 @@ interface Chosen {
   /** Where each declaration a write gives counts on an element (tune-holds.ts), judged once a pick. */
   holds: Holds;
   id: string;
+  /** What each element inside one a gate draws on computes with nothing drawn for a longhand it takes from it (a type size, a colour): what a count tells the ones that move from. */
+  inside: Map<Element, Map<string, string>>;
   /** The elements from where the click landed out to its frame, innermost first. */
   ladder: Element[];
   /** By the same keys, the elements a write may move, which the page's classes can't tell ({@link MayReach}). */
@@ -1352,18 +1399,6 @@ const atPath = (doc: Document, path: number[], tag: string): Element | null => {
     at = at?.children[index] ?? null;
   }
   return at?.localName === tag ? at : null;
-};
-
-/** A kept change with the elements its check reads. */
-const keptWith = (
-  kept: KeptCheck["changes"][number],
-  els: Element[]
-): KeptCheck["changes"][number] => {
-  keptEls.set(
-    kept,
-    els.map((el) => ({ el, path: pathOf(el), tag: el.localName }))
-  );
-  return kept;
 };
 
 /**
@@ -1433,15 +1468,21 @@ const keptAround = (el: Element): Element | null => {
  * Whether `el`, standing, is a node an update is about to drop: the update
  * drew its line (`key`) anew where it stands (an element at the key put in
  * since the check began, into an ancestor that holds `el`), and `el` is the
- * old drawing.
+ * old drawing. Where the page put nothing in since, none is.
  */
-const replacedNow = (el: Element, key: string, root: string): boolean =>
-  key !== "" &&
-  drawnHeard.size > 0 &&
-  !drawnAnew(el) &&
-  stamped(key, root, CSS.escape(el.localName)).some(
+function* replacedSteps(
+  el: Element,
+  key: string,
+  root: string,
+  lines: Lines
+): Steps<boolean> {
+  if (key === "" || drawnHeard.size === 0 || drawnAnew(el)) {
+    return false;
+  }
+  return (yield* drawnBySteps(lines, key, root, el.localName)).some(
     (one) => one !== el && drawnAnew(one) && keptAround(one)?.contains(el)
   );
+}
 
 /**
  * A kept change's elements now: those the check was made on while they
@@ -1454,38 +1495,42 @@ const replacedNow = (el: Element, key: string, root: string): boolean =>
  * read stands only as a node the update is about to drop: nothing of it is
  * read until the update has settled.
  */
-const keptNow = (
+function* keptNowSteps(
   kept: KeptCheck["changes"][number],
   root: string,
-  settled: boolean
-): Element[] | null | "settling" => {
+  settled: boolean,
+  lines: Lines
+): Steps<Element[] | null | "settling"> {
   const els = keptEls.get(kept);
   if (!els) {
     return null;
   }
-  if (
-    !settled &&
-    els.some(
-      (one, at) =>
-        one.el.isConnected &&
-        replacedNow(one.el, kept.each[at]?.key ?? "", root)
-    )
-  ) {
-    return "settling";
-  }
-  const now = els.map((one, at) => {
-    if (one.el.isConnected) {
-      return one.el;
+  for (const [at, { el }] of settled ? [] : els.entries()) {
+    yield;
+    if (
+      el.isConnected &&
+      (yield* replacedSteps(el, kept.each[at]?.key ?? "", root, lines))
+    ) {
+      return "settling";
     }
-    const placed = atPath(one.el.ownerDocument, one.path, one.tag);
+  }
+  const now: Element[] = [];
+  for (const [at, { el, path, tag }] of els.entries()) {
+    if (el.isConnected) {
+      now.push(el);
+      continue;
+    }
+    yield;
+    const placed = atPath(el.ownerDocument, path, tag);
     const was = kept.each[at]?.key ?? "";
     const key = placed ? lineKeyOf(placed, root) : null;
-    return placed && (was === "" || key === null || key === was)
-      ? placed
-      : null;
-  });
-  return now.every((el) => el !== null) ? (now as Element[]) : null;
-};
+    if (!placed || (was !== "" && key !== null && key !== was)) {
+      return null;
+    }
+    now.push(placed);
+  }
+  return now;
+}
 
 /** One element a kept change moves: its line, tag and place there, by which it is found again, and what each longhand the change sets computes on it as it was drawn. */
 interface KeptOn {
@@ -1579,6 +1624,11 @@ const unreadOf = (made: number, found: number, reached: number): TuneUnread => {
   return reached === 0 ? "width" : "state";
 };
 
+const waited = (ms: number): Promise<void> =>
+  new Promise((done) => {
+    setTimeout(done, ms);
+  });
+
 /** A kept change the page hasn't the write of yet: read, it proves the write neither way. */
 const lateRead = (change: TuneChange): KeptRead => ({
   change,
@@ -1587,8 +1637,20 @@ const lateRead = (change: TuneChange): KeptRead => ({
   unread: "late",
 });
 
-/** A kept change as its check read it: what the panel is told, and `settling` where an element read stands only as an old drawing its update is about to take out ({@link keptNow}). */
+/** A kept change as its check read it: what the panel is told, and `settling` where an element read stands only as an old drawing its update is about to take out ({@link keptNowSteps}). */
 type KeptRead = TuneHeld & { settling?: true };
+
+/**
+ * How a check reads the page: `settled` once the wait for an update to take
+ * an old drawing out is over, which reads one still standing as the page's
+ * own; `whole` for an answer, which says how many elements miss: a read
+ * that only asks whether every one shows the keep yet ends at the first
+ * that doesn't.
+ */
+interface KeptReading {
+  settled: boolean;
+  whole: boolean;
+}
 
 /** An element of a page served as written found again by what its stamp found it by ({@link KeptOn.named}): the one element of its tag with that `id`, or with that `class` text. */
 const foundAgain = ({ named, tag }: KeptOn): Element | undefined => {
@@ -3171,6 +3233,66 @@ function reachedFrom(built: Built, name: string): Set<string> {
   return met;
 }
 
+const BOX_SIDE = /^(?:margin|padding)-/u;
+/** The longhands whose value another is made of, on the element or on those inside it: lengths of the font, `currentcolor`, a box's percentages of the one round it. */
+const PASSED_ON = new Set([
+  "color",
+  "font-size",
+  "line-height",
+  ...DRAWN_LONGHANDS.filter((name) => BOX_SIDE.test(name)),
+]);
+/** Whether one of `names`, as rules declare them, sets `longhand`: itself, a shorthand of it, or a logical name that is it in some flow. */
+const setsOneOf = (names: ReadonlySet<string>, longhand: string): boolean => {
+  const set = (name: string) =>
+    names.has(name) || shorthandsOf(name).some((one) => names.has(one));
+  return (
+    set(longhand) ||
+    FLOWS.some((flow) => logicalNamesOf(longhand, flow).some(set))
+  );
+};
+/** By build and by the tests that turn, what they may move: every step of a scale turns the same. */
+const movesKept = new WeakMap<Built, Map<string, TestsMove | null>>();
+/** What the rules that make `tests` may move of the longhands Tune draws, and on whom ({@link TestsMove}): what they declare, and what a custom property they declare is read for; null for none. */
+function movesOf(built: Built, tests: readonly ClassTest[]): TestsMove | null {
+  const kept = movesKept.get(built) ?? new Map<string, TestsMove | null>();
+  movesKept.set(built, kept);
+  const key = tests.map(({ op, value }) => `${op}=${value}`).join(" ");
+  const had = kept.get(key);
+  if (had !== undefined) {
+    return had;
+  }
+  const rules = tests.flatMap((test) => test.rules);
+  const names = new Set(
+    rules.flatMap((rule) =>
+      rule.names.flatMap((name) =>
+        name.startsWith("--") ? [...reachedFrom(built, name)] : [name]
+      )
+    )
+  );
+  const wide =
+    names.has("all") || [...PASSED_ON].some((name) => names.has(name));
+  const own = DRAWN_LONGHANDS.filter((longhand) => setsOneOf(names, longhand));
+  const longhands = wide ? DRAWN_LONGHANDS : own;
+  const selectors = new Set([
+    ...rules
+      .filter((rule) => rule.names.some((name) => !name.startsWith("--")))
+      .map((rule) => rule.selector),
+    // Those whose rule reads a variable, and those whose own style names it.
+    ...[...names]
+      .filter((name) => name.startsWith("--"))
+      .flatMap((name) => [
+        ...(built.readBy.get(name) ?? []),
+        `[style*="${CSS.escape(name)}"]`,
+      ]),
+  ]);
+  const moves =
+    longhands.length > 0
+      ? { longhands, selector: `:is(${[...selectors].join(",")})`, wide }
+      : null;
+  kept.set(key, moves);
+  return moves;
+}
+
 /** What each of `names`, custom properties a deleted class declared, falls back to on `el` with the class gone. */
 const besideOn = (
   el: Element,
@@ -3979,6 +4101,7 @@ export function startTune(deps: TuneDeps) {
       gates: new Map(),
       given: new Given(holds),
       holds,
+      inside: new Map(),
       id: crypto.randomUUID().slice(0, 8),
       ladder: made.ladder,
       parts,
@@ -5446,6 +5569,7 @@ export function startTune(deps: TuneDeps) {
     const gate: Gate = {
       around: new Map(),
       beside: new Map(),
+      besides: new Map(),
       carries: [],
       drawn: [],
       fallbacks: new Map(),
@@ -5465,7 +5589,7 @@ export function startTune(deps: TuneDeps) {
       // Not offered as a write whose drawing shows all it moves: the agent's, drawn on the element alone.
       return gateOf(one, change, hold);
     }
-    await gateRead(one, plan, gate);
+    await gateRead(one, change, plan, gate);
     if (passed()) {
       return gateOf(one, change, hold);
     }
@@ -5561,6 +5685,7 @@ export function startTune(deps: TuneDeps) {
   /** A gate's reads past its batches, each in a task of its own: a radius's halves, the layout's resolved values a box moves, and whether a variable of the change feeds others below. */
   const gateRead = async (
     one: Chosen,
+    change: TuneChange,
     plan: GatePlan,
     gate: Gate
   ): Promise<void> => {
@@ -5568,14 +5693,61 @@ export function startTune(deps: TuneDeps) {
     if (plan.source && property === "radius") {
       roundHalves(gate);
     }
-    if (!inheritsLonghand(plan.part.longhand)) {
-      await nextTask();
-      await sliced(aroundAtRest(one, plan.part, gate));
-    }
+    await frames.settled();
+    await sliced(
+      inheritsLonghand(plan.part.longhand)
+        ? insideAtRest(one, plan, gate)
+        : aroundAtRest(one, plan.part, gate)
+    );
+    const drawn = new Set([one.el, ...gate.drawn]);
+    gate.besides = await sliced(besidesSteps(one, change, [...drawn]));
     const customs = customsWith(plan, one.holds, gate.drawn);
     if (customs.length > 0 && !gate.unsure) {
       await nextTask();
       gate.unsure = feedsBelow(one, plan.part, customs, gate.drawn);
+    }
+  };
+
+  /** Each element inside one the gate draws on, but those it draws on too and code, read at rest for the longhands it inherits from it ({@link Chosen.inside}): as the gate is read, before its first drawing, since taken off again for the read a drawing restyles every one of them twice, 58 ms in Chromium at 4x for the 614 elements of an empty state's figure. */
+  const insideAtRest = function* (
+    one: Chosen,
+    plan: GatePlan,
+    gate: Gate
+  ): Steps<void> {
+    const names = plan.longhands.filter(inheritsLonghand);
+    const drawn = new Set(gate.drawn);
+    const asks = new Map<Element, string[]>();
+    for (const root of gate.drawn) {
+      yield;
+      for (const el of root.querySelectorAll("*")) {
+        if (!(
+          drawn.has(el) ||
+          CODE_ELEMENTS.has(el.localName) ||
+          deps.own(el)
+        )) {
+          const had = one.inside.get(el);
+          asks.set(
+            el,
+            names.filter((name) => !had?.has(name))
+          );
+        }
+      }
+    }
+    const els = [...asks].filter(([, asked]) => asked.length > 0);
+    for (let at = 0; at < els.length; at += INSIDE_ELEMENTS) {
+      yield CUT;
+      const batch = els.slice(at, at + INSIDE_ELEMENTS);
+      const pairs = batch.flatMap(([el, asked]) =>
+        asked.map((name) => [el, name] as const)
+      );
+      const values = asPage(
+        batch.map(([el]) => el),
+        () => settledMany(pairs)
+      );
+      for (const [n, [el, name]] of pairs.entries()) {
+        const had = one.inside.get(el) ?? new Map<string, string>();
+        one.inside.set(el, had.set(name, values[n] ?? ""));
+      }
     }
   };
 
@@ -6154,12 +6326,14 @@ export function startTune(deps: TuneDeps) {
       : null;
   };
 
-  /** What `changes` move together by their classes' names past `declared`, the declarations they draw or write ({@link classTextOn}): each element read with each longhand that differs, and the changes, by their place, that put a class on it or on one holding it. */
-  const namedOf = (
-    one: Chosen,
-    changes: readonly TuneChange[],
-    declared: ReadonlyMap<Element, readonly (readonly [string, string])[]>
-  ): Named => {
+  /**
+   * Each element a write of `changes` puts classes on or takes them off
+   * whose class text then turns a test of the page's rules
+   * (tune-class-text.ts), so a rule matches there by the class's name alone,
+   * whatever the class declares; none before its gates are read. On few
+   * pages: a plugin's `[class*="rounded-"]`.
+   */
+  const turnedBy = (one: Chosen, changes: readonly TuneChange[]): Turned[] => {
     const on: Classed = new Map();
     for (const [at, change] of changes.entries()) {
       const classes = classesOf(one, change);
@@ -6179,105 +6353,183 @@ export function startTune(deps: TuneDeps) {
         on.set(el, had);
       }
     }
-    return on.size > 0 ? classTextOn(on, declared) : new Map();
-  };
-
-  /**
-   * What each element a write puts classes on or takes them off (`on`), and
-   * each element inside one, computes past `declared` (the write's own
-   * declarations, every change's at once) once those classes stand in its
-   * class attribute: where the page has rules that test a class
-   * attribute's text (tune-class-text.ts) and the write's classes turn one
-   * on an element, each longhand Tune draws, read with the declarations
-   * drawn and the classes put in the attributes for the read alone, then
-   * as they were, in this task. The longhands that differ, with what they
-   * compute so, and the changes whose classes stand on the element or one
-   * holding it. None where no test turns.
-   */
-  const classTextOn = (
-    on: Classed,
-    declared: ReadonlyMap<Element, readonly (readonly [string, string])[]>
-  ): Named => {
-    const turned = [...on].flatMap(([el, { added, removed, by }]) => {
-      const root = rootOf(el);
-      const tests = classTests(root, cascade.fresh(root)?.built ?? {});
+    return [...on].flatMap(([el, { added, removed, by }]) => {
+      const built = cascade.fresh(rootOf(el))?.built;
       const before = el.getAttribute("class");
       const after = classTextAfter(before ?? "", [...added], [...removed]);
-      return turnsAny(tests, before ?? "", after)
-        ? [{ el, before, after, by }]
+      const tests = built
+        ? turnedTests(built.classTests, before ?? "", after)
         : [];
+      const moves = built && tests.length > 0 ? movesOf(built, tests) : null;
+      return moves ? [{ el, before, after, by, moves }] : [];
     });
-    const out: Named = new Map();
-    if (turned.length === 0) {
-      return out;
+  };
+
+  /** The elements the rules that turn on `one` may give a longhand, itself and those inside it: matched as it stands and with the classes put in its attribute, no style asked for; every one inside them too where what they are given is passed on. */
+  const turnedOnSteps = function* ({
+    after,
+    before,
+    el,
+    moves,
+  }: Turned): Steps<Set<Element>> {
+    const { selector, wide } = moves;
+    const matched = () => [
+      ...(el.matches(selector) ? [el] : []),
+      ...el.querySelectorAll(selector),
+    ];
+    const found = new Set(matched());
+    yield;
+    withClass(el, before, after, () => {
+      for (const each of matched()) {
+        found.add(each);
+      }
+    });
+    for (const each of wide ? [...found] : []) {
+      yield;
+      for (const inside of each.querySelectorAll("*")) {
+        found.add(inside);
+      }
     }
-    // Each element read, with the changes whose classes stand on it or on one holding it; CawCo's own elements are never the page's.
-    const read = new Map<Element, Set<number>>();
-    for (const { el, by } of turned) {
-      for (const each of [el, ...el.querySelectorAll("*")]) {
+    return found;
+  };
+
+  /** `take`'s answer with `after` for `el`'s class attribute, which says `before` again once it returns. */
+  const withClass = <T>(
+    el: Element,
+    before: string | null,
+    after: string,
+    take: () => T
+  ): T => {
+    el.setAttribute("class", after);
+    try {
+      return take();
+    } finally {
+      if (before === null) {
+        el.removeAttribute("class");
+      } else {
+        el.setAttribute("class", before);
+      }
+    }
+  };
+
+  /** Each element a rule that turns on one of `turned` may give a longhand ({@link turnedOnSteps}), with those longhands and the changes that turn it; never CawCo's own. */
+  const underSteps = function* (
+    turned: readonly Turned[]
+  ): Steps<Map<Element, { by: Set<number>; longhands: Set<string> }>> {
+    const under = new Map<
+      Element,
+      { by: Set<number>; longhands: Set<string> }
+    >();
+    for (const one of turned) {
+      yield;
+      for (const each of yield* turnedOnSteps(one)) {
         if (!deps.own(each)) {
-          read.set(each, new Set([...(read.get(each) ?? []), ...by]));
+          const had = under.get(each);
+          under.set(each, {
+            by: new Set([...(had?.by ?? []), ...one.by]),
+            longhands: new Set([
+              ...(had?.longhands ?? []),
+              ...one.moves.longhands,
+            ]),
+          });
         }
       }
     }
-    const els = [...read.keys()];
-    const wanted = new Map<Element, readonly (readonly [string, string])[]>(
-      els.map((el) => [el, declared.get(el) ?? []])
-    );
-    for (const [el, declarations] of declared) {
-      wanted.set(el, declarations);
-    }
-    const readAll = () =>
-      els.map((el) => {
-        const style = styleOf(el);
-        return DRAWN_LONGHANDS.map((name) => style.getPropertyValue(name));
-      });
-    // With nothing drawn first, which a count of who moves compares with once the drawing has settled (`namedMovedSteps`).
-    const [rest, without, withClasses] = drawings.atRest(
-      [...wanted.keys()],
-      () => {
-        const none = readAll();
-        return [
-          none,
-          ...withInline(wanted, () => {
-            const was = readAll();
-            for (const { el, after } of turned) {
-              el.setAttribute("class", after);
-            }
-            try {
-              return [was, readAll()] as const;
-            } finally {
-              for (const { el, before } of turned) {
-                if (before === null) {
-                  el.removeAttribute("class");
-                } else {
-                  el.setAttribute("class", before);
-                }
-              }
-            }
-          }),
-        ] as const;
-      }
-    );
-    for (const [at, el] of els.entries()) {
-      const moved = DRAWN_LONGHANDS.flatMap((name, n): [string, string][] => {
-        const now = withClasses[at]?.[n] ?? "";
-        return now === (without[at]?.[n] ?? "") ? [] : [[name, now]];
-      });
-      if (moved.length > 0) {
-        out.set(el, {
-          declarations: moved,
-          by: read.get(el) ?? new Set(),
-          rest: new Map(
-            moved.map(([name]) => [
-              name,
-              rest[at]?.[DRAWN_LONGHANDS.indexOf(name)] ?? "",
-            ])
-          ),
+    return under;
+  };
+
+  /**
+   * What each element the rules that turn may move ({@link underSteps})
+   * computes past `declared` (the write's own declarations, every change's
+   * at once) once the classes of `turned` ({@link turnedBy}) stand in the
+   * attributes: each longhand they may move, read with the declarations
+   * drawn, then, in tasks of their own, with the classes put in too. The
+   * longhands that differ, with what they compute so, and the changes whose
+   * classes stand on the element or one holding it. Every longhand Tune
+   * draws read on every element inside, in the task that drew a step, was
+   * 57 ms for an empty state's 614 in Chromium and 58 in WebKit.
+   */
+  const namedSteps = function* (
+    turned: readonly Turned[],
+    declared: ReadonlyMap<Element, readonly (readonly [string, string])[]>
+  ): Steps<Named> {
+    const out: Named = new Map();
+    const under = yield* underSteps(turned);
+    /** Each element's longhands as they compute with the classes of `classed` in. */
+    const readWith = function* (classed: readonly Turned[]) {
+      const read = new Map<Element, [string, string][]>();
+      yield* sizedSteps([...under], (batch) => {
+        const els = batch.map(([el]) => el);
+        withClasses(classed, declared, els, () => {
+          for (const [el, { longhands }] of batch) {
+            const style = styleOf(el);
+            read.set(
+              el,
+              [...longhands].map((name) => [name, style.getPropertyValue(name)])
+            );
+          }
         });
+      });
+      return read;
+    };
+    const was = yield* readWith([]);
+    const now = yield* readWith(turned);
+    for (const [el, { by }] of under) {
+      const before = new Map(was.get(el));
+      const moved = (now.get(el) ?? []).filter(
+        ([name, value]) => value !== before.get(name)
+      );
+      if (moved.length > 0) {
+        out.set(el, { by, declarations: moved });
       }
     }
     return out;
+  };
+
+  /** `take`'s answer for `els` with `declared` drawn on them and on what they stand in, and the classes `turned` say in the attributes, which are as they were once it returns. */
+  const withClasses = <T>(
+    turned: readonly Turned[],
+    declared: ReadonlyMap<Element, readonly (readonly [string, string])[]>,
+    els: readonly Element[],
+    take: () => T
+  ): T => {
+    const around = new Set(els.flatMap(chainOf));
+    const wanted = new Map(els.map((el) => [el, declared.get(el) ?? []]));
+    for (const [el, declarations] of declared) {
+      if (around.has(el)) {
+        wanted.set(el, declarations);
+      }
+    }
+    const classed = turned.filter(({ el }) => around.has(el));
+    const read = classed.reduce(
+      (inner, { after, before, el }) =>
+        () =>
+          withClass(el, before, after, inner),
+      take
+    );
+    return drawings.atRest([...wanted.keys()], () =>
+      withInline(wanted, read, classed.length > 0 ? null : undefined)
+    );
+  };
+
+  /** What the classes `changes` write move by their names past what they draw ({@link namedSteps}), read in slices; nothing where no test turns; null once `live` says no. */
+  const namedOf = async (
+    one: Chosen,
+    changes: TuneChange[],
+    live: () => boolean
+  ): Promise<Named | null> => {
+    const turned = turnedBy(one, changes);
+    if (turned.length === 0) {
+      return new Map();
+    }
+    await frames.settled();
+    return live()
+      ? sliced(
+          namedSteps(turned, drawingOf(one, changes, new Map()).drawn),
+          live,
+          frames.settled
+        )
+      : null;
   };
 
   /** A step's declarations as they are drawn on `el`, and written: those of longhands the written change doesn't win there left out ({@link Gate.beside}), a shorthand split to leave them; whole where it can't be, which its gate says. */
@@ -6311,9 +6563,14 @@ export function startTune(deps: TuneDeps) {
   const drawHeld = () => {
     const wanted = new Map<Element, [string, string][]>();
     const stated = new Map<Element, DrawnState[]>();
-    for (const { drawn, states } of held.values()) {
+    // What a keep wrote first: a step pressed since is drawn over it.
+    for (const { drawn, states } of [...landing.values(), ...held.values()]) {
       for (const [el, declarations] of drawn) {
-        wanted.set(el, [...(wanted.get(el) ?? []), ...declarations]);
+        const over = new Set(declarations.map(([name]) => name));
+        wanted.set(el, [
+          ...(wanted.get(el) ?? []).filter(([name]) => !over.has(name)),
+          ...declarations,
+        ]);
       }
       for (const [el, each] of states) {
         stated.set(el, [...(stated.get(el) ?? []), ...each]);
@@ -6331,6 +6588,8 @@ export function startTune(deps: TuneDeps) {
     again: boolean;
     ask: number;
     changes: TuneChange[];
+    /** What its classes move by their names ({@link namedOf}), once read. */
+    named?: Named;
   }
   /** Each chosen element's newest preview: an older one waiting a frame for its glide draws nothing, and a stylesheet change draws this one again, drawn already or not. */
   const latest = new Map<string, Asked>();
@@ -6344,10 +6603,12 @@ export function startTune(deps: TuneDeps) {
   /** The newest preview `one` waits on drawn once its gates are read: a newer one asked while they are read is gated and drawn instead. */
   const gateThenDraw = async (one: Chosen): Promise<void> => {
     for (let next = waiting.get(one.id); next; next = waiting.get(one.id)) {
+      const live = () => waiting.get(one.id) === next;
       await gatesOf(one, next.changes);
-      if (waiting.get(one.id) === next) {
+      const named = live() ? await namedOf(one, next.changes, live) : null;
+      if (named && live()) {
         waiting.delete(one.id);
-        draw(one, next);
+        draw(one, { ...next, named });
         return;
       }
     }
@@ -6386,8 +6647,8 @@ export function startTune(deps: TuneDeps) {
         : sourceKey(p, change.scope, change.source);
       return p >= 0 && !one.gates.has(key);
     });
-    if (due) {
-      // A first use: the gates read in tasks of their own; the newest preview asked meanwhile is drawn after.
+    if (due || !(asked.named || turnedBy(one, changes).length === 0)) {
+      // A first use, or classes that move more by their names: read in tasks of their own; the newest preview asked meanwhile is drawn after.
       const had = waiting.has(id);
       waiting.set(id, asked);
       if (!had) {
@@ -6472,11 +6733,12 @@ export function startTune(deps: TuneDeps) {
    * `changes` that inherits (a type size, a colour) from an element the
    * drawing sets it on ({@link inheritedFrom}), and compute otherwise for it
    * than at rest: the inheritors a count of who moves counts too. What
-   * they settle at is read an element a step; what they compute with the
-   * drawing taken off, a group of those it is set on a step, each with
-   * every one inside it that it is set on too (one whose drawing is off
-   * while another's above it stands would take that one's), transitions
-   * held on the group and all under it while it is off.
+   * they settle at is read an element a step; what they compute at rest was
+   * read with the gate ({@link insideAtRest}), or for one mounted since, with
+   * the drawing taken off a group of those it is set on, each with every
+   * one inside it that it is set on too (one whose drawing is off while
+   * another's above it stands would take that one's), transitions held on
+   * the group and all under it while it is off.
    */
   const inheritorsMovedSteps = function* (
     one: Chosen,
@@ -6490,17 +6752,31 @@ export function startTune(deps: TuneDeps) {
         continue;
       }
       const now = yield* settledSteps(pairs);
-      const rest = drawings.atRest(
-        group,
-        () => pairs.map(([el, name]) => styleOf(el).getPropertyValue(name)),
-        under
+      // One the page mounted since its gate was read is read with the drawing off.
+      const unread = pairs.filter(
+        ([el, name]) => !one.inside.get(el)?.has(name)
       );
+      const late = new Map<Element, Map<string, string>>();
+      if (unread.length > 0) {
+        drawings.atRest(
+          group,
+          () => {
+            for (const [el, name] of unread) {
+              const value = styleOf(el).getPropertyValue(name);
+              late.set(el, (late.get(el) ?? new Map()).set(name, value));
+            }
+          },
+          under
+        );
+      }
       for (const [at, [el, name]] of pairs.entries()) {
-        if (!sameOn(el, name, now[at] ?? "", rest[at] ?? "")) {
+        const rest =
+          one.inside.get(el)?.get(name) ?? late.get(el)?.get(name) ?? "";
+        if (!sameOn(el, name, now[at] ?? "", rest)) {
           moved.add(el);
         }
       }
-      yield;
+      yield CUT;
     }
     return [...moved];
   };
@@ -6563,7 +6839,7 @@ export function startTune(deps: TuneDeps) {
     return roots;
   };
 
-  /** The elements of the chosen one's frame its last drawing's classes move by their names ({@link drawnNamed}) from where they rest, as read before it was drawn: each that settles otherwise now for a longhand they move. */
+  /** The elements of the chosen one's frame its last drawing's classes move by their names ({@link drawnNamed}) from where they rest, read with the drawing off: each that settles otherwise now for a longhand they move. */
   const namedMovedSteps = function* (one: Chosen): Steps<Element[]> {
     const frame = frameOf(one.el);
     const named = [...(drawnNamed.get(one.id) ?? [])].filter(
@@ -6573,16 +6849,21 @@ export function startTune(deps: TuneDeps) {
       declarations.map(([name]) => [el, name] as const)
     );
     const now = yield* settledSteps(pairs);
-    const rests = new Map(named);
-    return [
-      ...new Set(
-        pairs.flatMap(([el, name], at) =>
-          sameOn(el, name, now[at] ?? "", rests.get(el)?.rest.get(name) ?? "")
-            ? []
-            : [el]
-        )
-      ),
-    ];
+    const moved = new Set<Element>();
+    for (let at = 0; at < pairs.length; at += GATE_ELEMENTS) {
+      yield CUT;
+      const batch = pairs.slice(at, at + GATE_ELEMENTS);
+      const rest = asPage(
+        batch.map(([el]) => el),
+        () => batch.map(([el, name]) => styleOf(el).getPropertyValue(name))
+      );
+      for (const [b, [el, name]] of batch.entries()) {
+        if (!sameOn(el, name, now[at + b] ?? "", rest[b] ?? "")) {
+          moved.add(el);
+        }
+      }
+    }
+    return [...moved];
   };
 
   /** The elements of the chosen one's frame a drawn change moves from where they rest: each it is drawn on, by the sides it sets; each whose value follows another's ({@link Gate.around}), by every side; a code element ({@link CODE_ELEMENTS}) never. */
@@ -6653,9 +6934,12 @@ export function startTune(deps: TuneDeps) {
     });
   };
 
-  /** One task (3.5a.2): every change's declarations set on the elements it moves, the previous step's taken off, the first step of each source proven on the element. */
-  const draw = (one: Chosen, asked: Asked) => {
-    const { again, ask, changes } = asked;
+  /** What `changes` draw on each element they move, with what the classes they write move by their names (`named`, {@link namedOf}). */
+  const drawingOf = (
+    one: Chosen,
+    changes: TuneChange[],
+    named: Named
+  ): Drawing => {
     const drawing: Drawing = {
       drawn: new Map(),
       failed: [],
@@ -6671,13 +6955,17 @@ export function startTune(deps: TuneDeps) {
     ]) {
       drawOne(one, change, at, drawing);
     }
-    // What the classes they write move by their names, every change's at once, drawn with them.
-    const named = namedOf(one, changes, drawing.drawn);
-    drawnNamed.set(one.id, named);
     for (const [el, { declarations }] of named) {
       addDrawn(drawing, el, declarations);
     }
-    const { drawn, failed, proofs, states } = drawing;
+    return drawing;
+  };
+
+  /** One task (3.5a.2): every change's declarations set on the elements it moves, the previous step's taken off, the first step of each source proven on the element. */
+  const draw = (one: Chosen, asked: Asked) => {
+    const { again, ask, changes, named = new Map() } = asked;
+    drawnNamed.set(one.id, named);
+    const { drawn, failed, proofs, states } = drawingOf(one, changes, named);
     if (!again) {
       const prev = held.get(one.id)?.drawn.keys() ?? [];
       if (glide(new Set([...prev, ...drawn.keys()])).length > 0) {
@@ -6876,12 +7164,14 @@ export function startTune(deps: TuneDeps) {
   /** What was read of whom a chosen element's changes move, let go: found and read again as it is next asked for. A gate being read now lands in the map let go, and is read again ({@link gateOf}). */
   const gatesGone = (one: Chosen): void => {
     one.gates = new Map();
+    one.inside.clear();
     one.reaches.clear();
     one.mayReach.clear();
   };
 
   /** Every chosen element drawn again: its reach found anew and its gates read again (after the page's sheets changed, or a drawn element was replaced). */
   const redraw = () => {
+    landingLeft();
     for (const [id, next] of [...latest]) {
       const one = chosen.get(id);
       if (one) {
@@ -7111,162 +7401,326 @@ export function startTune(deps: TuneDeps) {
 
   /* A keep's check ------------------------------------------------------ */
 
+  /** Whether the page's dev server said an update holding the files of a write landed: its word is of this page's own modules, a width's document runs its own. */
+  const broughtFor = (
+    { files, sheet }: Written,
+    read: readonly { el: Element }[]
+  ): boolean =>
+    read.every(({ el }) => el.ownerDocument === document) &&
+    files.every((file) => {
+      const at = writtenAt.get(file);
+      return at !== undefined && updates.brought(file, at, sheet);
+    });
+
   /**
    * Whether the page has a kept change's write (tune-arrived.ts): its text
    * stands on an element read that bears it, or in the page's sheets, or
    * the server's update that holds its files landed. Only then has a write
    * that doesn't show missed.
    */
-  const arrived = (
+  const arrivedSteps = function* (
     { written }: KeptCheck["changes"][number],
     read: readonly { el: Element; one: KeptOn }[]
-  ): boolean => {
+  ): Steps<boolean> {
     if (!written) {
       return false;
     }
-    // The server's word is of this page's own modules: a width's document runs its own.
-    const brought =
-      read.every(({ el }) => el.ownerDocument === document) &&
-      written.files.every((file) => {
-        const at = writtenAt.get(file);
-        return at !== undefined && updates.brought(file, at, written.sheet);
-      });
+    const brought = broughtFor(written, read);
     const env = envFor();
-    const roots = [...new Set(read.map(({ el }) => rootOf(el)))];
-    for (const root of roots.filter((each) => !env.installedOf(each))) {
-      // The page's sheets as they stand now, read again: asked once more when they are.
-      cascade.ensure(root).catch(() => undefined);
+    for (const root of new Set(read.map(({ el }) => rootOf(el)))) {
+      yield;
+      const built = env.installedOf(root)?.built;
+      if (!built) {
+        // The page's sheets as they stand now, read again: asked once more when they are.
+        cascade.ensure(root).catch(() => undefined);
+      } else if (ruled(written, built)) {
+        // The sheets hold a rule's text for every element read, whichever is asked of.
+        const bearing = read
+          .filter(({ el, one }) => one.bears && rootOf(el) === root)
+          .map(({ el }) => ({ el, style: env.inlineOf(el) }));
+        if (
+          brought ||
+          [null, ...bearing].some((on) => textStands(written, on, built))
+        ) {
+          return true;
+        }
+      }
     }
-    return read.some(({ el, one }) => {
-      const built = env.installedOf(rootOf(el))?.built;
-      return (
-        built !== undefined &&
-        ruled(written, built) &&
-        (brought ||
-          textStands(
-            written,
-            one.bears ? { el, style: env.inlineOf(el) } : null,
-            built
-          ))
-      );
-    });
+    return false;
   };
 
-  /** What a kept change gives once its files reach the page: each element the written change wins on, at the widths it covers, read against what it computed as drawn; a write that doesn't show on a page that hasn't it is unread, `late` ({@link arrived}); `settled` once the wait for an update to take an old drawing out is over, which reads an old drawing still standing as the page's own. */
-  const checkKept = (check: KeptCheck, settled = false): KeptRead[] => {
-    const root = [...chosen.values()][0]?.root ?? "";
-    const flow = [...chosen.values()][0]?.read.flows;
-    /** The longhands any change of the keep is for on `el`, and their logical names: a Remove's the sides it takes. */
-    const keptFor = (el: Element): Set<string> =>
-      new Set(
-        check.kept.flatMap((change) =>
-          setLonghands(change).flatMap((longhand) => [
-            longhand,
-            ...logicalNamesOf(longhand, flow?.get(el) ?? "lt"),
-          ])
+  /** Each element a kept change was read on as it stands now, with what its check holds of it: itself or what took its place, else the one its line draws at its place. */
+  const keptFoundSteps = function* (
+    { each }: KeptCheck["changes"][number],
+    standing: Element[] | null,
+    root: string,
+    lines: Lines
+  ): Steps<{ el: Element; one: KeptOn }[]> {
+    const found: { el: Element; one: KeptOn }[] = [];
+    for (const [at, one] of each.entries()) {
+      const el =
+        standing?.[at] ??
+        (yield* drawnBySteps(lines, one.key, root, one.tag))[one.at] ??
+        foundAgain(one);
+      if (el) {
+        found.push({ el, one });
+      }
+    }
+    return found;
+  };
+
+  /** Whether an element shows what a kept change gives, and every other longhand of the declaration it wrote that computes otherwise than before the keep, but one a change of the keep is for (a field's row gap from a class, its column gap from a rule), the keep's own. */
+  const keptShown = (
+    check: KeptCheck,
+    change: TuneChange,
+    { el, one }: { el: Element; one: KeptOn }
+  ): { moved: string[]; shows: boolean } => {
+    const style = styleOf(el);
+    const flow = [...chosen.values()][0]?.read.flows.get(el) ?? "lt";
+    const own = new Set(one.values.map(([name]) => name));
+    // A Remove's are the sides it takes; each by its logical names too.
+    for (const longhand of one.besides
+      ? check.kept.flatMap(setLonghands)
+      : []) {
+      own.add(longhand);
+      for (const name of logicalNamesOf(longhand, flow)) {
+        own.add(name);
+      }
+    }
+    return {
+      shows: one.values.every(([longhand, value]) =>
+        sameOn(el, longhand, style.getPropertyValue(longhand), value)
+      ),
+      moved: (one.besides ?? [])
+        .filter(
+          ([name, was]) =>
+            !own.has(name) &&
+            besideMoved(name, was, besideValue(style, name, change), change)
         )
-      );
-    return check.changes.map((entry): KeptRead => {
-      const { beaten, change, covers, each } = entry;
-      // The elements the check was made on, while the page that made it stands: a hot update may leave them no place to be found again by (a React fiber kept across it, a library's shared place).
-      const standing = keptNow(entry, root, settled);
-      // An element read stands only as the old drawing of a line its update drew anew: nothing is read till the update takes it out.
-      if (standing === "settling") {
-        return { change, held: null, missed: 0, settling: true };
-      }
-      const found = each.flatMap((one, at) => {
-        const el =
-          standing?.[at] ??
-          stamped(one.key, root, CSS.escape(one.tag))[one.at] ??
-          foundAgain(one);
-        return el ? [{ el, one }] : [];
-      });
-      const reached = found.filter(({ el }) => reachedAt(el, covers, beaten));
-      const reach = reached.filter(({ el, one }) => standsStill(el, one));
-      // None of them read: none on the page (its own update took them away, their layer closed, the route changed), or none at a width or in a state the change counts at. Nothing proves the write either way.
-      if (reach.length === 0) {
-        return {
-          change,
-          held: null,
-          missed: 0,
-          unread: unreadOf(each.length, found.length, reached.length),
-        };
-      }
-      // With Tune's drawing off: a step pressed since the keep is not what the files gave.
-      const { missed, moved } = asPage(
-        reach.map(({ el }) => el),
-        () => ({
-          missed: reach.filter(({ el, one }) => {
-            const style = styleOf(el);
-            return one.values.some(
-              ([longhand, value]) =>
-                !sameOn(el, longhand, style.getPropertyValue(longhand), value)
-            );
-          }).length,
-          // Every other longhand of the declaration it wrote computes as it did before the keep, but one a change of the keep is for (a field's row gap from a class, its column gap from a rule), the keep's own.
-          moved: [
-            ...new Set(
-              reach.flatMap(({ el, one }) => {
-                const style = styleOf(el);
-                const own = new Set([
-                  ...keptFor(el),
-                  ...one.values.map(([name]) => name),
-                ]);
-                return (one.besides ?? [])
-                  .filter(([name]) => !own.has(name))
-                  .filter(([name, was]) =>
-                    besideMoved(
-                      name,
-                      was,
-                      besideValue(style, name, change),
-                      change
-                    )
-                  )
-                  .map(([name]) => name);
-              })
-            ),
-          ],
-        })
-      );
-      const shows = missed === 0 && moved.length === 0;
-      if (!shows && entry.written && !arrived(entry, reach)) {
-        return lateRead(change);
-      }
-      return {
-        change,
-        held: shows,
-        missed,
-        ...(moved.length > 0 ? { moved } : {}),
-      };
-    });
+        .map(([name]) => name),
+    };
   };
 
   /**
-   * A keep's check read once no element read stands only as an old drawing
-   * its update is about to take out ({@link keptNow}); null while one does,
-   * unless `standing` says one that stood this long is the page's own (an
-   * agent's check, a whole wait after the update last heard), which reads it.
-   * A write's check waits for it till its deadline ({@link KEPT_ANSWER_MS}).
+   * What `reach` shows of a kept change ({@link keptShown}), a few
+   * elements a step (tune-slices.ts `sizedSteps`), with Tune's drawing off: a step pressed
+   * since the keep is not what the files gave. How many don't show it and
+   * what moved beside it, read no further than the first that differs
+   * unless `whole`; null where one has left the page since it was found.
    */
-  const settledRead = (
+  const keptShowsSteps = function* (
     check: KeptCheck,
-    standing: boolean
-  ): KeptRead[] | null => {
-    const now = checkKept(check);
-    if (!now.some((each) => each.settling)) {
-      return now;
+    change: TuneChange,
+    reach: readonly { el: Element; one: KeptOn }[],
+    whole: boolean
+  ): Steps<{ missed: number; moved: string[] } | null> {
+    let missed = 0;
+    let left = false;
+    const moved = new Set<string>();
+    yield* sizedSteps(reach, (batch) => {
+      left = batch.some(({ el }) => !el.isConnected);
+      if (left) {
+        return "stop";
+      }
+      const read = asPage(
+        batch.map(({ el }) => el),
+        () => batch.map((each) => keptShown(check, change, each))
+      );
+      for (const one of read) {
+        missed += one.shows ? 0 : 1;
+        for (const name of one.moved) {
+          moved.add(name);
+        }
+      }
+      return !whole && missed + moved.size > 0 ? "stop" : undefined;
+    });
+    return left ? null : { missed, moved: [...moved] };
+  };
+
+  /** What one kept change gives once its files reach the page: each element the written change wins on, at the widths it covers, read against what it computed as drawn; a write that doesn't show on a page that hasn't it is unread, `late` ({@link arrivedSteps}). */
+  const keptReadSteps = function* (
+    check: KeptCheck,
+    entry: KeptCheck["changes"][number],
+    { settled, whole }: KeptReading,
+    lines: Lines
+  ): Steps<KeptRead> {
+    const { beaten, change, covers, each } = entry;
+    const root = [...chosen.values()][0]?.root ?? "";
+    const settling: KeptRead = {
+      change,
+      held: null,
+      missed: 0,
+      settling: true,
+    };
+    // The elements the check was made on, while the page that made it stands: a hot update may leave them no place to be found again by (a React fiber kept across it, a library's shared place).
+    const standing = yield* keptNowSteps(entry, root, settled, lines);
+    // An element read stands only as the old drawing of a line its update drew anew: nothing is read till the update takes it out.
+    if (standing === "settling") {
+      return settling;
     }
-    return standing ? checkKept(check, true) : null;
+    const found = yield* keptFoundSteps(entry, standing, root, lines);
+    yield;
+    const reached = found.filter(({ el }) => reachedAt(el, covers, beaten));
+    const reach = reached.filter(({ el, one }) => standsStill(el, one));
+    // None of them read: none on the page (its own update took them away, their layer closed, the route changed), or none at a width or in a state the change counts at. Nothing proves the write either way.
+    if (reach.length === 0) {
+      return {
+        change,
+        held: null,
+        missed: 0,
+        unread: unreadOf(each.length, found.length, reached.length),
+      };
+    }
+    const shown = yield* keptShowsSteps(check, change, reach, whole);
+    if (!shown) {
+      return settled ? lateRead(change) : settling;
+    }
+    const { missed, moved } = shown;
+    const shows = missed === 0 && moved.length === 0;
+    if (!shows && entry.written && !(yield* arrivedSteps(entry, reach))) {
+      return lateRead(change);
+    }
+    return {
+      change,
+      held: shows,
+      missed,
+      ...(moved.length > 0 ? { moved } : {}),
+    };
+  };
+
+  /** Whether the page has every write of a keep, by its text or its server's word ({@link arrivedSteps}), no style asked for. */
+  const hereSteps = function* (check: KeptCheck): Steps<boolean> {
+    const root = [...chosen.values()][0]?.root ?? "";
+    const lines: Lines = new Map();
+    for (const entry of check.changes) {
+      const standing = yield* keptNowSteps(entry, root, false, lines);
+      if (standing === "settling") {
+        return false;
+      }
+      const found = yield* keptFoundSteps(entry, standing, root, lines);
+      if (!(yield* arrivedSteps(entry, found))) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  /** A keep's check read ({@link keptReadSteps}), change by change; unless `whole`, up to the first that doesn't show, which it ends on. */
+  const checkKeptSteps = function* (
+    check: KeptCheck,
+    reading: KeptReading
+  ): Steps<KeptRead[]> {
+    const lines: Lines = new Map();
+    const now: KeptRead[] = [];
+    for (const entry of check.changes) {
+      const read = yield* keptReadSteps(check, entry, reading, lines);
+      now.push(read);
+      if (!reading.whole && read.held !== true) {
+        break;
+      }
+    }
+    return now;
+  };
+
+  /**
+   * A keep's check read in tasks a slicer cuts apart, what the page left due
+   * settled ahead of each. Made and read in one task, the check of a fill
+   * at every use of the session chip (79 elements) was 146 ms in WebKit and
+   * 163 in Chromium; read again every 100 ms while a step stood drawn, the
+   * config rail's were 190 to 321 ms each, 62 of them between a press and
+   * its answer. Null once `live` says no.
+   */
+  const checkKept = async (
+    check: KeptCheck,
+    reading: KeptReading,
+    live: () => boolean
+  ): Promise<KeptRead[] | null> => {
+    await frames.settled();
+    return live()
+      ? sliced(checkKeptSteps(check, reading), live, frames.settled)
+      : null;
   };
 
   /** What the page puts in is heard for each check from its start till its answer ({@link holdDrawn}), each let go as it is answered. */
   const drawnHeld = new Map<number, () => void>();
+
+  /**
+   * What a keep wrote, drawn from Keep until its check answers, by the
+   * check's ask: the page takes seconds to have the write, and with its
+   * drawing let go at Keep an element went back to its old value till then
+   * (the config rail's corners 8px for 1.8 s, between a drawn 4px and the
+   * written one).
+   */
+  const landing = new Map<
+    number,
+    Pick<Drawing, "drawn" | "states"> & { changes: TuneChange[]; id: string }
+  >();
+
+  /** `one`'s kept `changes` drawn till their check `ask` answers, with what their classes move by their names (`named`). */
+  const drawLanding = (
+    one: Chosen,
+    changes: TuneChange[],
+    ask: number,
+    named: Named
+  ) => {
+    const { drawn, states } = drawingOf(one, changes, named);
+    landing.set(ask, { changes, drawn, id: one.id, states });
+  };
+
+  /** Changes handed to the agent, those the hub refused to write among them, drawn no more as what a keep of theirs wrote. */
+  const landNone = async (
+    one: Chosen,
+    handed: readonly TuneChange[]
+  ): Promise<void> => {
+    const gone = new Set(handed.map((change) => JSON.stringify(change)));
+    for (const [ask, { changes, id }] of landing) {
+      const left = changes.filter(
+        (change) => !gone.has(JSON.stringify(change))
+      );
+      if (id !== one.id || left.length === changes.length) {
+        continue;
+      }
+      const named = await namedOf(one, left, () => landing.has(ask));
+      if (named && left.length > 0) {
+        drawLanding(one, left, ask, named);
+      } else {
+        landing.delete(ask);
+      }
+    }
+  };
+
+  /** What a keep drew that the page has taken out since is let go: what stands in its place is drawn from the file. */
+  const landingLeft = () => {
+    if (landing.size === 0) {
+      return;
+    }
+    for (const { drawn } of landing.values()) {
+      for (const el of [...drawn.keys()]) {
+        if (!el.isConnected) {
+          drawn.delete(el);
+        }
+      }
+    }
+    drawHeld();
+  };
+
+  /** What the keeps of `asks` wrote drawn no more: the page shows its own. */
+  const landingOver = (asks: readonly number[]) => {
+    if (landing.size === 0) {
+      return;
+    }
+    for (const ask of asks) {
+      landing.delete(ask);
+    }
+    drawHeld();
+  };
 
   /** A keep's check answered: each write the page has and doesn't show recorded as failed (the panel puts it back), then the panel told; `unseen` where the read failed. */
   const answered = (check: KeptCheck, answers: KeptRead[], unseen = false) => {
     sessionStorage.removeItem(KEPT_KEY);
     drawnHeld.get(check.ask)?.();
     drawnHeld.delete(check.ask);
+    landingOver([check.ask]);
     for (const [at, one] of check.changes.entries()) {
       if (!unseen && one.write && answers[at]?.held === false) {
         failedWrites.set(
@@ -7364,27 +7818,31 @@ export function startTune(deps: TuneDeps) {
     };
   };
 
-  /** What `changes` declare on every element they move as they will be written: a deletion's fallbacks, a step's declarations whole (its drawing may hold a radius at half the box). */
-  const keptDeclared = (
+  /** What `changes` declare on every element they move as they will be written: a deletion's fallbacks, a step's declarations whole (its drawing may hold a radius at half the box); why one can't be told to count into `doubt`. */
+  const keptDeclaredSteps = function* (
     one: Chosen,
     changes: TuneChange[],
-    doubt: { why: string | null } = { why: null }
-  ): Map<Element, [string, string][]> => {
+    doubt: { why: string | null }
+  ): Steps<Map<Element, [string, string][]>> {
     const out = new Map<Element, [string, string][]>();
     for (const change of changes) {
-      for (const [el, declarations] of declaredBy(one, change, doubt)) {
+      for (const [el, declarations] of yield* declaredBySteps(
+        one,
+        change,
+        doubt
+      )) {
         out.set(el, [...(out.get(el) ?? []), ...declarations]);
       }
     }
     return out;
   };
 
-  /** What one change declares on each element it moves as it will be written ({@link keptDeclared}), its doubt into `doubt`. */
-  const declaredBy = (
+  /** What one change declares on each element it moves as it will be written ({@link keptDeclaredSteps}), its doubt into `doubt`: an element a step. */
+  const declaredBySteps = function* (
     one: Chosen,
     change: TuneChange,
     doubt: { why: string | null }
-  ): [Element, [string, string][]][] => {
+  ): Steps<[Element, [string, string][]][]> {
     const p = partAtOf(one, change);
     const gate = one.gates.get(changeKeyOf(p, change));
     const written = writtenOf(one, p, change);
@@ -7393,6 +7851,7 @@ export function startTune(deps: TuneDeps) {
       : null;
     const out: [Element, [string, string][]][] = [];
     for (const el of gate?.drawn ?? []) {
+      yield;
       doubt.why ??= gives ? one.holds.undecided(el, gives) : null;
       const own = keptOwn(one, gate, el, gives);
       out.push([
@@ -7431,21 +7890,22 @@ export function startTune(deps: TuneDeps) {
    * longhand of that declaration and of the one the page found winning
    * (`padding` for a write at `--card-pad`), but those the change was
    * offered for, their logical names, and the variable a write at one is
-   * for: a keep moves none of them. Null for a step written in no
-   * declaration, and for a removal.
+   * for: a keep moves none of them. A few elements a step (tune-slices.ts `sizedSteps`).
+   * None for a step written in no declaration, and for a removal.
    */
-  const besidesRead = (
+  const besidesSteps = function* (
     one: Chosen,
     change: TuneChange,
     els: readonly Element[]
-  ): Map<Element, [string, string][]> | null => {
+  ): Steps<Map<Element, [string, string][]>> {
+    const read = new Map<Element, [string, string][]>();
     const p = partAtOf(one, change);
     const written = isRemoveStep(change.step)
       ? null
       : writtenOf(one, p, change);
     const declared = written ? planOf(written.source.plan)?.declared : null;
     if (!declared) {
-      return null;
+      return read;
     }
     const set = one.parts[p]?.winner?.chain[0]?.set;
     const flow = one.read.flows.get(one.el) ?? "lt";
@@ -7465,22 +7925,21 @@ export function startTune(deps: TuneDeps) {
       scratch.setProperty(name, "initial");
     }
     const longhands = [...scratch].filter((name) => !offered.has(name));
-    return asPage(
-      els,
-      () =>
-        new Map(
-          els.map((el) => {
-            const style = styleOf(el);
-            return [
-              el,
-              longhands.map((name): [string, string] => [
-                name,
-                besideValue(style, name, change),
-              ]),
-            ];
-          })
-        )
-    );
+    yield* sizedSteps(els, (batch) => {
+      asPage(batch, () => {
+        for (const el of batch) {
+          const style = styleOf(el);
+          read.set(
+            el,
+            longhands.map((name): [string, string] => [
+              name,
+              besideValue(style, name, change),
+            ])
+          );
+        }
+      });
+    });
+    return read;
   };
 
   /** The page rule a change writes in its own declaration (an in-place step: a rule written in a file, a token's declaration); null for any other write, a Remove, and a rule under `@scope`, whose root `matches()` can't tell. */
@@ -7625,99 +8084,150 @@ export function startTune(deps: TuneDeps) {
     };
   };
 
-  /** A keep's check: each change with the elements it moves, and what each computes with every change of the keep on it as it will be written; the longhands beside each step as `rest` read them before its file could land, else read now. */
-  const checkOf = (
+  /** What each of `els` computes for the longhands `on` names there with every change of a keep on it and on what it stands in, as they will be written (`declared`): a few elements a step (tune-slices.ts `sizedSteps`), each with those it stands in, since the page draws the keep on every other meanwhile. */
+  const keptValuesSteps = function* (
+    els: readonly Element[],
+    on: ReadonlyMap<Element, string[]>,
+    declared: ReadonlyMap<Element, [string, string][]>
+  ): Steps<Map<Element, [string, string][]>> {
+    const values = new Map<Element, [string, string][]>();
+    yield* sizedSteps(els, (batch) => {
+      const wanted = new Map(
+        [...new Set(batch.flatMap(chainOf))].flatMap((el) => {
+          const own = declared.get(el);
+          return own || batch.includes(el) ? [[el, own ?? []] as const] : [];
+        })
+      );
+      withInline(wanted, () => {
+        for (const el of batch) {
+          const style = styleOf(el);
+          values.set(
+            el,
+            (on.get(el) ?? []).map((longhand): [string, string] => [
+              longhand,
+              style.getPropertyValue(longhand),
+            ])
+          );
+        }
+      });
+    });
+    return values;
+  };
+
+  /**
+   * A keep's check: each change with the elements it moves, and what each
+   * computes with every change of the keep on it as it will be written; the
+   * longhands beside each step as its gate read them, else read now. As
+   * steps a slicer cuts apart; an element that leaves the page meanwhile
+   * shows nothing to check.
+   */
+  const checkOfSteps = function* (
     one: Chosen,
     changes: TuneChange[],
-    ask: number,
-    rest: readonly (Map<Element, [string, string][]> | null)[]
-  ): KeptCheck => {
+    ask: number
+  ): Steps<{ check: KeptCheck; named: Named }> {
     const doubt = { why: null as string | null };
-    const declared = keptDeclared(one, changes, doubt);
+    const declared = yield* keptDeclaredSteps(one, changes, doubt);
+    yield;
     // What the keep's classes move by their names, every change's at once, past what it declares.
-    const named = namedOf(one, changes, declared);
+    // As the drawing that stands read it, where the keep is that drawing's.
+    const drawnOf = held.get(one.id)?.changes;
+    const named =
+      (JSON.stringify(drawnOf) === JSON.stringify(changes)
+        ? drawnNamed.get(one.id)
+        : null) ?? (yield* namedSteps(turnedBy(one, changes), declared));
     for (const [el, { declarations }] of named) {
       declared.set(el, [...(declared.get(el) ?? []), ...declarations]);
     }
-    const moved = changes.map((change, at) => {
+    const lines: Lines = new Map();
+    const made: KeptCheck["changes"] = [];
+    for (const [at, change] of changes.entries()) {
+      yield;
       const on = checkedOn(one, change, at, named);
-      return { change, els: [...on.keys()], on };
-    });
-    for (const el of moved.flatMap((each) => each.els)) {
-      declared.set(el, declared.get(el) ?? []);
-    }
-    const values = withInline(declared, () =>
-      moved.map(({ els, on }) =>
-        els.map((el) => {
-          const style = styleOf(el);
-          return (on.get(el) ?? []).map((longhand): [string, string] => [
-            longhand,
-            style.getPropertyValue(longhand),
-          ]);
-        })
-      )
-    );
-    const besides = moved.map(({ change, els }, at) => {
-      const atRest = rest[at];
-      const late = els.filter((el) => !atRest?.has(el));
-      return new Map([
-        ...(atRest ?? []),
-        ...(late.length > 0 ? (besidesRead(one, change, late) ?? []) : []),
+      const els = [...on.keys()];
+      const values = yield* keptValuesSteps(els, on, declared);
+      const atRest =
+        one.gates.get(changeKeyOf(partAtOf(one, change), change))?.besides ??
+        new Map<Element, [string, string][]>();
+      const besides = new Map([
+        ...atRest,
+        ...(yield* besidesSteps(
+          one,
+          change,
+          els.filter((el) => !atRest.has(el))
+        )),
       ]);
-    });
+      made.push(yield* keptEntrySteps(one, change, values, besides, lines));
+    }
     return {
-      at: Date.now(),
-      ask,
-      id: one.id,
-      kept: changes,
-      undecided: doubt.why,
-      changes: moved.map(({ change, els }, at) => {
-        const p = partAtOf(one, change);
-        const { beaten, covers, kind } = keptOffer(one, p, change);
-        const rule = writtenRule(one, p, change);
-        const inherits = setLonghands(change).every(inheritsLonghand);
-        const stateIn = stateNow(one, p, change);
-        const bearing = bearersOf(one, p, change);
-        const written =
-          kind === "agent" ? undefined : writtenText(one, p, change);
-        const write =
-          kind === "agent"
-            ? null
-            : failedKey(
-                one,
-                change,
-                isRemoveStep(change.step) ? "remove" : "change"
-              );
-        return keptWith(
-          {
-            beaten,
-            change,
-            covers,
-            // Each element by its place among its line's, so a page the write reloads (Astro's, a server's) is read on the elements it moved, not on every element its line draws.
-            each: els.map((el, index) => {
-              const key = lineKeyOf(el, one.root) ?? "";
-              const tag = el.localName;
-              return {
-                key,
-                tag,
-                ...stateIn(el),
-                ...(bearing.has(el) ? { bears: true as const } : {}),
-                at: stamped(key, one.root, CSS.escape(tag)).indexOf(el),
-                values: values[at]?.[index] ?? [],
-                ...(deps.asWritten ? { named: stampedBy(el) } : {}),
-                ...(besides[at]?.has(el)
-                  ? { besides: besides[at]?.get(el) ?? [] }
-                  : {}),
-                ...(rule ? holderIn(el, rule, inherits) : {}),
-              };
-            }),
-            ...(write ? { write } : {}),
-            ...(written ? { written } : {}),
-          },
-          els
-        );
-      }),
+      check: {
+        at: Date.now(),
+        ask,
+        id: one.id,
+        kept: changes,
+        undecided: doubt.why,
+        changes: made,
+      },
+      named,
     };
+  };
+
+  /** One change of a keep's check: each element it moves by its place among its line's, so a page the write reloads (Astro's, a server's) is read on the elements it moved, not on every element its line draws; with what it computes (`values`) and what stands beside the write there (`besides`). */
+  const keptEntrySteps = function* (
+    one: Chosen,
+    change: TuneChange,
+    values: ReadonlyMap<Element, [string, string][]>,
+    besides: ReadonlyMap<Element, [string, string][]>,
+    lines: Lines
+  ): Steps<KeptCheck["changes"][number]> {
+    const p = partAtOf(one, change);
+    const { beaten, covers, kind } = keptOffer(one, p, change);
+    const rule = writtenRule(one, p, change);
+    const inherits = setLonghands(change).every(inheritsLonghand);
+    const stateIn = stateNow(one, p, change);
+    const bearing = bearersOf(one, p, change);
+    /** What the check holds of an element beside its place and its values: its state, whether it bears the write's text, what its stamp found it by, and where it stands in the rule written. */
+    const heldOf = (el: Element) => ({
+      ...stateIn(el),
+      ...(bearing.has(el) ? { bears: true as const } : {}),
+      ...(deps.asWritten ? { named: stampedBy(el) } : {}),
+      ...(rule ? holderIn(el, rule, inherits) : {}),
+    });
+    const each: KeptOn[] = [];
+    const els: KeptEl[] = [];
+    for (const [el, computed] of values) {
+      yield;
+      if (!el.isConnected) {
+        continue;
+      }
+      const key = lineKeyOf(el, one.root) ?? "";
+      const tag = el.localName;
+      const beside = besides.get(el);
+      each.push({
+        key,
+        tag,
+        ...heldOf(el),
+        at: (yield* drawnBySteps(lines, key, one.root, tag)).indexOf(el),
+        values: computed,
+        ...(beside ? { besides: beside } : {}),
+      });
+      els.push({ el, path: pathOf(el), tag });
+    }
+    const agent = kind === "agent";
+    const written = agent ? undefined : writtenText(one, p, change);
+    const write = agent
+      ? null
+      : failedKey(one, change, isRemoveStep(change.step) ? "remove" : "change");
+    const entry = {
+      beaten,
+      change,
+      covers,
+      each,
+      ...(write ? { write } : {}),
+      ...(written ? { written } : {}),
+    };
+    keptEls.set(entry, els);
+    return entry;
   };
 
   /** A keep answered unchecked: this page holds no element of the pick's to read, which proves the write neither way. */
@@ -7755,9 +8265,7 @@ export function startTune(deps: TuneDeps) {
     const until = Date.now() + KEPT_SETTLE_MS;
     let now = standingOf(one);
     while (!now && Date.now() < until) {
-      await new Promise((done) => {
-        setTimeout(done, KEPT_READ_MS);
-      });
+      await waited(KEPT_READ_MS);
       now = standingOf(one);
     }
     if (now && now !== one.el) {
@@ -7767,12 +8275,12 @@ export function startTune(deps: TuneDeps) {
     return now !== null;
   };
 
-  /** What a keep's check reads, made as Keep is pressed, before a file it writes can land; null where this page holds no element of the pick's, the keep answered so. */
+  /** What a keep's check reads, made as Keep is pressed, before a file it writes can land, with what its classes move by their names; null where this page holds no element of the pick's, the keep answered so. */
   const checkMade = async (
     id: string,
     changes: TuneChange[],
     ask: number
-  ): Promise<KeptCheck | null> => {
+  ): Promise<{ check: KeptCheck; named: Named } | null> => {
     const one = chosen.get(id);
     if (!one) {
       // Chosen on a page a reload has since drawn anew (one served as written reloads for the keep's write before the agent's part reaches it).
@@ -7787,25 +8295,29 @@ export function startTune(deps: TuneDeps) {
     }
     // What the page puts in from here on: the update that carries the write may draw the element's line anew beside the old drawing, which is never read.
     drawnHeld.set(ask, holdDrawn(documents()));
+    const always = () => true;
     while (await takenAgain(one)) {
-      // The longhands beside each step, at rest before a file the keep writes can land: on the elements its drawing found.
-      const rest = changes.map((change) =>
-        besidesRead(one, change, keptOn(one, change))
-      );
-      // Who each change moves, where its drawing hasn't found it yet (kept before it was drawn).
+      // Who each change moves, where its drawing hasn't found it yet (kept before it was drawn), and what stands beside it.
       await gatesOf(one, changes);
-      if (one.el.isConnected) {
-        return checkOf(one, changes, ask, rest);
+      await frames.settled();
+      const made = await sliced(
+        checkOfSteps(one, changes, ask),
+        always,
+        frames.settled
+      );
+      if (made && one.el.isConnected) {
+        return made;
       }
-      // Replaced while its gates were read: taken again.
+      // Replaced while it was read: taken again.
     }
     answerUnread(id, changes, ask, "left");
     return null;
   };
 
   /**
-   * The written changes' files reaching the page: their drawing let go,
-   * then each element read once the update lands. Changes handed to the
+   * The written changes' files reaching the page: each element read, their
+   * drawing off, once the update lands, and the drawing let go once the
+   * check answers ({@link landing}). Changes handed to the
    * agent wait for its edits: every update that lands is read, and the
    * check answers once every element carries them, or when the agent's
    * wait runs out.
@@ -7822,16 +8334,25 @@ export function startTune(deps: TuneDeps) {
     if (!made) {
       return;
     }
-    const check = made;
-    undraw(id);
+    const { check, named } = made;
     const agent = by === "agent";
+    const one = chosen.get(id);
+    if (one && agent) {
+      await landNone(one, changes);
+    } else if (one) {
+      drawLanding(one, changes, ask, named);
+    }
+    undraw(id);
     if (!agent) {
       sessionStorage.setItem(KEPT_KEY, JSON.stringify(check));
     }
+    deps.post(TUNE_CHECKING, { ask } satisfies TuneChecking);
     let starts: ReturnType<typeof setTimeout> | undefined;
-    let reading: ReturnType<typeof setInterval> | undefined;
     let ends: ReturnType<typeof setTimeout> | undefined;
+    /** Whether the elements are being read, again and again, till one read answers. */
+    let reading = false;
     let done = false;
+    const live = () => !done;
     /** The check answered once, every wait of it let go first. */
     const answer = (post: () => void) => {
       if (done) {
@@ -7840,71 +8361,97 @@ export function startTune(deps: TuneDeps) {
       done = true;
       clearTimeout(starts);
       clearTimeout(ends);
-      clearInterval(reading);
       landed.delete(heard);
       post();
     };
-    /** A wait's read guarded: one that throws answers as a keep that fails does (`kept`'s caller), so no check stays unanswered. */
-    const guarded = (read: () => void) => (): void => {
-      try {
-        read();
-      } catch {
-        answer(() => answered(check, [], true));
-      }
-    };
+    /** A read that throws answers as a keep that fails does (`kept`'s caller), so no check stays unanswered. */
+    const unread = () => answer(() => answered(check, [], true));
     /** An update the server began since the keep, still on its way (a component's module behind its stylesheet's): nothing read meanwhile counts for a write. */
     const updateDue = () => !agent && updates.due(since);
     const asked = Date.now();
     let readFrom = asked;
     function begin() {
-      reading ??= setInterval(guarded(readLanded), KEPT_READ_MS);
+      if (!reading) {
+        reading = true;
+        readTillAnswered().catch(unread);
+      }
     }
     function heard() {
       readFrom = Date.now();
       begin();
     }
     /** The elements read again while updates land: answered once each carries the change, or once the wait is over on a page that has every write. */
-    function readLanded() {
-      if (updateDue()) {
+    async function readTillAnswered() {
+      while (reading && live()) {
+        await waited(KEPT_READ_MS);
+        if (live() && !updateDue()) {
+          await readLanded();
+        }
+      }
+    }
+    /** Whether the wait is over: no update heard for as long as the last one takes to settle. An element gone from the page may be drawn again by the update still on its way (a lazy part, a route): read till then. */
+    const over = () =>
+      !updateDue() &&
+      Date.now() - readFrom > KEPT_SETTLE_MS &&
+      (agent || Date.now() - asked > KEPT_WAIT_MS);
+    // What was heard may be another part's update, the write's own still to come: a change the page hasn't the write of waits for it till the deadline, as an old drawing its update takes out does.
+    const awaits = (now: KeptRead[]) =>
+      now.some((each) => each.settling || each.unread === "late");
+    async function readLanded() {
+      // The page has every write: what it shows is its own from here on, and read as it stands.
+      if (
+        landing.has(ask) &&
+        (await sliced(hereSteps(check), live, frames.settled))
+      ) {
+        landingOver([ask]);
+      }
+      // An old drawing still standing a whole wait after the update last heard is the page's own, for an agent's edit.
+      const settled = agent && Date.now() - readFrom > KEPT_WAIT_MS;
+      const first = await checkKept(check, { settled, whole: false }, live);
+      if (first?.every((each) => each.held === true)) {
+        answer(() => answerRead(check, first));
         return;
       }
-      const now = settledRead(
-        check,
-        agent && Date.now() - readFrom > KEPT_WAIT_MS
-      );
-      if (!now) {
+      if (!first || awaits(first) || !over()) {
         return;
       }
-      // An element gone from the page may be drawn again by the update still on its way (a lazy part, a route): read till the wait is over.
-      const carried = now.every((each) => each.held === true);
-      // What was heard may be another part's update, the write's own still to come: a change the page hasn't the write of waits for it till the deadline.
-      const over =
-        !now.some((each) => each.unread === "late") &&
-        Date.now() - readFrom > KEPT_SETTLE_MS &&
-        (agent || Date.now() - asked > KEPT_WAIT_MS);
-      if (!(carried || over)) {
-        return;
-      }
-      if (agent && !carried) {
+      if (agent) {
         // An agent's edit lands in several updates: this one didn't carry it yet, so the next is read.
-        clearInterval(reading);
-        reading = undefined;
+        reading = false;
         return;
       }
-      answer(() => answerRead(check, now));
+      const now = await checkKept(check, { settled, whole: true }, live);
+      if (now && !awaits(now) && over()) {
+        answer(() => answerRead(check, now));
+      }
+    }
+    /** The check answered at its deadline: each write unchecked where an update is still on its way, or landed as it was read; else from the page as it reads then, an old drawing still standing read as the page's own. */
+    async function readLast() {
+      const from = readFrom;
+      const now = updateDue()
+        ? null
+        : await checkKept(check, { settled: true, whole: true }, live);
+      const read = now ?? check.changes.map(({ change }) => lateRead(change));
+      answer(() =>
+        answerRead(
+          check,
+          read.map((each) =>
+            each.held === false && readFrom !== from
+              ? lateRead(each.change)
+              : each
+          )
+        )
+      );
     }
     if (!agent) {
       // No update heard by the wait's end (a dev server whose updates the page can't hear, Next's in place): read all the same.
       starts = setTimeout(begin, KEPT_WAIT_MS);
     }
-    // A check answers by its deadline whatever the page does meanwhile (updates landing one after another keep the reads above waiting): each write unchecked where an update is still on its way, else from the page as it reads then, an old drawing still standing read as the page's own.
+    // A check answers by its deadline whatever the page does meanwhile (updates landing one after another keep the reads above waiting).
     ends = setTimeout(
-      guarded(() => {
-        const now = updateDue()
-          ? check.changes.map(({ change }) => lateRead(change))
-          : checkKept(check, true);
-        answer(() => answerRead(check, now));
-      }),
+      () => {
+        readLast().catch(unread);
+      },
       agent ? AGENT_WAIT_MS : KEPT_ANSWER_MS
     );
     landed.add(heard);
@@ -7924,48 +8471,58 @@ export function startTune(deps: TuneDeps) {
       !deps.asWritten &&
       now.some((each) => each.unread === "late") &&
       Date.now() - pending.at < KEPT_ANSWER_MS;
-    const readKept = () => {
+    const always = () => true;
+    const readKept = async (): Promise<void> => {
       const started = Date.now();
-      const reading = setInterval(() => {
-        let now: KeptRead[];
-        try {
-          now = checkKept(pending);
-        } catch {
-          // A read that throws answers as a keep that fails does: no check stays unanswered.
-          clearInterval(reading);
-          answered(pending, [], true);
+      for (;;) {
+        await waited(KEPT_READ_MS);
+        const settles = Date.now() - started < KEPT_SETTLE_MS;
+        const now = await checkKept(
+          pending,
+          { settled: false, whole: !settles },
+          always
+        );
+        if (now?.every((each) => each.held === true)) {
+          answerRead(pending, now);
           return;
         }
-        const carried = now.every((each) => each.held === true);
-        if (
-          !carried &&
-          (updateWaited(now) || Date.now() - started < KEPT_SETTLE_MS)
-        ) {
-          return;
+        if (now && !settles && !updateWaited(now)) {
+          break;
         }
-        clearInterval(reading);
-        // The page was loaded again for the writes: one it got before its server took them (Django's reloader looks each second), or before a watcher rebuilt a stylesheet for them, carries none of it, and its elements may not be found by a line the write changed: the sheets fetched again, then the page loaded once more, before it is read for good.
-        const missing = !carried;
-        if (missing && sheets) {
-          sheets = false;
-          sheetsAgain().then(readKept, readKept);
-          return;
-        }
-        if (missing && deps.asWritten && !pending.again) {
-          // A server that renders the project's templates may have sent the page before it saw the write (Django's reloader looks each second): loaded once more.
-          sessionStorage.setItem(
-            KEPT_KEY,
-            JSON.stringify({ ...pending, again: true })
-          );
-          location.reload();
-          return;
-        }
-        answerRead(pending, checkKept(pending, true));
-      }, KEPT_READ_MS);
+      }
+      // The page was loaded again for the writes: one it got before its server took them (Django's reloader looks each second), or before a watcher rebuilt a stylesheet for them, carries none of it, and its elements may not be found by a line the write changed: the sheets fetched again, then the page loaded once more, before it is read for good.
+      if (sheets) {
+        sheets = false;
+        await sheetsAgain().catch(() => undefined);
+        await readKept();
+        return;
+      }
+      if (deps.asWritten && !pending.again) {
+        // A server that renders the project's templates may have sent the page before it saw the write (Django's reloader looks each second): loaded once more.
+        sessionStorage.setItem(
+          KEPT_KEY,
+          JSON.stringify({ ...pending, again: true })
+        );
+        location.reload();
+        return;
+      }
+      const now = await checkKept(
+        pending,
+        { settled: true, whole: true },
+        always
+      );
+      answerRead(pending, now ?? []);
     };
-    addEventListener("load", () => setTimeout(readKept, KEPT_RELOAD_MS), {
-      once: true,
-    });
+    addEventListener(
+      "load",
+      () => {
+        waited(KEPT_RELOAD_MS)
+          .then(readKept)
+          // A read that throws answers as a keep that fails does: no check stays unanswered.
+          .catch(() => answered(pending, [], true));
+      },
+      { once: true }
+    );
   } else {
     sessionStorage.removeItem(KEPT_KEY);
   }
@@ -8325,20 +8882,27 @@ export function startTune(deps: TuneDeps) {
       kept(id, changes, ask, by, since).catch(() => {
         drawnHeld.get(ask)?.();
         drawnHeld.delete(ask);
+        landingOver([ask]);
         deps.post(TUNE_CHECKED, { ask, id, held: [], unseen: true });
       });
     },
     /**
-     * A keep's writes are in the files, each written when it says. A page
+     * A keep's writes are in the files, each written when it says; what one
+     * wrote nothing of is drawn no more ({@link landing}). A page
      * nothing updates for them (its server sends a file of the project's as
      * it is) is loaded again, the check it waits on (kept, in session
      * storage) answered once it draws.
      */
-    written: (wrote: TuneWrittenMessage["wrote"]) => {
+    written: ({ unwritten, wrote }: TuneWrittenMessage) => {
+      landingOver(unwritten);
       for (const { at, file } of wrote) {
         writtenAt.set(file, at);
       }
-      if (deps.asWritten && sessionStorage.getItem(KEPT_KEY)) {
+      if (
+        deps.asWritten &&
+        wrote.length > 0 &&
+        sessionStorage.getItem(KEPT_KEY)
+      ) {
         location.reload();
       }
     },

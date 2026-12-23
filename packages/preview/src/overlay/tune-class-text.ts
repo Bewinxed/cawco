@@ -8,18 +8,20 @@
  * the element and what it holds compute with the class there
  * (tune.ts `classTextOn`).
  *
- * The tests are read off the page's own sheets (a document's or a shadow
- * root's, never Tune's adopted ones), once per build of its probe sheet: a
- * test is a test wherever it stands in a selector, the subject's compound or
- * an ancestor's, so one that turns says a read is due. A rule that names the
+ * The tests are read as the build of the probe sheet walks the page's rules
+ * (tune-cascade.ts), each with the rules that make it: a test is a test
+ * wherever it stands in a selector, the subject's compound or an ancestor's,
+ * so one that turns says a read of what those rules move is due. A rule that names the
  * class itself (`:has(.x)`, `.x + .y`) or tests a sibling's text is no test
  * here.
  */
 
-/** One test of a class attribute's text: its operator (`*` for `*=`, `` for `=`) and value, folded where it takes the `i` flag. */
-interface ClassTest {
+/** One test of a class attribute's text: its operator (`*` for `*=`, `` for `=`) and value, folded where it takes the `i` flag, and the rules that make it. */
+export interface ClassTest {
   folded: boolean;
   op: "" | "~" | "|" | "^" | "$" | "*";
+  /** Each rule's whole selector, with the names it declares. */
+  readonly rules: { names: readonly string[]; selector: string }[];
   value: string;
 }
 
@@ -34,6 +36,7 @@ const SPACE = /\s+/u;
 const testsIn = (selector: string): ClassTest[] =>
   selector.includes("class")
     ? [...selector.matchAll(TEST)].map((one) => ({
+        rules: [],
         op: (one[1] ?? "") as ClassTest["op"],
         value: (one[2] ?? one[3] ?? one[4] ?? "").replace(ESCAPED, "$1"),
         folded: one[5]?.toLowerCase() === "i",
@@ -60,57 +63,29 @@ function passes(test: ClassTest, text: string): boolean {
   }
 }
 
-/** Whether one of `tests` passes the class text `before` and not `after`, or the other way. */
-export const turnsAny = (
+/** Those of `tests` that pass the class text `before` and not `after`, or the other way. */
+export const turnedTests = (
   tests: readonly ClassTest[],
   before: string,
   after: string
-): boolean =>
-  tests.some((test) => passes(test, before) !== passes(test, after));
+): ClassTest[] =>
+  tests.filter((test) => passes(test, before) !== passes(test, after));
 
-/** The tests of every style rule in `rules`, its nested and grouped rules and its imports' too, into `out`, each once. */
-function testsOfRules(rules: CSSRuleList, out: Map<string, ClassTest>): void {
-  for (const rule of rules) {
-    if ("selectorText" in rule && typeof rule.selectorText === "string") {
-      for (const test of testsIn(rule.selectorText)) {
-        out.set(`${test.op}=${test.value}${test.folded ? " i" : ""}`, test);
-      }
-    }
-    if ("styleSheet" in rule && rule.styleSheet) {
-      testsOfSheet(rule.styleSheet as CSSStyleSheet, out);
-    }
-    if ("cssRules" in rule && rule.cssRules) {
-      testsOfRules(rule.cssRules as CSSRuleList, out);
+/** The class tests the rules of a build make, each once with every rule that makes it. */
+export class ClassTests {
+  private readonly byText = new Map<string, ClassTest>();
+
+  /** A rule's tests: its whole selector (the ones it nests in as well), and the names it declares. */
+  add(selector: string, names: readonly string[]): void {
+    for (const test of testsIn(selector)) {
+      const key = `${test.op}=${test.value}${test.folded ? " i" : ""}`;
+      const had = this.byText.get(key) ?? test;
+      this.byText.set(key, had);
+      had.rules.push({ names, selector });
     }
   }
-}
 
-/** A sheet's tests ({@link testsOfRules}); none of one whose rules another origin keeps. */
-function testsOfSheet(sheet: CSSStyleSheet, out: Map<string, ClassTest>): void {
-  let rules: CSSRuleList;
-  try {
-    rules = sheet.cssRules;
-  } catch {
-    return;
+  all(): ClassTest[] {
+    return [...this.byText.values()];
   }
-  testsOfRules(rules, out);
-}
-
-/** The class tests of every rule `root`'s own sheets hold, read once per `version` (a build of its probe sheet: the sheets as they stand). */
-const read = new WeakMap<object, ClassTest[]>();
-export function classTests(
-  root: Document | ShadowRoot,
-  version: object
-): ClassTest[] {
-  const had = read.get(version);
-  if (had) {
-    return had;
-  }
-  const out = new Map<string, ClassTest>();
-  for (const sheet of root.styleSheets) {
-    testsOfSheet(sheet, out);
-  }
-  const tests = [...out.values()];
-  read.set(version, tests);
-  return tests;
 }
