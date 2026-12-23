@@ -1618,6 +1618,7 @@ export const createServer = (
     advanceCompaction: () => advanceCompaction,
     atLimit: () => atLimit,
     credentialTurns: () => credentialTurns,
+    endedForGood: () => endedForGood,
     endOwedNotices: () => endOwedNotices,
     forgetPending: () => forgetPending,
     forwardRouted: () => forwardRouted,
@@ -9393,6 +9394,12 @@ export const createServer = (
         acceptanceCheck.itemEnded(item);
         // Its own readings go with its work (artifact_create's `reading`).
         artifacts.itemEnded(item.instanceId);
+        // Its asks for reach go with its work, unless a newer item of its
+        // session works on them.
+        const [session] = db.getInstancesByIds([item.instanceId]);
+        if (session?.workItemId === item.id) {
+          reachCalls.withdrawEnded(item.instanceId);
+        }
         // A design proposal made in its clone has nowhere to land now.
         detach(designSystem.itemEnded(), "design proposals of an ended item");
         watchPort.now()?.itemEnded(item);

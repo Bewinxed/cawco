@@ -508,6 +508,8 @@ export interface ClosureContext {
   dropMarketplaceLink: (source: string) => boolean;
   embedKeyOf: (id: string) => string | undefined;
   /** Ends the notices owed to a session nothing will wake (sends.ts `endOwedNotices`, owed-ends.ts). */
+  /** Whether a session is over for good: stopped, its workspace archived, stranded, or gone (server.ts). */
+  endedForGood: (instanceId: string) => boolean;
   endOwedNotices: (of: { instanceId: string } | "every") => void;
   endSession: (
     instanceId: string,
