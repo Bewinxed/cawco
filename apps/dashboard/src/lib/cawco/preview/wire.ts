@@ -41,6 +41,7 @@ import {
 } from "@cawco/core/stage-graph";
 import {
   TUNE_CHECKED,
+  TUNE_CHECKING,
   TUNE_GRIP,
   TUNE_PREVIEWED,
   TUNE_READING,
@@ -605,6 +606,7 @@ const PAGE_MESSAGES = [
   TUNE_READING,
   TUNE_SELECTED,
   TUNE_PREVIEWED,
+  TUNE_CHECKING,
   TUNE_CHECKED,
   TUNE_GRIP,
   ...DECLARED_MESSAGES,

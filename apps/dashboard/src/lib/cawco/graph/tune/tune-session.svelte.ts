@@ -34,6 +34,7 @@ import {
   sidesInOrder,
   spanAfter,
   TUNE_CHECKED,
+  TUNE_CHECKING,
   TUNE_CLEAR,
   TUNE_FIELDS,
   TUNE_GRIP,
@@ -75,6 +76,7 @@ import {
   type TuneWrittenMessage,
   type TuneWrote,
   tuneCheckedOf,
+  tuneCheckingOf,
   tuneGrippedOf,
   tunePreviewedOf,
   tuneReadingOf,
@@ -664,6 +666,8 @@ const nearestStep = (steps: TuneStep[], value: string): TuneStep | null => {
 
 /** How long a keep waits for the page to read an element again before it hands a change over with the brief of its pick. Ours: a trace answers within a second on a large page. */
 const READ_AGAIN_MS = 3000;
+/** How long a keep waits for the page to have read what its check compares with, before it writes all the same (a page loading again, or gone). Ours: the 181 elements a colour moves at every use take WebKit under a second. */
+const CHECKING_MS = 5000;
 
 export class TuneSession {
   readonly #deps: TuneSessionDeps;
@@ -698,6 +702,8 @@ export class TuneSession {
   readonly #answered = new Map<string, number>();
   /** Each wait for the page's answers ({@link #answersIn}), told whenever one may have come. */
   readonly #hearing = new Set<() => void>();
+  /** The checks a keep waits for the page to make before it writes, by their ask ({@link TUNE_CHECKING}). */
+  readonly #making = new Map<number, () => void>();
   /** What the last press came to; null while it has come to nothing yet. */
   status = $state<TuneStatus | null>(null);
   /** Each press that changes what waits or keeps it, counted ({@link #pressed}). */
@@ -867,6 +873,13 @@ export class TuneSession {
         if (said) {
           this.#previewed(said);
           this.#told();
+        }
+        return true;
+      }
+      case TUNE_CHECKING: {
+        const said = tuneCheckingOf(message);
+        if (said) {
+          this.#made(said.ask);
         }
         return true;
       }
@@ -1978,6 +1991,25 @@ export class TuneSession {
     );
   }
 
+  /** The page has made the check `ask` names, or answered it. */
+  #made(ask: number) {
+    this.#making.get(ask)?.();
+    this.#making.delete(ask);
+  }
+
+  /** Once the page has read what each check of `asks` compares with, or {@link CHECKING_MS} have gone by: a file written before could land mid-read. */
+  async #checksMade(asks: Iterable<number>): Promise<void> {
+    await Promise.all(
+      [...asks].map(
+        (ask) =>
+          new Promise<void>((done) => {
+            this.#making.set(ask, done);
+            setTimeout(() => this.#made(ask), CHECKING_MS);
+          })
+      )
+    );
+  }
+
   /** Each wait for the page's answers told that one may have come. */
   #told() {
     const waiting = [...this.#hearing];
@@ -2022,8 +2054,9 @@ export class TuneSession {
     const since = Date.now();
     const writing = keeping.filter((one) => one.kind !== "agent" && one.plan);
     const handed = keeping.filter((one) => !writing.includes(one));
-    // The page told first: a dev server that reloads the page for the write (Next) has it read the files once they land.
+    // The page told first, and heard: its check is made on the page as it stood before the write, and a dev server that reloads the page for it (Next) has it read the files once they land.
     const told = this.#tellKept(writing, since, press);
+    await this.#checksMade(told.keys());
     let written: TuneWritten = { tuned: [], refused: [] };
     try {
       if (writing.length > 0) {
@@ -2041,6 +2074,14 @@ export class TuneSession {
         kind: "failed",
         words: tuneFaceWords.keepFailed(failureWords(error)),
       };
+      // Nothing was written: every change still waits, drawn as one that does.
+      this.#post(TUNE_WRITTEN, {
+        unwritten: [...told.keys()],
+        wrote: [],
+      } satisfies TuneWrittenMessage);
+      for (const at of Object.keys(this.held)) {
+        this.#preview(at);
+      }
       return;
     }
     // A write the hub refused (its line changed since the pick) is the agent's, with why.
@@ -2058,12 +2099,18 @@ export class TuneSession {
       [...why].map(([one, said]) => this.#handedSaid(one, said))
     );
     this.#checkWritten(told, written);
-    if (written.tuned.length > 0) {
+    if (told.size > 0) {
       // The files hold the writes now: an update stamped since holds them, and a page no server updates for them loads again (core TUNE_WRITTEN).
       const wrote = written.tuned.flatMap(({ at, file }) =>
         at === undefined ? [] : [{ at, file }]
       );
-      this.#post(TUNE_WRITTEN, { wrote } satisfies TuneWrittenMessage);
+      const unwritten = [...told].flatMap(([ask, group]) =>
+        group.every((one) => why.has(one)) ? [ask] : []
+      );
+      this.#post(TUNE_WRITTEN, {
+        unwritten,
+        wrote,
+      } satisfies TuneWrittenMessage);
     }
     await this.#rebuildAsked(
       writing.filter((one) => !why.has(one) && one.rebuild),
@@ -2236,6 +2283,7 @@ export class TuneSession {
    * the value, the agent's reverting nothing. The element is read again.
    */
   #checked(ask: number, unseen: boolean, held: TuneHeld[]) {
+    this.#made(ask);
     const check = this.#checks.get(ask);
     this.#checks.delete(ask);
     if (!check) {
