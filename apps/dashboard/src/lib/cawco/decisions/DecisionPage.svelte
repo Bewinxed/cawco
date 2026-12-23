@@ -44,6 +44,7 @@
   import { failureWords } from "#lib/platform/hub-read.js";
   import { newestRead } from "#lib/platform/newest-read.js";
   import { plainClick } from "#lib/platform/plain-click.js";
+  import PaneLine, { type PaneLineSaid } from "../preview/PaneLine.svelte";
   import {
     makeDecisionTasks,
     readDecision,
@@ -141,6 +142,8 @@
   let acting = $state(false);
   let failed = $state(false);
   let refusal = $state<string | null>(null);
+  /** The live page's own line (PageFrame): a Send of it that didn't go, or the hub not reached. */
+  let pageLine = $state.raw<PaneLineSaid | null>(null);
   let dock = $state<HTMLFormElement | null>(null);
   /** The composer's shell round the note, which draws its edge. */
   let shell = $state<HTMLElement | null>(null);
@@ -369,6 +372,7 @@
             artifactId={read.artifactId}
             {card}
             insetBottom={pageInset}
+            bind:line={pageLine}
             name={read.name}
             title={read.title}
           />
@@ -392,6 +396,9 @@
     }}
     bind:this={dock}
   >
+    {#if pageLine}
+      <div in:reveal><PaneLine said={pageLine} /></div>
+    {/if}
     {#if refusal}
       <p
         data-slot="feedback"

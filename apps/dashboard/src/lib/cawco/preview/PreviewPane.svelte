@@ -10,18 +10,12 @@
   import { STAGE_READY_MS } from "@cawco/core/stage";
   import { browserWords } from "@cawco/core/words/browser";
   import { commentWords } from "@cawco/core/words/comments";
-  import { commonWords } from "@cawco/core/words/common";
   import { previewWords } from "@cawco/core/words/preview";
   import { sheetWords } from "@cawco/core/words/sheet";
   import { shellWords } from "@cawco/core/words/shell";
   import { sideWords } from "@cawco/core/words/side";
   import { waitWords } from "@cawco/core/words/waits";
   import { type Snippet, untrack } from "svelte";
-  import {
-    Alert,
-    AlertAction,
-    AlertTitle,
-  } from "#lib/components/ui/alert/index.js";
   import {
     BarGlass,
     BarItem,
@@ -83,6 +77,7 @@
   import { frameNode } from "./frame-node.svelte";
   import ModeButton from "./ModeButton.svelte";
   import ModeSwitch from "./ModeSwitch.svelte";
+  import PaneLine, { type PaneLineSaid } from "./PaneLine.svelte";
   import PreviewTools from "./PreviewTools.svelte";
   import { PageCover } from "./page-cover.svelte";
   import { isComposerMessage, PageWire } from "./page-wire.svelte";
@@ -460,6 +455,22 @@
     paneDoc.linkDown !== null &&
       !(covered || paneSubject.isCanvas || paneSubject.isBrowser)
   );
+  /** The pane's own line: a frame's failure, else the hub not reached; null with neither. */
+  const line = $derived.by((): PaneLineSaid | null => {
+    const { failure } = paneNotice;
+    if (failure) {
+      return {
+        message: failure.message,
+        again:
+          failure.again === "reload"
+            ? { onclick: previewFrame.retry, pending: previewFrame.retrying }
+            : undefined,
+      };
+    }
+    return hubAway
+      ? { message: commentWords.hubAway, again: { onclick: paneDoc.relink } }
+      : null;
+  });
   /** The pane's own line's height as it stands over the page's foot, 0 with none: the tools stand clear of it. */
   let lineHeight = $state(0);
 
@@ -2003,12 +2014,6 @@
       })}
     </div>
   {/if}
-  {const line = $derived(
-    paneNotice.failure ??
-      (hubAway
-        ? { message: commentWords.hubAway, again: "link" as const }
-        : null)
-  )}
   {#if line}
     <!-- The pane's own line: a frame's failure, or the hub not reached. -->
     <div
@@ -2024,26 +2029,7 @@
       class="absolute inset-x-0 bottom-0 p-inset pb-safe-inset"
       transition:appear
     >
-      <Alert variant="destructive">
-        <AlertTitle
-          ><span class="text-pretty wrap-anywhere">{line.message}</span
-          ></AlertTitle
-        >
-        {#if line.again}
-          <AlertAction>
-            <Button
-              label={commonWords.tryAgain}
-              onclick={line.again === "link"
-                ? paneDoc.relink
-                : previewFrame.retry}
-              pending={previewFrame.retrying}
-              pendingLabel={previewWords.reloading}
-              size="sm"
-              variant="neutral"
-            />
-          </AlertAction>
-        {/if}
-      </Alert>
+      <PaneLine said={line} />
     </div>
   {/if}
   <!-- Drawn once the page said its own foot bar, where it stands from its

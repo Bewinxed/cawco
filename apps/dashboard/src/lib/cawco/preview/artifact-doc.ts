@@ -84,7 +84,7 @@ import { openPageWrites } from "./open-pages";
 /**
  * How long a link may go on dropping before the pane says so, ms: the
  * pane's own before its first sync and after it, and the page's
- * (PreviewPane's `pageDown`). y-websocket reopens a dropped socket within
+ * (page-link.svelte.ts). y-websocket reopens a dropped socket within
  * 2.5 s, so a drop a reconnect fixes (a proxy's or tunnel's, a hub or
  * dashboard restarting) is over well inside it. A link found silent (core
  * doc-link.ts `watchSilence`) is said at once: its silence was the grace.
@@ -298,17 +298,11 @@ export const sendArtifact = async (
  * dashboard's own link: for a page whose own link can't come back, where
  * its address serves it no more. Nothing goes to the session.
  */
-export const keepOpenWrites = async (
-  instanceId: string,
-  artifactId: string
-): Promise<void> => {
+export const keepOpenWrites = async (artifactId: string): Promise<void> => {
   const writes = await openPageWrites(artifactId);
   if (writes) {
     await hubDone(
-      hub.api
-        .instances({ id: instanceId })
-        .artifacts({ artifact: artifactId })
-        .writes.post({ writes }),
+      hub.api.artifacts({ artifact: artifactId }).writes.post({ writes }),
       hubRefusal
     );
   }
