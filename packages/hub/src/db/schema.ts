@@ -7782,6 +7782,33 @@ export const heldTriggers = sqliteTable(
 );
 
 /**
+ * What the person wrote or did on a task that no session has yet
+ * (task-input.ts, task-approval.ts): each piece kept before the task's file
+ * has it, `landed` once it does, and let go in the step that records who
+ * has it.
+ */
+export const taskInput = sqliteTable(
+  "task_input",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    projectId: projectKey(),
+    taskId: text("task_id").notNull(),
+    kind: storedEnum(z.enum(["approval", "comment", "task", "todo"]))(
+      "kind"
+    ).notNull(),
+    /** Its words, verbatim: the comment, the to-do, the new task's title, an approval's reason (empty for none). */
+    text: text("text").notNull(),
+    /** The stages an approval moved the task between; null for the rest. */
+    movedFrom: text("moved_from"),
+    movedTo: text("moved_to"),
+    /** When it was written: a comment's own time on its task. */
+    at: timestamp("at").notNull(),
+    landed: integer("landed", { mode: "boolean" }).notNull().default(false),
+  },
+  (table) => [index("task_input_task").on(table.projectId, table.taskId)]
+);
+
+/**
  * What one session may reach of work outside its own delegation tree's
  * (hub reach.ts `reaches`): `grantee` and the sessions of its delegation
  * tree see `thing` (`see`), or `grantee` and the sessions under it copy it

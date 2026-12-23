@@ -14998,6 +14998,15 @@
       "agent"
     ]
   },
+  "task_input.kind": {
+    "type": "string",
+    "enum": [
+      "approval",
+      "comment",
+      "task",
+      "todo"
+    ]
+  },
   "task_links.mode": {
     "type": "string",
     "enum": [

@@ -139,7 +139,7 @@ export type Routed =
   | { instanceId: string; to: "owner" }
   | { instanceId: string; itemId: string; started: boolean; to: "fresh" }
   | { cause: HoldCause; to: "held"; why: string }
-  /** Nothing started, by rule: an inbound event no session is responsible for, kept on its item. */
+  /** Nothing started, by rule: an inbound event no session is responsible for, kept on its item; the person's writing on a task whose project has none read it, kept on the task. */
   | { to: "kept"; why: string }
   /** It reached no session: an inbound event whose session can't take it now, or nothing started; `held` when it is a routine's run no folder of the project could take, which its routine keeps (routines.ts). */
   | { held?: HeldForPlace; to: "lost"; why: string };
@@ -173,8 +173,12 @@ const settingKindOf = (event: TriggerEvent): TriggerKind | undefined => {
 /** What of a trigger its fresh session starts on. */
 type StartingEvent = Pick<
   TriggerEvent,
-  "carried" | "kind" | "route" | "routine" | "title"
+  "carried" | "kind" | "route" | "routine" | "taken" | "title"
 >;
+
+/** Whether `event` is the person's word or act on a task: no session can take it now, it waits on its project for one. */
+const personOnTask = (event: TriggerEvent): boolean =>
+  event.who === "you" && event.thing.kind === "task";
 
 /** The session that reads what a project held ({@link createTriggers}'s `rerunHeld`). */
 const HELD_START = { kind: "held-triggers" } as const satisfies StartingEvent;
@@ -258,8 +262,11 @@ export interface TriggersDeps {
     row: InstanceRow,
     message: { carried?: Carried; content: string; origin: NeutralOrigin }
   ) => { reason: string | null; state: string };
-  /** The person's words to a session, theirs alone with CawCo's note beside them (server.ts `sendYours`). */
-  readonly sendYours: (row: InstanceRow, said: PersonsSend) => void;
+  /** The person's words to a session, theirs alone with CawCo's note beside them (server.ts `sendYours`): why it did not take them, or nothing. */
+  readonly sendYours: (
+    row: InstanceRow,
+    said: PersonsSend
+  ) => string | undefined;
   readonly settings: Pick<TriggerSettingsShape, "forEvent">;
   /** Whether the project is still being set up: its sessions then set it up, which needs no folder of its. */
   readonly settingUp: (project: ProjectRow) => boolean;
@@ -565,27 +572,42 @@ export const createTriggers = (deps: TriggersDeps) => {
     name: event.routine ? `${ROUTINE_ORIGIN}${event.routine}` : PROJECT_ORIGIN,
   });
 
-  /** `event` said to a session already on its thing: whether it took it. */
+  /** `event` said to a session already on its thing: why it did not take it, or nothing. */
   const tell = async (
     session: InstanceRow,
     event: TriggerEvent
   ): Promise<string | undefined> => {
+    if (event.deliver && event.by !== session.id) {
+      if (!(await event.deliver(session))) {
+        return "its session did not take it";
+      }
+      event.taken?.();
+      return;
+    }
+    return db.atomically(() => {
+      const why = said(session, event);
+      if (why === undefined) {
+        event.taken?.();
+      }
+      return why;
+    });
+  };
+
+  /** `event` in the hub's own way to a session: why it did not take it, or nothing. */
+  const said = (
+    session: InstanceRow,
+    event: TriggerEvent
+  ): string | undefined => {
     if (event.by === session.id) {
       return;
     }
-    if (event.deliver) {
-      return (await event.deliver(session))
-        ? undefined
-        : "its session did not take it";
-    }
     if (event.who === "you" && !event.carried) {
       // The person's words, drawn as theirs (sends.ts `personsMessage`).
-      deps.sendYours(session, {
+      return deps.sendYours(session, {
         by: "you",
         words: event.delta,
         note: `${event.what} Follow the \`${EVENT_SKILLS[event.kind]}\` skill.`,
       });
-      return;
     }
     const sent = deps.send(session, {
       ...(event.carried ? { carried: event.carried } : {}),
@@ -612,7 +634,7 @@ export const createTriggers = (deps: TriggersDeps) => {
     event: StartingEvent,
     notice: string,
     prompt: string,
-    briefed?: (instanceId: string) => void
+    briefed: ((instanceId: string) => void) | undefined = event.taken
   ): Promise<Routed> => {
     const set = deps.settings.forEvent(project, kind, event);
     const title = event.title ?? triggerWords.title(thing.name, event.kind);
@@ -715,14 +737,17 @@ export const createTriggers = (deps: TriggersDeps) => {
     cause: HoldCause,
     why: string
   ) => {
-    db.triggers.hold(project.id, {
-      at: event.at ?? new Date(),
-      ...(event.carried ? { carried: event.carried } : {}),
-      delta: event.delta,
-      kind: event.kind,
-      thing: event.thing,
-      what: event.what,
-      who: event.who,
+    db.atomically(() => {
+      db.triggers.hold(project.id, {
+        at: event.at ?? new Date(),
+        ...(event.carried ? { carried: event.carried } : {}),
+        delta: event.delta,
+        kind: event.kind,
+        thing: event.thing,
+        what: event.what,
+        who: event.who,
+      });
+      event.taken?.();
     });
     console.log(
       `[triggers] ${project.name}: ${event.kind} on ${event.thing.kind} ${event.thing.id} is held: ${why}`
@@ -775,6 +800,9 @@ export const createTriggers = (deps: TriggersDeps) => {
     if ("owner" in live) {
       const why = live.continued ? undefined : await tell(live.owner, event);
       if (why === undefined) {
+        if (live.continued) {
+          event.taken?.();
+        }
         return { to: "owner", instanceId: live.owner.id };
       }
       [waits] = passOver(live.owner, event, why);
@@ -877,7 +905,7 @@ export const createTriggers = (deps: TriggersDeps) => {
       return heard;
     }
     if (event.kind === "task-input" && !project.hearsTasks) {
-      return { to: "lost", why: triggerWords.notHeard };
+      return { to: "kept", why: triggerWords.notHeard };
     }
     // No session is responsible for it: nothing starts.
     if (event.kind === "inbound-event") {
@@ -935,12 +963,15 @@ export const createTriggers = (deps: TriggersDeps) => {
       return { to: "lost", why: `The hub keeps no project ${projectId}.` };
     }
     const keyed = keyThingOf(event.thing);
-    return await routing.run(keyOf(projectId, keyed), () =>
-      routeNow(project, event, keyed).catch((error: unknown): Routed => ({
-        to: "lost",
-        why: errorWords(error),
-      }))
-    );
+    return await routing.run(keyOf(projectId, keyed), async () => {
+      const routed = await routeNow(project, event, keyed).catch(
+        (error: unknown): Routed => ({ to: "lost", why: errorWords(error) })
+      );
+      // What the person did on a task has no page to say it wasn't sent.
+      return routed.to === "lost" && personOnTask(event)
+        ? hold(project, event, "session", routed.why)
+        : routed;
+    });
   };
 
   /** {@link route} for callers that only log where it did not go: a trigger is never lost silently. */

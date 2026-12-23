@@ -68,6 +68,13 @@ export interface TriggerEvent {
   /** The routine whose run or report it is: its mode wins, and a send names it (its origin). */
   routine?: string;
   /**
+   * Its caller keeps it until someone has it, and lets go of it here: called
+   * in the step that records who does (the send to a session, the brief of
+   * the one started for it, the row that holds it on its project), so a hub
+   * that ends anywhere has it kept or has it handed on, never neither.
+   */
+  taken?: () => void;
+  /**
    * An inbound event's: the task that links its item, whose running attempt
    * hears it when no session owns the item.
    */

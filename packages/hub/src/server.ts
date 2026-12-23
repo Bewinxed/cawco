@@ -9679,6 +9679,7 @@ export const createServer = (
     workItemsOfParents: db.workItemsOfParents,
     commentSaid: db.taskCommentSaid,
     noteComment: db.noteTaskComment,
+    input: db.taskInput,
     saveResult: (workItemId, taskResult) => {
       db.updateWorkItem(workItemId, { taskResult });
     },
@@ -10762,13 +10763,14 @@ export const createServer = (
   tasks.listen(push.taskChanged);
   // What the person writes on a task, a trigger on it (task-input.ts,
   // triggers.ts), gathered over a quiet spell and read as one.
-  tasks.listen(
-    createTaskInput({
-      lifetime,
-      tasks,
-      trigger: (projectId, event) => triggers.routeQuietly(projectId, event),
-    }).taskChanged
-  );
+  const taskInput = createTaskInput({
+    approved: (projectId, taskId) => taskApproval.tell(projectId, taskId),
+    db: db.taskInput,
+    lifetime,
+    route: (projectId, event) => triggers.route(projectId, event),
+    tasks,
+  });
+  tasks.listen(taskInput.taskChanged);
   // Every dashboard showing the project reads its tasks again, whoever moved
   // them; one showing the task the change names reads it again too.
   tasks.listen((event) =>
@@ -11134,8 +11136,15 @@ export const createServer = (
     tasks,
   });
   tasks.listen(waitFlags.taskChanged);
-  /** Your words or act about a task to a session ({@link personsMessage}). */
-  const sendYours = (row: InstanceRow, said: PersonsSend): void => {
+  /** Your words or act about a task to a session ({@link personsMessage}): why it did not take them, or nothing. */
+  const sendYours = (
+    row: InstanceRow,
+    said: PersonsSend
+  ): string | undefined => {
+    const unsent = (why: string) => {
+      console.warn(`[tasks] your words did not reach ${row.id}: ${why}`);
+      return why;
+    };
     try {
       const sent = deliverSend({
         verb: "send",
@@ -11147,24 +11156,23 @@ export const createServer = (
         },
       });
       if (sent instanceof ElysiaStatus) {
-        console.warn(
-          `[tasks] your words did not reach the session: ${sent.response.detail}`
-        );
+        return unsent(sent.response.detail);
       }
+      return sent && sent.state !== "failed"
+        ? undefined
+        : unsent(sent?.reason ?? "its session did not take them");
     } catch (error) {
-      console.warn(
-        `[tasks] your words did not reach ${row.id}: ${error instanceof Error ? error.message : String(error)}`
-      );
+      return unsent(error instanceof Error ? error.message : String(error));
     }
   };
   // Your approval of a task, to the agent that filed it (task-approval.ts).
-  tasks.listen(
-    createTaskApproval({
-      tasks,
-      sendYours,
-      trigger: (projectId, event) => triggers.routeQuietly(projectId, event),
-    }).taskChanged
-  );
+  const taskApproval = createTaskApproval({
+    db: db.taskInput,
+    route: (projectId, event) => triggers.route(projectId, event),
+    sendYours,
+    tasks,
+  });
+  tasks.listen(taskApproval.taskChanged);
   // Jev placement on the board (§5.9, jev-tasks.ts): Triage as a task is
   // filed; phone requests. Your comment on a task is a
   // trigger on it (task-input.ts, triggers.ts).
@@ -14065,6 +14073,11 @@ export const createServer = (
           {
             name: "artifact marks",
             run: () => detach(artifacts.resumeMarks(), "artifact marks"),
+          },
+          // What the person wrote on a task, or approved, just before it went down is told.
+          {
+            name: "task input",
+            run: () => detach(taskInput.resume(), "task input"),
           },
           // Readings whose maker's item ended while the hub was down, or before they went with it.
           {

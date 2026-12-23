@@ -126,6 +126,7 @@ import type { WorkItemAttempt, WorkItemRow } from "./db/project-work";
 import type { Tracker } from "./db/schema";
 import type { WorkBudget } from "./db/stored-types";
 import type { TaskIndexRow } from "./db/task-index";
+import type { TaskInputDb, Written } from "./db/task-input";
 import { boardTitle } from "./labels";
 import type { HubLifetimeShape } from "./lifetime";
 import {
@@ -424,6 +425,8 @@ export interface TaskStore {
   readonly doneByYou: (projectId: string) => Promise<boolean>;
   readonly drop: (projectId: string, paths: string[]) => void;
   readonly index: (projectId: string) => TaskIndexRow[];
+  /** Keeps what the person writes on a task until a session has it (task-input.ts). */
+  readonly input: Pick<TaskInputDb, "landed" | "letGo" | "writing">;
   /** The hub's lifetime: work a task change lets go is forked on it. */
   readonly lifetime: HubLifetimeShape;
   /** The tasks that link an item (`task_read`'s `link`): a URL, or `#12` in the project's repository; a refusal in words. */
@@ -1843,6 +1846,20 @@ const hubProblem = (stages: Stages, stage: string): string | undefined => {
 const byWhom = (actor: TaskActor): string =>
   `(by ${actor.author.name}${actor.reason ? `: ${actor.reason}` : ""})`;
 
+/** Pieces of the person's a change puts on a task, and the moment they were written with. */
+interface Wrote {
+  at: Date;
+  written: Written[];
+}
+
+/** `written` as the person's own writing, which a session is to hear; nothing when `actor` is not them writing. */
+const wroteBy = (
+  actor: TaskActor,
+  written: Written[],
+  at = new Date()
+): { wrote?: Wrote } =>
+  actor.words && written.length > 0 ? { wrote: { at, written } } : {};
+
 /** What one change to a task did, for its commit: its words, and a stage move and its reason when there is one. */
 interface Did {
   /** What kind of change it was when its words do not say (`CawCo-Change`). */
@@ -1852,6 +1869,8 @@ interface Did {
   /** The move it made; `from` empty for a task that had no stage. */
   stage?: { from: string; to: string };
   what: string;
+  /** What of the person's it put on the task, and when: kept for a session to hear (task-input.ts, task-approval.ts). */
+  wrote?: Wrote;
 }
 
 /** Who made a change, as the `CawCo-Actor` trailer names them: the session, the action, else the mover. */
@@ -3739,7 +3758,8 @@ export const createTasks = (store: TaskStore) => {
   /**
    * Writes a task file through the folder (one commit) and re-indexes it;
    * the folder's refusal returned. `fresh`: a new task, written only while
-   * no file claims its number (`folder-place-taken` otherwise).
+   * no file claims its number (`folder-place-taken` otherwise). `wrote`:
+   * what of the person's the write puts on the task.
    */
   const placeTask = async (
     projectId: string,
@@ -3748,7 +3768,8 @@ export const createTasks = (store: TaskStore) => {
     content: string,
     actor: TaskActor,
     message: string,
-    fresh: boolean
+    fresh: boolean,
+    wrote?: Wrote
   ) => {
     // A project deleted since the change began takes no task: before its
     // folder is written, and again in the step that indexes the task.
@@ -3756,12 +3777,18 @@ export const createTasks = (store: TaskStore) => {
     if (gone) {
       return gone;
     }
+    // Kept before the file has them, so a hub that ends at any moment from
+    // here knows of them when it is back (task-input.ts `resume`).
+    const owed = wrote
+      ? store.input.writing(projectId, taskId(number), wrote.written, wrote.at)
+      : [];
     const written = await writeFolderFile(projectId, path, content, {
       author: actor.author,
       message,
       ...(fresh ? { exclusive: sameNumber } : {}),
     });
     if (written instanceof ElysiaStatus) {
+      store.input.letGo(owed);
       return written;
     }
     const goneSince = stands(projectId);
@@ -3769,6 +3796,7 @@ export const createTasks = (store: TaskStore) => {
       return goneSince;
     }
     store.put([indexRow(projectId, path, number, content, hashOf(content))]);
+    store.input.landed(owed);
     return await viewNow(projectId, path, number, content);
   };
 
@@ -3883,7 +3911,12 @@ export const createTasks = (store: TaskStore) => {
   const fileNew = async (
     projectId: string,
     actor: TaskActor,
-    make: (number: number) => { content: string; message: string; path: string }
+    make: (number: number) => {
+      content: string;
+      message: string;
+      path: string;
+    },
+    wrote: Wrote | undefined
   ) => {
     const first = await nextNumber(projectId);
     if (first instanceof ElysiaStatus) {
@@ -3899,7 +3932,8 @@ export const createTasks = (store: TaskStore) => {
         content,
         actor,
         message,
-        true
+        true,
+        wrote
       );
       if (!(saved instanceof ElysiaStatus)) {
         return saved;
@@ -3972,7 +4006,7 @@ export const createTasks = (store: TaskStore) => {
     applied: string | Did
   ) => {
     const { path, number, id, content, doc } = file;
-    const { what, ...did } =
+    const { what, wrote, ...did }: Did =
       typeof applied === "string" ? { what: applied } : applied;
     const next = doc.toString();
     if (next === content) {
@@ -3985,7 +4019,8 @@ export const createTasks = (store: TaskStore) => {
       next,
       actor,
       commitMessage(actor, `task ${id}`, what, did),
-      false
+      false,
+      wrote
     );
   };
 
@@ -4413,6 +4448,7 @@ export const createTasks = (store: TaskStore) => {
     if (written instanceof ElysiaStatus) {
       return written;
     }
+    const at = via ? new Date(via.at) : new Date();
     const task = await change(projectId, ref, actor, (doc) => {
       doc.addComment(
         {
@@ -4420,7 +4456,7 @@ export const createTasks = (store: TaskStore) => {
           mover: actor.mover,
           id: actor.instanceId ?? actor.actionId ?? actor.routineId ?? null,
         },
-        via ? new Date(via.at) : new Date(),
+        at,
         written,
         via ?? null
       );
@@ -4429,6 +4465,7 @@ export const createTasks = (store: TaskStore) => {
           ? `comment by ${via.author.login} on ${externalItemWords.source[via.source]} “${commentGist(written)}”`
           : `comment “${commentGist(written)}”`,
         change: COMMENT_CHANGE,
+        ...wroteBy(actor, [{ kind: "comment", text: written }], at),
       };
     });
     return task instanceof ElysiaStatus
@@ -4870,6 +4907,21 @@ export const createTasks = (store: TaskStore) => {
       what: `stage ${moved.from || NO_STAGE} → ${moved.to}`,
       stage: moved,
       ...(because ? { reason: because } : {}),
+      ...(approved
+        ? {
+            wrote: {
+              at: new Date(),
+              written: [
+                {
+                  kind: "approval",
+                  text: why ?? "",
+                  movedFrom: moved.from,
+                  movedTo: moved.to,
+                },
+              ],
+            },
+          }
+        : {}),
     };
     return { moved, approved, did };
   };
@@ -5997,29 +6049,34 @@ export const createTasks = (store: TaskStore) => {
         }
         const { title, stage, fields, description, acceptance, todos, extra } =
           made;
-        return await fileNew(projectId, actor, (number) => {
-          const path = taskPath(number, title);
-          const doc = TaskDoc.create(path, {
-            title,
-            fields,
-            description,
-            acceptance,
-            todos,
-          });
-          for (const [key, value] of extra) {
-            doc.setExtra(key, value);
-          }
-          return {
-            path,
-            content: doc.toString(),
-            message: commitMessage(
-              actor,
-              `task ${taskId(number)}`,
-              `create “${title}” in ${stage}`,
-              { stage: { from: "", to: stage }, change: CHANGES.create }
-            ),
-          };
-        });
+        return await fileNew(
+          projectId,
+          actor,
+          (number) => {
+            const path = taskPath(number, title);
+            const doc = TaskDoc.create(path, {
+              title,
+              fields,
+              description,
+              acceptance,
+              todos,
+            });
+            for (const [key, value] of extra) {
+              doc.setExtra(key, value);
+            }
+            return {
+              path,
+              content: doc.toString(),
+              message: commitMessage(
+                actor,
+                `task ${taskId(number)}`,
+                `create “${title}” in ${stage}`,
+                { stage: { from: "", to: stage }, change: CHANGES.create }
+              ),
+            };
+          },
+          wroteBy(actor, [{ kind: "task", text: title }]).wrote
+        );
       });
       return task instanceof ElysiaStatus
         ? task
@@ -6398,7 +6455,13 @@ export const createTasks = (store: TaskStore) => {
         const applied = applyTodos(file.doc, changes);
         return applied instanceof ElysiaStatus
           ? applied
-          : await writeBack(projectId, file, actor, applied);
+          : await writeBack(projectId, file, actor, {
+              what: applied,
+              ...wroteBy(
+                actor,
+                added.map((text) => ({ kind: "todo", text }))
+              ),
+            });
       });
       return task instanceof ElysiaStatus
         ? task
