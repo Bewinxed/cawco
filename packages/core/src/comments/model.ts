@@ -990,12 +990,16 @@ export const pinSaid = (pin: Pin): string =>
   );
 
 /**
- * The person's entries in a pin's thread the session has not heard: unsent,
- * and after the agent's last reply there, since an answer means what came
- * before it was heard (a pin read and answered before deliveries stamped it).
+ * The person's entries in a pin's thread the session has not heard: those no
+ * delivery and no read stamped `sentAt`. An agent's reply says nothing of
+ * them, since it may have been written before the last ones reached it; one
+ * from before replies kept their writer (`from`) stands for what came before
+ * it having been heard, as pins read and answered then were never stamped.
  */
 export const unheardEntries = (pin: Pin): ThreadEntry[] => {
-  const answered = pin.thread.findLastIndex((entry) => entry.by === "agent");
+  const answered = pin.thread.findLastIndex(
+    (entry) => entry.by === "agent" && entry.from === undefined
+  );
   return pin.thread.filter(
     (entry, i) => i > answered && entry.by === "person" && !entry.sentAt
   );

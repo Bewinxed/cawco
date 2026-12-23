@@ -8143,18 +8143,13 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
             })
           : undefined;
       const written: ThreadEntry = asked ? { ...entry, ask: asked.id } : entry;
-      // An answer means everything before it was heard (core `pinHeard`).
       docs.transact(row.id, "hub", (doc) => {
-        // One it was the first to hear names it.
-        stampHeard(
-          doc,
-          pin,
-          pin,
-          written.at,
-          pin.sentTo && !pinUnsent(pin)
-            ? undefined
-            : { to: sentToOf(instanceId) }
-        );
+        // A pin heard before the hub kept who heard it names the one that
+        // answers. What the person wrote since stays owed: the reply may
+        // have been written without it.
+        if (!(pin.sentTo || pin.waitedAt || pinUnsent(pin))) {
+          stampHeard(doc, pin, pin, written.at, { to: sentToOf(instanceId) });
+        }
         writeEntry(doc, pin.id, written);
         answeredHere(doc, pin.id, written.at);
       });
