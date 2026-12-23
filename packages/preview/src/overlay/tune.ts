@@ -199,12 +199,12 @@ import {
   utilityOf,
 } from "./tune-proofs";
 import {
-  handedAtRest,
   handedAtRestSteps,
+  handedTo,
   measuredAt,
   type RestAsk,
   readAtRestSteps,
-  valueAtRest,
+  valuesAtRestSteps,
 } from "./tune-rest";
 import { atTheirEnd, transitionsOf, untilAtRest } from "./tune-settled";
 import { finished, inTurn, nextTask, type Steps, sliced } from "./tune-slices";
@@ -2467,6 +2467,12 @@ interface FallbackAsk {
   side: TuneSide;
 }
 
+/** An ask with what it falls back to. */
+interface Fallen {
+  ask: FallbackAsk;
+  back: TuneFallback;
+}
+
 /** Every side of each removable part set on the element itself, with its fallback from the read's runner-up (3.2 d): sides set as one may fall to different rules (`m-0` over `mb-4`). */
 function fallbackAsks(one: Chosen): FallbackAsk[] {
   return one.parts.flatMap((part, p) => {
@@ -2562,7 +2568,7 @@ const fallbackRead = (ask: FallbackAsk, value: string): TuneFallback =>
 
 /** Each part's fallbacks, the sides that fall to the same value from the same place as one. */
 function fallbacksBySide(
-  said: readonly { ask: FallbackAsk; back: TuneFallback }[]
+  said: readonly Fallen[]
 ): Map<number, TuneSideFallback[]> {
   const out = new Map<number, TuneSideFallback[]>();
   for (const { ask, back } of said) {
@@ -4386,20 +4392,7 @@ export function startTune(deps: TuneDeps) {
     return jobs;
   };
 
-  /** What `asks` read of the chosen element that the pointer moves, as it is at rest (tune-rest.ts). */
-  const handedOn = (
-    one: Pick<Chosen, "el" | "read">,
-    asks: readonly RestAsk[]
-  ): Map<string, string> =>
-    handedAtRest(
-      envFor(),
-      one.el,
-      cascade.outside(one.el.ownerDocument),
-      asks,
-      one.read
-    );
-
-  /** {@link handedOn} as steps a slicer cuts apart, each read as the page has the chosen element. */
+  /** What `asks` read of the chosen element that the pointer moves, as it is at rest (tune-rest.ts): as steps a slicer cuts apart, each read as the page has the element. */
   const handedOnSteps = (
     one: Pick<Chosen, "el" | "read">,
     asks: readonly RestAsk[]
@@ -5066,10 +5059,7 @@ export function startTune(deps: TuneDeps) {
   };
 
   /** The parts whose every side shows what it falls back to as it shows now ({@link showsAlike}): a Remove of one moves nothing. One with a side that can't be told isn't. */
-  const staysOf = (
-    one: Chosen,
-    said: readonly { ask: FallbackAsk; back: TuneFallback }[]
-  ): Set<number> => {
+  const staysOf = (one: Chosen, said: readonly Fallen[]): Set<number> => {
     const alike = new Map<number, number>();
     for (const { ask, back } of said) {
       const { longhand, p, side } = ask;
@@ -5099,7 +5089,10 @@ export function startTune(deps: TuneDeps) {
    * `!important`, read, and taken back in the same task, those whose names
    * stand apart at once, each such round a task of its own; an inherited
    * value read off the parent; an inherited longhand's other declaration on
-   * a measure node inside it. Null once a newer pick began.
+   * a measure node inside it. What the pointer moves of what any of them
+   * reads is read at rest first, once for all, in slices: read with each
+   * round in its task, a chip's under the pointer, whose `:hover` moves its
+   * fill, was 192 ms in Chromium at 4x. Null once a newer pick began.
    */
   const fallbacksOf = async (
     one: Chosen,
@@ -5114,7 +5107,6 @@ export function startTune(deps: TuneDeps) {
     if (!(beside && (await between(live, frames.settled)))) {
       return null;
     }
-    const said: { ask: FallbackAsk; back: TuneFallback }[] = [];
     // Nothing on it sets the value: where the browser's own sheet sets it, that is what it falls to, computed on it.
     const sheet = asPage([el], () =>
       inherited.filter(
@@ -5123,33 +5115,91 @@ export function startTune(deps: TuneDeps) {
           sheetSets(el, outside, ask.longhand)
       )
     );
-    asPage([el], () => {
-      const parent = flatParent(el);
-      const env = envFor();
-      for (const ask of inherited.filter((each) => !sheet.includes(each))) {
-        const back: TuneFallback = {
-          kind: "inherited",
+    const fromParent = inherited.filter((each) => !sheet.includes(each));
+    const read = await probing(() =>
+      sliced(
+        atRestSteps(one, fromParent, [
+          ...restAsksOf(inMeasure),
+          ...restAsksOf(onEl, beside),
+          ...restAsksOf(sheet),
+        ]),
+        live,
+        frames.settled
+      )
+    );
+    if (!(read && (await between(live, frames.settled)))) {
+      return null;
+    }
+    const { handed, inheritedAt } = read;
+    const inBox = measuredFallbacks(one, inMeasure, handed);
+    const tried = await triedFallbacks(one, onEl, { beside, handed }, live);
+    if (!tried) {
+      return null;
+    }
+    const parent = flatParent(el);
+    const said: Fallen[] = [
+      ...fromParent.map((ask) => ({
+        ask,
+        back: {
+          kind: "inherited" as const,
           from: parent ? nameOf(parent) : null,
-          value: parent ? valueAtRest(env, parent, outside, ask.longhand) : "",
-        };
-        said.push({ ask, back });
-      }
-      const asks = inMeasure.map(({ fallback, longhand }) => {
-        const [declared, text] = fallback.declaration;
-        return { declared, longhand, text };
-      });
-      const values =
-        asks.length > 0
-          ? measuredAt(el, outside, asks, handedOn(one, asks))
-          : new Map<string, string>();
-      for (const ask of inMeasure) {
-        said.push({
-          ask,
-          back: fallbackRead(ask, values.get(ask.longhand) ?? ""),
-        });
-      }
+          value: inheritedAt.get(ask.longhand) ?? "",
+        },
+      })),
+      ...inBox,
+      ...tried,
+    ];
+    if (sheet.length > 0 && !(await between(live, frames.settled))) {
+      return null;
+    }
+    said.push(...sheetFallbacks(one, sheet, handed));
+    one.stays = staysOf(one, said);
+    return fallbacksBySide(said);
+  };
+
+  /** What `asks`, each a declaration of its own on a measure node like one the chosen element holds, compute to there. */
+  const measuredFallbacks = (
+    { el }: Chosen,
+    asks: readonly FallbackAsk[],
+    handed: ReadonlyMap<string, string>
+  ): Fallen[] => {
+    if (asks.length === 0) {
+      return [];
+    }
+    const measures = asks.map(({ fallback, longhand }) => {
+      const [declared, text] = fallback.declaration;
+      return { declared, longhand, text };
     });
-    const tries = onEl.map((ask) => ({
+    const values = asPage([el], () =>
+      measuredAt(
+        el,
+        cascade.outside(el.ownerDocument),
+        measures,
+        handedTo(handed, measures)
+      )
+    );
+    return asks.map((ask) => ({
+      ask,
+      back: fallbackRead(ask, values.get(ask.longhand) ?? ""),
+    }));
+  };
+
+  /** What `asks` compute to on the chosen element, or a box like it, with what stands `beside` each and what it reads `handed` at rest: those whose names stand apart at once, a round a task. Null once a newer pick began. */
+  const triedFallbacks = async (
+    { el }: Chosen,
+    asks: readonly FallbackAsk[],
+    {
+      beside,
+      handed,
+    }: {
+      beside: ReadonlyMap<FallbackAsk, [string, string][]>;
+      handed: ReadonlyMap<string, string>;
+    },
+    live: () => boolean
+  ): Promise<Fallen[] | null> => {
+    const outside = cascade.outside(el.ownerDocument);
+    const out: Fallen[] = [];
+    const tries = asks.map((ask) => ({
       ask,
       beside: beside.get(ask) ?? [],
       declaration: ask.fallback.declaration,
@@ -5160,42 +5210,64 @@ export function startTune(deps: TuneDeps) {
       if (!(await between(live, frames.settled))) {
         return null;
       }
-      const asks = round.flatMap(({ beside: besides, declaration, longhand }) =>
-        [declaration, ...besides].map(([, text]) => ({ longhand, text }))
+      const texts = restAsksOf(
+        round.map(({ ask }) => ask),
+        beside
       );
       const values = asPage([el], () =>
-        computedApart(el, outside, round, handedOn(one, asks))
+        computedApart(el, outside, round, handedTo(handed, texts))
       );
       for (const [at, { ask }] of round.entries()) {
-        said.push({ ask, back: fallbackRead(ask, values[at] ?? "") });
+        out.push({ ask, back: fallbackRead(ask, values[at] ?? "") });
       }
     }
-    if (sheet.length > 0 && !(await between(live, frames.settled))) {
-      return null;
-    }
-    said.push(...sheetFallbacks(one, sheet));
-    one.stays = staysOf(one, said);
-    return fallbacksBySide(said);
+    return out;
   };
 
-  /** What `asks`, inheriting values the browser's own sheet sets on the chosen element, fall to: each computed on the element itself, which no box like it stands in, as it computes from its parent. */
+  /** What each of `asks` declares as it falls back, with what stands `beside` it, by the longhand it is asked for. */
+  const restAsksOf = (
+    asks: readonly FallbackAsk[],
+    beside?: ReadonlyMap<FallbackAsk, [string, string][]>
+  ): RestAsk[] =>
+    asks.flatMap((ask) =>
+      [ask.fallback.declaration, ...(beside?.get(ask) ?? [])].map(
+        ([, text]) => ({ longhand: ask.longhand, text })
+      )
+    );
+
+  /** What the chosen element's parent computes at rest for what `inherited` ask, and what `asks` read of the element that the pointer moves. */
+  const atRestSteps = function* (
+    one: Chosen,
+    inherited: readonly FallbackAsk[],
+    asks: readonly RestAsk[]
+  ): Steps<{ handed: Map<string, string>; inheritedAt: Map<string, string> }> {
+    const { el } = one;
+    const parent = flatParent(el);
+    const inheritedAt = parent
+      ? yield* stepsAsPage(
+          [el],
+          valuesAtRestSteps(
+            envFor(),
+            parent,
+            cascade.outside(el.ownerDocument),
+            inherited.map(({ longhand }) => longhand)
+          )
+        )
+      : new Map<string, string>();
+    return { handed: yield* handedOnSteps(one, asks), inheritedAt };
+  };
+
+  /** What `asks`, inheriting values the browser's own sheet sets on the chosen element, fall to, what they read of it `handedAll` at rest: each computed on the element itself, which no box like it stands in, as it computes from its parent. */
   const sheetFallbacks = (
     one: Chosen,
-    asks: readonly FallbackAsk[]
-  ): { ask: FallbackAsk; back: TuneFallback }[] => {
+    asks: readonly FallbackAsk[],
+    handedAll: ReadonlyMap<string, string>
+  ): Fallen[] => {
     if (asks.length === 0) {
       return [];
     }
     const { el } = one;
-    const handed = [
-      ...handedOn(
-        one,
-        asks.map(({ fallback, longhand }) => ({
-          longhand,
-          text: fallback.declaration[1],
-        }))
-      ),
-    ];
+    const handed = [...handedTo(handedAll, restAsksOf(asks))];
     const values = asPage([el], () =>
       computedWith(
         asks.map((ask) => ({
