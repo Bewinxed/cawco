@@ -3443,8 +3443,14 @@ export function bootStage(
   });
 }
 
-/** The page's next idle period: what waits on it runs when nothing the person does is waiting, or after {@link IDLE_MOST_MS}. */
+/**
+ * The page's next idle period: what waits on it runs when nothing the person
+ * does is waiting, or after {@link IDLE_MOST_MS}. WebKit ships no idle
+ * callbacks: there it is once the next frames have drawn.
+ */
 const idleTurn = (): Promise<void> =>
-  new Promise((resolve) => {
-    requestIdleCallback(() => resolve(), { timeout: IDLE_MOST_MS });
-  });
+  typeof requestIdleCallback === "function"
+    ? new Promise((resolve) => {
+        requestIdleCallback(() => resolve(), { timeout: IDLE_MOST_MS });
+      })
+    : frameTick();

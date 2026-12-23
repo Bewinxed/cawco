@@ -126,6 +126,8 @@ no-root-custom-property/apps/dashboard/src/planted.ts:2:1 no-root-custom-propert
 no-root-custom-property/apps/dashboard/src/planted.ts:3:1 no-root-custom-property
 no-root-custom-property/apps/dashboard/src/planted.ts:5:1 no-root-custom-property
 fonts-ready-once/apps/dashboard/src/lib/planted.ts:2:22 fonts-ready-once
+idle-everywhere/apps/dashboard/src/lib/planted.ts:2:1 idle-everywhere
+idle-everywhere/apps/dashboard/src/lib/planted.ts:3:1 idle-everywhere
 shadow-from-ladder/apps/dashboard/src/Planted.svelte:6:5 shadow-from-ladder
 shadow-from-ladder/apps/dashboard/src/lib/tokens/theme.css:5:3 shadow-from-ladder
 shadow-from-ladder/apps/dashboard/src/lib/tokens/theme.css:5:3 shadow-from-ladder

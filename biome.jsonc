@@ -12,6 +12,9 @@
     // document.fonts.ready lays the page out at once in Chromium
     // (apps/dashboard/src/lib/platform/fonts-ready.ts).
     "./scripts/lint/fonts-ready-once.grit",
+    // Idle time is waited on through the page's one helper: WebKit has no
+    // requestIdleCallback (scripts/lint/idle-everywhere.grit).
+    "./scripts/lint/idle-everywhere.grit",
     // A dashboard controller is aborted with a reason made once: one made
     // at the abort keeps that stack alive (packages/core/src/let-go.ts).
     "./scripts/lint/abort-with-reason.grit",
