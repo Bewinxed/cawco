@@ -14,7 +14,7 @@ import type {
   AccountCheck,
   AccountJoinedOn,
   AccountProbe,
-  AccountSigninResult,
+  AccountSigninAnswer,
   HomeCredential,
   HomeLogin,
   HomeLoginMoved,
@@ -564,8 +564,11 @@ const CONTROLS = {
   [CONTROL_BEGIN_ACCOUNT_LOGIN]: reply<ProviderSigninChallenge>(
     ProviderSigninChallengeSchema
   ),
-  [CONTROL_COMPLETE_ACCOUNT_LOGIN]: reply<AccountSigninResult>(
-    AccountSigninResultSchema
+  [CONTROL_COMPLETE_ACCOUNT_LOGIN]: reply<AccountSigninAnswer>(
+    z.union([
+      z.object({ state: z.literal("pending") }),
+      AccountSigninResultSchema,
+    ])
   ),
   [CONTROL_FORGET_ACCOUNT]: UNREAD,
   [CONTROL_PROBE_ACCOUNT]: reply<AccountProbe>(AccountProbeSchema),

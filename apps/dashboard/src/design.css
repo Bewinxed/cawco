@@ -6242,6 +6242,14 @@
   letter-spacing: var(--tracking-tight);
   line-height: 1.08;
 }
+/* The line's room over the request, held on a phone at the two lines its
+   question takes: the words under it stay where they were typed while the
+   line changes. */
+@utility first-line-stays {
+  @variant max-desk {
+    min-block-size: calc(var(--first-display) * 1.08 * 2);
+  }
+}
 /* The request: at the line's size while it is short, a step down each time
    it runs long (`data-size`), so it stays in view whole. */
 @utility first-words {

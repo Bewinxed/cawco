@@ -58,6 +58,9 @@ const WORDS_BOX = "first-run";
 /** How long the conversation has to draw the message the words travel into; past it the screen goes without them. Our call. */
 const LANDS_MS = 1500;
 
+/** How long who signed in is said, where nothing waited on it. Our call. */
+const READ_MS = 1600;
+
 /** How long a request waits, after a sign-in, for the hub to say it can start: its machine reads an account's models in seconds. Past it the page says what holds it. Our call. */
 const READY_MS = 45_000;
 
@@ -115,6 +118,8 @@ export class Onboarding {
   #putting = $state<HarnessKind | null>(null);
   /** An install the machine never took: why. */
   refused = $state<string | null>(null);
+  /** Who just signed in, for {@link READ_MS}. */
+  #came = $state.raw<{ who: string | null } | null>(null);
   /** The session this page is opening. */
   #opened: string | null = null;
   /** The row the request is sent as, which its words land in. */
@@ -185,6 +190,17 @@ export class Onboarding {
         untrack(() => {
           this.#signing = new SigningIn(agent.kind, machine.machineId, row);
         });
+      }
+    });
+    // Signed in, by the sign-in's own answer; or by the computer's word,
+    // where nobody was here to hear that (a reload as it was approved).
+    $effect(() => {
+      const signing = this.#signing;
+      if (
+        signing?.done ||
+        (signing && !signing.live && this.agent?.state === "ready")
+      ) {
+        untrack(() => detach(this.signedIn(), "signedIn"));
       }
     });
     // Its request goes by itself: signed in, once the hub says it can start.
@@ -312,6 +328,8 @@ export class Onboarding {
   /** The ways to sign in are listed, none picked yet. */
   readonly choosing = $derived(this.#kept.value.way === "");
   readonly goesOn = $derived(this.#kept.value.goesOn);
+  /** Who just signed in, where no request waited on it: one that did goes at once. */
+  readonly came = $derived(this.#came);
 
   /** The free model the agent has with nobody signed in, which the person may choose. */
   readonly freeModel = $derived(
@@ -341,6 +359,16 @@ export class Onboarding {
     return usualWay(this.agent.kind)?.name ?? this.agent.name;
   });
 
+  /**
+   * The computer is there, or was a moment ago and is on its way back (its
+   * agent restarting): the screen stays under the person's hands, and the hub
+   * holds a Start pressed meanwhile. Past its window for that, it isn't connected.
+   */
+  readonly #there = $derived(
+    this.machine?.status === "online" ||
+      (this.folders !== null &&
+        (this.machine?.reconnectingUntil ?? null) !== null)
+  );
   readonly step = $derived.by((): OnboardingStep => {
     if (this.starting) {
       return "ask";
@@ -348,7 +376,7 @@ export class Onboarding {
     if (!boardStore.fleetRead) {
       return "reading";
     }
-    if (this.machine?.status !== "online") {
+    if (!this.#there) {
       return "machine";
     }
     if (this.agents === null) {
@@ -463,6 +491,12 @@ export class Onboarding {
   /** The sign-in is done: back to the request, which goes if it was waiting. */
   async signedIn(): Promise<void> {
     const signing = this.#signing;
+    if (!this.goesOn) {
+      this.#came = { who: signing?.who ?? null };
+      setTimeout(() => {
+        this.#came = null;
+      }, READ_MS);
+    }
     this.#kept.value.way = null;
     this.#signing = null;
     await signing?.settle();

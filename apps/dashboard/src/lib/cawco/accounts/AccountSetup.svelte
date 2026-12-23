@@ -1210,39 +1210,59 @@
                         variant="neutral"
                       />
                     {/if}
-                    <Input
-                      data-account-setup-code
-                      aria-invalid={paste.problem ? "true" : undefined}
-                      aria-label={address
-                        ? words.addressFor(name)
-                        : words.codeFor(name)}
-                      autocomplete="off"
-                      flex="code"
-                      measure="shrink"
-                      disabled={paste.url === null}
-                      onkeydown={(event) => {
-                        if (event.key === "Enter") {
-                          event.preventDefault();
-                          paste.done();
-                        }
-                      }}
-                      placeholder={address
-                        ? words.pasteAddress
-                        : words.pasteCode}
-                      spellcheck="false"
-                      bind:value={paste.code}
-                    />
-                    <Button
-                      primary={signingIn && machine.machineId === actingMachine
-                        ? primary
-                        : undefined}
-                      disabled={paste.url === null || paste.code.trim() === ""}
-                      failed={paste.problem !== null}
-                      label={accountsWords.signin.done}
-                      onclick={() => paste.done()}
-                      pending={paste.phase === "checking"}
-                      pendingLabel={accountsWords.signin.checking}
-                    />
+                    {#if paste.waits}
+                      <!-- The browser is on the machine: the approval comes back by itself. -->
+                      <span
+                        class="mark-line type-meta flex min-w-0 flex-1 items-center gap-items text-tx-2"
+                        role="status"
+                      >
+                        <LiveDot /><span>{accountsWords.signin.approve}</span>
+                      </span>
+                      <Button
+                        href={paste.byCode ?? undefined}
+                        label={accountsWords.signin.useCode}
+                        onclick={() => paste.useCode()}
+                        rel="noopener noreferrer"
+                        target="_blank"
+                        variant="ghost"
+                      />
+                    {:else}
+                      <Input
+                        data-account-setup-code
+                        aria-invalid={paste.problem ? "true" : undefined}
+                        aria-label={address
+                          ? words.addressFor(name)
+                          : words.codeFor(name)}
+                        autocomplete="off"
+                        flex="code"
+                        measure="shrink"
+                        disabled={paste.url === null}
+                        onkeydown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            paste.done();
+                          }
+                        }}
+                        placeholder={address
+                          ? words.pasteAddress
+                          : words.pasteCode}
+                        spellcheck="false"
+                        bind:value={paste.code}
+                      />
+                      <Button
+                        primary={signingIn &&
+                        machine.machineId === actingMachine
+                          ? primary
+                          : undefined}
+                        disabled={paste.url === null ||
+                          paste.code.trim() === ""}
+                        failed={paste.problem !== null}
+                        label={accountsWords.signin.done}
+                        onclick={() => paste.done()}
+                        pending={paste.phase === "checking"}
+                        pendingLabel={accountsWords.signin.checking}
+                      />
+                    {/if}
                   </div></Unfold
                 >
               {/if}

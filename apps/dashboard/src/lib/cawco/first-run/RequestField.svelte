@@ -18,6 +18,7 @@
     settled,
     labelledby,
     busy,
+    waits,
     onsend,
     share,
     ref = $bindable(null),
@@ -30,6 +31,8 @@
     labelledby: string;
     /** It is on its way: the words stand and take no key. */
     busy: boolean;
+    /** What it needs first is being asked over it: the words stand back. */
+    waits: boolean;
     onsend: () => void;
     /** The key the words travel under, into the message they become. */
     share: string;
@@ -67,15 +70,16 @@
   style:--delay={staggered(4)}
 >
   <div
-    class="first-words min-w-0"
+    class="group/words first-words min-w-0"
     data-share={share}
     data-share-ttl="5000"
     data-size={size}
+    data-waits={waits || undefined}
   >
     <textarea
       aria-labelledby={labelledby}
       autocapitalize="sentences"
-      class="type-inherit block max-h-first-words-most w-full resize-none overflow-y-auto fold-flat border-0 bg-transparent p-0 text-tx caret-accent outline-none placeholder:text-tx-3 wrap-anywhere max-desk:placeholder-shown:min-h-first-example"
+      class="type-inherit block max-h-first-words-most w-full resize-none overflow-y-auto fold-flat border-0 bg-transparent p-0 text-tx transition-colors duration-(--duration-base) ease-out caret-accent group-data-waits/words:text-tx-2 outline-none placeholder:text-tx-3 wrap-anywhere max-desk:placeholder-shown:min-h-first-example"
       enterkeyhint="enter"
       onpaste={(event) => {
         if (draft.paste(event.clipboardData)) {
@@ -83,7 +87,7 @@
         }
       }}
       placeholder={settled ? firstRunWords.ask.placeholder(folder) : ""}
-      readonly={busy}
+      readonly={busy || waits}
       rows={1}
       spellcheck="true"
       {onkeydown}

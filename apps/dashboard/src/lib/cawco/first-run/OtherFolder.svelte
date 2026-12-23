@@ -66,7 +66,7 @@
   tall
   triggerClass={iconCardVariants({
     class:
-      "group-data-worked:min-h-28 w-full min-w-0 gap-items motion-safe:animate-ns-sec",
+      "group-data-worked:min-h-28 w-folder-card min-w-0 gap-items motion-safe:animate-ns-sec",
   })}
   triggerData={cloning ? { "data-chosen": true } : {}}
   width="calc(var(--spacing) * 100)"

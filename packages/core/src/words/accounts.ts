@@ -186,6 +186,7 @@ export const accountsWords = {
     /** What a row says while its sign-in waits, the popover put away. */
     waitingCode: "Waiting for the code",
     waitingPaste: "Waiting for the pasted code",
+    waitingApproval: "Waiting for your approval",
     /** The sign-in's label: "Sign in you@x.com on build-box". */
     signInOn: (verb: string, account: string, machine: string) =>
       `${verb} ${account} on ${machine}`,
@@ -231,6 +232,9 @@ export const accountsWords = {
     openLink: "Open sign-in link",
     opening: "Opening…",
     thenPaste: "then paste the code",
+    /** In a browser on the machine: the approval comes back by itself. */
+    approve: "Waiting for you to approve it there",
+    useCode: "Use a code instead",
     /** Gemini Enterprise's: Google sends the browser back to the machine, whose address is pasted. */
     thenPasteAddress: "then paste the redirect URL",
     codeLabel: "Code from the sign-in page",

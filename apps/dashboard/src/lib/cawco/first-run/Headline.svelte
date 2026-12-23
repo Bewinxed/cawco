@@ -25,7 +25,7 @@
 {#key text}
   <h1
     {id}
-    class="m-0 outline-none max-w-first-line first-line text-balance text-tx"
+    class="m-0 outline-none max-w-first-line first-line text-balance wrap-anywhere text-tx"
     in:fades
     tabindex="-1"
     {@attach takesFocus}

@@ -3,9 +3,11 @@
 /**
  * Claude harness controls for one account's dir on a machine. Begin starts
  * Claude Code's own `claude auth login` in `~/.cawco/accounts/<id>/claude`
- * (args: account id, kind) and answers `{ url }`; complete types the pasted
- * code into it (args: code, account id, the identity the account already has
- * or null) and answers an {@link AccountSigninResult}; forget runs
+ * (args: account id, kind) and answers a link ({@link ProviderSigninChallenge});
+ * complete types the pasted code into it, or with none waits up to a minute
+ * for it to be approved in a browser on the machine (args: code or null,
+ * account id, the identity the account already has or null) and answers an
+ * {@link AccountSigninAnswer}; forget runs
  * `claude auth logout` there and deletes the dir (args: account id, and the
  * account it joins or null), each session that ran there carried first into
  * the joined account's dir, else into the dir of a session on no account.

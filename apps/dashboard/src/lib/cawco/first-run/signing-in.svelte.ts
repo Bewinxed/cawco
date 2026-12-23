@@ -182,9 +182,19 @@ export class SigningIn {
     return this.#keyDone || this.flow?.phase === "signed-in";
   }
 
-  /** Who it signed in as, where the sign-in says. */
+  /** A link, a code or a key is out, and its answer is still to come. */
+  get live(): boolean {
+    return this.sending || this.flow?.live === true;
+  }
+
+  /** Who it signed in as, where the sign-in or its account says. */
   get who(): string | null {
-    return this.flow?.email ?? null;
+    return (
+      this.flow?.email ??
+      accountsStore.accounts?.accounts.find((one) => one.id === this.#id)
+        ?.email ??
+      null
+    );
   }
 
   /** Signed in: the account's setup is over, so Configure offers nothing back. */

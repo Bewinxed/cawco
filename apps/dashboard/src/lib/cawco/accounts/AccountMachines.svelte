@@ -279,6 +279,9 @@
         ? words.machines.waitingCode
         : null;
     }
+    if (flow instanceof SigninFlow && flow.waits && flow.live) {
+      return words.machines.waitingApproval;
+    }
     if (flow?.live || pendingOf(account.id, place.machine.machineId)) {
       return flow instanceof SigninFlow || (!flow && claude)
         ? words.machines.waitingPaste

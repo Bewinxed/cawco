@@ -2,6 +2,7 @@
   /**
    * The agents found on the computer, one picked: each its mark and name,
    * and what a start on it still needs (a sign-in, its install under way).
+   * One alone says nothing of its sign-in: the act beside it does.
    */
   import { firstRunWords } from "@cawco/core/words/onboarding";
   import { RadioGroup } from "bits-ui";
@@ -18,6 +19,7 @@
   let { flow }: { flow: Onboarding } = $props();
 
   const words = firstRunWords.agents;
+  const alone = $derived(flow.agents?.length === 1);
   /** What the chip says after the name; a ready agent says nothing. */
   const NEEDS: Record<FoundAgent["state"], string> = {
     ready: "",
@@ -37,7 +39,7 @@
   <span>{one.name}</span>
   {#if flow.agent?.kind === one.kind && flow.free}
     <span class="text-tx-2 type-meta">{words.free}</span>
-  {:else if NEEDS[one.state]}
+  {:else if NEEDS[one.state] && !(alone && one.state === "signed-out")}
     <span
       class="text-tx-2 type-meta data-[state=failed]:text-danger data-[state=outdated]:text-caution"
       data-state={one.state}>{NEEDS[one.state]}</span
@@ -45,7 +47,7 @@
   {/if}
 {/snippet}
 
-{#if flow.agents?.length === 1}
+{#if alone && flow.agents}
   <!-- One agent there: named, with nothing to pick. -->
   <span
     class={chipVariants({

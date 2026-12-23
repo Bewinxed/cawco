@@ -67,7 +67,7 @@
     if (flow.phase === "signed-in") {
       return outcome;
     }
-    if (flow.url !== null && flow.phase === "ready") {
+    if (flow.url !== null && flow.phase === "ready" && !flow.waits) {
       return field;
     }
     return flow.phase === "idle" && flow.problem !== null ? link : null;
@@ -144,49 +144,72 @@
           : undefined}
       />
     {/if}
-    <span class="type-meta text-tx-2"
-      >{address ? words.thenPasteAddress : words.thenPaste}</span
-    >
+    {#if !flow.waits}
+      <span class="type-meta text-tx-2"
+        >{address ? words.thenPasteAddress : words.thenPaste}</span
+      >
+    {/if}
   </div>
   {#if flow.problem && flow.url === null}
     <!-- No link to paste a code from: the refusal stands under the way on,
          a new link, and the field stays as it was. -->
     {@render problem(flow.problem)}
   {/if}
-  <form
-    data-slot="row"
-    class="flex min-w-0 items-center gap-items"
-    onsubmit={(event) => {
-      event.preventDefault();
-      flow.done();
-    }}
-  >
-    <Input
-      aria-describedby={flow.problem && flow.url
-        ? `${codeId}-problem`
-        : undefined}
-      aria-invalid={flow.problem && flow.url ? "true" : undefined}
-      aria-label={address ? words.addressLabel : words.codeLabel}
-      autocomplete="off"
-      class="flex-1"
-      disabled={flow.url === null || flow.phase === "signed-in"}
-      placeholder={address
-        ? accountsWords.setup.pasteAddress
-        : words.codePlaceholder}
-      spellcheck="false"
-      bind:ref={field}
-      bind:value={flow.code}
-    />
-    <Button
-      disabled={flow.url === null || flow.code.trim() === ""}
-      failed={flow.problem !== null}
-      label={words.done}
-      pending={flow.phase === "checking"}
-      pendingLabel={words.checking}
-      type="submit"
-      primary={step === "paste" ? primary : undefined}
-    />
-  </form>
+  {#if flow.waits && flow.phase === "ready"}
+    <!-- The browser is on the machine: the approval comes back by itself. -->
+    <div data-slot="row" class="flex min-w-0 items-center gap-items">
+      <span
+        class="mark-line type-meta flex min-w-0 flex-1 items-center gap-items text-tx-2"
+        role="status"
+      >
+        <LiveDot /><span>{words.approve}</span>
+      </span>
+      <Button
+        href={flow.byCode ?? undefined}
+        label={words.useCode}
+        onclick={() => flow.useCode()}
+        rel="noopener noreferrer"
+        size="sm"
+        target="_blank"
+        variant="ghost"
+      />
+    </div>
+  {:else if !flow.waits}
+    <form
+      data-slot="row"
+      class="flex min-w-0 items-center gap-items"
+      onsubmit={(event) => {
+        event.preventDefault();
+        flow.done();
+      }}
+    >
+      <Input
+        aria-describedby={flow.problem && flow.url
+          ? `${codeId}-problem`
+          : undefined}
+        aria-invalid={flow.problem && flow.url ? "true" : undefined}
+        aria-label={address ? words.addressLabel : words.codeLabel}
+        autocomplete="off"
+        class="flex-1"
+        disabled={flow.url === null || flow.phase === "signed-in"}
+        placeholder={address
+          ? accountsWords.setup.pasteAddress
+          : words.codePlaceholder}
+        spellcheck="false"
+        bind:ref={field}
+        bind:value={flow.code}
+      />
+      <Button
+        disabled={flow.url === null || flow.code.trim() === ""}
+        failed={flow.problem !== null}
+        label={words.done}
+        pending={flow.phase === "checking"}
+        pendingLabel={words.checking}
+        type="submit"
+        primary={step === "paste" ? primary : undefined}
+      />
+    </form>
+  {/if}
   {#if flow.problem && flow.url !== null}
     {@render problem(flow.problem)}
   {:else if flow.phase === "signed-in"}

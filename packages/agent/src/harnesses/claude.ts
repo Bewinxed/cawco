@@ -5995,9 +5995,7 @@ class ClaudeHarness implements Harness<"claude"> {
     [CONTROL_BEGIN_ACCOUNT_LOGIN]: (account, kind) =>
       changingSignins(beginAccountLogin(account, kind)),
     [CONTROL_COMPLETE_ACCOUNT_LOGIN]: (code, account, expected) =>
-      changingSignins(
-        completeAccountLogin(code ?? "", account, expected ?? null)
-      ),
+      completeAccountLogin(code || null, account, expected ?? null),
     [CONTROL_FORGET_ACCOUNT]: async (account, into) => {
       await changingSignins(forgetAccount(account, into ?? null));
       return { forgotten: true };

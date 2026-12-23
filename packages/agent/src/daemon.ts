@@ -290,6 +290,7 @@ import {
   folderMoveLane,
   folderMoveReadLane,
   moveLane,
+  signinWaitLane,
   stageBuildAskLane,
   stageBuildLane,
   stageLane,
@@ -931,7 +932,8 @@ const registerProviderAccounts = (
         providerAccountsChanged();
       }
       return result;
-    }
+    },
+    signinWaitLane
   );
   supervisor.declareControl(
     CONTROL_SET_PROVIDER_KEY,
@@ -961,8 +963,10 @@ const registerProviderAccounts = (
   supervisor.declareControl(CONTROL_CONNECT_AGY, (id, record, key, expected) =>
     changing(() => connectAgy(id, record, key, expected ?? null))()
   );
-  supervisor.declareControl(CONTROL_COMPLETE_CODEX_LOGIN, (id) =>
-    changing(() => completeCodexLogin(id))()
+  supervisor.declareControl(
+    CONTROL_COMPLETE_CODEX_LOGIN,
+    (id) => changing(() => completeCodexLogin(id))(),
+    signinWaitLane
   );
   supervisor.declareControl(CONTROL_FORGET_CODEX_LOGIN, (id) =>
     changing(async () => {
