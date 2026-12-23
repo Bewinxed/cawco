@@ -18,7 +18,7 @@
 
 import { MutationWatch } from "@cawco/core/realm";
 import { flatParent } from "./tune-cascade";
-import { withInline } from "./tune-inline";
+import { movedBy, withInline } from "./tune-inline";
 
 /** How many times one element's drawing is put back after the page writes over it before it is let go. */
 const PUT_BACKS = 200;
@@ -247,22 +247,35 @@ export class Drawings {
    * easing back at the read's style flush, and the read would see that
    * transition's start, the drawn value, as its rest. What the drawn ones
    * stand in themselves computes the same either way, and is left as it is.
+   * Where `take` reads `names` alone, only what moves one of those comes off:
+   * a padding taken off for the read of a colour lays the page out, and the
+   * next style asked for walks every layer of it in WebKit (11 ms with 400
+   * rows more).
    */
   atRest<T>(
     els: readonly Element[],
     take: () => T,
-    reads: readonly Element[] = []
+    reads: readonly Element[] = [],
+    names: readonly string[] | null = null
   ): T {
     const drawn = els.flatMap((el) => {
-      const set = this.held.get(el)?.set;
-      return set ? [{ set, style: (el as HTMLElement).style }] : [];
+      const set = new Map(
+        [...(this.held.get(el)?.set ?? [])].filter(
+          ([name]) =>
+            names === null || names.some((one) => movedBy(new Set([name]), one))
+        )
+      );
+      return set.size > 0
+        ? [{ el, set, style: (el as HTMLElement).style }]
+        : [];
     });
+    const off = new Set(drawn.map(({ el }) => el));
     const read = reads.length > 0 ? [...new Set([...els, ...reads])] : els;
     const moving = new Set(
-      read.filter((el) => this.held.has(el) || this.gliding(el))
+      read.filter((el) => off.has(el) || this.gliding(el))
     );
     const still = moving.size > 0 ? read.filter(standsIn(moving)) : [];
-    const off = () => {
+    const undrawn = () => {
       for (const { set, style } of drawn) {
         for (const [name, one] of set) {
           restore(style, name, one.was, one.wasPriority);
@@ -282,7 +295,7 @@ export class Drawings {
     const moves = read.some(this.gliding)
       ? null
       : new Set(drawn.flatMap(({ set }) => [...set.keys()]));
-    return withInline(new Map(still.map((el) => [el, []])), off, moves);
+    return withInline(new Map(still.map((el) => [el, []])), undrawn, moves);
   }
 
   /** `el`'s inline style as the page set it: Tune's declarations replaced by what they replaced; its own style where Tune draws nothing on it. */
