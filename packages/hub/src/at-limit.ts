@@ -67,6 +67,7 @@ import {
   type Outlook,
   planOf,
   refusedUntil,
+  resetFor,
   type Stall,
   type TakenUpBy,
   WHOLE_MOVE_NOTICE_MS,
@@ -824,27 +825,13 @@ export const createAtLimit = (ports: AtLimitPorts) => {
         : {}),
       tokens,
       window: full ? windowWords(full) : null,
-      resetsAt: atLimit
-        ? refusedUntil(
-            db.accounts.bench(now),
-            readingOf(current.id),
-            current.id,
-            row.model,
-            now
-          )
-        : null,
+      resetsAt: atLimit ? resetFor(db, row, current, now) : null,
     };
   };
 
   /** When `row` may go on on `current` again: the reset that refused it, else the policy's wait from now. */
   const holdUntil = (row: LimitRow, current: Account, now: number): number =>
-    refusedUntil(
-      db.accounts.bench(now),
-      readingOf(current.id),
-      current.id,
-      row.model,
-      now
-    ) ??
+    resetFor(db, row, current, now) ??
     now + db.accounts.routing(current.provider).atLimit.waitMinutes * MINUTE_MS;
 
   /**
@@ -1542,17 +1529,9 @@ export const createAtLimit = (ports: AtLimitPorts) => {
     return accountId && !account ? undefined : seatOn(row, account);
   };
 
-  /** When `seat`'s account takes `row` again, by its bench and its windows as last read; null when neither says, as for a machine's own sign-in. */
+  /** When `seat`'s account takes `row` again ({@link resetFor}); null when nothing says, and for a machine's own sign-in. */
   const readReset = (row: LimitRow, seat: Seat, now: number): number | null =>
-    seat.account
-      ? refusedUntil(
-          db.accounts.bench(now),
-          readingOf(seat.account.id),
-          seat.account.id,
-          row.model,
-          now
-        )
-      : null;
+    seat.account ? resetFor(db, row, seat.account, now) : null;
 
   /** Writes the line of a stop nothing carries `row` on past, and why. */
   const noteStopped = (
@@ -1930,13 +1909,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
     if (stays(row, seatOn(row, current))) {
       return;
     }
-    const ownReset = refusedUntil(
-      db.accounts.bench(now),
-      readingOf(current.id),
-      current.id,
-      row.model,
-      now
-    );
+    const ownReset = resetFor(db, row, current, now);
     if (held.until > now || (ownReset !== null && ownReset > now)) {
       await act(row, current);
       return;

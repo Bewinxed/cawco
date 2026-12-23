@@ -225,6 +225,36 @@ export const refusedUntil = (
   return latest.length > 0 ? Math.max(...latest) : null;
 };
 
+/**
+ * When `row` may go on on `account` again: what the account's bench and
+ * windows say ({@link refusedUntil}), else the reset its own refusal there
+ * named (db at-limit.ts `LimitStop`), which is all there is of an account
+ * whose windows weren't read, as a ChatGPT plan signed in for Codex alone.
+ */
+export const resetFor = (
+  db: DbShape,
+  row: LimitRow,
+  account: Account,
+  now: number
+): number | null => {
+  const read = refusedUntil(
+    db.accounts.bench(now),
+    db.accounts.readings().find((one) => one.accountId === account.id),
+    account.id,
+    row.model,
+    now
+  );
+  if (read !== null) {
+    return read;
+  }
+  const stop = db.atLimit.stop(row.id);
+  return stop?.accountId === account.id &&
+    stop.resetsAt !== null &&
+    stop.resetsAt > now
+    ? stop.resetsAt
+    : null;
+};
+
 /** What one read of the accounts gives a decision ({@link AtLimitPorts.accountRows}). */
 export interface AccountsRead {
   /** Every other account of the provider, as the decision reads it. */
@@ -507,8 +537,8 @@ export const contextSize = (tokens: number | null): ContextSize =>
 /**
  * What the decision reads for `row` on `current` at `now` (decide.ts
  * `DecideFacts`): one read of the accounts, its policy, its cache and
- * context, its prices and who waits on it; its own account's reset or
- * bench, else `resetAt` when the caller names it.
+ * context, its prices and who waits on it; its own account's reset
+ * ({@link resetFor}), else `resetAt` when the caller names it.
  */
 export const factsOf = (
   db: DbShape,
@@ -528,9 +558,6 @@ export const factsOf = (
   }
   const routing = db.accounts.routing(current.provider);
   const policy = routing.atLimit;
-  const reading = db.accounts
-    .readings()
-    .find((one) => one.accountId === current.id);
   const reported = ports.context(row);
   // A turn's sum of requests is never a context: capped at its model's window.
   const capped =
@@ -554,15 +581,7 @@ export const factsOf = (
       ...read.current,
       atPlanLimit: current.atPlanLimit,
       resetAt:
-        resetAt === undefined
-          ? refusedUntil(
-              db.accounts.bench(now),
-              reading,
-              current.id,
-              row.model,
-              now
-            )
-          : resetAt,
+        resetAt === undefined ? resetFor(db, row, current, now) : resetAt,
     },
     accounts: read.accounts,
     session: {
