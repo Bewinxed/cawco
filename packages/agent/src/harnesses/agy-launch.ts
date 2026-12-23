@@ -8,7 +8,7 @@ import {
   PROTOCOL_VERSION,
 } from "@agentclientprotocol/sdk";
 import { unlessGone } from "@cawco/core/absent";
-import { CAWCO_ENV } from "@cawco/core/cawco-env";
+import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import { makeFolder } from "@cawco/core/folders";
 import {
   AGY_PROVIDER,
@@ -330,7 +330,9 @@ const commandEnvLines = (
  * (agy-judge.ts `COMMAND_ENV`), in a workspace before its executor, whose
  * own variables then go over them; in agy's own default home, where no
  * judge runs, bash's startup file does ({@link OWN_COMMAND_ENV}). `openers`
- * is the openers' dir agy's PATH starts with, where it has one.
+ * is the openers' dir agy's PATH starts with, where it has one. The
+ * session's tree mark is its host's to give ({@link startAcp}), never this
+ * agent's.
  */
 const withCommandEnv = (
   agy: Readonly<Record<string, string>>,
@@ -338,8 +340,18 @@ const withCommandEnv = (
   openers: string | undefined
 ): Record<string, string> => ({
   ...agy,
-  [CAWCO_ENV.agyCommandEnv]: commandEnvLines(agy, commands, openers),
+  [CAWCO_ENV.agyCommandEnv]: commandEnvLines(
+    withoutTree(agy),
+    withoutTree(commands),
+    openers
+  ),
 });
+
+/** `env` with no tree mark in it. */
+const withoutTree = ({
+  [CAWCO_ENV.sessiondTree]: _,
+  ...env
+}: Readonly<Record<string, string>>): Record<string, string> => env;
 
 /** The variable the method's credential is handed in, with its value; none for a method agy signs in itself. */
 const credentialOf = (signIn: AgySignIn): Record<string, string> => {
@@ -672,9 +684,13 @@ export const startAcp = (
   app: ClientApp,
   watch: { ended: (why: string) => void; said: (text: string) => void }
 ): { child: AgyChild; connection: ClientConnection } => {
+  // Its environment is made whole by the agent, which carries no session's
+  // tree mark: its host's, which the session's keeper started, is agy's and
+  // its commands' too.
+  const tree = readEnv(CAWCO_ENV.sessiondTree);
   const child = Bun.spawn([run.bin, ...run.args], {
     cwd: run.cwd,
-    env: { ...run.env },
+    env: { ...run.env, ...(tree ? { [CAWCO_ENV.sessiondTree]: tree } : {}) },
     stdin: "pipe",
     stdout: "pipe",
     stderr: "pipe",
