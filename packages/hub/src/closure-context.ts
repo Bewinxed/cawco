@@ -110,6 +110,7 @@ import type { UsageSpend } from "@cawco/core/usage/types";
 import type { JevTrouble } from "@cawco/core/words/jev";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import type { problem } from "elysia";
+import type { AccountProber } from "./accounts";
 import type { Admission } from "./admission";
 import type { createArtifactSessions } from "./artifact-session";
 import type { MachineFiles } from "./artifacts/design-files";
@@ -1074,6 +1075,8 @@ export interface ClosureContext {
   projectsChanged: () => void;
   projectTypes: ProjectDelegateTypes;
   providerRetries: ReturnType<typeof createProviderRetries>;
+  /** Reads an account's models and usage through its Claude Code on a machine (account-probes.ts). */
+  probeAccount: AccountProber;
   publishDelegateEvent: (machineId: string, event: DelegateEvent) => void;
   publishSend: (row: SentMessageRow) => void;
   publishStalls: () => void;
