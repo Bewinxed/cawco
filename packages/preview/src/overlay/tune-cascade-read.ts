@@ -64,7 +64,7 @@ import {
 } from "./tune-cascade-names";
 import { atRest, safeMatch, selectorHasClass } from "./tune-cascade-selectors";
 import { Containers } from "./tune-container";
-import { CUT, nextTask, type Steps, sliced } from "./tune-slices";
+import { CUT, finished, nextTask, type Steps, sliced } from "./tune-slices";
 
 const BORDER_WIDTH = /^border-(top|right|bottom|left)-width$/u;
 /** A scope's root named in a selector: `&` at its top, or `:scope`. */
@@ -1209,12 +1209,14 @@ export function* proofSteps(
       }
     }
     // Its normal rule only: a step whose class is `!important` is tried on a read of its own (readMany), rarely needed.
-    trialsOn(
-      reader,
-      env,
-      chain.filter((at) => holders.has(at)),
-      said.trials,
-      ["n"]
+    finished(
+      trialsSteps(
+        reader,
+        env,
+        chain.filter((at) => holders.has(at)),
+        said.trials,
+        ["n"]
+      )
     );
     yield;
     yield* runnersUpSteps(reader, el, said);
@@ -1308,19 +1310,21 @@ function paidAll(marks: ReadonlyMap<Element, Marking>): void {
   }
 }
 
+/** How many groups of debts are paid in one frame of the page's ({@link payDebts}): each resolves 47 elements at most, 3 ms at WebKit's measured rate (tune-cascade.ts `DEBT_MS_PER_ELEMENT`), so three leave the frame room for its own drawing. */
+const DEBT_GROUPS = 3;
+
 /**
  * The page's debts that marking `els` would pay (tune-cascade.ts
  * `unmarkable`), paid ahead of a reading of them all at once (a drawing's
  * gate): each element of their chains that holds one marked, in groups
- * whose subtrees each fit one marking's {@link DEBT_BOUND}, a group a turn:
- * marked, the restyle it causes left to the page's next frame (the `turn`
- * gives it), then its marks taken off and each debt told paid. One marking pays what fits its bound and leaves the rest unmarked,
+ * whose subtrees each fit one marking's {@link DEBT_BOUND}, {@link DEBT_GROUPS}
+ * a turn: marked as those before them are unmarked, the restyle both cause
+ * left to the page's next frame (the `turn` gives it), then each debt told
+ * paid. One marking pays what fits its bound and leaves the rest unmarked,
  * so a gate's reading of many elements left most of them unread (WebKit's
  * dashboard: 59 of 102 `mark-box` buttons hold a late `pointerenter`
  * listener's debt, four elements each). One whose own subtree passes the
- * bound is left as any marking leaves it. `turn` is the page's between two
- * groups, where the restyle a group's unmarking leaves is paid. False once
- * `live` says no.
+ * bound is left as any marking leaves it. False once `live` says no.
  */
 export async function payDebts(
   env: ReadEnv,
@@ -1332,22 +1336,28 @@ export async function payDebts(
   if (groups === null) {
     return false;
   }
-  for (const group of groups) {
-    if (!live()) {
-      return false;
-    }
-    const marks = marksOf(
-      env,
-      group.map((el) => [el])
-    );
-    const unmark = markAt(env, marks, (one) => one.pays);
-    try {
+  let unmark = (): void => undefined;
+  try {
+    for (let at = 0; at < groups.length; at += DEBT_GROUPS) {
+      if (!live()) {
+        return false;
+      }
+      // Read before the last ones' marks come off, with the page's style clean; a group at a time, as one marking pays what fits its bound.
+      const marks = new Map(
+        groups
+          .slice(at, at + DEBT_GROUPS)
+          .flatMap((group) => [...marksOf(env, [group])])
+      );
+      unmark();
+      unmark = markAt(env, marks, (one) => one.pays);
       // The marking's restyle, which resolves each debt's subtree, is the page's next frame's to style (the turn gives it the frame where it has changed): paid there, not read for in a task of Tune's. A read for it here was a restyle of 25 to 56 ms in WebKit, the context menu's every-use gate with 400 rows more in dev, a session row's mark each.
       await turn();
       paidAll(marks);
-    } finally {
-      unmark();
     }
+  } finally {
+    unmark();
+  }
+  if (groups.length > 0) {
     await turn();
   }
   return live();
@@ -1429,7 +1439,7 @@ export interface MarkHold {
 export const newHold = (): MarkHold => ({ held: new Map() });
 
 /** Whether the hold's marks stand on `el` now: put there under its root's install as it stands. */
-export const inHold = (env: ReadEnv, hold: MarkHold, el: Element): boolean => {
+const inHold = (env: ReadEnv, hold: MarkHold, el: Element): boolean => {
   const one = hold.held.get(el);
   return (
     one !== undefined &&
@@ -1438,23 +1448,40 @@ export const inHold = (env: ReadEnv, hold: MarkHold, el: Element): boolean => {
   );
 };
 
-/** `els`' chains marked and held ahead of a batch of a gate's reading (readMany with `hold`), in a task before it: the page's next frame styles the marks, and the batch's task reads them with nothing of the marking left to restyle. */
-export function holdMarks(
-  env: ReadEnv,
+/**
+ * `els`' chains marked and held ahead of a gate's reading of them in
+ * batches (readMany with `hold`), `room` elements a turn: the page's next
+ * frame, which the `turn` gives it, styles the marks, so no batch has any of
+ * the marking to restyle. Marked in a batch's own task, their restyle was
+ * 6.8 to 11 ms of it in WebKit with 400 rows more in dev. False once `live`
+ * says no.
+ */
+export async function holdMarks(
+  env: () => ReadEnv,
   els: readonly Element[],
-  hold: MarkHold
-): void {
-  markHeld(env, els, hold);
+  hold: MarkHold,
+  room: number,
+  live: () => boolean,
+  turn: () => Promise<void>
+): Promise<boolean> {
+  const all = [...new Set(els.flatMap(chainOf))];
+  for (let at = 0; at < all.length; at += room) {
+    markHeld(env(), all.slice(at, at + room), hold);
+    await turn();
+    if (!live()) {
+      return false;
+    }
+  }
+  return true;
 }
 
-/** `els`' chains marked for a batch of a gate, the elements the hold doesn't hold yet marked and held: every chain's marking, and nothing to take off but the stand-ins' values, which stay. */
+/** Those of `els` the hold doesn't hold yet marked and held; each marked one's marking. */
 function markHeld(
   env: ReadEnv,
   els: readonly Element[],
   hold: MarkHold
-): { marks: Map<Element, Marking>; unmark: () => void } {
-  const chain = [...new Set(els.flatMap(chainOf))];
-  const fresh = marksOf(env, [chain.filter((el) => !inHold(env, hold, el))]);
+): Map<Element, Marking> {
+  const fresh = marksOf(env, [els.filter((el) => !inHold(env, hold, el))]);
   const marked: [Element, string][] = [];
   markAt(env, fresh, () => true, marked);
   const names = new Map<Element, string[]>();
@@ -1469,14 +1496,24 @@ function markHeld(
       hold.held.set(el, { installed, marking, names: those });
     }
   }
-  const marks = new Map<Element, Marking>(fresh);
+  return fresh;
+}
+
+/** The markings of `els`' chains for a batch of a gate: those the hold holds, and any it doesn't (a rebuild of its root's sheets let them go) marked now and held. */
+function heldMarks(
+  env: ReadEnv,
+  els: readonly Element[],
+  hold: MarkHold
+): Map<Element, Marking> {
+  const chain = [...new Set(els.flatMap(chainOf))];
+  const marks = markHeld(env, chain, hold);
   for (const el of chain) {
     const one = hold.held.get(el);
     if (!marks.has(el) && one) {
       marks.set(el, one.marking);
     }
   }
-  return { marks, unmark: () => undefined };
+  return marks;
 }
 
 /** A gate's hold let go, `room` elements a turn: each one's marks taken off where they are still the hold's, the restyle that leaves paid in the `turn` after them. */
@@ -1501,26 +1538,34 @@ export async function releaseHold(
 }
 
 /**
- * Many elements read at once (a drawing's gate, 3.5a.1): every chain marked
- * in one go, so the batch pays one recalculation, or with a `hold`, the
- * elements no batch before it held; with `trial`, the slot
- * tried on each; with `off`, those rules left out of each for its
- * runner-up, and with `gone`, every rule of that class.
+ * Many elements read in one task: every chain marked in one go, so the read
+ * pays one recalculation; with `trial`, the slot tried on each; with `off`,
+ * those rules left out of each for its runner-up, and with `gone`, every
+ * rule of that class.
  */
 export function readMany(
   env: ReadEnv,
   els: readonly Element[],
   longhands: readonly string[],
-  options: ManyOptions,
-  hold: MarkHold | null = null
+  options: ManyOptions
 ): Map<Element, Reached> {
-  const { marks, unmark } = hold ? markHeld(env, els, hold) : mark(env, els);
+  const { marks, unmark } = mark(env, els);
   try {
-    return readMarked(env, els, longhands, options, marks);
+    return finished(readMarkedSteps(env, els, longhands, options, marks));
   } finally {
     unmark();
   }
 }
+
+/** {@link readMany} for a batch of a gate's reach whose chains `hold` holds marked ({@link holdMarks}), as steps a slicer cuts apart: an element a step, and each round of attributes put on the elements cut from the reads after it, so its restyle is the page's next frame's ({@link restyled}). */
+export const readHeldSteps = (
+  env: ReadEnv,
+  els: readonly Element[],
+  longhands: readonly string[],
+  options: ManyOptions,
+  hold: MarkHold
+): Steps<Map<Element, Reached>> =>
+  readMarkedSteps(env, els, longhands, options, heldMarks(env, els, hold));
 
 /** What a read of many elements is asked besides their answers ({@link readMany}). */
 interface ManyOptions {
@@ -1540,7 +1585,7 @@ export function* readManySteps(
   let read: Map<Element, Reached>;
   try {
     yield* restyled();
-    read = readMarked(env, els, longhands, options, marks);
+    read = finished(readMarkedSteps(env, els, longhands, options, marks));
   } finally {
     unmark();
   }
@@ -1549,14 +1594,14 @@ export function* readManySteps(
   return read;
 }
 
-/** Every element of `els` read with its chain's `marks` standing: each longhand's answer and what it owns, its debts told paid, then the slot tried on each and the runner-ups past `off`, where asked. */
-function readMarked(
+/** Every element of `els` read with its chain's `marks` standing: each longhand's answer and what it owns, its debts told paid, then the slot tried on each and the runner-ups past `off`, where asked. An element a step; what a round puts on the elements comes off wherever the steps end. */
+function* readMarkedSteps(
   env: ReadEnv,
   els: readonly Element[],
   longhands: readonly string[],
   options: ManyOptions,
   marks: ReadonlyMap<Element, Marking>
-): Map<Element, Reached> {
+): Steps<Map<Element, Reached>> {
   const out = new Map<Element, Reached>();
   const reader = new Reader(env, marks);
   for (const el of els) {
@@ -1570,11 +1615,12 @@ function readMarked(
       runnersUp: new Map(),
       trials: null,
     });
+    yield;
   }
   paidAll(marks);
   if (options.trial) {
     const trials = new Map<Element, Trials>();
-    trialsOn(reader, env, els, trials, ["n", "i"]);
+    yield* trialsSteps(reader, env, els, trials, ["n", "i"]);
     for (const [el, one] of trials) {
       const reached = out.get(el);
       if (reached) {
@@ -1583,25 +1629,26 @@ function readMarked(
     }
   }
   if (options.off !== null) {
-    runnersUpOff(reader, out, longhands, options.off, options.gone ?? null);
+    yield* runnersUpOffSteps(
+      reader,
+      out,
+      longhands,
+      options.off,
+      options.gone ?? null
+    );
   }
   return out;
 }
 
-/** Each read element's runner-up for `longhands`, with rules `entries` left out of every one of them at once, and past the other rules the one that wins on it goes with: those Tailwind prints beside it, or every one of class `gone` ({@link pastOwnClass}). */
-function runnersUpOff(
+/** Each read element's runner-up for `longhands`, with rules `entries` left out of every one of them at once, and past the other rules the one that wins on it goes with: those Tailwind prints beside it, or every one of class `gone` ({@link pastOwnClassSteps}). */
+function* runnersUpOffSteps(
   reader: Reader,
   out: Map<Element, Reached>,
   longhands: readonly string[],
   entries: readonly Entry[],
   gone: string | null
-): void {
+): Steps<void> {
   const offs = entries.map(({ number }) => offOf(number));
-  for (const el of out.keys()) {
-    for (const off of offs) {
-      reader.hostOf(el)?.setAttribute(off, "");
-    }
-  }
   const winnerOn = ({ owns }: Reached, longhand: string): Entry | undefined => {
     const own = owns.get(longhand);
     return (
@@ -1610,60 +1657,78 @@ function runnersUpOff(
       ) ?? entries[0]
     );
   };
-  reader.fresh();
-  for (const [el, reached] of out) {
-    for (const longhand of longhands) {
-      keepRunnerUp(reader, el, longhand, null, reached.runnersUp);
+  try {
+    for (const el of out.keys()) {
+      for (const off of offs) {
+        reader.hostOf(el)?.setAttribute(off, "");
+      }
     }
-  }
-  pastOwnClass(
-    reader,
-    [...out].flatMap(([el, reached]) =>
-      longhands.flatMap((longhand) => {
-        const winner = winnerOn(reached, longhand);
-        return winner
-          ? [{ el, longhand, runnersUp: reached.runnersUp, winner }]
-          : [];
-      })
-    ),
-    gone ? (_, other) => ofClass(gone, other) : oneRule
-  );
-  for (const el of out.keys()) {
-    for (const off of offs) {
-      reader.hostOf(el)?.removeAttribute(off);
+    reader.fresh();
+    yield* restyled();
+    for (const [el, reached] of out) {
+      for (const longhand of longhands) {
+        keepRunnerUp(reader, el, longhand, null, reached.runnersUp);
+      }
+      yield;
+    }
+    yield* pastOwnClassSteps(
+      reader,
+      [...out].flatMap(([el, reached]) =>
+        longhands.flatMap((longhand) => {
+          const winner = winnerOn(reached, longhand);
+          return winner
+            ? [{ el, longhand, runnersUp: reached.runnersUp, winner }]
+            : [];
+        })
+      ),
+      gone ? (_, other) => ofClass(gone, other) : oneRule
+    );
+  } finally {
+    for (const el of out.keys()) {
+      for (const off of offs) {
+        reader.hostOf(el)?.removeAttribute(off);
+      }
     }
   }
 }
 
 /** Step 8a: the slot tried on each of `els` whose root has one, with each of its rules `tokens` names. */
-function trialsOn(
+function* trialsSteps(
   reader: Reader,
   env: ReadEnv,
   els: readonly Element[],
   trials: Map<Element, Trials>,
   tokens: readonly ("n" | "i")[]
-): void {
+): Steps<void> {
   const slotted = els.filter((at) =>
     Boolean(env.installedOf(rootOf(at))?.built.slot)
   );
   if (slotted.length === 0) {
     return;
   }
-  for (const token of tokens) {
+  try {
+    for (const token of tokens) {
+      for (const at of slotted) {
+        reader.hostOf(at)?.setAttribute(TRIAL, token);
+      }
+      reader.fresh();
+      yield* restyled();
+      for (const at of slotted) {
+        const had = trials.get(at) ?? {
+          normal: new Map(),
+          important: new Map(),
+        };
+        had[token === "n" ? "normal" : "important"] = reader.trial(at, token);
+        trials.set(at, had);
+        yield;
+      }
+    }
+  } finally {
     for (const at of slotted) {
-      reader.hostOf(at)?.setAttribute(TRIAL, token);
+      reader.hostOf(at)?.removeAttribute(TRIAL);
     }
     reader.fresh();
-    for (const at of slotted) {
-      const had = trials.get(at) ?? { normal: new Map(), important: new Map() };
-      had[token === "n" ? "normal" : "important"] = reader.trial(at, token);
-      trials.set(at, had);
-    }
   }
-  for (const at of slotted) {
-    reader.hostOf(at)?.removeAttribute(TRIAL);
-  }
-  reader.fresh();
 }
 
 /**
@@ -1711,7 +1776,7 @@ function* runnersUpSteps(reader: Reader, el: Element, said: Read): Steps<void> {
           : [];
       })
     );
-    pastOwnClass(reader, asks, oneRule);
+    finished(pastOwnClassSteps(reader, asks, oneRule));
     // A class of several rules (a plugin's, each under its own condition): what stands once the class is gone, past every one.
     const whole = asks.flatMap((ask): OwnAsk[] => {
       const next = runnersUp.get(ask.longhand);
@@ -1727,10 +1792,12 @@ function* runnersUpSteps(reader: Reader, el: Element, said: Read): Steps<void> {
       classGone.set(ask.longhand, next);
       return [{ ...ask, runnersUp: classGone }];
     });
-    pastOwnClass(reader, whole, (winner, other) => {
-      const name = classOf(winner);
-      return name !== null && ofClass(name, other);
-    });
+    finished(
+      pastOwnClassSteps(reader, whole, (winner, other) => {
+        const name = classOf(winner);
+        return name !== null && ofClass(name, other);
+      })
+    );
     for (const number of pass) {
       host?.removeAttribute(offOf(number));
     }
@@ -1823,37 +1890,42 @@ const oneRule = (a: Entry, b: Entry): boolean =>
  * `var(--spacing-space-2)`, two rules in the utilities layer with one
  * selector), and one of them taken away leaves the other. Each further
  * rule that goes with the winner is left out in turn, on every element at
- * once (one recalculation a round), until each runner-up is another's: the
+ * once (one recalculation a round, left to the page's frame where the steps are cut), until each runner-up is another's: the
  * rules Tailwind printed beside it ({@link oneRule}) where a declaration
  * goes, so a project utility's other declarations (its body's other
  * classes, each under its own variants) are runner-ups, and every rule of
  * the class ({@link ofClass}) where the class itself does.
  */
-function pastOwnClass(
+function* pastOwnClassSteps(
   reader: Reader,
   asks: readonly OwnAsk[],
   goes: (winner: Entry, other: Entry) => boolean
-): void {
+): Steps<void> {
   const passed = new Map<Element, Set<number>>();
   let open = [...asks];
-  for (let round = 0; round < OWN_RULES && open.length > 0; round += 1) {
-    const next = open.filter((ask) => leftOut(reader, ask, passed, goes));
-    if (next.length > 0) {
-      reader.fresh();
-      for (const ask of next) {
-        ask.runnersUp.delete(ask.longhand);
-        keepRunnerUp(reader, ask.el, ask.longhand, null, ask.runnersUp);
+  try {
+    for (let round = 0; round < OWN_RULES && open.length > 0; round += 1) {
+      const next = open.filter((ask) => leftOut(reader, ask, passed, goes));
+      if (next.length > 0) {
+        reader.fresh();
+        yield* restyled();
+        for (const ask of next) {
+          ask.runnersUp.delete(ask.longhand);
+          keepRunnerUp(reader, ask.el, ask.longhand, null, ask.runnersUp);
+          yield;
+        }
+      }
+      open = next;
+    }
+  } finally {
+    for (const [el, numbers] of passed) {
+      for (const number of numbers) {
+        reader.hostOf(el)?.removeAttribute(offOf(number));
       }
     }
-    open = next;
-  }
-  for (const [el, numbers] of passed) {
-    for (const number of numbers) {
-      reader.hostOf(el)?.removeAttribute(offOf(number));
+    if (passed.size > 0) {
+      reader.fresh();
     }
-  }
-  if (passed.size > 0) {
-    reader.fresh();
   }
 }
 
