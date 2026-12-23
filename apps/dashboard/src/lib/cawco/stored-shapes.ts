@@ -914,7 +914,7 @@ const NeutralContentBlockShape = /* @__PURE__ */ builtOnUse(() =>
       type: z.literal("tool_use"),
       id: z.string(),
       name: z.string(),
-      input: z.unknown(),
+      input: z.unknown().nonoptional(),
     }),
     z.object({ type: z.literal("text"), text: z.string() }),
     z.object({

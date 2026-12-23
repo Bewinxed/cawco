@@ -168,7 +168,7 @@ const EarlierShape = z.object({
   generation: z.number(),
   items: z.record(
     z.string(),
-    z.object({ hash: z.string(), value: z.unknown() })
+    z.object({ hash: z.string(), value: z.unknown().nonoptional() })
   ),
 });
 

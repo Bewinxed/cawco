@@ -137,7 +137,7 @@ const show = (key: BrowserKey, watch: Watch): void => {
 const PAGE_INFO = z.object({
   targetId: z.string(),
   type: z.literal("page"),
-  url: z.unknown(),
+  url: z.unknown().optional(),
 });
 
 /** A page's info from a `Target.*` event: kept when it is a page. */

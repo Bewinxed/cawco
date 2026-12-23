@@ -12,8 +12,8 @@ export const TAG_MARKERS = "tag-markers";
 export const SHEET_NOTICES = "sheet_notices_component";
 /** server.ts `repairSplitContinuations`. */
 export const SPLIT_CONTINUATIONS = "split_continuations:2026-11-05";
-/** settled-names.ts `nameSettledOnce`. */
-export const SETTLED_NAMES = "settled_member_names";
+/** settled-names.ts `nameSettledOnce`. Past `settled_member_names`, whose reader from 2026-11-16 on asked for the name it was there to give, so it named none and was marked done. */
+export const SETTLED_NAMES = "settled_member_names_reread";
 /** decisions.ts `datePicksOnce`, once a project: this, `:`, the project's id. */
 export const DECISION_TIMES = "decision_pick_times";
 /** settling.ts `takeBackPickedOnce`. */

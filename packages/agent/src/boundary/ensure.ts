@@ -955,8 +955,8 @@ const watchedHosts = new Map<string, SessiondClient>();
 /** One restart in a host's record (protocol.ts `HOST_FILES.restarts`): when the host did it by its own clock, the init of the sandbox it stopped and the path that changed. */
 const HostRestart = z.object({
   at: z.number(),
-  inner: z.unknown(),
-  path: z.unknown(),
+  inner: z.unknown().optional(),
+  path: z.unknown().optional(),
 });
 
 /**
