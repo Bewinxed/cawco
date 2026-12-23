@@ -797,8 +797,8 @@ export class PreviewFrame {
    * title) leaves it out (overlay `data-cawco-headed`); it draws no
    * scrollbar beside the page, so the page's own is left undrawn (overlay
    * `data-cawco-bare-scroll`), as its rail's is; and its head's room over
-   * the page's top, px, which a document CawCo draws takes on its own
-   * scroller. Said in the frame's name, which the page reads before its
+   * the page's top, px, which a page takes over its content, under the head
+   * (overlay `takeHeadRoom`). Said in the frame's name, which the page reads before its
    * first paint (core `framePlaceName`), and in the hello.
    */
   readonly place = $derived.by((): FramePlace => {

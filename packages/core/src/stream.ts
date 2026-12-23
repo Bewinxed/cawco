@@ -665,12 +665,15 @@ import type { TailnetServing } from "./tailnet-https";
  * 135: a shape a view tells of a design's drawing at rest names who drew it
  *    and the build it drew (core stage.ts `SaidShape`), and is refused
  *    without them. A page built for 134 tells neither, so it reloads first.
+ * 136: a preview's frame says no `underHead`: every page's frame runs under
+ *    the panel's head, and takes the head's room itself (preview overlay
+ *    `takeHeadRoom`). A page built for 135 may read it, so it reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 135;
+export const WIRE_PROTOCOL = 136;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

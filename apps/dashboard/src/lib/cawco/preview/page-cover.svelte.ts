@@ -162,8 +162,8 @@ export class PageCover {
     /**
      * The head's room over the page's top as the head is laid out now
      * (`cawco:head-room`, px, the pane layout's `headRoom`), said again as it
-     * changes size (a finger's taller controls): a document CawCo draws pads
-     * its scroller by it.
+     * changes size (a finger's taller controls): a page's content starts
+     * clear of it (overlay `takeHeadRoom`).
      */
     $effect(() => {
       const px = this.#deps.paneLayout.headRoom;
