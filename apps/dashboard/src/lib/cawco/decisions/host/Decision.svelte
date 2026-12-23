@@ -47,6 +47,7 @@
   keyboard … is instant, as every keyboard action is").
 -->
 <script lang="ts">
+  import { noteText } from "@cawco/core/choices";
   import { DECISION_WELLS } from "@cawco/core/decisions-library";
   import { askWords } from "@cawco/core/words/asks";
   import { pickedFromYourLine } from "@cawco/core/words/decides-lines";
@@ -453,11 +454,15 @@
   const from = $derived(picked[id]?.from);
   let note = $state("");
   let typing = false;
+  /** The field holds other words than the ones kept. The space or line break it ends in is no difference: it is kept without them (core `noteText`), and they stay in the field for the words that come next. */
+  const unkept = () => noteText(note) !== noteText(stored);
   $effect(() => {
     const next = stored;
-    if (!typing) {
-      note = next;
-    }
+    untrack(() => {
+      if (!typing && unkept()) {
+        note = next;
+      }
+    });
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** The note as typed, kept once typing pauses: there is nothing to press. */
@@ -466,7 +471,7 @@
     clearTimeout(timer);
     timer = setTimeout(() => {
       typing = false;
-      if (note !== stored) {
+      if (unkept()) {
         pressedIn(id);
         bridge()
           ?.note(id, note)
@@ -503,13 +508,14 @@
   function leftNote() {
     typing = false;
     clearTimeout(timer);
-    if (note !== stored) {
+    if (unkept()) {
       pressedIn(id);
       bridge()
         ?.note(id, note)
         .catch(() => undefined);
     }
-    if (note === "") {
+    if (noteText(note) === null) {
+      note = "";
       noteAsked = false;
     }
   }
