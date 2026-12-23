@@ -2,7 +2,10 @@
  * Every field of a page is state (Projects spec §5.10): each `input`,
  * `select`, `textarea` and `[contenteditable]` with a `name` or an `id` is
  * kept in the artifact's `state` under that name, in the entry shape a
- * choice has. A radio group, a set of checkboxes and a select keep the
+ * choice has. Radios of one name are one choice and checkboxes of one name
+ * one list, as in a form; text fields, or selects, of one name are each
+ * their own, kept under the name and what tells each apart
+ * ({@link ownKeys}). A radio group, a set of checkboxes and a select keep the
  * values picked as `options`; the rest keep their text as `value`. Typing
  * is written once it pauses ({@link TYPING_MS}); a `change` is written at
  * once. Fields are filled from the doc when the page loads, after a morph,
@@ -21,10 +24,10 @@
  *
  * What the doc doesn't keep of a page the person filled still outlives its
  * next revision, in this view ({@link holdTyped}): a field with no name or
- * id, one that is not kept, one of several under one name, an editable
- * element's lines, and what was typed since the last pause.
+ * id, one that is not kept, an editable element's lines, and what was typed since the last pause.
  */
 import type { ChoiceEntry } from "@cawco/core/choices";
+import { partKey } from "./field-key";
 import { cardsOf } from "./trees";
 
 const FIELDS = "input, select, textarea, [contenteditable]";
@@ -53,8 +56,8 @@ const isChoice = (el: Element): el is HTMLInputElement =>
 const isText = (el: Element): boolean =>
   !(isChoice(el) || el instanceof HTMLSelectElement);
 
-/** The key a field is kept under, or null when it is not kept. */
-function keyOf(el: Element): string | null {
+/** The name a field is kept by, or null when it is not kept. */
+function nameOf(el: Element): string | null {
   if (
     !el.matches(FIELDS) ||
     el.hasAttribute("data-cawco-unkept") ||
@@ -74,6 +77,54 @@ function keyOf(el: Element): string | null {
   }
   return el.getAttribute("name") || el.id || null;
 }
+
+/** What tells a field apart when others have its name: its id, and its label's words. */
+const markedBy = (el: Element): string[] => {
+  const id = el.hasAttribute("name") ? el.id : "";
+  return [id, labelOf(el)].filter((mark) => mark !== "");
+};
+
+/** The kept fields of each name that hold an answer each, in the page's order: its text fields, and apart from them its selects. */
+type Named = Map<string, Element[]>;
+
+const namedAs = (el: Element, name: string): string =>
+  `${el instanceof HTMLSelectElement ? "select" : "text"}\u0000${name}`;
+
+const namedNow = (): Named => {
+  const named: Named = new Map();
+  for (const el of document.querySelectorAll(FIELDS)) {
+    const name = isChoice(el) ? null : nameOf(el);
+    if (name) {
+      const key = namedAs(el, name);
+      named.set(key, [...(named.get(key) ?? []), el]);
+    }
+  }
+  return named;
+};
+
+/**
+ * The keys that can only be field `el`'s, the one it is written under first;
+ * none when it is not kept. Alone under its name, its name; with others,
+ * the name and its id, else its label's words, else its place among them.
+ * What was kept under the name alone, before each had its own key or before
+ * a second field took the name, could be any one's of several, and is none's.
+ */
+const ownKeys = (el: Element, named = namedNow()): string[] => {
+  const name = nameOf(el);
+  if (!name || isChoice(el)) {
+    return name ? [name] : [];
+  }
+  const alike = named.get(namedAs(el, name)) ?? [el];
+  const own = markedBy(el)
+    .filter((mark) =>
+      alike.every((one) => one === el || !markedBy(one).includes(mark))
+    )
+    .map((mark) => partKey(name, mark));
+  if (alike.length === 1) {
+    return [name, ...own];
+  }
+  return own.length > 0 ? own : [partKey(name, String(alike.indexOf(el) + 1))];
+};
 
 /** The radios or checkboxes that answer together: the same name, or the one alone. */
 const groupOf = (el: HTMLInputElement): HTMLInputElement[] =>
@@ -149,17 +200,32 @@ const typing = new Map<
 /** The fields the person changed in this view: by their own act alone, as {@link trackFields} hears it. */
 const changed = new Set<Element>();
 
+/** The words of a field's label, or its `aria-label`, on one line; "" with neither. */
+const labelOf = (el: Element): string => {
+  const label =
+    "labels" in el ? (el as HTMLInputElement).labels?.[0] : undefined;
+  const words = label
+    ? [...textsOf(label)].map((text) => text.data).join("")
+    : "";
+  return (el.getAttribute("aria-label") || words)
+    .replace(/[\s\p{Cc}]+/gu, " ")
+    .trim();
+};
+
+/** The text in `label` that is no field's own (a select's options, a text area's words). */
+function* textsOf(label: Element): Generator<Text> {
+  for (const node of label.childNodes) {
+    if (node instanceof Text) {
+      yield node;
+    } else if (node instanceof Element && !node.matches(FIELDS)) {
+      yield* textsOf(node);
+    }
+  }
+}
+
 /** What a field is called on the page: its id, its name, or its label's own words. */
 const calledOf = (el: Element): string =>
-  el.id ||
-  el.getAttribute("name") ||
-  el.getAttribute("aria-label") ||
-  ("labels" in el
-    ? [...((el as HTMLInputElement).labels?.[0]?.childNodes ?? [])]
-        .flatMap((node) => (node instanceof Text ? [node.data] : []))
-        .join("")
-        .trim()
-    : "");
+  el.id || el.getAttribute("name") || labelOf(el);
 
 /** What kind of answer a field takes: a choice's is one value of its group. */
 const kindOf = (el: Element): string => {
@@ -271,13 +337,16 @@ export function fillFields(
   keys: Set<string> | null = null
 ) {
   const active = document.activeElement;
+  const named = namedNow();
   for (const el of document.querySelectorAll(FIELDS)) {
-    const key = keyOf(el);
-    const entry = key === null ? undefined : state[key];
+    const own = ownKeys(el, named);
+    const [entry] = own
+      .flatMap((key) => state[key] ?? [])
+      .sort((a, b) => b.at.localeCompare(a.at));
     if (
-      !(key && entry) ||
-      (keys && !keys.has(key)) ||
-      typing.has(key) ||
+      !entry ||
+      (keys && !own.some((key) => keys.has(key))) ||
+      own.some((key) => typing.has(key)) ||
       (el === active && isText(el))
     ) {
       continue;
@@ -304,7 +373,7 @@ export function trackFields(
         return;
       }
       changed.add(el);
-      const key = keyOf(el);
+      const [key] = ownKeys(el);
       // A pick's `change` follows its `input` at once and writes it.
       if (!key || isChoice(el) || el instanceof HTMLSelectElement) {
         return;
@@ -330,7 +399,7 @@ export function trackFields(
     "change",
     (event) => {
       const el = event.target;
-      const key = el instanceof Element ? keyOf(el) : null;
+      const [key] = el instanceof Element ? ownKeys(el) : [];
       // The person's own change alone: one a script dispatched (or a `click()` it called on a radio) is never trusted.
       if (event.isTrusted && el instanceof Element && key) {
         now(el, key);
