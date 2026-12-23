@@ -87,6 +87,16 @@ export interface Place {
   word: string;
 }
 
+/** The place stepped to, and where it stood in the list then; its place null until its window is read. */
+interface Stood {
+  index: number;
+  place: Place | null;
+}
+
+/** Whether two places are one: the same record by the same voice, read of the engine or of a loaded turn; a turn still written is its live place alone. */
+const samePlace = (a: Place, b: Place): boolean =>
+  a.live === b.live && a.record === b.record && a.whose === b.whose;
+
 /** How the hub's read stands. */
 export type HubRead =
   | { kind: "idle" }
@@ -368,15 +378,25 @@ export class ConversationFind {
   sought: string | null = null;
   /** The step count as find last opened: a later step moved the conversation. */
   #openedAt = 0;
-  /** The position of the place stepped to among those kept; null before the first step. */
-  #index = $state<number | null>(null);
+  /**
+   * The place stepped to; null before the first step, where find stands at
+   * the newest. Held as the place itself, never by its position alone: the
+   * list is the engine's places and the loaded turns' after them, or the
+   * loaded turns' alone while the engine is not heard, and a turn arrives
+   * at its foot. A position kept from one of those lists was past the end
+   * of the next (find opened again after a turn, its ask unanswered), and
+   * matches stood with none of them current, or named another place.
+   */
+  #stood = $state.raw<Stood | null>(null);
+  /** Where the place stands among those a filter keeps is being asked of the engine (`#keepAt`). */
+  #placing = $state(false);
   /** The engine's windows of the words being found; null before it answered them. */
   #found = $state.raw<Found | null>(null);
   /** Each find's windows, by its words, the latest last ({@link FOUND_HELD}). */
   readonly #held = new Map<string, Found>();
   /** The windows being read, by words, filter and first position: each asked once. */
   readonly #reading = new Set<string>();
-  /** A place stepped to whose window was being read: sought once it is. */
+  /** The step (`stepped`) whose place is still to be sought, its window being read; null with none. */
   #unsought: number | null = null;
 
   readonly #ask: AskPlaces;
@@ -539,23 +559,126 @@ export class ConversationFind {
   /** Each place the engine found whose turn is loaded, as the transcript names it, by the place and the loaded one it was drawn from. */
   readonly #drawn = new WeakMap<Place, { loaded: Place; place: Place }>();
 
-  /** The place stepped to; null before the first step, or while its window is read. */
-  readonly current = $derived(
-    this.#index === null ? null : this.placeAt(this.#index)
-  );
+  /** Whether the place at `index` is `place`: the same record, by the same voice; the live turn is one place. */
+  #isAt(index: number, place: Place): boolean {
+    const there = this.placeAt(index);
+    return there !== null && samePlace(there, place);
+  }
 
-  /** The place stepped to, by its key; null before the first step. */
+  /**
+   * Where the place stepped to stands among those kept now, and whether it
+   * was met there (`met`) or that is only the nearest known: the engine has
+   * not read that far, is not heard, or no longer holds it. Read again as
+   * the list changes, so a position is always in it; null with no place
+   * kept.
+   */
+  readonly #where = $derived.by((): { index: number; met: boolean } | null => {
+    const { total } = this;
+    if (total === 0) {
+      return null;
+    }
+    const last = total - 1;
+    const stood = this.#stood;
+    if (!stood) {
+      // Not stepped yet: the newest place said, the live turn's where it is all there is.
+      return {
+        index:
+          total > 1 && this.#afterKept.at(-1)?.live === true ? last - 1 : last,
+        met: true,
+      };
+    }
+    const { index, place } = stood;
+    if (!place) {
+      return { index: Math.min(index, last), met: index <= last };
+    }
+    if (index <= last && this.#isAt(index, place)) {
+      return { index, met: true };
+    }
+    const engine = this.#engine;
+    const after = this.#afterKept.findIndex((one) => samePlace(one, place));
+    if (after >= 0) {
+      return { index: engine + after, met: true };
+    }
+    if (engine > 0) {
+      for (const [at, one] of this.#found?.windows[this.whose] ?? []) {
+        if (at < engine && samePlace(one, place)) {
+          return { index: at, met: true };
+        }
+      }
+    }
+    return { index: this.#nearest(place, index, last), met: false };
+  });
+
+  /** The position nearest `place`, last at `index`, in a list ending at `last` that does not show where it stands. */
+  #nearest(place: Place, index: number, last: number): number {
+    if (place.live) {
+      return last;
+    }
+    if (this.#engine > 0) {
+      if (place.n !== null && this.whose === "all") {
+        return Math.min(place.n, last);
+      }
+      // Said in a loaded turn: as far from the end as it is among theirs.
+      const kept = this.held.filter(
+        (one) => this.whose === "all" || one.whose === this.whose
+      );
+      const at = kept.findIndex((one) => samePlace(one, place));
+      return at < 0
+        ? Math.min(index, last)
+        : Math.max(0, last - (kept.length - 1 - at));
+    }
+    const { at } = place;
+    return at === null
+      ? Math.min(index, last)
+      : Math.max(
+          0,
+          this.#afterKept.findLastIndex(
+            (one) => one.at !== null && one.at <= at
+          )
+        );
+  }
+
+  /**
+   * The place stepped to, the newest before the first step: while the list
+   * holds a place, one is current. One the list does not show is still the
+   * place he stands at, but where it is known to be gone (the live turn's,
+   * cut off; one neither the engine nor a loaded turn holds): then the
+   * nearest is. Null only while the window of a place never met is read.
+   */
+  readonly current = $derived.by((): Place | null => {
+    const where = this.#where;
+    const stood = this.#stood?.place ?? null;
+    if (!where) {
+      return this.open ? null : stood;
+    }
+    if (where.met) {
+      const there = this.placeAt(where.index) ?? stood;
+      // The newest, before the first step: a loaded turn's while its window is read.
+      return there || this.#stood
+        ? there
+        : (this.held.findLast(
+            (one) => this.whose === "all" || one.whose === this.whose
+          ) ?? null);
+    }
+    const gone =
+      !stood ||
+      stood.live ||
+      (this.hub.kind === "answered" &&
+        !this.#placing &&
+        !this.held.some((one) => samePlace(one, stood)));
+    return gone ? (this.placeAt(where.index) ?? stood) : stood;
+  });
+
+  /** The place stepped to, by its key; null with none. */
   readonly at = $derived(this.current?.key ?? null);
 
-  /** Its position among the places kept, from 0; null before the first step. */
+  /** Its position among the places kept, from 0; null with none. */
   get index(): number | null {
-    return this.#index;
+    return this.#where?.index ?? null;
   }
 
   /** Its number among the places kept, from 1; 0 with none. */
-  readonly placeNo = $derived(
-    this.#index === null || this.total === 0 ? 0 : this.#index + 1
-  );
+  readonly placeNo = $derived(this.#where ? this.#where.index + 1 : 0);
 
   /** The hub is still being asked: nothing is claimed absent yet. */
   readonly asking = $derived(this.hub.kind === "asking");
@@ -569,11 +692,11 @@ export class ConversationFind {
     this.#abort?.abort(LET_GO);
     this.#windows.abort(LET_GO);
     return {
-      index: this.#index,
       landed: this.landed,
       listOpen: this.listOpen,
       open: this.open,
       reading: this.reading,
+      stood: this.#stood,
       whose: this.whose,
       words: this.words,
     };
@@ -589,7 +712,7 @@ export class ConversationFind {
     if (left.words) {
       this.type(left.words);
     }
-    this.#index = left.index;
+    this.#stood = left.stood;
   }
 
   /** Open find (Command-F, Attach's Find): the field takes the focus. */
@@ -604,9 +727,10 @@ export class ConversationFind {
         this.#askNewest();
       }
       // Find opens again at the place it stood at: it is stepped to, so the
-      // place the count names is the one the conversation shows.
-      if (this.#index !== null) {
-        this.goTo(this.#index);
+      // place the count names is the one the conversation shows. The place
+      // itself, whatever the list holds of it before its ask is answered.
+      if (this.#stood) {
+        this.#stepTo(this.#stood);
       }
     }
     this.focusAsked += 1;
@@ -633,7 +757,9 @@ export class ConversationFind {
    */
   type(words: string): void {
     this.words = words;
-    this.#index = null;
+    this.#stood = null;
+    this.#unsought = null;
+    this.#placing = false;
     this.#abort?.abort(LET_GO);
     this.#windows.abort(LET_GO);
     this.#windows = new AbortController();
@@ -720,11 +846,25 @@ export class ConversationFind {
     if (read.ok && read.value.machine.heard === "answered") {
       const { counts, through } = read.value;
       const found = this.#foundFor(foundKey(words), counts, through);
+      const kept = found.windows[filter];
+      const agent = this.#agent();
+      // A conversation read again whole has its places elsewhere: what was
+      // read by position is let go, to be read again where it stands now.
+      if (
+        WHOSE.some((whose) => counts[whose] < found.counts[whose]) ||
+        read.value.places.some((place, i) => {
+          const was = kept.get(read.value.offset + i);
+          return was !== undefined && was.record !== place.docId;
+        })
+      ) {
+        for (const positions of Object.values(found.windows)) {
+          positions.clear();
+        }
+        this.#reading.clear();
+      }
       found.counts = counts;
       found.through = through;
       this.#found = found;
-      const kept = found.windows[filter];
-      const agent = this.#agent();
       for (const [i, place] of read.value.places.entries()) {
         kept.set(read.value.offset + i, placeFound(place, agent));
       }
@@ -738,14 +878,56 @@ export class ConversationFind {
       )) {
         this.hub = { kind: "answered", counts, through };
       }
-      const waiting = this.#unsought;
-      const place = waiting === null ? null : this.placeAt(waiting);
-      if (place && waiting === this.#index && filter === this.whose) {
-        this.#unsought = null;
-        this.#seek(place);
-      }
+      this.#settle();
     }
     return read;
+  }
+
+  /**
+   * After the list was read: the place stepped to by its position alone is
+   * known by its place from here on, one still to be sought is sought, and
+   * where it stands is read when its window is not.
+   */
+  #settle(): void {
+    const where = this.#where;
+    if (!where) {
+      return;
+    }
+    const place = this.placeAt(where.index);
+    if (!place) {
+      this.need(where.index, where.index);
+      return;
+    }
+    if (this.#stood && !this.#stood.place) {
+      this.#stood = { index: where.index, place };
+    }
+    if (this.#unsought === this.stepped && this.#stood?.place) {
+      this.#unsought = null;
+      this.#seek(this.#stood.place);
+    }
+  }
+
+  /** What a read that found no places says of the hub: refused, or its machine not heard. */
+  #hear(read: Read<FindPlacesAnswer>): void {
+    if (!read.ok) {
+      this.hub = read.unreached
+        ? { kind: "unreached", machine: this.#machine() }
+        : { kind: "refused", detail: read.detail };
+      return;
+    }
+    const { heard, name } = read.value.machine;
+    switch (heard) {
+      case "answered":
+        break;
+      case "outdated":
+        this.hub = { kind: "outdated", machine: name };
+        break;
+      case "silent":
+        this.hub = { kind: "unreached", machine: name };
+        break;
+      default:
+        unhandled("places heard", heard);
+    }
   }
 
   /** Ask the hub for the newest window, where find starts: its places' counts too. */
@@ -764,27 +946,11 @@ export class ConversationFind {
     if (read === null) {
       return;
     }
-    if (read.ok) {
-      const { heard, name } = read.value.machine;
-      switch (heard) {
-        case "answered":
-          break;
-        case "outdated":
-          this.hub = { kind: "outdated", machine: name };
-          break;
-        case "silent":
-          this.hub = { kind: "unreached", machine: name };
-          break;
-        default:
-          unhandled("places heard", heard);
-      }
-    } else {
-      this.hub = read.unreached
-        ? { kind: "unreached", machine: this.#machine() }
-        : { kind: "refused", detail: read.detail };
-    }
-    if (this.#index === null) {
+    this.#hear(read);
+    if (this.#stood === null) {
       this.#first();
+    } else {
+      this.#settle();
     }
   }
 
@@ -831,9 +997,14 @@ export class ConversationFind {
     try {
       read = await this.#read(words, filter, { offset: start }, signal);
     } finally {
-      if (!read?.ok) {
+      if (!(read?.ok && read.value.machine.heard === "answered")) {
         this.#reading.delete(id);
       }
+    }
+    // The place stepped to is in it: unread, the list goes on on the loaded turns, saying why, with Retry.
+    if (read && this.#stood && !this.#stood.place && !this.current) {
+      this.#hear(read);
+      this.#settle();
     }
   }
 
@@ -860,21 +1031,22 @@ export class ConversationFind {
    * where it stands among them, `near`), else the newest kept.
    */
   filter(whose: WhoseFilter): void {
-    const was = this.current;
+    const was = this.#stood ? this.current : null;
+    const index = this.#where?.index ?? 0;
     this.whose = whose;
-    this.#index = null;
     if (was !== null && (whose === "all" || was.whose === whose)) {
-      const after = this.#afterKept.findIndex((place) => place.key === was.key);
-      if (after >= 0) {
-        this.#index = this.#engine + after;
-        return;
-      }
+      this.#stood = { index, place: was };
       const { n } = was;
-      if (n !== null && this.hub.kind === "answered") {
+      if (
+        n !== null &&
+        this.hub.kind === "answered" &&
+        this.#where?.met !== true
+      ) {
         detach(this.#keepAt(whose, n), "find's places filter");
-        return;
       }
+      return;
     }
+    this.#stood = null;
     if (this.hub.kind === "answered") {
       this.#askNewest();
     } else {
@@ -882,25 +1054,20 @@ export class ConversationFind {
     }
   }
 
-  /**
-   * The place at `n` among every place stepped to again among those
-   * `whose` keeps, where the engine says it stands; else the newest kept.
-   */
+  /** Where the place at `n` among every place stands among those `whose` keeps is read of the engine; the place stands meanwhile. */
   async #keepAt(whose: WhoseFilter, n: number): Promise<void> {
-    const read = await this.#read(
-      this.words.trim(),
-      whose,
-      { near: n },
-      this.#windows.signal
-    );
-    if (!read?.ok || this.whose !== whose || this.#index !== null) {
-      return;
-    }
-    const at = read.value.places.findIndex((place) => place.n === n);
-    if (at >= 0) {
-      this.#index = read.value.offset + at;
-    } else {
-      this.#first();
+    this.#placing = true;
+    try {
+      await this.#read(
+        this.words.trim(),
+        whose,
+        { near: n },
+        this.#windows.signal
+      );
+    } finally {
+      if (this.whose === whose) {
+        this.#placing = false;
+      }
     }
   }
 
@@ -910,10 +1077,8 @@ export class ConversationFind {
     if (n === 0) {
       return;
     }
-    const now = this.#index ?? -1;
-    const start = by === 1 ? 0 : n - 1;
-    const next = now < 0 ? start : (now + by + n) % n;
-    this.goTo(next);
+    const now = this.#where?.index ?? 0;
+    this.goTo((now + by + n) % n);
   }
 
   /** A place picked from the list, by its position: stepped to, and, `fold`, the list folds so it reads whole. */
@@ -933,15 +1098,7 @@ export class ConversationFind {
     if (index < 0 || index >= this.total) {
       return;
     }
-    this.#index = index;
-    this.stepped += 1;
-    const place = this.placeAt(index);
-    this.#unsought = place ? null : index;
-    if (place) {
-      this.#seek(place);
-    } else {
-      this.need(index, index);
-    }
+    this.#stepTo({ index, place: this.placeAt(index) });
     // The windows a step either way reaches next are read before it does:
     // half a window on, and round from either end.
     const n = this.total;
@@ -952,6 +1109,18 @@ export class ConversationFind {
       (index - 1 + n) % n,
     ]) {
       this.need(ahead, ahead);
+    }
+  }
+
+  /** `stood` stepped to: its place sought, or read first where only its position is known. */
+  #stepTo(stood: Stood): void {
+    this.#stood = stood;
+    this.stepped += 1;
+    this.#unsought = stood.place ? null : this.stepped;
+    if (stood.place) {
+      this.#seek(stood.place);
+    } else {
+      this.need(stood.index, stood.index);
     }
   }
 
@@ -1015,11 +1184,11 @@ export type PlacesView = Pick<
 
 /** What a conversation's find keeps while no pane shows it ({@link ConversationFind.release}). */
 interface FindKept {
-  index: number | null;
   landed: boolean;
   listOpen: boolean;
   open: boolean;
   reading: { tail: true } | { tail: false; docId: string } | null;
+  stood: Stood | null;
   whose: WhoseFilter;
   words: string;
 }

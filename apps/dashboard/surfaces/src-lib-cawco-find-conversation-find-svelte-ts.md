@@ -15,6 +15,7 @@ Mode: Operate. The person comes back to a conversation for something said in it 
 - **The conversation** (transcript/Transcript.svelte): each step seeks the record with the words as its terms (open-at `seekInto`), so the words land in the band above the composer and find's layer, their fold opened; the words are marked by the CSS Custom Highlight API (find/find-marks.ts): every place washed, the one stepped to on coral.
 
 ## States
+- While the places hold any, one of them is current: the place stepped to, the newest before the first step. It is held as the place itself, so a turn arriving, an ask not answered, or a filter moves its number, never the place.
 - Finding: places listed, one stepped to.
 - Asking: the hub not answered and nothing loaded holds the words: skeleton rows, no zero claimed.
 - Nothing found: "No matches for …" with Find in every session (Jump with the words).
