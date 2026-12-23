@@ -2255,6 +2255,14 @@ export const workItems = sqliteTable(
     /** Turns its session has ended since it started. */
     turns: integer("turns").notNull().default(0),
     /**
+     * How long its session has only waited on answers to its questions, in
+     * ms (work-items.ts `clockWait`): no part of the minutes its budget
+     * counts. The wait it is in now is {@link waitingSince}'s.
+     */
+    waitedMs: integer("waited_ms").notNull().default(0),
+    /** Since when its session only waits on an answer; null while it works or has no question open. */
+    waitingSince: timestamp("waiting_since"),
+    /**
      * What its session had spent before it began (a follow-up carries on a
      * session that has history): its spend is the session's past this.
      */

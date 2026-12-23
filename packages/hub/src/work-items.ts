@@ -25,7 +25,9 @@
  * the later `delegate` is queued (`queued_work_items`) and starts as items
  * end. A **budget** (dollars, turns, minutes; the call's, else the task's,
  * else the project's) is checked in one place ({@link overBudget}); at its
- * limit the item fails, its parent is told, and its session is ended. The
+ * limit the item fails, its parent is told, and its session is ended. Its
+ * minutes are those its session had to work in: the time it only waited on
+ * an answer is someone else's (`clockWait`). The
  * project's **conversation** may answer, steer and stop the project's items; their
  * reports and asks reach only the session that started each, the project's conversation only
  * for the work he started ({@link reportees}). And a task's **to-dos at
@@ -345,7 +347,7 @@ const sameRepo = (a: RepoRef, b: RepoRef): boolean =>
 
 // --- budgets ---------------------------------------------------------------------
 
-/** What an item has used of a budget: dollars, turns ended, minutes since it started. */
+/** What an item has used of a budget: dollars, turns ended, minutes since it started less those it only waited on an answer. */
 interface BudgetUse {
   minutes: number;
   turns: number;
@@ -682,6 +684,12 @@ interface WorkItemDeps extends Pick<
    * item rests on them ({@link onAnswer}).
    */
   readonly answerWait: (instanceId: string) => AnswerWait | undefined;
+  /**
+   * Whether session `instanceId` is at work now: in a turn, or its
+   * subagents are. One stopped on a prompt it put, or inside a call that
+   * waits on the person, is not (server.ts `atWork`).
+   */
+  readonly atWork: (instanceId: string) => boolean;
   /**
    * Whether a send to the session is still pending, owed or handed, other
    * than a keep-alive ping (cut-turns.ts `awaitsSend`): that send is its next
@@ -1495,6 +1503,7 @@ export const createWorkItems = ({
   resolveHanded,
   inputRefusal,
   inTurn,
+  atWork,
   between,
   missingFor,
   unblocked,
@@ -2148,14 +2157,48 @@ export const createWorkItems = ({
 
   // --- budgets ------------------------------------------------------------------
 
-  /** What an item has used: its session's reported dollars past its base, its turns, its minutes. */
+  /**
+   * THE CLOCK OF A WAIT: a live item with a budget of minutes whose session
+   * has a question open ({@link onAnswer}) and nothing under way, neither
+   * its own work ({@link WorkItemDeps.atWork}) nor its delegates' ({@link
+   * othersAtWork}), waits on whoever is to answer, and its budget does not
+   * run. A session that asked and goes on working is working. The wait is
+   * written as it begins and as it ends, so it goes on through a hub's
+   * restart. Read as the session starts or stops working ({@link
+   * WorkItems.workMoved}) and at every sweep, which hears of an answer or
+   * a delegate's end no pulse told. Answers the item as it stands after.
+   */
+  const clockWait = (item: WorkItemRow): WorkItemRow => {
+    if (item.budgetMinutes === null || !LIVE.has(item.state)) {
+      return item;
+    }
+    const { instanceId, waitedMs, waitingSince } = item;
+    const waiting =
+      onAnswer(instanceId) && !atWork(instanceId) && !othersAtWork(instanceId);
+    if (waiting === (waitingSince !== null)) {
+      return item;
+    }
+    const change = waitingSince
+      ? {
+          waitedMs: waitedMs + Date.now() - waitingSince.getTime(),
+          waitingSince: null,
+        }
+      : { waitingSince: new Date() };
+    return update(item.id, change) ?? item;
+  };
+
+  /** What an item has used: its session's reported dollars past its base, its turns, its minutes at work. */
   const usedBy = (item: WorkItemRow): BudgetUse => {
     const [row] = db.getInstancesByIds([item.instanceId]);
     const spent = row?.sessionId ? db.sessionCostUsd(row.sessionId) : 0;
+    const now = Date.now();
+    const waited =
+      item.waitedMs +
+      (item.waitingSince ? now - item.waitingSince.getTime() : 0);
     return {
       usd: Math.max(0, spent - item.spendBaseUsd),
       turns: item.turns,
-      minutes: (Date.now() - item.createdAt.getTime()) / 60_000,
+      minutes: (now - item.createdAt.getTime() - waited) / MINUTE_MS,
     };
   };
 
@@ -2586,7 +2629,7 @@ export const createWorkItems = ({
   lifetime.every("budget sweep", BUDGET_SWEEP_MS, () => {
     for (const item of db.liveWorkItems()) {
       if (budgetHeld(item) && !item.stoppingAt) {
-        enforceBudget(item);
+        enforceBudget(clockWait(item));
       }
     }
     followSessions();
@@ -5727,6 +5770,15 @@ export const createWorkItems = ({
         return;
       }
       enforceBudget(update(item.id, { turns: item.turns + 1 }) ?? item);
+    },
+
+    /** The session started or stopped working (its pulse): its item's wait on an answer begins or ends ({@link clockWait}). */
+    workMoved(instanceId: string): void {
+      const [row] = db.getInstancesByIds([instanceId]);
+      const item = row ? itemOf(row) : undefined;
+      if (item && !item.stoppingAt) {
+        clockWait(item);
+      }
     },
 
     reportees,

@@ -81,6 +81,7 @@ import type { FleetSyncReport } from "@cawco/core/fleet";
 import { FLEET_DELTA, machinePlatform, mcpRunsOn } from "@cawco/core/fleet";
 import { isFleetProject } from "@cawco/core/fleet-project";
 import { maskMcpServer } from "@cawco/core/fleet-secrets";
+import { pulseAtWork } from "@cawco/core/fleet-watch";
 import type {
   ArrivingAsk,
   FramePayload,
@@ -9426,6 +9427,12 @@ export const createServer = (
     tellYou: (row, title, body) => watchPort.now()?.tellYou(row, title, body),
     untellYou: (instanceId) => watchPort.now()?.untell(instanceId),
     inTurn: (row) => row.status === "running" && !!pulses.get(row.id)?.busy,
+    atWork: (instanceId) => {
+      const pulse = pulses.get(instanceId);
+      // Not heard yet by a hub that just started: its row says whether a
+      // turn is open.
+      return pulse ? pulseAtWork(pulse) : db.turnOpen(instanceId);
+    },
     between: (row) => sessionIdle(row),
     // What a work item's session cannot start again without: the type it
     // runs as, its machine, the account it runs on.

@@ -7,7 +7,9 @@
  * these are the words and shapes every screen shares.
  */
 
+import { cawcoToolOf } from "./cawco-tools";
 import { NO_REPLY_TOOL } from "./no-reply";
+import type { SessionPulse } from "./protocol";
 
 /**
  * What fleet watch notices, by kind, in code (hub fleet-watch.ts):
@@ -50,6 +52,16 @@ export const DESIGNED_WAITS: ReadonlySet<string> = new Set([
   "finish_item",
   NO_REPLY_TOOL,
 ]);
+
+/**
+ * Whether a session's pulse says work is under way: a turn, or subagents of
+ * it. One stopped on a prompt (`blocked`), or inside a call that waits on
+ * someone by design ({@link DESIGNED_WAITS}), is not at work.
+ */
+export const pulseAtWork = (pulse: SessionPulse): boolean =>
+  pulse.runningSubagents > 0 ||
+  (pulse.activity === "working" &&
+    !DESIGNED_WAITS.has(cawcoToolOf(pulse.currentTool?.name ?? "") ?? ""));
 
 /** The longest result that may be an acknowledgement ({@link acknowledgesOnly}), in characters. */
 const ACK_LENGTH = 120;

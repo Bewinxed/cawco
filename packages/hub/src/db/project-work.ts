@@ -265,6 +265,8 @@ export type WorkItemChange = Partial<
       | "providerAgainAt"
       | "providerDeadline"
       | "providerSaid"
+      | "waitedMs"
+      | "waitingSince"
     >
   > & { landed?: WorkLanding };
 
