@@ -1223,7 +1223,8 @@ export const instances = sqliteTable(
     owedAt: integer("owed_at"),
     /**
      * When the session started again fresh under its id (core `relaunchOf`):
-     * its first start never began, so it had no conversation to resume. Its
+     * its first start read a message and ended before its conversation was
+     * saved, so it had none to resume. Its
      * transcript says so there (core `FRESH_START_LINE`).
      */
     freshStartAt: integer("fresh_start_at"),

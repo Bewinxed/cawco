@@ -651,24 +651,25 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
   };
 
   /**
-   * A session starting again fresh under its id: its first start never
-   * began, so there was no conversation to resume. Kept on its row, said in
-   * its transcript now and at every later read (`readRowHistory`).
+   * A session starting again fresh under its id: its first start read a
+   * message and ended before its conversation was saved, so there was none
+   * to resume. Kept on its row, said in its transcript now and at every
+   * later read (`readRowHistory`).
    */
   const noteFreshStart = (row: InstanceRow): void => {
     // One nobody had written to yet starts as it did: nothing to tell.
-    if (row.sessionId) {
+    if (row.unwritten) {
       return;
     }
     // One that went on from a summary starts its fresh conversation under
-    // the "Continued" line already: that is no first start that never began.
+    // the "Continued" line already: that lost nothing.
     if (ctx.db.priorConversations(row.id).length > 0) {
       return;
     }
     const at = Date.now();
     ctx.db.noteFreshStart(row.id, at);
     console.log(
-      `[hub] ${row.id} starts again fresh: its first start never began`
+      `[hub] ${row.id} starts again fresh: its first start ended before its conversation was saved`
     );
     // Said again where it last happened: the line moves there.
     const line = freshStartLine(row, at);

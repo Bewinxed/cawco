@@ -1051,8 +1051,6 @@ export function mapFrame(
             );
           }
           break;
-        // The hub's line where the session started again fresh: its first
-        // start never began, so it had no conversation to resume.
         // The hub's line where the session's process is still held by its
         // harness's server and CawCo did not take it back: titled by the
         // reason's first sentence, so it reads without opening.
@@ -1185,6 +1183,8 @@ export function mapFrame(
           );
           break;
         }
+        // The hub's line where the session started again fresh: its first
+        // start read a message and ended before its conversation was saved.
         case FRESH_START:
           mapping.blocks.push(
             systemLine(base, "ui.system_note", FRESH_START_LINE, {
