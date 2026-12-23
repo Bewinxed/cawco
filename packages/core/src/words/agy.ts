@@ -171,6 +171,10 @@ export const agyWords = {
   ownDeleteRefused: "Can't delete it here. Delete it in Antigravity.",
   /** A folder move to another machine, which agy's store can't follow. */
   staysOnMachine: "Antigravity conversations can't move to another machine.",
+  /** A move to an account signed in another way, which Google wouldn't read the conversation on; `method` as core accounts.ts `agyMethods` names the one it is on. */
+  otherMethod: (method: string) => `This conversation only runs on ${method}`,
+  /** A conversation begun in Antigravity's own terminal, which runs on the machine's own sign-in whatever its row says. */
+  ownSignIn: "This conversation runs on Antigravity's own sign-in",
   /** A rename or tag of a conversation no Antigravity store on the machine holds. */
   noConversation: "Conversation isn't on this machine.",
   /** The line a session continued from agy's own history starts with. */

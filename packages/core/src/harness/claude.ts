@@ -45,6 +45,7 @@ export const CLAUDE = {
   words: CLAUDE_WORDS,
 
   accountDir: true,
+  accountStore: true,
   loadsPlugins: true,
 
   mcpPerFolder: false,

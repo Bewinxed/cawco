@@ -42,6 +42,8 @@ const ANY_PLAN: PlanNames = {
 export const onePlanWords = (provider: string) => {
   const { plan, product, terms } = PLANS[provider] ?? ANY_PLAN;
   return {
+    /** Why a session stays on its plan, a clause of its own. */
+    terms,
     /** Another plan of its provider, as a held session's line lists it (core `HeldReason` `plan`), and a refused start's reason. */
     otherPlan: (name: string) => `${name} is another ${plan}. ${terms}.`,
 

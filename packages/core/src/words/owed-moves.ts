@@ -55,6 +55,12 @@ export const owedMoveWords = {
   /** A person's move the hub refused: what stays, and why. */
   notMoved: (title: string, from: string, to: string, why: string): string =>
     `${title} stays on ${from}, not moved to ${to}: ${why}. Nothing changed; move it again once that is fixed.`,
+  /** A person's move refused before anything of the session was touched: what stays, and why. */
+  stays: (title: string, from: string, to: string, why: string): string =>
+    `${title} stays on ${from}, not moved to ${to}: ${why}.`,
+  /** The account's catalog doesn't list the model the session runs. */
+  modelNotThere: (to: string, model: string): string =>
+    `${to} doesn't offer ${model}`,
   /**
    * Why a model picked while the session waits to move can't go with it, as
    * the clause after "The model was not changed:" (dashboard

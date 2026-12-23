@@ -8,7 +8,7 @@ import {
 import { RESTART_WAIT_CAP_MS, waitedOut } from "@cawco/core/binary-updates";
 import { lookUntil } from "@cawco/core/effect/poll";
 import { CODEX } from "@cawco/core/harness/codex";
-import type { HarnessKind } from "@cawco/core/harness/kinds";
+import { type HarnessKind, harnessName } from "@cawco/core/harness/kinds";
 import { APART_SIGNIN_HARNESSES, traitsOf } from "@cawco/core/harness/traits";
 import type {
   CarrySessionOutcome,
@@ -86,9 +86,9 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
   };
 
   /**
-   * Puts `rows`, all on `machineId`, on `accountId` (null: on none). A Claude
-   * session's own data lives in its account's dir (core paths/claude.ts
-   * `sessionConfigDir`), so each one's machine carries it there first
+   * Puts `rows`, all on `machineId`, on `accountId` (null: on none). Where
+   * each account keeps its own store of conversations (descriptor
+   * `accountStore`: Claude Code, Antigravity), each one's machine carries it there first
    * ({@link CONTROL_CARRY_SESSIONS}) and its row says the new account only
    * once the machine answers that it all is: a reader with the row reads
    * that one dir. `stop` ends a session's process first when it is between
@@ -112,8 +112,8 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
    * A running session's move waits for that work instead: a person's, up
    * to the restart bound ({@link waitForLater}), the cut-off their own move
    * keeps; the hub's own (`keepWork`), until its next turn's end decides
-   * again. A row with no conversation yet, or of another
-   * harness, has nothing of Claude's to carry. Answers the rows that moved,
+   * again. A row with no conversation yet, or of a harness
+   * that reads it on any account, has nothing to carry. Answers the rows that moved,
    * what each move ended, and why each other did not.
    */
   const moveRowsToAccount = async (
@@ -134,9 +134,10 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
   }> => {
     const endsLater = stopped !== undefined && !keepWork;
     const requests: CarrySessionRequest[] = rows.flatMap((row) =>
-      traitsOf(row.harness).accountDir && row.sessionId
+      traitsOf(row.harness).accountStore && row.sessionId
         ? [
             {
+              harness: row.harness,
               instanceId: row.id,
               sessionId: row.sessionId,
               accountId,
@@ -157,7 +158,7 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
     for (const row of rows) {
       const outcome = outcomes.get(row.id);
       const why = requests.some((one) => one.instanceId === row.id)
-        ? keptBecause(machineId, outcome)
+        ? keptBecause(machineId, row.harness, outcome)
         : undefined;
       if (why) {
         kept.set(row.id, why);
@@ -277,13 +278,17 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
    * ({@link resumeSpawn}): the one after the move, or, when that never came
    * up, the next.
    */
-  const tellEndedByMove = (row: { id: string; machineId: string }): void => {
+  const tellEndedByMove = (row: {
+    harness: HarnessKind;
+    id: string;
+    machineId: string;
+  }): void => {
     const ended = ctx.db.moveEndings.take(row.id);
     if (!ended || ended.tasks.length === 0) {
       return;
     }
     const sent = ctx.deliverSend(
-      sessionWord(row, endedByMoveWords(ended), {
+      sessionWord(row, endedByMoveWords(row.harness, ended), {
         kind: "system",
         name: MOVE_ENDED_ORIGIN,
         line: noticeWords.movedEnded(ended.tasks.length),
@@ -330,9 +335,9 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
    * ({@link tellEndedByMove}): each background task by its id, kind and
    * description with its output line ({@link endedTaskOutputWords}).
    */
-  const endedByMoveWords = (ended: MoveEnded): string =>
+  const endedByMoveWords = (harness: HarnessKind, ended: MoveEnded): string =>
     [
-      `You were moved to another account. Claude Code doesn't bring back background work when it resumes a session, so the move ended what your old process was still running. ${workWords.interrupted}`,
+      `You were moved to another account. ${harnessName(harness)} doesn't bring back background work when it resumes a session, so the move ended what your old process was still running. ${workWords.interrupted}`,
       ...ended.tasks.map((task) =>
         [
           `- Background task ${task.taskId} (${task.type}): ${task.description}.`,
@@ -363,8 +368,10 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
   /** Why a carry left a row's data where it was ({@link moveRowsToAccount}); undefined when it is all in the new dir. */
   const keptBecause = (
     machineId: string,
+    harness: HarnessKind,
     outcome: CarryOutcome | undefined
   ): Kept | undefined => {
+    const name = harnessName(harness);
     if (!outcome) {
       return {
         running: false,
@@ -378,13 +385,13 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
       return {
         later: outcome.why,
         running: true,
-        why: `${outcome.why}, and Claude Code doesn't bring that back when it resumes a session on another account`,
+        why: `${outcome.why}, and ${name} doesn't bring that back when it resumes a session on another account`,
       };
     }
     return outcome.state === "live"
       ? {
           running: true,
-          why: `its Claude Code process is busy (${outcome.why}), and a conversation isn't copied while the process writing it runs`,
+          why: `its ${name} process is busy (${outcome.why}), and a conversation isn't copied while the process writing it runs`,
         }
       : {
           running: false,

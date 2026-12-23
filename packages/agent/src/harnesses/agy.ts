@@ -36,12 +36,13 @@ import { toolVersion } from "../capabilities";
 import { sessionFleetDenials, sessionFleetInstead } from "../denied-tools";
 import type { FleetPart } from "../fleet-parts";
 import {
+  type CarryHost,
   cannot,
   type Harness,
   type HarnessContext,
   type HarnessSession,
   type KeeperCustody,
-  noCarry,
+  type SessionCarry,
   type SomeControls,
   type TranscriptSpan,
 } from "../harness";
@@ -58,6 +59,7 @@ import {
 } from "./agy-fleet";
 import { agySpan, agyWindow } from "./agy-history";
 import { AGY_SPEC } from "./agy-launch";
+import { agyMoveRefusal, bringAgyConversation } from "./agy-move";
 import { changeAgyPersonNote } from "./agy-notes";
 import {
   adoptAgy,
@@ -78,6 +80,7 @@ import { agyAccountIds, deleteAgyConversation } from "./agy-store-files";
 import { FULL_CAPABILITIES } from "./capabilities";
 import { keeperCustody, liveChild } from "./keeper-custody";
 import { neutralSubagentChange } from "./neutral-subagents";
+import { StoreCarry } from "./store-carry";
 
 /**
  * What Antigravity does, from everything a harness can, but these, each
@@ -181,9 +184,28 @@ class AgyHarness implements Harness<"agy"> {
     tops: cannot(agyWords.staysOnMachine),
   };
 
-  /** A conversation lives in its account's own home (descriptor `accountDir`). */
-  carrier() {
-    return noCarry("An Antigravity session never moves between accounts.");
+  /** A conversation lives in its account's own home (descriptor `accountStore`), and moves to another's by its files (agy-move.ts). */
+  carrier(host: CarryHost): SessionCarry {
+    return new StoreCarry(this, host, {
+      carry: async (requests) => {
+        const moved = new Map<string, { entries: number; error?: string }>();
+        for (const { accountId, sessionId } of requests) {
+          moved.set(
+            sessionId,
+            await bringAgyConversation(sessionId, accountId ?? "").then(
+              (entries) => ({ entries }),
+              (error: unknown) => ({
+                entries: 0,
+                error: error instanceof Error ? error.message : String(error),
+              })
+            )
+          );
+        }
+        return moved;
+      },
+      refusal: ({ accountId, sessionId }) =>
+        agyMoveRefusal(sessionId, accountId),
+    });
   }
 
   /** agy's MCP client reconnects to a restarted hub by itself. */

@@ -1,10 +1,16 @@
-import type { AccountProvider } from "@cawco/core/accounts";
+import type {
+  Account,
+  AccountProvider,
+  MovableAccount,
+} from "@cawco/core/accounts";
 import {
   accountNameAmong,
   accountProvidersOf,
   CLAUDE_PROVIDER,
+  moveBar,
   routesOnePlan,
 } from "@cawco/core/accounts";
+import { AGY_PROVIDER } from "@cawco/core/harness/agy-account";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { traitsOf } from "@cawco/core/harness/traits";
 import type { SpawnPayload } from "@cawco/core/protocol";
@@ -55,6 +61,33 @@ export const createLaunchAccounts = (ctx: LaunchAccountsContext) => {
           one.machineId === machineId &&
           one.state === "signed-in"
       );
+  /** The account `instanceId`'s last turn ran on. */
+  const ranOn = (instanceId: string): MovableAccount | undefined => {
+    const last = ctx.db.turnUsage.lastAccountOf(instanceId);
+    return last ? ctx.db.accounts.get(last) : undefined;
+  };
+  /**
+   * The account `row`'s conversation is on: the one it names, but where the
+   * account its last turn ran on says that conversation could never have
+   * gone there (core `moveBar`), or where it names none. A hub before
+   * 2026-12-23 moved such a session anyway, which left its conversation
+   * behind and the session in error; it starts where the conversation is
+   * again, and a move of it is judged from there.
+   */
+  const conversationAccount = (row: {
+    accountId?: string | null;
+    id?: string;
+  }): MovableAccount | undefined => {
+    const named = row.accountId
+      ? ctx.db.accounts.get(row.accountId)
+      : undefined;
+    // No other provider bars a move, and this is asked of every session.
+    if (named && named.provider !== AGY_PROVIDER) {
+      return named;
+    }
+    const ran = row.id ? ranOn(row.id) : undefined;
+    return ran && (!named || moveBar(ran, named)) ? ran : named;
+  };
   /**
    * The provider whose accounts a session of `model` in `harness` on
    * `machineId` is placed among: of those that open the model (core
@@ -343,6 +376,27 @@ export const createLaunchAccounts = (ctx: LaunchAccountsContext) => {
     const forWhat = signedInForWords(harness);
     return `${named} isn't signed in${forWhat} on ${machine}, so ${session} can't run there. Sign ${named} in${forWhat} on ${machine} in ${configurePage("accounts")}, or continue the session on another account.`;
   };
+  /**
+   * The account `row` launches on, of those it names: its own, but where its
+   * conversation is on another ({@link conversationAccount}), which its row
+   * names from a launch on.
+   */
+  const standsOn = (
+    row: { accountId?: string | null; id?: string },
+    session: string,
+    use: AccountUse
+  ): Account | undefined => {
+    const its = row.accountId ? ctx.db.accounts.get(row.accountId) : undefined;
+    const held = its && conversationAccount(row);
+    const on = (held && ctx.db.accounts.get(held.id)) ?? its;
+    if (on && row.id && on.id !== its?.id && use === "claim") {
+      ctx.db.patchInstance(row.id, { accountId: on.id });
+      console.info(
+        `[accounts] ${session} starts on ${accountNameAmong(on, ctx.db.accounts.list())}, where its conversation is: the account its row named can't take it.`
+      );
+    }
+    return on;
+  };
   /** {@link launchAccount} for a session on a CawCo account, or to be placed on one. */
   const accountLaunch = (
     machineId: string,
@@ -362,7 +416,7 @@ export const createLaunchAccounts = (ctx: LaunchAccountsContext) => {
     // is one whose account a person removed while its process still ran
     // (its row names that account until the process is gone, `leaveAccounts`):
     // no account is not one.
-    const on = row.accountId ? ctx.db.accounts.get(row.accountId) : undefined;
+    const on = standsOn(row, session, use);
     const provider = on
       ? on.provider
       : accountProviderFor(machineId, harness, row.model);
@@ -527,6 +581,7 @@ export const createLaunchAccounts = (ctx: LaunchAccountsContext) => {
     heldClaim,
     accountToPlace,
     claimAccount,
+    conversationAccount,
     launchAccount,
     accountLaunch,
     movingLogins,

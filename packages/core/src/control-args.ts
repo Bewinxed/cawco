@@ -449,6 +449,7 @@ const SCHEMAS = {
       object({
         accountId: nullable(text),
         endLater: optional(literal(true)),
+        harness: optional(picklist(HARNESSES)),
         instanceId: text,
         sessionId: text,
         stop: optional(boolean()),

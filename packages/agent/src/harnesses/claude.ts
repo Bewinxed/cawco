@@ -246,7 +246,7 @@ import {
   removeMcpConfigsOf,
   sweepMcpConfigs,
 } from "../claude-mcp-config";
-import { carrySessions, transcriptIn } from "../claude-sessions";
+import { carryRefusal, carrySessions, transcriptIn } from "../claude-sessions";
 import {
   claudeHostVersion,
   claudeToStart,
@@ -342,7 +342,6 @@ import {
 import { storeWork } from "../stores/client";
 import { sawTool } from "../tools";
 import { FULL_CAPABILITIES } from "./capabilities";
-import { ClaudeCarry } from "./claude-carry";
 import { claudeFolderCarry } from "./claude-folder";
 import { claudeCapabilities } from "./claude-modes";
 import { claudeStoredRun, homeLoginAccount } from "./claude-stored-run";
@@ -363,6 +362,7 @@ import { keeperCustody } from "./keeper-custody";
 import { lastPromptAt } from "./last-prompt";
 import { neutralSubagentChange } from "./neutral-subagents";
 import { claudeSkillFile } from "./skill-files";
+import { StoreCarry } from "./store-carry";
 import { tailLines } from "./transcript-tail";
 
 /**
@@ -5269,7 +5269,10 @@ const RING_START = 0;
 
 class ClaudeHarness implements Harness<"claude"> {
   carrier(host: CarryHost): SessionCarry {
-    return new ClaudeCarry(this, host);
+    return new StoreCarry(this, host, {
+      carry: carrySessions,
+      refusal: carryRefusal,
+    });
   }
   readonly folderCarry = claudeFolderCarry;
   readonly detectStartsNothing = true;

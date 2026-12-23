@@ -41,11 +41,11 @@ import { agyWords } from "@cawco/core/words/agy";
 import { Effect, Option, Result, Schema } from "effect";
 import {
   agyEnvironment,
-  agyRecordOn,
   agyToStart,
   prepareAgyHome,
   readAgySignIn,
 } from "../harnesses/agy-launch";
+import { agyRecordOn } from "../harnesses/agy-store-files";
 
 /**
  * The hosts a usage read reaches, which go direct: those the owner's read

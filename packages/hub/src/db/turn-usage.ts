@@ -31,6 +31,8 @@ export interface TurnUsageDb {
     harness: HarnessKind,
     forked: boolean
   ) => { sessions: number; usd: number } | null;
+  /** The account session `instanceId`'s last recorded turn ran on. */
+  readonly lastAccountOf: (instanceId: string) => string | undefined;
   /** One account's turns over a time range, oldest first; every turn with none named. */
   readonly list: (q: {
     accountId?: string;
@@ -90,6 +92,19 @@ export const turnUsageDb = (db: BunSQLiteDatabase): TurnUsageDb => ({
         .all()
         .flatMap((row) => (row.accountId ? [row.accountId] : []))
     ),
+  lastAccountOf: (instanceId) =>
+    db
+      .select({ accountId: turnUsage.accountId })
+      .from(turnUsage)
+      .where(
+        and(
+          eq(turnUsage.instanceId, instanceId),
+          isNotNull(turnUsage.accountId)
+        )
+      )
+      .orderBy(desc(turnUsage.at))
+      .limit(1)
+      .get()?.accountId ?? undefined,
   put: (instanceId, rows, seen) => {
     db.transaction((tx) => {
       if (rows.length > 0) {

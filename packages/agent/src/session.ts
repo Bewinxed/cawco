@@ -109,7 +109,12 @@ import {
 } from "@cawco/core/protocol";
 import { lastErrorKindOf } from "@cawco/core/relaunch";
 import { SAFE_GIT, SAFE_GIT_SHELL } from "@cawco/core/safe-git";
-import type { GitChanges, WorkInFlight } from "@cawco/core/session/controls";
+import type {
+  CarrySessionOutcome,
+  CarrySessionRequest,
+  GitChanges,
+  WorkInFlight,
+} from "@cawco/core/session/controls";
 import {
   type CatalogDir,
   CONTROL_ABANDON,
@@ -231,6 +236,7 @@ import type { FrameSink } from "./frame-sink";
 import { runFs } from "./fs";
 import { hostGit } from "./git/run";
 import type {
+  CarryHost,
   Harness,
   HarnessContext,
   HarnessSession,
@@ -876,18 +882,18 @@ export class SessionSupervisor {
   constructor(ports: SupervisorPorts, harnesses: HarnessRegistry) {
     this.#ports = ports;
     this.#harnesses = harnesses;
-    this.#carrier = harnesses
-      .all()
-      .find((adapter) => descriptorOf(adapter.kind).accountDir)
-      ?.carrier({
-        adopting: (instanceId) => this.#adopting.has(instanceId),
-        awakeForMove: (instanceId, session) =>
-          this.#awakeForMove(instanceId, session),
-        drop: (instanceId, how) => this.#live.drop(instanceId, how),
-        endWork: (instanceId, why) => this.#endWork(instanceId, why),
-        queued: (instanceId) => this.#queues.isBusy(instanceId),
-        running: (instanceId) => this.#live.sessions.get(instanceId),
-      });
+    const host: CarryHost = {
+      adopting: (instanceId) => this.#adopting.has(instanceId),
+      awakeForMove: (instanceId, session) =>
+        this.#awakeForMove(instanceId, session),
+      drop: (instanceId, how) => this.#live.drop(instanceId, how),
+      endWork: (instanceId, why) => this.#endWork(instanceId, why),
+      queued: (instanceId) => this.#queues.isBusy(instanceId),
+      running: (instanceId) => this.#live.sessions.get(instanceId),
+    };
+    this.#carriers = new Map(
+      harnesses.all().map((adapter) => [adapter.kind, adapter.carrier(host)])
+    );
     const queues = this.#queues;
     // Each send handed to a process and not yet read is named on every
     // beat: the hub waits on it while the process holds it.
@@ -981,14 +987,8 @@ export class SessionSupervisor {
     sink: (frame) => this.sink(frame),
     forget: (instanceId) => this.#forgetProcess(instanceId),
   });
-  /**
-   * The carry of sessions between account directories
-   * ({@link Harness.carrier}): the adapter's whose sessions keep their data
-   * in an account's dir (its descriptor's `accountDir`), whose sessions its
-   * requests name (core `RegisterAckPayload.sessions`,
-   * {@link CONTROL_CARRY_SESSIONS}).
-   */
-  readonly #carrier: SessionCarry | undefined;
+  /** Each harness's carry of its sessions between accounts ({@link Harness.carrier}). */
+  readonly #carriers: ReadonlyMap<HarnessKind, SessionCarry>;
 
   /** The stored sessions a register names, read from `from` ({@link resumableSessions}). */
   resumableSessions(
@@ -997,12 +997,25 @@ export class SessionSupervisor {
     return resumableSessions(this.#harnesses, from);
   }
 
-  /** The carry of sessions between account directories ({@link CONTROL_CARRY_SESSIONS}). */
-  get carrier(): SessionCarry {
-    if (!this.#carrier) {
-      throw new Error("no harness adapter carries sessions between accounts");
-    }
-    return this.#carrier;
+  /**
+   * Carries sessions between accounts ({@link CONTROL_CARRY_SESSIONS}), each
+   * by its harness's own carrier; a hub from before requests named one asks
+   * only of Claude's.
+   */
+  async carrySessions(
+    requests: CarrySessionRequest[]
+  ): Promise<Record<string, CarrySessionOutcome>> {
+    const by = Map.groupBy(requests, (one) => one.harness ?? "claude");
+    const outcomes = await Promise.all(
+      [...by].map(([harness, asked]) => {
+        const carrier = this.#carriers.get(harness);
+        if (!carrier) {
+          throw new Error(`no ${harness} adapter runs here`);
+        }
+        return carrier.carrySessions(asked);
+      })
+    );
+    return Object.assign({}, ...outcomes);
   }
   /** The sessions this daemon put to sleep, until their next start ({@link sleep}). */
   readonly #asleep = new Set<string>();
@@ -1274,10 +1287,10 @@ export class SessionSupervisor {
     },
     // Each carry in a lane of its own: one session's carry never waits on
     // another's. A second carry of a conversation one is still carrying is
-    // refused with that reason (claude-carry.ts `carrySessions`).
+    // refused with that reason (store-carry.ts `carrySessions`).
     [CONTROL_CARRY_SESSIONS]: {
       lane: (control) => `carry:${control.requestId}`,
-      call: (requests) => this.carrier.carrySessions(requests),
+      call: (requests) => this.carrySessions(requests),
     },
     [CONTROL_SPIN_OFF_HELD]: {
       call: (instanceId) => this.#ownFolders.held(instanceId),

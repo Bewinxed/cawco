@@ -8,7 +8,11 @@
  * new account, the row's dot shows the account it is moving to and the menu
  * says so.
  */
-import type { Account, AccountProvider } from "@cawco/core/accounts";
+import {
+  type Account,
+  type AccountProvider,
+  moveBar,
+} from "@cawco/core/accounts";
 import { accountsWords } from "@cawco/core/words/accounts";
 import { chatgptPlanWords } from "@cawco/core/words/chatgpt-plan";
 import { type MoveWait, owedMoveWords } from "@cawco/core/words/owed-moves";
@@ -37,31 +41,32 @@ export type AccountHolder = Pick<
 const moving = new SvelteMap<string, string>();
 
 /**
- * The provider a session bills: its account's, as the hub keeps it. A session
- * with no account on record bills none the hub knows, so it is offered no move.
+ * The account a session bills, as the hub keeps it. A session with none on
+ * record bills no provider the hub knows, so it is offered no move.
  */
-const providerOfSession = (
-  instance: AccountHolder
-): AccountProvider | undefined =>
-  accountsStore.accounts?.accounts.find((one) => one.id === instance.accountId)
-    ?.provider;
+const accountOfSession = (instance: AccountHolder): Account | undefined =>
+  accountsStore.accounts?.accounts.find((one) => one.id === instance.accountId);
 
 /**
  * The accounts a session can run on, in fill-first order: its provider's,
- * signed in on its machine. `of` names the provider for a holder on no
+ * signed in on its machine, that its conversation can go on on (core
+ * `moveBar`). `of` names the provider for a holder on no
  * account (a stored transcript whose sign-in is no account of CawCo's).
  */
 export function signedInHere(
   instance: AccountHolder,
   of?: AccountProvider
 ): Account[] {
-  const provider = providerOfSession(instance) ?? of;
+  const on = accountOfSession(instance);
+  const provider = on?.provider ?? of;
   if (!provider) {
     return [];
   }
   const signins = accountsStore.accounts?.signins ?? [];
   return accountsOf(provider).filter(
-    (one) => signinState(signins, one.id, instance.machineId) === "signed-in"
+    (one) =>
+      signinState(signins, one.id, instance.machineId) === "signed-in" &&
+      !(on && moveBar(on, one))
   );
 }
 

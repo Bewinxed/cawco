@@ -11,6 +11,7 @@ import {
   type HeldReason,
   isOnePlan,
   keepsGoingOnExtraUsage,
+  moveBar,
   type NamedAccount,
   namedAccount,
   ownSignin,
@@ -264,9 +265,13 @@ export const accountsRead = (
   // A one plan is left for no other plan (core `isOnePlan`).
   const onePlan = from !== undefined && isOnePlan(from);
   const now = Date.now();
-  const accounts = db.accounts
-    .list()
-    .filter((account) => account.provider === provider);
+  const accounts = db.accounts.list().filter(
+    (account) =>
+      account.provider === provider &&
+      // One its conversation can't go on on is no choice of this session's;
+      // another plan stays, listed with that as why ({@link outOf}).
+      !(from && moveBar(from, account) === "method")
+  );
   if (!provider) {
     return { accounts: [], current: undefined, burn: null, window: how.window };
   }
@@ -1114,7 +1119,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       towards.set(row.id, { from: current, to: target });
     }
     console.info(
-      `[at-limit] ${ports.named(row)} moves from ${from} to ${to} now, as a person asked: it is between turns and ${to} can take it. Its conversation is copied whole and it carries on there.`
+      `[at-limit] ${ports.named(row)} moves from ${from} to ${to} now, as a person asked: it is between turns and ${to} can take it. It takes its whole conversation and carries on there.`
     );
     await ports.carryHandMove(row);
   };
@@ -2373,7 +2378,8 @@ export const createAtLimit = (ports: AtLimitPorts) => {
    * Whether signing in another account is no way out for one held at `seat`:
    * on its machine's own sign-in, which no account replaces; on a plan its
    * terms keep it on (core `isOnePlan`); or on Antigravity, whose
-   * conversation stands in its account's own store and is read from no other.
+   * conversation goes on only on an account signed in the same way (core
+   * `moveBar`), which "another account" doesn't say.
    */
   const staysOn = ({ account }: Seat): boolean =>
     !account || account.provider === AGY_PROVIDER || isOnePlan(account);

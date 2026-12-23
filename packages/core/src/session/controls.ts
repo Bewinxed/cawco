@@ -1,5 +1,6 @@
 /** The control verbs the hub calls on a live session or on its machine for that session, with their answers. */
 
+import type { HarnessKind } from "../harness/kinds";
 import type { SessionCustody } from "../protocol";
 import type { WindowAsk } from "../transcript-types";
 
@@ -352,7 +353,7 @@ export const CONTROL_QUERY_TRANSCRIPTS = "queryTranscripts";
  */
 export const CONTROL_TRANSCRIPT_PLACES = "transcriptPlaceWindow";
 
-/** One Claude session the hub has a machine carry into the dir its row names. */
+/** One session the hub has a machine carry into the store of the account its row is to name (descriptor `accountStore`). */
 export interface CarrySessionRequest {
   /** The account it is to run on; null for none (the machine's own Claude Code dir). */
   accountId: string | null;
@@ -363,6 +364,8 @@ export interface CarrySessionRequest {
    * once it runs on the new account. Only with `stop`.
    */
   endLater?: true;
+  /** What it runs on. Absent from the register's sweep, which names Claude's alone. */
+  harness?: HarnessKind;
   /** Its row, whose process the carry stops first when `stop` is set. */
   instanceId: string;
   sessionId: string;

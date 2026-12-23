@@ -229,6 +229,16 @@ interface HarnessDescriptorFacts<K extends string> {
    * credential the harness is handed, and a session's model picks which.
    */
   readonly accountDir: boolean;
+  /**
+   * Whether each account keeps its own store of conversations, which no
+   * other account's session reads: a move to another account has the
+   * session's machine carry its conversation into that account's store
+   * before its row says so (core session/controls.ts
+   * `CONTROL_CARRY_SESSIONS`). Without one, the harness reads the
+   * conversation on any account: one store a machine (Codex, pi), or moved
+   * by its own launch (OpenCode, between its accounts' servers).
+   */
+  readonly accountStore: boolean;
   /** What a session on the board alone (a fleet-watch triage) may never call on it: no subagent, monitor, worktree, shell or edit tool. */
   readonly boardOnlyDenied: readonly string[];
   /** Whether it can report a compaction failed after it already reported that compaction's boundary. */

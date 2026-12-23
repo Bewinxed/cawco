@@ -5804,6 +5804,7 @@ const CarrySessionRequestShape = /* @__PURE__ */ builtOnUse(() =>
     z.object({
       accountId: z.string().nullable(),
       endLater: z.literal(true).optional(),
+      harness: HarnessKindShape.unwrap().optional(),
       instanceId: z.string(),
       sessionId: z.string(),
       stop: z.boolean().optional(),
