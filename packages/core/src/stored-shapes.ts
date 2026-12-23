@@ -4808,7 +4808,6 @@ export type OwedMoveWaitOutput = z.output<typeof OwedMoveWaitShape>;
 const FolderBackShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
-      beside: z.string().optional(),
       branch: z.string().optional(),
       branchDeleted: z.literal(true).optional(),
       changed: z.array(z.string()).optional(),
@@ -4829,6 +4828,7 @@ export const FolderCutShape = /* @__PURE__ */ builtOnUse(() =>
       at: z.object({ commit: z.string(), date: z.string() }).optional(),
       back: FolderBackShape.unwrap().optional(),
       base: z.string().optional(),
+      beside: z.array(z.string()).optional(),
       cwd: z.string(),
       forkOf: z.string().optional(),
       saved: z.string().optional(),

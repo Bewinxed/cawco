@@ -59,9 +59,9 @@ export const keepsOnOneDisk = async (path: string): Promise<boolean> => {
   return from.dev === to.dev;
 };
 
-/** What was kept of the folder at `path` moved back into it. */
-export const putBack = (path: string): Promise<void> =>
-  mergeInto(bytesOf(keptDirOf(path)), bytesOf(path));
+/** What was kept of the folder at `path` moved into it, where it stands now (`dir`). */
+export const putBack = (path: string, dir: string): Promise<void> =>
+  mergeInto(bytesOf(keptDirOf(path)), bytesOf(dir));
 
 /** What was kept of the folder at `path` gone with its records. */
 export const dropKept = (path: string): Promise<void> =>
@@ -78,8 +78,18 @@ const hashAt = async (path: string): Promise<string | undefined> => {
     : "no file";
 };
 
-/** What each secret file placed in a folder was, by its path (own-folder-records.ts `placed`): its hash. */
+/**
+ * Every secret file a folder is known to have had, by its path
+ * (own-folder-records.ts `placed`): the hash of what the cut placed, while
+ * it is the cut's; {@link OWN} once the session wrote it, changed it or
+ * deleted it, which it stays whatever comes after. So one that is known and
+ * not there was deleted, in whatever order it was edited, deleted, written
+ * again and slept on.
+ */
 export type Placed = Readonly<Record<string, string>>;
+
+/** In a {@link Placed}: the session's own, or deleted by it. No file has it for a hash. */
+export const OWN = "";
 
 /**
  * The checkout at `from`'s own secret files in the folder at `path`, at the
@@ -112,9 +122,8 @@ export const placeSecrets = async (
       sources.set(file, join(instead, file));
     }
   }
-  // With no hash on record any file there is the session's, as it must be.
   const placed: Record<string, string> = Object.fromEntries(
-    deleted.map((file) => [file, before?.[file] ?? ""])
+    deleted.map((file) => [file, OWN])
   );
   const making = `${path}.cawco-secret`;
   for (const [file, source] of sources) {
@@ -133,8 +142,10 @@ export const placeSecrets = async (
       }
       continue;
     }
-    const hash = there === (await hashAt(source)) ? there : before?.[file];
-    if (hash) {
+    const known = before?.[file];
+    const hash =
+      known !== OWN && there === (await hashAt(source)) ? there : known;
+    if (hash !== undefined) {
       placed[file] = hash;
     }
   }
@@ -170,9 +181,20 @@ export const stillPlaced = async (
   return found.flat();
 };
 
+/** What the folder at `path` has had of secret files, `known` with every one that is there now and that it does not name: those are the session's. */
+export const withOwnSecrets = async (
+  path: string,
+  known: Placed
+): Promise<Record<string, string>> => ({
+  ...Object.fromEntries(
+    (await ownSecretsIn(path, gitLive())).map((file) => [file, OWN])
+  ),
+  ...known,
+});
+
 /**
- * The checkout's secret files the session of the folder at `path` deleted:
- * each `placed` there and there no more. With no record of what was placed
+ * The secret files the session of the folder at `path` deleted: each it is
+ * known to have had (`placed`) that is there no more. With no record of what was placed
  * (one from another machine), every one the checkout at `root` has and the
  * folder does not, so the folder comes back as it was left either way.
  */

@@ -6,6 +6,7 @@
  * draws none of it, so it is not written into it (scripts/words-swift.ts).
  */
 
+import { andList } from "@cawco/providers/names";
 import type { EffortLevel } from "../harness/kinds";
 import type { OfferedMode } from "../harness/modes";
 import { configurePage } from "./configure";
@@ -51,6 +52,9 @@ export const spawnWords = {
    */
   folderCommitGone: (path: string, commit: string, root: string) =>
     `The session's folder ${path} can't be made again, so it didn't start: its commit ${commit} is no longer in ${root} or its remote. Bring that commit back there, or continue the session in a new one.`,
+  /** A session's own folder that couldn't be put at its path, since `programs`, named when they are known, keep writing there. */
+  folderPathTaken: (path: string, programs: readonly string[]) =>
+    `A program keeps writing to ${path}, so the session's folder couldn't be put back there. ${programs.length > 0 ? `End ${andList(programs)}` : "End it"}, then try again.`,
   /** A session's own folder that couldn't be made, or put away, because a disk is full: `disk` where it is mounted, `free` what it has, and `need` what the folder takes, when that is known. */
   folderNoRoom: (
     path: string,

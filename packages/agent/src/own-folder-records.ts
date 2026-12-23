@@ -22,7 +22,7 @@ import { OwnFolderSchema } from "./stored-shapes";
 export interface OwnFolder extends ScratchWorktree {
   /** What it was cut from, until the session's opening has said it. */
   announce?: FolderCut;
-  /** Each secret file the cut copied in from the checkout, by its path in the folder, with the hash of what it copied: one that still has it is the cut's own, any other is its session's, and one that is not there its session deleted. */
+  /** Every secret file it is known to have had, by its path in it: the hash of what the cut copied in from the checkout, or none (`""`) for its session's own (kept-files.ts `Placed`). */
   placed?: Record<string, string>;
   /** The project whose skills, servers and hooks are placed in it (fleet-place.ts `placesNow`). */
   projectId?: string;
