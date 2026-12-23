@@ -339,16 +339,16 @@ export type PersonsSend =
   | { by: "act"; line: string; text: string };
 
 /**
- * The two lines every event's send carries: where the conversation runs
- * (its project and folder), what triggered it, and the skill for its kind.
+ * The two lines every event's send carries: the conversation's project, what
+ * triggered it, and the skill for its kind. Never a folder: the session is
+ * started from the project's checkout and works in one of its own.
  */
 export const eventContext = (
   project: { id: string; name: string },
-  folder: string,
   kind: EventKind,
   trigger: string
 ): string =>
-  `[CawCo] ${projectLink(project.id, project.name)}, in ${folder}: ${trigger}.\nFor how to handle a ${kind.replaceAll("-", " ")}, use the ${EVENT_SKILLS[kind]} skill.`;
+  `[CawCo] ${projectLink(project.id, project.name)}: ${trigger}.\nFor how to handle a ${kind.replaceAll("-", " ")}, use the ${EVENT_SKILLS[kind]} skill.`;
 
 /**
  * One send as it goes to the conversation's session: its content (the
@@ -362,13 +362,12 @@ interface Said {
   reminder?: string;
 }
 
-/** `event` as it is said to a session in `folder` of `project` ({@link Said}). */
+/** `event` as it is said to a session of `project` ({@link Said}). */
 const saidOf = (
   project: { id: string; name: string },
-  folder: string,
   event: ProjectEvent
 ): Said => {
-  const context = eventContext(project, folder, event.kind, event.trigger);
+  const context = eventContext(project, event.kind, event.trigger);
   const carried = event.carried ? { carried: event.carried } : {};
   switch (event.by) {
     case "you":
@@ -996,10 +995,10 @@ export const createCaw = ({
     if (held) {
       return held;
     }
-    const said = (session: InstanceRow) => saidOf(project, session.cwd, event);
+    const said = saidOf(project, event);
     const mode = modeFor(project, undefined);
     const conversation = await conversationFor(projectId, {
-      first: said,
+      first: () => said,
       ...(skills ? { skills } : {}),
       ...(mode ? { mode } : {}),
     });
@@ -1009,7 +1008,7 @@ export const createCaw = ({
     const sent =
       conversation.started && conversation.sent
         ? { uuid: conversation.sent }
-        : message(conversation.row, said(conversation.row));
+        : message(conversation.row, said);
     return "uuid" in sent
       ? { instanceId: conversation.row.id, send: sent.uuid }
       : notTaken(sent);

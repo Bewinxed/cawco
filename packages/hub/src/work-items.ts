@@ -4738,7 +4738,8 @@ export const createWorkItems = ({
             content,
             workspace.path,
             machineName(db, workspace.machineId),
-            item.projectId ? outputsFolder(item) : undefined
+            item.projectId ? outputsFolder(item) : undefined,
+            isHubParent(item.parentInstanceId)
           )
         : withWorkspaceLine(
             content,
