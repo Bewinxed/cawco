@@ -2,7 +2,10 @@
  * The person's writing on a task (PRD §5.3, tsk-141, tsk-310): a comment, a
  * to-do or a task they add at the board or the phone is input, no @ needed.
  * Each task's pieces are gathered until {@link QUIET_MS} passes with nothing
- * new, then go as one trigger on the task (triggers.ts): the task's running
+ * new, then go as one trigger on the task (triggers.ts). While no session can
+ * take them (Caw asleep, no machine online) they go at once: the project
+ * holds them, says so on the task, and gathers them itself for the session
+ * that will read them. The trigger's hearers, in order: the task's running
  * attempt hears it, else the session already on the task, else a fresh one
  * that folds them into the task and answers under it (the
  * project-task-input skill). Never the project's Caw conversation.
@@ -113,6 +116,8 @@ const inputEvent = (
 export interface TaskInputDeps {
   /** The person's approval kept for a task goes on (task-approval.ts `tell`). */
   readonly approved: (projectId: string, taskId: string) => void;
+  /** Whether no session can take a trigger now, so the router would hold it (triggers.ts `barred`). */
+  readonly barred: (projectId: string, event: TriggerEvent) => Promise<boolean>;
   readonly db: Pick<TaskInputDb, "all" | "landed" | "letGo" | "owedOn">;
   readonly lifetime: Pick<HubLifetimeShape, "after" | "cancel">;
   /** The quiet spell; {@link QUIET_MS} unless a test shortens it. */
@@ -122,8 +127,12 @@ export interface TaskInputDeps {
   readonly tasks: Pick<Tasks, "get">;
 }
 
+const keyOf = (projectId: string, taskId: string): string =>
+  `${projectId}\0${taskId}`;
+
 export const createTaskInput = ({
   approved,
+  barred,
   db,
   lifetime,
   quietMs = QUIET_MS,
@@ -135,8 +144,16 @@ export const createTaskInput = ({
   /** One task's pieces going at a time: those written meanwhile go after, alone. */
   const sending = makeKeyedLock<string>();
 
-  /** What is owed on one task, a trigger on it; let go of as someone has it, or once the task is gone. */
-  const send = async (projectId: string, taskId: string): Promise<void> => {
+  /**
+   * What is owed on one task, a trigger on it; let go of as someone has it,
+   * or once the task is gone. `whileBarred`: only when no session can take it
+   * now, so the task says at once that it waits.
+   */
+  const send = async (
+    projectId: string,
+    taskId: string,
+    whileBarred = false
+  ): Promise<void> => {
     const owed = db.owedOn(projectId, taskId, WRITING);
     if (owed.length === 0) {
       return;
@@ -155,30 +172,40 @@ export const createTaskInput = ({
     }
     // A task that can't be read now is named by its id alone.
     const title = task instanceof ElysiaStatus ? taskId : task.title;
-    const routed = await route(projectId, {
-      ...inputEvent(projectId, { id: taskId, title }, owed),
-      taken: letGo,
-    });
+    const event = inputEvent(projectId, { id: taskId, title }, owed);
+    if (whileBarred && !(await barred(projectId, event))) {
+      return;
+    }
+    const routed = await route(projectId, { ...event, taken: letGo });
     if (routed.to === "lost" || routed.to === "kept") {
       nowhere(routed.why);
     }
   };
 
+  /** {@link send} in its task's turn, its failure logged: what it was to send is still owed. */
+  const sendNext = (
+    projectId: string,
+    taskId: string,
+    whileBarred = false
+  ): void => {
+    sending
+      .run(keyOf(projectId, taskId), () => send(projectId, taskId, whileBarred))
+      .catch((error: unknown) =>
+        console.warn(
+          `[tasks] what you wrote on ${taskId} in ${projectId} is still owed: ${error instanceof Error ? error.message : String(error)}`
+        )
+      );
+  };
+
   /** What is owed on one task goes once nothing new is written on it for the quiet spell. */
   const sendOnceQuiet = (projectId: string, taskId: string): void => {
-    const key = `${projectId}\0${taskId}`;
+    const key = keyOf(projectId, taskId);
     lifetime.cancel(quiet.get(key));
     quiet.set(
       key,
       lifetime.after("task input sent", quietMs, () => {
         quiet.delete(key);
-        sending
-          .run(key, () => send(projectId, taskId))
-          .catch((error: unknown) =>
-            console.warn(
-              `[tasks] what you wrote on ${taskId} in ${projectId} is still owed: ${error instanceof Error ? error.message : String(error)}`
-            )
-          );
+        sendNext(projectId, taskId);
       })
     );
   };
@@ -197,11 +224,12 @@ export const createTaskInput = ({
   };
 
   return {
-    /** Gathers the person's writing an event says of; its task's pieces go once it falls quiet. */
+    /** Gathers the person's writing an event says of; its task's pieces go once it falls quiet, or at once while no session can take them. */
     taskChanged: (event: TaskEvent): void => {
       const taskId = writtenOn(event);
       if (taskId !== undefined) {
         sendOnceQuiet(event.projectId, taskId);
+        sendNext(event.projectId, taskId, true);
       }
     },
     /** What a hub before this one kept and told nobody, told as the rest is. */
