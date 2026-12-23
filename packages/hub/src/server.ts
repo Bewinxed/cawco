@@ -4810,7 +4810,8 @@ export const createServer = (
     db,
     // The project's tasks are made further down; read when asked.
     tasks: {
-      listAsking: (projectId, asks) => tasks.listAsking(projectId, asks),
+      listAsking: (projectId, field, asks) =>
+        tasks.listAsking(projectId, field, asks),
     },
   });
   const artifactDocs = createArtifactDocs({
@@ -9685,6 +9686,8 @@ export const createServer = (
     machines: () => db.machineFacts(),
     projectIds: () => db.listProjects().map((project) => project.id),
     index: db.taskIndex,
+    heads: db.taskHeads,
+    holding: db.taskPathsHolding,
     lifetime,
     waiters: db.taskWaiters,
     put: db.putTaskIndex,

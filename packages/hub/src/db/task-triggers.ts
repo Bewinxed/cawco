@@ -179,6 +179,37 @@ export const taskTriggersDb = (db: BunSQLiteDatabase): TaskTriggersDb => {
       .from(taskTriggers)
       .leftJoin(projectTasks, ITS_TASK);
 
+  // Each project's routines and their newest runs are read with every list
+  // of its tasks: prepared once, and run for each project.
+  const ofProject = sql.placeholder("projectId");
+  const routinesOf = routines()
+    .where(
+      and(
+        isNotNull(taskTriggers.taskId),
+        isNotNull(taskTriggers.target),
+        eq(taskTriggers.projectId, ofProject)
+      )
+    )
+    .orderBy(taskTriggers.createdAt)
+    .prepare();
+  // One run per routine, the newest by start: a window over the project's
+  // triggers, never a read of every run.
+  const newestOf = db
+    .select()
+    .from(taskRuns)
+    .where(
+      sql`${taskRuns.id} IN (SELECT id FROM (
+        SELECT ${taskRuns.id} AS id, row_number() OVER (
+          PARTITION BY ${taskRuns.triggerId}
+          ORDER BY ${taskRuns.startedAt} DESC, ${taskRuns.attempt} DESC
+        ) AS n
+        FROM ${taskRuns}
+        JOIN ${taskTriggers} ON ${taskTriggers.id} = ${taskRuns.triggerId}
+        WHERE ${taskTriggers.projectId} = ${ofProject}
+      ) WHERE n = 1)`
+    )
+    .prepare();
+
   const get = (id: string, q: Tx | BunSQLiteDatabase = db) =>
     routines(q).where(eq(taskTriggers.id, id)).get();
 
@@ -353,18 +384,20 @@ export const taskTriggersDb = (db: BunSQLiteDatabase): TaskTriggersDb => {
         tx.run(sql`DELETE FROM work_item_waits WHERE target = ${from}`);
       }),
     list: (projectId, all = false) =>
-      routines()
-        .where(
-          and(
-            isNotNull(taskTriggers.taskId),
-            all ? undefined : isNotNull(taskTriggers.target),
-            projectId === undefined
-              ? undefined
-              : eq(taskTriggers.projectId, projectId)
-          )
-        )
-        .orderBy(taskTriggers.createdAt)
-        .all(),
+      projectId !== undefined && !all
+        ? routinesOf.all({ projectId })
+        : routines()
+            .where(
+              and(
+                isNotNull(taskTriggers.taskId),
+                all ? undefined : isNotNull(taskTriggers.target),
+                projectId === undefined
+                  ? undefined
+                  : eq(taskTriggers.projectId, projectId)
+              )
+            )
+            .orderBy(taskTriggers.createdAt)
+            .all(),
     update: (id, patch) => {
       const done = db
         .update(taskTriggers)
@@ -423,27 +456,8 @@ export const taskTriggersDb = (db: BunSQLiteDatabase): TaskTriggersDb => {
         .limit(limit)
         .offset(skip)
         .all(),
-    newestRuns: (projectId) => {
-      // One run per routine, the newest by start: a window over the
-      // project's triggers, never a read of every run.
-      const rows = db.all<{ id: string }>(
-        sql`SELECT id FROM (
-          SELECT ${taskRuns.id} AS id, row_number() OVER (
-            PARTITION BY ${taskRuns.triggerId}
-            ORDER BY ${taskRuns.startedAt} DESC, ${taskRuns.attempt} DESC
-          ) AS n
-          FROM ${taskRuns}
-          JOIN ${taskTriggers} ON ${taskTriggers.id} = ${taskRuns.triggerId}
-          WHERE ${taskTriggers.projectId} = ${projectId}
-        ) WHERE n = 1`
-      );
-      const ids = rows.map((row) => row.id);
-      const runs =
-        ids.length === 0
-          ? []
-          : db.select().from(taskRuns).where(inArray(taskRuns.id, ids)).all();
-      return new Map(runs.map((run) => [run.triggerId, run]));
-    },
+    newestRuns: (projectId) =>
+      new Map(newestOf.all({ projectId }).map((run) => [run.triggerId, run])),
     liveRuns: () =>
       db.select().from(taskRuns).where(inArray(taskRuns.state, LIVE)).all(),
     placeHeldRuns: (projectId) => {

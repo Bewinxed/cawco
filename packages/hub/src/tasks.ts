@@ -126,7 +126,7 @@ import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import type { WorkItemAttempt, WorkItemRow } from "./db/project-work";
 import type { Tracker } from "./db/schema";
 import type { WorkBudget } from "./db/stored-types";
-import type { TaskIndexRow } from "./db/task-index";
+import type { TaskHead, TaskIndexRow } from "./db/task-index";
 import type { TaskInputDb, Written } from "./db/task-input";
 import { boardTitle } from "./labels";
 import type { HubLifetimeShape } from "./lifetime";
@@ -145,11 +145,12 @@ import {
   folderUncommitted,
   hasProjectFolder,
   IMAGE_TYPES,
-  listFolder,
+  listFolderStamped,
   MEDIA_TYPES,
   moveFolderFile,
   readFolderFile,
   readFolderFileAt,
+  type StampedListing,
   servedFile,
   storedProjectRoot,
   writeFolderFile,
@@ -425,11 +426,15 @@ export interface TaskStore {
    */
   readonly doneByYou: (projectId: string) => Promise<boolean>;
   readonly drop: (projectId: string, paths: string[]) => void;
+  /** Every task of the project's index as its row alone says it (db `taskHeads`). */
+  readonly heads: (projectId: string) => TaskHead[];
   /** The person's comments on a task that its project holds for a session, each by when it was written, ms (triggers.ts). */
   readonly heldComments: (
     projectId: string,
     taskId: string
   ) => ReadonlyMap<number, HeldSends>;
+  /** The files of the project's tasks that hold a front matter field (db `taskPathsHolding`). */
+  readonly holding: (projectId: string, key: string) => ReadonlySet<string>;
   readonly index: (projectId: string) => TaskIndexRow[];
   /** Keeps what the person writes on a task until a session has it (task-input.ts). */
   readonly input: Pick<TaskInputDb, "landed" | "letGo" | "writing">;
@@ -851,11 +856,16 @@ const removeStages = async (projectId: string, options: FolderWriteOptions) => {
 
 /** tasks/ as the folder lists it, empty while there is none; the folder's refusal otherwise. */
 const taskListing = async (projectId: string) => {
-  const listed = await listFolder(projectId, "tasks");
+  const listed = await listFolderStamped(projectId, "tasks");
   if (!(listed instanceof ElysiaStatus) || listed.status !== 404) {
     return listed;
   }
-  const none: FolderListing = { entries: [], truncated: false, path: "tasks" };
+  const none: StampedListing = {
+    entries: [],
+    truncated: false,
+    path: "tasks",
+    stamps: new Map(),
+  };
   return none;
 };
 
@@ -1339,7 +1349,8 @@ export const unreadLineOf = (task: {
 
 /** What decides whether a task asks for the person by itself (needs-rows.ts). */
 export interface AskingTask {
-  fields: Record<string, string>;
+  /** Its file holds the front matter field the caller named. */
+  holdsField: boolean;
   kind: string | null;
   needsYou: boolean;
 }
@@ -2454,10 +2465,10 @@ export const createTasks = (store: TaskStore) => {
 
   /** The indexed row, when `content` says another stage than it holds. */
   const strayStage = (
-    row: TaskIndexRow | undefined,
+    row: Pick<TaskIndexRow, "stage"> | undefined,
     path: string,
     content: string
-  ): TaskIndexRow | undefined => {
+  ): Pick<TaskIndexRow, "stage"> | undefined => {
     if (!row?.stage) {
       return;
     }
@@ -2566,7 +2577,7 @@ export const createTasks = (store: TaskStore) => {
     projectId: string,
     path: string,
     content: string,
-    row: TaskIndexRow | undefined,
+    row: Pick<TaskIndexRow, "stage"> | undefined,
     stagesNow: () => ReturnType<typeof currentStages>
   ) => {
     const stages = row ? undefined : await stagesNow();
@@ -2848,46 +2859,23 @@ export const createTasks = (store: TaskStore) => {
   };
 
   /**
-   * The project's index with `moved` written into it and every row whose
-   * file is not among `present` dropped, as it stands then; `indexed`, its
-   * rows as they were read, where neither moved it.
+   * Each task file's content hash as last read, under the stamp it was read
+   * at (project-folder.ts `listFolderStamped`), by project and path: a file
+   * whose stamp stands is not read again. Each catch-up keeps the files it
+   * listed, so one gone is forgotten.
    */
-  const indexMoved = (
-    projectId: string,
-    indexed: ReadonlyMap<string, TaskIndexRow>,
-    moved: TaskIndexRow[],
-    present: ReadonlySet<string>
-  ): TaskIndexRow[] => {
-    const gone = [...indexed.keys()].filter((path) => !present.has(path));
-    if (moved.length === 0 && gone.length === 0) {
-      return [...indexed.values()];
-    }
-    store.put(moved);
-    store.drop(projectId, gone);
-    return store.index(projectId);
-  };
+  const hashesRead = new Map<
+    string,
+    ReadonlyMap<string, { hash: string; stamp: string }>
+  >();
 
-  /**
-   * Reads every task file and re-indexes the ones whose content changed since
-   * the index last saw them; forgets rows whose files are gone. Answers the
-   * index and what in tasks/ could not be listed.
-   */
-  const sync = async (projectId: string) => {
-    const problems: string[] = [];
-    const listing = await taskListing(projectId);
-    if (listing instanceof ElysiaStatus) {
-      return listing;
-    }
-    if (listing.truncated) {
-      problems.push(
-        "tasks/ holds more files than one listing reads; the ones past the cap are not listed."
-      );
-    }
-    const indexed = new Map(
-      store.index(projectId).map((row) => [row.path, row])
-    );
+  /** The task files among `entries`, each with its number; `problems` hears of a file not named like one. */
+  const taskFilesIn = (
+    entries: FolderListing["entries"],
+    problems: string[]
+  ) => {
     const files: { path: string; number: number }[] = [];
-    for (const entry of listing.entries) {
+    for (const entry of entries) {
       if (entry.kind !== "file" || !entry.path.endsWith(".md")) {
         continue;
       }
@@ -2900,43 +2888,98 @@ export const createTasks = (store: TaskStore) => {
         files.push({ path: entry.path, number });
       }
     }
+    return files;
+  };
+
+  /**
+   * Catches the index up with the task files: re-indexes the ones whose
+   * content changed since the index last saw them, and forgets rows whose
+   * files are gone. Only a file whose stamp moved is read. Answers the
+   * index's heads as they stand then, and what in tasks/ could not be listed.
+   */
+  const headsNow = async (projectId: string) => {
+    const problems: string[] = [];
+    const listing = await taskListing(projectId);
+    if (listing instanceof ElysiaStatus) {
+      return listing;
+    }
+    if (listing.truncated) {
+      problems.push(
+        "tasks/ holds more files than one listing reads; the ones past the cap are not listed."
+      );
+    }
+    const files = taskFilesIn(listing.entries, problems);
+    const heads = store.heads(projectId);
+    const indexed = new Map(heads.map((head) => [head.path, head]));
+    const lastRead = hashesRead.get(projectId);
+    const hashes = new Map<string, { hash: string; stamp: string }>();
+    const unread: typeof files = [];
+    for (const file of files) {
+      const kept = lastRead?.get(file.path);
+      if (
+        kept &&
+        kept.stamp === listing.stamps.get(file.path) &&
+        kept.hash === indexed.get(file.path)?.hash
+      ) {
+        hashes.set(file.path, kept);
+      } else {
+        unread.push(file);
+      }
+    }
     // Read once, for every new file's start: a rebuilt index reads them all.
     let stages: ReturnType<typeof currentStages> | undefined;
     const stagesNow = () => {
       stages ??= currentStages(projectId);
       return stages;
     };
-    const read = await Promise.all(
-      files.map(async ({ path, number }) => {
-        const file = await readFolderFile(projectId, path);
-        if (file instanceof ElysiaStatus) {
-          problems.push(file.response.detail);
-          return;
-        }
-        const { content } = file;
-        const hash = hashOf(content);
-        const row = indexed.get(path);
-        if (row?.hash === hash) {
-          return;
-        }
-        const fix = await unsettledOf(projectId, path, content, row, stagesNow);
-        if (fix instanceof ElysiaStatus) {
-          problems.push(fix.response.detail);
-          return;
-        }
-        if (fix) {
-          queueSettle(projectId, path, number);
-          return;
-        }
-        return indexRow(projectId, path, number, content, hash);
-      })
-    );
-    const rows = indexMoved(
-      projectId,
-      indexed,
-      read.filter((row): row is TaskIndexRow => row !== undefined),
-      new Set(files.map((file) => file.path))
-    );
+    const readOne = async ({ path, number }: (typeof files)[number]) => {
+      const file = await readFolderFile(projectId, path);
+      if (file instanceof ElysiaStatus) {
+        problems.push(file.response.detail);
+        return;
+      }
+      const { content } = file;
+      const hash = hashOf(content);
+      const stamp = listing.stamps.get(path);
+      if (stamp) {
+        hashes.set(path, { hash, stamp });
+      }
+      const head = indexed.get(path);
+      if (head?.hash === hash) {
+        return;
+      }
+      const fix = await unsettledOf(projectId, path, content, head, stagesNow);
+      if (fix instanceof ElysiaStatus) {
+        problems.push(fix.response.detail);
+        return;
+      }
+      if (fix) {
+        queueSettle(projectId, path, number);
+        return;
+      }
+      return indexRow(projectId, path, number, content, hash);
+    };
+    const read = await Promise.all(unread.map(readOne));
+    hashesRead.set(projectId, hashes);
+    const moved = read.filter((row) => row !== undefined);
+    const present = new Set(files.map((file) => file.path));
+    const gone = [...indexed.keys()].filter((path) => !present.has(path));
+    if (moved.length === 0 && gone.length === 0) {
+      return { heads, problems };
+    }
+    store.put(moved);
+    store.drop(projectId, gone);
+    return { heads: store.heads(projectId), problems };
+  };
+
+  /** The project's index whole, caught up with the files first ({@link headsNow}), and what in tasks/ could not be listed. */
+  const sync = async (projectId: string) => {
+    const caught = await headsNow(projectId);
+    if (caught instanceof ElysiaStatus) {
+      return caught;
+    }
+    const { problems } = caught;
+    const rows = store.index(projectId);
     const claimed = new Map<string, string[]>();
     for (const row of rows) {
       claimed.set(row.id, [...(claimed.get(row.id) ?? []), row.path]);
@@ -3443,23 +3486,19 @@ export const createTasks = (store: TaskStore) => {
   ) => ({ source, content, reading });
 
   /**
-   * The project's stages as the hub applies them: stages.md as it reads; the
-   * template its row records, with who marks its tasks done on top, while it
-   * has none; or none at all while it is not set up yet (no stages.md, no
-   * template, no task file: Caw's setup page writes them when the person
-   * sends it, setup.ts). A project with task files and neither (made before
+   * The project's stages as written: stages.md as it reads; the template its
+   * row records while it has none; or none at all while it is not set up yet
+   * (no stages.md, no template, no task file: Caw's setup page writes them
+   * when the person sends it, setup.ts). A project with task files and neither (made before
    * setup wrote its stages, or a folder brought back from the trash with no
    * row, project-trash.ts) is recorded once as the template its tasks stand
-   * in ({@link templateOfTaskFiles}), so it keeps them.
+   * in ({@link templateOfTaskFiles}), so it keeps them. Who marks its tasks
+   * done is not applied yet ({@link stagesOf}), which moves no stage's kind.
    */
-  const stagesOf = async (projectId: string) => {
+  const unruledStages = async (projectId: string) => {
     const file = await readFolderFile(projectId, STAGES_FILE);
     if (!(file instanceof ElysiaStatus)) {
-      return stagesAs(
-        "file",
-        file.content,
-        await ruled(projectId, readStages(file.content))
-      );
+      return stagesAs("file", file.content, readStages(file.content));
     }
     if (file.status !== 404) {
       return file;
@@ -3480,11 +3519,18 @@ export const createTasks = (store: TaskStore) => {
         `[tasks] project ${projectId} had task files and no stages; it is recorded as the ${template} template, whose stages they stand in.`
       );
     }
-    return stagesAs(
-      "template",
-      templateText(template),
-      await ruled(projectId, { ok: true, stages: templateStages(template) })
-    );
+    return stagesAs("template", templateText(template), {
+      ok: true,
+      stages: templateStages(template),
+    });
+  };
+
+  /** The project's stages as the hub applies them: as written ({@link unruledStages}), with who marks its tasks done on top ({@link ruled}). */
+  const stagesOf = async (projectId: string) => {
+    const written = await unruledStages(projectId);
+    return written instanceof ElysiaStatus
+      ? written
+      : { ...written, reading: await ruled(projectId, written.reading) };
   };
 
   /**
@@ -4592,54 +4638,52 @@ export const createTasks = (store: TaskStore) => {
   /**
    * The project's tasks `asks` holds of, from the index caught up with the
    * files first, each with what its row in Needs you says and when it last
-   * changed. Nothing else of a task is read: its waits, attempts and what
-   * holds it ({@link flagsOf}) are nearly all of a whole list's cost, and
-   * every page load reads this for every project.
+   * changed; `field`, the front matter field `asks` is told of. A task's row
+   * alone is read, and nothing its lists, waits or attempts say: every page
+   * load reads this for every project.
    */
   const listAsking = async (
     projectId: string,
+    field: string,
     asks: (task: AskingTask) => boolean
   ) => {
-    const [synced, read] = await Promise.all([
-      sync(projectId),
-      stagesOf(projectId),
-    ]);
-    if (synced instanceof ElysiaStatus) {
-      return synced;
+    const caught = await headsNow(projectId);
+    if (caught instanceof ElysiaStatus) {
+      return caught;
     }
+    const { heads } = caught;
+    if (heads.length === 0) {
+      return [];
+    }
+    const read = await unruledStages(projectId);
     if (read instanceof ElysiaStatus) {
       return read;
     }
-    const { rows } = synced;
     const { reading } = read;
     const stages = reading.ok ? reading.stages : undefined;
-    const routines = routinesIn(projectId, rows, stages);
-    const asking = rows.filter((row) => {
-      const kind = kindIn(stages, row.stage);
-      return asks({
-        fields: row.fields,
-        kind,
-        needsYou: needsYouOf(kind, routines?.get(row.id)),
-      });
-    });
+    const routines = routinesIn(projectId, heads, stages);
+    const holding = store.holding(projectId, field);
+    const asking = heads
+      .map((head) => {
+        const kind = kindIn(stages, head.stage);
+        return {
+          ...head,
+          holdsField: holding.has(head.path),
+          kind,
+          needsYou: needsYouOf(kind, routines?.get(head.id)),
+        };
+      })
+      .filter(asks);
     if (asking.length === 0) {
       return [];
     }
     const timed = await timesOf(projectId, asking, stages);
     return timed instanceof ElysiaStatus
       ? timed
-      : asking.map((row, index) => {
-          const kind = kindIn(stages, row.stage);
-          return {
-            fields: row.fields,
-            id: row.id,
-            kind,
-            needsYou: needsYouOf(kind, routines?.get(row.id)),
-            stage: row.stage,
-            title: row.title,
-            updatedAt: timed.times[index].updatedAt,
-          };
-        });
+      : asking.map((task, index) => ({
+          ...task,
+          updatedAt: timed.times[index].updatedAt,
+        }));
   };
 
   /** The project's tasks from the index, caught up with the files first. */

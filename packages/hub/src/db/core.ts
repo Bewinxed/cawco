@@ -180,13 +180,15 @@ export const dbCore = (
       )
     );
 
+  const choicesRow = db
+    .select()
+    .from(supervisorConfig)
+    .where(eq(supervisorConfig.id, SUPERVISOR_CONFIG_ID))
+    .prepare();
+
   /** The fleet's choices row, which drizzle 0032 writes on every hub. */
   const supervisorChoices = (): typeof supervisorConfig.$inferSelect => {
-    const row = db
-      .select()
-      .from(supervisorConfig)
-      .where(eq(supervisorConfig.id, SUPERVISOR_CONFIG_ID))
-      .get();
+    const row = choicesRow.get();
     if (!row) {
       throw new Error(
         `supervisor_config has no '${SUPERVISOR_CONFIG_ID}' row: drizzle 0032 writes it, so this database did not migrate`

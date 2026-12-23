@@ -55,6 +55,7 @@ import { unhandled } from "@cawco/core/unhandled";
 import { projectRulesWords } from "@cawco/core/words/project-rules";
 import { projectTrashWords } from "@cawco/core/words/project-trash";
 import { resolveReal } from "@cawco/core/workspace-judge";
+import { Effect, Semaphore } from "effect";
 import { Elysia, ElysiaStatus, problem, t, type UnwrapSchema } from "elysia";
 import { fileTypeFromBlob } from "file-type";
 import {
@@ -815,11 +816,12 @@ const statIn = async (projectId: string, rel: string) => {
   return info instanceof ElysiaStatus ? info : { real, info };
 };
 
-/** The entries of one folder, or of everything under it when `recursive`, in name order, capped. */
-export const listFolder = async (
+/** The entries of one folder, or of everything under it when `recursive`, in name order, capped; `statted` hears each file's stat as it is read. */
+const listingOf = async (
   projectId: string,
-  rawPath = "",
-  recursive = false
+  rawPath: string,
+  recursive: boolean,
+  statted?: Statted
 ) => {
   const rel = folderPath(rawPath);
   if (rel instanceof ElysiaStatus) {
@@ -837,9 +839,58 @@ export const listFolder = async (
     });
   }
   const entries: FolderEntry[] = [];
-  const complete = await walk(real, rel, recursive, entries);
+  const complete = await walk(real, rel, recursive, entries, statted);
   const listing: FolderListing = { path: rel, entries, truncated: !complete };
   return listing;
+};
+
+/** The entries of one folder, or of everything under it when `recursive`, in name order, capped. */
+export const listFolder = (
+  projectId: string,
+  rawPath = "",
+  recursive = false
+) => listingOf(projectId, rawPath, recursive);
+
+/**
+ * How old a file's last change must be before its stamp is trusted: a change
+ * made within one tick of the file system's clock after another leaves the
+ * same times on the file (git's "racily clean" entries,
+ * git-scm.com/docs/racy-git), so a stamp taken in the tick of a change could
+ * stand for two contents.
+ */
+// @limit external: FAT keeps a file's write time to 2 s, the coarsest clock of the file systems a hub's data folder stands on (https://learn.microsoft.com/en-us/windows/win32/sysinfo/file-times)
+const STAMP_SETTLED_MS = 2000;
+
+/** A listing with each file's stamp, by path ({@link listFolderStamped}). */
+export interface StampedListing extends FolderListing {
+  stamps: ReadonlyMap<string, string>;
+}
+
+/**
+ * One folder's entries ({@link listFolder}), and each file's stamp by path:
+ * its inode, size and times, which any change to the file moves (its ctime,
+ * which no program sets), as git tells a file it need not read again. So a
+ * reader that kept what a file held under a stamp reads it again only when
+ * the stamp moved. A file changed less than {@link STAMP_SETTLED_MS} ago has
+ * none yet, and is read.
+ */
+export const listFolderStamped = async (projectId: string, rawPath: string) => {
+  const stamps = new Map<string, string>();
+  // Taken before any stat: a change after one is stamped later than this.
+  const settledBy = Date.now() - STAMP_SETTLED_MS;
+  const listing = await listingOf(projectId, rawPath, false, (path, info) => {
+    if (info.ctimeMs < settledBy) {
+      stamps.set(
+        path,
+        `${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`
+      );
+    }
+  });
+  if (listing instanceof ElysiaStatus) {
+    return listing;
+  }
+  const stamped: StampedListing = { ...listing, stamps };
+  return stamped;
 };
 
 /** The files under a folder of the project's, by path ({@link listFolder}); none when it has no such folder, the folder's refusal when it does not list. */
@@ -858,6 +909,17 @@ export const folderFilePaths = async (
 };
 
 /**
+ * Files stat'd at once: their answers come back to the loop together, so a
+ * folder of hundreds taken whole held it until the last of them was dealt
+ * with; between two batches every other request is answered.
+ */
+// @limit measured: beside a read of 933 task files, another request waits 2.0 ms at 16 and at 32, 2.3 at 64, 3.8 at 128, 4.0 at 256; the read takes 13, 10, 9, 9 and 8.5 ms (build-box, 2026-12-23)
+const STATS_AT_ONCE = 64;
+
+/** Hears a listed file's stat, by its path in the folder. */
+type Statted = (path: string, info: Stats) => void;
+
+/**
  * Adds `dir`'s entries (paths under `prefix`) to `entries`, depth first in
  * name order, so a capped listing is the first {@link LIST_LIMIT} paths.
  * The folder's own `.git` is never an entry. Answers false when it stopped at
@@ -867,18 +929,24 @@ const walk = async (
   dir: string,
   prefix: string,
   recursive: boolean,
-  entries: FolderEntry[]
+  entries: FolderEntry[],
+  statted?: Statted
 ): Promise<boolean> => {
   const children = (await readdir(dir, { withFileTypes: true }))
     .filter((child) => prefix !== "" || child.name !== ".git")
     .sort((a, b) => (a.name < b.name ? -1 : Number(a.name > b.name)));
-  const sizes = await Promise.all(
-    children.map((child) =>
-      child.isFile()
-        ? lstat(join(dir, child.name)).then((found) => found.size)
-        : undefined
-    )
-  );
+  const stats: (Stats | undefined)[] = [];
+  for (let from = 0; from < children.length; from += STATS_AT_ONCE) {
+    stats.push(
+      ...(await Promise.all(
+        children
+          .slice(from, from + STATS_AT_ONCE)
+          .map((child) =>
+            child.isFile() ? lstat(join(dir, child.name)) : undefined
+          )
+      ))
+    );
+  }
   for (const [index, child] of children.entries()) {
     if (entries.length >= LIST_LIMIT) {
       return false;
@@ -888,14 +956,18 @@ const walk = async (
       entries.push({ path, kind: "folder" });
       if (
         recursive &&
-        !(await walk(join(dir, child.name), path, recursive, entries))
+        !(await walk(join(dir, child.name), path, recursive, entries, statted))
       ) {
         return false;
       }
     } else if (child.isSymbolicLink()) {
       entries.push({ path, kind: "link" });
     } else if (child.isFile()) {
-      entries.push({ path, kind: "file", size: sizes[index] });
+      const info = stats[index];
+      entries.push({ path, kind: "file", size: info?.size });
+      if (info) {
+        statted?.(path, info);
+      }
     }
   }
   return true;
@@ -1309,6 +1381,15 @@ const readAt = new Map<string, string | undefined>();
 const READ_AT_LIMIT = 2000;
 
 /**
+ * The reads of a past file run at once, each a `git` of its own: a project's
+ * first index asks for one per task file, all together, and 774 files were
+ * 1,548 processes (each `git` and its tether's reader).
+ */
+// @limit measured: a first index of 933 task files ends in 28 s at 1, 22 s at 4 and at 8, 24 s at 16 (build-box, 2026-12-23)
+const PAST_READS_AT_ONCE = 8;
+const pastReadTurns = Semaphore.makeUnsafe(PAST_READS_AT_ONCE);
+
+/**
  * A text file as commit `sha` held it; undefined when that commit has no
  * such file, or it is not text. Kept once read: a commit never changes.
  */
@@ -1335,7 +1416,14 @@ export const readFolderFileAt = async (
   if (root instanceof ElysiaStatus) {
     return root;
   }
-  const shown = await run(root, ["show", `${sha}:${rel}`]);
+  const shown = await Effect.runPromise(
+    pastReadTurns.withPermit(
+      Effect.tryPromise({
+        try: () => run(root, ["show", `${sha}:${rel}`]),
+        catch: (error) => error,
+      })
+    )
+  );
   if (shown instanceof ElysiaStatus) {
     return shown;
   }

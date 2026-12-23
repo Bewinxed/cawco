@@ -31,7 +31,11 @@ export const createNeedsRows = (deps: NeedsRowsDeps) => ({
           rows: [],
         });
         const list = await deps.tasks
-          .listAsking(project.id, (task) => waitsOf(task) !== null)
+          .listAsking(
+            project.id,
+            KEPT_BOTH_FIELD,
+            (task) => waitsOf(task) !== null
+          )
           .catch((error: unknown) =>
             error instanceof Error ? error : new Error(String(error))
           );
@@ -87,11 +91,7 @@ const rowTask = (
  * failed. Null when it does not.
  */
 const waitsOf = (task: AskingTask): NeedsRowTask["waits"] | null => {
-  if (
-    KEPT_BOTH_FIELD in task.fields &&
-    task.kind !== "done" &&
-    task.kind !== "dropped"
-  ) {
+  if (task.holdsField && task.kind !== "done" && task.kind !== "dropped") {
     return "clash";
   }
   if (!task.needsYou) {
