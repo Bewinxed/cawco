@@ -4,7 +4,7 @@ import { traitsOf } from "@cawco/core/harness/traits";
 import { Effect } from "effect";
 import { TURN_UNRECORDED } from "../db/sends";
 import type { HubContext } from "../hub-context";
-import { nextTurn } from "../lifetime";
+import { nextTurn } from "../next-turn";
 import { outlivesSession } from "../pending";
 import { UNREAD } from "../sends";
 import { speaksContract } from "../speaks-contract";

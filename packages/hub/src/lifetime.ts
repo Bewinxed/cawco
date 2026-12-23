@@ -20,7 +20,7 @@ export type HubTimer = ReturnType<typeof setTimeout>;
  * lifetime: every `setTimeout` and `setInterval` in packages/hub/src is one of
  * {@link HubLifetimeShape.after}, {@link HubLifetimeShape.every} and
  * {@link HubLifetimeShape.sleep}, and every `queueMicrotask` is {@link soon}.
- * A step that gives the loop back between its pieces awaits {@link nextTurn}.
+ * A step that gives the loop back between its pieces awaits next-turn.ts `nextTurn`.
  * A bare timer anywhere else in the hub's control loop is a lint error
  * (scripts/lint/hub-timers-named.grit).
  * A read with a deadline waits on `readWithin` (@cawco/core/bounded) instead,
@@ -183,16 +183,6 @@ const named = (name: string, run: () => void) => {
     run();
   };
 };
-
-/**
- * Resolves on the loop's next turn, after the sockets and timers waiting
- * have run: the hub's one way for a long step to give the loop back
- * between its pieces (a register's restore batches, a chunk of rows).
- */
-export const nextTurn = (): Promise<void> =>
-  new Promise((resolve) => {
-    setImmediate(resolve);
-  });
 
 /**
  * Runs `run` once the current step ends (a microtask), its throw said as a

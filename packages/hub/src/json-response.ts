@@ -12,7 +12,7 @@
 
 import { encodeJson, jsonSizeEstimate } from "@cawco/core/json-stream";
 import { WIRE_PART_CHARS } from "@cawco/core/wire";
-import { nextTurn } from "./lifetime";
+import { nextTurn } from "./next-turn";
 
 /**
  * Above this, a response is streamed. Our choice: what one native

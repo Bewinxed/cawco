@@ -23,6 +23,7 @@ import { eq, is, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { getTableConfig, SQLiteTable } from "drizzle-orm/sqlite-core";
+import { nextTurn } from "../next-turn";
 import { logAccountReadingsUnread } from "./account-readings-unread";
 import { logAsksUnread } from "./asks-unread";
 import { logAtLimitUnread } from "./at-limit-unread";
@@ -622,7 +623,7 @@ export const migrateTo = async (
   client.run("PRAGMA foreign_keys = OFF");
   try {
     if (pending.length > 0) {
-      applyPending(
+      await applyPending(
         {
           db,
           client,
@@ -639,8 +640,31 @@ export const migrateTo = async (
   }
 };
 
-/** The pending migrations, in one transaction (see {@link applyMigrations}). */
-const applyPending = (
+/**
+ * `work` in one transaction on `client`, whole or not at all, the loop given
+ * its turn wherever `work` waits: for a connection nothing else is on
+ * meanwhile (a database before its hub is built, a restore's scratch one),
+ * since whatever else ran on it would be in the transaction too.
+ */
+export const inOneTransaction = async (
+  client: Database,
+  work: () => Promise<void>
+): Promise<void> => {
+  client.run("BEGIN IMMEDIATE");
+  try {
+    await work();
+    client.run("COMMIT");
+  } catch (error) {
+    // SQLite rolls some failures back by itself.
+    if (client.inTransaction) {
+      client.run("ROLLBACK");
+    }
+    throw error;
+  }
+};
+
+/** The pending migrations, in one transaction (see {@link applyMigrations}), the loop given its turn between two: a restore applies every one since the first beside a running hub. */
+const applyPending = async (
   on: {
     client: Database;
     db: BunSQLiteDatabase;
@@ -649,7 +673,7 @@ const applyPending = (
   },
   entries: readonly JournalEntry[],
   pending: readonly JournalEntry[]
-): void => {
+): Promise<void> => {
   const { client, db, path } = on;
   const files = new Map(
     readMigrationFiles({ migrationsFolder: MIGRATIONS_DIR }).map((file) => [
@@ -669,35 +693,33 @@ const applyPending = (
   // a large table holds the hub's start for its length.
   const began = performance.now();
   try {
-    db.transaction(
-      (tx) => {
-        for (const entry of pending) {
-          for (const step of MIGRATION_STEPS) {
-            if (step.at === "migrator" && step.before === entry.tag) {
-              step.run(client);
-            }
+    await inOneTransaction(client, async () => {
+      for (const entry of pending) {
+        for (const step of MIGRATION_STEPS) {
+          if (step.at === "migrator" && step.before === entry.tag) {
+            step.run(client);
           }
-          const file = files.get(entry.when);
-          if (!file) {
-            throw new Error(
-              `drizzle's migrations folder has no file for ${entry.tag}`
-            );
-          }
-          for (const statement of file.sql) {
-            tx.run(sql.raw(statement));
-          }
-          tx.run(
-            sql`INSERT INTO "__drizzle_migrations" ("hash", "created_at") VALUES(${file.hash}, ${entry.when})`
+        }
+        const file = files.get(entry.when);
+        if (!file) {
+          throw new Error(
+            `drizzle's migrations folder has no file for ${entry.tag}`
           );
         }
-        missing = missingDeclared(client, on.schema);
-        if (missing) {
-          // Nothing applied here is kept.
-          tx.rollback();
+        for (const statement of file.sql) {
+          db.run(sql.raw(statement));
         }
-      },
-      { behavior: "immediate" }
-    );
+        db.run(
+          sql`INSERT INTO "__drizzle_migrations" ("hash", "created_at") VALUES(${file.hash}, ${entry.when})`
+        );
+        await nextTurn();
+      }
+      missing = missingDeclared(client, on.schema);
+      if (missing) {
+        // Nothing applied here is kept.
+        throw new Error(missing);
+      }
+    });
   } catch (error) {
     if (!missing) {
       throw error;

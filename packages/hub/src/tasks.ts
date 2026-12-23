@@ -130,9 +130,11 @@ import type { TaskHead, TaskIndexRow } from "./db/task-index";
 import type { TaskInputDb, Written } from "./db/task-input";
 import { boardTitle } from "./labels";
 import type { HubLifetimeShape } from "./lifetime";
+import { nextTurn } from "./next-turn";
 import {
   deleteFolderFile,
   type Exclusive,
+  eachFile,
   type FolderAuthor,
   type FolderListing,
   type FolderWriteOptions,
@@ -145,6 +147,7 @@ import {
   folderUncommitted,
   hasProjectFolder,
   IMAGE_TYPES,
+  isBlob,
   listFolderStamped,
   MEDIA_TYPES,
   moveFolderFile,
@@ -436,6 +439,8 @@ export interface TaskStore {
   /** The files of the project's tasks that hold a front matter field (db `taskPathsHolding`). */
   readonly holding: (projectId: string, key: string) => ReadonlySet<string>;
   readonly index: (projectId: string) => TaskIndexRow[];
+  /** The content hash a task file is indexed at (db `taskHash`); undefined for one with no row. */
+  readonly indexedHash: (projectId: string, path: string) => string | undefined;
   /** Keeps what the person writes on a task until a session has it (task-input.ts). */
   readonly input: Pick<TaskInputDb, "landed" | "letGo" | "writing">;
   /** The hub's lifetime: work a task change lets go is forked on it. */
@@ -877,6 +882,24 @@ const taskText = async (projectId: string, path: string) => {
 
 const hashOf = (content: string): string =>
   new Bun.CryptoHasher("sha256").update(content).digest("hex");
+
+/** A task file's text and all it says, read once: what judges the file, its record and its index row each take. */
+interface TaskRead {
+  content: string;
+  doc: TaskDoc;
+  hash: string;
+  parsed: ReturnType<TaskDoc["read"]>;
+  path: string;
+}
+
+const taskRead = (
+  path: string,
+  content: string,
+  hash = hashOf(content)
+): TaskRead => {
+  const doc = new TaskDoc(path, content);
+  return { content, doc, hash, parsed: doc.read(), path };
+};
 
 const WEB_LINK = /^https?:\/\//iu;
 
@@ -2409,13 +2432,9 @@ export const createTasks = (store: TaskStore) => {
 
   const indexRow = (
     projectId: string,
-    path: string,
     number: number,
-    content: string,
-    hash: string
+    { doc, hash, parsed, path }: TaskRead
   ): TaskIndexRow => {
-    const doc = new TaskDoc(path, content);
-    const parsed = doc.read();
     // Agreed to-dos only: an offered one counts once someone agrees to it.
     const todos = todoProgress(parsed.todos);
     return {
@@ -2466,14 +2485,12 @@ export const createTasks = (store: TaskStore) => {
   /** The indexed row, when `content` says another stage than it holds. */
   const strayStage = (
     row: Pick<TaskIndexRow, "stage"> | undefined,
-    path: string,
-    content: string
+    { parsed }: TaskRead
   ): Pick<TaskIndexRow, "stage"> | undefined => {
     if (!row?.stage) {
       return;
     }
-    const written = new TaskDoc(path, content).read().fields.stage ?? "";
-    return written === row.stage ? undefined : row;
+    return (parsed.fields.stage ?? "") === row.stage ? undefined : row;
   };
 
   // --- comments written into the file, not through task comments ------------
@@ -2490,50 +2507,53 @@ export const createTasks = (store: TaskStore) => {
 
   /**
    * A task file as the hub's task code last committed it (the last commit
-   * in its history with a mover), read once per commit; undefined when no
-   * such commit has it.
+   * in its history with a mover): `file` itself while it is still as that
+   * commit left it, else read once per commit; undefined when no such
+   * commit has it.
    */
-  const hubRecord = async (projectId: string, path: string) => {
+  const hubRecord = async (projectId: string, file: TaskRead) => {
+    const { path } = file;
     const folder = await folderFileTimes(projectId, "tasks");
     if (folder instanceof ElysiaStatus) {
       return folder;
     }
     const entry = folder.times.get(path);
-    const made = entry
-      ? historyOf(entry).findLast(
+    const at = entry
+      ? historyOf(entry).findLastIndex(
           (event) => event.actor.mover !== null && event.kind !== "deleted"
         )
-      : undefined;
-    const record = made
-      ? await readFolderFileAt(projectId, made.commit, made.path)
-      : undefined;
+      : -1;
+    const made = entry?.changes[at];
+    if (!made) {
+      return;
+    }
+    if (isBlob(file.content, made.blob)) {
+      return file;
+    }
+    const record = await readFolderFileAt(
+      projectId,
+      made.commit.sha,
+      made.path
+    );
     if (record instanceof ElysiaStatus) {
       return record;
     }
-    return record === undefined ? undefined : new TaskDoc(path, record);
+    return record === undefined ? undefined : taskRead(path, record);
   };
 
   /**
-   * The hub's record of a task file's comments, when the entries `content`
-   * holds are not it: that record's section lines (undefined for none).
+   * The hub's `record` of a task file's comments ({@link hubRecord}), when
+   * the entries `file` holds are not it: that record's section lines
+   * (undefined for none).
    */
-  const strayComments = async (
-    projectId: string,
-    path: string,
-    content: string,
-    record?: TaskDoc
-  ) => {
-    const written = new TaskDoc(path, content).read().comments;
-    const kept = record ?? (await hubRecord(projectId, path));
-    if (kept instanceof ElysiaStatus) {
-      return kept;
-    }
-    const comments: { lines: string[] | undefined } | undefined =
-      Bun.deepEquals(written, kept?.read().comments ?? [])
-        ? undefined
-        : { lines: kept?.commentsSection() };
-    return comments;
-  };
+  const strayComments = (
+    file: TaskRead,
+    record: TaskRead | undefined
+  ): { lines: string[] | undefined } | undefined =>
+    record === file ||
+    Bun.deepEquals(file.parsed.comments, record?.parsed.comments ?? [])
+      ? undefined
+      : { lines: record?.doc.commentsSection() };
 
   /**
    * What an archived file needs put back before it comes out of the
@@ -2546,17 +2566,15 @@ export const createTasks = (store: TaskStore) => {
     path: string,
     content: string
   ) => {
-    const record = await hubRecord(projectId, path);
+    const file = taskRead(path, content);
+    const record = await hubRecord(projectId, file);
     if (record instanceof ElysiaStatus) {
       return record;
     }
-    const kept = record?.read().fields.stage;
-    const written = new TaskDoc(path, content).read().fields.stage;
-    const comments = await strayComments(projectId, path, content, record);
-    if (comments instanceof ElysiaStatus) {
-      return comments;
-    }
-    const stage = kept && kept !== written ? { stage: kept } : undefined;
+    const kept = record?.parsed.fields.stage;
+    const comments = strayComments(file, record);
+    const stage =
+      kept && kept !== file.parsed.fields.stage ? { stage: kept } : undefined;
     const fix: Unsettled | undefined =
       comments || stage ? { comments, stage } : undefined;
     return fix;
@@ -2572,11 +2590,10 @@ export const createTasks = (store: TaskStore) => {
     start?: { start: string; who: string; written: string };
   }
 
-  /** What `content` (the file at `path`, indexed as `row`, if at all) needs put back; undefined when it may stand. */
+  /** What `file` (indexed as `row`, if at all) needs put back; undefined when it may stand. */
   const unsettledOf = async (
     projectId: string,
-    path: string,
-    content: string,
+    file: TaskRead,
     row: Pick<TaskIndexRow, "stage"> | undefined,
     stagesNow: () => ReturnType<typeof currentStages>
   ) => {
@@ -2584,14 +2601,15 @@ export const createTasks = (store: TaskStore) => {
     if (stages instanceof ElysiaStatus) {
       return stages;
     }
-    const [start, comments] = await Promise.all([
-      row ? undefined : strayStart(projectId, path, content, stages),
-      strayComments(projectId, path, content),
+    const [start, record] = await Promise.all([
+      row ? undefined : strayStart(projectId, file, stages),
+      hubRecord(projectId, file),
     ]);
-    if (comments instanceof ElysiaStatus) {
-      return comments;
+    if (record instanceof ElysiaStatus) {
+      return record;
     }
-    const stage = strayStage(row, path, content);
+    const comments = strayComments(file, record);
+    const stage = strayStage(row, file);
     const fix: Unsettled | undefined =
       start || comments || stage ? { start, comments, stage } : undefined;
     return fix;
@@ -2606,14 +2624,18 @@ export const createTasks = (store: TaskStore) => {
     projectId: string,
     path: string,
     content: string,
-    rows: TaskIndexRow[] = store.index(projectId)
+    rows: TaskHead[] = store.heads(projectId)
   ) => {
     const row = rows.find((each) => each.path === path);
-    if (inArchive(path) || row?.hash === hashOf(content)) {
+    const hash = hashOf(content);
+    if (inArchive(path) || row?.hash === hash) {
       return;
     }
-    return await unsettledOf(projectId, path, content, row, () =>
-      currentStages(projectId)
+    return await unsettledOf(
+      projectId,
+      taskRead(path, content, hash),
+      row,
+      () => currentStages(projectId)
     );
   };
 
@@ -2737,7 +2759,7 @@ export const createTasks = (store: TaskStore) => {
     if (written instanceof ElysiaStatus) {
       return written;
     }
-    store.put([indexRow(projectId, path, number, restored, hashOf(restored))]);
+    store.put([indexRow(projectId, number, taskRead(path, restored))]);
     console.info(`[tasks] ${projectId} ${id}: ${said}`);
     emit({ kind: "changed", projectId, id });
     return restored;
@@ -2751,8 +2773,7 @@ export const createTasks = (store: TaskStore) => {
    */
   const strayStart = async (
     projectId: string,
-    path: string,
-    content: string,
+    { parsed, path }: TaskRead,
     stages: Stages | undefined
   ): Promise<{ start: string; who: string; written: string } | undefined> => {
     if (!stages) {
@@ -2772,7 +2793,7 @@ export const createTasks = (store: TaskStore) => {
       return;
     }
     const who = changes[0]?.commit.author || "someone";
-    const written = new TaskDoc(path, content).read().fields.stage ?? "";
+    const written = parsed.fields.stage ?? "";
     if (written && !startProblem(stages, written, moverOf(who))) {
       return;
     }
@@ -2838,8 +2859,9 @@ export const createTasks = (store: TaskStore) => {
       return file;
     }
     const { content } = file;
-    const row = store.index(projectId).find((each) => each.path === path);
-    const fix = await unsettledOf(projectId, path, content, row, () =>
+    const read = taskRead(path, content);
+    const row = store.heads(projectId).find((each) => each.path === path);
+    const fix = await unsettledOf(projectId, read, row, () =>
       currentStages(projectId)
     );
     if (fix instanceof ElysiaStatus) {
@@ -2849,12 +2871,12 @@ export const createTasks = (store: TaskStore) => {
       const settled = await settle(projectId, path, number, content, fix);
       return settled instanceof ElysiaStatus ? settled : undefined;
     }
-    if (row?.hash !== hashOf(content)) {
+    if (row?.hash !== read.hash) {
       const gone = stands(projectId);
       if (gone) {
         return gone;
       }
-      store.put([indexRow(projectId, path, number, content, hashOf(content))]);
+      store.put([indexRow(projectId, number, read)]);
     }
   };
 
@@ -2892,23 +2914,23 @@ export const createTasks = (store: TaskStore) => {
   };
 
   /**
-   * Catches the index up with the task files: re-indexes the ones whose
-   * content changed since the index last saw them, and forgets rows whose
-   * files are gone. Only a file whose stamp moved is read. Answers the
-   * index's heads as they stand then, and what in tasks/ could not be listed.
+   * The project's task files beside its index: the index's heads, by path
+   * too; the files to read, their stamp moved or their row another's; the
+   * indexed paths whose file is gone; and what in tasks/ could not be listed.
    */
-  const headsNow = async (projectId: string) => {
+  const besideIndex = async (projectId: string) => {
     const problems: string[] = [];
     const listing = await taskListing(projectId);
     if (listing instanceof ElysiaStatus) {
       return listing;
     }
-    if (listing.truncated) {
+    const { entries, stamps, truncated } = listing;
+    if (truncated) {
       problems.push(
         "tasks/ holds more files than one listing reads; the ones past the cap are not listed."
       );
     }
-    const files = taskFilesIn(listing.entries, problems);
+    const files = taskFilesIn(entries, problems);
     const heads = store.heads(projectId);
     const indexed = new Map(heads.map((head) => [head.path, head]));
     const lastRead = hashesRead.get(projectId);
@@ -2918,7 +2940,7 @@ export const createTasks = (store: TaskStore) => {
       const kept = lastRead?.get(file.path);
       if (
         kept &&
-        kept.stamp === listing.stamps.get(file.path) &&
+        kept.stamp === stamps.get(file.path) &&
         kept.hash === indexed.get(file.path)?.hash
       ) {
         hashes.set(file.path, kept);
@@ -2926,48 +2948,112 @@ export const createTasks = (store: TaskStore) => {
         unread.push(file);
       }
     }
-    // Read once, for every new file's start: a rebuilt index reads them all.
+    const present = new Set(files.map((file) => file.path));
+    const gone = [...indexed.keys()].filter((path) => !present.has(path));
+    return { gone, hashes, heads, indexed, problems, stamps, unread };
+  };
+
+  /** The project's stages for each of many files judged together, read once at the first that asks. */
+  const stagesOnce = (projectId: string) => {
     let stages: ReturnType<typeof currentStages> | undefined;
-    const stagesNow = () => {
+    return () => {
       stages ??= currentStages(projectId);
       return stages;
     };
-    const readOne = async ({ path, number }: (typeof files)[number]) => {
-      const file = await readFolderFile(projectId, path);
-      if (file instanceof ElysiaStatus) {
-        problems.push(file.response.detail);
-        return;
+  };
+
+  /**
+   * `file` taken into the index as it stands, when nothing in it needs
+   * putting back; else what does ({@link unsettledOf}), or its refusal.
+   * `head`: its row as it was read. One written since, by a change that
+   * landed meanwhile, is newer than `file` and stands.
+   */
+  const takenIn = async (
+    projectId: string,
+    number: number,
+    file: TaskRead,
+    head: TaskHead | undefined,
+    stagesNow: () => ReturnType<typeof currentStages>
+  ) => {
+    const fix = await unsettledOf(projectId, file, head, stagesNow);
+    if (!fix && store.indexedHash(projectId, file.path) === head?.hash) {
+      store.put([indexRow(projectId, number, file)]);
+    }
+    return fix;
+  };
+
+  /**
+   * One project's index brought up to its files, one bringer at a time: who
+   * asks while it runs waits and finds it done, so a changed file is parsed
+   * once however many ask. Whoever holds it never waits on the project's
+   * turn ({@link taskTurns}), whose work asks for it.
+   */
+  const indexing = makeKeyedLock();
+
+  /**
+   * Catches the index up with the task files: re-indexes the ones whose
+   * content changed since the index last saw them, and forgets rows whose
+   * files are gone. Only a file whose stamp moved is read. A file that
+   * changed is judged and indexed on its own, before the next is read, so
+   * the loop has its turn between any two. Answers the index's heads as they
+   * stand then, and what in tasks/ could not be listed.
+   */
+  const headsNow = async (projectId: string) => {
+    const beside = await besideIndex(projectId);
+    if (
+      beside instanceof ElysiaStatus ||
+      (beside.unread.length === 0 && beside.gone.length === 0)
+    ) {
+      return beside;
+    }
+    return await indexing.run(projectId, () => indexUnread(projectId));
+  };
+
+  /** {@link headsNow}'s work in the project's {@link indexing}. */
+  const indexUnread = async (projectId: string) => {
+    const beside = await besideIndex(projectId);
+    if (beside instanceof ElysiaStatus) {
+      return beside;
+    }
+    const { gone, hashes, heads, indexed, problems, stamps, unread } = beside;
+    const moved = await eachFile(unread, async ({ path }) => {
+      const content = await taskText(projectId, path);
+      if (content instanceof ElysiaStatus) {
+        problems.push(content.response.detail);
+        return false;
       }
-      const { content } = file;
       const hash = hashOf(content);
-      const stamp = listing.stamps.get(path);
+      const stamp = stamps.get(path);
       if (stamp) {
         hashes.set(path, { hash, stamp });
       }
-      const head = indexed.get(path);
-      if (head?.hash === hash) {
-        return;
-      }
-      const fix = await unsettledOf(projectId, path, content, head, stagesNow);
-      if (fix instanceof ElysiaStatus) {
-        problems.push(fix.response.detail);
-        return;
-      }
-      if (fix) {
-        queueSettle(projectId, path, number);
-        return;
-      }
-      return indexRow(projectId, path, number, content, hash);
-    };
-    const read = await Promise.all(unread.map(readOne));
+      return indexed.get(path)?.hash !== hash;
+    });
     hashesRead.set(projectId, hashes);
-    const moved = read.filter((row) => row !== undefined);
-    const present = new Set(files.map((file) => file.path));
-    const gone = [...indexed.keys()].filter((path) => !present.has(path));
-    if (moved.length === 0 && gone.length === 0) {
+    const changed = unread.filter((_, index) => moved[index]);
+    if (changed.length === 0 && gone.length === 0) {
       return { heads, problems };
     }
-    store.put(moved);
+    const stagesNow = stagesOnce(projectId);
+    for (const { path, number } of changed) {
+      // Read again as its turn comes: it may have changed since it was hashed.
+      const content = await taskText(projectId, path);
+      const fix =
+        content instanceof ElysiaStatus
+          ? content
+          : await takenIn(
+              projectId,
+              number,
+              taskRead(path, content),
+              indexed.get(path),
+              stagesNow
+            );
+      if (fix instanceof ElysiaStatus) {
+        problems.push(fix.response.detail);
+      } else if (fix) {
+        queueSettle(projectId, path, number);
+      }
+    }
     store.drop(projectId, gone);
     return { heads: store.heads(projectId), problems };
   };
@@ -3100,13 +3186,7 @@ export const createTasks = (store: TaskStore) => {
         const file = await readFolderFile(projectId, path);
         return file instanceof ElysiaStatus
           ? file
-          : indexRow(
-              projectId,
-              path,
-              number,
-              file.content,
-              hashOf(file.content)
-            );
+          : indexRow(projectId, number, taskRead(path, file.content));
       })
     );
     const rows: TaskIndexRow[] = [];
@@ -3458,8 +3538,8 @@ export const createTasks = (store: TaskStore) => {
     const names = all.filter(
       (name) => name.endsWith(".md") && fileTaskNumber(name) !== undefined
     );
-    const files = await Promise.all(
-      names.map((name) => readFolderFile(projectId, `tasks/${name}`))
+    const files = await eachFile(names, (name) =>
+      readFolderFile(projectId, `tasks/${name}`)
     );
     const read: string[] = [];
     for (const [index, file] of files.entries()) {
@@ -3471,7 +3551,7 @@ export const createTasks = (store: TaskStore) => {
         continue;
       }
       const path = `tasks/${names[index]}`;
-      read.push(new TaskDoc(path, file.content).read().fields.stage ?? "");
+      read.push(new TaskDoc(path, file.content).fields().stage ?? "");
     }
     const template: StagesTemplate | null =
       read.length === 0 ? null : templateHolding(read.filter(Boolean));
@@ -3860,7 +3940,7 @@ export const createTasks = (store: TaskStore) => {
     if (goneSince) {
       return goneSince;
     }
-    store.put([indexRow(projectId, path, number, content, hashOf(content))]);
+    store.put([indexRow(projectId, number, taskRead(path, content))]);
     store.input.landed(owed);
     return await viewNow(projectId, path, number, content);
   };
@@ -3956,14 +4036,7 @@ export const createTasks = (store: TaskStore) => {
     if (goneSince) {
       return goneSince;
     }
-    // The index is the board's: archived files stay out of it.
-    store.put(
-      written
-        .filter(({ path }) => !inArchive(path))
-        .map(({ path, number, content }) =>
-          indexRow(projectId, path, number, content, hashOf(content))
-        )
-    );
+    await indexWritten(projectId, written);
     return renames;
   };
 
@@ -4446,7 +4519,7 @@ export const createTasks = (store: TaskStore) => {
     if (goneSince) {
       return goneSince;
     }
-    store.put([indexRow(projectId, to, number, content, hashOf(content))]);
+    store.put([indexRow(projectId, number, taskRead(to, content))]);
     return await viewNow(projectId, to, number, content);
   };
 
@@ -5154,30 +5227,34 @@ export const createTasks = (store: TaskStore) => {
     );
   };
 
-  /** One task file read settled: a write around the hub put back first. `rows`: the project's index, read once by a caller reading many. */
+  /** One task file read settled: a write around the hub put back first, else the board's taken into the index as it stands. `head`: its row, if any. */
   const settledFile = async (
     projectId: string,
-    path: string,
-    number: number,
-    rows?: TaskIndexRow[]
+    { path, number }: { number: number; path: string },
+    head: TaskHead | undefined,
+    stagesNow: () => ReturnType<typeof currentStages>
   ) => {
     const content = await taskText(projectId, path);
     if (content instanceof ElysiaStatus) {
       return content;
     }
-    const fix = await fixFor(projectId, path, content, rows);
-    if (fix instanceof ElysiaStatus) {
-      return fix;
+    const asWritten = { path, number, content };
+    const hash = hashOf(content);
+    if (inArchive(path) || head?.hash === hash) {
+      return asWritten;
     }
-    const settled = fix
-      ? await settle(projectId, path, number, content, fix)
-      : content;
+    const read = taskRead(path, content, hash);
+    const fix = await takenIn(projectId, number, read, head, stagesNow);
+    if (!fix || fix instanceof ElysiaStatus) {
+      return fix ?? asWritten;
+    }
+    const settled = await settle(projectId, path, number, content, fix);
     return settled instanceof ElysiaStatus
       ? settled
       : { path, number, content: settled };
   };
 
-  /** Every task file of the project, the board's and the archive's, each read settled ({@link settledFile}). */
+  /** Every task file of the project, the board's and the archive's, each read settled ({@link settledFile}), one after another. Inside the project's turn. */
   const settledFiles = async (projectId: string) => {
     const names = await folderFileNames(projectId, "tasks");
     if (names instanceof ElysiaStatus) {
@@ -5197,24 +5274,39 @@ export const createTasks = (store: TaskStore) => {
         number,
       })),
     ];
-    // The index read once for every file: read again for each, a project
-    // of 696 tasks decoded 484,000 index rows at every hub start, 3.7 s
-    // on the live hub's loop (2026-12-10). A settle writes its own file's
-    // row alone, which no other file's read looks at.
-    const rows = store.index(projectId);
-    const read = await Promise.all(
-      paths.map(({ path, number }) =>
-        settledFile(projectId, path, number, rows)
-      )
-    );
-    const files: { content: string; number: number; path: string }[] = [];
-    for (const file of read) {
-      if (file instanceof ElysiaStatus) {
-        return file;
+    return await indexing.run(projectId, async () => {
+      const indexed = new Map(
+        store.heads(projectId).map((head) => [head.path, head])
+      );
+      const stagesNow = stagesOnce(projectId);
+      const files: { content: string; number: number; path: string }[] = [];
+      for (const at of paths) {
+        const file = await settledFile(
+          projectId,
+          at,
+          indexed.get(at.path),
+          stagesNow
+        );
+        if (file instanceof ElysiaStatus) {
+          return file;
+        }
+        files.push(file);
       }
-      files.push(file);
+      return files;
+    });
+  };
+
+  /** Files just written, the board's taken into the index: archived files stay out of it. The loop has its turn between any two. */
+  const indexWritten = async (
+    projectId: string,
+    written: { content: string; number: number; path: string }[]
+  ) => {
+    for (const { path, number, content } of written) {
+      if (!inArchive(path)) {
+        store.put([indexRow(projectId, number, taskRead(path, content))]);
+        await nextTurn();
+      }
     }
-    return files;
   };
 
   /** Task files a cutover rewrote, as one commit by the hub; the board's re-indexed. */
@@ -5247,13 +5339,7 @@ export const createTasks = (store: TaskStore) => {
     if (goneSince) {
       return goneSince;
     }
-    store.put(
-      writes
-        .filter(({ path }) => !inArchive(path))
-        .map(({ path, number, content }) =>
-          indexRow(projectId, path, number, content, hashOf(content))
-        )
-    );
+    await indexWritten(projectId, writes);
   };
 
   /**

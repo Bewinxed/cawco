@@ -200,7 +200,8 @@ import {
 } from "../decision-program";
 import { HANDLE_MIN } from "../handles";
 import { boardTitle, sessionLabel } from "../labels";
-import { type HubTimer, nextTurn } from "../lifetime";
+import type { HubTimer } from "../lifetime";
+import { nextTurn } from "../next-turn";
 import {
   type OpenPassed,
   type OpenStop,

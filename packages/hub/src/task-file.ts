@@ -1203,10 +1203,11 @@ interface CommentEntry {
   heading: number;
 }
 
-/** The entries of a `## Comments` section, oldest first, skipping anything inside a code fence. */
+/** The entries of a `## Comments` section, oldest first, skipping anything inside a code fence (`fenced`). */
 const commentEntries = (
   lines: string[],
-  section: BodySection | undefined
+  section: BodySection | undefined,
+  fenced: readonly boolean[]
 ): CommentEntry[] => {
   const entries: CommentEntry[] = [];
   if (!section) {
@@ -1224,7 +1225,6 @@ const commentEntries = (
       });
     }
   };
-  const fenced = fencedLines(lines);
   for (let at = section.at + 1; at < section.end; at += 1) {
     const raw = (lines[at] ?? "").replace(CR, "");
     const heading = fenced[at] ? undefined : COMMENT_HEADING.exec(raw)?.[1];
@@ -1240,10 +1240,12 @@ const commentEntries = (
   return entries;
 };
 
-/** The body's `## ` sections, skipping anything inside a code fence. */
-const sectionsOf = (lines: string[]): BodySection[] => {
+/** The body's `## ` sections, skipping anything inside a code fence (`fenced`). */
+const sectionsOf = (
+  lines: string[],
+  fenced: readonly boolean[]
+): BodySection[] => {
   const sections: BodySection[] = [];
-  const fenced = fencedLines(lines);
   for (const [at, line] of lines.entries()) {
     const heading = fenced[at] ? undefined : SECTION.exec(line.replace(CR, ""));
     if (heading) {
@@ -1309,15 +1311,18 @@ const todoWords = (
   };
 };
 
-/** The checkbox lines of a section, as a tree read off their indentation. */
-const todosOf = (lines: string[], section: BodySection | undefined) => {
+/** The checkbox lines of a section, as a tree read off their indentation, skipping anything inside a code fence (`fenced`). */
+const todosOf = (
+  lines: string[],
+  section: BodySection | undefined,
+  fenced: readonly boolean[]
+) => {
   const todos: TodoLine[] = [];
   if (!section) {
     return todos;
   }
   const stack: { indent: number; children: number; path: string }[] = [];
   let topLevel = 0;
-  const fenced = fencedLines(lines);
   for (let line = section.at + 1; line < section.end; line += 1) {
     const raw = lines[line].replace(CR, "");
     const box = fenced[line] ? undefined : TODO_LINE.exec(raw);
@@ -1383,6 +1388,10 @@ export class TaskDoc {
   /** The front matter's lines, or undefined while the file has none. */
   private front: FrontMatterLine[] | undefined;
   private readonly body: string[];
+  /** The body's {@link layout} as last read, and the text it was read of. */
+  private laid:
+    | { fenced: readonly boolean[]; sections: BodySection[]; text: string }
+    | undefined;
   readonly path: string;
 
   constructor(path: string, content: string) {
@@ -1430,6 +1439,29 @@ export class TaskDoc {
     return new TaskDoc(path, lines.join("\n"));
   }
 
+  /**
+   * Which of the body's lines are fenced code, and its sections. Finding the
+   * fences runs a markdown lexer over the whole body, nearly all of what a
+   * read costs, so it is done once for the text the body holds: a setter
+   * that changes the body changes that text, and the next look reads it anew.
+   */
+  private layout(): {
+    fenced: readonly boolean[];
+    sections: BodySection[];
+  } {
+    const text = this.body.join("\n");
+    if (this.laid?.text !== text) {
+      const fenced = fencedLines(text);
+      this.laid = { fenced, sections: sectionsOf(this.body, fenced), text };
+    }
+    return this.laid;
+  }
+
+  /** What its front matter says alone: the body is not read. */
+  fields(): TaskFields {
+    return readFields(this.front ?? [], []).fields;
+  }
+
   read(): ParsedTask {
     const problems: string[] = [];
     if (!this.front) {
@@ -1442,7 +1474,7 @@ export class TaskDoc {
     const { budgetUnread, listsUnread, triggerUnread } = unreadOf(
       this.front ?? []
     );
-    const sections = sectionsOf(this.body);
+    const { sections } = this.layout();
     const preambleEnd = sections[0]?.at ?? this.body.length;
     const title = titleLine(this.body, preambleEnd);
     const description = textOf(this.body.slice(title + 1, preambleEnd));
@@ -1638,7 +1670,7 @@ export class TaskDoc {
   // --- body ---
 
   setTitle(title: string): void {
-    const sections = sectionsOf(this.body);
+    const { sections } = this.layout();
     const at = titleLine(this.body, sections[0]?.at ?? this.body.length);
     if (at === -1) {
       this.body.splice(0, 0, `# ${title}`, "");
@@ -1648,7 +1680,7 @@ export class TaskDoc {
   }
 
   setDescription(text: string): void {
-    const sections = sectionsOf(this.body);
+    const { sections } = this.layout();
     const end = sections[0]?.at ?? this.body.length;
     const title = titleLine(this.body, end);
     const start = title === -1 ? 0 : title + 1;
@@ -1671,7 +1703,7 @@ export class TaskDoc {
    * many it ticked.
    */
   tickCriteria(): number {
-    const section = sectionsOf(this.body).find((each) =>
+    const section = this.layout().sections.find((each) =>
       isAcceptance(each.heading)
     );
     if (!section) {
@@ -1704,7 +1736,7 @@ export class TaskDoc {
     text: string,
     beforeTodos: boolean
   ): void {
-    const sections = sectionsOf(this.body);
+    const { sections } = this.layout();
     const trimmed = text.trim();
     const lines = ["", ...(trimmed ? [trimmed, ""] : [])];
     const section = sections.find((each) => matches(each.heading));
@@ -1733,7 +1765,7 @@ export class TaskDoc {
    */
   addNote(text: string): void {
     const line = `- ${text.replace(SPACES, " ").trim()}`;
-    const section = sectionsOf(this.body).find(
+    const section = this.layout().sections.find(
       (each) => each.heading.trim().toLowerCase() === "notes"
     );
     if (!section) {
@@ -1763,7 +1795,7 @@ export class TaskDoc {
     via: ExternalComment | null = null
   ): void {
     const entry = [commentHeadingLine(author, at, via), "", text.trim(), ""];
-    const section = sectionsOf(this.body).find((each) =>
+    const section = this.layout().sections.find((each) =>
       isComments(each.heading)
     );
     if (!section) {
@@ -1780,9 +1812,11 @@ export class TaskDoc {
 
   /** The `## Comments` section's entries, each with where it stands in the body. */
   private commentEntries(): CommentEntry[] {
+    const { fenced, sections } = this.layout();
     return commentEntries(
       this.body,
-      sectionsOf(this.body).find((section) => isComments(section.heading))
+      sections.find((section) => isComments(section.heading)),
+      fenced
     );
   }
 
@@ -1822,7 +1856,7 @@ export class TaskDoc {
 
   /** The `## Comments` section's lines, its heading first and its trailing blank lines left off; undefined when there is none. */
   commentsSection(): string[] | undefined {
-    const section = sectionsOf(this.body).find((each) =>
+    const section = this.layout().sections.find((each) =>
       isComments(each.heading)
     );
     if (!section) {
@@ -1842,7 +1876,7 @@ export class TaskDoc {
    * put back over an edit made around it (tasks.ts `settle`).
    */
   setCommentsSection(lines: string[] | undefined): void {
-    const section = sectionsOf(this.body).find((each) =>
+    const section = this.layout().sections.find((each) =>
       isComments(each.heading)
     );
     const block = lines ? [...lines, ""] : [];
@@ -1867,9 +1901,11 @@ export class TaskDoc {
   // --- to-dos ---
 
   private todoLines(): TodoLine[] {
+    const { fenced, sections } = this.layout();
     return todosOf(
       this.body,
-      sectionsOf(this.body).find((section) => isTodos(section.heading))
+      sections.find((section) => isTodos(section.heading)),
+      fenced
     );
   }
 
@@ -1992,7 +2028,9 @@ export class TaskDoc {
 
   /** Where the first to-do of an empty `## To-dos` goes, making the section when there is none. */
   private todoSectionEnd(): number {
-    const section = sectionsOf(this.body).find((each) => isTodos(each.heading));
+    const section = this.layout().sections.find((each) =>
+      isTodos(each.heading)
+    );
     if (!section) {
       this.endWithBlank();
       this.body.push("## To-dos", "", "");

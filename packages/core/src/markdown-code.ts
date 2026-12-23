@@ -97,12 +97,13 @@ const fencesIn = (
 export const fencedBlocks = (
   text: string | readonly string[]
 ): FencedBlock[] => {
+  const source = normal(typeof text === "string" ? text : text.join("\n"));
   const found: FencedBlock[] = [];
-  fencesIn(
-    Lexer.lex(normal(typeof text === "string" ? text : text.join("\n"))),
-    0,
-    found
-  );
+  // No marker, no fence: most texts, and the lexer takes tens of
+  // milliseconds over one long line.
+  if (MARKER.test(source)) {
+    fencesIn(Lexer.lex(source), 0, found);
+  }
   return found;
 };
 
@@ -181,7 +182,11 @@ export const someLineOutsideFences = (
  * kept when `text` is set inside a longer document.
  */
 export const closeFences = (text: string): string => {
-  const last = Lexer.lex(normal(text) + PROBE).at(-1);
+  const source = normal(text);
+  if (!MARKER.test(source)) {
+    return text;
+  }
+  const last = Lexer.lex(source + PROBE).at(-1);
   if (!(last && isFence(last) && last.raw.endsWith(PROBE))) {
     return text;
   }

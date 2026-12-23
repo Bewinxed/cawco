@@ -978,6 +978,53 @@ class NotTaken extends Error {
   }
 }
 
+/** One row put into its table; undefined when a row there holds its key. */
+type Insert = (
+  table: SQLiteTable,
+  values: Record<string, unknown>
+) => { rowid: number } | undefined;
+
+/**
+ * Rows inserted on `tx` through each table's typed insert, prepared once for
+ * the rows with the same columns, null in the same ones: a project's thousands of rows
+ * go back in one step of the hub's loop, and building each its own statement
+ * was most of it. A null is part of the statement, since a placeholder's
+ * value always goes through its column's encoder, which writes a JSON
+ * column's null as the text `null`.
+ */
+const inserting = (tx: Pick<Tx, "insert">): Insert => {
+  const prepared = new Map<SQLiteTable, Map<string, Insert>>();
+  const prepare = (
+    table: SQLiteTable,
+    values: Record<string, unknown>
+  ): Insert => {
+    const statement = tx
+      .insert(table)
+      .values(
+        Object.fromEntries(
+          Object.entries(values).map(([key, value]) => [
+            key,
+            value === null ? null : sql.placeholder(key),
+          ])
+        )
+      )
+      .onConflictDoNothing()
+      .returning({ rowid: sql<number>`rowid` })
+      .prepare();
+    return (_table, row) => statement.get(row);
+  };
+  return (table, values) => {
+    const known = prepared.get(table) ?? new Map<string, Insert>();
+    prepared.set(table, known);
+    const shape = Object.entries(values)
+      .map(([key, value]) => `${key}${value === null ? " null" : ""}`)
+      .join("\n");
+    const insert = known.get(shape) ?? prepare(table, values);
+    known.set(shape, insert);
+    return insert(table, values);
+  };
+};
+
 /**
  * Every row not held back inserted through its schema table's typed insert,
  * but one whose key a row made since holds (`taken`, which stays out): the
@@ -994,18 +1041,14 @@ const putBack = (
     const inserted = new Map<string, Map<number, Staged>>();
     try {
       tx.transaction((inner) => {
+        const insert = inserting(inner);
         for (const one of staged) {
           if (one.held || !one.of || !one.values) {
             continue;
           }
           let put: { rowid: number } | undefined;
           try {
-            put = inner
-              .insert(one.of)
-              .values(one.values)
-              .onConflictDoNothing()
-              .returning({ rowid: sql<number>`rowid` })
-              .get();
+            put = insert(one.of, one.values);
           } catch (error) {
             throw new NotTaken(one, { cause: error });
           }
