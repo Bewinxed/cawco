@@ -857,10 +857,32 @@ const CONTROLS = {
 /** What a session's start (a `spawn`) answers: the hub reads nothing of it but whether it started. */
 export const SPAWN_REPLY = UNREAD;
 
+/** The controls whose table entry says what they answer, and whose answer the hub still reads nothing of (`UNREAD`). */
+type LeftUnread =
+  | typeof CONTROL_ABANDON
+  | typeof CONTROL_FORGET_CREDENTIALS
+  | typeof CONTROL_MOVE_CANCEL
+  | typeof CONTROL_MOVE_PREPARE
+  | typeof CONTROL_SLEEP
+  | typeof PROBE_CAPABILITIES;
+
+/**
+ * Each control's reply once parsed, read off the control table and not off
+ * {@link CONTROLS}: whoever names a reply would otherwise have the checker
+ * work out every schema's own type first, 450,000 types and symbols and
+ * nearly a third of what reading the hub's routes took.
+ * {@link CONTROL_REPLIES} holds each schema to it.
+ */
+type ControlReplies = {
+  readonly [K in ControlName]: K extends LeftUnread
+    ? undefined
+    : unknown extends ControlResult<K>
+      ? undefined
+      : ControlResult<K>;
+};
+
 /** What a machine answers control `K` with, once parsed. */
-export type ControlReply<K extends ControlName> = z.output<
-  (typeof CONTROLS)[K]
->;
+export type ControlReply<K extends ControlName> = ControlReplies[K];
 
 /**
  * {@link CONTROLS}, each schema typed by its own reply: indexed by a

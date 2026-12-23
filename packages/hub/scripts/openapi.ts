@@ -28,6 +28,12 @@
  * route here, hidden routes included, and still read what it answers.
  *
  * Run by hand; the live hub never generates any of this.
+ *
+ * Both package scripts set `BUN_JSC_heapGrowthMaxIncrease=0.5`. Bun's engine
+ * lets a heap under 16 GiB grow to three times what its last collection kept
+ * (its default is 2, on top of the 1 it keeps), so the 1.6 GiB of program and
+ * types this holds took 4.5 GiB of the machine; at half again they take 3.3,
+ * in the same time. `--smol` leaves that growth as it is.
  */
 
 import {
@@ -41,6 +47,15 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, parse, relative, resolve } from "node:path";
 import { gitShort } from "@cawco/core/git-short";
+// The schema generator owns its compiler dependency and exports it. A Program
+// built by the repository's newer TypeScript has different TypeFlags and
+// cannot be handed to a generator interpreting them with its own TypeScript
+// version, so the program is built with the generator's `ts`.
+import {
+  getDefaultArgs,
+  JsonSchemaGenerator,
+  ts,
+} from "typescript-json-schema";
 import { z } from "zod";
 import {
   AGENT_SOURCE,
@@ -93,12 +108,6 @@ const OUT = resolve(HUB, "../..", WIRE_RECORD);
 
 const scratch = mkdtempSync(join(tmpdir(), "cawco-openapi-"));
 
-// The schema generator owns its compiler dependency and exports it. A Program
-// built by the repository's newer TypeScript has different TypeFlags and
-// cannot be handed to a generator interpreting them with its own TypeScript
-// version, so the program is built with the generator's `ts`.
-const TJS = await import("typescript-json-schema");
-const { ts } = TJS;
 // Its `openapi` subpath, which imports only Elysia: the package's root also
 // loads its type generator, which imports `typebox` without declaring it
 // since 2.0.0-rc.0 dropped the peer, so the root fails to resolve it.
@@ -176,19 +185,28 @@ const repeated = ids.filter((id, i) => ids.indexOf(id) !== i);
 if (repeated.length) {
   throw new Error(`operationIds repeat: ${repeated.join(", ")}`);
 }
+const operationIds = new Set(ids);
 
 // One alias per operation, named by its operationId: the route's response
 // map in `~Routes`, which nests by path segment (`:id`, as Elysia writes a
 // parameter), then method. Elysia types a status sent with no body
 // (`status(204)`) as `undefined`, which the schema generator leaves out of an
 // object, so `Sent` writes it as `null` and the status keeps its key.
+//
+// The hub's type is read off a call, not `ReturnType<typeof createServer>`:
+// a conditional type infers the return and then relates the whole function to
+// it, every route's types compared with themselves (1.8 million
+// instantiations, a third of the type work), where a call just answers it.
 const PARAMETER = /^\{(.+)\}$/u;
 const routesFile = join(scratch, "routes.ts");
 writeFileSync(
   routesFile,
   [
     `import type { createServer } from ${JSON.stringify(join(HUB, "src/server"))};`,
-    `type Routes = ReturnType<typeof createServer>["~Routes"];`,
+    "declare const create: typeof createServer;",
+    "declare const nothing: never;",
+    "const hub = create(nothing);",
+    `type Routes = (typeof hub)["~Routes"];`,
     "type Sent<R> = { [K in keyof R]: [R[K]] extends [undefined] ? null : R[K] };",
     ...operations.map(({ path, method, op }) => {
       const keys = path
@@ -219,6 +237,131 @@ const socket = socketFrames();
  */
 const VALIDATION_BODY = "ValidationErrorResponse";
 
+/** What the schema generator reads by name: its own `inspect`'s four kinds. */
+type Declaration =
+  | ts.ClassDeclaration
+  | ts.EnumDeclaration
+  | ts.InterfaceDeclaration
+  | ts.TypeAliasDeclaration;
+const isDeclaration = (node: ts.Node): node is Declaration =>
+  ts.isClassDeclaration(node) ||
+  ts.isInterfaceDeclaration(node) ||
+  ts.isEnumDeclaration(node) ||
+  ts.isTypeAliasDeclaration(node);
+/** The file a module's symbol is qualified by (`"/repo/src/a".Name`). */
+const MODULE = /".*"\./u;
+
+/**
+ * Every declaration the program holds of each of `names`, in its files'
+ * order. A file whose text declares none of them is not walked, and no type
+ * is resolved: only names are asked here.
+ */
+const declarationsOf = (
+  program: ts.Program,
+  checker: ts.TypeChecker,
+  names: string[]
+): Map<string, Declaration[]> => {
+  const wanted = new Set(names);
+  const declaring = new RegExp(
+    `\\b(?:class|enum|interface|type)\\s+(?:${names.join("|")})\\b`,
+    "u"
+  );
+  const found = new Map<string, Declaration[]>();
+  const visit = (node: ts.Node): void => {
+    if (!isDeclaration(node)) {
+      ts.forEachChild(node, visit);
+      return;
+    }
+    const symbol = node.name && checker.getSymbolAtLocation(node.name);
+    const name =
+      symbol && checker.getFullyQualifiedName(symbol).replace(MODULE, "");
+    if (name && wanted.has(name)) {
+      found.set(name, [...(found.get(name) ?? []), node]);
+    }
+  };
+  for (const file of program.getSourceFiles()) {
+    if (declaring.test(file.text)) {
+      visit(file);
+    }
+  }
+  return found;
+};
+
+/** The declaration of `name` in `file`, which core marks as a frame there. */
+const declaredAt = (
+  byName: Map<string, Declaration[]>,
+  name: string,
+  file: string
+): Declaration => {
+  const node = byName
+    .get(name)
+    ?.find((one) => one.getSourceFile().fileName === file);
+  if (!node) {
+    throw new Error(`The hub's program declares no ${name} in ${file}`);
+  }
+  return node;
+};
+
+/** The operations' aliases in the generated file, `Sent` and `Routes` aside. */
+const aliasesIn = (file: ts.SourceFile | undefined): Declaration[] => {
+  const aliases = [...(file?.statements ?? [])].filter(
+    (one): one is ts.TypeAliasDeclaration =>
+      ts.isTypeAliasDeclaration(one) && operationIds.has(one.name.text)
+  );
+  if (aliases.length !== operationIds.size) {
+    throw new Error(
+      `${routesFile} declares ${aliases.length} of ${operationIds.size} operations`
+    );
+  }
+  return aliases;
+};
+
+/**
+ * typescript-json-schema's generator over `asked` alone. Its own
+ * `buildGenerator` resolves every type any file of the program declares,
+ * node_modules included (230,000 types, a gigabyte), to look these few up by
+ * name; a schema's other types it reads through the checker as it meets them.
+ * The one other thing it looks up is an abstract class's subclasses, and no
+ * abstract class is in the wire: one that comes to be is refused here, never
+ * written without them.
+ */
+const generatorOf = (checker: ts.TypeChecker, asked: Declaration[]) => {
+  const symbols: ConstructorParameters<typeof JsonSchemaGenerator>[0] = [];
+  const types: Record<string, ts.Type> = {};
+  const own: Record<string, ts.Symbol> = {};
+  for (const node of asked) {
+    const name = node.name?.text;
+    const symbol = node.name && checker.getSymbolAtLocation(node.name);
+    if (!(name && symbol)) {
+      throw new Error(`${node.getText()} has no name to be read by`);
+    }
+    const fullyQualifiedName = checker.getFullyQualifiedName(symbol);
+    symbols.push({ name, typeName: name, fullyQualifiedName, symbol });
+    types[name] = checker.getTypeAtLocation(node);
+    if (name !== VALIDATION_BODY) {
+      own[name] = symbol;
+    }
+  }
+  const subclasses = new Proxy<Record<string, string[]>>(
+    {},
+    {
+      get: (_, name) => {
+        throw new Error(
+          `${String(name)} is an abstract class in the hub's wire, written as any of its subclasses, which openapi.ts does not look up: send a type that is no class`
+        );
+      },
+    }
+  );
+  return new JsonSchemaGenerator(symbols, types, own, subclasses, checker, {
+    ...getDefaultArgs(),
+    ref: true,
+    aliasRef: false,
+    required: true,
+    constAsEnum: true,
+    ignoreErrors: true,
+  });
+};
+
 /**
  * The schemas of every route's responses, the socket's frames and Elysia's
  * validation body, read off the hub's program (`~Routes`) by one
@@ -238,6 +381,9 @@ const readDefinitions = (): Record<string, Schema> => {
     // must explicitly include both the repository and the scratch directory.
     rootDir: parse(HUB).root,
   });
+  // The heap's next limit is set from what its last whole collection kept, so
+  // what parsing left behind goes before the type work starts.
+  Bun.gc(true);
   const unrecorded = outsideInputs(
     program.getSourceFiles().map((file) => file.fileName)
   );
@@ -253,48 +399,25 @@ const readDefinitions = (): Record<string, Schema> => {
     throw new Error(`~Routes lookups failed:\n${routeErrors.join("\n")}`);
   }
 
-  const generator = TJS.buildGenerator(
-    program,
-    {
-      ref: true,
-      aliasRef: false,
-      required: true,
-      constAsEnum: true,
-      ignoreErrors: true,
-    },
-    [routesFile, ...socket.files]
-  );
-  if (!generator) {
-    throw new Error("typescript-json-schema could not read the program");
-  }
-  // The generator reads a frame by its name, taking the first type the program
-  // declares under it outside node_modules: that must be the one core marks.
+  const checker = program.getTypeChecker();
+  const byName = declarationsOf(program, checker, [
+    ...socket.frames,
+    VALIDATION_BODY,
+  ]);
+  // The generator names a component by its type's bare name: the first type the
+  // program declares under a frame's name outside node_modules must be the one
+  // core marks.
   for (const [name, file] of socket.declaredIn) {
-    const named = generator
-      .getSymbols(name)
-      .map(({ symbol }) => symbol.declarations?.[0]?.getSourceFile().fileName)
-      .find((path) => path !== undefined && !path.includes("/node_modules/"));
+    const named = byName
+      .get(name)
+      ?.map((node) => node.getSourceFile().fileName)
+      .find((path) => !path.includes("/node_modules/"));
     if (named !== file) {
       throw new Error(
-        `${name} is marked @socketFrame in ${file}, but the generator reads the ${name} in ${named}: give one of them another name`
+        `${name} is marked @socketFrame in ${file}, but the program declares another ${name} first, in ${named}: give one of them another name`
       );
     }
   }
-  // The generator reports every property initializer it reads; none is news.
-  const { warn } = console;
-  console.warn = () => undefined;
-  const generated = generator.getSchemaForSymbols([
-    ...ids,
-    ...socket.frames,
-    VALIDATION_BODY,
-  ]) as { definitions?: Record<string, Schema> };
-  // In one order before anything below reads it (openapi-order.ts): which enum
-  // names a value list and which schema meets a type first follow from it.
-  const definitions = inOneOrder(
-    generated.definitions ?? {},
-    "definitions"
-  ) as Record<string, Schema>;
-  console.warn = warn;
   /** Elysia's package folder, wherever the hub resolves it from. */
   const elysiaRoot = (() => {
     const entry = Bun.resolveSync("elysia", HUB);
@@ -311,9 +434,9 @@ const readDefinitions = (): Record<string, Schema> => {
     }
     throw new Error(`No package.json names elysia above ${entry}`);
   })();
-  const validationBody = generator
-    .getSymbols(VALIDATION_BODY)
-    .map(({ symbol }) => symbol.declarations?.[0]?.getSourceFile().fileName);
+  const validationBody = (byName.get(VALIDATION_BODY) ?? []).map(
+    (node) => node.getSourceFile().fileName
+  );
   if (
     validationBody.length !== 1 ||
     !validationBody[0]?.startsWith(elysiaRoot)
@@ -322,6 +445,28 @@ const readDefinitions = (): Record<string, Schema> => {
       `${VALIDATION_BODY} names ${validationBody.length} types (${validationBody.join(", ")}); openapi.ts reads Elysia's one`
     );
   }
+  const generator = generatorOf(checker, [
+    ...aliasesIn(program.getSourceFile(routesFile)),
+    ...[...socket.declaredIn].map(([name, file]) =>
+      declaredAt(byName, name, file)
+    ),
+    ...(byName.get(VALIDATION_BODY) ?? []),
+  ]);
+  // The generator reports every property initializer it reads; none is news.
+  const { warn } = console;
+  console.warn = () => undefined;
+  const generated = generator.getSchemaForSymbols([
+    ...ids,
+    ...socket.frames,
+    VALIDATION_BODY,
+  ]) as { definitions?: Record<string, Schema> };
+  // In one order before anything below reads it (openapi-order.ts): which enum
+  // names a value list and which schema meets a type first follow from it.
+  const definitions = inOneOrder(
+    generated.definitions ?? {},
+    "definitions"
+  ) as Record<string, Schema>;
+  console.warn = warn;
   return definitions;
 };
 const definitions = readDefinitions();

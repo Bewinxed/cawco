@@ -588,9 +588,35 @@ export const quoted = (values: unknown[]): string =>
 const contentSchema = (content: Content | undefined): Schema | undefined =>
   content?.["application/json"]?.schema;
 
+/** A set that takes back what was added since a mark, so a trial costs what it adds and no copy. */
+class Journal {
+  readonly entries = new Set<string>();
+  private readonly added: string[] = [];
+
+  add(entry: string): void {
+    if (!this.entries.has(entry)) {
+      this.entries.add(entry);
+      this.added.push(entry);
+    }
+  }
+
+  get size(): number {
+    return this.added.length;
+  }
+
+  /** Back to the `size` it had. */
+  rewind(size: number): void {
+    for (const entry of this.added.splice(size)) {
+      this.entries.delete(entry);
+    }
+  }
+}
+
 class Comparer {
-  readonly breaks = new Set<string>();
-  private readonly compared = new Set<string>();
+  readonly breaks = new Journal();
+  private readonly compared = new Journal();
+  /** How many breaks stood when the innermost dry run began ({@link fits}). */
+  private trialFrom: number | undefined;
   private readonly base: Record<string, Schema>;
   private readonly next: Record<string, Schema>;
   private readonly openBefore: Set<string>;
@@ -607,6 +633,10 @@ class Comparer {
 
   /** The base's schema `was` against the one generated now. */
   compare(was: Schema, now: Schema, place: Place): void {
+    // A dry run asks whether there is a break: the first one answers it.
+    if (this.trialFrom !== undefined && this.breaks.size > this.trialFrom) {
+      return;
+    }
     const before = resolveIn(was, this.base);
     const after = resolveIn(now, this.next);
     if (!(before && after) || this.seen(before, after, place.direction)) {
@@ -630,7 +660,7 @@ class Comparer {
       return false;
     }
     const key = `${before.name}|${after.name}|${direction}`;
-    if (this.compared.has(key)) {
+    if (this.compared.entries.has(key)) {
       return true;
     }
     this.compared.add(key);
@@ -639,18 +669,15 @@ class Comparer {
 
   /** A dry run: whether the pair compares without a break. */
   private fits(was: Schema, now: Schema, direction: Direction): boolean {
-    const breaks = new Set(this.breaks);
-    const compared = new Set(this.compared);
+    const breaks = this.breaks.size;
+    const compared = this.compared.size;
+    const outer = this.trialFrom;
+    this.trialFrom = breaks;
     this.compare(was, now, { at: "", root: "", direction });
-    const clean = this.breaks.size === breaks.size;
-    this.breaks.clear();
-    for (const line of breaks) {
-      this.breaks.add(line);
-    }
-    this.compared.clear();
-    for (const key of compared) {
-      this.compared.add(key);
-    }
+    const clean = this.breaks.size === breaks;
+    this.trialFrom = outer;
+    this.breaks.rewind(breaks);
+    this.compared.rewind(compared);
     return clean;
   }
 
@@ -978,7 +1005,7 @@ export const wireBreaks = (
       }
     }
   }
-  return [...comparer.breaks].sort();
+  return [...comparer.breaks.entries].sort();
 };
 
 /** The typeOverrides names in an openapi-generator-config.yaml: the enums its app reads open. */
