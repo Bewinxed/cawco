@@ -8184,12 +8184,16 @@ export function startTune(deps: TuneDeps) {
       picking = on;
       if (on) {
         // Every probe sheet, each document's and its shadow roots', then the selection's marks drawn once unseen (tune-marks.ts
-        // `warm`), away from any pick: a build's style read after the warm-up's marks would pay their first style itself.
-        Promise.all(documents().map(armIn)).then(() => {
-          if (picking) {
-            marks.warm();
-          }
-        });
+        // `warm`), away from any pick: a build's style read after the warm-up's marks would pay their first style itself. Once the frame that
+        // takes the sheets in is drawn, which Firefox pays by the page's elements whatever a sheet holds (23 ms for an empty one with 14,500 of
+        // them, 0.4 with 2,500): the marks' own style, reads and paint stood in that frame too.
+        Promise.all(documents().map(armIn))
+          .then(nextFrame)
+          .then(() => {
+            if (picking) {
+              marks.warm();
+            }
+          });
       } else {
         lastHoverTarget = null;
         deepSelect = false;
