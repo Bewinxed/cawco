@@ -37,6 +37,8 @@ export const usabilityFeedbackWords = {
   noSender:
     "No machine signed in to GitHub is online, so nothing was filed. Carry on with your work.",
   failed: (why: string) => `Nothing was filed: ${why} Carry on with your work.`,
+  /** The report may have been filed: the same one sent again lands on the same issue. */
+  unsure: (why: string) => `${why} Carry on with your work.`,
 
   /** The consent question, as the owner wrote it (ask_27921e94). */
   question:

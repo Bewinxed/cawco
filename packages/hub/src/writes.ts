@@ -66,7 +66,7 @@ import {
 import { Effect, Schema } from "effect";
 import type { ExternalWriteDraft, WritesDb } from "./db/writes";
 
-/** Why the door refused a write, as its callers read it: the service's refusal's kind, no answer, a direction that writes nothing, or the machine's own refusal. */
+/** Why the door refused a write, as its callers read it: the service's refusal's kind, no answer that says what was made (`unanswered`: it may have been), a direction that writes nothing, or the machine's own refusal. */
 const WRITE_REFUSALS = [
   "sign-in",
   "scope",
@@ -148,7 +148,9 @@ export interface WriteWatch {
 
 /** What a machine's write came to: its verdict, or why there is none, in words. */
 export type MachineWriteCall =
-  { kind: "answered"; verdict: ForgeVerdict } | { kind: "failed"; why: string };
+  | { kind: "answered"; verdict: ForgeVerdict }
+  /** `unsure`: the machine was asked and never said, so the write may have been made. */
+  | { kind: "failed" | "unsure"; why: string };
 
 export interface WritesDeps {
   readonly clients: {
@@ -180,7 +182,10 @@ const byOf = (by: WriteBy): string => {
 const refusedOf = (failure: ProviderFailure): WriteRefused =>
   failure._tag === "ProviderRefused"
     ? new WriteRefused({
-        reason: failure.kind satisfies RefusalKind,
+        reason:
+          failure.kind === "unsure"
+            ? "unanswered"
+            : (failure.kind satisfies RefusalKind),
         words: failure.words,
         resumeAt: failure.resumeAt,
       })
@@ -363,18 +368,28 @@ export const createWrites = (deps: WritesDeps) => {
     }
     return deps.machine(machineId, { repo, op }).pipe(
       Effect.flatMap((called) => {
-        if (called.kind === "failed") {
-          return Effect.fail(refuse("unreachable", called.why));
+        if (called.kind !== "answered") {
+          return Effect.fail(
+            refuse(
+              called.kind === "unsure" ? "unanswered" : "unreachable",
+              called.why
+            )
+          );
         }
         const { verdict } = called;
-        return verdict.kind === "refused"
-          ? Effect.fail(refuse("machine", verdict.why))
-          : Effect.succeed({
+        return verdict.kind === "written"
+          ? Effect.succeed({
               ...verdict.made,
               provider: verdict.provider,
               host: verdict.host,
               container: verdict.container,
-            });
+            })
+          : Effect.fail(
+              refuse(
+                verdict.kind === "unsure" ? "unanswered" : "machine",
+                verdict.why
+              )
+            );
       })
     );
   };

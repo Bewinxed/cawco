@@ -3450,7 +3450,7 @@ const ForgeVerdictShape = /* @__PURE__ */ builtOnUse(() =>
         made: WriteMadeShape.unwrap(),
         provider: ProviderIdShape.unwrap(),
       }),
-      z.object({ kind: z.literal("refused"), why: z.string() }),
+      z.object({ kind: z.enum(["refused", "unsure"]), why: z.string() }),
     ]),
     "ForgeVerdict",
     "packages/core/src/git-post.ts"

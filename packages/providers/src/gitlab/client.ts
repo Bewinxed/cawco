@@ -133,6 +133,9 @@ export const gitlabAsk = <A>(
     (error) => gitlabRefusal(error, what, path)
   );
 
+/** The status GitLab answered with, off gitbeaker's failure; null when it answered none. */
+export const statusOf = (error: unknown): number | null =>
+  answerOf(error).status;
+
 /** Whether gitbeaker's failure was GitLab's 404. */
-export const isNotFound = (error: unknown): boolean =>
-  answerOf(error).status === 404;
+export const isNotFound = (error: unknown): boolean => statusOf(error) === 404;

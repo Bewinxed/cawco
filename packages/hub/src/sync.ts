@@ -389,6 +389,7 @@ const problemOf = (failure: ProviderFailure | WriteRefused): TrackerProblem => {
       return problem(400, { code: "tracker-scope", detail: failure.words });
     case "unreachable":
     case "unanswered":
+    case "unsure":
       return problem(400, {
         code: "tracker-unreachable",
         detail: failure.words,
@@ -2123,7 +2124,10 @@ export const createTrackers = (deps: TrackersDeps) => {
     // Linked from the task's making: what was said on it before its issue was made goes too.
     putLink(
       sync,
-      task,
+      // Made open and not closed (GitHub makes every issue open, and its
+      // close failed): the stage they agree on is none, so the next sync
+      // puts the issue in the task's.
+      issue.state.token === state.token ? task : { ...task, stage: "" },
       issue,
       { ...remote, state: issue.state.token, ...placed },
       new Date(task.createdAt)

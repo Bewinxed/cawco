@@ -5,15 +5,21 @@
  * ({@link ProviderUnanswered}); and {@link request}, one request to a
  * service as an Effect that fails with one of them.
  */
-import { Effect, Schema } from "effect";
+import { Effect, Predicate, Schema } from "effect";
 
-/** What kind of refusal a service gave: what a hub reads it to stop (a whole sync for `sign-in` and `rate`, a write for any). */
+/**
+ * What kind of refusal a service gave: what a hub reads it to stop (a whole
+ * sync for `sign-in` and `rate`, a write for any). `unsure` is a write the
+ * service took, or may have: what it answered can't be read, or its answer
+ * was lost, so no one may say it was not made.
+ */
 const REFUSAL_KINDS = [
   "sign-in",
   "scope",
   "rate",
   "unreachable",
   "input",
+  "unsure",
 ] as const;
 export type RefusalKind = (typeof REFUSAL_KINDS)[number];
 
@@ -69,6 +75,36 @@ export const refusedWith = (
   kind: RefusalKind = "input",
   resumeAt: number | null = null
 ): ProviderRefused => new ProviderRefused({ kind, words, resumeAt });
+
+/** What a request that never left says: no connection was made, its host was not found, or its certificate was refused (Node's names, then Bun's). */
+const NEVER_SENT =
+  /^(?:ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|ConnectionRefused|FailedToOpenSocket)$|CERT|SSL|TLS/u;
+
+/** The codes an error and its causes carry. */
+const codesOf = (error: unknown): string[] => {
+  const codes: string[] = [];
+  let at = error;
+  while (at instanceof Error) {
+    if (Predicate.hasProperty(at, "code") && typeof at.code === "string") {
+      codes.push(at.code);
+    }
+    at = at.cause;
+  }
+  return codes;
+};
+
+/**
+ * Whether a write that failed with `error` may have been made: the service
+ * never answered it (`status` none) though it was sent, or a gateway before
+ * the service gave up on its answer (502, 504).
+ */
+export const mayBeMade = (
+  error: unknown,
+  status: number | null | undefined
+): boolean =>
+  status === null || status === undefined
+    ? !codesOf(error).some((code) => NEVER_SENT.test(code))
+    : status === 502 || status === 504;
 
 /** Words for any failure: a refusal's own, or how long the service was given. */
 export const failureWords = (failure: ProviderFailure): string =>

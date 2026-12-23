@@ -12,8 +12,13 @@
  * The credential is read on the host, used here, and never sent anywhere but
  * its forge.
  */
-import type { ForgeAsk, ForgeVerdict } from "@cawco/core/git-post";
+import {
+  type ForgeAsk,
+  type ForgeVerdict,
+  isMachineWrite,
+} from "@cawco/core/git-post";
 import { externalItemWords } from "@cawco/core/words/external-items";
+import { mayBeMadeWords } from "@cawco/core/words/forge";
 import { giteaWrites } from "@cawco/providers/gitea/writes";
 import { githubTokenClient } from "@cawco/providers/github/client";
 import { githubWrites } from "@cawco/providers/github/writes";
@@ -124,6 +129,10 @@ const written = (
   }
 };
 
+/** Where a forge's pages stand: a Gitea's are under the address its API answers at, a path of its own included. */
+const pagesOf = (forge: ForgeId, signIn: ForgeSignIn): string =>
+  forge === "gitea" ? signIn.api : `https://${signIn.host}`;
+
 /** What a made write hands back: what it made and the events it caused, no revision, which the hub reads off the item itself. */
 const madeOf = (made: WriteMade): WriteMade => ({
   item: made.item,
@@ -165,10 +174,19 @@ export const gitPost = async (ask: ForgeAsk): Promise<ForgeVerdict> => {
     )
   );
   if (Result.isFailure(outcome)) {
-    return {
-      kind: "refused",
-      why: `${what} failed: ${failureWords(outcome.failure)}`,
-    };
+    const { failure } = outcome;
+    // The forge took it, or may have: its answer was lost or can't be read.
+    const maybe =
+      (failure._tag === "ProviderUnanswered" || failure.kind === "unsure") &&
+      isMachineWrite(ask.op)
+        ? mayBeMadeWords(forge, `${pagesOf(forge, signIn)}/${at.path}`, ask.op)
+        : undefined;
+    return maybe
+      ? {
+          kind: "unsure",
+          why: `${what} did not say what it made. ${maybe} What came back: ${failureWords(failure)}`,
+        }
+      : { kind: "refused", why: `${what} failed: ${failureWords(failure)}` };
   }
   return {
     kind: "written",

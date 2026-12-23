@@ -11,27 +11,47 @@ import { Effect, Predicate } from "effect";
 import { eventKeys } from "../event-keys";
 import type { ItemRef, WriteOp, Writes } from "../provider";
 import { writesOf, writtenIssue } from "../provider-writes";
-import { refusedWith, request } from "../read-stop";
-import type { GitLabClient } from "./client";
+import {
+  mayBeMade,
+  type RefusalKind,
+  refusedWith,
+  request,
+} from "../read-stop";
+import { type GitLabClient, statusOf } from "./client";
 import { gitlab } from "./descriptor";
 
 /** How long one write may take. Our choice. */
 const REQUEST_MS = 60_000;
 
-/** One request to GitLab within {@link REQUEST_MS}, its failure in GitLab's words. */
-const ask = <A>(what: string, run: () => Promise<A>) =>
+/** One request to GitLab within {@link REQUEST_MS}, its failure in GitLab's words, of the kind `kindOf` reads it as. */
+const asked = <A>(
+  what: string,
+  run: () => Promise<A>,
+  kindOf: (error: unknown) => RefusalKind
+) =>
   request(
     "GitLab",
     REQUEST_MS,
     () => run(),
     (error) =>
       refusedWith(
-        `GitLab failed to ${what}: ${error instanceof Error ? error.message : String(error)}`
+        `GitLab failed to ${what}: ${error instanceof Error ? error.message : String(error)}`,
+        kindOf(error)
       )
   );
 
-/** The item a GitLab page names; refused when it names none. */
-const itemAt = (url: string) => {
+/** A request that reads: its failure made nothing. */
+const ask = <A>(what: string, run: () => Promise<A>) =>
+  asked(what, run, () => "input");
+
+/** A request that writes: one GitLab may have taken without its answer coming back is `unsure`. */
+const write = <A>(what: string, run: () => Promise<A>) =>
+  asked(what, run, (error) =>
+    mayBeMade(error, statusOf(error)) ? "unsure" : "input"
+  );
+
+/** The item a GitLab page names; refused when it names none, `unsure` for the page of something GitLab just made. */
+const itemAt = (url: string, kind: RefusalKind = "input") => {
   let item: ItemRef | undefined;
   try {
     item = gitlab.itemOfUrl(new URL(url));
@@ -40,7 +60,9 @@ const itemAt = (url: string) => {
   }
   return item
     ? Effect.succeed(item)
-    : Effect.fail(refusedWith(`GitLab returned an unreadable page: ${url}`));
+    : Effect.fail(
+        refusedWith(`GitLab returned an unreadable page: ${url}`, kind)
+      );
 };
 
 /** An issue as GitLab answers a write of it (its REST `IssueSchema`, the fields read here). */
@@ -82,7 +104,7 @@ const answeredIssue = Effect.fnUntraced(function* (
   op: Extract<WriteOp, { op: "issue.create" | "issue.update" }>,
   before: readonly string[] = []
 ) {
-  const item = yield* itemAt(made.web_url);
+  const item = yield* itemAt(made.web_url, "unsure");
   return writtenIssue(
     item,
     made,
@@ -102,7 +124,7 @@ const stateEventOf = (token: string): "close" | "reopen" =>
 export const gitlabWrites: Writes<GitLabClient> = writesOf("GitLab", {
   "issue.create": (client, path, op) =>
     Effect.gen(function* () {
-      const made: AnsweredIssue = yield* ask("open the issue", () =>
+      const made: AnsweredIssue = yield* write("open the issue", () =>
         client.api.Issues.create(path, op.title, {
           description: op.body,
           ...(op.labels === undefined ? {} : { labels: op.labels.join(",") }),
@@ -112,8 +134,11 @@ export const gitlabWrites: Writes<GitLabClient> = writesOf("GitLab", {
       if (op.stateToken === undefined || op.stateToken === "open") {
         return yield* answeredIssue(made, op);
       }
-      const closed: AnsweredIssue = yield* ask(`close #${made.iid}`, () =>
+      const closed: AnsweredIssue = yield* write(`close #${made.iid}`, () =>
         client.api.Issues.edit(path, made.iid, { stateEvent: "close" })
+      ).pipe(
+        // Made and not closed: it is answered as it stands, open.
+        Effect.catch(() => Effect.succeed(made))
       );
       return yield* answeredIssue(closed, op);
     }),
@@ -131,7 +156,7 @@ export const gitlabWrites: Writes<GitLabClient> = writesOf("GitLab", {
                 client.api.Issues.show(iid, { projectId: path })
               )).labels
             );
-      const made: AnsweredIssue = yield* ask(`change #${iid}`, () =>
+      const made: AnsweredIssue = yield* write(`change #${iid}`, () =>
         client.api.Issues.edit(path, iid, {
           ...(op.title === undefined ? {} : { title: op.title }),
           ...(op.body === undefined ? {} : { description: op.body }),
@@ -187,13 +212,13 @@ export const gitlabWrites: Writes<GitLabClient> = writesOf("GitLab", {
       if (existing) {
         return { item: yield* itemAt(existing.web_url), existing: true };
       }
-      const made = yield* ask("open the merge request", () =>
+      const made = yield* write("open the merge request", () =>
         client.api.MergeRequests.create(path, op.head, op.base, op.title, {
           description: op.body,
         })
       );
       return {
-        item: yield* itemAt(made.web_url),
+        item: yield* itemAt(made.web_url, "unsure"),
         existing: false,
         events: [eventKeys.opened("pr", String(made.iid))],
       };
@@ -203,16 +228,10 @@ export const gitlabWrites: Writes<GitLabClient> = writesOf("GitLab", {
     Effect.gen(function* () {
       const number = Number(op.on.key);
       const issue = op.on.kind === "issue";
-      const note = yield* ask(
-        `comment on ${issue ? "#" : "!"}${number}`,
-        (): Promise<{ created_at: string; id: number }> =>
-          issue
-            ? client.api.IssueNotes.create(path, number, op.body)
-            : client.api.MergeRequestNotes.create(path, number, op.body)
-      );
       // A note's answer names no page: its item's does, and the note is
       // that page's `#note_<id>` (a page's host is the web's, which the
-      // API's need not be).
+      // API's need not be). It is read first, so nothing that can fail
+      // stands after the note is written.
       const page = yield* ask(
         `read ${issue ? "#" : "!"}${number}`,
         (): Promise<{ web_url: string }> =>
@@ -220,9 +239,16 @@ export const gitlabWrites: Writes<GitLabClient> = writesOf("GitLab", {
             ? client.api.Issues.show(number, { projectId: path })
             : client.api.MergeRequests.show(path, number)
       );
+      const note = yield* write(
+        `comment on ${issue ? "#" : "!"}${number}`,
+        (): Promise<{ created_at: string; id: number }> =>
+          issue
+            ? client.api.IssueNotes.create(path, number, op.body)
+            : client.api.MergeRequestNotes.create(path, number, op.body)
+      );
       const url = `${page.web_url}#note_${note.id}`;
       return {
-        item: yield* itemAt(url),
+        item: yield* itemAt(url, "unsure"),
         comment: {
           id: String(note.id),
           url,
