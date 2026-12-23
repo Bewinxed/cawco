@@ -47,25 +47,23 @@
 <!-- The cards share one width, the strip's own share, so Caw's place is a
      count of them. On a phone they run past the edge and scroll. -->
 <div
-  class="group relative -mx-inset overflow-x-auto overflow-y-clip px-inset pb-inside no-scrollbar desk:-mx-sections desk:px-sections"
+  class="group relative -mx-inset overflow-x-auto overflow-y-clip fold-room-0 px-inset no-scrollbar desk:-mx-sections desk:px-sections"
   data-worked={flow.offered.some((one) => one.last) || undefined}
-  style:--rise="{CAW / 2}px"
   style:--count={flow.offered.length + 1}
 >
   <RadioGroup.Root
     aria-label={words.title(flow.machineName)}
-    class="relative grid min-w-max auto-cols-(--card) grid-flow-col gap-items pt-(--rise)"
+    class="relative grid min-w-max auto-cols-folder-card grid-flow-col gap-items pt-folder-perch"
     onValueChange={(path) => flow.pickFolder(path)}
-    style="--card: clamp(calc(var(--spacing) * 48), calc((100cqi - (var(--count) - 1) * var(--spacing-items)) / var(--count)), calc(var(--spacing) * 120))"
     value={cloning ? "" : (flow.folder?.path ?? "")}
   >
     {#if at >= 0 && flow.folders}
       <div
         aria-hidden="true"
-        class="pointer-events-none absolute start-0 top-0 z-3 grid w-(--card) justify-items-center motion-safe:transition-[translate] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer"
-        style:translate="calc({at} * (100% + var(--spacing-items))) 0"
+        class="translate-to-card pointer-events-none absolute start-0 top-0 z-3 grid w-folder-card justify-items-center motion-safe:transition-[translate] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer"
+        style:--at={at}
       >
-        <div class="grid h-(--rise) content-end">
+        <div class="grid h-folder-perch content-end">
           <Caw
             ledge
             onentered={onarrived}

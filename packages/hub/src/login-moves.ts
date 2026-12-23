@@ -15,8 +15,8 @@ import {
 } from "@cawco/core/accounts/controls";
 import type { Bounded } from "@cawco/core/bounded";
 import { traitsOf } from "@cawco/core/harness/traits";
-import { CONTROL_RESTLESS, CONTROL_SLEEP } from "@cawco/core/session/controls";
 import { catalogHarnessOf } from "@cawco/core/model-names";
+import { CONTROL_RESTLESS, CONTROL_SLEEP } from "@cawco/core/session/controls";
 import { secondsOf } from "@cawco/core/time";
 import { Effect } from "effect";
 import { refreshCatalog } from "./accounts";

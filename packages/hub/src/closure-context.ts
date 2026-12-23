@@ -1051,6 +1051,8 @@ export interface ClosureContext {
   previewsOnMachineMoved: (machineId: string) => void;
   /** Why the hub knows an artifact's preview can't be shown now (preview-unavailable.ts). */
   previewUnavailable: PreviewUnavailableOf;
+  /** Reads an account's models and usage through its Claude Code on a machine (account-probes.ts). */
+  probeAccount: AccountProber;
   processFailed: (
     instanceId: string,
     reason: string,
@@ -1075,8 +1077,6 @@ export interface ClosureContext {
   projectsChanged: () => void;
   projectTypes: ProjectDelegateTypes;
   providerRetries: ReturnType<typeof createProviderRetries>;
-  /** Reads an account's models and usage through its Claude Code on a machine (account-probes.ts). */
-  probeAccount: AccountProber;
   publishDelegateEvent: (machineId: string, event: DelegateEvent) => void;
   publishSend: (row: SentMessageRow) => void;
   publishStalls: () => void;

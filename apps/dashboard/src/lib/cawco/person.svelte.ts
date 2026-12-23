@@ -55,6 +55,8 @@ interface PersonState {
   answered: boolean;
   /** What the last press asked this browser for: the row says it until the row leaves. */
   asked: DeskAsk | null;
+  /** Something happened while the person wasn't looking, so the setup is asked for (`PRESENCE_DUE_PREF`). */
+  due: boolean;
   /** A press on its way: Appear away (`away`), the away clock (`clock`), this browser's report (`desk`), a machine by id, or this browser (`allow`). */
   pending: string | null;
   /** This browser's permissions; null until read. */
@@ -71,8 +73,6 @@ interface PersonState {
   settled: boolean | null;
   /** The machine this browser is on, as the hub tied it; null when none is. */
   thisMachine: string | null;
-  /** Something happened while the person wasn't looking, so the setup is asked for (`PRESENCE_DUE_PREF`). */
-  due: boolean;
   /** This browser's permissions were just granted from the row: it ticks a moment, then leaves. */
   ticked: boolean;
   /** The person as the hub last said; null until read. */

@@ -10,8 +10,8 @@
   import { conversationWords } from "@cawco/core/words/project-conversation";
   import { iconCardVariants } from "#lib/components/ui/icon-card/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
-  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconChevronRight } from "#lib/icons.js";
   import { choiceLabel } from "../accounts/model.svelte";
   import ProviderMark from "../accounts/ProviderMark.svelte";
@@ -59,7 +59,7 @@
     />
   {/if}
   <ul
-    class="kit-edge-fade-block m-0 -mx-inset min-h-0 list-none overflow-y-auto p-0"
+    class="kit-edge-fade-block m-0 -mx-inset min-h-0 list-none overflow-y-auto fold-flat ps-0"
   >
     {#each shown as way (choiceKey(way))}
       <li>

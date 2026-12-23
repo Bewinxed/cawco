@@ -73,7 +73,7 @@
     }
   }
   const FIELD =
-    "w-full max-w-[24ch] border-0 border-b border-b-ui-3 bg-transparent px-0 py-items font-mono text-(length:--display-middle) leading-[1.2] text-tx caret-accent outline-none placeholder:text-tx-3 focus:border-b-tx-2 aria-invalid:border-b-danger disabled:opacity-50";
+    "first-code w-full max-w-first-code border-0 border-b border-b-ui-3 bg-transparent px-0 py-items text-tx caret-accent outline-none placeholder:text-tx-3 aria-invalid:border-b-danger disabled:opacity-50";
 </script>
 
 <div class="flex min-w-0 flex-col items-start gap-groups">
@@ -108,7 +108,7 @@
     />
   {:else if device?.phase === "waiting"}
     <p
-      class="m-0 font-mono text-(length:--display) leading-none text-tx select-all"
+      class="first-code-shown m-0 text-tx select-all"
     >
       <span class="sr-only">{accountsWords.device.said(device.code ?? "")}</span
       ><span aria-hidden="true">{device.code}</span>
