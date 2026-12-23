@@ -59,6 +59,7 @@ import { decisionLink, sessionLink } from "@cawco/core/references";
 import { unhandled } from "@cawco/core/unhandled";
 import { decidesWords } from "@cawco/core/words/decides";
 import { routeLine } from "@cawco/core/words/decides-lines";
+import { noticeWords } from "@cawco/core/words/notices";
 import type { ArtifactRow } from "./db/artifacts";
 import { type CardSettlingRow, type DecidesDb, holds } from "./db/decides";
 import { decidesTable } from "./decides-file";
@@ -100,8 +101,8 @@ export interface SettlingDeps {
   readonly live: (workItemId: string) => boolean;
   /** A model's name on a harness: "Opus 5.5"; the id itself when no report names it. */
   readonly modelName: (harness: string, model: string) => string;
-  /** Says `text` to session `id` as the hub's quiet note: its running or next turn reads it, and it starts none. */
-  readonly note: (id: string, text: string) => void;
+  /** Says `text` to session `id` as the hub's quiet note: its running or next turn reads it, and it starts none. `line` is what the person reads of it. */
+  readonly note: (id: string, text: string, line: string) => void;
   /** The open cards of page `artifactId` among `cards`, as a brief reads them; undefined when the page is gone. */
   readonly pageCards: (
     artifactId: string,
@@ -455,7 +456,8 @@ export const createSettling = (deps: SettlingDeps) => {
     if (workItemId === null || others) {
       deps.note(
         instanceId,
-        decidesWords.withdrawnLeave(withdrawal.question, withdrawal.why)
+        decidesWords.withdrawnLeave(withdrawal.question, withdrawal.why),
+        noticeWords.askTold.withdrawn
       );
       return;
     }
