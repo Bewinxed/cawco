@@ -28,7 +28,8 @@
  * - **Rounds.** Findings go back to the worker as one message, each unmet
  *   criterion with what is wrong and where, and on the task as the
  *   reviewer's comment; the worker's chip says it is fixing them. Its next
- *   `finish_item` goes to the same reviewer while its session stays live:
+ *   `finish_item`, its tree or its evidence changed, goes to the same
+ *   reviewer while its session stays live:
  *   the new tree as one patch against the commit its clone was cut at. A
  *   pass runs the worker's held finish itself, so it lands, and its task
  *   is marked done by the decider (dispatch.ts `settle`).
@@ -659,10 +660,20 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
     return { kind: "stay" };
   };
 
+  /** Whether two hand-ins say the same to a reviewer: the summary and each criterion's statement, what {@link roundText} hands it. */
+  const sameEvidence = (
+    before: WorkItemSubmission | null,
+    now: WorkItemSubmission
+  ): boolean =>
+    before?.summary === now.summary &&
+    Bun.deepEquals(before.acceptance, now.acceptance);
+
   /**
    * The next round on the worker's tree as it stands: none when a pass
-   * holds for it, the findings again when it is unchanged since them, else
-   * to the warm reviewer or a fresh one. Answers what its finish_item says.
+   * holds for it, the findings again when neither it nor the worker's
+   * evidence changed since them (a finding may be on the evidence alone),
+   * else to the warm reviewer or a fresh one. Answers what its finish_item
+   * says.
    */
   const nextRound = async (
     item: WorkItemRow & { projectId: string; taskId: string },
@@ -684,7 +695,12 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
       if (same && latest.state === "passed") {
         return;
       }
-      if (same && latest.state === "unmet" && reviewer) {
+      if (
+        same &&
+        latest.state === "unmet" &&
+        reviewer &&
+        sameEvidence(latest.submission, submission)
+      ) {
         return `${latest.deciderName}'s findings on this change are still open: nothing changed since. Fix each, then call finish_item again:\n\n${judgedWords.unmetComment(unmetOf(latest.verdict))}`;
       }
       return reviewer && latest
