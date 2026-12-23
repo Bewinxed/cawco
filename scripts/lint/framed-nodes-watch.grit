@@ -1,0 +1,18 @@
+language js
+
+// The design graph's page, the preview's overlay and what they share in core
+// watch documents that are not theirs: a story's, in its frame. A mutation
+// record hands out its nodes as the classes of the window its callback
+// belongs to, so a callback of theirs made the words a person had just typed
+// no `Text` to the story's own code, and its composer read itself as empty.
+// `MutationWatch` (packages/core/src/realm.ts) calls back through each
+// document's own window.
+or { `new MutationObserver($...)`, `new $view.MutationObserver($...)` } as $hit where {
+  $filename <: or {
+    includes "packages/agent/src/stage-host/canvas/",
+    includes "packages/preview/src/overlay/",
+    includes "packages/core/src/"
+  },
+  $filename <: not includes "packages/core/src/realm.ts",
+  register_diagnostic(span=$hit, message="Watch through MutationWatch (@cawco/core/realm): a record handed to this window's callback makes a framed document's nodes instances of this window's classes, whichever window made the observer, and that document's own instanceof tests answer false.")
+}

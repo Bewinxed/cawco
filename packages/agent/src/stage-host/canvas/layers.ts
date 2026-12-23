@@ -27,6 +27,7 @@
 import {
   childElements,
   isA,
+  MutationWatch,
   SizeWatch,
   styleOf,
   viewOf,
@@ -585,8 +586,8 @@ export function watchLayers(
   // What marks the drawing's body (its scheme, its state) is the page's writing, not its story's.
   const itsOwn = (records: MutationRecord[]): boolean =>
     records.some((one) => one.target !== body || one.type !== "attributes");
-  const changes = new MutationObserver((records) => heard(itsOwn(records)));
-  const comings = new MutationObserver(() => {
+  const changes = new MutationWatch((records) => heard(itsOwn(records)));
+  const comings = new MutationWatch(() => {
     watch();
     moved();
   });

@@ -5,6 +5,8 @@
  * The host's theme when the overlay said one (`html[data-theme]`, which it
  * keeps in step with the dashboard's), else the system's.
  */
+import { MutationWatch } from "@cawco/core/realm";
+
 export type PageScheme = "light" | "dark";
 
 const OS_DARK = "(prefers-color-scheme: dark)";
@@ -32,7 +34,7 @@ export function onPageScheme(changed: (scheme: PageScheme) => void): void {
     }
   };
   window.matchMedia(OS_DARK).addEventListener("change", heard);
-  new MutationObserver(heard).observe(document.documentElement, {
+  new MutationWatch(heard).observe(document.documentElement, {
     attributeFilter: ["data-theme"],
   });
 }

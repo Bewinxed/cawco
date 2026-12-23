@@ -10,7 +10,7 @@ import type { CanvasDial } from "@cawco/core/canvas-dial";
 import { isRecord } from "@cawco/core/is-record";
 import type { LayoutRead } from "@cawco/core/layout-guides";
 import type { ViewScreen } from "@cawco/core/page-wire";
-import { isA } from "@cawco/core/realm";
+import { isA, MutationWatch } from "@cawco/core/realm";
 import {
   type AnimationRead,
   type CanvasSpec,
@@ -38,6 +38,7 @@ import type { PartRead, StageDials } from "@cawco/core/stage-graph";
 import type { StageMeasuring } from "@cawco/core/stage-measure";
 import { shellWords } from "@cawco/core/words/shell";
 import { onPaneAway, paneAway } from "./away";
+import type { StoryBody } from "./body";
 import type { deltaOf } from "./measure";
 import type { OwnModules, RunnerModule } from "./own";
 import type { PageStyle } from "./page-style";
@@ -579,7 +580,7 @@ export async function untilSettled(
 ): Promise<void> {
   const end = performance.now() + SETTLE_MOST_MS;
   let changed = false;
-  const changes = new MutationObserver((records) => {
+  const changes = new MutationWatch((records) => {
     // The root's own attributes are its dressing (its width, its scheme), never the drawing's.
     if (
       records.some((one) => !(one.type === "attributes" && one.target === root))
@@ -805,7 +806,7 @@ export interface Page {
   readonly measuring: boolean;
   /** Mounts a story made ready into `body`; what its mount said of itself is on `into`. */
   mountInto: (
-    body: HTMLElement,
+    body: StoryBody,
     ready: Ready,
     into: { error?: PageError }
   ) => Mounted | undefined;

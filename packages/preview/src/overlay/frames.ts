@@ -12,7 +12,7 @@
  * policy): it stays one element, named by its origin.
  */
 
-import { drawnBy } from "@cawco/core/realm";
+import { drawnBy, isA, MutationWatch } from "@cawco/core/realm";
 import { allIn, hitsAt, watchTrees } from "./trees";
 
 const FRAME_TAGS = new Set(["iframe", "frame"]);
@@ -515,7 +515,7 @@ export function watchFrames(
   };
 
   const hasFrame = (node: Node) =>
-    node instanceof Element &&
+    isA(node, "Element") &&
     (isFrame(node) || !!node.querySelector("iframe, frame"));
 
   function watchDoc(doc: Document) {
@@ -547,7 +547,7 @@ export function watchFrames(
       doc.fonts?.addEventListener("loadingdone", changed);
     }
     // A frame added after load (a route that mounts one) is watched as it comes.
-    const comes = new MutationObserver((records) => {
+    const comes = new MutationWatch((records) => {
       if (records.some((record) => [...record.addedNodes].some(hasFrame))) {
         watchDoc(doc);
         changed();

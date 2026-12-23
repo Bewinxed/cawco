@@ -11,7 +11,7 @@
  * a Vite CSS update is put back as the update lands (condition 4).
  */
 
-import { isA, styleOf, viewOf } from "@cawco/core/realm";
+import { isA, MutationWatch, styleOf, viewOf } from "@cawco/core/realm";
 import {
   emptyGripStates,
   isColorProperty,
@@ -2751,7 +2751,7 @@ export function startTune(deps: TuneDeps) {
    */
   const hearSheets = (view: Window) => {
     const doc = view.document;
-    new (viewOf(doc).MutationObserver)((records) => {
+    new MutationWatch((records) => {
       if (sheetMoved(records)) {
         redraw();
         setTimeout(redraw, 0);

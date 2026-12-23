@@ -33,6 +33,8 @@
  * Chromium, WebKit and Firefox all leave unanchored.
  */
 
+import { MutationWatch } from "./realm";
+
 /** An element that takes an inline style: what a box can anchor to. */
 export type Anchorable = Element & ElementCSSInlineStyle;
 
@@ -103,26 +105,16 @@ function give(el: Anchorable, hold: Hold) {
   hold.given = el.style.getPropertyValue("anchor-name");
 }
 
-/**
- * The page wrote the element's style again: its boxes' names are given back
- * at once. Made on the first hold, in the browser: this module is loaded by
- * the server's render too, which has no MutationObserver.
- */
-let restyled: MutationObserver | undefined;
-function restyledWatch(): MutationObserver {
-  if (!restyled) {
-    restyled = new MutationObserver((records) => {
-      for (const { target } of records) {
-        const el = target as Anchorable;
-        const hold = held.get(el);
-        if (hold && el.style.getPropertyValue("anchor-name") !== hold.given) {
-          give(el, hold);
-        }
-      }
-    });
+/** The page wrote the element's style again: its boxes' names are given back at once. */
+const restyled = new MutationWatch((records) => {
+  for (const { target } of records) {
+    const el = target as Anchorable;
+    const hold = held.get(el);
+    if (hold && el.style.getPropertyValue("anchor-name") !== hold.given) {
+      give(el, hold);
+    }
   }
-  return restyled;
-}
+});
 
 /** `el`'s own anchor names, as its style computes them. */
 function ownNamesOf(el: Anchorable): string[] {
@@ -142,7 +134,7 @@ export function nameOn(el: Anchorable, name: string): void {
       own: ownNamesOf(el),
     };
     held.set(el, hold);
-    restyledWatch().observe(el, {
+    restyled.observe(el, {
       attributes: true,
       attributeFilter: ["style"],
     });

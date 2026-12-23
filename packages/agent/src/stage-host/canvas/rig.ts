@@ -41,6 +41,7 @@ import {
 import { queriesIn, userEventIn } from "@cawco/core/stage-play";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { firstNames } from "@cawco/providers/names";
+import { type StoryBody, storyBody } from "./body";
 import { stillPage } from "./held-scroll";
 import { drawnBox } from "./ink";
 import { layersOf, layersOnPage } from "./layers";
@@ -348,7 +349,7 @@ export function readerOf(page: Page): Reader {
   async function playIn(
     section: Section,
     to: string,
-    body: HTMLElement
+    body: StoryBody
   ): Promise<{ mounted: Mounted | undefined; move: MoveRender }> {
     const csf = page.csfOf(moduleOf(section, to), to) ?? {};
     const { play } = csf;
@@ -454,8 +455,7 @@ export function readerOf(page: Page): Reader {
     const moves: MoveRender[] = [];
     for (const { to } of movesOf(section)) {
       await nextTask();
-      const body = document.createElement("div");
-      body.className = "cawco-frame-body";
+      const body = storyBody((await page.ready).doc);
       const story = section.mod?.SHEET.stories.find((one) => one.name === to);
       const width = widthRead(story);
       page.sizeBody(body, width, page.fills(section, to));
@@ -506,8 +506,7 @@ export function readerOf(page: Page): Reader {
     story: Story,
     direction: Record<string, unknown> | undefined
   ) {
-    const body = document.createElement("div");
-    body.className = "cawco-frame-body";
+    const body = storyBody((await page.ready).doc);
     page.dressBody(
       body,
       rigColumn(story),

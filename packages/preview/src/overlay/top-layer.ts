@@ -51,6 +51,7 @@
 
 import type { Tree } from "@cawco/core/anchor-names";
 import { OVERLAY_TOP } from "@cawco/core/house-root";
+import { MutationWatch } from "@cawco/core/realm";
 import { allIn, focusedIn, holds, onCards } from "./trees";
 
 /** No backdrop of the box's own, whatever a rule of the page's on `::backdrop` draws for the page's floats. */
@@ -77,7 +78,7 @@ const shown = new WeakMap<Document, Element[]>();
  */
 const watched = new WeakMap<
   Document,
-  { moved: MutationObserver; sized: ResizeObserver }
+  { moved: MutationWatch; sized: ResizeObserver }
 >();
 
 /** Who hears that a float opened, closed, moved or changed size ({@link onFloats}). */
@@ -226,7 +227,7 @@ function hearTopLayer(doc: Document): void {
   const own = () => [...tops].filter(([, top]) => top.ownerDocument === doc);
   const view = doc.defaultView ?? window;
   watched.set(doc, {
-    moved: new view.MutationObserver(() => floatsChanged(view)),
+    moved: new MutationWatch(() => floatsChanged(view)),
     sized: new view.ResizeObserver(() => floatsChanged(view)),
   });
   shown.set(doc, []);

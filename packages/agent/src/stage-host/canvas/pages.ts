@@ -38,6 +38,7 @@
 
 import { detach } from "@cawco/core/detach";
 import { VIEW_SCREENS, type ViewScreen } from "@cawco/core/page-wire";
+import { MutationWatch } from "@cawco/core/realm";
 import {
   eachRule,
   type MediaScheme,
@@ -324,7 +325,7 @@ function hearPage(): void {
   // A sheet the page adds later is drawn in the picked scheme too.
   const doc = frame.contentDocument;
   if (doc) {
-    new MutationObserver((records) => {
+    new MutationWatch((records) => {
       const added = records.flatMap((record) => Array.from(record.addedNodes));
       const links = added.filter(
         (node): node is HTMLLinkElement => node.nodeName === "LINK"

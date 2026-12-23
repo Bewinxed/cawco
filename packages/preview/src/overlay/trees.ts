@@ -8,7 +8,7 @@
  */
 import type { Tree } from "@cawco/core/anchor-names";
 import { CARDS_HOST, HOUSE_ROOT } from "@cawco/core/house-root";
-import { drawnBy } from "@cawco/core/realm";
+import { drawnBy, type MutationWatch } from "@cawco/core/realm";
 
 /** The element whose shadow root holds `doc`'s cards; null on any page but a decision page. */
 const cardsHost = (doc: Document): HTMLElement | null => {
@@ -200,7 +200,7 @@ addEventListener("cawco:hmr", () => {
 });
 
 /** What each observer of this page watches ({@link watchTrees}): the cards too, once they come. */
-const watching = new Map<MutationObserver, MutationObserverInit>();
+const watching = new Map<MutationWatch, MutationObserverInit>();
 onCards((cards) => {
   for (const [observer, init] of watching) {
     observer.observe(cards, init);
@@ -208,7 +208,7 @@ onCards((cards) => {
 });
 /** `observer` watching all of `doc`'s trees, one that comes later too. */
 export const watchTrees = (
-  observer: MutationObserver,
+  observer: MutationWatch,
   doc: Document,
   init: MutationObserverInit
 ): void => {
