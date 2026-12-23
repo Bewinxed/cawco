@@ -338,7 +338,8 @@ export const delegateEventsDb = (core: DbCore): DelegateEventsDb => {
         .map(delegateEventOf),
     // Counted in SQL, and only the rows a card draws read whole: the newest
     // report and the asks still waiting. Every other payload (each earlier
-    // report's body, each settled ask's tool input) stays on disk.
+    // report's body, each settled ask's tool input) stays on disk; of a
+    // settled ask only how it ended is read.
     delegateSummaries: (parent, delegates) => {
       if (delegates.length === 0) {
         return [];
@@ -387,8 +388,28 @@ export const delegateEventsDb = (core: DbCore): DelegateEventsDb => {
         .orderBy(delegateEvents.id)
         .all()
         .map(delegateEventOf);
+      const settled = db
+        .select({
+          instanceId: delegateEvents.instanceId,
+          requestId: delegateEvents.requestId,
+          requestKind: delegateEvents.requestKind,
+          status: delegateEvents.status,
+        })
+        .from(delegateEvents)
+        .where(and(mine, eq(delegateEvents.kind, "ask")))
+        .orderBy(delegateEvents.id)
+        .all();
       return counts.map(({ report, ...row }) => ({
         ...row,
+        settled: settled.flatMap(
+          ({ instanceId, requestId, requestKind, status }) =>
+            instanceId === row.instanceId &&
+            requestId &&
+            status &&
+            status !== "pending"
+              ? [{ requestId, requestKind, status }]
+              : []
+        ),
         report:
           whole.find(
             (event): event is DelegateReportEvent =>

@@ -13,7 +13,11 @@ import {
 } from "@cawco/core/protocol";
 import { hub } from "#lib/platform/hub.js";
 import { hubData } from "#lib/platform/hub-read.js";
-import { type DelegateRecord, delegateRecord } from "../delegate-record";
+import {
+  type DelegateRecord,
+  delegateRecord,
+  settledAsk,
+} from "../delegate-record";
 
 const delegatesState = $state<{
   /**
@@ -160,8 +164,10 @@ export function hearDelegateEvent(event: DelegateEvent): void {
   // An ask withdrawn is the same row again: it waits on no one from here.
   if (event.kind === "ask" && event.status === "withdrawn") {
     const read = delegatesState.delegateRead[event.instanceId];
-    if (read) {
+    const over = settledAsk(event, event.status);
+    if (over && read?.pending.some((ask) => ask.id === event.id)) {
       read.pending = read.pending.filter((ask) => ask.id !== event.id);
+      read.settled.push(over);
     }
     const heard = delegatesState.delegateHeard[event.instanceId];
     if (heard) {

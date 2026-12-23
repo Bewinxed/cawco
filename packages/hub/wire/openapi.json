@@ -45488,7 +45488,7 @@
         ]
       },
       "DelegateSummary": {
-        "description": "What a delegate's card in its parent's transcript draws of its traffic\nwith that parent, as `POST /api/delegate-summaries` answers it: the newest\nreport whole, the asks still waiting whole, and how many of each there\nwere. The rest of its events stay on the hub; the card draws none of them.",
+        "description": "What a delegate's card in its parent's transcript draws of its traffic\nwith that parent, as `POST /api/delegate-summaries` answers it: the newest\nreport whole, the asks still waiting whole, how each other ask ended, and\nhow many of each there were. The rest of its events stay on the hub; the card draws none of them.",
         "type": "object",
         "properties": {
           "asks": {
@@ -45597,6 +45597,13 @@
             "description": "How many turns it reported.",
             "type": "number"
           },
+          "settled": {
+            "description": "How each of its asks that waits no more ended: its line in the parent's transcript says so.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SettledDelegateAsk"
+            }
+          },
           "through": {
             "description": "The highest event id the summary counts. A pushed `delegate_event` at or\nbelow it is already in here; one above it came after.",
             "type": "number"
@@ -45607,6 +45614,7 @@
           "instanceId",
           "pending",
           "reports",
+          "settled",
           "through"
         ]
       },
@@ -46294,6 +46302,14 @@
         "enum": [
           "area",
           "project"
+        ]
+      },
+      "Exclude_1": {
+        "type": "string",
+        "enum": [
+          "answered",
+          "denied",
+          "withdrawn"
         ]
       },
       "ExternalActor": {
@@ -66463,6 +66479,25 @@
           "session",
           "sources",
           "why"
+        ]
+      },
+      "SettledDelegateAsk": {
+        "description": "An ask that waits no more, by its request, and how it ended.",
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "requestKind": {
+            "$ref": "#/components/schemas/DelegateEventBaseRequestKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Exclude_1"
+          }
+        },
+        "required": [
+          "requestId",
+          "status"
         ]
       },
       "SharedPiece": {
@@ -124375,11 +124410,18 @@
           "unmetAt": {
             "type": "string"
           },
+          "waitedMs": {
+            "type": "number"
+          },
           "waitedOn": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/WaitWitness"
             }
+          },
+          "waitingSince": {
+            "type": "string",
+            "format": "date-time"
           },
           "waitsUnread": {
             "type": "string"
@@ -124403,6 +124445,7 @@
           "state",
           "title",
           "turns",
+          "waitedMs",
           "workspaceId"
         ]
       },
@@ -124998,11 +125041,18 @@
                   "unmetAt": {
                     "type": "string"
                   },
+                  "waitedMs": {
+                    "type": "number"
+                  },
                   "waitedOn": {
                     "type": "array",
                     "items": {
                       "$ref": "#/components/schemas/WaitWitness"
                     }
+                  },
+                  "waitingSince": {
+                    "type": "string",
+                    "format": "date-time"
                   },
                   "waitsUnread": {
                     "type": "string"
@@ -125026,6 +125076,7 @@
                   "state",
                   "title",
                   "turns",
+                  "waitedMs",
                   "workspaceId"
                 ]
               },
