@@ -4720,6 +4720,20 @@
     }
   }
 }
+/* The padding of a box that is there only for the lines it holds: a line
+   alone in it that folds in or away (ui/collapsible `Unfold`) takes the
+   padding with it, on the fold's own clock, so what stands after the box
+   moves with the line and never by the padding at once. */
+@utility folds-room {
+  transition: padding-block var(--duration-slow) var(--ease-out);
+  &:has(> [data-slot="fold"]:only-child:is([data-shut], [inert])) {
+    padding-block: 0;
+    transition-duration: var(--duration-base);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
 /* A list's row folding shut behind what flew out of it (`data-flown`: the
    stop tray's), and giving back the gap over it, before its list lets it go:
    the row is the track, its content the clip. With less motion it fades
