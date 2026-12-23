@@ -4,6 +4,7 @@
  * revive decides by.
  */
 
+import { traitsOf } from "./harness/traits";
 import { continuedWords } from "./words/relaunch";
 import { CONVERSATION_GONE } from "./words/session-ends";
 
@@ -69,8 +70,10 @@ export const lastErrorKindOf = (error: unknown): LastErrorKind | undefined =>
 
 /**
  * How a session with no process comes back: on its conversation by its key;
- * fresh under the same id when its harness never began one (no key: it never
- * said init), so there is nothing to lose; or not at all when its
+ * fresh under the same id when nobody ever wrote in one, so there is nothing
+ * to lose: its harness never said init (no key), or named a conversation it
+ * stores only with its first message and none was read (Codex, pi: core
+ * descriptor.ts `keepsUnwritten`); or not at all when its
  * conversation existed and is gone, or a continuation took its work item on
  * ({@link InstanceRow.continuedInto}): two sessions never work one item in
  * one workspace. The one decision for every revive: a relaunch or rewind
@@ -84,11 +87,17 @@ export type Relaunch =
 
 export const relaunchOf = (row: {
   continuedInto?: string | null;
+  harness: string;
   lastErrorKind?: LastErrorKind | null;
   sessionId: string | null;
+  /** Its conversation began with it and no message was ever read in it ({@link InstanceRow.unwritten}); absent where that isn't known, and it resumes. */
+  unwritten?: boolean;
 }): Relaunch => {
   if (row.continuedInto) {
     return { kind: "refused", reason: continuedWords(row.continuedInto) };
+  }
+  if (row.unwritten && !traitsOf(row.harness).keepsUnwritten) {
+    return { kind: "fresh" };
   }
   if (row.lastErrorKind === "conversation-gone") {
     return { kind: "refused", reason: CONVERSATION_GONE };

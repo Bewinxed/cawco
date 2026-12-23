@@ -656,6 +656,10 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
    * its transcript now and at every later read (`readRowHistory`).
    */
   const noteFreshStart = (row: InstanceRow): void => {
+    // One nobody had written to yet starts as it did: nothing to tell.
+    if (row.sessionId) {
+      return;
+    }
     // One that went on from a summary starts its fresh conversation under
     // the "Continued" line already: that is no first start that never began.
     if (ctx.db.priorConversations(row.id).length > 0) {

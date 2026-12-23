@@ -31,6 +31,7 @@ import type {
   TabNamed,
 } from "@cawco/core/protocol";
 import { resumedKey, startedInOf } from "@cawco/core/protocol";
+import { relaunchOf } from "@cawco/core/relaunch";
 import { CONTROL_GET_SESSION_INFO } from "@cawco/core/session/controls";
 import type { SentMessage } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
@@ -104,6 +105,9 @@ export const awaitsItsName = (
   payload: Pick<SpawnPayload, "resume" | "title">
 ): boolean => !(resumedKey(payload) || payload.title);
 
+/** The states a row is in while its machine may run its process. */
+const MAY_RUN: ReadonlySet<string> = new Set(["running", "starting"]);
+
 /**
  * The hub row is the single authority for an instance's session key. A spawn
  * addressed to an existing row resumes under the row's key, whatever the
@@ -111,7 +115,10 @@ export const awaitsItsName = (
  * cawco instance ids, the harness rejected both, and the rows went `error`.
  * A row that never reported a key has nothing to resume, and a key the
  * client made up for it is refused rather than tried. A start of an existing
- * row names the row's harness: its key is that harness's. Mutates `payload`
+ * row names the row's harness: its key is that harness's. A page knows a
+ * session's key and not whether anyone ever wrote in its conversation: one
+ * the row starts again from nothing (core `relaunchOf`) resumes none, unless
+ * its process may run, which the machine then takes back. Mutates `payload`
  * in place; returns the reason the spawn must be refused, or `undefined`
  * when it may go out.
  */
@@ -137,6 +144,12 @@ export const enforceRowSessionKey = (
       `[hub] spawn ${row.id} asked to resume "${asked}"; using the row's session key "${row.sessionId}"`
     );
     payload.resume.sessionKey = row.sessionId;
+  }
+  if (
+    relaunchOf(row).kind === "fresh" &&
+    (payload.relaunch === true || !MAY_RUN.has(row.status))
+  ) {
+    payload.resume = undefined;
   }
   return undefined;
 };
@@ -1884,6 +1897,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
       ...(payload.delegateType ? { delegateType: payload.delegateType } : {}),
       clean: payload.clean === true,
       startingSet,
+      skills: payload.skills,
       ...openedAccount(payload, placed),
       // The account its start named, as placement honoured it.
       ...(payload.account && placed.accountId
@@ -2240,6 +2254,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
       ...peekParent(payload),
       ...(workItemId ? { workItemId } : {}),
       ...carried.row(payload),
+      skills: payload.skills,
       ...openedAccount(payload, placed),
       ...ctx.forkedFromOf(payload),
     });

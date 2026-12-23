@@ -59,6 +59,7 @@ import {
   artifacts,
   instanceAliases,
   instanceConversations,
+  instanceLaunchSkills,
   instanceMayStart,
   instanceStartingSet,
   instances,
@@ -140,6 +141,8 @@ type StoredInstanceRow = Omit<
   startingSet: StartingSet | null;
   /** The folder it was started in ({@link startedInColumn}). */
   startedIn: MachinePath;
+  /** Nobody ever wrote in its conversation ({@link unwrittenColumn}). */
+  unwritten: boolean;
 };
 
 const NAMES = z.array(z.string());
@@ -310,12 +313,26 @@ const sessionEfforts = {
   ),
 };
 
+/**
+ * Whether a session's conversation began with it and no message was ever
+ * read in it: what core `relaunchOf` starts from nothing by. Off what its row
+ * and its sends already say: it resumed none (`model_usage_seen` is `{}` from
+ * a start with no key, and every harness's but Claude Code's stays so) and
+ * forked none; no turn of it was ever heard, and it read no send, a quiet
+ * note's included, which its harness stores.
+ */
+const unwrittenColumn =
+  sql<boolean>`(${instances.turnEndedAt} IS NULL AND ${instances.turnOpenAt} IS NULL AND ${instances.forkedFrom} IS NULL AND ${instances.modelUsageSeen} = '{}' AND NOT EXISTS (SELECT 1 FROM ${sentMessages} WHERE ${sentMessages.instanceId} = ${instances.id} AND ${sentMessages.state} = 'read'))`.mapWith(
+    (value: number | null) => value === 1
+  );
+
 /** A {@link StoredInstanceRow}'s columns: every one, its lists read whole in place of their flags, its efforts narrowed, and the folder it was started in. */
 const wholeColumns = {
   ...storedColumns,
   ...sessionLists,
   ...sessionEfforts,
   startedIn: startedInColumn,
+  unwritten: unwrittenColumn,
 };
 
 const {
@@ -769,6 +786,8 @@ export interface InstancesDb {
   readonly launchDirOf: (
     id: string
   ) => { cwd: MachinePath } | { unknown: true } | undefined;
+  /** The skills a session's first start named, in its order. */
+  readonly launchSkillsOf: (id: string) => string[];
   /**
    * Where each of the hub's lines in a session's transcript stands, by the
    * line's block id: the rows it followed when first placed, the nearest
@@ -951,6 +970,8 @@ export interface InstancesDb {
      * everything installed; set at its first spawn, never after.
      */
     startingSet: StartingSet | null;
+    /** The skills its start named (core `SpawnPayload.skills`); set at its first spawn, never after. */
+    skills?: readonly string[];
     /** The account placement chose; a row that has one keeps it. */
     accountId?: string;
     /** The account its start named, as placed; a row that has one keeps it. */
@@ -1911,6 +1932,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
       delegateType,
       clean = false,
       startingSet,
+      skills = [],
       accountId,
       namedAccount,
       forkedFrom,
@@ -2085,6 +2107,18 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         if (first) {
           putMayStart(tx, id, opened);
           putStartingSet(tx, id, startingSet);
+          if (skills.length > 0) {
+            tx.insert(instanceLaunchSkills)
+              .values(
+                skills.map((name, position) => ({
+                  instanceId: id,
+                  position,
+                  name,
+                }))
+              )
+              .onConflictDoNothing()
+              .run();
+          }
         } else if (mayStart !== undefined) {
           putMayStart(tx, id, mayStart);
         }
@@ -2645,6 +2679,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
             harness: instances.harness,
             model: instances.model,
             accountId: instances.accountId,
+            unwritten: unwrittenColumn,
           })
           .from(instances)
           .where(eq(instances.id, id))
@@ -2661,7 +2696,8 @@ export const instancesDb = (core: DbCore): InstancesDb => {
           before.parentInstanceId === null
             ? placeAt(before.machineId, cwd)
             : undefined;
-        if (before) {
+        // One nobody wrote in was never stored: nothing of it to read.
+        if (before && !before.unwritten) {
           keepReplacedConversation(tx, id, before, sessionId);
         }
         tx.update(instances)
@@ -2685,6 +2721,14 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         }
       });
     },
+    launchSkillsOf: (id) =>
+      db
+        .select({ name: instanceLaunchSkills.name })
+        .from(instanceLaunchSkills)
+        .where(eq(instanceLaunchSkills.instanceId, id))
+        .orderBy(asc(instanceLaunchSkills.position))
+        .all()
+        .map(({ name }) => name),
     launchDirOf: (id) => {
       const row = db
         .select({ cwd: instances.cwd, launchDir: instances.launchDir })

@@ -112,7 +112,10 @@ export async function relaunchSession(
   // conversation when it has one, fresh under its id when its harness never
   // began one (a session switched before its first message), and not at all
   // when its conversation is gone.
+  // Whether anyone wrote in it is the hub's to know: it starts one nobody did
+  // from nothing, whatever key it is sent (hub spawns.ts `enforceRowSessionKey`).
   const plan = relaunchOf({
+    harness: harnessOfSession(instanceId),
     sessionId: resumeKeyFor(instanceId),
     lastErrorKind: instanceIndex.byId.get(instanceId)?.lastErrorKind ?? null,
   });

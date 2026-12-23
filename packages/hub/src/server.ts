@@ -3770,6 +3770,7 @@ export const createServer = (
    */
   const wakesForSend = (row: {
     continuedInto: string | null;
+    harness: string;
     id: string;
     lastErrorKind: LastErrorKind | null;
     sessionId: string | null;
@@ -4160,7 +4161,10 @@ export const createServer = (
         ),
       };
     }
-    if (row?.lastErrorKind === "conversation-gone") {
+    if (
+      row?.lastErrorKind === "conversation-gone" &&
+      relaunchOf(row).kind === "refused"
+    ) {
       return { reason: CONVERSATION_GONE, gone: true };
     }
     // A send to a session whose process is gone wakes it ({@link wakeForSend}),
@@ -7375,7 +7379,9 @@ export const createServer = (
       instanceId: row.id,
       cwd: row.cwd,
       ...(reattachOnly ? { reattachOnly } : {}),
-      ...(row.sessionId ? { resume: { sessionKey: row.sessionId } } : {}),
+      ...(row.sessionId && (reattachOnly || relaunchOf(row).kind !== "fresh")
+        ? { resume: { sessionKey: row.sessionId } }
+        : {}),
       harness: row.harness,
       ...(row.model ? { model: row.model } : {}),
       ...(storedMode ? { permissionMode: storedMode } : {}),
@@ -7481,7 +7487,7 @@ export const createServer = (
       id: row.id,
       machineId: row.machineId,
       cwd: payload.cwd,
-      sessionId: row.sessionId ?? undefined,
+      sessionId: resumedKey(payload),
       harness: row.harness,
       // A restore opens no row: the one it has keeps its origin.
       origin: row.origin ?? "person",
@@ -14039,6 +14045,7 @@ export const createServer = (
       clean: payload.clean === true,
       // A person's start in a project takes its project's starting set.
       startingSet: checked.startingSet,
+      skills: payload.skills,
       ...parent,
       ...openedAccount(payload, placed),
       ...forkedFromOf(payload),

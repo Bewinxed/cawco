@@ -73,6 +73,8 @@ export const CLAUDE = {
   permissionModes: PERMISSION_MODES,
   requiredOnEveryMachine: true,
   startsWithoutConversation: false,
+  // A session names its conversation with its first turn's `init`; the CLI stores one with its first message.
+  keepsUnwritten: false,
   spills: true,
   // Its home login is one whole dir, no store of credentials.
   storeOAuthProviders: {},
@@ -191,7 +193,7 @@ export const CLAUDE = {
   queuesSends: true,
   // "When false, the message is appended to the transcript without
   // triggering an assistant turn" (agent SDK `SDKUserMessage.shouldQuery`).
-  quietNotes: "stored",
+  quietNotes: "stored-once-written",
   promptCacheMaxMs: HOUR_MS,
   boundaryBeforeCompactionFailure: false,
   // Its subagent says it ended itself, in a `task_notification`: a

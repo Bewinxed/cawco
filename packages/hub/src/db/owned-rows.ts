@@ -40,6 +40,7 @@ import {
   folderMoves,
   inboundEvents,
   instanceAliases,
+  instanceLaunchSkills,
   instanceMayStart,
   instanceStartingSet,
   instances,
@@ -212,6 +213,7 @@ export const OWNED_ROWS = [
     drop: "delete",
   },
   { column: instanceStartingSet.instanceId, fold: "drop", drop: "delete" },
+  { column: instanceLaunchSkills.instanceId, fold: "drop", drop: "delete" },
   // What a machine re-joining under a new id moves (rekeyMachine order);
   // `goesWithMachine` is what deleteMachine takes with it.
   { column: agents.machineId, rekey: "custom" },

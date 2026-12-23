@@ -35,6 +35,7 @@ import { makeLock } from "@cawco/core/keyed-lock";
 import { outputTail } from "@cawco/core/output-tail";
 import { mcpGatewayPort } from "@cawco/core/ports";
 import type { SpawnPayload } from "@cawco/core/protocol";
+import { conversationGone } from "@cawco/core/relaunch";
 import {
   CONTROL_CONTEXT_USAGE,
   CONTROL_INTERRUPT,
@@ -376,6 +377,16 @@ const refusalOf = (
   };
 };
 
+/** How Codex refuses a thread its store holds no file of (Codex 0.169.0, `thread/resume` and `thread/fork`). */
+const NO_ROLLOUT = "no rollout found";
+
+/** `error`, or the conversation gone when that is what Codex says (core relaunch.ts `conversationGone`). */
+const goneThread = (error: unknown): never => {
+  throw error instanceof Error && error.message.includes(NO_ROLLOUT)
+    ? conversationGone()
+    : error;
+};
+
 class CodexSession implements HarnessSession {
   readonly harness = "codex" as const;
   sessionId: string | null = null;
@@ -402,8 +413,6 @@ class CodexSession implements HarnessSession {
   #mode: SharedMode;
   #model: string | undefined;
   #effort: ReasoningEffort | undefined;
-  /** Whether Codex has stored the thread ({@link stored}). */
-  #written = false;
   /** The turn running, by Codex's id. */
   #turn: string | undefined;
   /** Whether no turn of the thread runs, one running as this agent took it back included. */
@@ -572,16 +581,14 @@ class CodexSession implements HarnessSession {
    * (core `GATEWAY_RELAUNCH`) when its thread's config names another port:
    * Codex fixes a thread's MCP servers as it starts. At the attach when no
    * turn runs and as each turn ends, as a Claude Code session asks; the hub
-   * relaunches it only while it is idle. Not before its first message: Codex
-   * has stored no thread to resume by then ({@link stored}).
+   * relaunches it only while it is idle.
    */
   #askRelaunch(): void {
     if (
       this.#movedFrom !== undefined &&
       this.#resting &&
       this.#state.ready &&
-      !this.#state.exited &&
-      this.#written
+      !this.#state.exited
     ) {
       this.#ctx.frame({ type: "system", subtype: GATEWAY_RELAUNCH });
     }
@@ -619,16 +626,17 @@ class CodexSession implements HarnessSession {
     let thread: V2.Thread;
     const { resume } = spec;
     if (resume?.fork) {
-      ({ thread } = await this.#peer.request("thread/fork", {
-        threadId: resume.sessionKey,
-        ...settings,
-      }));
+      ({ thread } = await this.#peer
+        .request("thread/fork", { threadId: resume.sessionKey, ...settings })
+        .catch(goneThread));
     } else if (resume) {
-      ({ thread } = await this.#peer.request("thread/resume", {
-        threadId: resume.sessionKey,
-        excludeTurns: true,
-        ...settings,
-      }));
+      ({ thread } = await this.#peer
+        .request("thread/resume", {
+          threadId: resume.sessionKey,
+          excludeTurns: true,
+          ...settings,
+        })
+        .catch(goneThread));
     } else {
       ({ thread } = await this.#peer.request("thread/start", {
         ...settings,
@@ -727,9 +735,7 @@ class CodexSession implements HarnessSession {
     // The keeper dropped lines the hub has not heard.
     const gap = read.oldest > this.#heardTo + 1;
     this.follow(Math.max(this.#recoveryHead, read.oldest - 1));
-    const written = await stored(thread);
-    this.#written = written;
-    if (!written) {
+    if (!(await stored(thread))) {
       // No message has reached it: Codex writes a thread's file with its
       // first, and refuses `thread/resume` before then ("no rollout found
       // for thread id", Codex 0.169.0). It holds no turn and no ask to hand
@@ -1171,7 +1177,6 @@ class CodexSession implements HarnessSession {
     });
     this.#turnError = undefined;
     this.#setBusy(false);
-    this.#written = true;
     if (!this.#recall) {
       this.#askRelaunch();
     }
