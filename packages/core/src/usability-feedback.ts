@@ -188,6 +188,14 @@ const VARYING = [
   /\b[0-9a-f]{7,}\b/giu,
   /\d+(?:[.,:]\d+)*/gu,
 ];
+/**
+ * What a script was at when it met a null or undefined, in its engine's
+ * words: `(reading 'contentDocument')`, `(setting 'value')` (V8),
+ * `(evaluating 'frame.document')` (JavaScriptCore). The quoted name says
+ * which fault it is, so it is kept where other quoted values go.
+ */
+const FAULT_AT =
+  /\((reading|setting|evaluating) '(.*?)'\)(?=[.,;:]?(?:\s|$))/gu;
 const NOT_A_WORD = /[^\p{L}\p{N}#]+/gu;
 /**
  * Where a refusal's first clause ends: a sentence's or a clause's mark
@@ -206,12 +214,16 @@ const LABEL = /^(?:(?:\S+ ){0,3}\S*(?:error|exception)|exit code)?(?: ?#)*$/u;
 /** A clause of one word: a program's or a code's (`ls`, `enoent`), ahead of what it says. */
 const ONE_WORD = /^\S+$/u;
 
-/** `words` with what varies between two reports of one refusal taken out, lowercased and spaced alike. */
+/** `words` with what varies between two reports of one refusal taken out ({@link VARYING}), a fault's own name kept ({@link FAULT_AT}). */
+const withoutVarying = (words: string): string =>
+  VARYING.reduce(
+    (into, pattern) => into.replace(pattern, "#"),
+    words.replace(FAULT_AT, "($1 $2)")
+  );
+
+/** `words` {@link withoutVarying}, lowercased and spaced alike. */
 const shapeOf = (words: string): string =>
-  VARYING.reduce((into, pattern) => into.replace(pattern, "#"), words)
-    .toLowerCase()
-    .replace(NOT_A_WORD, " ")
-    .trim();
+  withoutVarying(words).toLowerCase().replace(NOT_A_WORD, " ").trim();
 
 /**
  * A refusal's first clause, shaped ({@link shapeOf}): the part that says
@@ -223,10 +235,7 @@ const shapeOf = (words: string): string =>
  * labels, which name no refusal.
  */
 export const firstClause = (words: string): string => {
-  const varied = VARYING.reduce(
-    (into, pattern) => into.replace(pattern, "#"),
-    words.trim()
-  );
+  const varied = withoutVarying(words.trim());
   let start = 0;
   for (const { 0: mark, index } of varied.matchAll(CLAUSE_END)) {
     const clause = shapeOf(varied.slice(start, index));
