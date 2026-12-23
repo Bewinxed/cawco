@@ -190,6 +190,14 @@ export class PreviewFrame {
     }
   };
 
+  /** The page loaded again where the hub serves it now, its address serving it no more. */
+  loadElsewhere = () => {
+    if (!this.#deps.previewReach.renew()) {
+      this.#deps.previewReach.askAgain();
+      this.reload += 1;
+    }
+  };
+
   /*
    * Nothing serves the page: the proxy answered with its own page, which
    * names the hop that did not answer (core `PreviewDown`). The pane draws

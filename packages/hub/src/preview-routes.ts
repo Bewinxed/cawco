@@ -10,7 +10,10 @@
 
 import type { PreviewNames } from "@cawco/core/browser";
 import { dashboardOriginOf } from "@cawco/core/browser-gate";
-import { SEND_CONTROL_NAMES } from "@cawco/core/comments/model";
+import {
+  SEND_CONTROL_NAMES,
+  SEND_WRITES_MAX,
+} from "@cawco/core/comments/model";
 import { PAIRING_REQUIRED } from "@cawco/core/hub-auth";
 import type { ArtifactAddress } from "@cawco/core/preview/routes";
 import { Elysia, problem, t } from "elysia";
@@ -106,6 +109,12 @@ export const previewRoutes = (deps: {
   /** The page keys that the writes of the browser that asks are sealed on (hub-auth.ts). */
   keyringOf: (request: Request) => WriteKeyring;
   passes: PreviewPassesDb;
+  /** What a page the person has open holds that the hub doesn't (core `SendBody.writes`), applied to artifact `id`'s doc: why not, or null (artifacts/sync.ts `takeSentWrites`). */
+  takeWrites: (
+    id: string,
+    writes: string,
+    keyring: WriteKeyring
+  ) => string | null;
   /** Port mode's names: the host the hub's links name, which every session's port stands on; null for an IP. */
   portNames: () => PreviewNames["names"];
   /** Every shown preview again, at its address now: the mode changed. */
@@ -297,6 +306,33 @@ export const previewRoutes = (deps: {
                 code: "no-such-artifact",
                 detail: NO_SUCH_ARTIFACT,
               });
+        }
+      )
+      // What a page in the pane's frame shows that the hub never had, its
+      // origin gone from under it (dashboard pane-doc.svelte.ts
+      // `leaveGone`): sealed by the page's worker as a Send's is, and kept
+      // as its socket's would be. It sends nothing to the session.
+      .post(
+        "/api/instances/:id/artifacts/:artifact/writes",
+        {
+          ...hidden,
+          body: t.Object({ writes: t.String({ maxLength: SEND_WRITES_MAX }) }),
+        },
+        ({ params, body, request }) => {
+          if (!deps.panelSees(params.id, params.artifact)) {
+            return problem(404, {
+              code: "no-such-artifact",
+              detail: NO_SUCH_ARTIFACT,
+            });
+          }
+          const refused = deps.takeWrites(
+            params.artifact,
+            body.writes,
+            deps.keyringOf(request)
+          );
+          return refused
+            ? problem(422, { code: "page-writes-refused", detail: refused })
+            : { kept: true as const };
         }
       )
       // The pane's link to the artifact's document (artifact-doc.ts).

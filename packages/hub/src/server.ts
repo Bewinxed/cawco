@@ -6215,8 +6215,6 @@ export const createServer = (
         const origin = originOfKey(key);
         return origin === null ? undefined : db.artifacts.byOrigin(origin)?.id;
       },
-      keepsLoad: unsentOrigins.holds,
-      lifetime,
     },
     db.previews,
     tailnetHttps,
@@ -15447,6 +15445,8 @@ export const createServer = (
               : { deviceId: null, page: null };
           },
           keyringOf: hubAuth.keyringOf,
+          takeWrites: (id, writes, keyring) =>
+            takeSentWrites(artifactDocs, id, writes, keyring),
           hasInstance: (id) => db.getInstancesByIds([id]).length > 0,
           hasProject: (id) => db.project(id) !== undefined,
           artifactAddress,

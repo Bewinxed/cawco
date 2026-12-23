@@ -96,10 +96,10 @@ export class PreviewReach {
 
   /**
    * The pane has been on screen: its frame loads from then on, hidden again
-   * or not, and only then is its address asked for. The hub gives back one
-   * no page took (hub preview.ts `LOAD_IDLE_MS`), so one asked for by a pane
-   * not shown yet (a project's Preview behind its Assistant) could be gone
-   * by its first show.
+   * or not, and only then is its address asked for. A full range takes back
+   * first the one no page stands on (hub preview-ports.ts `reclaimOne`), so
+   * one asked for by a pane not shown yet (a project's Preview behind its
+   * Assistant) could be gone by its first show.
    */
   #seen = $state(false);
 
@@ -142,10 +142,15 @@ export class PreviewReach {
     if (!(this.#named?.once || this.mark)) {
       return false;
     }
+    this.askAgain();
+    return true;
+  };
+
+  /** The page's address asked of the hub again, whether or not it is one load's: it serves the page there no more. */
+  askAgain = (): void => {
     if (!this.addressAsking) {
       this.addressTries += 1;
     }
-    return true;
   };
 
   /** The pane's frame holds `window`, as it was made or as it loaded: another than this address was first loaded in (the frame made again, or moved in the page, which loads it again) has had its key, so the page takes another address. */

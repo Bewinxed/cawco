@@ -292,6 +292,28 @@ export const sendArtifact = async (
   );
 };
 
+/**
+ * What the frames open on artifact `artifactId` in this tab show that the
+ * hub isn't known to hold (open-pages.ts), kept in its doc over the
+ * dashboard's own link: for a page whose own link can't come back, where
+ * its address serves it no more. Nothing goes to the session.
+ */
+export const keepOpenWrites = async (
+  instanceId: string,
+  artifactId: string
+): Promise<void> => {
+  const writes = await openPageWrites(artifactId);
+  if (writes) {
+    await hubDone(
+      hub.api
+        .instances({ id: instanceId })
+        .artifacts({ artifact: artifactId })
+        .writes.post({ writes }),
+      hubRefusal
+    );
+  }
+};
+
 /** A comment's Try again, after a delivery no one took: it goes to the session now. */
 export const retryComment = (
   instanceId: string,
