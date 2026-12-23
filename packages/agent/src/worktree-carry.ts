@@ -40,10 +40,10 @@ import type { Git } from "./git/run";
 import { unrestedIn } from "./git-rest";
 import { keptDirOf } from "./kept-files";
 import {
+  bundleIsAlone,
   bundleNamed,
   entryOf,
   gitKeptOf,
-  keptCommits,
   namesAlone,
 } from "./own-folder-git";
 
@@ -142,10 +142,13 @@ export const carryKept = (
   id: string,
   path: string,
   {
+    common,
     kept,
     stood,
     strays,
   }: {
+    /** Its repository's git directory; undefined when that is gone. */
+    common: string | undefined;
     kept: readonly Bytes[];
     stood: FolderStood | undefined;
     strays: readonly Bytes[];
@@ -158,7 +161,7 @@ export const carryKept = (
       from: "folder" as const,
       path: stray,
     }));
-    if (await keptCommits(path)) {
+    if (await bundleIsAlone(path, common)) {
       await rename(
         join(gitKeptOf(path), REFLOG_BUNDLE),
         join(carry, REFLOG_BUNDLE)
@@ -210,12 +213,13 @@ export const carryEntry = async (
   });
 };
 
-/** The commits only the folder at `path`'s reflog named, as its removal kept them, moved to a carry; undefined when there were none. */
+/** The commits only the folder at `path`'s reflog named, as its removal kept them, moved to a carry; undefined when every one of them is on a branch, a remote or a tag of the repository at `common` (gone when undefined). */
 export const carryCommits = async (
   path: string,
-  stood: FolderStood | undefined
+  stood: FolderStood | undefined,
+  common: string | undefined
 ): Promise<string | undefined> =>
-  (await keptCommits(path))
+  (await bundleIsAlone(path, common))
     ? await intoCarry(basename(path), path, async (carry) => {
         await makeFolder(carry, { mode: 0o700 });
         await headOf(carry, stood);

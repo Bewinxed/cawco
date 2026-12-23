@@ -27,6 +27,7 @@ import {
   open,
   readdir,
   readlink,
+  rename,
   symlink,
   utimes,
 } from "node:fs/promises";
@@ -41,6 +42,7 @@ import { shortSha } from "@cawco/core/short-id";
 import { folderStepWords } from "@cawco/core/words/folder-move";
 import { Schema } from "effect";
 import type { z } from "zod";
+import { diskName, nameIn, textName } from "./byte-names";
 import {
   TreeEndSchema,
   TreeEntrySchema,
@@ -176,9 +178,12 @@ const refuse = (words: string): never => {
 const joined = (top: string, name: string): string =>
   top ? `${top}/${name}` : name;
 
-/** An entry's place on disk under `root`. */
+/** What a folder whose name is no UTF-8 is called until it has it: no name a walk of the source can give, being deleted by the rename that follows. */
+const UNNAMED = ".cawco-unnamed";
+
+/** An entry's place on disk under `root`, its names as byte-names.ts `textName` has them. */
 const onDisk = (root: string, path: string): string =>
-  path ? join(root, ...path.split("/")) : root;
+  path ? nameIn(root, path) : root;
 
 // ── Reading a tree ─────────────────────────────────────────────────────────
 
@@ -247,11 +252,16 @@ const readEntry = async (
       return;
     case "link":
       found.walk.links += 1;
-      return entryOf(path, info, kind, await readlink(abs));
+      return entryOf(
+        path,
+        info,
+        kind,
+        textName(await readlink(diskName(abs), { encoding: "buffer" }))
+      );
     case "file": {
       found.walk.files += 1;
       found.walk.bytes += info.size;
-      const readable = await access(abs, fsConstants.R_OK).then(
+      const readable = await access(diskName(abs), fsConstants.R_OK).then(
         () => true,
         () => false
       );
@@ -284,7 +294,8 @@ interface Walking {
 /** The names in `dir`, in order; a folder this user may not read is named unreadable and holds none. */
 const namesIn = async (dir: Pending, found: WalkFound): Promise<string[]> => {
   try {
-    return (await readdir(dir.abs)).sort();
+    const names = await readdir(diskName(dir.abs), { encoding: "buffer" });
+    return names.map(textName).sort();
   } catch (error) {
     if (errnoCode(error) === "EACCES" || errnoCode(error) === "EPERM") {
       found.unreadable.push(dir.abs);
@@ -300,7 +311,7 @@ const readChild = async (
   name: string,
   walking: Walking
 ): Promise<{ entry?: TreeEntry; next?: Pending }> => {
-  const abs = join(dir.abs, name);
+  const abs = nameIn(dir.abs, name);
   const path = joined(dir.path, name);
   const lower = path.toLowerCase();
   const other = walking.seenByCase.get(lower);
@@ -309,7 +320,7 @@ const readChild = async (
   } else if (other !== path) {
     walking.found.namesByCase.push(path);
   }
-  const info = await lstat(abs).catch((error: unknown) => {
+  const info = await lstat(diskName(abs)).catch((error: unknown) => {
     if (errnoCode(error) === "ENOENT") {
       return;
     }
@@ -583,7 +594,7 @@ async function* sendFrames(
       continue;
     }
     const abs = absOf(entry.path);
-    const info = await lstat(abs).catch(() => undefined);
+    const info = await lstat(diskName(abs)).catch(() => undefined);
     if (
       !info?.isFile() ||
       info.size !== entry.size ||
@@ -626,7 +637,7 @@ async function* fileFrames(
   blocked: SendOptions["blocked"]
 ): AsyncGenerator<Uint8Array> {
   const hash = createHash("sha256");
-  const handle = await open(abs, "r").catch((error: unknown) => {
+  const handle = await open(diskName(abs), "r").catch((error: unknown) => {
     const block: FolderMoveBlock = {
       kind: "unreadable",
       paths: [`${abs} (${errnoCode(error) ?? String(error)})`],
@@ -821,27 +832,36 @@ class TreeWriter {
     this.entries.push(entry);
     this.#byPath.set(entry.path, entry);
     if (entry.kind === "dir") {
-      await makeFolder(at, { exclusive: true, mode: 0o700 });
+      const place = diskName(at);
+      // Made by a name any call takes, then given its own.
+      const made =
+        typeof place === "string" ? place : join(this.#root, UNNAMED);
+      await makeFolder(made, { exclusive: true, mode: 0o700 });
+      if (typeof place !== "string") {
+        await rename(made, place);
+      }
       this.#dirs.push(entry);
       return;
     }
     if (entry.kind === "link") {
-      await symlink(entry.target ?? "", at);
-      await lutimes(at, entry.mtimeMs / 1000, entry.mtimeMs / 1000).catch(
-        () => undefined
-      );
+      await symlink(diskName(entry.target ?? ""), diskName(at));
+      await lutimes(
+        diskName(at),
+        entry.mtimeMs / 1000,
+        entry.mtimeMs / 1000
+      ).catch(() => undefined);
       return;
     }
     if (entry.linkOf === undefined) {
       this.#writing = {
         entry,
-        handle: await open(at, "wx", 0o600),
+        handle: await open(diskName(at), "wx", 0o600),
         hash: createHash("sha256"),
         wrote: 0,
       };
       return;
     }
-    await link(onDisk(this.#root, entry.linkOf), at);
+    await link(diskName(onDisk(this.#root, entry.linkOf)), diskName(at));
     // One file under two names: read back to the one hash.
     const first = this.#byPath.get(entry.linkOf)?.sha256;
     if (first !== undefined) {
@@ -872,7 +892,7 @@ class TreeWriter {
       refuse(folderStepWords.copyDiffers([done.entry.path]));
     }
     done.entry.sha256 = sha256;
-    const at = onDisk(this.#root, done.entry.path);
+    const at = diskName(onDisk(this.#root, done.entry.path));
     await utimes(at, done.entry.mtimeMs / 1000, done.entry.mtimeMs / 1000);
     this.#files += 1;
   }
@@ -886,7 +906,7 @@ class TreeWriter {
   /** Each folder's own mode and time, deepest first, once nothing more is written in it. */
   async settleFolders(): Promise<void> {
     for (const dir of [...this.#dirs].reverse()) {
-      const at = onDisk(this.#root, dir.path);
+      const at = diskName(onDisk(this.#root, dir.path));
       await utimes(at, dir.mtimeMs / 1000, dir.mtimeMs / 1000);
       await chmod(at, dir.mode);
     }
@@ -1007,7 +1027,7 @@ const checkTree = async (
 /** A file's SHA-256 as it reads now. */
 const hashOf = async (path: string): Promise<string> => {
   const hash = createHash("sha256");
-  const handle = await open(path, "r");
+  const handle = await open(diskName(path), "r");
   try {
     const buffer = new Uint8Array(CHUNK);
     for (;;) {

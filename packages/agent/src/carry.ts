@@ -225,7 +225,8 @@ export const carrySteps = (
     "set -e",
     `d=${folder}`,
     'mkdir -m 700 "$d"',
-    'git rev-parse HEAD > "$d"/head',
+    // A branch with no commit yet has no HEAD, and all of it is a change.
+    'git rev-parse -q --verify HEAD > "$d"/head || true',
     'git symbolic-ref -q --short HEAD > "$d"/branch || true',
   ];
   if (held.ahead > 0) {
@@ -238,7 +239,7 @@ export const carrySteps = (
     steps.push(
       'cp "$(git rev-parse --git-path index)" "$d"/index',
       `GIT_INDEX_FILE="$d"/index git add -A -- . ${excluded}`,
-      'GIT_INDEX_FILE="$d"/index git diff --cached --binary HEAD > "$d"/uncommitted.patch',
+      'GIT_INDEX_FILE="$d"/index git diff --cached --binary "$(git rev-parse -q --verify HEAD || git hash-object -t tree /dev/null)" > "$d"/uncommitted.patch',
       'rm "$d"/index'
     );
   }

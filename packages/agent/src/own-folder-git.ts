@@ -1,11 +1,12 @@
 /**
  * What git keeps for a session's own folder alone, and loses with it: its
- * HEAD's reflog and the commits only that names (the ones a `reset --hard`
- * left, a rebase's old ones). Every other commit is on a branch or a remote
- * by the time a folder goes (folder-inventory.ts `ahead`). As the folder is
- * removed they are written beside its record (core `ownFolderGitDir`):
- * - `reflog.bundle`: those commits, named as a carry names them (carry.ts
- *   {@link REFLOG_BUNDLE});
+ * HEAD's reflog, the commits only that names (the ones a `reset --hard`
+ * left, a rebase's old ones), and its hold on the commit it is on, which a
+ * branch may be all that is left to keep (folder-inventory.ts `ahead`). As
+ * the folder is removed they are written beside its record (core
+ * `ownFolderGitDir`):
+ * - `reflog.bundle`: those commits, but for what the default branch holds,
+ *   named as a carry names them (carry.ts {@link REFLOG_BUNDLE});
  * - `files/`: the reflog, and the few files of a git directory at rest that
  *   only git's commands write ({@link LASTING}).
  *
@@ -114,76 +115,106 @@ const inRepository = async (
 const listed = (lines: readonly string[]): string =>
   lines.map((line) => `${line}\n`).join("");
 
-/** The commits the git directory at `gitDir` names that its repository `common` has and no branch, remote or tag reaches, with what does reach. */
-const onlyNamed = async (
+/** Of `names`, those the repository at `common` has as a commit: one git has let go of is answered `<id> missing`. */
+const commitsAmong = async (
+  common: string,
+  names: readonly string[]
+): Promise<string[]> =>
+  names.length === 0
+    ? []
+    : (
+        await inRepository(
+          common,
+          ["cat-file", "--batch-check=%(objectname) %(objecttype)"],
+          listed(names)
+        )
+      )
+        .split("\n")
+        .flatMap((line) =>
+          line.endsWith(" commit") ? [line.slice(0, line.indexOf(" "))] : []
+        );
+
+/** Every commit the git directory at `gitDir` names, by its reflog and its files `names`, that its repository still has. */
+const namedIn = async (
   { common, gitDir }: Pick<WorktreeAt, "common" | "gitDir">,
   names: readonly string[]
-): Promise<{ commits: string[]; reached: string[] }> => {
+): Promise<string[]> => {
   const [reflog, ...single] = await Promise.all(
     ["logs/HEAD", ...names].map((name) => textAt(join(gitDir, name)))
   );
-  const named = new Set(
-    [
-      ...reflog
-        .split("\n")
-        .flatMap((line) => REFLOG_LINE.exec(line)?.slice(1) ?? []),
-      ...single.flatMap((text) => COMMIT_FILE.exec(text)?.[1] ?? []),
-    ].filter((id) => !NO_COMMIT.test(id))
-  );
-  if (named.size === 0) {
-    return { commits: [], reached: [] };
-  }
-  const [types, refs] = await Promise.all([
-    // One git has let go of is answered `<id> missing`.
-    inRepository(
-      common,
-      ["cat-file", "--batch-check=%(objectname) %(objecttype)"],
-      listed([...named])
-    ),
-    inRepository(common, [
-      "for-each-ref",
-      "--format=%(objectname)",
-      "refs/heads",
-      "refs/remotes",
-      "refs/tags",
-    ]),
+  const named = new Set([
+    ...reflog
+      .split("\n")
+      .flatMap((line) => REFLOG_LINE.exec(line)?.slice(1) ?? []),
+    ...single.flatMap((text) => COMMIT_FILE.exec(text)?.[1] ?? []),
   ]);
-  const commits = types
-    .split("\n")
-    .flatMap((line) =>
-      line.endsWith(" commit") ? [line.slice(0, line.indexOf(" "))] : []
-    );
-  const reached = [...new Set(refs.split("\n").filter(Boolean))].map(
-    (id) => `^${id}`
+  return await commitsAmong(
+    common,
+    [...named].filter((id) => !NO_COMMIT.test(id))
   );
-  const count =
-    commits.length > 0
-      ? await inRepository(
-          common,
-          ["rev-list", "--count", "--stdin"],
-          listed([...commits, ...reached])
-        )
-      : "0";
-  return Number(count.trim()) > 0
-    ? { commits, reached }
-    : { commits: [], reached };
 };
 
+/** The tips of every branch, remote branch and tag of the repository at `common`. */
+const refTips = async (common: string): Promise<string[]> => {
+  const tips = await inRepository(common, [
+    "for-each-ref",
+    "--format=%(objectname)",
+    "refs/heads",
+    "refs/remotes",
+    "refs/tags",
+  ]);
+  return [...new Set(tips.split("\n").filter(Boolean))];
+};
+
+/** Where a repository's default branch may be, the first there is: its remote's, else its own, else the one it is on. */
+const DEFAULTS = [
+  "refs/remotes/origin/HEAD",
+  "refs/remotes/origin/main",
+  "refs/remotes/origin/master",
+  "refs/heads/main",
+  "refs/heads/master",
+  "HEAD",
+] as const;
+
+/** The tip of the default branch of the repository at `common`: the one branch nobody deletes once its work is merged. None in a repository with no commit on any of {@link DEFAULTS}. */
+const defaultTip = async (common: string): Promise<string[]> => {
+  const tips = await commitsAmong(
+    common,
+    DEFAULTS.map((name) => `${name}^{commit}`)
+  );
+  return tips.slice(0, 1);
+};
+
+/** Whether any of `commits` is reached from none of `tips`. */
+const pastTips = async (
+  common: string,
+  commits: readonly string[],
+  tips: readonly string[]
+): Promise<boolean> =>
+  commits.length > 0 &&
+  Number(
+    (
+      await inRepository(
+        common,
+        ["rev-list", "--count", "--stdin"],
+        listed([...commits, ...tips.map((id) => `^${id}`)])
+      )
+    ).trim()
+  ) > 0;
+
 /**
- * The commits only the worktree of `at` names, written to the bundle `file`;
- * answers whether there were any. A bundle holds commits by a ref of each,
- * so the refs are made in a repository of its own, which borrows the
- * person's objects and goes again. `names`: the files beside the reflog that
- * name a commit.
+ * `commits` of the repository at `common`, but for what `tips` reach,
+ * written to the bundle `file`; answers whether there were any. A bundle
+ * holds commits by a ref of each, so the refs are made in a repository of
+ * its own, which borrows the person's objects and goes again.
  */
-export const bundleNamed = async (
-  at: Pick<WorktreeAt, "common" | "gitDir">,
-  file: string,
-  names: readonly string[] = ["ORIG_HEAD", "REBASE_HEAD"]
+const bundled = async (
+  common: string,
+  commits: readonly string[],
+  tips: readonly string[],
+  file: string
 ): Promise<boolean> => {
-  const { common } = at;
-  const { commits, reached } = await onlyNamed(at, names);
-  if (commits.length === 0) {
+  if (!(await pastTips(common, commits, tips))) {
     return false;
   }
   const making = `${file}.making`;
@@ -220,7 +251,7 @@ export const bundleNamed = async (
     await inRepository(
       making,
       ["bundle", "create", "--quiet", bundle, "--all", "--stdin"],
-      listed(reached)
+      listed(tips.map((id) => `^${id}`))
     );
     await placeStreamedFile(bundle, file);
   } finally {
@@ -229,16 +260,70 @@ export const bundleNamed = async (
   return true;
 };
 
-/** What git keeps for the folder at `path` alone, its worktree read at `at`, written beside its record in place of anything there. */
-export const keepGit = async (path: string, at: WorktreeAt): Promise<void> => {
+/** The files of a worktree's git directory, beside its reflog, that name a commit at rest. */
+const NAMING = ["ORIG_HEAD", "REBASE_HEAD"] as const;
+
+/** The commits only the worktree of `at` names, by its reflog and its files `names`, written to the bundle `file`: those no branch, remote or tag reaches. Answers whether there were any. */
+export const bundleNamed = async (
+  at: Pick<WorktreeAt, "common" | "gitDir">,
+  file: string,
+  names: readonly string[] = NAMING
+): Promise<boolean> =>
+  await bundled(
+    at.common,
+    await namedIn(at, names),
+    await refTips(at.common),
+    file
+  );
+
+/**
+ * What git keeps for the folder at `path` alone, its worktree read at `at`
+ * with its HEAD on `commit`, written beside its record in place of anything
+ * there. With the commits its reflog names goes `commit` itself: while the
+ * folder stands its worktree keeps that from git's gc, and once it is gone
+ * only a branch does, which is deleted when its work is merged. So the
+ * bundle leaves out what the default branch holds and nothing else.
+ */
+export const keepGit = async (
+  path: string,
+  at: WorktreeAt,
+  commit: string
+): Promise<void> => {
   const kept = gitKeptOf(path);
   await dropGitKept(path);
   await makeFolder(kept);
-  await bundleNamed(at, join(kept, REFLOG_BUNDLE));
+  await bundled(
+    at.common,
+    [...new Set([commit, ...(await namedIn(at, NAMING))])],
+    await defaultTip(at.common),
+    join(kept, REFLOG_BUNDLE)
+  );
   for (const name of LASTING) {
     const target = join(kept, "files", name);
     await makeFolder(dirname(target));
     await copyFile(join(at.gitDir, name), target).catch(unlessGone(undefined));
+  }
+};
+
+/** The commits each ref of the bundle at `file` names. */
+const bundleHeads = async (common: string, file: string): Promise<string[]> =>
+  (await inRepository(common, ["bundle", "list-heads", file]))
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.slice(0, line.indexOf(" ")));
+
+/** The commits {@link keepGit} bundled for the folder at `path` put in the repository at `common`, which may have lost any of them to its gc; nothing when it has them all. A repository that lacks what they build on refuses them, and that is thrown. */
+export const putCommitsBack = async (
+  path: string,
+  common: string
+): Promise<void> => {
+  const bundle = join(gitKeptOf(path), REFLOG_BUNDLE);
+  if (!(await keptCommits(path))) {
+    return;
+  }
+  const heads = await bundleHeads(common, bundle);
+  if ((await commitsAmong(common, heads)).length < heads.length) {
+    await inRepository(common, ["bundle", "unbundle", bundle]);
   }
 };
 
@@ -253,19 +338,12 @@ export const putGitBack = async (
   at: WorktreeAt
 ): Promise<string | undefined> => {
   const kept = gitKeptOf(path);
-  const bundle = join(kept, REFLOG_BUNDLE);
-  if (await statAt(bytesOf(bundle))) {
-    const refused = await inRepository(at.common, [
-      "bundle",
-      "unbundle",
-      bundle,
-    ]).then(
-      () => undefined,
-      (error: Error) => error.message
-    );
-    if (refused) {
-      return refused;
-    }
+  const refused = await putCommitsBack(path, at.common).then(
+    () => undefined,
+    (error: Error) => error.message
+  );
+  if (refused) {
+    return refused;
   }
   for (const name of LASTING) {
     await makeFolder(dirname(join(at.gitDir, name)));
@@ -275,9 +353,28 @@ export const putGitBack = async (
   }
 };
 
-/** Whether {@link keepGit} found commits only the folder at `path` named. */
-export const keptCommits = async (path: string): Promise<boolean> =>
+/** Whether {@link keepGit} bundled any commits of the folder at `path`. */
+const keptCommits = async (path: string): Promise<boolean> =>
   (await statAt(bytesOf(join(gitKeptOf(path), REFLOG_BUNDLE)))) !== undefined;
+
+/** Whether the commits bundled for the folder at `path` hold any that no branch, remote or tag of the repository at `common` reaches now, or that it has lost; with the repository gone (`common` undefined), whether there are any. */
+export const bundleIsAlone = async (
+  path: string,
+  common: string | undefined
+): Promise<boolean> => {
+  if (!(await keptCommits(path))) {
+    return false;
+  }
+  if (common === undefined) {
+    return true;
+  }
+  const heads = await bundleHeads(common, join(gitKeptOf(path), REFLOG_BUNDLE));
+  const here = await commitsAmong(common, heads);
+  return (
+    here.length < heads.length ||
+    (await pastTips(common, here, await refTips(common)))
+  );
+};
 
 /** What git kept for the folder at `path` alone gone with its records. */
 export const dropGitKept = (path: string): Promise<void> =>
@@ -286,5 +383,6 @@ export const dropGitKept = (path: string): Promise<void> =>
 /** Whether the worktree of `at` names a commit no branch, remote or tag does, by its reflog or its files `names`. */
 export const namesAlone = async (
   at: Pick<WorktreeAt, "common" | "gitDir">,
-  names: readonly string[]
-): Promise<boolean> => (await onlyNamed(at, names)).commits.length > 0;
+  names: readonly string[] = NAMING
+): Promise<boolean> =>
+  await pastTips(at.common, await namedIn(at, names), await refTips(at.common));

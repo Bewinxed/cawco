@@ -56,6 +56,7 @@ import { runCaptured } from "@cawco/core/run-captured";
 import { GIT_LOCALE } from "@cawco/core/safe-git";
 import { writeStateFile } from "@cawco/core/state-file";
 import { blockWords, folderStepWords } from "@cawco/core/words/folder-move";
+import { diskName, nameIn } from "./byte-names";
 import { dropPlaceSet } from "./fleet-place-set";
 import { dropCarried } from "./folder-carry";
 import { relayStream, relayTaken } from "./folder-relay";
@@ -714,7 +715,8 @@ const removeEntry = async (
   path: string,
   entry: TreeEntry
 ): Promise<FolderMoveLeft | "removed" | "gone" | "kept"> => {
-  const now = await lstat(path).catch(() => undefined);
+  const at = diskName(path);
+  const now = await lstat(at).catch(() => undefined);
   if (!now) {
     return "gone";
   }
@@ -725,7 +727,7 @@ const removeEntry = async (
     if (!now.isDirectory()) {
       return { path, why: "changed" };
     }
-    return await rmdir(path).then(
+    return await rmdir(at).then(
       () => "removed" as const,
       (error: unknown) =>
         // A folder that keeps an entry stays; the entry is named.
@@ -743,7 +745,7 @@ const removeEntry = async (
   if (!same) {
     return { path, why: "changed" };
   }
-  return await unlink(path).then(
+  return await unlink(at).then(
     () => "removed" as const,
     (error: unknown) => ({
       path,
@@ -761,7 +763,7 @@ const addedSince = async (
 ): Promise<FolderMoveLeft[]> => {
   const added: FolderMoveLeft[] = [];
   for await (const entry of walkTree({ from: source, name: "" }, noneFound())) {
-    const path = join(source, ...entry.path.split("/"));
+    const path = nameIn(source, entry.path);
     if (!(
       listed.has(entry.path) || left.some((one) => within(path, one.path))
     )) {
@@ -809,10 +811,7 @@ export const folderMoveRemove = async (
         bytesTotal: 0,
       });
     }
-    const outcome = await removeEntry(
-      join(source, ...entry.path.split("/")),
-      entry
-    );
+    const outcome = await removeEntry(nameIn(source, entry.path), entry);
     if (outcome === "removed") {
       removed += 1;
     } else if (typeof outcome === "object") {

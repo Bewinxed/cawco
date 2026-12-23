@@ -4809,6 +4809,7 @@ const FolderBackShape = /* @__PURE__ */ builtOnUse(() =>
     z.object({
       beside: z.string().optional(),
       branch: z.string().optional(),
+      branchDeleted: z.literal(true).optional(),
       changed: z.array(z.string()).optional(),
       commits: z.string().optional(),
       gone: z.array(z.string()).optional(),

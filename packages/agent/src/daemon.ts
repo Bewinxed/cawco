@@ -3631,6 +3631,8 @@ const startDaemon = (rediscover = false) =>
     supervisor.declareControl(CONTROL_OWN_FOLDER_RETIRE, (asked) =>
       supervisor.retireOwnFolder(asked)
     );
+    // Begun, not awaited: nothing waits for it, and it never rejects.
+    supervisor.sweepOwnFolders();
     // A project's folder moved here: its sessions' folders are cut from it there now.
     supervisor.declareControl(CONTROL_OWN_FOLDERS_POINT, (folders) =>
       supervisor.pointOwnFolders(folders)

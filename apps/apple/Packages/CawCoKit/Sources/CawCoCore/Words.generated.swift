@@ -1888,6 +1888,9 @@ public enum Words {
             "Its folder \(path) on \(machine) is deleted too."
         }
 
+        /// Added to it when only the folder's git history names some commits: they are saved first.
+        public static let folderDropped = "Commits only its reflog has are saved in ~/.cawco/carries."
+
         /// The same, for one holding work that is nowhere else: `holds` its machine's words.
         public static func folderStays(path: String, machine: String, holds: String) -> String {
             "Its folder \(path) stays on \(machine), because it holds work that is nowhere else: \(holds)."

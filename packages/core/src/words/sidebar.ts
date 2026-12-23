@@ -59,6 +59,8 @@ export const sidebarWords = {
   /** What deleting or discarding a session does to the folder it worked in on `machine`: it goes, holding nothing the repository lacks. */
   folderGoes: (path: string, machine: string) =>
     `Its folder ${path} on ${machine} is deleted too.`,
+  /** Added to it when only the folder's git history names some commits: they are saved first. */
+  folderDropped: "Commits only its reflog has are saved in ~/.cawco/carries.",
   /** The same, for one holding work that is nowhere else: `holds` its machine's words. */
   folderStays: (path: string, machine: string, holds: string) =>
     `Its folder ${path} stays on ${machine}, because it holds work that is nowhere else: ${holds}.`,

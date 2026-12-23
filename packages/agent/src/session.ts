@@ -4834,6 +4834,11 @@ export class SessionSupervisor {
     return this.#ownFolders.retire(asked);
   }
 
+  /** What a removal of a session's own folder was deleting as this agent's last process ended, deleted (own-folders.ts `sweep`). */
+  sweepOwnFolders(): Promise<void> {
+    return this.#ownFolders.sweep();
+  }
+
   /** {@link CONTROL_OWN_FOLDERS_POINT} (own-folders.ts `point`). */
   pointOwnFolders(folders: readonly OwnFolderPointed[]): Promise<void> {
     return this.#ownFolders.point(folders);

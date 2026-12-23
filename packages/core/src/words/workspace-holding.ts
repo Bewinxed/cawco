@@ -17,6 +17,8 @@ const countedNamed = (
 export const heldWords = {
   /** A git operation stopped in it: "a rebase under way". */
   underWay: (operation: string) => `a ${operation} under way`,
+  /** On a branch made with no history (`git switch --orphan`), nothing committed on it. */
+  unborn: "a branch with no commit yet",
   /** The repositories of the submodules checked out in it, which are deleted with it. */
   submodules: "a submodule's own repository",
   /** Something in its git directory CawCo does not know. */
@@ -59,6 +61,7 @@ export const heldWords = {
     countedNamed(paths, "entry git doesn't list", "entries git doesn't list"),
   mounted: (paths: readonly string[]) =>
     countedNamed(paths, "disk mounted in it", "disks mounted in it"),
+  /** Programs, and containers that have it mounted. */
   programs: (programs: readonly string[]) =>
     `${namedAndMore(programs)} running in it`,
   /** What it holds changed between two readings of it. */

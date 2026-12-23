@@ -90,6 +90,7 @@ import { readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { errnoCode } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
 import { listenOrEnd } from "@cawco/core/listeners";
 import { machineId } from "@cawco/core/machine-id";
@@ -105,6 +106,7 @@ import { contextEndpoint } from "./browser/runtime";
 import { runFork, runPromise, runSync } from "./daemon-runtime";
 import { delegationHubUrl } from "./delegation";
 import { fromPromise } from "./rejected";
+import { within } from "./remove-folder";
 import { socketPlace } from "./tool-door";
 
 /** The label naming the session whose work created a container: its instance id. */
@@ -875,6 +877,7 @@ const ListedContainer = z.object({
   Id: z.string(),
   Image: z.string(),
   Labels: z.record(z.string(), z.string()).nullish(),
+  Mounts: z.array(z.object({ Source: z.string().optional() })).nullish(),
   Names: z.array(z.string()),
   State: z.string(),
 });
@@ -998,6 +1001,47 @@ const containersWith = async (
     );
   }
   return containers.data;
+};
+
+/** What a dial meets where nothing listens, or where this user may not connect. */
+const UNREACHED: ReadonlySet<string | undefined> = new Set([
+  "ConnectionRefused",
+  "EACCES",
+  "ECONNREFUSED",
+  "ENOENT",
+  "FailedToOpenSocket",
+]);
+
+/**
+ * The running containers that have the folder at `folder`, a real path, or
+ * anything in it mounted, whoever started them: their programs run as other
+ * users as often as not, whose folders and files no reading of processes
+ * shows (folder-use.ts `programsIn`). A runtime this user may not reach is
+ * one no session of theirs started anything on; one that answers and cannot
+ * say throws.
+ */
+export const containersMounting = async (folder: string): Promise<string[]> => {
+  const found: string[] = [];
+  for (const socketPath of await runtimeSockets()) {
+    const containers = await containersWith(socketPath, []).catch(
+      (error: unknown) => {
+        if (UNREACHED.has(errnoCode(error))) {
+          return [];
+        }
+        throw error;
+      }
+    );
+    found.push(
+      ...containers
+        .filter(
+          ({ Mounts, State }) =>
+            State === "running" &&
+            Mounts?.some(({ Source }) => Source && within(Source, folder))
+        )
+        .map(namedContainer)
+    );
+  }
+  return found;
 };
 
 /**
