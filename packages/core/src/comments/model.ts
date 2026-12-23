@@ -251,6 +251,8 @@ export interface ThreadEntry {
   by: "person" | "agent";
   /** Files an agent's reply names as changed. */
   files?: string[];
+  /** The session that wrote an agent's entry; none on one written before the hub kept it. Never on a person's. */
+  from?: SentTo;
   /** The person held it to send with the others ({@link sendHeld}): no delivery carries it until then. A person's unsent entry only. */
   held?: true;
   id: string;

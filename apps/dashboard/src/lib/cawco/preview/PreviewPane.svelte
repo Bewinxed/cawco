@@ -1152,7 +1152,7 @@
   {#if commentKit.kit}
     {const Card = $derived(commentKit.kit.PinCard)}
     <Card
-      agentName={paneSubject.ownerName}
+      nameOf={paneSubject.nameOf}
       changes={(paneDoc.view?.activity[pin.id]?.length ?? 0) > 0
         ? threadChanges
         : undefined}

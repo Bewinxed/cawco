@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Unplaced } from "@cawco/core/comments/made-view";
   import type { Pin } from "@cawco/core/comments/model";
-  import { named } from "@cawco/core/named";
   import type {
     CanvasSpec,
     PropMeta,
@@ -659,7 +658,6 @@
           {const away = $derived(awayOf(one))}
           <div data-bench-card={one.number}>
             <PinCard
-              agentName={named("The session")}
               {away}
               draft={benchDraft}
               link={`#comment-${one.number}`}

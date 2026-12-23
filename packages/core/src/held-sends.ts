@@ -22,9 +22,10 @@ export type HoldCause =
   "asleep" | "cap" | "checking" | "folder" | "machine" | "session";
 
 /**
- * The session that heard a send, as the hub stamps it: its id, and what it
- * was called then, for a view that doesn't hold the session. A send stamped
- * before the hub kept it names none, and is said to be sent alone.
+ * The session that heard a send, or wrote a reply (core comments/model.ts
+ * `ThreadEntry.from`), as the hub stamps it: its id, and what it was called
+ * then, for a view that doesn't hold the session. A send stamped before the
+ * hub kept it names none, and is said to be sent alone.
  */
 export interface SentTo {
   id: string;

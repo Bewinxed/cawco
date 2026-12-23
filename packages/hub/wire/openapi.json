@@ -65624,7 +65624,7 @@
         ]
       },
       "SentTo": {
-        "description": "The session that heard a send, as the hub stamps it: its id, and what it\nwas called then, for a view that doesn't hold the session. A send stamped\nbefore the hub kept it names none, and is said to be sent alone.",
+        "description": "The session that heard a send, or wrote a reply (core comments/model.ts\n`ThreadEntry.from`), as the hub stamps it: its id, and what it was called\nthen, for a view that doesn't hold the session. A send stamped before the\nhub kept it names none, and is said to be sent alone.",
         "type": "object",
         "properties": {
           "id": {
@@ -70074,6 +70074,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "from": {
+            "$ref": "#/components/schemas/SentTo",
+            "description": "The session that wrote an agent's entry; none on one written before the hub kept it. Never on a person's."
           },
           "held": {
             "description": "The person held it to send with the others ({@link sendHeld}): no delivery carries it until then. A person's unsent entry only.",

@@ -62,6 +62,8 @@ export const commentWords = {
   deleteCancel: "Cancel",
   /** The agent at work on a comment: its mark's live dot, said to a screen reader. */
   working: "The agent is working on it",
+  /** Who wrote a reply the hub kept no writer of, on its speaker line. */
+  agent: "Agent",
   // A thread's status line: who has the comment, never a speaker line.
   sentTo: "Sent to",
   /** The same, the hub having kept no word of which session heard it. */

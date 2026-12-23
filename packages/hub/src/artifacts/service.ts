@@ -2735,7 +2735,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     takenBy: (outcome) => takenBy(outcome),
   });
 
-  /** Session `id` as a send it heard is stamped with it (core held-sends.ts). */
+  /** Session `id` as a send it heard, or a reply it wrote, is stamped with it (core held-sends.ts). */
   const sentToOf = (id: string): SentTo => {
     const session = deps.instance(id);
     return { id, name: session ? boardTitle(session) : shortId(id) };
@@ -8121,6 +8121,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       const entry: ThreadEntry = {
         id: crypto.randomUUID(),
         by: "agent",
+        from: sentToOf(instanceId),
         text,
         at: new Date().toISOString(),
         ...(files && files.length > 0 ? { files: [...new Set(files)] } : {}),
@@ -8209,6 +8210,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         ? {
             id: crypto.randomUUID(),
             by: "agent" as const,
+            from: sentToOf(instanceId),
             text,
             at,
           }

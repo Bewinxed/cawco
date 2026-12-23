@@ -230,7 +230,7 @@
             data-line="back"
             data-unread={back.unread || undefined}
             ><span class="sr-only"
-              >{back.by === "agent" ? "Agent: " : "You: "}</span
+              >{back.by === "agent" ? `${said.agent}: ` : "You: "}</span
             ><span
               aria-hidden="true"
               class={[
