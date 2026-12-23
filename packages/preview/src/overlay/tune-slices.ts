@@ -140,6 +140,39 @@ export const inTurn = (): (<T>(job: () => Promise<T>) => Promise<T>) => {
   };
 };
 
+/** What a step of {@link sizedSteps} is sized to run, ms: under a slice's, as one of its items may cost twice another's. */
+const SIZED_MS = 4;
+/** The most items a step of it reads, where the ones before cost next to nothing: sixteen chips are 32 ms of Chromium's at 4x. */
+const SIZED_ITEMS = 16;
+/**
+ * `items` read a few a step, where what one costs isn't known ahead: an
+ * element read with a drawing taken off it, or put on, is restyled with all
+ * inside it that inherits, 2 ms of Chromium's at 4x for a chip and 40 for
+ * the 614 elements of an empty state's figure. The first step takes one, and
+ * each next as many as fit {@link SIZED_MS} at what the last cost each, at
+ * most {@link SIZED_ITEMS}. Each step ends its task ({@link CUT}): the next style asked
+ * for pays the walk of the page's layers its layout left due in WebKit,
+ * 13 ms with 400 rows more in the dashboard's rail, which the frame between
+ * them takes. Ends early where `read` says `stop`.
+ */
+export function* sizedSteps<T>(
+  items: readonly T[],
+  read: (batch: T[]) => "stop" | undefined
+): Steps<void> {
+  let size = 1;
+  for (let at = 0; at < items.length;) {
+    yield CUT;
+    const from = performance.now();
+    const batch = items.slice(at, at + size);
+    if (read(batch) === "stop") {
+      return;
+    }
+    at += batch.length;
+    const each = Math.max(performance.now() - from, 0.1) / batch.length;
+    size = Math.max(1, Math.min(SIZED_ITEMS, Math.floor(SIZED_MS / each)));
+  }
+}
+
 /** `steps` run to their end in this task. */
 export function finished<T>(steps: Steps<T>): T {
   for (;;) {
