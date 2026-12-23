@@ -1,6 +1,7 @@
 /** The hub's own settings rows: the supervisor's mode, images, the fleet watch, connections, what Jev may spend, out-of-date tools. */
 
 import type { FleetDeniedTool } from "@cawco/core/fleet";
+import { FLEET_PROJECT_ID } from "@cawco/core/fleet-project";
 import type { FleetWatchNotice } from "@cawco/core/fleet-watch";
 import type { OfferedMode } from "@cawco/core/harness/modes";
 import {
@@ -10,7 +11,7 @@ import {
 import type { OwnTools, OwnToolsChosen } from "@cawco/core/own-tools";
 import { TOOL_UPDATES_DEFAULT, type ToolUpdates } from "@cawco/core/tools";
 import type { FeedbackConsent } from "@cawco/core/usability-feedback";
-import { eq } from "drizzle-orm";
+import { eq, ne } from "drizzle-orm";
 import type { DbCore } from "./core";
 import {
   FLEET_WATCH_ID,
@@ -19,10 +20,13 @@ import {
   fleetWatchSettings,
   IMAGE_SETTINGS_ID,
   imageSettings,
+  instances,
   JEV_SETTINGS_ID,
   jevSettings,
   OPENROUTER_CONNECTION_ID,
   openrouterConnection,
+  projects,
+  purgedSessions,
   SUPERVISOR_CONFIG_ID,
   supervisorConfig,
   TOOL_UPDATES_ID,
@@ -39,8 +43,15 @@ export interface HubSettingsDb {
   readonly deniedTools: () => FleetDeniedTool[];
   /** Takes the session's notice down; true when it had one. */
   readonly dropWatchNotice: (instanceId: string) => boolean;
-  /** Whether the first run has welcomed the fleet's first machine (`supervisor_config.first_machine_welcomed_at`). */
+  /** The hub's onboarding is over: skipped, or begun with a session. */
+  readonly endFirstRun: () => void;
+  /** Whether the onboarding has welcomed the fleet's first machine (`supervisor_config.first_machine_welcomed_at`). */
   readonly firstMachineWelcomed: () => boolean;
+  /**
+   * Whether this hub is still to be set up: no session and no project of a
+   * person's is on it, no conversation was deleted from it, and nobody skipped its onboarding.
+   */
+  readonly firstRunOwed: () => boolean;
   /** Whether fleet watch is on for the fleet; on while no row says otherwise. */
   readonly fleetWatchOn: () => boolean;
   /**
@@ -100,6 +111,29 @@ export const hubSettingsDb = (core: DbCore): HubSettingsDb => {
   const { db, supervisorChoices, deniedToolNames, deniedToolRows } = core;
 
   return {
+    endFirstRun: () => {
+      supervisorChoices();
+      const now = new Date();
+      db.update(supervisorConfig)
+        .set({ firstRunEndedAt: now, updatedAt: now })
+        .where(eq(supervisorConfig.id, SUPERVISOR_CONFIG_ID))
+        .run();
+    },
+    firstRunOwed: () =>
+      supervisorChoices().firstRunEndedAt === null &&
+      db.select({ id: instances.id }).from(instances).limit(1).get() ===
+        undefined &&
+      db
+        .select({ id: projects.id })
+        .from(projects)
+        .where(ne(projects.id, FLEET_PROJECT_ID))
+        .limit(1)
+        .get() === undefined &&
+      db
+        .select({ id: purgedSessions.sessionId })
+        .from(purgedSessions)
+        .limit(1)
+        .get() === undefined,
     deniedTools: deniedToolRows,
     putDeniedTool: ({ tool, useInstead }) => {
       db.insert(fleetDeniedTools)

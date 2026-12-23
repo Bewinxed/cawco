@@ -4526,10 +4526,8 @@ export const supervisorConfig = sqliteTable("supervisor_config", {
   /** Always `'supervisor'`: the hub has one, and a table with a key says so cheaply. */
   id: text("id").primaryKey(),
   /**
-   * When the fleet's stream relay was last offered on a new project's setup
-   * page and answered (a machine picked, or Later); null while never, so the
-   * page offers it (stream-relay.ts `relayCard`). Settings › Browsers is where it is
-   * finished afterwards.
+   * When the fleet's stream relay was last offered and answered (Set up, or
+   * Later); null while never. Settings › Browsers is where it is finished.
    */
   relayAskedAt: timestamp("relay_asked_at"),
   /**
@@ -4541,8 +4539,8 @@ export const supervisorConfig = sqliteTable("supervisor_config", {
   /**
    * Whether sessions use CawCo's delegates or their agent's own subagents
    * (core own-tools.ts `Helpers`), sent to every machine with the denied
-   * tools. Null until a person chooses, so the first run asks; a session
-   * then starts on CawCo's delegates.
+   * tools. Null until a person chooses; a session then starts on CawCo's
+   * delegates.
    */
   helpers: storedEnum(z.enum(HELPERS))("helpers"),
   /**
@@ -4557,11 +4555,17 @@ export const supervisorConfig = sqliteTable("supervisor_config", {
    */
   usabilityFeedback: integer("usability_feedback", { mode: "boolean" }),
   /**
-   * When the first run welcomed the fleet's first machine (the dashboard's
-   * FirstRunHere): once on this hub, whichever browser saw it. Null while
-   * never.
+   * When the onboarding welcomed the fleet's first machine (the dashboard's
+   * first-run/Onboarding: Caw arrives): once on this hub, whichever browser
+   * saw it. Null while never.
    */
   firstMachineWelcomedAt: timestamp("first_machine_welcomed_at"),
+  /**
+   * When this hub's onboarding was over: its first session or project was
+   * there, or the person skipped it. Null while the dashboard still opens on
+   * it (db hub-settings.ts `firstRunOwed`).
+   */
+  firstRunEndedAt: timestamp("first_run_ended_at"),
   updatedAt: stampedNow("updated_at"),
 });
 

@@ -17,6 +17,7 @@ const RENDER: readonly RegExp[] = [
   /^\/api\/actions\/waiting$/u,
   /^\/api\/agents$/u,
   /^\/api\/areas$/u,
+  /^\/api\/first-run$/u,
   /^\/api\/fleet-watch\/notices$/u,
   /^\/api\/instances$/u,
   /^\/api\/instances\/[^/]+$/u,
