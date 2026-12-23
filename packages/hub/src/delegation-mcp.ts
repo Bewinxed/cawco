@@ -528,6 +528,8 @@ export function createDelegationMcp(options: {
    * go answers the hub's problem (delegation-sends.ts `deliver`).
    */
   deliver: DelegationSends["deliver"];
+  /** A session's answer to its delegate's ask, and what became of it (delegation-sends.ts `answerAsk`). */
+  answerAsk: DelegationSends["answerAsk"];
   /** A session's send with inputs, written and sent in one step (delegation-sends.ts `handOff`). */
   handOff: DelegationSends["handOff"];
   credentialActor: (authorization: string | null) => InstanceRow | undefined;
@@ -1414,6 +1416,8 @@ export function createDelegationMcp(options: {
       placeSession: (target) => options.placeSession(actor, target),
       reach: reachFor(options.reach, actor),
       deliver: (envelope) => options.deliver(envelope, actor),
+      answerAsk: (delegate, requestId, result) =>
+        options.answerAsk(delegate, requestId, result, actor),
       handOff: (target, inputs, compose) =>
         options.handOff(target, inputs, compose, actor),
       emit: (envelope) => emitted.push(envelope),

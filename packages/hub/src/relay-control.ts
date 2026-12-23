@@ -132,7 +132,7 @@ const hubOwnedControl = (method: string): string | undefined => {
 };
 
 /** Why a permission's answer that names no ask, or says neither allow nor deny, is not given. */
-export const ANSWER_UNREAD =
+const ANSWER_UNREAD =
   "This answer names no ask, or says neither allow nor deny.";
 
 /** The first argument of a `control` of `method`, when it is a string. */
@@ -149,7 +149,7 @@ const controlArg = (
  * read as a permission's answer. None when it names no ask, or says
  * neither allow nor deny.
  */
-export const answerOfControl = (
+const answerOfControl = (
   control: ControlPayload
 ): { requestId: string; result: PermissionResult } | undefined => {
   const [requestId, said] = control.args ?? [];

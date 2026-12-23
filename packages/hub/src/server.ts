@@ -12757,6 +12757,7 @@ export const createServer = (
         "pi tool refresh"
       );
     },
+    answerAsk: delegationSends.answerAsk,
     deliver: delegationSends.deliver,
     handOff: delegationSends.handOff,
     projectAt: projectAtFolder,
