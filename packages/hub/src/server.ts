@@ -104,6 +104,7 @@ import type { HarnessKind } from "@cawco/core/harness/kinds";
 import {
   ARTIFACT_ORIGIN,
   ASK_ORIGIN,
+  ASK_TOLD_ORIGIN,
   COMPACTION_ORIGIN,
   descriptorOf,
   HARNESSES,
@@ -2972,8 +2973,9 @@ export const createServer = (
     },
     tell: (instanceId, text, said) =>
       tellSession(instanceId, text, { name: ASK_ORIGIN, ...said }),
+    word: (instanceId, text, line) => tellOfAsk(instanceId, text, { line }),
     note: (instanceId, text, line) =>
-      tellSession(instanceId, text, { name: ASK_ORIGIN, line, quiet: true }),
+      tellOfAsk(instanceId, text, { line, quiet: true }),
     // A delegate's question goes to its parent, as its prompts do.
     parentFor: (asker) => delegateAskParent(asker),
     askedAt: (asker) => {
@@ -3002,10 +3004,8 @@ export const createServer = (
     asks: hubAsks,
     db: db.asks,
     instance: (instanceId) => db.getInstancesByIds([instanceId])[0],
-    note: (instanceId, text) =>
-      tellSession(instanceId, text, { name: ASK_ORIGIN, quiet: true }),
-    tell: (instanceId, text, line) =>
-      tellSession(instanceId, text, { name: ASK_ORIGIN, line }),
+    note: (instanceId, text) => tellOfAsk(instanceId, text, { quiet: true }),
+    tell: (instanceId, text, line) => tellOfAsk(instanceId, text, { line }),
   });
   /** The stills a session's blocks keep of the designs they show, drawn by the stage as each reply lands. */
   const blockStills = createBlockStills({
@@ -3089,6 +3089,25 @@ export const createServer = (
     if (sent instanceof ElysiaStatus) {
       console.warn(`[hub] a note was not sent: ${sent.response.detail}`);
     }
+  };
+  /**
+   * CawCo's own word to a session about one of its asks (core
+   * `ASK_TOLD_ORIGIN`), never an answer. It ends a wait of the session's, so
+   * it starts its turn; one whose work item is over has it as a note its
+   * next turn reads, and its item stays over.
+   */
+  const tellOfAsk = (
+    instanceId: string,
+    text: string,
+    { line, quiet = false }: { line?: string; quiet?: boolean }
+  ) => {
+    const [row] = db.getInstancesByIds([instanceId]);
+    const item = row?.workItemId ? db.workItem(row.workItemId) : undefined;
+    tellSession(instanceId, text, {
+      name: ASK_TOLD_ORIGIN,
+      ...(line ? { line } : {}),
+      quiet: quiet || (item !== undefined && !isLive(item.state)),
+    });
   };
   // The fleet's browsers and the browser asks that wait on the person
   // (browsers.ts, browser-tools.ts). Made before the settlement listener
@@ -5068,10 +5087,9 @@ export const createServer = (
     trigger: (projectId, event) => triggers.route(projectId, event),
     heard: (decided) => push.decided(decided),
     seen: (artifactId, card) => push.decidedSeen(artifactId, card),
-    // Under the asks' origin, which finished work takes: a member handed new
-    // cards has its item over until it reads them.
-    note: (id, text, line) =>
-      tellSession(id, text, { name: ASK_ORIGIN, line, quiet: true }),
+    // Finished work takes it ({@link tellOfAsk}): a member handed new cards
+    // has its item over until it reads them.
+    note: (id, text, line) => tellOfAsk(id, text, { line, quiet: true }),
     stop: (id, why) => {
       treeStops.stop(id, { kind: "hub", why });
     },
@@ -9928,7 +9946,7 @@ export const createServer = (
   /**
    * A proposal's session told that its proposal closed (proposal-base.ts):
    * the session as it is now (a former id is the one it went on in), under
-   * the ask's origin, which wakes it as an answer does, its transcript
+   * CawCo's own word about an ask ({@link tellOfAsk}), its transcript
    * reading `line`. One that can never act again is told nothing: false.
    */
   const tellProposer = (
@@ -9940,7 +9958,7 @@ export const createServer = (
     if (endedForGood(now)) {
       return false;
     }
-    tellSession(now, text, { name: ASK_ORIGIN, line });
+    tellOfAsk(now, text, { line });
     return true;
   };
   /** A parked ask of a type proposal or a system change settled, `closed` when it was withdrawn. */

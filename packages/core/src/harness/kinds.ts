@@ -261,3 +261,14 @@ export interface ModelInfo {
  * a running turn at its next step, starting one in a session at rest.
  */
 export const ASK_ORIGIN = "ask";
+
+/**
+ * The `system` origin name of the hub's own word about one of a session's
+ * asks: that a question was asked, or couldn't be; that what was approved
+ * changed since; that an ask was withdrawn, overtaken or no longer reads;
+ * that its proposal closed. Nobody answered anything, so it is never the
+ * person's act ({@link ASK_ORIGIN} is their answer): it wakes no session
+ * they stopped, and finished work takes it as a note and stays finished
+ * (hub work-items.ts `reopen`).
+ */
+export const ASK_TOLD_ORIGIN = "ask-told";

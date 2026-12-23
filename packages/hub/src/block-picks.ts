@@ -139,7 +139,7 @@ export interface BlockPicksDeps {
   readonly instance: (instanceId: string) => InstanceRow | undefined;
   /** Says `text` to a session as the hub's quiet note, which the person reads no line of: its next turn reads it, and it starts none. */
   readonly note: (instanceId: string, text: string) => void;
-  /** Says `text` to a session under the ask origin, which wakes it at rest; `line` is what the person reads of it. */
+  /** Says `text` to a session as CawCo's own word about an ask (core `ASK_TOLD_ORIGIN`); `line` is what the person reads of it. */
   readonly tell: (instanceId: string, text: string, line: string) => void;
 }
 

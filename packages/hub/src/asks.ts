@@ -38,7 +38,9 @@
  * that asked, with the arguments that were shown ({@link carryOut});
  * denied, nothing runs. A question, a sign-in and a take-over run nothing.
  * Either way the session is told under {@link ASK_ORIGIN}, which reaches it
- * as the person's own words do, waking it when it is at rest. A hub that went while running a call
+ * as the person's own words do, waking it when it is at rest. What CawCo
+ * says of an ask nobody answered goes under its own origin (core
+ * `ASK_TOLD_ORIGIN`), never as the person's act. A hub that went while running a call
  * tells the session so as it comes back, and never runs it again.
  *
  * The ask is the session's for as long as the session may act: it stays
@@ -294,12 +296,14 @@ export interface AsksDeps {
    * with this sentence and is asked again.
    */
   readonly stale: (ask: AskRecord) => Promise<string | undefined>;
-  /** Says something to a session, as the hub, under {@link ASK_ORIGIN}: `line` is what the person reads of it, an answer's own words when unset; `uuid` names the send when it must be found again. */
+  /** Tells a session the answer to its ask, under {@link ASK_ORIGIN}: the person's act. `uuid` names the send when it must be found again. */
   readonly tell: (
     instanceId: string,
     text: string,
-    said?: { line?: string; uuid?: string }
+    said?: { uuid?: string }
   ) => void;
+  /** CawCo's own word to a session about its ask (core `ASK_TOLD_ORIGIN`), which starts its turn: `line` is what the person reads of it. */
+  readonly word: (instanceId: string, text: string, line: string) => void;
 }
 
 /** What a pin question's asker reads when the person resolved its pin without a reply. */
@@ -619,7 +623,7 @@ export const createAsks = (deps: AsksDeps) => {
     } catch (error) {
       said = `It can't be asked again: ${error instanceof Error ? error.message : String(error)}`;
     }
-    deps.tell(ask.instanceId, said, { line: noticeWords.askTold.moved });
+    deps.word(ask.instanceId, said, noticeWords.askTold.moved);
   };
 
   /**
@@ -955,9 +959,11 @@ export const createAsks = (deps: AsksDeps) => {
           `[asks] ${unread.id} of ${unread.instanceId} does not read: withdrawn unanswered`
         );
         if (!deps.ended(unread.instanceId)) {
-          deps.tell(unread.instanceId, askUnreadWords(unread.id), {
-            line: noticeWords.askTold.unread,
-          });
+          deps.word(
+            unread.instanceId,
+            askUnreadWords(unread.id),
+            noticeWords.askTold.unread
+          );
         }
       }
       for (const ask of deps.asks.underWay()) {

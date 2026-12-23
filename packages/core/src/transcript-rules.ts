@@ -36,6 +36,7 @@ import {
 import {
   ARTIFACT_ORIGIN,
   ASK_ORIGIN,
+  ASK_TOLD_ORIGIN,
   CONTINUATION_ORIGIN,
 } from "./harness/kinds";
 import {
@@ -2204,7 +2205,8 @@ function sendRowOnce(
 
 /**
  * Whether a send only tells a session that its question was asked: CawCo's
- * quiet note under the ask origin with no line for the person. The question
+ * quiet note about an ask with no line for the person (under the ask origin
+ * in the sends of a hub from before {@link ASK_TOLD_ORIGIN}). The question
  * stands in the conversation and on its card, so it draws no row. Any other
  * note about an ask carries its line (core words/notices.ts `askTold`), and
  * an answer is never quiet.
@@ -2212,7 +2214,7 @@ function sendRowOnce(
 const isAskReceipt = (body: SendRecord["body"]): boolean =>
   isQuietNote(body) &&
   body.origin?.kind === "system" &&
-  body.origin.name === ASK_ORIGIN &&
+  (body.origin.name === ASK_TOLD_ORIGIN || body.origin.name === ASK_ORIGIN) &&
   !body.origin.line;
 
 /**

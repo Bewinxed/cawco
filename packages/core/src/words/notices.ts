@@ -19,6 +19,7 @@ import type { AskOutcome } from "../asks";
 const BY_KIND: Readonly<Record<string, string>> = {
   act: "Told what you did",
   ask: "Told about its ask",
+  "ask-told": "Told about its ask",
   browser: "Told about the browser",
   caw: "Woke Caw",
   compaction: "Asked to file its open items and compact",
