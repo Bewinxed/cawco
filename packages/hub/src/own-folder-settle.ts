@@ -9,12 +9,17 @@
  * the same events (its session asleep or ended) and the same sweep. Work in
  * it keeps it for its session, which comes back to it: nobody is asked.
  *
+ * At rest a folder retires on a Linux machine alone for now ({@link
+ * createOwnFolderSettle} `settle` says why); a delete and a discard read the
+ * same inventory on every machine.
+ *
  * The folder a deleted session leaves behind is filed as a workspace of that
  * session's name (schema.ts `workspaces.sessionName`), and workspaces.ts
  * settles, holds, lists and discards it as one, closed on its machine by
  * {@link createOwnFolderSettle} `close`.
  */
 import { makeJoin } from "@cawco/core/effect/join";
+import { machinePlatform } from "@cawco/core/fleet";
 import { shortSha } from "@cawco/core/short-id";
 import { MINUTE_MS } from "@cawco/core/time";
 import { workWords } from "@cawco/core/words/work";
@@ -186,7 +191,15 @@ export const createOwnFolderSettle = ({
     return settles.run(
       keyOf(machineId, path),
       Effect.suspend((): Effect.Effect<FolderSettled> => {
-        const hold = holdOf(machineId, path, dir);
+        const machine = db.machineFactsOf(machineId);
+        // On Linux alone, until the same cases have run on a Mac: which
+        // programs use a folder is read there without `/proc`, two names are
+        // exchanged by another call, and APFS takes names without regard to
+        // case. A machine the hub knows no platform of keeps its folders too.
+        const hold =
+          machine && machinePlatform(machine) === "linux"
+            ? holdOf(machineId, path, dir)
+            : "an idle session's folder retires on Linux alone for now";
         if (hold) {
           return Effect.succeed({ kind: "deferred", hold });
         }
