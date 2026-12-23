@@ -13,7 +13,7 @@
  * - **The comment** is one `## Comments` entry whose heading names its
  *   source and URL (`### robinvale · github · <url> · <time>`, hub
  *   task-file.ts), and a row of `external_comments` keyed by the source's
- *   own id, so it is filed once and an edit rewrites it in place.
+ *   own id on its host, so it is filed once and an edit rewrites it in place.
  */
 
 import type {

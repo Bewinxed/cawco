@@ -7352,7 +7352,8 @@ export const sessionPulls = sqliteTable(
 /**
  * A comment written on an outside source and carried onto a task (core
  * external-items.ts `ExternalComment`, links.ts `fileComment`): keyed by
- * the source's own id, so one comment is never filed twice, and an edit on
+ * its host and the source's own id there (two Giteas, or two GitLabs, number
+ * their comments apart), so one comment is never filed twice, and an edit on
  * the source rewrites its entry in place (its entry's heading names the
  * source and this URL). A comment CawCo posted is the write ledger's
  * ({@link externalWrites}).
@@ -7362,6 +7363,8 @@ export const externalComments = sqliteTable(
   {
     projectId: projectKey(),
     source: storedEnum(z.enum(PROVIDER_IDS))("source").notNull(),
+    /** Its item's, as the mirror keys it: `github.com`, `linear.app`, `gitea.example.com:3000`. */
+    host: text("host").notNull(),
     /** GitHub's comment number, Linear's uuid. */
     externalId: text("external_id").notNull(),
     taskId: text("task_id").notNull(),
@@ -7376,7 +7379,7 @@ export const externalComments = sqliteTable(
   },
   (table) => [
     primaryKey({
-      columns: [table.projectId, table.source, table.externalId],
+      columns: [table.projectId, table.source, table.host, table.externalId],
     }),
     index("external_comments_task").on(table.projectId, table.taskId),
   ]
