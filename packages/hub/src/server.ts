@@ -9687,6 +9687,7 @@ export const createServer = (
     projectIds: () => db.listProjects().map((project) => project.id),
     index: db.taskIndex,
     heads: db.taskHeads,
+    indexedHash: db.taskHash,
     holding: db.taskPathsHolding,
     lifetime,
     waiters: db.taskWaiters,

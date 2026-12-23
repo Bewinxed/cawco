@@ -55,7 +55,6 @@ import { unhandled } from "@cawco/core/unhandled";
 import { projectRulesWords } from "@cawco/core/words/project-rules";
 import { projectTrashWords } from "@cawco/core/words/project-trash";
 import { resolveReal } from "@cawco/core/workspace-judge";
-import { Effect, Semaphore } from "effect";
 import { Elysia, ElysiaStatus, problem, t, type UnwrapSchema } from "elysia";
 import { fileTypeFromBlob } from "file-type";
 import {
@@ -63,6 +62,7 @@ import {
   type ModelPicture,
   modelPicture,
 } from "./model-picture";
+import { nextTurn } from "./next-turn";
 import { type AnyProblem, isProblem } from "./refusal";
 
 /**
@@ -909,12 +909,26 @@ export const folderFilePaths = async (
 };
 
 /**
- * Files stat'd at once: their answers come back to the loop together, so a
- * folder of hundreds taken whole held it until the last of them was dealt
- * with; between two batches every other request is answered.
+ * Files stat'd or read at once: their answers come back to the loop together,
+ * so a folder of hundreds taken whole held it until the last of them was
+ * dealt with; between two batches every other request is answered.
  */
 // @limit measured: beside a read of 933 task files, another request waits 2.0 ms at 16 and at 32, 2.3 at 64, 3.8 at 128, 4.0 at 256; the read takes 13, 10, 9, 9 and 8.5 ms (build-box, 2026-12-23)
-const STATS_AT_ONCE = 64;
+const FILES_AT_ONCE = 64;
+
+/** `read` of each of `files`, {@link FILES_AT_ONCE} at once, in their order. */
+export const eachFile = async <F, R>(
+  files: readonly F[],
+  read: (file: F) => Promise<R>
+): Promise<R[]> => {
+  const done: R[] = [];
+  for (let from = 0; from < files.length; from += FILES_AT_ONCE) {
+    done.push(
+      ...(await Promise.all(files.slice(from, from + FILES_AT_ONCE).map(read)))
+    );
+  }
+  return done;
+};
 
 /** Hears a listed file's stat, by its path in the folder. */
 type Statted = (path: string, info: Stats) => void;
@@ -935,18 +949,9 @@ const walk = async (
   const children = (await readdir(dir, { withFileTypes: true }))
     .filter((child) => prefix !== "" || child.name !== ".git")
     .sort((a, b) => (a.name < b.name ? -1 : Number(a.name > b.name)));
-  const stats: (Stats | undefined)[] = [];
-  for (let from = 0; from < children.length; from += STATS_AT_ONCE) {
-    stats.push(
-      ...(await Promise.all(
-        children
-          .slice(from, from + STATS_AT_ONCE)
-          .map((child) =>
-            child.isFile() ? lstat(join(dir, child.name)) : undefined
-          )
-      ))
-    );
-  }
+  const stats = await eachFile(children, async (child) =>
+    child.isFile() ? await lstat(join(dir, child.name)) : undefined
+  );
   for (const [index, child] of children.entries()) {
     if (entries.length >= LIST_LIMIT) {
       return false;
@@ -1374,20 +1379,26 @@ export const readFolderBytes = async (
     : { path: file.path, bytes: new Uint8Array(await readFile(file.real)) };
 };
 
+/** A blob id's hex digits in a repository that names its objects by SHA-256; by SHA-1, 40. */
+// @limit external: git names an object by its SHA-1 or, in a sha256 repository, its SHA-256 (https://git-scm.com/docs/hash-function-transition)
+const SHA256_ID = 64;
+
+/**
+ * Whether `content` is the file git keeps as `blob`: a commit's own word for
+ * what it left at a path ({@link FolderFileChange.blob}), so a file still as
+ * that commit left it is known without asking git for it.
+ */
+export const isBlob = (content: string, blob: string): boolean =>
+  new Bun.CryptoHasher(blob.length === SHA256_ID ? "sha256" : "sha1")
+    .update(`blob ${Buffer.byteLength(content)}\0`)
+    .update(content)
+    .digest("hex") === blob;
+
 const COMMIT_SHA = /^[0-9a-f]{40}$/u;
 /** Files as a commit held them, by commit and path: a commit never changes, so neither does its reading. */
 const readAt = new Map<string, string | undefined>();
 /** How many past readings {@link readFolderFileAt} keeps. */
 const READ_AT_LIMIT = 2000;
-
-/**
- * The reads of a past file run at once, each a `git` of its own: a project's
- * first index asks for one per task file, all together, and 774 files were
- * 1,548 processes (each `git` and its tether's reader).
- */
-// @limit measured: a first index of 933 task files ends in 28 s at 1, 22 s at 4 and at 8, 24 s at 16 (build-box, 2026-12-23)
-const PAST_READS_AT_ONCE = 8;
-const pastReadTurns = Semaphore.makeUnsafe(PAST_READS_AT_ONCE);
 
 /**
  * A text file as commit `sha` held it; undefined when that commit has no
@@ -1416,14 +1427,7 @@ export const readFolderFileAt = async (
   if (root instanceof ElysiaStatus) {
     return root;
   }
-  const shown = await Effect.runPromise(
-    pastReadTurns.withPermit(
-      Effect.tryPromise({
-        try: () => run(root, ["show", `${sha}:${rel}`]),
-        catch: (error) => error,
-      })
-    )
-  );
+  const shown = await run(root, ["show", `${sha}:${rel}`]);
   if (shown instanceof ElysiaStatus) {
     return shown;
   }
@@ -2442,6 +2446,8 @@ interface FolderLogCommit {
 
 /** What one commit did to one file. */
 export interface FolderFileChange {
+  /** The id git keeps the file's content under as the commit left it ({@link isBlob}); zeros for a delete. */
+  blob: string;
   change: "added" | "modified" | "renamed" | "deleted";
   commit: FolderLogCommit;
   /** For a rename, the path it came from. */
@@ -2516,8 +2522,7 @@ const FIELD = "\x1f";
 const TRAILER = "\x1d";
 /**
  * One commit's header line in the log pass: sha, commit time, author,
- * subject, and its trailers unfolded onto one line. `--name-status` lines
- * follow it.
+ * subject, and its trailers unfolded onto one line. `--raw` lines follow it.
  */
 const LOG_FORMAT = `${RECORD}%H${FIELD}%ct${FIELD}%an${FIELD}%s${FIELD}%(trailers:only,unfold,separator=%x1d)`;
 
@@ -2546,88 +2551,114 @@ const commitOf = (header: string): FolderLogCommit | undefined => {
   return { sha, at, author, subject, trailers: trailersOf(trailers) };
 };
 
+/** Commits of the log pass read in one turn of the loop: a project's `tasks/` holds thousands. */
+// @limit measured: over 13,747 commits the loop waits 4 ms at 50 and at 200, 7 at 1000, 44 when all are read in one turn; the pass takes 1 s at each (build-box, 2026-12-23)
+const COMMITS_A_TURN = 200;
+
 /**
- * Applies `git log --reverse --format=<LOG_FORMAT> -M --name-status` output
- * to `times`, oldest commit first: an add or change sets the file's last
+ * Applies `git log --reverse --format=<LOG_FORMAT> -M --raw` output to
+ * `times`, oldest commit first: an add or change sets the file's last
  * time (its first stays once it has one, so a file deleted and added again
  * keeps its first add), a rename carries the old path's times and changes to
  * the new path, a delete leaves the times standing; every one is added to
  * the file's changes. Every path named goes in `ever`. An entry `known`
  * shares with an earlier read is copied before it changes, never changed in
- * place.
+ * place. The loop has its turn back each {@link COMMITS_A_TURN} commits.
  */
-const applyLog = (
+const applyLog = async (
   times: Map<string, FolderFileTimes>,
   ever: Set<string>,
   out: string
-): void => {
+): Promise<void> => {
   /** The paths whose entry this pass made, each with its changes, which may grow in place. */
   const own = new Map<string, FolderFileChange[]>();
-  for (const record of out.split(RECORD)) {
-    const [header = "", ...changes] = record.split("\n");
+  let read = 0;
+  let at = out.indexOf(RECORD);
+  while (at !== -1) {
+    const next = out.indexOf(RECORD, at + 1);
+    const [header = "", ...lines] = out
+      .slice(at + 1, next === -1 ? undefined : next)
+      .split("\n");
     const made = commitOf(header);
     if (made) {
-      for (const change of movesByName(changes)) {
+      for (const change of movesByName(lines.flatMap(rawChangeOf))) {
         applyChange(times, ever, own, change, made);
       }
+    }
+    at = next;
+    read += 1;
+    if (read % COMMITS_A_TURN === 0) {
+      await nextTurn();
     }
   }
 };
 
+/** One file's change as a `--raw` line says it: git's letter for it, its path (a rename's old one, and `to`), and the blob it left. */
+interface RawChange {
+  blob: string;
+  from: string;
+  kind: string;
+  to?: string;
+}
+
+/** A commit's `--raw` line (`:100644 100644 <old blob> <new blob> M\t<path>`) read; none for any other line. */
+const rawChangeOf = (line: string): RawChange[] => {
+  const [said = "", from, to] = line.split("\t");
+  if (!(said.startsWith(":") && from)) {
+    return [];
+  }
+  const [, , , blob = "", kind = ""] = said.split(" ");
+  return [{ blob, kind, from, ...(to ? { to } : {}) }];
+};
+
 /**
- * One commit's `--name-status` lines, with a delete and an add of the same
+ * One commit's changes, with a delete and an add of the same
  * file name in two folders read as a move (`R000`): git pairs a rename only
  * by content, and a file moved and rewritten in one commit (a task put back
  * as it comes out of the archive) can fall under its threshold. A name
  * deleted or added more than once in the commit is left as git said.
  */
-const movesByName = (lines: string[]): string[] => {
-  const byName = (kind: string) => {
-    const paths = new Map<string, string[]>();
-    for (const line of lines) {
-      const [code = "", path = ""] = line.split("\t");
-      if (code.startsWith(kind) && path) {
-        const name = basename(path);
-        paths.set(name, [...(paths.get(name) ?? []), path]);
-      }
-    }
-    return paths;
-  };
+const movesByName = (changes: RawChange[]): RawChange[] => {
+  const byName = (kind: string) =>
+    Map.groupBy(
+      changes.filter((change) => change.kind.startsWith(kind)),
+      (change) => basename(change.from)
+    );
   const deleted = byName("D");
   const added = byName("A");
-  const moved = new Map<string, string>();
-  for (const [name, [from, ...others]] of deleted) {
-    const to = added.get(name);
-    if (from && others.length === 0 && to?.length === 1) {
-      moved.set(from, to[0]);
+  /** Each delete an add of its name answers, by the path it left. */
+  const moved = new Map<string, RawChange>();
+  for (const [name, gone] of deleted) {
+    const came = added.get(name);
+    if (gone.length === 1 && came?.length === 1) {
+      moved.set(gone[0].from, came[0]);
     }
   }
   if (moved.size === 0) {
-    return lines;
+    return changes;
   }
-  const to = new Set(moved.values());
-  return lines.flatMap((line) => {
-    const [code = "", path = ""] = line.split("\t");
-    if (code.startsWith("A") && to.has(path)) {
+  const arrived = new Set(moved.values());
+  return changes.flatMap((change) => {
+    if (arrived.has(change)) {
       return [];
     }
-    const target = code.startsWith("D") ? moved.get(path) : undefined;
-    return target ? [`R000\t${path}\t${target}`] : [line];
+    const came = change.kind.startsWith("D")
+      ? moved.get(change.from)
+      : undefined;
+    return came
+      ? [{ blob: came.blob, kind: "R000", from: change.from, to: came.from }]
+      : [change];
   });
 };
 
-/** One `--name-status` line of the commit `made`, as {@link applyLog} reads it. */
+/** One change of the commit `made`, as {@link applyLog} reads it. */
 const applyChange = (
   times: Map<string, FolderFileTimes>,
   ever: Set<string>,
   own: Map<string, FolderFileChange[]>,
-  line: string,
+  { blob, kind, from, to }: RawChange,
   made: FolderLogCommit
 ): void => {
-  const [kind = "", from = "", to] = line.split("\t");
-  if (!from) {
-    return;
-  }
   ever.add(from);
   if (to) {
     ever.add(to);
@@ -2641,11 +2672,12 @@ const applyChange = (
   }
   let change: FolderFileChange;
   if (renamed) {
-    change = { change: "renamed", commit: made, from, path };
+    change = { blob, change: "renamed", commit: made, from, path };
   } else if (deleted) {
-    change = { change: "deleted", commit: made, path };
+    change = { blob, change: "deleted", commit: made, path };
   } else {
     change = {
+      blob,
       change: kind.startsWith("A") ? "added" : "modified",
       commit: made,
       path,
@@ -2692,7 +2724,8 @@ const timesAt = async (
     "--reverse",
     `--format=${LOG_FORMAT}`,
     "-M",
-    "--name-status",
+    "--raw",
+    "--no-abbrev",
     from ? `${from.head}..${tip}` : tip,
     "--",
     ...(rel ? [rel] : []),
@@ -2700,7 +2733,7 @@ const timesAt = async (
   if (out instanceof ElysiaStatus) {
     return out;
   }
-  applyLog(times, ever, out);
+  await applyLog(times, ever, out);
   const read: FolderTimes = { head: tip, times, ever };
   return read;
 };

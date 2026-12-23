@@ -46,7 +46,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { z } from "zod";
-import { nextTurn } from "../lifetime";
+import { nextTurn } from "../next-turn";
 import { movedOwnFolder, repositoryOf } from "../own-folder";
 import type { BoardChange } from "./board-log";
 import { freeControlled } from "./control";

@@ -1,4 +1,4 @@
-import { nextTurn } from "./lifetime";
+import { nextTurn } from "./next-turn";
 
 /**
  * The hub's wiring parts: a port for a dependency cycle's edge, filled once
@@ -37,7 +37,7 @@ export interface BootStep {
 
 /**
  * Starts the serving hub's work once it listens, each step in the list's
- * order and on a turn of the loop of its own (lifetime.ts `nextTurn`), so
+ * order and on a turn of the loop of its own (next-turn.ts `nextTurn`), so
  * the requests and frames waiting are answered between them; settles once
  * every step has begun. A step that throws is said with its name, and the
  * steps after it still begin, as a timer's failed run is (lifetime.ts).

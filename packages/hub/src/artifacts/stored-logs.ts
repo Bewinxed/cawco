@@ -15,7 +15,7 @@
 import { clearOfRetired, readRetired } from "@cawco/core/doc-swap";
 import { applyUpdate, Doc, encodeStateAsUpdate } from "yjs";
 import type { ArtifactsDb } from "../db/artifacts";
-import { nextTurn } from "../lifetime";
+import { nextTurn } from "../next-turn";
 import {
   type ArtifactDocs,
   COMPACT_FLOOR_BYTES,

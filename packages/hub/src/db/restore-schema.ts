@@ -46,8 +46,14 @@ import {
 } from "@cawco/core/migration-state";
 import { type BunSQLiteDatabase, drizzle } from "drizzle-orm/bun-sqlite";
 import { z } from "zod";
+import { nextTurn } from "../next-turn";
 import { type ProjectRows, sqliteValue } from "./forget";
-import { applyMigrations, migrateTo, runOpenedSteps } from "./migrate";
+import {
+  applyMigrations,
+  inOneTransaction,
+  migrateTo,
+  runOpenedSteps,
+} from "./migrate";
 
 /** The migrations a record's hub had applied when it was made, as `__drizzle_migrations` records each. */
 export const RecordMigrationsSchema = z.array(
@@ -220,7 +226,7 @@ export const migratedRows = async (
     // Rows go in as the record keeps them, naming rows the live database
     // holds (its sessions, its accounts): no key is checked here.
     db.$client.run("PRAGMA foreign_keys = OFF");
-    for (const kept of rows.tables) {
+    const placed = rows.tables.map((kept) => {
       const columns = new Map(
         db.$client
           .query<{ hidden: number; name: string }, [string]>(
@@ -229,21 +235,31 @@ export const migratedRows = async (
           .all(kept.table)
           .map((column) => [column.name, column.hidden])
       );
+      return { columns, kept };
+    });
+    for (const { columns, kept } of placed) {
       const missing = kept.columns.find((column) => !columns.has(column));
       if (missing !== undefined) {
         return { ok: false, missing: `${kept.table}.${missing}` };
       }
-      // A generated column is made again from what it is generated from.
-      const used = kept.columns.flatMap((column, at) =>
-        columns.get(column) === 0 ? [{ column, at }] : []
-      );
-      const insert = db.$client.query(
-        `INSERT INTO ${quoted(kept.table)} (${used.map((one) => quoted(one.column)).join(", ")}) VALUES (${used.map(() => "?").join(", ")})`
-      );
-      for (const row of kept.rows) {
-        insert.run(...used.map((one) => sqliteValue(row[one.at])));
-      }
     }
+    // One commit for them all: each row's own waited on the disk, 12.6 s
+    // for a project of 774 tasks.
+    await inOneTransaction(db.$client, async () => {
+      for (const { columns, kept } of placed) {
+        // A generated column is made again from what it is generated from.
+        const used = kept.columns.flatMap((column, at) =>
+          columns.get(column) === 0 ? [{ column, at }] : []
+        );
+        const insert = db.$client.query(
+          `INSERT INTO ${quoted(kept.table)} (${used.map((one) => quoted(one.column)).join(", ")}) VALUES (${used.map(() => "?").join(", ")})`
+        );
+        for (const row of kept.rows) {
+          insert.run(...used.map((one) => sqliteValue(row[one.at])));
+        }
+        await nextTurn();
+      }
+    });
     await applyMigrations(db, db.$client, path);
     runOpenedSteps(db);
     return { ok: true, tables: readOut(db) };
