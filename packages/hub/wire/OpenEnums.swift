@@ -12158,6 +12158,7 @@ public enum OpenEnums {
         case off
         case room
         case soon
+        case stays
         case work
         /// A value this app does not know: a newer hub's.
         case unrecognized(String)
@@ -12170,6 +12171,7 @@ public enum OpenEnums {
             case "off": self = .off
             case "room": self = .room
             case "soon": self = .soon
+            case "stays": self = .stays
             case "work": self = .work
             default: self = .unrecognized(rawValue)
             }
@@ -12183,6 +12185,7 @@ public enum OpenEnums {
             case .off: "off"
             case .room: "room"
             case .soon: "soon"
+            case .stays: "stays"
             case .work: "work"
             case let .unrecognized(rawValue): rawValue
             }
@@ -12192,7 +12195,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.fork, .free, .full, .off, .room, .soon, .work]
+        public static let allCases: [Self] = [.fork, .free, .full, .off, .room, .soon, .stays, .work]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

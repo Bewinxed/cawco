@@ -562,6 +562,11 @@ export interface NeutralAssistantMessage {
    * carry them, so it draws no row of its own.
    */
   failedSends?: string[];
+  /**
+   * With an {@link error} at its account's limit: when that limit resets,
+   * epoch ms, as Claude Code last reported it (its `rate_limit_event`).
+   */
+  limitResetsAt?: number;
   message: {
     model?: string;
     content: NeutralAssistantBlock[];
@@ -1029,6 +1034,11 @@ export interface NeutralResultMessage {
   is_error: boolean;
   /** Agent receive time of the last main-loop requesting status, epoch ms. */
   lastRequestAt?: number;
+  /**
+   * With {@link atLimit}: when that limit resets, epoch ms, as the refusal
+   * named it. Absent when it named none.
+   */
+  limitResetsAt?: number;
   /**
    * pi and OpenCode: the provider refused the account the use of the
    * turn's model, by the structured refusal its harness handed over (core

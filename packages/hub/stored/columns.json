@@ -4608,6 +4608,7 @@
                   "free",
                   "room",
                   "soon",
+                  "stays",
                   "work"
                 ]
               },
@@ -4942,6 +4943,10 @@
                     ]
                   }
                 ]
+              },
+              "unknownReset": {
+                "type": "boolean",
+                "const": true
               },
               "resetsAt": {
                 "type": [
@@ -9833,6 +9838,7 @@
               "free",
               "room",
               "soon",
+              "stays",
               "work"
             ]
           },
@@ -9924,6 +9930,10 @@
                 ]
               }
             ]
+          },
+          "unknownReset": {
+            "type": "boolean",
+            "const": true
           },
           "resetsAt": {
             "type": [
@@ -11493,6 +11503,7 @@
               "free",
               "room",
               "soon",
+              "stays",
               "work"
             ]
           },
@@ -11827,6 +11838,10 @@
                 ]
               }
             ]
+          },
+          "unknownReset": {
+            "type": "boolean",
+            "const": true
           },
           "resetsAt": {
             "type": [

@@ -40488,7 +40488,7 @@
                     "$ref": "#/components/schemas/NamedAccount"
                   },
                   "because": {
-                    "description": "Absent: a work item's session whose project has Caw off, where nothing wakes a model.",
+                    "description": "Absent, with no {@link unknownReset}: a work item's session whose project has Caw off, where nothing wakes a model.",
                     "anyOf": [
                       {
                         "type": "object",
@@ -40546,6 +40546,11 @@
                   "resetsAt": {
                     "description": "When that limit resets, epoch ms; null when nothing said.",
                     "type": "number"
+                  },
+                  "unknownReset": {
+                    "description": "Its refusal named no reset and none could be read, on an account or\na sign-in nothing moves it off, so there is no moment to hold it\nuntil: its turn ended as a failed one.",
+                    "const": true,
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -56018,6 +56023,10 @@
               "type": "string"
             }
           },
+          "limitResetsAt": {
+            "description": "With an {@link error} at its account's limit: when that limit resets,\nepoch ms, as Claude Code last reported it (its `rate_limit_event`).",
+            "type": "number"
+          },
           "message": {
             "type": "object",
             "properties": {
@@ -56708,6 +56717,10 @@
           },
           "lastRequestAt": {
             "description": "Agent receive time of the last main-loop requesting status, epoch ms.",
+            "type": "number"
+          },
+          "limitResetsAt": {
+            "description": "With {@link atLimit}: when that limit resets, epoch ms, as the refusal\nnamed it. Absent when it named none.",
             "type": "number"
           },
           "modelRefused": {
@@ -57668,7 +57681,7 @@
                     "$ref": "#/components/schemas/NamedAccount"
                   },
                   "because": {
-                    "description": "Absent: a work item's session whose project has Caw off, where nothing wakes a model.",
+                    "description": "Absent, with no {@link unknownReset}: a work item's session whose project has Caw off, where nothing wakes a model.",
                     "anyOf": [
                       {
                         "type": "object",
@@ -57726,6 +57739,11 @@
                   "resetsAt": {
                     "description": "When that limit resets, epoch ms; null when nothing said.",
                     "type": "number"
+                  },
+                  "unknownReset": {
+                    "description": "Its refusal named no reset and none could be read, on an account or\na sign-in nothing moves it off, so there is no moment to hold it\nuntil: its turn ended as a failed one.",
+                    "const": true,
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -73174,7 +73192,7 @@
         ]
       },
       "WaitReason": {
-        "description": "Why a session at its account's limit waits rather than moving: moving is\nswitched off, no account can take it now (`full`), its own account resets\nwithin the wait the policy allows (`soon`), or its prompt cache lasts past\nthat reset, so waiting costs nothing where a move re-reads it cold\n(`free`). `fork`, `room` and `work` are history only: lines a hub stored\nwhile a fork stayed on its origin's account, when admission kept a share\nof each account's room from moves, and while a delegate's work could be\nset to carry on after its own account's reset;\nnever written now, still read.",
+        "description": "Why a session at its account's limit waits rather than moving: moving is\nswitched off, no account can take it now (`full`), its own account resets\nwithin the wait the policy allows (`soon`), or its prompt cache lasts past\nthat reset, so waiting costs nothing where a move re-reads it cold\n(`free`), or it is on an account or a sign-in no session is moved off by\nitself (`stays`). `fork`, `room` and `work` are history only: lines a hub stored\nwhile a fork stayed on its origin's account, when admission kept a share\nof each account's room from moves, and while a delegate's work could be\nset to carry on after its own account's reset;\nnever written now, still read.",
         "type": "string",
         "enum": [
           "fork",
@@ -73183,6 +73201,7 @@
           "off",
           "room",
           "soon",
+          "stays",
           "work"
         ]
       },

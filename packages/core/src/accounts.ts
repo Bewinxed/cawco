@@ -15,8 +15,16 @@
  * Browser-safe: types and pure functions only.
  */
 
-import { nullable, object, optional, safeParse, string } from "valibot";
 import {
+  nullable,
+  object,
+  optional,
+  safeParse,
+  string,
+  unknown,
+} from "valibot";
+import {
+  ACCOUNT_HUES,
   type AccountHue,
   type ColdMove,
   type CompactMethod,
@@ -32,8 +40,9 @@ import {
   type AgyMethod,
   agyMethodKind,
 } from "./harness/agy-account";
-import { HARNESSES, type HarnessKind } from "./harness/kinds";
+import { HARNESSES, type HarnessKind, harnessName } from "./harness/kinds";
 import { harnessesWith, traitsOf } from "./harness/traits";
+import { MINUTE_MS } from "./time";
 import type { LimitWindow } from "./usage/types";
 import { accountsWords } from "./words/accounts";
 
@@ -139,11 +148,12 @@ export const LIMITED_PROVIDERS: readonly AccountProvider[] = [
 /**
  * The limit-reading providers whose sessions CawCo carries at a limit: one
  * that hits it waits on its reset there or moves to another account, and a
- * rebalance moves sessions between their accounts. Antigravity's are left
- * where they run: no account move ever takes one (tsk-340, after Google's
- * FAQ: "automating account rotation, is not supported under consumer
- * plans"), and a turn at its limit says when it resets (agent
- * harnesses/agy-outcome.ts).
+ * rebalance moves sessions between their accounts. Antigravity's are never
+ * moved (tsk-340, after Google's FAQ: "automating account rotation, is not
+ * supported under consumer plans"): one at its limit is held where it is
+ * until the reset its refusal names (agent harnesses/agy-outcome.ts) or its
+ * account's windows read, as is a session on any other account or on its
+ * machine's own sign-in (hub at-limit.ts `Seat`).
  */
 export const AT_LIMIT_PROVIDERS: readonly AccountProvider[] =
   LIMITED_PROVIDERS.filter((provider) => provider !== AGY_PROVIDER);
@@ -1210,6 +1220,8 @@ export interface ProviderRefusal {
    * Code copies it onto its error frame (`api_error_type`).
    */
   errorType?: string;
+  /** When the limit that refused it resets, epoch ms, as the provider's answer names it ({@link providerErrorOf}). */
+  resetsAt?: number;
   status?: number;
   type?: string;
 }
@@ -1271,22 +1283,27 @@ export const modelNotEnabled = ({
 /**
  * A provider's error answer, as OpenAI-shaped APIs give it
  * (`{"error":{"code":…,"type":…}}`) and Anthropic-shaped ones
- * (`{"type":"error","error":{"type":…}}`).
+ * (`{"type":"error","error":{"type":…}}`). ChatGPT's `usage_limit_reached`
+ * says when the limit resets beside them (`resets_at`, epoch seconds, as
+ * pi-ai's openai-codex-responses.js reads it).
  */
 const ERROR_BODY = object({
   error: object({
     code: optional(nullable(string())),
     type: optional(nullable(string())),
+    // Read for its number alone: another provider's field of the name is none.
+    resets_at: optional(unknown()),
   }),
 });
 
 /**
  * The provider's own error code and type in the body of its error answer,
- * when that is JSON that names them; neither for any other body.
+ * and when its limit resets, each when that is JSON that names it; none for
+ * any other body.
  */
 export const providerErrorOf = (
   body: string | undefined
-): Pick<ProviderRefusal, "code" | "errorType"> => {
+): Pick<ProviderRefusal, "code" | "errorType" | "resetsAt"> => {
   if (!body) {
     return {};
   }
@@ -1300,12 +1317,25 @@ export const providerErrorOf = (
   if (!parsed.success) {
     return {};
   }
-  const { code, type } = parsed.output.error;
+  const { code, type, resets_at: resets } = parsed.output.error;
   return {
     ...(code ? { code } : {}),
     ...(type ? { errorType: type } : {}),
+    ...(typeof resets === "number" && resets > 0
+      ? { resetsAt: resets * 1000 }
+      : {}),
   };
 };
+
+/**
+ * How long a wait a provider asks for beside a refusal is still a pause
+ * between requests, as at a rate limit of minutes, and how long after a turn
+ * a provider failed the hub has its session try again (hub
+ * provider-retries.ts). Only a longer one is read as a usage limit's reset:
+ * a session held for each pause would run a refused turn at every one, with
+ * no end.
+ */
+export const PROVIDER_PAUSE_MS = 5 * MINUTE_MS;
 
 /** The harnesses' sorts of a provider refusing at the account's limits: OpenCode's, then Claude Code's. */
 const LIMIT_TYPES: ReadonlySet<string> = new Set([
@@ -1640,19 +1670,39 @@ export const namedAccount = (
   hue: account.hue,
 });
 
+/** What the machine's own sign-in is named by in a line's place of an account ({@link ownSignin}). */
+const OWN_SIGNIN = "own-signin:";
+
+/**
+ * The sign-in a session with no account of CawCo's runs on, its machine's
+ * own of its harness, as a line names an account: by its harness ("Claude
+ * Code"). Its hue is no account's, so a screen draws it in the neutral ink
+ * ({@link isOwnSignin}).
+ */
+export const ownSignin = (harness: HarnessKind): NamedAccount => ({
+  id: `${OWN_SIGNIN}${harness}`,
+  name: harnessName(harness),
+  hue: ACCOUNT_HUES[0],
+});
+
+/** Whether a line's account is a machine's own sign-in ({@link ownSignin}). */
+export const isOwnSignin = (named: Pick<NamedAccount, "id">): boolean =>
+  named.id.startsWith(OWN_SIGNIN);
+
 /**
  * Why a session at its account's limit waits rather than moving: moving is
  * switched off, no account can take it now (`full`), its own account resets
  * within the wait the policy allows (`soon`), or its prompt cache lasts past
  * that reset, so waiting costs nothing where a move re-reads it cold
- * (`free`). `fork`, `room` and `work` are history only: lines a hub stored
+ * (`free`), or it is on an account or a sign-in no session is moved off by
+ * itself (`stays`). `fork`, `room` and `work` are history only: lines a hub stored
  * while a fork stayed on its origin's account, when admission kept a share
  * of each account's room from moves, and while a delegate's work could be
  * set to carry on after its own account's reset;
  * never written now, still read.
  */
 export type WaitReason =
-  "fork" | "off" | "full" | "free" | "room" | "soon" | "work";
+  "fork" | "off" | "full" | "free" | "room" | "soon" | "stays" | "work";
 
 /**
  * Why another account didn't take a session held at its limit, or, for one
@@ -1906,8 +1956,14 @@ export type AccountMove =
        */
       kind: "stopped";
       account: NamedAccount;
-      /** Absent: a work item's session whose project has Caw off, where nothing wakes a model. */
+      /** Absent, with no {@link unknownReset}: a work item's session whose project has Caw off, where nothing wakes a model. */
       because?: StoppedBecause;
+      /**
+       * Its refusal named no reset and none could be read, on an account or
+       * a sign-in nothing moves it off, so there is no moment to hold it
+       * until: its turn ended as a failed one.
+       */
+      unknownReset?: true;
       /** When that limit resets, epoch ms; null when nothing said. */
       resetsAt: number | null;
     }

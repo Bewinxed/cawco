@@ -3606,8 +3606,8 @@ export const accountBench = sqliteTable(
  */
 export const limitHolds = sqliteTable("limit_holds", {
   instanceId: sessionColumn("instance_id").primaryKey(),
-  /** The account at its limit. */
-  accountId: text("account_id").notNull(),
+  /** The account at its limit; null for the machine's own sign-in. */
+  accountId: text("account_id"),
   until: timestamp("until"),
   staleAt: timestamp("stale_at"),
   laterTo: text("later_to"),
@@ -3624,13 +3624,15 @@ export const limitHolds = sqliteTable("limit_holds", {
  * the row away; a turn under way since `at` (`instances.turnOpenAt`) has
  * carried it on already, and one the person stopped since is theirs (db
  * at-limit.ts `standingStops`). One that stands with nothing to carry it on
- * is held (at-limit.ts `holdStops`). `accountId`: the account that refused it; null for the
+ * is held (at-limit.ts `holdStops`). `resetsAt`: when the limit resets, as
+ * the refusal named it; null when it named none. `accountId`: the account that refused it; null for the
  * machine's own sign-in.
  */
 export const limitStops = sqliteTable("limit_stops", {
   instanceId: sessionColumn("instance_id").primaryKey(),
   accountId: text("account_id"),
   at: timestamp("at").notNull(),
+  resetsAt: timestamp("resets_at"),
 });
 
 /**

@@ -1,10 +1,6 @@
 /** The frames inside a turn and its end: asks, pulses, naming, retries, the end, and what observes it. */
 
-import {
-  AT_LIMIT_PROVIDERS,
-  modelNotEnabled,
-  outOfCredit,
-} from "@cawco/core/accounts";
+import { modelNotEnabled, outOfCredit } from "@cawco/core/accounts";
 import { FULL_SEND_ANSWER } from "@cawco/core/asks";
 import { pulseAtWork } from "@cawco/core/fleet-watch";
 import type { ArrivingAsk } from "@cawco/core/frames";
@@ -518,16 +514,7 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
         neutral.is_error &&
         neutral.atLimit === true
       ) {
-        const [limited] = ctx.db.getInstancesByIds([message.instanceId]);
-        const provider = limited?.accountId
-          ? ctx.db.accounts.get(limited.accountId)?.provider
-          : undefined;
-        // Only a provider whose sessions CawCo carries at a limit
-        // (core `AT_LIMIT_PROVIDERS`): its reset is known, so the session
-        // waits for it or moves.
-        if (provider && AT_LIMIT_PROVIDERS.includes(provider)) {
-          ctx.limitRefused.add(message.instanceId);
-        }
+        ctx.limitRefused.add(message.instanceId);
       }
       // A turn an interrupt cut ends as the cut, whatever it was refused
       // for: whoever cut it says what comes next.
@@ -607,7 +594,7 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
       } else if (
         neutral.type === "result" &&
         ctx.limitRefused.delete(message.instanceId) &&
-        ctx.atLimit.manages(message.instanceId)
+        ctx.atLimit.carries(message.instanceId, neutral.limitResetsAt)
       ) {
         // A turn its account's limit refused: nothing ended. The
         // session is held, moved or continued; no report goes up,

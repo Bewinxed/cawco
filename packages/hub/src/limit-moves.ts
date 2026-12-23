@@ -2260,7 +2260,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     const from = row?.accountId
       ? ctx.db.accounts.get(row.accountId)
       : undefined;
-    if (!(row && from && ctx.atLimit.manages(instanceId))) {
+    if (!(row && from)) {
       return;
     }
     // A move owed to its next launch off this refusal is the controller's

@@ -20,7 +20,7 @@ import { signedInOn } from "./placement";
 const stoppedOnPlan = (db: DbShape, instanceId: string): boolean => {
   const held = db.atLimit.hold(instanceId);
   if (held) {
-    const plan = db.accounts.get(held.accountId);
+    const plan = held.accountId ? db.accounts.get(held.accountId) : undefined;
     return (
       plan !== undefined &&
       plan.provider === CHATGPT_PROVIDER &&

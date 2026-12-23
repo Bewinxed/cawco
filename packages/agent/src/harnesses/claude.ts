@@ -207,6 +207,7 @@ import { resumeCursor } from "@cawco/core/stream";
 import { withPastedText } from "@cawco/core/transcript-rules";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { unhandled } from "@cawco/core/unhandled";
+import { observedReading } from "@cawco/core/usage/observed";
 import { configurePage } from "@cawco/core/words/configure";
 import { deniedToolWords } from "@cawco/core/words/denied-tools";
 import { harnessWords } from "@cawco/core/words/harness";
@@ -2700,6 +2701,13 @@ class ClaudeSession implements HarnessSession {
   #answeredBy: string | undefined;
   /** Whether that message was its account's limit refusing the request: said again on the turn's result (`atLimit`). */
   #refusedAtLimit = false;
+  /**
+   * When the limit that refuses its account resets, epoch ms, as the CLI's
+   * last `rate_limit_event` said it (core `observedReading`); undefined once
+   * one says the account takes requests again. The CLI says a limit only as
+   * it moves, so a later turn the same limit refuses comes with no event.
+   */
+  #limitResetsAt: number | undefined;
   #startedOn: string | undefined;
   /**
    * The auto-compact window its CLI was handed, which caps its model's
@@ -3289,6 +3297,9 @@ class ClaudeSession implements HarnessSession {
         // headers, the only source CawCo has: passed to the hub as the
         // session's account's reading, and never a transcript frame.
         if (message.type === "rate_limit_event") {
+          const { exhausted } = observedReading(message.rate_limit_info);
+          const resetsAt = Date.parse(exhausted?.resetsAt ?? "");
+          this.#limitResetsAt = Number.isNaN(resetsAt) ? undefined : resetsAt;
           ctx.frame({
             type: "system",
             subtype: RATE_LIMIT_READ,
@@ -3335,6 +3346,14 @@ class ClaudeSession implements HarnessSession {
         const neutral = toNeutral(message, recovered);
         if (!neutral) {
           continue;
+        }
+        if (
+          neutral.type === "assistant" &&
+          !neutral.parent_tool_use_id &&
+          this.#refusedAtLimit &&
+          this.#limitResetsAt !== undefined
+        ) {
+          neutral.limitResetsAt = this.#limitResetsAt;
         }
         // The session-start hooks that failed go out as this run's first
         // prompt is taken up: where the CLI stores them, ahead of that
@@ -3403,6 +3422,9 @@ class ClaudeSession implements HarnessSession {
             this.#refusedAtLimit
           ) {
             neutral.atLimit = true;
+            if (this.#limitResetsAt !== undefined) {
+              neutral.limitResetsAt = this.#limitResetsAt;
+            }
           }
           this.#refusedAtLimit = false;
           // What will wake it as the turn ends: the CLI's background tasks

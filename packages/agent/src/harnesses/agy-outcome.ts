@@ -17,7 +17,7 @@
 import { Database } from "bun:sqlite";
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
-import { providerFault } from "@cawco/core/accounts";
+import { PROVIDER_PAUSE_MS, providerFault } from "@cawco/core/accounts";
 import { AGY_APP_DATA, AGY_OWN_APP_DATA } from "@cawco/core/paths/harnesses";
 import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import { agyWords } from "@cawco/core/words/agy";
@@ -32,6 +32,8 @@ const ERROR_STEP = 17;
 const PAYLOAD_BYTES = 16_384;
 
 const QUOTA_EXHAUSTED = /\breason:QUOTA_EXHAUSTED\b/u;
+/** What names the quota's own reset, where a bare `retryDelay` may be a pause between requests. */
+const RESET_NAMED = /\bquotaReset(?:TimeStamp|Delay):|\bResets in /u;
 const RESET_TIMESTAMP = /\bquotaResetTimeStamp:([^\s\]]+)/u;
 const RESET_DELAY =
   /\b(?:quotaResetDelay|retryDelay):((?:\d+(?:\.\d+)?(?:ns|us|µs|ms|h|m|s))+)(?=[\s\]])/u;
@@ -178,7 +180,12 @@ const resetOf = (text: string, now: number): number | undefined => {
 
 /** How a turn ended badly, in CawCo's words; none for a turn that did not. */
 export type TurnFault =
-  | { atLimit: true; words: string }
+  | {
+      atLimit: true;
+      /** When the quota resets, epoch ms, as Google said it; absent when it didn't. */
+      resetsAt?: number;
+      words: string;
+    }
   | {
       atLimit?: undefined;
       /**
@@ -193,6 +200,19 @@ export type TurnFault =
       said?: string;
       words: string;
     };
+
+/** A turn the account's quota refused, with the reset its error `said` names; a short `retryDelay` alone (core `PROVIDER_PAUSE_MS`) names none. */
+const quotaFault = (said: string, now: number): TurnFault => {
+  const resetsAt = resetOf(said, now);
+  const reset =
+    resetsAt !== undefined &&
+    (RESET_NAMED.test(said) || resetsAt - now > PROVIDER_PAUSE_MS);
+  return {
+    atLimit: true,
+    ...(reset ? { resetsAt } : {}),
+    words: agyWords.quota(resetsAt),
+  };
+};
 
 /**
  * How the turn of session `sessionId` that began after step `after` ended
@@ -214,7 +234,7 @@ export const turnFault = (
   }
   const said = text ?? "";
   if (stopReason === "refusal" || QUOTA_EXHAUSTED.test(said)) {
-    return { atLimit: true, words: agyWords.quota(resetOf(said, now)) };
+    return quotaFault(said, now);
   }
   const api = API_ERROR.exec(said);
   const status = STATUS_ERROR.exec(said);
@@ -222,7 +242,7 @@ export const turnFault = (
   const name = api?.[3] ?? status?.[1];
   const message = (api?.[2] ?? status?.[3])?.trim();
   if (http === "429" || name === "RESOURCE_EXHAUSTED") {
-    return { atLimit: true, words: agyWords.quota(resetOf(said, now)) };
+    return quotaFault(said, now);
   }
   return {
     words: message ? agyWords.apiError(message) : agyWords.unknownError,

@@ -18,7 +18,9 @@
  * `#retry`); a retry at the limit of an account of CawCo's is the at-limit
  * controller's, whose harness ends the turn on it (server.ts). One at a
  * limit that says when it resets is waited for until then: a usage limit
- * ends no work.
+ * ends no work. That one is on its machine's own sign-in, its turn open while
+ * its harness waits, so its parent and the person are told until when, as of
+ * a session the hub holds ({@link createProviderRetries} `limitWait`).
  *
  * THE TURN A PROVIDER'S FAULT ENDS. A harness that spends its own retries
  * ends the turn on the error (Claude Code, pi, Codex, agy). When that error
@@ -33,7 +35,11 @@
  * restarts in the middle carries on on time.
  */
 
-import { atProviderLimit, providerFault } from "@cawco/core/accounts";
+import {
+  atProviderLimit,
+  PROVIDER_PAUSE_MS,
+  providerFault,
+} from "@cawco/core/accounts";
 import type { NeutralMessage } from "@cawco/core/session-messages";
 import { workWords } from "@cawco/core/words/work";
 import type { DbShape } from "./db";
@@ -48,7 +54,7 @@ import { isLive } from "./work-item-state";
 const PROVIDER_RETRY_DEADLINE_MS = 30 * 60_000;
 
 /** How long after a turn its provider failed the session tries again: the harness has spent its own quick retries by then. */
-const PROVIDER_AGAIN_MS = 5 * 60_000;
+const PROVIDER_AGAIN_MS = PROVIDER_PAUSE_MS;
 
 /** What a provider's retry says: its words, and when the harness tries again (ms epoch) if it said. */
 export interface ProviderRetry {
@@ -101,6 +107,7 @@ export const createProviderRetries = ({
   lifetime,
   ended,
   online,
+  waitsMoved,
 }: {
   /** Tells `instanceId`'s session, whose turn its provider failed, to carry on (work-items.ts `tellSession`). */
   again: (instanceId: string, words: string) => void;
@@ -113,7 +120,23 @@ export const createProviderRetries = ({
   ended: (instanceId: string, why: string) => void;
   /** Whether the session's machine is connected: one that is away settles its sessions as it registers. */
   online: (machineId: string) => boolean;
+  /** A session's wait at its limit began, moved or ended (`limitWait`): what says it is said again. */
+  waitsMoved: () => void;
 }) => {
+  /** The sessions whose harness waits out their limit now, by when it tries again, epoch ms. */
+  const limitWaits = new Map<string, number>();
+  /** `instanceId`'s wait at its limit is until `until` now, or over. */
+  const waitAtLimit = (instanceId: string, until: number | undefined): void => {
+    if (limitWaits.get(instanceId) === until) {
+      return;
+    }
+    if (until === undefined) {
+      limitWaits.delete(instanceId);
+    } else {
+      limitWaits.set(instanceId, until);
+    }
+    waitsMoved();
+  };
   /** Each session sitting in a provider's retry now, by id. */
   const stretches = new Map<string, Stretch>();
   /** The sessions whose running turn its provider failed: that turn's end is this module's to answer (`takesEnd`). */
@@ -220,6 +243,10 @@ export const createProviderRetries = ({
   return {
     /** The session's provider refused its turn and its harness retries, as `retry` says. */
     retry(instanceId: string, retry: ProviderRetry): void {
+      waitAtLimit(
+        instanceId,
+        retry.atLimit === true ? retry.nextAttemptAt : undefined
+      );
       const item = itemOf(instanceId);
       if (!item) {
         forget(instanceId);
@@ -295,8 +322,18 @@ export const createProviderRetries = ({
       }
     },
 
+    /** When `instanceId`'s harness tries again past its limit, epoch ms, while it waits it out itself; undefined once that moment came. */
+    limitWait(instanceId: string): number | undefined {
+      const until = limitWaits.get(instanceId);
+      return until !== undefined && until > Date.now() ? until : undefined;
+    },
+
+    /** The sessions whose harness waits out their limit ({@link limitWait}). */
+    limitWaits: (): string[] => [...limitWaits.keys()],
+
     /** The session's model said something, or its turn ended: the retry is over. */
     progress(instanceId: string): void {
+      waitAtLimit(instanceId, undefined);
       if (!faulted.has(instanceId)) {
         forget(instanceId);
       }

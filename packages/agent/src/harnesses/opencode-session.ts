@@ -740,6 +740,8 @@ interface TurnClosing {
   atLimit?: true;
   errors?: string[];
   is_error: boolean;
+  /** With {@link atLimit}: when that limit resets, epoch ms, as the provider's answer named it. */
+  limitResetsAt?: number;
   modelRefused?: true;
   outOfCredit?: true;
   providerFault?: true;
@@ -792,12 +794,16 @@ const providerRefusal = (error: {
 /** How a turn the provider's refusal of its account ended closes: an error, flagged by why. */
 const refusedClosing = (refusal: {
   kind: AccountRefusal;
+  resetsAt?: number | undefined;
   words: string;
 }): TurnClosing => ({
   subtype: "error_during_execution",
   is_error: true,
   errors: [refusal.words],
   ...REFUSAL_FLAGS[refusal.kind],
+  ...(refusal.kind === "limit" && refusal.resetsAt !== undefined
+    ? { limitResetsAt: refusal.resetsAt }
+    : {}),
 });
 
 /** Why the provider refused an account's turn, which ends it; none when it doesn't. */
@@ -1187,7 +1193,9 @@ export class OpencodeSession implements HarnessSession {
    * The provider's refusal the open turn ends on, once asked to stop: at
    * the account's usage limit, for want of credit, or of its model.
    */
-  #limitRefusal: { kind: AccountRefusal; words: string } | undefined;
+  #limitRefusal:
+    | { kind: AccountRefusal; resetsAt: number | undefined; words: string }
+    | undefined;
   /** Armed while a turn waits on the provider without any server event; see STALLED_TURN_MS. */
   /** Ends the stall notice's wait, while one is armed. */
   #stallTimer: (() => void) | undefined;
@@ -1814,7 +1822,8 @@ export class OpencodeSession implements HarnessSession {
         this.#turnEnded();
         break;
       case "session.execution.failed": {
-        const refused = refusalOf(providerRefusal(event.data.error));
+        const refusal = providerRefusal(event.data.error);
+        const refused = refusalOf(refusal);
         // OpenCode files every 401 and 403 as `provider.auth`; a 403 that
         // refused the turn's model (core `modelNotEnabled`) says nothing of
         // the sign-in, which stays as it was.
@@ -1834,9 +1843,10 @@ export class OpencodeSession implements HarnessSession {
           is_error: true,
           errors: [errorText(event.data.error)],
           ...refusalFlags(refused),
-          ...(providerFault(providerRefusal(event.data.error))
-            ? { providerFault: true }
+          ...(refused === "limit" && refusal.resetsAt !== undefined
+            ? { limitResetsAt: refusal.resetsAt }
             : {}),
+          ...(providerFault(refusal) ? { providerFault: true } : {}),
         });
         break;
       }
@@ -2200,7 +2210,8 @@ export class OpencodeSession implements HarnessSession {
     next: number
   ): void {
     const { message } = error;
-    const kind = refusalOf(providerRefusal(error));
+    const refused = providerRefusal(error);
+    const kind = refusalOf(refused);
     const atLimit = kind === "limit";
     this.#turnRevision += 1;
     this.#busyValue = true;
@@ -2223,10 +2234,11 @@ export class OpencodeSession implements HarnessSession {
       });
     }
     if (this.account !== undefined && kind) {
-      this.refuseAtLimit(message, kind).catch((cause: unknown) =>
-        console.warn(
-          `[opencode] ${this.instanceId}: could not end the turn at its limit: ${errorText(cause)}`
-        )
+      this.refuseAtLimit(message, kind, refused.resetsAt).catch(
+        (cause: unknown) =>
+          console.warn(
+            `[opencode] ${this.instanceId}: could not end the turn at its limit: ${errorText(cause)}`
+          )
       );
     }
   }
@@ -2283,6 +2295,9 @@ export class OpencodeSession implements HarnessSession {
       is_error: result?.is_error ?? false,
       ...(result?.errors ? { errors: result.errors } : {}),
       ...refusalFlagsOn(result),
+      ...(result?.limitResetsAt === undefined
+        ? {}
+        : { limitResetsAt: result.limitResetsAt }),
       ...(result?.serverStopped ? { serverStopped: true } : {}),
       total_cost_usd: this.#costBase + turnCost,
       turnUsage,
@@ -3948,12 +3963,14 @@ export class OpencodeSession implements HarnessSession {
    */
   async refuseAtLimit(
     error: string,
-    kind: AccountRefusal = "limit"
+    kind: AccountRefusal = "limit",
+    /** When the limit resets, epoch ms, when the provider's answer named it. */
+    resetsAt?: number
   ): Promise<void> {
     if (!this.#turnOpen || this.#limitRefusal) {
       return;
     }
-    this.#limitRefusal = { kind, words: error };
+    this.#limitRefusal = { kind, resetsAt, words: error };
     console.info(
       `[opencode] ${this.instanceId}: ${REFUSAL_LINES[kind]}; ending the turn on it`
     );

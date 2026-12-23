@@ -22,7 +22,11 @@
  * work. Never itself, never a continuation's summariser.
  */
 
-import { accountNameAmong } from "@cawco/core/accounts";
+import {
+  type AccountBench,
+  type AccountReading,
+  accountNameAmong,
+} from "@cawco/core/accounts";
 import { answerShare } from "@cawco/core/prompt-budget";
 import type { InstanceRow } from "@cawco/core/protocol";
 import type {
@@ -30,6 +34,7 @@ import type {
   NeutralUserMessage,
 } from "@cawco/core/session-messages";
 import type { DbShape } from "./db";
+import type { LimitStop } from "./db/at-limit";
 import type { SentMessageRow } from "./db/sends";
 import { refusedUntil } from "./limit-decision";
 import { redactSecrets } from "./secret-filter";
@@ -298,6 +303,32 @@ const saidOf = async (
 });
 
 /**
+ * When a session on `model` stopped at `stop` can go on, epoch ms: the
+ * account's reset by its bench and windows, else the one its refusal named;
+ * "now" once that has passed, or the account's windows read as open; null
+ * when nothing says.
+ */
+const resumesAt = (
+  stop: LimitStop,
+  model: string | null,
+  bench: AccountBench[],
+  readings: readonly AccountReading[],
+  now: number
+): number | "now" | null => {
+  const reading = readings.find((one) => one.accountId === stop.accountId);
+  const read = stop.accountId
+    ? refusedUntil(bench, reading, stop.accountId, model, now)
+    : null;
+  if (read !== null) {
+    return read;
+  }
+  if (stop.resetsAt !== null) {
+    return stop.resetsAt > now ? stop.resetsAt : "now";
+  }
+  return reading ? "now" : null;
+};
+
+/**
  * What the hub stores of `rows` past their rows (their account, what they
  * last read, the person's last message, a standing stop at a usage limit
  * and when it can go on), by id; `stops` the standing stops by id.
@@ -305,7 +336,7 @@ const saidOf = async (
 const sessionFacts = async (
   db: Pick<DbShape, "accounts" | "latestSends">,
   rows: readonly InstanceRow[],
-  stops: ReadonlyMap<string, { accountId: string | null; at: number }>,
+  stops: ReadonlyMap<string, LimitStop>,
   now: number
 ): Promise<Map<string, SessionFacts>> => {
   const accounts = db.accounts.list();
@@ -321,7 +352,6 @@ const sessionFacts = async (
     const readAt = ms(sends.read?.readAt);
     const personAt = ms(sends.person?.acceptedAt);
     const stop = stops.get(row.id);
-    const refusing = stop?.accountId ?? null;
     out.set(row.id, {
       account: nameOf(row.accountId),
       interactedAt: personAt,
@@ -336,18 +366,7 @@ const sessionFacts = async (
       stop: stop
         ? {
             at: stop.at,
-            resumes: refusing
-              ? (refusedUntil(
-                  bench,
-                  readings.find((one) => one.accountId === refusing),
-                  refusing,
-                  row.model ?? null,
-                  now
-                ) ??
-                (readings.some((one) => one.accountId === refusing)
-                  ? "now"
-                  : null))
-              : null,
+            resumes: resumesAt(stop, row.model ?? null, bench, readings, now),
           }
         : null,
     });
