@@ -1013,6 +1013,8 @@ export const TUNE_PREVIEWED = "cawco:tune-previewed";
 export const TUNE_CLEAR = "cawco:tune-clear";
 /** Panel → page: these changes were written (or handed to the agent, `by`); draw them from the files once they arrive, and say whether every element carries them. */
 export const TUNE_KEPT = "cawco:tune-kept";
+/** Page → panel: the page has read what the check of a keep compares with ({@link TuneChecking}): its files may be written. */
+export const TUNE_CHECKING = "cawco:tune-checking";
 /** Page → panel: what the written changes give once the files reached the page. */
 export const TUNE_CHECKED = "cawco:tune-checked";
 /** Panel → page: a keep's writes are in the files now ({@link TuneWrittenMessage}), so an update stamped since holds them. A page its server sends as a file of the project's ({@link TUNE_AS_WRITTEN_DATA}) loads again for them: nothing that server runs updates it. */
@@ -1210,9 +1212,14 @@ export interface TuneKeptMessage {
   /** When the write began, epoch ms: an update that landed since may be the write's, one that reached the page before this word among them. */
   since: number;
 }
-/** The files a keep wrote, each with when ({@link TuneWrote.at}). */
+/** The files a keep wrote, each with when ({@link TuneWrote.at}); and its checks none of whose changes was written (the write failed, or the hub refused each), by their ask, which draw nothing more. */
 export interface TuneWrittenMessage {
+  unwritten: number[];
   wrote: { at: number; file: string }[];
+}
+/** A keep's check is made: what its elements computed before a file it writes could land. */
+export interface TuneChecking {
+  ask: number;
 }
 export interface TuneChecked {
   ask: number;
@@ -1531,6 +1538,8 @@ export const tuneCheckedOf = readAs<TuneChecked>(
     ),
   })
 );
+/** A keep's check made, as the panel reads it. */
+export const tuneCheckingOf = readAs<TuneChecking>(object({ ask: number() }));
 /** A read under way, as the panel reads it. */
 export const tuneReadingOf = readAs<TuneReading>(object({ name: string() }));
 /** A grip moved or acted on, as the panel reads it. */
@@ -1604,6 +1613,7 @@ export const tuneKeptOf = (value: unknown): TuneKeptMessage | null => {
 };
 
 const WROTE_AT = object({
+  unwritten: array(number()),
   wrote: array(object({ at: number(), file: string() })),
 });
 export const tuneWroteAtOf = readAs<TuneWrittenMessage>(WROTE_AT);
