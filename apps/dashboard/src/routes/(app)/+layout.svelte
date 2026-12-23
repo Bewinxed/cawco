@@ -12,6 +12,7 @@
   import CanvasStages from "#lib/cawco/canvas/CanvasStages.svelte";
   import { ensureConnected } from "#lib/cawco/client.svelte.js";
   import { GROUPS } from "#lib/cawco/config/sections.js";
+  import Onboarding from "#lib/cawco/first-run/Onboarding.svelte";
   import { PREFETCHES as CAW_PREFETCHES } from "#lib/cawco/home/Caw.svelte";
   import {
     hubAuth,
@@ -33,6 +34,7 @@
   import { startApp } from "#lib/cawco/start.js";
   import { tabIcon } from "#lib/cawco/tab-icon/tab-icon.svelte.js";
   import { composerPast } from "#lib/cawco/transcript/composer-presence.svelte.js";
+  import { firstRun } from "#lib/cawco/stores/first-run.svelte.js";
   import { startUpdateWatch } from "#lib/cawco/updates/update-notice.svelte.js";
   import { workspace } from "#lib/cawco/workspace/workspace.svelte.js";
   import { Toaster } from "#lib/components/ui/sonner/index.js";
@@ -42,6 +44,7 @@
   import { departAll } from "#lib/platform/motion/share.svelte.js";
   import { browser } from "$app/env";
   import { onNavigate } from "$app/navigation";
+  import { page } from "$app/state";
   import type { LayoutServerData } from "./$types";
 
   let { children, data }: { children: Snippet; data: LayoutServerData } =
@@ -97,6 +100,14 @@
   // reads another's.
   const pairing = $derived(
     hubAuth.known ? mustPair() : data.auth !== null && pairsFirst(data.auth)
+  );
+  /**
+   * The app opens on its onboarding while nothing was ever started on this
+   * hub, at the app's own address alone: an address that names a page opens
+   * that page.
+   */
+  const onboarding = $derived(
+    firstRun.owed && (page.url.pathname === "/session" || firstRun.leaving)
   );
   // One socket for the whole app; routes only read the state it fills in.
   // A browser that must pair opens none until it is paired: the server's
@@ -194,8 +205,15 @@
 {#if pairing}
   <PairingScreen />
 {:else}
-  <Shell railHidden={data.railHidden} railWidth={data.railWidth}
-    >{@render children()}</Shell
-  >
-  <CanvasStages />
+  <!-- As the first session starts, the app comes in under the onboarding,
+       which goes once the words are in their conversation. -->
+  {#if !onboarding || firstRun.leaving}
+    <Shell railHidden={data.railHidden} railWidth={data.railWidth}
+      >{@render children()}</Shell
+    >
+    <CanvasStages />
+  {/if}
+  {#if onboarding}
+    <Onboarding />
+  {/if}
 {/if}

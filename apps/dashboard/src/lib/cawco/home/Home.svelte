@@ -12,11 +12,6 @@
    * What it never does: claim the fleet is empty while the hub is not live.
    * Then the rows stay as last known and greyed, there is no Caw, and the
    * status line says the hub is gone.
-   *
-   * A fleet with no project yet is a first run: the phone's home page is the
-   * first-run row (FirstRunHere), the steps to a first project, in place of
-   * the machines guide and Caw's lone line, and the rail keeps no Caw of its
-   * own beside the desk's row.
    */
   import { untrack } from "svelte";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
@@ -31,14 +26,12 @@
   import Runway from "../usage/Runway.svelte";
   import { workspace } from "../workspace/workspace.svelte";
   import Caw from "./Caw.svelte";
-  import FirstRunHere from "./FirstRunHere.svelte";
-  import { firstRunSteps } from "./first-run.svelte";
   import { grouping, sectionPath } from "./grouping.svelte";
   import { home } from "./home-state.svelte";
   import RecentList from "./RecentList.svelte";
   import StatusLine from "./StatusLine.svelte";
 
-  /** The phone's Start session: the page's act, but for a first run, whose next step is (FirstRunHere). */
+  /** The phone's Start session: the page's act. */
   const claim = claimPrimary();
 
   let {
@@ -88,8 +81,6 @@
   const machineless = $derived(
     home.machines === "none" || home.machines === "offline"
   );
-  /** A first run: the first-run row stands (FirstRunHere), and no guide or Caw here beside it. */
-  const firstRunning = $derived(firstRunSteps() !== null);
   /**
    * The fleet state the page shows, from the moment it is wanted until it has
    * gone: from the first render where the fleet's state is known then (the
@@ -101,15 +92,13 @@
       variant === "page" &&
       home.ready &&
       machineless &&
-      !firstRunning &&
       (home.machines === "none" || home.machines === "offline")
         ? home.machines
         : null
     )
   );
   const firstRun = $derived(
-    !firstRunning &&
-      home.ready &&
+    home.ready &&
       home.live &&
       !machineless &&
       machinesThere === null &&
@@ -125,11 +114,7 @@
   });
   /** One Caw at a time: the guide comes once the first-run Caw has gone. */
   const machinesShown = $derived(
-    variant === "page" &&
-      home.ready &&
-      machineless &&
-      !cawThere &&
-      !firstRunning
+    variant === "page" && home.ready && machineless && !cawThere
   );
   $effect(() => {
     const fleet = home.machines;
@@ -285,17 +270,6 @@
         </figcaption>
       </figure>
     {/if}
-
-    {#if variant === "page" && firstRunning}
-      <div
-        data-slot="first-run"
-        data-words
-        class="mx-0 mt-groups mb-groups"
-        data-flip
-      >
-        <FirstRunHere />
-      </div>
-    {/if}
   </div>
 
   {#if !(wide || noFleet)}
@@ -317,7 +291,7 @@
       style:--dock-fade={"linear-gradient(var(--ground-clear), var(--ground) calc(var(--spacing) * 4))"}
     >
       <Button
-        primary={firstRunning ? undefined : claim}
+        primary={claim}
         class="w-full"
         onclick={(event: MouseEvent & { currentTarget: HTMLElement }) =>
           openNewSession(undefined, event.currentTarget)}

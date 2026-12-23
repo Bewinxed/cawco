@@ -1,0 +1,43 @@
+<script lang="ts">
+  /**
+   * No agent on the computer: the ones CawCo can put there, each with the
+   * account it is used with. A press installs it, and the request is
+   * written meanwhile.
+   */
+  import { harnessName } from "@cawco/core/harness/kinds";
+  import { firstRunWords } from "@cawco/core/words/onboarding";
+  import { iconCardVariants } from "#lib/components/ui/icon-card/index.js";
+  import { staggered } from "#lib/platform/motion/curves.svelte.js";
+  import HarnessLogo from "../HarnessLogo.svelte";
+  import { installable } from "./found";
+  import type { Onboarding } from "./onboarding.svelte";
+
+  let { flow }: { flow: Onboarding } = $props();
+</script>
+
+<ul
+  class="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,calc(var(--spacing)*56)),1fr))] gap-items p-0"
+>
+  {#each flow.machine ? installable(flow.machine) : [] as kind, index (kind)}
+    <li
+      class="grid motion-safe:animate-ns-sec"
+      style:--delay={staggered(index)}
+    >
+      <button
+        class={iconCardVariants({
+          class:
+            "gap-items desk:min-h-40 max-desk:grid max-desk:grid-cols-(--row) max-desk:items-center max-desk:gap-x-groups max-desk:gap-y-0",
+        })}
+        onclick={() => flow.install(kind)}
+        style:--row="calc(var(--spacing) * 10) minmax(0, 1fr)"
+        type="button"
+      >
+        <HarnessLogo class="size-10 max-desk:row-span-2" harness={kind} />
+        <span class="type-title desk:mt-auto">{harnessName(kind)}</span>
+        <span class="text-pretty text-tx-2"
+          >{firstRunWords.install.uses[kind]}</span
+        >
+      </button>
+    </li>
+  {/each}
+</ul>

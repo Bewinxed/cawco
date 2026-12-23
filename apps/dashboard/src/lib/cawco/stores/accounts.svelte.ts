@@ -217,6 +217,49 @@ export const putRouting = (
     )
   );
 
+/**
+ * Who the machine's own Claude Code, the terminal's, is signed in as; null
+ * where it is signed out, or signed in with no one to name (an API key),
+ * which CawCo can't take over.
+ */
+export const readHomeLogin = async (
+  machineId: string
+): Promise<string | null> => {
+  const read = await load(
+    hubData(hub.api.accounts["home-credentials"].get({ query: { machineId } }))
+  );
+  return read?.claude?.loggedIn ? (read.claude.identity?.email ?? null) : null;
+};
+
+/** How often a login's move is asked after: the hub steps it each few seconds. */
+const MOVE_LOOK_MS = 500;
+
+/**
+ * Moves that login into an account of CawCo's, which its sessions run on
+ * from then: a move, since two copies of one login sign each other out, so
+ * the terminal's Claude Code asks for a sign-in again (agent move-login.ts).
+ * Done once the machine has moved it; throws why it stayed where it was.
+ */
+export async function moveHomeLogin(machineId: string): Promise<void> {
+  const { accountId } = await accountsWrite(
+    hubData(hub.api.accounts["move-login"].post({ machineId, store: "claude" }))
+  );
+  for (;;) {
+    const { done, moving } = await hubData(
+      hub.api.accounts["move-login"].get()
+    );
+    if (!moving.some((one) => one.accountId === accountId)) {
+      const end = done.find((one) => one.accountId === accountId);
+      if (end?.error) {
+        throw new Error(end.error);
+      }
+      await readAccounts();
+      return;
+    }
+    await new Promise((next) => setTimeout(next, MOVE_LOOK_MS));
+  }
+}
+
 /** Starts Claude Code's own login for the account on a machine: the link to open. */
 export const beginSignin = (
   id: string,

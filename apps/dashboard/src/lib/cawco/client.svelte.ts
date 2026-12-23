@@ -72,7 +72,6 @@ import {
 } from "./stores/commands.svelte";
 import { takeBoardContinuations } from "./stores/continuations.svelte";
 import { hearDelegateEvent, rereadDelegates } from "./stores/delegates.svelte";
-import { readFirstRun } from "./stores/first-run.svelte";
 import { plugLedger, streamHost, streamState } from "./stores/ledger.svelte";
 import { dropFleetFetches, takeFleetFetch } from "./stores/machines";
 import { takeFleetMcp } from "./stores/mcp-servers.svelte";
@@ -198,7 +197,6 @@ async function refresh(): Promise<boolean> {
   readToolUpdates();
   readOwnTools();
   readFeedback();
-  readFirstRun();
   // What the socket says about asks from here on is newer than the read.
   const readFrom = asksHeard();
   const pending = await load(hubData(hub.api.pending.get()));

@@ -1,0 +1,506 @@
+<script lang="ts">
+  /**
+   * A new hub's front door, in place of the app until something runs: one
+   * screen, asking for the first thing that isn't settled. For most people
+   * that is only the request itself: their agents and folders are found on
+   * the computer, and typing and one press start the work. A sign-in, an
+   * agent to install, or a computer to connect stand in front of it only
+   * when they are missing, and the words written stay through each.
+   *
+   * Every screen is laid out alike: its one line at display size, what
+   * answers it under that, what it will use along the foot, and the one act
+   * at the foot's end. As the first session starts, the app comes in under
+   * the words and they travel into the conversation as its first message.
+   *
+   * Caw comes in once, as the computer is met, onto the folder the work
+   * goes to (first-run/FolderCards).
+   */
+  import { detach } from "@cawco/core/detach";
+  import { firstRunWords } from "@cawco/core/words/onboarding";
+  import { untrack } from "svelte";
+  import * as A from "#lib/components/ui/alert/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { IconArrowUpRight } from "#lib/icons.js";
+  import { appear, crossIn, crossOut, fades } from "#lib/platform/arrives.js";
+  import { failureWords } from "#lib/platform/hub-read.js";
+  import { choiceLabel } from "../accounts/model.svelte";
+  import { DeviceFlow } from "../accounts/device.svelte";
+  import { SigninFlow } from "../accounts/signin.svelte";
+  import cawcoIcon from "#lib/assets/brand/cawco-icon.png";
+  import ConnectWindow from "../connect/ConnectWindow.svelte";
+  import { connect } from "../connect/installs.svelte";
+  import MonoWell from "../connect/MonoWell.svelte";
+  import ErrorText from "../ErrorText.svelte";
+  import { answerMachine } from "../hub-auth.svelte";
+  import { firstRun, machineWelcomed } from "../stores/first-run.svelte";
+  import AgentChips from "./AgentChips.svelte";
+  import AgentInstall from "./AgentInstall.svelte";
+  import FolderCards from "./FolderCards.svelte";
+  import Headline from "./Headline.svelte";
+  import { Onboarding } from "./onboarding.svelte";
+  import RequestField from "./RequestField.svelte";
+  import SignInStep from "./SignInStep.svelte";
+  import SignInWays from "./SignInWays.svelte";
+
+  const primary = claimPrimary();
+  const words = firstRunWords;
+  const flow = new Onboarding();
+  const { draft } = flow;
+  const uid = $props.id();
+  const titleId = `${uid}-title`;
+
+  /** Whether Caw's coming in is this page's to play: read once, as it opens. */
+  const arrives = untrack(() => firstRun.welcomeOwed);
+
+  const { signing, step } = $derived(flow);
+  const account = $derived(signing ? choiceLabel(signing.way) : "");
+  const empty = $derived(draft.prompt.text.trim() === "");
+
+  // Signed in: said for as long as it takes to read, then on.
+  const READ_MS = 1100;
+  $effect(() => {
+    if (signing?.done) {
+      const timer = setTimeout(
+        () => detach(flow.signedIn(), "signedIn"),
+        READ_MS
+      );
+      return () => clearTimeout(timer);
+    }
+  });
+
+  /** What the sign-in asks for now, as its line says it. */
+  const signInTitle = $derived.by(() => {
+    const said = words.signIn;
+    if (!signing || flow.choosing) {
+      return said.which(flow.agent?.name ?? "");
+    }
+    if (signing.done) {
+      return said.done(signing.who);
+    }
+    const { flow: way } = signing;
+    if (way instanceof SigninFlow) {
+      if (way.phase === "opening") {
+        return said.opening(account);
+      }
+      return way.url ? said.paste(account) : said.closed(account);
+    }
+    if (way instanceof DeviceFlow) {
+      if (way.phase === "starting") {
+        return said.opening(account);
+      }
+      return way.phase === "waiting"
+        ? said.enter(account)
+        : said.closed(account);
+    }
+    return said.key(account);
+  });
+  const title = $derived.by(() => {
+    switch (step) {
+      case "reading":
+        return "";
+      case "machine":
+        if (flow.waiting) {
+          return words.machine.waiting(flow.waiting.hostname ?? "");
+        }
+        return flow.machine
+          ? words.machine.offline(flow.machineName)
+          : words.machine.none;
+      case "agent":
+        return words.install.title;
+      case "sign-in":
+        return signInTitle;
+      case "ask":
+        return words.ask.title;
+      default:
+        return step satisfies never;
+    }
+  });
+
+  /** What the request screen's act does now, and what it says while it does. */
+  const act = $derived.by(() => {
+    const { agent } = flow;
+    const said = words.ask;
+    if (flow.starting || flow.moving) {
+      return { label: said.starting, busy: true };
+    }
+    if (agent?.state === "installing") {
+      return { label: said.installing(agent.name), busy: true };
+    }
+    if (agent?.state === "failed" || agent?.state === "outdated") {
+      return {
+        label: said.mend(agent.state, agent.name),
+        busy: false,
+        run: () => flow.install(agent.kind),
+      };
+    }
+    if (flow.signedOut && !flow.login) {
+      return {
+        label: empty ? said.signIn(flow.accountName) : said.signInAndStart,
+        busy: false,
+        run: () => flow.send(),
+      };
+    }
+    if (flow.goesOn && agent) {
+      return { label: said.readying(agent.name), busy: true };
+    }
+    return {
+      label: said.start,
+      busy: false,
+      off: empty,
+      run: () => flow.send(),
+    };
+  });
+  /** Why the request can't go, or didn't: its line, over the act. */
+  const problem = $derived.by((): { title: string; body?: string } | null => {
+    if (step !== "ask" || flow.starting) {
+      return null;
+    }
+    if (flow.showing?.state === "failed") {
+      return { title: words.ask.notStarted, body: flow.showing.error };
+    }
+    if (flow.refused) {
+      return { title: flow.refused };
+    }
+    if (flow.agent?.said) {
+      return { title: flow.agent.said };
+    }
+    if (!flow.ready || flow.goesOn) {
+      return null;
+    }
+    const held = flow.held;
+    return held ? { title: held } : null;
+  });
+
+  /**
+   * The request is on its way: everything but its words has gone, and the
+   * app comes in under them. A start that fails brings it all back.
+   */
+  const sent = $derived(flow.starting);
+  const RESTS =
+    "transition-opacity duration-(--duration-base) ease-out data-gone:opacity-0";
+
+  let admitting = $state(false);
+  let refused = $state("");
+  async function answer(admit: boolean) {
+    const { waiting } = flow;
+    if (!waiting) {
+      return;
+    }
+    admitting = true;
+    refused = "";
+    try {
+      await answerMachine(waiting.machineId, admit);
+    } catch (error) {
+      refused = failureWords(error);
+    } finally {
+      admitting = false;
+    }
+  }
+
+  let field = $state<HTMLTextAreaElement | null>(null);
+  // The caret is in the request as its screen comes, where that raises no
+  // keyboard over it: a phone's comes at the person's tap.
+  $effect(() => {
+    if (field && matchMedia("(pointer: fine)").matches) {
+      field.focus({ preventScroll: true });
+    }
+  });
+</script>
+
+<svelte:head><title>CawCo</title></svelte:head>
+
+<main
+  aria-label={words.title}
+  class="steps-in-page fixed inset-0 z-(--layer-sheet) flex flex-col ground-here px-inset pt-host-top pb-safe-inset text-tx desk:px-sections desk:pt-groups"
+  data-safe-bottom
+  data-slot="onboarding"
+  style:--display={"clamp(calc(var(--spacing) * 8), 4dvw, calc(var(--spacing) * 15))"}
+  style:--display-middle={"clamp(calc(var(--spacing) * 6), 2.6dvw, calc(var(--spacing) * 9))"}
+  out:fades={"--duration-slow"}
+>
+  <header class="flex h-control-lg flex-none items-center justify-between">
+    <span class="flex items-center mark-inside">
+      <img alt="" class="size-icon-20 rounded-xs" src={cawcoIcon} />
+      <span class="wordmark">Caw&amp;Co</span>
+    </span>
+    {#if !sent}
+      <Button
+        label={words.skip}
+        onclick={() => flow.skip()}
+        tone="muted"
+        variant="ghost"
+      />
+    {/if}
+  </header>
+
+  <div class="relative flex min-h-0 flex-1 flex-col">
+    {#key step === "sign-in" ? `sign-in ${flow.choosing}` : step}
+      <div
+        class="flex min-h-0 flex-1 flex-col"
+        data-step={step}
+        in:crossIn
+        out:crossOut
+      >
+        <section
+          class="flex min-h-0 flex-1 flex-col gap-groups overflow-y-auto pt-[4dvh] pb-groups no-scrollbar desk:pt-[11dvh] desk:gap-sections"
+        >
+          {#if title}
+            <div class={RESTS} data-gone={sent || undefined}>
+              <Headline id={titleId} text={title} />
+            </div>
+          {/if}
+          {#if step === "ask"}
+            <RequestField
+              busy={flow.starting}
+              draft={draft.prompt}
+              folder={flow.fresh ? null : (flow.folder?.name ?? null)}
+              labelledby={titleId}
+              onsend={() => {
+                if (!act.busy) {
+                  act.run?.();
+                }
+              }}
+              share={flow.share}
+              bind:ref={field}
+            />
+            {#if sent}
+              <p
+                class="mark-line m-0 flex items-center gap-items text-tx-2 type-body motion-safe:animate-ns-sec"
+                role="status"
+                style:--delay="var(--duration-slow)"
+              >
+                <LiveDot />
+                <span
+                  >{words.ask.startingIn(
+                    flow.agent?.name ?? "",
+                    flow.folder?.name ?? ""
+                  )}</span
+                >
+              </p>
+            {/if}
+          {:else if step === "agent"}
+            <AgentInstall {flow} />
+          {:else if step === "sign-in" && flow.choosing}
+            <SignInWays {flow} />
+          {:else if step === "sign-in" && signing}
+            <SignInStep labelledby={titleId} {signing} />
+          {:else if step === "machine"}
+            {@render machine()}
+          {/if}
+        </section>
+
+        {#if step === "ask" && flow.folders}
+          <section
+            class={["@container flex-none", RESTS]}
+            data-gone={sent || undefined}
+            inert={sent}
+          >
+            <h2 class="m-0 text-tx-2 type-label">
+              {words.folders.title(flow.machineName)}
+            </h2>
+            <FolderCards
+              {arrives}
+              {flow}
+              onarrived={() => {
+                if (firstRun.welcomeOwed) {
+                  machineWelcomed();
+                }
+              }}
+            />
+          </section>
+        {/if}
+
+        <footer
+          data-gone={sent || undefined}
+          inert={sent}
+          class="transition-opacity duration-(--duration-base) ease-out data-gone:opacity-0 flex flex-none flex-col gap-groups pt-groups desk:pb-groups"
+        >
+          {#if problem}
+            <div class="max-w-measure" in:appear>
+              <A.Alert variant="destructive">
+                <A.AlertTitle>{problem.title}</A.AlertTitle>
+                {#if problem.body}
+                  <A.AlertDescription>{problem.body}</A.AlertDescription>
+                {/if}
+              </A.Alert>
+            </div>
+          {/if}
+          <div
+            class="flex min-h-control-lg items-center justify-between gap-groups max-desk:flex-col max-desk:items-stretch"
+          >
+            {#if step === "ask"}
+              <AgentChips {flow} />
+              {#if flow.login && !flow.moving}
+                <!-- What the press does to the terminal's own login, and the way that leaves it. -->
+                <p
+                  class="m-0 ms-auto max-w-[52ch] text-pretty text-tx-2 type-meta"
+                  in:appear
+                >
+                  {words.ask.takesOver}
+                  <button
+                    class="rounded-xs text-tx underline underline-offset-2"
+                    onclick={() => flow.signIn()}
+                    type="button">{words.ask.separately}</button
+                  >
+                </p>
+              {/if}
+              <Button
+                class="flex-none"
+                disabled={act.off || !act.run}
+                label={act.label}
+                onclick={() => act.run?.()}
+                pending={act.busy}
+                pendingLabel={act.label}
+                {primary}
+                size="lg"
+              />
+            {:else if step === "sign-in"}
+              {@render signInFoot()}
+            {/if}
+          </div>
+        </footer>
+      </div>
+    {/key}
+  </div>
+</main>
+<ConnectWindow />
+
+{#snippet signInFoot()}
+  <div class="flex min-w-0 items-center gap-items max-desk:order-1">
+    {#if !signing?.done}
+      <Button
+        label={words.back}
+        onclick={() => flow.back()}
+        size="lg"
+        variant="neutral"
+      />
+      {#if !flow.choosing}
+        <Button
+          label={words.signIn.another}
+          onclick={() => flow.otherWays()}
+          size="lg"
+          variant="ghost"
+        />
+      {/if}
+    {/if}
+  </div>
+  {#if flow.goesOn && !empty}
+    <p class="m-0 ms-auto min-w-0 truncate text-tx-2 type-body max-desk:hidden">
+      {words.signIn.then}: <span class="text-tx">{draft.prompt.text}</span>
+    </p>
+  {/if}
+  {#if signing && !flow.choosing && !signing.done}
+    {const way = $derived(signing.flow)}
+    {#if way instanceof SigninFlow}
+      {#if way.url}
+        <Button
+          class="flex-none"
+          disabled={way.code.trim() === ""}
+          label={words.signIn.act}
+          onclick={() => way.done()}
+          pending={way.phase === "checking"}
+          pendingLabel={words.signIn.checking}
+          {primary}
+          size="lg"
+        />
+      {:else}
+        <Button
+          class="flex-none"
+          icon={IconArrowUpRight}
+          label={words.signIn.open}
+          onclick={() => way.open()}
+          pending={way.phase === "opening"}
+          {primary}
+          size="lg"
+        />
+      {/if}
+    {:else if way instanceof DeviceFlow}
+      {#if way.phase === "waiting"}
+        <Button
+          class="flex-none"
+          href={way.url ?? undefined}
+          icon={IconArrowUpRight}
+          label={words.signIn.open}
+          {primary}
+          rel="noopener noreferrer"
+          size="lg"
+          target="_blank"
+        />
+      {:else}
+        <Button
+          class="flex-none"
+          label={words.signIn.newCode}
+          onclick={() => way.start()}
+          pending={way.phase === "starting"}
+          {primary}
+          size="lg"
+        />
+      {/if}
+    {:else}
+      <Button
+        class="flex-none"
+        disabled={signing.key.trim() === ""}
+        label={words.signIn.act}
+        onclick={() => signing.sendKey()}
+        pending={signing.sending}
+        pendingLabel={words.signIn.checking}
+        {primary}
+        size="lg"
+      />
+    {/if}
+  {/if}
+{/snippet}
+
+{#snippet machine()}
+  <div class="flex max-w-136 flex-col items-start gap-groups">
+    {#if flow.waiting}
+      <p class="m-0 text-pretty text-tx-2 type-body">
+        {words.machine.waitingLine}
+      </p>
+      <div class="flex gap-items">
+        <Button
+          label={words.machine.admit}
+          onclick={() => answer(true)}
+          pending={admitting}
+          {primary}
+          size="lg"
+        />
+        <Button
+          disabled={admitting}
+          label={words.machine.refuse}
+          onclick={() => answer(false)}
+          size="lg"
+          variant="neutral"
+        />
+      </div>
+      {#if refused}
+        <ErrorText message={refused} title={words.machine.notAnswered} />
+      {/if}
+    {:else if flow.machine}
+      <p class="m-0 text-pretty text-tx-2 type-body">
+        {words.machine.offlineLine}
+      </p>
+      <div class="w-full">
+        <MonoWell
+          copy={words.machine.command}
+          copyLabel={words.machine.copy}
+          label={words.machine.commandLabel}
+          lines={[words.machine.command]}
+        />
+      </div>
+    {:else}
+      <p class="m-0 text-pretty text-tx-2 type-body">
+        {words.machine.noneLine}
+      </p>
+      <Button
+        aria-haspopup="dialog"
+        label={words.machine.connect}
+        onclick={(event: MouseEvent & { currentTarget: HTMLElement }) =>
+          connect.openNew(event.currentTarget, "ssh")}
+        {primary}
+        size="lg"
+      />
+    {/if}
+  </div>
+{/snippet}

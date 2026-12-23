@@ -43,8 +43,7 @@ export const OwnToolsSchema = z.object({
 
 /**
  * The fleet's choices as the hub holds them: each null until a person has
- * made it, so the first run asks it (dashboard home/first-run.svelte.ts).
- * A null one is {@link OWN_TOOLS_DEFAULT}'s to a session.
+ * made it in Configure › Helpers & step lists. A null one is {@link OWN_TOOLS_DEFAULT}'s to a session.
  */
 export interface OwnToolsChosen {
   helpers: Helpers | null;

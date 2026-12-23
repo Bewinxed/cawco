@@ -51,7 +51,7 @@ import { reconcileRows } from "./same";
 
 export const projectsState = $state<{
   projects: ProjectRow[];
-  /** `/api/projects` has answered this page once: an empty list then means none (home FirstRun). */
+  /** `/api/projects` has answered this page once: an empty list then means none. */
   projectsRead: boolean;
 }>({
   projects: [],

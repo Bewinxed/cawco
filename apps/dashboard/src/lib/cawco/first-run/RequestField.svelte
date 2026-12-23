@@ -1,0 +1,85 @@
+<script lang="ts">
+  /**
+   * The first request, written at display size: the person's words are the
+   * largest thing on the screen, a size down each time they run long, so
+   * they stay in view whole. Enter sends where there are keys to press
+   * Shift with; on a phone it is a new line, and Start sends. A pasted
+   * picture or a long paste rides beside the words, as in any composer.
+   */
+  import { firstRunWords } from "@cawco/core/words/onboarding";
+  import { autosize } from "#lib/platform/motion/autosize.svelte.js";
+  import type { ComposerDraft } from "../transcript/composer-draft.svelte";
+  import AttachmentChips from "../transcript/AttachmentChips.svelte";
+
+  let {
+    draft,
+    folder,
+    labelledby,
+    busy,
+    onsend,
+    share,
+    ref = $bindable(null),
+  }: {
+    draft: ComposerDraft;
+    /** The folder it runs in, by name, for the example the empty field shows. */
+    folder: string | null;
+    labelledby: string;
+    /** It is on its way: the words stand and take no key. */
+    busy: boolean;
+    onsend: () => void;
+    /** The key the words travel under, into the message they become. */
+    share: string;
+    ref?: HTMLTextAreaElement | null;
+  } = $props();
+
+  /** Up to these many characters, the words stand at the display size, then at half way down to the title's. */
+  const DISPLAY = 90;
+  const MIDDLE = 260;
+  const size = $derived.by(() => {
+    const { length } = draft.text;
+    if (length <= DISPLAY) {
+      return "display";
+    }
+    return length <= MIDDLE ? "middle" : "title";
+  });
+
+  function onkeydown(event: KeyboardEvent) {
+    if (event.key !== "Enter" || event.isComposing || event.shiftKey) {
+      return;
+    }
+    const typed = matchMedia("(pointer: fine)").matches;
+    if (typed || event.metaKey || event.ctrlKey) {
+      event.preventDefault();
+      onsend();
+    }
+  }
+</script>
+
+<div class="flex min-w-0 flex-col gap-items">
+  <div
+    class="min-w-0 max-w-[38ch] data-[size=middle]:max-w-[44ch] data-[size=title]:max-w-measure text-(length:--display) data-[size=middle]:text-(length:--display-middle) data-[size=title]:text-lg leading-[1.16] data-[size=title]:leading-lg"
+    data-share={share}
+    data-share-ttl="5000"
+    data-size={size}
+  >
+    <textarea
+      aria-labelledby={labelledby}
+      autocapitalize="sentences"
+      class="block max-h-[46dvh] w-full resize-none overflow-y-auto border-0 bg-transparent p-0 text-inherit [font-size:inherit] [line-height:inherit] tracking-tight text-tx caret-accent outline-none placeholder:text-tx-3 wrap-anywhere"
+      enterkeyhint="enter"
+      onpaste={(event) => {
+        if (draft.paste(event.clipboardData)) {
+          event.preventDefault();
+        }
+      }}
+      placeholder={firstRunWords.ask.placeholder(folder)}
+      readonly={busy}
+      rows={1}
+      spellcheck="true"
+      {onkeydown}
+      bind:this={ref}
+      bind:value={draft.text}
+      {@attach autosize(() => draft.text)}></textarea>
+  </div>
+  <AttachmentChips {draft} />
+</div>

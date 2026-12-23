@@ -22,6 +22,7 @@ import {
   type ServedNeeds,
 } from "#lib/cawco/served-needs.js";
 import type { ServedUsage } from "#lib/cawco/stores/accounts.svelte.js";
+import type { FirstRunView } from "#lib/cawco/stores/first-run.svelte.js";
 import { parseFirstScreens } from "#lib/cawco/transcript/first-screen-fit.js";
 import { routedToParent } from "#lib/cawco/transcript/present.js";
 import {
@@ -294,6 +295,7 @@ export const load: LayoutServerLoad = async ({
       kept: {},
       landed: [],
       needs: null,
+      firstRun: null,
     };
   }
   const [
@@ -310,6 +312,7 @@ export const load: LayoutServerLoad = async ({
     forecastRead,
     accountsRead,
     limitsRead,
+    firstRunRead,
   ] = await Promise.all([
     asked ?? hubRead(hub.api.auth.get()),
     hubRead(hub.api.instances.get()),
@@ -330,7 +333,12 @@ export const load: LayoutServerLoad = async ({
     ),
     hubRead(hub.api.accounts.get()),
     hubRead(hub.api.usage.limits.get()),
+    // Whether the hub still opens on its onboarding (stores/first-run.svelte.ts).
+    hubRead(hub.api["first-run"].get()),
   ]);
+  const firstRun: FirstRunView | null = firstRunRead.ok
+    ? firstRunRead.value
+    : null;
   const usage: ServedUsage | null =
     forecastRead.ok && accountsRead.ok && limitsRead.ok
       ? {
@@ -451,6 +459,7 @@ export const load: LayoutServerLoad = async ({
       kept,
       landed,
       needs,
+      firstRun,
     };
   }
 
@@ -487,6 +496,7 @@ export const load: LayoutServerLoad = async ({
       kept,
       landed,
       needs,
+      firstRun,
     };
   }
 
@@ -576,5 +586,6 @@ export const load: LayoutServerLoad = async ({
     kept,
     landed,
     needs,
+    firstRun,
   };
 };

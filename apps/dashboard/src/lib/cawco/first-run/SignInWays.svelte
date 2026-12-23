@@ -1,0 +1,72 @@
+<script lang="ts">
+  /**
+   * Every account an agent signs in with: the sign-ins first, then the
+   * keys, searched where there are many (OpenCode and pi take some fifty
+   * providers').
+   */
+  import { choiceKey } from "@cawco/core/accounts";
+  import { accountsWords } from "@cawco/core/words/accounts";
+  import { IconTile } from "#lib/components/ui/icon-tile/index.js";
+  import { Input } from "#lib/components/ui/input/index.js";
+  import { IconChevronRight } from "#lib/icons.js";
+  import { choiceLabel } from "../accounts/model.svelte";
+  import ProviderMark from "../accounts/ProviderMark.svelte";
+  import type { Onboarding } from "./onboarding.svelte";
+  import { waysOf } from "./signing-in.svelte";
+
+  let { flow }: { flow: Onboarding } = $props();
+
+  /** The ways past which their list has a search over it: up to here, one look reads them. */
+  const SEARCHED_FROM = 8;
+  const words = accountsWords.setup;
+  let query = $state("");
+  const ways = $derived(flow.agent ? waysOf(flow.agent.kind) : []);
+  const shown = $derived.by(() => {
+    const asked = query.trim().toLowerCase();
+    return ways
+      .filter((one) => choiceLabel(one).toLowerCase().includes(asked))
+      .sort(
+        (a, b) =>
+          Number(a.signin === "api-key") - Number(b.signin === "api-key")
+      );
+  });
+</script>
+
+<div class="flex min-h-0 max-w-136 flex-col gap-items">
+  {#if ways.length > SEARCHED_FROM}
+    <Input
+      aria-label={words.search}
+      autocomplete="off"
+      placeholder={words.search}
+      spellcheck="false"
+      type="search"
+      bind:value={query}
+    />
+  {/if}
+  <ul
+    class="kit-edge-fade-block m-0 -mx-inset min-h-0 list-none overflow-y-auto p-0"
+  >
+    {#each shown as way (choiceKey(way))}
+      <li>
+        <button
+          class="row-fill press-tint mark-line grid min-h-control-lg w-full grid-cols-(--cols) items-center gap-items px-inset text-start focus-inset"
+          onclick={() => flow.signInWith(way)}
+          style:--cols={"var(--spacing-row-compact) minmax(0, 1fr) var(--spacing-icon-16)"}
+          type="button"
+        >
+          <IconTile data-box><ProviderMark provider={way.provider} /></IconTile>
+          <span class="min-w-0 truncate type-label text-tx"
+            >{choiceLabel(way)}</span
+          >
+          <span aria-hidden="true" class="flex text-tx-2" data-box
+            ><IconChevronRight class="size-icon-16" /></span
+          >
+        </button>
+      </li>
+    {:else}
+      <li class="px-inset py-items text-tx-2 type-meta">
+        {words.noMatch(query.trim())}
+      </li>
+    {/each}
+  </ul>
+</div>

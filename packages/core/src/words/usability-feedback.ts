@@ -1,8 +1,8 @@
 /**
  * Usability feedback's words (core usability-feedback.ts): what an agent
  * reads of the `usability_feedback` tool and at the end of every refusal
- * while feedback is on, and what the person reads where they allow it (the
- * first run, Configure › Feedback).
+ * while feedback is on, and what the person reads where they allow it
+ * (Configure › Feedback).
  */
 
 /** The tool's name, as every harness lists it under CawCo's prefix. */
@@ -64,10 +64,4 @@ export const usabilityFeedbackWords = {
   refused: (said: string) => `${said}. The earlier answer stays.`,
   unsent: (why: string) => `${why} The earlier answer stays.`,
   unread: (clause: string) => `Could not read the feedback setting: ${clause}.`,
-
-  /** The first run's step. */
-  step: "Choose whether agents send feedback",
-  stepDone: (allowed: boolean) =>
-    allowed ? "Feedback to CawCo: allowed" : "Feedback to CawCo: not allowed",
-  stepNote: "Change it in Configure › Feedback to CawCo.",
 };
