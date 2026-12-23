@@ -21,7 +21,13 @@
  * inserts, edits and deletes no rule and adds or removes no sheet.
  */
 
-import { isA, observersOf, styleOf, viewOf } from "@cawco/core/realm";
+import {
+  isA,
+  MutationWatch,
+  observersOf,
+  styleOf,
+  viewOf,
+} from "@cawco/core/realm";
 import {
   drawnBeside,
   emptyGripStates,
@@ -1409,7 +1415,7 @@ const atPath = (doc: Document, path: number[], tag: string): Element | null => {
  * Heard from the check's start ({@link holdDrawn}) to its answer.
  */
 const drawnRoots = new WeakSet<Node>();
-const drawnHeard = new Map<Document, MutationObserver>();
+const drawnHeard = new Map<Document, MutationWatch>();
 let drawnHolds = 0;
 const hearDrawn = (records: MutationRecord[]) => {
   for (const record of records) {
@@ -1423,7 +1429,7 @@ const holdDrawn = (docs: readonly Document[]): (() => void) => {
   drawnHolds += 1;
   for (const doc of docs) {
     if (!drawnHeard.has(doc)) {
-      const heard = new (observersOf(window).MutationObserver)(hearDrawn);
+      const heard = new MutationWatch(hearDrawn);
       heard.observe(doc, { childList: true, subtree: true });
       drawnHeard.set(doc, heard);
     }
@@ -7228,7 +7234,7 @@ export function startTune(deps: TuneDeps) {
    */
   const hearSheets = (view: Window) => {
     const doc = view.document;
-    new (observersOf(viewOf(doc)).MutationObserver)((records) => {
+    new MutationWatch((records) => {
       // In this microtask, where the page took a sheet away: WebKit rebuilds its style for that, and takes Tune's older generations away in the same update.
       cascade.dropDead(doc, records);
       if (sheetMoved(records)) {
@@ -7253,7 +7259,7 @@ export function startTune(deps: TuneDeps) {
   };
 
   /** Each document's watch for a drawn element taken out of the page (a re-render that replaced it): its drawing found again on what stands now. */
-  const replacedWatch = new Map<Document, MutationObserver>();
+  const replacedWatch = new Map<Document, MutationWatch>();
   /** The native selector of each held change's reach ({@link candidatesOf}): every element it may draw on matches one. */
   const heldSelectors = (): string[] =>
     [...held].flatMap(([id, { changes }]) => {
@@ -7313,22 +7319,20 @@ export function startTune(deps: TuneDeps) {
         continue;
       }
       let due = false;
-      const observer = new (observersOf(viewOf(doc)).MutationObserver)(
-        (records) => {
-          if (
-            due ||
-            (drawings.elements().every((el) => el.isConnected) &&
-              !records.some((record) => mountsHeld(record.addedNodes)))
-          ) {
-            return;
-          }
-          due = true;
-          setTimeout(() => {
-            due = false;
-            redraw();
-          }, 0);
+      const observer = new MutationWatch((records) => {
+        if (
+          due ||
+          (drawings.elements().every((el) => el.isConnected) &&
+            !records.some((record) => mountsHeld(record.addedNodes)))
+        ) {
+          return;
         }
-      );
+        due = true;
+        setTimeout(() => {
+          due = false;
+          redraw();
+        }, 0);
+      });
       observer.observe(doc.body, { childList: true, subtree: true });
       replacedWatch.set(doc, observer);
     }
@@ -8726,7 +8730,7 @@ export function startTune(deps: TuneDeps) {
     }
     view.addEventListener("blur", onBlur);
     doc.documentElement.addEventListener("pointerleave", onLeave);
-    new (observersOf(viewOf(doc)).MutationObserver)((records) => {
+    new MutationWatch((records) => {
       if (
         records.some((record) =>
           [...record.addedNodes].some(
