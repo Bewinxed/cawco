@@ -13,7 +13,11 @@ import {
   hubReached,
   refusedOrUnreached,
 } from "#lib/platform/hub-read.js";
-import { keepPrefs, PRESENCE_SETTLED_PREF } from "#lib/platform/prefs.js";
+import {
+  keepPrefs,
+  PRESENCE_DUE_PREF,
+  PRESENCE_SETTLED_PREF,
+} from "#lib/platform/prefs.js";
 import { stored, unstore } from "#lib/platform/storage.js";
 import { goto } from "$app/navigation";
 import { page as servedPage } from "$app/state";
@@ -67,6 +71,8 @@ interface PersonState {
   settled: boolean | null;
   /** The machine this browser is on, as the hub tied it; null when none is. */
   thisMachine: string | null;
+  /** Something happened while the person wasn't looking, so the setup is asked for (`PRESENCE_DUE_PREF`). */
+  due: boolean;
   /** This browser's permissions were just granted from the row: it ticks a moment, then leaves. */
   ticked: boolean;
   /** The person as the hub last said; null until read. */
@@ -81,6 +87,7 @@ const state = $state<PersonState>({
   asked: null,
   thisMachine: null,
   settled: null,
+  due: false,
   ticked: false,
   reportOn: false,
   answered: false,
@@ -109,6 +116,10 @@ export const person = {
    */
   get settled(): boolean {
     return state.settled ?? servedPage.data.presenceSettled === true;
+  },
+  /** The setup has something to be for: work ended, or asked, while they were elsewhere. */
+  get due(): boolean {
+    return state.due || servedPage.data.presenceDue === true;
   },
   get ticked(): boolean {
     return state.ticked;
@@ -156,7 +167,7 @@ export async function takePersonFrame(frame: FrameOf<"person">): Promise<void> {
   state.permissions = permissions;
   // Nothing left to ask here: the setup was finished before, so the next
   // first paint draws no row.
-  if (!(person.settled || asksHere())) {
+  if (!(person.settled || leftToAsk())) {
     settle();
   }
 }
@@ -410,14 +421,24 @@ export function skipHere(): void {
   state.asked = null;
 }
 
+/** Work ended, or asked, with the person elsewhere: being told of it means something from here on. */
+export function noticeAway(): void {
+  if (!person.due) {
+    state.due = true;
+    keepPrefs({ [PRESENCE_DUE_PREF]: "1" });
+  }
+}
+
 /**
  * The onboarding row stands: this browser is still to be asked for
- * something ({@link deskAsks}) and the row wasn't put away.
+ * something ({@link deskAsks}), there was something to be told of
+ * ({@link noticeAway}), and the row wasn't put away.
  */
-export const asksHere = (): boolean => {
-  if (person.settled) {
-    return false;
-  }
+export const asksHere = (): boolean =>
+  person.due && !person.settled && leftToAsk();
+
+/** This browser is still to be asked for something. */
+const leftToAsk = (): boolean => {
   const ask = rowAsks();
   // A browser that can't read presence, with notifications answered, has
   // nothing to allow: the presence menu says so ("not available here").

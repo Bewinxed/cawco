@@ -67,7 +67,14 @@ import { askOpens, isDelegateOf, landingOf, movedAt } from "../landing";
 import { type BoardRow, conversationHref } from "../links";
 import { machineVerdict, syncWordsOver } from "../machine-verdict";
 import { type MarkHue, markHue } from "../mark";
-import { asksHere, onPhone, person, rowAsks } from "../person.svelte";
+import { pageVisible } from "../page-visible.svelte";
+import {
+  asksHere,
+  noticeAway,
+  onPhone,
+  person,
+  rowAsks,
+} from "../person.svelte";
 import { stageLabel } from "../project-tasks";
 import type { ProjectRow } from "../projects";
 import { folderOf } from "../projects";
@@ -1217,6 +1224,27 @@ class Home {
       $effect(() => {
         settleSeen();
       });
+      // What this browser could have told the person of while they were
+      // elsewhere (person `noticeAway`): an ask, or a session's end, with
+      // this tab out of view, or there already as the tab opens.
+      let opening = true;
+      $effect(() => {
+        if (person.due || !boardStore.fleetRead) {
+          return;
+        }
+        const told =
+          (opening || !pageVisible.current) &&
+          (asksStore.blocked.length > 0 ||
+            boardStore.instances.some(
+              (row) =>
+                !row.parentInstanceId &&
+                epochOf(row, "turnEndedAt") > seenAt(row)
+            ));
+        opening = false;
+        if (told) {
+          untrack(noticeAway);
+        }
+      });
       // The looks the hub did not take go again as it is connected again:
       // once a connection, never on a mark's own change.
       $effect(() => {
@@ -1387,8 +1415,8 @@ class Home {
       person.permissions
         ? asksHere() ||
           person.ticked ||
-          (!person.settled && person.refusal?.blocked)
-        : !person.settled
+          (person.due && !person.settled && person.refusal?.blocked)
+        : person.due && !person.settled
     )
       ? [
           {

@@ -53,6 +53,12 @@ export const FIRST_SCREEN_PREF = "cawco-first-screen";
  * paint.
  */
 export const PRESENCE_SETTLED_PREF = "cawco-presence-settled";
+/**
+ * Something this browser could have told the person of happened while they
+ * weren't looking (person.svelte.ts `noticeAway`): from then on its presence
+ * setup is asked for, never before there was anything to be told.
+ */
+export const PRESENCE_DUE_PREF = "cawco-presence-due";
 /** The font set the person picked (font-set.svelte.ts): its id alone. */
 export const FONT_SET_PREF = "cawco-font-set";
 /**
@@ -70,6 +76,7 @@ export const PREFS = [
   WORKSPACE_CTX_PREF,
   FIRST_SCREEN_PREF,
   PRESENCE_SETTLED_PREF,
+  PRESENCE_DUE_PREF,
   FONT_SET_PREF,
   APP_SCREEN_PREF,
   "cawco-recent-groups",

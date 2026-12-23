@@ -48,6 +48,7 @@ import {
   clampRail,
   FIRST_SCREEN_PREF,
   KEPT,
+  PRESENCE_DUE_PREF,
   PRESENCE_SETTLED_PREF,
   type Pref,
   prefCookie,
@@ -285,6 +286,7 @@ export const load: LayoutServerLoad = async ({
       railWidth: null,
       railHidden: false,
       presenceSettled: false,
+      presenceDue: false,
       workspace: null,
       names: {},
       resolved: [],
@@ -379,6 +381,8 @@ export const load: LayoutServerLoad = async ({
   const railHidden = pref(RAIL_HIDDEN_PREF) === "1";
   /** This browser's presence setup finished or skipped (person.svelte.ts), so no onboarding row is drawn. */
   const presenceSettled = pref(PRESENCE_SETTLED_PREF) === "1";
+  /** Something ended or asked while they were elsewhere, so that setup is asked for. */
+  const presenceDue = pref(PRESENCE_DUE_PREF) === "1";
 
   // How the sidebar's lists are grouped, folded, pinned and unfolded, as
   // this browser last sent them (kept.svelte.ts): the first paint groups
@@ -449,6 +453,7 @@ export const load: LayoutServerLoad = async ({
       railWidth,
       railHidden,
       presenceSettled,
+      presenceDue,
       workspace,
       names,
       resolved: unresolved,
@@ -486,6 +491,7 @@ export const load: LayoutServerLoad = async ({
       railWidth,
       railHidden,
       presenceSettled,
+      presenceDue,
       workspace,
       names,
       resolved: unresolved,
@@ -576,6 +582,7 @@ export const load: LayoutServerLoad = async ({
     railWidth,
     railHidden,
     presenceSettled,
+    presenceDue,
     workspace,
     names,
     resolved,
