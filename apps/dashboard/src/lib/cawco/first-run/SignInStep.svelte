@@ -32,6 +32,8 @@
   );
   /** The code was tried and refused: a new one is what puts it right. */
   const spent = $derived(paste !== null && paste.url === null);
+  /** The way on, as the machine's sentence ends with it: said over it already. */
+  const NEW_CODE = / Open the sign-in link again for a new code\.$/u;
   const uid = $props.id();
 
   let field = $state<HTMLInputElement | null>(null);
@@ -153,7 +155,7 @@
       </p>
       {#if spent}
         <p class="m-0 text-pretty wrap-anywhere text-tx-2 type-meta">
-          {problem.sentence}
+          {problem.sentence.replace(NEW_CODE, "")}
         </p>
       {/if}
       {#if problem.lines}
