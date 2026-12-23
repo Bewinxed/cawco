@@ -16,8 +16,11 @@
  *   steers it (agy ends the running prompt and goes on in the new one), so
  *   the turn ends with the last prompt's answer. Its text and thinking
  *   stream, its tool calls and their results are said as tool uses, and
- *   its end reads agy's store for an error agy reported only there
- *   (agy-outcome.ts): a spent quota is the account's limit with its reset.
+ *   its end reads the error agy ended it on (agy-outcome.ts): a spent quota
+ *   is the account's limit with its reset. A turn ends when the model's part
+ *   of it does, however it ended ({@link AgySession.#modelEnded}): a command
+ *   it moved to the background runs on past it, and its end begins a turn
+ *   of agy's own.
  * - **Asks.** agy is in its own `default` mode under `strict`, so it raises
  *   `session/request_permission` for each call that touches anything. The
  *   judge decides each call by the session's CawCo mode, and the ask is
@@ -40,7 +43,9 @@
  *   goes on in a new agy conversation whose first prompt carries what was
  *   said (agy-carry.ts). A turn that carried no picture of its own is sent
  *   again there at once; one that did ends naming it, and the next message
- *   goes to the new conversation.
+ *   goes to the new conversation. The commands the old one still runs in the
+ *   background run on in it, and each one's output goes to the new one as it
+ *   ends.
  */
 
 import { rm } from "node:fs/promises";
@@ -137,7 +142,9 @@ import {
 import { type AgyHostNote, changeAgyHostNote } from "./agy-notes";
 import {
   type AgySteps,
+  closingStep,
   lastStep,
+  streamedError,
   type TurnFault,
   turnFault,
 } from "./agy-outcome";
@@ -202,13 +209,24 @@ type Update =
   /** A turn's start or end as agy's hook told it, read in its place among the updates ({@link AgySession.turnEvent}). */
   | { readonly turn: AgyTurnEvent };
 
+/** A tool call's update. */
+type CallUpdate = Extract<
+  SessionNotification["update"],
+  { sessionUpdate: "tool_call_update" }
+>;
+
 /** How long a stop waits for agy to end before it keeps its home's deleted conversations out (agy ends at once on SIGTERM; our own bound). */
 const AGY_EXIT_WAIT = "5 seconds";
 
+/** How often a turn in agy's own home is looked at for its end, which no hook tells there; it ends once two looks in a row read it over, as agy may write its closing step just before it streams the last of its words. Ours. */
+const CLOSING_LOOK = "500 millis";
+
 /** What the running turn has said so far. */
 interface Turn {
-  /** The store's last step before it began (agy-outcome.ts `lastStep`). */
-  readonly after: number;
+  /** The conversation's last step before it began (agy-outcome.ts `lastStep`), or before it went on in a new one ({@link AgySession.#setAside}). */
+  after: number;
+  /** The error agy ended it on, once it has. */
+  error?: string;
   /** How many pictures its prompts carried. */
   pictures: number;
   /** Whether agy said anything in it: text, thinking, a tool call. */
@@ -311,14 +329,15 @@ class AgySession {
   /** The sends handed to agy it has not taken yet, by uuid. */
   readonly #unread = new Set<string>();
   /**
-   * The prompts sent whose answers have not come. agy answers a prompt only
-   * once nothing of the conversation runs on, so one stays open while a
-   * command it moved to the background or a wake-up it set is pending, and
-   * the turns those start run inside it (the project's
-   * `assets/b5b3ca96/REPORT.md` §2, §3).
+   * The prompts sent whose answers have not come. agy answers a prompt once
+   * nothing of the conversation runs on, so one stays open while a command
+   * it moved to the background or a wake-up it set is pending, and the turns
+   * those start run inside it (the project's `assets/b5b3ca96/REPORT.md` §2,
+   * §3); but it answers one whose turn failed at once, and the turns its
+   * commands start after that run with no prompt open.
    */
   #prompts = 0;
-  /** CawCo's running turn: the person's, or one agy started itself inside an open prompt. */
+  /** CawCo's running turn: the person's, or one agy started itself. */
   #turn: Turn | undefined;
   /**
    * The tool calls said as tool uses, by agy's id: each running one, by its
@@ -330,6 +349,12 @@ class AgySession {
     string,
     { ended: boolean; name: string; since: number }
   >();
+  /**
+   * The conversations set aside whose background commands run on, each by
+   * its calls still running: open in agy until the last of them ends, as
+   * closing one ends its commands ({@link #asideUpdated}).
+   */
+  readonly #aside = new Map<string, Set<string>>();
   /** What the judge decided of each call the running agy made, which answers agy's asks and proves each call that completed ({@link #proven}). */
   readonly #decisions = new AgyDecisions();
   /** The calls refused because the judge decided nothing of them, until their ends are said. */
@@ -379,13 +404,6 @@ class AgySession {
       get mode() {
         return session.#mode;
       },
-      // A call raised outside an open prompt cannot be asked about: agy
-      // would hold its ask until the client's next request (issue #1461).
-      // Over ACP agy runs no tool with no prompt open (the project's
-      // `assets/b5b3ca96/REPORT.md` §2, §3), so this denial is a fail-safe.
-      get personTurn() {
-        return session.#prompts > 0;
-      },
       // Where agy saves this conversation's outputs and background
       // commands' logs (`<app-data>/brain/<id>/`, the project's
       // `assets/3c6f6f4e/ppersist.summary.txt`), named from the
@@ -433,7 +451,7 @@ class AgySession {
     console.warn(`[agy] ${this.#start.spec.instanceId}: ${words}`);
     this.#endAgy();
     this.#cancelAsks();
-    this.#closePending();
+    this.#closeEvery();
     this.#ctx.refused(words);
     this.#prompts = 0;
     this.#turn = undefined;
@@ -527,7 +545,10 @@ class AgySession {
           this.#asked(params)
         )
         .onNotification(methods.client.session.update, ({ params }) => {
-          if (params.sessionId === this.sessionId) {
+          if (
+            params.sessionId === this.sessionId ||
+            this.#aside.has(params.sessionId)
+          ) {
             Queue.offerUnsafe(this.#updates, { update: params });
           }
         }),
@@ -614,9 +635,14 @@ class AgySession {
    * runs kept (agy-notes.ts). Its `init` is the hub's word that the session
    * is up, as every adapter's is (session-opened.ts): the row reads running,
    * its work item too, and the row names the conversation, a new one set
-   * aside included (hub session-signals.ts).
+   * aside included (hub session-signals.ts). The commands the one before it
+   * still runs are kept as its own from here ({@link #aside}).
    */
   #adopted(sessionId: string): void {
+    const running = this.#pendingHere();
+    if (this.sessionId && this.sessionId !== sessionId && running.length > 0) {
+      this.#aside.set(this.sessionId, new Set(running));
+    }
     this.sessionId = sessionId;
     sessionOpened(this.#ctx, (message) => this.#emit(message), sessionId, {
       cwd: this.#start.spec.cwd,
@@ -647,17 +673,13 @@ class AgySession {
    * A turn's start or end as agy's hook told it, read in its place among
    * agy's updates:
    * - a model call with none of CawCo's turns running is a turn agy began
-   *   itself inside an open prompt (a wake-up came): it runs as a turn of
-   *   its own, and says what it does as it does it; one a background
-   *   call's end began opened already at that end ({@link #updated});
+   *   itself (a wake-up came): it runs as a turn of its own, and says what
+   *   it does as it does it; one a background call's end began opened
+   *   already at that end ({@link #callUpdated});
    * - a turn's first model call while one runs (a wake-up that came while
    *   the person's turn ran) closes what was said so far, so its words are
    *   their own;
-   * - agy's turn ending with a command in the background or a wake-up still
-   *   set ends CawCo's turn there, though agy holds its prompt open, and
-   *   the result counts what is pending. A turn that ends fully idle ends
-   *   with the prompt's own answer, which follows at once and carries its
-   *   tokens.
+   * - agy's turn ending ends CawCo's ({@link #modelEnded}).
    */
   #turnEvent(event: AgyTurnEvent): void {
     if (event.conversationId !== this.sessionId) {
@@ -671,18 +693,81 @@ class AgySession {
       }
       return;
     }
-    if (!event.fullyIdle && this.#turn) {
-      this.#endTurn(
-        "end_turn",
-        this.#faultOf(this.#turn, this.sessionId, "end_turn")
-      );
+    this.#modelEnded(event.fullyIdle, event.error);
+  }
+
+  /**
+   * The model's part of the running turn over, `error` what it failed of:
+   * - with a prompt open, agy answers it at once when nothing runs on
+   *   (`idle`) or the turn failed, and that answer, which carries its
+   *   tokens, ends the turn ({@link #promptAnswered});
+   * - with a command in the background or a wake-up still set after a turn
+   *   that went well, agy holds the prompt open, so the turn ends here, and
+   *   its result counts what is pending;
+   * - with no prompt open (a command's end began the turn after a failed
+   *   one, whose prompt agy had answered), no answer comes: it ends here.
+   */
+  #modelEnded(idle: boolean, error: string | undefined): void {
+    const turn = this.#turn;
+    if (!(turn && this.sessionId)) {
+      return;
     }
+    if (error !== undefined) {
+      turn.error = error;
+    }
+    if (this.#prompts > 0 && (idle || error !== undefined)) {
+      return;
+    }
+    // Its last step may not be written yet, and one of a call to Google agy
+    // tried again reads as an error: what agy said of the end decides.
+    this.#endTurn(
+      "end_turn",
+      error === undefined
+        ? undefined
+        : this.#faultOf(turn, this.sessionId, "end_turn")
+    );
+  }
+
+  /**
+   * `turn` watched to its end in agy's own home, where no hook tells it and
+   * the prompt's answer waits for every background command: its closing
+   * step in the transcript, read in its place among agy's updates.
+   */
+  #watchClosing(turn: Turn): void {
+    let read: number | undefined;
+    const look = Effect.sync(() => {
+      const conversationId = this.sessionId;
+      const held = this.#prompts === 0 || this.#pendingHere().length > 0;
+      const closed =
+        held && conversationId
+          ? closingStep(this.#start.launch.home, conversationId, turn.after)
+          : undefined;
+      if (conversationId && closed !== undefined && closed === read) {
+        Queue.offerUnsafe(this.#updates, {
+          turn: {
+            kind: "stop",
+            conversationId,
+            fullyIdle: this.#pendingHere().length === 0,
+          },
+        });
+      }
+      read = closed;
+    });
+    runSync(
+      Effect.forkIn(
+        Effect.sleep(CLOSING_LOOK).pipe(
+          Effect.andThen(look),
+          Effect.repeat({ while: () => this.#turn === turn })
+        ),
+        this.#judge
+      )
+    );
   }
 
   /** A turn of CawCo's begun: the session busy. */
   #beginTurn(): void {
     const { sessionId } = this;
-    this.#turn = {
+    const turn: Turn = {
       after: sessionId ? lastStep(this.#steps(), sessionId) : -1,
       said: false,
       text: "",
@@ -690,7 +775,11 @@ class AgySession {
       pictures: 0,
       tokens: [],
     };
+    this.#turn = turn;
     this.#ctx.busy(true);
+    if (this.#own) {
+      this.#watchClosing(turn);
+    }
   }
 
   /** The calls still running: once no turn runs, what agy holds for later. */
@@ -698,6 +787,14 @@ class AgySession {
     return [...this.#calls]
       .filter(([, call]) => !call.ended)
       .map(([id, call]) => ({ id, name: call.name, since: call.since }));
+  }
+
+  /** The calls of {@link #pending} the conversation the session runs in made, by id: those of one set aside end apart from its turns. */
+  #pendingHere(): string[] {
+    const aside = new Set([...this.#aside.values()].flatMap((ids) => [...ids]));
+    return this.#pending()
+      .map(({ id }) => id)
+      .filter((id) => !aside.has(id));
   }
 
   #connection(): ClientConnection {
@@ -724,7 +821,7 @@ class AgySession {
       return;
     }
     // Its background commands and wake-ups ended with it.
-    this.#closePending();
+    this.#closeEvery();
     const tail = this.#stderr.trim();
     this.#ctx.failed(new Error(tail ? `${why}: ${tail}` : why));
     this.#prompts = 0;
@@ -802,10 +899,17 @@ class AgySession {
     written: Written | undefined
   ): void {
     const { update } = notification;
+    if (notification.sessionId !== this.sessionId) {
+      this.#asideUpdated(notification.sessionId, update, written);
+      return;
+    }
     switch (update.sessionUpdate) {
       case "agent_message_chunk":
         if (update.content.type === "text") {
-          this.#streamed("text", update.content.text);
+          const { text } = update.content;
+          if (!this.#failedAloud(streamedError(text))) {
+            this.#streamed("text", text);
+          }
         }
         return;
       case "agent_thought_chunk":
@@ -863,18 +967,39 @@ class AgySession {
     }
   }
 
+  /**
+   * Whether a part of agy's reply is the `error` that ended the turn, which
+   * the turn's end says in CawCo's words, so it is none of the model's.
+   * agy's `Stop` hook told that end just before; in agy's own home, where
+   * no hook runs, this part is what tells it.
+   */
+  #failedAloud(error: string | undefined): boolean {
+    const turn = this.#turn;
+    if (
+      error === undefined ||
+      !(this.#own || turn === undefined || turn.error !== undefined)
+    ) {
+      return false;
+    }
+    if (turn) {
+      turn.said = true;
+      turn.error = error;
+    }
+    if (this.#own) {
+      this.#modelEnded(this.#pendingHere().length === 0, error);
+    }
+    return true;
+  }
+
   /** A call's update: one never said begun, said so; one ending, said ended. */
-  #callUpdated(
-    update: Extract<
-      SessionNotification["update"],
-      { sessionUpdate: "tool_call_update" }
-    >,
-    written: Written | undefined
-  ): void {
-    if (this.#calls.get(update.toolCallId)?.ended) {
+  #callUpdated(update: CallUpdate, written: Written | undefined): void {
+    const call = this.#calls.get(update.toolCallId);
+    // An unknown call with no turn running is one a cancel ended, said so
+    // as the turn ended ({@link interrupt}).
+    if (call ? call.ended : !this.#turn) {
       return;
     }
-    if (!this.#calls.has(update.toolCallId)) {
+    if (!call) {
       this.#called(
         update.toolCallId,
         update.name ?? update.title ?? "tool",
@@ -887,21 +1012,74 @@ class AgySession {
       // ends the call before the model call that opens the turn
       // (PostToolUse, then PreInvocation), so the turn opens here and
       // the result is said in it.
-      if (!this.#turn && this.#prompts > 0) {
+      if (!this.#turn) {
         this.#beginTurn();
       }
-      this.#answered(
-        update.toolCallId,
-        update.status === "failed",
-        update,
-        written
-      );
-      if (update.status === "completed") {
-        this.#proven(update.toolCallId, update);
-      } else {
-        this.#decisions.ended(update.toolCallId);
-      }
+      this.#callEnded(update, written);
     }
+  }
+
+  /** A call that ended: its result said, which this answers, and its run proven. */
+  #callEnded(update: CallUpdate, written: Written | undefined): string {
+    const said = this.#answered(
+      update.toolCallId,
+      update.status === "failed",
+      update,
+      written
+    );
+    if (update.status === "completed") {
+      this.#proven(update.toolCallId, update);
+    } else {
+      this.#decisions.ended(update.toolCallId);
+    }
+    return said;
+  }
+
+  /**
+   * An update of the conversation set aside `aside`: only the end of a
+   * command it ran in the background counts. Its output goes to the
+   * conversation the session runs in now, as a prompt, as agy would have
+   * begun a turn on it; and the old one closes with the last of them.
+   */
+  #asideUpdated(
+    aside: string,
+    update: SessionNotification["update"],
+    written: Written | undefined
+  ): void {
+    const running = this.#aside.get(aside);
+    if (
+      update.sessionUpdate !== "tool_call_update" ||
+      !(update.status === "completed" || update.status === "failed") ||
+      !running?.delete(update.toolCallId)
+    ) {
+      return;
+    }
+    if (running.size === 0) {
+      this.#aside.delete(aside);
+      this.#closeConversation(aside);
+    }
+    if (!this.#turn) {
+      this.#beginTurn();
+    }
+    const said = this.#callEnded(update, written);
+    this.#prompt(
+      crypto.randomUUID(),
+      [
+        {
+          type: "text",
+          text: `A command you ran in the background has ended${update.title ? `: ${update.title}` : "."}\n\n${said}`,
+        },
+      ],
+      true,
+      0
+    ).catch((error: unknown) => this.#ctx.failed(error));
+  }
+
+  /** Conversation `sessionId` let go by agy, which ends what it still runs; agy's store keeps it. */
+  #closeConversation(sessionId: string): void {
+    this.#connection()
+      .agent.request(methods.agent.session.close, { sessionId })
+      .catch(() => undefined);
   }
 
   /** A part of agy's reply or thinking as it streams, kept for the whole frame it closes into. */
@@ -983,13 +1161,13 @@ class AgySession {
     });
   }
 
-  /** A tool call ended, as its result: the one its transcript holds where a hook named its step, else its update's. */
+  /** A tool call ended, as its result, which this answers: the one its transcript holds where a hook named its step, else its update's. */
   #answered(
     id: string,
     failed: boolean,
     update: { content?: readonly unknown[] | null; rawOutput?: unknown },
     written: Written | undefined
-  ): void {
+  ): string {
     const call = this.#calls.get(id);
     this.#calls.set(id, {
       ended: true,
@@ -1006,11 +1184,9 @@ class AgySession {
     // does read back (agy-history.ts).
     const cancelled =
       this.#cancelled.delete(id) && written === undefined && said === "";
-    this.#result(
-      id,
-      cancelled ? agyWords.callCancelled : said,
-      cancelled || (written?.isError ?? failed)
-    );
+    const result = cancelled ? agyWords.callCancelled : said;
+    this.#result(id, result, cancelled || (written?.isError ?? failed));
+    return result;
   }
 
   /** A call's result, said. */
@@ -1027,14 +1203,18 @@ class AgySession {
     });
   }
 
-  /** Every call still running ended with agy's end or its prompt's answer, said as cancelled, as a transcript read back closes it (agy-history.ts), and forgotten. */
+  /** Every call the running conversation still ran ended with its prompt's answer or a cancel, said as cancelled, as a transcript read back closes it (agy-history.ts), and forgotten. */
   #closePending(): void {
-    for (const [id, call] of this.#calls) {
-      if (!call.ended) {
-        this.#result(id, agyWords.callCancelled, true);
-        this.#calls.delete(id);
-      }
+    for (const id of this.#pendingHere()) {
+      this.#result(id, agyWords.callCancelled, true);
+      this.#calls.delete(id);
     }
+  }
+
+  /** Every call still running ended with agy, those of a conversation set aside too. */
+  #closeEvery(): void {
+    this.#aside.clear();
+    this.#closePending();
   }
 
   // ---------------------------------------------------------- asks
@@ -1238,6 +1418,8 @@ class AgySession {
     this.#prompts += 1;
     if (this.#turn) {
       this.#turn.pictures += pictures;
+      // What an earlier prompt of it failed of is not this one's.
+      this.#turn.error = undefined;
     }
     if (!again) {
       this.#unread.delete(uuid);
@@ -1301,13 +1483,20 @@ class AgySession {
       this.#turn?.tokens.push(tokens);
     }
     // A later prompt steered into this turn carries it on.
+    const turn = this.#turn;
     if (this.#prompts > 0) {
+      if (turn) {
+        turn.error = undefined;
+      }
       return;
     }
+    const fault = this.#faultOf(turn, sessionId, stopReason);
     // agy answers its last prompt once nothing of the conversation runs
-    // on, or as a cancel ended it all: no call of it is pending now.
-    this.#closePending();
-    const turn = this.#turn;
+    // on, or as a cancel ended it all: no call of it is pending now. A turn
+    // that failed is answered at once, its background commands running on.
+    if (!fault) {
+      this.#closePending();
+    }
     // Its turn already ended at agy's Stop ({@link #turnEvent}).
     if (!turn) {
       return;
@@ -1322,7 +1511,6 @@ class AgySession {
       await this.#prompt(uuid, blocks, true, pictures);
       return;
     }
-    const fault = this.#faultOf(turn, sessionId, stopReason);
     if (fault?.atLimit === undefined && fault?.invalid) {
       await this.#invalidEnd(uuid, blocks, again, stopReason, fault);
       return;
@@ -1366,7 +1554,8 @@ class AgySession {
   /**
    * The running conversation set aside: a new one opened on the same agy,
    * which keeps what the old one kept and says it first in its next prompt
-   * (but the prompt about to go again, which goes as itself).
+   * (but the prompt about to go again, which goes as itself). The old one
+   * closes once no command of its runs in the background.
    */
   async #setAside(retrying: boolean): Promise<void> {
     const home = this.#carryHome();
@@ -1376,17 +1565,17 @@ class AgySession {
       retrying && kept.at(-1)?.who === "person" ? kept.slice(0, -1) : kept;
     const window = this.#context?.size;
     await this.#openSession(undefined, this.#append);
+    if (this.#turn && this.sessionId) {
+      this.#turn.after = lastStep(this.#steps(), this.sessionId);
+    }
     this.#context = undefined;
     this.#carry =
       carried.length > 0 ? carriedWords(carried, window) : undefined;
     if (this.sessionId) {
       keepCarried(home, this.sessionId, kept);
     }
-    if (old) {
-      // agy's store keeps it; its live session is let go.
-      this.#connection()
-        .agent.request(methods.agent.session.close, { sessionId: old })
-        .catch(() => undefined);
+    if (old && !this.#aside.has(old)) {
+      this.#closeConversation(old);
     }
   }
 
@@ -1394,6 +1583,7 @@ class AgySession {
   async #restart(): Promise<void> {
     const sessionId = this.sessionId ?? undefined;
     this.#endAgy();
+    this.#closeEvery();
     await this.#startAgy();
     await this.#openSession(sessionId, this.#append);
   }
@@ -1427,10 +1617,17 @@ class AgySession {
     return { home: this.#start.launch.home, own: this.#own };
   }
 
-  /** How the turn ended badly, as agy's store says, if it did. */
+  /** How the turn ended badly, as agy's store or its own word says, if it did. */
   #faultOf(turn: Turn | undefined, sessionId: string, stopReason: string) {
     return turn
-      ? turnFault(this.#steps(), sessionId, turn.after, stopReason, Date.now())
+      ? turnFault(
+          this.#steps(),
+          sessionId,
+          turn.after,
+          stopReason,
+          Date.now(),
+          turn.error
+        )
       : undefined;
   }
 
@@ -1488,16 +1685,15 @@ class AgySession {
    * The running turn cancelled. agy's cancel ends every command it moved to
    * the background and every wake-up it set (`assets/b5b3ca96/REPORT.md`
    * §3), so none is sent while no turn of CawCo's runs: an interrupt then
-   * has nothing to stop, and agy's pending work runs on.
+   * has nothing to stop, and agy's pending work runs on. A turn with no
+   * prompt open has no answer to end it, so it ends here.
    */
   async interrupt(): Promise<void> {
     const { sessionId } = this;
     this.#cancelAsks();
-    if (sessionId && this.#turn && this.#prompts > 0) {
-      for (const [id, call] of this.#calls) {
-        if (!call.ended) {
-          this.#cancelled.add(id);
-        }
+    if (sessionId && this.#turn) {
+      for (const id of this.#pendingHere()) {
+        this.#cancelled.add(id);
       }
       if (this.#cancelled.size > 0) {
         // agy writes no result of a call its cancel ends: the cancel is
@@ -1515,6 +1711,10 @@ class AgySession {
       await this.#connection().agent.notify(methods.agent.session.cancel, {
         sessionId,
       });
+      if (this.#turn && this.#prompts === 0) {
+        this.#closePending();
+        this.#endTurn("cancelled");
+      }
     }
   }
 

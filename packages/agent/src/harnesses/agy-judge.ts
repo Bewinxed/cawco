@@ -125,13 +125,6 @@ export interface AgySession {
    */
   readonly ownOutputs: string | undefined;
   /**
-   * Whether a turn the person sent is running. agy starts turns by itself
-   * when a background command or a wake-up ends, and a permission it raises
-   * then is held until the client's next request (issue #1461), so an ask
-   * is raised only in a turn the person is there for.
-   */
-  readonly personTurn: boolean;
-  /**
    * The tool to use instead of one of {@link denied}, by that name
    * ({@link agyInstead}): what its refusal names.
    */
@@ -379,10 +372,6 @@ export const inCommandEnv = (
   };
 };
 
-/** The model's words for a call the mode asks about while no turn of the person's is running. */
-const noTurnToAsk = (tool: string, mode: SharedMode): string =>
-  `cawco: ${tool} needs the person's approval in this session's ${mode} mode, and no turn of theirs is running to ask in, so it did not run. Say what you meant to do and end your turn.`;
-
 /**
  * Why `tool` (`name` as agy called it) may not run for `session` whatever
  * its mode, if it may not: a tool agy's table does not name or names in a
@@ -491,9 +480,6 @@ export const agyAnswer = (
         `cawco: ${name} does not run in plan mode. Read and plan, then say what you would change.`
       );
     case "ask":
-      if (!session.personTurn) {
-        return deny(noTurnToAsk(name, session.mode));
-      }
       return overwrite
         ? { decision: "force_ask", overwrite }
         : { decision: "force_ask" };
@@ -569,14 +555,16 @@ const imageRunAnswer = (call: AgyHookInput, folder: string): AgyAnswer => {
 /**
  * What agy hands the hook at a model call's start (`PreInvocation`) and at
  * a turn's end (`Stop`): the conversation, which call of the turn it is,
- * and whether agy is fully idle after it or still holds a command in the
- * background or a wake-up (the project's `assets/b5b3ca96/REPORT.md` §1).
+ * whether agy is fully idle after it or still holds a command in the
+ * background or a wake-up (the project's `assets/b5b3ca96/REPORT.md` §1),
+ * and the error a failed turn ended on (empty for one that did not fail).
  */
 const TurnEventInput = Schema.Struct({
   hookEventName: Schema.Literals(["PreInvocation", "Stop"]),
   conversationId: Schema.String,
   invocationNum: Schema.optional(Schema.Number),
   fullyIdle: Schema.optional(Schema.Boolean),
+  error: Schema.optional(Schema.String),
 });
 
 const decodeTurnEvent = Schema.decodeUnknownOption(
@@ -594,6 +582,8 @@ export type AgyTurnEvent =
   | {
       readonly kind: "stop";
       readonly conversationId: string;
+      /** What the turn failed of, in agy's words; none for one that did not fail. */
+      readonly error?: string;
       /** Whether nothing of the conversation runs on: no background command, no wake-up. */
       readonly fullyIdle: boolean;
     };
@@ -628,6 +618,7 @@ export const agyHookEventOf = (line: string): AgyHookEvent | undefined => {
             // A Stop that says nothing of it is taken as fully idle: the
             // prompt's own answer then ends the turn.
             fullyIdle: event.fullyIdle ?? true,
+            ...(event.error ? { error: event.error } : {}),
           }
         : {
             kind: "invocation",
