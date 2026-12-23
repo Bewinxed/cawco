@@ -7,6 +7,7 @@ import {
   outOfCredit,
 } from "@cawco/core/accounts";
 import { FULL_SEND_ANSWER } from "@cawco/core/asks";
+import { pulseAtWork } from "@cawco/core/fleet-watch";
 import type { ArrivingAsk } from "@cawco/core/frames";
 import { asLastErrorKind } from "@cawco/core/relaunch";
 import {
@@ -401,7 +402,11 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
     if (body.kind === "pulse" && message.instanceId) {
       const { pulse } = body;
       if (pulse) {
+        const was = ctx.pulses.get(message.instanceId);
         ctx.pulses.set(message.instanceId, pulse);
+        if (!was || pulseAtWork(was) !== pulseAtWork(pulse)) {
+          ctx.workItems.workMoved(message.instanceId);
+        }
         ctx.artifactSessions.moved({
           kind: "working",
           instanceId: message.instanceId,
