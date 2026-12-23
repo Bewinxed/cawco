@@ -444,35 +444,56 @@ const builtCalls = (
     .flatMap(hubPathsIn);
 };
 
+/** One hub call a file builds, and where (`file:line`). */
+interface CallSite {
+  pattern: string;
+  site: string;
+}
+
+/**
+ * The hub calls one file builds, in its order. A file's calls follow from its
+ * own path and text alone, so one that {@link agentSourceAt} hands on again
+ * for another build is not parsed again.
+ */
+const callsOf = new WeakMap<SourceFile, CallSite[]>();
+const callsIn = (source: SourceFile): CallSite[] => {
+  const known = callsOf.get(source);
+  if (known) {
+    return known;
+  }
+  const { path, text } = source;
+  const calls: CallSite[] = [];
+  const record = (pattern: string, line: number): void => {
+    if (!NOT_HUB.some((one) => one.file === path && one.pattern === pattern)) {
+      calls.push({ pattern, site: `${path}:${line}` });
+    }
+  };
+  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  const visit = (node: ts.Node): void => {
+    const line =
+      file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
+    for (const { pattern, lines } of builtCalls(file, node)) {
+      record(pattern, line + lines);
+    }
+    const route =
+      ts.isExpression(node) && isClientRoot(node) ? edenRoute(node) : undefined;
+    if (route) {
+      record(route, line);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  callsOf.set(source, calls);
+  return calls;
+};
+
 /** Every hub call the agent's source builds. */
 export const agentCalls = (files: SourceFile[]): AgentCalls => {
   const calls: AgentCalls = new Map();
-  const record = (path: string, pattern: string, line: number): void => {
-    if (NOT_HUB.some((one) => one.file === path && one.pattern === pattern)) {
-      return;
-    }
+  for (const { pattern, site } of files.flatMap(callsIn)) {
     const sites = calls.get(pattern) ?? [];
-    sites.push(`${path}:${line}`);
+    sites.push(site);
     calls.set(pattern, sites);
-  };
-  for (const { path, text } of files) {
-    const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
-    const visit = (node: ts.Node): void => {
-      const line =
-        file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
-      for (const { pattern, lines } of builtCalls(file, node)) {
-        record(path, pattern, line + lines);
-      }
-      const route =
-        ts.isExpression(node) && isClientRoot(node)
-          ? edenRoute(node)
-          : undefined;
-      if (route) {
-        record(path, route, line);
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(file);
   }
   return calls;
 };
@@ -490,8 +511,8 @@ const git = (cwd: string, args: string[], stdin?: string): Buffer => {
   return run.stdout;
 };
 
-/** Blobs read once a process, by id: shipped builds share most of the agent. */
-const blobs = new Map<string, string>();
+/** Files read once a process, by path and blob: shipped builds share most of the agent. */
+const sources = new Map<string, SourceFile>();
 
 /** The agent's source as `commit` holds it. */
 export const agentSourceAt = (cwd: string, commit: string): SourceFile[] => {
@@ -512,25 +533,30 @@ export const agentSourceAt = (cwd: string, commit: string): SourceFile[] => {
       return { path, sha: meta.split(" ")[2] as string };
     })
     .filter(({ path }) => path.endsWith(".ts") && !TEST_FILE.test(path));
-  const unread = [...new Set(listed.map(({ sha }) => sha))].filter(
-    (sha) => !blobs.has(sha)
-  );
+  const keyOf = ({ path, sha }: { path: string; sha: string }) =>
+    `${path}\0${sha}`;
+  const unread = listed.filter((one) => !sources.has(keyOf(one)));
   if (unread.length) {
-    const out = git(cwd, ["cat-file", "--batch"], `${unread.join("\n")}\n`);
+    const shas = new Set(unread.map(({ sha }) => sha));
+    const out = git(cwd, ["cat-file", "--batch"], `${[...shas].join("\n")}\n`);
+    const texts = new Map<string, string>();
     let at = 0;
     while (at < out.length) {
       const end = out.indexOf(10, at);
       const [sha, , size] = out.subarray(at, end).toString().split(" ");
       const start = end + 1;
       const length = Number(size);
-      blobs.set(sha as string, out.subarray(start, start + length).toString());
+      texts.set(sha as string, out.subarray(start, start + length).toString());
       at = start + length + 1;
     }
+    for (const one of unread) {
+      sources.set(keyOf(one), {
+        path: one.path,
+        text: texts.get(one.sha) ?? "",
+      });
+    }
   }
-  return listed.map(({ path, sha }) => ({
-    path,
-    text: blobs.get(sha) ?? "",
-  }));
+  return listed.map((one) => sources.get(keyOf(one)) as SourceFile);
 };
 
 /** A hub route as its table lists it: a method and an Elysia path (`:param`, `*`). */
