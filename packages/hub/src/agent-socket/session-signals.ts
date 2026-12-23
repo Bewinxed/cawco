@@ -64,7 +64,13 @@ export const sessionSignalStagesOf = (ctx: SessionSignalsContext) => {
             neutral.recovered === true
           )
         ) {
+          // An end said again (a harness taken back after its agent
+          // restarted reads its last turn back): what was drawn again with
+          // it opened no turn. One its server cut may be on its way back.
           ctx.turnInFlight.over(instanceId);
+          if (neutral.serverStopped !== true) {
+            ctx.turnOver(instanceId);
+          }
           return "stop";
         }
         const [claimed] = ctx.db.getInstancesByIds([instanceId]);
