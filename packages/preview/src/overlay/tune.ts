@@ -128,7 +128,6 @@ import {
   type Answer,
   chainOf,
   holdMarks,
-  inHold,
   type Link,
   type MarkHold,
   newHold,
@@ -137,6 +136,7 @@ import {
   proofSteps,
   type Reached,
   type Read,
+  readHeldSteps,
   readImportant,
   readMany,
   readSteps,
@@ -332,16 +332,15 @@ const PRESS_AGAIN_MS = 500;
 /** How long the page's sheets stand still after a change before their probe sheet is built again, ms. Ours: a Vite update lands its sheets within a frame or two. */
 const SETTLE_MS = 120;
 /**
- * What a gate's reading costs (3.5a.1, a control's first use) per element
- * its marks stand on (its batch's chains, each element once), ms, before a
- * batch of the gate has been read: WebKit's, the dashboard's context menu
- * at every use, 109 reach elements in batches of 32 that marked 79 to 89
- * elements, their marking, restyle and reads 41 to 47 ms a batch (0.5 ms
- * each). Each later batch is sized by what the one before it took.
+ * How many elements of a gate's reach and their chains are marked, or let
+ * go, a turn (3.5a.1), restyled in one frame of the page's: WebKit's
+ * restyle of a mark is about 0.5 ms (the dashboard's context menu at every
+ * use, 79 to 89 elements marked and read in 41 to 47 ms), so a frame of
+ * them takes about 12.
  */
-const GATE_MARK_MS = 0.5;
-/** How long a gate's batch may take, ms: about half the 12.5 ms a task of Tune's may take, as a slice of steps runs (tune-slices.ts), so the restyle its unmarking leaves due fits a task too. */
-const GATE_SLICE_MS = 6;
+const GATE_MARKS = 24;
+/** How many elements of a gate's reach are read together (3.5a.1): what each round of their read puts on them is restyled in one frame of the page's, about 1 ms an element in WebKit. */
+const GATE_ELEMENTS = 16;
 /** Values read on measure nodes between two places to cut a task: each batch one recalculation. Ours: an unstamped page of this dashboard names 400 steps, and a batch of 16 after the box's own step made a 12.7 ms task in WebKit with 400 rows more. */
 const MEASURE_BATCH = 8;
 
@@ -3223,15 +3222,24 @@ function removalOn(
   return tries;
 }
 
-/** Each fallback as a declaration of its own longhand: one written under a shorthand or a logical name (`padding`) computed on its element, so drawing it moves no side but its own. */
+/**
+ * Each fallback as a declaration of its own longhand, so drawing it moves no
+ * side but its own: one written under a shorthand (`padding: 0`) taken apart
+ * as the browser parses it ({@link givenBy}), and one it can't take apart (a
+ * `var()`, a logical name) computed on its element. Computing every one on
+ * its element was 3 ms each in WebKit and 1.7 in Chromium, the dashboard's
+ * 78 `mark-box` elements falling back to one `padding: 0`.
+ */
 function asLonghands(tries: readonly Tried[]): [string, string][] {
-  const wide = tries.filter((one) => one.declaration[0] !== one.longhand);
-  const values = new Map(
-    computedWith(wide).map((value, at) => [wide[at], value] as const)
+  const written = tries.map(({ declaration, longhand }) =>
+    declaration[0] === longhand
+      ? declaration[1]
+      : givenBy(declaration, longhand)
   );
-  return tries.map((one) => [
+  const values = computedWith(tries.filter((_, at) => written[at] === null));
+  return tries.map((one, at) => [
     one.longhand,
-    values.get(one) ?? one.declaration[1],
+    written[at] ?? values.shift() ?? one.declaration[1],
   ]);
 }
 
@@ -5260,12 +5268,15 @@ export function startTune(deps: TuneDeps) {
     if (typeof asked === "string" || "drawn" in asked) {
       return asked;
     }
-    // CawCo's own elements are never the page's: nothing is drawn on them.
+    // CawCo's own elements are never the page's: nothing is drawn on them. One that has left the page since the reach was found has no sheets to read it by.
     const asks = [...asked.reach, ...asked.may.els].filter(
-      (el) => !deps.own(el)
+      (el) => el.isConnected && !deps.own(el)
     );
     const roots = rootsOfReach(asks);
     const live = () => chosen.has(one.id);
+    const { gates } = one;
+    /** Whether the page's sheets changed, or it replaced the element, while this was read: what it read stands for neither. */
+    const passed = () => one.gates !== gates;
     if (!(await readyIn(roots, [], live))) {
       return words.noElement(one.id);
     }
@@ -5294,23 +5305,35 @@ export function startTune(deps: TuneDeps) {
     if (unread === null) {
       return words.noElement(one.id);
     }
+    if (passed()) {
+      return gateOf(one, change);
+    }
     if (unread > 0 && unreadDemotes(one, change, unread)) {
       // Not offered as a write whose drawing shows all it moves: the agent's, drawn on the element alone.
       return gateOf(one, change);
     }
     await gateRead(one, plan, gate);
-    one.gates.set(plan.key, gate);
+    if (passed()) {
+      return gateOf(one, change);
+    }
+    gates.set(plan.key, gate);
     // Who it moves, now each is read: what its outline marks.
     one.reaches.set(plan.key, gate.drawn);
     return gate;
   };
 
   /**
-   * A gate's reach read in batches (3.5a.1), each its own task sized to fit
-   * the budget by what the one before it took, the marks one puts on held
-   * for the next ({@link MarkHold}) and let go at the end: how many elements
+   * A gate's reach read (3.5a.1): the page's debts its marking would pay
+   * paid, every element's chain marked and held ({@link MarkHold}), then the
+   * elements read, {@link GATE_ELEMENTS} at a time in slices
+   * ({@link gateBatchSteps}), and the marks let go: how many elements
    * WebKit's rule leaves unmarked whose read couldn't answer from the
-   * selectors alone; null once `live` says no.
+   * selectors alone; null once `live` says no. Each part is done for the
+   * whole reach before the next, so a turn is shared by as many elements as
+   * fit it: a turn waits for a frame, and WebKit's settles for two or three,
+   * and taken an element each they made a Remove at every use of the
+   * dashboard's `mark-box` (78 elements) 21 s from press to drawing there,
+   * 0.9 s of it reading.
    */
   const readReach = async (
     one: Chosen,
@@ -5319,90 +5342,49 @@ export function startTune(deps: TuneDeps) {
     asks: readonly Element[],
     live: () => boolean
   ): Promise<number | null> => {
-    let unread = 0;
-    let perMark = GATE_MARK_MS;
+    // In WebKit, what marking the reach would pay of the page's own style, paid first in tasks that each fit the bound: each batch's reading then marks every element.
+    if (!(await payDebts(envFor(), asks, live, frames.settled))) {
+      return null;
+    }
+    const readings = new Map<Element, Reached>();
     const hold = newHold();
     try {
-      for (let at = 0; at < asks.length;) {
-        const { batch, marks } = gateBatchOf(
-          asks,
-          at,
-          GATE_SLICE_MS / perMark,
-          hold
-        );
-        at += batch.length;
-        // In WebKit, what marking the batch would pay of the page's own style, paid first in tasks that each fit the bound: the batch's reading then marks every element.
-        if (!(await payDebts(envFor(), batch, live, frames.settled))) {
-          return null;
-        }
-        // The batch's chains marked and held in a task of their own: the page's next frame (which the settle gives it, as its elements have changed) styles the marks, and the batch's task reads them with nothing of the marking to restyle. Marked in the batch's own task, their restyle was 6.8 to 11 ms of it in WebKit with 400 rows more in dev.
-        if (!(await between(live))) {
-          return null;
-        }
-        const marking = performance.now();
-        holdMarks(envFor(), batch, hold);
-        const marked = performance.now() - marking;
-        // What the page, and what the debts' and the batch's marks left, settled in tasks of their own.
-        await frames.settled();
-        if (!live()) {
-          return null;
-        }
-        const began = performance.now();
-        const readings = gateBatch(one, plan, batch, gate, hold);
-        // Sized by the longer of its two tasks, the marking's and the reading's.
-        perMark = Math.max(
-          Math.max(performance.now() - began, marked) / marks,
-          Number.MIN_VALUE
-        );
-        // What its reading took off again (a trial's, a runner-up's attributes) restyled in a task of its own, before anything reads a style again.
-        await frames.settled();
-        if (!live()) {
-          return null;
-        }
-        // One WebKit's rule still leaves unmarked whose read couldn't answer from the selectors alone: what the write does there can't be told. In slices of their own, the batch's elements read one a step.
-        const unmarked = await sliced(unmarkedSteps(envFor(), batch), live);
-        if (unmarked === null) {
-          return null;
-        }
-        unread += unmarked.filter((el) => {
-          const reading = readings.get(el);
-          return !reading || untold(reading);
-        }).length;
-      }
-    } finally {
-      // What the batches held taken off, about a batch's worth a task, the restyle of each paid in a task of its own.
-      await releaseHold(hold, GATE_SLICE_MS / perMark, frames.settled);
-    }
-    return unread;
-  };
-
-  /** The batch of a gate's reach read in one task from `at` on: elements in their order while what reading them costs (each element, and each element its marks stand on that `hold` doesn't hold yet) counts `room` at most; one at least. With that count. */
-  const gateBatchOf = (
-    asks: readonly Element[],
-    at: number,
-    room: number,
-    hold: MarkHold
-  ): { batch: Element[]; marks: number } => {
-    const marked = new Set<Element>();
-    const batch: Element[] = [];
-    // One read environment for the batch: each asks each root's probe sheet whether it stands fresh once (a walk of the root's sheets), where one an element made it walk them for every element of every chain, 13 to 17 ms of a task in Nightly with 400 rows more in dev.
-    const env = envFor();
-    for (const el of asks.slice(at)) {
-      const more = chainOf(el).filter(
-        (each) => !(marked.has(each) || inHold(env, hold, each))
-      );
       if (
-        batch.length > 0 &&
-        batch.length + marked.size + more.length + 1 > room
+        !(await holdMarks(envFor, asks, hold, GATE_MARKS, live, frames.settled))
       ) {
-        break;
+        return null;
       }
-      batch.push(el);
-      for (const each of more) {
-        marked.add(each);
+      for (let at = 0; at < asks.length; at += GATE_ELEMENTS) {
+        const batch = asks.slice(at, at + GATE_ELEMENTS);
+        const read = await sliced(
+          gateBatchSteps(one, plan, batch, gate, hold),
+          live,
+          frames.settled
+        );
+        if (!read) {
+          return null;
+        }
+        for (const [el, reading] of read) {
+          readings.set(el, reading);
+        }
+        // What its last round took off again restyled in a task of its own, before anything reads a style again.
+        await frames.settled();
+        if (!live()) {
+          return null;
+        }
       }
+      // One WebKit's rule still leaves unmarked whose read couldn't answer from the selectors alone: what the write does there can't be told. In slices of their own, the elements read one a step.
+      const unmarked = await sliced(unmarkedSteps(envFor(), asks), live);
+      return unmarked === null
+        ? null
+        : unmarked.filter((el) => {
+            const reading = readings.get(el);
+            return !reading || untold(reading);
+          }).length;
+    } finally {
+      // What the batches held taken off, the restyle of each turn's paid in a task of its own.
+      await releaseHold(hold, GATE_MARKS, frames.settled);
     }
-    return { batch, marks: batch.length + marked.size };
   };
 
   /** A write some of whose elements can't be read (tune-cascade-read.ts `unmarkedSteps`) made the agent's, as a proof that fails makes it ({@link proveDrawn}), the panel told its offer anew; whether it was a write. */
@@ -5641,14 +5623,14 @@ export function startTune(deps: TuneDeps) {
       ? removalReachOf(one, p, change.scope)
       : reachOf(one, p, change.scope, change.source);
 
-  /** One batch of a gate's reach read at once (3.5a.1): each element drawn where the written change wins on it too, a removal's with its own fallback; the readings it took. */
-  const gateBatch = (
+  /** One batch of a gate's reach read (3.5a.1), as steps a slicer cuts apart: each element drawn where the written change wins on it too, a removal's with its own fallback; the readings it took. */
+  const gateBatchSteps = function* (
     one: Chosen,
     plan: GatePlan,
     batch: Element[],
     gate: Gate,
     hold: MarkHold
-  ): Map<Element, Reached> => {
+  ): Steps<Map<Element, Reached>> {
     const { bodies, longhands, removal, source } = plan;
     const deletes = source === null;
     const { property, sides } = plan.part;
@@ -5669,7 +5651,8 @@ export function startTune(deps: TuneDeps) {
         );
       }
     });
-    const readings = readMany(
+    yield;
+    const readings = yield* readHeldSteps(
       envFor(),
       batch,
       [
@@ -5692,10 +5675,14 @@ export function startTune(deps: TuneDeps) {
       },
       hold
     );
-    if (deletes) {
-      gateRemoval(one, plan, readings, gate);
-    } else {
-      gateChange(one, plan, readings, gate);
+    const built = cascade.fresh(one.el.ownerDocument)?.built;
+    for (const [el, reading] of readings) {
+      yield;
+      if (deletes) {
+        gateRemoval(one, plan, el, reading, gate, built);
+      } else {
+        gateChange(one, plan, el, reading, gate);
+      }
     }
     return readings;
   };
@@ -5786,31 +5773,30 @@ export function startTune(deps: TuneDeps) {
     });
   };
 
-  /** A change's batch: each element the written one wins on drawn. */
+  /** One element of a change's reach: drawn where the written one wins on it. */
   const gateChange = (
     one: Chosen,
     plan: GatePlan,
-    readings: Map<Element, Reached>,
+    el: Element,
+    reading: Reached,
     gate: Gate
   ): void => {
     const flow = one.read.flows.get(one.el) ?? "lt";
-    for (const [el, reading] of readings) {
-      const wins = el === one.el || anySideWins(plan, el, one.el, reading);
-      if (plan.may.els.includes(el)) {
-        // A merge drops a literal's class only for another that sets the same: with none on the element, the literal isn't on it.
-        gate.unsure ||=
-          wins !== false &&
-          setByClass(el, reading.owns.get(plan.part.longhand) ?? null);
-        continue;
-      }
-      gate.carries.push(el);
-      if (wins) {
-        gateWon(one, plan, el, reading, gate, flow);
-      } else if (wins === false) {
-        gateLost(plan, el, reading, gate);
-      }
-      gate.unsure ||= wins === null || (!wins && untold(reading));
+    const wins = el === one.el || anySideWins(plan, el, one.el, reading);
+    if (plan.may.els.includes(el)) {
+      // A merge drops a literal's class only for another that sets the same: with none on the element, the literal isn't on it.
+      gate.unsure ||=
+        wins !== false &&
+        setByClass(el, reading.owns.get(plan.part.longhand) ?? null);
+      return;
     }
+    gate.carries.push(el);
+    if (wins) {
+      gateWon(one, plan, el, reading, gate, flow);
+    } else if (wins === false) {
+      gateLost(plan, el, reading, gate);
+    }
+    gate.unsure ||= wins === null || (!wins && untold(reading));
   };
 
   /** An element of a change's batch the written change wins on: drawn, with the longhands it doesn't win there left as they stand ({@link Gate.beside}). */
@@ -5862,30 +5848,25 @@ export function startTune(deps: TuneDeps) {
     }
   };
 
-  /** A deletion's batch: each element the declaration goes from drawn on what it falls back to. */
+  /** One element of a deletion's reach: drawn, where the declaration goes from it, on what it falls back to. */
   const gateRemoval = (
     one: Chosen,
     plan: GatePlan,
-    readings: Map<Element, Reached>,
-    gate: Gate
+    el: Element,
+    reading: Reached,
+    gate: Gate,
+    built: Built | undefined
   ): void => {
-    const built = cascade.fresh(one.el.ownerDocument)?.built;
-    const tries = [...readings].flatMap(([el, reading]) => {
-      const goes = removalOn(one, plan, el, reading, built);
-      gate.unsure ||= goes === null || (goes.length === 0 && untold(reading));
-      return goes ?? [];
-    });
-    for (const [at, gives] of asLonghands(tries).entries()) {
-      const el = tries[at]?.el;
-      if (el) {
-        gate.fallbacks.set(el, [
-          ...(gate.fallbacks.get(el) ?? tries[at]?.beside ?? []),
-          gives,
-        ]);
-      }
+    const goes = removalOn(one, plan, el, reading, built);
+    gate.unsure ||= goes === null || (goes.length === 0 && untold(reading));
+    if (goes && goes.length > 0) {
+      gate.fallbacks.set(el, [
+        ...(goes[0]?.beside ?? []),
+        ...asLonghands(goes),
+      ]);
+      gate.drawn.push(el);
     }
-    gate.drawn.push(...new Set(tries.map((each) => each.el)));
-    gate.carries.push(...readings.keys());
+    gate.carries.push(el);
   };
 
   /** One change's declarations on the elements it moves, into `drawing`; why it can't be drawn into its failures. */
@@ -5980,7 +5961,7 @@ export function startTune(deps: TuneDeps) {
     return out;
   };
 
-  /** The classes a change puts on and takes off each element it lands on ({@link Gate.carries}): a step's ({@link writtenClasses}), a deletion's ({@link goneClasses}). None for an agent's change, or before its gate is read. */
+  /** The classes a change puts on and takes off each element it lands on that is still on the page ({@link Gate.carries}): a step's ({@link writtenClasses}), a deletion's ({@link goneClasses}). None for an agent's change, or before its gate is read. */
   const classesOf = (one: Chosen, change: TuneChange): Classes | null => {
     const p = partAtOf(one, change);
     const gate = one.gates.get(changeKeyOf(p, change));
@@ -5991,7 +5972,9 @@ export function startTune(deps: TuneDeps) {
     const classes = written
       ? writtenClasses(written.source, written.step)
       : goneClasses(one, p, change);
-    return classes ? { ...classes, carries: gate.carries } : null;
+    return classes
+      ? { ...classes, carries: gate.carries.filter((el) => el.isConnected) }
+      : null;
   };
 
   /** A step's written class, and the one it takes the place of; none for a write of a CSS value. */
@@ -6721,20 +6704,30 @@ export function startTune(deps: TuneDeps) {
 
   /* Keeping the drawing through the page's changes --------------------- */
 
+  /** The chosen element as the page stands it now: itself, or where the page has replaced it (a re-render, a hot update) the one its line draws at its place; null where it has left the page. */
+  const standingOf = ({ el, place, root }: Chosen): Element | null => {
+    if (el.isConnected) {
+      return el;
+    }
+    const own = lineKeyOf(el, root);
+    const now = own ? stamped(own, root, CSS.escape(el.localName)) : [];
+    return now[place] ?? now[0] ?? null;
+  };
+
+  /** What was read of whom a chosen element's changes move, let go: found and read again as it is next asked for. A gate being read now lands in the map let go, and is read again ({@link gateOf}). */
+  const gatesGone = (one: Chosen): void => {
+    one.gates = new Map();
+    one.reaches.clear();
+    one.mayReach.clear();
+  };
+
   /** Every chosen element drawn again: its reach found anew and its gates read again (after the page's sheets changed, or a drawn element was replaced). */
   const redraw = () => {
     for (const [id, next] of [...latest]) {
       const one = chosen.get(id);
       if (one) {
-        // The chosen element replaced by the page (a re-render): the one its line draws at its place now.
-        const own = lineKeyOf(one.el, one.root);
-        if (!one.el.isConnected && own) {
-          const found = stamped(own, one.root, CSS.escape(one.el.localName));
-          one.el = found[one.place] ?? found[0] ?? one.el;
-        }
-        one.gates.clear();
-        one.reaches.clear();
-        one.mayReach.clear();
+        one.el = standingOf(one) ?? one.el;
+        gatesGone(one);
         // Said to the panel again: what it moves may have changed with the sheets.
         const again = next.again || held.get(id)?.ask === next.ask;
         preview(id, { ...next, again });
@@ -7155,7 +7148,10 @@ export function startTune(deps: TuneDeps) {
     const { covers, beaten, kind } = keptOffer(one, p, change);
     const els =
       kind === "agent" ? [one.el] : new Set([one.el, ...(gate?.drawn ?? [])]);
-    return [...els].filter((el) => reachedAt(el, covers, beaten));
+    // One that has left the page since its gate was read shows nothing to check.
+    return [...els].filter(
+      (el) => el.isConnected && reachedAt(el, covers, beaten)
+    );
   };
 
   /** Each element a keep's check reads for a kept change (the `at`th of the keep), with the longhands it reads there: those the change sets on each element it moves ({@link keptOn}), and those the keep's classes move by their names ({@link namedOf}) where its own classes stand, where they reach. */
@@ -7565,6 +7561,91 @@ export function startTune(deps: TuneDeps) {
     };
   };
 
+  /** A keep answered unchecked: this page holds no element of the pick's to read, which proves the write neither way. */
+  const answerUnread = (
+    id: string,
+    changes: readonly TuneChange[],
+    ask: number,
+    why: "anew" | "left"
+  ): void => {
+    undraw(id);
+    drawnHeld.get(ask)?.();
+    drawnHeld.delete(ask);
+    deps.post(TUNE_CHECKED, {
+      ask,
+      id,
+      held: changes.map((change) => ({
+        change,
+        held: null,
+        missed: 0,
+        unread: why,
+      })),
+      unseen: false,
+    } satisfies TuneChecked);
+  };
+
+  /**
+   * Whether the chosen element is on the page, taken again where the page
+   * has replaced it since it was drawn on (an update landing as Keep is
+   * pressed), whom its changes move then found again with it. One an update
+   * has taken out and not drawn anew yet is waited for as long as an update
+   * takes to settle: the agent's part of a keep comes as the page draws
+   * what Tune's part wrote.
+   */
+  const takenAgain = async (one: Chosen): Promise<boolean> => {
+    const until = Date.now() + KEPT_SETTLE_MS;
+    let now = standingOf(one);
+    while (!now && Date.now() < until) {
+      await new Promise((done) => {
+        setTimeout(done, KEPT_READ_MS);
+      });
+      now = standingOf(one);
+    }
+    if (now && now !== one.el) {
+      one.el = now;
+      gatesGone(one);
+    }
+    return now !== null;
+  };
+
+  /** What a keep's check reads, made as Keep is pressed, before a file it writes can land; null where this page holds no element of the pick's, the keep answered so. */
+  const checkMade = async (
+    id: string,
+    changes: TuneChange[],
+    ask: number
+  ): Promise<KeptCheck | null> => {
+    const one = chosen.get(id);
+    if (!one) {
+      // Chosen on a page a reload has since drawn anew (one served as written reloads for the keep's write before the agent's part reaches it).
+      answerUnread(id, changes, ask, "anew");
+      return null;
+    }
+    for (const change of changes) {
+      for (const file of writtenText(one, partAtOf(one, change), change)
+        ?.files ?? []) {
+        writtenAt.delete(file);
+      }
+    }
+    // What the page puts in from here on: the update that carries the write may draw the element's line anew beside the old drawing, which is never read.
+    drawnHeld.set(ask, holdDrawn(documents()));
+    while (await takenAgain(one)) {
+      // The longhands beside each step, at rest before a file the keep writes can land: on the elements its drawing found.
+      const rest = changes.map((change) =>
+        besidesRead(one, change, keptOn(one, change))
+      );
+      // Who each change moves, where its drawing hasn't found it yet (kept before it was drawn).
+      for (const change of changes) {
+        await gateOf(one, change);
+      }
+      if (one.el.isConnected) {
+        return checkOf(one, changes, ask, rest);
+      }
+      // Replaced while its gates were read: taken again.
+    }
+    answerUnread(id, changes, ask, "left");
+    return null;
+  };
+
   /**
    * The written changes' files reaching the page: their drawing let go,
    * then each element read once the update lands. Changes handed to the
@@ -7580,40 +7661,11 @@ export function startTune(deps: TuneDeps) {
     since: number
   ): Promise<void> => {
     clearGlide();
-    const one = chosen.get(id);
-    if (!one) {
-      // Chosen on a page a reload has since drawn anew (one served as written reloads for the keep's write before the agent's part reaches it): this page holds no element of the pick's to read, which proves the write neither way.
-      undraw(id);
-      deps.post(TUNE_CHECKED, {
-        ask,
-        id,
-        held: changes.map((change) => ({
-          change,
-          held: null,
-          missed: 0,
-          unread: "anew",
-        })),
-        unseen: false,
-      } satisfies TuneChecked);
+    const made = await checkMade(id, changes, ask);
+    if (!made) {
       return;
     }
-    for (const change of changes) {
-      for (const file of writtenText(one, partAtOf(one, change), change)
-        ?.files ?? []) {
-        writtenAt.delete(file);
-      }
-    }
-    // What the page puts in from here on: the update that carries the write may draw the element's line anew beside the old drawing, which is never read.
-    drawnHeld.set(ask, holdDrawn(documents()));
-    // The longhands beside each step, at rest before a file the keep writes can land: on the elements its drawing found.
-    const rest = changes.map((change) =>
-      besidesRead(one, change, keptOn(one, change))
-    );
-    // Who each change moves, where its drawing hasn't found it yet (kept before it was drawn).
-    for (const change of changes) {
-      await gateOf(one, change);
-    }
-    const check = checkOf(one, changes, ask, rest);
+    const check = made;
     undraw(id);
     const agent = by === "agent";
     if (!agent) {
@@ -8014,16 +8066,14 @@ export function startTune(deps: TuneDeps) {
       });
       return;
     }
-    let { el } = one;
-    const own = lineKeyOf(el, one.root);
-    if (!el.isConnected && own) {
-      const now = stamped(own, one.root, CSS.escape(el.localName));
-      el = now[one.place] ?? now[0] ?? el;
-    }
-    if (!el.isConnected) {
+    const el = standingOf(one);
+    if (!el) {
       deps.post(TUNE_SELECTED, {
         ask,
-        refusal: refusalOf("no-element", words.noElement(own ?? el.localName)),
+        refusal: refusalOf(
+          "no-element",
+          words.noElement(lineKeyOf(one.el, one.root) ?? one.el.localName)
+        ),
       });
       return;
     }
