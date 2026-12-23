@@ -12,45 +12,55 @@
  *   writes wakes nothing, so a session's own edits and answers never loop.
  * - The project's `hearsTasks` and `attemptsHearComments` switches are the
  *   router's to read as the trigger goes.
+ * - Each piece is the database's (`task_input`) from before the write that
+ *   puts it on its task (tasks.ts `placeTask`) until the step that records
+ *   who has it (trigger-event.ts `taken`), so a hub that ends anywhere
+ *   between tells it once it is back ({@link createTaskInput}'s `resume`).
+ *   What waits in memory is the quiet spell alone. Their approval of a task
+ *   is kept the same way, and goes its own ({@link TaskInputDeps.approved}).
  */
 
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { taskLink } from "@cawco/core/references";
+import { unhandled } from "@cawco/core/unhandled";
 import { ElysiaStatus } from "elysia";
+import type { TaskInputDb, TaskInputRow, Written } from "./db/task-input";
 import type { HubLifetimeShape, HubTimer } from "./lifetime";
-import type { TaskEvent, Tasks } from "./tasks";
+import type { TaskEvent, Tasks, TaskView } from "./tasks";
 import type { TriggerEvent } from "./trigger-event";
+import type { Routed } from "./triggers";
 
 /** How long a task's pieces wait for the next before they go together, ms. */
 const QUIET_MS = 10_000;
 
-/** One piece of the person's writing on a task. */
-type Written =
-  | { kind: "comment"; text: string }
-  | { kind: "todo"; text: string }
-  | { kind: "task" };
-
-/** What `event` carries of the person's writing, and the task it is on; nothing when none. */
-const writtenOf = (
-  event: TaskEvent
-): { taskId: string; written: Written[] } | undefined => {
+/** The task `event` says the person wrote on; undefined when they wrote on none. */
+const writtenOn = (event: TaskEvent): string | undefined => {
   if (event.kind === "created") {
-    return event.actor.words
-      ? { taskId: event.id, written: [{ kind: "task" }] }
-      : undefined;
+    return event.actor.words ? event.id : undefined;
   }
-  if (event.kind !== "changed" || !event.id) {
-    return;
+  return event.kind === "changed" &&
+    (event.comment?.actor.words || event.todos?.actor.words)
+    ? event.id
+    : undefined;
+};
+
+/** The pieces that are writing, which go together; an approval goes by itself. */
+const WRITING = ["comment", "task", "todo"] as const;
+
+/** Whether piece `one` is on its task as the task reads now: a comment by the moment it was written with, its own on that task. */
+const stands = (one: TaskInputRow, task: TaskView): boolean => {
+  switch (one.kind) {
+    case "approval":
+      return task.stage === one.movedTo;
+    case "comment":
+      return task.comments.some((each) => each.at === one.at.getTime());
+    case "todo":
+      return task.todos.some((each) => each.text === one.text);
+    case "task":
+      return task.title === one.text;
+    default:
+      return unhandled("task writing", one.kind);
   }
-  const written: Written[] = [];
-  if (event.comment?.actor.words) {
-    written.push({ kind: "comment", text: event.comment.text });
-  }
-  if (event.todos?.actor.words) {
-    for (const text of event.todos.added) {
-      written.push({ kind: "todo", text });
-    }
-  }
-  return written.length > 0 ? { taskId: event.id, written } : undefined;
 };
 
 /** One task's gathered pieces as one trigger on it: what the person wrote, verbatim, and what they added. */
@@ -94,62 +104,111 @@ const inputEvent = (
 };
 
 export interface TaskInputDeps {
+  /** The person's approval kept for a task goes on (task-approval.ts `tell`). */
+  readonly approved: (projectId: string, taskId: string) => void;
+  readonly db: Pick<TaskInputDb, "all" | "landed" | "letGo" | "owedOn">;
   readonly lifetime: Pick<HubLifetimeShape, "after" | "cancel">;
   /** The quiet spell; {@link QUIET_MS} unless a test shortens it. */
   readonly quietMs?: number;
+  /** A trigger on the task, to the router (triggers.ts `route`): who has it. */
+  readonly route: (projectId: string, event: TriggerEvent) => Promise<Routed>;
   readonly tasks: Pick<Tasks, "get">;
-  /** A trigger on the task, to the router (triggers.ts `routeQuietly`). */
-  readonly trigger: (projectId: string, event: TriggerEvent) => void;
 }
 
 export const createTaskInput = ({
+  approved,
+  db,
   lifetime,
   quietMs = QUIET_MS,
+  route,
   tasks,
-  trigger,
 }: TaskInputDeps) => {
-  /** Each task's pieces waiting for quiet, by project and task, with the timer that sends them. */
-  const gathering = new Map<string, { timer: HubTimer; written: Written[] }>();
+  /** Each task's quiet spell under way, by project and task. */
+  const quiet = new Map<string, HubTimer>();
+  /** One task's pieces going at a time: those written meanwhile go after, alone. */
+  const sending = makeKeyedLock<string>();
 
-  /** One task's pieces, a trigger on it; the task's refused read. */
-  const send = async (
-    projectId: string,
-    taskId: string,
-    written: Written[]
-  ) => {
-    const task = await tasks.get(projectId, taskId);
-    if (task instanceof ElysiaStatus) {
-      return task;
-    }
-    trigger(projectId, inputEvent(projectId, task, written));
-  };
-
-  /** Gathers the person's writing an event carries; its task's pieces go once it falls quiet. */
-  const taskChanged = (event: TaskEvent): void => {
-    const found = writtenOf(event);
-    if (!found) {
+  /** What is owed on one task, a trigger on it; let go of as someone has it, or once the task is gone. */
+  const send = async (projectId: string, taskId: string): Promise<void> => {
+    const owed = db.owedOn(projectId, taskId, WRITING);
+    if (owed.length === 0) {
       return;
     }
-    const key = `${event.projectId}\0${found.taskId}`;
-    const held = gathering.get(key);
-    if (held) {
-      lifetime.cancel(held.timer);
-    }
-    const written = [...(held?.written ?? []), ...found.written];
-    const timer = lifetime.after("task input sent", quietMs, () => {
-      gathering.delete(key);
-      const unsent = (why: string) =>
-        console.warn(
-          `[tasks] what you wrote on ${found.taskId} in ${event.projectId} went nowhere: ${why}`
-        );
-      send(event.projectId, found.taskId, written).then(
-        (refused) => refused && unsent(refused.response.detail),
-        (error: unknown) =>
-          unsent(error instanceof Error ? error.message : String(error))
+    const letGo = () => db.letGo(owed.map((one) => one.id));
+    const nowhere = (why: string) => {
+      letGo();
+      console.warn(
+        `[tasks] what you wrote on ${taskId} in ${projectId} went nowhere: ${why}`
       );
+    };
+    const task = await tasks.get(projectId, taskId);
+    if (task instanceof ElysiaStatus && task.response.code === "task-missing") {
+      nowhere(task.response.detail);
+      return;
+    }
+    // A task that can't be read now is named by its id alone.
+    const title = task instanceof ElysiaStatus ? taskId : task.title;
+    const routed = await route(projectId, {
+      ...inputEvent(projectId, { id: taskId, title }, owed),
+      taken: letGo,
     });
-    gathering.set(key, { timer, written });
+    if (routed.to === "lost" || routed.to === "kept") {
+      nowhere(routed.why);
+    }
   };
 
-  return { taskChanged };
+  /** What is owed on one task goes once nothing new is written on it for the quiet spell. */
+  const sendOnceQuiet = (projectId: string, taskId: string): void => {
+    const key = `${projectId}\0${taskId}`;
+    lifetime.cancel(quiet.get(key));
+    quiet.set(
+      key,
+      lifetime.after("task input sent", quietMs, () => {
+        quiet.delete(key);
+        sending
+          .run(key, () => send(projectId, taskId))
+          .catch((error: unknown) =>
+            console.warn(
+              `[tasks] what you wrote on ${taskId} in ${projectId} is still owed: ${error instanceof Error ? error.message : String(error)}`
+            )
+          );
+      })
+    );
+  };
+
+  /** A piece kept as the hub ended before it knew the write went through: owed when its task has it, else let go. */
+  const settle = async (one: TaskInputRow): Promise<void> => {
+    const task = await tasks.get(one.projectId, one.taskId);
+    if (!(task instanceof ElysiaStatus) && stands(one, task)) {
+      db.landed([one.id]);
+    } else if (
+      !(task instanceof ElysiaStatus) ||
+      task.response.code === "task-missing"
+    ) {
+      db.letGo([one.id]);
+    }
+  };
+
+  return {
+    /** Gathers the person's writing an event says of; its task's pieces go once it falls quiet. */
+    taskChanged: (event: TaskEvent): void => {
+      const taskId = writtenOn(event);
+      if (taskId !== undefined) {
+        sendOnceQuiet(event.projectId, taskId);
+      }
+    },
+    /** What a hub before this one kept and told nobody, told as the rest is. */
+    resume: async (): Promise<void> => {
+      for (const one of db.all()) {
+        if (!one.landed) {
+          await settle(one);
+        }
+        if (one.kind === "approval") {
+          approved(one.projectId, one.taskId);
+        } else {
+          sendOnceQuiet(one.projectId, one.taskId);
+        }
+      }
+    },
+  };
 };

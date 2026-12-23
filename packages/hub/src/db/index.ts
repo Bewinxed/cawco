@@ -98,6 +98,7 @@ import { type StagePlacesDb, stagePlacesDb } from "./stage-places";
 import { explainStatements, type StatementPlans } from "./statement-plans";
 import { type StreamRelayDb, streamRelayDb } from "./stream-relay";
 import { type TaskIndexDb, taskIndexDb } from "./task-index";
+import { type TaskInputDb, taskInputDb } from "./task-input";
 import type { TaskLinksDb } from "./task-links";
 import { type TaskTriggersDb, taskTriggersDb } from "./task-triggers";
 import { type TaskWaitFlagsDb, taskWaitFlagsDb } from "./task-wait-flags";
@@ -228,6 +229,8 @@ interface HubStore {
   readonly statementPlans: StatementPlans;
   /** The fleet's stream relay (stream-relay.ts). */
   readonly streamRelay: StreamRelayDb;
+  /** What the person wrote on a task that no session has yet (task-input.ts). */
+  readonly taskInput: TaskInputDb;
   /** The external items tasks link, and the comments carried from them (task-links.ts). */
   readonly taskLinks: TaskLinksDb;
   /** The task waits on GitHub the person was told can no longer settle (task-wait-flags.ts). */
@@ -445,6 +448,7 @@ const make = async (path: string): Promise<DbShape> => {
     trackers: trackersDb(db),
     taskLinks: core.taskLinksOf,
     taskWaitFlags: taskWaitFlagsDb(db),
+    taskInput: taskInputDb(db),
     hubAuth: hubAuthDb(db),
     artifacts: artifactsDb(db, core),
     find: findDb(db),
