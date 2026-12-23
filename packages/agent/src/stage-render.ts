@@ -95,6 +95,7 @@ import {
   layoutNow,
   partsNow,
   readAgainNow,
+  rulesMade,
   shapeStill,
   sweepNow,
   textNow,
@@ -1102,11 +1103,13 @@ export async function measureBuilt(
         stories,
         (one) =>
           Effect.promise(() =>
-            measureOne(context, server.port ?? 0, one).then((size) => {
-              if (size) {
-                sizes.set(`${one.file}\n${one.story}`, size);
+            measureOne(context, server.port ?? 0, build.document, one).then(
+              (size) => {
+                if (size) {
+                  sizes.set(`${one.file}\n${one.story}`, size);
+                }
               }
-            })
+            )
           ),
         { concurrency: MEASURED_AT_ONCE, discard: true }
       )
@@ -1116,6 +1119,18 @@ export async function measureBuilt(
     server.stop(true);
   }
   return sizes;
+}
+
+/** What the scripts of the story `page` draws put in its document, served as `served`, that hits any element there is (core `BuiltSize.restyles`), read by the reader its build's own stylesheets are (stage-host css-reach.ts). */
+async function restylesOf(page: Page, served: string): Promise<string> {
+  const rules = await page.evaluate(rulesMade, served);
+  if (rules.length === 0) {
+    return "";
+  }
+  const { hashOfReaching } = await import("./stage-host/css-reach");
+  return hashOfReaching(rules, (text) =>
+    new Bun.CryptoHasher("sha256").update(text).digest("hex").slice(0, 16)
+  );
 }
 
 /** Typed beside a story: every letter and digit, a space and the marks a note is written with, each a key some shortcut takes. */
@@ -1149,6 +1164,8 @@ async function typedBeside(page: Page): Promise<boolean> {
 async function measureOne(
   context: BrowserContext,
   port: number,
+  /** The build's page as it is served. */
+  served: string,
   { file, story, width }: StoryToMeasure
 ): Promise<BuiltSize | null> {
   const page = await context.newPage();
@@ -1182,6 +1199,8 @@ async function measureOne(
         return {
           floats: shape.floats,
           h: shape.height,
+          // Ahead of the typing, whose keys a story may answer.
+          restyles: await restylesOf(page, served),
           typable: await typedBeside(page),
           w: shape.width,
         };

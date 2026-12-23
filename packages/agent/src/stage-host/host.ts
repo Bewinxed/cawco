@@ -149,6 +149,7 @@ import type {
 import { runPromise, runSync } from "../daemon-runtime";
 import { fromPromise, type Rejected } from "../rejected";
 import { APP_CHILD, answerApp, appEnded, relayToApp } from "./app-server";
+import { builtSheets, noSheets, sheetReader } from "./build-sheets";
 import { compiledOnce, type ResolvedConfig } from "./compiled-once";
 import { answerDocgen, DOCGEN_CHILD, holdCheckers, propsOf } from "./docgen";
 import { type ImportLiteral, importLiterals } from "./import-literals";
@@ -2553,6 +2554,7 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
     (one) => !(typeof one.name === "string" && KIT_APP_BUILD.has(one.name))
   );
   const out: BuiltRead = { bundle: {}, document: null, inputs: new Set() };
+  const sheets = noSheets();
   const userBuild = (config.build ?? {}) as Record<string, unknown>;
   await vite.build({
     ...config,
@@ -2568,6 +2570,7 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
       ...(framework === "svelte" ? [svelteKept()] : []),
       cawcoStandIns(),
       builtPlugin(ask, "page.html", out),
+      sheetReader(sheets, storyOfId),
     ],
     build: {
       ...userBuild,
@@ -2600,6 +2603,7 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
   const { mount, ...built } = builtOf(out, stories);
   return {
     ...built,
+    sheets: builtSheets(sheets, stories),
     page: {
       anyOrigin: worksFromAnyOrigin(out.bundle),
       mount,
@@ -2660,7 +2664,9 @@ const SEEDS = /\b(?:beforeEach|loaders)\b/u;
 function builtOf(
   read: BuiltRead,
   stories: Record<string, string[]>
-): Omit<CanvasBuildOutput, "page" | "widths"> & { mount: string } {
+): Omit<CanvasBuildOutput, "page" | "sheets" | "widths"> & {
+  mount: string;
+} {
   if (read.document === null) {
     throw new Error("The build wrote no canvas page.");
   }

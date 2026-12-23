@@ -482,6 +482,26 @@ import {
  */
 const reply = <T>(schema: z.ZodType<T>): z.ZodType<T> => schema;
 
+/** What a build's stylesheets do to one another's drawings (core stage-build.ts `BuiltSheets`). */
+export const BuiltSheetsSchema = z.object({
+  read: z.record(
+    z.string(),
+    z.object({
+      hits: z.array(z.array(z.string())),
+      layers: z.array(z.string()),
+      marks: z.array(z.string()),
+      names: z.record(z.string(), z.string()),
+    })
+  ),
+  stories: z.record(
+    z.string(),
+    z.record(
+      z.string(),
+      z.object({ hitBy: z.array(z.string()), loads: z.array(z.string()) })
+    )
+  ),
+});
+
 /** A design graph's build as the daemon answers it (core stage-build.ts `StageBuilt`). */
 export const StageBuiltSchema = z.object({
   at: z.number(),
@@ -497,6 +517,7 @@ export const StageBuiltSchema = z.object({
       seeds: z.array(z.string()),
     })
     .optional(),
+  sheets: BuiltSheetsSchema.optional(),
   stories: z.record(z.string(), z.record(z.string(), z.string())),
   sizes: z
     .record(
@@ -506,6 +527,7 @@ export const StageBuiltSchema = z.object({
         z.object({
           floats: z.boolean().optional(),
           h: z.number(),
+          restyles: z.string().optional(),
           typable: z.boolean().optional(),
           w: z.number().nullable(),
         })
