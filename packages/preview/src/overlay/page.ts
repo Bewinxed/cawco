@@ -161,6 +161,7 @@ import {
   locate,
   namedBy,
   nearestContent,
+  PAGE_CONTROL,
   pageSized,
   readWith,
   remoteOf,
@@ -2524,16 +2525,6 @@ for (const type of ["dragenter", "dragover", "drop"] as const) {
     { capture: true, passive: false }
   );
 }
-
-/**
- * The page's own controls: Enter on one presses it (a card's Clear, its
- * Continue, Change), and is never the pane's Enter, which opens the focused
- * pin's thread; the pane's own rule for its controls (PreviewPane
- * `PANE_CONTROL`). Enter on a card's Clear opened the newest comment's
- * thread over the page (decision-unpick, 390).
- */
-const PAGE_CONTROL =
-  "a[href], button, input, select, textarea, summary, [contenteditable], [role=button], [role=checkbox], [role=link], [role=menuitem], [role=option], [role=radio], [role=switch], [role=tab]";
 
 /**
  * `heard` told a key once everything it reaches has heard it: the last of

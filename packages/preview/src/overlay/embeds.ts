@@ -69,6 +69,8 @@ export interface Box {
 export interface Remote {
   /** Its anchor in the embed's document, the box left out (the page's box is the page's to say). */
   anchor: PageAnchor;
+  /** Whether a press on it lands on blank space it holds (reading.ts `holdsBlank`). */
+  blank: boolean;
   /** Its box in the embed's viewport, px. */
   box: Box;
   /** Whether it draws a box of its own (reading.ts `drawsBox`). */
