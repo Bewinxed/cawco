@@ -1877,6 +1877,10 @@ export class TuneSession {
         kind: "failed",
         words: failureWords(error),
       };
+      // Asked of no one: each still waits, drawn as one that does.
+      for (const at of new Set(handed.map((one) => one.at))) {
+        this.#preview(at);
+      }
       return;
     }
     const byElement = new Map<string, Keeping[]>();
@@ -1937,6 +1941,19 @@ export class TuneSession {
     });
     this.#post(TUNE_SELECT, { ask, id: element.selection.id });
     return answer;
+  }
+
+  /** What the agent is asked for drawn no more: its element is read again for the brief as the page has it. */
+  #letGo(handed: Keeping[]) {
+    for (const at of new Set(handed.map((one) => one.at))) {
+      const element = this.held[at];
+      if (element) {
+        this.#post(TUNE_CLEAR, {
+          ask: this.#next(),
+          id: element.selection.id,
+        });
+      }
+    }
   }
 
   /**
@@ -2116,6 +2133,7 @@ export class TuneSession {
       writing.filter((one) => !why.has(one) && one.rebuild),
       written
     );
+    this.#letGo(handed);
     await this.#handOff(handed, why, press, await this.#briefsNow(handed));
     this.#writing = null;
     this.keeping = false;
