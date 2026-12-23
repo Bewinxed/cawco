@@ -65,6 +65,7 @@ import {
   attemptStartWords,
   type LinkScope,
   type TaskAnswer,
+  type TaskTitles,
   taskArchivedWords,
   taskChangedWords,
   taskCommentedWords,
@@ -890,6 +891,56 @@ export function taskTools(
     session: context?.actor.id ?? null,
   });
 
+  /** The board's titles by id, and the archive's too when one of `wholes`, which stays the whole of its parts once archived, is not on the board. */
+  const titlesWith = async (
+    projectId: string,
+    tasks: Tasks,
+    wholes: readonly (string | null)[]
+  ) => {
+    const titles: Record<string, string> = {};
+    for (const archived of [false, true]) {
+      const read = await tasks.list(projectId, { archived });
+      if (read instanceof ElysiaStatus) {
+        return read;
+      }
+      for (const one of read.tasks) {
+        titles[one.id] ??= one.title;
+      }
+      if (wholes.every((id) => id === null || id in titles)) {
+        break;
+      }
+    }
+    return titles satisfies TaskTitles;
+  };
+
+  /** The board as `task_read` lists it: the concise one with the titles of the wholes its tasks are part of and the list leaves out. */
+  const boardRead = async (
+    projectId: string,
+    tasks: Tasks,
+    filter: Parameters<Tasks["list"]>[1],
+    format: "concise" | "detailed"
+  ) => {
+    const [list, stages] = await Promise.all([
+      tasks.list(projectId, filter),
+      tasks.stages(projectId),
+    ]);
+    if (list instanceof ElysiaStatus) {
+      return list;
+    }
+    if (stages instanceof ElysiaStatus) {
+      return stages;
+    }
+    const listed = new Set(list.tasks.map((task) => task.id));
+    const wholes = list.tasks
+      .map((task) => task.partOf)
+      .filter((whole) => whole !== null && !listed.has(whole));
+    if (format === "detailed" || wholes.length === 0) {
+      return { list, stages };
+    }
+    const titles = await titlesWith(projectId, tasks, wholes);
+    return titles instanceof ElysiaStatus ? titles : { list, stages, titles };
+  };
+
   /**
    * A task's concise answer with the titles of the tasks it names, so each
    * reads as its link; the detailed one is the record alone.
@@ -908,14 +959,8 @@ export function taskTools(
     ) {
       return plain;
     }
-    const board = await context.tasks.list(projectId, {});
-    if (board instanceof ElysiaStatus) {
-      return board;
-    }
-    return {
-      ...task,
-      titles: Object.fromEntries(board.tasks.map((one) => [one.id, one.title])),
-    };
+    const titles = await titlesWith(projectId, context.tasks, [task.partOf]);
+    return titles instanceof ElysiaStatus ? titles : { ...task, titles };
   };
 
   /** The task todo_write or task_comment may change: the work item's own, or any one a session that changes tasks names. */
@@ -1257,7 +1302,7 @@ export function taskTools(
         id: taskRef()
           .optional()
           .describe(
-            "One task whole, its Waits on and Unblocks lines included; without it, the list, filtered by the other parameters."
+            "One task whole, its Part of, Waits on and Unblocks lines included; without it, the list, filtered by the other parameters."
           ),
         history: z.boolean().optional().describe("With id: adds its changes."),
         stage: z.string().optional().describe("Only tasks in this stage."),
@@ -1314,14 +1359,7 @@ export function taskTools(
               'Name the task whose history you want: task_read({ id: "tsk-12", history: true }).',
           });
         }
-        const [list, stages] = await Promise.all([
-          tasks.list(projectId, filter),
-          tasks.stages(projectId),
-        ]);
-        if (list instanceof ElysiaStatus) {
-          return list;
-        }
-        return stages instanceof ElysiaStatus ? stages : { list, stages };
+        return await boardRead(projectId, tasks, filter, format);
       },
       (said) => taskReadWords(said, linkScope())
     ),

@@ -12,6 +12,8 @@ export const taskLinkWords = {
     `“${ref}” is a task of another project, and task tools act in your project's tasks alone; name one of them, like tsk-12.`,
   /** The head of a task's waits: every one, unsettled first. */
   waitsOn: "Waits on:",
+  /** The head of the whole a task is part of. */
+  partOf: "Part of",
   /** The head of the tasks that wait on it. */
   unblocks: "Unblocks:",
   /** When a to-do task is ready, by how many of its waits are open. */
