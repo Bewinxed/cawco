@@ -50,7 +50,12 @@
           seenAt: "9999",
           thread: comment.said.map((text, turn) => ({
             id: `e-${index + 1}-${turn + 1}`,
-            by: turn % 2 === 0 ? "person" : "agent",
+            ...(turn % 2 === 0
+              ? { by: "person" as const }
+              : {
+                  by: "agent" as const,
+                  from: { id: "s-pricing", name: CLAUDE.words.name },
+                }),
             text,
             at: at(turn * 4),
           })),
@@ -65,7 +70,6 @@
   {const pin = $derived(pins[0])}
   {#if pin}
     <PinCard
-      agentName={named(CLAUDE.words.name)}
       {draft}
       link="/preview/pricing?pin=1"
       name={comments[0]?.on ?? ""}

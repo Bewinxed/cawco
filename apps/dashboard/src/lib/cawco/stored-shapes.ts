@@ -1727,6 +1727,11 @@ const CommentAttachmentShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type CommentAttachmentOutput = z.output<typeof CommentAttachmentShape>;
 
+const SentToShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ id: z.string(), name: z.string() })
+);
+export type SentToOutput = z.output<typeof SentToShape>;
+
 const ThreadEntryShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({
     ask: z.string().optional(),
@@ -1734,6 +1739,7 @@ const ThreadEntryShape = /* @__PURE__ */ builtOnUse(() =>
     attachments: z.array(CommentAttachmentShape.unwrap()).optional(),
     by: z.enum(["person", "agent"]),
     files: z.array(z.string()).optional(),
+    from: SentToShape.unwrap().optional(),
     held: z.literal(true).optional(),
     id: z.string(),
     sentAt: z.string().optional(),

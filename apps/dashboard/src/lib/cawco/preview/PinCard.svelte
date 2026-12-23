@@ -51,8 +51,8 @@
     ThreadEntry,
   } from "@cawco/core/comments/model";
   import { entryHeld } from "@cawco/core/comments/model";
-  import type { HeldSends } from "@cawco/core/held-sends";
-  import type { Named } from "@cawco/core/named";
+  import type { HeldSends, SentTo } from "@cawco/core/held-sends";
+  import { type Named, named } from "@cawco/core/named";
   import { referenceHref } from "@cawco/core/references";
   import { artifactWords as words } from "@cawco/core/words/artifacts";
   import { commentWords as said } from "@cawco/core/words/comments";
@@ -104,7 +104,7 @@
     pin,
     name,
     parent,
-    agentName,
+    nameOf = (session) => named(session.name),
     heardBy = null,
     marked = false,
     link,
@@ -164,8 +164,8 @@
     name: string;
     /** Its element's nearest parent, in words; none for the whole page. */
     parent: string | null;
-    /** Who answers in the thread: the session the artifact belongs to, as its transcript names it; `lead` names its replies. */
-    agentName: Named;
+    /** What a session that wrote in the thread is called: its title now where the host holds the fleet, else what it was called as it wrote. */
+    nameOf?: (session: SentTo) => Named;
     /** The session that heard it (core held-sends.ts `SentTo`), named in the status line by its chip; null when the hub kept no word of which. */
     heardBy?: { id: string; name: Named } | null;
     /** The page's own pill stands in view beside the card: the head doesn't repeat it. */
@@ -856,7 +856,10 @@
          run one well. -->
   <ol data-slot="thread" class="m-0 list-none p-0">
     {#each thread as entry, i (entry.id)}
-      {const grouped = $derived(thread[i - 1]?.by === entry.by)}
+      {const above = $derived(thread[i - 1])}
+      {const grouped = $derived(
+        above?.by === entry.by && above.from?.id === entry.from?.id
+      )}
       <li data-slot="entry" class="group/entry" data-by={entry.by}>
         {#if entry.by === "person"}
           {const runsOn = $derived(thread[i + 1]?.by === "person")}
@@ -890,11 +893,14 @@
             </Well>
           </Turn>
         {:else}
+          {const writer = $derived(
+            entry.from ? nameOf(entry.from).lead : said.agent
+          )}
           <Turn class="group-first/entry:mt-0" {grouped}>
             {#if grouped}
-              {@render later(entry, agentName.lead, false)}
+              {@render later(entry, writer, false)}
             {:else}
-              <Who name={agentName.lead} shown timestamp={entry.at} />
+              <Who name={writer} shown timestamp={entry.at} />
               <MessageBody source={entry.text} />
             {/if}
             {#if entry.ask && questions?.questions[entry.ask]}
@@ -902,7 +908,7 @@
               {const { Card, onanswer } = $derived(questions)}
               <div data-slot="entry-question" class="mt-inside min-w-0">
                 <Card
-                  asker={agentName.lead}
+                  asker={writer}
                   onanswer={(result) => onanswer(ask, result)}
                   request={questions.questions[ask]}
                   seated="thread"

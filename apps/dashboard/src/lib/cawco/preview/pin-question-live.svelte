@@ -64,6 +64,7 @@
     {
       id: "e2",
       by: "agent",
+      from: { id: "s-ask-routine-failures", name: CLAUDE.words.name },
       text: "Today a failed run is only a line in the run list, and the next run goes ahead on schedule. Whether a second failure in a row should stop it is your call.",
       at: at(4),
       ask: ASK,
@@ -144,7 +145,6 @@
       slot="pin-card"
     >
       <PinCard
-        agentName={named(CLAUDE.words.name)}
         {draft}
         link="/preview/routines-shape?pin=3"
         name="Failure rule"

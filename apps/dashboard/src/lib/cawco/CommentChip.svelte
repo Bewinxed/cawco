@@ -70,7 +70,7 @@
   import { refusals } from "./refusals.svelte";
   import { noteChange } from "./repeated-keys";
   import { sessionHere } from "./session-here";
-  import { sessionLabel } from "./session-name";
+  import { sessionTitle } from "./session-names.svelte";
 
   let {
     id,
@@ -462,9 +462,7 @@
     />
   </div>
   <PinCard
-    agentName={page
-      ? knownName(sessionLabel(page.instanceId))
-      : previewWords.unnamed.session}
+    nameOf={({ id, name }) => knownName(sessionTitle(id) ?? name)}
     draft={held.draft}
     fromChip
     link={`${location.origin}${previewTabHref(named?.artifact ?? "", { pin: shown.number })}`}

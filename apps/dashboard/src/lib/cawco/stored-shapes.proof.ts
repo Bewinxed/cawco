@@ -84,6 +84,7 @@ import type {
   HarnessKind as HarnessKindType,
 } from "@cawco/core/harness/kinds";
 import type { PermissionMode as PermissionModeType } from "@cawco/core/harness/modes";
+import type { SentTo as SentToType } from "@cawco/core/held-sends";
 import type { HookEvent as HookEventType } from "@cawco/core/hook-events";
 import type {
   FleetHook as FleetHookType,
@@ -407,6 +408,7 @@ import type {
   SendExtrasOutput,
   SendPayloadOutput,
   SentMessageOutput,
+  SentToOutput,
   SessionContextOutput,
   SessionDraftOutput,
   SessionPlanOutput,
@@ -649,6 +651,7 @@ prove<
     Same<StrategyChoiceOutput, StrategyChoiceType>,
     Same<SubagentFieldsOutput, SubagentFieldsType>,
     Same<CommentAttachmentOutput, CommentAttachmentType>,
+    Same<SentToOutput, SentToType>,
     Same<ThreadEntryOutput, ThreadEntryType>,
     Same<WorkNeedOutput, WorkNeedType>,
     Same<PlaceReasonOutput, PlaceReasonType>,
