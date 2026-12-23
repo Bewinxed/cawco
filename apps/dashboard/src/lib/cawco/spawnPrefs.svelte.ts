@@ -30,7 +30,8 @@ export interface SpawnPrefs {
    * before it has anything to assert it against.
    */
   effort: EffortLevel | null;
-  harness: HarnessKind;
+  /** None until a form in this browser has started a session on one. */
+  harness: HarnessKind | null;
   model: string;
   /**
    * None until a form in this browser has started a session on one. The
@@ -41,8 +42,11 @@ export interface SpawnPrefs {
   permissionMode: PermissionMode | null;
 }
 
+/** The harness a form opens on with none remembered. */
+const FIRST: HarnessKind = "claude";
+
 const FALLBACK: SpawnPrefs = {
-  harness: "claude",
+  harness: null,
   model: MODEL_DEFAULT,
   permissionMode: null,
   effort: null,
@@ -79,6 +83,10 @@ const store = $state<SpawnPrefs>(load());
 
 export const spawnPrefs = {
   get harness(): HarnessKind {
+    return store.harness ?? FIRST;
+  },
+  /** The harness the person last started a session on; null before one. */
+  get lastHarness(): HarnessKind | null {
     return store.harness;
   },
   get model(): string {

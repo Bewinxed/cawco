@@ -8,9 +8,12 @@
   import { spawnWords } from "@cawco/core/words/spawn";
   import { hub } from "#lib/platform/hub.js";
   import { awayOf, hubData, hubRefusal } from "#lib/platform/hub-read.js";
+  import { harnessBlockOf } from "../harness-block.svelte";
+  import { harnessesAt, harnessOff } from "../harness-offer.svelte";
   import { KeyedRead } from "../keyed-read.svelte";
   import { loadModelWindows } from "../models.svelte";
   import { spawnPrefs } from "../spawnPrefs.svelte";
+  import { hostOf, machineOf } from "./machine-rows";
   import type { ModelEntry } from "./model-entries";
   import { pickedModel } from "./modelUse.svelte";
   import type { ContinueSource, SessionDraft } from "./ns-types";
@@ -25,6 +28,7 @@
       model: "",
     });
     readonly #sizing: KeyedRead<{ id: string; asks: boolean }, Sizing>;
+    readonly #machineId: string;
 
     constructor(
       target: () => ModelEntry | undefined,
@@ -32,6 +36,7 @@
       kept?: SessionDraft
     ) {
       this.#target = target;
+      this.#machineId = source.machineId;
       this.carry = kept?.asks ? "asks" : "summary";
       this.summarizer = kept?.summarizer ?? this.summarizer;
       this.#sizing = new KeyedRead(
@@ -57,6 +62,20 @@
     get away() {
       return this.#sizing.away;
     }
+    /** What the summariser's ModelSection says of where it runs: beside the conversation it reads, wherever the new session goes. */
+    readonly runsOn = $derived.by(() => {
+      const machineId = this.#machineId;
+      const machine = machineOf(machineId);
+      return {
+        ...harnessesAt(machine, hostOf(machineId)),
+        machineIds: [machineId],
+        refusal: machine && {
+          blockOf: (kind: HarnessKind) => harnessBlockOf(machine, kind),
+          machineId,
+          online: machine.status === "online",
+        },
+      };
+    });
     /** Why a model can't summarise it: it would not fit what it reads. */
     summarizerRefusal = (entry: ModelEntry) =>
       this.sized?.summariseInputTokens
@@ -72,7 +91,7 @@
         entry.contextWindow,
         this.sized.openingTokens + HEADROOM
       );
-    /** Why it can't go as picked: unsized, or a model that won't fit. */
+    /** Why it can't go as picked: unsized, a summariser that can't start, or a model that won't fit. */
     get held(): string {
       const { sized } = this;
       const target = this.#target();
@@ -84,8 +103,8 @@
       return (
         this.targetRefusal(target) ||
         (this.carry === "summary" &&
-          summarizer &&
-          this.summarizerRefusal(summarizer)) ||
+          (harnessOff(harness, this.runsOn)?.words ||
+            (summarizer && this.summarizerRefusal(summarizer)))) ||
         ""
       );
     }
@@ -102,7 +121,7 @@
 </script>
 
 <script lang="ts">
-  import type { ComponentProps, Snippet } from "svelte";
+  import type { Snippet } from "svelte";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
   import Choice from "../config/Choice.svelte";
@@ -111,16 +130,10 @@
 
   let {
     going,
-    runsOn,
     onleave,
     children,
   }: {
     going: Continuation | undefined;
-    /** Where it runs, as the model list says it. */
-    runsOn: Pick<
-      ComponentProps<typeof ModelSection>,
-      "installed" | "machineIds" | "machineName" | "refusal" | "unsigned"
-    >;
     onleave: () => void;
     children: Snippet;
   } = $props();
@@ -167,7 +180,7 @@
       style:--delay={staggered(1)}
     >
       <ModelSection
-        {...runsOn}
+        {...going.runsOn}
         harness={going.summarizer.harness}
         label={spawnWords.form.summariseWith}
         model={going.summarizer.model}

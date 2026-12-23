@@ -43,7 +43,7 @@
   import HarnessBlock from "../HarnessBlock.svelte";
   import HarnessLogo from "../HarnessLogo.svelte";
   import type { HarnessBlock as HarnessBlockData } from "../harness-block.svelte";
-  import { startFixWay } from "../harness-offer.svelte";
+  import { harnessOff, startFixWay } from "../harness-offer.svelte";
   import { models, rememberModel } from "../models.svelte";
 
   import { PICK_ROW_COLS, PICK_ROW_COLS_UNLED } from "../pick/PickList.svelte";
@@ -84,9 +84,8 @@
     installed: HarnessKind[];
     /**
      * Of `installed`, those no account is signed in for where the session
-     * would run (harness-offer.svelte.ts): no choice, said so on the rail as
-     * one not installed is, and, of the chosen one, in the list's place
-     * (`onleave`).
+     * would run (harness-offer.svelte.ts): said so on the rail as one not
+     * installed is, and, of the chosen one, in the list's place (`onleave`).
      */
     unsigned?: readonly HarnessKind[];
     machineName: string;
@@ -117,11 +116,11 @@
     /**
      * The frame lets the person go to the page that signs a harness in
      * (Accounts), and closes as they follow it. Given, a harness that can't
-     * be chosen here answers a press, by finger or pointer, with its state
-     * in the list's place: not signed in, and that page; not installed, its
-     * Install (`refusal`). The chosen harness signed out shows its state with
-     * no press: it lists nothing until it is signed in. Without it, such a
-     * harness stays disabled on the rail.
+     * start here is chosen by a press as any other is, and the chosen one
+     * says its state in the list's place: not signed in, and that page; not
+     * installed, its Install (`refusal`). The frame holds its Start by the
+     * same reading (harness-offer `harnessOff`). Without it, such a harness
+     * stays disabled on the rail.
      */
     onleave?: () => void;
     /**
@@ -181,49 +180,31 @@
       };
     })
   );
-  /**
-   * The harness pressed on the rail that can't be chosen here, whose state
-   * the list's place shows; none while the rail stands on the harness
-   * chosen. It goes as the chosen harness changes, or as it can be chosen.
-   */
-  let shown = $state<HarnessKind | null>(null);
-  /** Whose state shows: the harness pressed, else the chosen one signed out. */
-  const shownOff = $derived(
-    railItems.find((tab) => tab.id === shown && tab.off) ??
-      railItems.find((tab) => tab.id === harness && tab.unsigned && onleave)
+  /** Why the chosen harness can't start here, where the frame lets it be chosen all the same. */
+  const off = $derived(
+    onleave ? harnessOff(harness, { installed, machineName, unsigned }) : null
   );
-  $effect(() => {
-    // biome-ignore lint/complexity/noVoid: read-only dependency, the chosen harness
-    void harness;
-    shown = null;
-  });
   /**
-   * What the shown harness says in the list's place: not signed in, its
-   * sign-in; not installed, the machine's refusal of it and its
-   * Install press (HarnessBlock), or, with none read, that it isn't there.
+   * What the chosen harness says in the list's place when it can't start
+   * here: not signed in, its sign-in; not installed, the machine's refusal of
+   * it and its Install press (HarnessBlock), or, with none read, that it
+   * isn't there.
    */
   const fix = $derived(
-    shownOff &&
-      (shownOff.unsigned
-        ? {
-            harness: shownOff.id,
-            title: accountsWords.problem.missingOn(machineName, 0),
-            act: {
+    off && {
+      harness,
+      title: off.words,
+      act:
+        off.kind === "signed-out"
+          ? {
               label: accountsWords.setup.signIn,
-              href: startFixWay("sign-in", shownOff.id, machineName).href,
+              href: startFixWay("sign-in", harness, machineName).href,
               onclick: () => onleave?.(),
-            },
-            block: null,
-          }
-        : {
-            harness: shownOff.id,
-            title: spawnWords.model.harnessNotOn(
-              harnessName(shownOff.id),
-              machineName
-            ),
-            act: undefined,
-            block: refusal?.blockOf(shownOff.id) ?? null,
-          })
+            }
+          : undefined,
+      block:
+        off.kind === "missing" ? (refusal?.blockOf(harness) ?? null) : null,
+    }
   );
   let accountOpen = $state(false);
 
@@ -246,8 +227,8 @@
     swap.phase === "in" && motionOk.current ? { duration: 0 } : crossIn(node);
   /**
    * The pane's views swapping as the rows do (motion/list-swap): the
-   * chosen harness's search and list, and the state of a harness pressed
-   * that can't be chosen. The view going leaves the way the rows leave, the
+   * chosen harness's search and list, and the state of one that can't start
+   * here. The view going leaves the way the rows leave, the
    * one coming slides in as the first row would, from the side the rail
    * moved toward; nothing in the pane is laid out again, the state standing
    * over the list's place.
@@ -278,23 +259,21 @@
     return () => lifting(node, pinned(node), glide());
   };
 
-  /** The view the pane last stood on: a harness's state (`off`), or the list, and the harness the rail stood on. */
-  let was = untrack(() => ({
-    off: shownOff?.id ?? null,
-    at: shownOff?.id ?? harness,
-  }));
+  /** The harness chosen when the pane last changed, and whether its state (`off`) stood in the list's place. */
+  let was = untrack(() => ({ off: Boolean(off), at: harness }));
   // Before the DOM updates, so the rows leaving and the view going are
   // drawn from the frame that changes them (DecisionsView's swap).
   $effect.pre(() => {
-    const off = shownOff?.id ?? null;
-    const next = harness;
-    const at = off ?? next;
+    const now = { off: Boolean(off), at: harness };
     untrack(() => {
-      const dir = HARNESSES.indexOf(at) >= HARNESSES.indexOf(was.at) ? 1 : -1;
-      if (off !== was.off) {
+      const dir =
+        HARNESSES.indexOf(now.at) >= HARNESSES.indexOf(was.at) ? 1 : -1;
+      if (now.off !== was.off || (now.off && now.at !== was.at)) {
         pane.swap([], dir);
       }
-      if (next !== listHarness) {
+      // One that can't start here lists nothing: the rows leaving stay the
+      // ones they were until a harness that lists its own is chosen.
+      if (!now.off && now.at !== listHarness) {
         // List to list, the rows swap: the new ones mount at once and the
         // old ones keep animating in a layer above them, the two staggers
         // overlapping. Swapping only after the exit finished left a dead
@@ -303,17 +282,17 @@
         // the harness coming in, their makers' marks flashed in as they
         // left. From a harness's state, the list was never on screen: it
         // comes in whole as the view does, nothing leaving it.
-        if (was.off === null && off === null) {
+        if (!was.off) {
           leavingUnled = oneMaker;
           swap.swap(rows, dir, { within: list });
         }
-        listHarness = next;
+        listHarness = now.at;
         query = "";
         // A different catalogue entirely; keeping the old scroll offset
         // would land mid-list and misalign the layer that is animating out.
         list?.scrollTo({ top: 0 });
       }
-      was = { off, at };
+      was = now;
     });
   });
 
@@ -364,8 +343,11 @@
       group.entries.filter((entry) => !q || matchesQuery(entry, q))
     )
   );
+  /** The row picked; none in a list whose harness is no longer the one chosen, on its way out. */
   const selectedId = $derived(
-    model || entries.find((entry) => entry.isDefault)?.id || ""
+    listHarness === harness
+      ? model || entries.find((entry) => entry.isDefault)?.id || ""
+      : null
   );
   const exact = $derived(
     entries.some(
@@ -436,21 +418,15 @@
           label={spawnWords.model.harness}
           onpick={(id: string) => {
             const picked = railItems.find((tab) => tab.id === id);
-            if (!picked) {
-              return;
+            if (picked) {
+              onharness(picked.id);
             }
-            if (picked.off) {
-              shown = picked.id;
-              return;
-            }
-            shown = null;
-            onharness(picked.id);
           }}
-          value={shownOff?.id ?? harness}
+          value={harness}
         >
           {#snippet item(tab: (typeof railItems)[number])}
-            <!-- One that can't be chosen here reads as one, faded as a
-               disabled control is, and still answers a press. -->
+            <!-- One that can't start here reads so, faded as a disabled
+               control is, and is still chosen by a press. -->
             <span
               class="grid place-items-center data-off:opacity-50"
               data-off={(tab.off && !tab.disabled) || undefined}
@@ -479,7 +455,7 @@
       {/if}
       <div data-slot="pick" class="relative grid min-w-0">
         <!-- The search and the list stand built and keep the pane's size
-           while a harness that can't be chosen shows its state over them:
+           while a harness that can't start here shows its state over them:
            they leave as a view (`pane`), and stand unseen until it goes;
            without motion, nothing leaves and they are hidden. -->
         <div
@@ -660,11 +636,11 @@
             {/each}
           </div>
         </div>
-        {#each fix ? [fix] : [] as off (off.harness)}
-          <!-- Its state in the list's place: why it can't be chosen on this
+        {#each fix ? [fix] : [] as state (state.harness)}
+          <!-- Its state in the list's place: why it can't start on this
              machine, and its way on: its Install, run here, or its sign-in,
              which the frame closes for. Keyed by its harness, so pressing
-             another that can't be chosen swaps it as a view too. -->
+             another that can't start here swaps it as a view too. -->
           <div
             data-slot="off"
             class="absolute inset-0 flex flex-col overflow-y-auto fold-room-0 px-inset"
@@ -674,13 +650,13 @@
                  place: the harness's own mark, what happened, and its way
                  on: the machine's Install (HarnessBlock, its why said by
                  the title), or its sign-in. Its way is neutral: Start stays
-                 the form's one primary, the chosen harness unchanged. -->
-            {#if off.block && refusal}
-              {const block = $derived(off.block)}
+                 the form's one primary, held until it can start. -->
+            {#if state.block && refusal}
+              {const block = $derived(state.block)}
               {const at = $derived(refusal)}
-              <EmptyState actionSize="sm" centred title={off.title}>
+              <EmptyState actionSize="sm" centred title={state.title}>
                 {#snippet figure()}
-                  <HarnessLogo class="size-12" harness={off.harness} />
+                  <HarnessLogo class="size-12" harness={state.harness} />
                 {/snippet}
                 {#snippet more()}
                   <HarnessBlock
@@ -695,11 +671,11 @@
               <EmptyState
                 actionSize="sm"
                 centred
-                secondary={off.act}
-                title={off.title}
+                secondary={state.act}
+                title={state.title}
               >
                 {#snippet figure()}
-                  <HarnessLogo class="size-12" harness={off.harness} />
+                  <HarnessLogo class="size-12" harness={state.harness} />
                 {/snippet}
               </EmptyState>
             {/if}

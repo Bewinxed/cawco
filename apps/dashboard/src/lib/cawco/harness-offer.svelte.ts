@@ -17,6 +17,7 @@ import {
   descriptorOf,
   HARNESSES,
   type HarnessKind,
+  harnessName,
 } from "@cawco/core/harness/kinds";
 import { signsInItself, traitsOf } from "@cawco/core/harness/traits";
 import type { AgentRow } from "@cawco/core/protocol";
@@ -90,6 +91,64 @@ export const signedOutOn = (
             "unauthenticated")
     )
   );
+};
+
+/** What a form that starts on `machine` reads of its harnesses. */
+export interface MachineHarnesses {
+  installed: HarnessKind[];
+  machineName: string;
+  /** Of `installed`, those known to be signed out there ({@link signedOutOn}). */
+  unsigned: HarnessKind[];
+}
+
+/**
+ * `machine`'s harnesses as a form that starts there reads them; every one,
+ * with no machine picked. One the machine has not reported yet (its agent
+ * reports each as it finds it) is not claimed missing: the hub says that it
+ * is still checking.
+ */
+export const harnessesAt = (
+  machine: OfferMachine | null | undefined,
+  machineName: string
+): MachineHarnesses => {
+  const installed = HARNESSES.filter(
+    (kind) =>
+      machine?.harnesses?.find((one) => one.harness === kind)?.installed ?? true
+  );
+  return {
+    installed,
+    machineName,
+    unsigned: machine
+      ? installed.filter((kind) => signedOutOn(kind, [machine]))
+      : [],
+  };
+};
+
+/**
+ * Why `harness` can't start there, as its place in the model list says it,
+ * and which of the two it is; null when it can. The form holds Start by it
+ * and the list draws it, so the two never disagree.
+ */
+export const harnessOff = (
+  harness: HarnessKind,
+  {
+    installed,
+    machineName,
+    unsigned,
+  }: Omit<MachineHarnesses, "unsigned"> & { unsigned: readonly HarnessKind[] }
+): { kind: "missing" | "signed-out"; words: string } | null => {
+  if (!installed.includes(harness)) {
+    return {
+      kind: "missing",
+      words: spawnWords.model.harnessNotOn(harnessName(harness), machineName),
+    };
+  }
+  return unsigned.includes(harness)
+    ? {
+        kind: "signed-out",
+        words: accountsWords.problem.missingOn(machineName, 0),
+      }
+    : null;
 };
 
 /** What a harness picker shows for `machine`: the harnesses a start can run on, and those installed with no account signed in for them. */

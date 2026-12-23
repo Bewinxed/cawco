@@ -44,7 +44,7 @@ Start is gated while:
 - no Claude account can take the session;
 - a continuation will not fit.
 
-A missing folder is announced in the reading slot as one Start creates. Changing machines selects an installed harness if the current one is unavailable.
+A missing folder is announced in the reading slot as one Start creates. A harness that can't start on the machine (not installed, or signed out) stays chosen, whether it was pressed there, remembered from the last start, or chosen before the machine was: the list's place says why, with its Install or its sign-in, and Start is held. The form never starts another harness in its place. Only before a first start, with none chosen, does it open on the first one the machine offers.
 
 ## 5. Motion
 
