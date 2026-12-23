@@ -227,6 +227,7 @@ import {
   type Steps,
   sizedSteps,
   sliced,
+  stepSpent,
 } from "./tune-slices";
 import { type Bodies, type Body, bodiesOf } from "./tune-taken";
 
@@ -357,6 +358,9 @@ const TRIES = "position-try-fallbacks";
 const NO_TRIES = /^\s*(?:none)?\s*$/u;
 /** A value that is its parent's. */
 const INHERITS = /^\s*inherit\b/u;
+/** Whether a declared `value` is another element's to say: its parent's, or, for one the layout resolves (`laidOut`), a box's round it. */
+const followsAnother = (value: string, laidOut: boolean): boolean =>
+  INHERITS.test(value) || (laidOut && LAYOUT_RESOLVED.test(value));
 /** How far a pointer may move between going down and up and still press, px. Ours: a finger's wobble on a tap, under a drag's start. */
 const PRESS_SLOP = 10;
 /** How soon a press in the same place counts as the previous one's second, ms. Ours: the platforms' double-click interval. */
@@ -6131,44 +6135,55 @@ export function startTune(deps: TuneDeps) {
     return readings;
   };
 
-  /**
-   * Each element of the chosen one's frame the change isn't drawn on whose value
-   * for the part's property follows another element's, with what it computes
-   * now: the change moves those too, which the count says. A margin or a
-   * padding the browser resolves from the layout (`auto`, a percentage)
-   * follows a box the change moves (an `ms-auto` sibling's margin); any
-   * property but those that inherit by nature follows its parent's where
-   * the page writes `inherit` (Tailwind's `table { border-color: inherit }`).
-   * A layer under anchor positioning takes the margins of the
-   * `@position-try` the browser picks for its size (the kit's popovers): a
-   * box the change grows may change which, so its margins follow too.
-   */
-  const aroundAtRest = function* (
+  /** The page's selectors whose rule has a property's value follow another element's ({@link aroundAtRest}), by the property and flow, found once a build. */
+  const followingKept = new WeakMap<Built, Map<string, string[]>>();
+  /** Those selectors for `property`'s `longhands`: every declaration of the page's looked at, by the clock. */
+  const followingSteps = function* (
+    built: Built,
+    property: TuneProperty,
+    longhands: readonly string[],
+    flow: Flow
+  ): Steps<readonly string[]> {
+    const kept = followingKept.get(built) ?? new Map<string, string[]>();
+    followingKept.set(built, kept);
+    const name = `${property} ${flow}`;
+    const had = kept.get(name);
+    if (had) {
+      return had;
+    }
+    const ours = new Set(longhands);
+    const laidOut = property === "margin" || property === "padding";
+    const found = new Set<string>();
+    for (const { entry, name: declared, value } of built.declarations) {
+      if (stepSpent()) {
+        yield;
+      }
+      if (
+        (ours.has(physicalOf(declared, flow) ?? declared) &&
+          followsAnother(value, laidOut)) ||
+        (property === "margin" && declared === TRIES && !NO_TRIES.test(value))
+      ) {
+        found.add(entry.whole);
+      }
+    }
+    const selectors = [...found];
+    kept.set(name, selectors);
+    return selectors;
+  };
+
+  /** The page's elements whose value for a property follows another element's ({@link aroundAtRest}): those its selectors name ({@link followingSteps}), and those whose own style says so. */
+  const followersSteps = function* (
     one: Chosen,
-    part: ChosenPart,
-    gate: Gate
-  ): Steps<void> {
+    property: TuneProperty,
+    longhands: readonly string[]
+  ): Steps<Set<Element>> {
     const doc = one.el.ownerDocument;
     const built = cascade.fresh(doc)?.built;
-    const frame = frameOf(one.el);
     const flow = one.read.flows.get(one.el) ?? "lt";
-    const longhands = TUNE_SIDES[part.property].map((side: TuneSide) =>
-      longhandOf(part.property, side)
-    );
-    const ours = new Set(longhands);
-    const laidOut = part.property === "margin" || part.property === "padding";
-    const resolved = (value: string) =>
-      INHERITS.test(value) || (laidOut && LAYOUT_RESOLVED.test(value));
-    const tries = (value: string) =>
-      part.property === "margin" && !NO_TRIES.test(value);
-    const selectors = new Set(
-      (built?.declarations ?? []).flatMap(({ entry, name, value }) =>
-        (ours.has(physicalOf(name, flow) ?? name) && resolved(value)) ||
-        (name === TRIES && tries(value))
-          ? [entry.whole]
-          : []
-      )
-    );
+    const laidOut = property === "margin" || property === "padding";
+    const selectors = built
+      ? yield* followingSteps(built, property, longhands, flow)
+      : [];
     const found = new Set<Element>();
     // A selector queried a step: the page's every rule that resolves the part's longhands from the layout, each a walk of the document (14 to 18 ms in one task in WebKit with 400 rows more).
     for (const selector of selectors) {
@@ -6186,24 +6201,51 @@ export function startTune(deps: TuneDeps) {
       const { style } = el as HTMLElement;
       if (
         longhands.some((longhand) =>
-          resolved(style?.getPropertyValue(longhand) ?? "")
+          followsAnother(style?.getPropertyValue(longhand) ?? "", laidOut)
         ) ||
-        tries(style?.getPropertyValue(TRIES) ?? "")
+        (property === "margin" &&
+          !NO_TRIES.test(style?.getPropertyValue(TRIES) ?? ""))
       ) {
         found.add(el);
       }
     }
+    return found;
+  };
+
+  /**
+   * Each element of the chosen one's frame the change isn't drawn on whose value
+   * for the part's property follows another element's, with what it computes
+   * now: the change moves those too, which the count says. A margin or a
+   * padding the browser resolves from the layout (`auto`, a percentage)
+   * follows a box the change moves (an `ms-auto` sibling's margin); any
+   * property but those that inherit by nature follows its parent's where
+   * the page writes `inherit` (Tailwind's `table { border-color: inherit }`).
+   * A layer under anchor positioning takes the margins of the
+   * `@position-try` the browser picks for its size (the kit's popovers): a
+   * box the change grows may change which, so its margins follow too.
+   */
+  const aroundAtRest = function* (
+    one: Chosen,
+    part: ChosenPart,
+    gate: Gate
+  ): Steps<void> {
+    const frame = frameOf(one.el);
+    const longhands = TUNE_SIDES[part.property].map((side: TuneSide) =>
+      longhandOf(part.property, side)
+    );
+    const found = yield* followersSteps(one, part.property, longhands);
     // One the gate read and draws nothing on (the rule's selector names it, another's `inherit` wins there) follows its parent as any other does.
     yield;
     const drawn = new Set(gate.drawn);
     const els = [...found].filter((el) => frame.contains(el) && !drawn.has(el));
-    drawings.atRest(els, () => {
+    // An element a step: a page's every `auto` margin read in one, 13 to 16 ms with what it left due, at each press of a margin's step in WebKit.
+    const read = (batch: readonly Element[]) => {
       const values = settledMany(
-        els.flatMap((el) =>
+        batch.flatMap((el) =>
           longhands.map((longhand) => [el, longhand] as const)
         )
       );
-      for (const [at, el] of els.entries()) {
+      for (const [at, el] of batch.entries()) {
         gate.around.set(
           el,
           new Map(
@@ -6214,7 +6256,19 @@ export function startTune(deps: TuneDeps) {
           )
         );
       }
-    });
+    };
+    for (const el of els) {
+      if (!drawings.has(el)) {
+        read([el]);
+        yield;
+      }
+    }
+    yield* sizedSteps(
+      els.filter((el) => drawings.has(el)),
+      (batch) => {
+        drawings.atRest(batch, () => read(batch), [], longhands);
+      }
+    );
   };
 
   /** One element of a change's reach: drawn where the written one wins on it. */
