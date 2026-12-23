@@ -47,12 +47,14 @@ import {
   type ModelTurnUsage,
   type NeutralAssistantBlock,
   type NeutralMessage,
+  type NeutralResultMessage,
   type PermissionResult,
   PROVIDER_RETRY,
   type SentMessage,
   type SlashCommand,
 } from "@cawco/core/session-messages";
 import { withSkillMarkers } from "@cawco/core/skill-words";
+import { MINUTE_MS } from "@cawco/core/time";
 import { withPastedText } from "@cawco/core/transcript-rules";
 import { pricedRequest } from "@cawco/core/usage/pricing";
 import { deniedToolWords } from "@cawco/core/words/denied-tools";
@@ -223,7 +225,12 @@ const CODEX_LOST = [
   "responseTooManyFailedAttempts",
 ] as const;
 
-/** Whether a turn's error is the provider's own fault (core `providerFault`): one of its sorts, or a request lost with no status that says otherwise. */
+/**
+ * Whether a turn's error is the provider's own fault (core `providerFault`):
+ * one of its sorts, a request lost with no status that says otherwise, or a
+ * 429 that is no usage limit, a rate limit of the moment
+ * (`rateLimitExceeded` by its status alone).
+ */
 const codexFault = (info: V2.CodexErrorInfo): boolean => {
   if (typeof info === "string") {
     return CODEX_FAULTS.has(info);
@@ -236,9 +243,91 @@ const codexFault = (info: V2.CodexErrorInfo): boolean => {
     }
     const { httpStatusCode: status } = lost;
     return (
-      typeof status !== "number" || status < 400 || providerFault({ status })
+      typeof status !== "number" ||
+      status < 400 ||
+      status === 429 ||
+      providerFault({ status })
     );
   });
+};
+
+/**
+ * What Codex says of a 429 that is no usage limit though its sort is
+ * `usageLimitExceeded` (codex-rs protocol error.ts
+ * `to_codex_protocol_error`, which gives three errors that sort): an API key
+ * out of credit or past its organization's spend limit (`insufficient_quota`
+ * and its like), and a plan Codex isn't part of. Only its words tell them
+ * apart.
+ */
+const CODEX_NO_CREDIT = "Quota exceeded. Check your plan and billing details.";
+const CODEX_NOT_IN_PLAN = "To use Codex with your ChatGPT plan, upgrade";
+
+/** A workspace's plan with no credits left, as the refusal's own headers say it. */
+const CODEX_CREDITS_GONE: ReadonlySet<string> = new Set([
+  "workspace_owner_credits_depleted",
+  "workspace_member_credits_depleted",
+]);
+
+/**
+ * When Codex says to try again: `3:45 PM` for today, `Dec 24th, 2026 3:45
+ * PM` for another day, in this machine's own time (codex-rs protocol
+ * error.rs `format_retry_timestamp`).
+ */
+const TRY_AGAIN_AT =
+  /\btry again at (?:([A-Z][a-z]{2} \d{1,2})(?:st|nd|rd|th), (\d{4}) )?(\d{1,2}:\d{2} [AP]M)\.$/iu;
+
+/**
+ * When the usage limit that ended a turn resets, epoch ms; undefined when
+ * the refusal names no moment. The provider's `resets_at` reaches CawCo in
+ * the error's words alone, cut to the minute, so it is read as that minute's
+ * end: a session carried on before the reset is refused again. A refusal
+ * whose words name none may still have said its windows in its headers
+ * (`account/rateLimits/updated`, sent before the turn's end): then the spent
+ * one's that resets last.
+ */
+const limitReset = (
+  said: string,
+  windows: V2.RateLimitSnapshot | undefined,
+  now: number
+): number | undefined => {
+  const [, day, year, time] = TRY_AGAIN_AT.exec(said) ?? [];
+  if (time) {
+    const date = day ? `${day}, ${year}` : new Date(now).toDateString();
+    const at = Date.parse(`${date} ${time}`);
+    return Number.isNaN(at) ? undefined : at + MINUTE_MS;
+  }
+  const spent = [windows?.primary, windows?.secondary].flatMap((window) =>
+    window?.resetsAt && window.usedPercent >= 100 ? [window.resetsAt] : []
+  );
+  return spent.length > 0 ? Math.max(...spent) * 1000 : undefined;
+};
+
+/** How a turn's error refused its account, as the turn's result says it. */
+const refusalOf = (
+  error: V2.TurnError,
+  windows: V2.RateLimitSnapshot | undefined
+): Pick<
+  NeutralResultMessage,
+  "atLimit" | "limitResetsAt" | "modelRefused" | "outOfCredit"
+> => {
+  const { codexErrorInfo: info, message } = error;
+  if (info === "modelNotFound") {
+    return { modelRefused: true };
+  }
+  if (info !== "usageLimitExceeded" || message.includes(CODEX_NOT_IN_PLAN)) {
+    return {};
+  }
+  if (
+    message.includes(CODEX_NO_CREDIT) ||
+    CODEX_CREDITS_GONE.has(windows?.rateLimitReachedType ?? "")
+  ) {
+    return { outOfCredit: true };
+  }
+  const resetsAt = limitReset(message, windows, Date.now());
+  return {
+    atLimit: true,
+    ...(resetsAt === undefined ? {} : { limitResetsAt: resetsAt }),
+  };
 };
 
 class CodexSession implements HarnessSession {
@@ -271,6 +360,8 @@ class CodexSession implements HarnessSession {
   #turnStartTokens: V2.TokenUsageBreakdown | undefined;
   #tokens: V2.ThreadTokenUsage | undefined;
   #turnError: V2.TurnError | undefined;
+  /** The account's windows as the provider's last answer said them. */
+  #windows: V2.RateLimitSnapshot | undefined;
   #lastText = "";
   /** Codex's asks parked with the hub, by CawCo's request id. */
   readonly #asks = new Map<string, ParkedAsk>();
@@ -557,6 +648,8 @@ class CodexSession implements HarnessSession {
       });
     } else if (message.method === "thread/tokenUsage/updated") {
       this.#counted(message.params.threadId, message.params.tokenUsage);
+    } else if (message.method === "account/rateLimits/updated") {
+      this.#windows = message.params.rateLimits;
     } else if (message.method === "error") {
       this.#erred(message.params);
     } else if (message.method === "serverRequest/resolved") {
@@ -820,8 +913,7 @@ class CodexSession implements HarnessSession {
         0
       ),
       ...(failed && error ? { errors: [error.message] } : {}),
-      ...(failed && info === "usageLimitExceeded" ? { atLimit: true } : {}),
-      ...(failed && info === "modelNotFound" ? { modelRefused: true } : {}),
+      ...(failed && error ? refusalOf(error, this.#windows) : {}),
       ...(failed && info && codexFault(info) ? { providerFault: true } : {}),
       ...(last ? { contextTokens: last.inputTokens } : {}),
       ...(turn.status === "interrupted" ? { stop_reason: "interrupted" } : {}),

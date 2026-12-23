@@ -4449,7 +4449,7 @@ export const createServer = (
       return;
     }
     const [row] = db.getInstancesByIds([instanceId]);
-    const again = db.atLimit.stopped(instanceId);
+    const again = db.atLimit.stop(instanceId) !== undefined;
     db.atLimit.putStop({
       instanceId,
       accountId: row?.accountId ?? null,

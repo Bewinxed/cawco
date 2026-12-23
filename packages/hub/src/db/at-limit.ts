@@ -216,8 +216,8 @@ export interface AtLimitDb {
    * account, or a message's turn).
    */
   readonly standingStops: () => LimitStop[];
-  /** Whether `instanceId`'s latest turn ended at a usage limit, standing or not. */
-  readonly stopped: (instanceId: string) => boolean;
+  /** The usage limit `instanceId`'s latest turn ended at, standing or not; undefined when it ended at none. */
+  readonly stop: (instanceId: string) => LimitStop | undefined;
   /**
    * The line of `instanceId`'s move waiting for work in flight, while it
    * waits ({@link waitsLine}): one per session, said again in its place.
@@ -337,6 +337,12 @@ const movedOf = (
 };
 
 type HoldRow = typeof limitHolds.$inferSelect;
+
+const stopOf = (row: typeof limitStops.$inferSelect): LimitStop => ({
+  ...row,
+  at: row.at.getTime(),
+  resetsAt: row.resetsAt?.getTime() ?? null,
+});
 
 const toHold = (row: HoldRow): LimitHold => ({
   instanceId: row.instanceId,
@@ -569,17 +575,15 @@ export const atLimitDb = (db: BunSQLiteDatabase): AtLimitDb => ({
         )
       )
       .all()
-      .map((row) => ({
-        ...row,
-        at: row.at.getTime(),
-        resetsAt: row.resetsAt?.getTime() ?? null,
-      })),
-  stopped: (instanceId) =>
-    db
-      .select({ at: limitStops.at })
+      .map(stopOf),
+  stop: (instanceId) => {
+    const row = db
+      .select()
       .from(limitStops)
       .where(eq(limitStops.instanceId, instanceId))
-      .get() !== undefined,
+      .get();
+    return row && stopOf(row);
+  },
   dropEvent: (id) => {
     db.delete(limitEvents).where(eq(limitEvents.id, id)).run();
   },
