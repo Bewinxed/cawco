@@ -246,28 +246,10 @@ export class RowBuild {
    */
   builtPrint = "";
 
-  /**
-   * Each message array this view folds gets a number. The ledger reads a new
-   * array as history and a grown one as live, so a build must see every new
-   * array: the store's read replacing the server's stand-in with a list of
-   * the same length printed the same, was never built, and the first turn
-   * pushed onto the store's list was taken for history — the reader's own
-   * message arriving still.
-   */
-  readonly arrays = new WeakMap<object, number>();
-
-  arraySerial = 0;
-
-  readonly arrayOf = (messages: object): number => {
-    let serial = this.arrays.get(messages);
-    if (serial === undefined) {
-      this.arraySerial += 1;
-      serial = this.arraySerial;
-      this.arrays.set(messages, serial);
-    }
-    return serial;
-  };
-
+  // The history the rows stand on, unlike any other session's: the store's
+  // read replacing the server's stand-in with a list of the same length is a
+  // build of its own, or the ledger never sees the change and takes the first
+  // turn after it for history.
   // Where the waiting messages begin and which message ends the conversation
   // before them: a read moves a row there without changing how many
   // messages there are.
@@ -276,7 +258,7 @@ export class RowBuild {
     const last = this.#host.session.messages[settled - 1];
 
     return (
-      `${this.arrayOf(this.#host.session.messages)}:${this.#host.session.messages.length}:${settled}:${last?.id ?? ""}:${this.#host.session.streaming.length}:` +
+      `${this.#host.session.history}:${this.#host.session.messages.length}:${settled}:${last?.id ?? ""}:${this.#host.session.streaming.length}:` +
       `${this.#host.session.thinkingStream.length}:${this.#host.session.busy ? 1 : 0}:${this.#host.session.pending.map((ask) => `${ask.requestId}${ask.routedTo ?? ""}`).join(",")}:` +
       `${this.#host.session.openBlock}:${this.#host.session.thinkingClosing}:${this.#host.session.currentTool?.toolId ?? ""}:${this.#host.session.sdkStatus}:${this.#host.session.lastCompaction?.at ?? ""}:${this.#host.session.cursor === null ? 0 : 1}:` +
       `${last?.metadata?.sendFailed ?? ""}:${this.#host.session.rev}:${this.noteOver()?.at ?? ""}`
@@ -412,10 +394,11 @@ export class RowBuild {
 
   run(caught = false): Built {
     if (this.stepping) {
-      if (this.stepping.list === this.#host.session.messages) {
+      // What comes in live meanwhile is folded onto it once it is handed over.
+      if (this.stepping.history === this.#host.session.history) {
         return this.STILL_BUILD();
       }
-      // The list moved on under the fold (another page in front, a read):
+      // The history moved on under the fold (another page in front, a read):
       // what it is now decides.
       this.stepping = null;
     }

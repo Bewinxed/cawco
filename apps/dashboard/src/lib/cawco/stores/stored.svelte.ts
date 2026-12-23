@@ -328,7 +328,7 @@ export async function resumeStored(
     content: transcriptWords.resuming,
     timestamp: new Date().toISOString(),
   };
-  target.local.push(sent, resuming);
+  target.local = [...target.local, sent, resuming];
   place(target);
   try {
     const resumed = await forkSession({

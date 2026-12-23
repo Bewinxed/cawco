@@ -413,12 +413,16 @@ function markUnreached(record: CommandRecord): void {
   if (!(target && row)) {
     return;
   }
-  row.state = "unreached";
-  row.metadata = {
-    ...row.metadata,
-    sendFailed: record.reason ?? "The hub never took it.",
+  const unreached: Message = {
+    ...row,
+    state: "unreached",
+    metadata: {
+      ...row.metadata,
+      sendFailed: record.reason ?? "The hub never took it.",
+    },
   };
-  target.rev += 1;
+  target.local = target.local.map((held) => (held === row ? unreached : held));
+  place(target);
 }
 
 /**
@@ -1439,14 +1443,20 @@ export function noteSendSubmitted(
     // Try again on a send that never reached the hub: the same row, on its
     // way again.
     const { sendFailed: _failed, ...kept } = drawn.metadata ?? {};
-    drawn.state = "sending";
-    drawn.metadata = kept;
+    const sending: Message = { ...drawn, state: "sending", metadata: kept };
+    target.local = target.local.map((held) =>
+      held === drawn ? sending : held
+    );
+    place(target);
   } else if (
     replaces === undefined &&
     // A send the hub already placed is drawn by the hub's row for it.
     !target.messages.some((message) => message.id === commandId)
   ) {
-    target.local.push(localUserMessage(instanceId, commandId, text, extras));
+    target.local = [
+      ...target.local,
+      localUserMessage(instanceId, commandId, text, extras),
+    ];
     place(target);
   }
   // A new attempt replaces the last one's announcement rather than stacking on

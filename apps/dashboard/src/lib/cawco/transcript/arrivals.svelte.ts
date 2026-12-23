@@ -23,12 +23,14 @@ import { getContext, setContext } from "svelte";
  * a tab come back finds none. Nothing here reads a clock to decide, waits for
  * a frame, or depends on which component mounted first.
  *
- * "Came in on the live stream" is read from the data too. Every live path in
- * the store PUSHES onto the session's message array; every history path — the
- * first read, older chunks, a reconnect's re-read, a rewind — REPLACES it. So a
- * build whose array is the one the last build saw, and has grown, is live; a
- * build on a new array is history, whatever it contains. The live tail's own
- * rows (the streaming turn, the tool in flight, the queue) exist only while the
+ * "Came in on the live stream" is said where the data changes. The store's one
+ * writer of the rows (stores/transcripts.svelte.ts `place`) is told by its
+ * caller what a change is, and every history path — the first read, older
+ * chunks, a reconnect's re-read or replayed backlog, a rewind to another first
+ * row — gives the session a new `history` serial with it; a live change leaves
+ * the serial as it is. So a build on the serial the last build saw is live; a
+ * build on another is history, whatever it contains. The live tail's own rows
+ * (the streaming turn, the tool in flight, the queue) exist only while the
  * session is live, so they carry no such question.
  */
 

@@ -14,7 +14,7 @@ import { unhandled } from "@cawco/core/unhandled";
 import { createContext } from "svelte";
 import { newId } from "#lib/platform/id.js";
 import { answered, ask, rereadHub, send } from "../hub/socket.svelte";
-import type { Message } from "../types";
+import type { Message, Rows } from "../types";
 import { instanceIndex, machineAnswers } from "./board.svelte";
 import { canResend, canWithdraw, submitCommand } from "./commands.svelte";
 import {
@@ -223,7 +223,7 @@ async function rewindPointBehind(
 }
 
 /** The uuids of assistant frames that asked for a tool — never a rewind anchor. */
-function toolFrames(messages: Message[]): Set<string | undefined> {
+function toolFrames(messages: Rows): Set<string | undefined> {
   return new Set(
     messages
       .filter(

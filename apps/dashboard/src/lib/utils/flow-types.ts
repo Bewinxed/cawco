@@ -4,7 +4,7 @@
  */
 
 import type { TranscriptBranch } from "@cawco/core/transcript-types";
-import type { Message } from "#lib/cawco/types.js";
+import type { Rows } from "#lib/cawco/types.js";
 
 /**
  * A subagent branch, as both the chat view's branch card and the flow view draw
@@ -12,7 +12,7 @@ import type { Message } from "#lib/cawco/types.js";
  * streaming right now.
  */
 export type SubagentState = TranscriptBranch & {
-  messages: Message[];
+  messages: Rows;
   /** Partial assistant text, between `stream_event`s and the final message. */
   streaming: string;
 };

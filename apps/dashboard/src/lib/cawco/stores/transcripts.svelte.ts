@@ -23,28 +23,12 @@ import { noteChange } from "../repeated-keys";
 import { detailsOf, sameCommands } from "../slash-commands";
 import { warmCompactionMark } from "../transcript/compaction-mark";
 import { holdsCompaction } from "../transcript/rows";
-import type { Message } from "../types";
+import type { Message, Rows } from "../types";
 import { pulseOf } from "./board.svelte";
 import { commandRecord, sendFailureNotices } from "./ledger.svelte";
 import { equal } from "./same";
 import { contextShown, refreshContext } from "./session-detail.svelte";
-import { applyPulse, blankSession, type SessionState } from "./sessions.svelte";
-
-/**
- * A BLOCK THE HUB SENT IS HELD AS IT CAME. The store is deep state, and
- * Svelte proxies what it holds down to the first object that is neither a
- * plain object nor an array (svelte.dev, `$state`: "until Svelte finds
- * something other than an array or simple object"): every block of a long
- * conversation, read by the fold, was a proxy with a signal for each field
- * it read, and its metadata and its tool's result proxies again, three
- * times what the blocks themselves weighed (7,966 blocks, 23MB, of which
- * the proxies, their traps and their signals 13MB). A block is held under a
- * prototype of its own instead, so no proxy is made for it, and frozen: a
- * change the hub makes is a new block put in the old one's place
- * (`adopted`), which the list's own index tells its readers of
- * (`holdBlock`).
- */
-const HeldBlock = class {}.prototype;
+import { applyPulse, nextHistory, SessionState } from "./sessions.svelte";
 
 /**
  * Each conversation's id as one string: every block names its conversation,
@@ -62,79 +46,48 @@ const oneId = (id: string): string => {
   return id;
 };
 
-/** `block` as the store holds it: not proxied, never changed in place, its conversation's id shared. */
-const holdBlock = (block: Message): Message =>
-  Object.getPrototypeOf(block) === HeldBlock
-    ? block
-    : Object.freeze(
-        Object.assign(Object.create(HeldBlock), block, {
-          instanceId: oneId(block.instanceId),
-        })
-      );
+/** `block` as the store holds it: its conversation's id shared. */
+const holdBlock = (block: Message): Message => ({
+  ...block,
+  instanceId: oneId(block.instanceId),
+});
 
 /**
  * THE ONE WRITER of what a session shows: the hub's blocks with this tab's
  * failure lines among them, then the sends waiting, then this tab's own sends
  * the hub has not taken.
  *
- * The list itself is kept wherever it changed only past its first row: the
- * transcript reads a kept list that changed as the conversation arriving, and
- * a new one as history (transcript/arrivals.svelte.ts). A read of the hub's
- * pages, or its backlog replayed (`read`), is history wherever it changed
- * the list: a reconnect that brought what the session said while the page
- * was away added rows only past the first, and a kept list drew each as an
- * arrival, a cascade the follow chased down to the tail as the page came
- * back (2026-12-15).
- *
- * `kept`: how many blocks at the front the caller left as they were last
- * placed, so the list is compared and written from there on. A batch of live
- * changes moves rows at the end, and comparing every row of a long
- * transcript on each one read the whole list through the store, row by row,
- * on every batch a session streamed. With failure lines among the blocks, a
- * block's index is not its place in the list, and every row is compared.
+ * It also says whether the change was the conversation going on or its
+ * history coming in, which only the writer knows: `history` moves with the
+ * latter, and the transcript plays an arrival for a new row only where it
+ * has not moved (transcript/arrivals.svelte.ts). History is what the caller
+ * says it is (`read`: a page of the hub's, the newest or an older one, or its
+ * backlog replayed), and a change at the very first row held, which is a
+ * different transcript: a rewind to nothing, say.
  */
-export function place(target: SessionState, kept = 0, read = false): void {
+export function place(target: SessionState, read = false): void {
   const current = target.messages;
-  const from =
-    target.notes.length === 0
-      ? Math.min(kept, target.blocks.length, current.length)
-      : 0;
-  const next =
-    from === 0
-      ? [
-          ...withNotes(target.blocks, target.notes),
-          ...target.queued,
-          ...target.local,
-        ]
-      : [...target.blocks.slice(from), ...target.queued, ...target.local];
+  const next = [
+    ...withNotes(target.blocks, target.notes),
+    ...target.queued,
+    ...target.local,
+  ];
   let same = 0;
   while (
-    from + same < current.length &&
+    same < current.length &&
     same < next.length &&
-    current[from + same] === next[same]
+    current[same] === next[same]
   ) {
     same += 1;
   }
-  if (from + same === current.length && same === next.length) {
+  if (same === current.length && same === next.length) {
     return;
   }
   target.rev += 1;
-  // A change at the very first row is a different transcript — a read, a
-  // page in front, a rewind to nothing — and takes a list of its own, as
-  // does every change a read made: the rows it kept, then what it moved.
-  if (from + same === 0 && current.length > 0) {
-    target.messages = next;
-    return;
+  if (read || (same === 0 && current.length > 0)) {
+    target.history = nextHistory();
   }
-  if (read && current.length > 0) {
-    target.messages = [...current.slice(0, from + same), ...next.slice(same)];
-    return;
-  }
-  current.splice(
-    from + same,
-    current.length - from - same,
-    ...next.slice(same)
-  );
+  target.messages = next;
 }
 
 /**
@@ -179,7 +132,7 @@ function adopted(was: Message, fresh: Message): Message | null {
 }
 
 /** The blocks with this tab's failure lines after the block each followed. */
-function withNotes(blocks: Message[], notes: SessionState["notes"]): Message[] {
+function withNotes(blocks: Rows, notes: SessionState["notes"]): Rows {
   if (notes.length === 0) {
     return blocks;
   }
@@ -196,14 +149,26 @@ function withNotes(blocks: Message[], notes: SessionState["notes"]): Message[] {
 
 /** A failure this tab saw, said after whatever is last on screen now. */
 export function addNote(target: SessionState, message: Message): void {
-  target.notes.push({ after: target.blocks.at(-1)?.id ?? null, message });
+  target.notes = [
+    ...target.notes,
+    { after: target.blocks.at(-1)?.id ?? null, message },
+  ];
   place(target);
 }
 
-/** Takes the row `id` names out of `list`, and hands it over. */
-function pull(list: Message[], id: string): Message | undefined {
-  const at = list.findIndex((message) => message.id === id);
-  return at < 0 ? undefined : list.splice(at, 1)[0];
+/** Takes the row `id` names out of the session's `list`, and hands it over. */
+function pull(
+  target: SessionState,
+  list: "blocks" | "local" | "queued",
+  id: string
+): Message | undefined {
+  const rows = target[list];
+  const at = rows.findIndex((message) => message.id === id);
+  if (at < 0) {
+    return;
+  }
+  target[list] = rows.toSpliced(at, 1);
+  return rows[at];
 }
 
 /**
@@ -222,11 +187,11 @@ export function take(
   into: "blocks" | "queued" | "removed"
 ): Message {
   const fresh = holdBlock(block);
-  const mine = pull(target.local, block.id);
+  const mine = pull(target, "local", block.id);
   if (into === "removed") {
     return (
-      pull(target.queued, block.id) ??
-      pull(target.blocks, block.id) ??
+      pull(target, "queued", block.id) ??
+      pull(target, "blocks", block.id) ??
       mine ??
       fresh
     );
@@ -235,9 +200,9 @@ export function take(
   // placed (the caller puts the whole queue in at once).
   const waiting =
     into === "blocks"
-      ? pull(target.queued, block.id)
+      ? pull(target, "queued", block.id)
       : (target.queued.find((message) => message.id === block.id) ??
-        pull(target.blocks, block.id));
+        pull(target, "blocks", block.id));
   // A placed send the hub moves leaves `blocks` and comes back in one batch:
   // the row still on screen is the one it comes back as.
   const held =
@@ -259,13 +224,26 @@ export function take(
   return next;
 }
 
-/** A hub branch as this view holds it: its blocks, and the text it streams. */
+/**
+ * A hub branch as this view holds it: its blocks, raw as the session's own
+ * rows are ({@link Rows}), and the text it streams.
+ */
 function branchState(
   branch: TranscriptBranch,
-  blocks: Message[],
+  blocks: Rows,
   streaming: string
 ): SubagentState {
-  return { ...branch, messages: blocks, streaming };
+  let messages = $state.raw(blocks);
+  return {
+    ...branch,
+    get messages() {
+      return messages;
+    },
+    set messages(next) {
+      messages = next;
+    },
+    streaming,
+  };
 }
 
 /** The branch a block names, created on first sight as the hub created it. */
@@ -443,20 +421,22 @@ function holdsBlock(target: SessionState, id: string): boolean {
   return target.blocks.some((message) => message.id === id);
 }
 
-/** A block the hub moved, into the object this view holds it under. */
+/** `rows` with `block` as the hub says it now in its row's place; null when none holds it or nothing on it moved. */
+function updatedIn(rows: Rows, block: TranscriptBlock): Rows | null {
+  const at = rows.findLastIndex((message) => message.id === block.id);
+  const next = at < 0 ? null : adopted(rows[at], block);
+  return next && rows.with(at, next);
+}
+
+/** A block the hub moved, in the place of the one this view holds. */
 function updateBlock(target: SessionState, block: TranscriptBlock): void {
-  const list = block.parentToolUseId
-    ? target.subagents[block.parentToolUseId]?.messages
-    : target.blocks;
-  const at = list?.findLastIndex((message) => message.id === block.id) ?? -1;
-  const next = list && at >= 0 ? adopted(list[at], block) : null;
-  if (!(list && next)) {
+  if (!block.parentToolUseId) {
+    target.blocks = updatedIn(target.blocks, block) ?? target.blocks;
     return;
   }
-  list[at] = next;
-  if (!block.parentToolUseId) {
-    target.rev += 1;
-    place(target, at);
+  const branch = target.subagents[block.parentToolUseId];
+  if (branch) {
+    branch.messages = updatedIn(branch.messages, block) ?? branch.messages;
   }
 }
 
@@ -484,46 +464,32 @@ function insertAt(target: SessionState, after: string | null): number {
 /**
  * A block the hub put in, at the end (`block.append`) or after the row it
  * names (`block.insert`), unless this view holds it already: then it takes
- * the hub's word where it stands. Where the main transcript changed from,
- * or Infinity when it did not.
+ * the hub's word where it stands.
  */
 function putBlock(
   target: SessionState,
   event: Extract<TranscriptEvent, { type: "block.append" | "block.insert" }>
-): number {
+): void {
   const { block } = event;
   if (block.parentToolUseId) {
     const branch = branchOf(target, block.parentToolUseId);
     if (!branch.messages.some((one) => one.id === block.id)) {
-      branch.messages.push(holdBlock(block));
+      branch.messages = [...branch.messages, holdBlock(block)];
     }
-    return Number.POSITIVE_INFINITY;
+    return;
   }
   if (holdsBlock(target, block.id)) {
     updateBlock(target, block);
-    return Number.POSITIVE_INFINITY;
+    return;
   }
   const at =
     event.type === "block.append"
       ? target.blocks.length
       : insertAt(target, event.after);
-  if (at < 0) {
-    return Number.POSITIVE_INFINITY;
+  if (at >= 0) {
+    const row = take(target, block, "blocks");
+    target.blocks = target.blocks.toSpliced(at, 0, row);
   }
-  target.blocks.splice(at, 0, take(target, block, "blocks"));
-  return at;
-}
-
-/**
- * The sends waiting, as the hub lists them now, each taken into `queued`
- * ({@link take}). Where the main transcript changed from: its end, or the
- * first placed row that waits again, which leaves `blocks`.
- */
-function putQueue(target: SessionState, blocks: TranscriptBlock[]): number {
-  const waiting = new Set(blocks.map((block) => block.id));
-  const placed = target.blocks.findIndex((message) => waiting.has(message.id));
-  target.queued = blocks.map((block) => take(target, block, "queued"));
-  return placed < 0 ? target.blocks.length : placed;
 }
 
 /**
@@ -533,10 +499,11 @@ function putQueue(target: SessionState, blocks: TranscriptBlock[]): number {
  * twice. A row moves or goes only by its own `block.remove`.
  *
  * Most batches are the live tail alone (a few words streamed, the tool in
- * flight): those leave the list as it is, and nothing is placed. One that
- * moves rows places the list from the first block it touched (`kept`).
- * `replayed`: the batch came in the hub's backlog, what this page missed,
- * and is placed as a read's is ({@link place}).
+ * flight): those leave the lists as they are, and nothing is placed. One that
+ * moves rows places them once, all its changes in: a row placed partway
+ * through a replayed batch was placed as live. `replayed`: the batch came in
+ * the hub's backlog, what this page missed, and is placed as a read's is
+ * ({@link place}).
  */
 export function applyTranscript(
   target: SessionState,
@@ -544,29 +511,23 @@ export function applyTranscript(
   replayed: boolean
 ): void {
   noteChange("transcript stream");
-  /** The blocks at the front this batch has left as they were placed; none moved yet. */
-  let kept = Number.POSITIVE_INFINITY;
+  const { blocks, queued } = target;
   for (const event of events) {
     switch (event.type) {
       case "block.append":
       case "block.insert":
-        kept = Math.min(kept, putBlock(target, event));
+        putBlock(target, event);
         break;
       case "block.update":
         updateBlock(target, event.block);
         break;
-      case "block.remove": {
-        const at = target.blocks.findLastIndex(
-          (message) => message.id === event.id
-        );
-        if (at >= 0) {
-          kept = Math.min(kept, at);
-          target.blocks.splice(at, 1);
-        }
+      case "block.remove":
+        pull(target, "blocks", event.id);
         break;
-      }
       case "queue":
-        kept = Math.min(kept, putQueue(target, event.blocks));
+        target.queued = event.blocks.map((block) =>
+          take(target, block, "queued")
+        );
         break;
       case "branch": {
         const known = target.subagents[event.branch.toolUseId];
@@ -603,8 +564,8 @@ export function applyTranscript(
         break;
     }
   }
-  if (kept !== Number.POSITIVE_INFINITY) {
-    place(target, kept, replayed);
+  if (target.blocks !== blocks || target.queued !== queued) {
+    place(target, replayed);
   }
 }
 
@@ -751,7 +712,7 @@ export function adoptTranscriptPage(
   if (page.facts) {
     applyFacts(target, page.facts, false);
   }
-  place(target, 0, true);
+  place(target, true);
 }
 
 /**
@@ -763,7 +724,7 @@ export function seededSession(
   viewId: string,
   page: TranscriptPage
 ): SessionState {
-  const seeded = blankSession(viewId);
+  const seeded = new SessionState(viewId);
   adoptTranscriptPage(seeded, page);
   return seeded;
 }
@@ -794,5 +755,5 @@ export function prependTranscriptPage(
   for (const branch of page.branches) {
     target.subagents[branch.toolUseId] ??= pageBranch(branch, "");
   }
-  place(target);
+  place(target, true);
 }
