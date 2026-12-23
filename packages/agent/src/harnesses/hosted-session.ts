@@ -287,8 +287,7 @@ export abstract class HostedSession<E extends { type: string }> {
   }
 
   request(
-    command:
-      { type: "snapshot" } | ({ type: "control" } & Control) | { type: "stop" }
+    command: { type: "snapshot" } | ({ type: "control" } & Control)
   ): Promise<unknown> {
     return this.line.request(command);
   }
@@ -365,7 +364,6 @@ export abstract class HostedSession<E extends { type: string }> {
   async stop(): Promise<void> {
     // A host being stopped is not one to relaunch, nor a death.
     this.exited = true;
-    await this.request({ type: "stop" });
     await this.line.end();
   }
 

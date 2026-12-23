@@ -130,7 +130,7 @@ const TURN_EXTRAS = object({
 /**
  * The commands every session host's line takes beside its start (pi's here,
  * Antigravity's in ./agy-host-state.ts): send its session a turn, call a
- * control on it, answer its state, stop it.
+ * control on it, answer its state. Its stdin's end stops it.
  */
 export const HOST_COMMANDS = [
   object({
@@ -145,7 +145,6 @@ export const HOST_COMMANDS = [
     args: array(unknown()),
   }),
   object({ type: literal("snapshot"), id: string() }),
-  object({ type: literal("stop"), id: string() }),
 ] as const;
 
 /**

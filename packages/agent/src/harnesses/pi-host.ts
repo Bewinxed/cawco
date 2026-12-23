@@ -117,9 +117,8 @@ async function handle(command: PiHostCommand): Promise<void> {
     case "snapshot":
       output({ type: "reply", id: command.id, value: state });
       return;
-    // The line answers these itself (host-serve.ts).
+    // The line answers it itself (host-serve.ts).
     case "control":
-    case "stop":
       return;
     default:
       unhandled("command", command);
