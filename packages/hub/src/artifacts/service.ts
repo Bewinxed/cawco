@@ -805,6 +805,8 @@ const createdExtras = ({
 export const createArtifacts = (deps: ArtifactServiceDeps) => {
   const { db, docs } = deps;
   const store = createPageStore(deps.root);
+  /** When any artifact last changed under the hubs before this one, read before this one changes any; undefined with none. */
+  const lastTouched = db.lastTouched();
   const {
     above,
     deletable,
@@ -8369,15 +8371,16 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     },
 
     /**
-     * After a restart: each artifact changed within the last day has its
-     * delivery scheduled again, so the person's marks and a sheet's saves
-     * and errors written just before the hub went down still go (nothing
-     * owed, nothing goes). A day, our call: a hub down longer than that has
-     * a person who has moved on. Every page answered whole and not sent
+     * After a restart: each artifact changed within the last day the hub ran
+     * has its delivery scheduled again, so the person's marks and a sheet's
+     * saves and errors written just before it went down still go (nothing
+     * owed, nothing goes), however long it was down: the day is counted back
+     * from the last change it kept ({@link lastTouched}). Every page answered whole and not sent
      * goes too ({@link sendIfWhole}), to whoever holds it now.
      */
     resumeMarks: async (): Promise<void> => {
-      for (const row of db.touchedSince(new Date(Date.now() - DAY_MS))) {
+      const since = lastTouched ? lastTouched.getTime() - DAY_MS : 0;
+      for (const row of db.touchedSince(new Date(since))) {
         marked(row.id);
       }
       // A page answered whole goes, however long ago: one whose writer had

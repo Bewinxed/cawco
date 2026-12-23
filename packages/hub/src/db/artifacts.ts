@@ -294,6 +294,8 @@ export interface ArtifactsDb {
   readonly idAfter: (after: string | null) => string | undefined;
   /** The ids of {@link ArtifactsDb.ofInstance}'s rows, in its order. */
   readonly idsOfInstance: (instanceId: string) => string[];
+  /** When any artifact last changed; undefined with none kept. */
+  readonly lastTouched: () => Date | undefined;
   /** Artifact `id`'s log as its compaction weighs it, read by key without its updates' bytes. */
   readonly logSize: (id: string) => LogSize;
   /**
@@ -1026,6 +1028,13 @@ export const artifactsDb = (
           show,
           artifact: artifactOf(artifact),
         })),
+    lastTouched: () =>
+      db
+        .select({ at: artifacts.updatedAt })
+        .from(artifacts)
+        .orderBy(desc(artifacts.updatedAt))
+        .limit(1)
+        .get()?.at,
     touchedSince: (at) =>
       db
         .select()
