@@ -15,6 +15,7 @@
 
 import { canonicalJson } from "./canonical-json";
 import { type CanvasDial, canvasDialsOf } from "./canvas-dial";
+import { everyOf } from "./every-of";
 import type { LayoutRead } from "./layout-guides";
 import type {
   PreviewDown,
@@ -1647,6 +1648,9 @@ export type StageStatus = "starting" | "waking" | "live" | "error" | "asleep";
  * once a page loads it or its section module is served again.
  */
 export type StageErrorKind = "missing" | "compile" | "page";
+/** Every {@link StageErrorKind}. */
+export const STAGE_ERROR_KINDS: readonly StageErrorKind[] =
+  everyOf<StageErrorKind>()(["missing", "compile", "page"]);
 
 /**
  * A section's problem as the stage host keeps it (its kind), and the doc's
@@ -2093,11 +2097,13 @@ export interface StageOpened {
  * read it.
  */
 export interface SheetOnPage extends SheetRead {
+  /** Why its section can't be drawn now, the card the stage says it on standing; its stories are then those last read, none if it never loaded. Absent while it draws. */
+  failed?: StageErrorKind;
   file: string;
 }
 
 /** A states file's sheet as its section's module carries it: its stories and meta, no props (those are read at {@link SHEET_PATH}). */
-export type SectionSheet = Omit<SheetOnPage, "components">;
+export type SectionSheet = Omit<SheetOnPage, "components" | "failed">;
 
 /** The most characters a story's name has. */
 export const STORY_NAME_LENGTH = 100;

@@ -61,6 +61,7 @@
     GRAPH_WIDTHS,
     type PropMeta,
     STORY_FILE,
+    sectionName,
   } from "@cawco/core/stage";
   import { type StateRef, storyWords } from "@cawco/core/stage-graph";
   import type { TunedRecord } from "@cawco/core/tuned";
@@ -225,26 +226,40 @@
 
   /** `n` as a figure in the page's language. */
   const figure = (n: number) => figureOf(n, lang);
+  /** A states file's name before the stage has said it: its file's own, in words. */
+  const loadingName = (file: string) =>
+    storyWords((file.split("/").at(-1) ?? file).replace(STORY_FILE, ""));
   /**
    * Each states file of the canvas, in its order, from the start: its
    * review once the page has said its sheet, else none yet. A file whose
    * sheet is on its way still stands in the components' menu, as loading:
    * listed only once its sheet came, a second component stood unseen for
-   * 22 s, then the title turned into a menu under him.
+   * 22 s, then the title turned into a menu under him. One the stage can't
+   * draw says so in the stage's own words (`failed`): its review is what it
+   * last held, none if it never loaded.
    */
   const entries = $derived(
     files.map((file) => {
       const sheet = link.sheets[file];
-      return { file, review: sheet ? reviewOf(sheet, spec, figure) : null };
+      const never = !!sheet?.failed && sheet.stories.length === 0;
+      const name = sheet
+        ? sectionName(sheet.meta.title, null, file)
+        : loadingName(file);
+      return {
+        failed: sheet?.failed ? words.sectionFailed[sheet.failed](name) : null,
+        file,
+        name,
+        review: sheet && !never ? reviewOf(sheet, spec, figure) : null,
+      };
     })
   );
   /** The components whose sheets the page has said. */
   const reviews = $derived(
     entries.flatMap((one) => (one.review ? [one.review] : []))
   );
-  /** A states file's name while its sheet is on its way: its file's own, in words. */
-  const loadingName = (file: string) =>
-    storyWords((file.split("/").at(-1) ?? file).replace(STORY_FILE, ""));
+  /** What a menu says of a component with no states to list: that it failed, else that it is on its way. */
+  const unreadWords = (one: { failed: string | null; name: string }) =>
+    one.failed ?? words.mounting(one.name);
   /** Whether the ask names `words` (a component's or a state's name), as a person writes it. */
   const asks = (named: string) =>
     named.length > 0 && ask.toLowerCase().includes(named.toLowerCase());
@@ -1000,22 +1015,23 @@
   });
   /**
    * The page loads no states file up front (the stage's `sweepsOf`): the one
-   * in front is asked for while its sheet has not come, once a page. Its
-   * sheet names its states; the reach to the kept one follows.
+   * in front is asked for while the stage holds no states of it, once a page
+   * and each time it is brought in front, so picking one that failed tries
+   * it again and shows why. Its sheet names its states; the reach to the
+   * kept one follows.
    */
-  let loadsAsked = new Set<string>();
-  let loadsPage = 0;
+  let loadAsked = "";
   $effect(() => {
     const file = frontFile;
-    const said = file !== null && file in link.sheets;
+    const unread = file !== null && !review;
     const { loads } = link;
     untrack(() => {
-      if (loads !== loadsPage) {
-        loadsPage = loads;
-        loadsAsked = new Set();
+      const inFront = `${loads}:${file}`;
+      if (inFront === loadAsked) {
+        return;
       }
-      if (file && loads > 0 && !said && !loadsAsked.has(file)) {
-        loadsAsked.add(file);
+      loadAsked = inFront;
+      if (file && loads > 0 && unread) {
         link.load(file);
       }
     });
@@ -1446,6 +1462,7 @@
     stepEntries.flatMap(
       ({
         file,
+        name: component,
         review: said,
       }): { file: string; name: string; state: string | null }[] =>
         said
@@ -1454,7 +1471,7 @@
               name: said.states[state]?.name ?? "",
               state,
             }))
-          : [{ file, name: loadingName(file), state: null }]
+          : [{ file, name: component, state: null }]
     )
   );
   /** Where he stands among them; -1 at a state that is no stop (a move's end). */
@@ -1834,11 +1851,11 @@
           <span
             class={[
               "min-w-0 flex-1 overflow-clip text-ellipsis whitespace-nowrap",
-              !one.review && "text-tx-2",
+              !(one.review || one.failed) && "text-tx-2",
             ]}
-            >{one.review
+            >{one.review && !one.failed
               ? one.review.name
-              : words.mounting(loadingName(one.file))}</span
+              : unreadWords(one)}</span
           >
         </DropdownMenu.RadioItem>
       {/each}
@@ -2046,29 +2063,35 @@
           side="top"
           width="titles"
         >
-          {#each stepEntries as { file, review: one }, at (file)}
+          {#each stepEntries as { failed, file, name, review: one }, at (file)}
             {#if at > 0}
               <DropdownMenu.Separator />
             {/if}
             {#if !one}
-              <!-- On its way, as the components' menu says it: a press brings it in front, which loads it. -->
+              <!-- On its way, or failed, as the components' menu says it: a press brings it in front, which loads it, or shows why it failed. -->
               <DropdownMenu.RadioGroup
                 onValueChange={() => stepIn(file, null)}
                 value={file === frontFile ? file : ""}
               >
                 <DropdownMenu.RadioItem value={file}>
-                  <span class="truncate text-tx-2"
-                    >{words.mounting(loadingName(file))}</span
+                  <span class={["truncate", !failed && "text-tx-2"]}
+                    >{unreadWords({ failed, name })}</span
                   >
                 </DropdownMenu.RadioItem>
               </DropdownMenu.RadioGroup>
             {:else}
+              {#if failed && one.machines.length > 1}
+                <DropdownMenu.Group>
+                  <DropdownMenu.GroupHeading>{failed}</DropdownMenu.GroupHeading
+                  >
+                </DropdownMenu.Group>
+              {/if}
               {#each one.machines.filter((each) => stepsOf(one, each.path).length > 0) as machine (machine.name)}
                 <DropdownMenu.Group>
                   <DropdownMenu.GroupHeading
                     >{one.machines.length > 1
                       ? machine.name
-                      : one.name}</DropdownMenu.GroupHeading
+                      : (failed ?? one.name)}</DropdownMenu.GroupHeading
                   >
                   <DropdownMenu.RadioGroup
                     onValueChange={(next: string) => stepIn(file, next)}
