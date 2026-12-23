@@ -4,6 +4,7 @@
  * app-server, Antigravity's agy).
  */
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
+import { mcpGatewayPort } from "@cawco/core/ports";
 import { processArgs } from "@cawco/core/process-identity";
 import { sessionGitEnv } from "../git-credential";
 import type { HarnessContext } from "../harness";
@@ -39,12 +40,33 @@ export const startedCredential = async (
   pid: number,
   instanceId: string
 ): Promise<string | undefined> => {
-  const env = (await processArgs(pid))?.env ?? [];
-  const held = (name: string): string | undefined =>
-    env
-      .find((variable) => variable.startsWith(`${name}=`))
-      ?.slice(name.length + 1);
+  const held = await startedWith(pid);
   return held(CAWCO_ENV.instanceId) === instanceId
     ? held(CAWCO_ENV.sessionCredential)
     : undefined;
+};
+
+/**
+ * The MCP gateway port process `pid` was started to reach CawCo's tools on
+ * (`CAWCO_MCP_PORT`, which its launch put in its environment), when it is not
+ * the one this agent serves on: it reaches none of them until it is started
+ * again (core harness.ts `GATEWAY_RELAUNCH`). None for one that names no port:
+ * a Codex started by a build before its launch named it.
+ */
+export const movedGateway = async (
+  pid: number
+): Promise<string | undefined> => {
+  const port = (await startedWith(pid))(CAWCO_ENV.mcpPort);
+  return port === String(mcpGatewayPort()) ? undefined : port;
+};
+
+/** What process `pid` was started with, by variable. */
+const startedWith = async (
+  pid: number
+): Promise<(name: string) => string | undefined> => {
+  const env = (await processArgs(pid))?.env ?? [];
+  return (name) =>
+    env
+      .find((variable) => variable.startsWith(`${name}=`))
+      ?.slice(name.length + 1);
 };

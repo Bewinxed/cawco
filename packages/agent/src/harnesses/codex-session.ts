@@ -20,9 +20,11 @@ import { stat } from "node:fs/promises";
 import { isGone } from "@cawco/core/absent";
 import { providerFault } from "@cawco/core/accounts";
 import type { RestartHold } from "@cawco/core/binary-updates";
+import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { askToolOn, cawcoToolOf } from "@cawco/core/cawco-tools";
 import { deniedToolsOn } from "@cawco/core/delegate-types";
 import {
+  GATEWAY_RELAUNCH,
   isQuietNote,
   type SessionCredentialInstall,
 } from "@cawco/core/harness";
@@ -31,6 +33,7 @@ import { type SharedMode, sharedModeNamed } from "@cawco/core/harness/modes";
 import { isRecord } from "@cawco/core/is-record";
 import { makeLock } from "@cawco/core/keyed-lock";
 import { outputTail } from "@cawco/core/output-tail";
+import { mcpGatewayPort } from "@cawco/core/ports";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import {
   CONTROL_CONTEXT_USAGE,
@@ -104,7 +107,7 @@ import {
   type CodexServerRequest,
   type EarlierAnswer,
 } from "./codex-rpc";
-import { commandEnv, startedCredential } from "./command-env";
+import { commandEnv, movedGateway, startedCredential } from "./command-env";
 import { credentialControls } from "./credential-controls";
 import { sessionMemory } from "./session-memory";
 import { sessionOpened } from "./session-opened";
@@ -399,6 +402,8 @@ class CodexSession implements HarnessSession {
   #mode: SharedMode;
   #model: string | undefined;
   #effort: ReasoningEffort | undefined;
+  /** Whether Codex has stored the thread ({@link stored}). */
+  #written = false;
   /** The turn running, by Codex's id. */
   #turn: string | undefined;
   /** Whether no turn of the thread runs, one running as this agent took it back included. */
@@ -428,6 +433,12 @@ class CodexSession implements HarnessSession {
   /** A subagent's thread, by its id: the call that started it. */
   readonly #children = new Map<string, string>();
   readonly #launchCredential: string | undefined;
+  /**
+   * The MCP gateway port its thread's config names, when this agent took it
+   * back and serves on another ({@link movedGateway}): it is relaunched at
+   * rest ({@link askRelaunch}).
+   */
+  readonly #movedFrom: string | undefined;
   /** The line Codex's ask came in on, for the seq its frame is said under. */
   #lineSeq = 0;
 
@@ -436,7 +447,10 @@ class CodexSession implements HarnessSession {
     ctx: HarnessContext,
     proc: { epoch: string; pid: number },
     launch: Pick<CodexLaunch, "mode" | "model">,
-    taken: { head: number; heardTo: number } = { head: 0, heardTo: 0 }
+    taken: { head: number; heardTo: number; movedFrom?: string } = {
+      head: 0,
+      heardTo: 0,
+    }
   ) {
     this.#client = client;
     this.#ctx = ctx;
@@ -447,6 +461,7 @@ class CodexSession implements HarnessSession {
     this.#model = launch.model;
     this.#heardTo = taken.heardTo;
     this.#recoveryHead = taken.head;
+    this.#movedFrom = taken.movedFrom;
     this.#launchCredential = ctx.sessionCredential;
     this.#askPrefix = `codex-${shortId(proc.epoch)}-${proc.pid}-`;
     this.#peer = new CodexPeer((line) => this.#write(line), {
@@ -548,6 +563,27 @@ class CodexSession implements HarnessSession {
     this.#state.ready = true;
     for (const { seq, message } of this.#early.splice(0)) {
       this.#say(seq, message);
+    }
+    this.#askRelaunch();
+  }
+
+  /**
+   * Asks the hub to relaunch the session onto this agent's MCP gateway
+   * (core `GATEWAY_RELAUNCH`) when its thread's config names another port:
+   * Codex fixes a thread's MCP servers as it starts. At the attach when no
+   * turn runs and as each turn ends, as a Claude Code session asks; the hub
+   * relaunches it only while it is idle. Not before its first message: Codex
+   * has stored no thread to resume by then ({@link stored}).
+   */
+  #askRelaunch(): void {
+    if (
+      this.#movedFrom !== undefined &&
+      this.#resting &&
+      this.#state.ready &&
+      !this.#state.exited &&
+      this.#written
+    ) {
+      this.#ctx.frame({ type: "system", subtype: GATEWAY_RELAUNCH });
     }
   }
 
@@ -691,7 +727,9 @@ class CodexSession implements HarnessSession {
     // The keeper dropped lines the hub has not heard.
     const gap = read.oldest > this.#heardTo + 1;
     this.follow(Math.max(this.#recoveryHead, read.oldest - 1));
-    if (!(await stored(thread))) {
+    const written = await stored(thread);
+    this.#written = written;
+    if (!written) {
       // No message has reached it: Codex writes a thread's file with its
       // first, and refuses `thread/resume` before then ("no rollout found
       // for thread id", Codex 0.169.0). It holds no turn and no ask to hand
@@ -1133,6 +1171,10 @@ class CodexSession implements HarnessSession {
     });
     this.#turnError = undefined;
     this.#setBusy(false);
+    this.#written = true;
+    if (!this.#recall) {
+      this.#askRelaunch();
+    }
   }
 
   /**
@@ -1794,7 +1836,12 @@ export const spawnCodex = async (
       command: codex.bin,
       args: ["app-server"],
       cwd: ctx.cwd,
-      env: codexEnv(codex, accountId, commandEnv(ctx)),
+      env: codexEnv(codex, accountId, {
+        ...commandEnv(ctx),
+        // The port its thread's config names, for the agent that takes it
+        // back ({@link movedGateway}).
+        [CAWCO_ENV.mcpPort]: String(mcpGatewayPort()),
+      }),
     }
   );
   const held = await codexKeepers.holding(procId);
@@ -1875,13 +1922,20 @@ export const adoptCodex = async (
   if (!held) {
     throw new Error(`Codex's app-server for ${spec.instanceId} is gone`);
   }
-  const thread = await heldThread(held);
+  const [thread, movedFrom] = await Promise.all([
+    heldThread(held),
+    movedGateway(held.pid),
+  ]);
   const session = new CodexSession(
     held.client,
     ctx,
     held,
     { mode: codexModeOf(spec), model: spec.model },
-    { head: options.head, heardTo: options.afterSeq ?? options.head }
+    {
+      head: options.head,
+      heardTo: options.afterSeq ?? options.head,
+      ...(movedFrom ? { movedFrom } : {}),
+    }
   );
   await session.takeBack(thread);
   return session;
