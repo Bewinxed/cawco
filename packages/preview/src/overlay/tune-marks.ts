@@ -1822,8 +1822,6 @@ export function tuneMarks(
   let pillShown = false;
   /** A paint's writes that wait on every one before them having its style ({@link readSettled}): each a transition's second half. */
   let waits: (() => void)[] = [];
-  /** The frame a paint read once laid out is drawn in ({@link paintLaidOut}); 0 when none waits. */
-  let drawing = 0;
   let frame = 0;
   /** How the shown selection goes at the next paint, after another element was chosen or none; null when it stays. */
   let leaving: "ghost" | "hide" | null = null;
@@ -2672,8 +2670,6 @@ export function tuneMarks(
   /** Read and drawn in the frame that begins now. */
   const paint = () => {
     frame = 0;
-    cancelAnimationFrame(drawing);
-    drawing = 0;
     draw(readMarks());
   };
 
@@ -2704,8 +2700,6 @@ export function tuneMarks(
   const follow = () => {
     laidOut?.disconnect();
     laidOut = null;
-    cancelAnimationFrame(drawing);
-    drawing = 0;
     if (!frame) {
       frame = requestAnimationFrame(paint);
     }
@@ -2715,20 +2709,6 @@ export function tuneMarks(
       follow();
     } else if (!(frame || paintDue())) {
       paintLaidOut();
-    }
-  };
-  /** The marks read at `box`, the element's box as a frame laid it out (none: read), and drawn as the next frame begins. */
-  const drawAt = (target: Element, box: DOMRectReadOnly | null) => {
-    laidBox = box ? { el: target, box } : null;
-    try {
-      const read = readMarks();
-      cancelAnimationFrame(drawing);
-      drawing = requestAnimationFrame(() => {
-        drawing = 0;
-        draw(read);
-      });
-    } finally {
-      laidBox = null;
     }
   };
   /**
@@ -3026,8 +3006,6 @@ export function tuneMarks(
     laidOut = null;
     cancelAnimationFrame(frame);
     frame = 0;
-    cancelAnimationFrame(drawing);
-    drawing = 0;
     laidBox = { el: target, box: target.getBoundingClientRect() };
     let read: ReturnType<typeof readMarks>;
     try {
@@ -3053,10 +3031,8 @@ export function tuneMarks(
       follow();
       return;
     }
-    // Its box as this frame laid it out: a paint another notice asked for would wait for the next frame's.
-    laidOut?.disconnect();
-    laidOut = null;
-    drawAt(target, box);
+    // Drawn in the next frame, and read there: this notice comes once its frame is painted, and a read in it pays the layout of what the page has changed since (108 ms in Chromium at 4x as a hot update landed).
+    paintLaidOut();
   });
   const observeTarget = (el: Element | null) => {
     if (observedEl === el) {
@@ -3232,8 +3208,6 @@ export function tuneMarks(
         cancelAnimationFrame(frame);
         frame = 0;
       }
-      cancelAnimationFrame(drawing);
-      drawing = 0;
       if (proximityFrame) {
         cancelAnimationFrame(proximityFrame);
         proximityFrame = 0;
@@ -3253,8 +3227,6 @@ export function tuneMarks(
         cancelAnimationFrame(frame);
         frame = 0;
       }
-      cancelAnimationFrame(drawing);
-      drawing = 0;
       if (proximityFrame) {
         cancelAnimationFrame(proximityFrame);
         proximityFrame = 0;
