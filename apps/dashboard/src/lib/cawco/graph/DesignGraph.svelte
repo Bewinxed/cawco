@@ -1426,24 +1426,53 @@
 
   /** The journey's one order: the component's path, as the list shows it. */
   const path = $derived(review ? pathOf(review) : []);
-  const at = $derived(kept ? path.indexOf(kept.state) : -1);
-  /** One state to step to: on the person's graph a component is its live story, its moves played on the Animation face. */
+  /** The component in front has one state to step to: on the person's graph a component is its live story, its moves played on the Animation face. */
   const single = $derived(path.length <= 1);
   /** Compare has something to compare with: another state, or another direction of the design; a design folder's page is read by no Compare. */
   const canCompare = $derived(!page && (directed || !single));
-  /** The states the stepper's menu lists: the direction in front's alone on a design with directions (the switch brings another in front); else every component's whose sheet has come. */
-  const menuReviews = $derived.by(() => {
-    if (!directed) {
-      return reviews;
-    }
-    return review ? [review] : [];
-  });
+  /** The states files the stepper goes through: the direction in front's alone on a design with directions (the switch brings another in front); else every component's, from the start. */
+  const stepEntries = $derived(
+    directed ? entries.filter((one) => one.file === frontFile) : entries
+  );
+  /**
+   * Every state the stepper goes to, in the menu's order: what its menu
+   * lists, its arrows walk, its name is as wide as, and whether it stands at
+   * all are read off this one list. Read off the component in front alone, a
+   * pick of a component with one state took the stepper away, with no way
+   * back. A states file whose sheet has not come is one stop, its opening
+   * state (`state` null).
+   */
+  const stops = $derived(
+    stepEntries.flatMap(
+      ({
+        file,
+        review: said,
+      }): { file: string; name: string; state: string | null }[] =>
+        said
+          ? pathOf(said).map((state) => ({
+              file,
+              name: said.states[state]?.name ?? "",
+              state,
+            }))
+          : [{ file, name: loadingName(file), state: null }]
+    )
+  );
+  /** Where he stands among them; -1 at a state that is no stop (a move's end). */
+  const stopAt = $derived(
+    stops.findIndex(
+      (one) =>
+        one.file === frontFile &&
+        one.state === (review ? (kept?.state ?? null) : null)
+    )
+  );
   const keptState = $derived(
     review && kept ? review.states[kept.state] : undefined
   );
   const keptVariant = $derived(
     keptState?.variants.find((one) => one.id === kept?.variant)
   );
+  /** What the stepper stands at, by name: the kept state, or the component in front while its sheet is on its way. */
+  const stepName = $derived(keptState?.name ?? stops[stopAt]?.name ?? "");
   /** Each device's glyph for the graph's widths (core `GRAPH_WIDTHS`). */
   const DEVICE_ICONS = {
     phone: IconPhoneLinear,
@@ -1480,27 +1509,28 @@
   });
   /** The stepper's name swap: it slides the way the step went (motion/list-swap). */
   const stepSwap = new ListSwap<never>();
-  /** Keep `next` from the stepper, its name sliding from the side the step went toward. */
-  const stepTo = (next: string) => {
-    if (next === kept?.state) {
+  /** Bring `file` in front at `next` (null: where it opens), the stepper's name sliding from the side the step went toward. Another component in front compares with nothing of the last one. */
+  const stepIn = (file: string, next: string | null) => {
+    const to = stops.findIndex(
+      (one) => one.file === file && one.state === next
+    );
+    if (file === frontFile && next === kept?.state) {
       return;
     }
-    stepSwap.swap([], path.indexOf(next) > at ? 1 : -1);
-    keep(next, null);
-  };
-  /** Keep `next` of the states file `file`, bringing that file in front first. */
-  const stepIn = (file: string, next: string) => {
+    stepSwap.swap([], to > stopAt ? 1 : -1);
     if (file !== frontFile) {
       setComparing(false);
       brought = keyOfFile(file);
     }
-    stepTo(next);
+    if (next !== null) {
+      keep(next, null);
+    }
   };
-  /** A step along the component's path from the kept state, held at its ends. */
+  /** A step along the stops from where he stands, held at their ends. */
   const stepBy = (by: number) => {
-    const next = path[Math.max(0, Math.min(path.length - 1, at + by))];
+    const next = stops[Math.max(0, Math.min(stops.length - 1, stopAt + by))];
     if (next) {
-      stepTo(next);
+      stepIn(next.file, next.state);
     }
   };
   // The panel's head draws what the graph hands it (graph-head.ts): the
@@ -1677,16 +1707,14 @@
 {#snippet risingBody()}
   {#if review && kept}
     {#if rising === "map"}
-      {#if !single}
-        <WholeSet
-          against={againstState && !across ? againstId : null}
-          kept={kept.state}
-          {narrow}
-          onmove={chooseMove}
-          onpress={press}
-          {review}
-        />
-      {/if}
+      <WholeSet
+        against={againstState && !across ? againstId : null}
+        kept={kept.state}
+        {narrow}
+        onmove={chooseMove}
+        onpress={press}
+        {review}
+      />
     {:else if rising === "move"}
       {@render moveFace(false)}
     {:else if rising === "dials"}
@@ -1945,24 +1973,27 @@
 {/snippet}
 
 <!-- Leading the panel's head (graph-head.ts): the state stepper, one
-     glass. Previous and Next along the component's path; between them the
+     glass. Previous and Next along every state it goes to (`stops`); between them the
      kept state's name, a menu of every state with what its agent wrote of
      it, the kept one ticked, where he sees how many there are. -->
 {#snippet headLead()}
-  {#if review && kept && !single && path.length > 1}
+  {#if stops.length > 1}
     <BarGlass form="group">
       <!-- Map: every state at once, on a card risen over the drawing; a
            press on one draws it behind the card, which stays. -->
       <BarItem
+        aria-disabled={!review || undefined}
         icon={IconBranchingLinear}
         label={words.wholeSet}
         onclick={() => {
-          rising = rising === "map" ? null : "map";
+          if (review) {
+            rising = rising === "map" ? null : "map";
+          }
         }}
         pressed={rising === "map"}
       />
       <BarItem
-        aria-disabled={at <= 0 || undefined}
+        aria-disabled={stopAt <= 0 || undefined}
         icon={IconChevronLeft}
         label={words.previous}
         onclick={() => stepBy(-1)}
@@ -1970,12 +2001,7 @@
       <DropdownMenu.Root>
         <DropdownMenu.Trigger>
           {#snippet child({ props })}
-            <BarItem
-              form="title"
-              label={keptState?.name ?? ""}
-              {props}
-              tip={false}
-            >
+            <BarItem form="title" label={stepName} {props} tip={false}>
               <!-- Every state's name in one cell, the kept one shown: the
                    stepper is as wide as the longest name, so stepping never
                    moves what stands beside it (the owner's pin). -->
@@ -1984,19 +2010,19 @@
                 data-box
                 data-slot="state-name"
               >
-                {#each path as id (id)}
+                {#each stops as one (`${one.file}:${one.state}`)}
                   <span
                     aria-hidden="true"
                     class="invisible col-start-1 row-start-1 min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-title"
-                    >{review.states[id]?.name ?? ""}</span
+                    >{one.name}</span
                   >
                 {/each}
                 <!-- The name slides the way the step went, as the app swaps a
                      view (motion/list-swap), in a box as wide as the longest. -->
-                {#key kept.state}
+                {#key `${frontFile}:${kept?.state}`}
                   <span
                     class="col-start-1 row-start-1 min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-center text-tx type-title"
-                    transition:stepSwap.view>{keptState?.name ?? ""}</span
+                    transition:stepSwap.view>{stepName}</span
                   >
                 {/key}
               </span>
@@ -2020,46 +2046,64 @@
           side="top"
           width="titles"
         >
-          {#each menuReviews as one, at (one.file)}
+          {#each stepEntries as { file, review: one }, at (file)}
             {#if at > 0}
               <DropdownMenu.Separator />
             {/if}
-            {#each one.machines.filter((each) => stepsOf(one, each.path).length > 0) as machine (machine.name)}
-              <DropdownMenu.Group>
-                <DropdownMenu.GroupHeading
-                  >{one.machines.length > 1
-                    ? machine.name
-                    : one.name}</DropdownMenu.GroupHeading
-                >
-                <DropdownMenu.RadioGroup
-                  onValueChange={(next: string) => stepIn(one.file, next)}
-                  value={one.file === review.file ? kept.state : ""}
-                >
-                  {#each stepsOf(one, machine.path) as id (id)}
-                    {const state = $derived(one.states[id])}
-                    {#if state}
-                      <DropdownMenu.RadioItem row="described" value={id}>
-                        <span class="flex min-w-0 flex-col gap-inside" data-box>
-                          <span class="truncate type-label font-medium text-tx"
-                            >{state.name}</span
+            {#if !one}
+              <!-- On its way, as the components' menu says it: a press brings it in front, which loads it. -->
+              <DropdownMenu.RadioGroup
+                onValueChange={() => stepIn(file, null)}
+                value={file === frontFile ? file : ""}
+              >
+                <DropdownMenu.RadioItem value={file}>
+                  <span class="truncate text-tx-2"
+                    >{words.mounting(loadingName(file))}</span
+                  >
+                </DropdownMenu.RadioItem>
+              </DropdownMenu.RadioGroup>
+            {:else}
+              {#each one.machines.filter((each) => stepsOf(one, each.path).length > 0) as machine (machine.name)}
+                <DropdownMenu.Group>
+                  <DropdownMenu.GroupHeading
+                    >{one.machines.length > 1
+                      ? machine.name
+                      : one.name}</DropdownMenu.GroupHeading
+                  >
+                  <DropdownMenu.RadioGroup
+                    onValueChange={(next: string) => stepIn(file, next)}
+                    value={file === frontFile ? (kept?.state ?? "") : ""}
+                  >
+                    {#each stepsOf(one, machine.path) as id (id)}
+                      {const state = $derived(one.states[id])}
+                      {#if state}
+                        <DropdownMenu.RadioItem row="described" value={id}>
+                          <span
+                            class="flex min-w-0 flex-col gap-inside"
+                            data-box
                           >
-                          {#if state.note}
-                            <span class="line-clamp-2 type-meta text-tx-2"
-                              >{state.note}</span
+                            <span
+                              class="truncate type-label font-medium text-tx"
+                              >{state.name}</span
                             >
-                          {/if}
-                        </span>
-                      </DropdownMenu.RadioItem>
-                    {/if}
-                  {/each}
-                </DropdownMenu.RadioGroup>
-              </DropdownMenu.Group>
-            {/each}
+                            {#if state.note}
+                              <span class="line-clamp-2 type-meta text-tx-2"
+                                >{state.note}</span
+                              >
+                            {/if}
+                          </span>
+                        </DropdownMenu.RadioItem>
+                      {/if}
+                    {/each}
+                  </DropdownMenu.RadioGroup>
+                </DropdownMenu.Group>
+              {/each}
+            {/if}
           {/each}
         </DropdownMenu.Content>
       </DropdownMenu.Root>
       <BarItem
-        aria-disabled={at >= path.length - 1 || undefined}
+        aria-disabled={stopAt >= stops.length - 1 || undefined}
         icon={IconChevronRight}
         label={words.next}
         onclick={() => stepBy(1)}
