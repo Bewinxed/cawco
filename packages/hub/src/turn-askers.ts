@@ -47,8 +47,8 @@ const persons = (db: AskersDb, id: string, send: SentMessageRow): boolean => {
     return true;
   }
   const answered = answeredAskOf(send);
-  // The hub's own word about an ask (one it could not read, a proposal that
-  // closed) is no answer of theirs.
+  // The hub's own word about an ask, sent under the answers' origin by a hub
+  // from before core `ASK_TOLD_ORIGIN`, is no answer of theirs.
   if (answered === undefined || db.delegateAsk(answered)) {
     return false;
   }

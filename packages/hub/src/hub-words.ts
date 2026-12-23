@@ -34,6 +34,7 @@
  */
 import { byPerson } from "@cawco/core/harness";
 import {
+  ASK_TOLD_ORIGIN,
   COMPACTION_ORIGIN,
   CONTINUATION_ORIGIN,
   DELEGATE_WAIT_ORIGIN,
@@ -131,6 +132,9 @@ const HUB_WORDS: Readonly<Record<string, HubWord>> = {
   // A trigger on its own project's thing, as the router gives it to the
   // thing's own session, even idle past its cache (triggers.ts).
   [PROJECT_ORIGIN]: FINISH,
+  // What became of something it asked, by no answer of the person's: it
+  // asked and waits on it.
+  [ASK_TOLD_ORIGIN]: FINISH,
   // A wait of its own task moved, to its live attempt.
   [TASK_WAITS_ORIGIN]: FINISH,
   // Its looping delegate, to it as that delegate's steward: the delegate is

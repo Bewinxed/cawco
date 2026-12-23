@@ -14,6 +14,7 @@ import type { FramePayload } from "@cawco/core/frames";
 import { byPerson, isQuietNote } from "@cawco/core/harness";
 import {
   ACT_ORIGIN,
+  ASK_TOLD_ORIGIN,
   COMPACTION_ORIGIN,
   PLAN_ORIGIN,
 } from "@cawco/core/harness/kinds";
@@ -587,8 +588,12 @@ export const createSends = (ctx: SendsContext) => {
     }
     const { origin } = row.body;
     // A live process took it up: finished work it was sent to runs again,
-    // but for the hub's filing turn, which reopens nothing.
-    if (!(origin?.kind === "system" && origin.name === COMPACTION_ORIGIN)) {
+    // but for the hub's filing turn and its word about an ask, which reopen
+    // nothing.
+    if (!(
+      origin?.kind === "system" &&
+      (origin.name === COMPACTION_ORIGIN || origin.name === ASK_TOLD_ORIGIN)
+    )) {
       ctx.workItems.reopen(row.instanceId, row.acceptedAt);
     }
     if (answering) {

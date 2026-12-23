@@ -59,7 +59,7 @@ import type { BriefTarget } from "@cawco/core/fleet";
 import { DESIGNED_WAITS } from "@cawco/core/fleet-watch";
 import { byPerson } from "@cawco/core/harness";
 import type { EffortLevel, HarnessKind } from "@cawco/core/harness/kinds";
-import { WORK_ITEM_ORIGIN } from "@cawco/core/harness/kinds";
+import { ASK_TOLD_ORIGIN, WORK_ITEM_ORIGIN } from "@cawco/core/harness/kinds";
 import type { OfferedMode, PermissionMode } from "@cawco/core/harness/modes";
 import type { CheckoutMove } from "@cawco/core/injected";
 import {
@@ -6005,6 +6005,10 @@ export const createWorkItems = ({
       const item = itemOf(row);
       if (item) {
         if (LIVE.has(item.state)) {
+          return undefined;
+        }
+        // Its own ask's fate, a note that reopens nothing (server.ts `tellOfAsk`).
+        if (origin.kind === "system" && origin.name === ASK_TOLD_ORIGIN) {
           return undefined;
         }
         if (!mayReopen(item, origin)) {
