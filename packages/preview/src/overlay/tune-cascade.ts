@@ -42,7 +42,9 @@
  *    (`:root:is(S, :not(*)) > cawco-root-probe`).
  * 3. Install is one task: the parts pushed onto the root's
  *    `adoptedStyleSheets`, which is never assigned, the stand-ins given
- *    their generation; no page element changes. A rebuild pushes the next
+ *    their generation; no page element changes. In Firefox the parts go in
+ *    over a few frames ({@link SHEETS_A_FRAME}), matching nothing until the
+ *    install is whole, as no element carries its marks before. A rebuild pushes the next
  *    generation, whose marks are named apart, and the older one is spliced
  *    out where the engine takes a sheet away narrowly (Chromium, Firefox);
  *    WebKit, which restyles the whole document for any sheet taken away,
@@ -289,6 +291,14 @@ export interface Installed {
 const PART_RULES = 200;
 /** A parsed part's text at most, characters, as the parse's time follows the text: WebKit parsed about 50,000 characters a millisecond at 1×, and the dashboard's first 200 rules, 492,200 characters (1,861 style rules), in 9.7 to 13.2 ms, a task of their own over the 12.5 ms a task of Tune's may take. */
 const PART_CHARS = 150_000;
+/**
+ * How many sheets go into a root in one frame. Firefox takes a sheet in as
+ * the next frame begins, about 4 ms for any with 14,500 elements on the page
+ * and 0.8 more for each part's rules: the dashboard's 15 parts at once were
+ * 14 to 16 ms of a frame that also paints, 21 to 33 ms in all as Tune turned
+ * on with 400 rows more (Nightly 164). The others take them all at once.
+ */
+const SHEETS_A_FRAME = engine === "gecko" ? 3 : Number.POSITIVE_INFINITY;
 /** How many rules, or names, a step of the build reads at most before it yields: each yield is an object the engine collects, and most rules read in microseconds. */
 const STEP_ITEMS = 8;
 /** Whether the item at `index` starts a step: every {@link STEP_ITEMS} items, and sooner once the step has run its time (tune-slices.ts `stepSpent`), as a rule copied can cost milliseconds. */
@@ -2343,7 +2353,6 @@ export class Cascade {
 
   /** The root's probe sheet built and installed where it isn't fresh: in tasks of their own, away from any read; adopted again as it stood where Tune turned off and its sheets still stand. */
   ensure(root: Root): Promise<Installed | null> {
-    this.again(root);
     const now = this.fresh(root);
     if (now) {
       return Promise.resolve(now);
@@ -2352,40 +2361,73 @@ export class Cascade {
     if (doing) {
       return doing;
     }
-    const job = this.rebuild(root).finally(() => {
+    const away = this.putAway(root);
+    const job = (away ? this.again(away) : this.rebuild(root)).finally(() => {
       this.building.delete(root);
     });
     this.building.set(root, job);
     return job;
   }
 
-  /** A probe sheet put away as Tune turned off, put back where it still stands for the root's sheets: its sheets pushed again where the engine took them off, its stand-ins and reference element back. */
-  private again(root: Root): void {
+  /** The probe sheet of `root` put away as Tune turned off, where it still stands for the root's sheets; null for none. */
+  private putAway(root: Root): Installed | null {
     const installed = this.installs.get(root);
-    if (
-      !installed ||
-      installed.adopted ||
-      installed.stale ||
-      this.building.has(root) ||
-      !this.standsFor(installed.built, root)
-    ) {
-      return;
-    }
+    return installed &&
+      !installed.adopted &&
+      !installed.stale &&
+      this.standsFor(installed.built, root)
+      ? installed
+      : null;
+  }
+
+  /** A probe sheet put away ({@link putAway}) put back: its sheets pushed again where the engine took them off, its stand-ins and reference element back. */
+  private async again(installed: Installed): Promise<Installed | null> {
+    const { built, root, sheets } = installed;
     const doc = docOf(root);
     if (DROPS_FREE) {
       if (isA(root, "Document")) {
         this.adoptGlide(doc);
       }
-      for (const sheet of installed.sheets) {
+      if (!(await this.pushed(built, sheets))) {
+        return null;
+      }
+    }
+    if (isA(root, "Document")) {
+      this.placeStandIns(doc, built.generation);
+    }
+    installed.initial = this.initialOf(doc);
+    installed.adopted = true;
+    return installed;
+  }
+
+  /**
+   * `sheets`, a build's parts, pushed onto its root's adopted ones, {@link
+   * SHEETS_A_FRAME} a frame, the last in the task the caller goes on in;
+   * false where Tune turned off or the page's sheets changed between two
+   * frames, those that went in taken out. The page's sheets are never read
+   * after the last push: WebKit takes the pushed ones in as its sheet list
+   * is asked for, 47 to 66 ms of that task on the dashboard's config route.
+   */
+  private async pushed(
+    built: Built,
+    sheets: readonly CSSStyleSheet[]
+  ): Promise<boolean> {
+    const { epoch } = this;
+    const { root } = built;
+    for (let at = 0; at < sheets.length; at += SHEETS_A_FRAME) {
+      if (at > 0) {
+        await nextFrame();
+        if (epoch !== this.epoch || !this.standsFor(built, root)) {
+          drop(root, sheets);
+          return false;
+        }
+      }
+      for (const sheet of sheets.slice(at, at + SHEETS_A_FRAME)) {
         root.adoptedStyleSheets.push(sheet);
       }
       this.adopted();
     }
-    if (isA(root, "Document")) {
-      this.placeStandIns(doc, installed.built.generation);
-    }
-    installed.initial = this.initialOf(doc);
-    installed.adopted = true;
+    return true;
   }
 
   /** A read met custom property `name` that `root`'s closure missed: the next build tracks it, and one is due. */
@@ -2479,11 +2521,13 @@ export class Cascade {
       if (epoch !== this.epoch) {
         return null;
       }
-      if (!this.standsFor(built, root)) {
-        // A sheet changed while this one was built: once more from the sheets as they stand.
-        continue;
+      // Where a sheet changed while this one was built or went in: once more from the sheets as they stand.
+      const installed = this.standsFor(built, root)
+        ? await this.install(built, sheets)
+        : null;
+      if (installed || epoch !== this.epoch) {
+        return installed;
       }
-      return this.install(built, sheets);
     }
     return null;
   }
@@ -2519,7 +2563,8 @@ export class Cascade {
   }
 
   /**
-   * One task: the roots' flow read while style is clean; then the probes a
+   * One task (in Firefox, the parts' pushes before the last a frame each:
+   * {@link pushed}): the roots' flow read while style is clean; then the probes a
    * window lacks registered (only where a page tracks more custom
    * properties than the pool holds, or a document the preview didn't serve:
    * the one install that restyles the whole page, and it says so), the
@@ -2527,9 +2572,13 @@ export class Cascade {
    * stand-ins given this generation, the containers an older generation
    * pinned let go, and the older generation's sheets spliced out where the
    * engine takes them away narrowly or kept, in WebKit, until the page
-   * takes a sheet away itself. No element of the page changes.
+   * takes a sheet away itself. No element of the page changes. Null where
+   * Tune turned off, or the page's sheets changed, while the parts went in.
    */
-  private install(built: Built, sheets: CSSStyleSheet[]): Installed | null {
+  private async install(
+    built: Built,
+    sheets: CSSStyleSheet[]
+  ): Promise<Installed | null> {
     const { root } = built;
     const win = windowOf(root);
     if (!win) {
@@ -2543,14 +2592,13 @@ export class Cascade {
         }
       : null;
     registerFor(win, doc);
-    const previous = this.installs.get(root);
     if (isA(root, "Document")) {
       this.adoptGlide(doc);
     }
-    for (const sheet of sheets) {
-      root.adoptedStyleSheets.push(sheet);
+    if (!(await this.pushed(built, sheets))) {
+      return null;
     }
-    this.adopted();
+    const previous = this.installs.get(root);
     if (flows) {
       this.placeStandIns(doc, built.generation);
       standValues(doc, built.generation, flows.root, flows.body);
