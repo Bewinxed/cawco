@@ -278,8 +278,8 @@ export const isQuietNote = (message: {
 
 /**
  * The hub's line in a session's transcript where it started again fresh
- * under its id ({@link import("./relaunch").relaunchOf}): its first start never
- * began, so it had no conversation to resume. Drawn as a note titled
+ * under its id ({@link import("./relaunch").relaunchOf}): its first start read
+ * a message and ended before its conversation was saved. Drawn as a note titled
  * {@link FRESH_START_LINE}.
  */
 export const FRESH_START = "fresh_start";

@@ -31,7 +31,7 @@ export const limitSentence = (
 
 /** What a session's transcript says where it started again fresh ({@link FRESH_START}). */
 export const FRESH_START_LINE =
-  "This session started again because its first start never began.";
+  "This session started again from the beginning: its first start ended before anything was saved.";
 
 /**
  * What the home says of a machine's own OpenCode sign-in that does not work,
