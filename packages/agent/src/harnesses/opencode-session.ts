@@ -1200,6 +1200,12 @@ export class OpencodeSession implements HarnessSession {
   /** Armed while a turn waits on the provider without any server event; see STALLED_TURN_MS. */
   /** Ends the stall notice's wait, while one is armed. */
   #stallTimer: (() => void) | undefined;
+  /**
+   * The events of a session reattached mid-turn, kept until its turn so far
+   * is read back ({@link watchResumedTurn}): a call's end names neither its
+   * tool nor its input, which only its start said.
+   */
+  #unreadEvents: V2Event[] | undefined;
   /** The open turn's asks parked with the person, until each is settled. */
   readonly #parkedAsks = new Set<string>();
   /** The open turn's tool calls running, from `session.tool.called` to their end. */
@@ -1533,6 +1539,10 @@ export class OpencodeSession implements HarnessSession {
         ? event.data.form.sessionID
         : sessionIdOf(event.data);
     if (sid !== this.sessionId) {
+      return;
+    }
+    if (this.#unreadEvents) {
+      this.#unreadEvents.push(event);
       return;
     }
     // Any event off the wire is a sign of life: only a truly silent turn trips the stall notice.
@@ -2926,11 +2936,30 @@ export class OpencodeSession implements HarnessSession {
    * A session reattached while its turn was already open on the server. That
    * turn was started by a process that no longer exists, so no event of its
    * start will ever reach this one. Ask the server once: a running answer
-   * opens the turn as the event would, arms the stall notice, and says so in
-   * the transcript. Fails soft: a read that errors leaves the session as it
-   * is; the spawn already succeeded.
+   * opens the turn as the event would, arms the stall notice, says so in
+   * the transcript, and draws what the turn has done so far
+   * ({@link #turnSoFar}), the events since behind it. Fails soft: a read that
+   * errors leaves the session as it is; the spawn already succeeded.
    */
   async watchResumedTurn(): Promise<void> {
+    try {
+      await this.#readResumedTurn();
+    } finally {
+      const since = this.#unreadEvents ?? [];
+      this.#unreadEvents = undefined;
+      for (const event of since) {
+        // A part's pieces come again whole at its end.
+        if (
+          event.type !== "session.text.delta" &&
+          event.type !== "session.reasoning.delta"
+        ) {
+          this.handle(event);
+        }
+      }
+    }
+  }
+
+  async #readResumedTurn(): Promise<void> {
     if (this.sessionId === null) {
       return;
     }
@@ -2978,6 +3007,7 @@ export class OpencodeSession implements HarnessSession {
         content:
           "Resumed mid-turn: the provider was still working when this session was reattached. If nothing arrives, interrupt and retry.",
       });
+      await this.#drawTurnSoFar();
     } catch (error) {
       if (this.#lifetime.signal.aborted) {
         return;
@@ -2985,6 +3015,20 @@ export class OpencodeSession implements HarnessSession {
       console.warn(
         `[opencode] could not read the status of resumed session ${this.sessionId}: ${errorText(error)}`
       );
+    }
+  }
+
+  /** What the running turn has done so far, drawn from its server's history: what the hub has of it already is the same rows by id. */
+  async #drawTurnSoFar(): Promise<void> {
+    const turn = await this.#turnSoFar(true);
+    if (!(turn && this.#turnOpen) || this.#lifetime.signal.aborted) {
+      return;
+    }
+    this.#turnPrompt ??= turn.prompt;
+    for (const row of turn.said) {
+      if (row.type === "assistant") {
+        this.#replay(row, true);
+      }
     }
   }
 
@@ -3014,6 +3058,50 @@ export class OpencodeSession implements HarnessSession {
    * has just sent and the server has not delivered yet is left to its events.
    */
   async #endMissedTurn(revision: number): Promise<void> {
+    const turn = await this.#turnSoFar(false);
+    if (
+      !(this.#snapshotCurrent(revision) && turn) ||
+      (this.#turnPrompt !== undefined && turn.prompt !== this.#turnPrompt)
+    ) {
+      return;
+    }
+    const { said } = turn;
+    this.#open = true;
+    this.#recoveringTurnValue = true;
+    try {
+      for (const row of said) {
+        if (row.type === "assistant") {
+          this.#replay(row, false);
+        }
+      }
+      const ending = missedTurnEnd(said);
+      if (ending === "cut") {
+        // Cut, not ended: the hub hands this turn back on hearing it, so a
+        // recovery handle stays to take it up rather than going to sleep.
+        this.#sleepAfterRecoveryValue = false;
+        this.#turnEnded({
+          subtype: "error_during_execution",
+          is_error: true,
+          errors: [SERVER_STOPPED_MID_TURN],
+          serverStopped: true,
+        });
+      } else {
+        this.#turnEnded(ending);
+      }
+    } finally {
+      this.#recoveringTurnValue = false;
+    }
+  }
+
+  /**
+   * The session's last turn as its server holds it now: the last message it
+   * was sent (`prompt`, by id) and what was said since, oldest first. Of one
+   * still `running`, what was said since its first, where the turn before
+   * it is in reach: a send may have joined it while nothing was subscribed.
+   */
+  async #turnSoFar(
+    running: boolean
+  ): Promise<{ prompt: string; said: SessionMessageInfo[] } | undefined> {
     // Newest first, a page at a time, until the newest `user` message is read
     // or the list ends: each step of a turn is a message, so a long turn's
     // prompt lies past any one page.
@@ -3047,72 +3135,54 @@ export class OpencodeSession implements HarnessSession {
           unhandled("read", read);
       }
     } while (cursor && !newestFirst.some((row) => row.type === "user"));
-    if (!this.#snapshotCurrent(revision)) {
-      return;
-    }
     const rows = newestFirst.reverse();
     const asked = rows.findLastIndex((row) => row.type === "user");
     const prompt = rows[asked];
-    if (
-      !prompt ||
-      (this.#turnPrompt !== undefined && prompt.id !== this.#turnPrompt)
-    ) {
+    if (!prompt) {
       return;
     }
-    const after = rows.slice(asked + 1);
-    this.#open = true;
-    this.#recoveringTurnValue = true;
-    try {
-      for (const row of after) {
-        if (row.type === "assistant") {
-          this.#replay(row);
-        }
-      }
-      const ending = missedTurnEnd(after);
-      if (ending === "cut") {
-        // Cut, not ended: the hub hands this turn back on hearing it, so a
-        // recovery handle stays to take it up rather than going to sleep.
-        this.#sleepAfterRecoveryValue = false;
-        this.#turnEnded({
-          subtype: "error_during_execution",
-          is_error: true,
-          errors: [SERVER_STOPPED_MID_TURN],
-          serverStopped: true,
-        });
-      } else {
-        this.#turnEnded(ending);
-      }
-    } finally {
-      this.#recoveringTurnValue = false;
-    }
+    const rested = running
+      ? rows.findLastIndex((row) => row.type === "idle")
+      : -1;
+    const began = rested < 0 ? asked : rested;
+    return { prompt: prompt.id, said: rows.slice(began + 1) };
   }
 
-  /** One stored assistant message drawn as its live events would have drawn it. */
-  #replay(message: SessionMessageAssistant): void {
+  /** One stored assistant message drawn as its live events would have drawn it: of one its `running` turn still writes, the parts that are whole. */
+  #replay(message: SessionMessageAssistant, running: boolean): void {
     const timestamp = new Date(message.time.created).toISOString();
     this.#created.set(message.id, timestamp);
     this.#completion = { uuid: message.id, timestamp };
-    if (message.tokens) {
-      this.#steps.set(message.id, {
-        at: message.time.created,
-        tokens: pricedRequest(
-          `${message.model.providerID}/${message.model.id}`,
-          {
-            input: message.tokens.input,
-            output: message.tokens.output,
-            reasoning: message.tokens.reasoning,
-            cacheRead: message.tokens.cache.read,
-            cacheWrite: message.tokens.cache.write,
-          },
-          message.time.created
-        ),
-      });
-    }
+    // A step still under way has counted none yet: its end adds them to it.
+    const { tokens = EMPTY_TOKENS } = message;
+    this.#steps.set(message.id, {
+      at: message.time.created,
+      tokens: pricedRequest(
+        `${message.model.providerID}/${message.model.id}`,
+        {
+          input: tokens.input,
+          output: tokens.output,
+          reasoning: tokens.reasoning,
+          cacheRead: tokens.cache.read,
+          cacheWrite: tokens.cache.write,
+        },
+        message.time.created
+      ),
+    });
     const ordinals = { text: 0, reasoning: 0 };
     for (const block of message.content) {
       if (block.type === "text" || block.type === "reasoning") {
         const key = `${block.type}:${ordinals[block.type]}`;
         ordinals[block.type] += 1;
+        if (
+          running &&
+          !message.time.completed &&
+          block === message.content.at(-1)
+        ) {
+          // Its end, to come, says it whole.
+          blockIndex(this.#blocksOf(message.id), key);
+          continue;
+        }
         this.#publish(
           message.id,
           key,
@@ -3122,45 +3192,57 @@ export class OpencodeSession implements HarnessSession {
         );
         continue;
       }
-      this.#toolNames.set(block.id, block.name);
-      this.#toolInputs.set(block.id, block.state.input);
-      blockIndex(this.#blocksOf(message.id), `tool:${block.id}`);
-      const { state } = block;
-      if (state.status === "streaming") {
-        continue;
-      }
-      this.#toolUse(message.id, block.id);
-      const { metadata } = state;
-      const settled = state.status === "completed" || state.status === "error";
-      this.#toolProgress(
-        message.id,
-        block.id,
-        metadata ?? {},
-        settled,
-        state.status === "error" ? errorText(state.error) : undefined
-      );
-      if (!settled || this.#toolsEmitted.get(block.id) === "resolved") {
-        continue;
-      }
-      this.#ctx.frame({
-        type: "user",
-        message: {
-          role: "user",
-          content: [
-            toolResultOf(
-              block.id,
-              block.name,
-              state.input,
-              state.status === "completed"
-                ? { content: state.content, metadata }
-                : { error: state.error },
-              state.status === "error"
-            ),
-          ],
-        },
-      });
-      this.#toolsEmitted.set(block.id, "resolved");
+      this.#replayCall(message.id, block);
     }
+  }
+
+  /** One stored tool call drawn: its row once its input is whole, its result once it has one. */
+  #replayCall(
+    messageID: string,
+    block: Extract<SessionMessageAssistant["content"][number], { type: "tool" }>
+  ): void {
+    this.#toolNames.set(block.id, block.name);
+    this.#toolInputs.set(block.id, block.state.input);
+    blockIndex(this.#blocksOf(messageID), `tool:${block.id}`);
+    const { state } = block;
+    if (state.status === "streaming") {
+      return;
+    }
+    this.#toolUse(messageID, block.id);
+    const { metadata } = state;
+    const settled = state.status === "completed" || state.status === "error";
+    this.#toolProgress(
+      messageID,
+      block.id,
+      metadata ?? {},
+      settled,
+      state.status === "error" ? errorText(state.error) : undefined
+    );
+    if (!settled) {
+      this.#waitBegan(this.#runningTools, block.id);
+      return;
+    }
+    if (this.#toolsEmitted.get(block.id) === "resolved") {
+      return;
+    }
+    this.#ctx.frame({
+      type: "user",
+      message: {
+        role: "user",
+        content: [
+          toolResultOf(
+            block.id,
+            block.name,
+            state.input,
+            state.status === "completed"
+              ? { content: state.content, metadata }
+              : { error: state.error },
+            state.status === "error"
+          ),
+        ],
+      },
+    });
+    this.#toolsEmitted.set(block.id, "resolved");
   }
 
   /** Reattached while the server still runs this session's turn: busy from the moment it is handed back. */
@@ -3168,6 +3250,7 @@ export class OpencodeSession implements HarnessSession {
     this.#turnRevision += 1;
     this.#reattachedBusyValue = true;
     this.#busyValue = true;
+    this.#unreadEvents = [];
     this.#ctx.busy(true);
   }
 
