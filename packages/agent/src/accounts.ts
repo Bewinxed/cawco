@@ -181,26 +181,21 @@ const noAuthAnswer = (
 const authStatusNotRun = (dir: string, why: string): string =>
   `\`claude auth status\` was not run for ${dir}: ${why} Its sign-in was not read.`;
 
+/**
+ * What is read of `claude auth status --json`. Claude Code names a key only
+ * where it has a value for it: signed out, or signed in by an API key or a
+ * token, it answers with no email and no organization (CLI 2.1.345).
+ */
 const AUTH_STATUS = z.object({
   loggedIn: z.boolean(),
-  authMethod: z.unknown(),
-  email: z.unknown(),
-  orgId: z.unknown(),
-  orgName: z.unknown(),
+  authMethod: z.unknown().optional(),
+  email: z.unknown().optional(),
+  orgId: z.unknown().optional(),
+  orgName: z.unknown().optional(),
 });
 
 /** `claude auth status --json`'s output read as an answer, or undefined when it is none (no JSON, no `loggedIn`). */
-const statusIn = (
-  output: string
-):
-  | {
-      loggedIn: boolean;
-      authMethod?: unknown;
-      email?: unknown;
-      orgId?: unknown;
-      orgName?: unknown;
-    }
-  | undefined => {
+const statusIn = (output: string): z.output<typeof AUTH_STATUS> | undefined => {
   let parsed: unknown;
   try {
     parsed = JSON.parse(output);

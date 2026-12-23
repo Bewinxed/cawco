@@ -559,7 +559,7 @@ const TRAILING_PATH = /\/.*$/u;
 const GITHUB_IDENTITY_MS = 15_000;
 
 /** GitHub's answer to who a token is: the login is all that is read. */
-const GITHUB_USER = z.object({ login: z.unknown() });
+const GITHUB_USER = z.object({ login: z.unknown().optional() });
 
 /** Who a Copilot sign-in is, not read from GitHub: no token to ask with, a refusal, no answer in time, or no user named. */
 class IdentityUnread extends Schema.TaggedError<IdentityUnread>()(

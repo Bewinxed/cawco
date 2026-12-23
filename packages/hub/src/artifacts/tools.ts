@@ -385,7 +385,7 @@ export const artifactUpdate = {
           z.object({
             op: z.enum(["add", "replace", "test"]),
             path: z.string(),
-            value: z.unknown(),
+            value: z.unknown().nonoptional(),
           }),
           z.object({ op: z.literal("remove"), path: z.string() }),
           z.object({

@@ -20,10 +20,10 @@ const WAS: Record<string, BuiltInMember> = {
   agent: "asker",
 };
 
-/** A pick's `settled` as a route word wrote it, before members named it. */
+/** A pick's `settled` as a route word wrote it, before members named it: with no `name`. */
 const SettledBefore = z.object({
   by: z.string(),
-  name: z.unknown(),
+  name: z.unknown().optional(),
   session: z.string().optional(),
   sources: z.array(z.string()).optional(),
   why: z.string().optional(),

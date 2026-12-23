@@ -1775,7 +1775,7 @@ const NeutralContentBlockShape = /* @__PURE__ */ builtOnUse(() =>
         type: z.literal("tool_use"),
         id: z.string(),
         name: z.string(),
-        input: z.unknown(),
+        input: z.unknown().nonoptional(),
       }),
       z.object({ type: z.literal("text"), text: z.string() }),
       z.object({
@@ -2325,7 +2325,7 @@ export const EnvelopeShape = /* @__PURE__ */ builtOnUse(() =>
     z.object({
       instanceId: z.string().optional(),
       machineId: z.string(),
-      payload: z.unknown(),
+      payload: z.unknown().nonoptional(),
       requestId: z.string().optional(),
       verb: VerbShape.unwrap(),
     }),
@@ -6199,7 +6199,7 @@ const SessionMessageShape = /* @__PURE__ */ builtOnUse(() =>
       joined: z.number().optional(),
       keepAlive: z.literal(true).optional(),
       keptFrom: z.string().optional(),
-      message: z.unknown(),
+      message: z.unknown().nonoptional(),
       parent_agent_id: z.string().nullable(),
       parent_tool_use_id: z.string().nullable(),
       queued: z.literal(true).optional(),

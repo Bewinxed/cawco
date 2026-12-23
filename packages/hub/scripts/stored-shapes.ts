@@ -556,6 +556,27 @@ const literalKeys = (node: ts.TypeNode): string[] => {
 /** Type parameters in scope, as their defaults' schemas. */
 type Scope = Map<string, string>;
 
+/**
+ * A property's schema: `.optional()` where its type is (`name?:`). One of
+ * any value at all that its type requires is `.nonoptional()`: zod refuses
+ * the object without it either way, and house/any-key-said has the schema
+ * say so.
+ */
+const propertyOf = (
+  type: ts.TypeNode,
+  optional: boolean,
+  scope: Scope
+): string => {
+  const schema = schemaOf(type, scope);
+  if (optional) {
+    return `${schema}.optional()`;
+  }
+  return schema === PRIMITIVE[ts.SyntaxKind.UnknownKeyword] ||
+    schema === PRIMITIVE[ts.SyntaxKind.AnyKeyword]
+    ? `${schema}.nonoptional()`
+    : schema;
+};
+
 const objectOf = (
   members: ts.NodeArray<ts.TypeElement>,
   scope: Scope
@@ -564,9 +585,8 @@ const objectOf = (
   let index: string | undefined;
   for (const member of members) {
     if (ts.isPropertySignature(member) && member.type) {
-      const schema = schemaOf(member.type, scope);
       fields.push(
-        `${keyOf(member.name)}: ${member.questionToken ? `${schema}.optional()` : schema}`
+        `${keyOf(member.name)}: ${propertyOf(member.type, member.questionToken !== undefined, scope)}`
       );
     } else if (ts.isIndexSignatureDeclaration(member)) {
       const [key] = member.parameters;

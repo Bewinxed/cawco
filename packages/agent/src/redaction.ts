@@ -222,14 +222,18 @@ export const redactText = (text: string): string => {
 
 type DeltaField = "text" | "thinking" | "partial_json";
 
-/** A streamed content-block delta frame as the harness sent it; any other key it carries is kept. */
+/**
+ * A streamed content-block delta frame as the harness sent it; any other key
+ * it carries is kept. Claude Code numbers its blocks (`index`); the frames
+ * the agent makes of Codex, OpenCode, pi and agy carry no number.
+ */
 const DeltaPayload = z.looseObject({
   kind: z.literal("frame"),
   message: z.looseObject({
     type: z.literal("stream_event"),
     event: z.looseObject({
       type: z.literal("content_block_delta"),
-      index: z.unknown(),
+      index: z.unknown().optional(),
       delta: z.record(z.string(), z.unknown()),
     }),
   }),
@@ -239,7 +243,6 @@ type DeltaPayload = z.infer<typeof DeltaPayload>;
 interface Delta {
   delta: Record<string, unknown>;
   field: DeltaField;
-  index: unknown;
   payload: DeltaPayload;
 }
 
@@ -256,10 +259,25 @@ const deltaOf = (envelope: MachineSend): Delta | undefined => {
   const { event } = payload.message;
   for (const field of ["text", "thinking", "partial_json"] as const) {
     if (typeof event.delta[field] === "string") {
-      return { delta: event.delta, field, index: event.index, payload };
+      return { delta: event.delta, field, payload };
     }
   }
   return undefined;
+};
+
+/**
+ * Whether two deltas are pieces of one block: the same loop's (a subagent's
+ * Task call, or the main one), of the same message where the harness names
+ * it, the same number where it numbers them, and the same kind of words.
+ */
+const sameBlock = (a: Delta, b: Delta): boolean => {
+  const [one, other] = [a.payload.message, b.payload.message];
+  return (
+    a.field === b.field &&
+    one.event.index === other.event.index &&
+    (one.parent_tool_use_id ?? null) === (other.parent_tool_use_id ?? null) &&
+    one.message_id === other.message_id
+  );
 };
 
 /** The same delta envelope, carrying `text` instead: what is written to the socket. */
@@ -365,7 +383,7 @@ export const outbound = (envelope: MachineSend): OutboundMessage[] => {
   const key = envelope.instanceId;
   const delta = deltaOf(envelope);
   const carried = key ? carries.get(key) : undefined;
-  if (key && carried && !(delta && delta.index === carried.delta.index)) {
+  if (key && carried && !(delta && sameBlock(delta, carried.delta))) {
     carries.delete(key);
     out.push(
       whole(

@@ -40,7 +40,7 @@ const WRITE_MS = 250;
 const DraftRecordSchema = z.object({
   box: z.string().optional(),
   editor: z.string().optional(),
-  fields: z.unknown(),
+  fields: z.unknown().nonoptional(),
   path: z.string(),
   tab: z.string().optional(),
   taken: z.boolean().optional(),

@@ -21,7 +21,8 @@
  * (scripts/lint/design/dev-hooks.mjs) over the dashboard's and core's
  * source, the import rule (scripts/lint/import-handled.ts) over the code a
  * page runs, the platform-patch rule (scripts/lint/no-platform-patch.ts) over
- * the same code, each with the fixtures that prove it (scripts/lint/fixtures). The
+ * the same code, the any-key rule (scripts/lint/any-key-said.ts) over the
+ * files the switch check reads, each with the fixtures that prove it (scripts/lint/fixtures). The
  * files are those git tracks or would track, narrowed to the list
  * `CAWCO_CHECK_FILES` names (one repository path a line) when it is set,
  * and to one part of the repository when `CAWCO_GOLAR_PART` names it
@@ -34,6 +35,7 @@ import { execFileSync } from "node:child_process";
 import { getEnvironmentData, isMainThread } from "node:worker_threads";
 import "@golar/svelte";
 import { defineConfig } from "golar/unstable";
+import { anyKeySaid } from "./scripts/lint/any-key-said.ts";
 import { closedTextColumn } from "./scripts/lint/closed-text-column.ts";
 import { edenAnswersRead } from "./scripts/lint/eden-answers-read.ts";
 import { hubPathByHand } from "./scripts/lint/hub-path-by-hand.ts";
@@ -70,6 +72,8 @@ const IMPORT_FIXTURES = `${LINT_FIXTURES}import-handled.ts`;
 const PLATFORM_PATCH_FIXTURES = `${LINT_FIXTURES}platform-patch.{ts,svelte}`;
 /** The bindings of `fetch` to another sender the alias rule must refuse. */
 const FETCH_ALIAS_FIXTURES = `${LINT_FIXTURES}fetch-alias*.ts`;
+/** The keys of any value whose schema leaves unsaid whether they may be missing. */
+const ANY_KEY_FIXTURES = `${LINT_FIXTURES}any-key.ts`;
 
 const tracked = (...globs: string[]): string[] =>
   execFileSync(
@@ -198,6 +202,10 @@ export default defineConfig({
       {
         files: [...switched.map(literal), SWITCH_FIXTURES],
         rules: [switchExhaustiveness],
+      },
+      {
+        files: [...switched.map(literal), ANY_KEY_FIXTURES],
+        rules: [anyKeySaid],
       },
       {
         files: [...designed.map(literal), DESIGN_FIXTURES],

@@ -124,14 +124,15 @@ async function standingOf(
   };
 }
 
+/** What an access token says of residency: each claim is there only where the account has one. */
 const TOKEN_CLAIMS = z.object({
   "https://api.openai.com/auth": z
     .object({
-      chatgpt_data_residency: z.unknown(),
-      chatgpt_compute_residency: z.unknown(),
+      chatgpt_data_residency: z.unknown().optional(),
+      chatgpt_compute_residency: z.unknown().optional(),
     })
     .optional(),
-  chatgpt_compute_residency: z.unknown(),
+  chatgpt_compute_residency: z.unknown().optional(),
 });
 
 /** The residency the access token's ChatGPT account asks of a request; never the token itself. */

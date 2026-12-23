@@ -301,3 +301,11 @@ scripts/lint/fixtures/design/planted-script-run.svelte:2:3 house/script-run-name
 scripts/lint/fixtures/design/planted-script-run.svelte:9:5 house/script-run-names-limit
 scripts/lint/fixtures/design/planted-script-run.svelte:22:5 house/script-run-names-limit
 scripts/lint/fixtures/design/planted.svelte:2:3 house/script-run-names-limit
+scripts/lint/fixtures/any-key.ts:8:3 house/any-key-said
+scripts/lint/fixtures/any-key.ts:9:3 house/any-key-said
+scripts/lint/fixtures/any-key.ts:10:3 house/any-key-said
+scripts/lint/fixtures/any-key.ts:11:3 house/any-key-said
+scripts/lint/fixtures/any-key.ts:12:3 house/any-key-said
+scripts/lint/fixtures/any-key.ts:13:3 house/any-key-said
+scripts/lint/fixtures/any-key.ts:14:26 house/any-key-said
+scripts/lint/fixtures/any-key.ts:16:54 house/any-key-said
