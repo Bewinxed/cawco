@@ -2714,17 +2714,9 @@ export function tuneMarks(
     );
   };
 
-  /** Whether a paint after layout is due, which covers what is asked meanwhile, while its element stands to be noticed. */
-  const paintDue = (): boolean =>
-    laidOut !== null && (marking?.el ?? hovered)?.isConnected === true;
-  /** The marks drawn anew as the next frame begins, where there is nothing to lay out: their element gone, or their own box out of the document. */
-  const paintSoon = () => {
-    if (!frame) {
-      frame = requestAnimationFrame(paint);
-    }
-  };
+  /** The marks drawn anew once: a paint due covers what is asked meanwhile. */
   const repaint = () => {
-    if (!(frame || paintDue())) {
+    if (!(frame || laidOut)) {
       paintLaidOut();
     }
   };
@@ -2737,22 +2729,16 @@ export function tuneMarks(
    * and no frame's callback reads layout, which would force the page's
    * pending style and layout into it (a handle dragged, painted as its frame
    * began, paid each step's own restyle there: 13 to 24 ms of 12 to 17
-   * frames a drag in WebKit with 400 rows more). An IntersectionObserver's notice, which this was,
-   * comes after the frame is painted, and its writes waited a frame more.
-   * A repaint asked meanwhile waits for it.
+   * frames a drag in WebKit with 400 rows more; the marks of an element a
+   * keep's update had just taken out, the whole page's, 85 to 114 ms in dev).
+   * A repaint asked meanwhile waits for it. As the next frame begins only
+   * where the marks' box is out of the document, and nothing of it is drawn.
    */
   const paintLaidOut = () => {
     laidOut?.disconnect();
     laidOut = null;
-    const target = marking?.el ?? hovered;
-    if (!target?.isConnected) {
-      paintSoon();
-      return;
-    }
-    if (frame) {
-      cancelAnimationFrame(frame);
-      frame = 0;
-    }
+    cancelAnimationFrame(frame);
+    frame = 0;
     const asked = {
       disconnect: () => {
         takeBack?.();
@@ -2763,15 +2749,13 @@ export function tuneMarks(
         return;
       }
       laidOut = null;
-      if (target.isConnected) {
-        paint();
-      }
+      paint();
     });
-    if (!takeBack) {
-      paintSoon();
-      return;
+    if (takeBack) {
+      laidOut = asked;
+    } else {
+      frame = requestAnimationFrame(paint);
     }
-    laidOut = asked;
   };
 
   onFloats(() => {
