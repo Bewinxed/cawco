@@ -119,10 +119,8 @@ async function askWithin<T>(
 /**
  * GETs `url` of the dashboard once; `read` takes the body of a 2xx answer,
  * waited on while it arrives and ended by `byMs` at the latest. Unsigned: the
- * dashboard's server hands its pages to anyone, and holds no `/health` that
- * names a hub to sign for (agent machine-fetch.ts). Asked as this machine, it
- * read as down on every hub that requires paired devices, and each update of
- * one was rolled back.
+ * dashboard's server hands its pages to anyone. Builds before c1e7ee0228 ask
+ * it signed, through the dashboard's own `/health` (its serve.ts).
  */
 const askDashboard = <T>(
   url: string,

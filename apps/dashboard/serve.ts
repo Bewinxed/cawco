@@ -388,6 +388,42 @@ function serveFile(
   return true;
 }
 
+/**
+ * The hub's own `/health`, status and body, at the dashboard's address.
+ *
+ * The update helper of 0.1.13, and of every build before c1e7ee0228, needs
+ * it: the build being replaced decides the new one's trial, and its
+ * `probeHealth` asks the dashboard signed as this machine, which reads the
+ * hub's id at the dashboard's `/health` first. With none there the dashboard
+ * read as down, and a hub that requires paired devices rolled back every
+ * update. It can go once no supported install predates c1e7ee0228.
+ *
+ * Nothing of the caller's goes on, so what comes back is what the hub tells
+ * anyone (hub hub-auth.ts lists the route as open).
+ */
+async function serveHubHealth(
+  pathname: string,
+  res: ServerResponse
+): Promise<void> {
+  try {
+    const answer = await fetch(
+      new URL(pathname, `${scheme?.secure ? "https" : "http"}://${target.host}`)
+    );
+    const body = await answer.text();
+    res.writeHead(answer.status, {
+      "Content-Type": answer.headers.get("content-type") ?? "application/json",
+      "Cache-Control": "no-store",
+    });
+    res.end(body);
+  } catch (error) {
+    console.warn(
+      `[cawco] ${pathname} did not reach the hub at ${target.host}: ${error instanceof Error ? error.message : String(error)}`
+    );
+    res.writeHead(502, { "Cache-Control": "no-store" });
+    res.end();
+  }
+}
+
 function serveApp(req: IncomingMessage, res: ServerResponse): void {
   const [pathname = ""] = (req.url ?? "").split("?");
   if (pathname === "/_app/running-version.json") {
@@ -399,6 +435,10 @@ function serveApp(req: IncomingMessage, res: ServerResponse): void {
     return;
   }
   const reading = req.method === "GET" || req.method === "HEAD";
+  if (pathname === "/health" && reading) {
+    serveHubHealth(pathname, res);
+    return;
+  }
   if (
     pathname.startsWith(IMMUTABLE_PREFIX) &&
     !existsSync(`${CLIENT_DIR}${pathname}`)
