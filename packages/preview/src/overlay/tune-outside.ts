@@ -322,6 +322,10 @@ const revertsAlike = (el: Element, longhand: string): boolean =>
   (BARE.has(el.localName) || BY_TAG.has(el.localName)) &&
   !(longhand.startsWith("outline-") && el.matches(":focus-visible"));
 
+/** Whether `longhand`'s value `text` is the one the element's place in the page gives it, which what is drawn on it may move; one whose text isn't known (null) may be. */
+export const ofPlace = (longhand: string, text: string | null): boolean =>
+  USED.test(longhand) && (text === null || OF_PLACE.test(text));
+
 /** Whether `one` computes on a box like its element ({@link boxLike}) as on the element. */
 export function isAlike(
   { beside, declaration, el, longhand }: Tried,
@@ -342,7 +346,7 @@ export function isAlike(
         OF_CONTAINER.test(value) ||
         OF_LINE.test(value) ||
         (cut && OF_FONT.test(value)) ||
-        (USED.test(longhand) && OF_PLACE.test(value)) ||
+        ofPlace(longhand, value) ||
         (REVERT.test(value) && !revertsAlike(el, longhand))
       )
   );

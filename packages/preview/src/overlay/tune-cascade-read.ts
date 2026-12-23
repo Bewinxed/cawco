@@ -64,6 +64,7 @@ import {
 } from "./tune-cascade-names";
 import { atRest, safeMatch, selectorHasClass } from "./tune-cascade-selectors";
 import { Containers } from "./tune-container";
+import type { NamesRead } from "./tune-draw";
 import { CUT, finished, nextTask, type Steps, sliced } from "./tune-slices";
 
 const BORDER_WIDTH = /^border-(top|right|bottom|left)-width$/u;
@@ -125,8 +126,12 @@ export interface Read {
 }
 
 export interface ReadEnv {
+  /** `take`'s answer as the page has `els` and what they inherit from: Tune's drawing off for it alone, of what moves the names it reads (tune-draw.ts `Drawings.atRest`). */
+  asPage: <T>(els: readonly Element[], take: () => T, names: NamesRead) => T;
   /** Whether Tune draws `name` on `el` now. */
   drawn: (el: Element, name: string) => boolean;
+  /** Whether Tune draws anything on `el` now. */
+  drawnOn: (el: Element) => boolean;
   /** An element's inline style as the page set it: where Tune drew on it (3.5a.6), the one it replaced; undefined where none stands. */
   inlineOf: (el: Element) => CSSStyleDeclaration | undefined;
   /** The probe sheet standing fresh for a root (tune-cascade.ts `Cascade.fresh`). */
@@ -253,6 +258,30 @@ function conditionsFor(el: Element, built: Built): Condition[] {
   }
   return [...out];
 }
+
+/** What says which side a logical name is ({@link flowOf}). */
+const FLOW_NAMES = ["direction", "writing-mode"];
+
+/**
+ * `el`'s chain as a read finds it before marking ({@link marksOf}), as the
+ * page has it. Of the element itself a mark reads its flow alone: what a
+ * container's condition is judged by are its ancestors, whose size a
+ * drawn padding moves.
+ */
+const chainMarks = (
+  env: ReadEnv,
+  el: Element
+): { chain: Element[]; marks: Map<Element, Marking> } => {
+  const chain = chainOf(el);
+  return {
+    chain,
+    marks: env.asPage(
+      [el],
+      () => marksOf(env, [chain]),
+      (at) => (at === el ? FLOW_NAMES : null)
+    ),
+  };
+};
 
 /**
  * Each element of `chains`, and `<html>` and `<body>` of each document they
@@ -1101,7 +1130,11 @@ function* restyled(): Steps<void> {
  * its restyle ({@link restyled}), then the answers, one longhand a step. A
  * mark may stand while the answers go on in the next task: it sets only
  * the probes' custom properties, which nothing of the page reads, and the
- * steps unmark wherever they end, a newer pick's included. What sets each
+ * steps unmark wherever they end, a newer pick's included. What Tune draws on
+ * the element may stand: the answers read which rules win, which it doesn't
+ * move, and compare a name's value only above what is drawn of it
+ * ({@link Reader.guard}); the value of a name drawn is read at rest after
+ * them (tune-rest.ts `readAtRestSteps`). What sets each
  * on each element of its chain itself ({@link ownSteps}) and the proofs'
  * reads (step 8, {@link proofSteps}) are tasks of their own.
  */
@@ -1114,7 +1147,7 @@ export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
   );
   yield;
   // Each chain element's flow and conditions, read clean.
-  const marks = marksOf(env, [chainOf(el)]);
+  const { marks } = chainMarks(env, el);
   const flows = flowsIn(marks);
   // The marking restyles what it marks, and the answers read it: a task of their own.
   yield CUT;
@@ -1158,8 +1191,7 @@ export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
 
 /** What sets each longhand on each element of `el`'s chain itself, after the read, as steps a slicer cuts apart: each chain element's flow read clean, then, in a task of their own, the marking and its restyle ({@link restyled}), then one element's owns a step; into `said`. The marks come off wherever the steps end. */
 export function* ownSteps(env: ReadEnv, el: Element, said: Read): Steps<void> {
-  const chain = chainOf(el);
-  const marks = marksOf(env, [chain]);
+  const { chain, marks } = chainMarks(env, el);
   // The marking restyles what it marks, and the reads that follow read it: a task of their own.
   yield CUT;
   const unmark = markAt(env, marks);
@@ -1192,8 +1224,7 @@ export function* proofSteps(
   el: Element,
   said: Read
 ): Steps<void> {
-  const chain = chainOf(el);
-  const marks = marksOf(env, [chain]);
+  const { chain, marks } = chainMarks(env, el);
   // The marking restyles what it marks, and the reads that follow read it: a task of their own.
   yield CUT;
   const unmark = markAt(env, marks);

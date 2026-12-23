@@ -177,7 +177,7 @@ import {
 } from "./tune-choose";
 import { type ClassTest, turnedTests } from "./tune-class-text";
 import { sameOn, topLevel } from "./tune-color";
-import { Drawings, type DrawnState } from "./tune-draw";
+import { Drawings, type DrawnState, type NamesRead } from "./tune-draw";
 import { nextFrame, PageFrames } from "./tune-frames";
 import {
   changeJob,
@@ -2088,6 +2088,15 @@ function laysOutGap(el: Element): boolean {
   );
 }
 
+/** What the parts read of the element: whether it lays its children out with a gap, and whether its lines are drawn. */
+const PART_NAMES = [
+  "column-count",
+  "column-width",
+  "display",
+  "outline-style",
+  ...["top", "right", "bottom", "left"].map((side) => `border-${side}-style`),
+];
+
 /** The read's answers grouped into parts, a property a step: each field's sides by the declaration that sets them; a gap only where the element lays its children out with one ({@link laysOutGap}). The first pick after Tune comes on paid 12 to 13 ms for them in one task in WebKit with 400 rows more. */
 function* partsSteps(el: Element, said: Read): Steps<ChosenPart[]> {
   const animated = animatedOn(el);
@@ -3538,7 +3547,7 @@ export function startTune(deps: TuneDeps) {
   const asPage = <T>(
     els: readonly Element[],
     take: () => T,
-    names: readonly string[] | null = null
+    names: NamesRead = null
   ): T => drawings.atRest([...new Set(els.flatMap(chainOf))], take, [], names);
   /**
    * What a read reads with: the probe sheets standing fresh for the roots
@@ -3556,6 +3565,8 @@ export function startTune(deps: TuneDeps) {
       },
       inlineOf: (one: Element) => drawings.pageStyle(one),
       drawn: (one: Element, name: string) => drawings.drawn(one, name),
+      drawnOn: (one: Element) => drawings.has(one),
+      asPage,
     };
   };
 
@@ -3827,7 +3838,7 @@ export function startTune(deps: TuneDeps) {
     // Task 1b, in slices of its own: what sets each value on each element of the chain itself. Then, in slices too, the proofs' reads (the slot, the runner-ups), which need nothing of the host, as the parts' winners carry the runner-ups to it; and the values the pointer changes, read at rest. What each marks and takes off restyles the chain, a step at a time.
     const owned = await probing(() =>
       sliced(
-        stepsAsPage([el], ownSteps(envFor(), el, said)),
+        stepsAsPage([el], ownSteps(envFor(), el, said), HANDED),
         live,
         restTurn(el, live),
         ownSteps
@@ -3838,7 +3849,7 @@ export function startTune(deps: TuneDeps) {
     }
     const proven = await probing(() =>
       sliced(
-        stepsAsPage([el], proofSteps(envFor(), el, said)),
+        stepsAsPage([el], proofSteps(envFor(), el, said), HANDED),
         live,
         restTurn(el, live),
         proofSteps
@@ -3856,7 +3867,7 @@ export function startTune(deps: TuneDeps) {
       return null;
     }
     const parts = await sliced(
-      stepsAsPage([el], partsSteps(el, said)),
+      stepsAsPage([el], partsSteps(el, said), PART_NAMES),
       live,
       restTurn(el, live),
       partsSteps
@@ -3994,11 +4005,18 @@ export function startTune(deps: TuneDeps) {
       : null;
   };
 
-  /** The read's steps ({@link readSteps}) in slices, each begun at rest ({@link restTurn}), each step as the page has it (Tune's drawing off); null once a newer pick began. */
+  /**
+   * The read's steps ({@link readSteps}) in slices, each begun at rest
+   * ({@link restTurn}); null once a newer pick began. Of what Tune draws,
+   * only what the element hands on is off for every step: with a padding off
+   * for each, an element picked again while one stood drawn on it laid the
+   * page out and walked its layers a step, 14 to 25 ms each of some 14 in
+   * WebKit with 400 rows more.
+   */
   const readSliced = (el: Element, live: () => boolean): Promise<Read | null> =>
     probing(() =>
       sliced(
-        stepsAsPage([el], readSteps(envFor(), el)),
+        stepsAsPage([el], readSteps(envFor(), el), HANDED),
         live,
         restTurn(el, live),
         readSteps
@@ -4018,7 +4036,7 @@ export function startTune(deps: TuneDeps) {
   const stepsAsPage = function* <T>(
     els: readonly Element[],
     steps: Steps<T>,
-    names: readonly string[] | null = null
+    names: NamesRead = null
   ): Steps<T> {
     try {
       for (;;) {
@@ -4663,7 +4681,7 @@ export function startTune(deps: TuneDeps) {
   const movedSteps = function* (one: Chosen, jobs: GivenJob[]): Steps<true> {
     const moved = yield* measured(
       one,
-      asPage([one.el], () => jobMeasures(one.el, jobs))
+      asPage([one.el], () => jobMeasures(one.el, jobs), PART_NAMES)
     );
     for (const job of jobs) {
       const part = one.parts[Number(job.key.split(":")[0])];
@@ -5849,7 +5867,8 @@ export function startTune(deps: TuneDeps) {
       );
       const values = asPage(
         batch.map(([el]) => el),
-        () => settledMany(pairs)
+        () => settledMany(pairs),
+        pairs.map(([, name]) => name)
       );
       for (const [n, [el, name]] of pairs.entries()) {
         const had = one.inside.get(el) ?? new Map<string, string>();
@@ -6962,7 +6981,8 @@ export function startTune(deps: TuneDeps) {
       const batch = pairs.slice(at, at + GATE_ELEMENTS);
       const rest = asPage(
         batch.map(([el]) => el),
-        () => batch.map(([el, name]) => styleOf(el).getPropertyValue(name))
+        () => batch.map(([el, name]) => styleOf(el).getPropertyValue(name)),
+        batch.map(([, name]) => name)
       );
       for (const [b, [el, name]] of batch.entries()) {
         if (!sameOn(el, name, now[at + b] ?? "", rest[b] ?? "")) {
@@ -8030,19 +8050,25 @@ export function startTune(deps: TuneDeps) {
       scratch.setProperty(name, "initial");
     }
     const longhands = [...scratch].filter((name) => !offered.has(name));
+    // A height beside a size is read with it ({@link besideValue}).
+    const names = [...longhands, "font-size"];
     yield* sizedSteps(els, (batch) => {
-      asPage(batch, () => {
-        for (const el of batch) {
-          const style = styleOf(el);
-          read.set(
-            el,
-            longhands.map((name): [string, string] => [
-              name,
-              besideValue(style, name, change),
-            ])
-          );
-        }
-      });
+      asPage(
+        batch,
+        () => {
+          for (const el of batch) {
+            const style = styleOf(el);
+            read.set(
+              el,
+              longhands.map((name): [string, string] => [
+                name,
+                besideValue(style, name, change),
+              ])
+            );
+          }
+        },
+        names
+      );
     });
     return read;
   };
