@@ -71,12 +71,10 @@
  */
 
 import type { Tree } from "@cawco/core/anchor-names";
+import { OVERLAY_TOP } from "@cawco/core/house-root";
 import { observersOf, styleOf } from "@cawco/core/realm";
 import { OWN_REM } from "./own-rem";
 import { allIn, focusedIn, hitAt, holds, onCards } from "./trees";
-
-/** The box's tag: the overlay's own (own-nodes.ts `OVERLAY_OWN`). */
-export const TOP_TAG = "cawco-top";
 
 /** No backdrop, `::before` or `::after` of the box's own, whatever a rule of the page's draws for its elements: an important rule of a shadow root's outranks every one of the document's on its host (css-cascade-5 §6.1). */
 const TOP_SHEET = `:host::backdrop { all: initial !important; }
@@ -404,7 +402,7 @@ function topIn(tree: Tree): Top {
   }
   const view = doc.defaultView ?? window;
   registerRem(view);
-  const top = doc.createElement(TOP_TAG);
+  const top = doc.createElement(OVERLAY_TOP);
   top.style.cssText = TOP_STYLE;
   top.popover = "manual";
   const root = top.attachShadow({ mode: "open" });
@@ -449,7 +447,7 @@ export function standOn(box: Element, tree: Tree, name: string): () => void {
   box.part.add(name);
   const letGo = treeRule(
     tree,
-    `${TOP_TAG}::part(${name}) { position-anchor: ${name}; }`
+    `${OVERLAY_TOP}::part(${name}) { position-anchor: ${name}; }`
   );
   return () => {
     letGo();
@@ -460,7 +458,7 @@ export function standOn(box: Element, tree: Tree, name: string): () => void {
 /** The element at `x`, `y` of `doc`'s viewport: a layer's own (a pin's disc) where one of the overlay's boxes is what is hit there. */
 export function hitIn(doc: Document, x: number, y: number): Element | null {
   const hit = hitAt(doc, x, y);
-  return hit?.localName === TOP_TAG
+  return hit?.localName === OVERLAY_TOP
     ? (hit.shadowRoot?.elementFromPoint(x, y) ?? hit)
     : hit;
 }

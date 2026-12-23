@@ -6,7 +6,6 @@
 
 import { OVERLAY_TOP } from "@cawco/core/house-root";
 import { rectOf } from "./frames";
-import { TOP_TAG } from "./top-layer";
 import { drawnIn, hitAt, hitsAt } from "./trees";
 import { movesNothing } from "./tune-cascade-names";
 
@@ -22,7 +21,7 @@ export const COVER_TAG = "cawco-cover";
  * covers over frames of another origin (embeds.ts, finger.ts). What changes
  * in them is never the page's.
  */
-export const OVERLAY_OWN = `${TOP_TAG}, [${STAND_INS}], ${COVER_TAG}`;
+export const OVERLAY_OWN = `${OVERLAY_TOP}, [${STAND_INS}], ${COVER_TAG}`;
 /**
  * The page's topmost element at the viewport's `x`, `y`, seen through the
  * overlay's own (`own`): the browser's one hit there (`elementFromPoint`,
