@@ -1,5 +1,5 @@
 /**
- * Configure › Helpers & step lists and its two first-run steps (core
+ * Configure › Helpers & step lists (core
  * own-tools.ts): whether sessions use CawCo's delegates and plan list, or
  * their agent's own subagents, to-do list and plan mode.
  */
@@ -48,19 +48,6 @@ const STEP_LIST_OPTIONS = [
     line: "The agent keeps its own list, and CawCo shows it only as tool calls in the transcript. Claude Code asks you before it leaves plan mode.",
   },
 ] as const satisfies readonly OwnToolOption<StepLists>[];
-
-/** An option name's leading "The", lowercased mid-line. */
-const LEADING_THE = /^The /u;
-
-const nameOf = <T extends string>(
-  options: readonly OwnToolOption<T>[],
-  value: T
-): string =>
-  // Mid-line after a colon, so "The agent's own …" reads "the agent's own …".
-  (options.find((option) => option.value === value)?.name ?? value).replace(
-    LEADING_THE,
-    "the "
-  );
 
 export const ownToolsWords = {
   recommended: "Recommended",
@@ -134,14 +121,4 @@ export const ownToolsWords = {
   /** The settings couldn't be read. */
   unread: (clause: string) =>
     `Could not read the helpers and step lists settings: ${clause}.`,
-
-  /** First-run steps. */
-  stepHelpers: "Choose a session's helpers",
-  stepHelpersDone: (picked: Helpers) =>
-    `Helpers: ${nameOf(HELPER_OPTIONS, picked)}`,
-  stepStepLists: "Choose where a session keeps its steps",
-  stepStepListsDone: (picked: StepLists) =>
-    `Step lists: ${nameOf(STEP_LIST_OPTIONS, picked)}`,
-  /** Under the last of the two steps done. */
-  stepNote: "Change it in Configure › Helpers & step lists.",
 };

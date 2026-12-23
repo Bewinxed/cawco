@@ -1,0 +1,220 @@
+/**
+ * The onboarding's sign-in: one agent signed in on one computer, with the
+ * account picked for it, through the same flows Configure › Accounts signs
+ * in by (accounts/flows.svelte.ts). The account is made by its first
+ * sign-in, stands at `signIn` on the hub until it is done (so a reload takes
+ * the same link or code up again), and is named by its email: nothing about
+ * it is asked here.
+ */
+import {
+  type Account,
+  CHATGPT_PROVIDER,
+  CLAUDE_PROVIDER,
+  choiceKey,
+  type ProviderChoice,
+} from "@cawco/core/accounts";
+import type { HarnessKind } from "@cawco/core/harness/kinds";
+import { accountsWords } from "@cawco/core/words/accounts";
+import { failureWords } from "#lib/platform/hub-read.js";
+import { DeviceFlow } from "../accounts/device.svelte";
+import {
+  codexFlow,
+  codexKey,
+  deviceFlow,
+  dropFlow,
+  flowKey,
+  pasteFlow,
+} from "../accounts/flows.svelte";
+import { accountsOf, choicesOf, nextHue } from "../accounts/model.svelte";
+import { SigninFlow } from "../accounts/signin.svelte";
+import {
+  accountsStore,
+  createAccount,
+  deleteAccount,
+  patchAccount,
+  sendAccountKey,
+} from "../stores/accounts.svelte";
+
+/** A Google Cloud project and location are asked for these: Configure › Accounts sets them up. */
+const NEEDS_PLACE = new Set(["oauth-business", "agent-platform"]);
+
+/** The ways `harness` signs in, the one most people hold first. */
+export const waysOf = (harness: HarnessKind): ProviderChoice[] =>
+  choicesOf().filter(
+    (one) =>
+      one.harnesses.includes(harness) &&
+      !(one.agy !== undefined && NEEDS_PLACE.has(one.agy))
+  );
+
+/** The way an agent signs in without asking which: its maker's plan. OpenCode and pi run on any provider's, so theirs is asked. */
+export const usualWay = (harness: HarnessKind): ProviderChoice | null => {
+  const ways = waysOf(harness);
+  switch (harness) {
+    case "claude":
+      return ways.find((one) => one.provider === CLAUDE_PROVIDER) ?? null;
+    case "codex":
+      return ways.find((one) => one.provider === CHATGPT_PROVIDER) ?? null;
+    case "agy":
+      return ways[0] ?? null;
+    case "opencode":
+    case "pi":
+      return null;
+    default:
+      return harness satisfies never;
+  }
+};
+
+/** An account's setup left at its sign-in on the hub: this one's, made before a reload. */
+const leftBy = (way: ProviderChoice): Account | undefined =>
+  accountsStore.accounts?.accounts.find(
+    (one) =>
+      one.setupStep === "signIn" &&
+      choiceKey({ ...one, agy: one.agy?.method }) === choiceKey(way)
+  );
+
+export class SigningIn {
+  readonly harness: HarnessKind;
+  readonly machineId: string;
+  readonly way: ProviderChoice;
+  /** The key typed, for a way that takes one. */
+  key = $state("");
+  sending = $state(false);
+  /** Why the key, or keeping the account, was refused. */
+  refused = $state<string | null>(null);
+  #keyDone = $state(false);
+  #id = $state<string | null>(null);
+  #making: Promise<string> | null = null;
+  /** The link or code sign-in; none for a key. */
+  readonly flow: SigninFlow | DeviceFlow | null;
+
+  constructor(harness: HarnessKind, machineId: string, way: ProviderChoice) {
+    this.harness = harness;
+    this.machineId = machineId;
+    this.way = way;
+    this.#id = leftBy(way)?.id ?? null;
+    const account = () => this.#account();
+    const root = this.#root;
+    if (way.signin === "paste-code") {
+      this.flow = pasteFlow(
+        flowKey(root, machineId),
+        account,
+        machineId,
+        this.#id
+      );
+    } else if (way.signin === "device-code") {
+      this.flow =
+        harness === "codex"
+          ? codexFlow(account, root, machineId)
+          : deviceFlow(flowKey(root, machineId), account, machineId, this.#id);
+    } else {
+      this.flow = null;
+    }
+  }
+
+  get #root(): string {
+    return this.#id ?? `new:${choiceKey(this.way)}`;
+  }
+
+  /** The account's id, making it first: its first sign-in makes it. */
+  #account(): Promise<string> {
+    if (this.#id) {
+      return Promise.resolve(this.#id);
+    }
+    const { agy, kind, provider } = this.way;
+    this.#making ??= createAccount({
+      provider,
+      kind,
+      hue: nextHue(accountsOf(provider)),
+      setupStep: "signIn",
+      ...(agy ? { agy: { method: agy } } : {}),
+    }).then(
+      ({ id }) => {
+        this.#id = id;
+        return id;
+      },
+      (error) => {
+        this.#making = null;
+        throw error;
+      }
+    );
+    return this.#making;
+  }
+
+  /** The press that signs in: the provider's page in a new tab, or the code it asks for. */
+  open(): Promise<void> {
+    const { flow } = this;
+    if (flow instanceof SigninFlow) {
+      return flow.open();
+    }
+    return flow?.start() ?? Promise.resolve();
+  }
+
+  /** The key, sent to the computer; the hub keeps none. */
+  async sendKey(): Promise<void> {
+    const key = this.key.trim();
+    if (this.sending || !key) {
+      return;
+    }
+    this.sending = true;
+    this.refused = null;
+    try {
+      const { machines } = await sendAccountKey(await this.#account(), key, [
+        this.machineId,
+      ]);
+      const [answer] = machines;
+      if (answer && "error" in answer) {
+        this.refused = answer.error;
+      } else if (answer?.result.state === "signed-in") {
+        this.key = "";
+        this.#keyDone = true;
+      } else {
+        this.refused = accountsWords.key.notTaken;
+      }
+    } catch (error) {
+      this.refused = failureWords(error);
+    } finally {
+      this.sending = false;
+    }
+  }
+
+  get problem(): string | null {
+    return this.refused ?? this.flow?.problem ?? null;
+  }
+
+  get done(): boolean {
+    return this.#keyDone || this.flow?.phase === "signed-in";
+  }
+
+  /** Who it signed in as, where the sign-in says. */
+  get who(): string | null {
+    return this.flow?.email ?? null;
+  }
+
+  /** Signed in: the account's setup is over, so Configure offers nothing back. */
+  async settle(): Promise<void> {
+    const id = this.flow?.joined?.accountId ?? this.#id;
+    if (id) {
+      await patchAccount(id, { setupStep: null });
+    }
+    this.#dropFlow();
+  }
+
+  /** Put away for another way, or for good: the account no computer signed in goes with it. */
+  async leave(): Promise<void> {
+    const id = this.#id;
+    this.#dropFlow();
+    if (id && !this.done) {
+      await deleteAccount(id);
+    }
+  }
+
+  #dropFlow(): void {
+    const { machineId } = this;
+    for (const root of [`new:${choiceKey(this.way)}`, this.#id]) {
+      if (root) {
+        dropFlow(flowKey(root, machineId));
+        dropFlow(codexKey(root, machineId));
+      }
+    }
+  }
+}

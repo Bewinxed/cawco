@@ -2,10 +2,11 @@
  * The two onboardings' words, written to DESIGN.md's Voice: New project's
  * ask and the examples its field types once; a project's first minutes
  * (Caw at work in his panel, the board before setup, his questions as he
- * drafts, the Assistant and Preview tabs); a stage's look; and the
- * first-run row on the fleet board. The person's picks on the decision
+ * drafts, the Assistant and Preview tabs); a stage's look; and a new hub's
+ * first screens. The person's picks on the decision
  * page `onboarding-design` set each.
  */
+import type { HarnessKind } from "../harness/kinds";
 import type {
   OfferedTemplate,
   StageColor,
@@ -262,33 +263,102 @@ export const stageLookWords = {
 } as const;
 
 /**
- * The first-run row on the fleet board: the steps to a first project, each
- * ticking as the hub finds it done, in the shape of the tailnet HTTPS row.
+ * A new hub's onboarding (dashboard first-run/): the computer, an agent on
+ * it signed in, the folder the work runs in and the first request, asked
+ * only for what isn't settled already.
  */
 export const firstRunWords = {
-  title: "Your first project",
-  /** Said before a done step's label, for a screen reader. */
-  stepDone: "Done:",
-  meta: (done: number, total: number) => `Onboarding, ${done} of ${total} done`,
-  machine: "Add a machine",
-  machineNote: "Caw and every session run on a machine you add.",
-  machineOnline: (name: string) => `${name} is online`,
-  machineOffline: (name: string) =>
-    `${name} is offline. Start its agent there.`,
-  harness: "Sign in to a harness on it",
-  harnessNote: (name: string) => `Claude Code, OpenCode or pi on ${name}.`,
-  harnessDone: (harness: string, name: string) =>
-    `${harness} is signed in on ${name}`,
-  signIn: "Sign in",
-  relay: "Watch a project's browser from your phone",
-  relayNote:
-    "The stream relay carries a project's Chrome to your phone when you're off the tailnet.",
-  relayLater: "Later",
-  relaySetUp: "Set up",
-  relayAnswered: "Kept for later in Settings › Browsers",
-  relayLive: "The stream relay is set up",
-  project: "Make your first project",
-  newProject: "New project",
-  /** Caw's line when the first machine registers (his arrival). */
-  arrived: (name: string) => `${name} joined. Caw runs here now.`,
+  /** The screen, for a screen reader. */
+  title: "Set up CawCo",
+  skip: "Skip",
+  back: "Back",
+  ask: {
+    title: "What do you want done first?",
+    /** The field at rest: one plain request, in the folder it would run in. */
+    placeholder: (folder: string | null) =>
+      folder ? `Find and fix a bug in ${folder}` : "Find and fix a bug",
+    label: "Your first request",
+    start: "Start",
+    starting: "Starting…",
+    startingIn: (agent: string, folder: string) =>
+      folder ? `Starting ${agent} in ${folder}` : `Starting ${agent}`,
+    /** The agent is signed out, and nothing is typed yet. */
+    signIn: (account: string) => `Sign in to ${account}`,
+    /** The agent is signed out, and a request waits: signing in starts it. */
+    signInAndStart: "Sign in and start",
+    /** The computer's own Claude login found: what starting on it does to the terminal's. */
+    takesOver:
+      "Start moves this Claude login into CawCo, so Claude Code in your terminal will ask you to sign in again.",
+    separately: "Sign in separately instead",
+    /** What is still being read before a start can go: the agent's models, right after a sign-in. */
+    readying: (agent: string) => `Getting ${agent} ready…`,
+    installing: (agent: string) => `Installing ${agent}…`,
+    notStarted: "Your request didn't start",
+    /** An agent whose install failed, or one too old to run. */
+    mend: (state: "failed" | "outdated", agent: string) =>
+      state === "failed" ? `Install ${agent} again` : `Update ${agent}`,
+  },
+  agents: {
+    label: "Agent",
+    signedOut: "Signed out",
+    installing: "Installing",
+    failed: "Didn't install",
+    outdated: "Needs an update",
+  },
+  folders: {
+    title: (machine: string) => `Folder on ${machine}`,
+    other: "Another folder",
+    otherLine: "Browse, or clone a repository",
+    /** The folder a person with none yet starts in, made as the work starts. */
+    fresh: "New folder",
+  },
+  /** No agent on the computer: one is put there. */
+  install: {
+    title: "Choose an agent to install",
+    /** What each one is used with: the account a person needs for it. */
+    uses: {
+      claude: "Uses your Claude plan or an Anthropic key",
+      codex: "Uses your ChatGPT plan or an OpenAI key",
+      opencode: "Uses any provider's key, or a free model",
+      pi: "Uses any provider's key, or your ChatGPT plan",
+      agy: "Uses your Google account",
+    } satisfies Record<HarnessKind, string>,
+  },
+  signIn: {
+    /** Which account the agent signs in with, where it takes several. */
+    which: (agent: string) => `Which account should ${agent} use?`,
+    another: "Use another account",
+    opening: (account: string) => `Opening ${account}'s sign-in…`,
+    /** The tab didn't open, or its link lapsed. */
+    closed: (account: string) => `Sign in to ${account}`,
+    open: "Open sign-in page",
+    openAgain: "Open the page again",
+    paste: (account: string) => `Paste the code from ${account}`,
+    /** The code is this page's to show: it is typed on the provider's. */
+    enter: (account: string) => `Enter this code at ${account}`,
+    key: (account: string) => `Paste your ${account}`,
+    keyLabel: "Key",
+    act: "Sign in",
+    checking: "Checking…",
+    newCode: "Get a new code",
+    expired: "That code expired.",
+    done: (who: string | null) => (who ? `Signed in as ${who}` : "Signed in"),
+    /** Over the request that goes once the sign-in is done. */
+    then: "Then this starts",
+  },
+  machine: {
+    none: "Connect a computer",
+    connect: "Connect",
+    noneLine: "Your agents and folders are read from it.",
+    offline: (name: string) => `${name} isn't connected`,
+    offlineLine: "Run this in a terminal on it. This page goes on by itself.",
+    command: "cawco service restart agent",
+    commandLabel: "The command that connects this computer again",
+    copy: "Copy the command",
+    waiting: (name: string) => `Let ${name} in?`,
+    waitingLine: "It asks to join. Agents run on it once it's in.",
+    admit: "Let it in",
+    refuse: "Refuse",
+    notAnswered: "The hub didn't take that answer",
+  },
 } as const;

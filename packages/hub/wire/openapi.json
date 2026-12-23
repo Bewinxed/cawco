@@ -9183,6 +9183,33 @@
         }
       }
     },
+    "/api/first-run/ended": {
+      "post": {
+        "operationId": "postApiFirstRunEnded",
+        "responses": {
+          "200": {
+            "description": "postApiFirstRunEnded 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiFirstRunEnded200"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "postApiFirstRunEnded 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiFirstRunEnded422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/first-run/machine-welcomed": {
       "post": {
         "operationId": "postApiFirstRunMachineWelcomed",
@@ -58507,7 +58534,7 @@
         ]
       },
       "OwnToolsChosen": {
-        "description": "The fleet's choices as the hub holds them: each null until a person has\nmade it, so the first run asks it (dashboard home/first-run.svelte.ts).\nA null one is {@link OWN_TOOLS_DEFAULT}'s to a session.",
+        "description": "The fleet's choices as the hub holds them: each null until a person has\nmade it in Configure › Helpers & step lists. A null one is {@link OWN_TOOLS_DEFAULT}'s to a session.",
         "type": "object",
         "properties": {
           "helpers": {
@@ -63765,7 +63792,7 @@
         "type": "object",
         "properties": {
           "answered": {
-            "description": "The relay was offered and answered (Set up, or Later): the first-run\nrow's relay step stands ticked (home FirstRun), set up or not.",
+            "description": "The relay was offered and answered (Set up, or Later), set up or not.",
             "type": "boolean"
           },
           "asks": {
@@ -97494,10 +97521,14 @@
         "properties": {
           "machineWelcomed": {
             "type": "boolean"
+          },
+          "owed": {
+            "type": "boolean"
           }
         },
         "required": [
-          "machineWelcomed"
+          "machineWelcomed",
+          "owed"
         ]
       },
       "getApiFirstRun422": {
@@ -148287,15 +148318,70 @@
           }
         ]
       },
+      "postApiFirstRunEnded200": {
+        "type": "object",
+        "properties": {
+          "machineWelcomed": {
+            "type": "boolean"
+          },
+          "owed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "machineWelcomed",
+          "owed"
+        ]
+      },
+      "postApiFirstRunEnded422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
       "postApiFirstRunMachineWelcomed200": {
         "type": "object",
         "properties": {
           "machineWelcomed": {
             "type": "boolean"
+          },
+          "owed": {
+            "type": "boolean"
           }
         },
         "required": [
-          "machineWelcomed"
+          "machineWelcomed",
+          "owed"
         ]
       },
       "postApiFirstRunMachineWelcomed422": {

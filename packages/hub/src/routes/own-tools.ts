@@ -1,8 +1,8 @@
 /**
  * The fleet's helpers and step lists (core own-tools.ts): whether sessions
  * use CawCo's delegates and plan list or their agent's own subagents, to-do
- * list and plan mode. Read by the first run and Configure › Helpers & step
- * lists, written by either; each machine takes a change on its next fleet
+ * list and plan mode. Read and written by Configure › Helpers & step lists;
+ * each machine takes a change on its next fleet
  * sync, and a session as it starts.
  */
 import {

@@ -4,8 +4,8 @@
    * it stands, the success tick once it is taken), its label, muted once
    * done and read out with `doneWord` first, then what the row gives it
    * (`children`: its note and its control, in the label's column). The
-   * tailnet HTTPS row (NeedsCard) and the first-run row (FirstRun) draw
-   * their steps with it, in an `<ol role="list">` of their own.
+   * tailnet HTTPS row (NeedsCard) draws its steps with it, in an
+   * `<ol role="list">` of its own.
    */
   import type { Snippet } from "svelte";
   import { edgeVariants } from "#lib/components/ui/elevated/index.js";

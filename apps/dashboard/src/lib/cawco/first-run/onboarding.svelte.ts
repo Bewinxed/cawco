@@ -1,0 +1,485 @@
+/**
+ * A new hub's onboarding: where the person stands between opening CawCo and
+ * their first agent at work. It holds no steps to walk: what the computer,
+ * its agents and its folders are is read off the machine, and the one screen
+ * shown is the first thing not settled (a computer, an agent, a sign-in),
+ * else the request itself.
+ *
+ * The request is New Session's own draft and start (spawn/), so the hub's
+ * checks, its refusals and a reload in the middle go as they do there: the
+ * start is parked, the words stay until it took, and a failed one says why
+ * over them. What a sign-in was pressed for goes on by itself once it is
+ * done. The words are kept in the draft store and the picks in the tab, so
+ * a reload stands where it was.
+ */
+
+import type { ProviderChoice } from "@cawco/core/accounts";
+import { choiceKey } from "@cawco/core/accounts";
+import { detach } from "@cawco/core/detach";
+import type { HarnessKind } from "@cawco/core/harness/kinds";
+import { harnessName } from "@cawco/core/harness/kinds";
+import { machineLabel } from "@cawco/core/machine-names";
+import { onMount, tick, untrack } from "svelte";
+import { z } from "zod";
+import { failureWords } from "#lib/platform/hub-read.js";
+import { newId } from "#lib/platform/id.js";
+import { waiting } from "#lib/platform/motion/share.svelte.js";
+import { goto } from "$app/navigation";
+import { choicesOf } from "../accounts/model.svelte";
+import { fixHarness } from "../harness-block.svelte";
+import { waitingMachines } from "../hub-auth.svelte";
+import { conversationHref } from "../links";
+import { spawning } from "../spawn/new-session.svelte";
+import { NewSessionDraft } from "../spawn/new-session-draft.svelte";
+import { dropStart, parkKey } from "../spawn/parked.svelte";
+import { parkedStart } from "../spawn/parked-list.svelte";
+import { startSession } from "../spawn/start-session.svelte";
+import { HarnessKindSchema } from "../stored-shapes";
+import { moveHomeLogin, readHomeLogin } from "../stores/accounts.svelte";
+import { boardStore } from "../stores/board.svelte";
+import { firstRunLeaves, firstRunOver } from "../stores/first-run.svelte";
+import { TabDraft } from "../tab-draft.svelte";
+import { keepDraft } from "../transcript/keep-draft.svelte";
+import {
+  agentsOn,
+  type FoundAgent,
+  type FoundFolder,
+  foldersOn,
+  freshFolder,
+} from "./found";
+import { SigningIn, usualWay } from "./signing-in.svelte";
+
+/** The draft store's box for the first request. */
+const WORDS_BOX = "first-run";
+
+/** How long the conversation has to draw the message the words travel into; past it the screen goes without them. Our call. */
+const LANDS_MS = 1500;
+
+/** Once what departed under `key` has been taken by where it lands. */
+const landed = (key: string): Promise<void> =>
+  new Promise((done) => {
+    const until = performance.now() + LANDS_MS;
+    const look = () => {
+      if (waiting(key) && performance.now() < until) {
+        requestAnimationFrame(look);
+      } else {
+        done();
+      }
+    };
+    look();
+  });
+
+/** Claude Code with no account of CawCo's to run on: the one agent whose terminal login CawCo can take over. */
+const claudeOut = (agent: FoundAgent): boolean =>
+  agent.kind === "claude" && agent.state === "signed-out";
+
+/** The screen shown: the first thing not settled. */
+export type OnboardingStep =
+  "reading" | "machine" | "agent" | "sign-in" | "ask";
+
+export class Onboarding {
+  readonly draft: NewSessionDraft;
+  readonly #kept = new TabDraft(
+    "cawco:first-run",
+    z.object({
+      /** The agent picked, or put on the computer here. */
+      harness: HarnessKindSchema.nullable(),
+      /** The folder picked; null: the first found. */
+      folder: z.string().nullable(),
+      /** The account being signed in, by its way's key; `""` while the ways are listed. */
+      way: z.string().nullable(),
+      /** The sign-in was pressed for the request: it starts once signed in. */
+      goesOn: z.boolean(),
+    }),
+    () => ({ harness: null, folder: null, way: null, goesOn: false })
+  );
+  readonly #words: { discard: () => void };
+  /** The folders found on the computer; null until it has answered. */
+  folders = $state.raw<FoundFolder[] | null>(null);
+  #signing = $state.raw<SigningIn | null>(null);
+  /** Who the computer's own Claude Code is signed in as, for its terminal. */
+  #home = $state<string | null>(null);
+  /** That login is moving into CawCo, for the request to start on. */
+  moving = $state(false);
+  /** An install the machine never took, or a login that didn't move: why. */
+  refused = $state<string | null>(null);
+  #opening = false;
+  /** The row the request is sent as, which its words land in. */
+  #command = "";
+
+  constructor() {
+    const left = parkedStart(spawning.shown);
+    this.draft = new NewSessionDraft({}, left?.draft);
+    this.#words = keepDraft(
+      this.draft.prompt,
+      () => {
+        const { shown } = spawning;
+        return shown && parkedStart(shown) ? parkKey(shown) : WORDS_BOX;
+      },
+      { words: () => left?.draft.prompt ?? "" }
+    );
+    onMount(() => this.#kept.keep());
+
+    // The draft follows what is picked here: the agent, its computer, the folder.
+    $effect(() => {
+      const { machine, agent, folder } = this;
+      untrack(() => {
+        if (machine) {
+          this.draft.machineIds = [machine.machineId];
+        }
+        if (agent) {
+          this.draft.harnessPick = agent.kind;
+        }
+        if (folder && this.draft.repo === undefined) {
+          this.draft.cwd = folder.path;
+        }
+      });
+    });
+    // The computer's folders, read once it is there.
+    const online = $derived(
+      this.machine?.status === "online" ? this.machine.machineId : null
+    );
+    $effect(() => {
+      const id = online;
+      if (!id) {
+        return;
+      }
+      let here = true;
+      const home = untrack(() => this.machine?.home);
+      detach(
+        foldersOn(id, home).then((found) => {
+          if (here) {
+            this.folders = found;
+          }
+        }),
+        "foldersOn"
+      );
+      return () => {
+        here = false;
+      };
+    });
+    // A Claude signed out in CawCo may be signed in for the terminal.
+    const out = $derived(this.agents?.some(claudeOut) === true);
+    $effect(() => {
+      const id = online;
+      if (!(id && out)) {
+        return;
+      }
+      let here = true;
+      detach(
+        readHomeLogin(id).then((who) => {
+          if (here) {
+            this.#home = who;
+          }
+        }),
+        "readHomeLogin"
+      );
+      return () => {
+        here = false;
+      };
+    });
+    // A sign-in a reload left under way is taken up again, once the
+    // accounts it is read from are here.
+    $effect(() => {
+      const { way } = this.#kept.value;
+      const { machine, agent } = this;
+      if (!way || this.#signing || !machine || !agent) {
+        return;
+      }
+      const row = choicesOf().find((one) => choiceKey(one) === way);
+      if (row) {
+        untrack(() => {
+          this.#signing = new SigningIn(agent.kind, machine.machineId, row);
+        });
+      }
+    });
+    // Its request goes by itself: signed in, once the hub says it can start.
+    $effect(() => {
+      if (
+        this.#kept.value.goesOn &&
+        this.step === "ask" &&
+        this.ready &&
+        this.draft.holds.length === 0 &&
+        !this.draft.check.pending &&
+        this.draft.checked
+      ) {
+        untrack(() => this.#start());
+      }
+    });
+    // It started: its conversation opens, the words travelling into it.
+    $effect(() => {
+      const start = this.showing;
+      if (start?.state === "started" && start.target) {
+        const { id, target } = start;
+        untrack(() => detach(this.#open(id, target), "open"));
+      }
+    });
+  }
+
+  // ── What is there ──────────────────────────────────────────────────────
+  /** The computer: the one online, else the one known. */
+  readonly machine = $derived(
+    boardStore.machines.find((one) => one.status === "online") ??
+      boardStore.machines[0] ??
+      null
+  );
+  /** One that asks to join, while none has. */
+  readonly waiting = $derived(waitingMachines()[0] ?? null);
+  readonly machineName = $derived(
+    this.machine ? machineLabel(this.machine.hostname) : ""
+  );
+  /** The agents on it; null until it has said. */
+  readonly agents = $derived.by((): FoundAgent[] | null =>
+    this.machine?.harnesses ? agentsOn(this.machine) : null
+  );
+  /** The agent the request goes to: the pick, else the first that can start, else the first there. */
+  readonly agent = $derived.by((): FoundAgent | null => {
+    const all = this.agents ?? [];
+    const { harness } = this.#kept.value;
+    return (
+      all.find((one) => one.kind === harness) ??
+      all.find((one) => one.state === "ready") ??
+      all[0] ??
+      null
+    );
+  });
+  /** The folders offered: those found, with one picked by hand before them; the fresh one where there is none. */
+  readonly offered = $derived.by((): FoundFolder[] => {
+    const found = this.folders ?? [];
+    const { folder } = this.#kept.value;
+    const shown = found.length > 0 ? found : [freshFolder()];
+    return folder && !shown.some((one) => one.path === folder)
+      ? [
+          {
+            path: folder,
+            name: folder.split("/").filter(Boolean).at(-1) ?? folder,
+          },
+          ...shown.slice(0, 3),
+        ]
+      : shown;
+  });
+  /** The folder the work runs in; null until the computer's are read. */
+  readonly folder = $derived.by((): FoundFolder | null => {
+    if (this.folders === null) {
+      return null;
+    }
+    const { folder } = this.#kept.value;
+    return (
+      this.offered.find((one) => one.path === folder) ?? this.offered[0] ?? null
+    );
+  });
+  /** None of the person's own folders was found: the one offered is made as the work starts. */
+  readonly fresh = $derived(this.folders?.length === 0);
+
+  readonly showing = $derived(parkedStart(spawning.shown));
+  readonly starting = $derived(
+    this.showing?.state === "running" || this.showing?.state === "started"
+  );
+  readonly signing = $derived(this.#signing);
+  /** The ways to sign in are listed, none picked yet. */
+  readonly choosing = $derived(this.#kept.value.way === "");
+  readonly goesOn = $derived(this.#kept.value.goesOn);
+
+  /** The agent has no sign-in to start on: by the machine's report, else by the hub's check of the start. */
+  readonly signedOut = $derived.by(
+    () =>
+      this.agent?.state === "signed-out" ||
+      this.draft.refusal?.fix === "sign-in"
+  );
+  /** The login the computer has already for the agent, which a start can take over: who it is. */
+  readonly login = $derived.by((): string | null =>
+    this.agent && claudeOut(this.agent) ? this.#home : null
+  );
+  /** The agent is there and signed in. */
+  readonly ready = $derived(this.agent?.state === "ready" && !this.signedOut);
+  /** The account a sign-in is to: the agent's usual one, else the agent itself. */
+  readonly accountName = $derived.by(() => {
+    if (!this.agent) {
+      return "";
+    }
+    return usualWay(this.agent.kind)?.name ?? this.agent.name;
+  });
+
+  readonly step = $derived.by((): OnboardingStep => {
+    if (this.starting) {
+      return "ask";
+    }
+    if (!boardStore.fleetRead) {
+      return "reading";
+    }
+    if (this.machine?.status !== "online") {
+      return "machine";
+    }
+    if (this.agents === null) {
+      return "reading";
+    }
+    if (this.agents.length === 0) {
+      return "agent";
+    }
+    return this.#kept.value.way === null ? "ask" : "sign-in";
+  });
+
+  // ── What the person does ───────────────────────────────────────────────
+  pickAgent(kind: HarnessKind): void {
+    this.#kept.value.harness = kind;
+    this.#kept.value.goesOn = false;
+  }
+
+  pickFolder(path: string): void {
+    this.draft.repo = undefined;
+    this.#kept.value.folder = path;
+    this.draft.cwd = path;
+  }
+
+  /** Puts an agent on the computer; the request can be written meanwhile. */
+  async install(kind: HarnessKind): Promise<void> {
+    const { machine } = this;
+    if (!machine) {
+      return;
+    }
+    this.pickAgent(kind);
+    this.refused = null;
+    try {
+      const read = await fixHarness(machine.machineId, kind);
+      if (read.kind === "unanswered") {
+        this.refused = `${harnessName(kind)}: ${this.machineName} didn't answer.`;
+      }
+    } catch (error) {
+      this.refused = failureWords(error);
+    }
+  }
+
+  /** Signs the agent in: straight to its usual account, or to the ways it takes. Called in the press itself, which opens the tab. */
+  signIn(): void {
+    if (!(this.agent && this.machine)) {
+      return;
+    }
+    this.#kept.value.goesOn = this.draft.prompt.text.trim() !== "";
+    const usual = usualWay(this.agent.kind);
+    if (usual) {
+      this.signInWith(usual);
+    } else {
+      this.#kept.value.way = "";
+    }
+  }
+
+  /** One way picked: its sign-in begins, but for a key, which is typed first. */
+  signInWith(way: ProviderChoice): void {
+    const { agent, machine } = this;
+    if (!(agent && machine)) {
+      return;
+    }
+    const before = this.#signing;
+    if (before && choiceKey(before.way) !== choiceKey(way)) {
+      detach(before.leave(), "leave");
+    }
+    const next =
+      before && choiceKey(before.way) === choiceKey(way)
+        ? before
+        : new SigningIn(agent.kind, machine.machineId, way);
+    this.#signing = next;
+    this.#kept.value.way = choiceKey(way);
+    if (next.flow?.phase === "idle") {
+      detach(next.open(), "open the sign-in");
+    }
+  }
+
+  /** Lists every way the agent signs in. */
+  otherWays(): void {
+    this.#kept.value.way = "";
+  }
+
+  /** Back to the request, the sign-in's link or code kept for a return. */
+  back(): void {
+    this.#kept.value.way = null;
+    this.#kept.value.goesOn = false;
+  }
+
+  /** The sign-in is done: back to the request, which goes if it was waiting. */
+  async signedIn(): Promise<void> {
+    const signing = this.#signing;
+    this.#kept.value.way = null;
+    this.#signing = null;
+    await signing?.settle();
+  }
+
+  /** Takes the computer's own login over for CawCo, then the request goes. */
+  async #takeOver(): Promise<void> {
+    const { machine } = this;
+    if (!machine || this.moving || this.draft.prompt.text.trim() === "") {
+      return;
+    }
+    this.moving = true;
+    this.refused = null;
+    try {
+      await moveHomeLogin(machine.machineId);
+      this.#kept.value.goesOn = true;
+    } catch (error) {
+      this.refused = failureWords(error);
+    } finally {
+      this.moving = false;
+    }
+  }
+
+  /** The one press: signs in where that is what is missing, else starts. */
+  send(): void {
+    if (this.starting) {
+      return;
+    }
+    if (this.login) {
+      detach(this.#takeOver(), "takeOver");
+      return;
+    }
+    if (this.signedOut) {
+      this.signIn();
+      return;
+    }
+    this.#start();
+  }
+
+  /** What keeps a start back, said where the press is; null while nothing does. */
+  readonly held = $derived.by((): string | null => {
+    const failed = this.showing?.state === "failed" ? this.showing.error : null;
+    return failed ?? this.draft.holds[0]?.words ?? null;
+  });
+
+  #start(): void {
+    if (this.draft.prompt.text.trim() === "" || this.draft.holds.length > 0) {
+      return;
+    }
+    this.#kept.value.goesOn = false;
+    this.#command = newId();
+    spawning.shown = startSession(this.draft, spawning.shown, this.#command);
+  }
+
+  /** The key the words travel under, into the message they became. */
+  readonly share = $derived(`sent:${this.showing ? this.#command : ""}`);
+
+  /** The app comes in under this screen on the conversation, and the screen goes once its words have left for it. */
+  async #open(id: string, target: string): Promise<void> {
+    if (this.#opening) {
+      return;
+    }
+    this.#opening = true;
+    const { share } = this;
+    firstRunLeaves();
+    await tick();
+    await goto(conversationHref(target, boardStore.instanceIndex));
+    await landed(share);
+    dropStart(id);
+    spawning.shown = null;
+    this.#over();
+  }
+
+  /** Past it with nothing started: the app as it stands. */
+  skip(): void {
+    detach(this.#signing?.leave() ?? Promise.resolve(), "leave");
+    this.#over();
+  }
+
+  #over(): void {
+    this.#words.discard();
+    this.#kept.clear();
+    firstRunOver();
+  }
+}

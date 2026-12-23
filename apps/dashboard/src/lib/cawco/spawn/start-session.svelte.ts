@@ -58,7 +58,11 @@ function remember(picks: SessionDraft): void {
   rememberMachine(picks.machineIds);
 }
 
-async function spawnAll(id: string, picks: SessionDraft): Promise<void> {
+async function spawnAll(
+  id: string,
+  picks: SessionDraft,
+  firstCommandId?: string
+): Promise<void> {
   // Each session's id is minted before it is asked for: a reload while the
   // hub answers finds it on the board (spawn/parked).
   const asks = picks.machineIds.map((machineId) => ({
@@ -79,6 +83,8 @@ async function spawnAll(id: string, picks: SessionDraft): Promise<void> {
       instanceId,
       machineId,
       projectId: attachable(picks, machineId),
+      // The words travel into one row: the first session's.
+      firstCommandId: first ? undefined : firstCommandId,
     });
     const spawned = answeredOr(
       machineId,
@@ -146,11 +152,14 @@ async function continueIt(
 
 /**
  * Parks the form's start in place of `replacing` (the failed start it
- * showed) and runs it there. Returns the parked start's id.
+ * showed) and runs it there. `firstCommandId` is the id its first prompt
+ * goes under, for a surface whose words travel into that row. Returns the
+ * parked start's id.
  */
 export function startSession(
   draft: NewSessionDraft,
-  replacing: string | null
+  replacing: string | null,
+  firstCommandId?: string
 ): string {
   const id = newId();
   const { continueFrom, fork, move } = draft;
@@ -211,7 +220,7 @@ export function startSession(
       }
     );
   } else {
-    run = spawnAll(id, picks);
+    run = spawnAll(id, picks, firstCommandId);
   }
   detach(
     run.catch((cause: unknown) => {

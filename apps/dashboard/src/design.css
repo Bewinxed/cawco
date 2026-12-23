@@ -3329,6 +3329,12 @@
   animation: ns-in var(--duration-slow) var(--ease-out) var(--delay, 0s)
     backwards;
 }
+/* A headline's word standing up out of its own line (first-run/Headline),
+   each `--delay` after the one before it. */
+@utility animate-word-rise {
+  animation: word-rise calc(var(--duration-slow) * 2) var(--ease-out)
+    var(--delay, 0s) backwards;
+}
 @utility animate-wave-arrive {
   animation: wave-draw var(--duration-slow) var(--ease-out)
     calc(var(--duration-base) + var(--lead)) backwards;
@@ -3818,6 +3824,11 @@
   to {
     opacity: 1;
     transform: none;
+  }
+}
+@keyframes word-rise {
+  from {
+    transform: translateY(110%);
   }
 }
 /* A chosen row's check fades in where it stands: it never scales. */
