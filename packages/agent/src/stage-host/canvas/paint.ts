@@ -113,7 +113,7 @@ const drawsOwn = (
   (inked(style.backgroundColor) && wide < across - 1);
 
 /** Whether element `el` puts ink on its box: an empty box widened round a button for a finger, or one that only places what it holds, puts none. */
-const inks = (el: Element, style: CSSStyleDeclaration): boolean =>
+export const inks = (el: Element, style: CSSStyleDeclaration): boolean =>
   REPLACED.test(el.localName) ||
   el.namespaceURI === SVG ||
   inked(style.backgroundColor) ||
@@ -125,7 +125,7 @@ const INSET = /^inset\((?<sides>.+?)(?:\s+round\s.*)?\)$/u;
 const CLIP = /^rect\((?<sides>.+)\)$/u;
 
 /** Whether `style` clips box `box` to nothing: `clip-path: inset(50%)` and its like, or `clip: rect(0, 0, 0, 0)`, what a word meant for a reader alone is drawn with. */
-function clippedAway(style: CSSStyleDeclaration, box: DOMRect): boolean {
+export function clippedAway(style: CSSStyleDeclaration, box: DOMRect): boolean {
   const { clipPath, position } = style;
   const inset = INSET.exec(clipPath)?.groups?.sides;
   if (inset) {
@@ -138,7 +138,10 @@ function clippedAway(style: CSSStyleDeclaration, box: DOMRect): boolean {
       px(left, box.width) + px(right, box.width) >= box.width
     );
   }
-  const rect = position === "absolute" && CLIP.exec(style.clip)?.groups?.sides;
+  // CSS Masking, "clip": it applies to a box placed `absolute` or `fixed`.
+  const rect =
+    (position === "absolute" || position === "fixed") &&
+    CLIP.exec(style.clip)?.groups?.sides;
   if (rect) {
     const [top = 0, right = 0, bottom = 0, left = 0] = rect
       .split(COMMAS)
