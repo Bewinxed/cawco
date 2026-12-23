@@ -1,6 +1,9 @@
 /** Messages sent to a session: recorded, owed, held, answered. */
 
+import { parseAskAnswered } from "@cawco/core/asks";
 import type { HubEnvelope } from "@cawco/core/envelopes";
+import { ASK_ORIGIN } from "@cawco/core/harness/kinds";
+import { readMarkerTag } from "@cawco/core/injected";
 import type { Envelope, SendPayload } from "@cawco/core/protocol";
 import type { NeutralUserMessage } from "@cawco/core/session-messages";
 import {
@@ -13,6 +16,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lt,
   ne,
   notInArray,
   notLike,
@@ -64,11 +68,24 @@ const wordsOf = ({ message }: NeutralUserMessage): string =>
         .flatMap((block) => (block.type === "text" ? [block.text] : []))
         .join("\n\n");
 
-/** What a send says, as another reads of it: the words it carries, or the line its notice is told in. */
-export const saidWords = ({ body }: Pick<SentMessageRow, "body">): string =>
-  body.origin?.kind === "system" && body.origin.line
-    ? body.origin.line
-    : wordsOf(body);
+/** What a send says, as another reads of it: the words it carries, less the tag they open with, or the line its notice is told in. */
+export const saidWords = ({ body }: Pick<SentMessageRow, "body">): string => {
+  if (body.origin?.kind === "system" && body.origin.line) {
+    return body.origin.line;
+  }
+  const words = wordsOf(body);
+  return body.origin?.kind === "system"
+    ? (readMarkerTag(words)?.rest ?? words)
+    : words;
+};
+
+/** The ask whose answer a send tells its session, by id (core `askAnsweredText`); undefined for any other. */
+export const answeredAskOf = ({
+  body,
+}: Pick<SentMessageRow, "body">): string | undefined =>
+  body.origin?.kind === "system" && body.origin.name === ASK_ORIGIN
+    ? parseAskAnswered(wordsOf(body))?.id
+    : undefined;
 
 /** A send as it is recorded: its row's columns, its body, and none of the columns its body writes ({@link bodyColumns}). */
 export type NewSend = Omit<
@@ -134,6 +151,13 @@ export const keptSend = ({
   verb === "send" ? { ...kept, verb } : undefined;
 
 export interface SendsDb {
+  /** What `id` was last asked before `at`, of the messages {@link turnAsks} counts. */
+  readonly askedBefore: (
+    id: string,
+    at: Date,
+    carriesOn: readonly string[],
+    carriesOnAs: string
+  ) => SentMessageRow | undefined;
   /** The session's turn ended. */
   readonly closeTurn: (id: string) => void;
   /** When a session last started again fresh; null when it never did. */
@@ -325,6 +349,30 @@ export interface SendsDb {
 export const sendsDb = (core: DbCore): SendsDb => {
   const { db } = core;
 
+  /** The messages `id` read that asked it something: none of CawCo's quiet notes, nor a word that carries an earlier turn on. */
+  const asking = (
+    id: string,
+    carriesOn: readonly string[],
+    carriesOnAs: string
+  ) =>
+    and(
+      eq(sentMessages.instanceId, id),
+      isNotNull(sentMessages.readAt),
+      or(
+        isNull(sentMessages.originKind),
+        ne(sentMessages.originKind, "system"),
+        and(
+          eq(sentMessages.mode, "turn"),
+          or(
+            isNull(sentMessages.originName),
+            and(
+              notInArray(sentMessages.originName, [...carriesOn]),
+              notLike(sentMessages.originName, `${carriesOnAs}%`)
+            )
+          )
+        )
+      )
+    );
   /** Whole sends, each row with its body. */
   const sends = () =>
     db
@@ -696,25 +744,16 @@ export const sendsDb = (core: DbCore): SendsDb => {
         .all();
       return { read: read ?? null, person: person ?? null };
     },
-    turnAsks: (id, since, carriesOn, carriesOnAs) => {
-      const asked = and(
-        eq(sentMessages.instanceId, id),
-        isNotNull(sentMessages.readAt),
-        or(
-          isNull(sentMessages.originKind),
-          ne(sentMessages.originKind, "system"),
-          and(
-            eq(sentMessages.mode, "turn"),
-            or(
-              isNull(sentMessages.originName),
-              and(
-                notInArray(sentMessages.originName, [...carriesOn]),
-                notLike(sentMessages.originName, `${carriesOnAs}%`)
-              )
-            )
-          )
+    askedBefore: (id, at, carriesOn, carriesOnAs) =>
+      sends()
+        .where(
+          and(asking(id, carriesOn, carriesOnAs), lt(sentMessages.readAt, at))
         )
-      );
+        .orderBy(desc(sentMessages.readAt))
+        .limit(1)
+        .get(),
+    turnAsks: (id, since, carriesOn, carriesOnAs) => {
+      const asked = asking(id, carriesOn, carriesOnAs);
       const now = sends()
         .where(and(asked, since ? gt(sentMessages.readAt, since) : undefined))
         .orderBy(asc(sentMessages.readAt))
