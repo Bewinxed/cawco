@@ -56,6 +56,7 @@
     IconUndock,
   } from "#lib/icons.js";
   import { appear, revealOn } from "#lib/platform/arrives.js";
+  import { frameSize } from "#lib/platform/frame-observer.js";
   import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
   import { theme } from "#lib/theme.svelte.js";
   import AskHere from "../AskHere.svelte";
@@ -454,6 +455,13 @@
    * lighter curve inside the card's ring.
    */
   const covered = $derived(well.kind !== "ready");
+  /** A page stands drawn and its hub can't be reached (pane-doc `linkDown`): a canvas says it itself, and a browser keeps nothing in a doc. */
+  const hubAway = $derived(
+    paneDoc.linkDown !== null &&
+      !(covered || paneSubject.isCanvas || paneSubject.isBrowser)
+  );
+  /** The pane's own line's height as it stands over the page's foot, 0 with none: the tools stand clear of it. */
+  let lineHeight = $state(0);
 
   /** The title the artifact's agent wrote: the head says it, and the panel's region is named by it. */
   const artifactName = $derived(paneSubject.artifact?.title ?? "");
@@ -1995,26 +2003,39 @@
       })}
     </div>
   {/if}
-  {#if paneNotice.failure}
-    <!-- The pane's own line: a frame's failure. -->
+  {const line = $derived(
+    paneNotice.failure ??
+      (hubAway
+        ? { message: commentWords.hubAway, again: "link" as const }
+        : null)
+  )}
+  {#if line}
+    <!-- The pane's own line: a frame's failure, or the hub not reached. -->
     <div
       data-slot="failure"
       data-pane-failure
       data-safe-bottom
+      {@attach frameSize(
+        (node: HTMLElement) => node.offsetHeight,
+        (height) => {
+          lineHeight = height;
+        }
+      )}
       class="absolute inset-x-0 bottom-0 p-inset pb-safe-inset"
       transition:appear
     >
       <Alert variant="destructive">
         <AlertTitle
-          ><span class="text-pretty wrap-anywhere"
-            >{paneNotice.failure.message}</span
+          ><span class="text-pretty wrap-anywhere">{line.message}</span
           ></AlertTitle
         >
-        {#if paneNotice.failure.again === "reload"}
+        {#if line.again}
           <AlertAction>
             <Button
               label={commonWords.tryAgain}
-              onclick={previewFrame.retry}
+              onclick={line.again === "link"
+                ? paneDoc.relink
+                : previewFrame.retry}
               pending={previewFrame.retrying}
               pendingLabel={previewWords.reloading}
               size="sm"
@@ -2031,7 +2052,7 @@
   {#if !(paneSubject.isCanvas || paneSubject.isBrowser || paneSheet.inGraph || (paneQuestions.walk.docked && paneQuestions.walk.open)) && changeTour.pageFoot !== null}
     <PreviewTools
       away={typingInPage}
-      lift={changeTour.pageFoot}
+      lift={Math.max(changeTour.pageFoot, line ? lineHeight : 0)}
       bind:height={changeTour.toolsHeight}
     >
       {@render modeBar()}

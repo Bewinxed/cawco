@@ -29,6 +29,7 @@ import {
   type ArtifactView,
   type DocSync,
   joinArtifact,
+  keepOpenWrites,
   LINK_DOWN_MS,
   type ListHold,
 } from "./artifact-doc";
@@ -43,6 +44,13 @@ const refusedKey = (id: string) => `cawco-refused-replies:${id}`;
 const sendRefusedKey = (id: string) => `cawco-refused-send:${id}`;
 /** The person's comments the hub refused, whole. */
 const refusedPinsKey = (id: string) => `cawco-refused-comments:${id}`;
+/**
+ * How long the page's link has to come back once the pane's own stands,
+ * before the page is read as standing where the hub serves it no more, ms:
+ * past y-websocket's longest wait between two tries (2.5 s) and an entry
+ * made beside it. Our call.
+ */
+const GONE_AFTER_MS = 6000;
 /** What closed the page's link, as the page said it (artifact.ts `closedBecause`). */
 const lostWhy = (error: unknown): string =>
   typeof error === "string" ? error : previewWords.linkClosed;
@@ -209,7 +217,9 @@ export class PaneDoc {
    * has stood lost {@link LINK_DOWN_MS} (the pane's own is graced in
    * artifact-doc.ts), or fell silent (core doc-link.ts `SILENT_MS`), so a
    * drop y-websocket reopens says nothing; what
-   * closed it, word for word. What the person marks meanwhile is kept on
+   * closed it, word for word. The pane's own line over the page says the hub
+   * can't be reached while it stands: what the person picks then is on the
+   * page alone, and reaches the hub once it is back. What the person marks meanwhile is kept on
    * the device (artifact-doc.ts, overlay artifact.ts).
    */
   readonly linkDown = $derived(
@@ -346,6 +356,16 @@ export class PaneDoc {
       if (this.pageDown) {
         untrack(() => this.enterAgain(false));
       }
+    });
+    // The hub is back on the pane's link and the page's stays lost: its address is another's by now.
+    $effect(() => {
+      if (!(this.pageDown && this.docSync.state === "synced")) {
+        return;
+      }
+      const gone = setTimeout(() => {
+        this.leaveGone();
+      }, GONE_AFTER_MS);
+      return () => clearTimeout(gone);
     });
     $effect(() => {
       const id = this.#deps.paneSubject.artifactId;
@@ -615,6 +635,31 @@ export class PaneDoc {
     }
     this.#deps.previewFrame.post({ type: "cawco:reconnect" });
   }
+
+  /**
+   * The page stands at an address the hub serves it no more at (its port
+   * went to another while the tab slept, hub preview-ports.ts
+   * `reclaimOne`), so its own link never comes back: what it shows that the
+   * hub never had is kept first, over the pane's link (artifact-doc.ts
+   * `keepOpenWrites`), and then the page is loaded where it is served now.
+   * One whose writes weren't kept stays as it stands, the pane's own line
+   * saying the hub can't be reached, until the pane's link next comes back.
+   */
+  leaveGone = async (): Promise<void> => {
+    const id = this.#deps.paneSubject.artifactId;
+    if (!id) {
+      return;
+    }
+    try {
+      await keepOpenWrites(this.#deps.instanceId(), id);
+    } catch (error) {
+      console.warn("[cawco] this page's writes weren't kept:", error);
+      return;
+    }
+    if (this.pageDown && id === this.#deps.paneSubject.artifactId) {
+      this.#deps.previewFrame.loadElsewhere();
+    }
+  };
 
   /** The pins the page said it doesn't draw, and why (`cawco:pins-unplaced`), every one each time: each keeps when it was first heard so. */
   heardUnplaced(message: Record<string, unknown>) {

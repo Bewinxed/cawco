@@ -30,8 +30,7 @@ import {
   PREVIEW_PORTS_TEXT,
 } from "./config";
 import type { ArtifactRow } from "./db/artifacts";
-import { isLoadOrigin, type PreviewsDb, projectOfOrigin } from "./db/previews";
-import type { HubLifetimeShape, HubTimer } from "./lifetime";
+import { type PreviewsDb, projectOfOrigin } from "./db/previews";
 import {
   type HostPattern,
   hostFor,
@@ -175,14 +174,6 @@ export function previewFrame(
 /** How long the machine's listener has to answer the hub's ping. Our call: under the pane's own 10 s for the whole probe. */
 const PING_RELAY_MS = 5000;
 
-/**
- * How long a load's own origin keeps its port with no socket open on it:
- * longer than a reload, a dropped link's way back or a tab put to sleep a
- * while, short against how fast the range's ports go. Our call, as long as
- * a released port's listener then stands for its stale addresses.
- */
-const LOAD_IDLE_MS = 15 * 60_000;
-
 /** How many ports an origin's address tries before it says none opens: each one another program held moves it on. Our call. */
 const READY_TRIES = 3;
 
@@ -319,10 +310,6 @@ export function createPreviewListeners(
     followed: (instanceId: string) => boolean;
     /** Origins that let their port go to another: what each shows is told again, without its old address. */
     letGo: (keys: string[]) => void;
-    /** Whether origin `key`, one load's own, keeps its port with no page on it (unsent-origins.ts). */
-    keepsLoad: (key: string) => boolean;
-    /** The hub's timers: a load's own origin gives its port back a while after its last socket closed. */
-    lifetime: Pick<HubLifetimeShape, "after" | "cancel">;
   },
   db: PreviewsDb,
   tailnet: Pick<TailnetHttpsService, "origin">,
@@ -391,45 +378,12 @@ export function createPreviewListeners(
     moved: server.stand,
   });
 
-  /**
-   * Each load's own origin with no socket open on it now, and its timer
-   * (db/previews.ts `loadOrigin`): an HTML page's or a folder preview's
-   * frame, or its own tab, takes an origin no other load ever asks for
-   * again, so once its page is gone its port would stand idle until the
-   * range ran full. It gives the port back {@link LOAD_IDLE_MS} after its
-   * last socket closed, or after it took the port when none ever opened;
-   * a socket that opens on it again first (a reload, a dropped link back)
-   * keeps it. Its listener then stands a while longer for a stale address
-   * (preview-server/listeners.ts `VACANT_HOLD_MS`).
-   */
-  const idleLoads = new Map<string, HubTimer>();
-  const idleLoad = (key: string): void => {
-    if (!isLoadOrigin(key) || watched.has(key) || deps.keepsLoad(key)) {
-      return;
-    }
-    deps.lifetime.cancel(idleLoads.get(key));
-    idleLoads.set(
-      key,
-      deps.lifetime.after("a load's idle origin", LOAD_IDLE_MS, () => {
-        idleLoads.delete(key);
-        if (!watched.has(key) && db.ports().some((row) => row.key === key)) {
-          ports.release(key);
-        }
-      })
-    );
-  };
-  const loadWatched = (key: string): void => {
-    deps.lifetime.cancel(idleLoads.get(key));
-    idleLoads.delete(key);
-  };
-
   /** Origin `key`'s address: its port, taken when it has none; refused as preview-ports.ts `open` refuses. */
   const address = (key: string) => {
     const port = ports.open(key);
     if (port instanceof ElysiaStatus) {
       return port;
     }
-    idleLoad(key);
     return addressAt(key, port);
   };
 
@@ -500,10 +454,6 @@ export function createPreviewListeners(
     /** Each kept port whose owner went let go, and the preview server stands its listeners on the rest. */
     start(): void {
       dropUnheld();
-      // A load's origin kept from before the hub started: given back unless its page's socket comes back.
-      for (const { key } of db.ports()) {
-        idleLoad(key);
-      }
       server.stand();
     },
 
@@ -514,10 +464,8 @@ export function createPreviewListeners(
     watched(key: string, on: boolean): void {
       if (on) {
         watched.add(key);
-        loadWatched(key);
       } else {
         watched.delete(key);
-        idleLoad(key);
       }
     },
 

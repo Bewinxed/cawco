@@ -17,9 +17,6 @@ import type { PreviewsDb } from "./db/previews";
 
 const KEPT_PATH = resolve(dirname(DB_PATH), "unsent-origins.json");
 
-/** How long a page's copy of an artifact stays on a device unopened (core doc-link.ts `tendDeviceDocs`), and so how long a load's own origin of before the update keeps its port for it. */
-const HELD_MS = 30 * 24 * 60 * 60_000;
-
 const keptSchema = z.object({
   at: z.number(),
   origins: z.array(z.object({ key: z.string(), port: z.number() })),
@@ -57,13 +54,9 @@ export const createUnsentOrigins = ({
     writeStateFileSync(KEPT_PATH, `${JSON.stringify(made)}\n`);
     return made;
   };
-  const { at, origins } = read();
+  const { origins } = read();
 
   return {
-    /** Whether origin `key`, one load's own, keeps its port with no page on it, for the words a device may still hold there. */
-    holds: (key: string): boolean =>
-      Date.now() - at < HELD_MS && origins.some((one) => one.key === key),
-
     /** Each port of before the update an origin still holds, with its address now (`bound`). */
     standing: (
       bound: (key: string) => PreviewAddress | null

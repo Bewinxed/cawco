@@ -17,7 +17,7 @@ import {
 } from "@cawco/core/words/preview-ports";
 import { problem } from "elysia";
 import { FLEET_PORTS, PREVIEW_PORTS, PREVIEW_PORTS_TEXT } from "./config";
-import type { PreviewsDb } from "./db/previews";
+import { isLoadOrigin, type PreviewsDb } from "./db/previews";
 import { SESSION_PASS_MS } from "./preview-access";
 import { HOP } from "./preview-origin";
 
@@ -92,7 +92,11 @@ export function createPreviewPorts({
    * One port taken back for origin `asking`, the range being full: from
    * the origin least recently used (`used_at`, db previews.ts
    * `portsByUse`) of those no screen shows ({@link inUse}); one whose owner
-   * went first. Its row is dropped, and what shows it is told again without
+   * went first, then one load's own (`loadOrigin`), which no other load asks
+   * for again, before any that a preview opens at each time and keeps its
+   * storage by. Nothing else ends a load's origin: a tab left asleep, or
+   * from before an update, finds its page's there as it wakes, until the
+   * range needs that port. Its row is dropped, and what shows it is told again without
    * that address: the next ask for it takes a free port, and says that
    * address (`letGo`). The key that let its port go; undefined when every
    * port is in use.
@@ -102,7 +106,10 @@ export function createPreviewPorts({
       .portsByUse()
       .map((row) => row.key)
       .filter((one) => one !== asking && !inUse(one));
-    const taken = idle.find((one) => !db.ownerHeld(one)) ?? idle[0];
+    const taken =
+      idle.find((one) => !db.ownerHeld(one)) ??
+      idle.find(isLoadOrigin) ??
+      idle[0];
     if (taken === undefined) {
       return;
     }
