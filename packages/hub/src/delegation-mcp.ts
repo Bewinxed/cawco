@@ -10,6 +10,7 @@ import {
 import { HARNESS_PLUGINS } from "@cawco/core/harness/kinds";
 import { LONG_CALLS } from "@cawco/core/long-calls";
 import { syncSection } from "@cawco/core/loop-watch";
+import type { ReplyOwed } from "@cawco/core/no-reply";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { type VerifiedCheck, verifiedCheckOf } from "@cawco/core/triggers";
 import { USABILITY_FEEDBACK_TOOL } from "@cawco/core/words/usability-feedback";
@@ -672,8 +673,8 @@ export function createDelegationMcp(options: {
   ) => Promise<Record<string, unknown>>;
   /** The once-per-key rule of the calls that start or send (call-keys.ts). */
   callKeys: Pick<CallKeys, "once">;
-  /** The person's message `actor` has read still has no reply: `no_reply_needed` refuses. */
-  personOwed: (actor: InstanceRow) => boolean;
+  /** Whom `actor` owes a reply to a message it has read; null for none. While one is owed, `no_reply_needed` refuses. */
+  replyOwed: (actor: InstanceRow) => ReplyOwed | null;
   /** `send_to_user`'s push to the person's paired devices (push.ts `userMessage`); its transcript row is the call itself. */
   sendToUser: (actor: InstanceRow, message: string) => void;
   /** `set_away_note`: `actor`'s note to the person on their return (away-notes.ts `write`); throws while they are not away. */
@@ -1408,7 +1409,7 @@ export function createDelegationMcp(options: {
       projectAt: (machineId, cwd) =>
         options.projectAt(machineId || actor.machineId, cwd),
       delegateList: tree ? (query) => tree(actor, query) : undefined,
-      personOwed: () => options.personOwed(actor),
+      replyOwed: () => options.replyOwed(actor),
       sendToUser: (message) => options.sendToUser(actor, message),
       awayNote: (note) => options.awayNote(actor, note),
       shownRefusal: (tool, paths) => options.shownRefusal?.(actor, tool, paths),
@@ -1448,7 +1449,7 @@ export function createDelegationMcp(options: {
     }
     const result = await bindTool(entry, {
       actions: handoffActions(deps),
-      personOwed: deps.personOwed,
+      replyOwed: deps.replyOwed,
     }).call(input);
     // A cut call's session is being stopped: its opening words would start it again.
     if (cut?.aborted) {

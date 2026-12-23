@@ -12722,7 +12722,15 @@ export const createServer = (
       hubAsks.ask(actor, name, input, toolUseId),
     bindAdminInput: (actor, name, input) =>
       bindFolderInstall(actor, name, input, lifetime.signal),
-    personOwed: (actor) => db.personUnanswered(actor.id) === "read",
+    replyOwed: (actor) => {
+      if (db.personUnanswered(actor.id) === "read") {
+        return "person";
+      }
+      const controller = controllerOf(actor);
+      return controller && db.peerUnanswered(actor.id, controller) === "read"
+        ? "controller"
+        : null;
+    },
     sendToUser: (actor, message) => {
       db.noteAnswered(actor.id, new Date());
       push.userMessage(actor.id, message);

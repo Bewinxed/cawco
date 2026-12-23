@@ -2,8 +2,9 @@
  * The CawCo tool a turn with nothing for the person ends on, its name Claude
  * Code's own for the same act (its Remote Control bridge's `no_reply_needed`).
  * Only a session that talks with the person has it (hub roles.ts
- * `talksWithPerson`); it does nothing on the hub but refuse while the person's
- * message waits for its reply ({@link NO_REPLY_OWED}), and it counts as no
+ * `talksWithPerson`); it does nothing on the hub but refuse while a message of
+ * the person's, or of the session that directs it, waits for its reply
+ * ({@link NO_REPLY_OWED}), and it counts as no
  * work and no repeat (hub work-items.ts `restsInWait`, fleet-watch.ts
  * `neverRepeats`).
  *
@@ -14,12 +15,20 @@
 export const NO_REPLY_TOOL = "no_reply_needed";
 
 /**
- * {@link NO_REPLY_TOOL}'s refusal while the person's last message to the
- * session, which it has read, has no reply after it (hub db
- * `personUnanswered`).
+ * Whom a session owes a reply, in a message of theirs it has read with no
+ * reply after it: the person (hub db `personUnanswered`), or the session that
+ * directs it (`peerUnanswered`), which hears only a turn that ends on words
+ * (hub turn-ended-steps.ts `answerAskers`).
  */
-export const NO_REPLY_OWED =
-  "Refused: the person's last message has no reply yet. Answer them in this turn's closing words.";
+export type ReplyOwed = "person" | "controller";
+
+/** {@link NO_REPLY_TOOL}'s refusal while a reply is owed. */
+export const NO_REPLY_OWED: Readonly<Record<ReplyOwed, string>> = {
+  person:
+    "Refused: the person's last message has no reply yet. Answer them in this turn's closing words.",
+  controller:
+    "Refused: the session that directs you has no reply to its message yet. Answer it in this turn's closing words, which go to it.",
+};
 
 /**
  * The mark on a tool result that ends the turn at the call: the model takes

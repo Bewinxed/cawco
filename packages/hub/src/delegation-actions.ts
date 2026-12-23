@@ -38,6 +38,7 @@ import {
   machinesCalled,
 } from "@cawco/core/machine-names";
 import type { MachinePath } from "@cawco/core/machine-path";
+import type { ReplyOwed } from "@cawco/core/no-reply";
 import type { InstanceRow, SpawnPayload } from "@cawco/core/protocol";
 import { QUESTION_DISMISSED } from "@cawco/core/question";
 import { sessionLink } from "@cawco/core/references";
@@ -808,8 +809,6 @@ export interface HandoffDeps {
   readonly ledBy?: (instanceId: string) => boolean;
   /** The hub's lifetime: its reads with a deadline run on it. */
   readonly lifetime: Reads;
-  /** The person's message this session has read still has no reply: `no_reply_needed` refuses. */
-  readonly personOwed: () => boolean;
   /** The session that works where `target` names a workspace, work item or artifact (places.ts `sessionNamed`); none for a session's own name. */
   readonly placeSession?: (target: string) => InstanceRow | undefined;
   /**
@@ -822,6 +821,8 @@ export interface HandoffDeps {
   readonly projectId?: string;
   /** What this session's grants, asks and messages reach (reach-calls.ts), bound to it. */
   readonly reach: ReachFor;
+  /** Whom this session owes a reply to a message it has read; null for none. While one is owed, `no_reply_needed` refuses. */
+  readonly replyOwed: () => ReplyOwed | null;
   /**
    * `send_to_user`'s push to the person's paired devices (push.ts
    * `userMessage`). The words and attachments themselves are the call's own
