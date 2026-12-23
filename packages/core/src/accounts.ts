@@ -1901,12 +1901,13 @@ export type AccountMove =
     }
   | {
       /**
-       * A work item's session whose project has Caw off: nothing wakes a
-       * model there, so nothing carries it on past `account`'s limit,
-       * neither a move nor a resume at the reset. A person sends it on.
+       * Nothing carries it on past `account`'s limit, neither a move nor a
+       * resume at the reset, until it is written to: `because` says why.
        */
       kind: "stopped";
       account: NamedAccount;
+      /** Absent: a work item's session whose project has Caw off, where nothing wakes a model. */
+      because?: StoppedBecause;
       /** When that limit resets, epoch ms; null when nothing said. */
       resetsAt: number | null;
     }
@@ -1954,6 +1955,16 @@ export type AccountMove =
        */
       waits?: true;
     };
+
+/**
+ * Why nothing carries a held session on ({@link AccountMove} `stopped`):
+ * held since `since` and past the cutoff of `hours`
+ * ({@link AtLimit.staleAfterHours}), or the person stopped it while it was
+ * held. `signedOut`: held on its account's refused sign-in, not its limit.
+ */
+export type StoppedBecause =
+  | { kind: "stale"; hours: number; signedOut?: true; since: number }
+  | { kind: "person"; signedOut?: true };
 
 /** What a limit line says the hub did: an {@link AccountMove}'s `kind`. */
 export type AccountMoveKind = AccountMove["kind"];

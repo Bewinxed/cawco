@@ -1,8 +1,4 @@
-import {
-  AT_LIMIT_PROVIDERS,
-  atProviderLimit,
-  CLAUDE_PROVIDER,
-} from "@cawco/core/accounts";
+import { AT_LIMIT_PROVIDERS, atProviderLimit } from "@cawco/core/accounts";
 import {
   ATTACHMENTS_HOME,
   attachedFileLine,
@@ -692,6 +688,18 @@ export const createSends = (ctx: SendsContext) => {
     ctx.workItems.interrupted(instanceId, hold);
     // A turn its owner stopped is not one that waits on them: no push.
     ctx.push.interrupted(instanceId);
+  };
+
+  /**
+   * The person stopped the session, by a Stop or an interrupt: its turn is
+   * cut ({@link noteInterrupt}), and no turn of the hub's own starts it
+   * until they write to it again (decide.ts `personStopped`), its carry-on
+   * past its account's limit among them (at-limit.ts `personStopped`).
+   */
+  const stoppedByPerson = (instanceId: string): void => {
+    noteInterrupt(instanceId);
+    ctx.db.setPersonStopped(instanceId, Date.now());
+    ctx.atLimit.personStopped(instanceId);
   };
 
   /**
@@ -1605,8 +1613,8 @@ export const createSends = (ctx: SendsContext) => {
   /**
    * Whether `neutral` is a session's account's limit refusing its turn, for a
    * session the at-limit controller carries on: Claude Code's answer whose
-   * `error` is its limit, the result of a turn already marked refused, or a
-   * pi or OpenCode turn its agent marked `atLimit`. Each by core
+   * `error` is its limit, the result of a turn already marked refused, or
+   * one its agent marked `atLimit`. Each by core
    * `atProviderLimit`, never by words.
    */
   const limitRefusesTurn = (
@@ -1627,7 +1635,6 @@ export const createSends = (ctx: SendsContext) => {
         ctx.limitRefused.has(instanceId) ||
         (neutral.is_error &&
           !!provider &&
-          provider !== CLAUDE_PROVIDER &&
           AT_LIMIT_PROVIDERS.includes(provider) &&
           neutral.atLimit === true);
     }
@@ -3424,6 +3431,7 @@ export const createSends = (ctx: SendsContext) => {
     failSend,
     interruptedTurns,
     noteInterrupt,
+    stoppedByPerson,
     turnsWritten,
     turnUnderWay,
     notesOnly,

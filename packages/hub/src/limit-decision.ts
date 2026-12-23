@@ -11,7 +11,6 @@ import {
 import { COMPACT_NAMED_HARNESSES } from "@cawco/core/harness/traits";
 import type { StallOffer } from "@cawco/core/protocol";
 import type { MoveEnded } from "@cawco/core/session/controls";
-import type { NeutralOrigin } from "@cawco/core/session-messages";
 import { DAY_MS, MINUTE_MS } from "@cawco/core/time";
 import { costForUsage, promptRates } from "@cawco/core/usage/pricing";
 import type { LimitWindow } from "@cawco/core/usage/types";
@@ -71,11 +70,6 @@ export interface Stall {
  * after which its work goes on in a new session, so nothing is carried on.
  */
 export type TakenUpBy = "word" | "continue";
-
-/** The message a session's last turn read: who sent it. */
-export interface Handed {
-  origin: NeutralOrigin;
-}
 
 /**
  * Why a carry left a session's conversation where it was (server.ts
@@ -286,6 +280,8 @@ export interface AtLimitPorts {
    * the carry has: a process that still runs owes the move again.
    */
   carryHandMove: (row: LimitRow) => Promise<void>;
+  /** Why `row` takes no carry-on now, in a sentence; undefined when it does (server.ts `inputRefusal`). */
+  carryRefusal: (row: LimitRow) => string | undefined;
   changed: () => void;
   /**
    * Whether `row` takes the compaction's steps (its filing turn and
@@ -303,6 +299,12 @@ export interface AtLimitPorts {
    * decides now replaces it.
    */
   dropCompaction: (row: LimitRow) => void;
+  /**
+   * Whether something else sends `row` on now: a compaction, a continuation
+   * of it that has not settled (its move's, or a person's Continue), or the
+   * carry of a move it owed.
+   */
+  goingOn: (row: LimitRow) => boolean;
   /**
    * The account a person moved `row` to and it has not reached yet (server.ts
    * `moveByHand`, owed to its turn's end): while there is one, the move is
@@ -373,11 +375,6 @@ export interface AtLimitPorts {
    * you, in these words, until they act on it (fleet-watch.ts `tellYou`).
    */
   stale: (row: LimitRow, title: string, body: string) => void;
-  /**
-   * What `row`'s last turn read: the newest message it was handed, who sent
-   * it. Undefined when it was handed none.
-   */
-  startedBy: (row: LimitRow) => Handed | undefined;
   /** Takes the line `id` out of `row`'s transcript. */
   unnote: (row: Pick<LimitRow, "id">, id: string) => void;
   /** `row`'s stale hold was taken up or ended: its Needs you notice goes. */

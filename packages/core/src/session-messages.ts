@@ -990,9 +990,10 @@ export const usageByModel = (
 
 export interface NeutralResultMessage {
   /**
-   * pi and OpenCode: the provider refused the turn at its account's limit,
-   * by the structured refusal its harness handed over (core
-   * `atProviderLimit`). Claude's is its assistant frame's `error`.
+   * The provider refused the turn at its account's limit, by the structured
+   * refusal its harness handed over (core `atProviderLimit`). Claude Code
+   * hands it over on the turn's last assistant message (`error`), which its
+   * agent says again here, so a hub that started between the two reads it.
    */
   atLimit?: true;
   /** Prompt-cache tokens the turn read from / wrote to, when the harness reports them. */

@@ -40487,8 +40487,57 @@
                   "account": {
                     "$ref": "#/components/schemas/NamedAccount"
                   },
+                  "because": {
+                    "description": "Absent: a work item's session whose project has Caw off, where nothing wakes a model.",
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "person"
+                            ]
+                          },
+                          "signedOut": {
+                            "const": true,
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "hours": {
+                            "type": "number"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "stale"
+                            ]
+                          },
+                          "signedOut": {
+                            "const": true,
+                            "type": "boolean"
+                          },
+                          "since": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "hours",
+                          "kind",
+                          "since"
+                        ]
+                      }
+                    ]
+                  },
                   "kind": {
-                    "description": "A work item's session whose project has Caw off: nothing wakes a\nmodel there, so nothing carries it on past `account`'s limit,\nneither a move nor a resume at the reset. A person sends it on.",
+                    "description": "Nothing carries it on past `account`'s limit, neither a move nor a\nresume at the reset, until it is written to: `because` says why.",
                     "type": "string",
                     "enum": [
                       "stopped"
@@ -56600,7 +56649,7 @@
         "type": "object",
         "properties": {
           "atLimit": {
-            "description": "pi and OpenCode: the provider refused the turn at its account's limit,\nby the structured refusal its harness handed over (core\n`atProviderLimit`). Claude's is its assistant frame's `error`.",
+            "description": "The provider refused the turn at its account's limit, by the structured\nrefusal its harness handed over (core `atProviderLimit`). Claude Code\nhands it over on the turn's last assistant message (`error`), which its\nagent says again here, so a hub that started between the two reads it.",
             "const": true,
             "type": "boolean"
           },
@@ -57618,8 +57667,57 @@
                   "account": {
                     "$ref": "#/components/schemas/NamedAccount"
                   },
+                  "because": {
+                    "description": "Absent: a work item's session whose project has Caw off, where nothing wakes a model.",
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "person"
+                            ]
+                          },
+                          "signedOut": {
+                            "const": true,
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "hours": {
+                            "type": "number"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "stale"
+                            ]
+                          },
+                          "signedOut": {
+                            "const": true,
+                            "type": "boolean"
+                          },
+                          "since": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "hours",
+                          "kind",
+                          "since"
+                        ]
+                      }
+                    ]
+                  },
                   "kind": {
-                    "description": "A work item's session whose project has Caw off: nothing wakes a\nmodel there, so nothing carries it on past `account`'s limit,\nneither a move nor a resume at the reset. A person sends it on.",
+                    "description": "Nothing carries it on past `account`'s limit, neither a move nor a\nresume at the reset, until it is written to: `because` says why.",
                     "type": "string",
                     "enum": [
                       "stopped"

@@ -2,7 +2,6 @@
 
 import {
   AT_LIMIT_PROVIDERS,
-  CLAUDE_PROVIDER,
   modelNotEnabled,
   outOfCredit,
 } from "@cawco/core/accounts";
@@ -511,8 +510,9 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
     // skipped).
     if (body.kind === "frame" && message.instanceId && !run.internal) {
       const neutral = body.message;
-      // A pi or OpenCode turn its account's limit refused, as its
-      // harness typed the refusal it ended on.
+      // A turn its account's limit refused, as its harness typed the
+      // refusal it ended on: Claude Code's assistant frame said it too,
+      // to the hub before, when this one started in between.
       if (
         neutral.type === "result" &&
         neutral.is_error &&
@@ -525,13 +525,17 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
         // Only a provider whose sessions CawCo carries at a limit
         // (core `AT_LIMIT_PROVIDERS`): its reset is known, so the session
         // waits for it or moves.
-        if (
-          provider &&
-          provider !== CLAUDE_PROVIDER &&
-          AT_LIMIT_PROVIDERS.includes(provider)
-        ) {
+        if (provider && AT_LIMIT_PROVIDERS.includes(provider)) {
           ctx.limitRefused.add(message.instanceId);
         }
+      }
+      // A turn an interrupt cut ends as the cut, whatever it was refused
+      // for: whoever cut it says what comes next.
+      if (
+        neutral.type === "result" &&
+        ctx.interruptedTurns.has(message.instanceId)
+      ) {
+        ctx.limitRefused.delete(message.instanceId);
       }
       // Every tool call the session's model makes, at the top of
       // its turn or inside one (a Code Mode program's, a

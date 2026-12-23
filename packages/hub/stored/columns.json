@@ -4803,6 +4803,50 @@
                   "name"
                 ]
               },
+              "because": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "stale"
+                      },
+                      "hours": {
+                        "type": "number"
+                      },
+                      "signedOut": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "since": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "hours",
+                      "since"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "person"
+                      },
+                      "signedOut": {
+                        "type": "boolean",
+                        "const": true
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  }
+                ]
+              },
               "resetsAt": {
                 "type": [
                   "number",
@@ -9741,6 +9785,50 @@
               "name"
             ]
           },
+          "because": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "stale"
+                  },
+                  "hours": {
+                    "type": "number"
+                  },
+                  "signedOut": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "since": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "hours",
+                  "since"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "person"
+                  },
+                  "signedOut": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              }
+            ]
+          },
           "resetsAt": {
             "type": [
               "number",
@@ -11598,6 +11686,50 @@
               "hue",
               "id",
               "name"
+            ]
+          },
+          "because": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "stale"
+                  },
+                  "hours": {
+                    "type": "number"
+                  },
+                  "signedOut": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "since": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "hours",
+                  "since"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "person"
+                  },
+                  "signedOut": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              }
             ]
           },
           "resetsAt": {

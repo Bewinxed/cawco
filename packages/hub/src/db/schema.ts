@@ -3596,8 +3596,9 @@ export const accountBench = sqliteTable(
  * another account can take them. `until` null: no reset was named (a
  * refused sign-in), and it waits for its account to be signed in again or
  * another to take it. `staleAt`: when the hold went stale, held past the
- * cutoff (core `AtLimit.staleAfterHours`): nothing carries it on until a
- * person or its parent writes; null while it is carried on. `laterTo` and
+ * cutoff (core `AtLimit.staleAfterHours`), or its session stopped by the
+ * person: nothing carries it on until a person or its parent writes; null
+ * while it is carried on. `laterTo` and
  * `laterWhy`: the move it waits to make once the work its process holds for
  * later ends (nobody waits on it, so nothing ends that work for the move):
  * the account it goes to, and that work in its machine's words; null when
@@ -3617,12 +3618,13 @@ export const limitHolds = sqliteTable("limit_holds", {
 /**
  * Sessions whose latest turn a usage limit ended (server.ts, at the turn's
  * `result`: Claude Code's `rate_limit` error or a `rejected` limit with no
- * extra usage, a pi or OpenCode turn its agent marked `atLimit`), on any
- * harness and account, the machine's own sign-in included, whatever the
- * at-limit controller then did with it (a hold, a move, nothing). The next
- * turn that ends any other way takes the row away; a turn under way since
- * `at` (`instances.turnOpenAt`) has carried it on already (db at-limit.ts
- * `standingStops`). `accountId`: the account that refused it; null for the
+ * extra usage, a turn its agent marked `atLimit`), on any harness and
+ * account, the machine's own sign-in included, whatever the at-limit
+ * controller then did with it. The next turn that ends any other way takes
+ * the row away; a turn under way since `at` (`instances.turnOpenAt`) has
+ * carried it on already, and one the person stopped since is theirs (db
+ * at-limit.ts `standingStops`). One that stands with nothing to carry it on
+ * is held (at-limit.ts `holdStops`). `accountId`: the account that refused it; null for the
  * machine's own sign-in.
  */
 export const limitStops = sqliteTable("limit_stops", {

@@ -60,6 +60,7 @@ import type {
   RefusalReach as RefusalReachType,
   SessionAccountRead as SessionAccountReadType,
   SigninState as SigninStateType,
+  StoppedBecause as StoppedBecauseType,
   WaitReason as WaitReasonType,
 } from "./accounts";
 import type { AccountHue as AccountHueType } from "./accounts/kinds";
@@ -948,6 +949,7 @@ import type {
   StatusOptionOutput,
   StepListsOutput,
   StopPayloadOutput,
+  StoppedBecauseOutput,
   StopRequestOutput,
   StoryCropOutput,
   StoryOpOutput,
@@ -1112,6 +1114,7 @@ prove<
     Same<HeldReasonOutput, HeldReasonType>,
     Same<HeldAccountOutput, HeldAccountType>,
     Same<WaitReasonOutput, WaitReasonType>,
+    Same<StoppedBecauseOutput, StoppedBecauseType>,
     Same<EndedByOutput, EndedByType>,
     Same<ContinueStepOutput, ContinueStepType>,
     Same<AccountMoveOutput, AccountMoveType>,

@@ -3,6 +3,7 @@ import {
   type AccountMove,
   type AccountReading,
   type AccountSignin,
+  AT_LIMIT_PROVIDERS,
   accountNameAmong,
   type HeldReason,
   isOnePlan,
@@ -13,7 +14,6 @@ import {
 import { WORK_IN_FLIGHT } from "@cawco/core/binary-updates";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { OVER_STATUSES } from "@cawco/core/protocol";
-import type { NeutralOrigin } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
 import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import {
@@ -31,7 +31,7 @@ import type { KeptOff } from "./account-marks";
 import { type AdmissionShape, usdWords } from "./admission";
 import { stoppedByCawOff } from "./caw-own";
 import type { DbShape } from "./db";
-import type { HeldMove, LimitHold } from "./db/at-limit";
+import type { HeldMove, LimitHold, LimitStop } from "./db/at-limit";
 import {
   type DecidedMove,
   type DecideFacts,
@@ -41,21 +41,20 @@ import {
   type MoveTrigger,
   type WaitWhy,
 } from "./decide";
-import { MOVE_ENDED_ORIGIN } from "./hub-words";
+import { isKeepAlive } from "./keep-alive";
 import type { HubTimer } from "./lifetime";
 import {
   type AccountsRead,
   type AtLimitPorts,
   compactedLine,
+  endedWorkOf,
   factsOf,
   fullWindow,
-  type Handed,
   type Kept,
   kWords,
   type LimitRow,
   lineCost,
   linePrice,
-  liveWorkOf,
   moveSideWords,
   type Outlook,
   planOf,
@@ -74,6 +73,7 @@ import {
   pinnedOf,
 } from "./placement";
 import { createRebalancer, readProvider } from "./rebalance";
+import { LIMIT_ORIGIN } from "./session-word";
 
 /**
  * A running Claude session whose account reached its limit: its turn was
@@ -131,22 +131,22 @@ import { createRebalancer, readProvider } from "./rebalance";
  * it, it is held, what it is sent waiting at the hub, until its account is
  * signed in again or another comes free.
  *
- * A turn the hub's own word started is not moved for: it asked nothing worth
- * another account, and a stopped session is woken only by a person or its
- * parent. A live work item's session is the exception, whoever started its
- * refused turn (the hub's "still open", the sleep sweep's wake, a wait's
- * end, a person, its parent): a delegate's work never sits at its limit as
- * if it ran. It moves to an account with room, else is held until the
- * earliest reset and carries on then by itself; what it is sent meanwhile
- * waits at the hub and goes once it runs. While it is stopped, its tray chip
- * and `delegate_list` say so ({@link stall}).
+ * Whoever started the refused turn (a person, its parent, another session,
+ * a wait's end or any other word of the hub's), the session moves to an
+ * account with room, else is held until the earliest reset and carries on
+ * then by itself; what it is sent meanwhile waits at the hub and goes once
+ * it runs. While it is stopped, its tray chip and `delegate_list` say so
+ * ({@link stall}). A stop that stands with nothing to carry it on, however
+ * it came to (the hub went down before its answer, a move was dropped), is
+ * held as the hub starts and at each look ({@link holdStops}).
  *
  * A hold carries on by itself only within its provider's cutoff (core
  * `AtLimit.staleAfterHours`, a day by default): past its reset by more, or
  * held that long on a refused sign-in, it goes stale ({@link goneStale}):
  * nothing sends to it, wakes it or moves it, whatever looks at it (a
  * change of its accounts, a machine connecting, a hub's boot), until a
- * person or its parent writes to it.
+ * person or its parent writes to it. A hold whose session the person stops
+ * is stale from then ({@link personStopped}).
  */
 
 /* ------------------------------------------------------ the controller — */
@@ -378,21 +378,6 @@ const over = (
 ): boolean =>
   !row || row.continuedInto !== null || OVER_STATUSES.has(row.status);
 
-/** The carry-on the hub sends at a reset: a turn the limit itself resumed. */
-const CARRY_ON_ORIGIN = "limit";
-
-/**
- * Whether a turn its account refused was started by the hub's own word
- * rather than a person's or a session's: such a turn asked nothing of the
- * session that is worth another account, so it is not moved, and waits for
- * a person or its parent to write. A carry-on, and the word of what its
- * move ended (which rides with one), are the move's own.
- */
-const noticeTurn = (origin: NeutralOrigin | undefined): boolean =>
-  origin?.kind === "system" &&
-  origin.name !== CARRY_ON_ORIGIN &&
-  origin.name !== MOVE_ENDED_ORIGIN;
-
 /** A decision that waits. */
 type Waiting = Extract<MoveChoice, { kind: "wait" }>;
 /** A decision that keeps a session going where it is, on extra usage. */
@@ -410,6 +395,8 @@ export const createAtLimit = (ports: AtLimitPorts) => {
   const acting = new Set<string>();
   /** Refused sessions still mid-turn on their machine, by when they stop being looked at. */
   const settling = new Map<string, { timer: HubTimer; until: number }>();
+  /** Sessions whose refused turn waits for its provider's turn to be answered ({@link answerRefused}). */
+  const answering = new Set<string>();
   /**
    * Sessions stopped at their account's limit and on their way to another
    * account, being moved now or once their turn ends: the account each
@@ -547,7 +534,8 @@ export const createAtLimit = (ports: AtLimitPorts) => {
    * again; the line is written once per hold, and again when that moment
    * moves (another account frees sooner, or a reading moved a reset). It
    * names every other account and why it didn't take the session, or that
-   * it could.
+   * it could. A hold nothing has said a line for yet ({@link holdStops})
+   * says its own.
    */
   const hold = (row: LimitRow, current: Account, decision: Waiting): void => {
     const held = db.atLimit.hold(row.id);
@@ -556,7 +544,10 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       accountId: current.id,
       until: decision.until,
     });
-    if (held?.until === decision.until) {
+    const latest = db.atLimit.latestEvent(row.id);
+    const said =
+      held && latest && latest.at >= (held.since ?? 0) ? latest : undefined;
+    if (said && held?.until === decision.until) {
       return;
     }
     const frees = decision.frees ? db.accounts.get(decision.frees) : undefined;
@@ -585,9 +576,8 @@ export const createAtLimit = (ports: AtLimitPorts) => {
     };
     // A look again at a reset still unnamed moves only its own moment,
     // which the line does not say: the line it wrote stands.
-    const last = db.atLimit.latestEvent(row.id)?.move;
+    const last = said?.move;
     if (
-      held &&
       line.unknownReset &&
       last?.kind === "waiting" &&
       Bun.deepEquals({ ...last, until: 0 }, { ...line, until: 0 })
@@ -711,33 +701,11 @@ export const createAtLimit = (ports: AtLimitPorts) => {
   };
 
   /**
-   * A refused turn the hub's own word started ({@link noticeTurn}), of a
-   * session with no live work item: left alone until a person or its parent
-   * writes. A live work item's session is never left so: its refused turn
-   * is answered as a person's is, whoever started it.
-   */
-  const leftAlone = (
-    row: LimitRow,
-    current: Account,
-    word: Handed
-  ): boolean => {
-    if (liveWorkOf(db, row)) {
-      console.info(
-        `[at-limit] ${ports.named(row)}'s refused turn was the hub's own word, and it is a live work item's session, so it is answered as a person's turn is: moved to an account that can take it, else held until the earliest reset.`
-      );
-      return false;
-    }
-    const name = word.origin.kind === "system" ? word.origin.name : undefined;
-    console.info(
-      `[at-limit] ${ports.named(row)}'s refused turn was started by the hub's own word (${name ?? "a notice"}), not by a person or its parent, so it isn't moved for it. It stays on ${accountNameAmong(current, db.accounts.list())} until a person or its parent writes to it.`
-    );
-    return true;
-  };
-
-  /**
    * Looks at a refused session again shortly: its machine still had its turn
    * running when the refusal came. Given up once {@link SETTLE_FOR_MS} has
-   * passed: a session busy that long is in a turn its account took.
+   * passed: a session busy that long is in a turn its account took. One that
+   * is in no turn (its machine away, an ask of it parked) is held from then
+   * ({@link holdStops}).
    */
   const settle = (
     row: LimitRow,
@@ -760,7 +728,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       towards.delete(row.id);
       const named = accountNameAmong(current, db.accounts.list());
       console.info(
-        `[at-limit] ${ports.named(row)} is still inside a turn ${SETTLE_FOR_MS / 60_000} minutes after ${named} refused one, so the hub stops looking: a turn running that long is one ${named} took. Its next refused turn is answered when it ends.`
+        `[at-limit] ${ports.named(row)} is still not between turns ${SETTLE_FOR_MS / 60_000} minutes after ${named} refused one, so the hub stops looking every ${SETTLE_MS / 1000} s: a turn running that long is one ${named} took. In no turn, it is held on ${named}.`
       );
       return;
     }
@@ -1189,6 +1157,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       if (!settling.has(row.id)) {
         towards.delete(row.id);
       }
+      holdStops();
       ports.changed();
       plan();
     }
@@ -1230,12 +1199,11 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       }
       return;
     }
-    const { moves } = decision;
-    for (const [at, move] of moves.entries()) {
+    const moves = decision.moves.flatMap((move) => {
       const target = db.accounts.get(move.to);
-      if (!target) {
-        continue;
-      }
+      return target ? [{ move, target }] : [];
+    });
+    for (const [at, { move, target }] of moves.entries()) {
       const last = at === moves.length - 1;
       const failed = await moveTo(row, current, target, move, {
         facts,
@@ -1351,6 +1319,29 @@ export const createAtLimit = (ports: AtLimitPorts) => {
   };
 
   /**
+   * A move of `row` failed on a fault of the hub's own, its hold already
+   * dropped: still on `current`, it is held there as it was (`held`), until
+   * its reset. The log says what failed ({@link serially}).
+   */
+  const heldAsItWas = (
+    row: LimitRow,
+    current: Account,
+    cause: Cause,
+    held: LimitHold | undefined
+  ): void => {
+    const now = rowOf(row.id);
+    if (cause !== "limit" || !now || ports.accountOf(now) !== current.id) {
+      return;
+    }
+    db.atLimit.putHold({
+      instanceId: row.id,
+      accountId: current.id,
+      until: holdUntil(row, current, Date.now()),
+      ...(held?.since === undefined ? {} : { since: held.since }),
+    });
+  };
+
+  /**
    * One move of `row` to `target`, as the decision took it: reserved before
    * any await ({@link reserve}); only between turns. Answers why when the
    * target's own part failed, so the next target may take it; held or
@@ -1426,7 +1417,10 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       tokens,
       cause,
       keepWork
-    );
+    ).catch((error: unknown) => {
+      heldAsItWas(row, current, cause, held);
+      throw error;
+    });
     if (!kept) {
       waitsToMove(row.id, null);
       return;
@@ -1548,13 +1542,34 @@ export const createAtLimit = (ports: AtLimitPorts) => {
   ): Promise<void> => {
     if (!signedIn(row, current)) {
       await act(row, current, "refused-credential");
-    } else if (await ports.idle(row)) {
+    } else if ((await ports.idle(row)) && takesCarryOn(row, taken)) {
       db.atLimit.dropHold(row.id);
       console.info(
         `[at-limit] ${ports.named(row)}: ${accountNameAmong(current, db.accounts.list())} is signed in again on its machine, so it carries on there.`
       );
       carriesOn(row, "signin", taken);
     }
+  };
+
+  /**
+   * Whether `row` takes its carry-on now. One that can't (its wake refused)
+   * keeps its hold: each look asks again, until it goes stale. Taken up,
+   * it goes on by the word that did.
+   */
+  const takesCarryOn = (
+    row: LimitRow,
+    taken: TakenUpBy | undefined
+  ): boolean => {
+    const refused = taken ? undefined : ports.carryRefusal(row);
+    if (refused === undefined) {
+      return true;
+    }
+    const said = `[at-limit] ${ports.named(row)} can't carry on yet: ${refused} It stays held, and the next change of its accounts asks again.`;
+    if (moveSaid.get(row.id) !== said) {
+      moveSaid.set(row.id, said);
+      console.info(said);
+    }
+    return false;
   };
 
   /**
@@ -1595,7 +1610,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
    * THE RULE FOR A STALE HOLD: `row`, held past the cutoff, is never carried
    * on by the hub: nothing is sent to it, nothing wakes it, nothing moves it.
    * Its hold stays, keeping what it is sent at the hub, marked stale once:
-   * the person is told in Needs you, its parent reads it in `delegate_list`
+   * its transcript says so, the person is told in Needs you, its parent reads it in `delegate_list`
    * ({@link stall}), and the carry-on it would have been sent goes, as a
    * note, with the turn a person's or its parent's word starts
    * ({@link takenUp}). Continued with continue_session, stopped or discarded,
@@ -1615,11 +1630,25 @@ export const createAtLimit = (ports: AtLimitPorts) => {
     waitEnded(row.id);
     const from = accountNameAmong(current, db.accounts.list());
     const hours = cutoffOf(current) / HOUR_MS;
-    const day = dayWords(held.since ?? now);
-    const why =
-      held.until === null
-        ? `its sign-in was refused on ${day}`
-        : `${from}'s limit reset on ${dayWords(held.until)} at ${clockWords(held.until)}`;
+    const since = held.since ?? now;
+    const day = dayWords(since);
+    let why = `it stopped at ${from}'s limit on ${day}`;
+    if (held.until === null) {
+      why = `its sign-in was refused on ${day}`;
+    } else if (held.until > since) {
+      why = `${from}'s limit reset on ${dayWords(held.until)} at ${clockWords(held.until)}`;
+    }
+    ports.note(row, {
+      kind: "stopped",
+      account: namedAccount(current, db.accounts.list()),
+      resetsAt: null,
+      because: {
+        kind: "stale",
+        since,
+        hours,
+        ...(held.until === null ? { signedOut: true as const } : {}),
+      },
+    });
     console.info(
       `[at-limit] ${ports.named(row)}: ${why}, more than ${hours} hours ago, so its hold is stale and the hub no longer carries it on by itself: nothing is sent to it or wakes it. It waits in Needs you and its parent's delegate_list until a person or its parent writes to it, or it is continued, stopped or discarded.`
     );
@@ -1635,10 +1664,11 @@ export const createAtLimit = (ports: AtLimitPorts) => {
   };
 
   /**
-   * A person's or its parent's word, or a Continue, reached `row`, held
-   * past the cutoff ({@link goneStale}): its hold is theirs to take up now
-   * ({@link carriesOn}). Its notice goes; a hold on a refused sign-in counts
-   * its cutoff from now. Answers the hold as it stands.
+   * A person's or its parent's word, or a Continue, reached `row`, its hold
+   * stale ({@link goneStale}, {@link personStopped}): its hold is theirs to take up now
+   * ({@link carriesOn}). Its notice goes; one still within its cutoff is
+   * carried on again as any hold is, and one on a refused sign-in counts its
+   * cutoff from now. Answers the hold as it stands.
    */
   const takenUp = (
     row: LimitRow,
@@ -1648,22 +1678,23 @@ export const createAtLimit = (ports: AtLimitPorts) => {
   ): LimitHold => {
     ports.unstale(row);
     console.info(
-      `[at-limit] ${ports.named(row)} was held past the cutoff and is written to by a person or its parent, or continued, so the hub takes its hold up again: a message's turn reads its carry-on, a Continue's filing turn goes on its own.`
+      `[at-limit] ${ports.named(row)} 's hold was stale, and it is written to by a person or its parent, or continued, so the hub takes its hold up again: a message's turn reads its carry-on, a Continue's filing turn goes on its own.`
     );
-    if (held.until !== null) {
+    if (held.until !== null && pastCutoff(held, current, now)) {
       return held;
     }
+    const since = held.until === null ? now : (held.since ?? now);
     db.atLimit.putHold({
       instanceId: row.id,
       accountId: current.id,
-      until: null,
-      since: now,
+      until: held.until,
+      since,
     });
-    return { ...held, since: now, staleAt: null };
+    return { ...held, since, staleAt: null };
   };
 
   /**
-   * One held session, its hold as it stands now: past the cutoff, nothing is
+   * One held session, its hold as it stands now: stale or past the cutoff, nothing is
    * done to it ({@link goneStale}) unless `asked`: a person's or its
    * parent's word, or a Continue, took it up ({@link takenUp}); else it is
    * carried on ({@link carryHold}). One that runs no more has its hold
@@ -1692,16 +1723,21 @@ export const createAtLimit = (ports: AtLimitPorts) => {
   ): Promise<void> => {
     const row = rowOf(held.instanceId);
     const current = db.accounts.get(held.accountId);
-    if (over(row) || !row || !current) {
+    // One whose work ended carries nothing on; the word that takes it up
+    // again reopens that work.
+    const ended =
+      row !== undefined && asked === undefined && endedWorkOf(db, row);
+    if (over(row) || !row || !current || ended) {
       db.atLimit.dropHold(held.instanceId);
       waitsToMove(held.instanceId, null);
       waitEnded(held.instanceId);
       if (held.staleAt !== null) {
         ports.unstale({ id: held.instanceId });
       }
+      ports.changed();
       return;
     }
-    if (!pastCutoff(held, current, now)) {
+    if (held.staleAt === null && !pastCutoff(held, current, now)) {
       await carryHold(row, current, held, now, undefined);
     } else if (asked === undefined) {
       goneStale(row, current, held, now);
@@ -1759,7 +1795,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       await act(row, current);
       return;
     }
-    if (await ports.idle(row)) {
+    if ((await ports.idle(row)) && takesCarryOn(row, taken)) {
       db.atLimit.dropHold(row.id);
       waitsToMove(row.id, null);
       waitEnded(row.id);
@@ -1917,6 +1953,120 @@ export const createAtLimit = (ports: AtLimitPorts) => {
     );
   });
 
+  /**
+   * Whether the hub carried `stop`'s session on since: its carry-on is on
+   * its way, or went and failed (its row in the transcript says why), or a
+   * send is about to start its turn: one its process was handed, or a
+   * person's or a session's message kept until its machine takes it.
+   */
+  const carriedSince = (stop: LimitStop): boolean =>
+    db.sendsIn(stop.instanceId, ["pending", "failed"]).some((send) => {
+      const { origin } = send.body;
+      return (
+        (send.state === "pending" &&
+          !(send.owedHeld && origin?.kind === "system") &&
+          !isKeepAlive(send.body)) ||
+        (origin?.kind === "system" &&
+          origin.name === LIMIT_ORIGIN &&
+          send.acceptedAt.getTime() >= stop.at)
+      );
+    });
+
+  /**
+   * Until when a stop nothing holds is held: the reset of the window that
+   * refused it, one spent now and open since before it stopped; else the
+   * stop itself, so the look at it carries it on, or, past the cutoff, says
+   * it is stale. A window that opened after the stop never refused it.
+   */
+  const stopHeldUntil = (
+    row: LimitRow,
+    current: Account,
+    stop: LimitStop,
+    now: number
+  ): number => {
+    const full =
+      stop.accountId === current.id
+        ? fullWindow(readingOf(current.id), row.model, now)
+        : undefined;
+    const opened = full ? openedAt(full) : null;
+    const reset = full ? windowResetAt(full) : null;
+    return opened !== null && opened <= stop.at && reset !== null
+      ? reset
+      : stop.at;
+  };
+
+  /**
+   * THE RULE FOR A STOP NOTHING CARRIES ON: every session a usage limit
+   * stopped (db at-limit.ts `standingStops`) that nothing will send on is
+   * held, and its holds looked at, so none stands unheld whatever dropped
+   * it: the hub went down between the refusal and its answer or under a
+   * move, a move it owed was dropped, its machine was away as the hub looked
+   * for its turn's end. Left as they are: one being answered, moved or
+   * waited on now, or going on another way ({@link AtLimitPorts.goingOn}),
+   * one already carried on ({@link carriedSince}), one that is over or whose
+   * work ended, Caw's own work with Caw off, and one on no account this
+   * controller moves (`AT_LIMIT_PROVIDERS`), whose turn ended as a failed
+   * one. Its hold's start is its stop, so an old one goes stale at its first
+   * look ({@link goneStale}) and starts no turn.
+   */
+  const holdStops = (): void => {
+    if (lifetime.closed()) {
+      return;
+    }
+    const held = new Set(db.atLimit.holds().map((one) => one.instanceId));
+    const stops = db.atLimit
+      .standingStops()
+      .filter(
+        ({ instanceId }) =>
+          !(
+            held.has(instanceId) ||
+            acting.has(instanceId) ||
+            answering.has(instanceId) ||
+            settling.has(instanceId)
+          )
+      );
+    if (stops.length === 0) {
+      return;
+    }
+    const rows = new Map(
+      db
+        .getInstancesByIds(stops.map((stop) => stop.instanceId))
+        .map((row) => [row.id, row])
+    );
+    const now = Date.now();
+    const providers = new Set<string>();
+    for (const stop of stops) {
+      const row = rows.get(stop.instanceId);
+      const current = row ? currentOf(row) : undefined;
+      if (
+        !(row && current && AT_LIMIT_PROVIDERS.includes(current.provider)) ||
+        over(row) ||
+        endedWorkOf(db, row) ||
+        stoppedByCawOff(db, row) ||
+        ports.goingOn(row) ||
+        carriedSince(stop)
+      ) {
+        continue;
+      }
+      db.atLimit.putHold({
+        instanceId: row.id,
+        accountId: current.id,
+        until: stopHeldUntil(row, current, stop, now),
+        since: stop.at,
+      });
+      providers.add(current.provider);
+      console.info(
+        `[at-limit] ${ports.named(row)} stopped at its limit on ${dayWords(stop.at)} at ${clockWords(stop.at)} and nothing was carrying it on, so it is held on ${accountNameAmong(current, db.accounts.list())} and looked at now.`
+      );
+    }
+    for (const provider of providers) {
+      lifetime.fork(
+        "at-limit look",
+        lookAgain(provider, "a stop nothing carried on", false)
+      );
+    }
+  };
+
   /** Whether any hold is carried on by the hub now: one not stale. */
   const anyHeld = (): boolean =>
     db.atLimit.holds().some((one) => one.staleAt === null);
@@ -1935,10 +2085,12 @@ export const createAtLimit = (ports: AtLimitPorts) => {
    * hold is decided again, by provider, the moves and resets that read
    * changed counted; with nothing held, nothing is read. An account newly
    * signed in, or back from its bench, also says on the Accounts page what
-   * that did to the holds it reached.
+   * that did to the holds it reached. A stop nothing holds is held first
+   * ({@link holdStops}).
    */
   const accountsChanged = (): void => {
     const came = rebalancer.came();
+    holdStops();
     if (!anyHeld() || lifetime.closed()) {
       return;
     }
@@ -2113,14 +2265,25 @@ export const createAtLimit = (ports: AtLimitPorts) => {
 
   /**
    * A turn of `instanceId` was refused at its account's limit, and has
-   * ended: a person's move owed to it is all that is done; a turn the hub's
-   * own word started is left alone ({@link leftAlone}); else the one
-   * decision moves it or holds it ({@link act}).
+   * ended: a person's move owed to it is all that is done; else the one
+   * decision moves it or holds it ({@link act}), whoever started the turn.
+   * Nothing for one whose stop no longer stands (the person stopped it, or
+   * a new turn began, while this waited), nor for one whose work ended: it
+   * takes no carry-on.
    */
   const answerRefused = async (instanceId: string): Promise<void> => {
     const row = rowOf(instanceId);
     const current = row ? currentOf(row) : undefined;
     if (!(row && current)) {
+      return;
+    }
+    if (
+      endedWorkOf(db, row) ||
+      !db.atLimit.standingStops().some((one) => one.instanceId === instanceId)
+    ) {
+      console.info(
+        `[at-limit] ${ports.named(row)}'s refused turn isn't carried on: its work ended, the person stopped it, or a new turn of it began.`
+      );
       return;
     }
     const now = Date.now();
@@ -2138,10 +2301,6 @@ export const createAtLimit = (ports: AtLimitPorts) => {
     // the turn and whoever's work it is.
     if (ports.handMove(row)) {
       await act(row, current);
-      return;
-    }
-    const word = ports.startedBy(row);
-    if (word && noticeTurn(word.origin) && leftAlone(row, current, word)) {
       return;
     }
     if (!stays(row, current)) {
@@ -2188,6 +2347,52 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       }
     );
   });
+
+  /**
+   * The person stopped `instanceId` (their Stop or interrupt): the hub no
+   * longer carries it on. A look waiting on its turn's end and an announced
+   * move are cancelled, and its hold is stale from now, as one past the
+   * cutoff is ({@link goneStale}): it stays, keeping what the session is
+   * sent, until the person or its parent writes. Its transcript says so;
+   * nothing goes to Needs you, as the person did it. One not held needs no
+   * mark: its stop no longer stands (db `standingStops`).
+   */
+  const personStopped = (instanceId: string): void => {
+    const was = settling.get(instanceId);
+    if (was) {
+      lifetime.cancel(was.timer);
+      settling.delete(instanceId);
+      towards.delete(instanceId);
+    }
+    const notice = notices.get(instanceId);
+    if (notice) {
+      lifetime.cancel(notice);
+      notices.delete(instanceId);
+    }
+    const held = db.atLimit.hold(instanceId);
+    const row = rowOf(instanceId);
+    const current = held ? db.accounts.get(held.accountId) : undefined;
+    if (!(held && row && current) || held.staleAt !== null) {
+      return;
+    }
+    db.atLimit.markStale(instanceId, Date.now());
+    waitsToMove(instanceId, null);
+    waitEnded(instanceId);
+    // One whose process their Stop ends says that in its own line.
+    if (!db.ownedInstance(instanceId)?.endIntent) {
+      ports.note(row, {
+        kind: "stopped",
+        account: namedAccount(current, db.accounts.list()),
+        resetsAt: null,
+        because: {
+          kind: "person",
+          ...(held.until === null ? { signedOut: true as const } : {}),
+        },
+      });
+    }
+    ports.changed();
+    plan();
+  };
 
   // The sign-ins and benches as they stand, learnt; the holds' next moment armed.
   rebalancer.came();
@@ -2240,12 +2445,13 @@ export const createAtLimit = (ports: AtLimitPorts) => {
     },
     /**
      * Whether `instanceId` is in this controller's hands now: held until a
-     * reset, looked at again while its refused turn settles, or being
+     * reset, its refused turn about to be answered, looked at again while its refused turn settles, or being
      * moved. What it is told next is this controller's to send.
      */
     handling(instanceId: string): boolean {
       return (
         acting.has(instanceId) ||
+        answering.has(instanceId) ||
         settling.has(instanceId) ||
         db.atLimit.hold(instanceId) !== undefined
       );
@@ -2388,13 +2594,19 @@ export const createAtLimit = (ports: AtLimitPorts) => {
     /** A turn of `instanceId` was refused at its account's limit, and has ended. */
     turnRefused: (instanceId: string): Effect.Effect<void> =>
       // The answer, in its provider's turn.
-      Effect.suspend(() =>
-        serially(
+      Effect.suspend(() => {
+        answering.add(instanceId);
+        return serially(
           providerOf(rowOf(instanceId)?.accountId),
           `the answer to ${shortId(instanceId)}'s refused turn`,
-          () => answerRefused(instanceId)
-        )
-      ),
+          () => {
+            answering.delete(instanceId);
+            return answerRefused(instanceId);
+          }
+        ).pipe(
+          Effect.ensuring(Effect.sync(() => answering.delete(instanceId)))
+        );
+      }),
     /**
      * A turn of `instanceId` ended on Claude Code refusing its account's
      * credential for good, and the account is signed out on its machine:
@@ -2443,5 +2655,15 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       );
     },
     accountsChanged,
+    personStopped,
+    /**
+     * The hub started: every stop nothing carried on while it was down, or
+     * before it, is held ({@link holdStops}). A machine's register looks at
+     * each hold on it (limit-moves.ts `takeUpMovesOn`).
+     */
+    start(): void {
+      holdStops();
+      plan();
+    },
   };
 };
