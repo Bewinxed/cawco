@@ -195,7 +195,16 @@ const NOT_A_WORD = /[^\p{L}\p{N}#]+/gu;
  * follows (the lists, counts and names it offers) changes between two
  * reports of one refusal.
  */
-const CLAUSE_END = /[.!?;:](?=\s|$)|\s[—–-]\s|\n/u;
+const CLAUSE_END = /[.!?;:](?=\s|$)|\s[—–-]\s|\n/gu;
+/**
+ * A clause that says only that something failed, as {@link shapeOf} shapes
+ * it: an error's label (`error`, `uncaught typeerror`, `mcp error #`, `tool
+ * use error inputvalidationerror`) or an exit code. Every error a tool
+ * prints opens with the same one, so alone it names none of them.
+ */
+const LABEL = /^(?:(?:\S+ ){0,3}\S*(?:error|exception)|exit code)?(?: ?#)*$/u;
+/** A clause of one word: a program's or a code's (`ls`, `enoent`), ahead of what it says. */
+const ONE_WORD = /^\S+$/u;
 
 /** `words` with what varies between two reports of one refusal taken out, lowercased and spaced alike. */
 const shapeOf = (words: string): string =>
@@ -207,15 +216,27 @@ const shapeOf = (words: string): string =>
 /**
  * A refusal's first clause, shaped ({@link shapeOf}): the part that says
  * which refusal it is, the same each time it is reported (`no artifact is
- * #` of `No artifact is "cawco:session/…". Yours: …, and 978 more`).
+ * #` of `No artifact is "cawco:session/…". Yours: …, and 978 more`). A
+ * label or a lone word ahead of it is read on past, and kept (`error failed
+ * to fetch` of `Error: Failed to fetch`): cut at its colon, every error of
+ * a tool that opens with `Error:` was one. Empty when the words hold only
+ * labels, which name no refusal.
  */
 export const firstClause = (words: string): string => {
   const varied = VARYING.reduce(
     (into, pattern) => into.replace(pattern, "#"),
     words.trim()
   );
-  const end = CLAUSE_END.exec(varied)?.index;
-  return shapeOf(end === undefined ? varied : varied.slice(0, end));
+  let start = 0;
+  for (const { 0: mark, index } of varied.matchAll(CLAUSE_END)) {
+    const clause = shapeOf(varied.slice(start, index));
+    if (!(LABEL.test(clause) || ONE_WORD.test(clause))) {
+      return shapeOf(varied.slice(0, index));
+    }
+    start = index + mark.length;
+  }
+  const whole = shapeOf(varied);
+  return LABEL.test(whole) ? "" : whole;
 };
 
 /**
