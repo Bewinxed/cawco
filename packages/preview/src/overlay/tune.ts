@@ -116,6 +116,7 @@ import { ruled, ServerUpdates, textStands, type Written } from "./tune-arrived";
 import {
   type Built,
   Cascade,
+  type Declaration,
   type Entry,
   flatParent,
   glideRule,
@@ -860,25 +861,97 @@ const callKey = (call: TuneCall, root: string): string =>
     ? `${fileFrom(call.file, root)}:0:0:${fileFrom(call.component, root)}`
     : keyOf(call, root);
 
-/** An element's places as the page compares them: its own line's key, every place its template writes it alike at, and its use sites'. */
-interface LineKeys {
-  /** Read as first asked: a line's reach needs none, and a use site's are its chain of components up to the page's. */
-  readonly calls: string[];
-  own: string | null;
-  places: string[];
+/** A place a reach names as the page compares it: its file from `root`, and its key ({@link keyOf}). */
+interface PlaceKey {
+  file: string;
+  key: string;
   root: string;
+}
+/**
+ * Each place's key, made once: a reach asks for its own of every element it
+ * tests. Made for each, with the rest a test needs of the reach alone or of
+ * the element alone, they were 100 MB of strings and lists a pick in dev
+ * with 400 rows more, some 60 sources over 9,600 elements: enough to take
+ * WebKit's page past the memory at which it throws away all of the page's
+ * style (MemoryRelease.cpp `releaseCriticalMemory`, asked every 30 s), 1.1 s
+ * for whoever asks for a style next.
+ */
+const placeKeys = new WeakMap<TuneStamp, PlaceKey>();
+const placeKeyOf = (place: TuneStamp, root: string): PlaceKey => {
+  let kept = placeKeys.get(place);
+  if (kept?.root !== root) {
+    const file = fileFrom(place.file, root);
+    kept = { file, key: stampKey({ ...place, file }), root };
+    placeKeys.set(place, kept);
+  }
+  return kept;
+};
+
+/** An element's places as the page compares them: its own line's key, every place its template writes it alike at, and its use sites'. */
+class LineKeys {
+  readonly own: string | null;
+  readonly places: readonly string[];
+  readonly root: string;
+  private readonly at: Element;
+  private used: {
+    all: readonly string[];
+    bare: ReadonlyMap<string, string>;
+  } | null = null;
+
+  constructor(at: Element, root: string) {
+    const stamp = stampOf(at);
+    this.at = at;
+    this.own = stamp ? keyOf(stamp, root) : null;
+    this.places = placesOf(at).map((place) => keyOf(place, root));
+    this.root = root;
+  }
+
+  /** Its use sites, read as first asked: a line's reach needs none, and they are its chain of components up to the page's. */
+  private uses() {
+    if (!this.used) {
+      const bare = new Map<string, string>();
+      const all = this.own === null ? [] : [this.own];
+      for (const call of callsOf(this.at)) {
+        const key = callKey(call, this.root);
+        all.push(key);
+        const file = fileFrom(call.file, this.root);
+        if (call.line === 0 && !bare.has(file)) {
+          bare.set(file, key);
+        }
+      }
+      this.used = { all, bare };
+    }
+    return this.used;
+  }
+
+  /** Its own line's key, then its use sites', innermost first. */
+  get all(): readonly string[] {
+    return this.uses().all;
+  }
+
+  /** Whether one of its use sites is `key`'s. */
+  usedAt(key: string): boolean {
+    return this.uses().all.includes(key, this.own === null ? 0 : 1);
+  }
+
+  /** The key of its first use site in `file` with no line (a Vue one, {@link callKey}). */
+  bareIn(file: string): string | undefined {
+    return this.uses().bare.get(file);
+  }
 }
 /** A selector's elements by the line Svelte says each is written on, and those it says nothing of (a page another framework drew, an element a script made). */
 interface Lined {
   at: Map<number, Element[]>;
+  /** Each line's candidates with those a literal names, by both ({@link candidatesSteps}). */
+  told: Map<string, readonly Element[]>;
   unlined: Element[];
 }
 /** What one pass over a chosen element's reaches has found of the page: each element's keys, and each selector's elements, as they are and by line. Every source asks them of the same hundreds of elements. */
 interface ReachPass {
   /** Each document's probe build, as it stood when first asked in the pass: asked again for every element a rule's reach tests, it read the version of every sheet of the page each time (280 ms of a pick in Chromium at 4x with 400 rows more). A sheet changed meanwhile draws every reach again. */
   built: Map<Document, Built | undefined>;
-  /** The chosen element's component use sites, once a pass: asked for every element a reach's places test ({@link holdsPlace}), its Svelte frames walked for each, 34 ms of one step in WebKit with 400 rows more. */
-  calls: WeakMap<Element, TuneCall[]>;
+  /** The classes of each use site's literal the chosen element carries ({@link literalCarried}). */
+  carried: Map<TuneReachRule, readonly string[]>;
   keys: WeakMap<Element, LineKeys>;
   lined: Map<string, Lined>;
   matched: Map<string, Element[]>;
@@ -892,17 +965,7 @@ const lineKeysAt = (at: Element, root: string): LineKeys => {
   if (had?.root === root) {
     return had;
   }
-  const stamp = stampOf(at);
-  let calls: string[] | null = null;
-  const keys: LineKeys = {
-    get calls() {
-      calls ??= callsOf(at).map((each) => callKey(each, root));
-      return calls;
-    },
-    own: stamp ? keyOf(stamp, root) : null,
-    places: placesOf(at).map((place) => keyOf(place, root)),
-    root,
-  };
+  const keys = new LineKeys(at, root);
   reachPass?.keys.set(at, keys);
   return keys;
 };
@@ -913,23 +976,23 @@ const lineKeysAt = (at: Element, root: string): LineKeys => {
  * in that file has no line, that use site's (the host placed it there).
  */
 const holdsPlace = (
-  keys: string[],
+  keys: readonly string[],
   one: { el: Element; root: string },
   place: TuneStamp
 ): boolean => {
-  if (keys.includes(keyOf(place, one.root))) {
+  const { file, key } = placeKeyOf(place, one.root);
+  if (keys.includes(key)) {
     return true;
   }
-  const file = fileFrom(place.file, one.root);
-  let calls = reachPass?.calls.get(one.el);
-  if (!calls) {
-    calls = callsOf(one.el);
-    reachPass?.calls.set(one.el, calls);
-  }
-  const vue = calls.find(
-    (call) => call.line === 0 && fileFrom(call.file, one.root) === file
-  );
-  return vue !== undefined && keys.includes(callKey(vue, one.root));
+  const vue = lineKeysAt(one.el, one.root).bareIn(file);
+  return vue !== undefined && keys.includes(vue);
+};
+
+/** Whether `at` stands drawn from the use site at `place`: one of its own use sites', a Vue one with no line by its file. */
+const drawnAtUse = (at: Element, root: string, place: TuneStamp): boolean => {
+  const keys = lineKeysAt(at, root);
+  const { file, key } = placeKeyOf(place, root);
+  return keys.usedAt(key) || keys.bareIn(file) !== undefined;
 };
 
 /** Whether `at`, an element of a literal's place, has the literal, by the classes of it the chosen one carries (none where it is on every element there); null for one without them, where the write adds a class of its own, which a merge keeps. */
@@ -967,12 +1030,11 @@ function mayBeAt(at: Element, stamps: readonly TuneStamp[]): boolean {
   return false;
 }
 
-/** Whether `at`, whose places `keysOf` makes (only once its classes leave it a candidate), has the literal a binding shares among the reach's lines: by its class; or, where the write adds a class of its own, by every other class of a literal that stands on every element there, whose merge dropped the one (null where those can't say). */
+/** Whether `at`, its keys made only once its classes leave it a candidate, has the literal a binding shares among the reach's lines: by its class; or, where the write adds a class of its own, by every other class of a literal that stands on every element there, whose merge dropped the one (null where those can't say). */
 function atStamps(
   one: { el: Element; root: string },
   reach: Extract<TuneReachRule, { kind: "stamps" }>,
-  at: Element,
-  keysOf: () => string[]
+  at: Element
 ): boolean | null {
   const { added, except, signature, stamps, token } = reach;
   // A literal in a branch or a variant moves only the elements drawn while its condition holds: those that carry its other classes too.
@@ -982,7 +1044,7 @@ function atStamps(
   if (!((carries || added) && mayBeAt(at, stamps))) {
     return false;
   }
-  const keys = keysOf();
+  const keys = lineKeysAt(at, one.root).all;
   if (!stamps.some((each) => holdsPlace(keys, one, each))) {
     return false;
   }
@@ -1070,50 +1132,63 @@ const drawnFrom = (
   at: Element,
   root: string,
   reach: Extract<TuneReachRule, { kind: "call" }>
-): boolean => {
-  const keys = lineKeysAt(at, root);
-  return (
-    keys.own === keyOf(reach.stamp, root) &&
-    holdsPlace(keys.calls, { el: at, root }, reach.call)
-  );
-};
+): boolean =>
+  lineKeysAt(at, root).own === placeKeyOf(reach.stamp, root).key &&
+  drawnAtUse(at, root, reach.call);
 
 /** The classes of a call reach's literal the chosen element carries: what every element the use site's literal lands on carries ({@link takesLiteral}); none where the host gave no literal. */
 const literalCarried = (
   el: Element,
   reach: Extract<TuneReachRule, { kind: "call" }>
-): string[] =>
-  (reach.literal ?? []).filter((name) => el.classList.contains(name));
+): readonly string[] => {
+  let carried = reachPass?.carried.get(reach);
+  if (!carried) {
+    carried = (reach.literal ?? []).filter((name) =>
+      el.classList.contains(name)
+    );
+    reachPass?.carried.set(reach, carried);
+  }
+  return carried;
+};
 
-/** The elements a reach's selector names to tell: a line's are those written on it, of every element a selector with no stamp attribute names; a use site's literal, each element that carries it too ({@link takesLiteral}). */
+/**
+ * The elements a reach's selector names to tell. A line's are those Svelte
+ * writes on it, and those it says nothing of, whose place only their keys
+ * tell; a use site's literal, each element that carries it as the chosen one
+ * does too ({@link takesLiteral}). Found once a pass for each line and
+ * literal: many sources ask for the same.
+ */
 function* candidatesSteps(
   el: Element,
   reach: TuneReachRule,
   selector: string
-): Steps<Element[]> {
+): Steps<readonly Element[]> {
   if (!(reach.kind === "stamp" || reach.kind === "call")) {
     return matching(selector);
   }
-  const lined = yield* atLineSteps(selector, reach.stamp.line);
-  return reach.kind === "call" ? withLiteral(el, reach, lined) : lined;
+  const { at, told, unlined } = yield* linedSteps(selector);
+  const literal =
+    reach.kind === "call"
+      ? literalCarried(el, reach)
+          .map((name) => `.${CSS.escape(name)}`)
+          .join("")
+      : "";
+  const { line } = reach.stamp;
+  const asked = `${line} ${literal}`;
+  let els = told.get(asked);
+  if (!els) {
+    const written = at.get(line) ?? [];
+    els = [
+      ...new Set([
+        ...written,
+        ...unlined,
+        ...(literal ? matching(literal) : []),
+      ]),
+    ];
+    told.set(asked, els);
+  }
+  return els;
 }
-
-/** A call reach's candidates: its line's (`lined`), and every element that carries the use site's literal as the chosen one does ({@link takesLiteral}). */
-const withLiteral = (
-  el: Element,
-  reach: Extract<TuneReachRule, { kind: "call" }>,
-  lined: Element[]
-): Element[] => {
-  const carried = literalCarried(el, reach);
-  return carried.length > 0
-    ? [
-        ...new Set([
-          ...lined,
-          ...matching(carried.map((name) => `.${CSS.escape(name)}`).join("")),
-        ]),
-      ]
-    : lined;
-};
 
 /**
  * Whether `at`, drawn at another line than the chosen element's, takes the
@@ -1131,11 +1206,7 @@ const takesLiteral = (
   return (
     carried.length > 0 &&
     carried.every((name) => at.classList.contains(name)) &&
-    holdsPlace(
-      lineKeysAt(at, one.root).calls,
-      { el: at, root: one.root },
-      reach.call
-    )
+    drawnAtUse(at, one.root, reach.call)
   );
 };
 
@@ -1150,7 +1221,7 @@ function* linedSteps(selector: string): Steps<Lined> {
   if (had) {
     return had;
   }
-  const lined: Lined = { at: new Map(), unlined: [] };
+  const lined: Lined = { at: new Map(), told: new Map(), unlined: [] };
   for (const [index, el] of matching(selector).entries()) {
     const line = svelteLoc(el)?.line;
     if (line === undefined) {
@@ -1169,13 +1240,6 @@ function* linedSteps(selector: string): Steps<Lined> {
   }
   reachPass?.lined.set(selector, lined);
   return lined;
-}
-
-/** The elements of `selector` that may be written at line `line`: those Svelte writes there, and those it says nothing of, whose place only their keys tell. */
-function* atLineSteps(selector: string, line: number): Steps<Element[]> {
-  const lined = yield* linedSteps(selector);
-  const written = lined.at.get(line) ?? [];
-  return lined.unlined.length > 0 ? [...written, ...lined.unlined] : written;
 }
 
 /** Every element drawn at `key`, found by a native selector (its tag, the classes it must carry) and then its stamp. */
@@ -1290,6 +1354,7 @@ interface MayReach {
   unsure: boolean;
 }
 const NO_OTHERS: MayReach = { els: [], unsure: false };
+const NO_BODIES: Bodies = { all: [], unsure: false };
 
 /** How many times the page has mounted elements of its own (CawCo's aside) in a document Tune hears: a reach found at one count may leave out an element mounted after it. */
 interface Mounts {
@@ -4170,7 +4235,7 @@ export function startTune(deps: TuneDeps) {
     switch (reach.kind) {
       case "stamp": {
         const { own, places } = lineKeysAt(at, root);
-        const key = keyOf(reach.stamp, root);
+        const { key } = placeKeyOf(reach.stamp, root);
         return (
           // An element written alike at several places stands at each of them.
           (own === key || places.includes(key)) && carriesLiteral(at, reach)
@@ -4182,12 +4247,7 @@ export function startTune(deps: TuneDeps) {
           carriesLiteral(at, reach)
         );
       case "stamps":
-        return (
-          atStamps(one, reach, at, () => {
-            const { calls, own } = lineKeysAt(at, root);
-            return own ? [own, ...calls] : calls;
-          }) || takesRendered(one, reach, at)
-        );
+        return atStamps(one, reach, at) || takesRendered(one, reach, at);
       case "rule": {
         return bodiesIn(one, part, reach, link).all.some(({ declaration }) =>
           stands(at, declaration.entry)
@@ -4201,6 +4261,16 @@ export function startTune(deps: TuneDeps) {
     TuneReachRule,
     { bodies: Bodies; built: Built }
   >();
+  /** One declaration as the only body a write moves, made once for each: asked of every element a rule's reach tests. */
+  const aloneKept = new WeakMap<Declaration, Bodies>();
+  const aloneOf = (declaration: Declaration): Bodies => {
+    let alone = aloneKept.get(declaration);
+    if (!alone) {
+      alone = { all: [{ declaration }], unsure: false };
+      aloneKept.set(declaration, alone);
+    }
+    return alone;
+  };
   /** A document's probe build as it stands, asked once a reach pass. */
   const freshBuilt = (doc: Document): Built | undefined => {
     if (reachPass?.built.has(doc)) {
@@ -4220,7 +4290,7 @@ export function startTune(deps: TuneDeps) {
     const own = setter?.kind === "rule" ? setter.declaration : null;
     const built = freshBuilt(one.el.ownerDocument);
     if (!(own && reach.kind === "rule" && reach.taken && built)) {
-      return { all: own ? [{ declaration: own }] : [], unsure: false };
+      return own ? aloneOf(own) : NO_BODIES;
     }
     let kept = bodiesKept.get(reach);
     if (kept?.built !== built) {
@@ -4242,7 +4312,9 @@ export function startTune(deps: TuneDeps) {
       case "call": {
         // Any tag: one line may draw several (`<svelte:element>`, a JSX `<Tag>`, Vue's `<component :is>`), and its stamp marks each, by its stamp's attribute where the stage stamps it.
         const classes = reach.added ? [] : reach.signature;
-        const attribute = one.stamped.get(keyOf(reach.stamp, one.root));
+        const attribute = one.stamped.get(
+          placeKeyOf(reach.stamp, one.root).key
+        );
         return `${attribute === undefined ? "*" : `[${STAMP_ATTRIBUTE}="${CSS.escape(attribute)}"]`}${classes.map((name) => `.${CSS.escape(name)}`).join("")}`;
       }
       case "stamps":
@@ -4275,13 +4347,14 @@ export function startTune(deps: TuneDeps) {
     const found: Element[] = [];
     const others: Element[] = [];
     try {
-      const candidates = yield* candidatesSteps(one.el, reach, selector);
-      for (const [index, el] of candidates.entries()) {
+      let tested = 0;
+      for (const el of yield* candidatesSteps(one.el, reach, selector)) {
         const moves = inReach(one, part, reach, link, el);
         if (moves !== false) {
           (moves ? found : others).push(el);
         }
-        if (index % REACH_BATCH === REACH_BATCH - 1) {
+        tested += 1;
+        if (tested % REACH_BATCH === 0) {
           yield;
         }
       }
@@ -4698,7 +4771,7 @@ export function startTune(deps: TuneDeps) {
   const reachesSteps = function* (one: Chosen): Steps<true> {
     const pass: ReachPass = {
       built: new Map(),
-      calls: new WeakMap(),
+      carried: new Map(),
       keys: new WeakMap(),
       lined: new Map(),
       matched: new Map(),
