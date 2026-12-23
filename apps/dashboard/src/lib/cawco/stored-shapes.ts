@@ -1610,7 +1610,7 @@ export type SessionPlanOutput = z.output<typeof SessionPlanShape>;
 export const SpawnPrefsShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({
     effort: EffortLevelShape.unwrap().nullable(),
-    harness: HarnessKindShape.unwrap(),
+    harness: HarnessKindShape.unwrap().nullable(),
     model: z.string(),
     permissionMode: PermissionModeShape.unwrap().nullable(),
   })

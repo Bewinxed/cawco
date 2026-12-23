@@ -6,7 +6,6 @@
 
 import { accountNameAmong, providerOf } from "@cawco/core/accounts";
 import type { EffortLevel, HarnessKind } from "@cawco/core/harness/kinds";
-import { HARNESSES } from "@cawco/core/harness/kinds";
 import { modeUnchosen, type PermissionMode } from "@cawco/core/harness/modes";
 import { traitsOf } from "@cawco/core/harness/traits";
 import { moveSize } from "@cawco/core/move";
@@ -23,11 +22,7 @@ import { hubData } from "#lib/platform/hub-read.js";
 import { EFFORT_OPTIONS } from "../effort-levels";
 import { fleetCommands, refreshFleetCommands } from "../fleet-commands.svelte";
 import { harnessBlockOf } from "../harness-block.svelte";
-import {
-  harnessOffer,
-  installedOn,
-  signedOutOn,
-} from "../harness-offer.svelte";
+import { harnessesAt, harnessOff, harnessOffer } from "../harness-offer.svelte";
 import { connectionStore } from "../hub/socket.svelte";
 
 import { ASK_SETTLE_MS, identity, KeyedRead } from "../keyed-read.svelte";
@@ -117,6 +112,13 @@ const SAID: Record<StartRefusal["about"] | "unchosen" | "refused", Hold["at"]> =
     mode: "notice",
   };
 
+/** What a refusal is about that another harness may not be refused for. */
+const OF_HARNESS: ReadonlySet<StartRefusal["about"]> = new Set([
+  "clean",
+  "mode",
+  "start",
+]);
+
 /** What a start names, as the hub's press and its check read it. */
 export const startOf = (picks: SessionDraft) => ({
   harness: picks.harness,
@@ -171,7 +173,8 @@ export class NewSessionDraft {
   named = $state<{ machineId: string; path: string } | null>(null);
   spinOff = $state(false);
   clean = $state(false);
-  harnessPick = $state<HarnessKind>(spawnPrefs.harness);
+  /** The harness chosen: pressed here, carried in, or the one last started on; none before a first start. */
+  harnessPick = $state<HarnessKind | null>(spawnPrefs.lastHarness);
   modePick = $state<PermissionMode | null>(null);
   pickedHere = $state(false);
   pressed = $state(false);
@@ -210,7 +213,7 @@ export class NewSessionDraft {
       this.fork?.harness ??
       this.harnessPick;
     this.#first = {
-      harness: this.harnessPick,
+      harness: this.harnessPick ?? spawnPrefs.harness,
       model: kept?.usedModel ?? target?.model ?? "",
       effort: kept?.effort ?? null,
       account: kept?.account ?? null,
@@ -456,21 +459,27 @@ export class NewSessionDraft {
         start: startOf(this.picks),
         move: moves || undefined,
       };
-      // Asked again as the hub comes back, a machine comes or goes, and the
-      // hub's accounts move (Auto never names an account since run out).
-      const online = machineIds.map((id) => machineOf(id)?.status === "online");
+      // Asked again as the hub comes back, a machine comes, drops or is given
+      // up on (its start is kept only while it reconnects), and the hub's
+      // accounts move (Auto never names an account since run out).
+      const links = machineIds.map((id) => {
+        const machine = machineOf(id);
+        return [machine?.status, machine?.reconnectingUntil ?? null];
+      });
       const view = accountsStore.accounts;
       const hubLinked = connectionStore.hub === "connected";
       return machineIds.length
-        ? { ask, online, hubLinked, view: view ? identity(view) : 0 }
+        ? { ask, links, hubLinked, view: view ? identity(view) : 0 }
         : null;
     },
-    ({ ask }, signal) =>
-      hubData(hub.api.starts.check.post(ask, { fetch: { signal } })),
+    async ({ ask }, signal) => ({
+      harness: ask.start.harness,
+      ...(await hubData(hub.api.starts.check.post(ask, { fetch: { signal } }))),
+    }),
     ASK_SETTLE_MS
   );
   /** The check's answer; the last stands while the next is read. */
-  get checked(): StartCheck | undefined {
+  get checked(): (StartCheck & { harness: HarnessKind }) | undefined {
     return this.check.value ?? this.check.last;
   }
   get #here() {
@@ -481,7 +490,13 @@ export class NewSessionDraft {
     return this.#refused?.refusal;
   }
   get #refused() {
-    return this.checked?.machines.find((one) => one.refusal);
+    const { checked } = this;
+    // The last answer stands while the next is read, but not what it said of
+    // another harness: the one chosen now was never refused for it.
+    const ofAnother = checked && checked.harness !== this.harness;
+    return checked?.machines.find(
+      ({ refusal }) => refusal && !(ofAnother && OF_HARNESS.has(refusal.about))
+    );
   }
   /** The machine {@link refusal} is of, by its name. */
   get refusedOn(): string {
@@ -561,47 +576,50 @@ export class NewSessionDraft {
     }
   }
 
-  /** What the harness switch offers on the first machine. */
-  readonly offer = $derived(harnessOffer(this.machine));
-  /** The pick, or the first harness the machine offers where it lacks it. */
+  /**
+   * The harness Start starts, and the one the form shows chosen. A choice
+   * stands wherever it is taken: on a machine it can't start on, the form
+   * says why and holds Start ({@link harnessHold}), and never starts another
+   * in its place. With none made yet, the first the machine offers.
+   */
   readonly harness = $derived.by(() => {
-    const { offered } = this.offer;
-    const fits =
-      this.fork || !offered.length || offered.includes(this.harnessPick);
-    return fits ? this.harnessPick : offered[0];
-  });
-  /** What both ModelSections say of where it runs. */
-  readonly runsOn = $derived.by(() => {
-    const { machine, fork } = this;
-    let installed = machine ? installedOn(machine) : [...HARNESSES];
-    if (fork) {
-      installed = [fork.harness];
+    if (this.harnessPick) {
+      return this.harnessPick;
     }
-    const refusal = machine && {
-      blockOf: (kind: HarnessKind) => harnessBlockOf(machine, kind),
-      machineId: machine.machineId,
-      online: machine.status === "online",
-    };
-    const { machineIds, machineName } = this;
+    const { offered } = harnessOffer(this.machine);
+    const { harness: first } = spawnPrefs;
+    return offered.includes(first) ? first : (offered[0] ?? first);
+  });
+  /** What the ModelSection says of where it runs. */
+  readonly runsOn = $derived.by(() => {
+    const { machine, fork, machineIds } = this;
+    const at = harnessesAt(machine, this.machineName);
     return {
-      installed,
-      // A harness that can run on the machine's own login too (Claude Code)
-      // is offered there signed out, and says so.
-      unsigned: machine
-        ? installed.filter((kind) => signedOutOn(kind, [machine]))
-        : [],
+      ...at,
+      ...(fork
+        ? {
+            installed: [fork.harness],
+            unsigned: at.unsigned.filter((kind) => kind === fork.harness),
+          }
+        : {}),
       machineIds,
-      machineName,
-      refusal,
+      refusal: machine && {
+        blockOf: (kind: HarnessKind) => harnessBlockOf(machine, kind),
+        machineId: machine.machineId,
+        online: machine.status === "online",
+      },
     };
   });
-  /** The refusal is the chosen harness signed out on the machine the model list is of, which says so in its place with the sign-in (ModelSection). */
-  get signedOutInList(): boolean {
+  /** Why the harness chosen can't start on the machine the model list is of, which says it in the list's place with the way on (ModelSection); a fork's is its source's, whose list says nothing of it. */
+  readonly harnessHold = $derived.by(() =>
+    this.fork ? null : harnessOff(this.harness, this.runsOn)
+  );
+  /** The hub's refusal is of that same harness there: the list says it. */
+  get refusedInList(): boolean {
     return (
-      !this.fork &&
-      this.refusal?.fix === "sign-in" &&
-      this.#refused?.machineId === this.machine?.machineId &&
-      this.runsOn.unsigned.includes(this.harness)
+      this.harnessHold !== null &&
+      this.refusal?.about === "start" &&
+      this.#refused?.machineId === this.machine?.machineId
     );
   }
   // A model, effort or account picked holds for the harness (or model) it
@@ -755,6 +773,7 @@ export class NewSessionDraft {
       ["foot", prompt.uploading && spawnWords.held.uploading],
       ["foot", prompt.unready && spawnWords.form.notUploaded],
       [unpicked?.at ?? "foot", unpicked?.words],
+      ["shown", this.harnessHold?.words],
       ["line", this.check.error],
       [SAID[refusal?.mode ?? refusal?.about ?? "start"], refusal?.words],
       move.hold,

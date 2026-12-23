@@ -195,12 +195,16 @@
         title: held?.words ?? "",
         icon,
         fix: startFixWay(fix, draft.harness, draft.refusedOn),
-        inList: draft.signedOutInList,
+        inList: draft.refusedInList,
       });
     } else if (held || draft.autoElsewhere) {
       const title =
         held?.words ?? spawnWords.autoElsewhere(speakerName(draft.harness));
-      list.push({ title, icon: I.IconShield });
+      list.push({
+        title,
+        icon: I.IconShield,
+        inList: held !== undefined && draft.refusedInList,
+      });
     }
     if (draft.fullSend) {
       const { fullSendOn, fullSendCarried } = spawnWords;
@@ -650,11 +654,7 @@
             </div></Unfold
           >
         {/if}
-        <ContinueSection
-          going={draft.continuation}
-          onleave={onclose}
-          runsOn={draft.runsOn}
-        >
+        <ContinueSection going={draft.continuation} onleave={onclose}>
           <div
             class="grid gap-items motion-safe:animate-ns-sec"
             style:--delay={staggered(pair ? 2 : 1)}
