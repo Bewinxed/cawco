@@ -13415,6 +13415,15 @@
       "off"
     ]
   },
+  "removed_accounts.agy_method": {
+    "type": "string",
+    "enum": [
+      "oauth-personal",
+      "oauth-business",
+      "gemini-api-key",
+      "agent-platform"
+    ]
+  },
   "removed_accounts.why": {
     "type": "string",
     "enum": [

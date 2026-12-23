@@ -3262,6 +3262,12 @@ export const removedAccounts = sqliteTable("removed_accounts", {
   removedAt: timestamp("removed_at").notNull(),
   /** `removed` by a person, or `joined` into the account its sign-in already was. */
   why: storedEnum(RemovedAccountWhySchema)("why").notNull(),
+  /**
+   * How an Antigravity account signed in ({@link accounts} `agyMethod`): its
+   * conversations, kept on their machine, go on only on an account that
+   * signs in the same way (core accounts.ts `moveBar`). Null for any other.
+   */
+  agyMethod: storedEnum(z.enum(AGY_METHODS))("agy_method"),
 });
 
 /**

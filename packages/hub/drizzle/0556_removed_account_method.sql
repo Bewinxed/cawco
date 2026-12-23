@@ -1,0 +1,1 @@
+ALTER TABLE `removed_accounts` ADD `agy_method` text;

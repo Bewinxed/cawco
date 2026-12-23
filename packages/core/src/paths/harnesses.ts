@@ -222,6 +222,19 @@ export const agyAccountHome = (accountId: string): string =>
  */
 export const AGY_APP_DATA = "cawco";
 
+/** Where the conversations of each Antigravity account that left this machine are kept ({@link agyKeptHome}). */
+export const agyKeptRoot = (): string => join(harnessStoresDir(), "agy-kept");
+
+/**
+ * What stays of Antigravity account `accountId` once it is signed out here
+ * or removed: its conversations and the method it signed in by, laid out as
+ * its home was ({@link agyAccountHome}), and nothing of its sign-in. Each
+ * goes back into an account's home as its session next starts there (agent
+ * harnesses/agy-move.ts).
+ */
+export const agyKeptHome = (accountId: string): string =>
+  join(agyKeptRoot(), accountId);
+
 /** Where an account's sessions' own agy dirs are, one per session ({@link agySessionDir}). */
 export const agySessionDirs = (accountId: string): string =>
   join(homedir(), ".cawco", "accounts", accountId, "agy-sessions");

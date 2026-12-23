@@ -173,6 +173,8 @@ export const agyWords = {
   staysOnMachine: "Antigravity conversations can't move to another machine.",
   /** A move to an account signed in another way, which Google wouldn't read the conversation on; `method` as core accounts.ts `agyMethods` names the one it is on. */
   otherMethod: (method: string) => `This conversation only runs on ${method}`,
+  /** A sign-out or removal stopped because the account's conversations couldn't be kept first, in the file system's words. */
+  notKept: (said: string) => `its conversations couldn't be kept (${said})`,
   /** A conversation begun in Antigravity's own terminal, which runs on the machine's own sign-in whatever its row says. */
   ownSignIn: "This conversation runs on Antigravity's own sign-in",
   /** A rename or tag of a conversation no Antigravity store on the machine holds. */

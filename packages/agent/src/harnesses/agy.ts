@@ -32,6 +32,7 @@ import type {
 import { resumeCursor } from "@cawco/core/stream";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { agyWords } from "@cawco/core/words/agy";
+import { beforeAccountGoes } from "../accounts";
 import { toolVersion } from "../capabilities";
 import { sessionFleetDenials, sessionFleetInstead } from "../denied-tools";
 import type { FleetPart } from "../fleet-parts";
@@ -59,7 +60,11 @@ import {
 } from "./agy-fleet";
 import { agySpan, agyWindow } from "./agy-history";
 import { AGY_SPEC } from "./agy-launch";
-import { agyMoveRefusal, bringAgyConversation } from "./agy-move";
+import {
+  agyMoveRefusal,
+  bringAgyConversation,
+  keepAgyConversations,
+} from "./agy-move";
 import { changeAgyPersonNote } from "./agy-notes";
 import {
   adoptAgy,
@@ -111,6 +116,9 @@ const AGY_CAPABILITIES: HarnessCapabilities = {
 };
 
 class AgyHarness implements Harness<"agy"> {
+  constructor() {
+    beforeAccountGoes(keepAgyConversations);
+  }
   readonly kind = "agy" as const;
   readonly capabilities = AGY_CAPABILITIES;
   /** Its `detect` reads agy's version alone: each account's models are the hub's probe of it ({@link machineControls}). */
