@@ -3427,7 +3427,17 @@ class OpencodeHarness implements Harness<"opencode"> {
     if (session.account !== undefined || session.view !== undefined) {
       await this.#ensureHome(homeOf(session.account, session.view), true);
     }
-    await this.#migrate(session);
+    // A send into a turn that runs on a server being replaced (an update's
+    // new launch) joins it there; the session moves once it is at rest.
+    const runsOn = this.#sessionOwners.get(session.instanceId);
+    if (!(
+      runsOn &&
+      session.sessionId &&
+      session.turnInFlight &&
+      this.#activity(runsOn).state(session.sessionId) !== "idle"
+    )) {
+      await this.#migrate(session);
+    }
     if (this.#sessions.get(session.instanceId) !== session) {
       throw new Error(
         "This message wasn't sent: this session stopped or restarted while the message was on its way. Send it again."
