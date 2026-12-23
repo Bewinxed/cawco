@@ -15,7 +15,7 @@ export default {
   title: "Spawn/Model list, a harness not installed",
   component: NewSessionPressesLive,
   args: { presses: [], again: 0 },
-  parameters: { viewport: 1440, crop: { selector: '[data-slot="model"]' } },
+  parameters: { viewport: 1440, crop: { selector: "[data-form-window]" } },
   async beforeEach() {
     const fleet = await import("./fixtures/new-session-fleet");
     const { standHub } = await import("../hub/hub-fixture");
@@ -43,6 +43,6 @@ export const NotInstalledPhone = {
   args: { presses: [rail("OpenCode")] },
   parameters: {
     viewport: 390,
-    crop: { selector: '[data-slot="drawer-content"]' },
+    crop: { selector: "[data-form-window]" },
   },
 };

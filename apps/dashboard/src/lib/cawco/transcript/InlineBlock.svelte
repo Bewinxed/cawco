@@ -244,7 +244,8 @@
          the house edge fade where more stands below. The way to the newest
          version floats as glass on the frame, over the fade at its foot,
          taking no row of its own, so the frame says what stood here and
-         where it went. -->
+         where it went. A full fold stands 11rem with its frame's inset: the
+         room TranscriptBlock holds for one not drawn yet. -->
     <Elevated class="min-w-0" data-slot="block-body" look="panel">
       <div
         class="kit-edge-fade-block -m-inside max-h-40 min-w-0 overflow-hidden px-inside pt-inside fold-room-inside"

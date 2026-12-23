@@ -183,10 +183,12 @@
       />
     </div>
   {:else}
-    <!-- Its place until it draws: its height as last drawn, else a fold's. -->
+    <!-- Its place until it draws: its height as last drawn, else a fold's,
+         its frame's inset counted (InlineBlock `fossil-fold`), so a replaced
+         block draws at the height it was held at and moves nothing. -->
     <figure
       aria-label={name}
-      class={["my-groups", room === undefined ? "h-40" : "h-(--room)"]}
+      class={["my-groups", room === undefined ? "h-44" : "h-(--room)"]}
       data-slot="inline-block-room"
       style:--room={room === undefined ? undefined : `${room}px`}
     ></figure>

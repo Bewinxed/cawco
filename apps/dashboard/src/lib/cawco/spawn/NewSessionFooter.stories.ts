@@ -14,7 +14,7 @@ export default {
   title: "Spawn/New Session footer",
   component: NewSessionPressesLive,
   args: { presses: [], again: 0 },
-  parameters: { viewport: 1440, crop: { selector: "[data-ns-footer]" } },
+  parameters: { viewport: 1440, crop: { selector: "[data-form-window]" } },
   async beforeEach() {
     const fleet = await import("./fixtures/new-session-fleet");
     const { standHub } = await import("../hub/hub-fixture");
@@ -41,5 +41,5 @@ export const PressedTwice = { args: { presses: [SWITCH(2), SWITCH(2)] } };
 
 /** On a phone: the footer's own line. */
 export const Phone = {
-  parameters: { viewport: 390, crop: { selector: "[data-ns-footer]" } },
+  parameters: { viewport: 390, crop: { selector: "[data-form-window]" } },
 };
