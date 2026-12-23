@@ -46,8 +46,8 @@ export const BROWSER_GATE_PORT = BROWSER_PORTS.first;
  */
 export const BROWSER_SCREEN = { width: 1280, height: 800 } as const;
 
-/** How many ports one browser takes from {@link BROWSER_PORTS}. */
-const BROWSER_PORTS_EACH = 4;
+/** How many ports one browser takes from {@link BROWSER_PORTS} (env-ports.ts `browserPorts`). */
+export const BROWSER_PORTS_EACH = 4;
 
 /**
  * One browser's ports; `http` and `media` are the container host's alone.
@@ -60,17 +60,6 @@ export interface BrowserPorts {
   http?: number;
   media?: number;
 }
-
-/** The ports of the `slot`th browser of {@link BROWSER_PORTS}, from 0: after the gate's. */
-export const browserPorts = (slot: number): Required<BrowserPorts> => {
-  const first = BROWSER_GATE_PORT + 1 + slot * BROWSER_PORTS_EACH;
-  return {
-    http: first,
-    devtools: first + 1,
-    media: first + 2,
-    door: first + 3,
-  };
-};
 
 /** How many browsers {@link BROWSER_PORTS} holds on one machine. */
 export const BROWSER_SLOTS = Math.floor(

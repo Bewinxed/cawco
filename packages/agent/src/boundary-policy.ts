@@ -13,29 +13,12 @@ import type {
   SandboxRuntimeConfig,
 } from "@anthropic-ai/sandbox-runtime";
 import { DENIED_RESOLVED_ADDRESSES } from "@cawco/core/boundary-reach";
-import { BROWSER_PORTS } from "@cawco/core/browser";
-import { browserGatePort } from "@cawco/core/env-ports";
+import { heldBrowserPorts } from "@cawco/core/env-ports";
 import { shellQuote } from "@cawco/core/shell-quote";
 import type { Policy } from "@cawco/core/workspace-judge";
 import { systemProgram } from "@cawco/core/workspace-needs";
 import type { PathLink } from "@cawco/core/workspace-policy";
 import { hubPorts } from "./hub-ports";
-
-/**
- * Every port of {@link BROWSER_PORTS} (the machine's DevTools gate, and the
- * browsers' neko, DevTools and media ports), and the gate's port where a
- * second agent on the host moved it: none of them is dialled by a command of
- * a workspace on this machine.
- */
-const browserPorts = (): number[] => [
-  ...new Set([
-    ...Array.from(
-      { length: BROWSER_PORTS.last - BROWSER_PORTS.first + 1 },
-      (_, at) => BROWSER_PORTS.first + at
-    ),
-    browserGatePort(),
-  ]),
-];
 
 const within = (path: string, root: string): boolean =>
   root === "/" || path === root || path.startsWith(`${root}/`);
@@ -147,7 +130,7 @@ const runtimeSocketDenies = (
  *   policy: srt's built-in `**\/.git/config` deny would refuse every repository
  *   a command clones inside the workspace (REPORT.md §5g).
  *
- * The browsers' ports ({@link BROWSER_PORTS}) need nothing here: `127.0.0.1`
+ * The browsers' ports ({@link heldBrowserPorts}) need nothing here: `127.0.0.1`
  * inside the sandbox is its own network namespace's, and its proxy refuses
  * loopback; the container runtimes' sockets are under the denied home dir and
  * `/run` (workspace-policy.ts `LINUX_HOST_PRIVATE`).
@@ -523,7 +506,8 @@ const anyCase = (clone: string, path: string): string | undefined => {
  * (`(allow network-outbound (remote unix-socket (subpath …)))`,
  * macos-sandbox-utils.ts). The network is the host's: Seatbelt cannot judge a
  * destination by the name it resolves. Of it, every port of the browsers
- * ({@link BROWSER_PORTS}) is refused on this machine's loopback: a project's
+ * ({@link heldBrowserPorts}: an installed agent's, and this one's where they
+ * were moved) is refused on this machine's loopback: a project's
  * Chromium answers its DevTools port to anyone who reaches it, and agents
  * reach a browser through its gate alone, from outside every boundary.
  * Seatbelt filters loopback by port only ("The only valid input for IP is
@@ -631,7 +615,7 @@ export const seatbeltProfile = (
       (pattern) =>
         `(allow network-outbound (remote unix-socket (path-regex #"${pattern}")))`
     ),
-    ...browserPorts().map(
+    ...heldBrowserPorts().map(
       (port) => `(deny network-outbound (remote ip "localhost:${port}"))`
     ),
     ...hubPorts().map(

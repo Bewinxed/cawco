@@ -31,11 +31,11 @@ import {
   type BrowserRelay,
   type BrowserRow,
   type BrowserState,
-  browserPorts,
   browserSlug,
   isBrowserKey,
 } from "@cawco/core/browser";
 import type { MediaPath } from "@cawco/core/capabilities";
+import { browserPorts } from "@cawco/core/env-ports";
 import { lockBy, openLockFile, unlock } from "@cawco/core/flock";
 import { makeFolder } from "@cawco/core/folders";
 import { cawcoDataDir } from "@cawco/core/paths/roots";

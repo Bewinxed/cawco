@@ -42,12 +42,11 @@ import type { BrowserKey, BrowserRelay } from "@cawco/core/browser";
 import {
   BROWSER_SCREEN,
   BROWSER_SLOTS,
-  browserPorts,
   browserSlug,
 } from "@cawco/core/browser";
 import type { MediaPath } from "@cawco/core/capabilities";
 import { lookUntil } from "@cawco/core/effect/poll";
-import { stunServer } from "@cawco/core/env-ports";
+import { browserPorts, stunServer } from "@cawco/core/env-ports";
 import { machineId } from "@cawco/core/machine-id";
 import {
   bootId,
