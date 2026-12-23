@@ -308,13 +308,20 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
     },
   });
 
-  /** The focus moved: on the document, or into a page's frame, which is told on the window alone. */
-  const taken = () => {
-    softKeyboard.focused = focusedNow();
-    if (!reading.readInFrame()) {
-      reading.readNext();
-    }
-  };
+  /**
+   * The focus moved: on the document, or into a page's frame, which is told
+   * on the window alone. Never part of what Svelte is drawing or attaching
+   * as it is heard: taking the focused element out sends `focusout` from
+   * inside the render, where a tracked write throws
+   * (`state_unsafe_mutation`) and the focus was left as it had been.
+   */
+  const taken = () =>
+    untrack(() => {
+      softKeyboard.focused = focusedNow();
+      if (!reading.readInFrame()) {
+        reading.readNext();
+      }
+    });
 
   /** The riding field the focus last came to, until the frame that sends it on. */
   let fresh: HTMLElement | null = null;
@@ -390,9 +397,7 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
   for (const type of ENDS) {
     window.addEventListener(type, ended, { capture: true });
   }
-  // Written outside the attachment's own run, which would run again on
-  // what it writes.
-  untrack(taken);
+  taken();
   return () => {
     viewport.removeEventListener("resize", measure);
     viewport.removeEventListener("scroll", measure);
