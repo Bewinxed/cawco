@@ -73,6 +73,7 @@ import { AFTER_REF } from "@cawco/core/decisions-library";
 import type { HeldSends } from "@cawco/core/held-sends";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import type { InstanceRow } from "@cawco/core/protocol";
+import { artifactLink } from "@cawco/core/references";
 import { noticeWords } from "@cawco/core/words/notices";
 import { pageHash } from "@cawco/preview/proxy";
 import { Effect, Predicate } from "effect";
@@ -455,6 +456,9 @@ interface StoredRecord extends DecisionRecord {
   /** The send that asked its session, or the project's conversation. */
   askedSend?: string;
 }
+
+/** A path at or under a page's folder, and the page's name. */
+const PAGE_PATH = /^decisions\/([a-z0-9][a-z0-9-]{0,62})(?:\/|$)/u;
 
 const logPath = (name: string) => `decisions/${name}/log.md`;
 const builtPath = (name: string) => `decisions/${name}/index.html`;
@@ -1595,6 +1599,36 @@ export const createDecisions = (deps: DecisionsDeps) => {
     async read(projectId: string, name: string) {
       const found = await find(projectId, name);
       return found instanceof ElysiaStatus ? found : found.read;
+    },
+
+    /**
+     * Why nothing is at `path` in the folder, when it is a page's
+     * (`decisions/<name>/…`): the page waits for its picks, its record and
+     * log written by the Send that decides it, or no page has the name.
+     * Undefined for any other path, and for a decided page's.
+     */
+    async missing(projectId: string, path: string) {
+      const name = PAGE_PATH.exec(path)?.[1];
+      if (name === undefined) {
+        return;
+      }
+      const found = await find(projectId, name);
+      if (found instanceof ElysiaStatus) {
+        return found.response.code === "decision-page-missing"
+          ? problem(404, {
+              code: "folder-decision-unknown",
+              detail: `${path} is not in the project folder: this project has no decision page named ${name}. find looks a page up by its words.`,
+            })
+          : undefined;
+      }
+      const { artifactId, record, title } = found.read;
+      if (record || !artifactId) {
+        return;
+      }
+      return problem(404, {
+        code: "folder-decision-open",
+        detail: `${path} is not written yet: ${artifactLink(artifactId, title)} is an open decision page, and its log.md and record.json are written once its picks are sent. Read the page, its options and any picks so far with artifact_read.`,
+      });
     },
 
     /**

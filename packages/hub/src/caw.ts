@@ -128,7 +128,7 @@ import {
 } from "./project-folder";
 import type { ProjectStops } from "./project-stops";
 import { suggestionsUnfit } from "./project-suggestions";
-import type { ProblemsOf } from "./refusal";
+import type { AnyProblem, ProblemsOf } from "./refusal";
 import type { CawToolName } from "./roles";
 import { continueBody } from "./routes/session-bodies";
 import {
@@ -470,6 +470,11 @@ export interface CawDeps {
     | "updateWorkItem"
     | "workItem"
   >;
+  /** Why a decision page's path holds no file: its page is not decided yet, or there is none by its name (decisions.ts `missing`). */
+  readonly decisionMissing: (
+    projectId: string,
+    path: string
+  ) => Promise<AnyProblem | undefined>;
   /**
    * Ends a session and deletes it, as a session nothing was said in is
    * deleted (server.ts `DELETE /api/instances/:id`): a start of the
@@ -620,6 +625,7 @@ export const createCaw = ({
   switched,
   trigger,
   db,
+  decisionMissing,
   discard,
   end,
   folderChanged,
@@ -2043,9 +2049,14 @@ export const createCaw = ({
           }
           const projectId = calling.project.id;
           const file = await readFolderPage(projectId, path ?? "", offset);
+          if (!(file instanceof ElysiaStatus)) {
+            return file;
+          }
+          if (file.status === 404) {
+            return (await decisionMissing(projectId, path ?? "")) ?? file;
+          }
           // No path, or a folder: its listing.
-          return file instanceof ElysiaStatus &&
-            (file.status === 400 || file.status === 409)
+          return file.status === 400 || file.status === 409
             ? await listFolder(projectId, path ?? "")
             : file;
         }),
