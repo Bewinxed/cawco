@@ -7,6 +7,12 @@
  * and the names each import takes from them, so a release whose bundle fails
  * stops here instead of at its compile.
  *
+ * A package `binaryBundle` leaves out (`external`) is one only a compile
+ * loads, by an `import()` the binary never reaches. A module of the binary
+ * that imports it by a statement keeps that statement at the bundle's top,
+ * and the binary dies as it starts: "Cannot find package". Such an import
+ * fails here too.
+ *
  * It embeds no asset: core binary-assets.ts is given empty, so it needs no
  * `prepare`.
  *
@@ -39,22 +45,51 @@ const VARIANTS: Record<string, BinaryVariant> = {
   "end-to-end test (stub harnesses)": { stubHarness: true },
 };
 
+const imports = new Bun.Transpiler({ loader: "js" });
+
+/** The packages left out of the `name` binary that its scripts import by a statement, each in words. */
+async function leftAtTheTop(
+  name: string,
+  outputs: readonly Bun.BuildArtifact[],
+  external: readonly string[]
+): Promise<string[]> {
+  const left = await Promise.all(
+    outputs
+      .filter((output) => output.path.endsWith(".js"))
+      .map(async (output) =>
+        imports
+          .scanImports(await output.text())
+          .filter(
+            ({ kind, path }) =>
+              kind === "import-statement" &&
+              external.some((one) => path === one || path.startsWith(`${one}/`))
+          )
+          .map(({ path }) => path)
+      )
+  );
+  return [...new Set(left.flat())].map(
+    (path) =>
+      `The ${name} binary can't start: it imports ${path} by a statement, and build-binary.ts leaves ${path} out (\`external\`). Load it by import() where only a compile reaches it, or take it off that list.`
+  );
+}
+
 const started = performance.now();
 const failed = (
   await Promise.all(
     Object.entries(VARIANTS).map(async ([name, variant]) => {
       try {
-        await bundled(`The ${name} binary`, {
+        const bundle = binaryBundle({
+          ...variant,
+          assetsSource: ASSETS_SOURCE,
+          version: "0.0.0-check",
+          commit: "check",
+        });
+        const { outputs } = await bundled(`The ${name} binary`, {
           entrypoints: binaryEntries(variant).map(([, module]) => module),
           target: "bun",
-          ...binaryBundle({
-            ...variant,
-            assetsSource: ASSETS_SOURCE,
-            version: "0.0.0-check",
-            commit: "check",
-          }),
+          ...bundle,
         });
-        return [];
+        return await leftAtTheTop(name, outputs, bundle.external ?? []);
       } catch (error) {
         return [error instanceof Error ? error.message : String(error)];
       }
@@ -65,7 +100,7 @@ const seconds = ((performance.now() - started) / 1000).toFixed(1);
 const count = Object.keys(VARIANTS).length;
 if (failed.length > 0) {
   console.error(
-    `binary-bundle-check: ${failed.length} of ${count} binaries do not bundle (${seconds}s)\n${failed.join("\n\n")}`
+    `binary-bundle-check: ${failed.length} of ${count} binaries do not bundle or start (${seconds}s)\n${failed.join("\n\n")}`
   );
   process.exit(1);
 }
