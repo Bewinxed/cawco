@@ -1,4 +1,5 @@
 import type { HubEnvelope } from "@cawco/core/envelopes";
+import { isQuietNote } from "@cawco/core/harness";
 import { traitsOf } from "@cawco/core/harness/traits";
 import { type KeepAlive, OVER_STATUSES } from "@cawco/core/protocol";
 import {
@@ -40,6 +41,15 @@ export const isKeepAlive = (
   message: NeutralUserMessage | null | undefined
 ): boolean =>
   message?.origin?.kind === "system" && message.origin.name === "keepalive";
+
+/**
+ * Whether a send opens a turn of its session's work once it is taken: not
+ * the hub's keep-alive ping, nor CawCo's quiet note, which waits for a turn
+ * something else starts. What asks whether a session has a turn coming asks
+ * this of its pending sends.
+ */
+export const opensTurn = (message: NeutralUserMessage): boolean =>
+  !(isKeepAlive(message) || isQuietNote(message));
 
 const keepAliveCap = (
   row: Pick<KeepAliveColumns, "cacheTtl" | "model">

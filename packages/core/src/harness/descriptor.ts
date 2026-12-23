@@ -379,6 +379,15 @@ interface HarnessDescriptorFacts<K extends string> {
    * while it waits. Without one, a session stores a send as it is handed it.
    */
   readonly queuesSends: boolean;
+  /**
+   * How a session's next turn comes to read CawCo's quiet note (core
+   * harness.ts `isQuietNote`), which starts none. `stored`: the harness
+   * keeps a message in the conversation without running the model on it, so
+   * the note is stored there as soon as the session is at rest, and read by
+   * whatever starts its next turn. `with-next-send`: it has no such way, so
+   * the note waits in CawCo and goes with the next send, after its words.
+   */
+  readonly quietNotes: "stored" | "with-next-send";
   /** Whether its machine can read a stored conversation's context back. */
   readonly readsStoredContext: boolean;
   /**

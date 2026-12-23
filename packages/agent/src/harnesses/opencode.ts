@@ -3412,7 +3412,10 @@ class OpencodeHarness implements Harness<"opencode"> {
     });
   }
 
-  async #prepareDispatch(session: OpencodeSession): Promise<void> {
+  async #prepareDispatch(
+    session: OpencodeSession,
+    forTurn: boolean
+  ): Promise<void> {
     if (this.#applyGate) {
       // The promise edge of the gate.
       await runPromise(this.#applyGate.await);
@@ -3436,7 +3439,9 @@ class OpencodeHarness implements Harness<"opencode"> {
         "This message wasn't sent: no OpenCode server holds this session right now. Send it again."
       );
     }
-    this.#activity(identity).observeBusy(session.sessionId);
+    if (forTurn) {
+      this.#activity(identity).observeBusy(session.sessionId);
+    }
   }
 
   async #handoffIdle(): Promise<void> {
@@ -5366,7 +5371,12 @@ class OpencodeHarness implements Harness<"opencode"> {
       event.type === "session.execution.interrupted"
     ) {
       activity.observeIdle(sid);
-    } else if (event.type.startsWith("session.")) {
+    } else if (
+      // Input waiting in its inbox is no turn: a quiet note runs nothing, and
+      // a prompt's execution says it started.
+      event.type !== "session.inbox.enqueued" &&
+      event.type.startsWith("session.")
+    ) {
       activity.observeProgress(sid);
     }
     const session = this.#sessionForSid(sid, identity);
@@ -6703,7 +6713,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       lifeOf: (serving) => this.#lifeOf(serving),
       serverPid: () =>
         (this.#sessionOwners.get(ctx.instanceId) ?? identity).pid,
-      prepareDispatch: () => this.#prepareDispatch(session),
+      prepareDispatch: (forTurn) => this.#prepareDispatch(session, forTurn),
     });
     this.#sessionOwners.set(ctx.instanceId, identity);
     // A session an earlier agent left mid-turn: the hub still waits on that

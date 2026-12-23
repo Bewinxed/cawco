@@ -25,6 +25,7 @@ import {
   piLineOf,
   piShellEndOf,
 } from "@cawco/core/harness/pi-wire";
+import { isRecord } from "@cawco/core/is-record";
 import { fleetMemoryFile } from "@cawco/core/paths/fleet";
 import {
   piAgentDir,
@@ -218,6 +219,29 @@ export const BACKGROUND_SHELL = "cawco-background-shell";
 
 /** The custom type of a skill loaded before a session's first prompt (pi-runtime `loadSkills`); no transcript row. */
 export const LOADED_SKILL = "cawco-skill";
+
+/**
+ * CawCo's quiet note in a pi session (core harness.ts `isQuietNote`,
+ * pi-runtime `PiSession.send`): a pi custom message of this type, read back
+ * as the send it is.
+ */
+export const QUIET_NOTE = "cawco-quiet-note";
+
+/** The `details` of a {@link QUIET_NOTE}: the send it is. */
+export interface QuietNote {
+  uuid: string;
+}
+
+/** A {@link QUIET_NOTE}'s send, read off its `details`; none for any other custom message. */
+export const quietNoteOf = (entry: {
+  customType: string;
+  details?: unknown;
+}): QuietNote | undefined =>
+  entry.customType === QUIET_NOTE &&
+  isRecord(entry.details) &&
+  typeof entry.details.uuid === "string"
+    ? { uuid: entry.details.uuid }
+    : undefined;
 
 /** The `details` of a {@link BACKGROUND_SHELL} notice: its `task_notification` frame's fields. */
 export type BackgroundShellEnd = PiShellEnd;
@@ -592,6 +616,8 @@ interface PiNode {
   /** An assistant message with blocks of its own (`toBlocks`). */
   blocks?: true;
   byteLength: number;
+  /** A custom message a transcript draws: a background command's end ({@link BACKGROUND_SHELL}), or a quiet note ({@link QUIET_NOTE}). */
+  drawn?: true;
   /** An assistant message that ended on an error. */
   error?: true;
   /** A compaction's first kept entry. */
@@ -604,8 +630,6 @@ interface PiNode {
   opens?: true;
   parentId: string | null;
   role?: string;
-  /** A background command's end ({@link BACKGROUND_SHELL}). */
-  shell?: true;
   type: string;
   /** The header's session format version. */
   version?: number;
@@ -646,8 +670,10 @@ const piNodeOf = (located: LocatedRecord): PiNode => {
     case "custom_message": {
       const end = shellEndOf(entry);
       if (end) {
-        node.shell = true;
+        node.drawn = true;
         node.ids = [`task:${end.taskId}`];
+      } else if (quietNoteOf(entry)) {
+        node.drawn = true;
       }
       break;
     }
@@ -761,7 +787,7 @@ const firstMade = (
   sessionKey: string
 ): string | undefined => {
   const node = nodes[index];
-  if (node?.shell) {
+  if (node?.drawn) {
     return node.id;
   }
   if (node?.type !== "message") {
@@ -781,6 +807,21 @@ const firstMade = (
   return node.error && !retried ? `${node.id}:error` : undefined;
 };
 
+/** Words the model read as the user's, stored as `entry`: a send, or a quiet note. */
+const userEntry = (
+  sessionKey: string,
+  entry: { id: string; timestamp: string },
+  content: unknown
+): SessionMessage => ({
+  type: "user",
+  uuid: entry.id,
+  session_id: sessionKey,
+  message: { role: "user", content: contentOf(content) },
+  parent_tool_use_id: null,
+  parent_agent_id: null,
+  timestamp: entry.timestamp,
+});
+
 /** The transcript entries one stored message makes; `next` the role of the message after it. */
 const messageEntries = (
   sessionKey: string,
@@ -790,15 +831,7 @@ const messageEntries = (
 ): SessionMessage[] => {
   const entries: SessionMessage[] = [];
   if (message.role === "user") {
-    entries.push({
-      type: "user",
-      uuid: entry.id,
-      session_id: sessionKey,
-      message: { role: "user", content: contentOf(message.content) },
-      parent_tool_use_id: null,
-      parent_agent_id: null,
-      timestamp: entry.timestamp,
-    });
+    entries.push(userEntry(sessionKey, entry, message.content));
   } else if (message.role === "assistant") {
     entries.push(...assistantEntries(sessionKey, entry, message, next));
   } else if (message.role === "toolResult") {
@@ -874,6 +907,9 @@ async function piEntriesAt(
       const end = shellEndOf(entry);
       if (end) {
         entries.push(...backgroundShellEntries(sessionKey, entry, end));
+      }
+      if (quietNoteOf(entry)) {
+        entries.push(userEntry(sessionKey, entry, entry.content));
       }
     }
   });

@@ -119,6 +119,7 @@ import {
   byPerson,
   EFFORT_READ,
   GATEWAY_RELAUNCH,
+  isQuietNote,
   offeredMode,
   RATE_LIMIT_READ,
   SESSION_DIR_READ,
@@ -1371,15 +1372,6 @@ const spooledOutput = async (
   }
   return "";
 };
-
-/**
- * CawCo's own note to a session, which it reads with its next turn and
- * which starts none: a `system` send with `shouldQuery: false`. Another
- * session's quiet send (a report, a hand-off, a delegate's ask) is not one:
- * it wakes the session it is for.
- */
-const quietNote = (message: SentMessage): boolean =>
-  message.shouldQuery === false && message.origin.kind === "system";
 
 /** A main-loop frame only a running turn sends: the model answering. */
 const runsTurn = (message: SDKMessage): boolean =>
@@ -2654,11 +2646,19 @@ class ClaudeSession implements HarnessSession {
    */
   readonly #unread = new Set<string>();
   /**
-   * Quiet notes handed to the CLI ({@link quietNote}) and a launch's skills,
-   * until their empty result, which is no turn's end and names its note
-   * (`user_message_uuid`). Named, because a send can follow before it comes.
+   * Quiet notes handed to the CLI (core `isQuietNote`) and a launch's
+   * skills, whole, until their empty result, which is no turn's end and
+   * names its note (`user_message_uuid`): the CLI's word that it is stored.
+   * Named, because a send can follow before it comes. One completed with no
+   * such result met a turn the CLI had started itself and was dropped at its
+   * next tool call (measured, agent SDK 0.3.337): it goes again, under an
+   * id of its own, as the CLI passes over a uuid it had before. `send` is
+   * the note's own uuid, which it is said read by.
    */
-  readonly #notes = new Set<string>();
+  readonly #notes = new Map<
+    string,
+    { message: SDKUserMessage; send: string }
+  >();
   /** A launch's skills, until its first message goes ({@link #loadSkills}). */
   #launchSkills: readonly string[] = [];
   /**
@@ -3237,26 +3237,40 @@ class ClaudeSession implements HarnessSession {
         let started = false;
         const lifecycle = commandLifecycleOf(message);
         // A quiet note's own lifecycle and its empty result: stored, read
-        // with the next turn, and no turn of its own ({@link quietNote}).
-        if (lifecycle && this.#notes.has(lifecycle.command_uuid)) {
+        // with the next turn, and no turn of its own ({@link #notes}).
+        const note = lifecycle && this.#notes.get(lifecycle.command_uuid);
+        if (lifecycle && note) {
           console.info(
             `[claude] ${this.instanceId}: note ${lifecycle.command_uuid} ${lifecycle.state}`
           );
+          this.#delivered(lifecycle.command_uuid);
           if (lifecycle.state === "cancelled") {
             this.#notes.delete(lifecycle.command_uuid);
-          }
-          this.#delivered(lifecycle.command_uuid);
-          const said = toNeutral(message);
-          if (said) {
-            ctx.frame(said);
+          } else if (lifecycle.state === "completed") {
+            this.#notes.delete(lifecycle.command_uuid);
+            this.#pushNote(
+              { ...note.message, uuid: crypto.randomUUID() },
+              note.send
+            );
           }
           continue;
         }
-        if (
-          message.type === "result" &&
-          message.user_message_uuid &&
-          this.#notes.delete(message.user_message_uuid)
-        ) {
+        const stored =
+          message.type === "result" && message.user_message_uuid
+            ? this.#notes.get(message.user_message_uuid)
+            : undefined;
+        if (stored) {
+          const { send, message: kept } = stored;
+          this.#notes.delete(kept.uuid ?? send);
+          ctx.frame({
+            type: "system",
+            subtype: MESSAGES_READ,
+            read: [send],
+            ...(kept.uuid && kept.uuid !== send
+              ? { storedAs: { [send]: kept.uuid } }
+              : {}),
+            session_id: message.session_id,
+          });
           continue;
         }
         if (lifecycle) {
@@ -3999,7 +4013,8 @@ class ClaudeSession implements HarnessSession {
     }
     // The uuid rides on the message: the CLI keeps it as the command's own id
     // and names it in the `command_lifecycle` that says it was consumed.
-    // Every send goes to the CLI as a query, whatever its `shouldQuery`. Into a
+    // Every send but CawCo's quiet note goes to the CLI as a query, whatever
+    // its `shouldQuery`. Into a
     // running turn, the CLI folds it in at the next tool boundary without
     // cutting the tool short; after the model's last word, it opens a turn of
     // its own. A `shouldQuery: false` append does neither once the model has
@@ -4007,11 +4022,10 @@ class ClaudeSession implements HarnessSession {
     // (measured, agent SDK 0.3.284: `num_turns 0`, `duration_api_ms 0`), so a
     // hand-off, report or rule reply landing then was never read.
     //
-    // But CawCo's own quiet note (a `system` send with `shouldQuery: false`:
-    // a take-over's word, a fork's or a plan's note) to a session at rest is
-    // exactly that: stored now, read with the next turn, and starting none
-    // ({@link quietNote}).
-    const note = quietNote(message) && !this.#turn.busy;
+    // CawCo's own quiet note (a take-over's word, a fork's or a plan's note)
+    // is exactly that append: the supervisor hands it over at rest, and it is
+    // stored now, read with the next turn, and starts none.
+    const note = isQuietNote(message);
     // Into a running turn, the person's words reach the model now when every
     // call it runs moves aside for them ({@link SEND_NOW}); anything else
     // is read at those calls' own end, never by cutting the turn.
@@ -4044,8 +4058,7 @@ class ClaudeSession implements HarnessSession {
     );
     this.#delivery.set(message.uuid, Deferred.makeUnsafe<void>());
     if (note) {
-      this.#notes.add(message.uuid);
-      this.#input.push(outgoing);
+      this.#pushNote(outgoing, message.uuid);
       return;
     }
     this.#unread.add(message.uuid);
@@ -4055,6 +4068,12 @@ class ClaudeSession implements HarnessSession {
     this.#turn.start();
     this.#loadSkills();
     this.#input.push(outgoing);
+  }
+
+  /** `message`, a quiet note, to the CLI, which stores it and says so of the uuid it goes under; `send` is the note's own ({@link #notes}). */
+  #pushNote(message: SDKUserMessage, send: string): void {
+    this.#notes.set(message.uuid ?? send, { message, send });
+    this.#input.push(message);
   }
 
   /**
@@ -4078,14 +4097,16 @@ class ClaudeSession implements HarnessSession {
     this.#launchSkills = [];
     for (const skill of skills) {
       const uuid = crypto.randomUUID();
-      this.#notes.add(uuid);
-      this.#input.push({
-        type: "user",
-        uuid,
-        message: { role: "user", content: `/${skill}` },
-        parent_tool_use_id: null,
-        shouldQuery: false,
-      });
+      this.#pushNote(
+        {
+          type: "user",
+          uuid,
+          message: { role: "user", content: `/${skill}` },
+          parent_tool_use_id: null,
+          shouldQuery: false,
+        },
+        uuid
+      );
     }
   }
 
@@ -4617,6 +4638,7 @@ class ClaudeSession implements HarnessSession {
     if (this.#input.withdraw(uuid)) {
       this.#delivered(uuid);
       this.#unread.delete(uuid);
+      this.#notes.delete(uuid);
       if (!this.#turn.running && this.#delivery.size === 0) {
         this.#turn.end();
         this.#ctx.busy(false);

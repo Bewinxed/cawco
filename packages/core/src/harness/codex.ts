@@ -193,6 +193,8 @@ export const CODEX = {
 
   rewindAnchor: "user-turn",
   queuesSends: false,
+  // `thread/inject_items`.
+  quietNotes: "stored",
   promptCacheMaxMs: null,
   boundaryBeforeCompactionFailure: false,
   subagentEndsWithCall: false,

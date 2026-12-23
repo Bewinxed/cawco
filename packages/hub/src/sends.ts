@@ -10,7 +10,7 @@ import { backoffWait } from "@cawco/core/backoff";
 import type { Bounded } from "@cawco/core/bounded";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import type { FramePayload } from "@cawco/core/frames";
-import { byPerson } from "@cawco/core/harness";
+import { byPerson, isQuietNote } from "@cawco/core/harness";
 import {
   ACT_ORIGIN,
   COMPACTION_ORIGIN,
@@ -725,16 +725,14 @@ export const createSends = (ctx: SendsContext) => {
   /**
    * Whether the sends a harness says it read are all CawCo's quiet notes (a
    * `system` send with `shouldQuery: false`, mode `note`): a session at
-   * rest stores them and starts no turn (agent claude.ts `quietNote`).
+   * rest stores them and starts no turn (core `isQuietNote`).
    */
   const notesOnly = (ids: readonly string[]): boolean => {
     const rows = ctx.db.sendsFor([...ids]);
     return (
       rows.length === ids.length &&
       rows.length > 0 &&
-      rows.every(
-        (row) => row.mode === "note" && row.body.origin?.kind === "system"
-      )
+      rows.every((row) => isQuietNote(row.body))
     );
   };
 
@@ -942,9 +940,12 @@ export const createSends = (ctx: SendsContext) => {
   /**
    * Whether a later send of the session has been taken up ahead of `send`.
    * Every harness takes up what it is sent in the order it was sent, so a
-   * send overtaken like this was never handed to it.
+   * send overtaken like this was never handed to it. CawCo's quiet note is
+   * never overtaken: sends steered into the running turn are read while it
+   * waits for the next one.
    */
   const overtaken = (send: SentMessageRow): boolean =>
+    !isQuietNote(send.body) &&
     ctx.db
       .sendsIn(send.instanceId, ["read"])
       .some((later) => later.acceptedAt.getTime() > send.acceptedAt.getTime());
@@ -1526,7 +1527,7 @@ export const createSends = (ctx: SendsContext) => {
         instanceId,
         UNREAD.lost,
         "unheld",
-        (send) => send.acceptedAt.getTime() < latest
+        (send) => send.acceptedAt.getTime() < latest && !isQuietNote(send.body)
       );
     }
   };

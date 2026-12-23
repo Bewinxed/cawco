@@ -189,6 +189,8 @@ export const OPENCODE = {
 
   rewindAnchor: "user-turn",
   queuesSends: false,
+  // `session.prompt` with `resume: false`.
+  quietNotes: "stored",
   promptCacheMaxMs: null,
   boundaryBeforeCompactionFailure: true,
   // Its `subagent` ends with its call's result.

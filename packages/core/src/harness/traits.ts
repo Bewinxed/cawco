@@ -53,6 +53,7 @@ export type HarnessTraits = HarnessHomeLogin &
     | "promptCacheMaxMs"
     | "providerLimit"
     | "queuesSends"
+    | "quietNotes"
     | "readsStoredContext"
     | "readsThroughCli"
     | "requiredOnEveryMachine"
@@ -94,6 +95,7 @@ const UNKNOWN_TRAITS: HarnessTraits = {
   readsThroughCli: false, // nothing claimed
   rewindAnchor: "assistant-before", // as a compare with a name it isn't
   queuesSends: false, // nothing claimed
+  quietNotes: "with-next-send", // nothing claimed
   promptCacheMaxMs: null, // nothing claimed
   boundaryBeforeCompactionFailure: false, // nothing claimed
   sessionControls: [], // nothing claimed

@@ -25,7 +25,7 @@ import type { MachineLineKind } from "./db/schema";
 import { TURN_UNRECORDED } from "./db/sends";
 import type { MachineLine } from "./db/session-lines";
 import { RESTORE_ORIGIN, TASKS_CUT_ORIGIN } from "./hub-words";
-import { isKeepAlive } from "./keep-alive";
+import { opensTurn } from "./keep-alive";
 import { uuidOf } from "./named-uuid";
 import type { createSends } from "./sends";
 import { turnAskersOf } from "./turn-askers";
@@ -450,11 +450,11 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
     }
   };
 
-  /** Whether a send to the session is still pending, owed or handed, other than a keep-alive ping: that send is its next turn. */
+  /** Whether a send to the session that starts a turn is still pending, owed or handed: that send is its next turn. A keep-alive ping and CawCo's quiet note are none. */
   const awaitsSend = (instanceId: string): boolean =>
     ctx.db
       .sendsIn(instanceId, ["pending"])
-      .some((send) => !isKeepAlive(send.body));
+      .some((send) => opensTurn(send.body));
 
   /**
    * Hands a session restored after a restart the turn that restart cut, once

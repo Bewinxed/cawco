@@ -178,6 +178,8 @@ export const PI = {
 
   rewindAnchor: "assistant-before",
   queuesSends: false,
+  // `AgentSession.sendCustomMessage` with `triggerTurn: false`.
+  quietNotes: "stored",
   promptCacheMaxMs: null,
   boundaryBeforeCompactionFailure: false,
   subagentEndsWithCall: false,

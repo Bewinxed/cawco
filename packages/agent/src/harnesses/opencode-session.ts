@@ -52,6 +52,7 @@ import type { SessionInstruction } from "@cawco/core/fleet";
 import {
   byPerson,
   EFFORT_READ,
+  isQuietNote,
   offeredMode,
   type SessionCredentialInstall,
 } from "@cawco/core/harness";
@@ -982,8 +983,8 @@ export interface OpencodeSessionOptions {
   onlySkills?: readonly string[];
   onRelease: () => void;
   permissionMode: PermissionMode | undefined;
-  /** The harness's own work before a dispatch: its server up, the session on it. */
-  prepareDispatch: () => Promise<void>;
+  /** The harness's own work before a dispatch: its server up, the session on it, and busy there from now when the dispatch is `forTurn`. */
+  prepareDispatch: (forTurn: boolean) => Promise<void>;
   /** Whether the server says this session is running a turn now. */
   readActivity: () => Promise<boolean>;
   /**
@@ -1121,7 +1122,7 @@ export class OpencodeSession implements HarnessSession {
   readonly #readActivity: () => Promise<boolean>;
   readonly #lifeOf: (client: OpencodeClient) => ServerLife;
   readonly #serverPid: () => number | undefined;
-  readonly #prepareDispatch: () => Promise<void>;
+  readonly #prepareDispatch: (forTurn?: boolean) => Promise<void>;
   readonly #lifetime = new AbortController();
   /** The MCP servers that did not connect, by name, said for this start of the session. */
   readonly #mcpSaid = new Set<string>();
@@ -1203,13 +1204,16 @@ export class OpencodeSession implements HarnessSession {
   readonly #parkedAsks = new Set<string>();
   /** The open turn's tool calls running, from `session.tool.called` to their end. */
   readonly #runningTools = new Set<string>();
-  /** Sends held while the config gate is up, each under the message id it will become. */
+  /** Sends held while the config gate is up, each under the message id it will become; `note` is CawCo's quiet note ({@link #keepNote}). */
   readonly #queue: {
     text: string;
     files: { uri: string; name: string }[];
     messageID: string;
+    note?: true;
     uuid: string;
   }[] = [];
+  /** The quiet notes stored in the session's inbox, by message id: said read as they were stored ({@link #keepNote}), so their delivery says nothing. */
+  readonly #keptNotes = new Set<string>();
   /**
    * The sends that are the person's own words (core `byPerson`), by the
    * message id each becomes: each is admitted marked ({@link SEND_NOW_METADATA}),
@@ -1281,9 +1285,9 @@ export class OpencodeSession implements HarnessSession {
     // is. A skill that does not load fails the session with why, and every
     // send it was handed fails with it.
     let skillsLoaded: Promise<void> | undefined;
-    this.#prepareDispatch = async () => {
+    this.#prepareDispatch = async (forTurn = true) => {
       const unconnected = await admitted;
-      await options.prepareDispatch();
+      await options.prepareDispatch(forTurn);
       await this.#sayUnconnected(unconnected);
       await this.#applySettings();
       await this.#syncInstructions();
@@ -1558,7 +1562,8 @@ export class OpencodeSession implements HarnessSession {
         this.#inbox.delete(event.data.inboxID);
         const compact = this.#compactions.get(event.data.inboxID);
         this.#compactions.delete(event.data.inboxID);
-        if (kind === "user" || compact) {
+        const note = this.#keptNotes.delete(event.data.inboxID);
+        if ((kind === "user" && !note) || compact) {
           this.#ctx.frame({
             type: "system",
             subtype: MESSAGES_READ,
@@ -3242,8 +3247,6 @@ export class OpencodeSession implements HarnessSession {
       images?: { mediaType: string; data: string }[];
     }
   ): void {
-    this.#sleepAfterRecoveryValue = false;
-    this.#turnRevision += 1;
     const { content } = message.message;
     let text =
       typeof content === "string"
@@ -3256,6 +3259,20 @@ export class OpencodeSession implements HarnessSession {
             .map((block) => block.text)
             .join("\n");
     text = withPastedText(text, extras.attachments ?? []);
+    if (isQuietNote(message)) {
+      const { uuid } = message;
+      this.#queue.push({
+        text,
+        files: [],
+        messageID: messageId(),
+        note: true,
+        uuid,
+      });
+      this.#drainQueue();
+      return;
+    }
+    this.#sleepAfterRecoveryValue = false;
+    this.#turnRevision += 1;
     const files = (extras.images ?? []).map((image) => ({
       uri: `data:${image.mediaType};base64,${image.data}`,
       name: "image",
@@ -3417,9 +3434,52 @@ export class OpencodeSession implements HarnessSession {
     if (!next) {
       return;
     }
-    this.#ctx.busy(true);
     this.#draining = next.messageID;
+    if (next.note) {
+      detach(this.#keepNote(next.text, next.messageID, next.uuid), "keepNote");
+      return;
+    }
+    this.#ctx.busy(true);
     this.#prompt(next.text, next.files, next.messageID, next.uuid);
+  }
+
+  /**
+   * CawCo's quiet note, admitted to the session's inbox to run nothing
+   * (`resume: false`): OpenCode keeps it there, through a restart of its
+   * server too, and delivers it with the next prompt, ahead of its words
+   * (measured, OpenCode 2.3.0). No turn of this session's opens for it. It
+   * is said read once OpenCode has it: a process that stops from then on
+   * leaves it in the conversation, and handing it back would store it twice.
+   */
+  async #keepNote(
+    text: string,
+    messageID: string,
+    uuid: string
+  ): Promise<void> {
+    const handed = holdRestart("write", `note:${messageID}`);
+    try {
+      await this.#prepareDispatch(false);
+      this.#keptNotes.add(messageID);
+      await this.#client.session.prompt({
+        sessionID: this.#opencodeSessionId(),
+        id: messageID,
+        text,
+        resume: false,
+      });
+      this.#ctx.frame({
+        type: "system",
+        subtype: MESSAGES_READ,
+        read: [uuid],
+        storedAs: { [uuid]: messageID },
+        session_id: this.sessionId ?? undefined,
+      });
+    } catch (error) {
+      this.#keptNotes.delete(messageID);
+      this.#ctx.rejected(uuid, error);
+    } finally {
+      handed();
+      this.#drained(messageID);
+    }
   }
 
   /** A held send is admitted, one way or the other: the next may go. */

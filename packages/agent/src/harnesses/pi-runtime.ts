@@ -17,6 +17,7 @@ import { deniedToolsOn, inStartingSet } from "@cawco/core/delegate-types";
 import {
   CONTROL_REFRESH_CAWCO_TOOLS,
   EFFORT_READ,
+  isQuietNote,
   type SessionCredentialInstall,
   SPENT_READ,
 } from "@cawco/core/harness";
@@ -133,6 +134,9 @@ import {
   piSessionPath,
   piSkillCommand,
   piSkillPaths,
+  QUIET_NOTE,
+  type QuietNote,
+  quietNoteOf,
   resolvePiModel,
   textOf,
   toBlocks,
@@ -1453,6 +1457,19 @@ class PiSession implements HarnessSession {
       }
       case "message_end": {
         const { message } = event;
+        const note =
+          message.role === "custom" ? quietNoteOf(message) : undefined;
+        if (note) {
+          // Appended already as pi says so (`_appendCustomMessage`).
+          this.#ctx.frame({
+            type: "system",
+            subtype: MESSAGES_READ,
+            read: [note.uuid],
+            storedAs: { [note.uuid]: this.#leaf().uuid },
+            session_id: this.sessionId ?? undefined,
+          });
+          break;
+        }
         const sent = this.#reading;
         if (sent && message.role === "user") {
           this.#reading = undefined;
@@ -1737,8 +1754,34 @@ class PiSession implements HarnessSession {
     }
   }
 
+  /**
+   * CawCo's quiet note, appended to the conversation as a custom message,
+   * which pi hands the model as the user's words with the next request and
+   * runs nothing on (`sendCustomMessage`: "Not streaming + no trigger:
+   * appends to state/session, no turn"; into a turn pi started itself, it
+   * joins once that turn ends). Said read as pi says it is appended
+   * ({@link #handle}).
+   */
+  #keepNote(uuid: string, text: string): void {
+    this.#session
+      .sendCustomMessage<QuietNote>(
+        {
+          customType: QUIET_NOTE,
+          content: text,
+          display: true,
+          details: { uuid },
+        },
+        { triggerTurn: false }
+      )
+      .catch((error: unknown) => this.#ctx.rejected(uuid, error));
+  }
+
   send(message: SentMessage, extras: TurnExtras): void {
     const text = textOf(message.message.content);
+    if (isQuietNote(message)) {
+      this.#keepNote(message.uuid, text);
+      return;
+    }
     const compact = COMPACT_COMMAND.exec(text.trim());
     if (compact) {
       this.#compact(message.uuid, compact[1]?.trim() || undefined).catch(
