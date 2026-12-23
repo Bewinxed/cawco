@@ -24,6 +24,7 @@
   import { IconArrowUpRight } from "#lib/icons.js";
   import { appear, crossIn, crossOut, fades } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
+  import { keyboardRoom } from "#lib/platform/keyboard.svelte.js";
   import { choiceLabel } from "../accounts/model.svelte";
   import { DeviceFlow } from "../accounts/device.svelte";
   import { SigninFlow } from "../accounts/signin.svelte";
@@ -121,7 +122,7 @@
   const act = $derived.by(() => {
     const { agent } = flow;
     const said = words.ask;
-    if (flow.starting || flow.moving) {
+    if (flow.starting) {
       return { label: said.starting, busy: true };
     }
     if (agent?.state === "installing") {
@@ -134,15 +135,17 @@
         run: () => flow.install(agent.kind),
       };
     }
-    if (flow.signedOut && !flow.login) {
+    // The sign-in is done and its request waits on the hub's word: said before
+    // anything the machine's last report still holds against the agent.
+    if (flow.goesOn && agent) {
+      return { label: said.readying(agent.name), busy: true };
+    }
+    if (flow.signedOut) {
       return {
         label: empty ? said.signIn(flow.accountName) : said.signInAndStart,
         busy: false,
         run: () => flow.send(),
       };
-    }
-    if (flow.goesOn && agent) {
-      return { label: said.readying(agent.name), busy: true };
     }
     return {
       label: said.start,
@@ -226,12 +229,14 @@
 
 <main
   aria-label={words.title}
-  class="steps-in-page fixed inset-0 z-(--layer-sheet) flex flex-col ground-here px-inset pt-host-top pb-safe-inset text-tx desk:px-sections desk:pt-groups"
+  class="group/onboarding steps-in-page fixed inset-x-0 top-0 h-dvh z-(--layer-sheet) flex flex-col ground-here px-inset pt-host-top pb-safe-inset text-tx desk:px-sections desk:pt-groups"
+  data-keyboard-rides
   data-safe-bottom
   data-slot="onboarding"
   style:--display={"clamp(calc(var(--spacing) * 8), 4dvw, calc(var(--spacing) * 15))"}
   style:--display-middle={"clamp(calc(var(--spacing) * 6), 2.6dvw, calc(var(--spacing) * 9))"}
   out:fades={"--duration-slow"}
+  {@attach keyboardRoom}
 >
   <header class="flex h-control-lg flex-none items-center justify-between">
     <span class="flex items-center mark-inside">
@@ -239,12 +244,12 @@
       <span class="wordmark">Caw&amp;Co</span>
     </span>
     {#if !sent}
-      <Button
-        label={words.skip}
+      <!-- Its words end on the margin the cards and the act end on. -->
+      <button
+        class="hitbox pointer-coarse:hitbox:touch-area relative rounded-xs text-tx-2 type-body hover:text-tx"
         onclick={() => flow.skip()}
-        tone="muted"
-        variant="ghost"
-      />
+        type="button">{words.skip}</button
+      >
     {/if}
   </header>
 
@@ -269,6 +274,7 @@
               busy={flow.starting}
               draft={draft.prompt}
               folder={flow.place}
+              settled={flow.folders !== null}
               labelledby={titleId}
               onsend={() => {
                 if (!act.busy) {
@@ -293,6 +299,26 @@
                 >
               </p>
             {/if}
+            {#if problem}
+              <div class="max-w-measure" in:appear>
+                <A.Alert variant="destructive">
+                  <A.AlertTitle>{problem.title}</A.AlertTitle>
+                  {#if problem.body}
+                    <A.AlertDescription>{problem.body}</A.AlertDescription>
+                  {:else if problem.lines?.length}
+                    <A.AlertDescription>
+                      <MonoWell
+                        copy={problem.lines.join("\n")}
+                        copyLabel={words.ask.copySaid}
+                        label={words.ask.installerSaid}
+                        lines={problem.lines}
+                        rows={Math.min(problem.lines.length, 3)}
+                      />
+                    </A.AlertDescription>
+                  {/if}
+                </A.Alert>
+              </div>
+            {/if}
           {:else if step === "agent"}
             <AgentInstall {flow} />
           {:else if step === "sign-in" && flow.choosing}
@@ -306,7 +332,11 @@
 
         {#if step === "ask" && flow.folders}
           <section
-            class={["@container flex-none", RESTS]}
+            class={[
+              // A phone's keyboard leaves room for the words and the act alone.
+              "@container flex-none max-desk:group-data-on-keyboard/onboarding:hidden",
+              RESTS,
+            ]}
             data-gone={sent || undefined}
             inert={sent}
           >
@@ -330,45 +360,11 @@
           inert={sent}
           class="transition-opacity duration-(--duration-base) ease-out data-gone:opacity-0 flex flex-none flex-col gap-groups pt-groups desk:pb-groups"
         >
-          {#if problem}
-            <div class="max-w-measure" in:appear>
-              <A.Alert variant="destructive">
-                <A.AlertTitle>{problem.title}</A.AlertTitle>
-                {#if problem.body}
-                  <A.AlertDescription>{problem.body}</A.AlertDescription>
-                {:else if problem.lines?.length}
-                  <A.AlertDescription>
-                    <MonoWell
-                      copy={problem.lines.join("\n")}
-                      copyLabel={words.ask.copySaid}
-                      label={words.ask.installerSaid}
-                      lines={problem.lines}
-                      rows={Math.min(problem.lines.length, 3)}
-                    />
-                  </A.AlertDescription>
-                {/if}
-              </A.Alert>
-            </div>
-          {/if}
           <div
             class="flex min-h-control-lg items-center justify-between gap-groups max-desk:flex-col max-desk:items-stretch"
           >
             {#if step === "ask"}
               <AgentChips {flow} />
-              {#if flow.login && !flow.moving}
-                <!-- What the press does to the terminal's own login, and the way that leaves it. -->
-                <p
-                  class="m-0 max-w-[52ch] text-pretty desk:ms-auto text-tx-2 type-meta"
-                  in:appear
-                >
-                  {words.ask.takesOver}
-                  <button
-                    class="rounded-xs text-tx underline underline-offset-2"
-                    onclick={() => flow.signIn()}
-                    type="button">{words.ask.separately}</button
-                  >
-                </p>
-              {/if}
               {#if flow.agentless}
                 <Button
                   class="ms-auto flex-none max-desk:ms-0"

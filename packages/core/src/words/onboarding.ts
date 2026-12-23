@@ -286,10 +286,6 @@ export const firstRunWords = {
     signIn: (account: string) => `Sign in to ${account}`,
     /** The agent is signed out, and a request waits: signing in starts it. */
     signInAndStart: "Sign in and start",
-    /** The computer's own Claude login found: what starting on it does to the terminal's. */
-    takesOver:
-      "Start moves this Claude login into CawCo, so Claude Code in your terminal will ask you to sign in again.",
-    separately: "Sign in separately instead",
     /** What is still being read before a start can go: the agent's models, right after a sign-in. */
     readying: (agent: string) => `Getting ${agent} ready…`,
     installing: (agent: string) => `Installing ${agent}…`,

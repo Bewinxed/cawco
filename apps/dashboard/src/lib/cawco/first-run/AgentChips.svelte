@@ -35,9 +35,7 @@
       />{:else}<HarnessLogo harness={one.kind} />{/if}</span
   >
   <span>{one.name}</span>
-  {#if flow.agent?.kind === one.kind && flow.login}
-    <span class="min-w-0 truncate text-tx-2 type-meta">{flow.login}</span>
-  {:else if flow.agent?.kind === one.kind && flow.free}
+  {#if flow.agent?.kind === one.kind && flow.free}
     <span class="text-tx-2 type-meta">{words.free}</span>
   {:else if NEEDS[one.state]}
     <span

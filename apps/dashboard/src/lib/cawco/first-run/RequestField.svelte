@@ -7,6 +7,7 @@
    * picture or a long paste rides beside the words, as in any composer.
    */
   import { firstRunWords } from "@cawco/core/words/onboarding";
+  import { staggered } from "#lib/platform/motion/curves.svelte.js";
   import { autosize } from "#lib/platform/motion/autosize.svelte.js";
   import type { ComposerDraft } from "../transcript/composer-draft.svelte";
   import AttachmentChips from "../transcript/AttachmentChips.svelte";
@@ -14,6 +15,7 @@
   let {
     draft,
     folder,
+    settled,
     labelledby,
     busy,
     onsend,
@@ -21,8 +23,10 @@
     ref = $bindable(null),
   }: {
     draft: ComposerDraft;
-    /** The folder it runs in, by name, for the example the empty field shows. */
+    /** The folder it runs in, by name, for the example the empty field shows; null for none to name. */
     folder: string | null;
+    /** The folders are read, so the example is the one that stays. */
+    settled: boolean;
     labelledby: string;
     /** It is on its way: the words stand and take no key. */
     busy: boolean;
@@ -55,7 +59,11 @@
   }
 </script>
 
-<div class="flex min-w-0 flex-col gap-items">
+<!-- After the question it answers, whose words are still standing up. -->
+<div
+  class="flex min-w-0 flex-col gap-items motion-safe:animate-ns-sec"
+  style:--delay={staggered(4)}
+>
   <div
     class="min-w-0 max-w-[38ch] data-[size=middle]:max-w-[44ch] data-[size=title]:max-w-measure text-(length:--display) data-[size=middle]:text-(length:--display-middle) data-[size=title]:text-lg leading-[1.16] data-[size=title]:leading-lg"
     data-share={share}
@@ -72,7 +80,7 @@
           event.preventDefault();
         }
       }}
-      placeholder={firstRunWords.ask.placeholder(folder)}
+      placeholder={settled ? firstRunWords.ask.placeholder(folder) : ""}
       readonly={busy}
       rows={1}
       spellcheck="true"
