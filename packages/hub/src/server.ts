@@ -10821,6 +10821,7 @@ export const createServer = (
   // triggers.ts), gathered over a quiet spell and read as one.
   const taskInput = createTaskInput({
     approved: (projectId, taskId) => taskApproval.tell(projectId, taskId),
+    barred: (projectId, event) => triggers.barred(projectId, event),
     db: db.taskInput,
     lifetime,
     route: (projectId, event) => triggers.route(projectId, event),

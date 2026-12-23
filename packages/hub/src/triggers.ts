@@ -922,6 +922,48 @@ export const createTriggers = (deps: TriggersDeps) => {
       : { place };
   };
 
+  /** {@link startNow} for `event` itself, on the settings its kind takes and the project whose triggers gate it. */
+  const startFor = (project: ProjectRow, event: TriggerEvent) =>
+    startNow(
+      project,
+      event,
+      settingKindOf(event),
+      event.gate ? db.project(event.gate) : undefined
+    );
+
+  /**
+   * Whether no session can take `event` now, so {@link route} would hold it
+   * on its project: none on its thing hears it, and something bars a fresh
+   * one. Nothing is told, started or held by asking.
+   */
+  const barred = async (
+    projectId: string,
+    event: TriggerEvent
+  ): Promise<boolean> => {
+    const project = db.project(projectId);
+    if (!project) {
+      return false;
+    }
+    const keyed = keyThingOf(event.thing);
+    return await routing.run(keyOf(projectId, keyed), async () => {
+      const on = freshOn(project.id, keyed);
+      if (on) {
+        return deps.refusal(on.session) !== undefined;
+      }
+      for (const owner of await ownersOf(project, event)) {
+        const fit = await fitness(owner, project);
+        if (fit.why === undefined || fit.continue) {
+          return false;
+        }
+      }
+      if (event.kind === "task-input" && !project.hearsTasks) {
+        return false;
+      }
+      const start = await startFor(project, event);
+      return !isProblem(start) && "bar" in start;
+    });
+  };
+
   /** {@link route} once no start for its thing is under way. */
   const routeNow = async (
     project: ProjectRow,
@@ -940,12 +982,7 @@ export const createTriggers = (deps: TriggersDeps) => {
       return { to: "kept", why: triggerWords.noOwner };
     }
     // Fleet watch's trigger is never held: the person is told instead.
-    const start = await startNow(
-      project,
-      event,
-      settingKindOf(event),
-      event.gate ? db.project(event.gate) : undefined
-    );
+    const start = await startFor(project, event);
     if (isProblem(start)) {
       return { to: "lost", why: start.response.detail };
     }
@@ -1361,6 +1398,7 @@ export const createTriggers = (deps: TriggersDeps) => {
   deps.lifetime.every("fresh session sweep", SWEEP_MS, sweep);
 
   return {
+    barred,
     rerunAll,
     route,
     routeQuietly,
