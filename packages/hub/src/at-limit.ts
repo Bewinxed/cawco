@@ -47,7 +47,7 @@ import {
   type MoveTrigger,
   type WaitWhy,
 } from "./decide";
-import { isKeepAlive } from "./keep-alive";
+import { opensTurn } from "./keep-alive";
 import type { HubTimer } from "./lifetime";
 import {
   type AccountsRead,
@@ -2105,7 +2105,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       return (
         (send.state === "pending" &&
           !(send.owedHeld && origin?.kind === "system") &&
-          !isKeepAlive(send.body)) ||
+          opensTurn(send.body)) ||
         (origin?.kind === "system" &&
           origin.name === LIMIT_ORIGIN &&
           send.acceptedAt.getTime() >= stop.at)

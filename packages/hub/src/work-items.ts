@@ -175,7 +175,7 @@ import {
 import { byId } from "./handles";
 import type { ReportingSession } from "./hub-shapes";
 import { holdsBut, type ItemHold, itemHold } from "./item-holds";
-import type { CacheState } from "./keep-alive";
+import { type CacheState, opensTurn } from "./keep-alive";
 import { boardTitle, leafOf, sessionLabel } from "./labels";
 import { failedWith, statusCommand } from "./landing";
 import {
@@ -5067,15 +5067,17 @@ export const createWorkItems = ({
 
   /**
    * Whether the session still has something coming as its turn ends at
-   * `endedAt`: a send it has not read, one it read since, or work others
-   * do for it ({@link othersAtWork}).
+   * `endedAt`: a send that opens a turn it has not read, one it read since,
+   * or work others do for it ({@link othersAtWork}).
    */
   const busyAfter = (row: InstanceRow, endedAt: Date): boolean =>
-    db.sendsIn(row.id, ["pending"]).length > 0 ||
     db
-      .sendsIn(row.id, ["read"])
-      .some((handed) => handed.acceptedAt > endedAt) ||
-    othersAtWork(row.id);
+      .sendsIn(row.id, ["pending", "read"])
+      .some(
+        (handed) =>
+          opensTurn(handed.body) &&
+          (handed.state === "pending" || handed.acceptedAt > endedAt)
+      ) || othersAtWork(row.id);
 
   /**
    * Whether an item that just ended keeps its report for its group's one

@@ -65511,7 +65511,7 @@
         ]
       },
       "SendMode": {
-        "description": "How a send asks to be read: as a turn of its own, or as a note the next\nturn folds in (`shouldQuery: false`). Into a running turn, either is read\nat its next step, a command it is running moved to the background.",
+        "description": "How a send asks to be read: as a turn of its own, or as a note the next\nturn folds in (`shouldQuery: false`). Into a running turn, either is read\nat its next step, a command it is running moved to the background; but\nCawCo's own quiet note (core harness.ts `isQuietNote`) waits for the\nsession's next turn, and starts none.",
         "type": "string",
         "enum": [
           "note",

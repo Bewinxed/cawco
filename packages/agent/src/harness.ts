@@ -352,7 +352,14 @@ export interface HarnessSession {
   processId: () => Promise<number | undefined>;
   /** Settle a parked permission by its `requestId`. */
   resolvePermission: (requestId: string, result: PermissionResult) => void;
-  /** Push one user turn into the session's prompt stream. */
+  /**
+   * Push one user turn into the session's prompt stream. CawCo's quiet note
+   * (core `isQuietNote`) is no turn: the supervisor hands one only to a
+   * session at rest, on a harness that stores it (core descriptor.ts
+   * `quietNotes`), which keeps it in the conversation for its next turn,
+   * runs no model on it, never says busy for it, and says it read once it is
+   * stored.
+   */
   send: (message: SentMessage, extras: TurnExtras) => void;
   /** The runtime's own session id, once known. */
   sessionId: string | null;

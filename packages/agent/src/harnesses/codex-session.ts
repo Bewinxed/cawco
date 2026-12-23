@@ -20,7 +20,10 @@ import { providerFault } from "@cawco/core/accounts";
 import type { RestartHold } from "@cawco/core/binary-updates";
 import { askToolOn, cawcoToolOf } from "@cawco/core/cawco-tools";
 import { deniedToolsOn } from "@cawco/core/delegate-types";
-import type { SessionCredentialInstall } from "@cawco/core/harness";
+import {
+  isQuietNote,
+  type SessionCredentialInstall,
+} from "@cawco/core/harness";
 import { CODEX } from "@cawco/core/harness/codex";
 import { type SharedMode, sharedModeNamed } from "@cawco/core/harness/modes";
 import { isRecord } from "@cawco/core/is-record";
@@ -928,6 +931,10 @@ class CodexSession implements HarnessSession {
       this.#ctx.rejected(message.uuid, new Error("Codex has no thread yet."));
       return;
     }
+    if (isQuietNote(message)) {
+      this.#keepNote(thread, message.uuid, text);
+      return;
+    }
     if (COMPACT_COMMAND.test(text.trim())) {
       this.#peer
         .request("thread/compact/start", { threadId: thread })
@@ -951,6 +958,39 @@ class CodexSession implements HarnessSession {
     );
 
     handed.catch((error: unknown) => this.#refusedSend(message.uuid, error));
+  }
+
+  /**
+   * CawCo's quiet note, put into the thread's history in its turn behind the
+   * sends before it: Codex runs nothing on it, keeps it through a restart,
+   * and its next turn reads it (measured, Codex 0.169.0). Codex lists an
+   * injected item in no turn, so a transcript read back has no row for it.
+   */
+  #keepNote(thread: string, uuid: string, text: string): void {
+    this.#unread.add(uuid);
+    this.#handed
+      .run(() =>
+        this.#peer.request("thread/inject_items", {
+          threadId: thread,
+          items: [
+            {
+              type: "message",
+              role: "user",
+              content: [{ type: "input_text", text }],
+            },
+          ],
+        })
+      )
+      .then(() => {
+        this.#unread.delete(uuid);
+        this.#emit({
+          type: "system",
+          subtype: MESSAGES_READ,
+          read: [uuid],
+          session_id: thread,
+        });
+      })
+      .catch((error: unknown) => this.#refusedSend(uuid, error));
   }
 
   /**

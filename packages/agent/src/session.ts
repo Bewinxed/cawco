@@ -61,6 +61,7 @@ import {
   CONTAINERS_ENDED,
   CONTAINERS_UNTRACKED,
   CONTROL_FORGET_CREDENTIALS,
+  isQuietNote,
   LEAK_ENDED,
   LEAK_FOUND,
   type LeakFound,
@@ -142,6 +143,7 @@ import type {
   NeutralMessage,
   NeutralResultMessage,
   NeutralSessionInfo,
+  SentMessage,
 } from "@cawco/core/session-messages";
 import {
   cacheHit,
@@ -236,6 +238,7 @@ import type {
   ServerHarness,
   SessionCarry,
   TranscriptSpan,
+  TurnExtras,
 } from "./harness";
 import {
   HarnessRecoveryRefused,
@@ -310,6 +313,28 @@ const serverBusyInstances = async (
       serverAdapters(registry).map((adapter) => adapter.custody.busyInstances())
     )
   ).flat();
+
+/** A send handed to its session here and not yet read ({@link SessionSupervisor} `#handed`). */
+interface HandedSend {
+  goesWith?: string;
+  note?: { extras: TurnExtras; message: SentMessage };
+  payload: SendPayload;
+  storedAs?: string;
+}
+
+/** CawCo's reminder tags, which a note's own words may carry (the hub's presence line). */
+const REMINDER_TAGS = /<\/?system-reminder>\n?/gu;
+
+/** A quiet note's words as one reminder block holds them, which holds no other. */
+const reminderWords = (content: SentMessage["message"]["content"]): string =>
+  (typeof content === "string"
+    ? content
+    : content
+        .flatMap((block) => (block.type === "text" ? [block.text] : []))
+        .join("\n")
+  )
+    .replaceAll(REMINDER_TAGS, "")
+    .trim();
 
 /**
  * A surviving child one reattach has claimed, and what it decided about it.
@@ -1036,11 +1061,11 @@ export class SessionSupervisor {
    * uuid: what goes back to the hub when that process goes away
    * ({@link #handBack}). `storedAs` is the id the harness said it keeps the
    * send under ({@link MESSAGES_STORED}), which its read may name instead.
+   * `note` is CawCo's quiet note as it will go in, while it still waits here
+   * for the session to come to rest ({@link #storeNotes}) or for the send it
+   * goes with (`goesWith`, {@link #carryNotes}).
    */
-  readonly #handed = new Map<
-    string,
-    Map<string, { payload: SendPayload; storedAs?: string }>
-  >();
+  readonly #handed = new Map<string, Map<string, HandedSend>>();
   /**
    * What the hub is told of a process going away and the sends it handed
    * back, in order, while no connection takes it: said on the next one.
@@ -3519,6 +3544,7 @@ export class SessionSupervisor {
           this.#live.turnStarted(instanceId);
         } else {
           this.#live.turnEnded(instanceId);
+          this.#storeNotes(instanceId);
         }
         // A keep-alive ping is the hub's maintenance, not the session doing
         // anything: its rest is still counted from its own last turn.
@@ -4283,9 +4309,75 @@ export class SessionSupervisor {
 
   /** A send handed to its harness, whole as the hub sent it, until the harness reads it. */
   #noteHanded(payload: SendPayload): void {
-    const handed = this.#handed.get(payload.instanceId) ?? new Map();
+    const handed =
+      this.#handed.get(payload.instanceId) ?? new Map<string, HandedSend>();
     handed.set(payload.message.uuid, { payload });
     this.#handed.set(payload.instanceId, handed);
+  }
+
+  /**
+   * The quiet notes that wait here for session `instanceId`, handed to its
+   * harness to store, in the order sent. Only at rest, with no send left
+   * that starts its next turn: into a running turn, or behind a send still
+   * queued, Codex and OpenCode run the model once more for one, and Claude
+   * Code drops it (each measured: Codex 0.169.0, OpenCode 2.3.0, agent SDK
+   * 0.3.337). Asked again as each turn ends and each send is read, refused
+   * or withdrawn. Each stays handed until its harness says it is stored, so
+   * a process that goes first hands it back ({@link #handBack}).
+   */
+  #storeNotes(instanceId: string): void {
+    const session = this.#live.sessions.get(instanceId);
+    const sends = [...(this.#handed.get(instanceId)?.values() ?? [])];
+    if (
+      !session ||
+      traitsOf(session.harness).quietNotes !== "stored" ||
+      this.#live.turnRunning(instanceId) ||
+      sends.some((send) => !isQuietNote(send.payload.message))
+    ) {
+      return;
+    }
+    for (const send of sends) {
+      const { note } = send;
+      if (note) {
+        send.note = undefined;
+        session.send(note.message, note.extras);
+      }
+    }
+  }
+
+  /**
+   * `message` with the quiet notes that wait here for session `instanceId`
+   * after its words, on a harness that stores none (core descriptor.ts
+   * `quietNotes`): in one reminder block, as the hub's own words to the
+   * agent go, so a command stays one and the sender's bubble is their words.
+   * Each is read when `message` is ({@link #noteRead}), and goes with the
+   * next send when this one is refused.
+   */
+  #carryNotes(
+    instanceId: string,
+    session: HarnessSession,
+    message: SentMessage
+  ): SentMessage {
+    if (traitsOf(session.harness).quietNotes !== "with-next-send") {
+      return message;
+    }
+    const handed = this.#handed.get(instanceId);
+    const lines: string[] = [];
+    for (const send of handed?.values() ?? []) {
+      if (send.note && !(send.goesWith && handed?.has(send.goesWith))) {
+        send.goesWith = message.uuid;
+        lines.push(reminderWords(send.note.message.message.content));
+      }
+    }
+    return lines.length === 0
+      ? message
+      : {
+          ...message,
+          message: {
+            ...message.message,
+            content: remindedContent(message.message.content, lines),
+          },
+        };
   }
 
   /**
@@ -4294,7 +4386,8 @@ export class SessionSupervisor {
    * hand-back's ({@link #handBack}). A read names each send by its uuid, or
    * by the id the harness said it stores it under (opencode's message id,
    * said in {@link MESSAGES_STORED} as the send is admitted), as the hub's
-   * own read of the same frame does.
+   * own read of the same frame does. The quiet notes a read send carried
+   * ({@link #carryNotes}) are read with it, and named in the same frame.
    */
   #noteRead(instanceId: string, message: NeutralMessage): void {
     if (
@@ -4303,7 +4396,8 @@ export class SessionSupervisor {
     ) {
       return;
     }
-    const handed = this.#handed.get(instanceId) ?? new Map();
+    const handed =
+      this.#handed.get(instanceId) ?? new Map<string, HandedSend>();
     for (const [uuid, storedAs] of Object.entries(message.storedAs ?? {})) {
       const send = handed.get(uuid);
       if (send) {
@@ -4313,17 +4407,9 @@ export class SessionSupervisor {
     if (message.subtype !== MESSAGES_READ) {
       return;
     }
-    const taken: string[] = [];
-    for (const id of message.read ?? []) {
-      const uuids = handed.has(id)
-        ? [id]
-        : [...handed]
-            .filter(([, send]) => send.storedAs === id)
-            .map(([uuid]) => uuid);
-      for (const uuid of uuids) {
-        handed.delete(uuid);
-      }
-      taken.push(...(uuids.length > 0 ? uuids : [id]));
+    const { taken, carried } = this.#takeRead(handed, message.read ?? []);
+    if (carried.length > 0) {
+      message.read = [...(message.read ?? []), ...carried];
     }
     try {
       noteTaken(instanceId, taken);
@@ -4336,6 +4422,34 @@ export class SessionSupervisor {
         reportDamaged(error).catch(() => undefined);
       }
     }
+    this.#storeNotes(instanceId);
+  }
+
+  /**
+   * The sends of `handed` that `read` names, off it: each by its uuid, or the
+   * id it is stored under, and with them the quiet notes they `carried`
+   * ({@link #carryNotes}). An id that names none here is taken as it is.
+   */
+  #takeRead(
+    handed: Map<string, HandedSend>,
+    read: readonly string[]
+  ): { carried: string[]; taken: string[] } {
+    const named = read.flatMap((id) => {
+      const uuids = handed.has(id)
+        ? [id]
+        : [...handed]
+            .filter(([, send]) => send.storedAs === id)
+            .map(([uuid]) => uuid);
+      return uuids.length > 0 ? uuids : [id];
+    });
+    const carried = [...handed].flatMap(([uuid, send]) =>
+      send.goesWith && named.includes(send.goesWith) ? [uuid] : []
+    );
+    const taken = [...named, ...carried];
+    for (const uuid of taken) {
+      handed.delete(uuid);
+    }
+    return { carried, taken };
   }
 
   /**
@@ -4344,8 +4458,10 @@ export class SessionSupervisor {
    * starts on it. Taken ({@link hasTaken}): the hub hears it was read, and
    * reads it so with no turn to follow. Still held by the process it was
    * handed to ({@link #handed}): the hub hears that process holds it, and it
-   * goes back under this hand-off if the process goes before reading it.
-   * True when it was settled so. With the record damaged the send is
+   * goes back under this hand-off if the process goes before reading it. A
+   * quiet note that still waits here is no process's yet, so none is said to
+   * hold it: every beat names it (`nameHeld`), and an agent started in this
+   * one's place, which holds nothing of it, is handed it again. True when it was settled so. With the record damaged the send is
    * refused, with the file and why: whether its session had it is not known.
    */
   #handedBefore(payload: SendPayload): boolean {
@@ -4382,6 +4498,9 @@ export class SessionSupervisor {
       `[session] ${instanceId}: send ${message.uuid} handed over again, its process holds it: no turn`
     );
     held.payload = payload;
+    if (held.note) {
+      return true;
+    }
     this.#outbox.frame({
       kind: "frame",
       instanceId,
@@ -4682,6 +4801,7 @@ export class SessionSupervisor {
       uuid,
       error: error instanceof Error ? error.message : String(error),
     });
+    this.#storeNotes(instanceId);
   }
 
   async #send(payload: SendPayload): Promise<void> {
@@ -4729,6 +4849,15 @@ export class SessionSupervisor {
     if (cut) {
       await this.#ownFolders.told(instanceId);
     }
+    if (isQuietNote(message)) {
+      this.#noteHanded(payload);
+      const send = this.#handed.get(instanceId)?.get(message.uuid);
+      if (send) {
+        send.note = { message, extras: { attachments, images } };
+      }
+      this.#storeNotes(instanceId);
+      return;
+    }
     if (keepAlive) {
       if (this.#cacheCold.has(instanceId)) {
         throw new Error(
@@ -4757,6 +4886,7 @@ export class SessionSupervisor {
       // the session looping on its own.
       this.#failureRun.delete(instanceId);
       this.#noteHanded(payload);
+      message = this.#carryNotes(instanceId, session, message);
     }
     // A turn sends what its harness read of its instruction files, which a
     // command may have linked out of the workspace since the last one.
@@ -5256,11 +5386,18 @@ export class SessionSupervisor {
       return this.#workInFlight(instanceId);
     }
     const session = this.#session(instanceId);
-    if (
-      control.method === CONTROL_WITHDRAW_SEND &&
-      !traitsOf(session.harness).queuesSends
-    ) {
-      return "started";
+    if (control.method === CONTROL_WITHDRAW_SEND) {
+      const [uuid] = control.args;
+      const handed = this.#handed.get(instanceId);
+      const send = handed?.get(uuid);
+      // A quiet note that still waits here never reached the harness.
+      if (send?.note && !(send.goesWith && handed?.has(send.goesWith))) {
+        handed?.delete(uuid);
+        return "withdrawn";
+      }
+      if (!traitsOf(session.harness).queuesSends) {
+        return "started";
+      }
     }
     // A credential the hub installs in a live session is known before the
     // process can print it, as a launch's is ({@link #granted}).
@@ -5268,7 +5405,17 @@ export class SessionSupervisor {
     if (installing) {
       rememberCredential(instanceId, installing);
     }
-    return await runControl(session.controls, control.method, control.args);
+    const answer = await runControl(
+      session.controls,
+      control.method,
+      control.args
+    );
+    // Taken back, it starts no turn: the quiet notes behind it may go in.
+    if (control.method === CONTROL_WITHDRAW_SEND && answer === "withdrawn") {
+      this.#handed.get(instanceId)?.delete(control.args[0]);
+      this.#storeNotes(instanceId);
+    }
+    return answer;
   }
 
   /** {@link installTool} of the tool the hub names, as it asked. */

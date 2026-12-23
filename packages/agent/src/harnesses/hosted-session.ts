@@ -15,6 +15,7 @@ import {
   BOUNDARY_RELAUNCH,
   GATEWAY_RELAUNCH,
   INSTALL_SESSION_CREDENTIAL,
+  isQuietNote,
   VERIFY_SESSION_CREDENTIAL,
 } from "@cawco/core/harness";
 import type { HostEvent } from "@cawco/core/harness/pi-host-state";
@@ -294,7 +295,10 @@ export abstract class HostedSession<E extends { type: string }> {
 
   send(message: SentMessage, extras: TurnExtras): void {
     this.unread.add(message.uuid);
-    this.setBusy(true);
+    // The host stores a quiet note and runs nothing on it.
+    if (!isQuietNote(message)) {
+      this.setBusy(true);
+    }
     this.line
       .write({ type: "send", message, extras })
       .catch((error: unknown) => {

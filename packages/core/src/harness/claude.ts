@@ -188,6 +188,9 @@ export const CLAUDE = {
 
   rewindAnchor: "assistant-before",
   queuesSends: true,
+  // "When false, the message is appended to the transcript without
+  // triggering an assistant turn" (agent SDK `SDKUserMessage.shouldQuery`).
+  quietNotes: "stored",
   promptCacheMaxMs: HOUR_MS,
   boundaryBeforeCompactionFailure: false,
   // Its subagent says it ended itself, in a `task_notification`: a

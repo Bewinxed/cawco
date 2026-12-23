@@ -90,6 +90,7 @@ const PI_ENTRY = variant("type", [
     id: string(),
     timestamp: string(),
     customType: string(),
+    content: optional(unknown()),
     details: optional(unknown()),
   }),
 ]);

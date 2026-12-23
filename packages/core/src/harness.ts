@@ -264,6 +264,19 @@ export const byPerson = (origin: NeutralOrigin): boolean =>
       origin.name === ACT_ORIGIN));
 
 /**
+ * CawCo's own note to a session: a `system` send with `shouldQuery: false`
+ * (a take-over's word, a plan's or a fork's note, a word its reader only
+ * needs to know). It starts no turn on any harness, and wakes no session:
+ * its next turn reads it. Another session's quiet send (a report, a
+ * hand-off, a delegate's ask) is not one: it wakes the session it is for.
+ */
+export const isQuietNote = (message: {
+  origin?: NeutralOrigin | undefined;
+  shouldQuery?: boolean | undefined;
+}): boolean =>
+  message.shouldQuery === false && message.origin?.kind === "system";
+
+/**
  * The hub's line in a session's transcript where it started again fresh
  * under its id ({@link import("./relaunch").relaunchOf}): its first start never
  * began, so it had no conversation to resume. Drawn as a note titled

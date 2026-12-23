@@ -674,7 +674,9 @@ export type SentMessage = NeutralUserMessage & {
 /**
  * How a send asks to be read: as a turn of its own, or as a note the next
  * turn folds in (`shouldQuery: false`). Into a running turn, either is read
- * at its next step, a command it is running moved to the background.
+ * at its next step, a command it is running moved to the background; but
+ * CawCo's own quiet note (core harness.ts `isQuietNote`) waits for the
+ * session's next turn, and starts none.
  */
 export type SendMode = "turn" | "note";
 

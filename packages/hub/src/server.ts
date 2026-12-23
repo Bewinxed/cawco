@@ -97,6 +97,7 @@ import {
   CONTROL_FORGET_CREDENTIALS,
   CONTROL_REFRESH_CAWCO_TOOLS,
   INSTALL_SESSION_CREDENTIAL,
+  isQuietNote,
   LIVE_CREDENTIAL_ENROLLMENT_REFUSAL,
 } from "@cawco/core/harness";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
@@ -554,6 +555,7 @@ import {
   isKeepAlive,
   type KeepAliveRow,
   keepAliveState,
+  opensTurn,
   provenCold,
   type TurnReading,
 } from "./keep-alive";
@@ -3816,14 +3818,14 @@ export const createServer = (
    * take-over's word, a fork's or a plan's note, an undelivered notice, a
    * word the one decision kept as a note) never wakes one, whosever act it
    * tells of: a live session at rest stores it and reads it with its next
-   * turn (agent claude.ts `quietNote`), and one with no process has it kept
+   * turn (core `isQuietNote`), and one with no process has it kept
    * at the hub the same way, its next send's wake carrying it.
    */
   const startsTurnIn = (
     row: ControlledRow & { id: string; status: string },
     { origin, shouldQuery }: { origin: NeutralOrigin; shouldQuery?: boolean }
   ): boolean => {
-    if (origin.kind === "system" && shouldQuery === false) {
+    if (isQuietNote({ origin, shouldQuery })) {
       return false;
     }
     const word = hubWordOf(origin);
@@ -10374,7 +10376,7 @@ export const createServer = (
     unread: (instanceId) => {
       const send = db
         .sendsIn(instanceId, ["pending"])
-        .find((one) => !isKeepAlive(one.body));
+        .find((one) => opensTurn(one.body));
       return send && { hold: send.owedHeld ? (send.hold ?? null) : null };
     },
     openAsk: (instanceId) =>
@@ -12996,7 +12998,7 @@ export const createServer = (
 
   /**
    * Whether a session is between turns, on its machine's own word: no turn
-   * running, nothing sent to it still pending, no ask of its parked. The one
+   * running, no send still pending that starts one, no ask of its parked. The one
    * moment the hub puts anything into a session unasked: a keep-alive ping, or
    * a move to another account at its limit.
    */
@@ -13032,8 +13034,11 @@ export const createServer = (
       Array.isArray(reading.instances) &&
       !reading.instances.includes(row.id) &&
       !!registry.agent(row.machineId) &&
-      // What is owed at the hub never reached the process.
-      db.sendsIn(row.id, ["pending"]).every((send) => send.owedHeld) &&
+      // What is owed at the hub never reached the process, and a quiet note
+      // it was handed waits for a turn something else starts.
+      db
+        .sendsIn(row.id, ["pending"])
+        .every((send) => send.owedHeld || isQuietNote(send.body)) &&
       !pending.list().some((ask) => ask.instanceId === row.id)
     );
   };
@@ -13154,7 +13159,7 @@ export const createServer = (
       ? undefined
       : db
           .sendsIn(session.id, ["read"])
-          .filter((send) => !(send.owedHeld || isKeepAlive(send.body)))
+          .filter((send) => !send.owedHeld && opensTurn(send.body))
           .at(-1)?.body.origin;
     const turn = turnUsageOf(
       session,
