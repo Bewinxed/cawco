@@ -3879,6 +3879,13 @@
       "when": 1798086967222,
       "tag": "0561_instance_rewind",
       "breakpoints": true
+    },
+    {
+      "idx": 562,
+      "version": "6",
+      "when": 1798098486046,
+      "tag": "0562_first_run_ended",
+      "breakpoints": true
     }
   ]
 }
