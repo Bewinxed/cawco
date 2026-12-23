@@ -105,7 +105,7 @@ import {
 import { pluginDirsAt } from "../fleet";
 import { configAt, hooksAt, readFleetHarnessSet } from "../fleet-harness-set";
 import { type HookPlace, runFleetHooks } from "../fleet-hook-run";
-import { fleetMcpAt } from "../fleet-mcp-set";
+import { loadedMcpAt } from "../fleet-mcp-set";
 import { placeSetAt } from "../fleet-place-set";
 import type {
   HarnessContext,
@@ -559,7 +559,7 @@ class FleetMcp {
     skipped: Record<string, string>;
   }> {
     return piMcpServers(
-      inStartingSet(await fleetMcpAt(this.#cwd), this.#set),
+      inStartingSet(await loadedMcpAt(this.#cwd), this.#set),
       this.#gate
     );
   }

@@ -30,6 +30,7 @@ import { readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { RESTART_HOLD_MS } from "@cawco/core/binary-updates";
 import { makeFolder } from "@cawco/core/folders";
+import { LONG_CALL_WALL_MS } from "@cawco/core/long-calls";
 import { cawcoDataDir } from "@cawco/core/paths/roots";
 import { writeStateFile } from "@cawco/core/state-file";
 import { restartHoldWords } from "@cawco/core/words/restart-hold";
@@ -47,10 +48,12 @@ const RESUME_AFTER_MS = 1000;
 
 /**
  * How long the hub keeps a call's key once answered (hub tool-call-keys.ts
- * `TOOL_CALL_KEY_KEPT_MS`): a call is sent again under its key only inside
- * it, so the hub never takes a key it forgot as a new call.
+ * `TOOL_CALL_KEY_KEPT_MS`). A call made longer ago may be running there
+ * still, as a landing that waits its turn does, or be answered and
+ * forgotten: it is asked for under its key and never run anew
+ * ({@link mayRunAnew}).
  */
-const SENT_AGAIN_WITHIN_MS = 2 * RESTART_HOLD_MS;
+const KEY_KEPT_MS = 2 * RESTART_HOLD_MS;
 
 /** What every token this gateway primes a stream with starts with. */
 const TOKEN_PREFIX = "cawco-call";
@@ -138,16 +141,20 @@ const forget = (token: string): Promise<void> =>
  */
 const forgetLater = (token: string): void => {
   runFork(
-    Effect.sleep(Duration.millis(SENT_AGAIN_WITHIN_MS)).pipe(
+    Effect.sleep(Duration.millis(KEY_KEPT_MS)).pipe(
       Effect.andThen(Effect.promise(() => forget(token)))
     )
   );
 };
 
-/** Every kept call too old to be sent again, removed: run as the gateway starts. */
+/**
+ * Every kept call past the wall clock of any CawCo call
+ * ({@link LONG_CALL_WALL_MS}), removed: run as the gateway starts. A younger
+ * one may be running at the hub, its harness about to ask for it.
+ */
 export const pruneHeldCalls = async (): Promise<void> => {
   const names = await readdir(folder()).catch(() => [] as string[]);
-  const before = Date.now() - SENT_AGAIN_WITHIN_MS;
+  const before = Date.now() - LONG_CALL_WALL_MS;
   await Promise.all(
     names.map(async (name) => {
       const path = join(folder(), name);
@@ -159,9 +166,13 @@ export const pruneHeldCalls = async (): Promise<void> => {
   );
 };
 
-/** Whether `call` may still be sent again under its key ({@link SENT_AGAIN_WITHIN_MS}). */
-const mayGoAgain = (call: HeldCall): boolean =>
-  Date.now() - call.at < SENT_AGAIN_WITHIN_MS;
+/**
+ * Whether `call` may run when the hub does not know its key: so soon after
+ * it was made, a key the hub does not hold is one it never took
+ * ({@link KEY_KEPT_MS}). Later, it may be one the hub answered and forgot.
+ */
+export const mayRunAnew = (call: HeldCall): boolean =>
+  Date.now() - call.at < KEY_KEPT_MS;
 
 /** A JSON-RPC error answering `id` in `words`. */
 const errorAnswer = (id: JsonRpcId, words: string) => ({
@@ -299,6 +310,4 @@ export const notCarried = (
   call: HeldCall | undefined,
   headers: Headers
 ): string | undefined =>
-  call && call.caller === callerOf(headers) && mayGoAgain(call)
-    ? undefined
-    : restartHoldWords.lost;
+  call && call.caller === callerOf(headers) ? undefined : restartHoldWords.lost;

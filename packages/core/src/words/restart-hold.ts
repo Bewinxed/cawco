@@ -8,8 +8,8 @@ export const restartHoldWords = {
   /** The hold's bound passed before the restart was over: the call never started. */
   outlasted: (minutes: number) =>
     `This machine's agent was still restarting ${minutes} minutes after this call was made, so it was not started. Call it again.`,
-  /** The next agent found no record of a call it was asked to carry on. */
-  lost: "This machine's agent restarted while this call was in its hands, and the next one holds no record of it, so it did not send it again. Look at what it would have done before calling it again.",
+  /** A call the next agent was asked to carry on, with no record of it left there or at the hub (hub tool-call-keys.ts). */
+  lost: "This machine's agent restarted while this call was in its hands, and no record of how it went is left, so it was not sent again. Look at what it would have done before calling it again.",
   /** A pi session's call found no agent on this machine for as long as it waits for one (agent delegation.ts). */
   agentAway: (seconds: number, last: string) =>
     `This machine's CawCo agent did not answer within ${seconds} s (last: ${last}), so whether the call ran is not known. Look at what it would have done before calling it again.`,

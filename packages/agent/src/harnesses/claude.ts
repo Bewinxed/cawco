@@ -277,7 +277,7 @@ import {
 } from "../fleet-harness-set";
 import { guardedHandler } from "../fleet-hook-guard";
 import { proxiedFleetMcpUrl, proxiedToolCount } from "../fleet-mcp-listing";
-import { fleetMcpAt } from "../fleet-mcp-set";
+import { loadedMcpAt } from "../fleet-mcp-set";
 import { readFleetMemory } from "../fleet-memory";
 import type { FleetPart } from "../fleet-parts";
 import { type FleetPlaceSet, placeSetAt } from "../fleet-place-set";
@@ -2265,17 +2265,55 @@ const fleetLaunchOptions = (
  * cached tool list" ("connects on its first tool call",
  * https://code.claude.com/docs/en/agent-sdk/mcp, "Connection timing"), and a
  * workspace session's CLI would start one inside its boundary, where no
- * fleet server reaches its install, its door or the owner's machines. A
- * project's own `.mcp.json` servers still start with the session. A
- * context with no gate (none the supervisor runs) takes none.
+ * fleet server reaches its install, its door or the owner's machines. One
+ * that waits on the person's sign-in is left out until it lands
+ * (fleet-mcp-set.ts `loadedMcpAt`). A project's own `.mcp.json` servers
+ * still start with the session. A context with no gate (none the supervisor
+ * runs) takes none.
  */
 const fleetMcpFor = async (
   ctx: HarnessContext,
   workdir: string,
   set: StartingSet | undefined
 ): Promise<Record<string, McpServerConfig>> => {
-  const all = inStartingSet(await fleetMcpAt(workdir), set);
+  const all = inStartingSet(await loadedMcpAt(workdir), set);
   return ctx.mcpGate ? throughMcpGate(all, ctx.mcpGate) : {};
+};
+
+/**
+ * Which fleet servers of `workdir` the hub proxies, by name: read off the
+ * machine's set, where such a server is on this machine's path to the proxy.
+ * What a session holds names the gate for every server (mcp-gate.ts
+ * `gatedEntry`), so its own config does not tell.
+ */
+const proxiedMcpAt = async (workdir: string): Promise<ReadonlySet<string>> =>
+  new Set(
+    Object.entries(await loadedMcpAt(workdir)).flatMap(([name, config]) =>
+      "url" in config && config.url === proxiedFleetMcpUrl(name) ? [name] : []
+    )
+  );
+
+/**
+ * Whether a heal takes fleet server `name` again for a session that holds it
+ * as `has` (`ClaudeSession.#healFleetMcp`). One the hub proxies is, once the
+ * proxy lists tools the session has none of; any other, held failed or not
+ * at all, is dialled to be read, as it has no list to ask.
+ */
+const takenAgain = async (
+  name: string,
+  has: McpServerStatus | undefined,
+  proxied: boolean
+): Promise<boolean> => {
+  if (
+    has?.status === "disabled" ||
+    has?.status === "pending" ||
+    (has?.status === "connected" && (has.tools?.length ?? 0) > 0)
+  ) {
+    return false;
+  }
+  return proxied
+    ? Boolean(await proxiedToolCount(name))
+    : !has || has.status === "failed";
 };
 
 /**
@@ -4436,6 +4474,7 @@ class ClaudeSession implements HarnessSession {
         server,
       ])
     );
+    const proxied = await proxiedMcpAt(this.#workdir);
     const servers = await Promise.all(
       changes.map(async ({ name, kind }): Promise<FleetMcpTaken> => {
         const now = after.get(name);
@@ -4448,7 +4487,7 @@ class ClaudeSession implements HarnessSession {
           now?.status === "connected" &&
           !why &&
           now.tools?.length === 0 &&
-          this.#proxied(configured, name)
+          proxied.has(name)
             ? await proxiedToolCount(name)
             : undefined;
         const error =
@@ -4473,20 +4512,6 @@ class ClaudeSession implements HarnessSession {
       `[claude] ${this.instanceId}: fleet MCP ${servers.map(outcomeLine).join("; ")}`
     );
     return { servers };
-  }
-
-  /** Whether the files name `name` as a fleet server the hub proxies, dialled on this machine's path to it. */
-  #proxied(
-    configured: Partial<Record<string, McpServerConfig>>,
-    name: string
-  ): boolean {
-    const config = configured[name];
-    return (
-      !this.#launchMcp.has(name) &&
-      config !== undefined &&
-      "url" in config &&
-      config.url === proxiedFleetMcpUrl(name)
-    );
   }
 
   /**
@@ -4538,16 +4563,15 @@ class ClaudeSession implements HarnessSession {
   }
 
   /**
-   * Every fleet server the hub proxies that this session holds failed (or
-   * needing a sign-in, which the proxy never asks of it), connected with none
-   * of the tools the proxy lists, or not at all, taken again as a sign-in
-   * takes it ({@link #takeFleetMcp}). Asked by the machine at the session's
-   * attach and after each fleet sync, so a session left without a server's
-   * tools heals with no new sign-in; and by the hub for a connect ask on a
-   * server signed in already, with `names`, each answered as the session
-   * holds it afterwards. A server the person turned off here, or one still
-   * connecting, is left as it is; so is one whose proxy list could not be
-   * read, or lists nothing.
+   * Every fleet server this session holds failed or not at all, taken again
+   * ({@link #takeFleetMcp}); and one the hub proxies, in whatever state,
+   * with none of the tools the proxy lists. Asked by the machine at the
+   * session's attach and after each fleet sync, so a session left without a
+   * server's tools heals with no new sign-in; and by the hub for a connect
+   * ask on a server signed in already, with `names`, each answered as the
+   * session holds it afterwards. A server the person turned off here, or one
+   * still connecting, is left as it is; so is a proxied one whose list could
+   * not be read, or lists nothing.
    */
   async #healFleetMcp(names?: readonly string[]): Promise<FleetMcpTakeAnswer> {
     const asked = (name: string) => !names || names.includes(name);
@@ -4575,21 +4599,14 @@ class ClaudeSession implements HarnessSession {
       return { servers: (names ?? []).map(asIs) };
     }
     const configured = await this.#configuredMcp();
-    const proxied = Object.keys(configured).filter(
-      (name) => asked(name) && this.#proxied(configured, name)
+    const proxied = await proxiedMcpAt(this.#workdir);
+    const loaded = Object.keys(configured).filter(
+      (name) => asked(name) && !this.#launchMcp.has(name)
     );
     const broken: { name: string; was: string }[] = [];
-    for (const name of proxied) {
+    for (const name of loaded) {
       const has = held.get(name);
-      if (
-        has?.status === "disabled" ||
-        has?.status === "pending" ||
-        (has?.status === "connected" && (has.tools?.length ?? 0) > 0)
-      ) {
-        continue;
-      }
-      const listed = await proxiedToolCount(name);
-      if (!listed) {
+      if (!(await takenAgain(name, has, proxied.has(name)))) {
         continue;
       }
       broken.push({
@@ -4603,7 +4620,10 @@ class ClaudeSession implements HarnessSession {
       broken.length === 0
         ? { servers: [] }
         : await this.#takeFleetMcp(
-            broken.map(({ name }) => ({ name, kind: "signed-in" }))
+            broken.map(({ name }) => ({
+              name,
+              kind: proxied.has(name) ? "signed-in" : "enabled",
+            }))
           );
     if (broken.length > 0) {
       console.info(

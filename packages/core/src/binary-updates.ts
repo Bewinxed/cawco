@@ -136,6 +136,14 @@ export interface RestartReadiness {
 export const TOOL_CALL_KEY_HEADER = "idempotency-key";
 
 /**
+ * Beside {@link TOOL_CALL_KEY_HEADER} on a call the gateway sends again so
+ * long after it was made that the hub may have answered it and let its key
+ * go: the hub answers it from what it holds of the key, and never takes the
+ * key as a new call (hub tool-call-keys.ts).
+ */
+export const TOOL_CALL_AGAIN_HEADER = "cawco-call-again";
+
+/**
  * The CawCo tools a restart can cut without losing work: the hub stores the
  * call before it runs and finishes it after a restart. `finish_item` stores
  * its submission and `landingSince` before its landing starts,

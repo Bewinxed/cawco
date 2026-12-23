@@ -102,6 +102,8 @@ export interface ConnectAsksDeps {
    * to it: a change that is lands with its fleet sync, whose take answers.
    */
   readonly synced: (machineId: string, server: string) => boolean;
+  /** Whether `server` is on and the hub holds no sign-in for it: its tools reach no session until the person signs in. */
+  readonly waits: (server: string) => boolean;
   /** Whether the session has no process, and a message starts one (server.ts `wakesForSend`). */
   readonly wakes: (instanceId: string) => boolean;
 }
@@ -139,6 +141,13 @@ const serverNamed = (asked: string, servers: readonly string[]): string => {
       : `No MCP server named ${asked} signs in with OAuth here. The ones that do: ${servers.join(", ")}.`
   );
 };
+
+/** Whether `denials` cover every tool of `server`: a sign-in would bring the session nothing. */
+const allDenied = (server: string, denials: SessionDenials): boolean =>
+  mcpServerDeniedBy(
+    [...denials.fleet, ...(denials.type?.denyTools ?? [])],
+    server
+  ) !== undefined;
 
 /** Throws the sentence the agent reads when `denials` cover every tool of `server`. */
 const refuseDenied = (server: string, denials: SessionDenials): void => {
@@ -338,6 +347,19 @@ export const createConnectAsks = (deps: ConnectAsksDeps) => {
           asks.signedIn(server);
         }
       }
+    },
+
+    /**
+     * The servers a sign-in would bring `actor`'s session, by name: said in
+     * its instructions as it starts (delegation-tools.ts), since no session
+     * loads a server that waits on one (agent fleet-mcp-set.ts
+     * `loadedMcpAt`).
+     */
+    waiting(actor: InstanceRow): string[] {
+      const denials = deps.denials(actor);
+      return deps
+        .servers(actor)
+        .filter((server) => deps.waits(server) && !allDenied(server, denials));
     },
 
     /** `connect_ask`, bound to the calling session (none for a listing). */

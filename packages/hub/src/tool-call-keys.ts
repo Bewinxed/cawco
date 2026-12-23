@@ -26,11 +26,13 @@
 import { createHash } from "node:crypto";
 import {
   RESTART_HOLD_MS,
+  TOOL_CALL_AGAIN_HEADER,
   TOOL_CALL_KEY_HEADER,
 } from "@cawco/core/binary-updates";
 import { joinedBytes } from "@cawco/core/bounded";
 import { isRecord } from "@cawco/core/is-record";
 import { nullBodyStatus } from "@cawco/core/null-body";
+import { restartHoldWords } from "@cawco/core/words/restart-hold";
 import {
   type CallToolResult,
   CallToolResultSchema,
@@ -51,7 +53,9 @@ import { HubLifetime } from "./lifetime";
  * process held or relayed as it ended, at most {@link RESTART_HOLD_MS} after
  * the call was made (agent mcp-resume.ts). Twice the longer of the two, so a
  * key sent again is always one still kept: ten minutes, a hub restart's
- * outage (30.5 s measured on 2026-10-09) inside it.
+ * outage (30.5 s measured on 2026-10-09) inside it. A call asked for longer
+ * after it was made says so ({@link TOOL_CALL_AGAIN_HEADER}), and its key,
+ * gone from here, is not taken anew.
  */
 // @limit measured: past the 90 s a tool call waits while the hub is away (HUB_AWAY_BOUND_MS) and a hub restart's 30.5 s outage, measured 2026-10-09; twice the agent's restart hold (RESTART_HOLD_MS)
 const TOOL_CALL_KEY_KEPT_MS = 2 * RESTART_HOLD_MS;
@@ -211,7 +215,8 @@ const make = ({
    * `run`'s answer to `request`, with `run` run once per key however often
    * the key comes ({@link TOOL_CALL_KEY_HEADER}); a request with no key, or
    * no POST, is simply run. `refused` is the route's answer, in its own
-   * shape, when a key's call was cut by a hub restart.
+   * shape, when a key's call was cut by a hub restart, or asked for again
+   * ({@link TOOL_CALL_AGAIN_HEADER}) once its key is gone.
    */
   const once = async (
     request: Request,
@@ -238,6 +243,9 @@ const make = ({
         `[tool-call-keys] ${url.pathname} sent again while it runs: answered as it answers`
       );
       return await follow(lifetime, already);
+    }
+    if (request.headers.has(TOOL_CALL_AGAIN_HEADER) && !db.get(id)) {
+      return refused(restartHoldWords.lost);
     }
     if (!db.take(id, Date.now())) {
       return kept(id, url.pathname) ?? refused(INTERRUPTED_CALL);
