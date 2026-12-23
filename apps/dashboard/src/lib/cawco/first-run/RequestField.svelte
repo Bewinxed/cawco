@@ -59,6 +59,8 @@
   }
 </script>
 
+<!-- A narrow screen wraps the example onto a second line or a third, which
+     a field as tall as its own words would cut. -->
 <!-- After the question it answers, whose words are still standing up. -->
 <div
   class="flex min-w-0 flex-col gap-items motion-safe:animate-ns-sec"
@@ -73,7 +75,7 @@
     <textarea
       aria-labelledby={labelledby}
       autocapitalize="sentences"
-      class="block max-h-[46dvh] w-full resize-none overflow-y-auto border-0 bg-transparent p-0 text-inherit [font-size:inherit] [line-height:inherit] tracking-tight text-tx caret-accent outline-none placeholder:text-tx-3 wrap-anywhere"
+      class="block max-desk:placeholder-shown:min-h-[3lh] max-h-[46dvh] w-full resize-none overflow-y-auto border-0 bg-transparent p-0 text-inherit [font-size:inherit] [line-height:inherit] tracking-tight text-tx caret-accent outline-none placeholder:text-tx-3 wrap-anywhere"
       enterkeyhint="enter"
       onpaste={(event) => {
         if (draft.paste(event.clipboardData)) {
