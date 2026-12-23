@@ -148,7 +148,7 @@ import {
 import { hold, isHeld } from "./hold";
 import { heardFromHost, toHost } from "./host-origin";
 import { keepFoot, roomUnderFoot, startInk } from "./ink";
-import { inLaidOutFrame } from "./laid-out";
+import { FirstSizeWatch, inLaidOutFrame } from "./laid-out";
 import { madeAway, showsStory } from "./made-view";
 import { morphPage, watchPointers, whenPointersUp } from "./morph";
 import { changesPage, ownNode, pageHit } from "./own-nodes";
@@ -1584,9 +1584,14 @@ const footBoxes = new Set<Element>();
  * A bar grows with nothing written to the page that tells it (a message
  * field taller by the line typed into it, a face that came): its size says
  * so. Watched anew only where the boxes are others than the last read's: a
- * box newly watched reports once, and so is read once more.
+ * box newly watched reports once, and so is read once more. Heard with the
+ * laid-out steps, which the foot is read in: an observer that watched a box
+ * from there was told of it too late, an error of the page's window
+ * (laid-out.ts).
  */
-const footSized = new (observersOf(window).ResizeObserver)(tellPageFoot);
+const footSized = new FirstSizeWatch(() => {
+  tellPageFoot();
+});
 function hearFootBoxes(now: ReadonlySet<Element>) {
   for (const box of footBoxes) {
     if (!now.has(box)) {
