@@ -19,6 +19,7 @@ import { HOUR_MS } from "@cawco/core/time";
 import type { TranscriptPage } from "@cawco/core/transcript-types";
 import { timeTarget } from "@cawco/core/wait-targets";
 import type { WorkItemState } from "@cawco/core/work-items";
+import type { AnswerWait } from "./answer-waits";
 import type { DbShape } from "./db";
 import type { WorkItemRow } from "./db/project-work";
 import { nextTurnPrice, type TurnFacts } from "./decide";
@@ -28,7 +29,7 @@ import { boardTitle, sessionLabel } from "./labels";
 import type { Plans } from "./plans";
 import type { ProblemsOf } from "./refusal";
 import { type Step, stepsEnough, stepsOf } from "./transcript-steps";
-import type { PersonWait, QueuedDelegate } from "./work-items";
+import type { QueuedDelegate } from "./work-items";
 import type { HeldWork, Unlanded } from "./workspaces";
 
 /** `live`: items not dismissed that are not ended or ended in the last hour; `all`: every one. */
@@ -120,10 +121,12 @@ export interface DelegateNode {
   /** The session's directory name, as `list_sessions` shows it. */
   name: string;
   /**
-   * While its live item rests on the person (work-items.ts `onPerson`): the
-   * cards and asks of its own that wait on them. Its state reads `waiting`.
+   * While it has open questions (answer-waits.ts; its live item rests on
+   * them, work-items.ts `onAnswer`): its asks and cards, on whom each waits
+   * and since when. Its state reads `waiting`; one whose item ended keeps
+   * its state, its questions open and answerable still.
    */
-  onPerson?: PersonWait;
+  onAnswer?: AnswerWait;
   /** While its machine is paused: "studio-mac is paused until 00:57"; it runs no turn until then. */
   paused?: string;
   plan?: { done: number; total: number };
@@ -240,6 +243,8 @@ export interface SessionTable {
 export interface DelegationTreeDeps {
   /** A session's last activity (server.ts `followupState`). */
   activity: (row: KeepAliveRow) => Date;
+  /** The open questions the session waits on now (answer-waits.ts); undefined when it has none. */
+  answerWait: (instanceId: string) => AnswerWait | undefined;
   /** Whether a turn of the session runs now. */
   busy: (row: KeepAliveRow) => boolean;
   /** What the session's folder changed, read on its machine with no session woken; undefined outside a repository. */
@@ -289,8 +294,6 @@ export interface DelegationTreeDeps {
     enough: (pages: readonly TranscriptPage[]) => boolean,
     most: number
   ) => Promise<{ pages: TranscriptPage[] } | { fault: string }>;
-  /** What the session itself waits on the person for now (server.ts `personWaitOf`); undefined when nothing. */
-  personWait: (instanceId: string) => PersonWait | undefined;
   /** The session's plan progress, when it has steps; or the problem of its read (plans.ts `read`). */
   plan: (
     instanceId: string
@@ -559,18 +562,22 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
   };
 
   /**
-   * A live session's waits: what the steps of its plan wait on
-   * (step-waits.ts), and what it waits on the person for
-   * (work-items.ts `onPerson`), either of which reads `waiting`; nothing
-   * when it waits on neither.
+   * A session's waits: what the steps of its plan wait on
+   * (step-waits.ts), and the open questions it waits on
+   * (work-items.ts `onAnswer`), either of which reads `waiting`; nothing
+   * when it waits on neither. One that is over has no waits but its open
+   * questions, which an answer still reaches.
    */
   const waitsOf = (
     instanceId: string,
     live: boolean
-  ): Partial<Pick<DelegateNode, "state" | "waitingOn" | "onPerson">> => {
+  ): Partial<Pick<DelegateNode, "state" | "waitingOn" | "onAnswer">> => {
     const steps = live ? deps.db.openPlanWaits(instanceId) : [];
-    const onPerson = live ? deps.personWait(instanceId) : undefined;
-    if (!(steps.length > 0 || onPerson)) {
+    const onAnswer = deps.answerWait(instanceId);
+    if (!live) {
+      return onAnswer ? { onAnswer } : {};
+    }
+    if (!(steps.length > 0 || onAnswer)) {
       return {};
     }
     const dates = steps.flatMap((step) => {
@@ -591,7 +598,7 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
             },
           }
         : {}),
-      ...(onPerson ? { onPerson } : {}),
+      ...(onAnswer ? { onAnswer } : {}),
     };
   };
 

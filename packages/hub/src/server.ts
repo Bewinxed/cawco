@@ -337,6 +337,7 @@ import {
   RESTORE_HORIZON_MS,
   RESTORE_MAX,
 } from "./agent-socket/wire-reads";
+import { createAnswerWaits } from "./answer-waits";
 import { appleDiagnosticsRoutes } from "./apple-diagnostics";
 import { createAreas } from "./areas";
 import { createArtifactDocuments } from "./artifact-documents";
@@ -905,7 +906,6 @@ import { workItemCalls } from "./work-item-calls";
 import {
   blockWords,
   createWorkItems,
-  type PersonWait,
   type WorkItemRequest,
 } from "./work-items";
 import { createWorkspaceRetire } from "./workspace-retire";
@@ -2129,7 +2129,6 @@ export const createServer = (
     itemLive,
     onStage,
     onStandingStage,
-    personWaitOf,
     placeFor,
     placeWhere,
     recordFollows,
@@ -9211,20 +9210,13 @@ export const createServer = (
       workItems.settleStagesOf(frame.workspace);
     }
   };
-  /**
-   * What a session waits on the person for (artifact-events.ts
-   * `personWaitOf`), with the artifacts it made into the panel of the
-   * session it reports to that wait on him or are handed up unopened
-   * (artifacts/service.ts `madeWaiting`): its item rests on either.
-   */
-  const restsOnPerson = (instanceId: string): PersonWait | undefined => {
-    const own = personWaitOf(instanceId);
-    const made = artifacts.madeWaiting(instanceId);
-    if (made.length === 0) {
-      return own;
-    }
-    return { asks: own?.asks ?? [], cards: [...(own?.cards ?? []), ...made] };
-  };
+  /** The open questions a session waits on, whoever is to answer them (answer-waits.ts). */
+  const waitsOnAnswer = createAnswerWaits({
+    db,
+    made: (instanceId) => artifacts.madeWaiting(instanceId),
+    needs: () => artifactLane.now().needs,
+    parked: () => pending.list(),
+  });
   /** The waits sessions set on their plans' steps (step-waits.ts): set once plans exist. */
   const stepWaitsPort = portOf<StepWaits | undefined>("stepWaits", undefined);
   const workItems = createWorkItems({
@@ -9350,7 +9342,7 @@ export const createServer = (
     online: (machineId) => Boolean(registry.agent(machineId)),
     // What a session waits on the person for: an item's session resting on
     // it is neither told to finish nor failed for idling.
-    personWait: restsOnPerson,
+    answerWait: waitsOnAnswer,
     pauses: (projectId) => caps.pauses(projectId),
     // A session already ended, or stopped with no process on its machine's
     // last custody reading, has nothing to confirm its stop: its stop is
@@ -10332,15 +10324,8 @@ export const createServer = (
         .find((one) => !isKeepAlive(one.body));
       return send && { hold: send.owedHeld ? (send.hold ?? null) : null };
     },
-    openAsk: (instanceId) => {
-      if (
-        db.asks.openOf(instanceId).length > 0 ||
-        pending.list().some((ask) => ask.instanceId === instanceId)
-      ) {
-        return "an ask of its is open";
-      }
-      return heldNow().has(instanceId) ? "it waits on the person" : undefined;
-    },
+    openAsk: (instanceId) =>
+      waitsOnAnswer(instanceId) ? "a question of its is open" : undefined,
     overCap: sessionOverCap,
     folder: (project) => workPlaces.now(project),
     machineName,
@@ -10590,11 +10575,8 @@ export const createServer = (
   // trigger router starts on the stuck session, which decides once.
   watchPort.fill(
     createFleetWatch({
-      // Waiting on someone is no stall: on the person (an ask, a card), or
-      // on its parent agent (an ask routed there).
-      asking: (instanceId) =>
-        heldNow().has(instanceId) ||
-        pending.list().some((ask) => ask.instanceId === instanceId),
+      // Waiting on someone's answer is no stall, whoever is to give it.
+      asking: (instanceId) => waitsOnAnswer(instanceId) !== undefined,
       db,
       // An overseer run's item, once it decided.
       endRun: (itemId, headline) => workItems.endForHub(itemId, headline),
@@ -11384,7 +11366,7 @@ export const createServer = (
   // `delegate_list`: a session's own delegation tree (§5.2).
   const delegationTree = createDelegationTree({
     db,
-    personWait: restsOnPerson,
+    answerWait: waitsOnAnswer,
     held: () => workItems.heldWorkspaces(),
     queued: (caller) => workItems.queuedOf(caller),
     grants: (caller) => reachCalls.listed(caller),

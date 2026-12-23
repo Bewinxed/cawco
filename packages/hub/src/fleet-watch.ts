@@ -386,7 +386,7 @@ interface Watch {
 export interface FleetWatchDeps {
   /** The sessions above a session: its parent, up to the top (reach.ts `above`). */
   above: (row: InstanceRow) => ReadonlySet<string>;
-  /** Whether the session waits on someone now: on you (core `heldOnPerson`: an ask parked, a card or canvas in Needs you), or on its parent agent (an ask routed there). */
+  /** Whether the session has an open question, whoever is to answer it (answer-waits.ts): waiting is no stall. */
   asking: (instanceId: string) => boolean;
   /** A task linked to the issue its cause posted as, and moved to its project's done stage. */
   closeTask: (projectId: string, taskId: string, url: string) => Promise<void>;

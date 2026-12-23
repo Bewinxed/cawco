@@ -28,9 +28,10 @@ import { isBlocked, type WorkItemRow } from "./db/project-work";
  * - `movedOn`: its session has moved on to another item.
  * - `offline`: its session's machine is not connected.
  * - `sendComing`: a send on its way to its session is its next turn.
- * - `onPerson`: its session waits on the person itself, an ask of its own
- *   or an artifact of its own in Needs you (work-items.ts `onPerson`):
- *   their answer is its next turn.
+ * - `onAnswer`: its session has an open question of its own, whoever is to
+ *   answer it (work-items.ts `onAnswer`): the answer is its next turn.
+ * - `othersAtWork`: its own delegates, or sessions it directs, are at work
+ *   (work-items.ts `othersAtWork`): their report is its next turn.
  */
 const HOLD_ORDER = [
   "held",
@@ -46,7 +47,8 @@ const HOLD_ORDER = [
   "movedOn",
   "offline",
   "sendComing",
-  "onPerson",
+  "onAnswer",
+  "othersAtWork",
 ] as const;
 
 /** One hold of {@link HOLD_ORDER}: a hold is named there, in its place in the order, or not at all. */
@@ -59,7 +61,8 @@ type FactHold = Extract<
   | "finishing"
   | "movedOn"
   | "offline"
-  | "onPerson"
+  | "onAnswer"
+  | "othersAtWork"
   | "paused"
   | "sendComing"
   | "verifying"

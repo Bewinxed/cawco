@@ -137,6 +137,7 @@ import {
 } from "@cawco/core/workspace-policy";
 import { Effect } from "effect";
 import { ElysiaStatus, problem } from "elysia";
+import type { AnswerWait } from "./answer-waits";
 import type { HandedReceiver } from "./artifacts/shapes";
 import { briefingFor } from "./briefings";
 import type { DbShape } from "./db";
@@ -257,17 +258,6 @@ export const mayStartRefusal = (
     ? workWords.leafRefusal
     : workWords.mayStartOnly(parent.delegateType ?? null, may);
 };
-
-/**
- * What a session waits on the person for (core `heldOnPerson`, read by the
- * hub's server.ts `personWaitOf`): what each of its asks for the person
- * asks, and each artifact of it in Needs you, at its first open card when
- * it is a decision page.
- */
-export interface PersonWait {
-  asks: string[];
-  cards: { artifactId: string; card: string | null; title: string }[];
-}
 
 /** Why a design check cannot say: its project's task could not be read, or its workspace's base branch (design-verify.ts `hold`). */
 export type DesignHoldProblem =
@@ -687,6 +677,12 @@ interface WorkItemDeps extends Pick<
     submission: WorkItemSubmission
   ) => Promise<string | undefined | ProblemsOf<ReturnType<Tasks["get"]>>>;
   /**
+   * The open questions session `instanceId` waits on now, whoever is to
+   * answer them (answer-waits.ts); undefined when it has none. Its
+   * item rests on them ({@link onAnswer}).
+   */
+  readonly answerWait: (instanceId: string) => AnswerWait | undefined;
+  /**
    * Whether a send to the session is still pending, owed or handed, other
    * than a keep-alive ping (cut-turns.ts `awaitsSend`): that send is its next
    * turn, so nothing need wake it.
@@ -819,14 +815,6 @@ interface WorkItemDeps extends Pick<
    * cap holds (project-caps.ts `pauses`); nothing when it may.
    */
   readonly pauses: (projectId: string) => string | undefined;
-  /**
-   * What session `instanceId` itself waits on the person for now: an ask of
-   * its own for them, an artifact of its own in Needs you, or one it made
-   * into another session's panel that waits on them there or is handed up
-   * unopened (server.ts `restsOnPerson`); undefined when nothing. Its item
-   * rests on it ({@link onPerson}).
-   */
-  readonly personWait: (instanceId: string) => PersonWait | undefined;
   /**
    * A new workspace's first session placed before the workspace is cut
    * ({@link ItemPlacement}), on the project and task its item will name.
@@ -1515,7 +1503,7 @@ export const createWorkItems = ({
   olderBuild,
   modelRefusal,
   online,
-  personWait,
+  answerWait,
   placeHeldMoved,
   providersLook,
   stalled,
@@ -2344,23 +2332,43 @@ export const createWorkItems = ({
   };
 
   /**
-   * THE REST ON THE PERSON: a live item's session that waits on the person
-   * itself ({@link WorkItemDeps.personWait}: an ask of its own for them, a
-   * decision page or canvas of its own in Needs you, or one it made into the
-   * panel of the session it reports to that waits on them there or is
-   * handed up unopened, server.ts `restsOnPerson`) rests on them, one rule
-   * for all. Its turn's end is not quiet: it is not told its item is still
+   * THE REST ON AN ANSWER: a live item's session with an open question of
+   * its own ({@link WorkItemDeps.answerWait}: an ask, for the person or for
+   * the session that directs it, a reach ask, a decision page or canvas of
+   * its own, or one it made into the panel of the session it reports to)
+   * rests on it, whoever is to answer, one rule for all: `ask` tells it to
+   * end its turn, and the answer wakes it.
+   * Its turn's end is not quiet: it is not told its item is still
    * open, and no count of quiet turns fails it ({@link openItemTurnEnded});
    * asleep, the sweep neither wakes nor holds it ({@link leftAsleep}). Its
    * workspace, uncommitted files and the previews it serves stay, as its
-   * live item holds them, and the answer, sent to it as the person's word
-   * (core `byPerson`), wakes it. Its parent's `delegate_list` names what it
-   * waits on. On 2026-11-13 a shaping run whose own card waited on the
-   * person was told to finish, refused by finish_item for the frame code its
-   * card's previews were served from, and failed twice for idling.
+   * live item holds them, and the answer wakes it. Its parent's
+   * `delegate_list` names what it waits on, on whom and since when. On
+   * 2026-11-13 a shaping run whose own card waited on the person was told to
+   * finish, refused by finish_item for the frame code its card's previews
+   * were served from, and failed twice for idling; until 2026-12-23 one that
+   * had asked its parent failed so after three turns.
    */
-  const onPerson = (instanceId: string): boolean =>
-    personWait(instanceId) !== undefined;
+  const onAnswer = (instanceId: string): boolean =>
+    answerWait(instanceId) !== undefined;
+
+  /**
+   * Whether others are at work for session `instanceId`, whose end comes to
+   * it as a report and is its next turn: a delegate of its own live, or
+   * queued to start (a held one never starts, so it waits for nothing), or
+   * a session it directs with no work item in a turn, or about to be.
+   */
+  const othersAtWork = (instanceId: string): boolean =>
+    db.liveWorkItemsOf(instanceId).length > 0 ||
+    db
+      .queuedWorkItems()
+      .some(
+        (one) =>
+          one.parentInstanceId === instanceId && one.requestUnread === null
+      ) ||
+    db.control
+      .directedBy([instanceId])
+      .some((id) => db.turnOpen(id) || awaitsSend(id));
 
   /**
    * Whether the sweep leaves a live item's session as it is: it has a
@@ -2370,8 +2378,9 @@ export const createWorkItems = ({
    * (here, or left by a hub before this one); a session that has moved on to
    * another item; a machine that is not connected (it settles its sessions
    * when it registers); a send on its way to the session, which is its next
-   * turn (a cut turn's hand-back included); a session resting on the person
-   * ({@link onPerson}), whose answer is its next turn.
+   * turn (a cut turn's hand-back included); a session resting on an answer
+   * ({@link onAnswer}), or whose own delegates are at work ({@link
+   * othersAtWork}): the answer or the report is its next turn.
    */
   const leftAsleep = (item: WorkItemRow, row: InstanceRow): boolean =>
     !(row.status === "sleeping" || GONE.has(row.status)) ||
@@ -2383,7 +2392,8 @@ export const createWorkItems = ({
       offline: () => !online(row.machineId),
       waiting: () => db.planWaitsOpen(row.id) > 0,
       sendComing: () => awaitsSend(row.id),
-      onPerson: () => onPerson(row.id),
+      onAnswer: () => onAnswer(row.id),
+      othersAtWork: () => othersAtWork(row.id),
     }) !== undefined;
 
   /**
@@ -5015,15 +5025,15 @@ export const createWorkItems = ({
 
   /**
    * Whether the session still has something coming as its turn ends at
-   * `endedAt`: a send it has not read, one it read since, or its own
-   * delegated work still live.
+   * `endedAt`: a send it has not read, one it read since, or work others
+   * do for it ({@link othersAtWork}).
    */
   const busyAfter = (row: InstanceRow, endedAt: Date): boolean =>
     db.sendsIn(row.id, ["pending"]).length > 0 ||
     db
       .sendsIn(row.id, ["read"])
       .some((handed) => handed.acceptedAt > endedAt) ||
-    db.liveWorkItemsOf(row.id).length > 0;
+    othersAtWork(row.id);
 
   /**
    * Whether an item that just ended keeps its report for its group's one
@@ -5103,23 +5113,9 @@ export const createWorkItems = ({
   };
 
   /**
-   * A live item's turn that ended while a step of its plan waits
-   * (step-waits.ts): that wait's end wakes it, so the turn counts for
-   * nothing. It is told so once a stretch, as {@link waitsInBackground} is.
-   */
-  const waitsOnPlan = (row: InstanceRow, item: WorkItemRow): void => {
-    quiet.delete(item.id);
-    if (toldWhileWaiting.has(item.id)) {
-      return;
-    }
-    toldWhileWaiting.add(item.id);
-    tell(row, stepWaitWords.itemWaiting(db.planWaitsOpen(row.id)));
-  };
-
-  /**
    * A live item's turn, nothing holding it, ended at `endedAt`: failed, with
-   * something coming for its session, resting on the person ({@link
-   * onPerson}), waiting on its own background work, or none of these.
+   * something coming for its session, resting on an answer ({@link
+   * onAnswer}), waiting on its own background work, or none of these.
    * Answers what its parent is sent, or nothing.
    */
   const openItemTurnEnded = (
@@ -5134,7 +5130,7 @@ export const createWorkItems = ({
     if (turn.error !== undefined) {
       return failedTurn(item, turn.error, busy || waits);
     }
-    if (busy || onPerson(row.id)) {
+    if (busy || onAnswer(row.id)) {
       quiet.delete(item.id);
       return undefined;
     }
@@ -6103,7 +6099,7 @@ export const createWorkItems = ({
      *
      * An item ends only through {@link finishItem}, or here when its turn
      * failed. A turn with something coming (a send, its own delegated work),
-     * resting on the person ({@link onPerson}), or with its own background
+     * resting on an answer ({@link onAnswer}), or with its own background
      * work running, which its harness says on the result (`wakes`), is not
      * quiet, and starts the count over. Any other
      * gets the "still open" message ({@link quietTurn}), and the third in a
@@ -6145,8 +6141,9 @@ export const createWorkItems = ({
           quiet.delete(item.id);
           stopsLook();
           return undefined;
+        // That wait's end wakes it: nothing counts, and nothing is said.
         case "waiting":
-          waitsOnPlan(row, item);
+          quiet.delete(item.id);
           return undefined;
         // A verifier judges its result: the turn that ended waits for its word.
         case "verifying":

@@ -49,7 +49,6 @@ import { stagePlaceRef } from "./caw";
 import { ARTIFACTS_ROOT } from "./config";
 import type { ArtifactRow } from "./db/artifacts";
 import type { SentMessageRow } from "./db/sends";
-import { askWhat } from "./delegate-waits";
 import { goneDownOf } from "./design-revive";
 import type { HubContext } from "./hub-context";
 import { ARTIFACT_ERRORS_ORIGIN, ARTIFACT_HANDED_ORIGIN } from "./hub-words";
@@ -63,7 +62,6 @@ import type { Routed } from "./triggers";
 import { turnAskersOf } from "./turn-askers";
 import { unreachable } from "./unreachable";
 import { isLive } from "./work-item-state";
-import type { PersonWait } from "./work-items";
 import type { DiscardAsked, Discarded } from "./workspace-discards";
 
 /** What a session whose process a signal killed is told of the turn that kill cut. */
@@ -769,7 +767,6 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
   /** The asks and Needs you artifacts waiting on the person now, as core activity.ts reads them. */
   const personSources = () => ({
     asks: ctx.pending.list().map((envelope) => ({
-      envelope,
       instanceId: envelope.instanceId,
       routedTo: envelope.payload.routedTo,
     })),
@@ -778,11 +775,11 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
   /**
    * What holds each session on the person now (core `heldOnPerson`): an ask
    * parked under it for the person (not one routed to its parent), or an
-   * artifact of it in Needs you. Fleet watch's stall sweep, an account's
-   * admission and a work item's rest read it.
+   * artifact of it in Needs you. An account's admission reads it; whether a
+   * session waits on anyone's answer is answer-waits.ts's.
    */
-  const holdsNow = () => heldOnPerson(personSources());
-  const heldNow = (): Set<string> => new Set(holdsNow().keys());
+  const heldNow = (): Set<string> =>
+    new Set(heldOnPerson(personSources()).keys());
   /**
    * The sessions the person sees as needing him now (core
    * `shownNeedingYou`): each held session's top, the one he talks to. A
@@ -798,26 +795,6 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
         return parent && !isHubParent(parent) ? parent : null;
       },
     });
-  /**
-   * What session `instanceId` itself waits on the person for now, by the
-   * same rule ({@link holdsNow}): what each of its asks asks, and each
-   * artifact of it in Needs you at its first open card. A work item's
-   * session waiting so is held as it rests (work-items.ts `onPerson`), and
-   * `delegate_list` names what it waits on.
-   */
-  const personWaitOf = (instanceId: string): PersonWait | undefined => {
-    const waits = holdsNow().get(instanceId);
-    return (
-      waits && {
-        asks: waits.asks.map((one) => askWhat(one.envelope)),
-        cards: waits.artifacts.map((need) => ({
-          artifactId: need.artifactId,
-          card: "card" in need.stop ? need.stop.card : null,
-          title: need.title,
-        })),
-      }
-    );
-  };
   /**
    * A page's picks or pins moved: once the burst is over, each project whose
    * tasks wait on a card or pin of it looks again (tasks.ts `waitsMoved`:
@@ -1300,7 +1277,6 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     stranded,
     itemEnded,
     itemLive,
-    personWaitOf,
     discarded,
     discardAsked,
   };
