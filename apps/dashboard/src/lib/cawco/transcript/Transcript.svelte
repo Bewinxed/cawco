@@ -343,7 +343,7 @@
 
   /**
    * While the session is stopped at its account's limit, its newest account
-   * line is that stop, drawn as an error with its way out
+   * line is that stop, drawn as a wait with its way out
    * (switch.svelte.ts `stopWords`); every older one stays history.
    */
   const stop = $derived.by(() => {
@@ -952,7 +952,7 @@
       class="isolate flex flex-col gap-items mt-items mb-inside"
       data-slot="loose-stop"
     >
-      <p class="text-center type-meta text-danger wrap-anywhere" role="alert">
+      <p class="text-center type-meta text-needs wrap-anywhere" role="status">
         {looseStop.words}
       </p>
       <ChatgptOffer

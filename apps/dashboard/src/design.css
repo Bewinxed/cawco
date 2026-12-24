@@ -5483,7 +5483,7 @@
   );
 }
 /* The title's line, trimmed by the words; a context row's in muted ink,
-   unless it stopped at its account's limit (its failure ink, on the row). */
+   unless it stopped at its account's limit. */
 @utility session-row-title {
   @apply block min-h-4 content-center min-w-0 overflow-clip text-ellipsis whitespace-nowrap;
   &:not([data-stopped]) {

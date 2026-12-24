@@ -197,7 +197,7 @@ function markOf(
     return "idle";
   }
   if (status === "needs") {
-    return isFailed(row) || row.stalled
+    return isFailed(row)
       ? "fail"
       : (asksStore.activityOf(row.id) !== "blocked" && waitingMark(under)) ||
           "attn";

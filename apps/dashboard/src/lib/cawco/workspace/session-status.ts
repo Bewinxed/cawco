@@ -65,7 +65,7 @@ function statusOf(sessionId: string): Status {
     return { label: "Failed", mark: "failed", tone: "failed" };
   }
   if (row?.stalled) {
-    return { label: STALLED_LABEL, mark: "failed", tone: "failed" };
+    return { label: STALLED_LABEL, mark: "needs", tone: "attention" };
   }
   if (row && isStale(row)) {
     return { label: "Unreachable", mark: "away", tone: "quiet" };

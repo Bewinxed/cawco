@@ -53407,7 +53407,7 @@
             "type": "string"
           },
           "stalled": {
-            "description": "The session is stopped at its account's limit (or on its refused\nsign-in), in words, as the hub's at-limit controller holds it (hub\nat-limit.ts `stall`): what happened and when it carries on; `until`,\nepoch ms, the moment it does. Absent while it runs. Its row, its head and\nits transcript show it as an error with the way out: another account\nfrom its menu, or, for a ChatGPT session, the offer it makes\n({@link StallOffer}). `stays`: signing in another account is no way out\nof it: it runs on its machine's own sign-in, which no account replaces,\non a plan whose terms keep it there (core `isOnePlan`), or on\nAntigravity, whose conversation no other account reads.",
+            "description": "The session is stopped at its account's limit (or on its refused\nsign-in), in words, as the hub's at-limit controller holds it (hub\nat-limit.ts `stall`): what happened and when it carries on; `until`,\nepoch ms, the moment it does. Absent while it runs. Its row, its head and\nits transcript show it as a wait with the way out: another account\nfrom its menu, or, for a ChatGPT session, the offer it makes\n({@link StallOffer}). `stays`: signing in another account is no way out\nof it: it runs on its machine's own sign-in, which no account replaces,\non a plan whose terms keep it there (core `isOnePlan`), or on\nAntigravity, whose conversation no other account reads.",
             "type": "object",
             "properties": {
               "offer": {
@@ -99181,7 +99181,7 @@
               "type": "string"
             },
             "stalled": {
-              "description": "The session is stopped at its account's limit (or on its refused\nsign-in), in words, as the hub's at-limit controller holds it (hub\nat-limit.ts `stall`): what happened and when it carries on; `until`,\nepoch ms, the moment it does. Absent while it runs. Its row, its head and\nits transcript show it as an error with the way out: another account\nfrom its menu, or, for a ChatGPT session, the offer it makes\n({@link StallOffer}). `stays`: signing in another account is no way out\nof it: it runs on its machine's own sign-in, which no account replaces,\non a plan whose terms keep it there (core `isOnePlan`), or on\nAntigravity, whose conversation no other account reads.",
+              "description": "The session is stopped at its account's limit (or on its refused\nsign-in), in words, as the hub's at-limit controller holds it (hub\nat-limit.ts `stall`): what happened and when it carries on; `until`,\nepoch ms, the moment it does. Absent while it runs. Its row, its head and\nits transcript show it as a wait with the way out: another account\nfrom its menu, or, for a ChatGPT session, the offer it makes\n({@link StallOffer}). `stays`: signing in another account is no way out\nof it: it runs on its machine's own sign-in, which no account replaces,\non a plan whose terms keep it there (core `isOnePlan`), or on\nAntigravity, whose conversation no other account reads.",
               "type": "object",
               "properties": {
                 "offer": {

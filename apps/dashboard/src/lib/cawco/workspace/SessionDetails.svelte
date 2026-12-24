@@ -53,6 +53,7 @@
     movingTo,
     movingWords,
     pickWords,
+    stopWords,
   } from "../accounts/switch.svelte";
   import { continueInNewSession, continueSourceOf } from "../continue.svelte";
   import HarnessLogo from "../HarnessLogo.svelte";
@@ -548,8 +549,8 @@
   function failure(slot: Slot) {
     // A move refused as it was asked is moveTo's toast, the one place the
     // menu and the card both say it. A move shown waiting that then didn't
-    // happen, or a stop at its account's limit, is the account line's error,
-    // and its way out the picker right above it.
+    // happen is the account line's error, and its way out the picker right
+    // above it.
     if (slot === "account") {
       return row ? (accountFault(row) ?? null) : null;
     }
@@ -843,6 +844,18 @@
         />
       {/if}
     </div>
+  {:else if slot === "account" && row && stopWords(row)}
+    <!-- Stopped at its account's limit: a wait, its way out the picker right
+         above it. -->
+    <p
+      data-slot="stop"
+      class="m-0 mt-items type-body wrap-anywhere text-needs"
+      role="status"
+      in:unseenIn
+      out:unseenOut
+    >
+      {stopWords(row)}
+    </p>
   {:else if pending(slot) && !(slot === "model" && ridesMove)}
     <p
       data-slot="feedback"
