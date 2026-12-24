@@ -5,7 +5,7 @@
  * them.
  */
 
-import { readdir, readFile } from "node:fs/promises";
+import { lstat, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { KeeperName } from "@cawco/core/keepers";
 import { machineEndpoint } from "@cawco/core/keepers";
@@ -212,12 +212,43 @@ export const readPlace = async (
 export const boundaryCommand = (boundary: Boundary, command: string): string =>
   `${shellQuote(boundary.exec)} --session ${shellQuote(command)}`;
 
-/** Writes `path` whole or not at all, at exactly `mode`: a reader never sees it half written. */
-export const writeWhole = (
+/** Whether `path` is a plain file at `mode` that holds `content` already. */
+const holdsAlready = async (
   path: string,
   content: string,
   mode: number
-): Promise<void> => writeStateFile(path, content, { mode });
+): Promise<boolean> => {
+  try {
+    const info = await lstat(path);
+    return (
+      info.isFile() &&
+      // biome-ignore lint/suspicious/noBitwiseOperators: a file's permissions are its mode's low bits
+      (info.mode & 0o7777) === mode &&
+      info.size === Buffer.byteLength(content) &&
+      (await readFile(path, "utf8")) === content
+    );
+  } catch {
+    // Not there, or not readable: it is written.
+    return false;
+  }
+};
+
+/**
+ * Makes `path` hold `content` at exactly `mode`, whole or not at all: a
+ * reader never sees it half written. One that holds it already is left as it
+ * is: every command in a workspace arms it again (ensure.ts `armHook`), some
+ * fourteen files the same as the last time, and each write is a new file and
+ * two flushes of the disk.
+ */
+export const writeWhole = async (
+  path: string,
+  content: string,
+  mode: number
+): Promise<void> => {
+  if (!(await holdsAlready(path, content, mode))) {
+    await writeStateFile(path, content, { mode });
+  }
+};
 
 /** The machine's keeper endpoint: its directory, where every keeper's endpoint is, is hidden from a bounded command. */
 export const sessiondPath = machineEndpoint;
