@@ -137,6 +137,8 @@ const scanOf = (
  */
 export const explainStatements = (client: Database): StatementPlans => {
   const explained = new Set<string>();
+  /** The statements looked at: Bun hands the same one out again for the same text (connection.ts). */
+  const looked = new WeakSet<Statement>();
   const listeners: ((scan: StatementScan) => void)[] = [];
   const found: StatementScan[] = [];
   let armed = false;
@@ -192,9 +194,10 @@ export const explainStatements = (client: Database): StatementPlans => {
   };
 
   const look = (statement: Statement, sql: string): void => {
-    if (!armed) {
+    if (!armed || looked.has(statement)) {
       return;
     }
+    looked.add(statement);
     const key = sql.replace(PARAMETER_LIST, "(?)");
     if (explained.has(key)) {
       return;

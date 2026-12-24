@@ -526,12 +526,16 @@ const RUNS = ["run", "all", "get", "values", "iterate"] as const;
  * before this, so neither is heard as a write.
  */
 export const hearWrites = (client: Database, wrote: () => void): void => {
-  const heard = new WeakSet<object>();
+  /** The statements met: Bun hands the same one out again for the same text (connection.ts). */
+  const met = new WeakSet<object>();
   const hear = <S extends Statement>(statement: S, sql: string): S => {
-    if (READS.test(sql) || heard.has(statement)) {
+    if (met.has(statement)) {
       return statement;
     }
-    heard.add(statement);
+    met.add(statement);
+    if (READS.test(sql)) {
+      return statement;
+    }
     for (const method of RUNS) {
       const run = statement[method];
       if (typeof run !== "function") {

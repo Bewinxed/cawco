@@ -1,7 +1,7 @@
+import { Database } from "bun:sqlite";
 import { dirname } from "node:path";
 import { makeFolderSync } from "@cawco/core/folders";
 import { getTableName } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/bun-sqlite";
 import { Context, Effect, Layer } from "effect";
 import { DB_PATH } from "../config";
 import { hubId } from "../hub-id";
@@ -32,6 +32,7 @@ import { type BlocksDb, blocksDb } from "./blocks";
 import { boardChangeLog, hearWrites } from "./board-log";
 import { type BrowsersDb, browsersDb } from "./browsers";
 import { type CapabilityCallsDb, capabilityCallsDb } from "./capability-calls";
+import { openDrizzle } from "./connection";
 import { type ConnectionsDb, connectionsDb } from "./connections";
 import { type ContinuationsDb, continuationsDb } from "./continuations";
 import { type ControlDb, controlDb } from "./control";
@@ -291,7 +292,7 @@ export class Db extends Context.Service<Db, DbShape>()("Db") {}
 
 const make = async (path: string): Promise<DbShape> => {
   makeFolderSync(dirname(path));
-  const db = drizzle(path);
+  const db = openDrizzle(new Database(path));
   // A stored JSON value that fails its schema names its row: the database
   // says which row holds that column's text (hub stored-json.ts).
   nameStoredRowsFrom((table, keys, column, raw) => {
