@@ -31,10 +31,13 @@
   let {
     bytes,
     onfail,
+    ondrawn,
   }: {
     bytes: ArrayBuffer;
     /** It could not be drawn: why. */
     onfail: (error: unknown) => void;
+    /** It is drawn: the skeleton it stands behind goes. */
+    ondrawn: () => void;
   } = $props();
 
   /** The sharpest a page is drawn, in device pixels per CSS pixel. */
@@ -81,6 +84,7 @@
         read.push({ width: w, height: h });
         if (at % PAGES_AT_ONCE === 0 || at === loaded.numPages) {
           sizes = [...read];
+          ondrawn();
         }
       }
     };

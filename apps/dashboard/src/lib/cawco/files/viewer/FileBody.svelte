@@ -37,6 +37,7 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { reveal } from "#lib/platform/arrives.js";
   import { failureWords, hubFileRead } from "#lib/platform/hub-read.js";
+  import { track } from "#lib/platform/track.js";
   import { drawFailure } from "./draw-failure";
   import FileFallback from "./FileFallback.svelte";
   import type {
@@ -112,9 +113,16 @@
         stored: boolean;
         text: string;
       }
-    | { state: "failed"; why: string };
+    | {
+        state: "failed";
+        /** The file itself could not be read: reading it again may do. */
+        unread?: boolean;
+        why: string;
+      };
 
   let read = $state.raw<Read>({ state: "reading" });
+  /** How many times a file that could not be read was asked for again. */
+  let tries = $state(0);
   /** The file the last read was of, and its version: a read again of a new version keeps it on show. */
   let readOf: { href: string; version: number } | undefined;
 
@@ -172,6 +180,7 @@
     const { href } = source.view;
     const as = kind;
     const round = version;
+    track(tries);
     // A newer version of the same file keeps it on show until its own is in.
     const again =
       readOf?.href === href &&
@@ -180,6 +189,7 @@
     readOf = { href, version: round };
     if (!again) {
       read = { state: "reading" };
+      drawnOnce = false;
     }
     if (untrack(() => media)) {
       return;
@@ -196,7 +206,7 @@
       },
       (error: unknown) => {
         if (live) {
-          read = { state: "failed", why: failureWords(error) };
+          read = { state: "failed", unread: true, why: failureWords(error) };
         }
       }
     );
@@ -212,6 +222,17 @@
     }
     return kind === "markdown" ? markdownBones : textBones;
   });
+
+  /** Its view has drawn it, at least once. */
+  let drawnOnce = $state(false);
+  const shown = () => {
+    drawnOnce = true;
+  };
+  const waiting = $derived(
+    !media &&
+      (read.state === "reading" ||
+        (read.state === "read" && drawnFromBytes(kind) && !drawnOnce))
+  );
 
   /** A view could not draw what it was handed: the file says why. */
   const failed = (error: unknown) => {
@@ -239,7 +260,16 @@
   data-slot="file-body"
 >
   {#if read.state === "failed"}
-    <FileFallback file={source.file} {path} why={read.why} />
+    <FileFallback
+      again={read.unread
+        ? () => {
+            tries += 1;
+          }
+        : undefined}
+      file={source.file}
+      {path}
+      why={read.why}
+    />
   {:else if media}
     <MediaView
       file={source.file}
@@ -249,26 +279,13 @@
         read = { state: "failed", why };
       }}
     />
-  {:else if read.state === "reading"}
-    <!-- Until it is read, the file stands as its bones under the head: a
-         page's frame for a file drawn from its bytes, its words' lines for
-         one read as text. -->
-    <SkeletonOf
-      bones={readingBones}
-      class="flex-1"
-      column
-      fill
-      inset="var(--side-room, 0px) 0 0"
-      label={waitWords.file}
-      loading
-      place="files:file-body:{kind}"
-    />
-  {:else}
+  {:else if read.state === "read"}
     {#key read.bytes}
       {#if read.drawn.kind === "document"}
         <read.drawn.View
           bytes={read.bytes}
           onEdit={edits}
+          ondrawn={shown}
           onfail={failed}
           {onreview}
           {readText}
@@ -278,6 +295,7 @@
         <read.drawn.View
           bytes={read.bytes}
           onEdit={edits}
+          ondrawn={shown}
           onfail={failed}
           stored={read.stored}
           bind:place
@@ -286,12 +304,13 @@
         <read.drawn.View
           bytes={read.bytes}
           onEdit={edits}
+          ondrawn={shown}
           onfail={failed}
           {readText}
           bind:place
         />
       {:else if read.drawn.kind === "pdf"}
-        <read.drawn.View bytes={read.bytes} onfail={failed} />
+        <read.drawn.View bytes={read.bytes} ondrawn={shown} onfail={failed} />
       {:else if read.drawn.kind === "markdown"}
         <div
           class="min-h-0 flex-1 overflow-y-auto fold-room-0 pt-side-room head-fade-scroller"
@@ -305,5 +324,22 @@
         <read.drawn.View cut={read.cut} {path} text={read.text} />
       {/if}
     {/key}
+  {/if}
+  {#if waiting}
+    <!-- Until it is read and its view has drawn it, the file stands as its
+         bones under the head: a page's frame for a file drawn from its
+         bytes, its words' lines for one read as text. -->
+    <div class="absolute inset-0 flex flex-col" out:reveal>
+      <SkeletonOf
+        bones={readingBones}
+        class="flex-1"
+        column
+        fill
+        inset="var(--side-room, 0px) 0 0"
+        label={waitWords.file}
+        loading
+        place="files:file-body:{kind}"
+      />
+    </div>
   {/if}
 </div>

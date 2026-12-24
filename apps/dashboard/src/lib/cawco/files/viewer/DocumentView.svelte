@@ -56,6 +56,7 @@
   let {
     bytes,
     onfail,
+    ondrawn,
     onreview,
     onEdit,
     readText,
@@ -64,6 +65,8 @@
     bytes: ArrayBuffer;
     /** It could not be drawn: why. */
     onfail: (error: unknown) => void;
+    /** It is drawn: the skeleton it stands behind goes. */
+    ondrawn: () => void;
     /** What it holds to review, each time the document is read. */
     onreview?: (review: DocReview) => void;
     /** Saves a paragraph's words; none, and the document only reads. */
@@ -115,6 +118,7 @@
         if (live) {
           loaded = opened;
           doc = opened;
+          ondrawn();
         } else {
           opened.destroy();
         }

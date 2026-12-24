@@ -37,6 +37,7 @@
   let {
     bytes,
     onfail,
+    ondrawn,
     onEdit,
     readText,
     place = $bindable({}),
@@ -44,6 +45,8 @@
     bytes: ArrayBuffer;
     /** It could not be drawn: why. */
     onfail: (error: unknown) => void;
+    /** It is drawn: the skeleton it stands behind goes. */
+    ondrawn: () => void;
     /** Saves a line of a slide's text; none, and the deck only reads. */
     onEdit?: SendEdit;
     /** The deck's lines an edit can change, read when Edit text first opens. */
@@ -127,6 +130,7 @@
             drawn.width = bitmap.width;
             drawn.height = bitmap.height;
             drawn.getContext("bitmaprenderer")?.transferFromImageBitmap(bitmap);
+            ondrawn();
           } else {
             bitmap.close();
           }

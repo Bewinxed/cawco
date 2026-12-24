@@ -1,8 +1,10 @@
 <script lang="ts">
   /**
    * A file the viewer cannot draw: the kit's empty block in the viewer's
-   * room, saying so, why, and its Download, the one way on.
+   * room, saying so, why, and its Download, the one way on; or, where the
+   * file itself could not be read (`again`), Try again.
    */
+  import { commonWords } from "@cawco/core/words/common";
   import { fileCardWords } from "@cawco/core/words/file-viewer";
   import { fileName } from "#lib/components/features/diff-language.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -15,12 +17,15 @@
     path,
     file,
     why,
+    again,
   }: {
     path: string;
     /** Its own bytes. */
     file: HubFile;
     /** What stopped it, in a sentence. */
     why: string;
+    /** Reads the file again, where reading it is what failed. */
+    again?: () => void;
   } = $props();
 </script>
 
@@ -31,14 +36,23 @@
 >
   <EmptyState line={why} scene="files" title={fileCardWords.cantShow}>
     {#snippet more(look)}
-      <Button
-        download={fileName(path)}
-        href={file.href}
-        icon={IconDownload}
-        label={fileCardWords.download}
-        primary={look.primary}
-        size={look.size}
-      />
+      {#if again}
+        <Button
+          label={commonWords.tryAgain}
+          onclick={again}
+          primary={look.primary}
+          size={look.size}
+        />
+      {:else}
+        <Button
+          download={fileName(path)}
+          href={file.href}
+          icon={IconDownload}
+          label={fileCardWords.download}
+          primary={look.primary}
+          size={look.size}
+        />
+      {/if}
     {/snippet}
   </EmptyState>
 </div>
