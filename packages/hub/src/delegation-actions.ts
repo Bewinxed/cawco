@@ -1205,8 +1205,13 @@ function resolveDelegate(
 
 const coldRefusals = new Map<string, string>();
 
-/** The cold check waits for Jev's answer when the hub asks it: its 20 s, and the hub's own read. */
-const FOLLOWUP_STATE_MS = 30_000;
+/**
+ * How long a cold check waits for what the session's workspace holds on no
+ * remote: long enough for its git to fetch from a remote that answers. The
+ * read waits behind whatever else runs in that workspace, and only adds to
+ * what the hub knows already. Our own call.
+ */
+const COLD_WORK_MS = 10_000;
 /** A cold refusal's context-size read: short, as it cannot hold the refusal on an offline machine. */
 const CONTEXT_SIZE_MS = 3000;
 
@@ -1227,22 +1232,36 @@ function warmNow(row: KeepAliveRow, how: TurnReading): boolean {
   return true;
 }
 
+/** One caller's refusal about cold `row`, and the last turn it was given after. */
+const refusalOf = (
+  row: KeepAliveRow,
+  caller: string,
+  lastTurnAt: string | null
+) => ({
+  key: `${row.id}:${caller}`,
+  turn: `${row.lastRequestAt?.getTime() ?? ""}:${lastTurnAt ?? ""}`,
+});
+
 /**
  * Whether `caller`'s call about cold `row` is the repeat of one refused
- * since that session's last turn: true once, and the refusal is spent;
- * otherwise this refusal is recorded for the repeat to find.
+ * since that session's last turn: true once, and the refusal is spent.
  */
 function repeatOfRefused(
   row: KeepAliveRow,
   caller: string,
   lastTurnAt: string | null
 ): boolean {
-  const key = `${row.id}:${caller}`;
-  const turn = `${row.lastRequestAt?.getTime() ?? ""}:${lastTurnAt ?? ""}`;
-  if (coldRefusals.get(key) === turn) {
-    coldRefusals.delete(key);
-    return true;
-  }
+  const { key, turn } = refusalOf(row, caller, lastTurnAt);
+  return coldRefusals.get(key) === turn && coldRefusals.delete(key);
+}
+
+/** Keeps that `caller` was refused about cold `row`, for the same call again to find ({@link repeatOfRefused}). */
+function keepRefusal(
+  row: KeepAliveRow,
+  caller: string,
+  lastTurnAt: string | null
+): void {
+  const { key, turn } = refusalOf(row, caller, lastTurnAt);
   // Bound warnings in memory; a newer turn also invalidates an unused repeat.
   if (coldRefusals.size >= 256) {
     const oldest = coldRefusals.keys().next().value;
@@ -1251,7 +1270,6 @@ function repeatOfRefused(
     }
   }
   coldRefusals.set(key, turn);
-  return false;
 }
 
 /**
@@ -1297,13 +1315,14 @@ function fromRefusalText(row: KeepAliveRow, unlanded: Unlanded): string {
 
 /**
  * Attach or fresh (§5.9) with a caller: a message to a session whose
- * prompt cache has expired. What its workspace holds on no remote decides
- * first: uncommitted changes, which only its clone reaches, attach; commits
- * with a clean tree are refused once naming `delegate` with `from`, and the
- * same call again is delivered. A workspace holding none of that: the
- * caller named this session, so the caller decides: the first call is
- * refused with the cost of waking it, and the same call again is delivered.
- * No model weighs it, so none that is down can hold a message back.
+ * prompt cache has expired. The hub's records alone say whether it has, and
+ * the same call again after a refusal is delivered on them. Before a first
+ * refusal, what its workspace holds on no remote is read
+ * ({@link unlandedIn}): uncommitted changes, which only its clone reaches,
+ * attach; commits with a clean tree are refused naming `delegate` with
+ * `from`; anything else is refused with the cost of waking it, saying so
+ * when the workspace could not be read. No model weighs it, and no machine
+ * that is slow or away holds the answer back.
  * Answers nothing when the message may go, else why it did not.
  */
 async function checkCold(
@@ -1313,35 +1332,32 @@ async function checkCold(
   workspace: string | undefined,
   caller: string
 ) {
-  const state = await lifetime.run(
-    followupStateRead(calls, instanceId, workspace)
-  );
+  const state = calls.followupState({ instanceId, workspace });
   if (state instanceof ElysiaStatus) {
     return state;
   }
   if (!state.row) {
     return;
   }
-  const {
-    row,
-    midTurn,
-    requestAt,
-    hasTurns,
-    lastTurnAt,
-    activityBound,
-    unlanded,
-  } = state;
-  if (warmNow(row, { midTurn, requestAt, lastTurnAt })) {
+  const { row, midTurn, requestAt, hasTurns, lastTurnAt, activityBound } =
+    state;
+  if (
+    warmNow(row, { midTurn, requestAt, lastTurnAt }) ||
+    repeatOfRefused(row, caller, lastTurnAt)
+  ) {
     return;
   }
-  if (unlanded) {
-    const decided = unlandedVerdict(row, caller, lastTurnAt, unlanded);
-    if (decided !== false) {
-      return decided === true ? undefined : decided;
-    }
-  }
-  if (repeatOfRefused(row, caller, lastTurnAt)) {
+  const unlanded = await lifetime.run(unlandedIn(calls, row.id));
+  const read = unlanded && !("error" in unlanded) ? unlanded : undefined;
+  if (read && read.changed > 0) {
     return;
+  }
+  keepRefusal(row, caller, lastTurnAt);
+  if (read && read.ahead > 0) {
+    return problem(409, {
+      code: "cold-commits-unlanded",
+      detail: fromRefusalText(row, read),
+    });
   }
   const contextTokens =
     row.contextTokens === null
@@ -1353,45 +1369,30 @@ async function checkCold(
       { ...row, contextTokens },
       lastTurnAt,
       activityBound,
-      hasTurns
+      hasTurns,
+      unlanded && "error" in unlanded ? unlanded.error : undefined
     ),
   });
 }
 
 /**
- * What a cold session's workspace holds on no remote decides first: true
- * when it delivers (uncommitted changes, which only that clone reaches, or
- * the repeat of a `from` refusal); its problem when it does not (commits
- * with a clean tree, naming `from`; a read that failed); false when it
- * holds neither, and the caller decides.
+ * What a cold session's workspace holds on no remote, or why it could not
+ * be read, a read that took too long included; null when it has none.
  */
-function unlandedVerdict(
-  row: KeepAliveRow,
-  caller: string,
-  lastTurnAt: string | null,
-  unlanded: Unlanded | { error: string }
-) {
-  if ("error" in unlanded) {
-    const title = row.title ?? row.derivedTitle ?? sessionLabel(row).dir;
-    return problem(502, {
-      code: "cold-unlanded-unread",
-      detail: `Refused: "${title}" (${shortId(row.id)}) is cold, and what its workspace holds on no remote could not be read: ${unlanded.error} Nothing was sent. Retry once its machine answers.`,
-    });
-  }
-  if (unlanded.changed > 0) {
-    return true;
-  }
-  if (unlanded.ahead === 0) {
-    return false;
-  }
-  if (repeatOfRefused(row, caller, lastTurnAt)) {
-    return true;
-  }
-  return problem(409, {
-    code: "cold-commits-unlanded",
-    detail: fromRefusalText(row, unlanded),
-  });
-}
+const unlandedIn = (
+  calls: SessionCalls,
+  id: string
+): Effect.Effect<Unlanded | { error: string } | null> =>
+  boundedRead(
+    COLD_WORK_MS,
+    Effect.promise(() => calls.coldWork(id))
+  ).pipe(
+    Effect.catch((unanswered) =>
+      Effect.succeed({
+        error: `it did not answer within ${secondsOf(unanswered.after)} s`,
+      })
+    )
+  );
 
 /**
  * A session's context size, read once for a cold refusal; null when its
@@ -1415,40 +1416,12 @@ const measuredContext = (
     Effect.orElseSucceed(() => null)
   );
 
-/**
- * What the hub reads of a session a message is about to reach
- * (`/api/followup-state`), or why it read nothing; unknown is never read as
- * cold or warm. A read that fails fails with its own error.
- */
-const followupStateRead = (
-  calls: SessionCalls,
-  instanceId: string | undefined,
-  workspace: string | undefined
-) =>
-  boundedRead(
-    FOLLOWUP_STATE_MS,
-    Effect.tryPromise({
-      try: () => calls.followupState({ instanceId, workspace }),
-      catch: (error) => error,
-    })
-  ).pipe(
-    Effect.catchIf(
-      (error) => error instanceof Unanswered,
-      (unanswered) =>
-        Effect.succeed(
-          problem(504, {
-            code: "followup-state-unanswered",
-            detail: `The hub did not answer within ${secondsOf(unanswered.after)} s whether that session's cache is warm, so nothing was sent. Retry.`,
-          })
-        )
-    )
-  );
-
 function coldRefusalText(
   row: KeepAliveRow,
   lastTurnAt: string | null,
   activityBound: boolean,
   hasTurns: boolean,
+  unread: string | undefined,
   now = Date.now()
 ): string {
   const title = row.title ?? row.derivedTitle ?? sessionLabel(row).dir;
@@ -1475,7 +1448,10 @@ function coldRefusalText(
     row.contextTokens === null
       ? "size not recorded"
       : `about ${(Math.round(row.contextTokens / 1000) * 1000).toLocaleString("en-US")} tokens as of its last request`;
-  return `Refused: "${title}" (${shortId(row.id)}) is cold. ${age} and its prompt cache (${cache}) has expired, so the next message makes it re-read its whole transcript (${size}) at full price. Nothing was sent.\n\nCheck first:\n1. Does this task need context that session already holds, which a brief could not carry?\n2. Would a fresh delegate with a tight brief cost less than that transcript?\n3. Is the message still needed at all, or was it meant for a session that has moved on?\n\nThen: if a fresh delegate fits, start one with delegate and no workspace. If no message is needed, stop. If this session is the right one, make the same call again and it will be delivered.`;
+  const unreadLine = unread
+    ? ` Its workspace could not be read (${unread}), so it may hold work that is on no remote.`
+    : "";
+  return `Refused: "${title}" (${shortId(row.id)}) is cold. ${age} and its prompt cache (${cache}) has expired, so the next message makes it re-read its whole transcript (${size}) at full price.${unreadLine} Nothing was sent.\n\nCheck first:\n1. Does this task need context that session already holds, which a brief could not carry?\n2. Would a fresh delegate with a tight brief cost less than that transcript?\n3. Is the message still needed at all, or was it meant for a session that has moved on?\n\nThen: if a fresh delegate fits, start one with delegate and no workspace. If no message is needed, stop. If this session is the right one, make the same call again and it will be delivered.`;
 }
 
 type ContinueSessionInput = Parameters<HandoffActions["continueSession"]>[0];
@@ -1993,11 +1969,19 @@ export const handoffActions = ({
         ? resolveMachine(fleet.machines(), machine)
         : undefined;
       if (opts.workspace) {
+        // Any handle of it: its session's, its item's, an artifact's.
+        const workspace = await work.followedWorkspace(
+          instanceId,
+          opts.workspace
+        );
+        if (workspace instanceof ElysiaStatus) {
+          return workspace;
+        }
         const cold = await checkCold(
           lifetime,
           calls,
           undefined,
-          opts.workspace,
+          workspace,
           instanceId
         );
         if (cold) {
@@ -2018,7 +2002,7 @@ export const handoffActions = ({
         return started;
       }
       startedBy?.(startedOf(started));
-      return target
+      return target && started.state === "started"
         ? {
             ...started,
             text: `${started.text} It runs on ${machineCalled(target.machineId, fleet.machines())}.`,

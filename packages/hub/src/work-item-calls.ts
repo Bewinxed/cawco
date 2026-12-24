@@ -207,6 +207,17 @@ export const workItemCalls = (ctx: WorkItemCallsDeps) => {
         : delegated(started, plain.title);
     },
 
+    /** The workspace `delegate`'s `workspace` names for `caller`, as {@link workspaceNamed} reads it: what its cold check reads before it starts. */
+    async followedWorkspace(caller: string, asked: string) {
+      const [parent] = ctx.db.getInstancesByIds([caller]);
+      return parent
+        ? await workspaceNamed(parent, "workspace", asked)
+        : problem(400, {
+            code: "work-item-parent-needed",
+            detail: "work item needs a known non-empty parentInstanceId",
+          });
+    },
+
     // `finish_item`, `stop_delegate` on a queued delegate and an item's
     // read are work-items.ts's own, called as they are.
     finishItem: ctx.workItems.finishItem,

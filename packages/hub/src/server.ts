@@ -554,7 +554,6 @@ import {
   keepAliveState,
   opensTurn,
   provenCold,
-  type TurnReading,
 } from "./keep-alive";
 import { isBlockProgram, moveKeptBlocks, pageSourcePaths } from "./kept-blocks";
 import { createKeptBothTasks } from "./kept-both-tasks";
@@ -1523,7 +1522,6 @@ export const createServer = (
     caw: () => caw,
     offersWaiting: () => offersWaiting,
     checkSources: () => checkSources,
-    coldReading: () => coldReading,
     coldWork: () => coldWork,
     connections: () => connections,
     contact: () => contact,
@@ -11404,8 +11402,9 @@ export const createServer = (
     );
   };
   /**
-   * What a cold session's workspace holds on no remote, for its cold check
-   * (`/api/followup-state`): the read, or why it could not be made.
+   * What a session's workspace holds on no remote, for its cold check
+   * (delegation-actions.ts `checkCold`) and its stop: the read, or why it
+   * could not be made.
    */
   const coldWork = async (
     instanceId: string
@@ -11415,21 +11414,6 @@ export const createServer = (
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) };
     }
-  };
-  /**
-   * What `handoff`'s cold check needs beyond the session's turns: nothing
-   * for a warm session; for a cold one, what its workspace holds on no
-   * remote, which decides first. The caller decides the rest.
-   */
-  const coldReading = async (
-    row: KeepAliveRow & { projectId: string | null; workItemId: string | null },
-    state: TurnReading
-  ): Promise<{ unlanded?: Unlanded | { error: string } }> => {
-    if (!provenCold(row, state)) {
-      return {};
-    }
-    const unlanded = await coldWork(row.id);
-    return unlanded ? { unlanded } : {};
   };
   /**
    * `delegate` naming its task: an attempt at it on the dispatcher's one

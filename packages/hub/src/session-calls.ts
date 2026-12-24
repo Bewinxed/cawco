@@ -38,7 +38,7 @@ import type {
   ContinuationUnplaced,
   ContinueOutcome,
 } from "./hub-shapes";
-import type { KeepAliveRow, TurnReading } from "./keep-alive";
+import type { KeepAliveRow } from "./keep-alive";
 import type { HubLifetimeShape } from "./lifetime";
 import type { Unanswered } from "./machine-answers";
 import { awayProblem, silentProblem } from "./machine-answers";
@@ -63,11 +63,10 @@ export interface SessionCallsDeps {
   readonly cloneForContinuation: (
     sourceId: string
   ) => Promise<(() => void) | ContinuationUnplaced>;
-  /** What a cold session's workspace holds on no remote. */
-  readonly coldReading: (
-    row: KeepAliveRow & { projectId: string | null; workItemId: string | null },
-    state: TurnReading
-  ) => Promise<{ unlanded?: Unlanded | { error: string } }>;
+  /** What a session's workspace holds on no remote, or why it could not be read; null when it has none. */
+  readonly coldWork: (
+    instanceId: string
+  ) => Promise<Unlanded | { error: string } | null>;
   readonly continuationJob: (row: ContinuationSlip) => ContinuationJob;
   readonly continuationRefusal: (
     prepared: PreparedContinuation,
@@ -184,16 +183,15 @@ export const contextSizeCalls = ({
 
 /** What the hub reads of a session a message is about to reach. */
 export const followupCalls = ({
-  coldReading,
   db,
   followupState,
-}: Pick<SessionCallsDeps, "coldReading" | "db" | "followupState">) => ({
+}: Pick<SessionCallsDeps, "db" | "followupState">) => ({
   /**
-   * What the hub reads of the session `ask` names (or of the one its
-   * workspace's first work item ran) before a message reaches it: warm or
-   * cold, mid-turn, what its workspace holds on no remote.
+   * What the hub's own records say of the session `ask` names (or of the
+   * one its workspace's first work item ran) before a message reaches it:
+   * warm or cold, and mid-turn. No machine is asked, so it answers at once.
    */
-  followupState: async (ask: FollowupAsk) => {
+  followupState: (ask: FollowupAsk) => {
     let { instanceId } = ask;
     if (ask.workspace) {
       const workspaces = db.workspacesNamed(ask.workspace.trim());
@@ -224,7 +222,6 @@ export const followupCalls = ({
       hasTurns: state.hasTurns,
       lastTurnAt: state.lastTurnAt,
       activityBound: state.activityBound,
-      ...(await coldReading(row, state)),
     };
   },
 });
@@ -684,6 +681,8 @@ export const sessionCalls = (deps: SessionCallsDeps) => ({
   ...delegateTypesCalls(deps),
   ...contextSizeCalls(deps),
   ...followupCalls(deps),
+  /** What a cold session's workspace holds on no remote, read on its machine ({@link SessionCallsDeps.coldWork}). */
+  coldWork: deps.coldWork,
   ...openItemsCalls(deps),
   ...askCalls(deps),
   ...continuationCalls(deps),
