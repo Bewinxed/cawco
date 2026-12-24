@@ -28,10 +28,12 @@ import { styleOf } from "@cawco/core/realm";
 import { type Built, type Entry, type Root, readsIn } from "./tune-cascade";
 import {
   CURRENTCOLOR_INITIAL,
+  FLOWS,
   inheritsLonghand,
   logicalNamesOf,
 } from "./tune-cascade-names";
 import {
+  type Answer,
   chainOf,
   type Link,
   pointedLonghands,
@@ -304,6 +306,42 @@ const onlyUndrawn = (
         )
       )
     : ofPlace(longhand, ask?.text ?? null);
+
+/**
+ * What `el` computes with nothing drawn for those of `names` Tune draws on
+ * it, told from the `answers` of a read made while they stand, each in a box
+ * like it; left out where the pointer's state sets one, which the answers
+ * leave aside, or no box says it.
+ */
+export function drawnAtRest(
+  env: ReadEnv,
+  el: Element,
+  outside: ShadowRoot,
+  answers: ReadonlyMap<string, Answer>,
+  names: readonly string[]
+): Map<string, string> {
+  const pointed = env.installedOf(rootOf(el))?.built.pointed;
+  const asks = names.flatMap((name) => {
+    const answer = answers.get(name);
+    const [link] = answer?.kind === "chain" ? answer.links : [];
+    const ask =
+      link && (link.holder ?? el) === el ? declaredAtRest(name, link) : null;
+    return ask &&
+      env.drawn(el, name) &&
+      !onlyUndrawn(env, el, name, ask, outside) &&
+      !(
+        pointed &&
+        FLOWS.some((flow) =>
+          pointerSets(pointed, [name, ...logicalNamesOf(name, flow)], [el])
+        )
+      )
+      ? [ask]
+      : [];
+  });
+  return asks.length > 0
+    ? env.asPage([el], () => measuredAt(el, outside, asks), HANDED)
+    : new Map();
+}
 
 /** `el`'s values its computed style doesn't say at rest: by the element that holds it, each to compute from its setter ({@link Declared}); and the ones to read with Tune's drawing off. */
 function restAsks(

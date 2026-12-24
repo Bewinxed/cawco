@@ -163,6 +163,33 @@ const setsLonghand = (name: string, longhand: string): boolean =>
     )
   );
 
+/** Each declaration's name with every longhand it writes, as the browser expands it (`font` resets `font-variant-numeric`, which it can't name), asked once. */
+const partsKept = new Map<string, ReadonlySet<string>>();
+const partsOf = (name: string): ReadonlySet<string> => {
+  let parts = partsKept.get(name);
+  if (!parts) {
+    const { style } = document.createElement("div");
+    style.setProperty(name, "initial");
+    parts = new Set([name, ...style]);
+    partsKept.set(name, parts);
+  }
+  return parts;
+};
+
+/** Whether a declaration named `name` writes `longhand`, by its own name, as a shorthand that covers it, or by a logical name of it. */
+export const writes = (name: string, longhand: string): boolean =>
+  setsLonghand(name, longhand) || partsOf(name).has(longhand);
+
+/** Whether declarations of two names write over one another: one set or taken away changes what the other says. */
+export const overlap = (a: string, b: string): boolean => {
+  const parts = partsOf(b);
+  return (
+    [...partsOf(a)].some((one) => parts.has(one)) ||
+    setsLonghand(a, b) ||
+    setsLonghand(b, a)
+  );
+};
+
 /** Whether two tries can stand at once: on elements of their own, as one declaration, or where neither's declaration sets the other's longhand. */
 const apart = (a: Tried, b: Tried): boolean =>
   a.el !== b.el ||
