@@ -14107,6 +14107,7 @@ export const createServer = (
       // A person's start in a project takes its project's starting set.
       startingSet: checked.startingSet,
       skills: payload.skills,
+      bootstrap: payload.bootstrap,
       ...parent,
       ...openedAccount(payload, placed),
       ...forkedFromOf(payload),
