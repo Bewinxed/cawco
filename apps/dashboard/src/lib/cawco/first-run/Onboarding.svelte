@@ -324,9 +324,12 @@
 
 <svelte:head><title>CawCo</title></svelte:head>
 
+<!-- Its ground's fade is said only as it leaves: until then the page's one
+     transition is its foot's ride on the keyboard (design.css
+     `data-safe-bottom`), which any other on it would replace. -->
 <main
   aria-label={words.title}
-  class="group/onboarding steps-in-page fixed inset-x-0 top-0 h-dvh z-(--layer-sheet) flex flex-col ground-here px-inset pt-host-top pb-safe-inset text-tx transition-colors duration-(--duration-slow) ease-out data-leaves:pointer-events-none data-leaves:bg-transparent desk:px-sections desk:pt-groups"
+  class="group/onboarding steps-in-page fixed inset-x-0 top-0 h-dvh z-(--layer-sheet) flex flex-col ground-here px-inset pt-host-top pb-safe-inset text-tx data-leaves:pointer-events-none data-leaves:bg-transparent data-leaves:transition-colors data-leaves:duration-(--duration-slow) data-leaves:ease-out desk:px-sections desk:pt-groups"
   data-keyboard-rides
   data-leaves={flow.leaves || undefined}
   data-safe-bottom
@@ -362,7 +365,7 @@
         {...reflow()}
       >
         <section
-          class="flex min-h-0 flex-1 flex-col gap-groups overflow-y-auto fold-room-groups -mx-inset px-inset desk:-mx-sections desk:px-sections pt-first-top no-scrollbar group-data-leaves/onboarding:overflow-visible desk:pt-first-top-desk desk:gap-sections"
+          class="flex min-h-0 flex-auto flex-col gap-groups overflow-y-auto fold-room-groups -mx-inset px-inset desk:-mx-sections desk:px-sections pt-first-top no-scrollbar group-data-leaves/onboarding:overflow-visible desk:pt-first-top-desk desk:gap-sections"
         >
           <div class={["first-line-room", RESTS]} data-gone={goes || undefined}>
             {#if step === "reading"}
@@ -491,7 +494,7 @@
           <section
             class={[
               // A phone's keyboard leaves room for the words and the act alone.
-              "@container flex-none max-desk:group-data-on-keyboard/onboarding:hidden",
+              "@container flex-none max-desk:group-data-on-keyboard/onboarding:hidden max-desk:motion-safe:animate-first-yields",
               // So does a code to paste or a key to type.
               asksSignIn && !signing?.approving && "max-desk:hidden",
               RESTS,

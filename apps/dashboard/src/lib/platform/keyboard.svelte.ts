@@ -7,12 +7,15 @@
  * form accessory bar, the glass row with ↑ ↓ ✓, included) past the room the
  * platform made, read off the visual viewport. WebKit takes the visual
  * viewport's foot from the keyboard's end frame as the keyboard starts to
- * move, rising or falling (WKWebViewIOS `_keyboardChangedWithInfo`, on its
- * will-show, will-change-frame and will-hide), so the figure is the whole
- * motion's, known in its first frame. Where the platform makes the room
- * itself (`interactive-widget=resizes-content`, app.html: Chrome and Firefox
- * for Android) the window shrinks, the shell's foot comes up with it, and
- * the figure is 0.
+ * rise (WKWebViewIOS `_keyboardChangedWithInfo`), so the figure is the whole
+ * motion's, known in its first frame. Its fall is known by the keys: with no
+ * field holding them no keyboard stands, whatever the visual viewport still
+ * says. In Safari on iOS 27.3 that says so only 440 to 480ms after the field
+ * was left, the keyboard long gone, and what stood on it hung in the middle of
+ * the screen until then (27.3 Simulator, 2026-12-25). Where the platform makes
+ * the room itself (`interactive-widget=resizes-content`, app.html: Chrome and
+ * Firefox for Android) the window shrinks, the shell's foot comes up with it,
+ * and the figure is 0.
  *
  * What it is measured against. The shell, as tall as the layout viewport
  * (`100dvh`), and never `innerHeight`. On an iPhone that is the part of the
@@ -41,13 +44,11 @@
  * hears of them, and a bare page showed no frame with the field behind the
  * bar. So while the figure last grew (`rising`) the boxes carry
  * `data-keyboard-rise` and take it whole. A figure that shrinks eases, and
- * the box stays over the falling keys all the way. A box is held from the
- * focus until the keyboard says it has gone, so it falls with the keyboard
- * rather than a frame ahead of it, behind the keys. Until a keyboard is read
- * the figure is the screen's own inset, so a box keeps its place in the
- * frames between the focus and the keyboard's first (it fell by the home
- * indicator's room there, then rose); where the platform made the room it is
- * 0, the keyboard standing over the home indicator.
+ * the box rides the falling keys down from the frame the field is left in.
+ * Until a keyboard is read the figure is the screen's own inset, so a box
+ * keeps its place in the frames between the focus and the keyboard's first (it
+ * fell by the home indicator's room there, then rose); where the platform made
+ * the room it is 0, the keyboard standing over the home indicator.
  *
  * Safari's pan. On an iPhone Safari scrolls the page to the field taking the
  * focus, even one in full view (WKWebViewIOS `_zoomToFocusRect`, forced
@@ -130,11 +131,13 @@ const riding = (node: EventTarget | null): HTMLElement | null =>
     ? node
     : null;
 
-/** The keys are taken: by a field, by a page's frame (a field in it), or held for a field a keyboard is still going with. */
-const keysTaken = (): boolean =>
+/** A field here, or one in a page's frame, has the keys now: with none, a keyboard still on the screen is on its way off it. */
+const keysHeld = (): boolean =>
   raisesKeyboard(document.activeElement) ||
-  frameIn(document.activeElement) !== null ||
-  softKeyboard.holder !== null;
+  frameIn(document.activeElement) !== null;
+
+/** The keys are taken: by a field, by a page's frame (a field in it), or held for a field a keyboard is still going with. */
+const keysTaken = (): boolean => keysHeld() || softKeyboard.holder !== null;
 
 /** What has the focus, the page itself left out. */
 const focusedNow = (): Element | null =>
@@ -204,9 +207,9 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
   const write = () => {
     const field = document.activeElement;
     const typing = raisesKeyboard(field);
-    // Let go once the field is and the keyboard is gone, in the frame the
-    // keyboard sets out, so the boxes fall with it; or once the keys went
-    // elsewhere (a page's frame).
+    // Let go in the frame the field is, as the keyboard sets out, so the
+    // boxes fall with it. Where the platform made the room, once it has
+    // taken it back, or the keys went elsewhere (a page's frame).
     if (typing) {
       on = footBoxes(field);
       softKeyboard.holder = field;
@@ -244,16 +247,17 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
 
   /** The keyboard's figures, read off the visual viewport and the shell. */
   const figures = () => {
-    // A pinch zoom shrinks the visual viewport with no keyboard.
-    const zoomed = Math.abs(viewport.scale - 1) > 0.01;
+    // A pinch zoom shrinks the visual viewport with no keyboard, and so does
+    // a keyboard that is on its way off.
+    const none = Math.abs(viewport.scale - 1) > 0.01 || !keysHeld();
     const foot = viewport.offsetTop + viewport.height;
     const stands = shell.getBoundingClientRect();
     return {
       foot: Math.round(foot),
-      height: zoomed
+      height: none
         ? 0
         : Math.max(0, Math.round(stands.height - viewport.height)),
-      inset: zoomed ? 0 : Math.max(0, Math.round(stands.bottom - foot)),
+      inset: none ? 0 : Math.max(0, Math.round(stands.bottom - foot)),
       roomed: keysTaken() && Math.round(stands.height) < rest,
     };
   };
