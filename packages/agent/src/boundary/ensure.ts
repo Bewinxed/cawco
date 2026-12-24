@@ -403,7 +403,8 @@ const ensure = async (ref: WorkspaceRef): Promise<Boundary> => {
   // workspace's policy no longer does is stopped now with what runs in it,
   // said to the delegate, whatever runs there or whichever keeper is owed
   // the endpoint ({@link replaceNarrowed}).
-  const narrowed = await narrowedGenerations(ref, held);
+  const policy = await workspacePolicy(ref);
+  const narrowed = await narrowedGenerations(ref, held, policy);
   if (narrowed) {
     const runs = await replaceNarrowed(
       client,
@@ -421,7 +422,7 @@ const ensure = async (ref: WorkspaceRef): Promise<Boundary> => {
   // this build cannot compare with its policy (narrowing.ts `compareGrant`) is
   // handed over to one of this build's form on the current keeper, as soon
   // as nothing runs in it.
-  const unknown = await unknownGrant(ref, held);
+  const unknown = await unknownGrant(ref, held, policy);
   if (unknown && saidUnknown.get(ref.id) !== held.pid) {
     saidUnknown.set(ref.id, held.pid);
     console.info(
@@ -1629,7 +1630,9 @@ const rearmOne = async (id: string): Promise<boolean> => {
   const outdated =
     form !== undefined &&
     (held.form !== form ||
-      (await unknownGrant(ref, held).catch(() => undefined)) !== undefined);
+      (await workspacePolicy(ref)
+        .then((policy) => unknownGrant(ref, held, policy))
+        .catch(() => undefined)) !== undefined);
   if (outdated && (await running(id, held))) {
     // Handed over now, behind the gate: a command waits at the gate and runs
     // through the new boundary rather than through one of another form.

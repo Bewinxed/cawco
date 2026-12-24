@@ -8,7 +8,6 @@ import { runtimeVersion } from "@cawco/core/runtime";
 import { cutShort } from "@cawco/core/words/helpers";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import type { Policy } from "@cawco/core/workspace-judge";
-import { workspacePolicy } from "@cawco/core/workspace-policy";
 import { namedAndMore } from "@cawco/providers/names";
 import { membershipName } from "../boundary-policy";
 import type { SessiondClient } from "../sessiond-client";
@@ -216,6 +215,11 @@ const compareGrant = (was: Policy | undefined, now: Policy): Grant => {
     };
   }
   const fieldsOf = (policy: Policy) => Object.keys(policy).sort().join(", ");
+  // Nothing moved, nearly always: the lists are compared path against path
+  // only when one of them did.
+  if (Bun.deepEquals(was, now)) {
+    return { kind: "comparable", narrowed: [] };
+  }
   if (fieldsOf(was) !== fieldsOf(now)) {
     return {
       kind: "unknown",
@@ -388,15 +392,15 @@ export interface Narrowed {
 /**
  * Which generations of workspace `ref`, its current boundary `held` and each
  * older one still beside it ({@link Retiring}), grant what the workspace's
- * policy as it stands no longer does ({@link narrowing}); undefined when none
+ * policy as it stands, `now`, no longer does ({@link narrowing}); undefined when none
  * does. One whose grant is not comparable is none of them ({@link
  * compareGrant}).
  */
 export const narrowedGenerations = async (
   ref: WorkspaceRef,
-  held: Pick<Held, "gen">
+  held: Pick<Held, "gen">,
+  now: Policy
 ): Promise<Narrowed | undefined> => {
-  const now = await workspacePolicy(ref);
   const current = narrowedBy(
     compareGrant(await grantedPolicy(ref.id, held.gen), now)
   );
@@ -413,15 +417,13 @@ export const narrowedGenerations = async (
     : undefined;
 };
 
-/** Why workspace `ref`'s current boundary `held`'s grant is not comparable with its policy now ({@link compareGrant}); nothing when it is. */
+/** Why workspace `ref`'s current boundary `held`'s grant is not comparable with its policy `now` ({@link compareGrant}); nothing when it is. */
 export const unknownGrant = async (
   ref: WorkspaceRef,
-  held: Pick<Held, "gen">
+  held: Pick<Held, "gen">,
+  now: Policy
 ): Promise<string | undefined> => {
-  const grant = compareGrant(
-    await grantedPolicy(ref.id, held.gen),
-    await workspacePolicy(ref)
-  );
+  const grant = compareGrant(await grantedPolicy(ref.id, held.gen), now);
   return grant.kind === "unknown" ? grant.why : undefined;
 };
 

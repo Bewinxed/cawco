@@ -452,14 +452,17 @@ const instructionHolds = async (id: string) =>
  * boundary/plan.ts `overlaid`), never here: its file tools, judged on the
  * host, only read them.
  */
-const writeRoots = async (workspace: WorkspaceRef): Promise<string[]> =>
+const writeRoots = async (
+  workspace: WorkspaceRef,
+  look: PolicyLook
+): Promise<string[]> =>
   unique(
     [
       workspace.path,
       workspaceScratchDir(workspace.id),
       ...sharedWorkspaceWrites(),
       ...(await darwinUserDirs()),
-    ].map(resolveReal)
+    ].map(look.real)
   );
 
 /**
@@ -484,7 +487,7 @@ const heldDenies = async (
   const by = {
     clone,
     home: homedir(),
-    allowWrite: await writeRoots(workspace),
+    allowWrite: await writeRoots(workspace, policyLook()),
   };
   const named = new Set(denies.map((deny) => deny.path));
   const held = harnesses
@@ -1596,20 +1599,71 @@ const designStoresOpen = (
     : stores;
 
 /**
- * The workspace's policy on this machine as it stands now, every path a real
- * path but the account layer names ({@link accountLayers}).
+ * This machine's paths as one look finds them: where each leads is asked of
+ * the file system once, and shared by every policy worked out in that look.
+ * Most of a policy names the machine's own paths (its credential stores,
+ * toolchains and caches), the same for every workspace. Made for one look
+ * and let go with it, never kept: the next one asks again.
+ */
+export interface PolicyLook {
+  /** {@link resolveDenied}. */
+  readonly denied: (path: string) => string;
+  /** {@link linuxHostPrivate}. */
+  readonly hostPrivate: () => string[];
+  /** {@link resolveReal}. */
+  readonly real: (path: string) => string;
+  /** {@link homeToolchains} of the home dir. */
+  readonly toolchains: () => Promise<string[]>;
+}
+
+/** `ask`, each answer kept for as long as what it returns is. A throw is not kept. */
+const askedOnce = (
+  ask: (path: string) => string
+): ((path: string) => string) => {
+  const answers = new Map<string, string>();
+  return (path) => {
+    let answer = answers.get(path);
+    if (answer === undefined) {
+      answer = ask(path);
+      answers.set(path, answer);
+    }
+    return answer;
+  };
+};
+
+export const policyLook = (): PolicyLook => {
+  let hostPrivate: string[] | undefined;
+  let toolchains: Promise<string[]> | undefined;
+  return {
+    denied: askedOnce(resolveDenied),
+    hostPrivate: () => {
+      hostPrivate ??= linuxHostPrivate();
+      return hostPrivate;
+    },
+    real: askedOnce(resolveReal),
+    toolchains: () => {
+      toolchains ??= homeToolchains(homedir());
+      return toolchains;
+    },
+  };
+};
+
+/**
+ * The workspace's policy on this machine as it stands now, or as `look`, one
+ * taken now, finds it: every path a real path but the account layer names
+ * ({@link accountLayers}).
  */
 export const workspacePolicy = async (
-  workspace: WorkspaceRef
+  workspace: WorkspaceRef,
+  look = policyLook()
 ): Promise<Policy> => {
   const home = homedir();
-  const real = (paths: string[]): string[] => unique(paths.map(resolveReal));
+  const real = (paths: string[]): string[] => unique(paths.map(look.real));
   // Paths that only go into a deny rule: one this process may not look up is
   // denied as written (`resolveDenied`).
-  const denied = (paths: string[]): string[] =>
-    unique(paths.map(resolveDenied));
-  const clone = resolveReal(workspace.path);
-  const scratch = resolveReal(workspaceScratchDir(workspace.id));
+  const denied = (paths: string[]): string[] => unique(paths.map(look.denied));
+  const clone = look.real(workspace.path);
+  const scratch = look.real(workspaceScratchDir(workspace.id));
   const stores = denied(credentialStores());
   const mac = process.platform === "darwin";
   const caches = [...sharedWorkspaceWrites(), ...(await darwinUserDirs())];
@@ -1619,7 +1673,7 @@ export const workspacePolicy = async (
   // and the links in it name the host's root, whatever its clone holds.
   const packageStores = (await readWorkspaceStores(workspace.id))?.stores ?? [];
   const javaHome = hostJavaHome();
-  const allowWrite = await writeRoots(workspace);
+  const allowWrite = await writeRoots(workspace, look);
   const allowRead = unique([
     ...real([
       workspace.path,
@@ -1634,7 +1688,7 @@ export const workspacePolicy = async (
       ...packageStores
         .filter((store) => isVersionManager(store.name))
         .map((store) => store.host),
-      ...(await homeToolchains(home)),
+      ...(await look.toolchains()),
       ...ancestorManifests(workspace.path, home),
       ...ancestorManifests(clone, home),
       ...ancestorVersionFiles(workspace.path, home),
@@ -1678,10 +1732,10 @@ export const workspacePolicy = async (
   // What shares an inode with a file elsewhere is only read (`linkedIn`).
   const linked = lead ? await linkedIn(clone) : [];
   const denyRead = unique([
-    resolveDenied(home),
+    look.denied(home),
     ...stores,
     ...ownerOnly,
-    ...(mac ? [] : denied(linuxHostPrivate())),
+    ...(mac ? [] : denied(look.hostPrivate())),
   ]);
   return {
     home,
