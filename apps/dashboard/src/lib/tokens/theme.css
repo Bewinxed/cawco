@@ -3597,6 +3597,8 @@
   );
   /* components/ui/segment-switch/segment-switch.svelte: the room each side of a picked segment's glyph and word inside the lens, a notch past an item's */
   --spacing-segment-word: calc(var(--spacing) * 3);
+  /* components/ui/bar-glass/bar-item.svelte: the room a corner count takes past its first figure, the one its bar's end already clears; read in the count's own type */
+  --spacing-count-more: calc(var(--count-more, 0) * 1ch);
   /* cawco/spawn/LocationChip.svelte: a path in the mono face lowered onto the sans words' baseline beside it, half what their cap height (the root's face) has over its own */
   --spacing-mono-drop: calc((1rcap - 1cap) / 2);
   /* components/ui/button/pending-content.svelte: a button's glyph slot trimmed to the cap height */
