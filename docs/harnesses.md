@@ -53,7 +53,9 @@ plugin folders.
    cannot close the workspace boundary runs no work item.
 
 The places that still key a table by harness, each typed so a new kind fails
-to compile until it is filled: the dashboard's marks (`HarnessLogo.svelte`,
+to compile until it is filled: the dir a workspace reads each one's fleet
+skills from (`packages/core/src/paths/fleet.ts` `FLEET_SKILL_ROOTS`), the
+dashboard's marks (`HarnessLogo.svelte`,
 pictures that cannot live in core), the workspace judge's file tools
 (`packages/core/src/workspace-judge.ts`, a standalone script that imports
 nothing), the usage scanner's sources (`UsageHarness`, for a descriptor whose

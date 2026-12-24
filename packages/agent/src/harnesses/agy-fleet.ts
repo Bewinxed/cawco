@@ -75,7 +75,7 @@ import {
 } from "./fleet-common";
 
 /** The fleet's skills for Antigravity, one dir each session's dir links as its `skills`, or links its set's skills from. */
-const AGY_SKILLS = join(agyFleetRoot(), "skills");
+export const AGY_SKILLS = join(agyFleetRoot(), "skills");
 /** The fleet's memory, CawCo's own file, which opens each session's `GEMINI.md`. */
 const AGY_MEMORY = fleetMemoryFile();
 /** What the fleet sync last wrote for Antigravity, by hash. */
