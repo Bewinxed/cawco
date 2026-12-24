@@ -39,17 +39,16 @@ const FORMAT_NAMES: Readonly<Record<ImageFormat, string>> = {
 };
 
 /**
- * How to ask for each provider but `id`, said after any refusal of `id`'s:
- * the call is never moved to another provider by itself.
+ * How to ask for each other provider, said after any refusal of one's: the
+ * call is never moved to another by itself. `ready` are the ones that can
+ * make this image on this machine now; none, and that is what is said.
  */
-const others = (id: ImageProviderId): string => {
-  const rest = IMAGE_PROVIDERS.filter((one) => one !== id);
-  return rest.length
-    ? `\nTo make it through another provider instead, call generate_image again with ${rest
+const others = (ready: readonly ImageProviderId[]): string =>
+  ready.length > 0
+    ? `\nTo make it through another provider instead, call generate_image again with ${ready
         .map((one) => `provider "${one}" (${PROVIDER_NAMES[one]})`)
         .join(" or ")}.`
-    : "";
-};
+    : "\nNo other provider on this machine can make it now.";
 
 /** How a ChatGPT login comes to be held by a CawCo account. */
 const SIGN_IN = `Run \`opencode auth login\` and choose OpenAI → ChatGPT (CawCo moves that login into a ChatGPT account), or add a ChatGPT account in ${configurePage("accounts")}.`;
@@ -88,8 +87,9 @@ const why = (block: ImageBlock): string => {
 };
 
 export const imageGenerationWords = {
-  /** A provider's refusal (before its request or of it), with how to ask for each other provider. */
-  refused: (id: ImageProviderId, reason: string) => `${reason}${others(id)}`,
+  /** A provider's refusal (before its request or of it), with how to ask for each other provider that can make the image (`ready`). */
+  refused: (reason: string, ready: readonly ImageProviderId[]) =>
+    `${reason}${others(ready)}`,
   /** `model` named on a provider that offers one model. */
   noModelChoice: (id: ImageProviderId, model: string) =>
     `${SHORT_NAMES[id]} makes images on one model, ${model}; leave model out. No image was generated.`,
