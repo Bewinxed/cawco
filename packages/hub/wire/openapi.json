@@ -57907,7 +57907,7 @@
           },
           "storedAs": {
             "type": "object",
-            "description": "stored ({@link MESSAGES_STORED}), or read: the id the harness stores each\nsend under, by the send's uuid, where the harness keys its own record\ndifferently (opencode's message id, pi's entry id). The hub keeps it on\nthe send's record, so a history read finds the send again."
+            "description": "stored ({@link MESSAGES_STORED}), or read: the id the harness stores each\nsend under, by the send's uuid, where the harness keys its own record\ndifferently (opencode's message id, pi's entry id). The hub keeps it on\nthe send's record, so a history read finds the send again, by this id\nalone and in a fork's transcript too: an adapter names an id no other\nconversation of any session has, never one its harness counts per\nconversation."
           },
           "subagent_type": {
             "type": "string"
