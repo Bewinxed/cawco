@@ -102,6 +102,8 @@ export interface SDKSessionMessage {
  * returns it.
  */
 interface ChainNode {
+  /** What a forked subagent was told, which no conversation goes on from. */
+  briefing?: true;
   byteLength: number;
   compactMetadata?: CompactMetadata;
   /**
@@ -110,7 +112,6 @@ interface ChainNode {
    * A window never starts between two messages that name the same id.
    */
   ids?: string[];
-  isMeta?: boolean;
   isSidechain?: boolean;
   logicalParentUuid?: string;
   /** An assistant record's `message.id`: records of one message share it. */
@@ -307,66 +308,85 @@ function buildIndexMap(records: ChainNode[]): Map<string, number> {
   return m;
 }
 
-/** From each leaf, find its first user/assistant ancestor. */
-function findTips(
-  leaves: LinkedNode[],
+/**
+ * The first user or assistant record up from `leaf`, itself included; none
+ * where the links end before one, `cut` when they end on a parent `byUuid`
+ * does not hold.
+ */
+function tipOf(
+  leaf: LinkedNode,
   byUuid: Map<string, LinkedNode>
-): LinkedNode[] {
-  const tips: LinkedNode[] = [];
+): { cut: boolean; tip?: LinkedNode } {
+  const visited = new Set<string>();
+  let node: LinkedNode = leaf;
+  while (!visited.has(node.uuid)) {
+    if (node.type === "user" || node.type === "assistant") {
+      return { cut: false, tip: node };
+    }
+    visited.add(node.uuid);
+    const parent = node.parentUuid ? byUuid.get(node.parentUuid) : undefined;
+    if (!parent) {
+      return { cut: !!node.parentUuid };
+    }
+    node = parent;
+  }
+  return { cut: false };
+}
+
+/** Whether the conversation can go on from `r`: a line of its own, not a subagent's, a teammate's or a progress line. */
+const goesOn = (r: LinkedNode): boolean =>
+  !(r.isSidechain || r.teamName || r.briefing || r.type === "progress");
+
+/**
+ * The record the conversation goes on from, as the SDK picks it (its `Jp`,
+ * 0.3.337): the user or assistant record behind the leaf written last. By
+ * where the leaf stands, not that record: a rewind nothing was said after
+ * yet is a line hung from an earlier answer (claude-rewind.ts), written
+ * after the turns it leaves. None in an empty read, and in a `windowed` one
+ * that ends before the last leaf's: only a longer read can say.
+ */
+function activeTip(
+  byUuid: Map<string, LinkedNode>,
+  indexMap: Map<string, number>,
+  windowed: boolean
+): LinkedNode | undefined {
+  const nodes = [...byUuid.values()];
+  const parents = new Set(
+    nodes.flatMap((r) => (r.parentUuid && goesOn(r) ? [r.parentUuid] : []))
+  );
+  const at = (r: LinkedNode) => indexMap.get(r.uuid) ?? -1;
+  const leaves = nodes
+    .filter((r) => goesOn(r) && !parents.has(r.uuid))
+    .sort((a, b) => at(b) - at(a));
   for (const leaf of leaves) {
-    let node: LinkedNode | undefined = leaf;
-    const visited = new Set<string>();
-    while (node) {
-      if (visited.has(node.uuid)) {
-        break;
-      }
-      visited.add(node.uuid);
-      if (node.type === "user" || node.type === "assistant") {
-        tips.push(node);
-        break;
-      }
-      node = node.parentUuid ? byUuid.get(node.parentUuid) : undefined;
+    const { cut, tip } = tipOf(leaf, byUuid);
+    if (tip || (cut && windowed)) {
+      return tip;
     }
   }
-  return tips;
+  // Nothing but lines aside: the last of those, whichever it is.
+  return nodes
+    .filter((r) => r.type === "user" || r.type === "assistant")
+    .reduce<LinkedNode | undefined>(
+      (last, r) => (last && at(last) > at(r) ? last : r),
+      undefined
+    );
 }
 
 /**
- * Find the active conversation chain from leaves back to root. Returns the
- * chain in chronological order (oldest first), without orphan splicing.
+ * Find the active conversation chain from its tip ({@link activeTip}) back
+ * to root. Returns the chain in chronological order (oldest first), without
+ * orphan splicing; an empty one where there is no tip.
  */
 function findActiveChain(
   byUuid: Map<string, LinkedNode>,
-  records: ChainNode[]
+  records: ChainNode[],
+  windowed: boolean
 ): { chain: LinkedNode[]; chainSet: Set<string> } {
-  const indexMap = buildIndexMap(records);
-
-  // Leaves: records whose uuid isn't any other record's parentUuid.
-  const parentIds = new Set<string>();
-  for (const r of byUuid.values()) {
-    if (r.parentUuid) {
-      parentIds.add(r.parentUuid);
-    }
-  }
-  const leaves = [...byUuid.values()].filter((r) => !parentIds.has(r.uuid));
-
-  const tips = findTips(leaves, byUuid);
-  if (tips.length === 0) {
-    return { chain: [], chainSet: new Set() };
-  }
-
-  // Pick the best tip: prefer non-sidechain/non-meta/non-team, then latest.
-  const good = tips.filter((r) => !(r.isSidechain || r.teamName || r.isMeta));
-  const latest = (arr: LinkedNode[]) =>
-    arr.reduce((a, b) =>
-      (indexMap.get(b.uuid) ?? -1) > (indexMap.get(a.uuid) ?? -1) ? b : a
-    );
-  const best = good.length > 0 ? latest(good) : latest(tips);
-
-  // Walk the chain back from best tip.
+  // Walk the chain back from the tip.
   const chain: LinkedNode[] = [];
   const chainSet = new Set<string>();
-  let node: LinkedNode | undefined = byUuid.get(best.uuid);
+  let node = activeTip(byUuid, buildIndexMap(records), windowed);
   while (node) {
     if (chainSet.has(node.uuid)) {
       break;
@@ -402,6 +422,16 @@ function firstWrites(records: readonly ChainNode[]): Map<string, LinkedNode> {
 /** Whether `r` is the line Claude Code starts a compacted conversation on. */
 const isCompactBoundary = (r: { type: string; subtype?: unknown }): boolean =>
   r.type === "system" && r.subtype === "compact_boundary";
+
+/**
+ * Whether a boundary is a rewind to before a compaction, which compacted
+ * nothing: the records it keeps hang from itself, where a compaction's hang
+ * from its summary (the SDK's `f1`, 0.3.337; claude-rewind.ts writes one).
+ */
+const isRewindBoundary = (
+  uuid: string,
+  metadata: CompactMetadata | undefined
+): boolean => metadata?.preservedMessages?.anchorUuid === uuid;
 
 /**
  * The conversation as it was said, from the active chain: before it, each
@@ -654,7 +684,7 @@ function* walkSteps(
   yield;
   const skippedAnchors = relinkCompactBoundaries(byUuid);
   yield;
-  const found = findActiveChain(byUuid, records);
+  const found = findActiveChain(byUuid, records, windowed);
   if (found.chain.length === 0) {
     return [];
   }
@@ -1011,6 +1041,9 @@ function compactBoundary(r: ClaudeRecord): SDKSessionMessage | null {
     return null;
   }
   const metadata = compactMetadataOf(r.compactMetadata);
+  if (isRewindBoundary(r.uuid, metadata)) {
+    return null;
+  }
   const trigger = metadata?.trigger;
   return systemMessage(r, {
     type: "system",
@@ -1228,8 +1261,8 @@ function chainFields(r: ClaudeLine): Partial<ChainNode> {
   if (r.isSidechain) {
     fields.isSidechain = true;
   }
-  if (r.isMeta) {
-    fields.isMeta = true;
+  if (isRecord(r.attachment) && r.attachment.type === "fork_briefing") {
+    fields.briefing = true;
   }
   const message = isRecord(r.message) ? r.message : undefined;
   if (r.type === "assistant" && typeof message?.id === "string") {
@@ -1358,6 +1391,61 @@ class Memo<T> {
       this.#held = undefined;
     }
   }
+}
+
+/** What a rewind to a message of a conversation is written with ({@link rewindAt}). */
+export interface RewindPoint {
+  /**
+   * The message is from before the conversation's last compaction boundary:
+   * the records it held at that message, in order, and the last of them
+   * said. Absent for one from after it, or in a conversation never compacted.
+   */
+  behind?: { kept: string[]; lastSaid: string };
+  /** The message's own record. */
+  record: ClaudeRecord;
+}
+
+/**
+ * The transcript at `path` as a rewind to message `at` finds it; undefined
+ * when no record of it is that message.
+ *
+ * What a conversation held at a message from before its last boundary: a
+ * message that boundary kept is still on the chain the model reads, after
+ * the summary, and the conversation is that chain up to it. Any other was
+ * set aside by the compaction, and the conversation is the chain of the file
+ * as it stood when that message was its last.
+ */
+export async function rewindAt(
+  path: string,
+  at: string
+): Promise<RewindPoint | undefined> {
+  const { nodes } = await indexes.get(path);
+  const place = nodes.findIndex((node) => node.uuid === at);
+  if (place < 0) {
+    return;
+  }
+  const [read] = await readSpans(path, [nodes[place]]);
+  const record = claudeRecordOf(read);
+  if (!record) {
+    return;
+  }
+  if (nodes.findLastIndex(isCompactBoundary) < place) {
+    return { record };
+  }
+  const reads = walkChainWindowed([...nodes], false);
+  const on = reads.findIndex((node) => node.uuid === at);
+  const held = (
+    on < 0
+      ? walkChainWindowed(nodes.slice(0, place + 1), false)
+      : reads.slice(0, on + 1)
+  ).filter((node) => !isCompactBoundary(node));
+  const said = held.reduce((last, node) =>
+    node.offset > last.offset ? node : last
+  );
+  return {
+    behind: { kept: held.map((node) => node.uuid), lastSaid: said.uuid },
+    record,
+  };
 }
 
 /** What reads derive from one file's index, dropped with its `memo` once the file changes under it. */

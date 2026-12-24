@@ -8281,6 +8281,9 @@
               },
               "atMessage": {
                 "type": "string"
+              },
+              "rewindId": {
+                "type": "string"
               }
             },
             "required": [

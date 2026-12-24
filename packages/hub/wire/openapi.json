@@ -67445,7 +67445,7 @@
             "type": "string"
           },
           "resume": {
-            "description": "Re-open (or fork) a stored session. `sessionKey` is the harness's own\nsession id; `fork` reads the origin conversation into a new one; `atMessage`\nresumes through that assistant turn in Claude; OpenCode reverts from\nthe selected user turn. A fork includes its anchor in either harness.",
+            "description": "Re-open (or fork) a stored session. `sessionKey` is the harness's own\nsession id; `fork` reads the origin conversation into a new one; `atMessage`\nresumes through that assistant turn in Claude; OpenCode reverts from\nthe selected user turn. A fork includes its anchor in either harness.\n`rewindId` names a rewind the hub sends, on each start that carries it\nuntil one is answered (hub db/rewinds.ts), so its machine makes it once.",
             "type": "object",
             "properties": {
               "atMessage": {
@@ -67453,6 +67453,9 @@
               },
               "fork": {
                 "type": "boolean"
+              },
+              "rewindId": {
+                "type": "string"
               },
               "sessionKey": {
                 "type": "string"

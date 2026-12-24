@@ -27,7 +27,6 @@ export type ControlRepliesContext = Pick<
   | "pendingInstalls"
   | "pickAsks"
   | "registry"
-  | "rewinds"
   | "sendToClient"
   | "streams"
   | "transcripts"
@@ -206,16 +205,14 @@ export const controlReplyStagesOf = (ctx: ControlRepliesContext) => {
       body.kind === "control_result" &&
       message.requestId !== undefined &&
       ctx.streams.settleCommand(message.requestId, body);
-    // A rewind that never started: its transcript was never cut.
+    // The start a rewind went with: made, the conversation is back there for
+    // good; refused, its transcript was never cut.
     const rewound =
       body.kind === "control_result" && message.requestId
-        ? ctx.rewinds.get(message.requestId)
+        ? ctx.db.rewinds.answered(message.requestId)
         : undefined;
-    if (rewound && message.requestId) {
-      ctx.rewinds.delete(message.requestId);
-      if (body.kind === "control_result" && !body.ok) {
-        ctx.transcripts.reread(rewound);
-      }
+    if (rewound && body.kind === "control_result" && !body.ok) {
+      ctx.transcripts.reread(rewound);
     }
     // A control's reply belongs to the dashboard that asked; the rest is fan-out.
     const requester =

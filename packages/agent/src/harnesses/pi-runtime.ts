@@ -2253,7 +2253,7 @@ const sessionManagerFor = async (
   if (!spec.resume) {
     return SessionManager.create(cwd);
   }
-  const { sessionKey, fork, atMessage } = spec.resume;
+  const { sessionKey, fork, atMessage, rewindId } = spec.resume;
   // A conversation goes on filed under the folder it runs in now; a fork
   // reads its origin's where it is.
   const source = fork
@@ -2280,9 +2280,24 @@ const sessionManagerFor = async (
     manager.createBranchedSession(atMessage);
     return manager;
   }
+  // The same rewind sent again: made already, whatever was said since.
+  const made =
+    rewindId !== undefined &&
+    manager
+      .getEntries()
+      .some(
+        (entry) =>
+          entry.type === "custom" &&
+          entry.customType === REWOUND &&
+          isRecord(entry.data) &&
+          entry.data.rewindId === rewindId
+      );
+  if (made) {
+    return manager;
+  }
   const from = manager.getLeafId();
   manager.branch(atMessage);
-  manager.appendCustomEntry(REWOUND, { from });
+  manager.appendCustomEntry(REWOUND, { from, rewindId });
   return manager;
 };
 

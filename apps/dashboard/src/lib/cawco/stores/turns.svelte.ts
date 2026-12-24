@@ -178,10 +178,10 @@ export async function relaunchSession(
 }
 
 /**
- * Where a rewind lands: the assistant frame `resumeSessionAt` names.
+ * Where a rewind lands: the assistant frame the conversation goes back to.
  *
- * The SDK resumes "up to and including" an `SDKAssistantMessage.uuid`, so the
- * anchor has to be an assistant frame — and one that ended in words. A frame
+ * The conversation is kept up to and including that frame, so the anchor
+ * has to be an assistant frame, and one that ended in words. A frame
  * whose blocks include a tool call would resume into a `tool_use` with no
  * result behind it, which the API refuses outright, so the search walks past
  * those to the last turn that closed.
@@ -325,7 +325,7 @@ export async function forkPointOf(
 /**
  * Says a turn again, differently. The session is started back up in place at
  * the answer before the edited message — same instance id, same SDK session,
- * `resumeSessionAt` cutting the conversation there — and the new wording goes
+ * its machine cutting the conversation there for good — and the new wording goes
  * through as an ordinary turn, so everything the old one led to is gone from
  * both the screen and the session the next process reads back.
  */

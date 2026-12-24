@@ -56,6 +56,7 @@ const reading: { [K in StoreOp]: Join<string, StoreAnswer<K>, unknown> } = {
   "usage.scan": makeJoin(),
   "claude.saidWindow": makeJoin(),
   "claude.fork": makeJoin(),
+  "claude.rewind": makeJoin(),
   "catalog.transcripts": makeJoin(),
 };
 

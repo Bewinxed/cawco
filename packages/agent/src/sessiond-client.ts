@@ -1186,7 +1186,7 @@ const assertApplied = (ack: SessiondAck, verb: string): void => {
  * own exit on a closed stdin takes a second or two; five is room for one that
  * is mid-write.
  */
-const END_GRACE_MS = 5000;
+export const END_GRACE_MS = 5000;
 
 /**
  * Ends a held child nobody is driving, with everything it started (sessiond

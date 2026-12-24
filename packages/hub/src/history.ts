@@ -452,13 +452,14 @@ export const createHistory = (ctx: HistoryContext) => {
 
   /**
    * A session's newest stored window, from its machine, with the records of
-   * the sends it holds — cut after the entry `at` when given (a rewind, a
-   * fork from the middle) — and where the window before it is: in its own
-   * conversation, or the one it went on from once its own reaches its start.
+   * the sends it holds, cut after the entry `asked` when given, or the one
+   * a rewind its machine has yet to make goes back to; and where the window
+   * before it is: in its own conversation, or the one it went on from once
+   * its own reaches its start.
    */
   const readHistory = async (
     instanceId: string,
-    at: string | undefined,
+    asked: string | undefined,
     /** Its asker's: the machine's read is let go once it aborts. */
     signal: AbortSignal
   ): Promise<HistoryRead> => {
@@ -470,6 +471,7 @@ export const createHistory = (ctx: HistoryContext) => {
     const prior = held ? ctx.db.priorConversations(held.id) : [];
     const { where } = found;
     const row = "row" in found ? found.row : held;
+    const at = asked ?? ctx.db.rewinds.of(instanceId)?.atMessage;
     const began = Date.now();
     const current = await currentWindow(
       where,

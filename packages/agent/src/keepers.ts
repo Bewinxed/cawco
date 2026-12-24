@@ -16,9 +16,17 @@ import {
 } from "@cawco/core/keepers";
 import type { SessiondProcInfo } from "@cawco/core/sessiond";
 import { unhandled } from "@cawco/core/unhandled";
-import { Cache, Duration, Effect, Exit, Option } from "effect";
+import { Cache, Duration, Effect, Exit, Option, Schedule } from "effect";
 import { runFork, runPromise, runSync } from "./daemon-runtime";
-import { ensureSessiond, SessiondClient } from "./sessiond-client";
+import { fromPromise } from "./rejected";
+import {
+  END_GRACE_MS,
+  ensureSessiond,
+  SessiondClient,
+} from "./sessiond-client";
+
+/** How often a process told to end is looked for ({@link KeeperPool.ended}). */
+const END_LOOK_MS = 50;
 
 /** A dial that found no keeper there: a file left by one that is gone, or none at all. */
 const NOBODY_THERE = new Set(["ECONNREFUSED", "ENOENT"]);
@@ -314,6 +322,47 @@ export class KeeperPool {
         );
         await client.signal(procId, "SIGKILL");
       }
+    }
+  }
+
+  /** The keepers holding a live process under `procId` now. */
+  async #holding(procId: string): Promise<SessiondClient[]> {
+    const read = (await this.all()).map(async (client) =>
+      (await client.list()).procs.some(
+        (proc) => proc.procId === procId && proc.alive
+      )
+        ? [client]
+        : []
+    );
+    return (await Promise.all(read)).flat();
+  }
+
+  /**
+   * Returns once no process runs under `procId` on any keeper: for a caller
+   * that writes what that process wrote, which has been told to end and
+   * writes as it goes. One still there after {@link END_GRACE_MS} is killed.
+   */
+  async ended(procId: string): Promise<void> {
+    const gone = fromPromise(() => this.#holding(procId)).pipe(
+      Effect.repeat({
+        schedule: Schedule.spaced(END_LOOK_MS),
+        until: (holding) => holding.length === 0,
+      }),
+      Effect.timeoutOption(END_GRACE_MS)
+    );
+    if (Option.isSome(await runPromise(gone))) {
+      return;
+    }
+    console.warn(
+      `[sessiond] ${procId}: still running ${END_GRACE_MS} ms after it was told to end; it is killed`
+    );
+    for (const client of await this.#holding(procId)) {
+      await client.signal(procId, "SIGKILL");
+    }
+    if (Option.isNone(await runPromise(gone))) {
+      throw new Error(
+        `The process this start replaces (${procId}) didn't end.`
+      );
     }
   }
 

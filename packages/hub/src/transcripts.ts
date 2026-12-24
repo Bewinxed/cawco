@@ -240,6 +240,11 @@ interface Entry {
   held: Held[];
   /** The read in flight, while one is; frames meanwhile wait in `held`. */
   loading: Promise<HistoryRead> | null;
+  /**
+   * The read asked for while one was in flight, cut after `at` when given: it
+   * runs as that one ends, which may have begun before what it is asked for.
+   */
+  next: { at: string | undefined } | null;
   /** The window before what is held; null once the conversation's start is. */
   older: HistoryCursor | null;
   /** The older window's read in flight, while one is. */
@@ -437,6 +442,7 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
               instanceId,
               folded(instanceId, entry, () => replayHeld(instanceId, entry))
             );
+            readNext(instanceId, entry);
             return read;
           }
           entry.where = read.where;
@@ -474,6 +480,7 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
               `[transcripts] ${shortId(instanceId)}: ${read.entries.length} stored entries read in ${readIn} ms, built in ${builtIn} ms`
             );
           }
+          readNext(instanceId, entry);
           return read;
         },
         // A read that threw is a read that failed: no transcript is left
@@ -534,6 +541,7 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
       build: undefined,
       builder,
       loading: null,
+      next: null,
       held: [],
       older: null,
       olderLoading: null,
@@ -755,12 +763,25 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
 
   const reread = (instanceId: string, at?: string): void => {
     const entry = entries.get(instanceId);
-    if (!entry || entry.loading !== null) {
+    if (!entry) {
+      return;
+    }
+    if (entry.loading !== null) {
+      entry.next = { at };
       return;
     }
     load(instanceId, entry, at).catch((error) =>
       console.error(`[hub] transcript reread for ${instanceId} failed:`, error)
     );
+  };
+
+  /** The read asked for while the one that just ended ran ({@link Entry.next}). */
+  const readNext = (instanceId: string, entry: Entry): void => {
+    const { next } = entry;
+    entry.next = null;
+    if (next && entries.get(instanceId) === entry) {
+      reread(instanceId, next.at);
+    }
   };
 
   /**
@@ -793,7 +814,9 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
       if (
         where?.machineId === machineId &&
         written.has(`${where.harness}:${where.sessionKey}`) &&
-        !ports.live(instanceId)
+        !ports.live(instanceId) &&
+        // One asked for already reads what moved, and keeps its cut.
+        entry.next === null
       ) {
         reread(instanceId);
       }
