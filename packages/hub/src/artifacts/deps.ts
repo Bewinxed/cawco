@@ -30,7 +30,7 @@ import type {
   ArtifactsDb,
   SessionArtifact,
 } from "../db/artifacts";
-import type { PersonSaid } from "../db/sends";
+import type { PersonSaid, SaidRef } from "../db/sends";
 import type { DecisionLinks, DecisionProblem } from "../decision-problems";
 import type { ArtifactNamed } from "../decision-program";
 import type { HubLifetimeShape } from "../lifetime";
@@ -432,8 +432,8 @@ export interface ArtifactServiceDeps {
     /** The artifact a program's Canvas or Preview names, whole (`whole`). */
     artifact: ArtifactNamed
   ) => Promise<PageBuilt>;
-  /** A message the person typed, by its send's uuid or its harness's id (db sends.ts `personSaidOf`); undefined when he typed none by it. */
-  personSaid: (id: string) => PersonSaid | undefined;
+  /** The messages the person sent that a ref may name, likeliest first (db sends.ts `personSaidBy`). */
+  personSaidBy: (ref: SaidRef) => PersonSaid[];
   /**
    * Preview or page `artifact` drawn as the person's panel draws it, for
    * session `instance`'s `artifact_read` with `png` (server.ts, agent

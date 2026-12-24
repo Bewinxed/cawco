@@ -217,7 +217,7 @@ import type { AnyProblem } from "../refusal";
 import { heldBuild } from "../stage-builds-kept";
 import { artifactNamed, boardOf, createAccess, named } from "./access";
 import { canvasEntries } from "./canvas";
-import { quoteIn, recordOfRef } from "./cite";
+import { citedSaid, quoteIn } from "./cite";
 import {
   type CanvasAsked,
   CREATE_SHAPE,
@@ -2285,15 +2285,15 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   /**
    * The person's words `asked` cites for a card of page `row`
    * (`record_pick`): his pin on that page, by id or handle, its thread's
-   * entries he wrote joined; or a message he typed (a find hit's ref, its
-   * record after the `#`, or the send's id) to a session of the page's
+   * entries he wrote joined; or a message he sent (cite.ts `citedSaid`: a
+   * find hit's ref, or the message's id) to a session of the page's
    * project, or with no project, to the citing session or the page's
    * own. Refused in words when it names none of his.
    */
   const citedWords = (
     instance: InstanceRow,
     row: ArtifactRow,
-    asked: { message?: string; pin?: string }
+    asked: { message?: string; pin?: string; quote: string }
   ) => {
     if ((asked.pin === undefined) === (asked.message === undefined)) {
       return problem(422, {
@@ -2324,9 +2324,14 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       };
     }
     const ref = asked.message ?? "";
-    const record = recordOfRef(ref);
-    const said = deps.personSaid(record);
-    if (!said) {
+    const said = citedSaid(ref, asked.quote, deps.personSaidBy);
+    if (said === "unquoted") {
+      return problem(422, {
+        code: "artifact-cite-quote-missing",
+        detail: artifactToolWords.citeQuoteMissing("message"),
+      });
+    }
+    if (said === "unsaid") {
       return problem(404, {
         code: "artifact-cite-no-message",
         detail: artifactToolWords.citeNoMessage(ref),
@@ -6712,7 +6717,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * pin on that page or a message he typed (`pin` or `message`) answers,
      * `quote` being words of it. The hub reads the cited text itself: the
      * pin's thread entries he wrote, or the send of origin `human` that the
-     * hub stamped where his words came in (db sends.ts `personSaidOf`),
+     * hub stamped where his words came in (db sends.ts `personSaidBy`),
      * typed to a session of the page's project; the quote must stand in it.
      * Written as settle's pick is, the same `state` entry as his own, its
      * `from` naming the source, so it counts as his answer everywhere a

@@ -272,7 +272,7 @@ const isQuerySend = ({ message }: SendPayload): boolean =>
  * opening, a report): it speaks as that session or the hub, never as the
  * person. The person's words come in at four places only, each stamped by
  * the hub (stream.ts, caw.ts, moves.ts and {@link personsMessage}); the
- * hub reads a send of origin `human` as his (db sends.ts `personSaidOf`,
+ * hub reads a send of origin `human` as his (db sends.ts `personSaidBy`,
  * `personSaidLast`), so no session's tool may compile one.
  */
 export type SessionSend = SentMessage & {

@@ -26,8 +26,9 @@ import type { TaskTodo } from "@cawco/core/plan";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { parseReference, referenceParts } from "@cawco/core/references";
 import type { StageKind } from "@cawco/core/views";
-import { quoteIn, recordOfRef } from "./artifacts/cite";
-import { ASK_ID, type Asks } from "./asks";
+import { artifactToolWords } from "@cawco/core/words/artifact-tools";
+import { citedSaid } from "./artifacts/cite";
+import type { Asks } from "./asks";
 import type { DbShape } from "./db";
 import { recordsProjectOf } from "./records-project";
 
@@ -44,7 +45,7 @@ export interface AskClosesDeps {
   readonly asks: Pick<Asks, "answerInWords" | "overtaken" | "withdrawOwn">;
   readonly db: Pick<
     DbShape,
-    "asks" | "getInstancesByIds" | "personSaidOf" | "sessionPlan" | "workItem"
+    "asks" | "getInstancesByIds" | "personSaidBy" | "sessionPlan" | "workItem"
   >;
   /** A session as its notes name it. */
   readonly name: (row: InstanceRow) => string;
@@ -214,23 +215,15 @@ export const createAskCloses = (deps: AskClosesDeps) => {
           `A question to the person takes his words from a message of his: record_pick { card: "${ask.id}", message: "<his message's find ref>", quote: "<his words>", answers: { "<question>": "<his answer>" } }. His reply on a pin it stands on answers it by itself.`
         );
       }
-      const said = deps.db.personSaidOf(recordOfRef(asked.message));
-      const [heard] = said ? deps.db.getInstancesByIds([said.instanceId]) : [];
-      if (!(said && heard)) {
-        throw new Error(
-          `${asked.message} is no message of the person's. Find it with find (by: "person") and pass its ref as message.`
-        );
+      const said = citedSaid(asked.message, asked.quote, deps.db.personSaidBy);
+      if (said === "unsaid") {
+        throw new Error(artifactToolWords.citeNoMessage(asked.message));
       }
       if (
         recordsProjectOf(deps.db, heard) !== recordsProjectOf(deps.db, actor)
       ) {
         throw new Error(
           `${asked.message} was said in another project; quote a message of his in this one.`
-        );
-      }
-      if (!quoteIn(asked.quote, said.text)) {
-        throw new Error(
-          "That quote is not in his message as he wrote it. Copy his words exactly, case and punctuation as written."
         );
       }
       const questions =
@@ -248,7 +241,12 @@ export const createAskCloses = (deps: AskClosesDeps) => {
       }
       return deps.asks.answerInWords(ask.id, answers, {
         name: deps.name(actor),
+      if (said === "unquoted") {
+        throw new Error(artifactToolWords.citeQuoteMissing("message"));
+      }
+      const [heard] = deps.db.getInstancesByIds([said.instanceId]);
         quote: asked.quote.trim(),
+        !heard ||
       });
     },
 

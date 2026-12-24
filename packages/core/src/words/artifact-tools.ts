@@ -232,7 +232,7 @@ export const artifactToolWords = {
     `${page} holds no pin ${pin}: cite a pin on the card's own page. comment_read with the page lists its pins with their ids.`,
   /** record_pick's message, on nothing the person typed. */
   citeNoMessage: (message: string) =>
-    `${message} is no message the person typed: pass a find hit's ref (by: person) or the message's id. A message an agent wrote, a handoff or a hub notice is not his.`,
+    `${message} names no message the person sent through CawCo: pass the ref find (by: "person") gives one, or its id. What an agent wrote, a handoff, a hub notice or a line typed in a terminal records no answer.`,
   /** record_pick's message, typed to a session of another project. */
   citeOtherProject: (message: string) =>
     `${message} was typed to a session outside this page's project: cite his words from this project.`,

@@ -1,24 +1,19 @@
 /**
- * How `record_pick` reads the person's words it cites (service.ts `cite`):
- * the message a ref names, and whether a quote stands in what he wrote.
+ * How `record_pick` reads the person's words it cites, for a decision card
+ * (service.ts `cite`) and for a question (ask-closes.ts `record`): the
+ * message a ref names, and whether a quote stands in what he wrote.
  */
 
-/** A find ref's mark before its record (find-tool.ts `refOf`). */
-const REF_MARK = "#";
-/** A find ref's mark before when it was said. */
-const AT_MARK = "@";
+import { refParts } from "@cawco/core/find";
+import type { PersonSaid, SaidRef } from "../db/sends";
 
 /**
- * The record a message ref names: a find hit's ref
- * (`<hit id>#<record>@<when>`) read back to its record, or the id itself
- * when it is one (a send's uuid, its harness's id).
+ * What a message ref names: a find hit's ref
+ * (`<conversation>#<record>@<when>`, each id whole or its handle, as find
+ * prints it), or a message's own id (a send's uuid, its harness's id).
  */
-export const recordOfRef = (ref: string): string => {
-  const hash = ref.lastIndexOf(REF_MARK);
-  const record = hash < 0 ? ref : ref.slice(hash + 1);
-  const at = record.lastIndexOf(AT_MARK);
-  return (at < 0 ? record : record.slice(0, at)).trim();
-};
+const saidRef = (ref: string): SaidRef =>
+  refParts(ref.trim()) ?? { record: ref.trim() };
 
 const SPACES = /\s+/gu;
 
@@ -34,4 +29,22 @@ const plain = (words: string): string =>
 export const quoteIn = (quote: string, text: string): boolean => {
   const wanted = plain(quote);
   return wanted.length > 0 && plain(text).includes(wanted);
+};
+
+/**
+ * The message of the person's that `ref` cites for `quote`: of those `said`
+ * finds by it (db sends.ts `personSaidBy`), the first the quote stands in.
+ * `unsaid` when the ref names nothing he sent; `unquoted` when it does and
+ * the quote is not in it.
+ */
+export const citedSaid = (
+  ref: string,
+  quote: string,
+  said: (named: SaidRef) => PersonSaid[]
+): PersonSaid | "unquoted" | "unsaid" => {
+  const found = said(saidRef(ref));
+  return (
+    found.find((one) => quoteIn(quote, one.text)) ??
+    (found.length > 0 ? "unquoted" : "unsaid")
+  );
 };

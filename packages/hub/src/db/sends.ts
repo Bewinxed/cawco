@@ -13,6 +13,7 @@ import {
   eq,
   getTableColumns,
   gt,
+  gte,
   inArray,
   isNotNull,
   isNull,
@@ -24,6 +25,8 @@ import {
   type SQL,
   sql,
 } from "drizzle-orm";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
+import { HANDLE_MIN } from "../handles";
 import type { DbCore } from "./core";
 import {
   dataMigrations,
@@ -57,8 +60,23 @@ export interface PersonSaid {
   uuid: string;
 }
 
+/** What names a message the person sent: its record as its harness or the hub keeps it, whole or its handle; the session it stands in and when, where a find hit's ref says them (core find.ts `refParts`). */
+export interface SaidRef {
+  /** When it was said, ms since the epoch. */
+  at?: number;
+  /** Its session's id, whole or its handle. */
+  conversation?: string;
+  record: string;
+}
+
 /** The person's newest sends `personSaidLast` reads past slash commands, which ask the harness and not the session. */
 const SAID_LAST_LOOK = 20;
+
+/** Whether an id column is `named`, or begins with it where it is long enough to be a handle ({@link HANDLE_MIN}); a range, so the column's index is read. */
+const idBegins = (column: SQLiteColumn, named: string): SQL | undefined =>
+  named.length < HANDLE_MIN
+    ? eq(column, named)
+    : and(gte(column, named), lt(column, `${named}\uffff`));
 
 /** A send's words: its text, or its text blocks joined; pictures and other blocks left out. */
 const wordsOf = ({ message }: NeutralUserMessage): string =>
@@ -254,18 +272,22 @@ export interface SendsDb {
   /** Every send still pending (accepted, not yet read by its session), each session's oldest first. */
   readonly pendingSends: () => SentMessageRow[];
   /**
+   * The messages the person sent that `ref` may name, likeliest first: sends
+   * of origin `human`, pending or read, not replaced by a retry. First those
+   * whose uuid, or the id their harness stored them under, is `ref.record`
+   * or begins with it; then, when it names its conversation, the rest he
+   * sent to that session, the nearest to `ref.at` first: a message sent
+   * mid-turn, or joined to others by its harness, stands in the transcript
+   * under a record of its own that no send names. None when the ref names
+   * nothing he sent (an agent's handoff, a hub notice).
+   */
+  readonly personSaidBy: (ref: SaidRef) => PersonSaid[];
+  /**
    * The person's newest message to any of these sessions: a send of origin
    * `human`, pending or read, not replaced by a retry, not a slash command.
    * Undefined when he typed none to them.
    */
   readonly personSaidLast: (ids: readonly string[]) => PersonSaid | undefined;
-  /**
-   * One message the person typed, by the send's uuid or the id its harness
-   * stored it under (a find hit's record): a send of origin `human`, pending
-   * or read, not replaced by a retry, not a slash command. Undefined when
-   * the id names nothing he typed (an agent's handoff, a hub notice).
-   */
-  readonly personSaidOf: (id: string) => PersonSaid | undefined;
   /**
    * The person's last message to the session, when it has no reply after it:
    * `read`, the session has it, or `pending`, it waits to reach it. His last
@@ -681,27 +703,54 @@ export const sendsDb = (core: DbCore): SendsDb => {
       }
       return owed.some(({ state }) => state === "read") ? "read" : "pending";
     },
-    personSaidOf: (id) => {
-      const [said] = sends()
-        .where(
-          and(
-            or(eq(sentMessages.uuid, id), eq(sentMessages.harnessId, id)),
-            eq(sentMessages.originKind, "human"),
-            inArray(sentMessages.state, ["pending", "read"]),
-            isNull(sentMessages.replacedBy)
+    personSaidBy: ({ at, conversation, record }) => {
+      const his = (where: SQL | undefined): PersonSaid[] =>
+        sends()
+          .where(
+            and(
+              where,
+              eq(sentMessages.originKind, "human"),
+              inArray(sentMessages.state, ["pending", "read"]),
+              isNull(sentMessages.replacedBy)
+            )
+          )
+          .orderBy(desc(sentMessages.acceptedAt))
+          .all()
+          .flatMap((said) => {
+            const text = wordsOf(said.body).trim();
+            return text
+              ? [
+                  {
+                    uuid: said.uuid,
+                    instanceId: said.instanceId,
+                    acceptedAt: said.acceptedAt,
+                    text,
+                  },
+                ]
+              : [];
+          });
+      const inConversation = conversation
+        ? idBegins(sentMessages.instanceId, conversation)
+        : undefined;
+      const named = his(
+        and(
+          inConversation,
+          or(
+            idBegins(sentMessages.uuid, record),
+            idBegins(sentMessages.harnessId, record)
           )
         )
-        .limit(1)
-        .all();
-      const text = said ? wordsOf(said.body).trim() : "";
-      return said && text && !text.startsWith("/")
-        ? {
-            uuid: said.uuid,
-            instanceId: said.instanceId,
-            acceptedAt: said.acceptedAt,
-            text,
-          }
-        : undefined;
+      );
+      const nearest = (one: PersonSaid) =>
+        at === undefined ? 0 : Math.abs(one.acceptedAt.getTime() - at);
+      const rest = inConversation ? his(inConversation) : [];
+      return [
+        ...new Map(
+          [...named, ...rest.sort((a, b) => nearest(a) - nearest(b))].map(
+            (one) => [one.uuid, one]
+          )
+        ).values(),
+      ];
     },
     sentBy: (instanceId, from) =>
       sends()
