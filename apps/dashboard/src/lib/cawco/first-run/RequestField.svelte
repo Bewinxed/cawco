@@ -20,7 +20,6 @@
     busy,
     waits,
     onsend,
-    share,
     ref = $bindable(null),
   }: {
     draft: ComposerDraft;
@@ -34,8 +33,6 @@
     /** What it needs first is being asked over it: the words stand back. */
     waits: boolean;
     onsend: () => void;
-    /** The key the words travel under, into the message they become. */
-    share: string;
     ref?: HTMLTextAreaElement | null;
   } = $props();
 
@@ -71,8 +68,6 @@
 >
   <div
     class="group/words first-words min-w-0"
-    data-share={share}
-    data-share-ttl="5000"
     data-size={size}
     data-waits={waits || undefined}
   >
