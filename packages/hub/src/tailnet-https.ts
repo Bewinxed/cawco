@@ -491,8 +491,24 @@ const reachedOf = (request: Request): string => {
  * the request it handed over (measured: a rebuilt one answers "Expected 101
  * status code: 400"), and a socket's route reads no scheme.
  */
-export const asReached = (request: Request): Request => {
-  const reached = reachedOf(request);
+export const asReached = (request: Request): Request =>
+  readAt(request, reachedOf(request));
+
+/**
+ * A host-mode name's request as the browser reached it: https at the Host it
+ * named, for every pattern is https (preview-hosts.ts `parsePattern`) and
+ * what stands before the listener, a tunnel or a proxy, ended it there.
+ * Read as the plain hop it came by, a page there took no answer (core
+ * page-writes.ts `vouchesNone`).
+ */
+export const asNamed = (request: Request): Request =>
+  readAt(
+    request,
+    `https://${request.headers.get("host") ?? new URL(request.url).host}`
+  );
+
+/** `request` at the origin `reached`; an upgrade as it came. */
+const readAt = (request: Request, reached: string): Request => {
   const url = new URL(request.url);
   if (
     request.headers.get("upgrade") ||

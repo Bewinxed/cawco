@@ -779,7 +779,11 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     const url = new URL(request.url);
     const headers = proxyHeaders(request.headers);
     headers.set(TOKEN_HEADER, env.link.token);
-    headers.set(REACHED_HEADER, url.href);
+    // An upgrade says the hop it came by: a name of host mode's is https (tailnet-https.ts `asNamed`).
+    headers.set(
+      REACHED_HEADER,
+      lock.domain === null ? url.href : url.href.replace(PLAIN_SCHEME, "https:")
+    );
     headers.set(LOCK_HEADER, lock.domain ?? "port");
     sayViewer(headers, url, passOf(request, lock, key), env.store);
     if (asksUpgrade(request)) {
@@ -2225,6 +2229,9 @@ const awayTo = (address: string): Response =>
       [OPENER_POLICY[0]]: OPENER_POLICY[1],
     },
   });
+
+/** Plain http's scheme, at an address's head. */
+const PLAIN_SCHEME = /^http:/u;
 
 /** An embed's origin key in a document's media JSON. */
 const EMBED_KEY = /"embedKey":"([^"]+)"/gu;
