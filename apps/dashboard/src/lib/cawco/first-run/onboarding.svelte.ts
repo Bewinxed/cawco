@@ -17,7 +17,7 @@ import type { ProviderChoice } from "@cawco/core/accounts";
 import { choiceKey } from "@cawco/core/accounts";
 import { detach } from "@cawco/core/detach";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
-import { harnessName } from "@cawco/core/harness/kinds";
+import { descriptorOf, harnessName } from "@cawco/core/harness/kinds";
 import { machineLabel } from "@cawco/core/machine-names";
 import { repoPath } from "@cawco/core/protocol";
 import { onMount, tick, untrack } from "svelte";
@@ -345,6 +345,17 @@ export class Onboarding {
       !this.free &&
       (this.agent?.state === "signed-out" ||
         this.draft.refusal?.fix === "sign-in")
+  );
+  /**
+   * The agent may well be signed in in the person's own terminal, which
+   * counts for nothing here (descriptor `homeLogin`): said beside the press.
+   * One just put there from this page is in nobody's terminal yet.
+   */
+  readonly asksItsOwn = $derived(
+    this.signedOut &&
+      this.agent !== null &&
+      this.agent.kind !== this.#putting &&
+      descriptorOf(this.agent.kind).homeLogin !== "credentials"
   );
   /** The agent is there and signed in. */
   readonly ready = $derived(

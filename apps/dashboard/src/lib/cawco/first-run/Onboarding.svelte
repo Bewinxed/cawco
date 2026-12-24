@@ -413,7 +413,7 @@
               {@render signInFoot()}
             {:else if step === "ask" && !waits}
               <AgentChips {flow} />
-              {#if flow.signedOut && !act.busy && flow.agent}
+              {#if flow.asksItsOwn && !act.busy && flow.agent}
                 <!-- Said before the press: the sign-in's own page covers this one after it. -->
                 <p
                   class="m-0 min-w-0 text-pretty text-tx-2 type-body desk:ms-auto desk:text-end"
@@ -432,7 +432,7 @@
                 />
               {/if}
               <Button
-                aria-describedby={flow.signedOut ? `${uid}-own` : undefined}
+                aria-describedby={flow.asksItsOwn ? `${uid}-own` : undefined}
                 class="flex-none"
                 disabled={act.off || !act.run}
                 label={act.label}
