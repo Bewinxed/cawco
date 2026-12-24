@@ -460,7 +460,7 @@ const stepParameter = () =>
 const namesNothing = (index: number) =>
   problem(400, {
     code: "todo-step-names-nothing",
-    detail: `Step ${index + 1} names no task or to-do. A plan's steps are the tasks and to-dos you work on: file the task (task_create), or the to-do on its task (todo_write with task and add), first, then name it here.`,
+    detail: `Step ${index + 1} names no task or to-do: a step's words are its task's or its to-do's, never its own content or id. Write a task's step as { "task": "tsk-12", "status": "in_progress" }, a to-do's as { "task": "tsk-12", "todo": "td-3", "status": "pending" }, and one with new words as { "add": "Fix the tray", "status": "pending" }, which files the to-do on its task, or keeps the words on your plan when you have no task. The plan you had stands.`,
   });
 
 /**
