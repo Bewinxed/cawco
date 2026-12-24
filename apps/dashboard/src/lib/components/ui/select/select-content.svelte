@@ -9,6 +9,7 @@
     own,
     pressable,
   } from "#lib/components/ui/floating-presence.js";
+  import { shutsOnFramePress } from "#lib/components/ui/frame-press.svelte.js";
   import { markMenuEnds } from "#lib/components/ui/menu-item/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import { cn, type WithoutChild } from "#lib/utils.js";
@@ -45,6 +46,8 @@
     collisionPadding,
     customAnchor,
   }));
+
+  shutsOnFramePress();
 
   /* Its end rows follow its curve, the rows between join (menu-item/ends.ts). */
   $effect(() => {

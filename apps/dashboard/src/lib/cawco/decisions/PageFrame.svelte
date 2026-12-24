@@ -54,6 +54,7 @@
   import { sessionHere } from "#lib/cawco/session-here.js";
   import { previewsStore } from "#lib/cawco/stores/previews.svelte.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
+  import { framePressed } from "#lib/components/ui/frame-press.svelte.js";
   import pageBones from "#lib/components/ui/skeleton/bones/decisions-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { reveal } from "#lib/platform/arrives.js";
@@ -332,6 +333,8 @@
       turnedAway = 0;
     } else if (message?.type === "cawco:sync") {
       pageLink.heard(message);
+    } else if (message?.type === "cawco:press") {
+      framePressed();
     } else if (message?.type === "cawco:resolved") {
       notSent = null;
     } else if (

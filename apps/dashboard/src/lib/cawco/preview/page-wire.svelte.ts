@@ -37,6 +37,7 @@ import {
 import { graphWords } from "@cawco/core/words/graph";
 import { sheetWords } from "@cawco/core/words/sheet";
 import { lastInput } from "#lib/components/ui/fluid-tabs/last-input.js";
+import { framePressed } from "#lib/components/ui/frame-press.svelte.js";
 import type { TuneSession } from "../graph/tune/tune-session.svelte";
 import { heardInput } from "../reload.svelte";
 import { runShellShortcut } from "../shell-shortcut";
@@ -299,6 +300,8 @@ export class PageWire {
         if (!id) {
           return;
         }
+        // A tap in Comment mode opens a pin in place of `cawco:press`.
+        framePressed();
         paneMode.placedAgain(id);
         pinThread.openCard(id, message.via === "key" ? "key" : "pointer");
         break;
@@ -307,6 +310,9 @@ export class PageWire {
       case "cawco:compose-at":
       case "cawco:comment-placed":
         if (isComposerMessage(message)) {
+          if (message.type === "cawco:compose") {
+            framePressed();
+          }
           this.heardComposer(message);
         }
         break;
@@ -341,6 +347,7 @@ export class PageWire {
         // Close or Esc alone.
         pinComposer.cancelComposer();
         this.presses += 1;
+        framePressed();
         break;
       case "cawco:pin-at":
         pinThread.heardPinAt(message);

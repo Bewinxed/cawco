@@ -1289,15 +1289,17 @@
 <!-- The artifact's document commands, in its title's menu (ArtifactMenu
      `commands`): what acts on it as a whole. -->
 {#snippet documentCommands()}
-  {#if paneSheet.graphHead?.components}
-    {@render paneSheet.graphHead.components()}
+  {const components = $derived(paneSheet.graphHead?.components)}
+  {const more = $derived(paneSheet.graphHead?.more)}
+  {@render components?.()}
+  {#if components && more}
     <DropdownMenu.Separator />
   {/if}
-  {#if paneSheet.graphHead?.more}
-    {@render paneSheet.graphHead.more()}
-    <DropdownMenu.Separator />
-  {/if}
+  {@render more?.()}
   {#if paneCanvas.canUndock}
+    {#if components || more}
+      <DropdownMenu.Separator />
+    {/if}
     {@render undockMenu()}
   {/if}
 {/snippet}
