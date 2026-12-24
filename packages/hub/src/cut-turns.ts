@@ -58,8 +58,30 @@ export const cutCommandsWords = (
     )
     .join("\n\n");
 
-const killedWords = (signal: string, killedAt: Date): string =>
-  `Your process was killed (${signal}) at ${utcClock(killedAt)} while your turn was running, and CawCo started it again. ${CARRY_ON_CUT}`;
+/** How a session's process died, as its machine says it (core `AsleepFrame.died`). */
+type Died = NonNullable<AsleepFrame["died"]>;
+
+/** That death, told to its session. */
+const diedWords = ({ signal }: Died, at: Date): string =>
+  `Your process ${signal ? `was killed (${signal})` : "ended"} at ${utcClock(at)}`;
+
+const killedWords = (died: Died, killedAt: Date): string =>
+  `${diedWords(died, killedAt)} while your turn was running, and CawCo started it again${died.signal ? "" : `: ${died.error}`}. ${CARRY_ON_CUT}`;
+
+/** Why a session whose process died is not started again: `after` seconds since the last such death on `machine`, or never one CawCo starts again. */
+const notRestartedWords = (
+  { signal, error }: Died,
+  again: { after: number; machine: string } | undefined
+): string => {
+  if (!again) {
+    return signal
+      ? `Its process was ended by ${signal} from outside CawCo.`
+      : `Its process ended: ${error}.`;
+  }
+  return signal
+    ? `Its process was ended by ${signal} from outside CawCo again, ${again.after} s after the last time, so it isn't started again: something on ${again.machine} keeps ending it.`
+    : `Its process ended again, ${again.after} s after the last time, so it isn't started again: ${error}.`;
+};
 
 /**
  * The hub's line where a session started again fresh (core `FRESH_START`,
@@ -390,7 +412,7 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
    *   before finishing it (its result's `serverStopped`), on a session it
    *   reattached to the server running now; cut whenever it was heard, the
    *   process up, a pending send its turn instead.
-   * - `killed`: a signal killed its process just now ({@link diedOnSignal}),
+   * - `killed`: its process died just now ({@link processDied}),
    *   which filed it asleep: the turn it had open, recorded, goes first,
    *   ahead of what the dead process never read.
    * And whichever way, what rules it out:
@@ -542,48 +564,54 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
   };
 
   /**
-   * How soon after its last signal death a second one ends the restarts: a
+   * How soon after its last death a second one ends the restarts: a
    * process killed again within two minutes is being killed by whatever
    * killed it before (the OOM killer over the same memory), and each start
    * hands it the cut turn again, so without an end it spins, paying for that
    * turn's first request every time. The same guard as systemd's start limit
    * (systemd.unit(5) `StartLimitIntervalSec`); its next message starts it.
    */
-  const SIGNAL_REPEAT_MS = 2 * 60_000;
+  const DEATH_REPEAT_MS = 2 * 60_000;
 
-  /** When each session's process was last killed by a signal and started again ({@link diedOnSignal}). */
-  const signalDeaths = new Map<string, number>();
+  /** When each session's process last died and was started again ({@link processDied}). */
+  const deaths = new Map<string, number>();
 
   /**
-   * A session's process was killed by a signal while its machine ran it,
-   * nothing of the machine's own stopping it (an OOM kill, a sessiond
-   * restart, a stray `kill`). That is the process dying, not the session's
+   * A session's process died while its machine ran it, nothing of the
+   * machine's own stopping it: a signal killed it (an OOM kill, a sessiond
+   * restart, a stray `kill`), or it ended by itself under its turn (an
+   * OpenCode server that crashed). That is the process dying, not the session's
    * work: the row is filed asleep and its work item keeps running; what it
    * was sent and never read is owed to its next process; and the turn the
    * kill cut is handed back once ({@link resumeCutTurn}'s path), which
    * starts that process. A session killed again within
-   * {@link SIGNAL_REPEAT_MS} of its last kill fails as any dead process
+   * {@link DEATH_REPEAT_MS} of its last kill fails as any dead process
    * does, and so does a summariser, which a continuation runs.
    */
-  const diedOnSignal = (
+  const processDied = (
     machineId: string,
     instanceId: string,
-    died: NonNullable<AsleepFrame["died"]>
+    died: Died
   ): void => {
     const [row] = ctx.db.getInstancesByIds([instanceId]);
-    const last = signalDeaths.get(instanceId);
+    const last = deaths.get(instanceId);
     const now = Date.now();
     const cutWords = cutCommandsWords(died.cut);
     if (
       !row ||
       row.kind === "summariser" ||
-      (last !== undefined && now - last < SIGNAL_REPEAT_MS)
+      (last !== undefined && now - last < DEATH_REPEAT_MS)
     ) {
-      signalDeaths.delete(instanceId);
-      const again =
+      deaths.delete(instanceId);
+      const again = notRestartedWords(
+        died,
         last === undefined
-          ? `Its process was ended by ${died.signal} from outside CawCo.`
-          : `Its process was ended by ${died.signal} from outside CawCo again, ${Math.round((now - last) / 1000)} s after the last time, so it isn't started again: something on ${ctx.machineName(machineId)} keeps ending it.`;
+          ? undefined
+          : {
+              after: Math.round((now - last) / 1000),
+              machine: ctx.machineName(machineId),
+            }
+      );
       if (last !== undefined) {
         console.warn(
           `[hub] ${row ? ctx.sessionName(row) : "A session no longer recorded"}: ${again}`
@@ -595,35 +623,28 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
       );
       return;
     }
-    signalDeaths.set(instanceId, now);
+    deaths.set(instanceId, now);
     ctx.sessionAsleep(instanceId);
-    const resumes = resumeKilledTurn(
-      instanceId,
-      died.signal,
-      new Date(now),
-      cutWords
-    );
-    tellCutTasks(
-      row,
-      new Date(now),
-      `Your process was killed (${died.signal}) at ${utcClock(new Date(now))}`
-    );
-    // Its own line: who ended it (no part of CawCo) and what starts it again.
+    const resumes = resumeKilledTurn(instanceId, died, new Date(now), cutWords);
+    tellCutTasks(row, new Date(now), diedWords(died, new Date(now)));
+    // Its own line: what ended it (no part of CawCo) and what starts it again.
     ctx.noteAtLimit(row, {
       kind: "ended",
-      by: { kind: "outside", signal: died.signal, resumes },
+      by: died.signal
+        ? { kind: "outside", signal: died.signal, resumes }
+        : { kind: "itself", why: died.error, resumes },
     });
   };
 
   /**
-   * Hands a session whose process a signal killed the turn that kill cut,
+   * Hands a session whose process died the turn that death cut,
    * once: through the send path, which starts its process, ahead of what the
    * dead one never read. Nothing when no turn was open, or something else
    * answers for its next turn ({@link cutTurnOf}).
    */
   const resumeKilledTurn = (
     instanceId: string,
-    signal: string,
+    died: Died,
     killedAt: Date,
     cutWords: string
   ): boolean => {
@@ -635,7 +656,7 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
     const unsent = handTurnBack(
       row,
       String(cut),
-      `${killedWords(signal, killedAt)}${cutWords ? `\n\n${cutWords}` : ""}`
+      `${killedWords(died, killedAt)}${cutWords ? `\n\n${cutWords}` : ""}`
     );
     if (unsent !== undefined) {
       ctx.turnOver(row.id);
@@ -717,7 +738,7 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
     awaitsSend,
     resumeCutTurn,
     processFailed,
-    diedOnSignal,
+    processDied,
     noteFreshStart,
     noteMachineLine,
   };

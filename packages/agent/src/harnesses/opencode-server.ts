@@ -973,6 +973,28 @@ export class OpencodeServerOwner {
   }
 
   /**
+   * `identity`'s process ended: the record names it no more, active or
+   * retired, and its keeper lets go of the end it said. The next
+   * {@link ensure} starts one.
+   */
+  async ended(identity: ServerIdentity): Promise<void> {
+    const record = this.#record;
+    if (!record) {
+      return;
+    }
+    const { active, retired } = record;
+    this.#record = {
+      active: active?.procId === identity.procId ? null : active,
+      retired: retired.filter((row) => row.procId !== identity.procId),
+    };
+    await this.#save();
+    (await this.#keeperOf(identity.epoch).catch(() => undefined))?.release(
+      identity.procId,
+      identity.pid
+    );
+  }
+
+  /**
    * The active server is no longer wanted: it is retired like a replaced
    * one, ended once it is idle ({@link #retire}), and the next {@link ensure}
    * starts a new one.

@@ -1249,6 +1249,8 @@ const stopperWords = (by: EndedBy): string => {
       return by.name;
     case "hub":
       return `the hub (${by.why})`;
+    case "itself":
+      return `its own process (${by.why})`;
     case "outside":
       break;
   }

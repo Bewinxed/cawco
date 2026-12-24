@@ -22,7 +22,7 @@ import {
   rm,
   stat,
 } from "node:fs/promises";
-import { constants as osConstants, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   deleteSession,
@@ -320,7 +320,7 @@ import {
 import { probeStarted } from "../probe-count";
 import { parseProcId, procIdFor } from "../proc-id";
 import { withAccountReads } from "../provider-usage";
-import { redactText, sessionCredentialOf } from "../redaction";
+import { sessionCredentialOf } from "../redaction";
 import { fromPromise, type Rejected } from "../rejected";
 import {
   acknowledgeSessionCredential,
@@ -363,27 +363,11 @@ import { credentialControls } from "./credential-controls";
 import { keeperCustody } from "./keeper-custody";
 import { lastPromptAt } from "./last-prompt";
 import { neutralSubagentChange } from "./neutral-subagents";
+import { signalOfExit, stderrSaid } from "./process-exit";
 import { sessionOpened } from "./session-opened";
 import { claudeSkillFile } from "./skill-files";
 import { StoreCarry } from "./store-carry";
 import { tailLines } from "./transcript-tail";
-
-/**
- * The signal a CLI's end names or encodes, as sessiond reaped it: the signal
- * that ended it, or an exit over 128, a signal the CLI caught and exited on
- * (128 + its number: SIGTERM is 143). Undefined for an exit of its own.
- */
-const signalOfExit = ({ code, signal }: ProcessExit): string | undefined => {
-  if (signal) {
-    return signal;
-  }
-  if (!(code !== null && code > 128)) {
-    return;
-  }
-  return Object.entries(osConstants.signals).find(
-    ([, number]) => number === code - 128
-  )?.[0];
-};
 
 /**
  * A session's CawCo MCP slot dialled again while it reads `failed`: from 1
@@ -396,35 +380,6 @@ const CAWCO_DIALS: BackoffPolicy = {
     never:
       "a session without its CawCo MCP cannot report or be asked; the dial ends when the child does",
   },
-};
-
-/**
- * What a CLI that ended said last on stderr, as its row quotes it: the tail
- * its keeper kept (sessiond server.ts `STDERR_TAIL_BYTES`), its last lines
- * up to {@link OUTPUT_TAIL_KEPT}, on one line, and redacted as everything
- * the agent says is (redaction.ts `redactText`). Undefined when it said
- * nothing there.
- */
-const stderrSaid = (stderr: string | undefined): string | undefined => {
-  const lines = (stderr ?? "")
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-  const kept: string[] = [];
-  let length = 0;
-  for (const line of lines.reverse()) {
-    if (kept.length > 0 && length + line.length > OUTPUT_TAIL_KEPT) {
-      break;
-    }
-    kept.unshift(line);
-    length += line.length + 1;
-  }
-  const said = lastOutput(kept.join(" "));
-  const cut = lines.join(" ").length - said.length;
-  if (!said) {
-    return undefined;
-  }
-  return redactText(cut > 0 ? `… (${cut} chars cut) ${said}` : said);
 };
 
 /**

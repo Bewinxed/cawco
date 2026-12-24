@@ -162,11 +162,16 @@ export interface HarnessContext {
   /** The resolved working directory (after worktree / bootstrap). */
   readonly cwd: string;
   /**
-   * The session's process was killed by `signal` (its harness's `error` says
-   * so): a death of the process, not of the session's work. The supervisor
-   * decides whether that is one it starts again or a failure.
+   * The session's process was killed by `signal`, or with none, ended by
+   * itself under its turn (its harness's `error` says how): a death of the
+   * process, not of the session's work. The supervisor decides whether that
+   * is one it starts again or a failure.
    */
-  died?: (signal: string, error: unknown, cut?: CutCommand[]) => void;
+  died?: (
+    signal: string | undefined,
+    error: unknown,
+    cut?: CutCommand[]
+  ) => void;
   /** Put an envelope the harness built itself on the daemon's hub socket. */
   emit: (envelope: MachineSend) => void;
   /** The session itself died of something the reader should see. */

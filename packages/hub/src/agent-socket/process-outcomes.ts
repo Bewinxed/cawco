@@ -8,7 +8,7 @@ import type { FrameAnswer, FrameRun } from "./frame-run";
 export type ProcessOutcomesContext = Pick<
   HubContext,
   | "db"
-  | "diedOnSignal"
+  | "processDied"
   | "endPreviews"
   | "escalateRoutedAsks"
   | "finishStopDispatch"
@@ -128,7 +128,7 @@ export const processOutcomeStagesOf = (ctx: ProcessOutcomesContext) => {
           ctx.processGeneration(process)
         );
         if (died) {
-          ctx.diedOnSignal(message.machineId, message.instanceId, died);
+          ctx.processDied(message.machineId, message.instanceId, died);
         } else {
           ctx.sessionAsleep(message.instanceId);
         }

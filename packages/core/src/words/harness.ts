@@ -42,6 +42,19 @@ export const harnessWords = {
   /** One that ended on its own with `code`, in the last of what it said on stderr. */
   claudeExited: (code: number, said: string) =>
     `Claude Code stopped on its own (exit ${code}) and said “${said}”. A message to it starts it again.`,
+  /** What became of a server's process, said after its name: ended by `signal`, on its own with `code` in the last of what it `said` on stderr, or with neither known. */
+  serverEnded: (
+    signal: string | undefined,
+    code: number | null,
+    said: string | undefined
+  ) => {
+    if (signal) {
+      return `was ended by ${signal}`;
+    }
+    return code === null
+      ? "ended"
+      : `stopped on its own (exit ${code})${said ? ` and said “${said}”` : ""}`;
+  },
   /** A clean start asked together with what would bring context back into it. */
   cleanWith: (what: string) =>
     `A clean start takes no ${what}: drop ${what}, or start without clean. Nothing was started.`,

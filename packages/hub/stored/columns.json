@@ -5074,6 +5074,26 @@
                       "signal",
                       "resumes"
                     ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "itself"
+                      },
+                      "why": {
+                        "type": "string"
+                      },
+                      "resumes": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "why",
+                      "resumes"
+                    ]
                   }
                 ]
               }
@@ -10083,6 +10103,26 @@
                   "signal",
                   "resumes"
                 ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "itself"
+                  },
+                  "why": {
+                    "type": "string"
+                  },
+                  "resumes": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "why",
+                  "resumes"
+                ]
               }
             ]
           }
@@ -11999,6 +12039,26 @@
                 "required": [
                   "kind",
                   "signal",
+                  "resumes"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "itself"
+                  },
+                  "why": {
+                    "type": "string"
+                  },
+                  "resumes": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "why",
                   "resumes"
                 ]
               }
@@ -15516,6 +15576,26 @@
           "signal",
           "resumes"
         ]
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "itself"
+          },
+          "why": {
+            "type": "string"
+          },
+          "resumes": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "why",
+          "resumes"
+        ]
       }
     ]
   },
@@ -16093,6 +16173,26 @@
         "required": [
           "kind",
           "signal",
+          "resumes"
+        ]
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "itself"
+          },
+          "why": {
+            "type": "string"
+          },
+          "resumes": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "why",
           "resumes"
         ]
       }

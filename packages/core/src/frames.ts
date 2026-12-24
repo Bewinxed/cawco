@@ -519,12 +519,13 @@ interface StoppedFrame {
 
 export interface AsleepFrame {
   /**
-   * Its process died on a signal while the daemon ran it, and nothing of the
-   * daemon's stopped it (an OOM kill, a sessiond restart, a stray `kill`):
-   * the signal, and the harness's own words. The hub starts it again with
-   * the turn it cut, unless it died so right after the last such start.
+   * Its process died while the daemon ran it, and nothing of the daemon's
+   * stopped it: on a signal (an OOM kill, a sessiond restart, a stray
+   * `kill`), or with none, by itself under its turn (an OpenCode server that
+   * crashed); `error` says how. The hub starts it again with the turn it
+   * cut, unless it died so right after the last such start.
    */
-  died?: { cut?: CutCommand[]; error: string; signal: string };
+  died?: { cut?: CutCommand[]; error: string; signal?: string };
   instanceId: string;
   /** The daemon stopped an at-rest session's processes, or one ended of its own accord; its next message wakes it. */
   kind: "asleep";

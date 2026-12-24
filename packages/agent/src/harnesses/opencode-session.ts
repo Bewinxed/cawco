@@ -61,6 +61,7 @@ import { EFFORT_LEVELS } from "@cawco/core/harness/kinds";
 import type { PermissionMode } from "@cawco/core/harness/modes";
 import { OPENCODE } from "@cawco/core/harness/opencode";
 import { isRecord } from "@cawco/core/is-record";
+import { makeLock } from "@cawco/core/keyed-lock";
 import { machineLabel } from "@cawco/core/machine-names";
 import { unlistedModelRefusal } from "@cawco/core/model-names";
 import { opencodeRecordFile } from "@cawco/core/paths/harnesses";
@@ -148,6 +149,7 @@ import {
   errorText,
   type McpNotConnected,
   notAnswered,
+  notTaken,
   type OpencodeClient,
   opencodeSlashCommands,
   readOpencode,
@@ -212,8 +214,10 @@ let idCounter = 0;
  * in (2.0.28's `msg_135fcd6b4001…`). 2.0 takes it as the prompt's `id`, and
  * names the inbox item and the stored user message by it (observed:
  * `session.inbox.enqueued.inboxID` and the message's `id` are the id sent).
+ * A send's 14 are its uuid's own ({@link sendTail}), so a send handed over
+ * again is known by the message it already is.
  */
-function messageId(): string {
+function messageId(tail = randomTail()): string {
   const now = Date.now();
   if (now !== lastIdMs) {
     lastIdMs = now;
@@ -225,12 +229,18 @@ function messageId(): string {
     .toString(16)
     .padStart(12, "0")
     .slice(-12);
-  const random = Array.from(
-    crypto.getRandomValues(new Uint8Array(14)),
-    (byte) => BASE62[byte % 62]
-  ).join("");
-  return `msg_${stamp}${random}`;
+  return `msg_${stamp}${tail}`;
 }
+
+const base62 = (bytes: Uint8Array): string =>
+  Array.from(bytes, (byte) => BASE62[byte % 62]).join("");
+
+const randomTail = (): string =>
+  base62(crypto.getRandomValues(new Uint8Array(14)));
+
+/** The last 14 characters of the id of the message send `uuid` becomes, the same each time it is handed over. */
+const sendTail = (uuid: string): string =>
+  base62(createHash("sha256").update(uuid).digest().subarray(0, 14));
 
 /**
  * Whether a parked permission should be auto-allowed by the daemon itself.
@@ -960,6 +970,8 @@ export interface OpencodeSessionOptions {
   deniedRules: OpencodeRule[];
   directory: string;
   effort?: EffortLevel;
+  /** The message ids its server's inbox holds as it opens: admitted before, and never read. */
+  inbox: readonly string[];
   instanceId: string;
   /** Its scoped memory documents ({@link SpawnPayload.instructions}); none on an attach. */
   instructions?: readonly SessionInstruction[];
@@ -997,6 +1009,8 @@ export interface OpencodeSessionOptions {
    */
   ready: Promise<McpNotConnected[]>;
   registerChild: (childId: string, callID: string) => void;
+  /** Whether the server the session runs on ended, or ends now: what failed on it failed with it. */
+  serverLost: () => Promise<boolean>;
   /** The pid of the server the session runs on now: what its commands run under. */
   serverPid: () => number | undefined;
   sessionId: string;
@@ -1061,28 +1075,29 @@ export class OpencodeSession implements HarnessSession {
     return Promise.resolve(this.#serverPid());
   }
 
-  /** The pid of the server it runs on now. */
-  serverPidNow(): number | undefined {
-    return this.#serverPid();
-  }
-
   /**
-   * The server its turn ran in died (its process gone, not a shutdown it
-   * announced): the open turn ends cut, as a shutdown's does
-   * (`serverStopped`), so the hub hands it back and the agent ends what its
-   * commands left running. Answers whether it had a turn open to cut.
+   * The process of the server it runs on ended, whatever ended it: this
+   * handle ends with it, as any other agent's ends with its own process. A
+   * turn it was in was cut, and is said as that death (`died`), so the hub
+   * hands it back, which opens the session on the next server; at rest
+   * nothing was cut, and its next message opens it there. What it was sent
+   * and never read goes back to the hub either way.
    */
-  serverGone(): boolean {
-    if (!this.#turnOpen) {
-      return false;
+  serverEnded(signal: string | undefined, why: Error): void {
+    const cut = this.turnInFlight;
+    this.#lifetime.abort();
+    this.#parkedAsks.clear();
+    this.#runningTools.clear();
+    this.#clearStallTimer();
+    // The hub's to hand back from here, not the next handle's to end.
+    this.#turnOpen = false;
+    this.#busyValue = false;
+    this.#onRelease();
+    if (cut) {
+      this.#ctx.died?.(signal, why);
     }
-    this.#turnEnded({
-      subtype: "error_during_execution",
-      is_error: true,
-      errors: [SERVER_STOPPED_MID_TURN],
-      serverStopped: true,
-    });
-    return true;
+    this.#ctx.busy(false);
+    this.#ctx.closed?.();
   }
   sessionId: string | null;
   readonly instanceId: string;
@@ -1123,6 +1138,11 @@ export class OpencodeSession implements HarnessSession {
   readonly #readActivity: () => Promise<boolean>;
   readonly #lifeOf: (client: OpencodeClient) => ServerLife;
   readonly #serverPid: () => number | undefined;
+  readonly #serverLost: () => Promise<boolean>;
+  /** The messages the inbox held as this handle opened, each until its send is handed over again ({@link #messageOf}). */
+  readonly #admitted: Set<string>;
+  /** The {@link #admitted} delivered to the model before their sends came again: read as they come. */
+  readonly #readAhead = new Set<string>();
   readonly #prepareDispatch: (forTurn?: boolean) => Promise<void>;
   /** Its location's readiness ({@link OpencodeSessionOptions.ready}), on the server it opened on or one it was moved to, whichever is first. */
   readonly #location = Deferred.makeUnsafe<McpNotConnected[], unknown>();
@@ -1229,6 +1249,8 @@ export class OpencodeSession implements HarnessSession {
    * and CawCo's plugin moves the session's running shell commands aside for it.
    */
   readonly #sendsNow = new Set<string>();
+  /** Prompts on their way into the inbox, one at a time in the order sent ({@link #prompt}). */
+  readonly #admissions = makeLock();
   /** The held send being admitted, until its POST returns. */
   #draining: string | undefined;
   #commands: Promise<KnownCommands> | null = null;
@@ -1269,13 +1291,17 @@ export class OpencodeSession implements HarnessSession {
     this.#readActivity = options.readActivity;
     this.#lifeOf = options.lifeOf;
     this.#serverPid = options.serverPid;
-    /** A start that cannot take work fails the session with why; the send that met it fails with it. */
-    const takesNoWork = (error: unknown): never => {
+    this.#serverLost = options.serverLost;
+    this.#admitted = new Set(options.inbox);
+    /** A start that cannot take work fails the session with why, unless its server ended under it ({@link serverEnded}); the send that met it fails with it. */
+    const takesNoWork = async (error: unknown): Promise<never> => {
       const reason = new Error(
         `This OpenCode session takes no work: ${error instanceof Error ? error.message : String(error)}`,
         { cause: error }
       );
-      this.#ctx.failed(reason);
+      if (!(await this.#endedWithServer())) {
+        this.#ctx.failed(reason);
+      }
       throw reason;
     };
     // No prompt or command reaches the server before its location is ready:
@@ -1602,6 +1628,9 @@ export class OpencodeSession implements HarnessSession {
             session_id: this.sessionId ?? undefined,
           });
         }
+        if (this.#admitted.has(event.data.inboxID)) {
+          this.#readAhead.add(event.data.inboxID);
+        }
         if (this.#draining === event.data.inboxID) {
           this.#draining = undefined;
         }
@@ -1890,12 +1919,9 @@ export class OpencodeSession implements HarnessSession {
         if (event.data.reason === "user") {
           this.#turnEnded({ subtype: "aborted", is_error: false });
         } else if (event.data.reason === "shutdown") {
-          this.#turnEnded({
-            subtype: "error_during_execution",
-            is_error: true,
-            errors: [SERVER_STOPPED_MID_TURN],
-            serverStopped: true,
-          });
+          // Its server is ending, never its location alone (2.3.0 lets a turn
+          // run on through an eviction): its process's end cuts the turn
+          // ({@link serverEnded}).
         } else {
           this.#turnEnded({
             subtype: "error_during_execution",
@@ -3344,6 +3370,52 @@ export class OpencodeSession implements HarnessSession {
 
   // ------------------------------------------------------------- sends
 
+  /** Whether this handle ended with its server, or is about to: nothing that fails on it now is OpenCode's answer. */
+  async #endedWithServer(): Promise<boolean> {
+    return this.#lifetime.signal.aborted || (await this.#serverLost());
+  }
+
+  /**
+   * A send that failed, said to its sender. One whose server ended under it
+   * was refused by nobody: it stays handed to this session, whose end gives
+   * it back for the next server ({@link serverEnded}).
+   */
+  #refuse(uuid: string, error: unknown): void {
+    if (this.#lifetime.signal.aborted) {
+      return;
+    }
+    if (!notTaken(error)) {
+      this.#ctx.rejected(uuid, error);
+      return;
+    }
+    detach(
+      this.#endedWithServer().then((ended) => {
+        if (!ended) {
+          this.#ctx.rejected(uuid, error);
+        }
+      }),
+      "refuse"
+    );
+  }
+
+  /**
+   * The message send `uuid` is. One handed over again after its server ended
+   * is still in the session's inbox when it was admitted there, for OpenCode
+   * keeps the inbox across servers: it goes in under that same id, which
+   * OpenCode takes as the message it has (2.3.0: a prompt under an id it holds
+   * adds nothing), so the model never reads it twice.
+   */
+  #messageOf(uuid: string): string {
+    const tail = sendTail(uuid);
+    for (const id of this.#admitted) {
+      if (id.endsWith(tail)) {
+        this.#admitted.delete(id);
+        return id;
+      }
+    }
+    return messageId(tail);
+  }
+
   send(
     message: SentMessage,
     extras: {
@@ -3368,7 +3440,7 @@ export class OpencodeSession implements HarnessSession {
       this.#queue.push({
         text,
         files: [],
-        messageID: messageId(),
+        messageID: this.#messageOf(uuid),
         note: true,
         uuid,
       });
@@ -3383,17 +3455,28 @@ export class OpencodeSession implements HarnessSession {
     }));
     // The message it becomes is named up front, and the hub told at once, so
     // OpenCode's word that the message is read says which send it was.
-    const messageID = messageId();
     const { uuid } = message;
-    if (byPerson(message.origin)) {
-      this.#sendsNow.add(messageID);
-    }
+    const messageID = this.#messageOf(uuid);
     this.#ctx.frame({
       type: "system",
       subtype: MESSAGES_STORED,
       storedAs: { [uuid]: messageID },
       session_id: this.sessionId ?? undefined,
     });
+    // The turn under way took it from the inbox before it came again.
+    if (this.#readAhead.delete(messageID)) {
+      this.#ctx.frame({
+        type: "system",
+        subtype: MESSAGES_READ,
+        read: [uuid],
+        storedAs: { [uuid]: messageID },
+        session_id: this.sessionId ?? undefined,
+      });
+      return;
+    }
+    if (byPerson(message.origin)) {
+      this.#sendsNow.add(messageID);
+    }
     // Held while the gate holds it, behind whatever it holds already: every
     // send is taken up in the order it was sent ({@link #drainQueue}).
     if (
@@ -3419,7 +3502,12 @@ export class OpencodeSession implements HarnessSession {
     }
   }
 
-  /** One send admitted as message `messageID`. A prompt OpenCode refuses is that send's failure; the session goes on. */
+  /**
+   * One send admitted as message `messageID`, after every send before it:
+   * several handed over at once (what a session's last server never read)
+   * raced each other into the inbox, and were read out of order. A prompt
+   * OpenCode refuses is that send's failure; the session goes on.
+   */
   #prompt(
     text: string,
     files: { uri: string; name: string }[],
@@ -3427,7 +3515,9 @@ export class OpencodeSession implements HarnessSession {
     uuid: string
   ): void {
     detach(
-      this.#dispatchPrompt(text, files, messageID, uuid),
+      this.#admissions.run(() =>
+        this.#dispatchPrompt(text, files, messageID, uuid)
+      ),
       "dispatchPrompt"
     );
   }
@@ -3441,7 +3531,7 @@ export class OpencodeSession implements HarnessSession {
     try {
       await this.#prepareDispatch();
     } catch (error) {
-      this.#ctx.rejected(uuid, error);
+      this.#refuse(uuid, error);
       this.#drained(messageID);
       return;
     }
@@ -3449,7 +3539,7 @@ export class OpencodeSession implements HarnessSession {
     try {
       marked = await this.#withSkillMarkers(text);
     } catch (error) {
-      this.#ctx.rejected(uuid, error);
+      this.#refuse(uuid, error);
       this.#drained(messageID);
       return;
     }
@@ -3472,6 +3562,9 @@ export class OpencodeSession implements HarnessSession {
         ...(now ? { metadata: { [SEND_NOW_METADATA]: true } } : {}),
       });
     } catch (error) {
+      if (notTaken(error) && (await this.#endedWithServer())) {
+        return;
+      }
       // A prompt that was never admitted opens no turn there, so no event
       // will ever settle it: the turn it would have opened is cleared here,
       // or the session strands busy with every later send queuing behind
@@ -3504,20 +3597,20 @@ export class OpencodeSession implements HarnessSession {
   #sendRefused(uuid: string, error: unknown): void {
     const model = this.#model;
     if (!(model && refusalType(error) === "provider.no-route")) {
-      this.#ctx.rejected(uuid, error);
+      this.#refuse(uuid, error);
       return;
     }
     detach(
       opencodeCatalog(this.#client, this.#directory).then(
         (rows) =>
-          this.#ctx.rejected(
+          this.#refuse(
             uuid,
             unlistedModelRefusal("opencode", machineLabel(hostname()), model, {
               read: true,
               rows,
             }) ?? error
           ),
-        () => this.#ctx.rejected(uuid, error)
+        () => this.#refuse(uuid, error)
       ),
       "sendRefused"
     );
@@ -3531,7 +3624,11 @@ export class OpencodeSession implements HarnessSession {
    * behind the turn.
    */
   #drainQueue(): void {
-    if (this.#draining || this.#isConfigGateHeld(this.#busy)) {
+    if (
+      this.#lifetime.signal.aborted ||
+      this.#draining ||
+      this.#isConfigGateHeld(this.#busy)
+    ) {
       return;
     }
     const next = this.#queue.shift();
@@ -3579,7 +3676,7 @@ export class OpencodeSession implements HarnessSession {
       });
     } catch (error) {
       this.#keptNotes.delete(messageID);
-      this.#ctx.rejected(uuid, error);
+      this.#refuse(uuid, error);
     } finally {
       handed();
       this.#drained(messageID);
@@ -3645,13 +3742,13 @@ export class OpencodeSession implements HarnessSession {
     try {
       known = await this.#commandsOf();
     } catch (error) {
-      this.#ctx.rejected(uuid, error);
+      this.#refuse(uuid, error);
       return;
     }
     // `/compact` and `/mcp` are no registered commands: they are the server's
     // own calls, never a prompt to the model.
     if (command.name === "compact" && !known.commands.has(command.name)) {
-      await this.#compact(uuid);
+      await this.#compact(uuid, messageID);
       return;
     }
     if (command.name === "mcp" && !known.commands.has(command.name)) {
@@ -3677,7 +3774,7 @@ export class OpencodeSession implements HarnessSession {
     try {
       await this.#prepareDispatch();
     } catch (error) {
-      this.#ctx.rejected(uuid, error);
+      this.#refuse(uuid, error);
       return;
     }
     this.#turnOpen = true;
@@ -3759,7 +3856,7 @@ export class OpencodeSession implements HarnessSession {
         throw new Error(`Unknown /mcp verb "${verb}". ${MCP_USAGE}`);
       }
     } catch (error) {
-      this.#ctx.rejected(uuid, error);
+      this.#refuse(uuid, error);
     } finally {
       // The server's own call, no turn: the session is as busy as the turn
       // under way, if one is (`send` said it busy as the command went in).
@@ -3778,8 +3875,7 @@ export class OpencodeSession implements HarnessSession {
    * hub's that no result closed, and a move's `/compact` waited on its
    * machine's idle reading to go on.
    */
-  async #compact(uuid: string): Promise<void> {
-    const id = messageId();
+  async #compact(uuid: string, id: string): Promise<void> {
     this.#compactions.set(id, uuid);
     try {
       await this.#prepareDispatch();
