@@ -320,6 +320,15 @@ const changedList = (changed: readonly ChangedPath[]): string =>
       )
       .join("\n")
   );
+/** What a folder landing left out, said to the delegate: nothing when nothing was. */
+const refusedList = (
+  refused: readonly string[] | undefined,
+  folder: string
+): string =>
+  refused?.length
+    ? `\nNot written to ${folder}: each of these is another name for a place your sandbox keeps you from, such as the person's logins, by a link or by another spelling.${fenced(refused.join("\n"))}`
+    : "";
+
 /** One version of a conflicting file, as the conflict's text shows it. */
 const versionWords = (version: ChangeVersion): string => {
   switch (version.kind) {
@@ -1096,7 +1105,9 @@ export const createLandingRun = ({
     if (read.changed.length === 0) {
       return {
         kind: "done",
-        line: `Nothing to land: ${read.folder} already holds every change in this workspace.`,
+        line: read.refused?.length
+          ? `Nothing landed.${refusedList(read.refused, read.folder)}`
+          : `Nothing to land: ${read.folder} already holds every change in this workspace.`,
       };
     }
     const applied = await call(workspace.machineId, CONTROL_WORKSPACE_APPLY, [
@@ -1110,7 +1121,7 @@ export const createLandingRun = ({
     }
     return {
       kind: "done",
-      line: `Landed: ${applied.applied} ${applied.applied === 1 ? "path" : "paths"} of this workspace's changes are in ${read.folder} on ${machineName(db, workspace.machineId)}.${changedList(read.changed)}`,
+      line: `Landed: ${applied.applied} ${applied.applied === 1 ? "path" : "paths"} of this workspace's changes are in ${read.folder} on ${machineName(db, workspace.machineId)}.${changedList(read.changed)}${refusedList(applied.refused, read.folder)}`,
     };
   };
   /** What a shell in the item's workspace printed, inside its boundary; throws `failed` with its words when it could not. */

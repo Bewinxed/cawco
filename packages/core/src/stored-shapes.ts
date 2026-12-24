@@ -7853,6 +7853,7 @@ const WorkspaceAppliedShape = /* @__PURE__ */ builtOnUse(() =>
     z.object({
       applied: z.number(),
       conflicts: z.array(WorkspaceConflictShape.unwrap()),
+      refused: z.array(z.string()).optional(),
     }),
     "WorkspaceApplied",
     "packages/core/src/workspace/controls.ts"
@@ -7904,6 +7905,7 @@ const WorkspaceChangesShape = /* @__PURE__ */ builtOnUse(() =>
       changed: z.array(ChangedPathShape.unwrap()),
       conflicts: z.array(WorkspaceConflictShape.unwrap()),
       folder: z.string(),
+      refused: z.array(z.string()).optional(),
     }),
     "WorkspaceChanges",
     "packages/core/src/workspace/controls.ts"

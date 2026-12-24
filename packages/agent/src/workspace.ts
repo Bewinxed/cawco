@@ -79,12 +79,12 @@ import type {
   CarryLeft,
   ChangedPath,
   OutputsListed,
+  WorkspaceApplied,
   WorkspaceArchive,
   WorkspaceArchived,
   WorkspaceChanges,
   WorkspaceCheckout,
   WorkspaceCommit,
-  WorkspaceConflict,
   WorkspaceCut,
   WorkspaceFirstSession,
   WorkspaceFolders,
@@ -3119,13 +3119,13 @@ export const workspaceChanges = async (
  */
 export const workspaceApply = async (
   workspace: WorkspaceRef
-): Promise<{ applied: number; conflicts: WorkspaceConflict[] }> => {
+): Promise<WorkspaceApplied> => {
   const layer = await folderLayer(workspace);
   const result = await applyChanges(workspace.id, layer);
   console.info(
     result.conflicts.length > 0
       ? `[workspace] ${workspace.id}: its change set was not landed in ${layer.folder}: ${result.conflicts.length} path(s) changed there too since it started (${result.conflicts.map((each) => each.path).join(", ")})`
-      : `[workspace] ${workspace.id}: its change set of ${result.applied} path(s) landed in ${layer.folder}`
+      : `[workspace] ${workspace.id}: its change set of ${result.applied} path(s) landed in ${layer.folder}${result.refused?.length ? `, but for ${result.refused.join(", ")}, which reach what its sandbox refuses it` : ""}`
   );
   return result;
 };
