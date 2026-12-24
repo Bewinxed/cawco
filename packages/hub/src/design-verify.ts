@@ -144,11 +144,7 @@ export interface DesignVerifyDeps {
   ) => { html: string | null; kind: string; name: string } | undefined;
   readonly db: Pick<
     DbShape,
-    | "designChecks"
-    | "project"
-    | "projectAttempts"
-    | "workItem"
-    | "workspacesNamed"
+    "designChecks" | "project" | "taskLandings" | "workItem" | "workspacesNamed"
   >;
   /** Runs a command, inside the named workspace's boundary (design-system.ts `Run`). */
   readonly run: Run;
@@ -534,8 +530,7 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
       deps.run,
       workspace,
       ownLandings(
-        db.projectAttempts(projectId),
-        item,
+        db.taskLandings(projectId, taskId),
         task.kind !== "done" && task.kind !== "dropped"
       )
     );

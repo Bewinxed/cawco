@@ -33,6 +33,7 @@ import {
   queuedWorkItemGlobs,
   queuedWorkItems,
   workItemGlobs,
+  workItemLandings,
   workItemOutputs,
   workItems,
   workItemTexts,
@@ -291,6 +292,31 @@ const landedColumns = (landed: WorkLanding) => ({
   landedUnread: null,
 });
 
+/** A landing kept beside the item's earlier ones ({@link workItemLandings}); answers its columns on the item, whose newest it is. */
+const keepLanding = (
+  tx: Pick<BunSQLiteDatabase, "insert" | "select">,
+  itemId: string,
+  landed: WorkLanding
+) => {
+  const last = tx
+    .select({ seq: workItemLandings.seq })
+    .from(workItemLandings)
+    .where(eq(workItemLandings.itemId, itemId))
+    .orderBy(desc(workItemLandings.seq))
+    .limit(1)
+    .get();
+  tx.insert(workItemLandings)
+    .values({
+      itemId,
+      seq: (last?.seq ?? 0) + 1,
+      sha: landed.sha,
+      onto: landed.onto,
+      at: new Date(landed.at ?? Date.now()),
+    })
+    .run();
+  return landedColumns(landed);
+};
+
 type QueuedTaskStartRow = typeof queuedTaskStarts.$inferSelect;
 
 /**
@@ -399,6 +425,10 @@ export interface WorkRowsDb {
    * tree's walk has no use for (3,134 items read whole took 200 ms a walk).
    */
   readonly itemSessionsOfParents: (parentInstanceIds: string[]) => string[];
+  /** Each landing of a work item, oldest first (schema.ts `workItemLandings`). */
+  readonly landingsOf: (
+    itemId: string
+  ) => (typeof workItemLandings.$inferSelect)[];
   /** The work items, live or ended, whose session's `finish_item` turn has not been heard to end (`last_turn_at`). */
   readonly lastTurnWorkItems: () => WorkItemRow[];
   /** The live work items (starting or running) that own files, each with its globs: one join on `work_item_globs`. */
@@ -475,13 +505,18 @@ export interface WorkRowsDb {
     machineId: string,
     repoRoot: MachinePath
   ) => void;
+  /** Everything the attempts at a task landed. */
+  readonly taskLandings: (
+    projectId: string,
+    taskId: string
+  ) => { onto: string | null; sha: string }[];
   /**
    * What a session's delegate tray can still show, oldest first: of the
    * items it delegated, the live and undismissed failed ones, and any other
    * that ended at or after `endedSince`.
    */
   readonly trayItemsOf: (sessionId: string, endedSince: Date) => WorkItemRow[];
-  /** Moves a work item; the hub is its only writer. */
+  /** Moves a work item; the hub is its only writer. A landing it says is kept beside those before it. */
   readonly updateWorkItem: (
     id: string,
     change: WorkItemChange
@@ -1104,7 +1139,7 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
         }
         const set = {
           ...change,
-          ...(landed ? landedColumns(landed) : {}),
+          ...(landed ? keepLanding(tx, id, landed) : {}),
         };
         return Object.keys(set).length > 0
           ? tx
@@ -1115,6 +1150,22 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
               .get()
           : tx.select().from(workItems).where(eq(workItems.id, id)).get();
       }),
+    landingsOf: (id) =>
+      db
+        .select()
+        .from(workItemLandings)
+        .where(eq(workItemLandings.itemId, id))
+        .orderBy(workItemLandings.seq)
+        .all(),
+    taskLandings: (projectId, taskId) =>
+      db
+        .select({ onto: workItemLandings.onto, sha: workItemLandings.sha })
+        .from(workItemLandings)
+        .innerJoin(workItems, eq(workItems.id, workItemLandings.itemId))
+        .where(
+          and(eq(workItems.projectId, projectId), eq(workItems.taskId, taskId))
+        )
+        .all(),
     workspacesFrom: (machineId, root) =>
       db
         .select()

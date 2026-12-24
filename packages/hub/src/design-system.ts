@@ -1198,7 +1198,8 @@ export interface OwnLanding {
 
 /**
  * What `item`'s task landed on its base while the task is open: each of its
- * attempts' landings. A system one of them put there is still that task's
+ * attempts' landings (`landings`, db project-work.ts `taskLandings`), every
+ * one of an attempt that landed again among them. A system one of them put there is still that task's
  * build, not the project's: its builder's follow-up while the task waits in
  * review writes at once and lands as its first hand-in did, unchecked by a
  * verifier. On nightly 3944 Caw sent a landed build back over its
@@ -1210,21 +1211,11 @@ export interface OwnLanding {
  * nothing: it parks the person's ask").
  */
 export const ownLandings = (
-  attempts: Pick<
-    WorkItemRow,
-    "landedOnto" | "landedSha" | "landedUnread" | "taskId"
-  >[],
-  item: Pick<WorkItemRow, "taskId">,
+  landings: { onto: string | null; sha: string }[],
   taskOpen: boolean
 ): OwnLanding[] =>
-  taskOpen && item.taskId
-    ? attempts.flatMap(({ landedOnto, landedSha, landedUnread, taskId }) =>
-        // A landing whose record does not read is not vouched as its own:
-        // design work on what it put there stays checked.
-        taskId === item.taskId && landedOnto && landedSha && !landedUnread
-          ? [{ onto: landedOnto, sha: landedSha }]
-          : []
-      )
+  taskOpen
+    ? landings.flatMap(({ onto, sha }) => (onto ? [{ onto, sha }] : []))
     : [];
 
 /**
@@ -1873,6 +1864,7 @@ export const createDesignSystem = (deps: {
     | "namedMachines"
     | "project"
     | "projectAttempts"
+    | "taskLandings"
     | "workItem"
     | "workspacesNamed"
   >;
@@ -2100,7 +2092,7 @@ export const createDesignSystem = (deps: {
     }
     const taskOpen = await deps.taskOpen(projectId, item.taskId);
     return typeof taskOpen === "boolean"
-      ? ownLandings(deps.db.projectAttempts(projectId), item, taskOpen)
+      ? ownLandings(deps.db.taskLandings(projectId, item.taskId), taskOpen)
       : taskOpen;
   };
 

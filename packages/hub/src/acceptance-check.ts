@@ -25,6 +25,8 @@
  *   workspace cut from the worker's, the tree's uncommitted part as one
  *   patch, tree-snapshot.ts), then the worker's evidence, read after it
  *   forms its own findings.
+ *   An attempt reopened after it landed is judged over everything it
+ *   landed and what it adds now ({@link landedBefore}).
  * - **Rounds.** Findings go back to the worker as one message, each unmet
  *   criterion with what is wrong and where, and on the task as the
  *   reviewer's comment; the worker's chip says it is fixing them. Its next
@@ -106,6 +108,7 @@ export interface AcceptanceCheckDeps {
     DbShape,
     | "acceptanceChecks"
     | "getInstancesByIds"
+    | "landingsOf"
     | "project"
     | "sentBy"
     | "workItem"
@@ -263,6 +266,23 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
       .join("\n\n---\n\n");
   };
 
+  /**
+   * What `item` landed on its base before this hand-in, each landing's diff
+   * to read as part of the attempt's change: a follow-up that reopened it
+   * adds to those, and the change on its tree alone need not meet a
+   * criterion they already do. Empty for one that never landed.
+   */
+  const landedBefore = (item: WorkItemRow): string => {
+    const diffs = db
+      .landingsOf(item.id)
+      .flatMap(({ onto, sha }) =>
+        onto ? [`\`git diff ${onto} ${sha}\``] : []
+      );
+    return diffs.length === 0
+      ? ""
+      : ` This attempt has landed before, and what it landed is part of the change you judge, already in the tree you read: ${diffs.join(", ")}, oldest first. A criterion those landings meet, and the tree still does, is met.`;
+  };
+
   /** The task an attempt's finish is checked against, its criteria and its worker's clone; nothing when it is not checked; its task's refused read. */
   const subjectOf = async (
     item: WorkItemRow
@@ -308,7 +328,7 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
       `${REVIEWER_BRIEF} for project “${project}”. A worker session says it has met every acceptance criterion of ${task.id} “${task.title}”. Before its work lands, you judge whether its whole change does. You never edit or fix the work: you judge, and the worker fixes.`,
       `## The task\n\n${task.description.trim() || "(no description)"}\n\nAcceptance criteria:\n\n${listed(criteria)}`,
       `## What the worker was asked\n\nIts brief:\n\n${asked}${later ? `\n\nWhat the session that asked wrote it since, oldest first:\n\n${later}` : ""}`,
-      `## The change\n\nThe worker's work sits on commit ${at.head}, on top of origin/${workspace.base}; its objects are in your clone, which is checked out at it, detached. ${setUp}`,
+      `## The change\n\nThe worker's work sits on commit ${at.head}, on top of origin/${workspace.base}; its objects are in your clone, which is checked out at it, detached. ${setUp}${landedBefore(item)}`,
       `## How\n\nForm your own findings first, from the change itself: for each criterion, read the code it touches and run what proves it (the task's checks, and the build, lint and type check the repository's instructions name). Only then read the worker's evidence at the end of this brief, and test each claim in it against what you found. A criterion is met when the change makes it true now. Not met: say what is wrong and where (a file and line, a command and its output). Not shown yet: only when nothing but the landed work can show it (a release, a deploy, a live service), saying what will show it.`,
       `## Your answer\n\nCall acceptance_verdict once: every criterion word for word, each with \`met\` (true, false, or "not shown yet") and its note, and a summary. Then end your turn. When one is not met, the worker fixes it, and its next hand-in comes to you as a message: judge that round the same way. When one is not shown yet, a message asks you to check it once the work lands. The hub finishes your item.`,
       `## The worker's evidence (read last)\n\n${evidenceOf(item, submission)}`,
@@ -330,7 +350,7 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
       ? `Its whole change is now one patch from the commit your clone was cut at: run \`git checkout --quiet --force ${base} -- . && git clean -fdq && git apply --binary "$TMPDIR/inputs/${patchName(round)}"\`.`
       : `Its tree is now the commit your clone was cut at, ${base}: run \`git checkout --quiet --force ${base} -- . && git clean -fdq\`.`;
     return [
-      `Round ${round} of the acceptance check of ${taskId}: the worker fixed what you found and handed in again. ${setUp}`,
+      `Round ${round} of the acceptance check of ${taskId}: the worker fixed what you found and handed in again. ${setUp}${landedBefore(item)}`,
       ...(later
         ? [
             `What the session that asked wrote it since, oldest first:\n\n${later}`,

@@ -3184,12 +3184,22 @@
           "by": {
             "type": "object",
             "properties": {
+              "act": {
+                "type": "string",
+                "enum": [
+                  "press",
+                  "key"
+                ]
+              },
               "behavior": {
                 "type": "string",
                 "enum": [
                   "allow",
                   "deny"
                 ]
+              },
+              "client": {
+                "type": "string"
               },
               "name": {
                 "type": "string"
