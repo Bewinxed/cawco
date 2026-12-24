@@ -482,7 +482,10 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
   };
   /** Why `session` takes no word from a stage now, or nothing when it does (artifacts/taker.ts `takesNoInput`, on the stage's origin). */
   const stageRefusal = (session: InstanceRow): string | undefined =>
-    takesNoInput(session, (id) => ctx.inputRefusal(id, STAGE_ERRORS)?.reason);
+    takesNoInput(
+      session,
+      (one) => ctx.inputRefusal(one.id, STAGE_ERRORS)?.reason
+    );
   /**
    * A sheet's compile errors alone, `holder`'s artifact: to the session
    * that made the sheet, whose workspace serves its stage and so can fix
@@ -539,9 +542,10 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
   /** Who takes what the person did on an artifact `writer` made (artifacts/taker.ts). */
   const takerOf = (writer: InstanceRow | undefined, artifact: ArtifactRow) =>
     artifactTaker(writer, artifact, artifactRefusal);
-  /** Why a send of the person's marks or answers to session `id` is refused, or nothing. */
-  const artifactRefusal = (id: string): string | undefined =>
-    ctx.inputRefusal(id, { kind: "system", name: ARTIFACT_ORIGIN })?.reason;
+  /** Why a send of the person's marks or answers to `session` is refused, or nothing. */
+  const artifactRefusal = (session: InstanceRow): string | undefined =>
+    ctx.inputRefusal(session.id, { kind: "system", name: ARTIFACT_ORIGIN })
+      ?.reason;
   /**
    * {@link deliverArtifactMarks} once the writer takes no input, or is gone: a trigger
    * on the artifact (triggers.ts), told as marks to the session on it, else

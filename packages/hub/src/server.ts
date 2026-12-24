@@ -372,7 +372,7 @@ import {
   storeSocket,
   takeSentWrites,
 } from "./artifacts/sync";
-import { takesNoInput } from "./artifacts/taker";
+import { artifactTaker, takesNoInput } from "./artifacts/taker";
 import { AskCard, createAskPresenter } from "./ask-presentation";
 import { createAskRouting } from "./ask-routing";
 import { type ApprovedRunProblem, createAsks } from "./asks";
@@ -442,6 +442,7 @@ import {
 } from "./dashboard-url";
 import { Db, type DbShape } from "./db";
 import type { ArtifactRow } from "./db/artifacts";
+import type { PublicInstanceRow } from "./db/instances";
 import { accountReportOf } from "./db/machines";
 import {
   ARTIFACT_LOGS_SWEPT,
@@ -478,7 +479,12 @@ import { decide, type TurnChoice, type TurnFacts } from "./decide";
 import { decidesFileWith, decidesRoutes, type HarnessOffer } from "./decides";
 import { DECIDES_FILE, decidesTable } from "./decides-file";
 import { refiledStatements } from "./decision-program";
-import { createDecisions, decidedTasks, decisionRoutes } from "./decisions";
+import {
+  createDecisions,
+  type DecisionsDeps,
+  decidedTasks,
+  decisionRoutes,
+} from "./decisions";
 import type { DelegateResult } from "./delegate-result";
 import { delegateTypesRoutes } from "./delegate-types";
 import { createDelegateWaits, type NoticeMark } from "./delegate-waits";
@@ -4151,14 +4157,15 @@ export const createServer = (
    * and places no account (a wake's account is only asked of,
    * {@link wakeOf} `ask`), so a reader may ask it of a thousand sessions.
    * A send that goes asks {@link sendRefusal}, which records what it acts on.
+   * `row`: its row, handed over by a caller that has just read it.
    */
   const inputRefusal = (
     instanceId: string,
-    origin: NeutralOrigin
+    origin: NeutralOrigin,
+    row: PublicInstanceRow | undefined = db.getInstancesByIds([instanceId])[0]
   ):
     | { gone?: true; reason: string; refusal?: StoredSendRefusal }
     | undefined => {
-    const [row] = db.getInstancesByIds([instanceId]);
     // A person's words to a session a continuation took the work item of
     // are refused, in the words its page says in its composer's place: they
     // never go on to the new session unseen (`toContinuation`).
@@ -10944,9 +10951,24 @@ export const createServer = (
   // The project page's Decisions tab (decisions.ts): its pages, their sends
   // and Make tasks, its graph. A record keeps its tasks as they are filed.
   // A kept block is a page that asks nothing (kept-blocks.ts): none of it.
+  /** Each page's picks and last send as last read off its doc, by its artifact, and the doc's facts stamp then. */
+  const pagesRead = new Map<
+    string,
+    { page: ReturnType<DecisionsDeps["page"]>; stamp: number }
+  >();
   const decisions = createDecisions({
     // Who hears him on a page: where his marks and the hub's own send go.
-    taker: (artifact, writer) => takerOf(writer, artifact),
+    taker: (artifact, writer) =>
+      artifactTaker(
+        writer,
+        artifact,
+        (session) =>
+          inputRefusal(
+            session.id,
+            { kind: "system", name: ARTIFACT_ORIGIN },
+            session
+          )?.reason
+      ),
     // Newest-touched first: a republished page is its name's current one.
     artifacts: (projectId) =>
       db.artifacts
@@ -10967,16 +10989,21 @@ export const createServer = (
     markDataMigrated: db.markDataMigrated,
     folderHistory: (projectId, path, skip) =>
       folderHistory(projectId, path, undefined, skip),
-    folderText,
     folderTextAt: readFolderFileAt,
     folderNames: folderFileNames,
     instance: (id) => db.getInstancesByIds([id])[0],
     instances: (ids) => db.getInstancesByIds(ids),
     lifetime,
     page: (artifactId) => {
+      // Read again only once its state or meta moved, so a list of every
+      // page loads the docs of none that sleep unchanged.
+      const kept = pagesRead.get(artifactId);
+      if (kept && kept.stamp === artifactDocs.factsStamp(artifactId)) {
+        return kept.page;
+      }
       const doc = artifactDocs.doc(artifactId);
       const meta = docMeta(doc);
-      return {
+      const page = {
         state: Object.fromEntries(doc.getMap<ChoiceEntry>("state").entries()),
         meta: {
           revisedAt: meta.get("revisedAt") ?? null,
@@ -10985,6 +11012,11 @@ export const createServer = (
           sentText: meta.get("sentText") ?? null,
         },
       };
+      pagesRead.set(artifactId, {
+        page,
+        stamp: artifactDocs.factsStamp(artifactId),
+      });
+      return page;
     },
     projectExists: (projectId) => db.project(projectId) !== undefined,
     // The artifact's refusal ("Nothing new to send…") passes up as the tab's route's.

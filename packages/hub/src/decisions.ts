@@ -72,10 +72,9 @@ import {
 import { AFTER_REF } from "@cawco/core/decisions-library";
 import type { HeldSends } from "@cawco/core/held-sends";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
-import type { InstanceRow } from "@cawco/core/protocol";
+import { ENDED_STATUSES, type InstanceRow } from "@cawco/core/protocol";
 import { artifactLink } from "@cawco/core/references";
 import { noticeWords } from "@cawco/core/words/notices";
-import { pageHash } from "@cawco/preview/proxy";
 import { Effect, Predicate } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import type { Artifacts } from "./artifacts/service";
@@ -83,17 +82,21 @@ import type { ArtifactTaker } from "./artifacts/taker";
 import type { WriteKeyring } from "./artifacts/write-key";
 import type { PersonsSend } from "./caw";
 import type { ArtifactRow } from "./db/artifacts";
+import type { PublicInstanceRow } from "./db/instances";
 import { DECISION_TIMES } from "./db/migration-names";
-import type { FolderProblem } from "./decision-page";
 import type { DecisionLinks, DecisionProblem } from "./decision-problems";
 import { PROGRAM_FILE, readKept } from "./decision-program";
 import { boardTitle } from "./labels";
 import type { HubLifetimeShape } from "./lifetime";
-import type {
-  changeFolderFiles,
-  folderFileNames,
-  folderHistory,
-  readFolderFileAt,
+import {
+  type changeFolderFiles,
+  eachFile,
+  type folderFileNames,
+  type folderHistory,
+  makeFolderReads,
+  type OpenFolder,
+  openFolder,
+  type readFolderFileAt,
 } from "./project-folder";
 import type { ProblemsOf } from "./refusal";
 import type { Tasks } from "./tasks";
@@ -390,16 +393,11 @@ export interface DecisionsDeps {
     projectId: string,
     path: string
   ) => Promise<string[] | ProblemsOf<ReturnType<typeof folderFileNames>>>;
-  /** A project's folder file, undefined when it is not there, the folder's problem when it does not read. */
-  folderText: (
-    projectId: string,
-    path: string
-  ) => Promise<string | undefined | FolderProblem>;
   /** A file of the project's folder as one commit held it; undefined when it had none. */
   folderTextAt: typeof readFolderFileAt;
   instance: (id: string) => InstanceRow | undefined;
   /** The kept sessions among `ids`, in one read. */
-  instances: (ids: string[]) => InstanceRow[];
+  instances: (ids: string[]) => PublicInstanceRow[];
   /** The hub's lifetime: record writes run on it, and a record followed is forked on it. */
   lifetime: HubLifetimeShape;
   markDataMigrated: (name: string) => void;
@@ -428,10 +426,7 @@ export interface DecisionsDeps {
    * takes input, else a trigger on it (triggers.ts). `writer`: the session
    * that wrote it, as its reader holds it.
    */
-  taker: (
-    artifact: ArtifactRow,
-    writer: InstanceRow | undefined
-  ) => ArtifactTaker;
+  taker: (artifact: ArtifactRow, writer: PublicInstanceRow) => ArtifactTaker;
   /** A Send's carried writes (core `SendBody.writes`) applied to the artifact's doc (artifacts/sync.ts `takeSentWrites`): why not, or null. */
   takeWrites: (
     artifactId: string,
@@ -469,9 +464,6 @@ const PAGE_PATH = /^decisions\/([a-z0-9][a-z0-9-]{0,62})(?:\/|$)/u;
 const logPath = (name: string) => `decisions/${name}/log.md`;
 const builtPath = (name: string) => `decisions/${name}/index.html`;
 const programPath = (name: string) => `decisions/${name}/${PROGRAM_FILE}`;
-
-/** Programs whose reads are kept, by hash. Our bound: a project's pages and their recent revisions, a few KiB each. */
-const PROGRAM_READS = 512;
 
 /** A page's picks and notes. */
 const responses = (state: Record<string, ChoiceEntry>): ChoiceEntry[] =>
@@ -647,21 +639,8 @@ const linksAmong = (
   return links;
 };
 
-/** A page's own file in the folder: its program, else its built HTML; undefined when it has neither, the folder's problem when one does not read. */
-const keptIn = async (
-  folderText: DecisionsDeps["folderText"],
-  projectId: string,
-  name: string
-): Promise<string | undefined | FolderProblem> => {
-  const program = await folderText(projectId, programPath(name));
-  if (program !== undefined) {
-    return program;
-  }
-  return await folderText(projectId, builtPath(name));
-};
-
 /** The sessions that wrote a read's pages, by id. */
-type Writers = ReadonlyMap<string, InstanceRow>;
+type Writers = ReadonlyMap<string, PublicInstanceRow>;
 
 export const createDecisions = (deps: DecisionsDeps) => {
   /** The refusal of a project the hub does not keep; none for one it does. */
@@ -673,22 +652,42 @@ export const createDecisions = (deps: DecisionsDeps) => {
           detail: `The hub keeps no project ${projectId}.`,
         });
 
+  /** Pages' programs, built pages and records, each as last read off its file. */
+  const programs = makeFolderReads((program): ReadPage => {
+    const { title, cards, setup } = readKept(program);
+    return { title, cards, setup: setup !== null };
+  });
+  const builtPages = makeFolderReads(readPage);
+  const records = makeFolderReads(recordOf);
+
+  /** A page's title and cards from its own file in the folder: its program (page.oui), else an HTML page's built index.html; undefined when it has neither. */
+  const keptPage = async (
+    name: string,
+    folder: OpenFolder
+  ): Promise<ReadPage | undefined | DecisionProblem> => {
+    const program = await programs(folder, programPath(name));
+    return program === undefined
+      ? await builtPages(folder, builtPath(name))
+      : program;
+  };
+
   /** The names among `folders` that hold a program or a built page and are not `known`. */
   const keptNames = async (
-    projectId: string,
+    folder: OpenFolder,
     folders: string[],
     known: ReadonlyMap<string, unknown>
   ): Promise<string[] | DecisionProblem> => {
+    const unknown = folders.filter(
+      (name) => NAME.test(name) && !known.has(name)
+    );
+    const pages = await eachFile(unknown, (name) => keptPage(name, folder));
     const names: string[] = [];
-    for (const name of folders) {
-      if (NAME.test(name) && !known.has(name)) {
-        const kept = await keptIn(deps.folderText, projectId, name);
-        if (kept instanceof ElysiaStatus) {
-          return kept;
-        }
-        if (kept !== undefined) {
-          names.push(name);
-        }
+    for (const [at, page] of pages.entries()) {
+      if (page instanceof ElysiaStatus) {
+        return page;
+      }
+      if (page !== undefined) {
+        names.push(unknown[at]);
       }
     }
     return names;
@@ -696,7 +695,8 @@ export const createDecisions = (deps: DecisionsDeps) => {
 
   /** Each page name with its newest artifact, and the folder's built pages beside them. */
   const pageNames = async (
-    projectId: string
+    projectId: string,
+    folder = openFolder(projectId)
   ): Promise<
     { artifact: ArtifactRow | null; name: string }[] | DecisionProblem
   > => {
@@ -710,7 +710,7 @@ export const createDecisions = (deps: DecisionsDeps) => {
     if (folders instanceof ElysiaStatus) {
       return folders;
     }
-    const kept = await keptNames(projectId, folders, byName);
+    const kept = await keptNames(folder, folders, byName);
     if (kept instanceof ElysiaStatus) {
       return kept;
     }
@@ -722,17 +722,10 @@ export const createDecisions = (deps: DecisionsDeps) => {
 
   const readRecord = async (
     projectId: string,
-    name: string
-  ): Promise<StoredRecord | null | DecisionProblem> => {
-    const text = await deps.folderText(projectId, recordPath(name));
-    if (text === undefined) {
-      return null;
-    }
-    if (text instanceof ElysiaStatus) {
-      return text;
-    }
-    return recordOf(text);
-  };
+    name: string,
+    folder = openFolder(projectId)
+  ): Promise<StoredRecord | null | DecisionProblem> =>
+    (await records(folder, recordPath(name))) ?? null;
 
   /** The sessions that wrote `artifacts`, by id, read together. */
   const writersOf = (artifacts: (ArtifactRow | null)[]): Writers => {
@@ -744,10 +737,19 @@ export const createDecisions = (deps: DecisionsDeps) => {
     );
   };
 
-  /** The session that wrote `artifact`, of `writers`, and who hears the person on it ({@link DecisionsDeps.taker}). */
+  /**
+   * The session that wrote `artifact`, of `writers`, and who hears the
+   * person on it ({@link DecisionsDeps.taker}). Whether one asleep could be
+   * woken reads its machine, its account and its folder, so a list asks it
+   * (`whole` false) only of the pages it draws it for, whose picks are on
+   * their way to that session (`state`): three hundred pages asked at once
+   * was most of the tab's read.
+   */
   const writerOf = (
     artifact: ArtifactRow | null,
-    writers: Writers
+    writers: Writers,
+    state: DecisionState,
+    whole: boolean
   ): DecisionWriter | null => {
     const row = artifact?.instanceId
       ? writers.get(artifact.instanceId)
@@ -755,11 +757,13 @@ export const createDecisions = (deps: DecisionsDeps) => {
     if (!(artifact && row)) {
       return null;
     }
-    const taker = deps.taker(artifact, row);
+    const asked = whole || state === "sent" || state === "making";
     return {
       instanceId: row.id,
       title: boardTitle(row),
-      ended: taker.to !== "writer",
+      ended: asked
+        ? deps.taker(artifact, row).to !== "writer"
+        : ENDED_STATUSES.has(row.status),
     };
   };
 
@@ -795,47 +799,16 @@ export const createDecisions = (deps: DecisionsDeps) => {
     return "picking";
   };
 
-  /** Each program read so far, by its hash (core `pageHash`, the page hash the hub keeps), oldest first. */
-  const programReads = new Map<string, ReadPage>();
-
-  /** A program's title and cards, parsed once per hash. */
-  const programRead = (program: string): ReadPage => {
-    const hash = pageHash(program);
-    const kept = programReads.get(hash);
-    if (kept) {
-      return kept;
-    }
-    const { title, cards, setup } = readKept(program);
-    const read = { title, cards, setup: setup !== null };
-    programReads.set(hash, read);
-    if (programReads.size > PROGRAM_READS) {
-      const [oldest] = programReads.keys();
-      programReads.delete(oldest);
-    }
-    return read;
-  };
-
   /**
    * A page's title and cards, from its own file in the project's folder:
    * its program (page.oui), else an HTML page's built index.html.
    */
   const pageOf = async (
     projectId: string,
-    name: string
-  ): Promise<ReadPage | DecisionProblem> => {
-    const program = await deps.folderText(projectId, programPath(name));
-    if (program instanceof ElysiaStatus) {
-      return program;
-    }
-    if (program !== undefined) {
-      return programRead(program);
-    }
-    const html = await deps.folderText(projectId, builtPath(name));
-    if (html instanceof ElysiaStatus) {
-      return html;
-    }
-    return html ? await readPage(html) : { title: name, cards: [] };
-  };
+    name: string,
+    folder = openFolder(projectId)
+  ): Promise<ReadPage | DecisionProblem> =>
+    (await keptPage(name, folder)) ?? { title: name, cards: [] };
 
   /** One page read whole: its program or built page, its doc, its record and its tasks. */
   const readOne = async (
@@ -843,9 +816,12 @@ export const createDecisions = (deps: DecisionsDeps) => {
     name: string,
     artifact: ArtifactRow | null,
     tasks: DecidedTask[],
-    writers = writersOf([artifact])
+    /** A list's own: its pages' writers and its open folder, each read once for all of them. */
+    listed?: { folder: OpenFolder; writers: Writers }
   ): Promise<{ read: DecisionPageRead; page: ReadPage } | DecisionProblem> => {
-    const page = await pageOf(projectId, name);
+    const folder = listed?.folder ?? openFolder(projectId);
+    const writers = listed?.writers ?? writersOf([artifact]);
+    const page = await pageOf(projectId, name, folder);
     if (page instanceof ElysiaStatus) {
       return page;
     }
@@ -853,16 +829,17 @@ export const createDecisions = (deps: DecisionsDeps) => {
       ? { row: artifact, ...deps.page(artifact.id) }
       : null;
     const state = doc?.state ?? {};
-    const record = await readRecord(projectId, name);
+    const record = await readRecord(projectId, name, folder);
     if (record instanceof ElysiaStatus) {
       return record;
     }
     const own = tasks.filter((task) => task.page === name);
+    const stands = stateOf(record, doc);
     const read: DecisionPageRead = {
       name,
       title: page.title || name,
       artifactId: artifact?.id ?? null,
-      writer: writerOf(artifact, writers),
+      writer: writerOf(artifact, writers, stands, listed === undefined),
       cards: page.cards.length,
       picked: picksMade(
         page.cards.map((card) => ({ id: card.id, card })),
@@ -872,7 +849,7 @@ export const createDecisions = (deps: DecisionsDeps) => {
       decided:
         record?.cards.filter((card) => card.chosen.length > 0).length ?? 0,
       tasks: own.length,
-      state: stateOf(record, doc),
+      state: stands,
       updatedAt: artifact?.updatedAt.getTime() ?? 0,
       sentAt: doc?.meta.sentAt ?? null,
       waits: doc?.meta.waits ?? null,
@@ -1464,27 +1441,25 @@ export const createDecisions = (deps: DecisionsDeps) => {
   const readEach = async (
     projectId: string,
     names: { artifact: ArtifactRow | null; name: string }[],
-    tasks: DecidedTask[]
+    tasks: DecidedTask[],
+    folder: OpenFolder
   ) => {
     const problems: string[] = [];
     const read: { cards: DecisionCard[]; facts: DecisionPageRead }[] = [];
     const writers = writersOf(names.map(({ artifact }) => artifact));
-    for (const { name, artifact } of names) {
-      try {
-        const one = await readOne(projectId, name, artifact, tasks, writers);
-        if (one instanceof ElysiaStatus) {
-          problems.push(
-            `decisions/${name}/ did not read: ${one.response.detail}`
-          );
-          continue;
-        }
-        if (decisionPage(one.read, one.page)) {
-          read.push({ facts: one.read, cards: one.page.cards });
-        }
-      } catch (error) {
+    const pages = await eachFile(names, ({ name, artifact }) =>
+      readOne(projectId, name, artifact, tasks, { folder, writers }).catch(
+        (error: unknown) =>
+          error instanceof Error ? error : new Error(String(error))
+      )
+    );
+    for (const [at, one] of pages.entries()) {
+      if (one instanceof ElysiaStatus || one instanceof Error) {
         problems.push(
-          `decisions/${name}/ did not read: ${error instanceof Error ? error.message : String(error)}`
+          `decisions/${names[at].name}/ did not read: ${one instanceof ElysiaStatus ? one.response.detail : one.message}`
         );
+      } else if (decisionPage(one.read, one.page)) {
+        read.push({ facts: one.read, cards: one.page.cards });
       }
     }
     return { read, problems };
@@ -1586,8 +1561,9 @@ export const createDecisions = (deps: DecisionsDeps) => {
       if (unknown) {
         return unknown;
       }
+      const folder = openFolder(projectId);
       const [names, tasks] = await Promise.all([
-        pageNames(projectId),
+        pageNames(projectId, folder),
         deps.tasks(projectId),
       ]);
       if (names instanceof ElysiaStatus) {
@@ -1596,7 +1572,12 @@ export const createDecisions = (deps: DecisionsDeps) => {
       if (tasks instanceof ElysiaStatus) {
         return tasks;
       }
-      const { read, problems } = await readEach(projectId, names, tasks);
+      const { read, problems } = await readEach(
+        projectId,
+        names,
+        tasks,
+        folder
+      );
       const links = linksAmong(
         read.map(({ facts, cards }) => ({
           name: facts.name,

@@ -1038,6 +1038,12 @@ export const listFolder = (
 // @limit external: FAT keeps a file's write time to 2 s, the coarsest clock of the file systems a hub's data folder stands on (https://learn.microsoft.com/en-us/windows/win32/sysinfo/file-times)
 const STAMP_SETTLED_MS = 2000;
 
+/** A file's stamp ({@link listFolderStamped}); none for one changed at `settledBy` or since. */
+const stampOf = (info: Stats, settledBy: number): string | undefined =>
+  info.ctimeMs < settledBy
+    ? `${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`
+    : undefined;
+
 /** A listing with each file's stamp, by path ({@link listFolderStamped}). */
 export interface StampedListing extends FolderListing {
   stamps: ReadonlyMap<string, string>;
@@ -1056,11 +1062,9 @@ export const listFolderStamped = async (projectId: string, rawPath: string) => {
   // Taken before any stat: a change after one is stamped later than this.
   const settledBy = Date.now() - STAMP_SETTLED_MS;
   const listing = await listingOf(projectId, rawPath, false, (path, info) => {
-    if (info.ctimeMs < settledBy) {
-      stamps.set(
-        path,
-        `${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`
-      );
+    const stamp = stampOf(info, settledBy);
+    if (stamp !== undefined) {
+      stamps.set(path, stamp);
     }
   });
   if (listing instanceof ElysiaStatus) {
@@ -1211,6 +1215,120 @@ const fileToRead = async (projectId: string, rawPath: string) => {
     });
   }
   return found;
+};
+
+/**
+ * A project's folder held open for the reads of one request: its root, and
+ * where each of its folders really leads, are asked of the disk once and
+ * shared by them all. Made for that request and let go with it.
+ */
+export interface OpenFolder {
+  readonly projectId: string;
+  /** Where folder `rel` really leads when it lies on no link; undefined when it does, or the root is refused. */
+  readonly real: (rel: string) => Promise<string | undefined>;
+}
+
+export const openFolder = (projectId: string): OpenFolder => {
+  let root: Promise<{ named: string; real: string } | undefined> | undefined;
+  const rootNow = async () => {
+    const named = await forReading(projectId);
+    return named instanceof ElysiaStatus
+      ? undefined
+      : { named, real: await realpath(named) };
+  };
+  const folders = new Map<string, Promise<string | undefined>>();
+  const lead = async (rel: string): Promise<string | undefined> => {
+    root ??= rootNow();
+    const at = await root;
+    if (!at) {
+      return;
+    }
+    const real = await landing(join(at.named, rel));
+    return real === join(at.real, rel) ? real : undefined;
+  };
+  return {
+    projectId,
+    real: (rel) => {
+      let real = folders.get(rel);
+      if (!real) {
+        real = lead(rel);
+        folders.set(rel, real);
+      }
+      return real;
+    },
+  };
+};
+
+/** The words of the file at `rawPath` ({@link readFolderFile}); undefined when there is none. */
+const wordsAt = async (projectId: string, rawPath: string) => {
+  const file = await readFolderFile(projectId, rawPath);
+  if (file instanceof ElysiaStatus) {
+    return file.status === 404 ? undefined : file;
+  }
+  return file.content;
+};
+
+/**
+ * The plain file at `rawPath` in `folder`, as the disk has it: null when
+ * nothing is there; undefined for anything {@link readFolderFile} is to
+ * follow or refuse (a path it takes no part of, a folder on a link, what is
+ * no plain file).
+ */
+const plainAt = async (
+  folder: OpenFolder,
+  rawPath: string
+): Promise<Stats | null | undefined> => {
+  const rel = folderPath(rawPath);
+  if (!rel || rel instanceof ElysiaStatus) {
+    return;
+  }
+  const dir = await folder.real(dirname(rel));
+  if (dir === undefined) {
+    return;
+  }
+  try {
+    const info = await lstat(join(dir, basename(rel)));
+    return info.isFile() ? info : undefined;
+  } catch (error) {
+    if (isMissing(error)) {
+      return null;
+    }
+    throw error;
+  }
+};
+
+/**
+ * A reader of text files of projects' folders that keeps what `parse` made
+ * of each and parses it again only once its stamp moved: a page of three
+ * hundred decisions stats its files and reads the few that changed. What it
+ * answers is shared by every caller, who changes none of it. A plain file
+ * in a folder on no link is found by its folder's real path; anything else
+ * (a link, a folder, one too large) is {@link readFolderFile}'s to follow or
+ * refuse. Undefined when no file is there.
+ */
+export const makeFolderReads = <T>(parse: (text: string) => T | Promise<T>) => {
+  const kept = new Map<string, { read: T; stamp: string }>();
+  return async (folder: OpenFolder, rawPath: string) => {
+    const { projectId } = folder;
+    const key = `${projectId}/${rawPath}`;
+    const settledBy = Date.now() - STAMP_SETTLED_MS;
+    const info = await plainAt(folder, rawPath);
+    const stamp = info ? stampOf(info, settledBy) : undefined;
+    const held = kept.get(key);
+    if (held && held.stamp === stamp) {
+      return held.read;
+    }
+    kept.delete(key);
+    const words = info === null ? undefined : await wordsAt(projectId, rawPath);
+    if (words === undefined || words instanceof ElysiaStatus) {
+      return words;
+    }
+    const read = await parse(words);
+    if (stamp !== undefined) {
+      kept.set(key, { read, stamp });
+    }
+    return read;
+  };
 };
 
 /**
