@@ -392,7 +392,10 @@
                   class="mark-line m-0 flex items-center gap-items text-tx-2 type-body motion-safe:animate-ns-sec"
                   role="status"
                 >
-                  <LiveDot />
+                  <!-- The agent at work on its start, or a wait before it. -->
+                  {#if sent}<LiveDot />{:else}<Spinner
+                      aria-hidden="true"
+                    />{/if}
                   <span
                     >{sent
                       ? words.ask.startingIn(flow.agent?.name ?? "", flow.place)

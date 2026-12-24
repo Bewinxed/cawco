@@ -13,7 +13,7 @@
   import { iconCardVariants } from "#lib/components/ui/icon-card/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { IconChevronRight } from "#lib/icons.js";
   import { choiceLabel } from "../accounts/model.svelte";
   import ProviderMark from "../accounts/ProviderMark.svelte";
@@ -116,7 +116,9 @@
           />
         {:else}
           <!-- An agent just put there names its providers on its computer's next word. -->
-          <LiveDot /><span>{firstRunWords.signIn.reading}</span>
+          <Spinner aria-hidden="true" /><span
+            >{firstRunWords.signIn.reading}</span
+          >
         {/if}
       </p>
     {/each}

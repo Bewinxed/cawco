@@ -16,6 +16,7 @@
   import { CopyButton } from "#lib/components/ui/copy-button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { IconArrowUpRight } from "#lib/icons.js";
   import { appear } from "#lib/platform/arrives.js";
   import { DeviceFlow } from "../accounts/device.svelte";
@@ -121,7 +122,12 @@
       class="mark-line m-0 flex items-center gap-items text-tx-2 type-body motion-safe:animate-ns-sec"
       role="status"
     >
-      <LiveDot status={link ? "needs" : "working"} />
+      <!-- The page is still opening, or it waits on the person. -->
+      {#if link}
+        <LiveDot status="needs" />
+      {:else}
+        <Spinner aria-hidden="true" />
+      {/if}
       <span>{waits ? words.startsOnceIn : words.waiting}</span>
     </p>
     {#if link}
