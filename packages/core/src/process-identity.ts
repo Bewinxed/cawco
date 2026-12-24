@@ -208,15 +208,9 @@ const sandboxCheck = (
 
 /** `dlsym`'s `RTLD_DEFAULT` (<dlfcn.h>: `((void *) -2)`): every image loaded. */
 const RTLD_DEFAULT = BigInt.asUintN(64, -2n);
-/**
- * The operations asked of, each NUL-ended, with the filter its rules name
- * (WebKit SandboxSPI.h's `enum sandbox_filter_type`: `SANDBOX_FILTER_PATH`
- * second, `SANDBOX_FILTER_GLOBAL_NAME = 2`).
- */
-const OPERATIONS = {
-  lookUp: { operation: Buffer.from("mach-lookup\0"), filter: 2 },
-  write: { operation: Buffer.from("file-write-data\0"), filter: 1 },
-} as const;
+/** The operation asked of, NUL-ended, and the filter its rules name (WebKit SandboxSPI.h's `enum sandbox_filter_type`: `SANDBOX_FILTER_GLOBAL_NAME = 2`). */
+const LOOK_UP = Buffer.from("mach-lookup\0");
+const GLOBAL_NAME = 2;
 /** `sandbox_check`'s answers: the operation allowed, or denied. */
 const SANDBOX_ALLOWS = 0;
 const SANDBOX_DENIES = 1;
@@ -231,22 +225,17 @@ const SANDBOX_DENIES = 1;
 let noReport: number | undefined;
 
 /**
- * macOS: whether process `pid`'s Seatbelt profile lets it `what` (`lookUp`:
- * `mach-lookup` of the Mach service `name`; `write`: `file-write-data` at
- * the path `name`), as the kernel judges it now, whatever the process's
- * environment, parent, session or binary: the profile is the one its sandbox
- * was made with, which every process it forks and execs inherits and none
- * can leave or replace ("sandbox_apply: Operation not permitted" inside one,
- * measured). An unsandboxed process is let do anything. Undefined when there
- * is no such process. Asking needs no privilege: the Mac answered for every
- * process, another user's included. A path is judged as it is now: one that
- * is not there reads as denied (measured: a profile's own writable dir
- * answered 0, a path under it that did not exist 1), so only a path that is
- * there is asked of.
+ * macOS: whether process `pid`'s Seatbelt profile lets it look up the Mach
+ * service `name` (`mach-lookup`), as the kernel judges it now, whatever the
+ * process's environment, parent, session or binary: the profile is the one
+ * its sandbox was made with, which every process it forks and execs inherits
+ * and none can leave or replace ("sandbox_apply: Operation not permitted"
+ * inside one, measured). An unsandboxed process is let do anything.
+ * Undefined when there is no such process. Asking needs no privilege: the
+ * Mac answered for every process, another user's included.
  */
-const seatbeltLets = (
+export const seatbeltLetsLookUp = (
   pid: number,
-  what: keyof typeof OPERATIONS,
   name: string
 ): boolean | undefined => {
   if (noReport === undefined) {
@@ -261,12 +250,11 @@ const seatbeltLets = (
     }
     noReport = readMemory.u32(at, 0);
   }
-  const { operation, filter } = OPERATIONS[what];
   const answer = sandboxCheck(
     pid,
-    operation,
+    LOOK_UP,
     // Its one bit lies apart from every filter type's, so the sum is their OR.
-    filter + noReport,
+    GLOBAL_NAME + noReport,
     Buffer.from(`${name}\0`)
   );
   if (answer === SANDBOX_ALLOWS) {
@@ -274,18 +262,6 @@ const seatbeltLets = (
   }
   return answer === SANDBOX_DENIES ? false : undefined;
 };
-
-/** macOS: whether process `pid`'s Seatbelt profile lets it look up the Mach service `name` ({@link seatbeltLets}). */
-export const seatbeltLetsLookUp = (
-  pid: number,
-  name: string
-): boolean | undefined => seatbeltLets(pid, "lookUp", name);
-
-/** macOS: whether process `pid`'s Seatbelt profile lets it write at `path`, which must be there ({@link seatbeltLets}). */
-export const seatbeltLetsWrite = (
-  pid: number,
-  path: string
-): boolean | undefined => seatbeltLets(pid, "write", path);
 
 const decoder = new TextDecoder();
 

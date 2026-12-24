@@ -56,7 +56,7 @@ import {
   unlinkSync,
   writeSync,
 } from "node:fs";
-import { cpus, getPriority, homedir, setPriority, totalmem } from "node:os";
+import { cpus, getPriority, setPriority, totalmem } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { openLockFile, tryLock, unlock } from "./flock";
@@ -195,39 +195,11 @@ export interface SlotPlace {
   dir: string;
 }
 
-/**
- * The folder of the slots an older build's boundary lets its runs write:
- * the package cache every workspace shared then, `heavy-slots` in it. A
- * boundary its agent started before the slots had a folder of their own
- * ({@link HEAVY_SLOTS_DIR}) refuses that folder (EROFS on Linux, EPERM under
- * Seatbelt), and its runs take their slots here until its agent's update
- * replaces it: two pools for that while, never a run refused for it.
- */
-const OLDER_BOUNDARY_DIR = join(
-  homedir(),
-  ".cawco",
-  "workspace-cache",
-  "heavy-slots"
-);
-
-/** Whether `error` is a write the run's boundary refuses. */
-const refusedHere = (error: unknown): boolean =>
-  error instanceof Error &&
-  "code" in error &&
-  (error.code === "EROFS" || error.code === "EPERM" || error.code === "EACCES");
-
-export const machinePlace = (): SlotPlace => {
-  let dir = HEAVY_SLOTS_DIR;
-  try {
-    makeFolderSync(dir);
-  } catch (error) {
-    if (!(process.env.CAWCO_WORKSPACE && refusedHere(error))) {
-      throw error;
-    }
-    dir = OLDER_BOUNDARY_DIR;
-  }
-  return { dir, count: machineSlots() };
-};
+/** The machine's own slots. */
+export const machinePlace = (): SlotPlace => ({
+  dir: HEAVY_SLOTS_DIR,
+  count: machineSlots(),
+});
 
 /** A held slot: its index, its words for {@link HEAVY_SLOT_ENV}, and its release (the process's end releases it too). */
 export interface SlotLease {

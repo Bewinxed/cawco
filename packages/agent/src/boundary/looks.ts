@@ -67,7 +67,7 @@ import {
 } from "./narrowing";
 import { type Seen, snapshot } from "./place-guard";
 import { formNow, movedParts, USER_LAYER_PART } from "./plan";
-import { busyOld, executors, lookAtPreTag, QUIET_SWEEP_MS } from "./processes";
+import { busyOld, executors, QUIET_SWEEP_MS } from "./processes";
 import { endMembers } from "./sandboxes";
 import {
   forgetRetiring,
@@ -625,9 +625,7 @@ let quietSweeps: Fiber.Fiber<never> | undefined;
  * Starts looking for quiet boundaries every {@link QUIET_SWEEP_MS}
  * ({@link sweepQuiet}), with what the daemon knows holds a workspace, and
  * then at every live workspace's judge ({@link judgesAnswer}); and on macOS
- * ends what boundaries started before this build's membership names left
- * once their workspace went ({@link lookAtPreTag}), and looks at each
- * boundary's folder (watch.ts `watchCloneOf`). Once per agent.
+ * looks at each boundary's folder (watch.ts `watchCloneOf`). Once per agent.
  */
 export const watchQuietBoundaries = (given: BoundaryHolders): void => {
   holders = given;
@@ -635,7 +633,6 @@ export const watchQuietBoundaries = (given: BoundaryHolders): void => {
   if (quietSweeps) {
     return;
   }
-  lookAtPreTag();
   const sweep = Effect.promise(async () => {
     // Each macOS boundary's folder looked at too: a deletion its watchers
     // missed closes its boundary within a sweep (watch.ts `watchCloneOf`).
