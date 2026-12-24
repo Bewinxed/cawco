@@ -10,7 +10,8 @@
    * Every screen is laid out alike: its one line at display size, what
    * answers it under that, what it will use along the foot, and the one act
    * at the foot's end. As the first session starts, the app comes in under
-   * the words and they travel into the conversation as its first message.
+   * the page, which clears off it while the words travel into the
+   * conversation as its first message (words-travel.ts).
    *
    * Caw comes in once, as the computer is met, onto the folder the work
    * goes to (first-run/FolderCards).
@@ -187,6 +188,14 @@
   const sent = $derived(flow.starting);
   /** Its sign-in is done and it goes by itself: the question is over already. */
   const goes = $derived(sent || (waits && step === "ask"));
+  /** The page's line, the one it had once the request is on its way: it goes as it was. */
+  let last = "";
+  const line = $derived.by(() => {
+    if (!goes) {
+      last = title;
+    }
+    return last;
+  });
   const RESTS =
     "transition-opacity duration-(--duration-base) ease-out data-gone:opacity-0";
 
@@ -209,6 +218,9 @@
   }
 
   let field = $state<HTMLTextAreaElement | null>(null);
+  $effect(() => {
+    flow.drawn = field;
+  });
   // The caret is in the request as its screen comes, where that raises no
   // keyboard over it: a phone's comes at the person's tap.
   $effect(() => {
@@ -222,14 +234,18 @@
 
 <main
   aria-label={words.title}
-  class="group/onboarding first-run-type steps-in-page fixed inset-x-0 top-0 h-dvh z-(--layer-sheet) flex flex-col ground-here px-inset pt-host-top pb-safe-inset text-tx desk:px-sections desk:pt-groups"
+  class="group/onboarding first-run-type steps-in-page fixed inset-x-0 top-0 h-dvh z-(--layer-sheet) flex flex-col ground-here px-inset pt-host-top pb-safe-inset text-tx transition-colors duration-(--duration-slow) ease-out data-leaves:pointer-events-none data-leaves:bg-transparent desk:px-sections desk:pt-groups"
   data-keyboard-rides
+  data-leaves={flow.leaves || undefined}
   data-safe-bottom
   data-slot="onboarding"
   out:fades={"--duration-slow"}
   {@attach keyboardRoom}
 >
-  <header class="flex h-control-lg flex-none items-center justify-between">
+  <header
+    class={["flex h-control-lg flex-none items-center justify-between", RESTS]}
+    data-gone={flow.leaves || undefined}
+  >
     <span class="flex items-center mark-inside">
       <img alt="" class="size-icon-20 rounded-xs" src={cawcoIcon} />
       <span class="wordmark">Caw&amp;Co</span>
@@ -253,14 +269,14 @@
         out:crossOut
       >
         <section
-          class="flex min-h-0 flex-1 flex-col gap-groups overflow-y-auto fold-room-groups -mx-inset px-inset desk:-mx-sections desk:px-sections pt-first-top no-scrollbar desk:pt-first-top-desk desk:gap-sections"
+          class="flex min-h-0 flex-1 flex-col gap-groups overflow-y-auto fold-room-groups -mx-inset px-inset desk:-mx-sections desk:px-sections pt-first-top no-scrollbar group-data-leaves/onboarding:overflow-visible desk:pt-first-top-desk desk:gap-sections"
         >
           {#if title}
             <div
               class={[RESTS, screen === "ask" && "first-line-stays"]}
               data-gone={goes || undefined}
             >
-              <Headline id={titleId} text={title} />
+              <Headline id={titleId} text={line} />
             </div>
           {/if}
           {#if screen === "ask"}
@@ -275,24 +291,25 @@
                   act.run?.();
                 }
               }}
-              share={flow.share}
               {waits}
               bind:ref={field}
             />
             {#if asksSignIn && signing}
               <SignInStep labelledby={titleId} {signing} {waits} />
             {:else if goes}
-              <p
-                class="mark-line m-0 flex items-center gap-items text-tx-2 type-body motion-safe:animate-ns-sec"
-                role="status"
-              >
-                <LiveDot />
-                <span
-                  >{sent
-                    ? words.ask.startingIn(flow.agent?.name ?? "", flow.place)
-                    : words.ask.readying(flow.agent?.name ?? "")}</span
+              <div class={RESTS} data-gone={flow.leaves || undefined}>
+                <p
+                  class="mark-line m-0 flex items-center gap-items text-tx-2 type-body motion-safe:animate-ns-sec"
+                  role="status"
                 >
-              </p>
+                  <LiveDot />
+                  <span
+                    >{sent
+                      ? words.ask.startingIn(flow.agent?.name ?? "", flow.place)
+                      : words.ask.readying(flow.agent?.name ?? "")}</span
+                  >
+                </p>
+              </div>
             {/if}
             {#if problem}
               <div class="max-w-measure" in:appear>
@@ -383,8 +400,8 @@
               "@container flex-none max-desk:group-data-on-keyboard/onboarding:hidden",
               RESTS,
             ]}
-            data-gone={sent || undefined}
-            inert={sent}
+            data-gone={goes || undefined}
+            inert={goes}
           >
             <h2 class="m-0 text-tx-2 type-label">
               {words.folders.title(flow.machineName)}
@@ -402,8 +419,8 @@
         {/if}
 
         <footer
-          data-gone={sent || undefined}
-          inert={sent}
+          data-gone={goes || undefined}
+          inert={goes}
           class="transition-opacity duration-(--duration-base) ease-out data-gone:opacity-0 flex flex-none flex-col gap-groups pt-groups desk:pb-groups"
         >
           <div

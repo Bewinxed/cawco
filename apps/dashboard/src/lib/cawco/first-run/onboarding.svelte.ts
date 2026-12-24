@@ -24,7 +24,6 @@ import { onMount, tick, untrack } from "svelte";
 import { z } from "zod";
 import { failureWords } from "#lib/platform/hub-read.js";
 import { newId } from "#lib/platform/id.js";
-import { waiting } from "#lib/platform/motion/share.svelte.js";
 import { goto } from "$app/navigation";
 import { choicesOf } from "../accounts/model.svelte";
 import { fixHarness } from "../harness-block.svelte";
@@ -51,32 +50,16 @@ import {
   parentOf,
 } from "./found";
 import { SigningIn, usualWay } from "./signing-in.svelte";
+import { travel } from "./words-travel";
 
 /** The draft store's box for the first request. */
 const WORDS_BOX = "first-run";
-
-/** How long the conversation has to draw the message the words travel into; past it the screen goes without them. Our call. */
-const LANDS_MS = 1500;
 
 /** How long who signed in is said, where nothing waited on it. Our call. */
 const READ_MS = 1600;
 
 /** How long a request waits, after a sign-in, for the hub to say it can start: its machine reads an account's models in seconds. Past it the page says what holds it. Our call. */
 const READY_MS = 45_000;
-
-/** Once what departed under `key` has been taken by where it lands. */
-const landed = (key: string): Promise<void> =>
-  new Promise((done) => {
-    const until = performance.now() + LANDS_MS;
-    const look = () => {
-      if (waiting(key) && performance.now() < until) {
-        requestAnimationFrame(look);
-      } else {
-        done();
-      }
-    };
-    look();
-  });
 
 /** The screen shown: the first thing not settled. */
 export type OnboardingStep =
@@ -122,8 +105,12 @@ export class Onboarding {
   #came = $state.raw<{ who: string | null } | null>(null);
   /** The session this page is opening. */
   #opened: string | null = null;
-  /** The row the request is sent as, which its words land in. */
+  /** The row the request is sent as, which its words go into. */
   #command = "";
+  /** The request's words as the page draws them. */
+  drawn: HTMLElement | null = null;
+  /** The words are on their way into their conversation: the page clears off the app. */
+  leaves = $state(false);
 
   constructor() {
     const left = parkedStart(spawning.shown);
@@ -540,20 +527,18 @@ export class Onboarding {
     spawning.shown = startSession(this.draft, spawning.shown, this.#command);
   }
 
-  /** The key the words travel under, into the message they became. */
-  readonly share = $derived(`sent:${this.showing ? this.#command : ""}`);
-
   /** The app comes in under this screen on the conversation, and the screen goes once its words have left for it. */
   async #open(id: string, target: string): Promise<void> {
     if (this.#opened === target) {
       return;
     }
     this.#opened = target;
-    const { share } = this;
     firstRunLeaves();
     await tick();
     await goto(conversationHref(target, boardStore.instanceIndex));
-    await landed(share);
+    await travel(this.drawn, this.#command, () => {
+      this.leaves = true;
+    });
     dropStart(id);
     spawning.shown = null;
     this.#over();
