@@ -18,8 +18,8 @@
  *
  * Who is listed: a session the person started (`origin: "person"`) or wrote
  * in (`wroteAt`), never a delegate (it folds under its session) nor one
- * another session took charge of (it folds under that one, which stays
- * listed while the one it holds belongs here), a session
+ * another session took charge of (it folds under that one, which is
+ * listed while the one it holds belongs here, until it is pressed Done), a session
  * continued into another only as that other one (`continuedInto`: the
  * continuation takes its row), and one pressed Done (`doneAt` past the
  * person's last word) only while something of it waits on them (an ask, a
@@ -52,7 +52,7 @@
  * its row shows) says only which part of Older it stands in (`Span`).
  */
 
-import { railParentOf } from "@cawco/core/project-membership";
+import { isDone, railParentOf } from "@cawco/core/project-membership";
 import { personsOwn } from "@cawco/core/protocol";
 import type { NeutralSessionInfo } from "@cawco/core/session-messages";
 import { isHubParent } from "@cawco/core/triggers";
@@ -106,6 +106,8 @@ interface EntryBase {
 /** One session the hub holds, with what its row says. */
 export interface SessionEntry extends EntryBase {
   kind: "session";
+  /** Its own turn is over, or it failed, whatever it directs is doing: Done may be offered. */
+  rests: boolean;
   row: BoardRow;
   /** Every listed row under it, at any depth, that the filter shows (session-filter.svelte.ts): its delegates. */
   under: BoardRow[];
@@ -168,13 +170,9 @@ const needsThem = (row: BoardRow): boolean =>
 const placeOf = (row: BoardRow): number =>
   stamped(row.wroteAt) ? epochOf(row, "wroteAt") : epochOf(row, "createdAt");
 
-/** Pressed Done after the person's last word to it. */
-const done = (row: BoardRow): boolean =>
-  stamped(row.doneAt) && epochOf(row, "doneAt") >= epochOf(row, "wroteAt");
-
-/** Its status in the list's three words: a session it took charge of that waits on the person is its own need. */
-function statusOf(row: BoardRow, under: BoardRow[]): RecentStatus {
-  if (needsThem(row) || takenWaiting(under).length > 0) {
+/** Its own status in the list's three words. */
+function statusOf(row: BoardRow): RecentStatus {
+  if (needsThem(row)) {
     return "needs";
   }
   const live = row.status === "running" || row.status === "moving";
@@ -346,7 +344,7 @@ function wanted(row: BoardRow, from: BoardRow | undefined): boolean {
     return true;
   }
   // Done takes a failed session off as it takes a quiet one.
-  if (done(row)) {
+  if (isDone(row)) {
     return false;
   }
   return isFailed(row) || theirs(row) || (from !== undefined && theirs(from));
@@ -355,7 +353,8 @@ function wanted(row: BoardRow, from: BoardRow | undefined): boolean {
 /**
  * Whether a session stands at the top of Recent (see the module's head).
  * One holding a session it took charge of (`under`) that belongs there for
- * itself stays, whatever became of its own: that one is found under it.
+ * itself is listed though it would not be for its own: that one is found
+ * under it. One pressed Done holds none (core `isAdopted`).
  */
 function listedHere(
   row: BoardRow,
@@ -372,7 +371,7 @@ function listedHere(
     return true;
   }
   return own
-    ? sessions.shown.has(row.id) && (waitsOnReader(row) || !done(row))
+    ? sessions.shown.has(row.id) && (waitsOnReader(row) || !isDone(row))
     : wanted(row, continuedFrom.get(row.id));
 }
 
@@ -431,7 +430,10 @@ export function recentEntries(): RecentEntry[] {
     if (!listedHere(row, delegates, continuedFrom)) {
       continue;
     }
-    const status = statusOf(row, delegates);
+    const own = statusOf(row);
+    // A session it took charge of that waits on the person is said on its row.
+    const waiting = takenWaiting(delegates).length > 0;
+    const status = waiting ? "needs" : own;
     const at = placeOf(row);
     entries.push({
       kind: "session",
@@ -443,7 +445,8 @@ export function recentEntries(): RecentEntry[] {
       at,
       day: dayOf(at, now),
       span: spans.byId.get(row.id) ?? "week",
-      waits: waitsOnReader(row) || takenWaiting(delegates).length > 0,
+      rests: own === "yours" || isFailed(row),
+      waits: waitsOnReader(row) || waiting,
       under: delegates.filter((one) => sessions.shown.has(one.id)),
     });
   }

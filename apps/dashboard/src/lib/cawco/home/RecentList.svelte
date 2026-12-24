@@ -61,7 +61,6 @@
   import SessionRow from "../SessionRow.svelte";
   import SidebarHead from "../SidebarHead.svelte";
   import SidebarPart from "../SidebarPart.svelte";
-  import { isFailed } from "../stores/board.svelte";
   import TreeLine from "../TreeLine.svelte";
   import { type FlatRow, flatTree, headedTree, lineAttrs } from "../tree-lines";
   import FilterMenu from "./FilterMenu.svelte";
@@ -459,9 +458,7 @@
           line={tall ? projectOfRow(row) : ""}
           machineId={row.machineId}
           mark={entry?.mark ?? markOver(row, node.node?.under ?? [])}
-          onarchive={entry &&
-          (entry.status === "yours" || isFailed(row)) &&
-          home.archivable(row)
+          onarchive={entry?.rests && home.archivable(row)
             ? () => archive(home.treeOf(row.id))
             : undefined}
           quiet={!(entry?.status === "needs" || entry?.unread)}

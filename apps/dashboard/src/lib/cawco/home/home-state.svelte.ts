@@ -30,7 +30,6 @@ import type { WaitingOffer } from "@cawco/core/project-conversation";
 import {
   isAdopted,
   projectAt as projectHolding,
-  railParentOf,
   startedUnderOf,
   topsIn,
 } from "@cawco/core/project-membership";
@@ -1096,15 +1095,14 @@ class Home {
   );
 
   /**
-   * What hangs directly under each session, as every list nests it (a
-   * session's delegates, the sessions it took charge of, the runs the hub
-   * started about it): core
-   * `railParentOf`.
+   * What was started directly under each session (its delegates, the runs
+   * the hub started about it; core `startedUnderOf`): what archiving it
+   * takes. A session it only took charge of is the person's own, and stays.
    */
   readonly #children = $derived.by(() => {
     const children = new Map<string, string[]>();
     for (const row of boardStore.instanceIndex.byId.values()) {
-      const parent = railParentOf(row, boardStore.rowOf);
+      const parent = startedUnderOf(row);
       if (parent) {
         const held = children.get(parent);
         if (held) {
@@ -1136,7 +1134,7 @@ class Home {
   }
 
   /**
-   * A row and everything under it, listed or not (the Filter menu hides
+   * A row and everything started under it, listed or not (the Filter menu hides
    * rows, not what they are): what archiving a parent takes off Recent.
    */
   treeOf(id: string): string[] {
