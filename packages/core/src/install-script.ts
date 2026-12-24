@@ -1,9 +1,14 @@
 import { GITHUB_API_VERSION } from "@cawco/providers/github/client";
 import { AGENT_BUNDLE, AGENT_BUNDLE_EXECUTABLE } from "./agent-bundle";
+import { BROWSER_GATE_PORT } from "./browser";
 import { CAWCO_ENV } from "./cawco-env";
 import { INSTALL_CODE_ENV, INSTALLER_CONTRACT } from "./install";
 import { INSTALL_STEP_PREFIX } from "./join";
-import { CAWCO_HUB_PORT, CAWCO_LOCAL_DASHBOARD_PORT } from "./ports";
+import {
+  CAWCO_HUB_PORT,
+  CAWCO_LOCAL_DASHBOARD_PORT,
+  CAWCO_MCP_DEFAULT_PORT,
+} from "./ports";
 import { RELEASE_PUBLIC_KEY } from "./release-key";
 import { shellQuote } from "./shell-quote";
 import { connectWords } from "./words/connect";
@@ -189,6 +194,16 @@ const FIRST: Flavour = {
  * stopped or fail and CawCo stays. Run on a machine that already
  * has CawCo it reports the installed version and changes nothing, except that
  * the hub's own script moves a machine joined to a different hub.
+ *
+ * One user has one CawCo: its services have fixed names under the user's
+ * service manager (agent service-manager/names.ts), whatever folder they were
+ * installed from, so a second install from another folder would stop the
+ * first's and its undo would remove them. What the service manager holds under
+ * those names is read, and an install that is not this folder's is said and
+ * left alone. Another user's CawCo has services of its own, and its agent the
+ * ports this one's would need. The build asks the same of the names itself
+ * before it touches one (agent service-manager/install.ts `refuseOthers`), an
+ * undo's `service uninstall` included.
  *
  * A first hub's script is read by a person, so it says each step it waits on
  * and what needs them, and writes the rest to a log whose path a failure
@@ -379,6 +394,40 @@ ${flavour.checksChannel}
     fi
   else
     command -v launchctl >/dev/null 2>&1 || fail "launchctl is missing; CawCo needs launchd on a Mac."
+  fi
+
+  # The names of CawCo's services are the user's, whichever folder they run from: a CawCo in another folder that has
+  # them is left alone. Its folder is the one its services' wrapper is in; a checkout's have none, so their file is said.
+  same_folder() {
+    [ "$1" = "$2" ] || { [ -d "$1" ] && [ -d "$2" ] && [ "$(cd "$1" && pwd -P)" = "$(cd "$2" && pwd -P)" ]; }
+  }
+  OURS=0
+  for service in hub preview dashboard agent; do
+    if [ "$OS" = darwin ]; then
+      held="$(launchctl print "gui/$(id -u)/dev.cawco.$service" 2>/dev/null)" || continue
+      from="$(printf '%s\\n' "$held" | sed -n 's|^[[:space:]]*\\(/.*/cawco/binary\\)/run$|\\1|p' | head -n 1)"
+      file="$(printf '%s\\n' "$held" | sed -n 's|^[[:space:]]*path = ||p' | head -n 1)"
+    else
+      held="$(XDG_RUNTIME_DIR="\${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" systemctl --user show -p FragmentPath -p ExecStart "cawco-$service.service" 2>/dev/null)" || continue
+      from="$(printf '%s\\n' "$held" | sed -n 's|^ExecStart={ path=\\(/.*/cawco/binary\\)/run ;.*|\\1|p' | head -n 1)"
+      file="$(printf '%s\\n' "$held" | sed -n 's|^FragmentPath=||p' | head -n 1)"
+      [ -n "$file" ] || continue
+    fi
+    if [ -n "$from" ] && same_folder "$from" "$ROOT"; then
+      OURS=1
+    else
+      from="\${from:-\${file:-dev.cawco.$service}}"
+      fail "${connectWords.otherInstall("$from")}"
+    fi
+  done
+  # Another user's CawCo: its agent holds the ports this one's can't start without, its sessions' gateway and its
+  # browsers' gate. curl says 7 where nothing listens.
+  if [ "$OURS" = 0 ] && [ -z "$UPGRADE_FROM" ]; then
+    for port in "\${${CAWCO_ENV.mcpPort}:-${CAWCO_MCP_DEFAULT_PORT}}" "\${${CAWCO_ENV.browserGatePort}:-${BROWSER_GATE_PORT}}"; do
+      answered=0
+      curl -s --noproxy '*' -m 5 -o /dev/null "http://127.0.0.1:$port/" || answered=$?
+      [ "$answered" = 7 ] || fail "${connectWords.portTaken("$port")}"
+    done
   fi
 
   # An existing command by this name that this installer did not make is left alone.

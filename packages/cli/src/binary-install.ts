@@ -10,6 +10,7 @@ import { appendFileSync, existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { platform } from "node:os";
 import {
+  refuseOthers,
   requireLinger,
   systemdActive,
 } from "@cawco/agent/service-manager/install";
@@ -209,6 +210,7 @@ export async function setupBinary(
   if (unknown) {
     throw new Error(unknown);
   }
+  await refuseOthers(SERVICE_IDS);
   try {
     await bringUp(options);
   } catch (error) {
@@ -224,6 +226,7 @@ export async function rejoinBinary(hubUrl: string): Promise<void> {
   if (!installed) {
     throw new Error("This machine has no binary installation");
   }
+  await refuseOthers(["agent"]);
   const note = noteTo(undefined);
   await writeJsonAtomic(installationPath(), { ...installed, hubUrl });
   await keepJoinedHub(hubUrl);

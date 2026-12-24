@@ -167,7 +167,7 @@ const LaunchdStartSchema = z.object({
 type LaunchdStart = z.infer<typeof LaunchdStartSchema>;
 
 /** Where the job `label`'s start record is. */
-const launchdStartPath = (label: string): string =>
+export const launchdStartPath = (label: string): string =>
   join(homedir(), ".cawco", "launchd", `${label}.start.json`);
 
 /** `value` as XML text: the one escape every plist CawCo writes goes through. */

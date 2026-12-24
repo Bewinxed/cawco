@@ -34,6 +34,12 @@ export const connectWords = {
   /** The install script on a machine that already runs CawCo. */
   alreadyInstalled:
     "Updates are installed from the CawCo app, automatically when this machine is idle or with Install now. Nothing was changed.",
+  /** An install, or a service command, that would take the services of a CawCo it didn't install: from another user folder, or a checkout. */
+  otherInstall: (where: string) =>
+    `Another CawCo already runs for this user on this computer, from ${where}. Both would have the same services, so this one would take its place. That one was left as it is, and nothing was changed. To use it, open a new terminal and run: cawco open. To put this one in its place, run there: cawco service uninstall, which stops that one and keeps its data. Then run this again.`,
+  /** An install on a computer where something already holds the port every CawCo's agent answers its sessions on: another user's CawCo, as a rule. */
+  portTaken: (port: string) =>
+    `Something on this computer already uses port ${port}, which CawCo needs. If another user of this computer runs CawCo, the computer has one already: use that one. If it is another program, stop it, then run this again. Nothing was installed.`,
   /** Where the builds the fleet runs are chosen. */
   updatesPlace: configurePage("updates"),
   /** Its every way in: the button, the window's first title, its Needs you row ("Add machine · over SSH"). */
