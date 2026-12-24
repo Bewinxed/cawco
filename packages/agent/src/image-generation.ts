@@ -14,7 +14,7 @@ import {
 } from "@cawco/core/image-generation";
 import { imageGenerationWords } from "@cawco/core/words/image-generation";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import { imageSize } from "image-size";
 import type { AgentPorts } from "./agent-ports";
 import { runPromise } from "./daemon-runtime";
@@ -25,7 +25,7 @@ import {
   type MadeImage,
   type ReferenceImage,
 } from "./image-providers/provider";
-import { imageProvider } from "./image-providers/registry";
+import { imageProvider, otherProvidersReady } from "./image-providers/registry";
 import {
   admitFiles,
   type Kept,
@@ -187,7 +187,6 @@ async function referenceImages(
       total > provider.referenceBytes.total
     ) {
       throw refusal(
-        provider,
         imageGenerationWords.referenceTooBig(
           provider.id,
           provider.referenceBytes.each,
@@ -219,14 +218,17 @@ function modelOf(provider: ImageProvider, asked: string | undefined): string {
   return asked;
 }
 
-/** `error` as a refusal of `provider`'s, naming each other provider and how to ask for it. */
-const refusal = (provider: ImageProvider, error: unknown): Error =>
-  new Error(
-    imageGenerationWords.refused(
-      provider.id,
-      error instanceof Error ? error.message : String(error)
-    )
-  );
+/** A provider's own refusal of the call, in words: said to the caller with the providers that can make the image instead ({@link generateImage}). */
+class ProviderRefused extends Schema.TaggedError<ProviderRefused>()(
+  "ProviderRefused",
+  { message: Schema.String }
+) {}
+
+/** `error` as a provider's refusal. */
+const refusal = (error: unknown): ProviderRefused =>
+  new ProviderRefused({
+    message: error instanceof Error ? error.message : String(error),
+  });
 
 /** image-size's type of each format CawCo keeps. */
 const FORMAT_OF: Readonly<Record<string, ImageFormat>> = {
@@ -247,7 +249,7 @@ function readImage(
   }
   const format = read?.type ? FORMAT_OF[read.type] : undefined;
   if (!(read && format && read.width && read.height)) {
-    throw refusal(provider, imageGenerationWords.notAnImage(provider.id));
+    throw refusal(imageGenerationWords.notAnImage(provider.id));
   }
   return { format, width: read.width, height: read.height };
 }
@@ -277,13 +279,45 @@ function made(
  * accepts, its pre-flight ({@link ImageProvider.readiness}), the references
  * read, the run under the one timeout, the image's own format and size, and
  * the exclusive write. Nothing is uploaded or requested before the
- * pre-flight passes, and nothing moves the call to another provider.
+ * pre-flight passes, and nothing moves the call to another provider: a
+ * provider's refusal names the others that can make the image here now
+ * (image-providers/registry.ts `otherProvidersReady`).
  * Credentials stay with the provider on this machine; the hub receives only
  * the saved path. `bound`: the workspace the session runs in, or null
  * ({@link outputOf}); `project`: its project's id, or null
  * ({@link referenceImages}).
  */
 export async function generateImage(
+  ports: Pick<AgentPorts, "borrowAsk">,
+  cwd: string,
+  asked: ImageGenerationRequest,
+  bound: WorkspaceRef | null,
+  project: string | null
+): Promise<GeneratedImage> {
+  const provider = imageProvider(asked.provider);
+  try {
+    return await imageThrough(provider, ports, cwd, asked, bound, project);
+  } catch (error) {
+    if (!(error instanceof ProviderRefused)) {
+      throw error;
+    }
+    throw new Error(
+      imageGenerationWords.refused(
+        error.message,
+        await otherProvidersReady(
+          provider.id,
+          asked.reference_images?.length ?? 0,
+          ports
+        )
+      ),
+      { cause: error }
+    );
+  }
+}
+
+/** {@link generateImage} on `provider`, its refusals its own ({@link ProviderRefused}). */
+async function imageThrough(
+  provider: ImageProvider,
   ports: Pick<AgentPorts, "borrowAsk">,
   cwd: string,
   asked: ImageGenerationRequest,
@@ -298,7 +332,6 @@ export async function generateImage(
   validateSize(args.size);
   const kept = outputOf(cwd, args.output_path, bound);
   const output = kept.shown;
-  const provider = imageProvider(args.provider);
   const model = modelOf(provider, args.model);
   const references = args.reference_images ?? [];
   for (const reference of references) {
@@ -306,14 +339,13 @@ export async function generateImage(
   }
   if (references.length > provider.references) {
     throw refusal(
-      provider,
       imageGenerationWords.tooManyReferences(provider.id, provider.references)
     );
   }
   // Before any reference is read or any image request goes out.
   const readiness = await provider.readiness(ports);
   if (!readiness.ready) {
-    throw refusal(provider, readiness.reason);
+    throw refusal(readiness.reason);
   }
   const read = await referenceImages(cwd, references, bound, project, provider);
   if (!bound) {
@@ -336,7 +368,7 @@ export async function generateImage(
         references: read,
       })
     ).catch((error: unknown) => {
-      throw refusal(provider, error);
+      throw refusal(error);
     });
     const { format, width, height } = readImage(provider, image.bytes);
     const saved = keptAs(kept, format);
