@@ -148,8 +148,6 @@ import type {
 import {
   artifactLink,
   decisionLink,
-  decisionReference,
-  parseReference,
   sessionLink,
 } from "@cawco/core/references";
 import { reservedShape } from "@cawco/core/reserved-shape";
@@ -198,7 +196,7 @@ import {
   PROGRAM_FILE,
   readKept,
 } from "../decision-program";
-import { HANDLE_MIN } from "../handles";
+import { cardNamed, pinAmong, pinArtifact } from "../handles";
 import { boardTitle, sessionLabel } from "../labels";
 import type { HubTimer } from "../lifetime";
 import { nextTurn } from "../next-turn";
@@ -483,30 +481,14 @@ const jsonFile = (value: unknown): Buffer =>
   Buffer.from(`${JSON.stringify(value, null, 2)}\n`);
 /** A decision page's choice, as the kit marks it (`data-cawco-choice="<id>"`). */
 const CHOICE_ATTRIBUTE = /\bdata-cawco-choice="([^"]+)"/gu;
-/** A markdown link's destination, the last one in `text`. */
-const LINK_DESTINATION = /\]\((cawco:[^)\s]+)\)\s*$/u;
-
 /**
  * The artifact and question key `asked` names (`question_close`): a card's
- * link or `<page>#<card>` (`card:<id>`), else an artifact's link, name or
- * handle (`judge`). A link is read bare or as its markdown.
+ * link or `<page>#<card>` (`card:<id>`, handles.ts `cardNamed`), else an
+ * artifact's link, name or handle (`judge`).
  */
 const questionKeyOf = (asked: string): [artifact: string, key: string] => {
-  const trimmed = asked.trim();
-  const ref = parseReference(LINK_DESTINATION.exec(trimmed)?.[1] ?? trimmed);
-  if (ref?.kind === "decision") {
-    const card = decisionReference(ref.id);
-    if (card) {
-      return [card.artifact, `card:${card.card}`];
-    }
-  }
-  if (ref?.kind === "artifact") {
-    return [ref.id, "judge"];
-  }
-  const hash = trimmed.lastIndexOf("#");
-  return hash > 0
-    ? [trimmed.slice(0, hash), `card:${trimmed.slice(hash + 1)}`]
-    : [trimmed, "judge"];
+  const card = cardNamed(asked);
+  return card ? [card.artifact, `card:${card.card}`] : [asked, "judge"];
 };
 /** Newest made first; one id before another at the same time, so a cursor stands between any two. */
 const newestFirst = (a: ArtifactRow, b: ArtifactRow): number =>
@@ -803,7 +785,6 @@ const saySend = (
 const createdExtras = ({
   broken,
   stage,
-    beyond,
   weight,
 }: {
   broken: PageBroken | undefined;
@@ -822,6 +803,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   const lastTouched = db.lastTouched();
   const {
     above,
+    beyond,
     deletable,
     embeds,
     holder,
@@ -1421,18 +1403,29 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * ({@link readable}), so a pin the session reads is one it answers.
    * Refused when none holds it.
    */
-  const pinOf = (instance: InstanceRow, pinId: string) => {
-    const handle = pinId.length >= HANDLE_MIN && pinId.length < 36;
+  const pinOf = (instance: InstanceRow, asked: string) => {
+    // A pin's link names its artifact, which is read as any artifact named to a tool is.
+    const artifact = pinArtifact(asked);
+    if (artifact !== undefined) {
+      const row = readable(instance, artifact);
+      if (row instanceof ElysiaStatus) {
+        return row;
+      }
+      const pin = pinAmong(asked, row, [
+        ...readPins(docs.doc(row.id)).values(),
+      ]);
+      return pin
+        ? { pin, row }
+        : problem(404, {
+            code: "artifact-pin-unknown",
+            detail: artifactToolWords.pinNotOn(asked, row.name),
+          });
+    }
     const among = (rows: ArtifactRow[]) => {
       for (const row of rows) {
-        const doc = docs.doc(row.id);
-        const pin =
-          readPin(doc, pinId) ??
-          (handle
-            ? [...readPins(doc).values()].find((one) =>
-                one.id.startsWith(pinId)
-              )
-            : undefined);
+        const pin = pinAmong(asked, row, [
+          ...readPins(docs.doc(row.id)).values(),
+        ]);
         if (pin) {
           const read = readable(instance, row.id);
           return read instanceof ElysiaStatus ? read : { pin, row: read };
@@ -1445,7 +1438,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       among(beyond(instance)) ??
       problem(404, {
         code: "artifact-pin-unknown",
-        detail: artifactToolWords.noPin(pinId),
+        detail: artifactToolWords.noPin(asked),
       })
     );
   };
@@ -2302,17 +2295,13 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       });
     }
     if (asked.pin !== undefined) {
-      const wanted = asked.pin;
-      const pins = readPins(docs.doc(row.id));
-      const pin =
-        pins.get(wanted) ??
-        (wanted.length >= HANDLE_MIN
-          ? [...pins.values()].find((one) => one.id.startsWith(wanted))
-          : undefined);
+      const pin = pinAmong(asked.pin, row, [
+        ...readPins(docs.doc(row.id)).values(),
+      ]);
       if (!pin) {
         return problem(404, {
           code: "artifact-cite-no-pin",
-          detail: artifactToolWords.citeNoPin(wanted, row.name),
+          detail: artifactToolWords.citeNoPin(asked.pin, row.name),
         });
       }
       const his = pin.thread.filter((entry) => entry.by === "person");

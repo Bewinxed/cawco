@@ -79,7 +79,11 @@ import {
 } from "./presenters/tasks";
 import type { RoutineInput, RoutinePatch, Routines } from "./routines";
 import { appleSuggestion } from "./runs-on";
-import { anotherProjectRefused, normaliseTaskRef } from "./task-file";
+import {
+  anotherProjectRefused,
+  linkedTodo,
+  normaliseTaskRef,
+} from "./task-file";
 import { TASK_PAGE, taskPage } from "./task-pages";
 import { TASK_TOOL_NAMES } from "./task-tool-names";
 import { sessionActor, type Tasks, type TaskView } from "./tasks";
@@ -416,13 +420,17 @@ const stepParameter = () =>
       .trim()
       .min(1)
       .optional()
-      .describe("Its task (tsk-12); a to-do's defaults to your work item's."),
+      .describe(
+        "Its task, by id (tsk-12) or link; a to-do's defaults to your work item's."
+      ),
     todo: z
       .string()
       .trim()
       .min(1)
       .optional()
-      .describe("A to-do of it (td-3): completing the step ticks it."),
+      .describe(
+        "A to-do of it, by id (td-3) or link: completing the step ticks it."
+      ),
     status: z.enum(PLAN_STEP_STATUSES),
     depth: z.number().int().min(0).optional(),
     priority: z.enum(PLAN_STEP_PRIORITIES).optional(),
@@ -465,14 +473,25 @@ const handleOf = (
     note?: string;
   },
   index: number,
-  own: string | null
+  own: string | null,
+  projectId: string
 ) => {
   if (step.note) {
     return step.note;
   }
-  const given = step.task ?? (step.todo ? own : null);
+  // A to-do's link names its task with it, in either field.
+  const linked = linkedTodo(step.todo ?? step.task ?? "");
+  const todo = linked?.todo ?? step.todo;
+  const given = linked?.task ?? step.task ?? (todo ? own : null);
   if (!given) {
     return namesNothing(index);
+  }
+  const another = anotherProjectRefused(
+    projectId,
+    linked && step.todo ? step.todo : (step.task ?? "")
+  );
+  if (another) {
+    return another;
   }
   const task = normaliseTaskRef(given);
   if (!task) {
@@ -481,7 +500,7 @@ const handleOf = (
       detail: `Step ${index + 1} names “${given}”, which is no task: name it as tsk-12.`,
     });
   }
-  return stepHandle({ task, ...(step.todo ? { todo: step.todo } : {}) });
+  return stepHandle({ task, ...(todo ? { todo } : {}) });
 };
 
 /**
@@ -559,7 +578,8 @@ const keptWaitOf = (
 const stepsOf = async (
   written: (z.infer<ReturnType<typeof stepParameter>> & Noted)[],
   stepWait: (written: string) => ReturnType<Tasks["keptWait"]>,
-  own: string | null
+  own: string | null,
+  projectId: string
 ) => {
   const now = Date.now();
   const bounds = boundsOf(written);
@@ -573,7 +593,7 @@ const stepsOf = async (
   const steps: WrittenStep[] = [];
   for (const [index, step] of written.entries()) {
     const depth = step.depth ?? 0;
-    const id = handleOf(step, index, own);
+    const id = handleOf(step, index, own, projectId);
     if (id instanceof ElysiaStatus) {
       return id;
     }
@@ -1119,7 +1139,8 @@ export function taskTools(
     const written = await stepsOf(
       steps,
       context.stepWait ?? ((step) => Promise.resolve(step)),
-      context.workItemTask
+      context.workItemTask,
+      context.recordsProject
     );
     if (written instanceof ElysiaStatus) {
       return written;
@@ -1638,9 +1659,7 @@ export function taskTools(
           .describe(
             "Its id, like tsk-12, or its link, cawco:task/<project>/tsk-12; default your work item's. An orchestrator names any. One call's changes land together."
           ),
-        tick: lines(
-          "To-dos by id (td-3, what ends its link) or position (2.1)."
-        ),
+        tick: lines("To-dos by id (td-3), link or position (2.1)."),
         untick: lines("As tick."),
         add: z
           .array(
@@ -1654,7 +1673,7 @@ export function taskTools(
         edit: z
           .array(z.object({ todo: z.string(), text: z.string() }))
           .optional()
-          .describe("Rewords a to-do, by id or position."),
+          .describe("Rewords a to-do, by id, link or position."),
       },
       async ({ task, steps, ...changes }) => {
         if (steps !== undefined) {

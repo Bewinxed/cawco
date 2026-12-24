@@ -680,8 +680,7 @@ export const designMap = {
   },
 };
 
-// @limit external: pin is a handle of 6 or more characters (handles.ts) or a UUID of 36
-const pin = z.string().min(6).max(36).describe("Its handle or id.");
+const pin = z.string().min(1).describe("Its handle, id or cawco: link.");
 
 export const commentRead = {
   name: "comment_read" as const,
@@ -775,7 +774,9 @@ export const recordPick = {
   input: {
     card: z
       .string()
-      .describe("<page>#<card>, or a question's request id (ask_…)."),
+      .describe(
+        "<page>#<card> or the card's link, or a question's request id (ask_…)."
+      ),
     options: z
       .array(z.string().min(1))
       .min(1)
@@ -805,7 +806,7 @@ export const settle = {
   description:
     "Picks an option on a decision card that the project's Who decides gives you as a member. Use it on a card of yours whose kind goes to the agent that asked, or on a card the hub sent you to settle.",
   input: {
-    card: z.string().describe("<page>#<card>."),
+    card: z.string().describe("<page>#<card>, or the card's link."),
     option: z.string().min(1).describe("Its id."),
     why: z.string().min(1).describe("One sentence: the fact that decides it."),
     sources: z

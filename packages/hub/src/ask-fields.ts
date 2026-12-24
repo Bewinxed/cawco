@@ -7,9 +7,7 @@
 
 import { type QuestionInput, UserQuestionShape } from "@cawco/core/asks";
 import { z } from "zod";
-
-/** A task's handle, as a project numbers its tasks. */
-const TASK_HANDLE = /^tsk-\d+$/u;
+import { normaliseTaskRef } from "./task-file";
 
 /** An option's `recommended` as every tool that asks takes it, described for the agent. */
 export const QUESTION_OPTION_RECOMMENDED = z
@@ -47,7 +45,20 @@ const FIELDS = {
   blocks: z.boolean(),
   waiting: z.string().trim().min(1).optional(),
   meanwhile: z.string().trim().min(1).optional(),
-  task: z.string().regex(TASK_HANDLE).optional(),
+  task: z
+    .string()
+    .transform((written, ctx) => {
+      const task = normaliseTaskRef(written);
+      if (task === undefined) {
+        ctx.addIssue({
+          code: "custom",
+          message: `“${written}” is no task: name it by its id, like tsk-12, or its link.`,
+        });
+        return z.NEVER;
+      }
+      return task;
+    })
+    .optional(),
 };
 
 /** The fields of a question to the person as `ask` takes them, each described. */
@@ -64,7 +75,9 @@ export const QUESTION_FIELDS = {
   meanwhile: FIELDS.meanwhile.describe(
     'Without blocks: what you go ahead with meanwhile, your assumption, e.g. "Going ahead with 90 days, then 410".'
   ),
-  task: FIELDS.task.describe("The task it is about; default your own."),
+  task: FIELDS.task.describe(
+    "The task it is about, by id or link; default your own."
+  ),
 };
 
 /** A question as one object, for a tool whose own description says it takes `ask`'s fields. */

@@ -242,6 +242,9 @@ export const artifactToolWords = {
   /** A pin on no artifact the session reads: its own, its delegation tree's, its project's pages, what its project's cold sessions left. */
   noPin: (pin: string) =>
     `No artifact this session reads holds pin ${pin}: not its own, its line's, its project's pages or what its project's cold sessions left. comment_read with the artifact lists its pins with their ids.`,
+  /** A pin's link or `<artifact>/<number>` whose artifact, `name`, holds no such pin. */
+  pinNotOn: (pin: string, name: string) =>
+    `${name} holds no pin ${pin}. comment_read with the artifact lists its pins, resolved ones with filter "all".`,
   /** A delete asked up the tree of an artifact whose maker's work item is still live: `whose` names it and its maker. */
   makerDeletes: (whose: string) =>
     `${whose}, and its work item is still live: that session deletes it now (a handoff asks it to). Once its item ends (done, failed or cancelled), you, above it, can delete it.`,

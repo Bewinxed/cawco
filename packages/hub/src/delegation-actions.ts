@@ -185,8 +185,8 @@ const onlineNames = (machines: Machine[]): string =>
   );
 
 /**
- * The one machine `target` names: its machineId, its hostname, or that
- * hostname as the fleet shows it (without `.local`), case aside. An unknown,
+ * The one machine `target` names: its machineId, its link, its hostname, or
+ * that hostname as the fleet shows it (without `.local`), case aside. An unknown,
  * ambiguous or (unless `offline`) offline name is refused with the machines
  * online now.
  */
@@ -195,7 +195,7 @@ export function resolveMachine(
   target: string,
   offline = false
 ): Machine {
-  const needle = target.trim().toLowerCase();
+  const needle = mentioned(target);
   const matches = machines.filter(
     (machine) =>
       machine.machineId.toLowerCase() === needle ||

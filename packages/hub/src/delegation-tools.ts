@@ -59,6 +59,7 @@ import type {
 } from "./delegation-actions";
 import { decodeCursor } from "./find";
 import { handedInputsListed } from "./handed-input";
+import { cardNamed } from "./handles";
 import { type Presenter, sentence, toolOn } from "./mcp-tool";
 import {
   artifactAskedWords,
@@ -122,13 +123,15 @@ const ISO_TIME =
 /** A day, as `find` and `list_sessions` take `since`. */
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 
-/** A `<page>#<card>` read as its page and its card; thrown in words when it names no card. */
+/** A card's link or `<page>#<card>` (handles.ts `cardNamed`) read as its page and its card; thrown in words when it names no card. */
 const pageCard = (ref: string): [string, string] => {
-  const hash = ref.lastIndexOf("#");
-  if (hash <= 0 || hash === ref.length - 1) {
-    throw new Error(`“${ref}” names no card: write <page>#<card>.`);
+  const named = cardNamed(ref);
+  if (!named) {
+    throw new Error(
+      `“${ref}” names no card: write <page>#<card>, or the card's link.`
+    );
   }
-  return [ref.slice(0, hash), ref.slice(hash + 1)];
+  return [named.artifact, named.card];
 };
 
 /** `list_sessions`'s `since`: its day's first ms in UTC, or the refusal with one call that works. */

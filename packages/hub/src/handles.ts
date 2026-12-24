@@ -9,7 +9,12 @@
  * only its own scope (which candidates the caller may name).
  */
 
-import { referenceHandle, referenceIn } from "@cawco/core/references";
+import {
+  decisionReference,
+  pinReference,
+  referenceHandle,
+  referenceIn,
+} from "@cawco/core/references";
 import { namedAndMore } from "@cawco/providers/names";
 
 /** The fewest characters of an id that name it. */
@@ -61,6 +66,65 @@ export const handleId = (asked: string): string => {
   const lower = mentioned(asked);
   return lower.slice(lower.lastIndexOf("#") + 1);
 };
+
+/**
+ * The decision card `asked` names, its page as written: by its link
+ * (`cawco:decision/<page>/<card>`), or as `<page>#<card>`; null when it
+ * names none.
+ */
+export const cardNamed = (
+  asked: string
+): { artifact: string; card: string } | null => {
+  const linked = referenceIn(asked);
+  if (linked) {
+    return linked.kind === "decision" ? decisionReference(linked.id) : null;
+  }
+  const trimmed = asked.trim();
+  const hash = trimmed.lastIndexOf("#");
+  return hash > 0 && hash < trimmed.length - 1
+    ? { artifact: trimmed.slice(0, hash), card: trimmed.slice(hash + 1) }
+    : null;
+};
+
+/**
+ * The pin `asked` names by where it stands, its artifact as written: by its
+ * link (`cawco:pin/<artifact>/<number>`), or as `<artifact>/<number>`; null
+ * for one named by its own id or handle.
+ */
+const pinPlace = (
+  asked: string
+): { artifact: string; number: number } | null => {
+  const linked = referenceIn(asked);
+  if (linked && linked.kind !== "pin") {
+    return null;
+  }
+  return pinReference(linked?.id ?? asked.trim());
+};
+
+/**
+ * The pin of artifact `artifact`'s `pins` that `asked` names: by where it
+ * stands ({@link pinPlace}, on this artifact alone), else by its id or
+ * handle ({@link byId}). Undefined when it names none, or several.
+ */
+export const pinAmong = <T extends { id: string; number: number }>(
+  asked: string,
+  artifact: { id: string; name: string },
+  pins: readonly T[]
+): T | undefined => {
+  const place = pinPlace(asked);
+  if (place) {
+    const here =
+      byId(place.artifact, [artifact], (one) => one.id).length > 0 ||
+      mentioned(place.artifact) === artifact.name.toLowerCase();
+    return here ? pins.find((pin) => pin.number === place.number) : undefined;
+  }
+  const found = byId(asked, pins, (pin) => pin.id);
+  return found.length === 1 ? found[0] : undefined;
+};
+
+/** The artifact a pin's link stands on, as written; undefined for a pin named by its id or handle. */
+export const pinArtifact = (asked: string): string | undefined =>
+  pinPlace(asked)?.artifact;
 
 /** Whether `asked` can name a thing by a prefix of its id: {@link HANDLE_MIN} or more hex characters. */
 export const isHandle = (asked: string): boolean => {
