@@ -95,7 +95,7 @@ export type SupportedCommands = SlashCommand[];
 export type AuthState =
   "authenticated" | "unauthenticated" | "unreadable-credentials";
 
-/** A parked permission's answer. `remember` is opencode's "always". */
+/** A parked permission's answer. */
 export type PermissionResult =
   | {
       behavior: "allow";
@@ -106,6 +106,7 @@ export type PermissionResult =
        * adapter that reads one narrows it where it reads.
        */
       updatedPermissions?: unknown[];
+      /** "Always allow": the harness saves the grants the ask's card named (core standing-grants.ts). An ask that named none is allowed once. */
       remember?: boolean;
       toolUseID?: string;
     }

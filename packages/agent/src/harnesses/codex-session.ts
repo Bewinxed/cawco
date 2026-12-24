@@ -63,12 +63,13 @@ import {
 } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
 import { withSkillMarkers } from "@cawco/core/skill-words";
+import type { StandingGrant } from "@cawco/core/standing-grants";
 import { MINUTE_MS } from "@cawco/core/time";
 import { withPastedText } from "@cawco/core/transcript-rules";
 import { pricedRequest } from "@cawco/core/usage/pricing";
 import { deniedToolWords } from "@cawco/core/words/denied-tools";
 import { workWords } from "@cawco/core/words/work";
-import { Deferred, Exit } from "effect";
+import { Deferred, Exit, Option, Schema } from "effect";
 import { runPromise } from "../daemon-runtime";
 import { delegationMcp, MCP_SERVER_NAME } from "../delegation";
 import { withFleetNamed } from "../fleet-named";
@@ -164,19 +165,69 @@ const ASK_INSTEAD = deniedToolWords.questionInstead(
   askToolOn(CODEX.kind)
 );
 
-/** What Codex is answered for an ask of `kind` the person settled with `result`. */
-const answerOf = (kind: ParkedAsk["kind"], result: PermissionResult) => {
+/**
+ * What Codex remembers of an approval for the rest of its process, by the
+ * thing approved (codex 0.169.0, core/src/tools/approvals.rs `cache_keys`):
+ * a command, with the folder it runs in; each file of an edit; an MCP
+ * server's tool, where its ask says so ({@link mcpGrants}). It is kept in
+ * memory, so a session resumed asks again. A command is remembered this way
+ * rather than by the policy amendment Codex names with some commands: that
+ * one allows every command that starts so, in every project, for good. What
+ * Codex holds is one thread's, so a subagent's ask offers none.
+ */
+const CODEX_REACH = "restart" satisfies StandingGrant["scope"];
+
+/** A command's ask Codex remembers: one of the model's own, neither input to a running command nor a network prompt, which it keys by nothing. */
+const commandGrants = (
+  params: V2.CommandExecutionRequestApprovalParams
+): StandingGrant[] =>
+  params.kind === "command" && params.command && !params.networkApprovalContext
+    ? [{ kind: "command", scope: CODEX_REACH }]
+    : [];
+
+/** What an MCP tool's approval says of itself (codex 0.169.0, protocol/src/mcp_approval_meta.rs): its tool, and how long Codex can remember it. */
+const McpApproval = Schema.Struct({
+  codex_approval_kind: Schema.Literal("mcp_tool_call"),
+  persist: Schema.Union([Schema.String, Schema.Array(Schema.String)]),
+  tool_name: Schema.String,
+});
+const decodeMcpApproval = Schema.decodeUnknownOption(McpApproval);
+/** Codex's word for its memory of a thread, in an ask's `persist` and in the answer that takes it. */
+const PERSIST_SESSION = "session";
+
+const mcpGrants = (
+  params: V2.McpServerElicitationRequestParams
+): StandingGrant[] => {
+  const said = Option.getOrUndefined(decodeMcpApproval(params._meta));
+  return said && [said.persist].flat().includes(PERSIST_SESSION)
+    ? [
+        {
+          kind: "rule",
+          rule: `${params.serverName}.${said.tool_name}`,
+          scope: CODEX_REACH,
+        },
+      ]
+    : [];
+};
+
+/** What Codex is answered for `ask`, which the person settled with `result`: remembered only where its card said so. */
+const answerOf = (
+  { grants, kind }: Pick<ParkedAsk, "grants" | "kind">,
+  result: PermissionResult
+) => {
   const allow = result.behavior === "allow";
+  const remember = allow && result.remember === true && grants.length > 0;
   if (kind === "mcp") {
-    return { action: allow ? "accept" : "decline", content: null, _meta: null };
+    return {
+      action: allow ? "accept" : "decline",
+      content: null,
+      _meta: remember ? { persist: PERSIST_SESSION } : null,
+    };
   }
   if (!allow) {
     return { decision: "decline" };
   }
-  return {
-    decision:
-      kind === "command" && result.remember ? "acceptForSession" : "accept",
-  };
+  return { decision: remember ? "acceptForSession" : "accept" };
 };
 
 /**
@@ -202,6 +253,8 @@ interface Recall {
 
 /** One of Codex's asks, parked with the hub. */
 interface ParkedAsk {
+  /** What an "Always allow" has Codex remember; none where it can't. */
+  readonly grants: readonly StandingGrant[];
   readonly kind: "command" | "file" | "mcp";
   readonly rpcId: number | string;
   /** The thread that asked, the session's or a subagent's. */
@@ -1264,10 +1317,7 @@ class CodexSession implements HarnessSession {
       this.#peer.answer(rpcId, { decision: "accept" }).catch(() => undefined);
       return;
     }
-    const { threadId, turnId } = params;
-    this.#asks.set(requestId, { kind: "command", rpcId, threadId, turnId });
-    this.#ctx.permission({
-      requestId,
+    this.#park(requestId, "command", rpcId, params, commandGrants(params), {
       toolName: "Bash",
       input: {
         command: params.command ?? "",
@@ -1275,6 +1325,27 @@ class CodexSession implements HarnessSession {
         ...(params.reason ? { description: params.reason } : {}),
       },
       toolUseId: params.itemId,
+    });
+  }
+
+  /** An ask of Codex's parked with the hub, with what it can remember of it. */
+  #park(
+    requestId: string,
+    kind: ParkedAsk["kind"],
+    rpcId: number | string,
+    { threadId, turnId }: Pick<ParkedAsk, "threadId" | "turnId">,
+    offered: StandingGrant[],
+    asked: Omit<
+      Parameters<HarnessContext["permission"]>[0],
+      "grants" | "requestId"
+    >
+  ): void {
+    const grants = threadId === this.sessionId ? offered : [];
+    this.#asks.set(requestId, { grants, kind, rpcId, threadId, turnId });
+    this.#ctx.permission({
+      requestId,
+      ...asked,
+      ...(grants.length > 0 ? { grants } : {}),
     });
   }
 
@@ -1290,13 +1361,22 @@ class CodexSession implements HarnessSession {
         .catch(() => undefined);
       return;
     }
-    const { threadId, turnId } = params;
-    this.#asks.set(requestId, { kind: "file", rpcId, threadId, turnId });
-    this.#ctx.permission({
-      requestId,
+    const changes = this.#changes.get(params.itemId) ?? [];
+    const grants = changes
+      .flatMap(({ path, kind }) =>
+        kind.type === "update" && kind.move_path
+          ? [path, kind.move_path]
+          : [path]
+      )
+      .map((path): StandingGrant => ({
+        kind: "file",
+        path,
+        scope: CODEX_REACH,
+      }));
+    this.#park(requestId, "file", rpcId, params, grants, {
       toolName: "apply_patch",
       input: {
-        changes: this.#changes.get(params.itemId) ?? [],
+        changes,
         ...(params.reason ? { description: params.reason } : {}),
       },
       toolUseId: params.itemId,
@@ -1314,10 +1394,7 @@ class CodexSession implements HarnessSession {
         .catch(() => undefined);
       return;
     }
-    const { threadId, turnId } = params;
-    this.#asks.set(requestId, { kind: "mcp", rpcId, threadId, turnId });
-    this.#ctx.permission({
-      requestId,
+    this.#park(requestId, "mcp", rpcId, params, mcpGrants(params), {
       toolName: `mcp__${params.serverName}`,
       input: { message: "message" in params ? params.message : params.title },
     });
@@ -1356,7 +1433,7 @@ class CodexSession implements HarnessSession {
       return;
     }
     this.#asks.delete(requestId);
-    const answer = answerOf(ask.kind, result);
+    const answer = answerOf(ask, result);
     this.#peer
       .answer(ask.rpcId, answer)
       .catch((error: unknown) =>
@@ -1379,7 +1456,7 @@ class CodexSession implements HarnessSession {
       return;
     }
     this.#asks.delete(requestId);
-    const declined = answerOf(ask.kind, { behavior: "deny", message });
+    const declined = answerOf(ask, { behavior: "deny", message });
     this.#steerWords(ask, message)
       .catch((error: unknown) =>
         console.warn(

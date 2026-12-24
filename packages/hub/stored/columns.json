@@ -2936,6 +2936,145 @@
               "suggestions": {
                 "type": "array",
                 "items": {}
+              },
+              "grants": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "command"
+                        },
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "restart",
+                            "session",
+                            "workspace",
+                            "project",
+                            "account",
+                            "everywhere"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "scope"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "rule"
+                        },
+                        "rule": {
+                          "type": "string"
+                        },
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "restart",
+                            "session",
+                            "workspace",
+                            "project",
+                            "account",
+                            "everywhere"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "rule",
+                        "scope"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "file"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "restart",
+                            "session",
+                            "workspace",
+                            "project",
+                            "account",
+                            "everywhere"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "path",
+                        "scope"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "folder"
+                        },
+                        "path": {
+                          "type": "string"
+                        },
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "restart",
+                            "session",
+                            "workspace",
+                            "project",
+                            "account",
+                            "everywhere"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "path",
+                        "scope"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "edits"
+                        },
+                        "scope": {
+                          "type": "string",
+                          "enum": [
+                            "restart",
+                            "session",
+                            "workspace",
+                            "project",
+                            "account",
+                            "everywhere"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "scope"
+                      ]
+                    }
+                  ]
+                }
               }
             },
             "required": [
@@ -12311,6 +12450,145 @@
               "server",
               "url"
             ]
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "command"
+                    },
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "restart",
+                        "session",
+                        "workspace",
+                        "project",
+                        "account",
+                        "everywhere"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "scope"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "rule"
+                    },
+                    "rule": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "restart",
+                        "session",
+                        "workspace",
+                        "project",
+                        "account",
+                        "everywhere"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "rule",
+                    "scope"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "file"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "restart",
+                        "session",
+                        "workspace",
+                        "project",
+                        "account",
+                        "everywhere"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "path",
+                    "scope"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "folder"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "restart",
+                        "session",
+                        "workspace",
+                        "project",
+                        "account",
+                        "everywhere"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "path",
+                    "scope"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "edits"
+                    },
+                    "scope": {
+                      "type": "string",
+                      "enum": [
+                        "restart",
+                        "session",
+                        "workspace",
+                        "project",
+                        "account",
+                        "everywhere"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "scope"
+                  ]
+                }
+              ]
+            }
           },
           "harness": {
             "type": "string",

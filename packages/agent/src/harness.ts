@@ -56,6 +56,7 @@ import type {
   SessionMessage,
   StoredRun,
 } from "@cawco/core/session-messages";
+import type { StandingGrant } from "@cawco/core/standing-grants";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { Schema } from "effect";
 import type { FleetPart } from "./fleet-parts";
@@ -221,7 +222,9 @@ export interface HarnessContext {
     requestId: string;
     toolName: string;
     input: Record<string, unknown>;
-    /** The harness's own suggested updates, passed through whole (core `PermissionRequestFrame.suggestions`). */
+    /** What an "Always allow" would save for this call; absent where the harness can't remember it (core standing-grants.ts). */
+    grants?: StandingGrant[];
+    /** The harness's own updates that save {@link grants}, passed through whole (core `PermissionRequestFrame.suggestions`). */
     suggestions?: unknown[];
     requestKind?: "tool" | "question";
     /** The tool call the ask gates: its `tool_use` id, which names its transcript row. */

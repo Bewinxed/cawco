@@ -106,6 +106,7 @@ import {
   usageByModel,
 } from "@cawco/core/session-messages";
 import { withSkillMarkers } from "@cawco/core/skill-words";
+import type { StandingGrant } from "@cawco/core/standing-grants";
 import { readRecordSync, writeStateFileSync } from "@cawco/core/state-file";
 import { withPastedText } from "@cawco/core/transcript-rules";
 import { unhandled } from "@cawco/core/unhandled";
@@ -955,6 +956,69 @@ const fieldAnswer = (
   }
 };
 
+const isShell = (action: string): boolean =>
+  OPENCODE.tools.shell.some((one) => one === action);
+
+/** What marks an ask CawCo raises to save a rule ({@link OpencodeSession.#saveRule}); OpenCode takes any id that starts with `per`. */
+const SAVE_ASK_PREFIX = "per_cawco_";
+
+/** Characters OpenCode reads as a pattern in a saved resource (its `Wildcard.match`), with no way to write them as themselves. */
+const PATTERN = /[*?]/u;
+
+/** The end of the resource OpenCode asks about a folder by: everything in it. */
+const WHOLE_FOLDER = /\/\*$/u;
+
+/** The one project OpenCode keeps every repository with no commit and no remote in (its `Project.ID.global`): a rule saved there reaches them all. */
+const SHARED_PROJECT = "global";
+
+/**
+ * The rule an "Always allow" saves for `asked`: the very resources it asks
+ * about, where OpenCode's own `always` saves the patterns in the ask's `save`,
+ * which are wider (`echo *` for `echo hi`, `*` for an edit of one file: its
+ * shell tool's `parse.ts` and file-write.ts, 2.3.0). Nothing when OpenCode
+ * offers none, or when a command or a path would be read as a pattern
+ * (`rm *.log`, {@link PATTERN}). A resource that is a pattern in OpenCode's
+ * own ask (`/tmp/x/*` for a folder, `*` for an MCP server's tool) is saved
+ * as it stands.
+ */
+const rememberable = ({
+  action,
+  resources,
+  save,
+}: PermissionRequest): readonly string[] | undefined => {
+  const literal = isShell(action) || action === "edit";
+  return save?.length &&
+    resources.length > 0 &&
+    !(literal && resources.some((one) => PATTERN.test(one)))
+    ? resources
+    : undefined;
+};
+
+/** One saved resource as the card names it. */
+const savedGrant = (
+  { action, metadata, resources }: PermissionRequest,
+  resource: string,
+  scope: StandingGrant["scope"]
+): StandingGrant => {
+  if (isShell(action)) {
+    return resources.length === 1 &&
+      resource === (metadata?.command ?? resource)
+      ? { kind: "command", scope }
+      : { kind: "rule", rule: `${action}(${resource})`, scope };
+  }
+  if (action === "edit") {
+    return { kind: "file", path: resource, scope };
+  }
+  if (action === "external_directory") {
+    return { kind: "folder", path: resource.replace(WHOLE_FOLDER, ""), scope };
+  }
+  return {
+    kind: "rule",
+    rule: resource === "*" ? action : `${action}(${resource})`,
+    scope,
+  };
+};
+
 /** The session's settings as the server holds them, so each is sent only when it changes. */
 interface Applied {
   agent?: string;
@@ -1265,6 +1329,11 @@ export class OpencodeSession implements HarnessSession {
   >();
   readonly #seenGates = new Set<string>();
   readonly #resolvedGates = new Set<string>();
+  /** The rule each open ask's "Always allow" saves, by its id ({@link rememberable}); an ask with none is allowed once. */
+  readonly #rememberable = new Map<
+    string,
+    Pick<PermissionRequest, "action"> & { resources: readonly string[] }
+  >();
   readonly #gateFailures = new Set<string>();
   #reconciling: Promise<void> | undefined;
   /** Subagent sessions, by the id of the `subagent` call that started them. */
@@ -1937,10 +2006,14 @@ export class OpencodeSession implements HarnessSession {
         }
         break;
       case "permission.asked":
-        this.#asked(event.data);
+        detach(this.#asked(event.data), "asked");
         break;
       case "permission.replied":
+        if (event.data.requestID.startsWith(SAVE_ASK_PREFIX)) {
+          break;
+        }
         this.#resolvedGates.add(event.data.requestID);
+        this.#rememberable.delete(event.data.requestID);
         this.#waitEnded(this.#parkedAsks, event.data.requestID);
         this.#ctx.permissionResolved?.(event.data.requestID);
         break;
@@ -2399,8 +2472,11 @@ export class OpencodeSession implements HarnessSession {
 
   // ------------------------------------------------------------- gates
 
-  /** A tool permission ask: the session's mode answers it, or the hub parks it. */
-  #asked(asked: PermissionRequest): void {
+  /** A tool permission ask: the session's mode answers it, or the hub parks it, with the rule an "Always allow" saves. */
+  async #asked(asked: PermissionRequest): Promise<void> {
+    if (asked.id.startsWith(SAVE_ASK_PREFIX)) {
+      return;
+    }
     if (this.#seenGates.has(asked.id) || this.#resolvedGates.has(asked.id)) {
       return;
     }
@@ -2418,13 +2494,89 @@ export class OpencodeSession implements HarnessSession {
       return;
     }
     this.#waitBegan(this.#parkedAsks, asked.id);
+    const resources = rememberable(asked);
+    const scope = resources && (await this.#savedReach());
+    // Answered while that was read: nothing waits any more.
+    if (this.#resolvedGates.has(asked.id)) {
+      return;
+    }
+    if (scope) {
+      this.#rememberable.set(asked.id, { action: asked.action, resources });
+    }
     this.#ctx.permission({
       requestId: asked.id,
       toolName: asked.action,
       input: asked.metadata ?? { resources: asked.resources },
       requestKind: "tool",
       ...(asked.source ? { toolUseId: asked.source.id } : {}),
+      ...(scope
+        ? { grants: resources.map((one) => savedGrant(asked, one, scope)) }
+        : {}),
     });
+  }
+
+  /**
+   * How far a rule saved in this session's server reaches: OpenCode keeps
+   * each by project, in its server's own database, which is a workspace's
+   * own in a view and an account's on one. Undefined, and nothing offered,
+   * when the server doesn't say which project this is, or it is no one
+   * project's ({@link SHARED_PROJECT}).
+   */
+  async #savedReach(): Promise<StandingGrant["scope"] | undefined> {
+    if (this.view !== undefined) {
+      return "workspace";
+    }
+    const sessionID = this.#opencodeSessionId();
+    const read = await askOpencode((options) =>
+      this.#client.session.get({ sessionID }, options)
+    ).catch((error: unknown) => {
+      console.warn(
+        `[opencode] ${this.instanceId}: its project wasn't read, so its ask offers no Always allow: ${errorText(error)}`
+      );
+    });
+    if (read?.kind !== "answered" || read.value.projectID === SHARED_PROJECT) {
+      return;
+    }
+    return this.account === undefined ? "project" : "account";
+  }
+
+  /**
+   * Saves the rule `requestId`'s card named, through OpenCode's own
+   * permission engine: an ask of CawCo's own for the same resources, whose
+   * `save` is those resources and no pattern, answered `always`. One its
+   * rules already allow has nothing to save.
+   */
+  async #saveRule(
+    requestId: string,
+    {
+      action,
+      resources,
+    }: Pick<PermissionRequest, "action"> & { resources: readonly string[] }
+  ): Promise<void> {
+    const sessionID = this.#opencodeSessionId();
+    const id = `${SAVE_ASK_PREFIX}${crypto.randomUUID()}`;
+    const saved = await withRestartHold("write", `permission:${id}`, () =>
+      askOpencode(async (options) => {
+        const { effect } = await this.#client.permission.create(
+          { sessionID, id, action, resources, save: resources },
+          options
+        );
+        if (effect === "ask") {
+          await this.#client.permission.reply(
+            { sessionID, requestID: id, decision: "always" },
+            options
+          );
+        }
+      })
+    );
+    switch (saved.kind) {
+      case "answered":
+        return;
+      case "unanswered":
+        throw new Error(notAnswered(`the rule of ask ${requestId}`, saved));
+      default:
+        unhandled("read", saved);
+    }
   }
 
   /**
@@ -2505,12 +2657,11 @@ export class OpencodeSession implements HarnessSession {
     const read = fromPromise(() =>
       askOpencode(async (options): Promise<void> => {
         if (kind === "permission") {
-          for (const ask of await this.#client.permission.list(
+          const open = await this.#client.permission.list(
             { sessionID },
             options
-          )) {
-            this.#asked(ask);
-          }
+          );
+          await Promise.all(open.map((ask) => this.#asked(ask)));
         } else {
           for (const form of await this.#client.session.form.list(
             { sessionID },
@@ -2634,12 +2785,18 @@ export class OpencodeSession implements HarnessSession {
         decision: "reject",
         message: result.message.trim() || PERMISSION_DENIED,
       };
-    } else if (result.remember) {
-      reply = { decision: "always" };
     } else {
       reply = { decision: "once" };
     }
+    const rule = this.#rememberable.get(requestId);
     this.#replyPermission(requestId, reply, { outcome: "answered" });
+    if (rule && result.behavior === "allow" && result.remember) {
+      this.#saveRule(requestId, rule).catch((error: unknown) =>
+        console.warn(
+          `[opencode] ${this.instanceId}: Always allow saved no rule for ${requestId}: ${errorText(error)}`
+        )
+      );
+    }
   }
 
   /**
@@ -2682,6 +2839,7 @@ export class OpencodeSession implements HarnessSession {
       return;
     }
     this.#resolvedGates.add(requestId);
+    this.#rememberable.delete(requestId);
     this.#waitEnded(this.#parkedAsks, requestId);
     if (settled.outcome === "answered") {
       this.#ctx.permissionResolved?.(requestId, "answered", settled.answer);

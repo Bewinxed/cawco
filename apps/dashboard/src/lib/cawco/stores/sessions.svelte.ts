@@ -20,6 +20,7 @@ import type {
   NeutralStatus,
   SendRecord,
 } from "@cawco/core/session-messages";
+import type { StandingGrant } from "@cawco/core/standing-grants";
 import type { ToolGlance } from "@cawco/core/transcript-types";
 import type { SubagentState } from "#lib/utils/flow-types.js";
 import { activityOf } from "../activity";
@@ -44,6 +45,8 @@ export interface PendingPermission {
   browserAsk?: BrowserAskFrame;
   /** A connect ask's server, reason, sign-in address and access (core `ConnectAskFrame`): its card offers Connect and Not now. */
   connectAsk?: ConnectAskFrame;
+  /** What "Always allow" would save, which its card says whole; absent, the card doesn't offer it (core standing-grants.ts). */
+  grants?: StandingGrant[];
   /**
    * When this device last heard the hub park it, in the order it hears
    * things (`askHeard`): a read of `/api/pending` asked for before
@@ -67,7 +70,7 @@ export interface PendingPermission {
   requestId: string;
   /** Set when the hub routed the ask to its parent rather than to the user. */
   routedTo?: "parent";
-  /** The harness's own suggested updates, held whole: "Always allow" hands them back as they came. */
+  /** The harness's own updates that save them, held whole: "Always allow" hands them back as they came. */
   suggestions?: unknown[];
   toolName: string;
   /**

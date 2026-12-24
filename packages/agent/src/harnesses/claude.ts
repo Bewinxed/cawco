@@ -345,6 +345,7 @@ import { storeWork } from "../stores/client";
 import { sawTool } from "../tools";
 import { FULL_CAPABILITIES } from "./capabilities";
 import { claudeFolderCarry } from "./claude-folder";
+import { claudeOffer } from "./claude-grants";
 import { claudeCapabilities } from "./claude-modes";
 import { claudeStoredRun, homeLoginAccount } from "./claude-stored-run";
 import {
@@ -3030,25 +3031,14 @@ class ClaudeSession implements HarnessSession {
               this.#exit = exit;
             }
           ),
-        canUseTool: (
-          toolName,
-          toolInput,
-          {
-            requestId,
-            suggestions,
-            toolUseID,
-            signal,
-            decisionReason,
-            blockedPath,
-            matchedAskRule,
-          }
-        ) =>
+        canUseTool: (toolName, toolInput, asked) =>
           // The promise edge of the ask: answered here, by the person while
           // they are on this chat, or by the hub's refusal saying where it
           // waits once they are not ({@link withdrawPermission}); or withdrawn
           // (its answer then never comes, as the CLI let it go).
           runPromise(
             Effect.callback<PermissionResult>((resolve) => {
+              const { requestId, toolUseID, signal } = asked;
               // Its own question tool is off in CawCo (denied at launch,
               // `sessionFleetDenials`): a process launched before that
               // denial, or a call that reaches here anyway, is refused with
@@ -3070,13 +3060,7 @@ class ClaudeSession implements HarnessSession {
               }
               // Full Send answers here what the CLI still asks in bypass ({@link SessionMode}); plain bypass does not.
               const answered = this.#mode.answersHostSide();
-              console.log(
-                askLine(
-                  toolName,
-                  { decisionReason, blockedPath, matchedAskRule },
-                  answered
-                )
-              );
+              console.log(askLine(toolName, asked, answered));
               if (answered) {
                 resolve(
                   Effect.succeed({
@@ -3106,7 +3090,7 @@ class ClaudeSession implements HarnessSession {
                 requestId,
                 toolName,
                 input: toolInput,
-                suggestions,
+                ...claudeOffer(asked, this.#mode.cli, ctx),
                 toolUseId: toolUseID,
               });
             })

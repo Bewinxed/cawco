@@ -64,6 +64,7 @@ import type {
   SendRecord,
 } from "./session-messages";
 import type { StageCloneFrame, StageFrame, StageState } from "./stage";
+import type { StandingGrant } from "./standing-grants";
 import type { RelayFrame, RelayJourneyFrame } from "./stream-relay";
 import type { TailnetHttps, TailnetOrigin } from "./tailnet-https";
 import type { AccountLimits, MachineGoLimits, UsageSpend } from "./usage/types";
@@ -374,6 +375,12 @@ export interface PermissionRequestFrame {
   browserAsk?: BrowserAskFrame;
   /** A connect ask's server, reason, address and access; absent on every other ask. */
   connectAsk?: ConnectAskFrame;
+  /**
+   * What "Always allow" would save for this very call, as the session's
+   * adapter reads its harness's own offer: the card says every one of them
+   * and offers the button only with one (core standing-grants.ts).
+   */
+  grants?: StandingGrant[];
   harness: HarnessKind;
   input: Record<string, unknown>;
   instanceId: string;
@@ -403,10 +410,10 @@ export interface PermissionRequestFrame {
   /** Where an install the ask proposes fetches from (hub source-facts.ts). */
   sourceFacts?: SourceFacts;
   /**
-   * The harness's own suggested permission updates (Claude's
+   * The harness's own updates that save {@link grants} (Claude's
    * `PermissionUpdate[]`), held as the provider's: passed through whole and
-   * never enumerated here, so a destination, type or mode a later release adds
-   * cannot make the hub refuse the ask. A reader narrows where it reads.
+   * handed back with an "Always allow". Absent where a word is enough
+   * (`PermissionResult.remember`).
    */
   suggestions?: unknown[];
   toolName: string;

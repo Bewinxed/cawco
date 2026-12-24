@@ -171,6 +171,7 @@ const pendingOf = (
   toolName: frame.toolName,
   input: frame.input,
   presentation: frame.presentation,
+  grants: frame.grants,
   suggestions: frame.suggestions,
   routedTo: routedOf(frame),
   toolUseId: frame.toolUseId,
@@ -224,9 +225,8 @@ export function takePermissionRequest(
 export type PermissionAnswer = "allow" | "deny" | "always";
 
 /**
- * What an answer means on the wire. `always` hands the SDK's own suggestions
- * back as `updatedPermissions`: they are what stops the next identical call
- * from asking again, and the SDK is the only one that knows how to phrase them.
+ * What an answer means on the wire. `always` has the harness save what the
+ * card named (`grants`), handing back its own updates where it gave some.
  */
 export function permissionAnswer(
   request: PendingPermission,
@@ -242,7 +242,10 @@ export function permissionAnswer(
   return {
     behavior: "allow",
     updatedInput: request.input,
-    ...(answer === "always" && { updatedPermissions: request.suggestions }),
+    ...(answer === "always" && {
+      remember: true,
+      ...(request.suggestions && { updatedPermissions: request.suggestions }),
+    }),
   };
 }
 

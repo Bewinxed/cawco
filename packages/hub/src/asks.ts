@@ -341,12 +341,13 @@ const HARNESS_QUESTIONS = z.array(UserQuestionShape).min(1);
 const keptAsk = (
   envelope: ArrivingAsk
 ): AskedPermit | AskedQuestion | undefined => {
-  const { toolName, input, suggestions } = envelope.payload;
+  const { toolName, input, grants, suggestions } = envelope.payload;
   if (toolName !== ASK_USER_QUESTION) {
     return {
       kind: "permit",
       tool: toolName,
       input,
+      ...(grants ? { grants } : {}),
       ...(suggestions ? { suggestions } : {}),
     };
   }

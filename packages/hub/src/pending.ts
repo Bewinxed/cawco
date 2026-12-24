@@ -153,6 +153,7 @@ export const askEnvelope = (
   if (asked.kind === "permit") {
     return parkedToolAsk(asker, ask.id, asked.tool, asked.input, {
       ...where,
+      ...(asked.grants ? { grants: asked.grants } : {}),
       ...(asked.suggestions ? { suggestions: asked.suggestions } : {}),
     });
   }

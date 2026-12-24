@@ -172,6 +172,7 @@ typeOverrides:
     OwnToolsChosenStepLists: OpenEnums.OwnToolsChosenStepLists
     PageAnchorFramework: OpenEnums.PageAnchorFramework
     PageAnchorScheme: OpenEnums.PageAnchorScheme
+    ParkedRequestScope: OpenEnums.ParkedRequestScope
     ParkedState: OpenEnums.ParkedState
     PasskeyRelayStatus: OpenEnums.PasskeyRelayStatus
     PermissionFieldKind: OpenEnums.PermissionFieldKind

@@ -45,7 +45,11 @@
   import { askWords } from "@cawco/core/words/asks";
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { elementAskWords } from "@cawco/core/words/element-asks";
-  import { askerLine } from "@cawco/core/words/permission-lines";
+  import {
+    ALWAYS_ALLOW,
+    askerLine,
+    standingGrantLine,
+  } from "@cawco/core/words/permission-lines";
   /**
    * The one human-in-the-loop surface, held in the composer's grown shape
    * (Composer, grown.ts): a permission gate (a measurably-symmetric Approve /
@@ -89,7 +93,6 @@
   import OriginText from "../OriginText.svelte";
   import PaneSaidOver from "../PaneSaidOver.svelte";
   import { paneSaid } from "../pane-said.svelte";
-  import { suggestedRule } from "../permission-summary";
   import { putAway } from "../question/put-away.svelte";
   import { openArtifactIn } from "../reference-open.svelte";
   import { sessionAgentMark } from "../session-status";
@@ -306,8 +309,9 @@
       !!presentation.setTables?.length ||
       presentation.fields.length > 0
   );
-  const rule = $derived(
-    request.suggestions ? suggestedRule(request.suggestions) : null
+  /** What "Always allow" would save, whole, in words; null where the harness can't remember the call, and the card offers no such button. */
+  const standing = $derived(
+    request.grants?.length ? standingGrantLine(request.grants) : null
   );
 
   // The reader's selections, keyed by question text — the shape the tool reads.
@@ -1478,24 +1482,28 @@
         variant="neutral"
       />
       {@render wait()}
-      {#if rule}
+      {#if standing}
         <!-- A clear break from the gate above: the scale's widest step
              (the row's gap and this), with no rule. The grant itself is
              code, in the code role. -->
         <div class="basis-full mt-groups">
-          <p class="type-body text-tx-2 mb-items max-w-measure">
-            This would allow <code class="type-code">{rule.full}</code>
-            for
-            {rule.scope}, a wider grant than the request above.
+          <p
+            id="{claimId}-standing"
+            class="type-body text-tx-2 mb-items max-w-measure wrap-anywhere"
+          >
+            {#each standing as piece, at (at)}{#if piece.code}<code
+                  class="type-code">{piece.text}</code
+                >{:else}{piece.text}{/if}{/each}
           </p>
           <!-- A standing grant must read as consequential: the kit's grant
              (warning tint, warning ink, a real edge). -->
           <Button
+            aria-describedby="{claimId}-standing"
             disabled={disabledOf("always")}
             fit="prompt"
             failed={failedOf("always")}
             icon={IconShield}
-            label="Always allow {rule.short}"
+            label={ALWAYS_ALLOW}
             onclick={() => answer("always")}
             pending={pendingOf("always")}
             pendingLabel="Allowing…"

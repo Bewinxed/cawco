@@ -200,6 +200,18 @@ them into the turn. An approval grants the same call once, matched by core
 `asks.ts` `sameCall`: an input field the model words afresh each time, which
 runs nothing, is left out there. pi raises no prompt.
 
+**Always allow.** The card offers it only where the harness remembers this
+very call, and says everything it saves (`grants`, core `standing-grants.ts`,
+worded in `words/permission-lines.ts`). The rule is the harness's own, and the
+adapter reads it: Claude Code's `permission_suggestions`, left out where the
+same call would ask again with them saved (`claude-grants.ts`); OpenCode's
+saved permissions, for the exact resources asked about, saved through an ask
+of the adapter's own as its `always` saves wider patterns
+(`opencode-session.ts` `rememberable`); Codex's memory of a command, a file or
+an MCP tool in its process (`codex-session.ts` `#park`). agy names no such
+option for a `force_ask`, so its cards offer Approve and Deny. Answered as the
+hub's own ask, the rule is saved as the session makes the call again.
+
 **A harness pinned to one release.** One whose adapter speaks a protocol
 its release generates (Codex's app-server) pins that release in its catalog
 entry (`exactVersion`) and moves only with its generated types and its
