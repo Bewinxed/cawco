@@ -661,7 +661,12 @@ class AgySession {
     if (this.sessionId && this.sessionId !== sessionId && running.length > 0) {
       this.#aside.set(this.sessionId, new Set(running));
     }
-    if (this.sessionId !== sessionId) {
+    if (this.sessionId && this.sessionId !== sessionId) {
+      // What the one before it said is its own: named by its steps.
+      this.#flush();
+      if (this.#turn) {
+        this.#turn.step = undefined;
+      }
       this.#unnamed = [];
     }
     this.sessionId = sessionId;
@@ -1149,7 +1154,9 @@ class AgySession {
     }
     this.#namePrompts();
     const row =
-      turn.step === undefined ? crypto.randomUUID() : stepRow(turn.step);
+      turn.step === undefined || !this.sessionId
+        ? crypto.randomUUID()
+        : stepRow(this.sessionId, turn.step);
     if (turn.thinking) {
       this.#emit({
         type: "assistant",
@@ -1199,7 +1206,7 @@ class AgySession {
         this.#emit({
           type: "system",
           subtype: MESSAGES_STORED,
-          storedAs: { [prompt.send]: stepRow(step) },
+          storedAs: { [prompt.send]: stepRow(sessionId, step) },
           session_id: sessionId,
         });
       }
