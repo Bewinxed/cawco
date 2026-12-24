@@ -30,6 +30,7 @@ import { barButtons, kbdByHand, nativePicks } from "./house-elements.mjs";
 import { iconCuts } from "./icon-cut.mjs";
 import { iconSizes } from "./icon-size.mjs";
 import { keyedPositions } from "./keyed-position.mjs";
+import { framesByHand } from "./lone-frame.mjs";
 import { MEASURED } from "./measured.mjs";
 import { DASHBOARD, ignored, modelOf, reportAt } from "./model.mjs";
 import { monoInCodeRole } from "./mono-face.mjs";
@@ -364,6 +365,7 @@ function optionsFor(rule, file) {
     case "house/no-hand-ground":
     case "house/no-hand-control-layer":
     case "house/no-recipe-outside-kit":
+    case "house/lone-frame":
     case "house/one-chip":
       return { file };
     case "house/no-svg-image":
@@ -432,6 +434,7 @@ const FIND = {
   "house/no-starting-track": startingTracks,
   "house/skip-hides-by-clip": skipHidesByClip,
   "house/no-svg-image": svgImages,
+  "house/lone-frame": framesByHand,
   "house/click-stop-follows-link": clickStops,
   "house/no-raw-class-values": rawClassValues,
   "house/mono-in-code-role": monoInCodeRole,
