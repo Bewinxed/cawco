@@ -1176,6 +1176,20 @@ public enum Words {
 
     public enum Transcript {
         // packages/core/src/words/transcript.ts `transcriptWords`
+        /// A record opened at (a find's match, a link to a moment) that is taking a while to be read back to.
+        public static let seeking = "Going back to that moment…"
+
+        /// The same, once the hub has read the conversation to its start and it is not there.
+        public static let momentGone = "That moment isn't in this session any more."
+
+        /// The same, when the hub or its machine didn't answer, beside Try again: `why` is the read's own sentence.
+        public static func momentUnread(why: String) -> String {
+            "That moment couldn't be reached. \(why)."
+        }
+
+        /// The same, held and drawn by nothing here.
+        public static let momentNotShown = "That moment can't be shown here."
+
         /// The note on an answer recorded from the person's words: `session` names the session that recorded it.
         public static func recordedBy(session: String) -> String {
             "Recorded by \(session)"

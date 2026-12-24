@@ -409,6 +409,13 @@ export interface TranscriptPage {
   /** Newest page only: the sends waiting to be read. */
   queued?: TranscriptBlock[];
   /**
+   * A page asked to reach back through a place (`through`): whether the
+   * conversation holds it (`held`, and it is on this page or a newer one) or,
+   * read to its start, does not (`lacks`). Absent where that was not asked,
+   * or not settled: the conversation was read again under the read.
+   */
+  reach?: "held" | "lacks";
+  /**
    * Newest page only: the blocks this transcript took out on purpose since
    * the hub built it (a rewind's cut, one of the hub's lines taken back), by
    * id. A row a client holds stays where it is until its `block.remove`

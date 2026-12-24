@@ -5,13 +5,16 @@
  * genuine arrivals — and blocked-on-you — through a dedicated live region
  * beside the log, never through the virtualized container itself.
  */
+import { detach } from "@cawco/core/detach";
 import { flushSync, onDestroy, untrack } from "svelte";
 import type { CacheSnapshot } from "virtua";
 import type { VirtualizerHandle } from "virtua/svelte";
+import { track } from "#lib/platform/track.js";
 import { browser } from "$app/env";
 import { page } from "$app/state";
 import type { ConversationFind } from "../find/conversation-find.svelte";
 import type { SessionState } from "../stores/sessions.svelte";
+import { type ReadTo, readBackTo } from "../stores/transcript-reads.svelte";
 import type { Message } from "../types";
 import { disclosure } from "./disclosure.svelte";
 import {
@@ -28,6 +31,7 @@ import {
   recordIn,
   rowAt,
   rowHolding,
+  rowNear,
 } from "./open-at.svelte";
 import type { Built } from "./row-build.svelte";
 import type { Row } from "./rows";
@@ -163,6 +167,9 @@ export interface KeptPlaceHost {
   };
   readonly rowBuild: {
     readonly built: Built;
+    readonly builtPrint: string;
+    readonly pending: unknown;
+    readonly printOf: () => string;
   };
   readonly rowDraw: {
     readonly presentation: { readonly shifted: boolean };
@@ -267,14 +274,87 @@ export class KeptPlace {
     if (!this.resume || this.resume.tail) {
       return -1;
     }
-    return "at" in this.resume
-      ? rowAt(
-          this.#host.rowDraw.renderedRows,
-          this.resume.at,
-          this.#host.older.paged()?.cursor === null
-        )
-      : rowHolding(this.#host.rowDraw.renderedRows, this.resume.block);
+    const rows = this.#host.rowDraw.renderedRows;
+    if (!("at" in this.resume)) {
+      return rowHolding(rows, this.resume.block);
+    }
+    const { at } = this.resume;
+    const inHand =
+      this.#host.older.paged()?.cursor === null ||
+      (this.#back?.place === at && this.#back.ended === "held");
+    const index = rowAt(rows, at, inHand);
+    return index >= 0 || !inHand || this.#rowsLag()
+      ? index
+      : rowNear(rows, this.#host.session.messages, at);
   };
+
+  /** The read back to the place sought, and how it ended; null while none was asked. */
+  #back = $state.raw<{ ended: ReadTo | null; place: string } | null>(null);
+
+  /** How the last read back to a place ended is forgotten: it is asked afresh. */
+  forgetBack(): void {
+    this.#back = null;
+  }
+
+  /**
+   * The rows drawn lag what the session holds: a page in front is folded a
+   * step a task, the rows from before it standing meanwhile (RowBuild
+   * `foldInSteps`), and a change may be handed over in two (`pending`). A
+   * place looked for in them then says nothing of where it is: with the
+   * conversation's first page in hand and not folded yet, a record on it was
+   * said not to be in the session.
+   */
+  #rowsLag(): boolean {
+    return (
+      this.#host.rowBuild.pending !== null ||
+      untrack(this.#host.rowBuild.printOf) !== this.#host.rowBuild.builtPrint
+    );
+  }
+
+  /**
+   * THE PLACE SOUGHT IS NOT AMONG THE ROWS (`anchorIndex`): it is read back
+   * to, in one read of `own` (transcript-reads `readBackTo`), and what that
+   * says is the answer. `reading` until it is in and its rows are drawn;
+   * `lacks` only on the hub's word that the conversation, read to its start,
+   * does not hold it; `failed` where it or the machine did not answer.
+   */
+  reachBack(own: SessionState): "failed" | "lacks" | "reading" {
+    track(this.#host.rowBuild.built);
+    if (!this.resume || this.resume.tail) {
+      return "lacks";
+    }
+    if (this.#rowsLag()) {
+      return "reading";
+    }
+    const place = "at" in this.resume ? this.resume.at : this.resume.block;
+    if (this.#back?.place === place) {
+      const { ended } = this.#back;
+      if (ended === null) {
+        return "reading";
+      }
+      // Held and drawn by no row, it is no word that it is gone.
+      return ended === "lacks" ? "lacks" : "failed";
+    }
+    if (own.cursor === null) {
+      return "lacks";
+    }
+    untrack(() => this.#readBack(own.instanceId, place));
+    return "reading";
+  }
+
+  #readBack(viewId: string, place: string): void {
+    const asked = { ended: null, place };
+    this.#back = asked;
+    detach(
+      readBackTo(viewId, place).then((ended) => {
+        if (this.#back === asked) {
+          // Overtaken, it is asked again by whoever still seeks it.
+          this.#back = ended === "overtaken" ? null : { ended, place };
+        }
+      }),
+      "a read back to a place"
+    );
+  }
 
   /**
    * The row at the view's top `top`: the one the reader sees there

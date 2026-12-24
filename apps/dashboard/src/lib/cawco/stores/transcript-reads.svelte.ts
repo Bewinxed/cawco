@@ -449,17 +449,21 @@ export function storedReadWaits(viewId: string): StoredWait | null {
 /** A transcript page as the route answers it. */
 type TranscriptPageRead = Extract<PageAsked, { ok: true }>["value"];
 
+/** The page asked for: before `cursor` (the newest when absent), reaching back through the place `through` (core transcript-place.ts) when given. */
+interface PageAsk {
+  cursor?: string;
+  limit?: number;
+  through?: string;
+}
+
 /** One request for a transcript page, as Eden reads it ({@link hubAsk}). */
-const askPage = (
-  viewId: string,
-  page: { cursor?: string; limit?: number },
-  signal: AbortSignal
-) =>
+const askPage = (viewId: string, page: PageAsk, signal: AbortSignal) =>
   hubAsk(
     hub.api.instances({ id: viewId }).transcript.get({
       query: {
         ...(page.cursor ? { before: page.cursor } : {}),
         ...(page.limit ? { limit: String(page.limit) } : {}),
+        ...(page.through ? { through: page.through } : {}),
       },
       fetch: { signal },
     })
@@ -475,7 +479,7 @@ type PageAsked = Awaited<ReturnType<typeof askPage>>;
  */
 async function requestPage(
   viewId: string,
-  page: { cursor?: string; limit?: number },
+  page: PageAsk,
   cancel?: AbortSignal
 ): Promise<PageAsked> {
   const request = new AbortController();
@@ -506,7 +510,7 @@ async function requestPage(
  */
 async function readPage(
   viewId: string,
-  page: { cursor?: string; limit?: number },
+  page: PageAsk,
   cancel?: AbortSignal
 ): Promise<PageAsked> {
   try {
@@ -842,11 +846,12 @@ interface OlderMiss {
   fault: ReadFault;
 }
 
-/** The page that ends at `cursor`, or why it could not be read. */
+/** The page that ends at `cursor`, back through the place `through` when given, or why it could not be read. */
 async function olderPage(
   viewId: string,
   cursor: string,
-  cancel?: AbortSignal
+  cancel?: AbortSignal,
+  through?: string
 ): Promise<TranscriptPage | OlderMiss> {
   try {
     const asked = await readPage(
@@ -855,6 +860,7 @@ async function olderPage(
         cursor,
         // @limit measured: a page; the pane asks for the next older page as the person scrolls up, so its size sets one read's weight and no limit on what can be read
         limit: TRANSCRIPT_OLDER_PAGE,
+        ...(through ? { through } : {}),
       },
       cancel
     );
@@ -896,6 +902,42 @@ export function readOlderPage(viewId: string): Promise<void> {
 }
 
 /**
+ * How a read back to a place ended: `held`, its rows are in the view's;
+ * `lacks`, the hub read the conversation to its start and it is not there;
+ * `failed`, the hub or the machine did not answer ({@link
+ * SessionState.olderFault} says which); `overtaken`, the transcript was read
+ * again under it, so it is asked again.
+ */
+export type ReadTo = "failed" | "held" | "lacks" | "overtaken";
+
+/**
+ * The rows back through `place` (core transcript-place.ts), put in front of
+ * what a view holds in one read, however far back it is: the hub cuts the
+ * page there, and says whether the conversation holds it. A walk of pages
+ * each folded in its turn took a second for every few thousand rows, and
+ * could only infer that a record was not there. A page already out is waited
+ * for first.
+ */
+export async function readBackTo(
+  viewId: string,
+  place: string
+): Promise<ReadTo> {
+  await olderReads.get(viewId);
+  const target = sessionsState.sessions[viewId];
+  const cursor = target?.cursor;
+  if (!(target && cursor) || target.loading || olderReads.has(viewId)) {
+    return "overtaken";
+  }
+  let ended: ReadTo = "overtaken";
+  const read = readOlderInto(target, cursor, true, place).then((to) => {
+    ended = to;
+  });
+  olderReads.set(viewId, read);
+  await read;
+  return ended;
+}
+
+/**
  * {@link readOlderPage}, `clear` saying whether the fault before it goes as
  * the read starts: the person's ask (Try again) shows the read under way at
  * once; a read again by the rules ({@link readWhatFailed}) keeps the fault
@@ -913,7 +955,7 @@ function readOlder(viewId: string, clear: boolean): Promise<void> {
   if (!(target && cursor) || target.loading) {
     return Promise.resolve();
   }
-  const read = readOlderInto(target, cursor, clear);
+  const read = readOlderInto(target, cursor, clear).then(() => undefined);
   olderReads.set(viewId, read);
   return read;
 }
@@ -946,8 +988,9 @@ const olderAhead = new WeakMap<
 async function readOlderInto(
   target: SessionState,
   cursor: string,
-  clear: boolean
-): Promise<void> {
+  clear: boolean,
+  through?: string
+): Promise<ReadTo> {
   const viewId = target.instanceId;
   const { reads } = target;
   target.hydrating = true;
@@ -957,9 +1000,13 @@ async function readOlderInto(
   const kept = olderAhead.get(target);
   olderAhead.delete(target);
   const held =
-    kept?.cursor === cursor && kept.reads === reads ? await kept.answer : null;
+    through === undefined && kept?.cursor === cursor && kept.reads === reads
+      ? await kept.answer
+      : null;
   const answer =
-    held && "blocks" in held ? held : await olderPage(viewId, cursor);
+    held && "blocks" in held
+      ? held
+      : await olderPage(viewId, cursor, undefined, through);
   // The read is over before anything it brought is written. Whoever its page
   // wakes asks for the next one in that same pass — a transcript reading back
   // to its reader's place, an open well reading to its start — and handed
@@ -969,11 +1016,11 @@ async function readOlderInto(
   olderReads.delete(viewId);
   target.hydrating = false;
   if (target.reads !== reads || target.cursor !== cursor) {
-    return;
+    return "overtaken";
   }
   if (!("blocks" in answer)) {
     olderFailed(target, answer);
-    return;
+    return "failed";
   }
   target.olderFault = null;
   // The newest page's own fault keeps its read again waiting; else the
@@ -1003,4 +1050,5 @@ async function readOlderInto(
       }
     });
   }
+  return answer.reach ?? "overtaken";
 }

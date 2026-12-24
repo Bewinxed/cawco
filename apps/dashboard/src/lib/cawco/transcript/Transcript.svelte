@@ -1049,21 +1049,28 @@
           onretry={() => readTranscript(session.instanceId, "retry")}
         />
       {/if}
-      <!-- The record this was opened at is not here: shown where the reader
-           landed instead, until they move on. Heard once through the polite
-           region above (`arrived`), so this line is no live region itself. -->
-      {#if seek.unfound}
+      <!-- The record sought: still being read back to, not here, or not
+           answered for, with Try again, until the reader moves on. Heard once
+           through the polite region above (`arrived`), so this line is no
+           live region itself. -->
+      {#if seek.words}
         <!-- The dock's raised line, as the not-caught-up line floats (Behind). -->
         <p
           class={elevatedVariants({
             look: "note",
-            class: "max-w-full type-meta text-tx-2 text-center text-balance",
+            class:
+              "max-w-full type-meta text-tx-2 text-center text-balance pointer-events-auto",
           })}
-          data-open-at={seek.unfound}
+          data-open-at={seek.unfound ?? "seeking"}
           in:rise={"--duration-slow"}
           out:rise={"--duration-base"}
         >
-          {seek.unfoundWords}
+          {seek.words}
+          {#if seek.unfound === "unread"}
+            <Button onclick={seek.again} pad="none" size="xs" variant="link"
+              >{commonWords.tryAgain}</Button
+            >
+          {/if}
         </p>
       {/if}
     </div>

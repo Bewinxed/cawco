@@ -1,4 +1,3 @@
-import { detach } from "@cawco/core/detach";
 /**
  * The scrolling transcript: the folded rows, virtualized. The live tail rides
  * as rows of its own (see `buildRowsFrom`), so streaming text, an open reasoning
@@ -6,16 +5,20 @@ import { detach } from "@cawco/core/detach";
  * genuine arrivals — and blocked-on-you — through a dedicated live region
  * beside the log, never through the virtualized container itself.
  */
+import { transcriptWords } from "@cawco/core/words/transcript";
 import { untrack } from "svelte";
 import { track } from "#lib/platform/track.js";
 import type { ConversationFind } from "../find/conversation-find.svelte";
 import type { SessionState } from "../stores/sessions.svelte";
-import { readOlderPage } from "../stores/transcript-reads.svelte";
+import { faultMessage } from "../stores/transcript-reads.svelte";
 import type { Ticket } from "./arrivals.svelte";
 import type { Landing } from "./kept-place.svelte";
 import { clearAfterFade } from "./mark-fade";
-import { type OpenAsk, openAt, rowAt } from "./open-at.svelte";
+import { type OpenAsk, openAt } from "./open-at.svelte";
 import type { Row } from "./rows";
+
+/** How long a seek in a list already drawn runs before the dock says so, ms: past the second a wait is felt as one. Our own call. */
+const SEEK_SAID_MS = 1000;
 
 /** The most frames a seek re-centres for while rows around it measure: our own call. */
 const SEEK_FRAMES = 30;
@@ -28,10 +31,12 @@ export interface RecordSeekHost {
   };
   readonly keeper: {
     readonly anchorIndex: () => number;
+    readonly forgetBack: () => void;
     holdUntil: number;
     keepFrame: number;
     keptPlace: { block: string; into: number } | null;
     readonly placeAt: (top: number) => { block: string; into: number } | null;
+    readonly reachBack: (own: SessionState) => "failed" | "lacks" | "reading";
     readonly restore: () => boolean;
     resume: Landing | null;
     standsAtTail: boolean;
@@ -41,10 +46,7 @@ export interface RecordSeekHost {
     readonly paged: () => SessionState | null;
   };
   readonly pin: {
-    atBottom: boolean;
-    farFromLatest: boolean;
     readonly lastTop: number;
-    readonly pinBottom: () => void;
     readonly restsWherePut: () => void;
     readonly scroller: HTMLElement | undefined;
     readonly standsAway: () => void;
@@ -54,8 +56,6 @@ export interface RecordSeekHost {
     announcement: string;
   };
   readonly rowBuild: {
-    readonly builtPrint: string;
-    readonly printOf: () => string;
     readonly rowCount: number;
   };
   readonly rowDraw: {
@@ -77,13 +77,15 @@ export class RecordSeek {
    * record stored at or after it (open-at.svelte.ts `rowAt`), and the words
    * it matched on, if any (`&match=`). It is a landing like a kept place
    * (`resume`), at those words or the record rather than at the view's top
-   * (`seekInto`): before the list is drawn, the reveal reads the pages
-   * before the rows held, one at a time, until one holds it, and draws the
-   * list there; once drawn, `seeking` does the same in place. Either way the
-   * view then stands off the tail, so nothing that arrives there moves it,
-   * until the reader scrolls; one that came to rest on the tail follows it
-   * (ScrollPin `restsWherePut`). A record the whole conversation does not hold opens at
-   * the latest row, and the dock says so.
+   * (`seekInto`): the rows back through it are read in one read (KeptPlace
+   * `reachBack`), before the list is drawn by the reveal, which draws it
+   * there, or in place by `seeking` once it is. Either way the view then
+   * stands off the tail, so nothing that arrives there moves it, until the
+   * reader scrolls; one that came to rest on the tail follows it (ScrollPin
+   * `restsWherePut`). A record the hub says the conversation does not hold
+   * is said to be gone, and one it or the machine did not answer for is said
+   * so, with Try again; the view stays where it was, or opens at the latest
+   * row.
    */
   /** Bumped by each ask: what re-runs a reveal under way to read back to it. */
   asked = $state(0);
@@ -94,19 +96,42 @@ export class RecordSeek {
   /** The row opened at, by key: `on` until the reader moves on, then fading. */
   marked = $state<{ key: string; state: "on" | "off" } | null>(null);
 
-  /** The record asked for is not here (`gone`), or the pages before could not be read (`unread`). */
+  /** The record asked for is not here (`gone`, the hub's word), or it could not be read back to (`unread`). */
   unfound = $state<"gone" | "unread" | null>(null);
 
-  /** What the dock says, and the live region says once, of a record not reached. */
-  readonly unfoundWords = $derived.by(() =>
-    this.unfound === "unread"
-      ? "That moment couldn't be reached: the turns before these couldn't be read."
-      : "That moment isn't in this session any more."
-  );
+  /** A seek in place is taking long enough to say so ({@link SEEK_SAID_MS}). */
+  slow = $state(false);
 
-  seek({ at, terms }: OpenAsk): void {
+  /** What the dock says of a seek: under way, or how it ended short of the record, which the live region says once. */
+  readonly words = $derived.by((): string | null => {
+    if (this.unfound === null) {
+      return this.slow ? transcriptWords.seeking : null;
+    }
+    if (this.unfound === "gone") {
+      return transcriptWords.momentGone;
+    }
+    const fault = this.#host.older.paged()?.olderFault;
+    return fault
+      ? transcriptWords.momentUnread(faultMessage(fault))
+      : transcriptWords.momentNotShown;
+  });
+
+  /** The last ask, for {@link again}. */
+  #last: OpenAsk | null = null;
+
+  /** Try again: the record that could not be read back to, sought again. */
+  again = (): void => {
+    if (this.#last) {
+      this.seek(this.#last);
+    }
+  };
+
+  seek(ask: OpenAsk): void {
+    const { at, terms } = ask;
+    this.#last = ask;
     this.marked = null;
     this.unfound = null;
+    this.#host.keeper.forgetBack();
     // A landing's place still held (`holdPlace`) is let go, as the reader's
     // own scroll lets it go: put back each frame, it undid the seek's writes
     // until the hold ran out (seek-words, its stored-uuid leg).
@@ -125,8 +150,8 @@ export class RecordSeek {
   /** The ask this transcript is seeking, until it has arrived. */
   taking: string | null = null;
 
-  /** The seek is over: the record is in view and marked, or it is said not to be. */
-  arrived(docId: string): void {
+  /** The seek is over: the record is in view, drawn by the row at `index`, and marked, or it is said why not (`unfound`). */
+  arrived(docId: string, index: number | "gone" | "unread"): void {
     this.taking = null;
     if (openAt.get(this.#host.session.instanceId)?.at === docId) {
       openAt.delete(this.#host.session.instanceId);
@@ -134,15 +159,10 @@ export class RecordSeek {
     // Said once, here, where the seek ends: a landing is a state change and
     // a record not held is a refusal (PRODUCT.md, screen readers), and
     // nothing after it (a scroll, a live row) says it again.
-    const index = rowAt(
-      this.#host.rowDraw.renderedRows,
-      docId,
-      this.#host.older.paged()?.cursor === null
-    );
-    if (index < 0) {
+    if (typeof index === "string") {
       this.marked = null;
-      this.unfound = this.#host.older.paged()?.olderFault ? "unread" : "gone";
-      this.#host.region.announcement = this.unfoundWords;
+      this.unfound = index;
+      this.#host.region.announcement = this.words ?? "";
       return;
     }
     // Find's own seek marks the words, not the row, and its place is said
@@ -170,7 +190,14 @@ export class RecordSeek {
   }
 
   /** The reader has moved on: the mark fades where it stands, and the note goes. */
-  letGo = (): void => {
+  letGo = (event?: Event): void => {
+    // A press on the line's own Try again is no moving on.
+    if (
+      event?.target instanceof Element &&
+      event.target.closest("[data-open-at]")
+    ) {
+      return;
+    }
     this.unfound = null;
     if (this.marked?.state !== "on") {
       return;
@@ -211,32 +238,19 @@ export class RecordSeek {
       }
       track(this.#host.rowBuild.rowCount);
       const own = this.#host.older.paged();
-      if (this.#host.session.loading || own?.loading) {
+      if (this.#host.session.loading || !own || own.loading) {
         return;
       }
       if (untrack(this.#host.keeper.anchorIndex) < 0) {
-        if (own?.cursor && !own.olderFault) {
-          if (
-            !own.hydrating &&
-            untrack(this.#host.rowBuild.printOf) ===
-              this.#host.rowBuild.builtPrint
-          ) {
-            detach(
-              untrack(() => readOlderPage(own.instanceId)),
-              "untrack"
-            );
-          }
+        const ended = this.#host.keeper.reachBack(own);
+        if (ended === "reading") {
           return;
         }
-        // The conversation's start is in hand, or a page would not read: the
-        // latest row, and why not the one asked for.
+        // The view stays where the reader has it, and the dock says why.
         untrack(() => {
           this.#host.keeper.resume = null;
           this.seeking = null;
-          this.#host.pin.atBottom = true;
-          this.#host.pin.farFromLatest = false;
-          this.#host.pin.pinBottom();
-          this.arrived(docId);
+          this.arrived(docId, ended === "lacks" ? "gone" : "unread");
         });
         return;
       }
@@ -255,9 +269,10 @@ export class RecordSeek {
             step();
             return;
           }
+          const index = this.#host.keeper.anchorIndex();
           this.#host.keeper.resume = null;
           this.seeking = null;
-          this.arrived(docId);
+          this.arrived(docId, index < 0 ? "unread" : index);
         });
       };
       untrack(() => {
@@ -270,6 +285,34 @@ export class RecordSeek {
           cancelAnimationFrame(frame);
         }
       };
+    });
+
+    // A seek in place that takes a while says so, until it ends.
+    $effect(() => {
+      if (!(this.seeking && this.#host.shown && this.#host.visible)) {
+        return;
+      }
+      const said = setTimeout(() => {
+        this.slow = true;
+      }, SEEK_SAID_MS);
+      return () => {
+        clearTimeout(said);
+        this.slow = false;
+      };
+    });
+
+    // What could not be read back to is sought again once the older page the
+    // failure left behind reads again by itself (transcript-reads
+    // `olderFailed`: the machine back, the backoff), while the reader has
+    // not moved on.
+    let failed = false;
+    $effect(() => {
+      const fault = this.#host.older.paged()?.olderFault ?? null;
+      const mended = failed && fault === null && this.unfound === "unread";
+      failed = fault !== null && this.unfound === "unread";
+      if (mended) {
+        untrack(this.again);
+      }
     });
 
     // A press or a key in the transcript is the reader's, as their scroll is
