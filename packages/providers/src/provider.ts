@@ -429,7 +429,7 @@ export interface Followed {
 /** Single-item reads: a link's item, or a tracker's issue, read now. */
 export interface Items<Client> {
   /**
-   * A pull request or an issue a session owns, followed: read as
+   * A pull request a session owns, or an issue one owns or a task links, followed: read as
    * {@link read} reads it, and what happened on it since `mark` (a person's
    * comment, its close; a request's review, merge and checks ending) as
    * events. Absent: the provider's items are read alone.
