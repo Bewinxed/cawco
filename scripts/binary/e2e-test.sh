@@ -50,8 +50,9 @@ export TMPDIR
 # each update goes to.
 export BASE=0.0.1-test.2 NEXT=0.0.1-test.3
 # The test's own pace for the update's timed steps (packages/core/src/clock.ts, replaced in these builds by
-# scripts/binary/test-clock.ts): the trial window (180 s), the confirm hold (60 s), the first retry delay (60 s) and
-# how long a retiring keeper sits empty (20 s) run this many times faster. The rigs test each step's order; the
+# scripts/binary/test-clock.ts): the trial window (180 s), the confirm hold (60 s), the first retry delay (60 s), how
+# long a retiring keeper sits empty (20 s) and how far apart the hub sends the starts it kept (1.5 s) run this many
+# times faster. The rigs test each step's order; the
 # lengths are the product's.
 TEST_TIME_SCALE=6
 
@@ -720,8 +721,8 @@ starts_said() {
   echo "rows: $(hub_api /api/instances | json "d => d.filter(r => r.id.startsWith('$prefix-')).map(r => r.id + ':' + r.status).sort().join(' ')")"
 }
 # No start of one kind is still to come, and each of its running sessions has one live child. The hub keeps a start it
-# took during the install on its row, `starting`, and sends the kept ones 1.5 s apart (hub start-holds.ts
-# SPAWN_PACE_MS), so the children equal the running rows between any two of them too: a start the watcher sent last and
+# took during the install on its row, `starting`, and sends the kept ones one at a time (hub start-holds.ts
+# SPAWN_PACE_MS, 1.5 s at the test's pace), so the children equal the running rows between any two of them too: a start the watcher sent last and
 # did not count as accepted can come between two counts read one after the other (one process short on 63a515353a).
 # The rows are read before the children, so nothing starts after a reading with none to come.
 starts_settled() {
@@ -739,21 +740,47 @@ processes_held() {
   held=$(held_pids "$1")
   [[ -n $held && "$(sleep_pids "$1")" == "$held" ]]
 }
+# How many starts of one kind the hub has taken and not yet heard run.
+starts_to_come() { hub_api /api/instances | json "d => d.filter(r => r.id.startsWith('$1-') && (r.status === 'starting' || r.status === 'unknown')).length"; }
+# The starts of one kind that did not run once, by their ids: an accepted one (listed in $3) whose session is not
+# running or has no live child, and any with more than one, on any keeper. The hub's rows and the keepers' lists are
+# read once each, whatever the count of starts.
+starts_astray() {
+  local container=$1 prefix=$2 accepted=$3
+  hub_api /api/instances > "$rigdir/$prefix-rows.json"
+  keeper_lists "$container" > "$rigdir/$prefix-children.jsonl"
+  bun -e '
+    const [, prefix, accepted, rows, children] = process.argv;
+    const lines = async (path) => (await Bun.file(path).text()).split("\n").filter((line) => line.trim());
+    const running = new Set((await Bun.file(rows).json()).filter((row) => row.status === "running").map((row) => row.id));
+    const live = new Map();
+    for (const { procs } of (await lines(children)).map((line) => JSON.parse(line))) {
+      for (const { alive, procId } of procs) {
+        if (alive && procId.startsWith(`${prefix}-`)) live.set(procId, (live.get(procId) ?? 0) + 1);
+      }
+    }
+    const lost = (await lines(accepted)).filter((id) => !(running.has(id) && live.has(id)));
+    const twice = [...live].filter(([, count]) => count > 1).map(([id]) => id);
+    console.log([...new Set([...lost, ...twice])].join(" "));
+  ' "$prefix" "$accepted" "$rigdir/$prefix-rows.json" "$rigdir/$prefix-children.jsonl"
+}
 # Every start accepted during the update runs once: one child under its id, none extra on the machine.
 accepted_ran_once() {
-  local machine=$1 container=$2 prefix=$3 accepted=$4 id twice
+  local machine=$1 container=$2 prefix=$3 accepted=$4 astray left before='' moved=$SECONDS
   [[ "$(wc -l < "$accepted")" -ge 1 ]]
   wait_until 180 '[[ "$(phase '"$machine"')" != installing ]]'
-  while read -r -u 3 id; do
-    wait_until 120 "session_running $id"
-    [[ "$(child_pids "$container" "$id")" =~ ^[0-9]+$ ]]
-  done 3< "$accepted"
-  # No start of this kind ran twice: no id has more than one live child, on any keeper.
-  twice=$(keeper_lists "$container" | jsonl "d => { const n = {}; for (const p of d.flatMap(k => k.procs)) { if (p.alive && p.procId.startsWith('$prefix-')) { n[p.procId] = (n[p.procId] ?? 0) + 1; } } return Object.keys(n).filter(id => n[id] > 1).join(' '); }")
-  [[ -z $twice ]] || { echo "more than one live child under: $twice"; starts_said "$container" "$prefix"; return 1; }
-  # Every start of this kind the hub took has ended up somewhere, with one child per running session; then, with nothing
-  # left to start, the machine's processes are the children its keepers hold, pid for pid.
-  wait_until 120 "starts_settled $container $prefix" || { starts_said "$container" "$prefix"; return 1; }
+  # Every start of this kind the hub took has ended up somewhere, with one child per running session. How many there are
+  # is as long as the install was (the watcher asks for five or six a second), so the wait goes on while they go through,
+  # and ends once two minutes pass with none fewer to come.
+  until starts_settled "$container" "$prefix"; do
+    left=$(starts_to_come "$prefix")
+    [[ $left == "$before" ]] || { before=$left; moved=$SECONDS; }
+    (( SECONDS - moved < 120 )) || { echo "timed out after 120s with $left starts to come and none going through"; starts_said "$container" "$prefix"; return 1; }
+    sleep 0.5
+  done
+  astray=$(starts_astray "$container" "$prefix" "$accepted")
+  [[ -z $astray ]] || { echo "ASSERTION FAILED: accepted and not running, or run twice: $astray"; starts_said "$container" "$prefix"; return 1; }
+  # With nothing left to start, the machine's processes are the children its keepers hold, pid for pid.
   wait_until 60 "processes_held $container" \
     || { echo "processes: $(sleep_pids "$container")"; echo "held: $(held_pids "$container")"; starts_said "$container" "$prefix"; return 1; }
 }
@@ -799,7 +826,7 @@ apply_record() { as_user "$1" sh -c 'cat /home/cawco/.local/share/cawco/binary/a
 # The machine has an IPv6 loopback (`::1` on lo), as the installer judges before it names [::1] in the dashboard socket.
 has_ipv6_loopback() { as_user "$1" grep -q '^00000000000000000000000000000001 ' /proc/net/if_inet6; }
 export TEST_RUNNER
-export -f diagnose as_user put_executable user_exec test_runner run_script need_hub hub_api json jsonl machine_id build_version phase field retiring kept_of update_row plant_in_unit wait_until use_feed put_policy learn install_now_request spawn_child watch_install watched_ids start_session keeper_lists child_pids children_with holder_of current_endpoint endpoint_of unit_of current_unit session_running start_before survived starts_said starts_settled sleep_pids held_pids processes_held accepted_ran_once keeper_pid stop_session untouched on_exit pids_under end_children keeper_link current_link has_file has_version builds_in install_order custody_of apply_record has_ipv6_loopback
+export -f diagnose as_user put_executable user_exec test_runner run_script need_hub hub_api json jsonl machine_id build_version phase field retiring kept_of update_row plant_in_unit wait_until use_feed put_policy learn install_now_request spawn_child watch_install watched_ids start_session keeper_lists child_pids children_with holder_of current_endpoint endpoint_of unit_of current_unit session_running start_before survived starts_said starts_settled starts_to_come starts_astray sleep_pids held_pids processes_held accepted_ran_once keeper_pid stop_session on_exit pids_under end_children keeper_link current_link has_file has_version builds_in install_order custody_of apply_record has_ipv6_loopback
 
 # ---------------------------------------------------------------- a rig's machines
 
