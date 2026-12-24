@@ -28,19 +28,29 @@ import { Effect } from "effect";
 import { runSync } from "../daemon-runtime";
 import { type AgyStep, agySteps } from "./agy-history";
 import { agyTranscriptPath } from "./agy-store-files";
+import { wireField } from "./proto-wire";
 
 /** `CORTEX_STEP_TYPE_ERROR_MESSAGE` in agy's store. */
 const ERROR_STEP = 17;
-/** How much of an error step's payload is read: its words lead, a stack trace follows. */
-const PAYLOAD_BYTES = 16_384;
+/**
+ * Where an error step's payload holds the error in one line: its
+ * `error_message`, that message's `error`, and there its short form (1.5.29,
+ * a step read off its store; the fields beside it are a sentence of agy's
+ * that says none of it, and the error with its stack trace).
+ */
+const ERROR_FIELDS = [24, 3, 2] as const;
 
-const QUOTA_EXHAUSTED = /\breason:QUOTA_EXHAUSTED\b/u;
+/** A spent quota: Google's reason for it, its status as Google and as agy's image tool write it, and Google's sentence. */
+const QUOTA_EXHAUSTED =
+  /\breason:QUOTA_EXHAUSTED\b|\bRESOURCE_EXHAUSTED\b|\bResourceExhausted\b|\bexhausted your capacity\b/u;
 /** What names the quota's own reset, where a bare `retryDelay` may be a pause between requests. */
-const RESET_NAMED = /\bquotaReset(?:TimeStamp|Delay):|\bResets in /u;
+const RESET_NAMED =
+  /\bquotaReset(?:TimeStamp|Delay):|\bResets in |\bquota (?:will reset|resets) after /u;
 const RESET_TIMESTAMP = /\bquotaResetTimeStamp:([^\s\]]+)/u;
 const RESET_DELAY =
   /\b(?:quotaResetDelay|retryDelay):((?:\d+(?:\.\d+)?(?:ns|us|µs|ms|h|m|s))+)(?=[\s\]])/u;
-const RESETS_IN = /\bResets in ((?:\d+(?:\.\d+)?(?:ns|us|µs|ms|h|m|s))+)/u;
+const RESETS_IN =
+  /(?:\bResets in|\bquota (?:will reset|resets) after) ((?:\d+(?:\.\d+)?(?:ns|us|µs|ms|h|m|s))+)/u;
 const DURATION_PART = /(\d+(?:\.\d+)?)(ns|us|µs|ms|h|m|s)/gu;
 const UNIT_MS: Readonly<Record<string, number>> = {
   ns: 1e-6,
@@ -64,7 +74,8 @@ const STATUS_ERROR = /(?<![A-Z_])([A-Z_]+) \(code (\d{3})\): (\P{Cc}+)/u;
  */
 const STREAMED_ERROR = /^\n⚠ (?:agent executor error: )?([\s\S]+)\n$/u;
 /** What agy's error names of its own steps, before Google's or the network's words. */
-const ERROR_LEAD = /^(?:generating and executing: )+/u;
+const ERROR_LEAD =
+  /^(?:agent executor error: )?(?:generating and executing: )*/u;
 
 /** The error that ended agy's turn, when `text`, a part of its reply, is agy saying it. */
 export const streamedError = (text: string): string | undefined =>
@@ -176,16 +187,22 @@ export const promptSteps = (
       : []
   );
 
-/** The error's words of the last step after `after`, when that step is an error. */
-const errorAfter = (
+/** An error step of agy's: its text whole, its details and stack trace with it, and the error in one line where the step holds one. */
+interface ErrorStep {
+  readonly error: string | undefined;
+  readonly text: string;
+}
+
+/** The last step after `after`, when that step is an error. */
+export const errorAfter = (
   at: AgySteps,
   sessionId: string,
   after: number
-): string | undefined => {
+): ErrorStep | undefined => {
   if (at.own) {
     const last = tailSteps(at, sessionId).at(-1);
     return last && last.step_index > after && last.type === "ERROR_MESSAGE"
-      ? (last.error ?? "")
+      ? { text: last.error ?? "", error: last.error }
       : undefined;
   }
   return storeErrorAfter(at.home, sessionId, after);
@@ -195,17 +212,32 @@ const storeErrorAfter = (
   home: string,
   sessionId: string,
   after: number
-): string | undefined =>
+): ErrorStep | undefined =>
   reading(storeOf(home, sessionId), (database) => {
     const row = database
-      .query<{ payload: Uint8Array | null; type: number }, [number, number]>(
-        "SELECT step_type AS type, substr(step_payload, 1, ?) AS payload FROM steps WHERE idx > ? ORDER BY idx DESC LIMIT 1"
+      .query<{ payload: Uint8Array | null; type: number }, [number]>(
+        "SELECT step_type AS type, step_payload AS payload FROM steps WHERE idx > ? ORDER BY idx DESC LIMIT 1"
       )
-      .get(PAYLOAD_BYTES, after);
+      .get(after);
     return row?.type === ERROR_STEP && row.payload
-      ? new TextDecoder().decode(row.payload)
+      ? {
+          text: new TextDecoder().decode(row.payload),
+          error: errorLine(row.payload),
+        }
       : undefined;
   });
+
+/** The error an error step's payload says in one line ({@link ERROR_FIELDS}); none in a payload of another shape. */
+const errorLine = (payload: Uint8Array): string | undefined =>
+  runSync(
+    Effect.try(() => {
+      let at: Uint8Array | undefined = payload;
+      for (const field of ERROR_FIELDS) {
+        at = at && wireField(at, field)?.body;
+      }
+      return at && new TextDecoder().decode(at).trim();
+    }).pipe(Effect.orElseSucceed(() => undefined))
+  );
 
 /** When the quota resets, epoch ms, as the error says it: a time, else a delay from now. */
 const resetOf = (text: string, now: number): number | undefined => {
@@ -266,7 +298,8 @@ const quotaFault = (said: string, now: number): TurnFault => {
  * error is the account's limit; a 429 from Google's API too; any other
  * error step is said in its own words, a request Google refused as invalid
  * marked so. `told` is the error agy ended the turn on where it said one,
- * read when no step holds it. A turn that was cancelled did not fail,
+ * read when no step holds it. An error that is agy's own (its toolbox did
+ * not build) is in the step alone: no hook runs for it. A turn that was cancelled did not fail,
  * whatever call to Google it was trying again.
  */
 export const turnFault = (
@@ -280,12 +313,23 @@ export const turnFault = (
   if (stopReason === "cancelled") {
     return;
   }
-  const text = errorAfter(at, sessionId, after) ?? told;
+  const step = errorAfter(at, sessionId, after);
+  const text = step?.text ?? told;
   if (text === undefined && stopReason !== "refusal") {
     return;
   }
-  const said = text ?? "";
-  if (stopReason === "refusal" || QUOTA_EXHAUSTED.test(said)) {
+  return stopReason === "refusal"
+    ? quotaFault(text ?? "", now)
+    : errorFault(text ?? "", told ?? step?.error, now);
+};
+
+/** The error agy says as `said`, its details with it, as a fault: a spent quota, or in its own words; `line`, the error in one line where agy says one. */
+export const errorFault = (
+  said: string,
+  line: string | undefined,
+  now: number
+): TurnFault => {
+  if (QUOTA_EXHAUSTED.test(said)) {
     return quotaFault(said, now);
   }
   const api = API_ERROR.exec(said);
@@ -295,7 +339,7 @@ export const turnFault = (
   const message = (
     api?.[2] ??
     status?.[3] ??
-    told?.replace(ERROR_LEAD, "")
+    line?.replace(ERROR_LEAD, "")
   )?.trim();
   if (http === "429" || name === "RESOURCE_EXHAUSTED") {
     return quotaFault(said, now);
