@@ -167,8 +167,10 @@ export const tuneWords = {
  * that keeps every change waiting.
  */
 export const tuneFaceWords = {
-  /** Nothing chosen yet. */
-  empty: "Click anything on the drawing to tune it.",
+  /** Nothing chosen yet, by the pointer that will choose: a mouse clicks… */
+  emptyClick: "Click anything on the drawing to tune it.",
+  /** …and a finger taps. */
+  emptyTap: "Tap anything on the drawing to tune it.",
   /** The page reads the element a click chose, to a reader. */
   reading: (name: string) => `Reading ${name}`,
   /** The head's steps: out to the chosen element's parent, and back in toward where the click landed. */

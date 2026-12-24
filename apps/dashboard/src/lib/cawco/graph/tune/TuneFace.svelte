@@ -7,6 +7,7 @@
    * when changes wait or a keep has spoken.
    */
   import { tuneFaceWords } from "@cawco/core/words/tune";
+  import { MediaQuery } from "svelte/reactivity";
   import { Alert, AlertTitle } from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
@@ -25,6 +26,8 @@
 
   let { session }: { session: TuneSession } = $props();
   const element = $derived(session.element);
+  /** A finger chooses on the drawing, with no mouse to click. */
+  const coarse = new MediaQuery("pointer: coarse");
 </script>
 
 {#snippet stepButton(to: "parent" | "child")}
@@ -126,7 +129,7 @@
         <IconTune class="size-icon-16" />
       </span>
       <p class="m-0 max-w-48 type-meta text-tx-2 text-pretty">
-        {tuneFaceWords.empty}
+        {coarse.current ? tuneFaceWords.emptyTap : tuneFaceWords.emptyClick}
       </p>
     </div>
   {/if}
