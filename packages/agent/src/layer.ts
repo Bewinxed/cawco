@@ -31,7 +31,8 @@
  * - macOS, `copy`: an APFS clone of F at the workspace's path
  *   (`~/.worktrees/<name>-<id8>`, `cp -c`, clonefile(2)), and a second one,
  *   the base, in its state dir: what F was at the start, which the change set
- *   is read against. The root `node_modules` is not cloned before the
+ *   is read against. Neither holds a credential store of F's, nor CawCo's own
+ *   folders ({@link keptOut}). The root `node_modules` is not cloned before the
  *   delegate starts: the clone's `node_modules` is a link to F's
  *   ({@link LINKED_MODULES}), and its own clone is made in the background
  *   and swapped in for the link in one step ({@link ownModules}). Until then
@@ -79,12 +80,14 @@ import {
   readlink,
   rename,
   rm,
+  stat,
   symlink,
   utimes,
   writeFile,
 } from "node:fs/promises";
 import { constants, homedir, release } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
+import { unlessGone } from "@cawco/core/absent";
 import { cloneDenies } from "@cawco/core/clone-denies";
 import { makeJoin } from "@cawco/core/effect/join";
 import { lookUntil } from "@cawco/core/effect/poll";
@@ -93,7 +96,7 @@ import { copiedFolderSync } from "@cawco/core/object-pool";
 import { claudeHome } from "@cawco/core/paths/claude";
 import { piAgentDir } from "@cawco/core/paths/harnesses";
 import { credentialStores } from "@cawco/core/paths/host-policy";
-import { xdgDataHome } from "@cawco/core/paths/roots";
+import { cawcoHomeDir, xdgDataHome } from "@cawco/core/paths/roots";
 import {
   workspacePolicyFile,
   workspacesDir,
@@ -117,6 +120,7 @@ import { workspacePolicy } from "@cawco/core/workspace-policy";
 import type { StoreMount } from "@cawco/core/workspace-stores";
 import { Clock, Effect, Schema } from "effect";
 import { z } from "zod";
+import { permissionsOf } from "./byte-names";
 import { runPromise } from "./daemon-runtime";
 import {
   forgetStores,
@@ -1485,27 +1489,105 @@ const cloneInto = async (
   }
 };
 
+/** An entry of a disk, whatever it is called: a path's case and its accents may be spelled more than one way on APFS. */
+const entryId = ({ dev, ino }: { dev: bigint; ino: bigint }): string =>
+  `${dev}:${ino}`;
+
+/**
+ * What no copy of a folder holds, by entry ({@link entryId}): every
+ * credential store (core paths/host-policy.ts `credentialStores`), as named
+ * and as resolved, CawCo's own home and `~/.worktrees`, where the copy
+ * itself lies; and the folders above them, which are gone into. The
+ * boundary denies each of them at the person's own path alone, and a
+ * workspace reads its copy whole: a store copied is a store given away.
+ */
+const keptOut = async (): Promise<{
+  above: ReadonlySet<string>;
+  out: ReadonlySet<string>;
+}> => {
+  const above = new Set<string>();
+  const out = new Set<string>();
+  const named = [
+    ...credentialStores(),
+    cawcoHomeDir(),
+    join(homedir(), ".worktrees"),
+  ];
+  const paths = new Set(named.flatMap((path) => [path, resolveDenied(path)]));
+  for (const path of paths) {
+    // The entry itself: of a link, the link, its target being a path of its
+    // own here. One this process may not look up it can't copy either.
+    const found = await lstat(path, { bigint: true }).catch(() => undefined);
+    if (!found) {
+      continue;
+    }
+    out.add(entryId(found));
+    for (let at = dirname(path); at !== dirname(at); at = dirname(at)) {
+      above.add(entryId(await stat(at, { bigint: true })));
+    }
+  }
+  return { above, out };
+};
+
+/**
+ * Everything in the folder `from` cloned into the folder `into`, but what
+ * {@link keptOut} names: a folder that holds one of those is made and gone
+ * into, and all the rest of it goes in one `cp -c`.
+ */
+const cloneAllBut = async (
+  from: string,
+  into: string,
+  kept: Awaited<ReturnType<typeof keptOut>>,
+  skip: ReadonlySet<string> = new Set()
+): Promise<void> => {
+  const whole: string[] = [];
+  for (const name of await readdir(from)) {
+    const source = join(from, name);
+    const found = await lstat(source, { bigint: true }).catch(
+      unlessGone(undefined)
+    );
+    if (!found || skip.has(name) || kept.out.has(entryId(found))) {
+      continue;
+    }
+    if (!(found.isDirectory() && kept.above.has(entryId(found)))) {
+      whole.push(source);
+      continue;
+    }
+    const target = join(into, name);
+    await makeFolder(target, { mode: 0o700, exclusive: true });
+    await cloneAllBut(source, target, kept);
+    await chmod(target, permissionsOf(found));
+    await utimes(
+      target,
+      Number(found.atimeMs) / 1000,
+      Number(found.mtimeMs) / 1000
+    );
+  }
+  await cloneInto(whole, into);
+};
+
 /**
  * The clone of `folder` at `path`, its root `node_modules` a link to
  * `folder`'s, and the same clone again at `base`, with no `node_modules`:
- * each made by one `cp -c` of the folder's top-level entries.
+ * neither holds what {@link keptOut} names, so the change set reads the
+ * folder's own of each as untouched.
  */
 const cloneFolder = async (
   folder: string,
   path: string,
   base: string
 ): Promise<boolean> => {
-  const names = await readdir(folder);
-  const sources = names
-    .filter((name) => name !== LINKED_MODULES)
-    .map((name) => join(folder, name));
   // The folder the copies are cut in first (`~/.worktrees`, which a machine
   // that never had a workspace has not got), then the copy itself, which
   // must not be there already.
   await makeFolder(dirname(path), { mode: 0o755 });
   await makeFolder(path, { mode: 0o755, exclusive: true });
   await makeFolder(base, { mode: 0o700 });
-  await Promise.all([cloneInto(sources, path), cloneInto(sources, base)]);
+  const kept = await keptOut();
+  const linked = new Set([LINKED_MODULES]);
+  await Promise.all([
+    cloneAllBut(folder, path, kept, linked),
+    cloneAllBut(folder, base, kept, linked),
+  ]);
   const modules = await lstat(join(folder, LINKED_MODULES)).catch(
     () => undefined
   );
