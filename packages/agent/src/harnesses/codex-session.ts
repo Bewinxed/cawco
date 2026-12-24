@@ -822,10 +822,14 @@ class CodexSession implements HarnessSession {
       whole: !(active && (gap || recall.unnamed)),
       session_id: thread.id,
     });
-    // Codex asks each one still open again behind this answer: under its id
-    // of this build.
+    // Codex asks each one still open again behind this answer. One not held
+    // under its former name goes by this build's: a hub that didn't say what
+    // it holds lets go of the former.
     for (const rpcId of recall.asks) {
-      this.#ctx.permissionResolved?.(formerAskId(rpcId), "cancelled");
+      const former = formerAskId(rpcId);
+      if (this.#askId(rpcId) !== former) {
+        this.#ctx.permissionResolved?.(former, "cancelled");
+      }
     }
     this.#launchSkills = owedSkills(this.#ctx.instanceId, recall.handed);
     this.#recall = undefined;
@@ -1314,10 +1318,15 @@ class CodexSession implements HarnessSession {
   /**
    * CawCo's id for Codex's ask `rpcId`: Codex numbers each app-server's asks
    * from 0, and the hub keeps every session's by id alone, so an ask is named
-   * by its app-server too, the same for whichever agent reads it.
+   * by its app-server too, the same for whichever agent reads it. One the
+   * hub holds under its former name keeps that: renamed, it was cancelled
+   * and pushed to the person's phone a second time.
    */
   #askId(rpcId: number | string): string {
-    return `${this.#askPrefix}${rpcId}`;
+    const former = formerAskId(rpcId);
+    return this.#ctx.parkedAsks?.includes(former)
+      ? former
+      : `${this.#askPrefix}${rpcId}`;
   }
 
   /** Codex took its ask `rpcId` back, or it was answered: one still parked is said cancelled. */

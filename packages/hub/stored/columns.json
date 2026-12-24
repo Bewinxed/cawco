@@ -8198,6 +8198,12 @@
               "instanceId"
             ]
           },
+          "parkedAsks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "permissionMode": {
             "type": "string",
             "enum": [

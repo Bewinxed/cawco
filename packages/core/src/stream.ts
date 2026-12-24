@@ -980,6 +980,13 @@ export interface RegisterAckPayload {
   machineCredential: string;
   ok: true;
   /**
+   * The asks this hub holds open of each session the agent is about to take
+   * back, by request id: one its process still waits on is raised again
+   * under the id it is held by, whatever this build would name it, so the
+   * hub knows it as the same ask. Absent from a hub of an earlier build.
+   */
+  parkedAsks?: Record<string, string[]>;
+  /**
    * The hub's own preview origins (core hub-previews.ts): what a workspace's
    * relay on this machine dials from the host, past the boundary's refusal of
    * the owner's network. Absent from a hub from before it: no workspace then

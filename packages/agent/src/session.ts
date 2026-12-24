@@ -1241,6 +1241,8 @@ export class SessionSupervisor {
    */
   readonly #line = new Map<string, FrameProvenance>();
   readonly #ingested = new Map<string, IngestMark>();
+  /** The asks the hub holds open of each session taken back, as it named them (core `RegisterAckPayload.parkedAsks`). */
+  readonly #parkedAsks = new Map<string, readonly string[]>();
   /** Resume coordinates survive inspection even when custody is not adopted. */
   readonly #resumable = new Map<
     string,
@@ -2526,6 +2528,7 @@ export class SessionSupervisor {
     // The process this mark counted in is over — a relaunch or a death.
     // Whatever produces frames next is not replaying the hub's own past.
     this.#ingested.delete(instanceId);
+    this.#parkedAsks.delete(instanceId);
     for (const [requestId, ask] of this.#openAsks) {
       if ("instanceId" in ask && ask.instanceId === instanceId) {
         this.#openAsks.delete(requestId);
@@ -2987,6 +2990,7 @@ export class SessionSupervisor {
               instanceId,
               proc.head
             );
+            this.#parkedAsks.set(instanceId, payload.parkedAsks ?? []);
             await this.#adoptClaimed(
               adapter,
               {
@@ -3463,6 +3467,7 @@ export class SessionSupervisor {
       ...(this.#ingested.get(instanceId)
         ? { ingested: this.#ingested.get(instanceId) }
         : {}),
+      ...(recovery ? { parkedAsks: this.#parkedAsks.get(instanceId) } : {}),
       ...(sessionCredential ? { sessionCredential } : {}),
       ...(containerEnv ? { containerEnv } : {}),
       ...(hostTmp ? { hostTmp } : {}),
@@ -4092,6 +4097,10 @@ export class SessionSupervisor {
       this.#adopting.has(spec.instanceId) ||
       this.#attaching.has(spec.instanceId)
     )) {
+      this.#parkedAsks.set(
+        spec.instanceId,
+        ack.parkedAsks?.[spec.instanceId] ?? []
+      );
       this.#holdChild(adoption, spec, proc, ack.ingested);
     }
     return "held";

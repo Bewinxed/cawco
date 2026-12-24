@@ -7437,6 +7437,7 @@ export const createServer = (
       payload: {
         ...bound,
         ingested: streams.ingestedFor([row.id])[row.id],
+        parkedAsks: pending.ofProcesses([row.id])[row.id],
       },
     });
   };

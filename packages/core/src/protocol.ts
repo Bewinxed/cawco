@@ -267,6 +267,8 @@ export interface SpawnPayload {
    * render the round trip. Absent on a spawn a person asked for.
    */
   parent?: { instanceId: string; toolUseId?: string };
+  /** The session's asks the hub holds open, as {@link ingested} says its mark (stream.ts `RegisterAckPayload.parkedAsks`). */
+  parkedAsks?: string[];
   /**
    * How the session answers tool permissions. Hoisted out of `options` because
    * it is the one option the user keeps choosing — and the only one they can

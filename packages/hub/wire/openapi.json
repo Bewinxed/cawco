@@ -67369,6 +67369,13 @@
               "instanceId"
             ]
           },
+          "parkedAsks": {
+            "description": "The session's asks the hub holds open, as {@link ingested} says its mark (stream.ts `RegisterAckPayload.parkedAsks`).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "permissionMode": {
             "description": "How the session answers tool permissions. Hoisted out of `options` because\nit is the one option the user keeps choosing — and the only one they can\nstill change afterwards, with a `setPermissionMode` {@link ControlPayload}.",
             "enum": [
