@@ -41,6 +41,8 @@ const ROUTINE = "routine:";
 export const noticeWords = {
   /** The record of notices seen reset, refused by the hub: what came of it (`hubRefusal`). */
   recordNotResetThen: "so the notices record was not reset. Try again.",
+  /** CawCo's word to a session about the workspace of work it started: held, retired, or not retired (hub workspaces.ts `workspaceNotice`). */
+  workspace: "Told about a delegate's workspace",
   /** A notice whose kind has no line here. */
   fallback: "Note from CawCo",
   /** A routine's run, woken by its schedule or event. */

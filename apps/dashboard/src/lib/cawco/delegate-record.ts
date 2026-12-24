@@ -73,6 +73,10 @@ export function delegateRecord(
       continue;
     }
     if (event.kind === "report") {
+      // The hub's word about its workspace is no report of its own.
+      if (event.payload.notice) {
+        continue;
+      }
       reports += 1;
       report = event;
       continue;

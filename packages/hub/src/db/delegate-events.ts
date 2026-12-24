@@ -57,6 +57,9 @@ const delegateEventOf = ({
   );
 };
 
+/** A report of the delegate's own, not the hub's word about its workspace (`payload.notice`). */
+const ITS_REPORT = sql`${delegateEvents.kind} = 'report' and json_extract(${delegateEvents.payload}, '$.notice') is null`;
+
 /** `payload` apart from a report's turn identity, which is its own columns. */
 const turnApart = (
   payload: DelegateEventPayload
@@ -354,7 +357,7 @@ export const delegateEventsDb = (core: DbCore): DelegateEventsDb => {
           instanceId: delegateEvents.instanceId,
           through: sql<number>`max(${delegateEvents.id})`.mapWith(Number),
           reports:
-            sql<number>`count(case when ${delegateEvents.kind} = 'report' then 1 end)`.mapWith(
+            sql<number>`count(case when ${ITS_REPORT} then 1 end)`.mapWith(
               Number
             ),
           asks: sql<number>`count(case when ${delegateEvents.kind} = 'ask' then 1 end)`.mapWith(
@@ -362,7 +365,7 @@ export const delegateEventsDb = (core: DbCore): DelegateEventsDb => {
           ),
           report: sql<
             number | null
-          >`max(case when ${delegateEvents.kind} = 'report' then ${delegateEvents.id} end)`,
+          >`max(case when ${ITS_REPORT} then ${delegateEvents.id} end)`,
         })
         .from(delegateEvents)
         .where(mine)
