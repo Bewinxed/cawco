@@ -15,13 +15,13 @@
  * - **Entry.** `<origin>/__cawco/enter?ticket=…`, on any origin a session,
  *   project or embed holds, spends the ticket and sets the pass, then sends
  *   the client on to `next` (a path on the same origin) when it names one.
- * - **Pass.** One cookie per browser, a random 256-bit token. On host mode's
- *   names {@link PREVIEW_PASS_COOKIE}, set on the domain every name stands
- *   under (`Domain=<pattern's parent>`); on an origin's own port, on that
- *   host alone, which every port of it carries (RFC 6265 §8.5):
- *   {@link PREVIEW_PASS_COOKIE} reached over https, else
- *   {@link PREVIEW_PORT_PASS_COOKIE}, since no browser keeps a `Secure`
- *   cookie from plain http. So every preview, embedded preview, frame and
+ * - **Pass.** One cookie per browser and hub (core preview/routes.ts
+ *   `personPassCookie`), a random 256-bit token. On host mode's names its
+ *   `Secure` one, set on the domain every name stands under
+ *   (`Domain=<pattern's parent>`); on an origin's own port, on that host
+ *   alone, which every port of it carries (RFC 6265 §8.5): the `Secure` one
+ *   reached over https, else the plain one, since no browser keeps a
+ *   `Secure` cookie from plain http. So every preview, embedded preview, frame and
  *   asset there carries the one pass. The hub keeps its sha256 alone
  *   (`preview_passes`), with the device it was given to: a pass stands for
  *   {@link PASS_MS} from its entry, absolute, unless its device is unpaired
@@ -97,12 +97,12 @@ import {
 import { gatedLineScript } from "@cawco/core/browser-gate";
 import { loadOf } from "@cawco/core/page-writes";
 import {
+  isPersonPass,
   markedPlace,
   PREVIEW_ENTER_PATH,
   PREVIEW_LOCKED_MESSAGE,
-  PREVIEW_PASS_COOKIE,
-  PREVIEW_PORT_PASS_COOKIE,
   type PreviewTicket,
+  personPassCookie,
 } from "@cawco/core/preview/routes";
 import { DAY_MS } from "@cawco/core/time";
 import { GATED_PAGE_WORDS } from "@cawco/core/words/browser";
@@ -458,6 +458,8 @@ export interface PassCheck {
 
 /** The lock as an entry meets it, on the hub: where passes are kept, and which sessions still run. */
 export interface PassLock extends PassCheck {
+  /** This hub's id, which its pass cookie is named for. */
+  hubId: string;
   passes: PreviewPassesDb;
   /** Whether session `instanceId` still runs: a session's ticket opens nothing once it ended. */
   sessionLive: (instanceId: string) => boolean;
@@ -474,14 +476,6 @@ const PORT_SESSION_PASS_PREFIX = "cawco-preview-session-pass-";
  */
 const sessionPassCookie = (instanceId: string, secure = true): string =>
   `${secure ? SESSION_PASS_PREFIX : PORT_SESSION_PASS_PREFIX}${instanceId}`;
-
-/** The person's pass cookie, `Secure` or over plain http. */
-const personPassCookie = (secure: boolean): string =>
-  secure ? PREVIEW_PASS_COOKIE : PREVIEW_PORT_PASS_COOKIE;
-
-/** Whether `name` is one of the person's pass cookies. */
-const isPersonPass = (name: string): boolean =>
-  name === PREVIEW_PASS_COOKIE || name === PREVIEW_PORT_PASS_COOKIE;
 
 /** Whether a pass set in answer to `request` is `Secure`: always on host mode's names, on a port when it was reached over https. */
 const secureFor = (request: Request, lock: PassCheck): boolean =>
@@ -647,7 +641,8 @@ const passFor = (
   request: Request,
   spending: Asker | { session: SessionTicketBody | PictureTicketBody },
   now: number,
-  secure: boolean
+  secure: boolean,
+  hubId: string
 ) => {
   if ("session" in spending) {
     const { a: instanceId, s: scope, e: expiresAt } = spending.session;
@@ -659,7 +654,7 @@ const passFor = (
       replacing: tokensUnder(request, (name) => name === cookie)[0] ?? null,
     };
   }
-  const cookie = personPassCookie(secure);
+  const cookie = personPassCookie(hubId, secure);
   return {
     cookie,
     expiresAt: now + PASS_MS,
@@ -710,7 +705,7 @@ export const enter = (
     return { response: lockedResponse(), refused: "ended" };
   }
   const secure = secureFor(request, lock);
-  const pass = passFor(request, spending, now, secure);
+  const pass = passFor(request, spending, now, secure, lock.hubId);
   // The person's entry marks the load it sends the browser on to as theirs.
   // One that shows no page key is the app's, whose web view opens no window that could hold its page (PreviewController.swift), or a trusted hub's.
   const mark =
@@ -726,8 +721,9 @@ export const enter = (
   // sets nothing, so no tab's entry rotates the pass another tab holds.
   if (
     !("session" in spending) &&
-    pass.replacing &&
-    lock.passes.live(pass.replacing, new Date(now), key)
+    presentedPasses(request).some((held) =>
+      lock.passes.live(held, new Date(now), key)
+    )
   ) {
     return { refused: null, response: entered(url, next, mark, {}) };
   }

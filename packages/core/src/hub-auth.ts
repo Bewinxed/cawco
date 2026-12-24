@@ -20,10 +20,7 @@
  * reads a file or a key: the dashboard's pages import it.
  */
 
-import {
-  PREVIEW_PASS_COOKIE,
-  PREVIEW_PORT_PASS_COOKIE,
-} from "./preview/routes";
+import { isPersonPass } from "./preview/routes";
 
 /**
  * Where the hub answers: this computer alone (`here`), or the networks it is
@@ -176,11 +173,21 @@ export interface HubAuthFrame {
 export const OWNER_SCHEME = "Owner";
 
 /**
- * The browser's copy of it: HttpOnly, SameSite=Lax, Path=/. On an https
+ * The browser's copy of it: HttpOnly, SameSite=Lax, Path=/. It is named for
+ * its hub, `cawco-owner-<hubId>`: a browser sends a host's cookies to every
+ * port of it and keeps one of a name (RFC 6265 §8.5), so two hubs on one
+ * computer, both opened at `localhost`, each keep their own. On an https
  * origin it carries the `__Host-` prefix and `Secure`; on plain http (a
  * tailnet name on :3455) that prefix cannot be set, so the plain name is
- * used. Both start `cawco-`, which every previewed app's request is
- * stripped of (core frames.ts `DASHBOARD_COOKIE`).
+ * used. Every name starts `cawco-`, which every previewed app's request is
+ * stripped of (core preview/routes.ts `DASHBOARD_COOKIE`).
+ *
+ * `cawco-owner` alone is the name every hub gave it up to 0.1.17. It is read
+ * beside the hub's own and never written or taken away here: a browser paired
+ * then is given the hub's own on its next visit (hub hub-auth.ts, `GET
+ * /api/auth`) and keeps the old one, which is what a rollback to such a build
+ * reads and may be another hub's. The iOS app's web views still carry its
+ * token under it (HubPass.swift), to a hub of either age.
  *
  * Lax, not Strict: a link from another site (a push's, a chat's) opens
  * the dashboard as this device, where Strict drew the pairing screen first.
@@ -191,11 +198,21 @@ export const OWNER_SCHEME = "Owner";
  * any cookie is read: by its fetch metadata at the dashboard and the hub
  * (core browser-gate.ts `crossSiteRefusal`).
  */
-export const OWNER_COOKIE = "cawco-owner";
-export const OWNER_COOKIE_SECURE = `__Host-${OWNER_COOKIE}`;
+const OWNER_COOKIE = "cawco-owner";
+const SECURE_PREFIX = "__Host-";
+const ownerCookieName = (hubId: string): string => `${OWNER_COOKIE}-${hubId}`;
+
+/** Any hub's owner cookie, by its name: what a dashboard's server, which knows no hub's id, tells it by. */
+const ANY_OWNER_COOKIE = /^(?:__Host-)?cawco-owner(?:-.+)?$/u;
+export const isOwnerCookie = (name: string): boolean =>
+  ANY_OWNER_COOKIE.test(name);
+
+/** The name of one `name=value` of a `Cookie` header, or of a `Set-Cookie`. */
+export const cookieName = (pair: string): string =>
+  pair.slice(0, Math.max(pair.indexOf("="), 0)).trim();
 
 /**
- * Of a browser's `Cookie` value, the cookies the hub reads: the paired
+ * Of a browser's `Cookie` value, the cookies a hub reads: the paired
  * device's and its preview passes (preview/routes.ts), as one value; none
  * without any. What a dashboard forwards to the hub, over HTTP and on its
  * socket alike: the dashboard's own cookies (its prefs, a kept place, the
@@ -207,13 +224,10 @@ export const hubCookiesOf = (
   cookie
     ?.split(";")
     .map((part) => part.trim())
-    .filter(
-      (part) =>
-        part.startsWith(`${OWNER_COOKIE}=`) ||
-        part.startsWith(`${OWNER_COOKIE_SECURE}=`) ||
-        part.startsWith(`${PREVIEW_PASS_COOKIE}=`) ||
-        part.startsWith(`${PREVIEW_PORT_PASS_COOKIE}=`)
-    )
+    .filter((part) => {
+      const name = cookieName(part);
+      return isOwnerCookie(name) || isPersonPass(name);
+    })
     .join("; ") || undefined;
 
 /** A machine's proof over HTTP: `<machineId> <unix ms> <nonce> <mac>`. */
@@ -239,20 +253,26 @@ export const ownerTokenOf = (
     ? authorization.slice(OWNER_SCHEME.length + 1).trim() || undefined
     : undefined;
 
-/** The tokens in a browser's cookies: one, or two on a host it was let in at over http and https both. */
+/**
+ * The tokens hub `hubId` reads in a browser's cookies, its own name's before
+ * the name every hub had ({@link OWNER_COOKIE}), each set over http, https or
+ * both. Another hub's own cookie is never read.
+ */
 export const ownerCookieTokens = (
-  cookie: string | null | undefined
-): string[] =>
-  (cookie ?? "").split(";").flatMap((part) => {
-    const at = part.indexOf("=");
-    const name = part.slice(0, at).trim();
-    const value = part.slice(at + 1).trim();
-    return at > 0 &&
-      value &&
-      (name === OWNER_COOKIE_SECURE || name === OWNER_COOKIE)
-      ? [value]
-      : [];
-  });
+  cookie: string | null | undefined,
+  hubId: string
+): string[] => {
+  const parts = (cookie ?? "").split(";");
+  return [ownerCookieName(hubId), OWNER_COOKIE].flatMap((named) =>
+    parts.flatMap((part) => {
+      const name = cookieName(part);
+      const value = part.slice(part.indexOf("=") + 1).trim();
+      return value && (name === named || name === `${SECURE_PREFIX}${named}`)
+        ? [value]
+        : [];
+    })
+  );
+};
 
 /**
  * How long a browser keeps its pairing between visits, in seconds: 400 days,
@@ -264,7 +284,7 @@ export const ownerCookieTokens = (
 const OWNER_COOKIE_S = 400 * 24 * 60 * 60;
 
 /**
- * The owner cookie as one `Set-Cookie` value, for a page on `origin`.
+ * Hub `hubId`'s owner cookie as one `Set-Cookie` value.
  *
  * This cookie says which paired browser is asking and lets it read, never
  * act: a browser sends a cookie to every port of its host (RFC 6265 §8.5),
@@ -273,7 +293,9 @@ const OWNER_COOKIE_S = 400 * 24 * 60 * 60;
  * beside it (page-key.ts), in this origin's own storage, which no other port
  * reads. A preview never gets the cookie (preview/routes.ts strips it).
  */
-export const ownerCookie = (token: string, secure: boolean): string =>
-  secure
-    ? `${OWNER_COOKIE_SECURE}=${token}; Path=/; Max-Age=${OWNER_COOKIE_S}; HttpOnly; SameSite=Lax; Secure`
-    : `${OWNER_COOKIE}=${token}; Path=/; Max-Age=${OWNER_COOKIE_S}; HttpOnly; SameSite=Lax`;
+export const ownerCookie = (
+  token: string,
+  hubId: string,
+  secure: boolean
+): string =>
+  `${secure ? SECURE_PREFIX : ""}${ownerCookieName(hubId)}=${token}; Path=/; Max-Age=${OWNER_COOKIE_S}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;

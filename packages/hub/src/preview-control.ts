@@ -44,6 +44,7 @@ import type { StoreKey } from "./db/page-stores";
 import type { PreviewPassesDb } from "./db/preview-passes";
 import type { PreviewsDb } from "./db/previews";
 import { hidden } from "./hidden";
+import { hubId } from "./hub-id";
 import type { HubLifetimeShape } from "./lifetime";
 import { HubLifetime } from "./lifetime";
 import { PICK_WORDS } from "./person-acts";
@@ -461,6 +462,7 @@ export const previewControlRoutes = (
     }
     const lock: PassLock = {
       domain: lockDomain,
+      hubId: hubId(),
       passes: deps.passes,
       sessionLive: origin.sessionLive,
     };

@@ -1,11 +1,7 @@
 import { sessionChain } from "@cawco/core/activity";
 import { asksThroughOf } from "@cawco/core/controller";
 import { harnessNamed } from "@cawco/core/harness/kinds";
-import {
-  type HubAuthState,
-  OWNER_COOKIE,
-  OWNER_COOKIE_SECURE,
-} from "@cawco/core/hub-auth";
+import { type HubAuthState, isOwnerCookie } from "@cawco/core/hub-auth";
 import type { MoveJob } from "@cawco/core/move";
 import type { InstanceRow, SessionPulse } from "@cawco/core/protocol";
 import { startedInOf } from "@cawco/core/protocol";
@@ -269,9 +265,7 @@ export const load: LayoutServerLoad = async ({
   // A browser that holds no pairing is asked who it is first: one that must
   // pair is drawn the pairing screen alone, and the board's reads, each of
   // which the hub would refuse and log, are never made.
-  const holdsPairing =
-    cookies.get(OWNER_COOKIE) !== undefined ||
-    cookies.get(OWNER_COOKIE_SECURE) !== undefined;
+  const holdsPairing = cookies.getAll().some(({ name }) => isOwnerCookie(name));
   const asked = holdsPairing ? null : await hubRead(hub.api.auth.get());
   if (asked?.ok && pairsFirst(asked.value)) {
     toOneName(

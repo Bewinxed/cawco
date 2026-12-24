@@ -59,8 +59,8 @@ import { makeJoin } from "@cawco/core/effect/join";
 import { makeFolder } from "@cawco/core/folders";
 import {
   BROWSER_PASS_SCHEME,
-  OWNER_COOKIE,
-  OWNER_COOKIE_SECURE,
+  cookieName,
+  isOwnerCookie,
 } from "@cawco/core/hub-auth";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { machineId } from "@cawco/core/machine-id";
@@ -356,15 +356,12 @@ const authority = (target: string): { host: string; port: number } => {
   };
 };
 
-/** The person's device cookies, which no request of the door carries on. */
-const OWNER_COOKIES = new Set([OWNER_COOKIE, OWNER_COOKIE_SECURE]);
-
-/** `cookie` without the person's device cookie; undefined when nothing is left. */
+/** `cookie` without the person's device cookie, any hub's; undefined when nothing is left. */
 const withoutOwner = (cookie: string | undefined): string | undefined =>
   cookie
     ?.split(";")
     .map((part) => part.trim())
-    .filter((part) => !OWNER_COOKIES.has(part.slice(0, part.indexOf("="))))
+    .filter((part) => !isOwnerCookie(cookieName(part)))
     .join("; ") || undefined;
 
 /** A header the page may not send on: whatever names a credential, a hop or where the request came from. */
@@ -441,9 +438,7 @@ export const isDashboardOrigin = (key: BrowserKey, origin: string): boolean => {
 /** An answer's headers as they go back: every `Set-Cookie` but the person's device cookie. */
 const answered = (headers: IncomingHttpHeaders): IncomingHttpHeaders => {
   const { "set-cookie": setCookie, ...out } = headers;
-  const set = setCookie?.filter(
-    (one) => !OWNER_COOKIES.has(one.slice(0, one.indexOf("=")).trim())
-  );
+  const set = setCookie?.filter((one) => !isOwnerCookie(cookieName(one)));
   return set && set.length > 0 ? { ...out, "set-cookie": set } : out;
 };
 

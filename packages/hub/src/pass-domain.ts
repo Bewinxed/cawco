@@ -1,5 +1,5 @@
 /**
- * Whether host mode's pass (core frames.ts `PREVIEW_PASS_COOKIE`), a cookie
+ * Whether host mode's pass (core preview/routes.ts `personPassCookie`), a cookie
  * set on `domain`, reaches every name under it from a dashboard under it:
  *
  * - **public**: `domain` is a public suffix (or an address). A browser
