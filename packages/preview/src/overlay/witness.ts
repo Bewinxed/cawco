@@ -447,8 +447,32 @@ const unkeptType = (type: string): boolean =>
   type === "submit";
 
 const checkedOf = getterOf(HTMLInputElement.prototype, "checked");
+const givenOf = getterOf(HTMLInputElement.prototype, "defaultChecked");
 const optionValue = getterOf(HTMLOptionElement.prototype, "value");
-/** What a select holds picked now, or every checked box or radio of `el`'s name (fields.ts `keptOf`), as the credit of just that. */
+/** Checkbox `el` as the person left it, among those of its name (fields.ts `boxOf`), as the credit of that one alone. */
+const boxIn = (el: Element): string => {
+  const name = attr(el, "name");
+  const option = call<string>(inputValue, el);
+  let on = false;
+  let values = "";
+  let given = "";
+  eachBeside(el, "input[type=checkbox]", (one) => {
+    if (one !== el && !(name && attr(one, "name") === name)) {
+      return;
+    }
+    const value = call<string>(inputValue, one);
+    const said = call<string>(stringify, JSON, value);
+    const ticked = call<boolean>(checkedOf, one);
+    values = and(values, said);
+    if (ticked && call<boolean>(givenOf, one)) {
+      given = and(given, said);
+    }
+    on ||= ticked && value === option;
+  });
+  return `{"kind":"box","option":${call<string>(stringify, JSON, option)},"on":${on ? "true" : "false"},"values":[${values}],"given":[${given}]}`;
+};
+
+/** What a select holds picked now, or the checked radio of `el`'s name (fields.ts `keptOf`), as the credit of just that. */
 const heldIn = (el: Element, name: string): string => {
   let values = "";
   const add = (value: string) => {
@@ -491,7 +515,10 @@ const fieldEntry = (el: Element): string => {
     if (unkeptType(type)) {
       return "";
     }
-    if (type === "radio" || type === "checkbox") {
+    if (type === "checkbox") {
+      return entry(key, boxIn(el));
+    }
+    if (type === "radio") {
       return entry(key, heldIn(el, key));
     }
     return entry(

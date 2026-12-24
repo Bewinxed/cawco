@@ -27,6 +27,7 @@
  * id, one that is not kept, an editable element's lines, and what was typed since the last pause.
  */
 import type { ChoiceEntry } from "@cawco/core/choices";
+import { type Box, boxed } from "./credit";
 import { partKey } from "./field-key";
 import { cardsOf } from "./trees";
 
@@ -136,8 +137,24 @@ const groupOf = (el: HTMLInputElement): HTMLInputElement[] =>
       ]
     : [el];
 
-/** What a field holds now, as its entry keeps it. */
-function keptOf(el: Element): Kept {
+/** Checkbox `el` as the person left it, among those of its name. */
+const boxOf = (el: HTMLInputElement): Box => {
+  const boxes = groupOf(el);
+  return {
+    given: boxes
+      .filter((one) => one.checked && one.defaultChecked)
+      .map((one) => one.value),
+    on: boxes.some((one) => one.checked && one.value === el.value),
+    option: el.value,
+    values: boxes.map((one) => one.value),
+  };
+};
+
+/** What a field holds now, as its entry keeps it; of checkboxes of one name, the person's change of `el` over what they kept `before`. */
+function keptOf(el: Element, before: readonly string[] | undefined): Kept {
+  if (isChoice(el) && el.type === "checkbox") {
+    return { options: boxed(before, boxOf(el)) };
+  }
   if (isChoice(el)) {
     return {
       options: groupOf(el)
@@ -355,14 +372,24 @@ export function fillFields(
   }
 }
 
-/** Starts keeping every field's changes, each handed to `write` with what the field holds. */
+/** Starts keeping every field's changes, each handed to `write` with what the field holds, which answers whether it was kept; `before` is what its key keeps. */
 export function trackFields(
-  write: (key: string, kept: Kept, el: Element) => void
+  before: (key: string) => ChoiceEntry | undefined,
+  write: (key: string, kept: Kept, el: Element) => boolean
 ) {
   const now = (el: Element, key: string) => {
     clearTimeout(typing.get(key)?.timer);
     typing.delete(key);
-    write(key, keptOf(el), el);
+    const kept = keptOf(el, before(key)?.options);
+    if (write(key, kept, el) && isChoice(el) && "options" in kept) {
+      // A box a script moved beside the person's own stands as it is kept.
+      for (const one of groupOf(el)) {
+        const ticked = kept.options.includes(one.value);
+        if (one.value !== el.value && one.checked !== ticked) {
+          one.checked = ticked;
+        }
+      }
+    }
   };
   window.addEventListener(
     "input",
