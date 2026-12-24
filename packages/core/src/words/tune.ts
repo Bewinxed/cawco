@@ -90,6 +90,8 @@ export const tuneWords = {
   /** An animation or transition holds the value now. */
   animated: (property: string) =>
     `An animation holds its ${property} right now.`,
+  /** The page's own code sets the element's style back each time the change is drawn on it. */
+  undoneByPage: "A script on this page undoes this change as it's drawn.",
   /** A component whose use site's class goes to another element than this one (a kit's `<Input>` gives it to the box round the field), or may. */
   classStrays: (component: string, tag: string, elsewhere: boolean) =>
     elsewhere
