@@ -32,7 +32,7 @@ import { SESSION_PASS_MS } from "../preview-access";
 import { type HostPattern, labelOf, parsePattern } from "../preview-hosts";
 import { HOP } from "../preview-origin";
 import type { TailnetDoors } from "../tailnet-doors";
-import { asReached } from "../tailnet-https";
+import { asNamed, asReached } from "../tailnet-https";
 import type { ListenerSocket } from "./serve";
 
 /** How long a port an origin let go stays held for its stale addresses: a session's pass ticket's life, the longest an `artifact_browse` url can still be entered. */
@@ -158,7 +158,10 @@ export const createListeners = (env: ListenersEnv) => {
             reusePort: true,
             websocket: previewWebSocket,
             error,
-            fetch,
+            fetch:
+              lock.domain === null
+                ? fetch
+                : (request, server) => fetch(asNamed(request), server),
           })
         );
       }
