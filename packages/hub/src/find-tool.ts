@@ -100,7 +100,7 @@ import {
 import { ElysiaStatus, problem } from "elysia";
 import { z } from "zod";
 import { decodeCursor, type Find } from "./find";
-import { byId, handleId, isHandle } from "./handles";
+import { byId, handleId, isHandle, mentioned } from "./handles";
 import { boardTitle } from "./labels";
 import { defineTool } from "./mcp-tool";
 import { findWords } from "./presenters/find";
@@ -930,17 +930,19 @@ const excerptAround = async (
   return rendered(marked, secrets, excerptWindow(marked, words, max));
 };
 
-/** A name or id among `things`, or the refusal listing them with one call that works. */
+/** A name, id, handle or link among `things`, or the refusal listing them with one call that works. */
 const pick = (
   what: "project" | "machine",
   asked: string,
   things: { id: string; name: string }[],
   example: string
 ) => {
-  const exact = asked.trim();
+  const ided = byId(asked, things, (thing) => thing.id);
+  const wanted = mentioned(asked);
   const found =
-    things.find((thing) => thing.id === exact) ??
-    things.find((thing) => thing.name.toLowerCase() === exact.toLowerCase());
+    ided.length === 1
+      ? ided[0]
+      : things.find((thing) => thing.name.toLowerCase() === wanted);
   if (found) {
     return found.id;
   }

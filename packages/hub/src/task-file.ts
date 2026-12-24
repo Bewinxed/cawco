@@ -94,7 +94,11 @@ import { LANDS_MODES, type LandsMode } from "@cawco/core/injected";
 import { fencedLines } from "@cawco/core/markdown-code";
 import { isOneOf } from "@cawco/core/one-of";
 import type { TaskTodo } from "@cawco/core/plan";
-import { referenceIn, taskReference } from "@cawco/core/references";
+import {
+  referenceIn,
+  referenceParts,
+  taskReference,
+} from "@cawco/core/references";
 import { ROUTINE_TARGETS, type RoutineTarget } from "@cawco/core/routine-kinds";
 import { TASK_EDGES } from "@cawco/core/task-edges";
 import { TASK_MOVERS, type TaskMover } from "@cawco/core/views";
@@ -346,12 +350,24 @@ const SLUG_LIMIT = 255 - "tsk-".length - 9 - "-".length - ".md".length;
 
 export const taskId = (number: number): string => `tsk-${number}`;
 
-/** The task a task's reference names (`[label](cawco:task/<project>/tsk-12)`, or its destination bare), by its project and id; undefined for any other text. */
+/** The to-do a to-do's reference names (`[label](cawco:todo/<project>/tsk-12/td-3)`, or its destination bare), by its project, its task and its id; undefined for any other text. */
+export const linkedTodo = (
+  ref: string
+): { project: string; task: string; todo: string } | undefined => {
+  const linked = referenceIn(ref);
+  const [project, task, todo] =
+    (linked?.kind === "todo" && referenceParts(linked.id, 3)) || [];
+  return project && task && todo ? { project, task, todo } : undefined;
+};
+
+/** The task a task's reference names (`[label](cawco:task/<project>/tsk-12)`, or its destination bare), or the task of a to-do's, by its project and id; undefined for any other text. */
 const linkedTask = (
   ref: string
 ): { project: string; task: string } | undefined => {
   const linked = referenceIn(ref);
-  return (linked?.kind === "task" && taskReference(linked.id)) || undefined;
+  return (
+    (linked?.kind === "task" && taskReference(linked.id)) || linkedTodo(ref)
+  );
 };
 
 /**
@@ -1926,7 +1942,11 @@ export class TaskDoc {
   }
 
   private findTodoLine(ref: string): TodoLine | string {
-    const name = ref.trim();
+    const linked = linkedTodo(ref);
+    const name = linked?.todo ?? ref.trim();
+    if (linked && linked.task !== this.name()) {
+      return `${name} there is a to-do of ${linked.task}, not of ${this.name()}: name ${linked.task} as the task.`;
+    }
     const todos = this.todoLines();
     if (TODO_ID.test(name)) {
       return (
@@ -1940,7 +1960,7 @@ export class TaskDoc {
         `${this.name()} has no to-do at position ${name}.`
       );
     }
-    return `“${name}” names no to-do: use its id, like td-3, or its position, like 2.1.`;
+    return `“${name}” names no to-do: use its link, its id, like td-3, or its position, like 2.1.`;
   }
 
   /** Ticks or unticks a to-do; answers a refusal sentence, or undefined when done. */

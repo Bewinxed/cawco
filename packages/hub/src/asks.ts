@@ -404,7 +404,7 @@ type ArrivedPrompt =
   | { kind: "waits"; words: string };
 
 /** An ask's request id, as tools name one. */
-export const ASK_ID = /^ask_[0-9a-f-]{36}$/u;
+const ASK_ID = /^ask_[0-9a-f-]{36}$/u;
 
 /** Words as two questions compare: one form of each character, one space, one case. */
 const plainWords = (text: string): string =>

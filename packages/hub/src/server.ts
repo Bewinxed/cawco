@@ -9844,6 +9844,7 @@ export const createServer = (
       },
     }),
     waitReader: (projectId, actor) => ({
+      projectId,
       page: (asked) =>
         artifacts.waitPage(actor.instanceId ?? null, projectId, asked),
       cards: (artifactId) => artifacts.waitCards(artifactId),

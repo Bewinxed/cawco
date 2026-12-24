@@ -24,22 +24,30 @@
 import type { AskRecord } from "@cawco/core/asks";
 import type { TaskTodo } from "@cawco/core/plan";
 import type { InstanceRow } from "@cawco/core/protocol";
-import { parseReference, referenceParts } from "@cawco/core/references";
+import { referenceIn } from "@cawco/core/references";
 import type { StageKind } from "@cawco/core/views";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { citedSaid } from "./artifacts/cite";
 import type { Asks } from "./asks";
 import type { DbShape } from "./db";
+import { byId } from "./handles";
 import { recordsProjectOf } from "./records-project";
+import {
+  anotherProjectRefused,
+  linkedTodo,
+  normaliseTaskRef,
+} from "./task-file";
 
-/** A link's destination in its markdown, or the text itself. */
-const LINK_DESTINATION = /\]\((cawco:[^)\s]+)\)\s*$/u;
+/** An ask's request id, whole or its handle: `ask_` and six or more of its characters. */
+const ASK_NAMED = /^ask_[0-9a-f-]{6,36}$/u;
 
-/** A task's handle. */
-const TASK_HANDLE = /^tsk-\d+$/u;
-
-/** Whether `text` names an ask by its request id (`ask_…`), the way open_items lists one. */
-export const namesAsk = (text: string): boolean => ASK_ID.test(text.trim());
+/**
+ * Whether `text` names an ask, by its request id (`ask_…`) as open_items
+ * lists one, or names a session where an ask is meant: a session asks many,
+ * so its link is refused here with the asks it could mean.
+ */
+export const namesAsk = (text: string): boolean =>
+  ASK_NAMED.test(text.trim()) || referenceIn(text)?.kind === "session";
 
 export interface AskClosesDeps {
   readonly asks: Pick<Asks, "answerInWords" | "overtaken" | "withdrawOwn">;
@@ -73,19 +81,46 @@ export interface CloseAsked {
 }
 
 export const createAskCloses = (deps: AskClosesDeps) => {
+  /** The ask `named` names, by its whole request id, or by its handle among those still open. */
+  const askNamed = (named: string): AskRecord | undefined => {
+    const id = named.trim();
+    const whole = deps.db.asks.get(id);
+    if (whole || !ASK_NAMED.test(id)) {
+      return whole;
+    }
+    const begun = deps.db.asks.open().filter((ask) => ask.id.startsWith(id));
+    return begun.length === 1 ? begun[0] : undefined;
+  };
+  /** Why `named` names no question, with the ones it could mean: those its session has open, when it is a session's link; else those open in the project. */
+  const unnamed = (named: string, projectId: string): string => {
+    const linked = referenceIn(named);
+    const open = deps.db.asks.open().filter((ask) => {
+      const [asker] = deps.db.getInstancesByIds([ask.instanceId]);
+      return (
+        ask.asked.kind === "question" &&
+        asker !== undefined &&
+        recordsProjectOf(deps.db, asker) === projectId &&
+        (linked?.kind !== "session" ||
+          byId(named, [asker], (one) => one.id).length > 0)
+      );
+    });
+    const said = open.map(
+      (ask) =>
+        `${ask.id} (“${ask.asked.kind === "question" ? (ask.asked.questions[0]?.question ?? "") : ""}”)`
+    );
+    return `${named} ${linked?.kind === "session" ? "names the session that asked, not its question" : "is no question to the person"}. Name the question by its request id${said.length > 0 ? `: ${said.join(", ")}` : ", as open_items lists it; none is open there now"}.`;
+  };
   /** The question `id` and the session that asked it, in the project `actor`'s records live in; throws in words otherwise. */
   const questionIn = (
     actor: InstanceRow,
     id: string
   ): { ask: AskRecord; asker: InstanceRow; projectId: string } => {
-    const ask = deps.db.asks.get(id.trim());
+    const ask = askNamed(id);
+    const projectId = recordsProjectOf(deps.db, actor);
     if (ask?.asked.kind !== "question") {
-      throw new Error(
-        `${id} is no question to the person. A question is named by its request id, like ask_0f3c…, as open_items lists it.`
-      );
+      throw new Error(unnamed(id, projectId));
     }
     const [asker] = deps.db.getInstancesByIds([ask.instanceId]);
-    const projectId = recordsProjectOf(deps.db, actor);
     if (!asker || recordsProjectOf(deps.db, asker) !== projectId) {
       throw new Error(
         `${id} was asked in another project; a session of that project settles it.`
@@ -119,7 +154,7 @@ export const createAskCloses = (deps: AskClosesDeps) => {
     projectId: string,
     said: string
   ): string | undefined => {
-    const newer = deps.db.asks.get(said);
+    const newer = askNamed(said);
     const [by] = newer ? deps.db.getInstancesByIds([newer.instanceId]) : [];
     const fits =
       (newer?.state === "open" || newer?.state === "answered") &&
@@ -148,22 +183,14 @@ export const createAskCloses = (deps: AskClosesDeps) => {
       : undefined;
   };
 
-  /** The task and to-do `said` names in project `projectId`: a handle, a task's link or a to-do's link; none for anything else. */
+  /** The task and to-do `said` names in project `projectId`: a task's id or link, or a to-do's link; none for anything else. */
   const taskNamed = (
     said: string,
     projectId: string
-  ): { task?: string; todo?: string } => {
-    if (TASK_HANDLE.test(said)) {
-      return { task: said };
-    }
-    const ref = parseReference(LINK_DESTINATION.exec(said)?.[1] ?? said);
-    const parts =
-      ref?.kind === "task" || ref?.kind === "todo"
-        ? referenceParts(ref.id, ref.kind === "task" ? 2 : 3)
-        : null;
-    const [project, task, todo] = parts ?? [];
-    return project === projectId ? { task, todo } : {};
-  };
+  ): { task?: string; todo?: string } =>
+    anotherProjectRefused(projectId, said)
+      ? {}
+      : { task: normaliseTaskRef(said), todo: linkedTodo(said)?.todo };
 
   /** Why the task or to-do `said` names still stands open; undefined once it is closed, ticked or gone. */
   const taskRefused = async (
@@ -193,7 +220,7 @@ export const createAskCloses = (deps: AskClosesDeps) => {
     evidence: string
   ): Promise<string | undefined> => {
     const said = evidence.trim();
-    if (namesAsk(said)) {
+    if (ASK_NAMED.test(said)) {
       return newerRefused(ask, projectId, said);
     }
     if (said === "step") {
@@ -219,7 +246,12 @@ export const createAskCloses = (deps: AskClosesDeps) => {
       if (said === "unsaid") {
         throw new Error(artifactToolWords.citeNoMessage(asked.message));
       }
+      if (said === "unquoted") {
+        throw new Error(artifactToolWords.citeQuoteMissing("message"));
+      }
+      const [heard] = deps.db.getInstancesByIds([said.instanceId]);
       if (
+        !heard ||
         recordsProjectOf(deps.db, heard) !== recordsProjectOf(deps.db, actor)
       ) {
         throw new Error(
@@ -241,12 +273,7 @@ export const createAskCloses = (deps: AskClosesDeps) => {
       }
       return deps.asks.answerInWords(ask.id, answers, {
         name: deps.name(actor),
-      if (said === "unquoted") {
-        throw new Error(artifactToolWords.citeQuoteMissing("message"));
-      }
-      const [heard] = deps.db.getInstancesByIds([said.instanceId]);
         quote: asked.quote.trim(),
-        !heard ||
       });
     },
 
@@ -261,9 +288,9 @@ export const createAskCloses = (deps: AskClosesDeps) => {
       id: string,
       closing: CloseAsked
     ): Promise<string> {
-      const kind = deps.db.asks.get(id.trim())?.asked.kind;
-      if (kind === "connect" || kind === "browser") {
-        return withdrawAct(actor, id.trim(), closing);
+      const act = askNamed(id);
+      if (act?.asked.kind === "connect" || act?.asked.kind === "browser") {
+        return withdrawAct(actor, act.id, closing);
       }
       const { ask, asker, projectId } = questionIn(actor, id);
       if (closing.as === "taken") {

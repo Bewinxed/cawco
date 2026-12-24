@@ -37,7 +37,12 @@
  * project (tasks.ts `waitsMoved`) and the plans that wait on one.
  */
 
-import { referenceHref } from "@cawco/core/references";
+import {
+  decisionReference,
+  referenceHref,
+  referenceIn,
+  taskReference,
+} from "@cawco/core/references";
 import type { ConditionState, ConditionView } from "@cawco/core/routine-kinds";
 import type { WaitState } from "@cawco/core/task-views";
 import type { StageKind } from "@cawco/core/views";
@@ -57,6 +62,7 @@ import { taskLinkWords } from "@cawco/core/words/task-links";
 import { problem } from "elysia";
 import type { WorkItemState } from "./db/schema";
 import { type RoutineFacts, stopViewOf } from "./routine-stop";
+import { anotherProjectRefused } from "./task-file";
 
 /** A pull request's or an Actions run's state as its mirror row holds it; `checking` before the poll read it. */
 export type LinkWaitState =
@@ -484,6 +490,8 @@ export interface WaitReader {
   readonly page: (asked: string) => { id: string; name: string } | string;
   /** Whether page `artifactId` holds pin `number`. */
   readonly pinHeld: (artifactId: string, number: number) => boolean;
+  /** The project whose tasks a wait names. */
+  readonly projectId: string;
   /**
    * The routine a task of the project is (§5.5): its title and its stop
    * condition (null: it runs until ended); undefined for a task that is no
@@ -524,8 +532,27 @@ const sessionWait = (written: string, reader: WaitReader) => {
   return target;
 };
 
+/** A reference to a task, a card or a pin as the grammar writes that wait; any other as it was written. */
+const linkedWait = (
+  linked: { id: string; kind: string },
+  written: string
+): string => {
+  switch (linked.kind) {
+    case "task":
+      return taskReference(linked.id)?.task ?? written;
+    case "decision": {
+      const card = decisionReference(linked.id);
+      return card ? `${card.artifact}#${card.card}` : written;
+    }
+    case "pin":
+      return linked.id;
+    default:
+      return written.trim();
+  }
+};
+
 /**
- * A wait as an agent or the dashboard writes it, read into its target: a
+ * A wait as an agent or the dashboard writes it, or by its link, read into its target: a
  * task (whose being in the project the caller checks), a card or a pin of a
  * page the writer may name, a pull or merge request or run while the
  * project reads its forge, a session that runs a work item, a date; a task that is a routine
@@ -533,7 +560,18 @@ const sessionWait = (written: string, reader: WaitReader) => {
  * Otherwise its refusal, each cause under its own code.
  */
 export const readWait = (written: string, reader: WaitReader) => {
-  const said = written.trim();
+  const another = anotherProjectRefused(reader.projectId, written);
+  if (another) {
+    return problem(400, {
+      code: "wait-target-unknown",
+      detail: another.response.detail,
+    });
+  }
+  const linked = referenceIn(written);
+  if (linked?.kind === "session") {
+    return sessionWait(written, reader);
+  }
+  const said = linked ? linkedWait(linked, written) : written.trim();
   const task = taskTarget(said);
   if (task) {
     // A routine with no stop never ends: nothing waiting on it would go.

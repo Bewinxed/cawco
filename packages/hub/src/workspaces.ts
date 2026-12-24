@@ -64,6 +64,7 @@ import {
   type WorkItemRow,
   type WorkspaceRow,
 } from "./db/project-work";
+import { handleId } from "./handles";
 import { type HubLifetimeShape, soon } from "./lifetime";
 import type { MachineCall } from "./machine-answers";
 import {
@@ -593,7 +594,7 @@ export const createWorkspaces = ({
   };
   /** The one workspace `needle` names; refused when it names none or several. */
   const namedWorkspace = (needle: string) => {
-    const named = db.workspacesNamed(needle.trim());
+    const named = db.workspacesNamed(handleId(needle));
     if (named.length > 1) {
       return problem(404, {
         code: "workspace-ambiguous",
@@ -3005,7 +3006,7 @@ export const createWorkspaces = ({
    * naming what to do otherwise.
    */
   const fromSource = (needle: string) => {
-    const named = db.workspacesNamed(needle.trim());
+    const named = db.workspacesNamed(handleId(needle));
     if (named.length > 1) {
       return problem(404, {
         code: "workspace-from-ambiguous",
