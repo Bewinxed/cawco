@@ -580,6 +580,8 @@ const AGENT_BUSY_PERCENT = 50;
  * the stage 2 proof waits on these reads at the pace it runs the update.
  */
 const CLAUDE_LOGIN_CHECK_INTERVAL_MS = timerMs(60_000);
+/** How long a harness whose model list could not be read is let rest before it is read again. Ours: whoever was refused a start on it is told to try again in a few minutes (core words/spawn.ts `unread`). */
+const MODELS_AGAIN_MS = 60_000;
 /**
  * How often each of pi's settings, models and sign-in files, and the files
  * OpenCode's report is read from, is looked at (a stat) for a change. Ours: a change reaches the hub within this and the
@@ -2315,6 +2317,34 @@ const attach = (
       beat({ harnesses: [report] });
       return report.auth ?? null;
     });
+
+    // Each harness whose model list could not be read (its report's
+    // `modelsUnread`) is read again until it is: nothing starts on it
+    // meanwhile, and its machine alone can read it.
+    const rereadUnlisted = async (): Promise<void> => {
+      const unlisted = new Set(
+        reportedHarnesses
+          .filter((report) => report.modelsUnread !== undefined)
+          .map((report) => report.harness)
+      );
+      await Promise.all(
+        harnesses()
+          .filter((adapter) => unlisted.has(adapter.kind))
+          .map(async (adapter) => {
+            const report = await readHarness(adapter);
+            if (report) {
+              keepReport(report);
+              beat({ harnesses: [report] });
+            }
+          })
+      );
+    };
+    yield* Effect.forkScoped(
+      Effect.repeat(
+        Effect.promise(rereadUnlisted),
+        Schedule.spaced(Duration.millis(MODELS_AGAIN_MS))
+      )
+    );
 
     // Who each account dir is signed in as, read again on a cadence
     // (`claude auth status`): an account signed out or switched under a
