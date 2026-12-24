@@ -434,13 +434,15 @@ export const opensTurn = (message: SessionMessageInfo): boolean =>
 /**
  * 2.0's projected messages → the neutral transcript entries the folder reads.
  * `waiting` are the sends OpenCode admitted and has yet to give the model
- * (`GET …/inbox`): each is a queued row after the stored ones.
+ * (`GET …/inbox`): each is a queued row after the stored ones. `copies` are
+ * the originals of a fork's messages ({@link SessionMessage.copyOf}).
  */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one switch over every kind of projected message
 export function toTranscript(
   sessionKey: string,
   messages: readonly SessionMessageInfo[],
-  waiting: readonly SessionInboxInfo[] = []
+  waiting: readonly SessionInboxInfo[] = [],
+  copies: Readonly<Record<string, string>> = {}
 ): SessionMessage[] {
   const entries: SessionMessage[] = [];
   for (const message of messages) {
@@ -459,11 +461,13 @@ export function toTranscript(
         ]);
         // A sent message is keyed back to its send's uuid by the hub, which
         // was told this message id when the send was dispatched (`storedAs`).
+        const copyOf = copies[message.id];
         entries.push(
           entry(sessionKey, timestamp, {
             type: "user",
             uuid: message.id,
             message: { role: "user", content },
+            ...(copyOf ? { copyOf } : {}),
           })
         );
         break;

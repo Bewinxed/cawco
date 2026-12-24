@@ -1778,8 +1778,9 @@ export const createSends = (ctx: SendsContext) => {
   /**
    * Which sends a stored entry is, in the order its harness took them up:
    * the one under the send's uuid (Claude stores it, or names it as a fold's
-   * source), and those stored under the entry's id — opencode's message, pi's
-   * entry, and the sends Claude joined into this record.
+   * source), and those stored under the entry's id — opencode's message (a
+   * fork's by its original's, {@link SessionMessage.copyOf}), pi's entry, and
+   * the sends Claude joined into this record.
    *
    * A record that joins several ({@link SessionMessage.joined}) is stored
    * under the last one's uuid; the others are found by their words
@@ -1793,9 +1794,10 @@ export const createSends = (ctx: SendsContext) => {
     const found = ctx.db.sendsFor(
       entries
         .filter((entry) => entry.type === "user" || entry.sourceUuid)
-        .flatMap((entry) =>
-          entry.sourceUuid ? [entry.sourceUuid, entry.uuid] : [entry.uuid]
-        )
+        .flatMap((entry) => [
+          ...(entry.sourceUuid ? [entry.sourceUuid] : []),
+          entry.copyOf ?? entry.uuid,
+        ])
     );
     const byUuid = new Map(found.map((send) => [send.uuid, send]));
     const byHarnessId = Map.groupBy(
@@ -1806,7 +1808,7 @@ export const createSends = (ctx: SendsContext) => {
     );
     return (entry) => {
       const own = byUuid.get(entry.sourceUuid ?? entry.uuid);
-      const held = (byHarnessId.get(entry.uuid) ?? [])
+      const held = (byHarnessId.get(entry.copyOf ?? entry.uuid) ?? [])
         .map((one) => one.send)
         .filter((send) => send.uuid !== own?.uuid);
       const sends = [...held, ...(own ? [own] : [])];

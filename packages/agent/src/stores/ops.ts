@@ -21,6 +21,7 @@ const opsOf = {
   "opencode.ownIntegrations": (_: undefined) => opencodeReads.ownIntegrations(),
   "opencode.ownCredentials": (_: undefined) => opencodeReads.ownCredentials(),
   "opencode.sessions": (query: SessionQuery) => opencodeReads.sessions(query),
+  "opencode.forkCopies": (id: string) => opencodeReads.forkCopies(id),
   "opencode.backupV1": (dataHome: string) => opencodeReads.backupV1(dataHome),
   "usage.scan": (now: number) => usageHost.scan(now),
   /**
