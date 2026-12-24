@@ -1061,7 +1061,7 @@ export function handoffTools(view: ToolView) {
     ),
     handoffTool(
       "discard_workspace",
-      "Lets go of a held workspace of your delegates': what it holds is saved to a carry in ~/.cawco/carries on its machine, then its clone goes. Use it for a workspace whose work you will not continue.",
+      "Lets go of a held workspace, your delegates' or one of your project whose starter will never decide it: what it holds is saved to a carry in ~/.cawco/carries on its machine, then its private copy goes. Use it for a workspace whose work nobody will continue.",
       {
         workspace: z.string().describe("Its id, as the hub's notice names it."),
         ask: z

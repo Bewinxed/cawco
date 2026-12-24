@@ -47,18 +47,20 @@ export interface WorkspaceFirstSession {
 
 /**
  * Where a workspace cut again is cut ({@link CONTROL_WORKSPACE_CREATE}'s
- * `at`): the commit its clone's HEAD was on when it retired, on `origin`'s
- * branch `branch` that held it then (its base when the base held it), read
- * by its machine's archive ({@link WorkspaceArchived} `head`) and fetched as
- * the clone is. Never the base's tip: a landing stopped while queued leaves
- * commits no landing recorded, and a cut at the tip left them behind
- * (2026-10-17).
+ * `at`): `commit`, the one its clone's HEAD was on when it retired, read by
+ * its machine's archive ({@link WorkspaceArchived} `head`), and `branch`,
+ * `origin`'s that held it then, its base when that did or when none did.
+ * Never the base's tip: a landing stopped while queued leaves commits no
+ * landing recorded, and a cut at the tip left them behind (2026-10-17).
  *
- * `carry`, for a workspace whose commits went to a carry as it retired (an
- * item that lands none, hub workspaces.ts `settle`): that carry's folder on
- * its machine. `commit` is then where its HEAD built on `branch`, and the
- * carry's commits are fetched from its bundle on top: the clone is cut again
- * at the HEAD it had.
+ * `carry`, the folder on its machine with what the workspace needs to come
+ * back that `origin`'s base alone would not bring (agent carry.ts): its
+ * commits, since any other branch may be deleted or pushed over while it is
+ * away, and, for one whose unlanded work went to a carry as it retired (hub
+ * workspaces.ts `settle`), that work. A carry of a build before 2026-12-25
+ * names in `commit` where its HEAD built on `branch`; the HEAD it had is in
+ * the carry. A folder workspace has no commit: `branch` and `commit` are
+ * empty, and the carry holds the files it changed.
  */
 export interface WorkspaceCut {
   branch: string;
@@ -67,9 +69,10 @@ export interface WorkspaceCut {
 }
 
 /**
- * A cut again ({@link WorkspaceCut}) refused because `origin` no longer
- * holds the commit its clone was on when it retired: the branch that held it
- * is gone from `origin` (a pull request's, deleted as it merged) or no longer
+ * A cut again ({@link WorkspaceCut}) refused because the commit its clone was
+ * on when it retired is neither in its carry nor on its machine nor on
+ * `origin`: one that retired before its commits were kept, whose branch is
+ * gone from `origin` (a pull request's, deleted as it merged) or no longer
  * reaches it. Nothing brings that version back, so the agent's refusal says
  * so typed (core frames.ts `ControlRefusal` `commit-gone`), and the hub
  * tells the person why a design served from it can't come back (hub
@@ -272,6 +275,8 @@ export interface WorkspaceCheckout {
   /** `ws/<id8>` in a repository; empty for a folder. */
   branch: string;
   kind: WorkspaceKind;
+  /** A cut again: what of its carry could not be put back. Absent when all of it is. */
+  left?: CarryLeft[];
   /** Where every work item of the workspace runs: the folder itself (Linux), or its clone (macOS). */
   path: string;
   /** The folder the workspace was made from: a repository's root, or any folder. */
@@ -286,13 +291,20 @@ export interface WorkspaceCheckout {
 }
 
 /**
- * What a workspace cut again from its carry ({@link WorkspaceCut} `carry`)
- * made of the carry's uncommitted diff: `applied`, the patch, laid on its
+ * What a repository's workspace cut again from its carry ({@link
+ * WorkspaceCut} `carry`) made of the carry's uncommitted diff: `applied`, the patch, laid on its
  * HEAD (changes unstaged, new files untracked); or `refused`, the patch,
  * left in the carry, and `why` in git's words, which name each file.
  */
 export type CarryRestored =
   { applied: string } | { refused: string; why: string };
+
+/** Something a carry holds that its workspace cut again did not get back: `what` it is, `why`, and `at`, where it is on the machine. */
+export interface CarryLeft {
+  at: string;
+  what: string;
+  why: string;
+}
 
 /**
  * What a workspace was made from: a repository's root, which lands by git
@@ -423,6 +435,25 @@ export const CONTROL_SESSION_SERVERS = "sessionServers";
  * hub sends it.
  */
 export const CONTROL_WORKSPACE_CLONES = "workspaceClones";
+
+/**
+ * What the machine keeps by workspace id outside the workspaces' copies:
+ * their state and scratch dirs. The hub closes again each archived workspace
+ * that still has one (hub workspaces.ts `clearLeftFolders`), left by a
+ * build before 8f06420d84 or written since; one of a workspace the hub has
+ * no row of is never touched, as a folder workspace's written files are in
+ * its state dir. Args `[]`; answers {@link WorkspaceFolders}. Only the hub
+ * sends it.
+ */
+export const CONTROL_WORKSPACE_FOLDERS = "workspaceFolders";
+
+/** What {@link CONTROL_WORKSPACE_FOLDERS} answers. */
+export interface WorkspaceFolders {
+  /** The scratch dirs with no state dir beside them, by name: the first 8 characters of a workspace's id. */
+  scratch: string[];
+  /** The workspaces with a state dir, by id. */
+  states: string[];
+}
 
 /**
  * What a host-scope delegate's `$TMPDIR/outputs/` ({@link OUTPUTS_DIR})

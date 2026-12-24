@@ -34,6 +34,7 @@ import type { WorkspaceCut } from "@cawco/core/workspace/controls";
 import { namedAndMore } from "@cawco/providers/names";
 import { z } from "zod";
 import { placedAsMade } from "./fleet";
+import { LFS_POINTER, POINTER_MAX } from "./git/lfs";
 import { hostGit } from "./git/run";
 import { isGitDir } from "./git-dir";
 import { straysAmong } from "./stand-ins";
@@ -428,12 +429,6 @@ const blobId = async (
   }
   return hasher.digest("hex");
 };
-
-const LFS_POINTER =
-  /^version https:\/\/git-lfs\.github\.com\/spec\/v1\noid sha256:([0-9a-f]{64})\nsize (\d+)\n/u;
-/** The size an LFS pointer stays under: a blob this large or larger is none. */
-// @limit external: Git LFS pointer files "must be less than 1024 bytes in size, including any pointer extension lines" (https://github.com/git-lfs/git-lfs/blob/main/docs/spec.md#the-pointer)
-const POINTER_MAX = 1024;
 
 /**
  * Whether `found` at `file` is tree entry `want` as checkout writes it: a

@@ -16837,6 +16837,28 @@
             "type": "string",
             "const": "recut"
           },
+          "left": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string"
+                },
+                "what": {
+                  "type": "string"
+                },
+                "why": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "at",
+                "what",
+                "why"
+              ]
+            }
+          },
           "restored": {
             "anyOf": [
               {
@@ -16871,6 +16893,47 @@
         "required": [
           "branch",
           "commit",
+          "kind"
+        ]
+      },
+      {
+        "type": "object",
+        "properties": {
+          "carry": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "const": "remade"
+          },
+          "left": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string"
+                },
+                "what": {
+                  "type": "string"
+                },
+                "why": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "at",
+                "what",
+                "why"
+              ]
+            }
+          }
+        },
+        "required": [
+          "folder",
           "kind"
         ]
       },

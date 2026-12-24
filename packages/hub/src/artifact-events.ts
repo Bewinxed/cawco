@@ -62,6 +62,7 @@ import { turnAskersOf } from "./turn-askers";
 import { unreachable } from "./unreachable";
 import { isLive } from "./work-item-state";
 import type { DiscardAsked, Discarded } from "./workspace-discards";
+import { folderCopyOf } from "./workspaces";
 
 /** What a session whose process a signal killed is told of the turn that kill cut. */
 /** A sentence's closing full stop, taken off to set it inside another. */
@@ -1194,11 +1195,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     }
     const { workspace, carry } = archived;
     ctx.workspaceArchived(workspace);
-    return `${
-      carry
-        ? `Discarded workspace ${shortId(workspace.id)}: what it held that was nowhere else is in the carry ${carry} on its machine, and its clone is gone.`
-        : `Archived workspace ${shortId(workspace.id)}: it held nothing that is nowhere else, so no carry was written, and its clone is gone.`
-    }${ctx.leftoverWords(workspace.id, from)}`;
+    return `${workWords.discardedNow(shortId(workspace.id), carry, folderCopyOf(workspace))}${ctx.leftoverWords(workspace.id, from)}`;
   };
 
   /**

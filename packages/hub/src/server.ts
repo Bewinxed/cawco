@@ -9399,6 +9399,10 @@ export const createServer = (
     resolveHanded: (caller, input) => handedInputs.resolve(caller, input),
     // What workspaces read of the hub (workspaces.ts `WorkspacesHub`).
     forWorkspaces: {
+      directs: (from, instanceId) => {
+        const [row] = db.getInstancesByIds([instanceId]);
+        return row !== undefined && reach.above(row).has(from);
+      },
       stageRuns: stageHold,
       // A workspace's housekeeping that keeps failing: the session that
       // started its work hears it while it takes input; else you, in Needs

@@ -116,6 +116,27 @@ export const excludeStandIns = async (
 };
 
 /**
+ * The lines of `text`, the `info/exclude` a clone had before it was put
+ * away, added to the one cut again at `clone`, but for CawCo's block, which
+ * its boundary writes as it starts ({@link excludeStandIns}).
+ */
+export const mergeExclude = async (
+  clone: string,
+  text: string
+): Promise<void> => {
+  const exclude = await excludeFileOf(clone);
+  const now = await Bun.file(exclude)
+    .text()
+    .catch(() => "");
+  const has = new Set(now.split("\n"));
+  const lacked = outsideBlock(text).filter((line) => line && !has.has(line));
+  if (lacked.length > 0) {
+    const lead = now === "" || now.endsWith("\n") ? "" : "\n";
+    await writeStateFile(exclude, `${now}${lead}${lacked.join("\n")}\n`);
+  }
+};
+
+/**
  * Keeps a file cawco wrote into a checkout out of its status (a project
  * hook's `.claude/settings.json`): one line
  * in that checkout's `.git/info/exclude` (the common one for a linked

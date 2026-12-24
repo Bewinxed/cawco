@@ -19,7 +19,11 @@ import {
   PLAN_ORIGIN,
 } from "@cawco/core/harness/kinds";
 import { traitsOf } from "@cawco/core/harness/traits";
-import type { PresenceSaid, RoomSaid } from "@cawco/core/injected";
+import type {
+  CheckoutMove,
+  PresenceSaid,
+  RoomSaid,
+} from "@cawco/core/injected";
 import {
   presenceLine,
   remindedContent,
@@ -46,6 +50,7 @@ import { SEND_STATES } from "@cawco/core/session-messages";
 import { shortId, shortSha } from "@cawco/core/short-id";
 import { withPastedText } from "@cawco/core/transcript-rules";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
+import { unhandled } from "@cawco/core/unhandled";
 import { type UnsentWhy, unsentWords } from "@cawco/core/words/unsent";
 import { Effect, Semaphore } from "effect";
 import { ElysiaStatus, problem } from "elysia";
@@ -2381,13 +2386,19 @@ export const createSends = (ctx: SendsContext) => {
       ...envelope.payload,
       message: { ...message, message: { ...message.message, content: next } },
     };
-    const moved = move
-      ? [
-          move.kind === "recut"
-            ? `its clone was cut again at ${shortSha(move.commit)} on ${move.branch}`
-            : `its checkout moved from ${shortSha(move.from)} to ${shortSha(move.to)} as it landed on ${move.branch}`,
-        ]
-      : [];
+    const movedWords = (how: CheckoutMove): string => {
+      switch (how.kind) {
+        case "recut":
+          return `its clone was cut again at ${shortSha(how.commit)} on ${how.branch}`;
+        case "remade":
+          return `its view of ${how.folder} was made again`;
+        case "landing":
+          return `its checkout moved from ${shortSha(how.from)} to ${shortSha(how.to)} as it landed on ${how.branch}`;
+        default:
+          return unhandled("move", how);
+      }
+    };
+    const moved = move ? [movedWords(move)] : [];
     const wrote =
       written.length > 0
         ? [

@@ -560,7 +560,7 @@ const markLfs = (): void => {
  * Nothing in a plain folder (`CAWCO_FOLDER`): what this host writes in a
  * folder's view lands in the view's upper, the delegate's change set, so the
  * view's stand-ins are a layer of their own beneath the folder (agent layer.ts
- * `makeStandIns`); a design folder keeps no denies (core workspace-policy.ts
+ * `standInsOf`); a design folder keeps no denies (core workspace-policy.ts
  * `workspaceDenies`); and neither is a repository for git-lfs to mark.
  */
 const standIn = (): void => {
