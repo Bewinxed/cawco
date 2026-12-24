@@ -15,7 +15,6 @@
   let {
     draft,
     folder,
-    settled,
     labelledby,
     asked,
     busy,
@@ -26,8 +25,6 @@
     draft: ComposerDraft;
     /** The folder it runs in, by name, for the example the empty field shows; null for none to name. */
     folder: string | null;
-    /** The folders are read, so the example is the one that stays. */
-    settled: boolean;
     labelledby: string;
     /** It is what the screen asks for: empty, it shows its edge, where the words go. */
     asked: boolean;
@@ -50,10 +47,8 @@
     return length <= MIDDLE ? "middle" : "title";
   });
 
-  /** What the empty field shows: one plain request, once the folder it names is known. */
-  const example = $derived(
-    settled ? firstRunWords.ask.placeholder(folder) : ""
-  );
+  /** What the empty field shows: one plain request, its folder named once it is known. */
+  const example = $derived(firstRunWords.ask.placeholder(folder));
 
   function onkeydown(event: KeyboardEvent) {
     if (event.key !== "Enter" || event.isComposing || event.shiftKey) {

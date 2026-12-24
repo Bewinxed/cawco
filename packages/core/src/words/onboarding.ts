@@ -276,6 +276,8 @@ export const firstRunWords = {
   reading: {
     computers: "Reading your computers…",
     agents: (machine: string) => `Reading the agents on ${machine}…`,
+    /** Under the folders' heading, which names the computer. */
+    folders: "Reading your folders…",
   },
   ask: {
     title: "What do you want done first?",
@@ -391,9 +393,13 @@ export const firstRunWords = {
     commandLabel: "The command that connects this computer again",
     copy: "Copy the command",
     waiting: (name: string) => `Let ${name} in?`,
-    waitingLine: "It asks to join. Agents run on it once it's in.",
-    admit: "Let it in",
-    refuse: "Refuse",
+    /** Who asks, by where it asks from, and what approving gives it. */
+    waitingLine: (address: string | null) =>
+      `It asks to join${address ? ` from ${address}` : ""}. Agents run on it once it's in.`,
+    approve: "Approve",
+    approving: "Approving…",
+    deny: "Deny",
+    denying: "Denying…",
     notAnswered: "The hub didn't take that answer",
   },
 } as const;
