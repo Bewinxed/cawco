@@ -3016,8 +3016,10 @@ class ClaudeSession implements HarnessSession {
             matchedAskRule,
           }
         ) =>
-          // The promise edge of the ask: answered here, by the person, or
-          // withdrawn (its answer then never comes, as the CLI let it go).
+          // The promise edge of the ask: answered here, by the person while
+          // they are on this chat, or by the hub's refusal saying where it
+          // waits once they are not ({@link withdrawPermission}); or withdrawn
+          // (its answer then never comes, as the CLI let it go).
           runPromise(
             Effect.callback<PermissionResult>((resolve) => {
               // Its own question tool is off in CawCo (denied at launch,
@@ -5044,8 +5046,9 @@ class ClaudeSession implements HarnessSession {
   }
 
   /**
-   * An ask the hub could not show anyone: the CLI is told no, in `message`'s
-   * words, and its turn goes on, as an interrupt withdraws one.
+   * An ask the hub takes back: shown to nobody, or waiting on the person
+   * while they are not on this chat. The CLI is told no, in `message`'s
+   * words, which the model reads as the call's result, and its turn goes on.
    */
   withdrawPermission(requestId: string, message: string): void {
     const held = this.#permissions.get(requestId);

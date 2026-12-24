@@ -379,9 +379,10 @@ export interface HarnessSession {
    */
   tables: () => Record<string, number>;
   /**
-   * Take back a parked permission nobody could be shown (WITHDRAW_PERMISSION):
-   * denied with `message`, and recorded as withdrawn, never as the reader's
-   * dismissal.
+   * Take back a parked permission (WITHDRAW_PERMISSION): the hub could show
+   * it to nobody, or it waits on the person, who is not on this session's
+   * chat. The call is refused, the model reads `message` as why, and the turn
+   * goes on; recorded as withdrawn, never as the reader's dismissal.
    */
   withdrawPermission: (requestId: string, message: string) => void;
 }

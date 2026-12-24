@@ -14,10 +14,12 @@ import { parkedToolAsk } from "./parked-ask";
 import type { AnyProblem } from "./refusal";
 
 /**
- * Permission and dialog requests the agent is blocked on, keyed by SDK
- * `requestId`, so a dashboard that connects mid-prompt can still answer it.
+ * Every ask that waits on an answer, keyed by its request id, so a dashboard
+ * that connects while one waits can still answer it: a harness's prompt that
+ * holds its session's turn ({@link holdsTurn}), and the asks the hub owns,
+ * which hold none.
  *
- * A session's own asks outlive this hub, as the process blocked on them does:
+ * A harness's own prompts outlive this hub, as the process blocked on them does:
  * they are kept in the database and read back as it boots, so the hub that
  * comes back holds them before any agent has replayed its own, and every
  * screen that reads `/api/pending` meanwhile still shows them. An ask the
@@ -119,7 +121,8 @@ type Presenter = (envelope: ArrivingAsk) => void;
  * ledger, until the screens read the rows themselves. A question parks as
  * an {@link ASK_USER_QUESTION}, which every card, push and answer path
  * draws and answers as a question, its `blocks` with it for the card's line
- * (core permission-presentation.ts); an approve ask as the CawCo call it
+ * (core permission-presentation.ts), a harness's form (`form`) with its
+ * questions alone, as its live prompt had; an approve ask as the CawCo call it
  * approves; a connect or browser ask as the call that asked it, its card's
  * facts beside the input. `askId` marks each as the hub's own. A permit routed to its
  * session's parent carries `routedTo`, as its live prompt did, so every
@@ -138,14 +141,20 @@ export const askEnvelope = (
   const { asked } = ask;
   if (asked.kind === "question") {
     const { kind: _kind, ...input } = asked;
-    return parkedToolAsk(asker, ask.id, ASK_USER_QUESTION, input, {
-      ...where,
-      requestKind: "question",
-    });
+    return parkedToolAsk(
+      asker,
+      ask.id,
+      ASK_USER_QUESTION,
+      asked.form ? { questions: asked.questions } : input,
+      { ...where, requestKind: "question" }
+    );
   }
   // A permit is the harness's own prompt, by the harness's tool name.
   if (asked.kind === "permit") {
-    return parkedToolAsk(asker, ask.id, asked.tool, asked.input, where);
+    return parkedToolAsk(asker, ask.id, asked.tool, asked.input, {
+      ...where,
+      ...(asked.suggestions ? { suggestions: asked.suggestions } : {}),
+    });
   }
   if (asked.kind === "connect") {
     const { access, reason, server } = asked.connect;
@@ -187,6 +196,15 @@ export const askEnvelope = (
  */
 export const outlivesSession = (envelope: ArrivingAsk): boolean =>
   envelope.payload.askId !== undefined;
+
+/**
+ * Whether an ask holds its session's turn: a harness's own prompt, its
+ * process blocked on the call until it is answered. Every other ask waits
+ * beside its session, which goes on.
+ */
+export const holdsTurn = (envelope: ArrivingAsk): boolean =>
+  envelope.payload.processGeneration !== undefined &&
+  !outlivesSession(envelope);
 
 export class Pending extends Context.Service<Pending, PendingShape>()(
   "Pending"

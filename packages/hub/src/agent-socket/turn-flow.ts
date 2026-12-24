@@ -19,7 +19,7 @@ import {
 } from "../account-marks";
 import { briefingsObserve } from "../briefings";
 import type { HubContext } from "../hub-context";
-import { outlivesSession, unreadFields } from "../pending";
+import { holdsTurn, outlivesSession, unreadFields } from "../pending";
 import { showsTurn } from "../turn-state";
 import { type FrameAnswer, type FrameRun, onSessionFrame } from "./frame-run";
 import { runTurnEnded } from "./turn-ended";
@@ -55,6 +55,7 @@ export type TurnFlowContext = TurnEndedContext &
     | "nameFromLiveTurn"
     | "noteActivity"
     | "noteLimitStop"
+    | "notifications"
     | "observeCompaction"
     | "observeTurn"
     | "pending"
@@ -64,6 +65,7 @@ export type TurnFlowContext = TurnEndedContext &
     | "publishUsage"
     | "pulses"
     | "push"
+    | "releaseTurns"
     | "resolvedModel"
     | "ruleEngine"
     | "settleRefusal"
@@ -74,6 +76,7 @@ export type TurnFlowContext = TurnEndedContext &
     | "turnWaiters"
     | "usageCounter"
     | "watch"
+    | "withdrawPrompt"
     | "withdrawUnshown"
     | "workItems"
   >;
@@ -275,17 +278,27 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
         );
         return "stop";
       }
-      // The call a permit of its session granted runs once without
-      // asking: its last process asked it, the person approved it
-      // after that process went (asks.ts `granted`).
-      if (
-        owner &&
-        !ctx.pending.get(message.requestId) &&
-        ctx.hubAsks.granted(owner, ask)
-      ) {
+      // One an ask of its session already answers for is no new ask
+      // (asks.ts `arrived`): a call the person approved runs once without
+      // asking, and one that still waits on them is refused in words
+      // saying so. A prompt parked as its process's own is none.
+      const parkedBefore = ctx.pending.get(message.requestId);
+      const answered =
+        owner && !(parkedBefore && holdsTurn(parkedBefore))
+          ? ctx.hubAsks.arrived(
+              owner,
+              ask,
+              ctx.notifications.person().chats.includes(owner.id)
+            )
+          : undefined;
+      if (answered) {
         ctx.lifetime.fork(
-          "granted call",
-          Effect.tryPromise(() => ctx.allowGranted(ask))
+          "prompt answered",
+          Effect.tryPromise(() =>
+            answered.kind === "granted"
+              ? ctx.allowGranted(ask, answered.result)
+              : ctx.withdrawPrompt(ask, answered.words)
+          )
         );
         return "stop";
       }
@@ -293,7 +306,6 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
       // every register) refreshes the parked copy without a second
       // push or a second routing decision: it keeps the routing its
       // first copy has now.
-      const parkedBefore = ctx.pending.get(message.requestId);
       const alreadyParked = parkedBefore !== undefined;
       const { requestId } = message;
       // A delegate's ask routes to its parent; the user is only the
@@ -329,6 +341,7 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
         return "stop";
       }
       if (alreadyParked) {
+        ctx.releaseTurns();
         return "stop";
       }
       if (sender && parent) {
@@ -336,6 +349,9 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
       } else if (!run.internal) {
         ctx.push.onAsk(ask);
       }
+      // It holds its turn only with the person there to answer it. The
+      // fan-out below sends its card as it stands then.
+      ctx.releaseTurns();
     }
     return "continue";
   };
@@ -362,8 +378,8 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
         parked?.instanceId === message.instanceId &&
         parked?.machineId === message.machineId &&
         parked.payload.processGeneration === agentFrame.processGeneration &&
-        // A prompt its ended process took with it stays for the
-        // session's next process ({@link keepPrompt}).
+        // A prompt its ended process took with it stays the hub's
+        // own ask ({@link keepPrompt}).
         !(body.processEnded === true && ctx.keepPrompt(parked))
       ) {
         // Answered with no answer of the hub's in flight: by Full

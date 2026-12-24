@@ -1146,6 +1146,8 @@ export interface ClosureContext {
   releaseHeld: (id: string) => void;
   releaseOne: (send: SentMessageRow) => void;
   releaseOwed: (of: { instanceId: string } | { machineId: string }) => void;
+  /** Reads what each harness's prompt holds again (ask-routing.ts `releaseTurns`). */
+  releaseTurns: () => void;
   removalOf: (account: Account) => { moving: number; staying: number };
   removeWithSessions: (
     account: Account,
@@ -1542,6 +1544,8 @@ export interface ClosureContext {
     row: SentMessageRow,
     machineId: string
   ) => Promise<"withdrawn" | "started">;
+  /** Refuses a prompt at its process in words, its turn going on (relay-control.ts). */
+  withdrawPrompt: (ask: ArrivingAsk, words: string) => Promise<void>;
   workItems: ReturnType<typeof createWorkItems>;
   workspaceArchived: (workspace: WorkspaceRow) => void;
   workspaceRetire: { sweep: () => Promise<RetireSweep> };

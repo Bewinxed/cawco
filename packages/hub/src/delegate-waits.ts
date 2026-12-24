@@ -8,7 +8,8 @@
  * browser ask (browser-tools.ts), a connect ask (connect-asks.ts), a move
  * (moves.ts), a design proposal (design-system.ts), and an ask handed to the
  * parent that went to the person when the parent went to rest unanswered
- * (ask-routing.ts `escalateRoutedAsks`).
+ * (ask-routing.ts `escalateRoutedAsks`) or could read nothing
+ * (`releaseTurns`).
  *
  * As an ask starts waiting (`asked`), its asker's parent
  * (ask-routing.ts `delegateAskParent`: the session that started its work, live

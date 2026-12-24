@@ -2591,13 +2591,15 @@ export class OpencodeSession implements HarnessSession {
   }
 
   /**
-   * An ask the hub could not show anyone, taken back with `message`, the
-   * words it says why in: a form is cancelled with them, and a tool ask is
-   * rejected with them. OpenCode fails the gated call with a reply's
+   * An ask the hub takes back, shown to nobody or waiting on the person
+   * while they are not on this chat, with `message`, the words it says why
+   * in: a form is cancelled with them, and a tool ask is rejected with them. OpenCode fails the gated call with a reply's
    * message as its feedback and the turn goes on, where a reject with none
    * ends the step (OpenCode's own source, anomalyco/opencode v2.3.0, its
    * core package's permission module, `reply`: `CorrectedError` with the
-   * message, `DeclinedError` without);
+   * message, `DeclinedError` without), and gives the same words to every
+   * other ask of the session open then, which the hub takes back with it
+   * (hub ask-routing.ts `releaseTurns`);
    * Claude Code's withdraw is a deny with the same words. The agent records
    * it withdrawn (session.ts), never answered.
    */

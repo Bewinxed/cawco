@@ -26,6 +26,25 @@ export const askRecordedWords = (ask: { id: string; link: string }): string =>
   `Recorded as ${ask.link}: it waits on the person. Carry on with work independent of it; the answer arrives as a message that names it, and the hub runs the call once he approves. With nothing else to do, end your turn: the answer wakes you.`;
 
 /**
+ * What a harness's own prompt is refused with while its answer waits
+ * elsewhere (hub ask-routing.ts `releaseTurns`): the call did not run, who
+ * it waits on, and that the session goes on without working around it.
+ * `form`: the prompt asked for answers, not for leave.
+ */
+export const promptWaitsWords = (
+  link: string,
+  how: { form: boolean; routed: boolean }
+): string => {
+  const who = how.routed
+    ? "your parent session, which answers it or forwards it to the person"
+    : "the person, who is not on this chat now";
+  const then = how.form
+    ? "make this same call again when it comes, and their answers go to it"
+    : "if they approve, make this same call again then, and it runs without asking";
+  return `This call did not run: ${link} waits on ${who}. Nobody has refused it. Don't get the same thing done another way (another command, tool or session), and don't make the call again before the answer. Carry on with work independent of it. The answer arrives as a message; ${then}. With nothing else to do, end your turn: the answer wakes you.`;
+};
+
+/**
  * What a question's `ask` call answers at once: where it went (the person,
  * or a delegate's parent), its request id, the open questions of the asker
  * it replaced, and what waits on the answer or what goes ahead.

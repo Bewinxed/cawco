@@ -11,10 +11,14 @@
  * `project_settings`, opening a relay, installing a build. A `question` is
  * the session's own `ask` call: questions in the house shape
  * (`UserQuestion`), and whether its work waits on the answer. A `permit` is
- * a harness's own permission prompt whose process went before the person
- * answered: the hub keeps it, and on yes grants that exact call once, for
- * the session to make again in the turn the answer reaches it in; the turn
- * ending without it lapses the grant (hub asks.ts `turnEnded`).
+ * a harness's own permission prompt that waits on the person while its
+ * session goes on: the call was refused as it was asked, since they were not
+ * on its chat (hub ask-routing.ts `releaseTurns`), or its process went first.
+ * The hub keeps it, and on yes grants that exact call once, for the session
+ * to make again in the turn the answer reaches it in; the turn ending
+ * without it lapses the grant (hub asks.ts `turnEnded`). A harness's form
+ * kept so is a `question` ({@link QUESTION_ASKED} `form`), its answers
+ * granted to the same form once in the same way.
  *
  * A `connect` ask (hub connect-asks.ts) and a `browser` ask (hub
  * browser-tools.ts) are answered by what the person does past their card: a
@@ -70,14 +74,16 @@ const APPROVE_ASKED = z.object({
 const APPROVE = APPROVE_ASKED.extend({ kind: z.literal("approve") });
 
 /**
- * What a `permit` ask asks: the tool call a session's harness was halted on
- * when its process went, by the harness's own tool name and input. Approved,
- * it is granted once ({@link sameCall}); nothing runs until the session
- * makes the call again, in the turn that reads the answer.
+ * What a `permit` ask asks: the tool call a session's harness asked about,
+ * by the harness's own tool name and input, with the updates it suggested
+ * (its card's "Always allow", core `PermissionRequestFrame.suggestions`).
+ * Approved, it is granted once ({@link sameCall}); nothing runs until the
+ * session makes the call again, in the turn that reads the answer.
  */
 const PERMIT_ASKED = z.object({
   tool: z.string(),
   input: z.record(z.string(), z.unknown()),
+  suggestions: z.array(z.unknown()).optional(),
 });
 const PERMIT = PERMIT_ASKED.extend({ kind: z.literal("permit") });
 export type AskedPermit = z.infer<typeof PERMIT>;
@@ -115,10 +121,14 @@ const BROWSER_ASKED = z.object({
 const BROWSER = BROWSER_ASKED.extend({ kind: z.literal("browser") });
 export type AskedBrowser = z.infer<typeof BROWSER>;
 
+/** The tools whose `description` only words the call: a shell command's, and Codex's reason for a patch. */
+const DESCRIBED: ReadonlySet<string> = new Set(["bash", "apply_patch"]);
+
 /**
  * Whether two tool calls are the same call, as a permit's grant matches the
- * one its session makes again: the same tool with the same input, a shell
- * command's `description` aside (the model words it afresh; it runs nothing).
+ * one its session makes again: the same tool with the same input, but for
+ * what the model words afresh each time and runs nothing: the `description`
+ * of {@link DESCRIBED}, and the `toolSummary` Antigravity has on any call.
  */
 export const sameCall = (
   a: { tool: string; input: Record<string, unknown> },
@@ -132,10 +142,11 @@ const callKey = ({
   tool: string;
   input: Record<string, unknown>;
 }): string => {
-  if (tool.toLowerCase() !== "bash") {
-    return canonicalJson(input);
+  const { toolSummary: _summary, ...call } = input;
+  if (!DESCRIBED.has(tool.toLowerCase())) {
+    return canonicalJson(call);
   }
-  const { description: _description, ...runs } = input;
+  const { description: _description, ...runs } = call;
   return canonicalJson(runs);
 };
 
@@ -202,6 +213,12 @@ const QUESTION_ASKED = z.object({
    * preview, and answered only by the person's own press there.
    */
   on: ASKED_ON.optional(),
+  /**
+   * A harness's own form (an MCP server's elicitation, a plugin's) that the
+   * hub keeps: the call that asked was refused or cut, and its answers go
+   * once to the same form when the session makes that call again.
+   */
+  form: z.literal(true).optional(),
 });
 const QUESTION = QUESTION_ASKED.extend({ kind: z.literal("question") });
 export type AskedQuestion = z.infer<typeof QUESTION>;
@@ -228,10 +245,16 @@ const WITHDRAWN_BY = z.enum(["hub", "asker", "session"]);
 export type AskWithdrawnBy = z.infer<typeof WITHDRAWN_BY>;
 
 const RESULT = z.discriminatedUnion("behavior", [
-  /** `answers`: a question's, keyed by the question's text. */
+  /**
+   * `answers`: a question's, keyed by the question's text. The rest is a
+   * permit's "Always allow", handed to the harness with the granted call
+   * (core session-messages.ts `PermissionResult`).
+   */
   z.object({
     behavior: z.literal("allow"),
     answers: UserAnswersShape.optional(),
+    remember: z.boolean().optional(),
+    updatedPermissions: z.array(z.unknown()).optional(),
   }),
   z.object({ behavior: z.literal("deny"), message: z.string() }),
 ]);
@@ -277,8 +300,8 @@ const ASK_RECORD = z.object({
   /**
    * A permit whose prompt the hub routed to its session's parent (server.ts
    * `deliverDelegateAsk`): kept so, it stays that parent's to answer and off
-   * the person's screens and push until the parent's process goes
-   * (ask-routing.ts `escalateRoutedAsks`).
+   * the person's screens and push until the parent's process goes or it
+   * reads nothing (ask-routing.ts `escalateRoutedAsks`, `releaseTurns`).
    */
   routedTo: z.literal("parent").optional(),
   answer: z
@@ -334,13 +357,15 @@ export const ASK_KEPT = z.object({
     CONNECT_ASKED,
     BROWSER_ASKED,
   ]),
-  /** Who answered, and a question's answers or a denial's message; whether it allowed is the row's. */
+  /** Who answered, and a question's answers, a permit's "Always allow" or a denial's message; whether it allowed is the row's. */
   answer: z
     .object({
       by: ANSWER_BY,
       result: z.object({
         answers: UserAnswersShape.optional(),
         message: z.string().optional(),
+        remember: z.boolean().optional(),
+        updatedPermissions: z.array(z.unknown()).optional(),
       }),
     })
     .optional(),
@@ -404,6 +429,14 @@ export const FULL_SEND_ANSWER = {
   behavior: "allow",
   via: "fullSend",
 } as const satisfies AskAnswer;
+
+/**
+ * Whether an answer that allows `asked` is a grant: spent once on the same
+ * call when its session makes it again, or lapsed as the turn that read it
+ * ends (hub asks.ts). A permit's, and a harness's form's.
+ */
+export const isGranted = (asked: AskRecord["asked"]): boolean =>
+  asked.kind === "permit" || (asked.kind === "question" && !!asked.form);
 
 /** A new ask's id. */
 export const newAskId = (): string => `ask_${crypto.randomUUID()}`;
@@ -548,23 +581,31 @@ export const askAnsweredText = (ask: AskRecord): string => {
   }
 };
 
-/** The longest input a permit's answer quotes; a longer one is the call in the session's own conversation. */
+/** The longest input a permit's answer quotes whole; a longer one is quoted to here, and is whole in the session's own conversation. */
 const PERMIT_INPUT_MAX = answerShare(2000);
+
+/** A permit's call as its answer quotes it, so a session with several waiting knows which. */
+const permitCall = ({ input }: AskedPermit): string => {
+  const text = JSON.stringify(input, null, 2);
+  return text.length <= PERMIT_INPUT_MAX
+    ? text
+    : `${text.slice(0, PERMIT_INPUT_MAX)}…\n(cut here; the whole input is the refused call's in your conversation)`;
+};
 
 /** A permit's answer, in words: the call granted once, or declined. */
 const permitAnsweredText = (ask: AskRecord, asked: AskedPermit): string => {
   const { tool } = asked;
   const result = ask.answer?.result;
+  const call = permitCall(asked);
   if (result?.behavior !== "allow") {
     const reason = result?.message.trim() ?? "";
-    return `${answeredBy(ask)} declined the ${tool} call your harness asked to make before your last process ended${reason ? `: ${reason}` : ""}. Leave that call, and the work it was for, undone.`;
+    return `${answeredBy(ask)} declined the ${tool} call of yours that waited on an answer${reason ? `: ${reason}` : ""}. Leave that call, and the work it was for, undone; don't get it done another way.\n\n${call}`;
   }
-  const input = JSON.stringify(asked.input, null, 2);
-  const shown =
-    input.length <= PERMIT_INPUT_MAX
-      ? `\n\n${input}`
-      : " (its input is the cut call's in your conversation).";
-  return `${answeredBy(ask)} approved the ${tool} call your harness asked to make before your last process ended. Make that call again with the same input in this turn and it runs without asking, once; when this turn ends, the approval lapses and the call asks again${shown}`;
+  const again =
+    ask.answer?.by.via === "fullSend"
+      ? "Make that call again with the same input: this session is in Full Send now, so it runs without asking."
+      : "Make that call again with the same input in this turn and it runs without asking, once; when this turn ends, the approval lapses and the call asks again. If you no longer need it, leave it.";
+  return `${answeredBy(ask)} approved the ${tool} call of yours that waited on an answer. ${again}\n\n${call}`;
 };
 
 /**
@@ -624,6 +665,9 @@ const questionAnsweredText = (ask: AskRecord, asked: AskedQuestion): string => {
   const differs = asked.blocks
     ? ""
     : "\nIf this differs from what you went ahead with, change course.";
+  if (asked.form) {
+    return `${answeredBy(ask)} answered ${link}:\n${questionLines(asked.questions, result.answers ?? {})}\nThe call that asked it did not finish. Make it again with the same input in this turn and these answers go to it, once; when this turn ends, they lapse and it asks again.`;
+  }
   const by = ask.answer?.by;
   if (by?.via === "words") {
     const recorder = by.name ? `"${by.name}"` : "a session";

@@ -102,9 +102,9 @@ export const delegateWaitWords = {
     `Your delegate ${delegate} asked the person: “${what}”.`,
   personOnly:
     "Only the person can answer it, so answer_delegate is refused for it. Its work waits on them: tell them if they may not have seen it, and plan around the wait. You hear here when it ends.",
-  /** An ask handed to the parent that went to the person when the parent ended its rest unanswered. */
+  /** An ask handed to the parent that went to the person: forwarded, or unread while the parent could read nothing. */
   personsNow: (delegate: string, request: string) =>
-    `Your delegate ${delegate}'s ask (request ${request}) went unanswered while you were at rest, so it waits on the person now, on every screen and their phone. You may still answer it with answer_delegate. You hear here when it ends.`,
+    `Your delegate ${delegate}'s ask (request ${request}), which you had not answered, waits on the person now, on every screen and their phone. You may still answer it with answer_delegate. You hear here when it ends.`,
   /** How the ask ended, after what it asked. */
   ended: (delegate: string, what: string, how: string) =>
     `Your delegate ${delegate}'s ask “${what}” ended: ${how}`,

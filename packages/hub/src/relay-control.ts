@@ -165,6 +165,7 @@ export type RelayControlContext = Pick<
   | "accountProviderFor"
   | "answeredFrom"
   | "answeringPermissions"
+  | "releaseTurns"
   | "byIdNow"
   | "claimAccount"
   | "cutTurn"
@@ -395,17 +396,22 @@ export const createRelayControl = (ctx: RelayControlContext) => {
       );
     } finally {
       ctx.answeringPermissions.delete(requestId);
+      // One whose answer did not land still holds its turn, and the person
+      // may have left its chat meanwhile.
+      ctx.releaseTurns();
     }
   };
 
-  /** A prompt a permit granted, allowed at its process as asked; said in the log either way. */
-  const allowGranted = async (ask: ArrivingAsk): Promise<void> => {
+  /** A prompt a grant answers, allowed at its process with `result` (asks.ts `arrived`); said in the log either way. */
+  const allowGranted = async (
+    ask: ArrivingAsk,
+    result: PermissionResult
+  ): Promise<void> => {
     const requestId = ask.requestId ?? "";
-    const { input } = ask.payload;
     const allowed = await ctx.machineCalls.callAgent(
       ask.machineId,
       RESOLVE_PERMISSION,
-      [requestId, { behavior: "allow", updatedInput: input }],
+      [requestId, result],
       undefined,
       ask.instanceId
     );
@@ -428,21 +434,19 @@ export const createRelayControl = (ctx: RelayControlContext) => {
   };
 
   /**
-   * An ask admission refused (`askRefusal`) is taken back from the process
-   * that asked it: denied in words saying it could not be shown and why, so
-   * its turn goes on instead of waiting on a question nobody was shown.
+   * A prompt taken back from the process that asked it: its call refused in
+   * `words`, and its turn goes on. A machine that is away hears it as its
+   * agent says the prompt again (turn-flow.ts `permissionAsked`).
    */
-  const withdrawUnshown = async (
+  const withdrawPrompt = async (
     ask: ArrivingAsk,
-    why: string
+    words: string
   ): Promise<void> => {
     const requestId = ask.requestId ?? "";
-    const { toolName, input } = ask.payload;
-    const question = questionsOf(toolName, input) !== null;
     const withdrawn = await ctx.machineCalls.callAgent(
       ask.machineId,
       WITHDRAW_PERMISSION,
-      [requestId, unshownAskMessage(question, why)],
+      [requestId, words],
       undefined,
       ask.instanceId
     );
@@ -460,8 +464,19 @@ export const createRelayControl = (ctx: RelayControlContext) => {
         throw unreachable(withdrawn);
     }
     console.log(
-      `[hub] ask withdrawn session=${ask.instanceId ?? "none"} request=${requestId}: ${said}`
+      `[hub] prompt taken back session=${ask.instanceId ?? "none"} request=${requestId}: ${said}`
     );
+  };
+
+  /**
+   * An ask admission refused (`askRefusal`) is taken back from the process
+   * that asked it, in words saying it could not be shown and why, so its
+   * turn goes on instead of waiting on a question nobody was shown.
+   */
+  const withdrawUnshown = (ask: ArrivingAsk, why: string): Promise<void> => {
+    const { toolName, input } = ask.payload;
+    const question = questionsOf(toolName, input) !== null;
+    return withdrawPrompt(ask, unshownAskMessage(question, why));
   };
 
   const relayPermissionAnswer = (
@@ -907,6 +922,7 @@ export const createRelayControl = (ctx: RelayControlContext) => {
     relaySend,
     answerPendingPermission,
     allowGranted,
+    withdrawPrompt,
     withdrawUnshown,
     relayControl,
     saidInterrupt,

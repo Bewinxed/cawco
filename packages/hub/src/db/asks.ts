@@ -27,6 +27,7 @@ import {
   type AskResult,
   type AskWithdrawnBy,
   carries,
+  isGranted,
 } from "@cawco/core/asks";
 import type { ParkedAsk } from "@cawco/core/frames";
 import {
@@ -34,6 +35,7 @@ import {
   asc,
   desc,
   eq,
+  inArray,
   isNotNull,
   isNull,
   notInArray,
@@ -81,9 +83,9 @@ export interface AsksDb {
   /** The ask `id`; undefined when there is none, or its row does not read as one. */
   readonly get: (id: string) => AskRecord | undefined;
   /**
-   * Spends `instanceId`'s first approved, unspent, unlapsed permit that
-   * `matches`, in one transaction, so a grant allows one call; undefined
-   * when none does.
+   * Spends `instanceId`'s first unspent, unlapsed grant (core asks.ts
+   * `isGranted`) that `matches`, in one transaction, so a grant allows one
+   * call; undefined when none does.
    */
   readonly grant: (
     instanceId: string,
@@ -91,7 +93,7 @@ export interface AsksDb {
     at: number
   ) => AskRecord | undefined;
   /**
-   * Lapses `instanceId`'s approved, unspent permits whose answer `seen`
+   * Lapses `instanceId`'s unspent grants whose answer `seen`
    * says the session has read, in one transaction; answers the ones lapsed.
    */
   readonly lapse: (
@@ -150,6 +152,17 @@ const askedOf = (
 /** A part of an ask as its row reads: `{ value }`, absent when never set; undefined when the row's columns and its kept record do not agree. */
 type Part<T> = { value: T | undefined } | undefined;
 
+/** What an answer that allows keeps: a question's answers, a permit's "Always allow". */
+const allowedKept = ({
+  answers,
+  remember,
+  updatedPermissions,
+}: Omit<Extract<AskResult, { behavior: "allow" }>, "behavior">) => ({
+  ...(answers === undefined ? {} : { answers }),
+  ...(remember === undefined ? {} : { remember }),
+  ...(updatedPermissions === undefined ? {} : { updatedPermissions }),
+});
+
 /** The answer: when and whether it allowed, the row's; who, and what they wrote, kept. */
 const answerOf = (
   row: AskRow,
@@ -170,10 +183,7 @@ const answerOf = (
       value: {
         at,
         by,
-        result: {
-          behavior,
-          ...(result.answers === undefined ? {} : { answers: result.answers }),
-        },
+        result: { behavior, ...allowedKept(result) },
       },
     };
   }
@@ -293,15 +303,13 @@ const withParts = (
 const readable = (rows: AskRow[]): AskRecord[] =>
   rows.flatMap((row) => recordOf(row) ?? []);
 
-/** What an answer kept: a question's answers, or a denial's message. */
+/** What an answer kept: what it allowed with ({@link allowedKept}), or a denial's message. */
 const resultKept = (
   result: AskResult
-): NonNullable<AskKept["answer"]>["result"] => {
-  if (result.behavior === "deny") {
-    return { message: result.message };
-  }
-  return result.answers === undefined ? {} : { answers: result.answers };
-};
+): NonNullable<AskKept["answer"]>["result"] =>
+  result.behavior === "deny"
+    ? { message: result.message }
+    : allowedKept(result);
 
 /** What an ask keeps as JSON beside what was asked: what its columns do not hold. */
 const partsOf = (ask: AskRecord): Omit<AskKept, "asked"> => ({
@@ -364,7 +372,7 @@ const columnsOf = (ask: AskRecord) => ({
 });
 
 export const asksDb = (db: BunSQLiteDatabase): AsksDb => {
-  /** `instanceId`'s approved permits neither spent nor lapsed, oldest first, found by the row's columns. */
+  /** `instanceId`'s grants (core asks.ts `isGranted`) neither spent nor lapsed, oldest first, found by the row's columns. */
   const grants = (instanceId: string): AskRecord[] =>
     readable(
       db
@@ -374,7 +382,7 @@ export const asksDb = (db: BunSQLiteDatabase): AsksDb => {
           and(
             eq(asks.instanceId, instanceId),
             eq(asks.state, "answered"),
-            eq(asks.kind, "permit"),
+            inArray(asks.kind, ["permit", "question"]),
             eq(asks.answerBehavior, "allow"),
             isNull(asks.usedAt),
             isNull(asks.lapsedAt),
@@ -383,7 +391,7 @@ export const asksDb = (db: BunSQLiteDatabase): AsksDb => {
         )
         .orderBy(asc(asks.raisedAt))
         .all()
-    );
+    ).filter((ask) => isGranted(ask.asked));
   const read = (id: string) =>
     db.select().from(asks).where(eq(asks.id, id)).get();
   const put = (ask: AskRecord): AskRecord => {

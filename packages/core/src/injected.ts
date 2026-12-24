@@ -850,6 +850,9 @@ const withReminder = (text: string, lines: readonly string[]): string =>
     ? text
     : `${text}${text ? "\n\n" : ""}${REMINDER_OPEN}\n${lines.join("\n\n")}\n${REMINDER_CLOSE}`;
 
+/** CawCo's `words` to the agent as a reminder block alone, for a turn already running. */
+export const reminderOf = (words: string): string => withReminder("", [words]);
+
 /**
  * `text` as its sender wrote it: every reminder block its session read in it
  * ({@link withReminder}) taken off, and one a harness's listing cut short,

@@ -68,7 +68,7 @@ async function handle(command: AgyHostCommand): Promise<void> {
       held.resolvePermission(command.requestId, command.result);
       return;
     case "withdrawPermission":
-      held.withdrawPermission(command.requestId);
+      held.withdrawPermission(command.requestId, command.message);
       return;
     case "snapshot":
       say({ type: "reply", id: command.id, value: held.state() });

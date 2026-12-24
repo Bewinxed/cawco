@@ -189,6 +189,17 @@ as `session/request_permission` and the host parks as CawCo's ask
 `AGY_TOOLS`, so a tool a new agy release adds is denied until it is
 classed there.
 
+A harness's prompt holds its session's turn only while the person is on that
+session's chat to answer it, or its parent session reads it. Otherwise the hub
+keeps the prompt as its own ask (hub `asks.ts` `keep`) and takes it back
+(`HarnessSession.withdrawPermission`, by hub `ask-routing.ts` `releaseTurns`):
+an adapter refuses that one call, hands the model the words it is given, and
+its turn goes on. Claude Code and OpenCode carry the words with the refusal;
+Codex's `decline` and agy's `reject_once` carry none, so their adapters steer
+them into the turn. An approval grants the same call once, matched by core
+`asks.ts` `sameCall`: an input field the model words afresh each time, which
+runs nothing, is left out there. pi raises no prompt.
+
 **A harness pinned to one release.** One whose adapter speaks a protocol
 its release generates (Codex's app-server) pins that release in its catalog
 entry (`exactVersion`) and moves only with its generated types and its
