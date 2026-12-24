@@ -407,7 +407,25 @@ function noteRecord(target: SessionState, record: SendRecord): void {
     // back (transcript/send-recovery.svelte.ts): not over the composer too.
     // A mode ask is one (`modeAsk`, which carries no `refusal`): its row asks
     // for the mode in the dashboard's words, never the hub's.
-    if (!(record.refusal || record.modeAsk)) {
+    // Nor is a start's failure, said a moment before as the session's own: its
+    // row says it now, where Retry is, and the lines over it go.
+    const notes = target.notes.filter(
+      ({ message }) =>
+        !(message.type === "ui.error" && message.content === record.reason)
+    );
+    const said =
+      notes.length < target.notes.length ||
+      Object.values(target.records).some(
+        (other) =>
+          other.uuid !== record.uuid &&
+          other.state === "failed" &&
+          other.reason === record.reason
+      );
+    if (notes.length < target.notes.length) {
+      target.notes = notes;
+      place(target);
+    }
+    if (!(said || record.refusal || record.modeAsk)) {
       sendFailureNotices[target.instanceId] = record.reason
         ? `Message not sent: ${record.reason}`
         : "Message not sent.";

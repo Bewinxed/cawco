@@ -5729,6 +5729,8 @@ async function cloneRepo({
   await makeFolder(parent);
   const cloned = await hostGit(parent, [
     "clone",
+    // Its progress is no part of why it failed.
+    "--quiet",
     "--single-branch",
     "--",
     repo.trim(),
@@ -5736,7 +5738,7 @@ async function cloneRepo({
   ]);
   if (cloned.exitCode !== 0) {
     throw new Error(
-      `could not clone ${repo}: ${tail(cloned.stderr.toString())}`
+      `Could not clone ${repo}: ${tail(cloned.stderr.toString())}`
     );
   }
   return target;
