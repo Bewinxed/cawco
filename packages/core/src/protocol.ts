@@ -1353,6 +1353,12 @@ export interface InstanceRow {
    * shows; never what a launch of it asks for ({@link chosenEffort}).
    */
   effort?: import("./harness/kinds").SessionEffort | null;
+  /**
+   * What a fork was made from, until it names a conversation of its own (hub
+   * schema.ts `instanceForkStart`): what a start of it again forks from
+   * (core relaunch.ts `relaunchOf`). Null on every other session.
+   */
+  forkStart?: import("./relaunch").ForkStart | null;
   /** Which harness owns {@link sessionId} — what a resume and a catalog read route on. */
   harness: import("./harness/kinds").HarnessKind;
   /** First-hand custody on the current agent connection, never stored liveness. */

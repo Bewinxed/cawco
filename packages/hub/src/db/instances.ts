@@ -24,7 +24,7 @@ import type {
   SessionOrigin,
   SessionTooling,
 } from "@cawco/core/protocol";
-import type { LastErrorKind } from "@cawco/core/relaunch";
+import type { ForkStart, LastErrorKind } from "@cawco/core/relaunch";
 import { DAY_MS } from "@cawco/core/time";
 import { resolveSessionTitle } from "@cawco/core/title";
 import {
@@ -32,6 +32,7 @@ import {
   RESTART_LOST,
 } from "@cawco/core/words/session-ends";
 import {
+  type AnyColumn,
   and,
   asc,
   eq,
@@ -59,6 +60,7 @@ import {
   artifacts,
   instanceAliases,
   instanceConversations,
+  instanceForkStart,
   instanceLaunchSkills,
   instanceMayStart,
   instanceStartingSet,
@@ -143,6 +145,8 @@ type StoredInstanceRow = Omit<
   startedIn: MachinePath;
   /** Nobody ever wrote in its conversation ({@link unwrittenColumn}). */
   unwritten: boolean;
+  /** What it was forked from, until it names a conversation of its own ({@link forkStartColumn}). */
+  forkStart: ForkStart | null;
 };
 
 const NAMES = z.array(z.string());
@@ -326,6 +330,30 @@ const unwrittenColumn =
     (value: number | null) => value === 1
   );
 
+const FORK_START = z.object({
+  sessionKey: z.string().nullable(),
+  atMessage: z.string().nullable(),
+  endStands: z.number().transform((value) => value === 1),
+});
+
+/** The origin's row, beside the fork's own in {@link forkStartColumn}. */
+const FORK_ORIGIN = "fork_origin";
+
+/** `column` of the `instances` row named `row` in a statement that reads two of them: a single-table select names its columns bare. */
+const columnOf = (row: string, column: AnyColumn) =>
+  sql`${sql.identifier(row)}.${sql.identifier(column.name)}`;
+
+/**
+ * A fork's {@link instanceForkStart} (core `ForkStart`). Its origin's end
+ * stands while the origin runs no turn and ended none since the fork's row
+ * opened; of an origin the hub holds no row of, that isn't known, so it
+ * doesn't.
+ */
+const forkStartColumn =
+  sql<ForkStart | null>`(SELECT json_object('sessionKey', ${instanceForkStart.sessionKey}, 'atMessage', ${instanceForkStart.atMessage}, 'endStands', EXISTS (SELECT 1 FROM ${instances} AS ${sql.identifier(FORK_ORIGIN)} WHERE ${columnOf(FORK_ORIGIN, instances.id)} = ${columnOf("instances", instances.forkedFrom)} AND ${columnOf(FORK_ORIGIN, instances.turnOpenAt)} IS NULL AND (${columnOf(FORK_ORIGIN, instances.turnEndedAt)} IS NULL OR ${columnOf(FORK_ORIGIN, instances.turnEndedAt)} <= ${columnOf("instances", instances.createdAt)}))) FROM ${instanceForkStart} WHERE ${instanceForkStart.instanceId} = ${columnOf("instances", instances.id)})`.mapWith(
+    (value: string): ForkStart => FORK_START.parse(JSON.parse(value))
+  );
+
 /** A {@link StoredInstanceRow}'s columns: every one, its lists read whole in place of their flags, its efforts narrowed, and the folder it was started in. */
 const wholeColumns = {
   ...storedColumns,
@@ -333,6 +361,7 @@ const wholeColumns = {
   ...sessionEfforts,
   startedIn: startedInColumn,
   unwritten: unwrittenColumn,
+  forkStart: forkStartColumn,
 };
 
 const {
@@ -983,6 +1012,8 @@ export interface InstancesDb {
      * first send on.
      */
     forkedFrom?: string;
+    /** What that spawn resumed ({@link instanceForkStart}); kept as the fork's row opens, never changed after. */
+    forkStart?: { atMessage: string | null; sessionKey: string };
     /**
      * A restore of the session's last launch: the turn that launch had open
      * ({@link instances.turnOpenAt}) stays, to be handed back. Every other
@@ -1936,6 +1967,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
       accountId,
       namedAccount,
       forkedFrom,
+      forkStart,
       keepTurn = false,
       // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: opens (or reuses) the one live row for a conversation across every optional field a spawn can carry — see the "one conversation, one live row" invariant below.
     }) => {
@@ -2116,6 +2148,12 @@ export const instancesDb = (core: DbCore): InstancesDb => {
                   name,
                 }))
               )
+              .onConflictDoNothing()
+              .run();
+          }
+          if (forkStart) {
+            tx.insert(instanceForkStart)
+              .values({ instanceId: id, ...forkStart })
               .onConflictDoNothing()
               .run();
           }
@@ -2715,6 +2753,10 @@ export const instancesDb = (core: DbCore): InstancesDb => {
               : {}),
           })
           .where(eq(instances.id, id))
+          .run();
+        // A fork that names its conversation has one of its own.
+        tx.delete(instanceForkStart)
+          .where(eq(instanceForkStart.instanceId, id))
           .run();
         if (before) {
           keepReported(tx, id, tooling, commands);

@@ -212,13 +212,6 @@ export type HistoryContext = Pick<
 >;
 
 export const createHistory = (ctx: HistoryContext) => {
-  /**
-   * Forks the hub has started and not yet heard name their own conversation:
-   * the conversation each reads its history from until then, and the turn it
-   * branched at. A fork's row records no key until its `init` (`peekResume`).
-   */
-  const forkSeeds = new Map<string, { sessionKey: string; at?: string }>();
-
   /** A send record list as a map, by uuid. */
   const recordMap = (
     lines: { record: SendRecord }[]
@@ -227,10 +220,12 @@ export const createHistory = (ctx: HistoryContext) => {
 
   /**
    * Where a session's transcript is stored, and where its history ends when
-   * it is a fork not yet named. The hub's row is the single authority for a
-   * session it holds; an id with no row is a stored key, located. A row that
-   * never reported a key (a start refused or failed before its first turn)
-   * has nothing stored anywhere, and is read like every other row
+   * it is a fork not yet named: it reads the conversation it was made from,
+   * up to the turn it was made at (`InstanceRow.forkStart`). The hub's row is
+   * the single authority for a session it holds; an id with no row is a
+   * stored key, located. A row that never reported a key (a start refused or
+   * failed before its first turn) has nothing stored anywhere, and is read
+   * like every other row
    * ({@link readHistory}): what it was sent and the hub's own lines on it are
    * its whole history.
    */
@@ -270,14 +265,14 @@ export const createHistory = (ctx: HistoryContext) => {
           throw unreachable(located);
       }
     }
-    const fork = row.sessionId ? undefined : forkSeeds.get(row.id);
+    const fork = row.sessionId ? null : row.forkStart;
     const where = {
       machineId: row.machineId,
       sessionKey: row.sessionId ?? fork?.sessionKey ?? "",
       cwd: row.cwd || "",
       harness: row.harness,
     };
-    return { where, cut: fork?.at, row };
+    return { where, cut: fork?.atMessage ?? undefined, row };
   };
 
   /**
@@ -870,7 +865,6 @@ export const createHistory = (ctx: HistoryContext) => {
   };
 
   return {
-    forkSeeds,
     storedWindow,
     readHistory,
     readOlder,

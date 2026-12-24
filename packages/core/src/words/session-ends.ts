@@ -17,6 +17,14 @@ export const CONVERSATION_GONE =
   "This conversation is gone and cannot be resumed. Start a new session to continue working.";
 
 /**
+ * Why a fork nobody has written to can't start again (core relaunch.ts
+ * `relaunchOf`): it has no conversation of its own yet, and the point it was
+ * made at isn't known, so neither is what it would hold.
+ */
+export const FORK_POINT_UNKEPT =
+  "This fork ended before its first message, and the point it was forked at wasn't kept. Fork the original session again.";
+
+/**
  * The error an OpenCode session's turn ends with when the server it ran in
  * stopped before finishing it, read back on reattach from the reply the
  * server kept unfinished. The turn did not end: it was cut, and the hub hands

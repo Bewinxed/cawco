@@ -31,7 +31,7 @@ import type {
   TabNamed,
 } from "@cawco/core/protocol";
 import { resumedKey, startedInOf } from "@cawco/core/protocol";
-import { relaunchOf } from "@cawco/core/relaunch";
+import { relaunchOf, resumeOf } from "@cawco/core/relaunch";
 import { CONTROL_GET_SESSION_INFO } from "@cawco/core/session/controls";
 import type { SentMessage } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
@@ -118,9 +118,11 @@ const MAY_RUN: ReadonlySet<string> = new Set(["running", "starting"]);
  * row names the row's harness: its key is that harness's. A page knows a
  * session's key and not whether anyone ever wrote in its conversation: one
  * the row starts again from nothing (core `relaunchOf`) resumes none, unless
- * its process may run, which the machine then takes back. Mutates `payload`
- * in place; returns the reason the spawn must be refused, or `undefined`
- * when it may go out.
+ * its process may run, which the machine then takes back. Nor does it know
+ * what a fork that has no conversation of its own yet was made from: that
+ * one is forked again from there, or refused where it can't be. Mutates
+ * `payload` in place; returns the reason the spawn must be refused, or
+ * `undefined` when it may go out.
  */
 export const enforceRowSessionKey = (
   row: InstanceRow | undefined,
@@ -131,6 +133,14 @@ export const enforceRowSessionKey = (
   }
   if (payload.harness !== row.harness) {
     return `instance ${row.id} runs on ${row.harness}; refusing to start it on ${payload.harness}`;
+  }
+  if (!row.sessionId && row.forkStart) {
+    const plan = relaunchOf(row);
+    if (plan.kind === "refused") {
+      return plan.reason;
+    }
+    payload.resume = resumeOf(plan).resume;
+    return undefined;
   }
   const asked = resumedKey(payload);
   if (asked === undefined) {

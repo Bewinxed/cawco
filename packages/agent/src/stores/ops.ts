@@ -6,6 +6,7 @@
 
 import type { WindowAsk } from "@cawco/core/transcript-types";
 import { storedTranscripts } from "../catalog-index";
+import { type ClaudeFork, writeClaudeFork } from "../harnesses/claude-fork";
 import { readSaidWindow } from "../harnesses/claude-transcript";
 import { opencodeReads, type SessionQuery } from "./opencode-reads";
 import { usageHost } from "./usage-host";
@@ -32,6 +33,8 @@ const opsOf = {
    */
   "claude.saidWindow": (read: { ask: WindowAsk; path: string }) =>
     readSaidWindow(read.path, read.ask),
+  /** A Claude Code fork's own conversation (claude-fork.ts): a whole transcript read and written, however long. */
+  "claude.fork": (fork: ClaudeFork) => writeClaudeFork(fork),
   /**
    * The transcripts in a harness's project folders, each with its mtime and
    * size (catalog-index.ts `storedTranscripts`): listed and stat'd here, so

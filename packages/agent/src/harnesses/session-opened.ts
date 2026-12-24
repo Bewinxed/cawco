@@ -2,7 +2,8 @@
  * A harness adapter's word that its session's conversation is open, for a
  * harness whose CLI says no `system`/`init` of its own (Claude Code's does):
  * pi's, OpenCode's, Antigravity's and Codex's adapters say it as they start
- * or take up the conversation.
+ * or take up the conversation. Claude Code's says it only with its first
+ * turn, so its adapter says it for a fork, whose conversation is there first.
  */
 import type { PermissionMode } from "@cawco/core/harness/modes";
 import type { NeutralMessage } from "@cawco/core/session-messages";

@@ -1674,6 +1674,23 @@ export const instanceLaunchSkills = sqliteTable(
 );
 
 /**
+ * What a fork was started from (core `ForkStart`): its spawn's `resume`,
+ * kept as its row opens and let go as the fork names a conversation of its
+ * own, so a start that ended before then is made again from the same
+ * conversation at the same point (core relaunch.ts `relaunchOf`), and its
+ * page reads its history from there meanwhile. No key: a fork from before
+ * this was kept (migration 0559).
+ */
+export const instanceForkStart = sqliteTable("instance_fork_start", {
+  instanceId: sessionColumn("instance_id")
+    .primaryKey()
+    .references(() => instances.id, { onDelete: "cascade" }),
+  sessionKey: text("session_key"),
+  /** The message it was forked at; null: its origin's end. */
+  atMessage: text("at_message"),
+});
+
+/**
  * The fleet's delegate types (core `DelegateType`): the presets a
  * `delegate` call's `type` names (db/delegate-types.ts). Its lists are the
  * `delegate_type_*` tables, keyed by its name.
