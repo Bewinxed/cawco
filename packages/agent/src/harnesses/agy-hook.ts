@@ -15,10 +15,10 @@
  * no other, and every dir's hooks.json runs the account's one script. A
  * call whose agy names no judge is denied.
  *
- * Every way the script cannot hand back the judge's answer prints `deny`
- * with the reason the model reads: no judge named, none answering, none
- * answering in {@link HOOK_LIMIT_S}, an answer that is not a decision. Its
- * shell prints `deny` when the script or perl is missing or dies
+ * Before a call, every way the script cannot hand back the judge's
+ * answer prints `deny` with the reason the model reads: no judge named, none
+ * answering, none answering in {@link HOOK_LIMIT_S}, an answer that is not a
+ * decision. Its shell prints `deny` when the script or perl is missing or dies
  * ({@link judgingCommand}).
  *
  * A hook that prints nothing agy reads (its shell killed, agy's timeout) is
@@ -94,21 +94,29 @@ const BEFORE_CALL = String.raw`"hookEventName"\s*:\s*"PreToolUse"`;
 
 /**
  * The hook's script. Its one line out is the judge's answer as the judge
- * wrote it, or `deny` with why the hook could not get one; a write to
- * stdout that fails exits 1, which the hook's shell answers
- * ({@link judgingCommand}).
+ * wrote it. When the hook could not get one, it is `deny` with why before a
+ * call, and `{}` on any other event, which takes no decision: agy logs one
+ * there as a hook that failed (`unknown field "decision"`), as each model
+ * call of a run outside a CawCo session did. A write to stdout that fails
+ * exits 1, which the hook's shell answers ({@link judgingCommand}).
  */
 const agyHookScript = (): string => `#!${perl()} -T
-# CawCo: the PreToolUse hook every agy session of this home runs before each
-# tool call. It hands the call to the session's judge, which its agy names in
-# ${AGY_JUDGE_ENV}, and prints the judge's answer; anything else denies.
+# CawCo: the hook every agy session of this home runs before and after each
+# tool call, and as a model call starts and a turn ends. It hands the event to
+# the session's judge, which its agy names in ${AGY_JUDGE_ENV}, and prints the
+# judge's answer; without one, a call about to run is denied.
+sub answer {
+  print STDOUT $_[0], "\\n" or exit 1;
+  close STDOUT or exit 1;
+  exit 0;
+}
 sub deny {
+  # Only a call about to run takes a decision: agy refuses one on any other event.
+  answer('{}') if defined $call and length $call and $call !~ /${BEFORE_CALL}/;
   my $why = "cawco: $_[0], so this call did not run.";
   $why =~ s/([\\\\"])/\\\\$1/g;
   $why =~ tr/\\x00-\\x1f/ /;
-  print STDOUT qq({"decision":"deny","reason":"$why"}\\n) or exit 1;
-  close STDOUT or exit 1;
-  exit 0;
+  answer(qq({"decision":"deny","reason":"$why"}));
 }
 $SIG{__DIE__} = sub { deny("the hook failed (@_)") };
 $SIG{ALRM} = sub { deny(${perlQuote(`this session's judge did not answer within ${HOOK_LIMIT_S}s`)}) };
@@ -129,9 +137,7 @@ $answer =~ s/${JUDGE_ANSWER_END_PERL}\\z//;
 close JUDGE;
 $answer =~ /${DECISION_HEAD}/ or ($call !~ /${BEFORE_CALL}/ and $answer =~ /${NO_DECISION_WHOLE}/)
   or deny("this session's judge answered no decision");
-print STDOUT $answer, "\\n" or exit 1;
-close STDOUT or exit 1;
-exit 0;
+answer($answer);
 `;
 
 /** The command agy runs for the hook at `script` (through `sh -c`). */
