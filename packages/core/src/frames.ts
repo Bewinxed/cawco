@@ -1003,7 +1003,7 @@ export type FramePayload =
   | PasskeyQrFrame
   /** Hub-originated: every browser of the fleet, whole, on each change. */
   | BrowserListFrame
-  /** Hub-originated: passkey relay status for a browser. */
+  /** Passkey relay status for a browser: a daemon's word on its ceremony or its scan, and the hub's to every dashboard. */
   | PasskeyStatusFrame
   /** Daemon-originated: the stream relay on the machine, whole, on each change. */
   | RelayFrame

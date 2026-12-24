@@ -11,8 +11,12 @@ import type { PasskeyRelayCapability } from "@cawco/core/browser";
 import { Effect } from "effect";
 import { runPromise } from "../daemon-runtime";
 
-/** macOS `system_profiler` output when BLE hardware is present. */
-const BLE_SUPPORTED = /Bluetooth Low Energy Supported:\s*Yes/iu;
+/**
+ * macOS `system_profiler`'s section for the Mac's Bluetooth controller. Every
+ * Mac that runs the agent (macOS 13 and later) has Low Energy in it, and
+ * current releases print no line of its own for that.
+ */
+const BLUETOOTH_CONTROLLER = /^\s*Bluetooth Controller:/mu;
 
 /** How long `system_profiler` may take to say. */
 const PROFILER_MS = 10_000;
@@ -25,7 +29,7 @@ const darwinHasBle: Effect.Effect<boolean> = Effect.callback<boolean>(
       ["SPBluetoothDataType", "-detailLevel", "basic"],
       { timeout: PROFILER_MS },
       (error, stdout) =>
-        resume(Effect.succeed(!error && BLE_SUPPORTED.test(stdout)))
+        resume(Effect.succeed(!error && BLUETOOTH_CONTROLLER.test(stdout)))
     );
   }
 );

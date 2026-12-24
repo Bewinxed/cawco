@@ -3407,6 +3407,7 @@ const startDaemon = (rediscover = false) =>
       folderMoveProgress: framed,
       opencodeAccounts,
       passkeyQr: framed,
+      passkeyStatus: framed,
       relay: framed,
       shield: framed,
       stage: framed,
@@ -3727,7 +3728,7 @@ const startDaemon = (rediscover = false) =>
     // adapter up (container-host.ts); an advert brings it up again if it was
     // lost.
     supervisor.declareControl(BROWSER_INJECT_ADVERT, async (args) => {
-      const { key, serviceData, capturedAt } = args;
+      const { key, serviceData, capturedAt, sourceMachineId } = args;
 
       // Drop stale adverts.
       if (Date.now() - capturedAt > PASSKEY_ADVERT_MAX_AGE_MS) {
@@ -3735,6 +3736,10 @@ const startDaemon = (rediscover = false) =>
       }
       const data = Buffer.from(serviceData, "base64");
       if (await heardPasskeyAdvert(key, data)) {
+        return true;
+      }
+      // Heard on this machine's own radio: its Chromium hears it there too.
+      if (sourceMachineId === machineIdValue) {
         return true;
       }
       if (!vhciAvailable()) {

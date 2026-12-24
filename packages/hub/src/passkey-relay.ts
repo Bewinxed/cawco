@@ -9,17 +9,18 @@
  * 2. None of them has BLE → scan on every online fleet machine that has it.
  * 3. No machine has BLE → tell the dashboard `no_ble`, which keeps the QR
  *    with the extension and phone guidance.
- * 4. An advert is captured → browsers.ts injects it into the take-over
- *    browsers, and all scanning stops.
- * 5. Nothing heard in {@link PASSKEY_RELAY_TIMEOUT_MS} → all scanning stops
- *    and the dashboard is told.
+ * 4. An advert is caught → browsers.ts hands it to the take-over browsers;
+ *    the one whose QR it answers says `captured`, and all scanning stops.
+ * 5. Nothing heard while the QR lives ({@link PASSKEY_QR_TTL_MS}) → all
+ *    scanning stops and the dashboard is told.
  *
- * The browser's own machine never scans: a browser run there reaches the
- * phone's advert through its own radio.
+ * The browser's own machine scans like any other: its passkey bridge, not
+ * its Chromium, meets the phone, and hears of the advert only from here.
  */
 
 import {
   type BrowserKey,
+  PASSKEY_QR_TTL_MS,
   PASSKEY_SCAN_START,
   PASSKEY_SCAN_STOP,
   type PasskeyRelayStatus,
@@ -29,9 +30,6 @@ import {
 import { Effect } from "effect";
 import type { HubLifetimeShape, HubTimer } from "./lifetime";
 import type { AgentAsk } from "./machine-answers";
-
-/** How long the relay waits for a BLE advert before timing out. */
-const PASSKEY_RELAY_TIMEOUT_MS = 30_000;
 
 /** One relay attempt in flight, by browser key. */
 interface RelayAttempt {
@@ -114,12 +112,10 @@ export const createPasskeyRelay = (deps: PasskeyRelayDeps) => {
   };
 
   /** The machines to scan on: the person's own that have BLE, else every online machine that has. */
-  const targetsFor = (browserMachineId: string) => {
+  const targets = () => {
     const capable = deps
       .onlineMachines()
-      .filter(
-        (machineId) => machineId !== browserMachineId && deps.hasBle(machineId)
-      )
+      .filter((machineId) => deps.hasBle(machineId))
       .map((machineId) => ({
         id: machineId,
         name: deps.machineName(machineId),
@@ -130,18 +126,15 @@ export const createPasskeyRelay = (deps: PasskeyRelayDeps) => {
   };
 
   return {
-    /**
-     * Starts the cascade for `key`, whose passkey QR the browser on
-     * `browserMachineId` raised.
-     */
-    start(key: BrowserKey, browserMachineId: string): void {
+    /** Starts the cascade for `key`, whose browser raised a passkey QR. */
+    start(key: BrowserKey): void {
       // One relay per browser at a time.
       const prior = attempts.get(key);
       if (prior) {
         attempts.delete(key);
         stopScanning(prior);
       }
-      const scanning = targetsFor(browserMachineId);
+      const scanning = targets();
       if (scanning.length === 0) {
         tell(key, "no_ble");
         return;
@@ -153,7 +146,7 @@ export const createPasskeyRelay = (deps: PasskeyRelayDeps) => {
         status: "scanning",
         timer: deps.lifetime.after(
           "passkey relay timed out",
-          PASSKEY_RELAY_TIMEOUT_MS,
+          PASSKEY_QR_TTL_MS,
           () => end(key, "timeout")
         ),
       };
@@ -179,14 +172,22 @@ export const createPasskeyRelay = (deps: PasskeyRelayDeps) => {
       tell(key, "scanning", scanning);
     },
 
-    /** An advert was captured for `key`: all scanning stops. */
-    captured(key: BrowserKey): void {
-      end(key, "captured");
-    },
-
-    /** The advert reached `key`'s browser. */
-    injected(key: BrowserKey): void {
-      tell(key, "injected");
+    /** `machineId`'s word on `key`: its ceremony's phone heard or its end, which stop every scan, or macOS refusing it Bluetooth. */
+    heard(
+      machineId: string,
+      key: BrowserKey,
+      status: PasskeyRelayStatus
+    ): void {
+      if (status === "denied") {
+        tell(key, status, [{ name: deps.machineName(machineId) }]);
+        return;
+      }
+      const attempt = attempts.get(key);
+      if (attempt) {
+        attempts.delete(key);
+        stopScanning(attempt);
+      }
+      tell(key, status);
     },
 
     /** The take-over of `key` ended, or its browser stopped: no more scanning. */

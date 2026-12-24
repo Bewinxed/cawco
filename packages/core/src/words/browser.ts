@@ -122,10 +122,10 @@ export const passkeyWords = {
         ? `Listening for your phone on ${machines[0]}…`
         : `Listening for your phone on ${machines.length} machines…`,
     captured: "Passkey captured, signing in…",
-    injected: "Passkey sent to the browser.",
-    authenticated: "Passkey signed in.",
     timeout:
       "No passkey heard in time. Scan the QR with your phone or install the Chrome extension.",
+    denied: (machine: string) =>
+      `Allow CawCo Agent in Bluetooth, under Privacy & Security on ${machine}.`,
     no_ble:
       "No machine here has Bluetooth. Scan the QR with your phone or install the Chrome extension.",
   },

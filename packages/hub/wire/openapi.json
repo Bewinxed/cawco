@@ -59919,19 +59919,19 @@
         ]
       },
       "PasskeyRelayStatus": {
-        "description": "The current phase of a passkey relay attempt.",
+        "description": "The current phase of a passkey relay attempt. The browser's machine says\n`captured` once the QR's own phone was heard, and `ended` once its ceremony\nis over, signed in or not: the QR is spent. A scanning machine says\n`denied` when macOS refuses it Bluetooth.",
         "type": "string",
         "enum": [
-          "authenticated",
           "captured",
-          "injected",
+          "denied",
+          "ended",
           "no_ble",
           "scanning",
           "timeout"
         ]
       },
       "PasskeyStatusFrame": {
-        "description": "Hub → dashboards: passkey relay status update.",
+        "description": "Daemon → hub → dashboards: passkey relay status update.",
         "type": "object",
         "properties": {
           "key": {
@@ -59945,7 +59945,7 @@
             ]
           },
           "scanningMachines": {
-            "description": "Which machines are scanning (machine names).",
+            "description": "Which machines are scanning, or the one refused Bluetooth (machine names).",
             "type": "array",
             "items": {
               "type": "string"

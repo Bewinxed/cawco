@@ -7285,9 +7285,9 @@ public enum OpenEnums {
 
     /// `#/components/schemas/PasskeyRelayStatus`.
     public enum PasskeyRelayStatus: OpenEnum {
-        case authenticated
         case captured
-        case injected
+        case denied
+        case ended
         case noBle
         case scanning
         case timeout
@@ -7296,9 +7296,9 @@ public enum OpenEnums {
 
         public init(rawValue: String) {
             switch rawValue {
-            case "authenticated": self = .authenticated
             case "captured": self = .captured
-            case "injected": self = .injected
+            case "denied": self = .denied
+            case "ended": self = .ended
             case "no_ble": self = .noBle
             case "scanning": self = .scanning
             case "timeout": self = .timeout
@@ -7308,9 +7308,9 @@ public enum OpenEnums {
 
         public var rawValue: String {
             switch self {
-            case .authenticated: "authenticated"
             case .captured: "captured"
-            case .injected: "injected"
+            case .denied: "denied"
+            case .ended: "ended"
             case .noBle: "no_ble"
             case .scanning: "scanning"
             case .timeout: "timeout"
@@ -7322,7 +7322,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.authenticated, .captured, .injected, .noBle, .scanning, .timeout]
+        public static let allCases: [Self] = [.captured, .denied, .ended, .noBle, .scanning, .timeout]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

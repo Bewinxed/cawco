@@ -183,7 +183,10 @@ const PROGRAMS = {
     for: "a Linux workspace's view and a preview's bridge",
     os: "linux",
   },
-  osascript: { for: "hearing a Mac go to sleep", os: "darwin" },
+  osascript: {
+    for: "hearing a Mac go to sleep and a phone's passkey advert",
+    os: "darwin",
+  },
   perl: {
     trusted: true,
     for: "a workspace's hook, runner and git door",

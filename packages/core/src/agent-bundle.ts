@@ -49,6 +49,10 @@ const USAGE: readonly (readonly [string, string])[] = [
     "Work CawCo runs on this Mac wants to control another app.",
   ],
   [
+    "NSBluetoothAlwaysUsageDescription",
+    "CawCo listens for your phone when you sign in with a passkey.",
+  ],
+  [
     "NSCameraUsageDescription",
     "Work CawCo runs on this Mac wants to use the camera.",
   ],
