@@ -1403,18 +1403,6 @@ export const domainOf = (
   return bare;
 };
 
-/** The public address a request came from: Cloudflare's word for it through a proxy, the first forwarded hop, else `address`, the hub's own reading (hub-auth.ts `clientAddressOf`). */
-export const askedFrom = (
-  headers: Headers,
-  address: string | null
-): string | null => {
-  const through =
-    headers.get("cf-connecting-ip") ??
-    headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    address;
-  return through ? plainAddress(through) : null;
-};
-
 /** A browser's own key, for a device the hub has no pairing for (a trusted hub): its agent's words, hashed. */
 export const browserKey = (userAgent: string | null): string =>
   `browser:${createHash("sha256")

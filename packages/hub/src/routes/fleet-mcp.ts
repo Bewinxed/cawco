@@ -11,11 +11,10 @@ import { mergeMcpSecrets } from "@cawco/core/fleet-secrets";
 import { mcpWords } from "@cawco/core/words/mcp";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import type { Static } from "typebox";
+import { requestAddressOf } from "../client-address";
 import { undoable } from "../db/trash";
-import { addressOf, clientAddressOf } from "../hub-auth";
 import type { HubContext } from "../hub-context";
 import { type MachineReadsContext, unansweredProblem } from "../machine-reads";
-import { askedFrom } from "../relay-journey";
 import { boundFields } from "./bound-fields";
 
 /**
@@ -286,13 +285,7 @@ export const fleetMcpRoutes = (
         },
         async ({ params, body, request, server }) => {
           const machine = notifications.machineAt(
-            askedFrom(
-              request.headers,
-              clientAddressOf(
-                (header) => request.headers.get(header),
-                addressOf(server, request)
-              )
-            )
+            requestAddressOf(server, request)
           );
           try {
             return await fleetMcp.start(

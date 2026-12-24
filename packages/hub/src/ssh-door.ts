@@ -17,7 +17,7 @@
  * loopback, so its own address names no machine. Each add's listener says
  * the host of the SSH target the person gave it instead
  * (core `CLIENT_ADDRESS_HEADER`, which the hub reads beside the door's mark,
- * hub-auth.ts `clientAddressOf`): the machine waiting to be admitted, a log
+ * client-address.ts `clientAddressOf`): the machine waiting to be admitted, a log
  * line, a pairing asked from it all name that host, never 127.0.0.1.
  *
  * The machine's agent carries its loopback's dashboard and preview ports
@@ -26,7 +26,8 @@
  * ports over the tailnet. Such a request goes to that listener on this
  * host: the dashboard's, or a preview port's while the preview server
  * holds it; one naming any other port is refused. It goes as the
- * machine sent it, with none of the door's headers set or passed on:
+ * machine sent it, with none of the door's headers set or passed on, the
+ * dashboard's saying in `X-Forwarded-For` which host it came from:
  * neither listener grants anything by a caller's address, and through
  * the tailnet's HTTPS every browser reaches them from this host's
  * loopback already (tailnet-https.ts), so a request through the door is
@@ -185,9 +186,14 @@ export const createSshDoor = (
       return { to: hub, headers: marked(request.headers, address, record) };
     }
     const to = listenerAt(named);
-    return to === null
-      ? refusedPort(named)
-      : { to, headers: unmarked(request.headers) };
+    if (to === null) {
+      return refusedPort(named);
+    }
+    const headers = unmarked(request.headers);
+    if (Number(named) === DASHBOARD_PORT) {
+      headers.set("x-forwarded-for", address);
+    }
+    return { to, headers };
   };
 
   const open = (address: string, record: string): Server<PreviewSocket> =>

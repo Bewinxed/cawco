@@ -235,7 +235,7 @@ async function proxyToHub(event: RequestEvent): Promise<Response> {
         // A proxy in front's own words (a TLS terminator's scheme, Cloudflare's
         // client address and ray): the hub reads from them that the page
         // came through a domain, and the address it asked from (hub
-        // relay-journey.ts `domainOf`, `askedFrom`). And the page's own.
+        // relay-journey.ts `domainOf`, client-address.ts). And the page's own.
         ...Object.fromEntries(
           [...PROXY_HEADERS, ...PAGE_HEADERS].flatMap((name) => {
             const value = request.headers.get(name);

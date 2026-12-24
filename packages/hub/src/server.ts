@@ -409,6 +409,7 @@ import { cawAskRoutes, createCawAsk } from "./caw-ask";
 import { createCawFreeWay, createCawRunsOn } from "./caw-runs-on";
 import { stallOffer } from "./chatgpt-offer";
 import { watchClaudeReleases } from "./claude-releases";
+import { addressOf, clientAddressOf } from "./client-address";
 import { createClock } from "./clock";
 import { createCompaction } from "./compaction";
 import {
@@ -522,13 +523,7 @@ import { handleId, isHandle } from "./handles";
 import { HandoverState } from "./handover-state";
 import type { HarnessConfigBody } from "./harness-config-body";
 import { createHistory, custodyLine, userTurnText } from "./history";
-import {
-  addressOf,
-  browserName,
-  type Caller,
-  clientAddressOf,
-  HubAuth,
-} from "./hub-auth";
+import { browserName, type Caller, HubAuth } from "./hub-auth";
 import { type HubContext, hubContextOf } from "./hub-context";
 import { hubId } from "./hub-id";
 import { HubLayer } from "./hub-layer";
@@ -737,7 +732,6 @@ import { Registry, type RegistryShape, refusalFrame } from "./registry";
 import { createRelay, type Relay, relayRoutes } from "./relay";
 import { createRelayControl } from "./relay-control";
 import {
-  askedFrom,
   browserKey,
   createRelayJourney,
   domainOf,
@@ -4809,10 +4803,7 @@ export const createServer = (
         caller.kind === "owner" && caller.device
           ? caller.device
           : { id: browserKey(agent), name: browserName(agent) },
-      address: askedFrom(
-        request.headers,
-        clientAddressOf((name) => request.headers.get(name), socket)
-      ),
+      address: clientAddressOf((name) => request.headers.get(name), socket),
       domain,
     };
   };
@@ -7612,7 +7603,7 @@ export const createServer = (
   /**
    * Where a machine's socket came from, as the hub names it: through an SSH
    * add's forward, the address the person gave that add, else the socket's
-   * own (hub-auth.ts `clientAddressOf`).
+   * own (client-address.ts `clientAddressOf`).
    */
   const socketAddress = (ws: AuthSocket): string | null =>
     clientAddressOf((name) => ws.headers?.[name], ws.remoteAddress ?? null);
@@ -12022,9 +12013,7 @@ export const createServer = (
       {
         kind: "person",
         person: notifications.view(),
-        thisMachine: notifications.machineAt(
-          askedFrom(headers, ws.remoteAddress ?? null)
-        ),
+        thisMachine: notifications.machineAt(socketAddress(ws)),
       },
       { kind: "actions", actions: actions.waiting() },
       { kind: "fleet_watch.notices", notices: db.watchNotices() },
@@ -15943,7 +15932,7 @@ export const createServer = (
             (name) => ws.headers[name],
             "GET",
             `${ARTIFACT_SESSION_PATH}${artifact}`,
-            ws.remoteAddress ?? null
+            socketAddress(ws)
           );
           // The person's, or an agent's browser (an agent of its project).
           const agent = caller.kind === "browser" && caller.pass !== null;
@@ -16048,7 +16037,7 @@ export const createServer = (
             (name) => ws.headers[name],
             "GET",
             "/ws/dashboard",
-            ws.remoteAddress ?? null
+            socketAddress(ws)
           );
           if (caller.kind === "browser" && caller.pass) {
             // An agent of its project: sent everything but the person's own

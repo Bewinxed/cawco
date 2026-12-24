@@ -3,8 +3,8 @@
  */
 
 import { Elysia, problem, t } from "elysia";
+import { addressOf } from "../client-address";
 import { hidden } from "../hidden";
-import { addressOf } from "../hub-auth";
 import type { HubContext } from "../hub-context";
 
 export const lfsRoutes = ({

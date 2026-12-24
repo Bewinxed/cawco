@@ -20,8 +20,9 @@ import { BROWSER_PASS_SCHEME, type BrowserPass } from "@cawco/core/hub-auth";
 import { HOUR_MS } from "@cawco/core/time";
 import { Elysia, problem, t } from "elysia";
 import { z } from "zod";
+import { addressOf } from "./client-address";
 import { hidden } from "./hidden";
-import { addressOf, type BrowserPassHolder, type Caller } from "./hub-auth";
+import type { BrowserPassHolder, Caller } from "./hub-auth";
 import { hubSecrets } from "./secret-box";
 
 /** How long a pass stands. Our call: a day, so a pass that leaves its machine soon stops opening anything. */
