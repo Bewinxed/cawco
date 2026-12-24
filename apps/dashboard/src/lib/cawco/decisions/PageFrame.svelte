@@ -42,7 +42,7 @@
   import { frameHand, holdOpen } from "#lib/cawco/preview/open-pages.js";
   import type { PaneLineSaid } from "#lib/cawco/preview/PaneLine.svelte";
   import { PageLink } from "#lib/cawco/preview/page-link.svelte.js";
-  import { pageSource } from "#lib/cawco/preview/page-source.js";
+  import { pageSource, untilOpen } from "#lib/cawco/preview/page-source.js";
   import { enterBeside, turnedAwayWords } from "#lib/cawco/preview/pass.js";
   import {
     pageMessage,
@@ -144,7 +144,6 @@
     track(tries);
     track(modeMoves);
     const wanted = untrack(() => place);
-    let live = true;
     problem = null;
     down = null;
     src = null;
@@ -154,19 +153,17 @@
     turnedAway = entered ? 1 : 0;
     entered = false;
     untrack(() => pageLink.reset());
-    pageSource({ artifact }, wanted).then((found) => {
-      if (!live) {
-        return;
+    return untilOpen(
+      () => pageSource({ artifact }, wanted),
+      (found) => {
+        if ("problem" in found) {
+          ({ problem } = found);
+          return;
+        }
+        problem = null;
+        ({ origin, src } = found);
       }
-      if ("problem" in found) {
-        ({ problem } = found);
-        return;
-      }
-      ({ origin, src } = found);
-    });
-    return () => {
-      live = false;
-    };
+    );
   });
 
   // While the page stands ready here, I'm done picking and every other Send

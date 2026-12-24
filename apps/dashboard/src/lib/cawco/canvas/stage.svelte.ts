@@ -28,7 +28,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { theme } from "#lib/theme.svelte.js";
 import { artifactSyncPath } from "../preview/artifact-doc";
 import type { Down } from "../preview/frame-down";
-import { originAddress } from "../preview/page-source";
+import { originAddress, untilOpen } from "../preview/page-source";
 import { entryTo, turnedAwayWords } from "../preview/pass";
 
 export type Slot = "composer" | "panel";
@@ -321,17 +321,28 @@ export class Stage {
   }
 
   /** Try again, once the hub named no origin: asked again. */
-  again(): Promise<void> {
-    return this.#reach();
+  again(): void {
+    this.#reach();
   }
 
-  async #reach(): Promise<void> {
-    const asked = await originAddress({ instance: this.instanceId });
+  /** Stops the last ask for its address ({@link untilOpen}). */
+  #asks: () => void = () => undefined;
+
+  #reach(): void {
+    this.#asks();
+    this.#asks = untilOpen(
+      () => originAddress({ instance: this.instanceId }),
+      (asked) => this.#heardAddress(asked)
+    );
+  }
+
+  #heardAddress(asked: Awaited<ReturnType<typeof originAddress>>): void {
     if ("problem" in asked) {
       this.unreached = asked.problem;
       this.changed();
       return;
     }
+    this.unreached = null;
     const route = previewRoute(asked.address, location);
     const origin = route?.origin ?? null;
     if (origin) {
@@ -349,7 +360,6 @@ export class Stage {
       // through the entry then (`turnedAway`, preview/pass.ts).
       const src = `${route.origin}/__cawco/canvas/${this.id}/`;
       canvasEntries.set(this.id, { origin: route.origin, src });
-      this.unreached = null;
       this.entry = src;
     }
     this.changed();
@@ -405,6 +415,7 @@ export class Stage {
 
   /** The stage is let go of: what waits on its page ends. */
   dropped(): void {
+    this.#asks();
     this.#disconnected();
   }
 

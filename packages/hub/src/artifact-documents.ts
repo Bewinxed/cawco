@@ -46,12 +46,10 @@ export interface ArtifactDocumentsDeps {
    * The key of the preview origin a piece with an origin of its own stands
    * on (a machine's preview or a folder preview, preview-machine.ts
    * `hasOwnOrigin`, or a page; db/previews.ts `artifactOrigin` of its row's origin),
-   * its port opened; undefined for any other piece; the refusal's words
-   * when no port opens.
+   * its port opened as the page is served (preview-server/serve.ts
+   * `embedPorts`); undefined for any other piece.
    */
-  embedOf: (
-    row: ArtifactRow
-  ) => { key: string } | { unopened: string } | undefined;
+  embedOf: (row: ArtifactRow) => { key: string } | undefined;
   /** The hub's lifetime: the gathered builds run on it as named work let go. */
   lifetime: HubLifetimeShape;
   /** The origin key that serves a page (artifact-pages.ts `originKeyOf`). */
@@ -115,9 +113,6 @@ export const createArtifactDocuments = (deps: ArtifactDocumentsDeps) => {
     const embed = row && owner ? deps.embedOf(row) : undefined;
     if (!embed) {
       return held;
-    }
-    if ("unopened" in embed) {
-      return { ...held, unopened: embed.unopened };
     }
     const path = row && !("page" in row.source) ? row.source.path : undefined;
     return { ...held, embedKey: embed.key, embedPath: path ?? "/" };

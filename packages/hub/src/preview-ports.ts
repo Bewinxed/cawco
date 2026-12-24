@@ -23,6 +23,8 @@ import { HOP } from "./preview-origin";
 
 /** How long a port the preview server found another program holding is passed over: a session's pass ticket's life, as long as a vacant port is held. Our call. */
 const HELD_ELSEWHERE_MS = SESSION_PASS_MS;
+/** How long it is passed over once no other port is free, ms: a page that waits asks every 3 s, and opens soon after the program lets it go. Our call. */
+const HELD_AGAIN_MS = 10_000;
 
 /** How long a load's page has to arrive, its socket open, before its origin counts as left, ms: a first open on a phone's line takes about 5 s. Our call. */
 const ARRIVES_MS = 20_000;
@@ -55,7 +57,7 @@ export function createPreviewPorts({
   mode,
   moved,
 }: PreviewPortsEnv) {
-  /** Ports the preview server found another program holding, until when each is passed over. */
+  /** Ports the preview server found another program holding, and when it last did. */
   const elsewhere = new Map<number, number>();
   /** Each load's own origin whose page hasn't arrived ({@link ARRIVES_MS}), by when it took its port. */
   const coming = new Map<string, number>();
@@ -76,18 +78,9 @@ export function createPreviewPorts({
   /** Why the preview server couldn't bind on the hub's bind address at all (its last word); null while it binds. */
   let unbindable: string | null = null;
 
-  /** Whether another program held `port` when the preview server last tried it. */
-  const heldElsewhere = (port: number): boolean => {
-    const until = elsewhere.get(port);
-    if (until === undefined) {
-      return false;
-    }
-    if (until > Date.now()) {
-      return true;
-    }
-    elsewhere.delete(port);
-    return false;
-  };
+  /** Whether another program held `port` when the preview server last tried it, less than `within` ago. */
+  const heldElsewhere = (port: number, within = HELD_ELSEWHERE_MS): boolean =>
+    Date.now() - (elsewhere.get(port) ?? Number.NEGATIVE_INFINITY) < within;
 
   /** Why no origin may have `port`: one of the fleet's own, or outside the range; null when one may. */
   const barred = (port: number): string | null => {
@@ -112,61 +105,56 @@ export function createPreviewPorts({
   /**
    * One port taken back for origin `asking`, the range being full: from the
    * origin least recently used (`used_at`, db previews.ts `portsByUse`) of
-   * those no screen shows ({@link inUse}). In this order:
+   * those no screen shows ({@link inUse}) and no page is on its way to
+   * ({@link onItsWay}): with its port taken from under it, a page came with
+   * no key or drew nothing. In this order:
    * 1. one whose owner went;
    * 2. one load's own (`loadOrigin`) whose page came and left, which no
    *    other load asks for again;
    * 3. one a preview opens at each time, and keeps its storage by, once
    *    nothing asked it anything for a while ({@link SERVES_MS});
-   * 4. one load's own whose page is still on its way, the longest on it;
-   * 5. any left.
-   * A page on its way needs its own origin, and those its files are kept on
-   * (preview-server/serve.ts `keptAt`): with either taken from under it, it
-   * came with no key or drew nothing. The row is dropped, and what shows it
+   * 4. any left.
+   * The row is dropped, and what shows it
    * is told again without that address: the next ask for it takes a free
    * port, and says that address (`letGo`). The key that let its port go;
-   * undefined when a screen shows every origin.
+   * undefined when a page stands on every origin, or is on its way there.
    */
   const reclaimOne = (asking: string): string | undefined => {
     const idle = db
       .portsByUse()
-      .filter(({ key }) => key !== asking && !inUse(key));
-    const settled = idle.filter(({ key }) => !onItsWay(key));
+      .filter(({ key }) => key !== asking && !(inUse(key) || onItsWay(key)));
     const quiet = Date.now() - SERVES_MS;
     const taken = (
-      settled.find(({ key }) => !db.ownerHeld(key)) ??
-      settled.find(({ key }) => isLoadOrigin(key)) ??
-      settled.find(({ usedAt }) => (usedAt?.getTime() ?? 0) < quiet) ??
+      idle.find(({ key }) => !db.ownerHeld(key)) ??
       idle.find(({ key }) => isLoadOrigin(key)) ??
+      idle.find(({ usedAt }) => (usedAt?.getTime() ?? 0) < quiet) ??
       idle[0]
     )?.key;
     if (taken === undefined) {
       return;
     }
-    coming.delete(taken);
     db.dropPort(taken);
     letGo([taken]);
     return taken;
   };
 
-  /** The lowest port of the range no origin keeps, not barred, not held by another program; undefined when none is. */
-  const firstFree = (): number | undefined => {
+  /** The lowest port of the range no origin keeps, not barred, not held by another program in the last `within` ms; undefined when none is. */
+  const firstFree = (within?: number): number | undefined => {
     const taken = new Set(db.ports().map((row) => row.port));
     for (
       let port = PREVIEW_PORTS.first;
       port <= PREVIEW_PORTS.last;
       port += 1
     ) {
-      if (!(taken.has(port) || barred(port) || heldElsewhere(port))) {
+      if (!(taken.has(port) || barred(port) || heldElsewhere(port, within))) {
         return port;
       }
     }
   };
 
-  /** What keeps each port of the range, the barred left out: a screen that shows its origin ({@link inUse}), else another program on the hub's machine. */
+  /** What keeps each port of the range once none is free, the barred left out: another program on the hub's machine, else an open preview. */
   const portHolders = (): PortHolders => {
-    const keys = new Map(db.ports().map((row) => [row.port, row.key]));
-    const count = { others: 0, screens: 0 };
+    const count = { others: 0, previews: 0 };
     for (
       let port = PREVIEW_PORTS.first;
       port <= PREVIEW_PORTS.last;
@@ -175,11 +163,10 @@ export function createPreviewPorts({
       if (barred(port)) {
         continue;
       }
-      const key = keys.get(port);
-      if (key !== undefined && inUse(key)) {
-        count.screens += 1;
-      } else {
+      if (heldElsewhere(port)) {
         count.others += 1;
+      } else {
+        count.previews += 1;
       }
     }
     return count;
@@ -201,13 +188,13 @@ export function createPreviewPorts({
     );
   };
 
-  /** The lowest free port, an idle origin's taken back each time none is, until one is or none is left to take back. */
+  /** The lowest free port, an idle origin's taken back each time none is, until one is or none is left to take back; then one another program held a while ago ({@link HELD_AGAIN_MS}). */
   const freePort = (key: string): number | undefined => {
     let port = firstFree();
     while (port === undefined && reclaimOne(key) !== undefined) {
       port = firstFree();
     }
-    return port;
+    return port ?? firstFree(HELD_AGAIN_MS);
   };
 
   /**
@@ -256,6 +243,8 @@ export function createPreviewPorts({
         detail: `No session or project holds the preview origin ${key} now, so it serves nothing.`,
       });
     }
+    // Its next bind says whether another program still holds it.
+    elsewhere.delete(port);
     comes(key);
     moved();
     return port;
@@ -294,7 +283,7 @@ export function createPreviewPorts({
         return;
       }
       for (const { key, port } of lost) {
-        elsewhere.set(port, Date.now() + HELD_ELSEWHERE_MS);
+        elsewhere.set(port, Date.now());
         db.dropPort(key);
       }
       letGo(lost.map((one) => one.key));

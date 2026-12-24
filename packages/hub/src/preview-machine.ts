@@ -22,6 +22,14 @@ export const isFolderRow = (row: ArtifactRow): row is FolderRow =>
   "dir" in row.source;
 
 /**
+ * Whether each load of artifact `row` stands on an origin of its own
+ * (db/previews.ts `loadOrigin`), asked for by the frame that loads it: a
+ * page and a folder preview. No frame loads one where its row is told to be.
+ */
+export const loadsAlone = (row: ArtifactRow): boolean =>
+  row.kind === "page" || isFolderRow(row);
+
+/**
  * Whether artifact `row` is served on an origin of its own (schema.ts
  * `artifacts.origin`): a machine's preview, relayed to its machine, or a
  * folder preview, its files served by the hub's preview server.

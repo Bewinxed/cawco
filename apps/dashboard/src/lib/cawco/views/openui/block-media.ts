@@ -28,6 +28,7 @@ import { heldFetch } from "#lib/platform/leaving.js";
 import type { ToldShape } from "../../decisions/host/page.svelte.js";
 import type { DesignDrawn } from "../../graph/design-drawing";
 import type { ViewerShot } from "../../lightbox/photoswipe";
+import type { Unopened } from "../../preview/page-source";
 
 /** A design joined live (`BlockPages.join`): its pick written as the graph's head writes it, and let go. */
 export interface JoinedDesign {
@@ -55,7 +56,7 @@ interface BlockPages {
   /** Where `page` is loaded from, with the origin its frame's words are heard from; or why it can't be. */
   frame: (
     page: ArtifactSummary
-  ) => Promise<{ origin: string; src: string } | { problem: string }>;
+  ) => Promise<{ origin: string; src: string } | Unopened>;
   /** Joins a design's doc: `onChoices` hears its picks as they stand now and as they move. */
   join: (
     design: ArtifactSummary,
