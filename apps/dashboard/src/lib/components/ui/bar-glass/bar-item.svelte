@@ -54,11 +54,13 @@
         words:
           "mark-box mark-h-glass-item min-w-0 max-w-full type-label text-tx num",
         /* His head in one cell, a circle a symbol's box wide whatever the
-           strips' boxes (the beat's reach past it); on the phone's glass his
+           strips' boxes (the beat's reach past it); he stands at the bar's
+           end, so he gives a count of more figures than one their width,
+           which the window's edge cut off; on the phone's glass his
            ring over his own box, as the sidebar toggle's is, and a finger's
            44px area from the glass's leading edge across the bar's margin to
            the screen's edge, as the toggle's starts at the other. */
-        head: "grid w-glass-item place-items-center p-0 tap-highlight-none @max-desk/shell:focus-inset @max-desk/shell:coarse:after:start-0 @max-desk/shell:coarse:after:end-auto @max-desk/shell:coarse:after:top-caw-hit-top @max-desk/shell:coarse:after:bottom-auto @max-desk/shell:coarse:after:size-control-lg",
+        head: "type-label me-count-more grid w-glass-item place-items-center p-0 tabular-nums tap-highlight-none @max-desk/shell:focus-inset @max-desk/shell:coarse:after:start-0 @max-desk/shell:coarse:after:end-auto @max-desk/shell:coarse:after:top-caw-hit-top @max-desk/shell:coarse:after:bottom-auto @max-desk/shell:coarse:after:size-control-lg",
       },
       /** A title's lines: one, the bar item's height, or two (`two`, the title over its description), its box growing with them and its corners a card's, never a tall capsule. */
       lines: {
@@ -310,6 +312,7 @@
     class={[look, !heading && "bar-count-foot"]}
     {href}
     style:--count-glyph="var(--spacing-icon-20)"
+    style:--count-more={counted ? String(count).length - 1 : undefined}
     type={tag === "button" ? "button" : undefined}
     bind:this={ref}
   >
