@@ -47660,6 +47660,11 @@
           "requestId": {
             "type": "string"
           },
+          "running": {
+            "description": "A start (`verb` spawn) that failed before it replaced the process its session already runs: that process goes on, and takes what the session is sent.",
+            "const": true,
+            "type": "boolean"
+          },
           "verb": {
             "$ref": "#/components/schemas/Verb",
             "description": "The whole agent↔hub↔dashboard protocol. Adding a verb is a design decision."

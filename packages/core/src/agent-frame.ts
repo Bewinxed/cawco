@@ -467,6 +467,7 @@ export const frameReads = (frame: FramePayload): FrameReads => {
     errorMessage: textOf(said, "message"),
     endReason: textOf(said, "endReason"),
     lastErrorKind: textOf(said, "lastErrorKind"),
+    running: said.running === true,
     sessionId: textOf(said, "sessionId"),
     harness: textOf(said, "harness"),
     toolName: textOf(said, "toolName"),
