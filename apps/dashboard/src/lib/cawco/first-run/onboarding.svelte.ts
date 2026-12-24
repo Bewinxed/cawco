@@ -15,9 +15,15 @@
 
 import type { ProviderChoice } from "@cawco/core/accounts";
 import { choiceKey } from "@cawco/core/accounts";
+import {
+  type BackoffPolicy,
+  backoffWait,
+  RETRY_FIRST_MS,
+} from "@cawco/core/backoff";
 import { detach } from "@cawco/core/detach";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { descriptorOf, harnessName } from "@cawco/core/harness/kinds";
+import { LET_GO } from "@cawco/core/let-go";
 import { machineLabel } from "@cawco/core/machine-names";
 import { repoPath } from "@cawco/core/protocol";
 import { firstRunWords } from "@cawco/core/words/onboarding";
@@ -50,6 +56,7 @@ import {
   type FoundFolder,
   foldersOn,
   freeModelOn,
+  OFFERED,
   ownModelOf,
   parentOf,
 } from "./found";
@@ -64,6 +71,16 @@ const READ_MS = 1600;
 
 /** How long a request waits, after a sign-in, for the hub to say it can start: its machine reads an account's models in seconds. Past it the page says what holds it. Our call. */
 const READY_MS = 45_000;
+
+/** How folders that weren't read whole are read again: often at first, then once in a while. Our call. */
+const FOLDER_READS: BackoffPolicy = {
+  firstMs: RETRY_FIRST_MS,
+  mostMs: 15_000,
+  giveUp: { never: "no folder is offered until one read is answered" },
+};
+
+/** How long a check that failed rests before a waiting request asks it again. Our call. */
+const CHECK_AGAIN_MS = 2000;
 
 /** What a refused install says: what happened, why, and what to press. */
 export interface InstallRefused {
@@ -220,19 +237,10 @@ export class Onboarding {
       if (!id) {
         return;
       }
-      let here = true;
+      const reading = new AbortController();
       const home = untrack(() => this.machine?.home);
-      detach(
-        foldersOn(id, home).then((found) => {
-          if (here) {
-            this.folders = found;
-          }
-        }),
-        "foldersOn"
-      );
-      return () => {
-        here = false;
-      };
+      detach(this.#readFolders(id, home, reading.signal), "foldersOn");
+      return () => reading.abort(LET_GO);
     });
     // A sign-in a reload left under way is taken up again, once the
     // accounts it is read from are here.
@@ -475,6 +483,37 @@ export class Onboarding {
     return this.#kept.value.way === null ? "ask" : "sign-in";
   });
 
+  /**
+   * Reads the computer's folders until each read of it was answered. Those
+   * found stand at once, and what a later read adds comes after them, so
+   * none moves under a hand; with none found, nothing is said to be missing
+   * while a read failed.
+   */
+  async #readFolders(
+    machineId: string,
+    home: string | undefined,
+    left: AbortSignal
+  ): Promise<void> {
+    let shown: FoundFolder[] = [];
+    for (let failed = 0; !left.aborted; failed += 1) {
+      const { found, whole } = await foldersOn(machineId, home);
+      if (left.aborted) {
+        return;
+      }
+      const held = new Set(shown.map((one) => one.path));
+      const more = found.filter((one) => !held.has(one.path));
+      shown = [...shown, ...more].slice(0, OFFERED);
+      if (shown.length > 0 || whole || failed >= 2) {
+        this.folders = shown;
+      }
+      if (whole) {
+        return;
+      }
+      const wait = backoffWait(FOLDER_READS, failed + 1);
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+
   // ── What the person does ───────────────────────────────────────────────
   pickAgent(kind: HarnessKind): void {
     this.#kept.value.harness = kind;
@@ -636,10 +675,14 @@ export class Onboarding {
   readonly #unnamed = $derived.by(
     () => this.#naming || (this.#own !== null && this.draft.check.pending)
   );
-  /** What keeps a start back, said where the press is; null while nothing does, or while the agent's model is still asked. */
+  /** What keeps a start back, said where the press is; null while nothing does, or while the folders are read or the agent's model is asked. */
   readonly held = $derived.by((): string | null => {
-    if (this.#unnamed) {
+    if (this.#unnamed || this.folders === null) {
       return null;
+    }
+    // None was read, and none was chosen by hand either.
+    if (this.folders.length === 0 && !(this.folder || this.cloning)) {
+      return firstRunWords.folders.unread(this.machineName);
     }
     // This screen offers no model: the refusal said for one that doesn't.
     return this.draft.refusal?.unpicked ?? this.draft.holds[0]?.words ?? null;

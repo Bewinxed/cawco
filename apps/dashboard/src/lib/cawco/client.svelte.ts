@@ -33,6 +33,7 @@ import { readHubMessage } from "./hub/hub-message";
 import { load } from "./hub/load";
 import {
   connectionCount,
+  MachineRefused,
   ModeUnchosen,
   openHub,
   settle,
@@ -431,11 +432,9 @@ function takeControlResult(frame: FrameOf<"control_result">): void {
         failed: frame.failed ?? [],
       });
     } else {
-      waiter.reject(
-        new Error(
-          frame.error ?? "The machine could not carry out that request."
-        )
-      );
+      const said =
+        frame.error ?? "The machine could not carry out that request.";
+      waiter.reject(frame.refusal ? new MachineRefused(said) : new Error(said));
     }
   });
   if (answered) {

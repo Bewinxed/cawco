@@ -321,6 +321,9 @@ export const firstRunWords = {
     other: "Another folder",
     otherLine: "Browse, or clone a repository",
     clonedInto: (folder: string) => `Cloned into ${folder}`,
+    /** The computer's folders couldn't be read, over the one card left; they are read again meanwhile. */
+    unread: (machine: string) =>
+      `Your folders on ${machine} can't be read right now. Pick one with Another folder.`,
     /** The folder a person with none yet starts in, made as the work starts. */
     fresh: "New folder",
   },
