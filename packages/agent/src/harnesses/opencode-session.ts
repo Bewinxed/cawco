@@ -66,6 +66,7 @@ import { machineLabel } from "@cawco/core/machine-names";
 import { unlistedModelRefusal } from "@cawco/core/model-names";
 import { opencodeRecordFile } from "@cawco/core/paths/harnesses";
 import { isUserAnswers } from "@cawco/core/question";
+import { lastErrorKindOf } from "@cawco/core/relaunch";
 import type {
   FleetMcpChange,
   FleetMcpTakeAnswer,
@@ -149,6 +150,7 @@ import {
   errorText,
   type McpNotConnected,
   notAnswered,
+  notFound,
   notTaken,
   type OpencodeClient,
   opencodeSlashCommands,
@@ -985,6 +987,8 @@ export interface OpencodeSessionOptions {
   lifeOf: (client: OpencodeClient) => ServerLife;
   /** The delegate types it may start (core `MayStart`); absent, any. */
   mayStart?: MayStart;
+  /** Why its server answered that it holds no such thing (`error`): the conversation gone, or that error in words. */
+  missing: (error: unknown) => Promise<Error>;
   model: string | undefined;
   /**
    * The only MCP servers it reaches, CawCo's among them: a fenced session's
@@ -1139,6 +1143,7 @@ export class OpencodeSession implements HarnessSession {
   readonly #lifeOf: (client: OpencodeClient) => ServerLife;
   readonly #serverPid: () => number | undefined;
   readonly #serverLost: () => Promise<boolean>;
+  readonly #missing: (error: unknown) => Promise<Error>;
   /** The messages the inbox held as this handle opened, each until its send is handed over again ({@link #messageOf}). */
   readonly #admitted: Set<string>;
   /** The {@link #admitted} delivered to the model before their sends came again: read as they come. */
@@ -1292,6 +1297,7 @@ export class OpencodeSession implements HarnessSession {
     this.#lifeOf = options.lifeOf;
     this.#serverPid = options.serverPid;
     this.#serverLost = options.serverLost;
+    this.#missing = options.missing;
     this.#admitted = new Set(options.inbox);
     /** A start that cannot take work fails the session with why, unless its server ended under it ({@link serverEnded}); the send that met it fails with it. */
     const takesNoWork = async (error: unknown): Promise<never> => {
@@ -3378,24 +3384,39 @@ export class OpencodeSession implements HarnessSession {
   /**
    * A send that failed, said to its sender. One whose server ended under it
    * was refused by nobody: it stays handed to this session, whose end gives
-   * it back for the next server ({@link serverEnded}).
+   * it back for the next server ({@link serverEnded}). One OpenCode has no
+   * conversation for any more ends the session as gone, as its start would.
    */
   #refuse(uuid: string, error: unknown): void {
     if (this.#lifetime.signal.aborted) {
       return;
     }
-    if (!notTaken(error)) {
+    if (notTaken(error) || notFound(error)) {
+      detach(this.#refuseOnceRead(uuid, error), "refuse");
+      return;
+    }
+    this.#ctx.rejected(uuid, error);
+  }
+
+  /** {@link #refuse} for an error that may be the server's end, or the conversation's. */
+  async #refuseOnceRead(uuid: string, error: unknown): Promise<void> {
+    if (notTaken(error) && (await this.#endedWithServer())) {
+      return;
+    }
+    const why = notFound(error)
+      ? await this.#missing(error).catch(() => error)
+      : error;
+    if (this.#lifetime.signal.aborted) {
+      return;
+    }
+    if (lastErrorKindOf(why) !== "conversation-gone") {
       this.#ctx.rejected(uuid, error);
       return;
     }
-    detach(
-      this.#endedWithServer().then((ended) => {
-        if (!ended) {
-          this.#ctx.rejected(uuid, error);
-        }
-      }),
-      "refuse"
-    );
+    // The send goes back with the session, which fails it with that reason.
+    this.#ctx.failed(why);
+    await this.dispose();
+    this.#ctx.closed?.();
   }
 
   /**
