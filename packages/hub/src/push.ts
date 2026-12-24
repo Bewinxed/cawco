@@ -121,7 +121,6 @@ import {
   installCollapseId,
   machineCollapseId,
   mcpCollapseId,
-  messageCollapseId,
   type Notifications,
   needsCollapseId,
   pairingCollapseId,
@@ -193,8 +192,6 @@ const MAX_INLINE_OPTIONS = 3;
 const LOOK_GRACE_MS = 5000;
 /** A finished turn's visible body: the reply itself goes sealed. */
 const TURN_ENDED = "Finished its turn";
-/** A session's `send_to_user`'s visible body: the message itself goes sealed. */
-const SENT_YOU = "Sent you a message";
 /** A failed session's visible body: the reason goes sealed. */
 const FAILED = "Failed";
 /** Caw's delegate type proposal's visible title (type-proposals.ts): what it is, its project under it. */
@@ -2163,42 +2160,6 @@ export const createPush = ({
         },
       });
       console.log(`[push] fleet watch ${notice.instanceId}: needs you`);
-    },
-
-    /**
-     * A session's `send_to_user`: the words are in its transcript, and this
-     * tells the person they are there. The session push's shape (opens the
-     * session, Reply writes to it); the visible words say who and "Sent you
-     * a message", the sealed ones the message's first line. A newer message
-     * from the same session replaces the older; a look at the session takes
-     * it down.
-     */
-    userMessage(instanceId: string, text: string): void {
-      const [row] = db.getInstancesByIds([instanceId]);
-      if (!row) {
-        return;
-      }
-      arrive(
-        {
-          ask: false,
-
-          instanceId,
-
-          landedAt: new Date(),
-
-          still: () => true,
-
-          notification: sessionNotification(
-            row,
-            SENT_YOU,
-            text,
-            messageCollapseId(instanceId)
-          ),
-        },
-
-        false
-      );
-      console.log(`[push] message from ${instanceId}`);
     },
 
     /**

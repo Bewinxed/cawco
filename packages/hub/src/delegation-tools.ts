@@ -1176,24 +1176,6 @@ export function handoffTools(view: ToolView) {
       sentence
     ),
     handoffTool(
-      "send_to_user",
-      "Messages shown to the user in this session's transcript and pushed to their phone. Use it for what they must see as written before the task finishes, like a result they asked to hear at once; a question goes by ask, a choice by a decision card, and progress by todo_write.",
-      {
-        message: z
-          .string()
-          .describe("The text to show the user, exactly as it should read."),
-        attachments: z
-          .array(z.string())
-          .optional()
-          .describe(
-            "Absolute paths of images or videos (50 MB each), shown under it."
-          ),
-      },
-      ({ message, attachments }, _format, bound) =>
-        bound.actions.sendToUser(message, attachments),
-      sentence
-    ),
-    handoffTool(
       AWAY_NOTE_TOOL,
       awayNoteWords.tool.description,
       {
@@ -1272,13 +1254,13 @@ export function handoffTools(view: ToolView) {
     ),
     handoffTool(
       "show_image",
-      "Image files shown to the user in this session's transcript, by path, without you reading their pixels. Use it whenever they should see a screenshot, render or diagram.",
+      "An image or video file (50 MB at most) shown to the user in this session's transcript, by path, without you reading it. Use it whenever they should see a screenshot, render, diagram or recording.",
       {
         path: z.string().describe("Absolute."),
         caption: z
           .string()
           .optional()
-          .describe("One line under the image saying what it shows."),
+          .describe("One line under it saying what it shows."),
       },
       ({ path }, _format, bound) =>
         Promise.resolve(bound.actions.showImage(path)),

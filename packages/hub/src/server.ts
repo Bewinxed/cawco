@@ -12184,7 +12184,7 @@ export const createServer = (
     writeStartingSet: writeProjectStartingSet,
   });
   projectSettingsPort.fill(settings);
-  // What show_image and send_to_user may show from other workspaces: its
+  // What show_image may show from other workspaces: its
   // delegates', at any depth (shown-files.ts).
   const shownDeps: ShownDeps = {
     boundaryOf: (instanceId) => {
@@ -12810,10 +12810,6 @@ export const createServer = (
       return controller && db.peerUnanswered(actor.id, controller) === "read"
         ? "controller"
         : null;
-    },
-    sendToUser: (actor, message) => {
-      db.noteAnswered(actor.id, new Date());
-      push.userMessage(actor.id, message);
     },
     awayNote: (actor, note) => awayNotes.write(actor, note),
     shownRefusal: (actor, tool, paths) =>

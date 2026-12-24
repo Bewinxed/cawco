@@ -2605,7 +2605,7 @@ export const sentMessages = sqliteTable(
     readAt: timestamp("read_at"),
     /**
      * When the session replied after reading it (db `noteAnswered`): a turn's
-     * closing words, its `send_to_user`, or the turn being stopped. Null
+     * closing words, or the turn being stopped. Null
      * while it has no reply: hub db `personUnanswered`.
      */
     answeredAt: timestamp("answered_at"),

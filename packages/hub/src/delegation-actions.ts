@@ -824,12 +824,6 @@ export interface HandoffDeps {
   /** Whom this session owes a reply to a message it has read; null for none. While one is owed, `no_reply_needed` refuses. */
   readonly replyOwed: () => ReplyOwed | null;
   /**
-   * `send_to_user`'s push to the person's paired devices (push.ts
-   * `userMessage`). The words and attachments themselves are the call's own
-   * row in the session's transcript.
-   */
-  readonly sendToUser: (message: string) => void;
-  /**
    * Why this session may not show the person one of `paths`: one in another
    * workspace's scratch dir or clone that is not its delegates'
    * (shown-files.ts); none when it may show them all.
@@ -1075,8 +1069,6 @@ export interface HandoffActions {
     ask: string,
     asked: Parameters<SessionCalls["recordAsked"]>[2]
   ) => string;
-  /** Shows the person a note in the transcript and pushes it to their devices — no peer, no ask. */
-  sendToUser: (message: string, attachments?: string[]) => Promise<string>;
   /** `set_away_note`: the note the person reads on their return, replaced whole. */
   readonly setAwayNote: (note: string) => Promise<string>;
   /** Names this session; refused, in the hub's words, once the owner has named it. */
@@ -1548,7 +1540,6 @@ export const handoffActions = ({
   ledBy,
   forkOrigins = () => [],
   delegateList,
-  sendToUser,
   awayNote,
   shownRefusal,
   fleet,
@@ -2164,19 +2155,6 @@ export const handoffActions = ({
 
     reachAsk: (input) => reach.ask(input),
     reachGrant: (input) => reach.grant(input),
-
-    // biome-ignore lint/suspicious/useAwait: the declared Promise return type is what the tool awaits; a refusal throws, which the async body turns into a rejection
-    async sendToUser(message: string, attachments?: string[]): Promise<string> {
-      const refusal = shownRefusal?.("send_to_user", attachments ?? []);
-      if (refusal) {
-        throw new Error(`${refusal} Nothing was sent.`);
-      }
-      sendToUser(message);
-      const shown = attachments?.length
-        ? `Shown to the user in this session's transcript, with ${attachments.length} attachment${attachments.length === 1 ? "" : "s"}`
-        : "Shown to the user in this session's transcript";
-      return `${shown}; their paired devices get a push unless they have this session open.`;
-    },
 
     showImage(path) {
       const refusal = shownRefusal?.("show_image", [path]);

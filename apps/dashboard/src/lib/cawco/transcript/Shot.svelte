@@ -127,7 +127,6 @@
     alt,
     caption,
     captions,
-    missing,
     path,
     size = "card",
     video = false,
@@ -137,8 +136,6 @@
     caption?: string;
     /** Where a video's sidecar `.vtt` would be served from. */
     captions?: HubFile;
-    /** What the box says it is when the file can't be read. */
-    missing?: string;
     path?: string;
     size?: "thumb" | "card";
     /** A clip rather than a picture: played in place, with the browser's own controls. */
@@ -307,7 +304,7 @@
       })}
       data-slot="shot-box"
     >
-      <span>{missing ?? (video ? "Video" : "Image")} not available</span>
+      <span>{video ? "Video" : "Image"} not available</span>
       {#if path}
         <code data-slot="path" class="type-code wrap-anywhere">{path}</code>
       {/if}
