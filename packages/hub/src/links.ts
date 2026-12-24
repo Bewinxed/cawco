@@ -32,7 +32,9 @@
  *   on the next poll. An open pull request is read again every poll (with
  *   its ETag where the forge has them): a draft marked ready shows within a
  *   poll (no event says so). A run is read again every poll until it is
- *   green.
+ *   green. An open issue is followed every poll from the read before, so a
+ *   comment on it or its close reaches the task that links it, whether or
+ *   not the project watches its repository ({@link markIn}).
  * - **An item a session owns** (db session-items.ts: a request or an issue
  *   it opened) is read as a link's item is, through the same poll, while it
  *   is open and its session is not archived: followed, where its forge's
@@ -172,12 +174,11 @@ const WAIT_STATES: Readonly<Record<ItemState, LinkWaitState>> = {
 
 /**
  * Whether the poll reads an item again though its last read went through:
- * a pull request while open (a draft may be marked ready), an issue a
- * session owns while open, an Actions run until it is green (a red one may
- * be run again).
+ * a pull request while open (a draft may be marked ready), an issue while
+ * open, an Actions run until it is green (a red one may be run again).
  */
-const readAgain = (item: ItemRow, owned: boolean): boolean =>
-  ((item.kind === "pr" || (item.kind === "issue" && owned)) &&
+const readAgain = (item: ItemRow): boolean =>
+  ((item.kind === "pr" || item.kind === "issue") &&
     (item.state === "open" || item.state === "draft")) ||
   (item.kind === "run" && item.state !== "green");
 
@@ -440,8 +441,8 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
   /**
    * The project's items on a forge due a read (those its tasks and plans
    * link, and the ones its sessions own): first the ones not read yet
-   * or whose last read stopped short, then every open pull request, every
-   * open issue a session owns and every Actions run not yet green, the
+   * or whose last read stopped short, then every open pull request and
+   * issue and every Actions run not yet green, the
    * longest since read first, read again each poll (no event says a draft was marked ready or a run
    * completed). A synced issue is one of them like any other: what a read
    * finds goes through the door to the sync.
@@ -460,15 +461,12 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
     const linked = itemsOf(rows);
     const known = new Set(linked.map((item) => item.id));
     const followed = db.sessionItems.followed(projectId, forge);
-    const owned = new Set(followed.map((item) => item.id));
     const items = [...linked, ...followed.filter(({ id }) => !known.has(id))];
     const unread = items.filter(
       (item) => item.readAt === null || item.problem !== null
     );
     const open = items
-      .filter(
-        (item) => readAgain(item, owned.has(item.id)) && !unread.includes(item)
-      )
+      .filter((item) => readAgain(item) && !unread.includes(item))
       .sort((a, b) => (a.readAt?.getTime() ?? 0) - (b.readAt?.getTime() ?? 0));
     return [...unread, ...open];
   };
@@ -548,8 +546,36 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
   };
 
   /**
-   * One item due a read: one a session owns followed where its forge
-   * has a follow, else read; what it brought (its revision, its events, a
+   * Where the follow of `item` stands: its owner's mark when a session owns
+   * it; for any other issue already read, what its mirror row held then, so
+   * what was said on it before a task linked it is not told as news.
+   * Undefined for one that is read alone.
+   */
+  const markIn = (
+    item: ItemRow
+  ): { mark: OwnedMark; owned: boolean } | undefined => {
+    const owned = db.sessionItems.markOf(item.id);
+    if (owned) {
+      return { mark: owned, owned: true };
+    }
+    const toldFrom = item.kind === "issue" ? versionOf(item) : null;
+    return toldFrom === null
+      ? undefined
+      : {
+          mark: {
+            checks: null,
+            checksEtag: null,
+            head: null,
+            review: null,
+            toldFrom,
+          },
+          owned: false,
+        };
+  };
+
+  /**
+   * One item due a read: one with a mark ({@link markIn}) followed where its
+   * forge has a follow, else read; what it brought (its revision, its events, a
    * follow's mark), or the outcome of a read that brought no revision.
    */
   const readOne = async <Client>(
@@ -563,7 +589,7 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
     outcome: Result.Result<ItemRead, ProviderFailure>;
     revision?: ItemRevision;
   }> => {
-    const mark = db.sessionItems.markOf(item.id);
+    const { mark, owned } = markIn(item) ?? {};
     const read =
       mark && items.follow
         ? await followOne(item, mark, items.follow, client, requestMs)
@@ -573,12 +599,16 @@ export const createLinks = ({ db, linksMoved, tasks }: LinksDeps) => {
               Effect.result(items.read(client, item, item.etag, requestMs))
             ),
           };
+    if (!owned) {
+      // A follow's mark is kept on its owners' rows.
+      read.marked = undefined;
+    }
     const { outcome } = read;
     if (!(Result.isSuccess(outcome) && outcome.success.kind === "read")) {
       return read;
     }
     const { revision } = outcome.success;
-    // An owned item with no follow of its forge's: its merge or close is read
+    // An item with a mark and no follow of its forge's: its merge or close is read
     // off the revision, one its first read found ended since it was opened
     // included.
     const ended =

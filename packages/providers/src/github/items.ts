@@ -809,7 +809,7 @@ const followPull = Effect.fnUntraced(function* (
 });
 
 /**
- * An issue a session owns, followed: read with its ETag, a 304 costing no
+ * An issue a session owns or a task links, followed: read with its ETag, a 304 costing no
  * rate limit. Read whole, it brings its close and its comments since the
  * mark; its opening, which its owner made, and its labels are left out. An
  * issue answered from another repository was transferred,
