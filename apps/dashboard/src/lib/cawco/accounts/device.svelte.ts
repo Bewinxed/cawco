@@ -25,10 +25,16 @@ import {
   beginCodexSignin,
   beginDeviceSignin,
 } from "../stores/accounts.svelte";
+import { comesBack, onThisComputer } from "./comes-back";
 
-/** The hub's two asks a device-code sign-in makes: mint a code, wait on it. */
+/** The hub's asks a device-code sign-in makes: mint a code, wait on it. */
 export interface DeviceAsks {
   begin: (id: string, machineId: string) => Promise<ProviderSigninChallenge>;
+  /** The same sign-in by a link whose approval comes back to the machine, for a browser there; absent for one with none. */
+  beginHere?: (
+    id: string,
+    machineId: string
+  ) => Promise<ProviderSigninChallenge>;
   wait: (id: string, machineId: string) => Promise<ProviderSigninResult>;
 }
 
@@ -40,7 +46,8 @@ const providerAsks: DeviceAsks = {
 
 /** Codex's own sign-in into the account's Codex home on the machine. */
 export const codexAsks: DeviceAsks = {
-  begin: beginCodexSignin,
+  begin: (id, machineId) => beginCodexSignin(id, machineId),
+  beginHere: (id, machineId) => beginCodexSignin(id, machineId, true),
   wait: awaitCodexSignin,
 };
 
@@ -56,6 +63,8 @@ export class DeviceFlow {
   phase = $state<DevicePhase>("idle");
   code = $state<string | null>(null);
   url = $state<string | null>(null);
+  /** The approval comes back to the machine by itself (`url` is that link): there is no code. */
+  waits = $state(false);
   /** When the code lapses, epoch ms. */
   expiresAt = $state(0);
   /** Who the machine signed in as, once it has. */
@@ -84,6 +93,11 @@ export class DeviceFlow {
     this.#asks = asks;
   }
 
+  /** This sign-in can finish in a browser on its machine, and this may be that browser. */
+  get here(): boolean {
+    return this.#asks.beginHere !== undefined && onThisComputer();
+  }
+
   /** A code is shown and waited on, or being asked for. */
   get live(): boolean {
     return this.phase === "starting" || this.phase === "waiting";
@@ -95,42 +109,123 @@ export class DeviceFlow {
    * new one.
    */
   resume(pending: PendingAccountSignin | undefined): void {
-    if (
-      this.phase !== "idle" ||
-      !pending ||
-      !("userCode" in pending.challenge) ||
-      pending.expiresAt <= Date.now()
-    ) {
+    if (this.phase !== "idle" || !pending || pending.expiresAt <= Date.now()) {
       return;
     }
+    const { challenge } = pending;
     this.#round += 1;
     const round = this.#round;
-    this.code = pending.challenge.userCode;
-    this.url = pending.challenge.verificationUrl;
-    this.expiresAt = pending.challenge.expiresAt;
-    this.phase = "waiting";
+    this.phase = "starting";
     this.problem = null;
-    this.#clock(true);
     detach(
-      this.#account()
-        .then((id) => this.#wait(id, round))
-        .catch((error: unknown) => {
-          if (round === this.#round) {
-            this.#clock(false);
-            this.code = null;
+      this.#shows(challenge, round)
+        .then(async (shown) => {
+          if (shown) {
+            await this.#wait(await this.#account(), round);
+          } else if (round === this.#round) {
             this.phase = "idle";
-            this.problem = failureWords(error);
           }
-        }),
-      "account"
+        })
+        .catch((error: unknown) => this.#failed(error, round)),
+      "take up the sign-in"
     );
   }
 
-  /** Mints a code on the machine and waits for it to be entered. */
+  /** Draws `challenge`: its code, or the link that comes back to this browser; false for a link that doesn't. */
+  async #shows(
+    challenge: ProviderSigninChallenge,
+    round: number
+  ): Promise<boolean> {
+    if (deviceCode(challenge)) {
+      this.code = challenge.userCode;
+      this.url = challenge.verificationUrl;
+      this.expiresAt = challenge.expiresAt;
+      this.waits = false;
+      this.phase = "waiting";
+      this.#clock(true);
+      return true;
+    }
+    const { here } = challenge;
+    if (!(here && (await comesBack(here))) || round !== this.#round) {
+      return false;
+    }
+    this.code = null;
+    this.url = here;
+    this.expiresAt = Number.POSITIVE_INFINITY;
+    this.waits = true;
+    this.phase = "waiting";
+    return true;
+  }
+
+  #failed(error: unknown, round: number): void {
+    if (round === this.#round) {
+      this.#clock(false);
+      this.code = null;
+      this.waits = false;
+      this.phase = "idle";
+      this.problem = failureWords(error);
+    }
+  }
+
+  /**
+   * Starts the sign-in on the machine and waits for it: by the link that
+   * comes back to a browser there, opened in the press itself, where this is
+   * one; else a code, minted and waited for until it is entered.
+   */
   async start(): Promise<void> {
     if (this.phase === "starting" || this.phase === "waiting") {
       return;
     }
+    if (this.here && (await this.#startHere())) {
+      return;
+    }
+    await this.#startCode();
+  }
+
+  /** A code after all, where the approval didn't come back. */
+  async useCode(): Promise<void> {
+    this.#round += 1;
+    this.phase = "idle";
+    this.waits = false;
+    this.url = null;
+    await this.#startCode();
+  }
+
+  /** The link's way; false where it didn't start here (its listener's port taken, a page forwarded from another computer), which leaves the code. */
+  async #startHere(): Promise<boolean> {
+    // Before any await: a tab opened after one is a popup the browser blocks.
+    const tab = window.open("about:blank", "_blank");
+    this.#round += 1;
+    const round = this.#round;
+    this.phase = "starting";
+    this.problem = null;
+    let id = "";
+    try {
+      id = await this.#account();
+      const challenge = await this.#asks.beginHere?.(id, this.#machineId);
+      if (!(challenge && (await this.#shows(challenge, round)))) {
+        tab?.close();
+        this.phase = "idle";
+        return false;
+      }
+    } catch {
+      tab?.close();
+      this.phase = "idle";
+      return false;
+    }
+    if (tab && this.url) {
+      tab.opener = null;
+      tab.location.href = this.url;
+    }
+    try {
+      await this.#wait(id, round);
+    } catch (error) {
+      this.#failed(error, round);
+    }
+    return true;
+  }
+
+  async #startCode(): Promise<void> {
     this.#round += 1;
     const round = this.#round;
     this.phase = "starting";
@@ -141,24 +236,14 @@ export class DeviceFlow {
       if (round !== this.#round) {
         return;
       }
-      if (!deviceCode(challenge)) {
+      if (!(await this.#shows(challenge, round))) {
         this.phase = "idle";
         this.problem = accountsWords.device.notACode;
         return;
       }
-      this.code = challenge.userCode;
-      this.url = challenge.verificationUrl;
-      this.expiresAt = challenge.expiresAt;
-      this.phase = "waiting";
-      this.#clock(true);
       await this.#wait(id, round);
     } catch (error) {
-      if (round === this.#round) {
-        this.#clock(false);
-        this.code = null;
-        this.phase = "idle";
-        this.problem = failureWords(error);
-      }
+      this.#failed(error, round);
     }
   }
 

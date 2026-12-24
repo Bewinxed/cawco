@@ -292,19 +292,21 @@ export const awaitDeviceSignin = (
   });
 
 /**
- * Starts Codex's own device-code sign-in for a ChatGPT account on a
- * machine, into the account's Codex home there: the code to enter, where,
- * and until when.
+ * Starts Codex's own sign-in for a ChatGPT account on a machine, into the
+ * account's Codex home there: the code to enter, where, and until when; or
+ * with `here`, for a browser on that machine, the link whose approval comes
+ * back to Codex by itself.
  */
 export const beginCodexSignin = (
   id: string,
-  machineId: string
-): Promise<ProviderSigninChallenge> =>
-  accountsWrite(
-    hubData(
-      hub.api.accounts({ id }).machines({ machineId })["codex-signin"].post()
-    )
-  );
+  machineId: string,
+  here = false
+): Promise<ProviderSigninChallenge> => {
+  const codex = hub.api.accounts({ id }).machines({ machineId })[
+    "codex-signin"
+  ];
+  return accountsWrite(hubData(here ? codex.here.post() : codex.post()));
+};
 
 /**
  * Waits up to a minute for Codex's code to be entered: signed in (who, as

@@ -273,7 +273,11 @@ interface ControlTable {
     [account: string, record: AgyAccountRecord],
     ProviderSigninChallenge
   >;
-  beginCodexLogin: Entry<[account: string], ProviderSigninChallenge>;
+  /** `here`: for a browser on the machine, whose approval comes back to Codex by itself; absent, a device code. */
+  beginCodexLogin: Entry<
+    [account: string, here?: boolean],
+    ProviderSigninChallenge
+  >;
   beginProviderLogin: Entry<
     [account: string, provider: string],
     ProviderSigninChallenge

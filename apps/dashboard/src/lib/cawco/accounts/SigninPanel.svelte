@@ -162,7 +162,7 @@
         class="mark-line type-meta flex min-w-0 flex-1 items-center gap-items text-tx-2"
         role="status"
       >
-        <LiveDot /><span>{words.approve}</span>
+        <LiveDot status="needs" /><span>{words.approve}</span>
       </span>
       <Button
         href={flow.byCode ?? undefined}

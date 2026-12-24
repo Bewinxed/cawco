@@ -310,7 +310,7 @@ const SCHEMAS = {
     maybe(text),
   ]),
   beginProviderLogin: tuple([text, text]),
-  beginCodexLogin: tuple([text]),
+  beginCodexLogin: tuple([text, optional(boolean())]),
   completeCodexLogin: tuple([text]),
   beginAgyLogin: tuple([text, AgyRecord]),
   completeAgyLogin: tuple([text, text]),
