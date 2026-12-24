@@ -28,7 +28,7 @@
     storedStages,
   } from "../../project/setup-stage";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";
-  import { bridge, picks } from "./page.svelte.js";
+  import { bridge, keeps, picks, refusedOn } from "./page.svelte.js";
 
   let {
     props,
@@ -50,7 +50,7 @@
   let aim = $state("");
   let stages = $state<Stage[]>([]);
   let editing = false;
-  $effect(() => {
+  function draw(): void {
     const keptAim = kept("aim");
     const keptStages = kept("stages");
     if (editing) {
@@ -60,7 +60,8 @@
     stages = Array.isArray(keptStages)
       ? keptStages.map((one) => stageOf(one))
       : drafted.stages;
-  });
+  }
+  $effect(draw);
   /** The delegate types it proposes, less those the hub kept as removed (setup-draft.svelte.ts `delegates`). */
   const delegates = $derived.by(() => {
     const keptIds = kept("delegates");
@@ -72,7 +73,12 @@
   /** Kept at once, as the board keeps each change (setup-draft.svelte.ts `keep`). */
   function keep(key: "aim" | "stages", value: unknown): void {
     editing = true;
-    bridge()?.set(key, value);
+    keeps(key, bridge()?.set(key, value), (reason) => {
+      // The draft goes back to what is kept.
+      editing = false;
+      draw();
+      refusedOn(null, reason);
+    });
   }
 </script>
 

@@ -60,6 +60,7 @@
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { notSent } from "@cawco/core/words/held-sends";
   import { setupPageWords } from "@cawco/core/words/onboarding";
+  import { pageWritesWords } from "@cawco/core/words/page-writes";
   import { setContext } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
@@ -83,6 +84,7 @@
     MEDIA_WIDTHS,
     picks,
     refusal,
+    refusedOn,
     sent,
   } from "./page.svelte.js";
   import { fromProject } from "./project-code.js";
@@ -256,6 +258,13 @@
       await cawco.send(undefined, control);
     } catch (error) {
       console.error("[decision-page] send failed:", error);
+      // Every other failure the pane says itself (its line for a Send that didn't go).
+      if (
+        error instanceof Error &&
+        error.message === pageWritesWords.notPressed
+      ) {
+        refusedOn(null, pageWritesWords.notSent);
+      }
     } finally {
       sending = false;
     }

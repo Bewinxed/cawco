@@ -12,10 +12,24 @@ import {
 } from "#lib/platform/lone-frame.svelte.js";
 import type { PreviewFrame } from "./preview-frame.svelte";
 
+/** What a page said before the pane held its frame, said again: its window is the event's own, since Firefox makes none whose `source` is a page of another process. */
+class SaidAgain extends MessageEvent<unknown> {
+  readonly #from: MessageEventSource | null;
+
+  constructor({ data, origin, source }: MessageEvent) {
+    super("message", { data, origin });
+    this.#from = source;
+  }
+
+  override get source(): MessageEventSource | null {
+    return this.#from;
+  }
+}
+
 /** What a frame made ahead still has to tell the pane, once the pane holds it. */
 const replayed = (heard: readonly MessageEvent[]): void => {
-  for (const { data, origin, source } of heard) {
-    dispatchEvent(new MessageEvent("message", { data, origin, source }));
+  for (const event of heard) {
+    dispatchEvent(new SaidAgain(event));
   }
 };
 

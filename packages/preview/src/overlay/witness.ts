@@ -33,8 +33,10 @@
  * (`aria-controls`); an option clicked, or named by its digit from its
  * choice's Other, bound to that option; a Send. Typing and a change a
  * script made are trusted too (`execCommand`, `checkbox.click()`): they are
- * the person's only where the browser itself made them, or a press of theirs
- * is still on its way through the page ({@link hears}).
+ * the person's only where the browser itself made them ({@link hears}), or
+ * the page answers a press of theirs: text while that press is on its way
+ * through the page, a checkbox, a radio or a select as long as the press
+ * stands (a control the page drew over its own).
  *
  * A decision page's cards are the house's own (core `CARDS_DATA`), in a root
  * of their own, and the rest of the page is a project's: a press lets the
@@ -57,6 +59,7 @@ import {
 } from "@cawco/core/page-writes";
 import { pageWritesWords } from "@cawco/core/words/page-writes";
 import {
+  CREDIT_MS,
   type Credits,
   credit,
   credited,
@@ -118,6 +121,7 @@ const { querySelector: queryDoc } = Document.prototype;
 const { elementsFromPoint: hitsInRoot } = ShadowRoot.prototype;
 const { getRootNode } = Node.prototype;
 const shadowOf = getterOf(Element.prototype, "shadowRoot");
+const { attachShadow } = Element.prototype;
 const { addEventListener } = EventTarget.prototype;
 const { postMessage: portPost, start: portStart } = MessagePort.prototype;
 const { postMessage: workerPost } = Worker.prototype;
@@ -128,6 +132,9 @@ const { escape: cssEscape } = CSS;
 const { hasOwnProperty: hasOwn } = Object.prototype;
 const { isArray } = Array;
 const { freeze, defineProperty } = Object;
+const FaultCtor = Error;
+/** A stack's own getter, where the browser keeps it on the prototype (Firefox): a page may stand another there. */
+const faultStack = getterOf(FaultCtor.prototype, "stack");
 const { queueMicrotask: soon } = window;
 const WorkerCtor = Worker;
 const ChannelCtor = MessageChannel;
@@ -607,6 +614,8 @@ const heardPress = (entries: string, mine = entries) => {
 
 /** The press of the person's heard last: on its way through the page until its dispatch is over (DOM `Event.eventPhase`). */
 let pressing: Event | null = null;
+/** When the person last pressed, typed or changed something here (`performance.now()`). */
+let actedAt = Number.NEGATIVE_INFINITY;
 
 /** The person types in `el`, a card's `field`: `type` is `input` once the text is in it, and before it what the browser says first. */
 const heardTyping = (
@@ -632,9 +641,26 @@ const heardTyping = (
   heardPress(typedOf(el, over), typedOf(el, ""));
 };
 
+/** Whether the person pressed, typed or changed something here in the last few seconds. */
+const acted = (): boolean => now() - actedAt < CREDIT_MS;
+
+/** Whether a change a script made at `at` answers a press of the person's. */
+const answersPress = (at: Element | null): boolean =>
+  (pressing !== null && call<number>(phaseOf, pressing) !== 0) ||
+  (at !== null &&
+    acted() &&
+    call<boolean>(
+      matches,
+      at,
+      "select, input[type=checkbox], input[type=radio]"
+    ));
+
 /** One event of the person's heard, `native` where the browser itself made it ({@link hears}). */
 const heardEvent = (event: Event, native: boolean) => {
   const type = call<string>(typeOf, event);
+  if (native) {
+    actedAt = now();
+  }
   const before = type === "beforeinput" || type === "textInput";
   const typed = type === "input" || type === "change";
   const at = pressedOn(event, isPointer(type));
@@ -649,7 +675,7 @@ const heardEvent = (event: Event, native: boolean) => {
   }
   if (!typed) {
     pressing = event;
-  } else if (!(native || (pressing && call<number>(phaseOf, pressing) !== 0))) {
+  } else if (!(native || answersPress(at))) {
     return;
   }
   if (at) {
@@ -673,14 +699,109 @@ const PRESSES = [
   "change",
   "drop",
 ];
+// Whether a trusted event is the browser's own or came of a script's call
+// (`execCommand`, a `click()` on a checkbox), read in this order:
+//
+// 1. A microtask ran between the event's two listeners below. HTML runs one
+//    there only where no script stands on the stack ("clean up after running
+//    script"), so none made the event.
+// 2. It ran none, and the event is typing. Firefox types inside a listener of
+//    its own, where it runs no microtask, so there the browser's word is the
+//    pair: it says each edit of the person's first (`beforeinput`, Input
+//    Events), and none that `execCommand` makes. The `input` that follows
+//    that word at once is theirs ({@link editing}).
+// 3. WebKit says `execCommand`'s edits first too. One a script made has the
+//    call that made it on the stack, under the listener ({@link alone}).
+//
+// Nothing here asks which browser it is: each rule is read off the event. A
+// person whose page froze its stacks short is refused where 3 alone could
+// tell, and hears so (page.ts `failed`), as they do of any answer not kept. Measured on
+// Chromium 160, Firefox 162 and WebKit 27.2 over typing, paste, cut, undo and
+// composed text; read in WebKit's source for what the iPhone's keyboard adds
+// (autocorrect, dictation, the prediction bar), all of which it types with no
+// script on the stack, so by 1.
+
 /** The event a microtask ran for between its two listeners below. */
 let rested: Event | null = null;
-/**
- * Each trusted event is heard by two listeners, one right after the other,
- * and a microtask the first asks for: the browser runs it between them only
- * where no script stands on the stack (HTML "clean up after running
- * script"), so where it didn't, a script's own call made the event.
- */
+
+/** The edit the browser just said the person is making (2 above), and what else it said of it (`textInput`), until its text is in or its task ends. */
+let editing: { at: unknown; said: Event; text: Event | null } | null = null;
+
+/** How many calls `fault`'s stack names. */
+const callsIn = (fault: Error): number => {
+  const stack = faultStack ? call<unknown>(faultStack, fault) : fault.stack;
+  let calls = 0;
+  let named = false;
+  if (typeof stack === "string") {
+    for (let i = 0; i <= stack.length; i += 1) {
+      const ends = i === stack.length || stack[i] === "\n";
+      calls += ends && named ? 1 : 0;
+      named = !ends;
+    }
+  }
+  return calls;
+};
+/** Whether a stack made now names who called: a page may have cut them to one call, or none. */
+const callersNamed = (): boolean => {
+  const inner = (): Error => {
+    const made = new FaultCtor();
+    return made;
+  };
+  return callsIn(inner()) > 1;
+};
+/** Stacks made name their callers until the function it answers is called, which puts back the page's own limit; null where the page took that away for good. */
+const nameCallers = (): (() => void) | null => {
+  if (callersNamed()) {
+    return () => undefined;
+  }
+  const before = FaultCtor.stackTraceLimit;
+  const back = () => {
+    FaultCtor.stackTraceLimit = before;
+  };
+  try {
+    FaultCtor.stackTraceLimit = 10;
+    if (callersNamed()) {
+      return back;
+    }
+    back();
+  } catch {
+    // Frozen by the page.
+  }
+  return null;
+};
+
+/** Whether the browser itself made `event` of `type`, which no microtask said (2 and 3 above); `alone`, that no call stands under a `beforeinput`'s listener. */
+const browsersOwn = (event: Event, type: string, alone: boolean): boolean => {
+  const path = call<unknown[]>(composedPath, event);
+  const at = asElement(path[0]);
+  if (type === "beforeinput") {
+    const mine = alone ? { at, said: event, text: null } : null;
+    editing = mine;
+    call(soon, win, () => {
+      if (editing === mine) {
+        editing = null;
+      }
+    });
+    return mine !== null;
+  }
+  const edit = editing;
+  if (type === "textInput" && edit) {
+    edit.text = event;
+    return edit.at === at;
+  }
+  if (type === "input" && edit) {
+    editing = null;
+    // One whose word is still being heard came of a listener of it.
+    return (
+      edit.at === at &&
+      call<number>(phaseOf, edit.said) === 0 &&
+      (edit.text === null || call<number>(phaseOf, edit.text) === 0)
+    );
+  }
+  return false;
+};
+
+/** Each trusted event of `type` is heard by two listeners, one right after the other, and a microtask the first asks for. */
 const hears = (type: string) => {
   call(
     addEventListener,
@@ -698,11 +819,20 @@ const hears = (type: string) => {
     win,
     type,
     (event: Event) => {
-      const native = rested === event;
+      const ran = rested === event;
       rested = null;
-      if (event.isTrusted) {
-        heardEvent(event, native);
+      if (!event.isTrusted) {
+        return;
       }
+      let alone = false;
+      if (!ran && type === "beforeinput") {
+        const back = nameCallers();
+        // Made here, in the listener the browser calls: any other call on it is a script's.
+        const made = new FaultCtor();
+        back?.();
+        alone = back !== null && callsIn(made) === 1;
+      }
+      heardEvent(event, ran || browsersOwn(event, type, alone));
     },
     true
   );
@@ -874,11 +1004,37 @@ export const witness = {
     before: Parameters<typeof credited>[2],
     after: Parameters<typeof credited>[3]
   ): boolean => credited(credits, key, before, after, now()),
+  /**
+   * The root the house draws its cards in, on `host` (`window.cawco.root`).
+   * Between saying an edit and making it, Firefox tells the field alone
+   * (`textInput`, which it lets out of no shadow root), where a script could
+   * change the text the person types on. Made here, the root has the
+   * witness's listener before any other can stand on it, and none after it
+   * hears that of a card's field.
+   */
+  root: (host: Element): ShadowRoot => {
+    const root = call<ShadowRoot>(attachShadow, host, { mode: "open" });
+    call(
+      addEventListener,
+      root,
+      "textInput",
+      (event: Event) => {
+        const at = pressedOn(event, false);
+        if (at && cardField(at)) {
+          call(stopImmediatePropagation, event);
+        }
+      },
+      true
+    );
+    return root;
+  },
   /** The overlay takes the press just heard on a card's option for a pick (pick.ts): the worker lets that one through. A press it reads as another act, words selected or a comment, is never told. */
   picks: (): void => {
     heardPress(offered);
     offered = "";
   },
+  /** Whether the person did something here in the last few seconds: a field's write refused then may be theirs, and is said. */
+  acted,
   /** Whether a press on a Send stands now; spent as it is read. */
   sends: (): boolean => sendPressed(credits, now()),
 };

@@ -74,6 +74,7 @@
     type DecisionHost,
     decisionHost,
     hearWidths,
+    keeps,
     MEDIA_WIDTHS,
     type MediaWidths,
     PIECE_HOLDER,
@@ -81,6 +82,7 @@
     type PieceNames,
     pressedIn,
     refusal,
+    refusedOn,
   } from "./page.svelte.js";
   import { fromProject } from "./project-code.js";
   import Words from "./Words.svelte";
@@ -284,9 +286,12 @@
   function keepWords(): void {
     const own = (pageWords ?? "").trim();
     if (own !== "" && own !== keptWords) {
-      bridge()
-        ?.words?.(id, own)
-        .catch(() => undefined);
+      pressedIn(id);
+      keeps(id, bridge()?.words?.(id, own), (reason) => {
+        // The line goes back to what is kept.
+        pageWords = null;
+        refusedOn(id, reason);
+      });
     }
   }
   /**
@@ -465,18 +470,26 @@
     });
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** The note kept as the field holds it; one the page won't keep goes back to the last it kept, and the card says so. */
+  function keepNote(): void {
+    if (!unkept()) {
+      return;
+    }
+    pressedIn(id);
+    keeps(id, bridge()?.note(id, note), (reason) => {
+      clearTimeout(timer);
+      typing = false;
+      note = stored;
+      refusedOn(id, reason);
+    });
+  }
   /** The note as typed, kept once typing pauses: there is nothing to press. */
   function typed() {
     typing = true;
     clearTimeout(timer);
     timer = setTimeout(() => {
       typing = false;
-      if (unkept()) {
-        pressedIn(id);
-        bridge()
-          ?.note(id, note)
-          .catch(() => undefined);
-      }
+      keepNote();
     }, 700);
   }
 
@@ -508,12 +521,7 @@
   function leftNote() {
     typing = false;
     clearTimeout(timer);
-    if (unkept()) {
-      pressedIn(id);
-      bridge()
-        ?.note(id, note)
-        .catch(() => undefined);
-    }
+    keepNote();
     if (noteText(note) === null) {
       note = "";
       noteAsked = false;

@@ -700,6 +700,7 @@ const write = (ops: WriteOp[]) => {
     putBack([...unkept]);
     post({
       type: "unkept",
+      keys: picks.map((op) => op.key),
       reason:
         words.length > 0
           ? pageWritesWords.unkeyedWords

@@ -27,7 +27,7 @@ import { KEEPS_ATTRIBUTE } from "@cawco/core/page-writes";
 import { type DialValues, dialsOfConfig } from "../../graph/dials";
 import DialsRoot, { type Panel, shown } from "./DialsRoot.svelte";
 import { drawInHouse } from "./house-root.svelte.js";
-import { bridge, picks } from "./page.svelte.js";
+import { bridge, hearRefusals, picks } from "./page.svelte.js";
 
 type Listener = (values: DialValues) => void;
 
@@ -55,6 +55,7 @@ declare global {
 bridge()?.on("picks", (next) => {
   picks.now = next;
 });
+hearRefusals();
 
 /**
  * The dials' shadow root, made on the page's first panel: in the page's own

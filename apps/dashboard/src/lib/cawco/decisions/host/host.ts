@@ -14,7 +14,13 @@ import { reportErrorsTo } from "#lib/platform/error-report.js";
 import { relayAway } from "./away";
 import Host from "./Host.svelte";
 import { drawInHouse } from "./house-root.svelte.js";
-import { bridge, picks, refusal, sent, takeServed } from "./page.svelte.js";
+import {
+  bridge,
+  hearRefusals,
+  picks,
+  sent,
+  takeServed,
+} from "./page.svelte.js";
 import { startReferenceFaces } from "./references.svelte.js";
 import { darkOn } from "./scheme.svelte.js";
 
@@ -32,9 +38,7 @@ bridge()?.on("sent", (at, waits) => {
   sent.at = at;
   sent.waits = waits;
 });
-bridge()?.on("refused", (reason) => {
-  refusal.reason = reason;
-});
+hearRefusals();
 darkOn(document.documentElement);
 const host = document.getElementById(CARDS_HOST);
 if (host) {

@@ -9,7 +9,7 @@
  * stage page in it, where appended each loaded the page and every module of
  * its component again (the owner's trace, 2026-12-06).
  */
-export function moveInto(to: Element, node: Element): void {
+export function moveInto(to: Element | ShadowRoot, node: Element): void {
   if (
     typeof to.moveBefore === "function" &&
     to.isConnected &&

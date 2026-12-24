@@ -11,6 +11,8 @@ import {
   OPEN_REFERENCE_ASK,
 } from "@cawco/core/reference-href";
 
+import { witness } from "./witness";
+
 /** A page's stored picks, by the choice each answers. */
 export type State = Record<string, ChoiceEntry>;
 
@@ -19,6 +21,9 @@ export type SentListener = (
   sentAt: string | null,
   waits: string | null
 ) => void;
+
+/** Hears why a write of the person's was refused, and the choice it was of (none where the hub refused all the page wrote). */
+export type RefusedListener = (reason: string, choice?: string) => void;
 
 /** What a write is refused with where the page is no artifact, or keeps no doc. */
 export const NO_ARTIFACT = "This page has no artifact to keep its state in.";
@@ -41,7 +46,7 @@ declare global {
         /** The person's last Send, told now and as it changes ({@link SentListener}). */
         (event: "sent", listener: SentListener): () => void;
         /** Why a write of the person's was refused, in the bounds' or the hub's words, as each is refused; the picks heard next are the ones kept. */
-        (event: "refused", listener: (reason: string) => void): () => void;
+        (event: "refused", listener: RefusedListener): () => void;
       };
       /**
        * Asks the person for a machine and a folder on it, with CawCo's own
@@ -55,6 +60,8 @@ declare global {
        * it. Answers the refusal's words, or null once it opened.
        */
       open: (artifact: string) => Promise<string | null>;
+      /** The shadow root the house draws its own controls in, made on `host` where none of the page's scripts hears first what is typed there (witness.ts). */
+      root: (host: Element) => ShadowRoot;
       /** Says the person is on something here that opens artifact `artifact`: its stage starts waking, before they press. */
       near: (artifact: string) => void;
       /**
@@ -140,6 +147,7 @@ export function standBridge(deps: BridgeDeps): Window["cawco"]["choose"] {
         await change({ choice: "place", pageHash: pageHash(), value: picked });
         return picked;
       },
+      root: witness.root,
       near: (id: string) => deps.near(String(id)),
       open: async (id: string) => {
         const refused = await ask("cawco/open-artifact", { artifact: id });
