@@ -78,6 +78,10 @@ export function markFind(
   draw();
 }
 
+/** The place stepped to as transcript `viewId` draws it now; null while it is not drawn. */
+export const currentMark = (viewId: string): Range | null =>
+  marks.get(viewId)?.current ?? null;
+
 /** Every case-blind run of `words` in the text under `root`, in document order. */
 export function rangesOf(root: Element, words: string): Range[] {
   const needle = words.toLowerCase();

@@ -680,6 +680,11 @@ export class ConversationFind {
   /** Its number among the places kept, from 1; 0 with none. */
   readonly placeNo = $derived(this.#where ? this.#where.index + 1 : 0);
 
+  /** Find stands at a place of the conversation: open, or closed at the place found. */
+  get stands(): boolean {
+    return this.open || this.landed;
+  }
+
   /** The hub is still being asked: nothing is claimed absent yet. */
   readonly asking = $derived(this.hub.kind === "asking");
 
@@ -1121,6 +1126,13 @@ export class ConversationFind {
       this.#seek(stood.place);
     } else {
       this.need(stood.index, stood.index);
+    }
+  }
+
+  /** The place stepped to brought into view again: the room it is read in has changed. */
+  seekAgain(): void {
+    if (this.#stood?.place) {
+      this.#seek(this.#stood.place);
     }
   }
 

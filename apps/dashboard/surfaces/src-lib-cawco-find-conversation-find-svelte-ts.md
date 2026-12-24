@@ -22,6 +22,8 @@ Mode: Operate. The person comes back to a conversation for something said in it 
 - Machine not answering: the places in the messages loaded, the machine named, Retry. Machine needing an update (its agent older than the places read): the same, saying so, no Retry. Refused: the hub's sentence, Retry.
 - Live turn: one more place at the foot, breathing, "Writing…"; the count grows; the conversation does not move.
 - Closed at the place found: the place keeps its wash until the reader moves on (any scroll of theirs, the scrollbar's too; a wheel, a touch or a scroll key); Back to where you were stands in Jump to latest's place; the caret goes back to the message.
+- The match holds the view: while the reader is where find put them, the composer's room growing or shrinking keeps it in view, at the conversation's end too.
+- A match far back is read back to in one read, however long the conversation. "That moment isn't in this session any more." is the hub's word, never a guess; a hub or machine that didn't answer is said so, with Try again, and the view stays where it was.
 
 ## Keys
 Command-F opens find in the conversation the keyboard is in, else the tab in front, else the one conversation on screen; again closes it; in the field with its words not chosen, chooses them. Enter and Shift-Enter step; Escape closes (in the field or the message). Keys land at once (DESIGN.md, Flow: ceremony matches consequence).

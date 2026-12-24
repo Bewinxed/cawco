@@ -28,6 +28,7 @@ export interface RecordSeekHost {
   };
   readonly finder: {
     readonly findHere: ConversationFind;
+    holds: boolean;
   };
   readonly keeper: {
     readonly anchorIndex: () => number;
@@ -182,6 +183,7 @@ export class RecordSeek {
     // ("↵ open at that line", docs/tom/find-and-mention-chosen.md).
     // Find steps on from a match, so its view stays at it, the end included.
     if (found) {
+      this.#host.finder.holds = this.#host.finder.findHere.stands;
       this.#host.pin.standsAway();
     } else {
       this.#host.region.announcement = "Opened at that line.";
