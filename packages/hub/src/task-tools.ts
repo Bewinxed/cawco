@@ -65,11 +65,13 @@ import {
   attemptStartWords,
   type LinkScope,
   type TaskAnswer,
+  type TaskBoard,
   type TaskTitles,
   taskArchivedWords,
   taskChangedWords,
   taskCommentedWords,
   taskCreatedWords,
+  taskLine,
   taskLinkedWords,
   taskReadWords,
   taskResultWords,
@@ -78,6 +80,7 @@ import {
 import type { RoutineInput, RoutinePatch, Routines } from "./routines";
 import { appleSuggestion } from "./runs-on";
 import { anotherProjectRefused, normaliseTaskRef } from "./task-file";
+import { TASK_PAGE, taskPage } from "./task-pages";
 import { TASK_TOOL_NAMES } from "./task-tool-names";
 import { sessionActor, type Tasks, type TaskView } from "./tasks";
 
@@ -913,11 +916,12 @@ export function taskTools(
     return titles satisfies TaskTitles;
   };
 
-  /** The board as `task_read` lists it: the concise one with the titles of the wholes its tasks are part of and the list leaves out. */
+  /** A page of the board as `task_read` lists it (task-pages.ts): the concise one with the titles its lines name tasks by. */
   const boardRead = async (
     projectId: string,
     tasks: Tasks,
     filter: Parameters<Tasks["list"]>[1],
+    cursor: string | undefined,
     format: "concise" | "detailed"
   ) => {
     const [list, stages] = await Promise.all([
@@ -930,15 +934,41 @@ export function taskTools(
     if (stages instanceof ElysiaStatus) {
       return stages;
     }
-    const listed = new Set(list.tasks.map((task) => task.id));
+    const board = (
+      size: Parameters<typeof taskPage>[2],
+      named?: TaskTitles
+    ) => {
+      const paged = taskPage(list.tasks, cursor, size);
+      if (paged instanceof ElysiaStatus) {
+        return paged;
+      }
+      const read: TaskBoard = {
+        ...paged.page,
+        list: { ...list, tasks: paged.shown },
+        stages,
+        ...(named ? { titles: named } : {}),
+      };
+      return read;
+    };
+    if (format === "detailed") {
+      return board((task) => JSON.stringify(task).length + 1);
+    }
+    let titles: TaskTitles = Object.fromEntries(
+      list.tasks.map((task) => [task.id, task.title])
+    );
     const wholes = list.tasks
       .map((task) => task.partOf)
-      .filter((whole) => whole !== null && !listed.has(whole));
-    if (format === "detailed" || wholes.length === 0) {
-      return { list, stages };
+      .filter((whole) => whole !== null && !(whole in titles));
+    if (wholes.length > 0) {
+      const all = await titlesWith(projectId, tasks, wholes);
+      if (all instanceof ElysiaStatus) {
+        return all;
+      }
+      titles = all;
     }
-    const titles = await titlesWith(projectId, tasks, wholes);
-    return titles instanceof ElysiaStatus ? titles : { list, stages, titles };
+    const now = Date.now();
+    const links: LinkScope = { project: null, session: null, titles };
+    return board((task) => taskLine(task, now, links).length + 1, titles);
   };
 
   /**
@@ -1297,7 +1327,7 @@ export function taskTools(
   return [
     tool(
       "task_read",
-      "Your project's tasks: its stages and a line per task, or one task whole. Use it to find a task, or to read one before you change or start it.",
+      `Your project's tasks: its stages, how many tasks stand in each, and a line per task, open work first, ${TASK_PAGE} a page; or one task whole. Use it to find a task, or to read one before you change or start it.`,
       {
         id: taskRef()
           .optional()
@@ -1330,8 +1360,12 @@ export function taskTools(
           .boolean()
           .optional()
           .describe("true: the archived ones, instead of the board's."),
+        cursor: z
+          .string()
+          .optional()
+          .describe("next_cursor, with the same filters."),
       },
-      async ({ id, history, part_of, ...rest }, format) => {
+      async ({ id, history, part_of, cursor, ...rest }, format) => {
         const filter = { ...rest, partOf: part_of };
         const scoped = scope();
         if (scoped instanceof ElysiaStatus) {
@@ -1359,13 +1393,13 @@ export function taskTools(
               'Name the task whose history you want: task_read({ id: "tsk-12", history: true }).',
           });
         }
-        return await boardRead(projectId, tasks, filter, format);
+        return await boardRead(projectId, tasks, filter, cursor, format);
       },
       (said) => taskReadWords(said, linkScope())
     ),
     tool(
       "task_create",
-      "Tasks filed on your project's board: work that must outlive this conversation or run without you. Use it for follow-up work you find, or work to run later or elsewhere. As you choose its title, look on the board (task_read) for an open task that already covers the work, and add to that one instead; a task tracking the same issue or pull request, or the same fleet-watch cause, as an open one is refused.",
+      "Tasks filed on your project's board: work that must outlive this conversation or run without you. Use it for follow-up work you find, or work to run later or elsewhere. As you choose its title, look on the board (task_read with q) for an open task that already covers the work, and add to that one instead; a task tracking the same issue or pull request, or the same fleet-watch cause, as an open one is refused.",
       taskCreateShape(types),
       async (input, format) =>
         routineAsked(input)

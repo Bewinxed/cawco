@@ -349,8 +349,8 @@ export const artifactTools = (
       ? asked
       : problem(422, { code: "artifact-shape", detail: shape });
   return {
-    status: (cursor: string | undefined) =>
-      Promise.resolve(artifacts.status(instanceId, { cursor })),
+    status: (page: { cursor?: string; waitingOnly: boolean }) =>
+      Promise.resolve(artifacts.status(instanceId, page)),
     /** Its newest artifact's id, or the problem. */
     newest: () => {
       const listed = artifacts.list(instanceId);

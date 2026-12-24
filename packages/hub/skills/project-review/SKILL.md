@@ -14,7 +14,7 @@ The brief names the window (since when) and the sessions they wrote in, each by 
 - **The rules**: AGENTS.md and every `lessons/*.md` (`folder_read`), each rule with its id (`L-xxxxxx`).
 - **Their words**: `find` with `by: "person"`, the project, `since` the window's start; open a hit with `around` when its neighbours carry what they meant. Their words alone are evidence: an agent's hand-off or report quoted back is not theirs.
 - **What they decided**: each `decisions/<page>/log.md` changed in the window.
-- **The board**: `task_read`, so a finding never restates a task that exists.
+- **The board**: `task_read`, each page to the last (`cursor`), so a finding never restates a task that exists.
 
 Done when every session in the brief has been read for what the person asked, corrected or decided.
 

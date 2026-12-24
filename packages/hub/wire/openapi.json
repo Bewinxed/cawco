@@ -38568,7 +38568,7 @@
         ]
       },
       "ArtifactList": {
-        "description": "A page of `artifact_list`, newest first.",
+        "description": "A page of `artifact_list`, newest first, browser tabs last.",
         "type": "object",
         "properties": {
           "artifacts": {

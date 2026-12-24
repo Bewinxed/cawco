@@ -36,7 +36,7 @@ import {
   type DelegatePeek,
   PAGES_READ_MOST,
   type SessionTable,
-  type SharedFile,
+  type SharedWork,
 } from "../delegation-tree";
 import type { SessionList, SessionListRow } from "../session-list";
 import type { Step } from "../transcript-steps";
@@ -44,9 +44,13 @@ import type { QueuedDelegate } from "../work-items";
 import { excludedNamed, type HeldWork } from "../workspaces";
 import { ago, ahead, count, lasted, lines, quote } from "./words";
 
-/** The share of an answer the files two sessions both changed may take, before the rows. */
+/** The share of an answer the files changed in two folders may take, before the rows. */
 // @limit measured: a tool's answer is cut at TOOL_ANSWER_CHARS (core prompt-budget.ts); a quarter of it leaves the rows theirs
 const SHARED_CHARS = TOOL_ANSWER_CHARS / 4;
+
+/** The room delegate_list's own sentences around its rows take. */
+// @limit measured: its heading, the count of older rows and the closing sentence, 300 characters together with six-digit counts
+const FRAME_CHARS = 400;
 
 /** A delegate's handle: its folder's name and its id's first eight, what handoff and stop_delegate take. */
 const tagOf = (node: Pick<DelegateNode, "instanceId" | "name">): string =>
@@ -137,8 +141,11 @@ const stateWords = (node: DelegateNode, now: number): string => {
   }
 };
 
-/** Where a live session works and what it changed there; undefined for one that is over. */
-const workLine = ({ changed, folder }: DelegateNode): string | undefined => {
+/** Where a live session works and what it changed there, unless its folder is `shared`, whose changes are said once above the rows; undefined for one that is over. */
+const workLine = (
+  { changed, folder }: DelegateNode,
+  shared: SharedWork
+): string | undefined => {
   if (!folder) {
     return;
   }
@@ -149,6 +156,9 @@ const workLine = ({ changed, folder }: DelegateNode): string | undefined => {
   if ("unread" in changed) {
     return `${where} · ${controlWords.changedUnread(changed.unread)}`;
   }
+  if (shared.folders.some((one) => one.tree === changed.tree)) {
+    return where;
+  }
   return `${where} · ${
     changed.files.length === 0
       ? controlWords.changedNone
@@ -156,43 +166,48 @@ const workLine = ({ changed, folder }: DelegateNode): string | undefined => {
   }`;
 };
 
-/** The files more than one of the listed sessions changed, first of all the reader weighs; none when none is. */
-const sharedLines = (shared: readonly SharedFile[]): string[] => {
-  if (shared.length === 0) {
-    return [];
-  }
-  const all = shared.map((file) =>
+/** What the listed sessions share, first of all the reader weighs: the files that collide between folders, then a line for each folder several work in; none when they share nothing. */
+const sharedLines = ({ files, folders }: SharedWork): string[] => {
+  const all = files.map((file) =>
     controlWords.shared(
       file.path,
-      file.sessions.map((one) => one.title),
-      file.oneTree
+      file.trees.map((tree) =>
+        controlWords.sharedBy(
+          tree.sessions.map((one) => one.title),
+          tree.root
+        )
+      )
     )
   );
   const shown = fitItems(all, SHARED_CHARS, (line) => line.length);
   return [
-    controlWords.sharedHeading,
-    ...shown,
+    ...(all.length > 0 ? [controlWords.sharedHeading, ...shown] : []),
     ...(all.length > shown.length
       ? [controlWords.sharedMore(all.length - shown.length)]
       : []),
+    ...folders.map((one) =>
+      controlWords.sharedFolder(
+        one.sessions.length,
+        one.root,
+        one.machine,
+        one.files.length,
+        namedAndMore(one.files)
+      )
+    ),
   ];
 };
 
-/** `orchestrate`'s table: the files two of them both changed, then a row for each. */
+/** `orchestrate`'s table: what they share, then a row for each. */
 export const controlTableWords = ({ rows, shared }: SessionTable): string => {
   const now = Date.now();
   return lines(
     sharedLines(shared),
-    rows.flatMap((node) => nodeLines(node, 0, now))
+    rows.flatMap((node) => nodeLines(node, 0, now, shared))
   );
 };
 
-/** One session as a line, and its children under it, newest first. */
-const nodeLines = (
-  node: DelegateNode,
-  depth: number,
-  now: number
-): string[] => {
+/** One session as its first line says it: its link, state and facts, then its report. */
+const headWords = (node: DelegateNode, now: number): string => {
   const live = node.endedAt === null;
   const facts = [
     stateWords(node, now),
@@ -215,13 +230,22 @@ const nodeLines = (
   if (node.report) {
     report = `: ${quote(node.report)}`;
   }
-  const own = `${"  ".repeat(depth)}- ${sessionLink(tagOf(node), node.title)} · ${facts.join(" · ")}${report}`;
-  const work = workLine(node);
+  return `${sessionLink(tagOf(node), node.title)} · ${facts.join(" · ")}${report}`;
+};
+
+/** One session as a line, where it works under it, and its children under that, newest first. */
+const nodeLines = (
+  node: DelegateNode,
+  depth: number,
+  now: number,
+  shared: SharedWork
+): string[] => {
+  const work = workLine(node, shared);
   return [
-    own,
+    `${"  ".repeat(depth)}- ${headWords(node, now)}`,
     ...(work ? [`${"  ".repeat(depth + 1)}${work}`] : []),
     ...newestFirst(node.children).flatMap((child) =>
-      nodeLines(child, depth + 1, now)
+      nodeLines(child, depth + 1, now, shared)
     ),
   ];
 };
@@ -335,7 +359,7 @@ const peekWords = (look: DelegatePeek): string => {
     ];
   }
   return lines(
-    nodeLines(node, 0, now)[0],
+    `- ${headWords(node, now)}`,
     nowLine(look, now),
     stepLines.filter((line): line is string => !!line),
     contextLine(look),
@@ -372,12 +396,26 @@ export const delegateListWords = (
         )
       )
   );
-  // The newest that fit a tool's answer (core prompt-budget.ts) after the
-  // costs; the rest are counted.
+  const owed = lines(
+    tree.queued.length > 0 &&
+      "Queued for files a live item owns (stop_delegate takes the id):",
+    tree.queued.map((one) => queuedLine(one, now)),
+    tree.held.length > 0 &&
+      `Held workspaces, with work on no remote (delegate's from or workspace, or discard_workspace, take the handle):`,
+    tree.held.map((work) => heldLine(work, now)),
+    tree.grants
+  );
+  // The newest that fit a tool's answer (core prompt-budget.ts) beside the
+  // rest of it; the older are counted.
+  const rows = (node: DelegateNode) => nodeLines(node, 0, now, tree.shared);
   const shown = fitItems(
     roots,
-    TOOL_ANSWER_CHARS - costs.length - shared.join("\n").length,
-    (node) => nodeLines(node, 0, now).join("\n").length
+    TOOL_ANSWER_CHARS -
+      costs.length -
+      shared.join("\n").length -
+      owed.length -
+      FRAME_CHARS,
+    (node) => rows(node).join("\n").length + 1
   );
   const window = asked.since || asked.before ? " in that window" : "";
   const which =
@@ -388,17 +426,11 @@ export const delegateListWords = (
     roots.length === 0
       ? `No sessions of yours${which}${window}.`
       : `${count(roots.length, "session")} you direct${which}${window}, newest first; handoff and stop_delegate take the handle in each link:`,
-    shown.flatMap((node) => nodeLines(node, 0, now)),
+    shown.flatMap(rows),
     roots.length > shown.length &&
       `…and ${roots.length - shown.length} older: narrow with since or before.`,
     roots.length > 0 && "Their reports and refusals reach you by themselves.",
-    tree.queued.length > 0 &&
-      "Queued for files a live item owns (stop_delegate takes the id):",
-    tree.queued.map((one) => queuedLine(one, now)),
-    tree.held.length > 0 &&
-      `Held workspaces, with work on no remote (delegate's from or workspace, or discard_workspace, take the handle):`,
-    tree.held.map((work) => heldLine(work, now)),
-    tree.grants
+    owed
   );
 };
 

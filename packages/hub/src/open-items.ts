@@ -15,14 +15,15 @@
  *   2026-10-16): the filing is what carries.
  * - **Reading** ({@link createOpenItems}): code builds the "Open items"
  *   section from those rows, word for word: the session's plan (the tasks
- *   and to-dos it works on, still open), its task's open to-dos, the open
- *   tasks it filed,
- *   every question its delegation tree put to the person, open or answered
+ *   and to-dos it works on, still open), its task's open to-dos, every
+ *   question its delegation tree put to the person, open or answered
  *   and not yet taken (artifacts/questions.ts, its own first, an ended
  *   delegate's taken up by it), its asks (asks.ts: those open, each question with its options
  *   and what waits on it, then its questions answered most lately, with
- *   his answer), and every question its project holds open for the person
- *   (open-asks.ts). Every harness has it listed after each of its compactions,
+ *   his answer), every question its project holds open for the person
+ *   (open-asks.ts), and last the open tasks it filed, as many of them whole
+ *   as a tool's answer has room for. Every harness has it listed after each
+ *   of its compactions,
  *   whoever asked for it, each reading the `open_items` tool: Claude Code
  *   through the agent's SessionStart hook on the `compact` source (claude.ts
  *   `openItemsAfterCompaction`), pi as a message that starts no turn on its
@@ -38,6 +39,7 @@ import type {
   FilingWrote,
 } from "@cawco/core/context-filing";
 import type { PlanStep, SessionPlan, TaskTodo } from "@cawco/core/plan";
+import { TOOL_ANSWER_CHARS } from "@cawco/core/prompt-budget";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { taskLink, todoLink } from "@cawco/core/references";
 import { contextWords } from "@cawco/core/words/context";
@@ -108,6 +110,7 @@ export interface OpenItemRows {
   tasks: {
     description: string;
     id: string;
+    number: number;
     stage: string;
     title: string;
     todos: TaskTodo[];
@@ -303,15 +306,70 @@ const askLines = (ask: AskRecord, now: number): string[] => {
 };
 
 /**
+ * The open tasks the session filed, in `room` characters: every one by its
+ * link and stage, and under it its description and open to-dos, the newest
+ * filed first, for as many as fit. What the rest say is one task_read away,
+ * and the part says so.
+ */
+const filedPart = (
+  { projectId, tasks }: Pick<OpenItemRows, "projectId" | "tasks">,
+  room: number
+): string[] => {
+  if (tasks.length === 0) {
+    return [];
+  }
+  const filed = tasks
+    .toSorted((a, b) => b.number - a.number)
+    .map((task) => ({
+      head: `- ${taskLink(projectId, task.id, task.title)} (${task.stage})`,
+      body: [
+        ...(task.description.trim() ? under(task.description) : []),
+        ...task.todos
+          .filter((todo) => !todo.done)
+          .map((todo) => `  ${todoLine(projectId, task.id)(todo)}`),
+      ],
+    }));
+  const heading = "### Open tasks you filed, newest first";
+  const cut = (told: number) =>
+    `The ${filed.length - told} older are named alone: task_read with a task's id reads what it says.`;
+  let left =
+    room -
+    [heading, cut(0), ...filed.map((one) => one.head)].join("\n").length -
+    1;
+  let whole = 0;
+  for (const { body } of filed) {
+    left -= body.reduce((sum, line) => sum + line.length + 1, 0);
+    if (left < 0) {
+      break;
+    }
+    whole += 1;
+  }
+  return [
+    heading,
+    ...(whole < filed.length ? [cut(whole)] : []),
+    ...filed.flatMap(({ head, body }, n) =>
+      n < whole ? [head, ...body] : [head]
+    ),
+  ];
+};
+
+/**
  * The Open items section, built from `rows`: each source under its own
- * heading, its rows as stored; a source with nothing open says nothing. With
- * nothing open anywhere it says so, so a reader knows the records were read.
+ * heading, what waits on an answer before the tasks it filed, its rows as
+ * stored; a source with nothing open says nothing. With nothing open anywhere
+ * it says so, so a reader knows the records were read. A page past the first
+ * holds its questions alone: the first said the rest.
  */
 function openItemsSection(
   rows: OpenItemRows,
   page: QuestionsPage,
   now = Date.now()
 ): string {
+  if (page.cursor > 0) {
+    return [OPEN_ITEMS_HEADING, ...questionsPart(rows.questions, page)].join(
+      "\n"
+    );
+  }
   const parts: string[] = [];
   const steps = (rows.plan?.steps ?? []).filter(
     (step) => step.status !== "completed"
@@ -329,18 +387,6 @@ function openItemsSection(
       ...todos.map(todoLine(rows.projectId, rows.plan.taskId))
     );
   }
-  if (rows.tasks.length > 0) {
-    parts.push(
-      "### Open tasks you filed",
-      ...rows.tasks.flatMap((task) => [
-        `- ${taskLink(rows.projectId, task.id, task.title)} (${task.stage})`,
-        ...(task.description.trim() ? under(task.description) : []),
-        ...task.todos
-          .filter((todo) => !todo.done)
-          .map((todo) => `  ${todoLine(rows.projectId, task.id)(todo)}`),
-      ])
-    );
-  }
   parts.push(...questionsPart(rows.questions, page));
   if (rows.asks.length > 0) {
     parts.push(
@@ -354,6 +400,12 @@ function openItemsSection(
       ...rows.projectAsks.map((one) => `${one.line} · ${ago(one.at, now)}`)
     );
   }
+  parts.push(
+    ...filedPart(
+      rows,
+      TOOL_ANSWER_CHARS - OPEN_ITEMS_HEADING.length - parts.join("\n").length
+    )
+  );
   return [
     OPEN_ITEMS_HEADING,
     ...(parts.length > 0
@@ -451,6 +503,7 @@ const filedTasks = async (
     }
     filed.push({
       id: read.id,
+      number: read.number,
       stage: read.stage,
       title: read.title,
       description: read.description,

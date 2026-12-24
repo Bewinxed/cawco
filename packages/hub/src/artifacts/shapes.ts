@@ -544,7 +544,7 @@ export interface ArtifactStatus {
   waitingOn: ("person" | "session")[];
 }
 
-/** A page of `artifact_list`, newest first. */
+/** A page of `artifact_list`, newest first, browser tabs last. */
 export interface ArtifactList {
   artifacts: ArtifactStatus[];
   /** What `cursor` takes for the page after this one; null on the last. */

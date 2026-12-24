@@ -534,8 +534,8 @@ export const LIST_PAGE = 25;
 export const artifactList = {
   name: "artifact_list" as const,
   description:
-    "Lists the artifacts you act on (yours, your line's, your project's pages, what its cold sessions left), newest first, with whose move each is. " +
-    "Use it to find an artifact's name before acting on it; questions you put to the person are in open_items.",
+    "Lists the artifacts you act on (yours, your line's, your project's pages, what its cold sessions left), newest first, browser tabs last, with whose move each is. " +
+    "Use it to find an artifact's name before acting on it, and with `waiting` to see what a move is owed on; questions you put to the person are in open_items.",
   input: {
     cursor: z
       .string()
@@ -543,6 +543,10 @@ export const artifactList = {
       .describe(
         `A page's next_cursor, for the older ones; ${LIST_PAGE} a page.`
       ),
+    waiting: z
+      .boolean()
+      .optional()
+      .describe("true: only those waiting on you or the person."),
   },
 };
 

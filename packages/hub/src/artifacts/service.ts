@@ -512,13 +512,21 @@ const questionKeyOf = (asked: string): [artifact: string, key: string] => {
 const newestFirst = (a: ArtifactRow, b: ArtifactRow): number =>
   b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1);
 
-/** A cursor: the last row of a page, by when it was made and its id. */
-const cursorOf = (row: ArtifactRow): string =>
-  `${row.createdAt.getTime().toString(36)}.${row.id}`;
+/** Which part of the list a row is in: what sessions made, then their browser tabs, which ask nothing of anyone. */
+const partOfList = (row: ArtifactRow): 0 | 1 =>
+  row.kind === "browser" ? 1 : 0;
 
-const CURSOR = /^([0-9a-z]{1,12})\.([0-9a-f-]{36})$/u;
+/** The list's order: by its part, newest made first in each. */
+const inListOrder = (a: ArtifactRow, b: ArtifactRow): number =>
+  partOfList(a) - partOfList(b) || newestFirst(a, b);
+
+/** A cursor: the last row of a page, by its part of the list, when it was made and its id. */
+const cursorOf = (row: ArtifactRow): string =>
+  `${partOfList(row)}.${row.createdAt.getTime().toString(36)}.${row.id}`;
+
+const CURSOR = /^([01])\.([0-9a-z]{1,12})\.([0-9a-f-]{36})$/u;
 /**
- * The {@link LIST_PAGE} rows of `rows` (sorted {@link newestFirst}) after
+ * The {@link LIST_PAGE} rows of `rows` (sorted {@link inListOrder}) after
  * `cursor`, and the cursor after them. Keyed on the last row shown, not a
  * count, so a page made or deleted meanwhile neither repeats nor skips one.
  */
@@ -532,12 +540,15 @@ const pageOf = (rows: ArtifactRow[], cursor: string | undefined) => {
         detail: artifactToolWords.notListCursor(cursor),
       });
     }
-    const [, atText, id] = parts;
+    const [, partText, atText, id] = parts;
+    const part = Number(partText);
     const at = Number.parseInt(atText, 36);
     const after = rows.findIndex(
       (row) =>
-        row.createdAt.getTime() < at ||
-        (row.createdAt.getTime() === at && row.id < id)
+        partOfList(row) > part ||
+        (partOfList(row) === part &&
+          (row.createdAt.getTime() < at ||
+            (row.createdAt.getTime() === at && row.id < id)))
     );
     from = after === -1 ? rows.length : after;
   }
@@ -6268,7 +6279,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
     /**
      * `artifact_list`: every artifact the session's artifact tools act on,
-     * newest first, a page of {@link LIST_PAGE} at a time from `cursor`
+     * newest first with browser tabs last, a page of {@link LIST_PAGE} at a time from `cursor`
      * ({@link pageOf}), each with whose move it is; `waitingOnly` keeps those
      * where it is somebody's. What the tools reach is what it names
      * ({@link nameable}: its own, its delegation tree's, its project's
@@ -6295,7 +6306,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
             ...leftInProject(instance),
           ].map((row) => [row.id, row])
         ).values(),
-      ].sort(newestFirst);
+      ].sort(inListOrder);
       // Whose move it is reads each one's doc: only `waiting` reads them all.
       const kept = waitingOnly
         ? rows.filter((row) => statusOf(instance, row).waitingOn.length > 0)

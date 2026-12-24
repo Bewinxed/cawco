@@ -179,17 +179,23 @@ const statusLine = (status: ArtifactStatus, now: number): string => {
   return `- ${named(status)}, ${status.does}: ${quote(status.ask)} · ${facts.join(" · ")}`;
 };
 
-/** `artifact_list`: a page of every artifact the session's tools act on, newest first. */
-export const artifactListWords = (list: ArtifactList): string => {
+/** `artifact_list`: a page of every artifact the session's tools act on, or of those `waiting` on a move, newest first with browser tabs last. */
+export const artifactListWords = (
+  list: ArtifactList,
+  { waiting }: { waiting?: boolean | undefined }
+): string => {
   const now = Date.now();
-  return list.total === 0
-    ? "No artifacts: artifact_create opens one in the person's panel."
-    : lines(
-        `${count(list.total, "artifact")}, newest first; every artifact tool takes the name after its kind:`,
-        list.artifacts.map((status) => statusLine(status, now)),
-        list.next_cursor &&
-          `More past this page. Next page: cursor ${list.next_cursor}.`
-      );
+  if (list.total === 0) {
+    return waiting
+      ? "No artifact waits on you or the person."
+      : "No artifacts: artifact_create opens one in the person's panel.";
+  }
+  return lines(
+    `${count(list.total, "artifact")}${waiting ? " waiting on a move" : ""}, newest first${waiting ? "" : ", browser tabs last"}; every artifact tool takes the name after its kind:`,
+    list.artifacts.map((status) => statusLine(status, now)),
+    list.next_cursor &&
+      `More past this page. Next page: cursor ${list.next_cursor}${waiting ? ", with waiting" : ""}.`
+  );
 };
 
 /** One choice's answer as a line. */
