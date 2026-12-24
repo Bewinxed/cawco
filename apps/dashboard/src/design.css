@@ -1428,6 +1428,14 @@
     &:not([data-glass="segments"]) {
       gap: var(--spacing-groups);
       --hit-gap-x: var(--spacing-groups);
+      /* A title between two symbols is wider than a finger already and
+         reaches past no edge of its own: it stands where each neighbour's
+         area ends, half the gap away, its words `inside` its box, so they
+         have that room. */
+      & > .mark-box[data-glass-at="middle"] {
+        --box-px: var(--spacing-inside);
+        margin-inline: calc(var(--spacing-groups) / -2);
+      }
     }
     &[data-glass="segments"] > [data-bar-item] {
       min-inline-size: var(--spacing-control-lg);

@@ -848,6 +848,8 @@
   const folded = $derived(
     narrow || (toolsFull > 0 && stageAcross > 0 && stageAcross < toolsFull)
   );
+  /** The stepper's name: a title in the full row, and in the folded one, short of room, a label, as the panel's own title is. */
+  const stepType = $derived(folded ? "type-label" : "type-title");
   // The full row's need, kept from while it stood: folded, the row measures its compact form.
   $effect(() => {
     const need = toolsNeed;
@@ -2030,15 +2032,20 @@
                 {#each stops as one (`${one.file}:${one.state}`)}
                   <span
                     aria-hidden="true"
-                    class="invisible col-start-1 row-start-1 min-w-0 overflow-clip text-ellipsis whitespace-nowrap type-title"
-                    >{one.name}</span
+                    class={[
+                      "invisible col-start-1 row-start-1 min-w-0 overflow-clip text-ellipsis whitespace-nowrap",
+                      stepType,
+                    ]}>{one.name}</span
                   >
                 {/each}
                 <!-- The name slides the way the step went, as the app swaps a
                      view (motion/list-swap), in a box as wide as the longest. -->
                 {#key `${frontFile}:${kept?.state}`}
                   <span
-                    class="col-start-1 row-start-1 min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-center text-tx type-title"
+                    class={[
+                      "col-start-1 row-start-1 min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-center text-tx",
+                      stepType,
+                    ]}
                     transition:stepSwap.view>{stepName}</span
                   >
                 {/key}
