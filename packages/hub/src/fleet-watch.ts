@@ -66,6 +66,7 @@
  */
 
 import { isAbsolute, relative } from "node:path";
+import { CODE_MODE_UNSAID } from "@cawco/core/ask-tools";
 import { cawcoToolOf } from "@cawco/core/cawco-tools";
 import { controllerOf } from "@cawco/core/controller";
 import type { HubEnvelope } from "@cawco/core/envelopes";
@@ -287,7 +288,7 @@ interface CauseRef {
   projectId: string;
 }
 
-/** The identity of an answer whose words name nothing (core `firstClause` empty): two of it share no cause. */
+/** The identity of an answer whose words name nothing (core `firstClause` empty, or {@link CODE_MODE_UNSAID}): two of it share no cause. */
 const NAMELESS = "clause ";
 
 /** What a signal's cause is known by, from code: its tool and its identity. */
@@ -1834,18 +1835,23 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     }
   };
 
-  /** What a call's answer is known by: a CawCo tool's by the refusal it was sent, any other's by its first clause */
-  const identityOf = (id: string, call: Pending, text: string): string =>
-    call.cawco
+  /** What a call's answer is known by: a CawCo tool's by the refusal it was sent, any other's by its first clause; {@link NAMELESS} when it says nothing. */
+  const identityOf = (id: string, call: Pending, text: string): string => {
+    if (text === CODE_MODE_UNSAID) {
+      return NAMELESS;
+    }
+    return call.cawco
       ? refusalIdentity(text, deps.heard(id, call.tool))
       : `clause ${firstClause(text)}`;
+  };
 
   /**
    * `error`: the same error identity again in recent turns, a file change
    * between or not, the errors of one batch counted once ({@link Batch}): a
    * CawCo tool's by the refusal it was sent (core `refusalIdentity`, as
    * usability feedback names it), any other's by its first clause (core
-   * `firstClause`).
+   * `firstClause`). One that names no cause
+   * ({@link NAMELESS}) is the same error as none.
    */
   const countError = (
     id: string,
@@ -1854,6 +1860,9 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     text: string
   ): void => {
     const identity = identityOf(id, call, text);
+    if (identity === NAMELESS) {
+      return;
+    }
     const since = watch.turn - FLEET_WATCH_LIMITS.errorTurns;
     watch.errors = [
       ...watch.errors.filter((each) => each.turn > since),

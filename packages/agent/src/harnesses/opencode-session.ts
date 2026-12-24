@@ -176,6 +176,7 @@ import {
   codeModeCalls,
   compactBoundary,
   compactionFailure,
+  programThrew,
   summaryId,
   toolInputOf,
   toolNameOf,
@@ -1883,9 +1884,7 @@ export class OpencodeSession implements HarnessSession {
           id,
           event.data.metadata ?? {},
           true,
-          event.type === "session.tool.failed"
-            ? errorText(event.data.error)
-            : undefined
+          programThrew(event.data)
         );
         if (this.#toolsEmitted.get(id) === "resolved") {
           break;
@@ -3451,7 +3450,7 @@ export class OpencodeSession implements HarnessSession {
       block.id,
       metadata ?? {},
       settled,
-      state.status === "error" ? errorText(state.error) : undefined
+      settled ? programThrew(state) : undefined
     );
     if (!settled) {
       this.#waitBegan(this.#runningTools, block.id);

@@ -11,7 +11,11 @@
  * agent, model and location. There are no parts: a message is whole.
  */
 
-import { ASK_USER_QUESTION, CODE_MODE_TOOL } from "@cawco/core/ask-tools";
+import {
+  ASK_USER_QUESTION,
+  CODE_MODE_TOOL,
+  CODE_MODE_UNSAID,
+} from "@cawco/core/ask-tools";
 import {
   opencodeProgramCalls,
   opencodeQuestions,
@@ -280,8 +284,7 @@ export const codeModeCalls = (
         content:
           call.status === "completed"
             ? ""
-            : (program.threw ??
-              "Failed inside its Code Mode program; OpenCode keeps no words for it."),
+            : (program.threw ?? CODE_MODE_UNSAID),
         is_error: call.status !== "completed",
       },
     };
@@ -323,20 +326,35 @@ export const toolResultOf = (
   };
 };
 
-/** What a stored program ended on when it failed or threw (a throw ends `completed`, with `metadata.error`). */
-const programThrew = (block: ToolBlock): string | undefined => {
-  const { state } = block;
-  if (state.status === "error") {
-    return errorText(state.error);
+/**
+ * What a program ended on when it failed or threw, live or stored: a failure
+ * is its error, and a throw ends `completed`, with `metadata.error` and its
+ * words as the content.
+ */
+export const programThrew = (
+  ended:
+    | { error: { message: string; type?: string } }
+    | { content?: readonly ContentBlock[]; metadata?: Record<string, unknown> }
+): string | undefined => {
+  if ("error" in ended) {
+    return errorText(ended.error);
   }
-  return state.status === "completed" && state.metadata?.error === true
-    ? String(toolContentOf(state.content))
-    : undefined;
+  if (ended.metadata?.error !== true) {
+    return;
+  }
+  const said = (ended.content ?? []).flatMap((block) =>
+    block.type === "text" ? [block.text] : []
+  );
+  return said.join("\n\n") || undefined;
 };
 
 /** A tool block of a stored message as a program's state. */
 const programOf = (block: ToolBlock): ProgramState => {
-  const threw = programThrew(block);
+  const { state } = block;
+  const threw =
+    state.status === "completed" || state.status === "error"
+      ? programThrew(state)
+      : undefined;
   return {
     id: block.id,
     ...(block.state.status === "streaming"

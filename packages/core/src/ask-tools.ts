@@ -32,6 +32,14 @@ export const ASK_USER_QUESTION = "AskUserQuestion";
  */
 export const CODE_MODE_TOOL = "execute";
 
+/**
+ * What a call of a Code Mode program reads when it failed and neither
+ * OpenCode nor the program said why. It names no cause: two calls that read
+ * it failed the same way only by chance (hub fleet-watch.ts `countError`).
+ */
+export const CODE_MODE_UNSAID =
+  "Failed inside its Code Mode program; OpenCode keeps no words for it.";
+
 /** The tool a browser ask parks under (hub pending.ts `askEnvelope`). */
 export const BROWSER_ASK_TOOL = "mcp__cawco__browser_ask";
 
