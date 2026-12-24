@@ -3850,11 +3850,13 @@ export const projectFolderRoutes = (
             edit: OFFICE_EDIT,
           }),
         },
-        async ({ params, body }) => {
+        async ({ params, body, request, server }) => {
           const missing = unknown(params.id);
           if (missing) {
             return missing;
           }
+          // A large workbook's edit runs past the server's idle timer.
+          server?.timeout(request, 0);
           const edited = await editOfficeFile(
             params.id,
             body.path,
