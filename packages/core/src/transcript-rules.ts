@@ -40,6 +40,7 @@ import {
   CONTINUATION_ORIGIN,
 } from "./harness/kinds";
 import {
+  isCutTag,
   parseArtifactNotice,
   parseDelegateAsk,
   parseDelegateWaitNotice,
@@ -50,6 +51,7 @@ import {
   parseUndelivered,
   parseWorkflowNotice,
   parseWorkflowStep,
+  withoutReminders,
 } from "./injected";
 import { invariant } from "./invariant";
 import { isRecord } from "./is-record";
@@ -1753,7 +1755,9 @@ function firstPlainLine(text: string): string {
  * What an entry that opens a main-loop turn said, and null for everything else —
  * including the user-role entries that carry nothing but a tool result, and the
  * harness's line closing a turn it was stopped in ({@link interruptLine}).
- * A turn that was nothing but an image still opened one.
+ * A turn that was nothing but an image still opened one. Its words are its
+ * sender's alone, without CawCo's reminder to the agent after them; an entry
+ * that is a reminder and nothing else is the harness's notice, kept whole.
  */
 export function turnStart(
   entry: SessionMessage
@@ -1766,7 +1770,7 @@ export function turnStart(
   if ((text === null && !images) || interruptLine(text)) {
     return null;
   }
-  return { text: text ?? "", images };
+  return { text: withoutReminders(text ?? "") || (text ?? ""), images };
 }
 
 /**
@@ -1975,6 +1979,25 @@ export function sentRow(
       ...userBody(text, transcriptUserImages(message), harnessNoteOf(message)),
     }
   );
+}
+
+/**
+ * What a stored message says in its sender's words: none of what CawCo put
+ * around them (its reminder blocks, the marker a hand-off, a report or a rule
+ * opens with), nor what they attached. Empty for a message that is CawCo's or
+ * its harness's own word whole.
+ */
+export function saidIn(text: string): string {
+  if (isCutTag(text)) {
+    return "";
+  }
+  const row = sentRow(withoutReminders(text), undefined, {
+    id: "",
+    instanceId: "",
+  });
+  return row.type === "ui.system_note" || typeof row.content !== "string"
+    ? ""
+    : row.content;
 }
 
 /**

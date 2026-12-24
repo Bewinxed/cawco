@@ -119,15 +119,32 @@ export function readMarkerTag(text: string): MarkerTag | null {
   return { kind: tag[1], fields, rest: text.slice(tag[0].length) };
 }
 
+/** `text` without the "…" a harness catalog ends a first prompt it cut short with; undefined for one it did not. */
+const cutShort = (text: string): string | undefined => {
+  const end = text.trimEnd();
+  return end.endsWith("…") ? end.slice(0, -1).trimEnd() : undefined;
+};
+
 /**
  * The text after the line a reader reads (`line`, built again from the tag's
  * fields), trimmed: that line is passed over, never parsed. A line whose
- * break a harness catalog folded to spaces is passed over all the same.
+ * break a harness catalog folded to spaces is passed over all the same, and
+ * so is one it cut short, with nothing after it.
  */
 const afterLine = (rest: string, line: string): string => {
   const head = line.trimEnd();
+  const cut = cutShort(rest);
+  if (cut !== undefined && head.startsWith(cut)) {
+    return "";
+  }
   return (rest.startsWith(head) ? rest.slice(head.length) : rest).trim();
 };
+
+/** Whether `text` opens with a tag its catalog cut short, so nothing after it is there. */
+export const isCutTag = (text: string): boolean =>
+  text.startsWith("[cawco:") &&
+  cutShort(text) !== undefined &&
+  readMarkerTag(text) === null;
 
 /**
  * The two lines a send to a project's conversation opens with (hub caw.ts
@@ -819,6 +836,9 @@ const whereTheyAre = (said: PresenceSaid): string => {
   }
 };
 
+const REMINDER_OPEN = "<system-reminder>";
+const REMINDER_CLOSE = "</system-reminder>";
+
 /**
  * `text` with CawCo's `lines` to the agent after it, in one
  * `<system-reminder>` block, each a paragraph: the session reads them, and a
@@ -828,7 +848,37 @@ const whereTheyAre = (said: PresenceSaid): string => {
 const withReminder = (text: string, lines: readonly string[]): string =>
   lines.length === 0
     ? text
-    : `${text}${text ? "\n\n" : ""}<system-reminder>\n${lines.join("\n\n")}\n</system-reminder>`;
+    : `${text}${text ? "\n\n" : ""}${REMINDER_OPEN}\n${lines.join("\n\n")}\n${REMINDER_CLOSE}`;
+
+/**
+ * `text` as its sender wrote it: every reminder block its session read in it
+ * ({@link withReminder}) taken off, and one a harness's listing cut short,
+ * which runs to that listing's "…". A tag with neither end is the sender's.
+ */
+export const withoutReminders = (text: string): string => {
+  const kept: string[] = [];
+  let at = 0;
+  for (;;) {
+    const open = text.indexOf(REMINDER_OPEN, at);
+    const close = open < 0 ? -1 : text.indexOf(REMINDER_CLOSE, open);
+    if (close < 0) {
+      const cut = cutShort(text)?.slice(at);
+      // The block, or its tag alone, is where the listing stopped.
+      const from = open < 0 ? (cut?.lastIndexOf("<") ?? -1) : open - at;
+      const cutIn =
+        cut !== undefined &&
+        from >= 0 &&
+        (open >= 0 || REMINDER_OPEN.startsWith(cut.slice(from)));
+      if (at === 0 && !cutIn) {
+        return text;
+      }
+      kept.push(cutIn ? text.slice(at, at + from) : text.slice(at));
+      return kept.join("").trimEnd();
+    }
+    kept.push(text.slice(at, open).trimEnd());
+    at = close + REMINDER_CLOSE.length;
+  }
+};
 
 /** A message's content with `lines` in one reminder block after its last text ({@link withReminder}). */
 export const remindedContent = (

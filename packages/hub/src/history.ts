@@ -23,6 +23,7 @@ import type { SendRecord, SessionMessage } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
 import { SessionMessageSchema } from "@cawco/core/stored-shapes";
 import type { ToolStatus } from "@cawco/core/tools";
+import { transcriptUserText } from "@cawco/core/transcript-rules";
 import type {
   TranscriptWhere,
   TranscriptWindow,
@@ -149,25 +150,8 @@ export const userTurnText = (message: unknown): string | undefined => {
   if (!isRecord(message) || message.type !== "user") {
     return undefined;
   }
-  const content = isRecord(message.message)
-    ? message.message.content
-    : undefined;
-  const text =
-    typeof content === "string"
-      ? content
-      : // biome-ignore lint/style/noNestedTernary: content is either a block array or absent — two mutually exclusive shapes on the wire, not a simplifiable condition.
-        Array.isArray(content)
-        ? content
-            .flatMap((block: unknown) =>
-              isRecord(block) &&
-              block.type === "text" &&
-              typeof block.text === "string"
-                ? [block.text]
-                : []
-            )
-            .join("\n")
-        : "";
-  return text.trim() ? text : undefined;
+  const text = transcriptUserText(message.message);
+  return text?.trim() ? text : undefined;
 };
 
 /**

@@ -20,6 +20,7 @@ import type { NeutralSessionInfo } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
 import { DAY_MS, HOUR_MS } from "@cawco/core/time";
 import { deriveTitleFromFirstMessage } from "@cawco/core/title";
+import { saidIn } from "@cawco/core/transcript-rules";
 import type { StageKind } from "@cawco/core/views";
 import type {
   FindArtifactRow,
@@ -356,7 +357,7 @@ export const storedEntry = (
       ...field("title", title),
       ...field(
         "purpose",
-        [info.firstPrompt?.slice(0, PURPOSE_CHARS), info.gitBranch]
+        [saidIn(info.firstPrompt ?? "").slice(0, PURPOSE_CHARS), info.gitBranch]
           .filter(Boolean)
           .join("\n")
       ),
