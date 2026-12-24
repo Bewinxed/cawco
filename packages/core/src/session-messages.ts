@@ -576,6 +576,8 @@ export interface NeutralAssistantMessage {
    */
   limitResetsAt?: number;
   message: {
+    /** The model's message this frame is of, where its harness names it: Claude's stream sends one frame per content block, each with a `uuid` of its own and all of one message with this id. */
+    id?: string;
     model?: string;
     content: NeutralAssistantBlock[];
     /** Claude: the request's own tokens, as its API answered them (null where it counted none). */
