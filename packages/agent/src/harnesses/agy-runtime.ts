@@ -153,6 +153,7 @@ import {
   closingStep,
   lastStep,
   promptSteps,
+  errorAfter,
   streamedError,
   type TurnFault,
   tailSteps,
@@ -1045,15 +1046,22 @@ class AgySession {
   /**
    * Whether a part of agy's reply is the `error` that ended the turn, which
    * the turn's end says in CawCo's words, so it is none of the model's.
-   * agy's `Stop` hook told that end just before; in agy's own home, where
-   * no hook runs, this part is what tells it.
+   * agy's `Stop` hook told that end just before, or, for an error of agy's
+   * own before any model call (its toolbox did not build), the error step it
+   * wrote; in agy's own home, where no hook runs, this part is what tells it.
    */
   #failedAloud(error: string | undefined): boolean {
     const turn = this.#turn;
-    if (
-      error === undefined ||
-      !(this.#own || turn === undefined || turn.error !== undefined)
-    ) {
+    if (error === undefined) {
+      return false;
+    }
+    const ended =
+      this.#own ||
+      turn === undefined ||
+      turn.error !== undefined ||
+      (this.sessionId !== null &&
+        errorAfter(this.#steps(), this.sessionId, turn.after) !== undefined);
+    if (!ended) {
       return false;
     }
     if (turn) {
