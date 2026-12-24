@@ -56,7 +56,6 @@
  * app, which is why the clear goes every way at once.
  */
 import { createHash } from "node:crypto";
-import { networkInterfaces } from "node:os";
 import { machineLabel } from "@cawco/core/machine-names";
 import {
   AWAY_AFTER_DEFAULT_MS,
@@ -82,12 +81,11 @@ import { MachineStateSchema } from "@cawco/core/stored-shapes";
 import { DAY_MS, HOUR_MS } from "@cawco/core/time";
 import { presenceLogWords } from "@cawco/core/words/presence-log";
 import { Elysia, t } from "elysia";
+import { isOwnAddress, requestAddressOf } from "./client-address";
 import type { DbShape } from "./db";
 import type { AwayStretch, PresenceClientRow } from "./db/presence";
-import { addressOf } from "./hub-auth";
 import type { HubLifetimeShape } from "./lifetime";
 import type { RegistryShape } from "./registry";
-import { askedFrom } from "./relay-journey";
 
 /** How often expired clients are swept, and the away clock read. */
 const SWEEP_MS = 10_000;
@@ -528,19 +526,6 @@ export interface NotificationsServices {
   readonly lifetime: HubLifetimeShape;
   readonly registry: RegistryShape;
 }
-
-/** 127.0.0.0/8 or ::1, as {@link plainAddress} leaves it. */
-const LOOPBACK_V4 = /^127\./u;
-const isLoopback = (address: string): boolean =>
-  address === "::1" || LOOPBACK_V4.test(address);
-
-/** Every address the hub's own computer holds, on any interface. */
-const ownAddresses = (): Set<string> =>
-  new Set(
-    Object.values(networkInterfaces()).flatMap((faces) =>
-      (faces ?? []).map((face) => plainAddress(face.address))
-    )
-  );
 
 export const createNotifications = ({
   db,
@@ -1219,16 +1204,16 @@ export const createNotifications = ({
      * came from that address: a browser on a machine reaches the hub from
      * the address its agent does, straight or through that agent's loopback
      * dashboard (agent hub-loopback.ts). Two machines behind one address
-     * (one NAT) tie to neither. `address` is what a proxy in front says the
-     * browser asked from ({@link askedFrom}), so a page through Cloudflare
-     * ties to no machine.
+     * (one NAT) tie to neither. `address` is client-address.ts
+     * `clientAddressOf`'s: what a proxy in front says the browser asked
+     * from, so a page through Cloudflare ties to no machine.
      */
     machineAt(address: string | null): string | null {
       if (!address) {
         return null;
       }
       const plain = plainAddress(address);
-      if (isLoopback(plain) || ownAddresses().has(plain)) {
+      if (isOwnAddress(plain)) {
         return hubMachineId();
       }
       const matched = registry.machineIds().filter((id) => {
@@ -1493,9 +1478,7 @@ export const notificationRoutes = (db: DbShape, notifications: Notifications) =>
       ({ body, request, server }) => {
         notifications.presence(
           body,
-          notifications.machineAt(
-            askedFrom(request.headers, addressOf(server, request))
-          )
+          notifications.machineAt(requestAddressOf(server, request))
         );
         return { ok: true };
       }
@@ -1521,9 +1504,7 @@ export const notificationRoutes = (db: DbShape, notifications: Notifications) =>
     )
     .get("/api/person", ({ request, server }): PersonRead => ({
       ...notifications.view(),
-      thisMachine: notifications.machineAt(
-        askedFrom(request.headers, addressOf(server, request))
-      ),
+      thisMachine: notifications.machineAt(requestAddressOf(server, request)),
     }))
     .post(
       "/api/person/away",

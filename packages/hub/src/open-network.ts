@@ -24,13 +24,14 @@ import { runCaptured } from "@cawco/core/run-captured";
 import { standalone } from "@cawco/core/runtime";
 import { listensWords } from "@cawco/core/words/listens";
 import { Elysia, problem } from "elysia";
+import { addressOf } from "./client-address";
 import {
   DASHBOARD_PORT,
   HUB_ALWAYS_PAIRS,
   HUB_LISTENS,
   HUB_PORT,
 } from "./config";
-import { addressOf, type HubAuthShape } from "./hub-auth";
+import type { HubAuthShape } from "./hub-auth";
 import { joinAddresses } from "./join";
 
 /** What `GET /api/listens` answers. */

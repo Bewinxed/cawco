@@ -59,11 +59,6 @@ import { createHash, randomBytes, randomInt } from "node:crypto";
 import { ARTIFACT_SESSION_PATH } from "@cawco/core/artifact-session";
 import { pageOrigin } from "@cawco/core/browser-gate";
 import {
-  CLIENT_ADDRESS_HEADER,
-  DASHBOARD_RELAY_HEADER,
-  dashboardRelayToken,
-} from "@cawco/core/dashboard-relay";
-import {
   BROWSER_PASS_SCHEME,
   type CallerKind,
   type DeviceKind,
@@ -84,7 +79,6 @@ import {
   WAY_IN_MS,
   type WaitingMachine,
 } from "@cawco/core/hub-auth";
-import { isLoopbackHost } from "@cawco/core/hub-listens";
 import { INSTALL_CODE_HEADER } from "@cawco/core/install";
 import { httpProof, sameMac, socketProof } from "@cawco/core/machine-key";
 import { pageKeyOf } from "@cawco/core/page-key";
@@ -98,6 +92,12 @@ import {
 import { Context } from "effect";
 import { Elysia, problem, t } from "elysia";
 import type { WriteKeyring } from "./artifacts/write-key";
+import {
+  addressOf,
+  clientAddressOf,
+  type HeaderReader,
+  requestAddressOf,
+} from "./client-address";
 import { cookieReads } from "./cookie-reads";
 import type { HubAuthDb } from "./db/hub-auth";
 import { hidden } from "./hidden";
@@ -108,8 +108,6 @@ import {
   fleetSettingWrite,
   personActOf,
 } from "./person-acts";
-import { hubSecrets } from "./secret-box";
-import { SSH_FORWARD_HEADER, viaSshForward } from "./ssh-door";
 
 /** A machine's own row, which its join wait reads (cli await-joined.ts). */
 const AGENT_ROW = /^\/api\/agents\/([^/]+)$/u;
@@ -498,45 +496,6 @@ const pageOlder = () =>
 const keyHeld = () =>
   problem(409, { code: "page-key-held", detail: PAIRING_REQUIRED });
 
-/** A header reader: a Request's, or a socket's plain record. */
-type Headers = (name: string) => string | null | undefined;
-
-/** The address a request came from, as Bun's server read it. */
-export const addressOf = (
-  server: {
-    requestIP: (request: Request) => { address: string } | null;
-  } | null,
-  request: Request
-): string | null => server?.requestIP(request)?.address ?? null;
-
-let relayToken: string | undefined;
-
-/** Whether a request carries the dashboard's server's proof (core dashboard-relay.ts). */
-const fromDashboard = (header: Headers): boolean => {
-  const said = header(DASHBOARD_RELAY_HEADER);
-  if (!said) {
-    return false;
-  }
-  relayToken ??= dashboardRelayToken(hubSecrets().derive);
-  return sameMac(relayToken, said);
-};
-
-/**
- * The address a request came from: `address`, the connection's own, or, on a
- * request the dashboard's server or the SSH door proves it relayed, the one
- * it names. Any program on this computer reaches the hub from loopback, so
- * an address named without that proof is not read.
- */
-export const clientAddressOf = (
-  header: Headers,
-  address: string | null
-): string | null =>
-  (address !== null &&
-  isLoopbackHost(address) &&
-  (viaSshForward(header(SSH_FORWARD_HEADER)) || fromDashboard(header))
-    ? header(CLIENT_ADDRESS_HEADER)
-    : undefined) ?? address;
-
 export const createHubAuth = ({
   alwaysPairs,
   browserPass,
@@ -829,7 +788,7 @@ export const createHubAuth = ({
   };
 
   /** The paired browser whose cookie a request carries, key or none. */
-  const browserOf = (header: Headers, address: string | null) =>
+  const browserOf = (header: HeaderReader, address: string | null) =>
     ownerCookieTokens(header("cookie"))
       .map((token) => deviceOf(token, address))
       .find((one) => one?.kind === "browser")?.device;
@@ -842,7 +801,7 @@ export const createHubAuth = ({
    * that device's.
    */
   const personOf = (
-    header: Headers,
+    header: HeaderReader,
     address: string | null
   ): Extract<Caller, { kind: "owner" | "reader" }> | undefined => {
     const token = ownerTokenOf(header("authorization"));
@@ -887,7 +846,7 @@ export const createHubAuth = ({
    * device holds, and a cookie with no key) is the owner.
    */
   const classify = (
-    header: Headers,
+    header: HeaderReader,
     method: string,
     path: string,
     address: string | null
@@ -1020,7 +979,7 @@ export const createHubAuth = ({
    */
   const gate = (request: Request, address: string | null, set: RouteSet) => {
     const path = new URL(request.url).pathname;
-    const header: Headers = (name) => request.headers.get(name);
+    const header: HeaderReader = (name) => request.headers.get(name);
     // A command route's join wait asks after its own row with its install's
     // code, admitted or not: the code is heard before anything is refused.
     const code = request.method === "GET" ? header(INSTALL_CODE_HEADER) : null;
@@ -1424,7 +1383,7 @@ export const createHubAuth = ({
     if (known) {
       return known;
     }
-    const header: Headers = (name) => request.headers.get(name);
+    const header: HeaderReader = (name) => request.headers.get(name);
     return classify(
       header,
       request.method,
@@ -1541,8 +1500,8 @@ export const createHubAuth = ({
                 "This hub trusts its network, so there is nothing to pair: every device on it reaches the fleet.",
             });
           }
-          const header: Headers = (named) => request.headers.get(named);
-          const address = clientAddressOf(header, addressOf(server, request));
+          const header: HeaderReader = (named) => request.headers.get(named);
+          const address = requestAddressOf(server, request);
           const known =
             body.kind === "browser" ? browserOf(header, address) : undefined;
           if (body.kind === "browser" && !pageKeyOf(header)) {
@@ -1593,7 +1552,7 @@ export const createHubAuth = ({
         "/api/pair/enter",
         { body: t.Object({ token: t.String({ minLength: 1 }) }) },
         ({ body, request, server, set }) => {
-          const header: Headers = (name) => request.headers.get(name);
+          const header: HeaderReader = (name) => request.headers.get(name);
           const key = pageKeyOf(header);
           if (!key) {
             // The link stays good: the page that is loaded again takes it.
@@ -1605,7 +1564,7 @@ export const createHubAuth = ({
               detail: WAY_IN_SPENT,
             });
           }
-          const address = clientAddressOf(header, addressOf(server, request));
+          const address = requestAddressOf(server, request);
           const known = browserOf(header, address);
           if (known) {
             bind(request, known.id, key, false);

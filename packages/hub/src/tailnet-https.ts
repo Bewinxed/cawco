@@ -528,7 +528,7 @@ const readAt = (request: Request, reached: string): Request => {
  * page origin it tells the hub: a browser on the name is `https://<name>`,
  * one on the agent's relay `http://localhost:<port>`, as each page's Origin
  * says. `X-Forwarded-For` is the address that reached this listener, so the
- * hub ties the browser to its machine (relay-journey.ts `askedFrom`) where
+ * hub ties the browser to its machine (client-address.ts) where
  * the connection itself says loopback. Answers go back as they came,
  * compressed or not, each chunk as it is written.
  *
