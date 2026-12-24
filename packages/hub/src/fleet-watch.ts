@@ -7,11 +7,11 @@
  * - **Detectors** read each session's stream as it arrives, in code, no
  *   model ({@link FLEET_WATCH_LIMITS}), each call paired with its result by
  *   its tool_use id: the same call answered the same way three times in a
- *   row (`repeat`; calls of one message count once, and a result that only
- *   acknowledges its call, core `acknowledgesOnly`, never); the same error
- *   identity three times in recent turns, a file change between or not
- *   (`error`: a CawCo tool's by the refusal it was sent, core
- *   `refusalIdentity`, any other's by its first clause, `firstClause`;
+ *   row (`repeat`; a result that only acknowledges its call, core
+ *   `acknowledgesOnly`, never); the same error identity three times in
+ *   recent turns, a file change between or not (calls sent together count
+ *   once toward either, {@link Batch}) (`error`: a CawCo tool's by the
+ *   refusal it was sent, core `refusalIdentity`, any other's by its first clause, `firstClause`;
  *   never CawCo's word that a machine was slow or away, core
  *   `isMachineSilence`); the same change landing on a file a third time
  *   (`flip`); the agent's word that a turn failed the same way again
@@ -325,6 +325,8 @@ interface Evidence {
 interface Pending {
   /** Its input as it was made, the model's own `description` left out: what an acknowledgement echoes (core `acknowledgesOnly`). */
   asked: Record<string, unknown>;
+  /** The batch it was sent in ({@link Batch}): calls of one count once toward `repeat` and `error`. */
+  batch: number;
   /** Whether it is CawCo's own tool. */
   cawco: boolean;
   /** Its changes to files, when it changes files. */
@@ -333,8 +335,6 @@ interface Pending {
   input: string;
   /** Its identity: name and input. */
   key: string;
-  /** The assistant message it was made in: calls of one message count once toward `repeat`. */
-  message: number;
   /** How many to-dos its list says are done, when it writes one. */
   todosDone?: number;
   /** Its name as fleet watch reads it: a CawCo tool's own, else lowercased. */
@@ -343,28 +343,42 @@ interface Pending {
   wait: boolean;
 }
 
+/**
+ * Calls the session sent before it could react to any of them: those of one
+ * message, by the harness's own id for it, and, where frames carry none,
+ * those sent before a result came back.
+ */
+interface Batch {
+  /** A result has come back since it began. */
+  answered: boolean;
+  /** Its message's id, where the harness names it. */
+  message?: string;
+  /** Its place among the session's batches. */
+  number: number;
+}
+
 interface Watch {
+  /** The batch its last call was sent in. */
+  batch: Batch;
   /** Its turn runs now, as its last pulse said. */
   busy: boolean;
   /** Whether this turn made a call of its own. */
   called: boolean;
   episode?: Episode;
-  /** Errors by their identity, each with the turn it came in and the tool that gave it. */
-  errors: { identity: string; tool: string; turn: number }[];
+  /** Errors by their identity, each with its call's batch, the turn it came in and the tool that gave it. */
+  errors: { batch: number; identity: string; tool: string; turn: number }[];
   /** What each open signal saw last: what rung 1 quotes. */
   evidence: Map<FleetWatchSignal, Evidence>;
   /** Each file's changes that landed, by their key, with how many times each did. */
   files: Map<string, Map<string, number>>;
   /** Jev's question is out. */
   jevInFlight: boolean;
-  /** The last call answered and its result, how many times in a row, and its message. */
-  last?: { count: number; key: string; message: number };
+  /** The last call answered and its result, how many times in a row, and its batch. */
+  last?: { batch: number; count: number; key: string };
   /** ms epoch of the last frame the session streamed. */
   lastOutputAt: number;
   /** How many of the oldest entries were let go of to make room, since it was last taken. */
   leftOut: number;
-  /** Assistant messages so far, numbering each call's. */
-  messages: number;
   /** Open signals, by kind, with their line. */
   open: Map<FleetWatchSignal, string>;
   /** Its calls waiting for their results, by tool_use id. */
@@ -489,6 +503,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       return found;
     }
     const made: Watch = {
+      batch: { answered: true, number: 0 },
       busy: false,
       called: false,
       evidence: new Map(),
@@ -498,7 +513,6 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       jevInFlight: false,
       lastOutputAt: Date.now(),
       leftOut: 0,
-      messages: 0,
       open: new Map(),
       pending: new Map(),
       progress: false,
@@ -1721,12 +1735,24 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
 
   // --- the stream ----------------------------------------------------------------
 
+  /** The batch a message's calls are in: the last one's while it is the same message, or nothing of that batch came back; else a new one. */
+  const batchOf = (
+    watch: Watch,
+    { message, uuid }: NeutralMessage & { type: "assistant" }
+  ): number => {
+    const id = message.id ?? uuid;
+    const { answered: back, message: last, number } = watch.batch;
+    if (back && (id === undefined || id !== last)) {
+      watch.batch = { answered: false, message: id, number: number + 1 };
+    }
+    return watch.batch.number;
+  };
+
   /** Calls, each kept until its result comes (observeResults): a call alone is no evidence. */
   const observeCalls = (
     watch: Watch,
     message: NeutralMessage & { type: "assistant" }
   ) => {
-    watch.messages += 1;
     for (const block of message.message.content) {
       if (block.type === "text" && block.text.trim()) {
         const said = clip(block.text.trim(), SAID_LIMIT);
@@ -1740,14 +1766,14 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
         continue;
       }
       note(watch, clip(`→ ${block.name} ${stable(block.input)}`, ENTRY_LIMIT));
-      const call = pendingOf(block.name, block.input, watch.messages);
+      const call = pendingOf(block.name, block.input, batchOf(watch, message));
       watch.called ||= !call.wait;
       watch.pending.set(block.id, call);
     }
   };
 
   /** A call as it waits for its result. */
-  const pendingOf = (name: string, raw: unknown, message: number): Pending => {
+  const pendingOf = (name: string, raw: unknown, batch: number): Pending => {
     const input = isRecord(raw) ? raw : {};
     const own = cawcoToolOf(name);
     const lower = name.toLowerCase();
@@ -1762,7 +1788,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       key: callKey(name, input),
       tool: own ?? lower,
       cawco: own !== undefined,
-      message,
+      batch,
       wait: own !== undefined && DESIGNED_WAITS.has(own),
       changes: FILE_CHANGE_TOOLS.has(lower) ? changesOf(input) : [],
       ...(done === undefined ? {} : { todosDone: done }),
@@ -1771,7 +1797,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
 
   /**
    * `repeat`: the same call answered the same way, in a row; calls of one
-   * message count once. A result that only acknowledges its call (core
+   * batch count once. A result that only acknowledges its call (core
    * `acknowledgesOnly`: a browser's key press, its hover) says nothing of
    * what changed, so it counts toward no row and ends the one before it.
    */
@@ -1789,14 +1815,14 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       return;
     }
     if (watch.last?.key !== key) {
-      watch.last = { key, count: 1, message: call.message };
+      watch.last = { key, count: 1, batch: call.batch };
       closeSignals(watch, ["repeat"]);
       return;
     }
-    if (watch.last.message === call.message) {
+    if (watch.last.batch === call.batch) {
       return;
     }
-    watch.last = { key, count: watch.last.count + 1, message: call.message };
+    watch.last = { key, count: watch.last.count + 1, batch: call.batch };
     if (watch.last.count >= FLEET_WATCH_LIMITS.sameCall) {
       watch.evidence.set("repeat", evidence);
       watch.seen.set("repeat", {
@@ -1808,7 +1834,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     }
   };
 
-  /** What a call's answer is known by: a CawCo tool's by the refusal it was sent, any other's by its first clause. */
+  /** What a call's answer is known by: a CawCo tool's by the refusal it was sent, any other's by its first clause */
   const identityOf = (id: string, call: Pending, text: string): string =>
     call.cawco
       ? refusalIdentity(text, deps.heard(id, call.tool))
@@ -1816,9 +1842,10 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
 
   /**
    * `error`: the same error identity again in recent turns, a file change
-   * between or not: a CawCo tool's by the refusal it was sent (core
-   * `refusalIdentity`, as usability feedback names it), any other's by its
-   * first clause (core `firstClause`).
+   * between or not, the errors of one batch counted once ({@link Batch}): a
+   * CawCo tool's by the refusal it was sent (core `refusalIdentity`, as
+   * usability feedback names it), any other's by its first clause (core
+   * `firstClause`).
    */
   const countError = (
     id: string,
@@ -1830,10 +1857,9 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     const since = watch.turn - FLEET_WATCH_LIMITS.errorTurns;
     watch.errors = [
       ...watch.errors.filter((each) => each.turn > since),
-      { identity, tool: call.tool, turn: watch.turn },
+      { batch: call.batch, identity, tool: call.tool, turn: watch.turn },
     ];
-    const same = watch.errors.filter((each) => each.identity === identity);
-    if (same.length >= FLEET_WATCH_LIMITS.sameError) {
+    if (timesFailed(watch, identity) >= FLEET_WATCH_LIMITS.sameError) {
       watch.evidence.set("error", {
         tool: call.tool,
         input: call.input,
@@ -1849,17 +1875,22 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     }
   };
 
+  /** How many of the kept errors with `identity` the session could have reacted to: one per batch. */
+  const timesFailed = (watch: Watch, identity: string): number =>
+    new Set(
+      watch.errors.flatMap((each) =>
+        each.identity === identity ? [each.batch] : []
+      )
+    ).size;
+
   /** `error` while its errors stand at the limit in the window: a tool that answered clean, or turns gone by, close it. */
   const settleErrors = (watch: Watch): void => {
     const since = watch.turn - FLEET_WATCH_LIMITS.errorTurns;
     watch.errors = watch.errors.filter((each) => each.turn > since);
-    const counts = new Map<string, number>();
-    for (const each of watch.errors) {
-      counts.set(each.identity, (counts.get(each.identity) ?? 0) + 1);
-    }
     if (
-      ![...counts.values()].some(
-        (count) => count >= FLEET_WATCH_LIMITS.sameError
+      !watch.errors.some(
+        ({ identity }) =>
+          timesFailed(watch, identity) >= FLEET_WATCH_LIMITS.sameError
       )
     ) {
       closeSignals(watch, ["error"]);
@@ -1914,6 +1945,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       if (block.type !== "tool_result") {
         continue;
       }
+      watch.batch.answered = true;
       const call = watch.pending.get(block.tool_use_id);
       watch.pending.delete(block.tool_use_id);
       const text = resultText(block.content).trim();
@@ -2041,6 +2073,8 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     watch.called = false;
     watch.progress = false;
     watch.pending.clear();
+    // What it sends next, it sends knowing how this turn ended.
+    watch.batch.answered = true;
     closeSignals(watch, ["stall"]);
     // An interrupted turn is a person's or a steward's hand, not the session's work.
     if (result.subtype === "aborted") {
