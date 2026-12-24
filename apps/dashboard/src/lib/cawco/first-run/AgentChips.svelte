@@ -2,8 +2,12 @@
   /**
    * The agents found on the computer, one picked: each its mark and name,
    * and what a start on it still needs (a sign-in, its install under way).
-   * One alone says nothing of its sign-in: the act beside it does.
+   * One alone says nothing of its sign-in: the act beside it does. On a
+   * phone they stand in one row that scrolls past the edge, as the folders
+   * over them do: wrapped, three of them took the room the request is typed
+   * in on a 390px phone in Safari.
    */
+  import { bringIntoStrip } from "@cawco/core/bring-into-view";
   import { firstRunWords } from "@cawco/core/words/onboarding";
   import { RadioGroup } from "bits-ui";
   import {
@@ -59,7 +63,10 @@
 {:else}
   <RadioGroup.Root
     aria-label={words.label}
-    class={chipsVariants({ class: "min-w-0" })}
+    class={chipsVariants({
+      class:
+        "min-w-0 max-desk:-mx-inset max-desk:flex-nowrap max-desk:overflow-x-auto max-desk:-my-items max-desk:overflow-y-clip max-desk:fold-room-items max-desk:px-inset max-desk:pt-items max-desk:no-scrollbar max-desk:scroll-px-inset",
+    })}
     onValueChange={(kind) => {
       const picked = flow.agents?.find((one) => one.kind === kind);
       if (picked) {
@@ -67,11 +74,21 @@
       }
     }}
     value={flow.agent?.kind ?? ""}
+    {@attach (row) => {
+      // The one picked is in view, picked by a press or for the person.
+      const { agent } = flow;
+      if (agent) {
+        const picked = row.querySelector("[data-state=checked]");
+        if (picked) {
+          bringIntoStrip(picked);
+        }
+      }
+    }}
   >
     {#each flow.agents ?? [] as one, index (one.kind)}
       <RadioGroup.Item
         class={chipVariants({
-          class: "items-center motion-safe:animate-ns-sec",
+          class: "flex-none items-center motion-safe:animate-ns-sec",
         })}
         style="--delay: {staggered(index)}"
         value={one.kind}

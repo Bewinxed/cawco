@@ -6250,19 +6250,25 @@
   letter-spacing: var(--tracking-tight);
   line-height: var(--leading-display);
 }
-/* The room a screen's line stands in, on its foot: as many lines as the
-   longest one takes (a provider's long name, an address), so what stands
-   under it stays where it is while the line changes, and a long one grows
-   upward. The page's top room gives back what a usual line leaves empty
-   (`--spacing-first-top`). */
+/* What a screen asks, over what answers it. Its first row is the room its line
+   stands in, on its foot: as many lines as the longest one takes (a provider's
+   long name, an address), so what stands under it stays where it is while the
+   line changes, and a long one grows upward. The page's top room gives back
+   what a usual line leaves empty (`--spacing-first-top`), and where a keyboard
+   leaves the page shorter than what it holds, that empty part goes first. */
+@utility first-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(min-content, calc(var(--leading-display) * 3));
+  align-content: start;
+  @variant desk {
+    grid-template-rows: minmax(min-content, calc(var(--leading-display) * 2));
+  }
+}
 @utility first-line-room {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  min-block-size: calc(var(--leading-display) * 3);
-  @variant desk {
-    min-block-size: calc(var(--leading-display) * 2);
-  }
 }
 /* The request: at the line's size while it is short, a step down each time
    it runs long (`data-size`), so it stays in view whole. */
