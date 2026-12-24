@@ -73,12 +73,12 @@
       return said.which(flow.agent?.name ?? "");
     }
     if (signing.approving) {
-      return said.approve(account);
+      return said.inTab(account);
     }
     const { flow: way } = signing;
     if (way instanceof SigninFlow) {
       if (way.phase === "opening") {
-        return said.approve(account);
+        return said.inTab(account);
       }
       return way.url ? said.paste(account) : said.closed(account);
     }
@@ -151,8 +151,15 @@
       return { label: said.readying(agent.name), busy: true };
     }
     if (flow.signedOut) {
+      const { accountName } = flow;
+      let label: string = said.signInAndStart;
+      if (!accountName) {
+        label = said.chooseAccount;
+      } else if (empty) {
+        label = said.signIn(accountName);
+      }
       return {
-        label: empty ? said.signIn(flow.accountName) : said.signInAndStart,
+        label,
         busy: false,
         run: () => flow.send(),
       };
@@ -356,6 +363,7 @@
             </p>
           {:else if screen === "ask"}
             <RequestField
+              asked={!asksSignIn}
               busy={flow.starting}
               draft={draft.prompt}
               folder={flow.place}

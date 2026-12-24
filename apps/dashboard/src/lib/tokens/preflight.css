@@ -357,6 +357,7 @@
 )::before,
 :where(.reduced-transparency\:before\:backdrop-filter-none)::before,
 :where(.reduced-transparency\:before\:edge-ink-tx-2)::before,
+:where(.rest-caret:has(textarea:placeholder-shown:not(:focus)))::before,
 :where(.side-bottom\:before\:bottom-0[data-side="bottom"])::before,
 :where(.side-bottom\:before\:inset-x-0[data-side="bottom"])::before,
 :where(.side-bottom\:before\:rounded-b-none[data-side="bottom"])::before,
