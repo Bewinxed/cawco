@@ -48,6 +48,7 @@
  *   ends.
  */
 
+import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import {
@@ -56,6 +57,7 @@ import {
   client,
   methods,
   type NewSessionRequest,
+  RequestError,
   type RequestPermissionRequest,
   type RequestPermissionResponse,
   type SessionNotification,
@@ -70,6 +72,7 @@ import type {
 import type { ModelInfo } from "@cawco/core/harness/kinds";
 import { type SharedMode, sharedModeNamed } from "@cawco/core/harness/modes";
 import { AGY_APP_DATA, agyOwnCarryHome } from "@cawco/core/paths/harnesses";
+import { conversationGone } from "@cawco/core/relaunch";
 import {
   CONTROL_CONTEXT_USAGE,
   CONTROL_INTERRUPT,
@@ -154,7 +157,12 @@ import {
   turnFault,
 } from "./agy-outcome";
 import { sendRefusal } from "./agy-pictures";
-import { accountStore, applyAgyDeletes } from "./agy-store-files";
+import {
+  accountStore,
+  applyAgyDeletes,
+  conversationDatabase,
+  ownStore,
+} from "./agy-store-files";
 import {
   type Written,
   type WrittenAt,
@@ -189,6 +197,12 @@ interface AgyHostContext {
   /** The running agy's version, as its `initialize` said it. */
   version: (version: string) => void;
 }
+
+/** ACP's error code for a session the agent has none of. */
+const UNFOUND = -32_002;
+
+/** How agy 1.5.29 refuses a conversation it could not read, under JSON-RPC's code for any fault of its own. */
+const UNREAD = "Failed to read session";
 
 /** One of agy's asks, parked with CawCo until the person answers it. */
 interface ParkedAsk {
@@ -626,10 +640,14 @@ class AgySession {
     };
     let answer: unknown;
     if (resumed) {
-      answer = await connection.agent.request(methods.agent.session.resume, {
-        sessionId: resumed,
-        ...params,
-      });
+      answer = await connection.agent
+        .request(methods.agent.session.resume, {
+          sessionId: resumed,
+          ...params,
+        })
+        .catch((error: unknown) => {
+          throw this.#gone(resumed, error) ? conversationGone() : error;
+        });
       this.#adopted(resumed);
     } else {
       const created = await connection.agent.request(
@@ -646,6 +664,26 @@ class AgySession {
     this.#options = answer;
     await this.#setModel(this.#model);
     await this.#setEffort(this.#effort);
+  }
+
+  /**
+   * Whether agy refused to resume `sessionId` as its store holds none of it:
+   * agy says one it can't find ({@link UNFOUND}) and one it can't read
+   * ({@link UNREAD}) apart from its other refusals, and says the last of a
+   * database that is there and didn't open too.
+   */
+  #gone(sessionId: string, error: unknown): boolean {
+    const { accountId } = this.#start.launch;
+    return (
+      error instanceof RequestError &&
+      (error.code === UNFOUND || error.message.includes(UNREAD)) &&
+      !existsSync(
+        conversationDatabase(
+          accountId === undefined ? ownStore() : accountStore(accountId),
+          sessionId
+        )
+      )
+    );
   }
 
   /**
