@@ -294,7 +294,7 @@ export const checkConditionAgain = (
 export const runRoutineNow = (routineId: string) =>
   hubData(hub.api.routines({ id: routineId }).run.post(), refusedOrUnreached);
 
-/** Deletes a routine; its past runs stay in the project's history. */
+/** Deletes a routine: its task is dropped, its past runs on it (hub routines.ts `drop`). */
 export const deleteRoutine = (routineId: string) =>
   hubData(hub.api.routines({ id: routineId }).delete(), refusedOrUnreached);
 

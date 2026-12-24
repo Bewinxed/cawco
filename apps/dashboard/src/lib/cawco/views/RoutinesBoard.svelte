@@ -7,6 +7,8 @@
     ProjectSuggestion,
     SuggestionGlyph,
   } from "@cawco/core/project-suggestions";
+  import { referenceHref } from "@cawco/core/references";
+  import type { TaskSummary } from "@cawco/core/task-views";
   import { DAY_MS } from "@cawco/core/time";
   import { connectWords } from "@cawco/core/words/connect";
   import { routinesWords as words } from "@cawco/core/words/routines";
@@ -19,11 +21,6 @@
 
   import RowMenu, { type RowAction } from "#lib/cawco/config/RowMenu.svelte";
   import { connect } from "#lib/cawco/connect/installs.svelte.js";
-  import CawSeat from "#lib/cawco/project/CawSeat.svelte";
-  import type {
-    CawLead,
-    SeatedLead,
-  } from "#lib/cawco/project/caw-lead.svelte.js";
   /**
    * A project's routines: what runs on its own (Routines), what fires it
    * (Event sources), and what its runs asked you to approve (Approved
@@ -75,6 +72,13 @@
    * tab comes back, after each of its own row actions, and every few
    * seconds while a run goes.
    */
+  import NamedThing from "#lib/cawco/NamedThing.svelte";
+  import CawSeat from "#lib/cawco/project/CawSeat.svelte";
+  import type {
+    CawLead,
+    SeatedLead,
+  } from "#lib/cawco/project/caw-lead.svelte.js";
+  import { listTasks } from "#lib/cawco/project-tasks.js";
   import RowFault from "#lib/cawco/RowFault.svelte";
   import ActionsTable, {
     waitsOnYou,
@@ -345,7 +349,8 @@
       bring = null;
     });
   });
-  let deleting = $state<string | null>(null);
+  /** The routine asked to be deleted, and the open tasks that wait on it. */
+  let deleting = $state<{ id: string; waiting: TaskSummary[] } | null>(null);
   let deletePending = $state(false);
 
   /**
@@ -559,6 +564,30 @@
     act(routine, "keep", () => updateRoutine(routine.id, { keep: true }));
   const runNow = (routine: Routine) =>
     act(routine, "run", () => runRoutineNow(routine.id));
+  /** Delete asked: the ask opens once the tasks waiting on the routine are read, so it says them from its first frame. */
+  async function askRemove(routine: Routine) {
+    try {
+      const { tasks } = await listTasks(project.id);
+      deleting = {
+        id: routine.id,
+        waiting: tasks.filter(
+          (task) =>
+            task.kind !== "done" &&
+            task.kind !== "dropped" &&
+            task.waits.some(
+              (wait) =>
+                wait.condition?.routineId === routine.id && !wait.settled
+            )
+        ),
+      };
+      routineRefusals.clear(routine.id);
+    } catch (error) {
+      routineRefusals.set(routine.id, {
+        act: "remove",
+        reason: words.refusedRemove(routine.name, message(error)),
+      });
+    }
+  }
   async function remove(routine: Routine) {
     deletePending = true;
     await act(routine, "remove", () => deleteRoutine(routine.id));
@@ -573,7 +602,7 @@
       case "keep":
         return keep(routine);
       case "remove":
-        return remove(routine);
+        return askRemove(routine);
       case "pause":
       case "resume":
         return pause(routine);
@@ -599,9 +628,7 @@
         label: words.remove,
         icon: IconTrash,
         destructive: true,
-        onselect: () => {
-          deleting = routine.id;
-        },
+        onselect: () => askRemove(routine),
       },
     ];
   }
@@ -952,7 +979,7 @@
             </Table.Cell>
           </tr>
         {/if}
-        {#if deleting === routine.id}
+        {#if deleting?.id === routine.id}
           <tr>
             <Table.Cell variant="detail" colspan={span}>
               <fieldset
@@ -961,6 +988,17 @@
                 class="m-0 flex min-w-0 flex-wrap items-center gap-x-items gap-y-items border-none px-inset pt-0 pb-items type-meta text-tx"
               >
                 <span>{words.removeAsk(routine.name)}</span>
+                {#if deleting.waiting.length > 0}
+                  <span class="flex min-w-0 flex-wrap items-center gap-inside"
+                    ><span>{words.removeWaiting(deleting.waiting.length)}</span>
+                    {#each deleting.waiting as task (task.id)}
+                      <NamedThing
+                        href={referenceHref("task", `${project.id}/${task.id}`)}
+                        label={task.title}
+                      />
+                    {/each}</span
+                  >
+                {/if}
                 <Button
                   label={words.removeConfirm}
                   onclick={() => remove(routine)}

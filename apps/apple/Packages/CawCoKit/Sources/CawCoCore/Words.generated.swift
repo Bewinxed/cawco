@@ -3671,7 +3671,12 @@ public enum Words {
         public static let remove = "Delete routine…"
 
         public static func removeAsk(name: String) -> String {
-            "Delete \(name)? It stops now; its past runs stay in the project's history."
+            "Delete \(name)? It won't run again. Its past runs stay on its task."
+        }
+
+        /// Ahead of the open tasks that wait on a routine being deleted, each named after it.
+        public static func removeWaiting(count: Int) -> String {
+            count == 1 ? "1 task waiting on it won't start:" : "\(count) tasks waiting on it won't start:"
         }
 
         public static let removeConfirm = "Delete routine"

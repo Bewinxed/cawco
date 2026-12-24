@@ -4875,7 +4875,8 @@ export const createTasks = (store: TaskStore) => {
   /**
    * What closing task `id` (moved to a done or dropped stage) does around
    * it, once its move has landed: a plain drop is taken out of every wait
-   * on it; a part done closes its whole once every part is done and no
+   * on it, but for a routine's, whose waits stand flagged until its stop is
+   * met or someone takes them out (task-waits.ts); a part done closes its whole once every part is done and no
    * coordinator of it is live; every live session whose task waited on it
    * hears once what changed; and the answer names what became ready and
    * what still waits.
@@ -4898,7 +4899,8 @@ export const createTasks = (store: TaskStore) => {
     const waiting = before.tasks.filter((task) =>
       task.waits.some((wait) => wait.target === id)
     );
-    const dropped = closed.kind === "dropped" && !closed.duplicateOf;
+    const dropped =
+      closed.kind === "dropped" && !closed.duplicateOf && !closed.routine;
     const unwaited = dropped
       ? await taskTurns.run(projectId, () =>
           repoint(projectId, id, null, `${id} was dropped`)

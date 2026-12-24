@@ -156,7 +156,12 @@ export const routinesWords = {
   keep: "Keep",
   remove: "Delete routine…",
   removeAsk: (name: string) =>
-    `Delete ${name}? It stops now; its past runs stay in the project's history.`,
+    `Delete ${name}? It won't run again. Its past runs stay on its task.`,
+  /** Ahead of the open tasks that wait on a routine being deleted, each named after it. */
+  removeWaiting: (count: number) =>
+    count === 1
+      ? "1 task waiting on it won't start:"
+      : `${count} tasks waiting on it won't start:`,
   removeConfirm: "Delete routine",
   /** The ask's own name, read out. */
   removeLabel: (name: string) => `Delete ${name}`,
