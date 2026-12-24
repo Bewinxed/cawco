@@ -1,4 +1,5 @@
 import { sessionChain } from "@cawco/core/activity";
+import { asksThroughOf } from "@cawco/core/controller";
 import { harnessNamed } from "@cawco/core/harness/kinds";
 import {
   type HubAuthState,
@@ -9,7 +10,6 @@ import type { MoveJob } from "@cawco/core/move";
 import type { InstanceRow, SessionPulse } from "@cawco/core/protocol";
 import { startedInOf } from "@cawco/core/protocol";
 import { resolveSessionTitle } from "@cawco/core/title";
-import { isHubParent } from "@cawco/core/triggers";
 import { redirect } from "@sveltejs/kit";
 import { servedBoardOf } from "#lib/cawco/first-paint.js";
 import { pairsFirst } from "#lib/cawco/hub-auth.svelte.js";
@@ -179,16 +179,13 @@ function landOnDesk(
   if (focusedIn(tree).active !== null) {
     return landed;
   }
-  const listed = new Set(read.rows.map((row) => row.id));
+  const byId = new Map(read.rows.map((row) => [row.id, row] as const));
   // A wait opens in the conversation at the top of its chain, as the page's
   // Needs you gathers it (asks `conversationOf`): a delegate's never lands.
-  const parents = new Map(
-    read.rows.map((row) => [row.id, row.parentInstanceId])
-  );
   const conversationOf = (id: string): string =>
     sessionChain(id, (one) => {
-      const parent = parents.get(one);
-      return parent && !isHubParent(parent) ? parent : null;
+      const row = byId.get(one);
+      return row ? asksThroughOf(row) : null;
     }).at(-1) ?? id;
   const landing = landingOf({
     waits: read.waits.map((wait) => ({
@@ -197,7 +194,7 @@ function landOnDesk(
     })),
     rows: read.rows,
     pulseAt: (id) => read.pulses[id]?.at,
-    listed: (id) => listed.has(id),
+    rowOf: (id) => byId.get(id),
     cancelled: read.cancelled,
   });
   if (landing) {

@@ -15,8 +15,9 @@ export type ControlledRow = Pick<
  * person directs it, or, for a run the hub started ({@link isHubParent}),
  * the hub does.
  *
- * Where a session nests, what stops with it, whose account it runs on and
- * what it may do follow its parent and its work item alone, never this.
+ * The rails nest a session under it (project-membership.ts `railParentOf`),
+ * and that alone: what stops with it, whose account it runs on, its folder
+ * and what it may do follow its parent and its work item, never this.
  */
 export const controllerOf = ({
   controlledBy,
@@ -29,4 +30,23 @@ export const controllerOf = ({
   return parentInstanceId && !isHubParent(parentInstanceId)
     ? parentInstanceId
     : null;
+};
+
+/**
+ * The session whose conversation holds what `row` asks the person: the one
+ * that started it, up to the one the person talks to. None for a run the
+ * hub started, and none once another session than that one took charge of
+ * it: it is a conversation of its own then, its asks in it.
+ */
+export const asksThroughOf = ({
+  controlledBy,
+  parentInstanceId,
+  workItemId,
+}: ControlledRow): string | null => {
+  if (!parentInstanceId || isHubParent(parentInstanceId)) {
+    return null;
+  }
+  return !workItemId && controlledBy && controlledBy !== parentInstanceId
+    ? null
+    : parentInstanceId;
 };

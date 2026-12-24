@@ -1,8 +1,8 @@
 /**
  * Sessions as the tree they are: a delegate names the session that started
  * it (`parentInstanceId`), a fresh session for a trigger on a session
- * names that session as its thing, and each hangs under that one (core
- * `railParentOf`), depth by depth. One builder and
+ * names that session as its thing, and each hangs under that one, or under
+ * the session that took charge of it (core `railParentOf`), depth by depth. One builder and
  * one collapse model for every list that nests sessions (the rail's
  * projects, Working and Finished), so they nest, fold and open the same way
  * everywhere. Nothing here knows what a row is beyond its id and its
@@ -77,10 +77,11 @@ function liftChains<T extends TreeRow>(
 ): { members: T[]; standIns: Set<string> } {
   const standIns = new Set<string>();
   const members: T[] = [];
+  const rowOf = (id: string) => byId.get(id) ?? context?.(id);
   for (const row of rows) {
     const chain: T[] = [];
     let child = row;
-    let parent = railParentOf(row);
+    let parent = railParentOf(row, rowOf);
     while (context && parent && parent !== child.id && !byId.has(parent)) {
       const found = context(parent);
       if (!found) {
@@ -90,7 +91,7 @@ function liftChains<T extends TreeRow>(
       standIns.add(parent);
       chain.unshift(found);
       child = found;
-      parent = railParentOf(found);
+      parent = railParentOf(found, rowOf);
     }
     members.push(...chain, row);
   }
@@ -126,7 +127,7 @@ export function tree<T extends TreeRow>(
   const { members, standIns } = liftChains(rows, byId, context);
 
   const parentOf = (row: T): string | null => {
-    const parent = railParentOf(row);
+    const parent = railParentOf(row, (id) => byId.get(id));
     return parent && parent !== row.id && byId.has(parent) ? parent : null;
   };
   const topOf = topsIn(byId);
@@ -204,7 +205,7 @@ export function tree<T extends TreeRow>(
  * (its `origin`, which the hub stamps as it starts), or a project's
  * conversation (origin `project`), which the project's events reach. It
  * still hangs under a parent the list
- * holds (a start that named one). Every other session (a delegate, Caw's
+ * holds (a start that named one, a session that took charge of it). Every other session (a delegate, Caw's
  * work, an agent's check) only ever nests under the session that started
  * it: one whose parent no list holds stands nowhere, never at the top.
  */

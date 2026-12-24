@@ -3495,15 +3495,16 @@ export const createServer = (
   /**
    * What the hub knows for `archiveRefusal` (core archive.ts): a session's
    * live pulse (a turn, or an ask on the owner), and what hangs under it the
-   * way every list nests it (core `railParentOf`): its delegates, and the
-   * runs the hub started about it.
+   * way every list nests it (core `railParentOf`): its delegates, the
+   * sessions it took charge of, and the runs the hub started about it.
    */
   const archiveView = (): ArchiveView => {
     const rows = db.listInstances();
     const delegates = db.runningDelegateCounts();
+    const byId = new Map(rows.map((row) => [row.id, row] as const));
     const children = new Map<string, string[]>();
     for (const row of rows) {
-      const parent = railParentOf(row);
+      const parent = railParentOf(row, (id) => byId.get(id));
       if (parent) {
         children.set(parent, [...(children.get(parent) ?? []), row.id]);
       }

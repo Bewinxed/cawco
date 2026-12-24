@@ -65,3 +65,19 @@ export const AllFolded = {
     fleet.foldParts("recent", "projects", "machines");
   },
 };
+
+/** One session directs four of mine and three delegates: all of them stand under it. */
+export const Directing = {
+  async beforeEach() {
+    const { standAdoptedFleet } = await import("./adopted-fleet-fixture");
+    standAdoptedFleet();
+  },
+};
+
+/** The same session folded: its mark says one of them needs me. */
+export const DirectingFolded = {
+  async beforeEach() {
+    const { standAdoptedFleet } = await import("./adopted-fleet-fixture");
+    standAdoptedFleet({ folded: true });
+  },
+};

@@ -2,7 +2,8 @@
  * The board carries every listed row's ancestors, so a client always holds
  * the session a row nests under: a delegate still working under a parent
  * that stopped days ago comes with that parent, and stands under it in
- * every rail rather than at a project's top. A row whose chain names a
+ * every rail rather than at a project's top; a session another took charge
+ * of comes with that one, its controller (core `railParentOf`). A row whose chain names a
  * session the hub no longer has (deleted, discarded, a removed machine's)
  * is dropped with everything under it: it has nowhere to nest, and nothing
  * but a person's own session stands at a project's top.
@@ -12,11 +13,10 @@
  * and they stay on the board for the views that read them.
  */
 
-/** A row as the chain reads it: its id and the session that started it. */
-export interface NestedRow {
-  id: string;
-  parentInstanceId: string | null;
-}
+import { isAdopted, type MemberTreeRow } from "@cawco/core/project-membership";
+
+/** A row as the chain reads it: its id, the session that started it and the one that directs it. */
+export type NestedRow = MemberTreeRow;
 
 /**
  * `listed`, each row whose chain of parents resolves, then every ancestor
@@ -34,12 +34,18 @@ export const withAncestors = <Row extends NestedRow>(
     const parent = row.parentInstanceId;
     return parent && parent !== row.id && !endsChain(parent) ? parent : null;
   };
+  /** Every session above a row: the one that took charge of it, and the one that started it, where it stands once let go. */
+  const above = (row: Row): string[] =>
+    [row.workItemId ? null : row.controlledBy, parentOf(row)].filter(
+      (id) => typeof id === "string"
+    );
   const missing = new Set<string>();
   let wanted = new Set<string>();
   for (const row of listed) {
-    const parent = parentOf(row);
-    if (parent && !byId.has(parent)) {
-      wanted.add(parent);
+    for (const id of above(row)) {
+      if (!byId.has(id)) {
+        wanted.add(id);
+      }
     }
   }
   const carried: Row[] = [];
@@ -54,9 +60,10 @@ export const withAncestors = <Row extends NestedRow>(
       }
       byId.set(id, row);
       carried.push(row);
-      const parent = parentOf(row);
-      if (parent && !(byId.has(parent) || missing.has(parent))) {
-        next.add(parent);
+      for (const up of above(row)) {
+        if (!(byId.has(up) || missing.has(up))) {
+          next.add(up);
+        }
       }
     }
     wanted = next;
@@ -79,7 +86,9 @@ export const withAncestors = <Row extends NestedRow>(
       }
       seen.add(at.id);
       chain.push(at);
-      const parent = parentOf(at);
+      const parent = isAdopted(at, (id) => byId.get(id))
+        ? at.controlledBy
+        : parentOf(at);
       if (!parent) {
         break;
       }

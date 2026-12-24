@@ -8,6 +8,7 @@
 
 <script lang="ts">
   import { machineLabel } from "@cawco/core/machine-names";
+  import { railParentOf } from "@cawco/core/project-membership";
   import { startedInOf } from "@cawco/core/protocol";
   import { resolveSessionTitle } from "@cawco/core/title";
   import { machineWords } from "@cawco/core/words/machine";
@@ -66,7 +67,7 @@
         const status = sessionStatus(row);
         return {
           id: row.id,
-          parentId: row.parentInstanceId ?? null,
+          parentId: railParentOf(row, boardStore.rowOf),
           title: resolveSessionTitle({
             title: row.title,
             cwd: startedInOf(row),

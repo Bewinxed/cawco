@@ -475,6 +475,7 @@ const make = ({
   ): boolean =>
     (before === undefined) !== (after === undefined) ||
     before?.parentInstanceId !== after?.parentInstanceId ||
+    before?.controlledBy !== after?.controlledBy ||
     before?.kind !== after?.kind ||
     (before !== undefined &&
       after !== undefined &&

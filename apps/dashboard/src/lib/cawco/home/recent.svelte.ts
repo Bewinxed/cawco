@@ -17,7 +17,9 @@
  * - Your turn: its turn ended and nothing will start it again.
  *
  * Who is listed: a session the person started (`origin: "person"`) or wrote
- * in (`wroteAt`), never a delegate (it folds under its session), a session
+ * in (`wroteAt`), never a delegate (it folds under its session) nor one
+ * another session took charge of (it folds under that one, which stays
+ * listed while the one it holds belongs here), a session
  * continued into another only as that other one (`continuedInto`: the
  * continuation takes its row), and one pressed Done (`doneAt` past the
  * person's last word) only while something of it waits on them (an ask, a
@@ -69,12 +71,13 @@ import { areaIdOf, areas } from "./areas.svelte";
 import { foldUnder, type GroupBy, type OlderGroupBy } from "./grouping.svelte";
 import {
   endedUnseen,
-  isDelegate,
+  isNested,
+  isTaken,
   lastAt,
   machineName,
 } from "./home-state.svelte";
-import { delegatesByTop } from "./session-branches";
-import { filterShows } from "./session-filter.svelte";
+import { delegatesByTop, takenWaiting, waitingMark } from "./session-branches";
+import { filterShown } from "./session-filter.svelte";
 
 export type RecentStatus = "working" | "needs" | "yours";
 type Day = "today" | "yesterday" | "threeDays" | "older";
@@ -169,9 +172,9 @@ const placeOf = (row: BoardRow): number =>
 const done = (row: BoardRow): boolean =>
   stamped(row.doneAt) && epochOf(row, "doneAt") >= epochOf(row, "wroteAt");
 
-/** Its status in the list's three words. */
-function statusOf(row: BoardRow): RecentStatus {
-  if (needsThem(row)) {
+/** Its status in the list's three words: a session it took charge of that waits on the person is its own need. */
+function statusOf(row: BoardRow, under: BoardRow[]): RecentStatus {
+  if (needsThem(row) || takenWaiting(under).length > 0) {
     return "needs";
   }
   const live = row.status === "running" || row.status === "moving";
@@ -196,7 +199,10 @@ function markOf(
     return "idle";
   }
   if (status === "needs") {
-    return isFailed(row) || row.stalled ? "fail" : "attn";
+    return isFailed(row) || row.stalled
+      ? "fail"
+      : (asksStore.activityOf(row.id) !== "blocked" && waitingMark(under)) ||
+          "attn";
   }
   if (under.some(isFailed)) {
     return "fail";
@@ -280,13 +286,15 @@ class Sessions {
   readonly byId = $derived(
     new Map(this.rows.map((row) => [row.id, row] as const))
   );
+  /** The ones the filter lists (session-filter.svelte.ts). */
+  readonly shown = $derived(filterShown(this.byId));
 }
 
 const sessions = new Sessions();
 
-/** A session started under another: listed only where the hub stands above it (`automatic`). */
+/** A session that hangs under another: listed only where the hub stands above it (`automatic`). */
 const nested = (row: BoardRow): boolean =>
-  isDelegate(row) && !isHubParent(row.parentInstanceId);
+  isNested(row) && !isHubParent(row.parentInstanceId);
 
 /**
  * Which part of Older each session stands in, read off when it was last
@@ -325,21 +333,13 @@ const automatic = (row: BoardRow): boolean => {
   if (!isHubParent(row.parentInstanceId)) {
     return false;
   }
-  const above = railParentOf(row);
+  const above = railParentOf(row, (id) => sessions.byId.get(id));
   return !(above && sessions.byId.has(above));
 };
 
-/** Whether a session stands in Recent (see the module's head). */
-function listedHere(row: BoardRow, from: BoardRow | undefined): boolean {
+/** Whether a session belongs in Recent for itself, wherever it hangs; `from`, the one it was continued from. */
+function wanted(row: BoardRow, from: BoardRow | undefined): boolean {
   if (continued(row)) {
-    return false;
-  }
-  if (automatic(row)) {
-    return (
-      filterShows(row, sessions.byId) && (waitsOnReader(row) || !done(row))
-    );
-  }
-  if (isDelegate(row)) {
     return false;
   }
   if (waitsOnReader(row)) {
@@ -350,6 +350,30 @@ function listedHere(row: BoardRow, from: BoardRow | undefined): boolean {
     return false;
   }
   return isFailed(row) || theirs(row) || (from !== undefined && theirs(from));
+}
+
+/**
+ * Whether a session stands at the top of Recent (see the module's head).
+ * One holding a session it took charge of (`under`) that belongs there for
+ * itself stays, whatever became of its own: that one is found under it.
+ */
+function listedHere(
+  row: BoardRow,
+  under: readonly BoardRow[],
+  continuedFrom: ReadonlyMap<string, BoardRow>
+): boolean {
+  const own = automatic(row);
+  if (continued(row) || !(own || !isNested(row))) {
+    return false;
+  }
+  if (
+    under.some((one) => isTaken(one) && wanted(one, continuedFrom.get(one.id)))
+  ) {
+    return true;
+  }
+  return own
+    ? sessions.shown.has(row.id) && (waitsOnReader(row) || !done(row))
+    : wanted(row, continuedFrom.get(row.id));
 }
 
 /**
@@ -403,11 +427,11 @@ export function recentEntries(): RecentEntry[] {
   const now = today();
   const entries: RecentEntry[] = [];
   for (const row of listed) {
-    if (!listedHere(row, continuedFrom.get(row.id))) {
+    const delegates = under.get(row.id) ?? [];
+    if (!listedHere(row, delegates, continuedFrom)) {
       continue;
     }
-    const status = statusOf(row);
-    const delegates = under.get(row.id) ?? [];
+    const status = statusOf(row, delegates);
     const at = placeOf(row);
     entries.push({
       kind: "session",
@@ -419,8 +443,8 @@ export function recentEntries(): RecentEntry[] {
       at,
       day: dayOf(at, now),
       span: spans.byId.get(row.id) ?? "week",
-      waits: waitsOnReader(row),
-      under: delegates.filter((one) => filterShows(one, sessions.byId)),
+      waits: waitsOnReader(row) || takenWaiting(delegates).length > 0,
+      under: delegates.filter((one) => sessions.shown.has(one.id)),
     });
   }
   for (const entry of stored.entries) {

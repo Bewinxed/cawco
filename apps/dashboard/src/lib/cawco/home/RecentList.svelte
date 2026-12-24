@@ -94,7 +94,7 @@
     type Tally,
     tallyOf,
   } from "./recent.svelte";
-  import { type Branch, branchOf, inFront } from "./session-branches";
+  import { type Branch, branchOf, inFront, markOver } from "./session-branches";
 
   let {
     variant,
@@ -458,7 +458,7 @@
           instance={row}
           line={tall ? projectOfRow(row) : ""}
           machineId={row.machineId}
-          mark={entry?.mark}
+          mark={entry?.mark ?? markOver(row, node.node?.under ?? [])}
           onarchive={entry &&
           (entry.status === "yours" || isFailed(row)) &&
           home.archivable(row)
