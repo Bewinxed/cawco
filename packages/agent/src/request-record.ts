@@ -13,7 +13,8 @@
  *
  * Kept on disk (`requests.jsonl` in CawCo's data dir), so a restart of this
  * agent still knows what it ran: each change appended as one line within
- * {@link WRITE_AFTER_MS}, the last line of an id its state. The file is
+ * {@link WRITE_AFTER_MS}, the last line of an id its state, and flushed to
+ * the disk within {@link FLUSH_AFTER_MS}, for a machine that goes down. The file is
  * written whole only once {@link COMPACT_AFTER} lines are appended, as the
  * entries kept then: the whole record, rewritten at every request, was
  * up to 4,096 ids and their answers written and flushed each time one
@@ -23,7 +24,7 @@
  * of up to {@link ANSWER_CHARS_ON_DISK} each.
  */
 import { readFileSync } from "node:fs";
-import { open, rm } from "node:fs/promises";
+import { appendFile, open, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { AGENT_RESTARTED_MID_REQUEST } from "@cawco/core/binary-updates";
 import { makeFolder } from "@cawco/core/folders";
@@ -46,6 +47,14 @@ const ANSWER_CHARS_KEPT = 64 * 1024 * 1024;
 const ANSWER_CHARS_ON_DISK = 64 * 1024;
 /** How soon a change reaches the disk. Our choice: well inside a reconnect's few seconds. */
 const WRITE_AFTER_MS = 50;
+/**
+ * How soon a line written is flushed to the disk. A restart of this agent
+ * reads what it wrote, flushed or not; only the machine itself going down
+ * loses what is not. Each flush costs a btrfs disk 63 KB whatever its line
+ * holds (obelisk, 2026-12-25), and one ran for every request and every
+ * answer. Our choice.
+ */
+const FLUSH_AFTER_MS = 1000;
 /** Lines appended before the file is written whole as the entries kept. Our choice: each id's two lines, twice over. */
 const COMPACT_AFTER = 4 * REQUESTS_KEPT;
 
@@ -146,7 +155,10 @@ let writing: ReturnType<typeof setTimeout> | undefined;
 /** The writes of the file, one after another. */
 const written = makeLock();
 
-/** Appends `lines` and flushes them; or, past {@link COMPACT_AFTER}, writes the file whole as the entries kept. */
+/** The next flush of the file, while lines written wait for one. */
+let flushing: ReturnType<typeof setTimeout> | undefined;
+
+/** Appends `lines`, flushed {@link FLUSH_AFTER_MS} on; or, past {@link COMPACT_AFTER}, writes the file whole as the entries kept. */
 const write = async (lines: Line[]): Promise<void> => {
   if (appended + lines.length > COMPACT_AFTER) {
     const whole = [...entries].map(([id, entry]) => lineOf(id, entry));
@@ -159,17 +171,33 @@ const write = async (lines: Line[]): Promise<void> => {
     return;
   }
   await makeFolder(cawcoDataDir());
-  const file = await open(path(), "a", 0o600);
+  await appendFile(
+    path(),
+    `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`,
+    { mode: 0o600 }
+  );
+  appended += lines.length;
+  flushing ??= setTimeout(() => {
+    flushing = undefined;
+    written.run(flush).catch(unwritten);
+  }, FLUSH_AFTER_MS);
+  flushing.unref();
+};
+
+/** The lines written so far, on the disk. */
+const flush = async (): Promise<void> => {
+  const file = await open(path(), "r+");
   try {
-    await file.writeFile(
-      `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`
-    );
     await file.datasync();
   } finally {
     await file.close();
   }
-  appended += lines.length;
 };
+
+const unwritten = (error: unknown): void =>
+  console.warn(
+    `[requests] ${path()} could not be written: ${error instanceof Error ? error.message : String(error)}`
+  );
 
 /** `id`'s entry as it stands now, on disk within {@link WRITE_AFTER_MS}. */
 const persist = (id: string): void => {
@@ -183,13 +211,7 @@ const persist = (id: string): void => {
   writing = setTimeout(() => {
     writing = undefined;
     const lines = pending.splice(0);
-    written
-      .run(() => write(lines))
-      .catch((error: unknown) =>
-        console.warn(
-          `[requests] ${path()} could not be written: ${error instanceof Error ? error.message : String(error)}`
-        )
-      );
+    written.run(() => write(lines)).catch(unwritten);
   }, WRITE_AFTER_MS);
 };
 

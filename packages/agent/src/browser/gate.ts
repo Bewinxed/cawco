@@ -963,6 +963,9 @@ export class Gate {
 
   // -- who owns what -------------------------------------------------------
 
+  /** What the owners' file holds, as this gate last wrote it. */
+  #saved: string | undefined;
+
   #ownersFile(): string {
     return join(browserDir(this.key), "gate.json");
   }
@@ -985,7 +988,12 @@ export class Gate {
   #save(): void {
     const body = `${JSON.stringify(this.#owners, null, 2)}\n`;
     this.#saving
-      .run(() => writeStateFile(this.#ownersFile(), body, { mode: 0o600 }))
+      .run(async () => {
+        if (body !== this.#saved) {
+          await writeStateFile(this.#ownersFile(), body, { mode: 0o600 });
+          this.#saved = body;
+        }
+      })
       .catch((error: unknown) =>
         console.warn(
           `[browser] ${this.key}: who owns its pages was not kept: ${String(error)}`
