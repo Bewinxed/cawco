@@ -49,6 +49,7 @@ const FILES: readonly RegExp[] = [
   // PDF.js's own files, which its worker asks for as a PDF names them.
   /^\/api\/pdfjs\/[^/]+\/[^/]+$/u,
   /^\/api\/projects\/[^/]+\/folder\/(?:copy|raw)$/u,
+  /^\/api\/projects\/[^/]+\/repository-file$/u,
   /^\/api\/projects\/[^/]+\/tasks\/[^/]+\/outputs\/file$/u,
   /^\/api\/workspaces\/[^/]+\/file$/u,
 ];

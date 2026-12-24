@@ -8,6 +8,7 @@
     viewOfBlock,
   } from "@cawco/core/blocks";
   import { detach } from "@cawco/core/detach";
+  import { REPOSITORY } from "@cawco/core/file-history";
   import { PROJECT_SETTINGS_TOOL } from "@cawco/core/permission-presentation";
   import {
     NO_SUGGESTIONS,
@@ -82,6 +83,7 @@
     PANE_INSET_OFF,
   } from "#lib/cawco/project/pane-inset.js";
   import { ProjectBoard } from "#lib/cawco/project/project-board.svelte.js";
+  import RepositoryFile from "#lib/cawco/project/RepositoryFile.svelte";
   import SetUpBar from "#lib/cawco/project/SetUpBar.svelte";
   import SetupBoard from "#lib/cawco/project/SetupBoard.svelte";
   import SetupScene from "#lib/cawco/project/SetupScene.svelte";
@@ -337,6 +339,8 @@
   const FILE_WIDTH = 60;
   /** The folder's file open beside the view, or as its own page on a phone: the URL's `?file=`. */
   const openFile = $derived(here.searchParams.get("file"));
+  /** It is a file of the project's repository (core `repositoryFileHref`), not of its folder. */
+  const inRepository = $derived(here.searchParams.get("in") === REPOSITORY);
   let needsOnly = $state(false);
   let adding = $state(false);
   /** Caw stands as the empty Routines page's mark (ViewRoutines `standing`). */
@@ -632,6 +636,9 @@
       query.set("task", id);
     } else if (file) {
       query.set("file", file);
+      if (inRepository && file === openFile) {
+        query.set("in", REPOSITORY);
+      }
     }
     writeFilter(query, filter);
     const search = query.toString();
@@ -791,6 +798,14 @@
     goto(hrefOf(null), { shallow: true, replace: true, state: {} });
   }
 
+  /** The task that asked which of two kept copies goes on, answered in the file viewer: it moves to the project's first stage of kind done. */
+  async function settleKept(id: string) {
+    const done = board.stages?.stages.find((stage) => stage.kind === "done");
+    if (done) {
+      await board.move(id, done.name);
+    }
+  }
+
   /** Close on a desk, Back on a phone, for the folder's file: the view, as it stood. */
   function closeFile() {
     if (phone && page.state.fileOpened) {
@@ -808,10 +823,12 @@
    * What the split's side holds: the open file, else the open task, kept
    * while the side closes, so it leaves as it stood.
    */
-  let sideHeld = $state<{ file: string } | { task: string } | null>(null);
+  let sideHeld = $state<
+    { file: string; inRepository: boolean } | { task: string } | null
+  >(null);
   $effect(() => {
     if (openFile) {
-      sideHeld = { file: openFile };
+      sideHeld = { file: openFile, inRepository };
     } else if (openTask) {
       sideHeld = { task: openTask };
     }
@@ -2122,12 +2139,9 @@
           class="flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:@container-size max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:fold-room-safe-bottom"
         >
           {#key openFile}
-            <FolderFile
-              onclose={closeFile}
-              page={{ backTo: project.name }}
-              path={openFile}
-              {projectId}
-            />
+            {@render fileHere(openFile, inRepository, {
+              backTo: project.name,
+            })}
           {/key}
         </div>
       {:else if phone && openTask && board.stages}
@@ -2348,10 +2362,26 @@
   </div>
 {/snippet}
 
+<!-- A file open: one of the project's repository, or of its own folder. -->
+{#snippet fileHere(path: string, repository: boolean, at?: { backTo: string })}
+  {#if repository}
+    <RepositoryFile
+      onclose={closeFile}
+      onsettled={settleKept}
+      page={at}
+      {path}
+      {projectId}
+      tasks={board.tasks}
+    />
+  {:else}
+    <FolderFile onclose={closeFile} page={at} {path} {projectId} />
+  {/if}
+{/snippet}
+
 {#snippet sideCard()}
   {#if sideHeld && "file" in sideHeld}
     {#key sideHeld.file}
-      <FolderFile onclose={closeFile} path={sideHeld.file} {projectId} />
+      {@render fileHere(sideHeld.file, sideHeld.inRepository)}
     {/key}
   {:else if sideHeld && board.stages}
     <TaskPane

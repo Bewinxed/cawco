@@ -124,6 +124,7 @@ export const createKeptBothTasks = ({ session, tasks }: KeptBothTasksDeps) => {
           copy: pair.copy,
           copyBy: toucherOf(pair.maker),
           commit: shortSha(commit),
+          projectId,
         }),
         fields: { [KEPT_BOTH_FIELD]: keptFieldOf(pair) },
         ...(where.stage ? { stage: where.stage } : {}),

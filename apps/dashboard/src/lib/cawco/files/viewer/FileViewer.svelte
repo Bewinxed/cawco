@@ -166,6 +166,8 @@
     },
   ]);
   const pathId = `${uid}-path`;
+  /** The notice's height, px, while one stands. */
+  let noticed = $state(0);
 </script>
 
 <!-- The title: the file's name with its menu chevron, plain text at rest,
@@ -335,15 +337,20 @@
 {/snippet}
 
 <!-- The file runs to the surface's top under the head, drawn by its own
-     view; a notice about the copy on show floats under the head over it. -->
+     view; a notice about the copy on show floats under the head over it, and
+     the file's room at its top grows by it, so its first line clears both. -->
 {#snippet body()}
   <div
+    style:--head-room="var(--side-room)"
     class="relative flex min-h-0 flex-1 flex-col"
     data-file-viewer={kind}
     data-folder-file={path}
   >
     {#if older !== null}
-      <div class="absolute inset-x-items top-side-room z-1">
+      <div
+        class="absolute inset-x-items top-side-room z-1"
+        bind:offsetHeight={noticed}
+      >
         <FileNotice
           acts={[
             {
@@ -366,7 +373,10 @@
         />
       </div>
     {:else if clash}
-      <div class="absolute inset-x-items top-side-room z-1">
+      <div
+        class="absolute inset-x-items top-side-room z-1"
+        bind:offsetHeight={noticed}
+      >
         <FileNotice
           acts={[
             { label: fileCardWords.keepBoth, run: clash.onkeep },
@@ -379,21 +389,28 @@
         />
       </div>
     {/if}
-    <FileBody
-      {kind}
-      onEdit={older === null ? onEdit : undefined}
-      onedits={(next) => {
-        sends = next;
-      }}
-      onreview={(next) => {
-        review = next;
-      }}
-      {path}
-      {readText}
-      {source}
-      {version}
-      bind:place
-    />
+    <div
+      style:--side-room={older !== null || clash
+        ? `calc(var(--head-room) + ${noticed}px)`
+        : undefined}
+      class="flex min-h-0 flex-1 flex-col"
+    >
+      <FileBody
+        {kind}
+        onEdit={older === null ? onEdit : undefined}
+        onedits={(next) => {
+          sends = next;
+        }}
+        onreview={(next) => {
+          review = next;
+        }}
+        {path}
+        {readText}
+        {source}
+        {version}
+        bind:place
+      />
+    </div>
   </div>
 {/snippet}
 

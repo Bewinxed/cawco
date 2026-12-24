@@ -6,6 +6,16 @@
  * a new commit on that branch, so the copy it replaced stays among them.
  */
 
+/**
+ * A file of the project's repository, as it landed, in the dashboard: the
+ * project page with the file viewer on it. (`?file=` alone is a file of the
+ * project's own folder.)
+ */
+export const repositoryFileHref = (projectId: string, path: string): string =>
+  `/project/${encodeURIComponent(projectId)}?${new URLSearchParams({ file: path, in: REPOSITORY }).toString()}`;
+/** What `in` says for a file of the repository. */
+export const REPOSITORY = "repository";
+
 /** Who made a copy. */
 export type FileToucher =
   /** A CawCo session: its commit carries its `Agent-Logs-Url` trailer (hub landing.ts). */

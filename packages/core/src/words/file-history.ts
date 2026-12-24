@@ -23,6 +23,12 @@ export const fileHistoryWords = {
   /** The push was refused for another reason. */
   unpushed: (machine: string, said: string) =>
     `${machine} could not push the copy: ${said}`,
+  /** The subject of the commit that puts the other kept copy in a file's place. */
+  replaceSubject: (path: string, from: string) =>
+    `Replace ${path} with ${from}`,
+  /** A copy past what one read off its machine carries. */
+  tooLarge: (path: string) =>
+    `${path} is too large to read off its machine; open it there`,
   /** The read failed on the machine. */
   unread: (machine: string, said: string) =>
     `${machine} could not read the file's copies: ${said}`,
