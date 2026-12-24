@@ -1,6 +1,8 @@
 /** The sentences a permission card shows. */
 
 import type { PermissionPresentation } from "../permission-presentation";
+import type { GrantScope, StandingGrant } from "../standing-grants";
+import { unhandled } from "../unhandled";
 
 /** Who asks and where, as an ask's head names them ("Caw in cockpit"): the project left out where it is the conversation's own (`here`). */
 export const askerLine = (
@@ -11,23 +13,78 @@ export const askerLine = (
     ? `${presentation.asker} in ${presentation.project}`
     : presentation.asker;
 
-/**
- * How long an "Always allow" grant lasts, by the destination Claude names on
- * its suggestion, in the card's "This would allow … for {scope}". Claude
- * picks the destination and the card only reports it: `localSettings` writes
- * the rule into the checkout's `.claude/settings.local.json`, which is not a
- * session's promise.
- */
-export const grantScopes: ReadonlyMap<string, string> = new Map([
-  ["session", "session"],
-  ["cliArg", "session"],
-  ["localSettings", "this project"],
-  ["projectSettings", "this project"],
-  ["userSettings", "everywhere"],
-]);
+/** How far a standing grant reaches, as its sentence ends it. */
+const grantReach: Record<GrantScope, string> = {
+  restart: "until this session restarts",
+  session: "for this session",
+  workspace: "in this workspace",
+  project: "for this project",
+  account: "for this project on this account",
+  everywhere: "everywhere",
+};
 
-/** A destination the list above does not name: one a later Claude release added. */
-export const unnamedGrantScope = "a scope CawCo doesn't know yet";
+/** A piece of a sentence that names code: its words, or the code itself. */
+interface Piece {
+  readonly code?: true;
+  readonly text: string;
+}
+
+const plain = (text: string): Piece => ({ text });
+const code = (text: string): Piece => ({ code: true, text });
+
+const grantPieces = (grant: StandingGrant): readonly Piece[] => {
+  switch (grant.kind) {
+    case "command":
+      return [plain("this command")];
+    case "rule":
+      return [code(grant.rule)];
+    case "file":
+      return [plain("edits to "), code(grant.path)];
+    case "folder":
+      return [plain("access to "), code(grant.path)];
+    case "edits":
+      return [plain("every file change")];
+    default:
+      return unhandled("read", grant);
+  }
+};
+
+/** `items` as a sentence lists them, the last after `last`: "a, b and c". */
+const listed = (
+  items: readonly (readonly Piece[])[],
+  last: string
+): readonly Piece[] =>
+  items.flatMap((item, at) => {
+    if (at === 0) {
+      return item;
+    }
+    return [plain(at === items.length - 1 ? last : ", "), ...item];
+  });
+
+/**
+ * What pressing "Always allow" saves, whole, in the sentence over the
+ * button: every rule its harness keeps, each with how far it reaches. The
+ * grants that reach as far are said together.
+ */
+export const standingGrantLine = (
+  grants: readonly StandingGrant[]
+): readonly Piece[] => {
+  const byScope = Map.groupBy(grants, (grant) => grant.scope);
+  return [
+    plain("This would allow "),
+    ...listed(
+      [...byScope].map(([scope, reaching]) => [
+        ...listed(reaching.map(grantPieces), " and "),
+        plain(` ${grantReach[scope]}`),
+      ]),
+      ", and "
+    ),
+    plain(", a wider grant than the request above."),
+  ];
+};
+
+/** The button that gives a standing grant, under {@link standingGrantLine}. */
+export const ALWAYS_ALLOW = "Always allow";
 
 /**
  * What a harness hears when the person denies its tool ask and gives no

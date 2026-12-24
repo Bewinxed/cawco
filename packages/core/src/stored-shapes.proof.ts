@@ -521,6 +521,7 @@ import type {
   NonComposited as NonCompositedType,
 } from "./stage-measure";
 import type { TuneKeep as TuneKeepType } from "./stage-tune";
+import type { StandingGrant as StandingGrantType } from "./standing-grants";
 import type {
   AccountCheckOutput,
   AccountHueOutput,
@@ -949,6 +950,7 @@ import type {
   StageStateOutput,
   StageStatusOutput,
   StageToolchainOutput,
+  StandingGrantOutput,
   StartingSetOutput,
   StatusOptionOutput,
   StepListsOutput,
@@ -1410,6 +1412,7 @@ prove<
     Same<PagesLookedOutput, PagesLookedType>,
     Same<BrowserAskFrameOutput, BrowserAskFrameType>,
     Same<ConnectAskFrameOutput, ConnectAskFrameType>,
+    Same<StandingGrantOutput, StandingGrantType>,
     Same<SetChangeTableOutput, SetChangeTableType>,
     Same<PermissionSubjectOutput, PermissionSubjectType>,
     Same<PermissionPresentationOutput, PermissionPresentationType>,

@@ -7186,6 +7186,56 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/ParkedRequestScope`.
+    public enum ParkedRequestScope: OpenEnum {
+        case account
+        case everywhere
+        case project
+        case restart
+        case session
+        case workspace
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "account": self = .account
+            case "everywhere": self = .everywhere
+            case "project": self = .project
+            case "restart": self = .restart
+            case "session": self = .session
+            case "workspace": self = .workspace
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .account: "account"
+            case .everywhere: "everywhere"
+            case .project: "project"
+            case .restart: "restart"
+            case .session: "session"
+            case .workspace: "workspace"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.account, .everywhere, .project, .restart, .session, .workspace]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/ParkedState`.
     public enum ParkedState: OpenEnum {
         case answered

@@ -196,6 +196,41 @@ export default {
 /** The hub live: Caw's ask as the person answers it, Approve and Deny enabled. */
 export const Connected = {};
 
+/** Claude Code names what "Always allow" would save for the command: two rules in the project, a folder, and the session's file changes. */
+export const StandingGrants = {
+  name: "Always allow, everything it saves",
+  args: {
+    request: {
+      ...ASK_ARGS.request,
+      grants: [
+        {
+          kind: "rule",
+          rule: "Bash(bun run --cwd apps/dashboard *)",
+          scope: "project",
+        },
+        { kind: "rule", rule: "Bash(mkdir -p build *)", scope: "project" },
+        {
+          kind: "folder",
+          path: "/home/omar/.cache/vite-build/apps-dashboard",
+          scope: "restart",
+        },
+        { kind: "edits", scope: "session" },
+      ],
+    },
+  },
+};
+
+/** Codex remembers the one command, until its process ends. */
+export const StandingCommand = {
+  name: "Always allow, this command",
+  args: {
+    request: {
+      ...ASK_ARGS.request,
+      grants: [{ kind: "command", scope: "restart" }],
+    },
+  },
+};
+
 /** A question with no options: its answer field stands open, the keys in it, no "Other" chip to press first. */
 export const AQuestionWithNoOptions = {
   name: "A question with no options",

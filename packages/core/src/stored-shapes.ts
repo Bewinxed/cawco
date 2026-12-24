@@ -77,6 +77,7 @@ import {
   MEASURE_PRESSES,
   MEASURE_SPEEDS,
 } from "./stage-measure";
+import { STANDING_GRANT as StandingGrantPublished } from "./standing-grants";
 import { declared } from "./stored-types";
 import { COMMAND_ACK_STAGES } from "./stream";
 import type { TrackerSyncState as TrackerSyncStateType } from "./trackers";
@@ -4972,6 +4973,15 @@ const ConnectAskFrameShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type ConnectAskFrameOutput = z.output<typeof ConnectAskFrameShape>;
 
+const StandingGrantShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    StandingGrantPublished,
+    "StandingGrant",
+    "packages/core/src/standing-grants.ts"
+  )
+);
+export type StandingGrantOutput = z.output<typeof StandingGrantShape>;
+
 const PermissionChangeShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -5103,6 +5113,7 @@ const PermissionRequestFrameShape = /* @__PURE__ */ builtOnUse(() =>
       askId: z.string().optional(),
       browserAsk: BrowserAskFrameShape.unwrap().optional(),
       connectAsk: ConnectAskFrameShape.unwrap().optional(),
+      grants: z.array(StandingGrantShape.unwrap()).optional(),
       harness: HarnessKindShape.unwrap(),
       input: z.record(z.string(), z.unknown()),
       instanceId: z.string(),

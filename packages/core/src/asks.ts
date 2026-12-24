@@ -36,6 +36,7 @@ import { markerTag, readMarkerTag } from "./injected";
 import { answerShare } from "./prompt-budget";
 import { sessionLink } from "./references";
 import type { UserAnswers, UserQuestion } from "./session-messages";
+import { STANDING_GRANT } from "./standing-grants";
 import { askLinkWords } from "./words/ask-link";
 import { connectAnsweredWords } from "./words/connect-lines";
 
@@ -75,8 +76,9 @@ const APPROVE = APPROVE_ASKED.extend({ kind: z.literal("approve") });
 
 /**
  * What a `permit` ask asks: the tool call a session's harness asked about,
- * by the harness's own tool name and input, with the updates it suggested
- * (its card's "Always allow", core `PermissionRequestFrame.suggestions`).
+ * by the harness's own tool name and input, with what its card's "Always
+ * allow" would save (`grants`) and the harness's own updates that save it
+ * (core `PermissionRequestFrame.grants` and `suggestions`).
  * Approved, it is granted once ({@link sameCall}); nothing runs until the
  * session makes the call again, in the turn that reads the answer.
  */
@@ -84,6 +86,7 @@ const PERMIT_ASKED = z.object({
   tool: z.string(),
   input: z.record(z.string(), z.unknown()),
   suggestions: z.array(z.unknown()).optional(),
+  grants: z.array(STANDING_GRANT).optional(),
 });
 const PERMIT = PERMIT_ASKED.extend({ kind: z.literal("permit") });
 export type AskedPermit = z.infer<typeof PERMIT>;

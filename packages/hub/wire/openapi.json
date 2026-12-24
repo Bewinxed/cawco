@@ -59415,6 +59415,116 @@
             "description": "A design-system proposal's id (hub design-system.ts).",
             "type": "string"
           },
+          "grants": {
+            "description": "What \"Always allow\" would save for this very call, as the session's\nadapter reads its harness's own offer: the card says every one of them\nand offers the button only with one (core standing-grants.ts).",
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "command"
+                      ]
+                    },
+                    "scope": {
+                      "$ref": "#/components/schemas/ParkedRequestScope"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "scope"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "edits"
+                      ]
+                    },
+                    "scope": {
+                      "$ref": "#/components/schemas/ParkedRequestScope"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "scope"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "file"
+                      ]
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "$ref": "#/components/schemas/ParkedRequestScope"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "path",
+                    "scope"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "folder"
+                      ]
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "$ref": "#/components/schemas/ParkedRequestScope"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "path",
+                    "scope"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "rule"
+                      ]
+                    },
+                    "rule": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "$ref": "#/components/schemas/ParkedRequestScope"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "rule",
+                    "scope"
+                  ]
+                }
+              ]
+            }
+          },
           "harness": {
             "$ref": "#/components/schemas/HarnessKind"
           },
@@ -59490,7 +59600,7 @@
             "description": "Where an install the ask proposes fetches from (hub source-facts.ts)."
           },
           "suggestions": {
-            "description": "The harness's own suggested permission updates (Claude's\n`PermissionUpdate[]`), held as the provider's: passed through whole and\nnever enumerated here, so a destination, type or mode a later release adds\ncannot make the hub refuse the ask. A reader narrows where it reads.",
+            "description": "The harness's own updates that save {@link grants} (Claude's\n`PermissionUpdate[]`), held as the provider's: passed through whole and\nhanded back with an \"Always allow\". Absent where a word is enough\n(`PermissionResult.remember`).",
             "type": "array",
             "items": {}
           },
@@ -59514,6 +59624,17 @@
           "presentation",
           "requestId",
           "toolName"
+        ]
+      },
+      "ParkedRequestScope": {
+        "type": "string",
+        "enum": [
+          "account",
+          "everywhere",
+          "project",
+          "restart",
+          "session",
+          "workspace"
         ]
       },
       "ParkedState": {
@@ -59921,6 +60042,116 @@
             "$ref": "#/components/schemas/ConnectAskFrame",
             "description": "A connect ask's server, reason, address and access; absent on every other ask."
           },
+          "grants": {
+            "description": "What \"Always allow\" would save for this very call, as the session's\nadapter reads its harness's own offer: the card says every one of them\nand offers the button only with one (core standing-grants.ts).",
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "command"
+                      ]
+                    },
+                    "scope": {
+                      "$ref": "#/components/schemas/ParkedRequestScope"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "scope"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "edits"
+                      ]
+                    },
+                    "scope": {
+                      "$ref": "#/components/schemas/ParkedRequestScope"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "scope"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "file"
+                      ]
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "$ref": "#/components/schemas/ParkedRequestScope"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "path",
+                    "scope"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "folder"
+                      ]
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "$ref": "#/components/schemas/ParkedRequestScope"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "path",
+                    "scope"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "rule"
+                      ]
+                    },
+                    "rule": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "$ref": "#/components/schemas/ParkedRequestScope"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "rule",
+                    "scope"
+                  ]
+                }
+              ]
+            }
+          },
           "harness": {
             "$ref": "#/components/schemas/HarnessKind"
           },
@@ -59969,7 +60200,7 @@
             "description": "Where an install the ask proposes fetches from (hub source-facts.ts)."
           },
           "suggestions": {
-            "description": "The harness's own suggested permission updates (Claude's\n`PermissionUpdate[]`), held as the provider's: passed through whole and\nnever enumerated here, so a destination, type or mode a later release adds\ncannot make the hub refuse the ask. A reader narrows where it reads.",
+            "description": "The harness's own updates that save {@link grants} (Claude's\n`PermissionUpdate[]`), held as the provider's: passed through whole and\nhanded back with an \"Always allow\". Absent where a word is enough\n(`PermissionResult.remember`).",
             "type": "array",
             "items": {}
           },
