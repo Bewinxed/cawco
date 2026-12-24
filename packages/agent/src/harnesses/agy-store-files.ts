@@ -123,7 +123,7 @@ const keptAccountIds = (): string[] => {
 };
 
 /** The store of agy's own default home. */
-const ownStore = (): AgyStore => {
+export const ownStore = (): AgyStore => {
   const home = agyOwnHome();
   return { accountId: undefined, home, dir: join(home, AGY_OWN_APP_DATA) };
 };
@@ -314,13 +314,21 @@ export const unkeepAgyDeleted = async (
 };
 
 /**
+ * Conversation `id`'s database in store `store`: what agy resumes it from. A
+ * conversation without it is gone to agy, its `brain/` dir there or not
+ * (measured, agy 1.5.29).
+ */
+export const conversationDatabase = (store: AgyStore, id: string): string =>
+  join(store.dir, "conversations", `${id}.db`);
+
+/**
  * Every file agy, and CawCo beside it, keeps of conversation `id` in store
  * `store`: its database with the companions SQLite left it, its title,
  * CawCo's carried record of it, and last its `brain/` dir, by which a store
  * is known to hold it.
  */
 export const conversationFiles = (store: AgyStore, id: string): string[] => {
-  const database = join(store.dir, "conversations", `${id}.db`);
+  const database = conversationDatabase(store, id);
   return [
     `${database}-wal`,
     `${database}-shm`,
