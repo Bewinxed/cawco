@@ -496,7 +496,10 @@ const piDefaultModel = async (cwd: string): Promise<string | null> => {
     settingsManager: settings,
   });
   try {
-    return session.model ? piModelValue(session.model) : null;
+    const { model } = session;
+    return model && modelRuntime.hasConfiguredAuth(model.provider)
+      ? piModelValue(model)
+      : null;
   } finally {
     session.dispose();
   }
