@@ -8979,6 +8979,8 @@ export const createServer = (
   // the next sign-in takes that push down.
   const fleetMcp = new FleetMcp(db, announceMcp, lifetime, {
     ended: (ended) => push.mcpSignInEnded(ended),
+    hubMachine: () =>
+      ownMachineIdRead ? machineName(ownMachineIdRead) : osHostname(),
     signedIn: (name) => {
       push.mcpSignedIn(name);
       // Every connect ask for it leaves the screens, its session told once it has taken the sign-in.

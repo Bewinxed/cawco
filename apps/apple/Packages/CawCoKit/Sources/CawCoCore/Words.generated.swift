@@ -4700,6 +4700,14 @@ public enum Words {
         /// The hub refuses to start a sign-in to a server switched off.
         public static let enableBeforeSignIn = "Enable this server before signing in."
 
+        /// The hub refuses to start one whose page is on a loopback address of `machine`, its own, asked for from another device.
+        public static func signInOnMachine(machine: String) -> String {
+            "Its sign-in page only opens on \(machine). Sign in from a browser there, or give the server an HTTPS address this device can open."
+        }
+
+        /// The hub refuses to start one whose page is on plain HTTP off loopback, which the MCP authorization spec rules out.
+        public static let signInNotHttps = "Its sign-in page is on plain HTTP. Give the server an HTTPS address."
+
         /// The machines card's line for a server waiting on the fleet's sign-in, once however many machines report it.
         public static func needsSignIn(name: String) -> String {
             "\(name) needs a sign-in for the fleet. Until then, no session gets its tools."

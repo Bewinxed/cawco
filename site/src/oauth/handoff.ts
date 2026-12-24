@@ -40,14 +40,25 @@ function hubOrigin(value: unknown): string {
 const fromBase64Url = (text: string): string =>
   atob(text.replaceAll('-', '+').replaceAll('_', '/'));
 
-/** Reads the start link's fragment. It throws on anything but a hub and a provider over https. */
+/** This computer's own hosts, as `URL.hostname` spells them. */
+const LOOPBACK = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/u;
+
+/**
+ * Whether a provider's page may be opened: over https, or over http on this
+ * computer, as the MCP authorization spec allows. The hub refuses the rest
+ * before it opens this page (packages/hub/src/fleet-mcp.ts `#unopenable`).
+ */
+const opens = (url: URL): boolean =>
+  url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK.test(url.hostname));
+
+/** Reads the start link's fragment. It throws on anything but a hub and a provider's page that {@link opens}. */
 export function readStart(hash: string): Start {
   const body: unknown = JSON.parse(fromBase64Url(hash.replace(/^#/u, '')));
   if (typeof body !== 'object' || body === null) throw new Error('The start link is empty.');
   const { origin, auth } = body as { origin?: unknown; auth?: unknown };
   const url = new URL(typeof auth === 'string' ? auth : '');
   const state = url.searchParams.get('state');
-  if (url.protocol !== 'https:' || !state) throw new Error('The provider link is not valid.');
+  if (!(opens(url) && state)) throw new Error('The provider link is not valid.');
   return { origin: hubOrigin(origin), auth: url, state };
 }
 

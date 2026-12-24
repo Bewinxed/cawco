@@ -12,6 +12,7 @@ import {
   type FleetMcpServer,
   type MachineFleetConfig,
 } from "@cawco/core/fleet";
+import { isLoopbackHost } from "@cawco/core/hub-listens";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { DAY_MS, HOUR_MS, MINUTE_MS, secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
@@ -294,6 +295,8 @@ interface SignInEnded {
 /** What the hub tells the person about its sign-ins (push.ts): one ended, or one signed in again. */
 export interface SignInPorts {
   ended: (ended: SignInEnded) => void;
+  /** The hub's own machine, as the person calls it. */
+  hubMachine: () => string;
   signedIn: (name: string) => void;
 }
 
@@ -966,21 +969,48 @@ export class FleetMcp {
   /**
    * Starts a sign-in to `name`, asking for `access` of its scopes; none
    * asks for the access the last sign-in did, else every scope it names.
+   * `onHub`: the browser that asked is on the hub's own machine, the only
+   * one a page at the hub's loopback opens in.
    */
-  start(name: string, access?: ConnectAccess): Promise<SignInStart> {
+  start(
+    name: string,
+    access: ConnectAccess | undefined,
+    onHub: boolean
+  ): Promise<SignInStart> {
     // The promise edge of a sign-in's start, joined by every ask for the same access while it runs.
     return this.#lifetime.run(
       this.#signingIn.run(
-        `${name}\u0000${access ?? ""}`,
+        `${name}\u0000${access ?? ""}\u0000${onHub}`,
         Effect.tryPromise({
-          try: () => this.#start(name, access),
+          try: () => this.#start(name, access, onHub),
           catch: (error) => error,
         })
       )
     );
   }
 
-  async #start(name: string, asked?: ConnectAccess): Promise<SignInStart> {
+  /**
+   * Why the asking browser could not open the sign-in page at `endpoint`,
+   * or nothing. The MCP authorization spec takes HTTPS or a loopback host,
+   * as CawCo's start page does (site/src/oauth/handoff.ts `opens`). A
+   * loopback page is not relayed to other devices: its redirects, cookies
+   * and origin checks are the provider's, made for its own address.
+   */
+  #unopenable(endpoint: string, onHub: boolean): string | undefined {
+    const { hostname, protocol } = new URL(endpoint);
+    if (isLoopbackHost(hostname)) {
+      return onHub
+        ? undefined
+        : mcpWords.signInOnMachine(this.#ports.hubMachine());
+    }
+    return protocol === "https:" ? undefined : mcpWords.signInNotHttps;
+  }
+
+  async #start(
+    name: string,
+    asked: ConnectAccess | undefined,
+    onHub: boolean
+  ): Promise<SignInStart> {
     await this.#probesDone(name);
     const server = this.#server(name);
     if (!server.enabled) {
@@ -991,6 +1021,13 @@ export class FleetMcp {
       throw new Error(
         "This server has no discovered OAuth authorization server. Check its URL and save it again."
       );
+    }
+    const unopenable = this.#unopenable(
+      row.metadata.authorization_endpoint,
+      onHub
+    );
+    if (unopenable) {
+      throw new Error(unopenable);
     }
     // A provider that names clients by a published document is signed in to
     // as CawCo's shared client, which it reads afresh and so cannot forget
