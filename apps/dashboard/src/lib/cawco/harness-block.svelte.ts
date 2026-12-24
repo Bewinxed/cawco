@@ -139,15 +139,20 @@ const harnessBlocksOf = (machine: Machine): HarnessBlock[] =>
 
 /**
  * The blocks a machine's own surfaces say (its row on the rail, a joined
- * add's outcome): Claude Code's, which every machine runs, so its absence
- * is said; an OpenCode or pi only when it is there at a version CawCo
- * doesn't run, since one the person never put on is not a fault.
+ * add's outcome): an agent there at a version CawCo doesn't run; and Claude
+ * Code's absence, where the machine has no other agent to run or its install
+ * was asked for (under way, or failed). One the person never put on, beside
+ * one that runs, is not a fault.
  */
-export const machineBlocksOf = (machine: Machine): HarnessBlock[] =>
-  harnessBlocksOf(machine).filter(
+export const machineBlocksOf = (machine: Machine): HarnessBlock[] => {
+  const runs = machine.harnesses?.some((one) => one.installed && !one.refused);
+  return harnessBlocksOf(machine).filter(
     (block) =>
-      traitsOf(block.harness).requiredOnEveryMachine || block.kind === "version"
+      block.kind === "version" ||
+      (traitsOf(block.harness).requiredOnEveryMachine &&
+        (!runs || block.fix.phase !== "idle"))
   );
+};
 
 /**
  * Where the fix stands, off the hub's cell (core tool-updates.ts
