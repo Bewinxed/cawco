@@ -322,6 +322,12 @@ export const firstRunWords = {
   /** No agent on the computer: one is put there. */
   install: {
     title: "Choose an agent to install",
+    /** The press got no answer: nothing says yet whether it took. */
+    notThere: (agent: string, machine: string) =>
+      `${agent} isn't on ${machine} yet`,
+    notKnown: (agent: string) => `whether ${agent} is installing isn't known`,
+    /** The way on, by the cards: a second press installs it once. */
+    again: (agent: string) => `Choose ${agent} again.`,
     /** What each one is used with: the account a person needs for it. */
     uses: {
       claude: "Uses your Claude plan or an Anthropic key",
