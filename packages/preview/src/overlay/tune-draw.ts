@@ -5,35 +5,48 @@
  * every engine, and an inline `!important` declaration wins over every
  * author rule, layered or not.
  *
- * What Tune set is Tune's to put back: for each declaration it sets, the
- * inline value it replaced is kept, and taking a drawing back restores
- * exactly those. Where the page writes the element's style while a drawing
- * stands (a component's re-render, a library's animation), an observer on
- * the drawn elements keeps what the page wrote as the value to put back and
- * draws Tune's again, at most once a task per element and
- * {@link PUT_BACKS} times in all, so a page that strips it each time never
- * loops. A read (tune-cascade-read.ts) sees the element's style as the page
- * set it ({@link Drawings.pageStyle}).
+ * What the page declares there is kept whole beside it (tune-laid.ts), and
+ * taking a drawing back gives the element that again. Where the page writes
+ * the element's style while a drawing stands (a component's re-render, a
+ * library's animation), an observer on the drawn elements has what it wrote
+ * taken in as the page's own and draws Tune's again, at most once a task per
+ * element: over a page that writes on its own clock, on every frame even, it
+ * stands. One that undoes it as it is drawn, {@link UNDONE_MOST} tasks on
+ * end, has it taken off, and is said to ({@link Drawings.onLost}). A read
+ * (tune-cascade-read.ts) sees the element's style as the page set it
+ * ({@link Drawings.pageStyle}).
  */
 
 import { MutationWatch } from "@cawco/core/realm";
 import { flatParent } from "./tune-cascade";
-import { movedBy, overlap, withInline, writes } from "./tune-inline";
+import { movedBy, withInline } from "./tune-inline";
+import {
+  inlineOf,
+  laidOn,
+  lay,
+  letGo,
+  pageStyleOf,
+  writes,
+  writtenOver,
+} from "./tune-laid";
 
 /** What a read made with the drawing off reads: these names, of every element or as each says, or anything (null). */
 export type NamesRead =
   readonly string[] | null | ((el: Element) => readonly string[] | null);
 
-/** How many times one element's drawing is put back after the page writes over it before it is let go. */
-const PUT_BACKS = 200;
+/** How many tasks on end the page undoes an element's drawing in, each as it is drawn again, before it is let go. Ours: a tenth of a second of them. */
+const UNDONE_MOST = 20;
 
 interface Held {
-  puts: number;
+  /** Every declaration of the drawing's, those that count only in a state among them. */
+  all: ReadonlyMap<string, string>;
   putThisTask: boolean;
-  /** Each declaration Tune set. */
-  set: Map<string, Drawn>;
-  /** Declarations that count only in a state of the page ({@link DrawnState}), each group with what it sets while the state holds. */
-  states: { declarations: Map<string, string>; selector: string }[];
+  /** Those that stand now. */
+  set: ReadonlyMap<string, string>;
+  /** Those that count only in a state of the page ({@link DrawnState}). */
+  states: readonly DrawnState[];
+  /** How many tasks on end the page has undone it in. */
+  undone: number;
 }
 
 /**
@@ -64,53 +77,24 @@ const matches = (el: Element, selector: string): boolean => {
   }
 };
 
-/** One declaration Tune set on an element. */
-interface Drawn {
-  /** The value as the element's style says it back (`#123456` is `rgb(18, 52, 86)` there): what tells the page's write over it from Tune's own. */
-  said: string;
-  value: string;
-  /** What stood inline before, and its priority. */
-  was: string;
-  wasPriority: string;
-}
-
-/**
- * Of what is drawn on an element (`set`), what comes off for a read of
- * `names` (every one where null), in its order: each declaration that moves
- * one of them, and with it each that writes over it or that it writes over.
- * `font` taken off alone takes the `font-variant-numeric` drawn beside it
- * away, and put back writes over it: the page's own write, by the look of
- * it, and what stood before is then forgotten for good ({@link Drawings}
- * `heard`).
- */
-function comesOff(
-  set: ReadonlyMap<string, Drawn> | undefined,
-  names: readonly string[] | null
-): Map<string, Drawn> {
-  if (!set || names === null) {
-    return new Map(set);
-  }
-  const off = new Set(
-    [...set.keys()].filter((name) =>
-      names.some((one) => movedBy(new Set([name]), one))
+/** Of a drawing's declarations, those that stand on `el` as its states hold now. */
+const standing = (
+  el: Element,
+  { all, states }: Pick<Held, "all" | "states">
+): ReadonlyMap<string, string> => {
+  const out = new Set(
+    states.flatMap(({ names, selector }) =>
+      matches(el, selector) ? [] : names
     )
   );
-  // A set's walk reaches what is added on the way.
-  for (const one of off) {
-    for (const name of set.keys()) {
-      if (overlap(one, name)) {
-        off.add(name);
-      }
-    }
-  }
-  return new Map([...set].filter(([name]) => off.has(name)));
-}
+  return new Map([...all].filter(([name]) => !out.has(name)));
+};
 
 /** Every drawing standing, across the documents Tune reaches. */
 export class Drawings {
   private readonly held = new Map<Element, Held>();
   private readonly observers = new WeakMap<Window, MutationWatch>();
-  /** Called when the page writes over a drawing past its put-backs, or takes a drawn element out. */
+  /** Called when the page undoes an element's drawing for good ({@link UNDONE_MOST}): none stands on it then. */
   onLost: (el: Element) => void = () => undefined;
   /** Whether an element is easing to or from a drawing. */
   private readonly gliding: (el: Element) => boolean;
@@ -142,65 +126,37 @@ export class Drawings {
     declarations: readonly (readonly [string, string])[],
     states: readonly DrawnState[] = []
   ): void {
-    const style = (el as HTMLElement).style as CSSStyleDeclaration | undefined;
-    if (!style) {
+    if (!inlineOf(el)) {
       return;
     }
-    const held = this.held.get(el) ?? {
-      set: new Map(),
-      puts: 0,
-      putThisTask: false,
-      states: [],
-    };
     const all = new Map(declarations);
-    held.states = states.flatMap(({ names, selector }) => {
-      const declared = new Map(
-        names.flatMap((name): [string, string][] => {
-          const value = all.get(name);
-          return value === undefined ? [] : [[name, value]];
-        })
-      );
-      return declared.size > 0 ? [{ declarations: declared, selector }] : [];
-    });
-    // Out of its state now: none of what it gives is drawn till the element is in it.
-    const next = new Map(
-      [...all].filter(
-        ([name]) =>
-          !held.states.some(
-            (state) =>
-              state.declarations.has(name) && !matches(el, state.selector)
-          )
-      )
-    );
-    for (const [name, one] of held.set) {
-      if (!next.has(name)) {
-        restore(style, name, one.was, one.wasPriority);
-        held.set.delete(name);
-      }
-    }
-    for (const [name, value] of next) {
-      const had = held.set.get(name);
-      held.set.set(name, {
-        said: "",
-        value,
-        was: had ? had.was : style.getPropertyValue(name),
-        wasPriority: had ? had.wasPriority : style.getPropertyPriority(name),
-      });
-      style.setProperty(name, value, "important");
-    }
-    // Asked once every one is set: one may set a part of another (`margin-inline`, then `margin-left`).
-    for (const [name, one] of held.set) {
-      one.said = style.getPropertyValue(name);
-    }
-    if (held.set.size === 0 && held.states.length === 0) {
-      this.held.delete(el);
+    if (all.size === 0) {
+      this.undrawEach([el]);
       return;
     }
+    const held: Held = this.held.get(el) ?? {
+      all,
+      putThisTask: false,
+      set: all,
+      states: [],
+      undone: 0,
+    };
+    held.all = all;
+    held.states = states.filter(({ names }) =>
+      names.some((name) => all.has(name))
+    );
     this.held.set(el, held);
+    this.stand(el, held);
     this.watch(el);
     if (held.states.length > 0) {
       this.followStates(el.ownerDocument);
     }
+  }
+
+  /** Lays what stands of `el`'s drawing now on it. */
+  private stand(el: Element, held: Held): void {
+    held.set = standing(el, held);
+    lay(el, held.set);
   }
 
   /** The documents whose states a drawing follows ({@link followStates}). */
@@ -240,7 +196,13 @@ export class Drawings {
     for (const [el, held] of this.held) {
       if (held.states.length > 0 && el.ownerDocument === doc) {
         any = true;
-        restated(el, held);
+        const now = standing(el, held);
+        if (
+          now.size !== held.set.size ||
+          [...now.keys()].some((name) => !held.set.has(name))
+        ) {
+          this.stand(el, held);
+        }
       }
     }
     if (!any) {
@@ -262,15 +224,8 @@ export class Drawings {
 
   private undrawEach(els: Iterable<Element>): void {
     for (const el of els) {
-      const held = this.held.get(el);
-      const style = (el as HTMLElement).style as
-        CSSStyleDeclaration | undefined;
-      if (!(held && style)) {
-        continue;
-      }
-      this.held.delete(el);
-      for (const [name, one] of held.set) {
-        restore(style, name, one.was, one.wasPriority);
+      if (this.held.delete(el)) {
+        letGo(el);
       }
     }
   }
@@ -298,51 +253,40 @@ export class Drawings {
   ): T {
     const drawn = els.flatMap((el) => {
       const read = typeof names === "function" ? names(el) : names;
-      const set = comesOff(this.held.get(el)?.set, read);
-      return set.size > 0
-        ? [{ el, set, style: (el as HTMLElement).style }]
-        : [];
+      const set = [...(this.held.get(el)?.set.keys() ?? [])].filter(
+        (name) =>
+          read === null || read.some((one) => movedBy(new Set([name]), one))
+      );
+      return set.length > 0 ? [{ el, set: new Set(set) }] : [];
     });
     const off = new Set(drawn.map(({ el }) => el));
     const all = reads.length > 0 ? [...new Set([...els, ...reads])] : els;
     const moving = new Set(all.filter((el) => off.has(el) || this.gliding(el)));
     const still = moving.size > 0 ? all.filter(standsIn(moving)) : [];
     const undrawn = () => {
-      for (const { set, style } of drawn) {
-        for (const [name, one] of set) {
-          restore(style, name, one.was, one.wasPriority);
-        }
-      }
+      const stood = drawn.map(({ el, set }) => {
+        const before = laidOn(el) ?? new Map<string, string>();
+        lay(el, new Map([...before].filter(([name]) => !set.has(name))));
+        return [el, before] as const;
+      });
       try {
         return take();
       } finally {
-        for (const { set, style } of drawn) {
-          for (const [name, one] of set) {
-            style.setProperty(name, one.value, "important");
-          }
+        for (const [el, before] of stood) {
+          lay(el, before);
         }
       }
     };
     // One that eases to or from a drawing eases whatever it drew before.
     const moves = all.some(this.gliding)
       ? null
-      : new Set(drawn.flatMap(({ set }) => [...set.keys()]));
+      : new Set(drawn.flatMap(({ set }) => [...set]));
     return withInline(new Map(still.map((el) => [el, []])), undrawn, moves);
   }
 
-  /** `el`'s inline style as the page set it: Tune's declarations replaced by what they replaced; its own style where Tune draws nothing on it. */
+  /** `el`'s inline style as the page set it, whatever Tune draws on it. */
   pageStyle(el: Element): CSSStyleDeclaration | undefined {
-    const style = (el as HTMLElement).style as CSSStyleDeclaration | undefined;
-    const held = this.held.get(el);
-    if (!(held && style)) {
-      return style;
-    }
-    const copy = el.ownerDocument.createElement("div").style;
-    copy.cssText = style.cssText;
-    for (const [name, one] of held.set) {
-      restore(copy, name, one.was, one.wasPriority);
-    }
-    return copy;
+    return pageStyleOf(el);
   }
 
   private watch(el: Element): void {
@@ -358,42 +302,34 @@ export class Drawings {
     observer.observe(el, { attributes: true, attributeFilter: ["style"] });
   }
 
-  /** The page wrote a drawn element's style: what it wrote kept to put back, Tune's drawn again. */
+  /** The page wrote a drawn element's style: what it wrote taken in as its own, Tune's drawn again. */
   private heard(records: MutationRecord[]): void {
     for (const el of new Set(records.map((one) => one.target as Element))) {
-      const held = this.held.get(el);
-      const style = (el as HTMLElement).style as
-        CSSStyleDeclaration | undefined;
-      if (!(held && style) || held.putThisTask) {
-        continue;
-      }
-      const over = [...held.set].filter(
-        ([name, one]) =>
-          style.getPropertyValue(name) !== one.said ||
-          style.getPropertyPriority(name) !== "important"
-      );
-      if (over.length === 0) {
-        continue;
-      }
-      held.puts += 1;
-      if (held.puts > PUT_BACKS) {
-        this.held.delete(el);
-        this.onLost(el);
-        continue;
-      }
-      held.putThisTask = true;
-      setTimeout(() => {
-        held.putThisTask = false;
-      }, 0);
-      for (const [name, one] of over) {
-        one.was = style.getPropertyValue(name);
-        one.wasPriority = style.getPropertyPriority(name);
-        style.setProperty(name, one.value, "important");
-      }
-      for (const [name, one] of held.set) {
-        one.said = style.getPropertyValue(name);
-      }
+      this.drawAgain(el);
     }
+  }
+
+  /** Tune's drawing laid on `el` again where the page has written over it, once a task: over what it wrote since, as the next one begins. */
+  private drawAgain(el: Element): void {
+    const held = this.held.get(el);
+    if (!held || held.putThisTask || !writtenOver(el)) {
+      return;
+    }
+    held.putThisTask = true;
+    this.stand(el, held);
+    setTimeout(() => {
+      held.putThisTask = false;
+      if (this.held.get(el) !== held) {
+        return;
+      }
+      held.undone = writtenOver(el) ? held.undone + 1 : 0;
+      if (held.undone > UNDONE_MOST) {
+        this.undrawEach([el]);
+        this.onLost(el);
+      } else {
+        this.drawAgain(el);
+      }
+    }, 0);
   }
 }
 
@@ -410,47 +346,4 @@ const standsIn = (those: ReadonlySet<Element>): ((el: Element) => boolean) => {
     return said;
   };
   return within;
-};
-
-/** What `el`'s drawing gives in a state put on where the state holds now, and taken off where it doesn't. */
-const restated = (el: Element, held: Held): void => {
-  const style = (el as HTMLElement).style as CSSStyleDeclaration | undefined;
-  if (!style) {
-    return;
-  }
-  for (const { declarations, selector } of held.states) {
-    const on = matches(el, selector);
-    for (const [name, value] of declarations) {
-      const one = held.set.get(name);
-      if (on && !one) {
-        held.set.set(name, {
-          said: "",
-          value,
-          was: style.getPropertyValue(name),
-          wasPriority: style.getPropertyPriority(name),
-        });
-        style.setProperty(name, value, "important");
-      } else if (!on && one) {
-        restore(style, name, one.was, one.wasPriority);
-        held.set.delete(name);
-      }
-    }
-  }
-  for (const [name, one] of held.set) {
-    one.said = style.getPropertyValue(name);
-  }
-};
-
-/** A declaration put back as it stood: its value and priority, or none. */
-const restore = (
-  style: CSSStyleDeclaration,
-  name: string,
-  was: string,
-  priority: string
-): void => {
-  if (was === "") {
-    style.removeProperty(name);
-  } else {
-    style.setProperty(name, was, priority);
-  }
 };
