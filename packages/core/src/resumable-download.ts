@@ -119,20 +119,26 @@ export interface DownloadProgress {
   total: number;
 }
 
-/** What the caller makes of an answer before it is read as a body: wait and ask again, or refuse with these words. */
+/** What an asker makes of its host's answer itself: wait and ask again, or refuse with these words. */
 export type Answered = { waitMs: number } | { refuse: string };
 
+/**
+ * A host's answer as the download reads it: a body to keep (200, 206), a
+ * start over (416), a retry (408, 429, 5xx) or a refusal (any other). A
+ * `fetch`'s own `Response` is one.
+ */
+export type HostAnswer = Pick<Response, "body" | "headers" | "status">;
+
+/** What an attempt asks with: the `Range` header for the rest of the file, when a part is held, and the socket's idle timeout ({@link STALL_MS}). */
+type DownloadAsk = Required<
+  Pick<BunFetchRequestInit, "headers" | "timeout">
+> & { headers: Record<string, string> };
+
 export interface ResumableDownload {
-  /**
-   * What the caller makes of an answer, before the default reading of it:
-   * undefined reads it as a body (200, 206), starts over (416), retries
-   * (408, 429, 5xx) or refuses (any other).
-   */
-  answered?: (response: Response) => Promise<Answered | undefined>;
+  /** Asks the host for the file, or the rest of it: its answer, or what the asker already made of it. */
+  ask: (init: DownloadAsk) => Promise<HostAnswer | Answered>;
   /** An error that ends the download at once, thrown on as it is: no retry. */
   ends?: (error: unknown) => boolean;
-  /** The fetch to use: the agent's carries the machine's proof. */
-  fetch?: (url: string, init: BunFetchRequestInit) => Promise<Response>;
   /** Each line a person reads in the log: retries, resumes, starts over. */
   log: (line: string) => void;
   /** Called with every chunk written. */
@@ -141,7 +147,6 @@ export interface ResumableDownload {
   partial: string;
   /** The signed size. */
   size: number;
-  url: string;
   /** The download's name in the log: "cawco-…-linux-x64.tar.gz from https://github.com". */
   what: string;
 }
@@ -152,11 +157,9 @@ class Refused extends Error {}
 /** A write to the partial file failed: the disk's error, never retried as the network's. */
 class LocalWrite extends Error {}
 
-/** An answer's body, let go unread: one a caller read already is let go as it is. */
-const drop = (response: Response): Promise<void> =>
-  response.bodyUsed
-    ? Promise.resolve()
-    : (response.body?.cancel() ?? Promise.resolve()).catch(() => undefined);
+/** An answer's body, let go unread. */
+const drop = (answer: HostAnswer): Promise<void> =>
+  (answer.body?.cancel() ?? Promise.resolve()).catch(() => undefined);
 
 /** The size of the partial file, 0 where there is none. */
 const partialSize = (path: string): Promise<number> =>
@@ -200,32 +203,30 @@ type Outcome =
 async function readAnswer(
   download: ResumableDownload,
   from: number,
-  response: Response
+  answer: HostAnswer | Answered
 ): Promise<Outcome | { body: ReadableStream<Uint8Array>; resumes: boolean }> {
-  const said = await download.answered?.(response);
-  if (said && "refuse" in said) {
-    throw new Refused(said.refuse);
+  if ("refuse" in answer) {
+    throw new Refused(answer.refuse);
   }
-  if (said) {
-    await drop(response);
-    return { kind: "wait", ms: said.waitMs };
+  if ("waitMs" in answer) {
+    return { kind: "wait", ms: answer.waitMs };
   }
-  const { status } = response;
+  const { status } = answer;
   if (status === 408 || status === 429 || status >= 500) {
-    await drop(response);
+    await drop(answer);
     return { kind: "again", why: downloadWords.answered(status) };
   }
   const resumes =
     status === 206 &&
-    isTheRest(response.headers.get("content-range"), from, download.size);
+    isTheRest(answer.headers.get("content-range"), from, download.size);
   if (status === 416 || (status === 206 && !resumes)) {
     // A part this download did not ask for, or none: nothing here is kept.
-    await drop(response);
+    await drop(answer);
     await rm(download.partial, { force: true });
     download.log(downloadWords.startedOver(download.what, from, status));
     return { kind: "again", why: downloadWords.answered(status) };
   }
-  if (!(response.ok && response.body)) {
+  if (!(status >= 200 && status < 300 && answer.body)) {
     throw new Refused(downloadWords.refused(download.what, status));
   }
   if (from > 0) {
@@ -235,7 +236,7 @@ async function readAnswer(
         : downloadWords.startedOver(download.what, from, status)
     );
   }
-  return { body: response.body, resumes };
+  return { body: answer.body, resumes };
 }
 
 /** Streams a body onto the partial file, the rest after `from` or the whole from 0. */
@@ -278,12 +279,11 @@ async function attempt(
   download: ResumableDownload,
   from: number
 ): Promise<Outcome> {
-  const ask = download.fetch ?? fetch;
-  const response = await ask(download.url, {
+  const answer = await download.ask({
     headers: from > 0 ? { range: `bytes=${from}-` } : {},
     timeout: STALL_MS,
   });
-  const read = await readAnswer(download, from, response);
+  const read = await readAnswer(download, from, answer);
   if ("kind" in read) {
     return read;
   }
@@ -291,7 +291,7 @@ async function attempt(
 }
 
 /**
- * Streams `url` into `partial` until it holds `size` bytes, attempt after
+ * Streams what `ask` answers into `partial` until it holds `size` bytes, attempt after
  * attempt while each brings bytes, each next one asking only for the rest.
  * Gives up after {@link GIVE_UP_AFTER} attempts in a row that brought
  * nothing, keeping what came for the next download to go on from; refuses

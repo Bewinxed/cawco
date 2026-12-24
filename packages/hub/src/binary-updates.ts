@@ -57,6 +57,7 @@ import { damagedHubRecordWords } from "@cawco/core/words/damaged";
 import { downloadWords } from "@cawco/core/words/downloads";
 import { Elysia, problem, t } from "elysia";
 import { z } from "zod";
+import { byteRoutes } from "./byte-routes";
 import { hidden } from "./hidden";
 import { fenceHub, hubRestartReadiness } from "./restart-holds";
 
@@ -506,9 +507,14 @@ export function createBinaryUpdates(options: Options) {
       async () =>
         (await offer()) ??
         problem(409, { code: "update-policy-damaged", detail: refused() })
-    )
+    );
+  // A build's archive, read by the machines that update to it: its own app,
+  // the one here with a byte route.
+  const archiveRoutes = new Elysia()
+    .use(byteRoutes)
     .get(
       "/api/binary-updates/artifacts/:version/:archive",
+      { bytesOut: true },
       async ({ params, set }) => {
         const candidates = [await runningRelease().catch(() => undefined)];
         if (current) {
@@ -546,7 +552,7 @@ export function createBinaryUpdates(options: Options) {
           case "fetching": {
             // Not yet: a 503 with `Retry-After` is the machine's wait, its
             // own attempt standing (core binary-distribution.ts
-            // `archiveAnswered`), and the problem's `fetching` member says
+            // `archiveRefused`), and the problem's `fetching` member says
             // how far the hub is. The member sits at the body's top level,
             // where every agent ever shipped reads it: 2026-11-16, nightly
             // 8193, this answer's progress was a JSON string inside
@@ -601,5 +607,5 @@ export function createBinaryUpdates(options: Options) {
       };
     }
   };
-  return { check, offered, routes };
+  return { archiveRoutes, check, offered, routes };
 }

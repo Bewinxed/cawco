@@ -21,7 +21,7 @@ import { readdir, readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { type BackoffPolicy, backoffStep } from "@cawco/core/backoff";
 import {
-  archiveAnswered,
+  archiveRefused,
   type SignedRelease,
 } from "@cawco/core/binary-distribution";
 import {
@@ -98,8 +98,6 @@ import {
   type HubAnswer,
   type HubClient,
   hubClient,
-  hubPath,
-  hubRoutes,
   reached,
 } from "@cawco/hub/client";
 import { Context, Effect, Fiber, Layer, Schedule, Schema } from "effect";
@@ -1987,7 +1985,7 @@ export class BinaryUpdater {
    *
    * While the hub still fetches the build from its release host it answers
    * 503 with `Retry-After` and how far it is (core binary-distribution.ts
-   * `archiveAnswered`): the machine says the hub's progress, waits the
+   * `archiveRefused`): the machine says the hub's progress, waits the
    * hub's `Retry-After` and asks again, its own attempt standing, until the
    * hub holds the archive or says its fetch failed (502, said with the
    * hub's words as this attempt's failure). A hub that refuses the
@@ -2015,7 +2013,6 @@ export class BinaryUpdater {
       download: { received: Bun.file(partial).size, total: artifact.size },
       hubFetch: undefined,
     });
-    const url = `${hub}${hubPath(hubRoutes.api["binary-updates"].artifacts({ version })({ archive: artifact.archive }))}`;
     const what = downloadWords.fromHub(artifact.archive);
     let saidAt = 0;
     const say = (
@@ -2032,20 +2029,38 @@ export class BinaryUpdater {
     };
     try {
       await downloadResumably({
-        url,
+        // The archive is the hub's, read as this machine (hub-proof.ts).
+        ask: async ({ headers, timeout }) => {
+          const answer = reached(
+            await hubClient(hub, (url, init) =>
+              provenFetch(url, { ...init, timeout })
+            )
+              .api["binary-updates"].artifacts({ version })({
+                archive: artifact.archive,
+              })
+              .getBytes({ headers })
+          );
+          const { status } = answer;
+          return answer.error === null
+            ? { body: answer.data, headers: answer.response.headers, status }
+            : archiveRefused(
+                {
+                  headers: answer.response.headers,
+                  status,
+                  value: answer.error.value,
+                },
+                (hubFetch) => {
+                  saidAt = 0;
+                  say({ hubFetch });
+                }
+              );
+        },
         partial,
         size: artifact.size,
         what,
-        // The archive is the hub's, read as this machine (hub-proof.ts).
-        fetch: provenFetch,
         log: (line) => console.info(`[update] ${line}`),
         onProgress: (download) => say({ download, hubFetch: undefined }),
         ends: (error) => HUB_GONE.has(cutCode(error) ?? ""),
-        answered: (response) =>
-          archiveAnswered(response, (hubFetch) => {
-            saidAt = 0;
-            say({ hubFetch });
-          }),
       });
     } catch (error) {
       const code = cutCode(error);

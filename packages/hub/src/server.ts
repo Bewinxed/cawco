@@ -14495,10 +14495,12 @@ export const createServer = (
     suggestionRoutes(projectSuggestions),
     cawAskRoutes(cawAsk),
   ]);
-  // A project's moves, a statement of their own for its depth allowance.
+  // A project's moves, and the archive of a build, a stream of bytes as a
+  // folder's move is, a statement of their own for its depth allowance.
   const moveFamilies = new Elysia().use([
     moveRoutes(ctx),
     folderMoveRoutes(ctx),
+    binaryUpdates.archiveRoutes,
   ]);
   // A project and its files' copies, a statement of their own for its depth allowance.
   const projectFamilies = new Elysia().use([
