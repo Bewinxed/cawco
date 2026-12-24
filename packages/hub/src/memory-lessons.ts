@@ -8,6 +8,11 @@
  *   most one `  Why: <one line>` under it (and, on a line kept from before
  *   2026-11-26, one `  Anchor: <path> | <match>`). Its id is `L-` and six
  *   hex characters, the name `memory_rule` changes it by.
+ * - **A rule written with no id** (at a project's setup, by hand in the
+ *   folder) is given one as its file is read ({@link withRuleIds}), the same
+ *   at every read, so a session launches with an id on every rule and
+ *   `memory_rule` changes them all one way; the next change to the file
+ *   writes the ids into it.
  * - **Provenance is git's**: each change is one commit, whose author says
  *   who made it and whose date says when; `git log -S "(L-7f3a2c)"` finds
  *   every change of a line.
@@ -25,6 +30,7 @@
  * - **Changes**: add, reword and remove a line ({@link applyLineChange});
  *   a change that would take a file past its character budget is refused.
  */
+import { createHash } from "node:crypto";
 import { unhandled } from "@cawco/core/unhandled";
 import { projectRulesWords } from "@cawco/core/words/project-rules";
 import { MEMORY_FILE_CHARS } from "./config";
@@ -37,6 +43,12 @@ export const INDEX_FILE = "AGENTS.md";
 export const LESSONS_DIR = "lessons";
 
 const LESSON_LINE = /^- (.*\S) \((L-[0-9a-f]{6})\)\s*$/u;
+/** A list item at the left edge, by any marker: its words. */
+const LIST_LINE = /^(?:[-*+]|\d{1,9}[.)]) +(.*\S)\s*$/u;
+/** A list item under another. */
+const NESTED_LINE = /^\s+(?:[-*+]|\d{1,9}[.)]) /u;
+/** A line under a rule's, indented to it. */
+const UNDER_LINE = /^\s+\S/u;
 const WHY_LINE = /^ {2}Why: (.*\S)\s*$/u;
 /** A fact's file and the literal string in it that bear it out: `  Anchor: <path> | <match>`. */
 const ANCHOR_LINE = /^ {2}Anchor: (.+?) \| (.+\S)\s*$/u;
@@ -95,6 +107,8 @@ export interface LessonLine {
   anchor: Anchor | null;
   id: string;
   text: string;
+  /** Lines written under it that are neither its `Why:` nor its anchor (a list of its own), as they stand. */
+  under: string[];
   why: string | null;
 }
 
@@ -124,6 +138,7 @@ const renderLesson = (line: LessonLine): string =>
     ...(line.anchor
       ? [`  Anchor: ${line.anchor.path} | ${line.anchor.match}`]
       : []),
+    ...line.under,
   ].join("\n");
 
 /** A fresh lesson id that `taken` does not hold. */
@@ -272,10 +287,11 @@ const lessonRegion = (
   return { lines, region: (index) => inRules[index] === true };
 };
 
-/** The lines under a lesson's line that belong to it (`Why:`, `Anchor:`), from `at`: how many, and what they say. */
+/** The lines under a lesson's line that belong to it (`Why:`, `Anchor:`, and any other indented to it), from `at`: how many, and what they say. */
 const tailOf = (lines: readonly string[], at: number) => {
   let why: string | null = null;
   let anchor: Anchor | null = null;
+  const under: string[] = [];
   let span = 0;
   for (;;) {
     const line = lines[at + span] ?? "";
@@ -285,11 +301,70 @@ const tailOf = (lines: readonly string[], at: number) => {
       why = saidWhy;
     } else if (path && match && anchor === null) {
       anchor = { path, match };
+    } else if (UNDER_LINE.test(line)) {
+      under.push(line);
     } else {
-      return { anchor, span, why };
+      return { anchor, span, under, why };
     }
     span += 1;
   }
+};
+
+/** The id a rule written with none is read by: its words' own, another where `taken` holds that one. */
+const idOfWords = (words: string, taken: ReadonlySet<string>): string => {
+  for (let n = 0; ; n += 1) {
+    const hash = createHash("sha256")
+      .update(n === 0 ? words : `${words}\n${n}`)
+      .digest("hex");
+    // @limit measured: 6 hex characters are 24 bits, as {@link newLessonId}'s; one already taken is passed over
+    const id = `L-${hash.slice(0, 6)}`;
+    if (!taken.has(id)) {
+      return id;
+    }
+  }
+};
+
+/**
+ * `path`'s file with an id on every rule: each list item of the index's
+ * `## Rules`, or of a skill's lessons, that carries none is written as a
+ * rule's line, a wrapped one on one line, its id read off its words
+ * ({@link idOfWords}). Any other file, and every line that has its id, as it is.
+ */
+export const withRuleIds = (path: string, content: string): string => {
+  const home = homeOf(path);
+  if (home?.at !== "index" && home?.at !== "skill") {
+    return content;
+  }
+  const { lines, region } = lessonRegion(path, content);
+  const taken = new Set(parseLessons(path, content).map((line) => line.id));
+  const out: string[] = [];
+  let at = 0;
+  while (at < lines.length) {
+    const line = lines[at] ?? "";
+    const [, first] =
+      region(at) && !LESSON_LINE.test(line) ? (LIST_LINE.exec(line) ?? []) : [];
+    at += 1;
+    if (!first) {
+      out.push(line);
+      continue;
+    }
+    let words = first;
+    for (
+      let next = lines[at] ?? "";
+      UNDER_LINE.test(next) &&
+      !NESTED_LINE.test(next) &&
+      !WHY_LINE.test(next) &&
+      !ANCHOR_LINE.test(next);
+      next = lines[at] ?? ""
+    ) {
+      words += ` ${next.trim()}`;
+      at += 1;
+    }
+    const id = idOfWords(words, taken);
+    taken.add(id);
+    out.push(`- ${words} (${id})`);
+  }
+  return out.join("\n");
 };
 
 /** A rules file's lines with an id, in order. */
@@ -299,8 +374,8 @@ const parseLessons = (path: string, content: string): LessonLine[] => {
   lines.forEach((line, index) => {
     const lesson = region(index) ? LESSON_LINE.exec(line) : null;
     if (lesson?.[1] && lesson[2]) {
-      const { anchor, why } = tailOf(lines, index + 1);
-      lessons.push({ id: lesson[2], text: lesson[1], why, anchor });
+      const { anchor, under, why } = tailOf(lines, index + 1);
+      lessons.push({ id: lesson[2], text: lesson[1], why, anchor, under });
     }
   });
   return lessons;
@@ -479,7 +554,13 @@ const made = (
   const without = { ...files, [path]: spliced(files[path] ?? "", line.id, []) };
   switch (change.kind) {
     case "reword": {
-      const reworded = { ...line, text: change.text, why: change.why };
+      const reworded = {
+        ...line,
+        text: change.text,
+        why: change.why,
+        // New words replace the rule whole; a move or a new why keeps what stands under it.
+        under: change.text === line.text ? line.under : [],
+      };
       if (change.to && homePath(change.to) !== path) {
         const put = placed(without, change.to, reworded);
         return { files: put.files, grew: put.path };

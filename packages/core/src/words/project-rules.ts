@@ -54,9 +54,11 @@ export const projectRulesWords = {
   skillUnfit: (skill: string) =>
     `${skill} is not a skill's name: lowercase letters, digits and single hyphens, with an optional plugin: prefix, as sessions invoke it, like clean-copy or code-foundations:debug; "" names AGENTS.md.`,
   ruleIdUnfit: (id: string) =>
-    `${id} is not a rule id: L- and six hex characters, as AGENTS.md shows each rule, like L-28939a.`,
+    `${id} is not a rule id: L- and six hex characters, as this project's rules in your instructions end each line, like L-28939a. A rule given word for word is answered with its id.`,
+  /** `memory_rule` given a rule's words for its id. */
+  ruleByWords: (id: string) => `That rule is ${id}: pass rule: "${id}".`,
   ruleUnknown: (id: string) =>
-    `${id} is no rule of this project: the ids are at the end of each line in AGENTS.md and the lessons/ and knowledge/ files.`,
+    `${id} is no rule of this project: each rule's id ends its line in your instructions, and in the lessons/ and knowledge/ files. Pass a rule's own words as rule to be told its id.`,
   ruleSame: (id: string) => `${id} says this already, word for word.`,
   ruleOneLine: "A rule is one line: say it in one sentence.",
   ruleSecret: "The rule holds what reads as a secret: leave it out.",
