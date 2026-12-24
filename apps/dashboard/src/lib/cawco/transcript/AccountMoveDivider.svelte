@@ -11,9 +11,9 @@
    * line set in its middle (core `accountMoveWords`): the transfer glyph, the
    * account it went to (or waits for) as its colour dot, and the words. The
    * second line (whose limit it was and when that resets, why it waits, or
-   * when the summary was written) sits under it at wide widths, and comes in
-   * under the pointer or keyboard focus at narrow ones; the line is a button
-   * that holds it open, for a finger, which has no hover.
+   * when the summary was written) comes in under it at the pointer or
+   * keyboard focus; the line is a button that holds it open, for a finger,
+   * which has no hover.
    *
    * A ChatGPT session stopped on its plan has its offer drawn under the
    * stop (ChatgptOffer): CawCo moves it to no other plan, so the person
@@ -68,9 +68,10 @@
     row: Extract<Row, { kind: "account" }>;
     /**
      * The session is stopped at its account's limit now and this is its
-     * newest account line: the stop and its way out, as an error
-     * (switch.svelte.ts `stopWords`). The line reads in the failure ink and
-     * the sentence stands under it at every width; undefined, it is history.
+     * newest account line: the stop and its way out
+     * (switch.svelte.ts `stopWords`). The line reads in the needs ink and
+     * the sentence stands under it, unless the line is the wait itself;
+     * undefined, it is history.
      */
     stop?: string;
   } = $props();
@@ -89,7 +90,7 @@
   const disclosed = $derived(
     disclosureAt(row.messages[0]?.instanceId ?? "", row.key)
   );
-  /** Pressed open: the second line shows at any width, for a finger too, and what folds under it. */
+  /** Pressed open: the second line stays, for a finger too, and what folds under it. */
   const open = $derived(disclosed.get());
 
   /** The moment the row stops counting: the reset it names; null when it names none. */
@@ -164,14 +165,14 @@
 <div
   data-open={open || undefined}
   data-stopped={stop ? true : undefined}
-  class="group/move @container mt-items mb-inside"
+  class="group/move mt-items mb-inside"
 >
   <!-- A button, so a keyboard and a finger can bring in the second line, as
        a pointer does by hovering. -->
   <button
     aria-expanded={open}
     data-account-run={moves.length > 1 ? moves.length : undefined}
-    class="select-none peer/line flex items-center gap-items w-full min-h-control-sm p-0 rounded-xs type-meta text-tx-2 group-data-stopped/move:text-danger focus-inset hitbox pointer-coarse:hitbox:touch-area"
+    class="select-none peer/line flex items-center gap-items w-full min-h-control-sm p-0 rounded-xs type-meta text-tx-2 group-data-stopped/move:text-needs focus-inset hitbox pointer-coarse:hitbox:touch-area"
     onclick={() => disclosed.set(!open)}
     type="button"
     style:--account={hue ? markColour(accountMark(hue)) : "var(--color-tx-2)"}
@@ -210,17 +211,17 @@
   </button>
   <p
     data-slot="detail"
-    class="grid grid-rows-shut opacity-0 text-center type-meta text-tx-2 group-data-open/move:grid-rows-open group-data-open/move:opacity-100 peer-focus-visible/line:grid-rows-open peer-focus-visible/line:opacity-100 group-hover/move:grid-rows-open group-hover/move:opacity-100 @phone:grid-rows-open @phone:opacity-100 motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-(--duration-base) motion-safe:ease-out"
+    class="grid grid-rows-shut opacity-0 text-center type-meta text-tx-2 group-data-open/move:grid-rows-open group-data-open/move:opacity-100 peer-focus-visible/line:grid-rows-open peer-focus-visible/line:opacity-100 group-hover/move:grid-rows-open group-hover/move:opacity-100 motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-(--duration-base) motion-safe:ease-out"
   >
     <span class="fold-item">{words.detail}</span>
   </p>
-  {#if stop}
-    <!-- The stop is an error: what happened and the way out, at every
-         width, never behind a hover. -->
+  {#if stop && (offer || move.kind !== "waiting")}
+    <!-- The stop: what happened and the way out, at every width, never
+         behind a hover. A wait's own line says it, with its countdown. -->
     <p
       data-slot="stop"
-      class="text-center type-meta text-danger wrap-anywhere"
-      role="alert"
+      class="text-center type-meta text-needs wrap-anywhere"
+      role="status"
     >
       {stop}
     </p>

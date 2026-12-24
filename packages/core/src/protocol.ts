@@ -1479,7 +1479,7 @@ export interface InstanceRow {
    * sign-in), in words, as the hub's at-limit controller holds it (hub
    * at-limit.ts `stall`): what happened and when it carries on; `until`,
    * epoch ms, the moment it does. Absent while it runs. Its row, its head and
-   * its transcript show it as an error with the way out: another account
+   * its transcript show it as a wait with the way out: another account
    * from its menu, or, for a ChatGPT session, the offer it makes
    * ({@link StallOffer}). `stays`: signing in another account is no way out
    * of it: it runs on its machine's own sign-in, which no account replaces,

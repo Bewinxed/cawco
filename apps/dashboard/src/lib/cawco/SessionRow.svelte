@@ -245,7 +245,7 @@
   const status = $derived(
     mark ?? sessionStatus(instance, done || concluded !== undefined)
   );
-  /** Stopped at its account's limit: the error its meta line says (switch.svelte.ts `stopWords`). */
+  /** Stopped at its account's limit: what its meta line says (switch.svelte.ts `stopWords`). */
   const stopped = $derived(instance ? stopWords(instance) : undefined);
   /** The harness it runs on, whose mark leads the row. */
   const agent = $derived(instance?.harness ?? info?.harness ?? null);
@@ -422,16 +422,12 @@
            context row says nothing on its second), so every row in a list is
            one height and the nesting lines meet each glyph alike. A context
            row's title reads in muted ink; a session stopped at its
-           account's limit reads in the failure ink, whatever row it is. -->
+           account's limit keeps the full ink, whatever row it is. -->
       <span
         data-slot="title"
         data-stopped={stopped ? true : undefined}
         title={concluded}
-        class={[
-          "session-row-title type-body",
-          quiet && "font-normal",
-          stopped && "text-danger",
-        ]}
+        class={["session-row-title type-body", quiet && "font-normal"]}
         ><span class="sr-only"
           >{pending ?? word ?? statusWord(instance, status)}:
         </span>
@@ -451,9 +447,9 @@
             <span>{renaming === null ? pending : "Renaming…"}</span></span
           >
         {:else if stopped}
-          <!-- Stopped at its account's limit: the error and its way out, in
-               the meta line's place; the whole sentence on the pointer. -->
-          <span data-slot="stalled" class="text-danger" title={stopped}
+          <!-- Stopped at its account's limit: when it carries on and its way
+               out, in the meta line's place; the whole sentence on the pointer. -->
+          <span data-slot="stalled" class="text-needs" title={stopped}
             >{stopped}</span
           >
         {:else}

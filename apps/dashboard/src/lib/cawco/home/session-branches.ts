@@ -86,7 +86,7 @@ export const rowsIn = (trees: Branch[]): number =>
 export const takenWaiting = (under: readonly BoardRow[]): BoardRow[] =>
   under.filter((row) => isTaken(row) && waitsOnReader(row));
 
-/** What waits in {@link takenWaiting} as a mark says it: an ask before a stop at a limit; undefined for nothing. */
+/** What waits in {@link takenWaiting} as a mark says it: an ask or a stop at a limit before a failure; undefined for nothing. */
 export const waitingMark = (
   under: readonly BoardRow[]
 ): MarkStatus | undefined => {
@@ -94,7 +94,7 @@ export const waitingMark = (
   if (waiting.length === 0) {
     return;
   }
-  return waiting.every((row) => row.stalled || isFailed(row)) ? "fail" : "attn";
+  return waiting.every(isFailed) ? "fail" : "attn";
 };
 
 /** A row's own mark in a tree, unless what waits under it has more to say: undefined leaves the row its own. */

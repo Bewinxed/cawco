@@ -63,10 +63,13 @@ export function sessionStatus(
   if (!instance) {
     return "idle";
   }
-  // Stopped at its account's limit: an error until it moves or its account
-  // resets, whatever its process is doing.
-  if (isFailed(instance) || instance.stalled) {
+  if (isFailed(instance)) {
     return "fail";
+  }
+  // Stopped at its account's limit: no failure, a wait the person can end by
+  // moving it, whatever its process is doing.
+  if (instance.stalled) {
+    return "attn";
   }
   // Its machine is not reporting: whatever it last said is not current.
   if (isStale(instance)) {

@@ -164,21 +164,19 @@ export function pickWords(instance: AccountHolder): string | undefined {
 }
 
 /**
- * What a session's account line says when it isn't moving: a move of it
- * that was shown waiting and didn't happen, in the hub's words (its row's
- * `moveRefused`: the account it stays on, the one it wasn't moved to, and
- * why), else its stop at its account's limit ({@link stopWords}).
+ * A session's move that was shown waiting and didn't happen, in the hub's
+ * words (its row's `moveRefused`: the account it stays on, the one it wasn't
+ * moved to, and why). Its stop at its account's limit is no fault
+ * ({@link stopWords}).
  */
 export function accountFault(instance: BoardRow): string | undefined {
-  if (movingTo(instance) !== undefined) {
-    return;
-  }
-  return instance.moveRefused ?? stopWords(instance);
+  return movingTo(instance) === undefined
+    ? (instance.moveRefused ?? undefined)
+    : undefined;
 }
 
 /**
- * A session stopped at its account's limit, as an error says it (DESIGN.md's
- * error formula): what happened and when it carries on, in the hub's words
+ * A session stopped at its account's limit: what happened and when it carries on, in the hub's words
  * (its row's `stalled`); with no other account signed in on its machine,
  * then the way out (with one, the account picker above it is the way). One
  * that signing in another account doesn't free (its `stays`) only waits. A ChatGPT
