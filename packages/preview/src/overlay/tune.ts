@@ -3413,6 +3413,19 @@ function movesOf(built: Built, tests: readonly ClassTest[]): TestsMove | null {
   return moves;
 }
 
+/** What a class text turns of the page's class tests once `added` stand in it and `removed` don't, with the text then; null where it turns none that moves a thing. */
+function turnOf(
+  built: Built,
+  before: string,
+  added: readonly string[],
+  removed: readonly string[]
+): Pick<Turned, "after" | "moves"> | null {
+  const after = classTextAfter(before, added, removed);
+  const tests = turnedTests(built.classTests, before, after);
+  const moves = tests.length > 0 ? movesOf(built, tests) : null;
+  return moves && { after, moves };
+}
+
 /** What each of `names`, custom properties a deleted class declared, falls back to on `el` with the class gone. */
 const besideOn = (
   el: Element,
@@ -6822,15 +6835,23 @@ export function startTune(deps: TuneDeps) {
         on.set(el, had);
       }
     }
+    const { installedOf } = envFor();
+    // A write lands on hundreds of rows alike: each class text is tested once.
+    const told = new Map<string, Pick<Turned, "after" | "moves"> | null>();
     return [...on].flatMap(([el, { added, removed, by }]) => {
-      const built = cascade.fresh(rootOf(el))?.built;
+      const built = installedOf(rootOf(el))?.built;
       const before = el.getAttribute("class");
-      const after = classTextAfter(before ?? "", [...added], [...removed]);
-      const tests = built
-        ? turnedTests(built.classTests, before ?? "", after)
-        : [];
-      const moves = built && tests.length > 0 ? movesOf(built, tests) : null;
-      return moves ? [{ el, before, after, by, moves }] : [];
+      const key = [built?.generation, before, ...added, "", ...removed].join(
+        "\n"
+      );
+      let turned = told.get(key);
+      if (turned === undefined) {
+        turned = built
+          ? turnOf(built, before ?? "", [...added], [...removed])
+          : null;
+        told.set(key, turned);
+      }
+      return turned ? [{ el, before, by, ...turned }] : [];
     });
   };
 
