@@ -94,6 +94,27 @@
   }
 </script>
 
+<!-- What was refused, under the field it was typed in, or under the request where there is none. -->
+{#snippet refusal()}
+  {#if problem}
+    <div
+      class="flex max-w-measure flex-col gap-items"
+      id="{uid}-problem"
+      role="alert"
+      in:appear
+    >
+      <p class="m-0 text-pretty wrap-anywhere text-danger type-body">
+        {spent ? words.spent : problem.sentence}
+      </p>
+      {#if reason}
+        <p class="m-0 text-pretty wrap-anywhere text-tx-2 type-body">
+          {reason}
+        </p>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
 <div class="flex min-w-0 flex-col items-start gap-groups">
   {#if approving}
     <p
@@ -134,26 +155,29 @@
       </div>
     {/if}
   {:else if paste?.url}
-    <Input
-      aria-describedby={problem ? `${uid}-problem` : undefined}
-      aria-invalid={problem ? "true" : undefined}
-      aria-labelledby={labelledby}
-      autocapitalize="off"
-      autocomplete="one-time-code"
-      class="w-full max-w-first-code"
-      disabled={paste.phase === "checking"}
-      onkeydown={(event) => enters(event, () => paste.done())}
-      onpaste={async () => {
-        await tick();
-        await paste.done();
-      }}
-      placeholder={accountsWords.signin.codePlaceholder}
-      look="line"
-      spellcheck="false"
-      text="display"
-      bind:ref={field}
-      bind:value={paste.code}
-    />
+    <div class="flex w-full min-w-0 flex-col gap-items">
+      <Input
+        aria-describedby={problem ? `${uid}-problem` : undefined}
+        aria-invalid={problem ? "true" : undefined}
+        aria-labelledby={labelledby}
+        autocapitalize="off"
+        autocomplete="one-time-code"
+        class="w-full max-w-first-code"
+        disabled={paste.phase === "checking"}
+        onkeydown={(event) => enters(event, () => paste.done())}
+        onpaste={async () => {
+          await tick();
+          await paste.done();
+        }}
+        placeholder={accountsWords.signin.codePlaceholder}
+        look="line"
+        spellcheck="false"
+        text="display"
+        bind:ref={field}
+        bind:value={paste.code}
+      />
+      {@render refusal()}
+    </div>
     <Button
       href={paste.url}
       icon={IconArrowUpRight}
@@ -179,41 +203,30 @@
       </span>
     </div>
   {:else if flow === null}
-    <Input
-      aria-describedby={problem ? `${uid}-problem` : undefined}
-      aria-invalid={problem ? "true" : undefined}
-      aria-labelledby={labelledby}
-      autocomplete="off"
-      class="w-full max-w-first-code"
-      disabled={signing.sending}
-      onkeydown={(event) => enters(event, () => signing.sendKey())}
-      placeholder={words.keyLabel}
-      look="line"
-      spellcheck="false"
-      text="display"
-      type="password"
-      bind:ref={field}
-      bind:value={signing.key}
-    />
+    <div class="flex w-full min-w-0 flex-col gap-items">
+      <Input
+        aria-describedby={problem ? `${uid}-problem` : undefined}
+        aria-invalid={problem ? "true" : undefined}
+        aria-labelledby={labelledby}
+        autocomplete="off"
+        class="w-full max-w-first-code"
+        disabled={signing.sending}
+        onkeydown={(event) => enters(event, () => signing.sendKey())}
+        placeholder={words.keyLabel}
+        look="line"
+        spellcheck="false"
+        text="display"
+        type="password"
+        bind:ref={field}
+        bind:value={signing.key}
+      />
+      {@render refusal()}
+    </div>
   {/if}
   {#if device?.phase === "expired"}
     <p class="m-0 text-tx-2 type-body">{words.expired}</p>
   {/if}
-  {#if problem}
-    <div
-      class="flex max-w-measure flex-col gap-items"
-      id="{uid}-problem"
-      role="alert"
-      in:appear
-    >
-      <p class="m-0 text-pretty wrap-anywhere text-danger type-body">
-        {spent ? words.spent : problem.sentence}
-      </p>
-      {#if reason}
-        <p class="m-0 text-pretty wrap-anywhere text-tx-2 type-body">
-          {reason}
-        </p>
-      {/if}
-    </div>
+  {#if !(paste?.url || flow === null)}
+    {@render refusal()}
   {/if}
 </div>

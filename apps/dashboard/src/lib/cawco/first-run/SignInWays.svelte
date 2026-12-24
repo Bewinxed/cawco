@@ -74,7 +74,7 @@
   >
     {#each groups as group, at (group.label)}
       <section aria-labelledby="{uid}-{at}">
-        <h2 class="m-0 px-inset pb-inside text-tx-2 type-label" id="{uid}-{at}">
+        <h2 class="m-0 px-inset pb-items text-tx-2 type-label" id="{uid}-{at}">
           {group.label}
         </h2>
         <ul class="m-0 list-none p-0">
