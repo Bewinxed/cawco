@@ -28,6 +28,7 @@
   import { appear, crossIn, crossOut, fades } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { keyboardRoom } from "#lib/platform/keyboard.svelte.js";
+  import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import { DeviceFlow } from "../accounts/device.svelte";
   import { choiceLabel } from "../accounts/model.svelte";
   import { SigninFlow } from "../accounts/signin.svelte";
@@ -66,6 +67,11 @@
   const screen = $derived(asksSignIn ? "ask" : step);
   /** The request waits on its sign-in, or on what follows it: nothing else is asked meanwhile. */
   const waits = $derived(flow.goesOn && !empty);
+
+  /** Who signed in, as the line has room for: an address runs to any length. */
+  const WHO = 36;
+  const whoOf = (who: string | null): string | null =>
+    who && who.length > WHO ? `${who.slice(0, WHO - 1)}…` : who;
 
   /** What the sign-in asks for now, as its line says it. */
   const signInTitle = $derived.by(() => {
@@ -115,7 +121,9 @@
       case "sign-in":
         return signInTitle;
       case "ask":
-        return flow.came ? words.signIn.done(flow.came.who) : words.ask.title;
+        return flow.came
+          ? words.signIn.done(whoOf(flow.came.who))
+          : words.ask.title;
       default:
         return step satisfies never;
     }
@@ -343,25 +351,23 @@
         data-step={screen}
         in:crossIn
         out:crossOut
+        {...reflow()}
       >
         <section
           class="flex min-h-0 flex-1 flex-col gap-groups overflow-y-auto fold-room-groups -mx-inset px-inset desk:-mx-sections desk:px-sections pt-first-top no-scrollbar group-data-leaves/onboarding:overflow-visible desk:pt-first-top-desk desk:gap-sections"
         >
-          {#if title}
-            <div
-              class={[RESTS, screen === "ask" && "first-line-stays"]}
-              data-gone={goes || undefined}
-            >
+          <div class={["first-line-room", RESTS]} data-gone={goes || undefined}>
+            {#if step === "reading"}
+              {@render reads(
+                flow.machine
+                  ? words.reading.agents(flow.machineName)
+                  : words.reading.computers
+              )}
+            {:else}
               <Headline id={titleId} text={line} />
-            </div>
-          {/if}
-          {#if step === "reading"}
-            {@render reads(
-              flow.machine
-                ? words.reading.agents(flow.machineName)
-                : words.reading.computers
-            )}
-          {:else if screen === "ask"}
+            {/if}
+          </div>
+          {#if screen === "ask"}
             <RequestField
               asked={!asksSignIn}
               busy={flow.starting}
@@ -483,6 +489,8 @@
               asksSignIn && !signing?.approving && "max-desk:hidden",
               RESTS,
             ]}
+            data-flip
+            data-flip-enter="own"
             data-gone={goes || undefined}
             inert={goes}
           >
