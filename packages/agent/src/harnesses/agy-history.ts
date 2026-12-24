@@ -557,8 +557,14 @@ const STEP_ROWS: Readonly<
   ERROR_MESSAGE: errorMessage,
 };
 
-/** The name of the row step `index` of a conversation is drawn as: its prompt, its reply's words, its notice. */
-export const stepRow = (index: number): string => `agy-${index}`;
+/**
+ * The name of the row step `index` of conversation `sessionId` is drawn as:
+ * its prompt, its reply's words, its notice. It names the conversation, as
+ * agy numbers every one's steps from 0 and the hub finds a send by its row's
+ * name alone (core `NeutralSystemMessage.storedAs`).
+ */
+export const stepRow = (sessionId: string, index: number): string =>
+  `agy-${sessionId}-${index}`;
 
 /** The name of the row of what the model thought in the reply {@link stepRow} names. */
 export const thinkingRow = (row: string): string => `${row}:thinking`;
@@ -569,7 +575,7 @@ export const thinkingRow = (row: string): string => `${row}:thinking`;
  * again finds the rows it was drawn as: agy names a part of its reply by its
  * step live too (agy-runtime.ts {@link stepRow}). It stores no call's id:
  * one CawCo's note names (`calls`) has its live one, any other is CawCo's
- * own (`agy-<step>-<n>`), and a call's results follow in their order.
+ * own (`agy-<conversation>-<step>-<n>`), and a call's results follow in their order.
  */
 export const agyEntries = (
   steps: readonly AgyStep[],
@@ -614,7 +620,7 @@ export const agyEntries = (
       stopsUntil(at);
     }
     cancelsBefore(step.step_index);
-    STEP_ROWS[step.type]?.(read, step, stepRow(step.step_index));
+    STEP_ROWS[step.type]?.(read, step, stepRow(as.sessionId, step.step_index));
     read.lastAt = step.created_at ?? read.lastAt;
   }
   stopsUntil(Number.POSITIVE_INFINITY);

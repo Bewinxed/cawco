@@ -1265,7 +1265,10 @@ export interface NeutralSystemMessage {
    * stored ({@link MESSAGES_STORED}), or read: the id the harness stores each
    * send under, by the send's uuid, where the harness keys its own record
    * differently (opencode's message id, pi's entry id). The hub keeps it on
-   * the send's record, so a history read finds the send again.
+   * the send's record, so a history read finds the send again, by this id
+   * alone and in a fork's transcript too: an adapter names an id no other
+   * conversation of any session has, never one its harness counts per
+   * conversation.
    */
   storedAs?: Record<string, string>;
   subagent_type?: string;
