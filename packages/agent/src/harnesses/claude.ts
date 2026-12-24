@@ -30,7 +30,6 @@ import {
   listSessions,
   type McpServerConfig,
   type McpServerStatus,
-  type ModelUsage,
   type PermissionResult,
   type PermissionUpdate,
   type Query,
@@ -363,7 +362,6 @@ import {
   type SDKSessionMessage,
   withHarnessNote,
 } from "./claude-transcript";
-import { claudeCompactsAt, claudeEnvWindow } from "./compaction-points";
 import { credentialControls } from "./credential-controls";
 import { keeperCustody } from "./keeper-custody";
 import { lastPromptAt } from "./last-prompt";
@@ -1849,11 +1847,11 @@ const SESSION_SETTINGS = { totalTokensReminder: "off" } as const;
  * Claude Code caps the value at your model's context window",
  * https://code.claude.com/docs/en/settings-reference#autocompactwindow). On
  * a window of source "auto", none set, it skips the threshold
- * (`if(J$()&&!DEe(n,r)&&!S)return!1`, `function DEe(e,n){return
- * xb(e,n).source!=="auto"}`, 2.1.318), and a 200K claude-haiku-4-5 at
+ * (`if(kU()&&!f1e(o,s)&&!E)return!1`, `function f1e(e,o){return
+ * Ag(e,o).source!=="auto"}`, 2.1.337), and a 200K claude-haiku-4-5 at
  * 170,000 tokens was not compacted (tsk-231). Set, every model's window is
  * its context window, and it compacts where the hub files short of
- * ({@link claudeCompactsAt}).
+ * ({@link ClaudeSession.#readCompactsAt}).
  */
 const SESSION_DEFAULTS = { autoCompactWindow: 1_000_000 } as const;
 
@@ -2113,12 +2111,6 @@ const sessionSettingsOptions = (
       ...(fence ? FENCE_SETTINGS : {}),
     },
   };
-};
-
-/** The `autoCompactWindow` of a session's flag settings ({@link SESSION_DEFAULTS}), when it is a count. */
-const settingsWindow = (settings: unknown): number | undefined => {
-  const window = isRecord(settings) ? settings.autoCompactWindow : undefined;
-  return typeof window === "number" ? window : undefined;
 };
 
 /**
@@ -2820,13 +2812,12 @@ class ClaudeSession implements HarnessSession {
   readonly #rewound: string | undefined;
   readonly instanceId: string;
   #lastRequestAt: number | undefined;
-  /**
-   * The model that answered the session's last request of its own (a
-   * top-level assistant message), and the one its CLI started on (`init`):
-   * whose usage, of the result's `modelUsage`, says where Claude Code
-   * compacts it ({@link claudeCompactsAt}).
-   */
+  /** The model that answered the session's last request of its own (a top-level assistant message). */
   #answeredBy: string | undefined;
+  /** Where Claude Code compacts the session on its own, as it last said ({@link #readCompactsAt}); undefined where it doesn't, or has not said yet. */
+  #compactsAt: number | undefined;
+  /** How many times that was asked: an answer to any but the last is dropped. */
+  #compactsAtAsks = 0;
   /** Whether that message was its account's limit refusing the request: said again on the turn's result (`atLimit`). */
   #refusedAtLimit = false;
   /**
@@ -2836,16 +2827,6 @@ class ClaudeSession implements HarnessSession {
    * it moves, so a later turn the same limit refuses comes with no event.
    */
   #limitResetsAt: number | undefined;
-  #startedOn: string | undefined;
-  /**
-   * The auto-compact window its CLI was handed, which caps its model's
-   * ({@link claudeCompactsAt}): `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in its env,
-   * which Claude Code reads over its settings, else its flag settings'
-   * `autoCompactWindow` as launched and as each {@link #takeFleetSettings}
-   * applied them. Undefined when a fleet row set one that is not a count.
-   */
-  readonly #envWindow: number | undefined;
-  #settingsWindow: number | undefined;
   /** The permission mode: the one it started (or was adopted) with, each `setPermissionMode`, and the CLI's own word. */
   readonly #mode: SessionMode;
   /** The MCP servers it was launched with that are not the fleet's (CawCo's, a caller's): the CLI's own to keep, never changed by a fleet change. */
@@ -2981,8 +2962,6 @@ class ClaudeSession implements HarnessSession {
       launch
     );
     this.#flagSettings = handed;
-    this.#envWindow = claudeEnvWindow(env.CLAUDE_CODE_AUTO_COMPACT_WINDOW);
-    this.#settingsWindow = settingsWindow(launchedOptions.settings);
     const handle = query({
       prompt: input,
       options: {
@@ -3168,6 +3147,7 @@ class ClaudeSession implements HarnessSession {
 
     this.#pump = this.#pumpMessages(ctx, handle, turn);
     detach(this.#readEffort(), "readEffort");
+    detach(this.#readCompactsAt(), "readCompactsAt");
     detach(this.#readAccount(), "readAccount");
   }
 
@@ -3246,23 +3226,59 @@ class ClaudeSession implements HarnessSession {
    * A CLI that does not report the field says nothing, so the session reads
    * as not yet known rather than as sending none.
    *
-   * Each read is kept until it lands ({@link #effortReads}): a stop lets
+   * Each read is kept until it lands ({@link #kept}): a stop lets
    * them land before it closes the query, which otherwise refuses them
    * ("Query closed before response received"). The interrupted turn's end
    * sets one off in the middle of every stop.
    */
   #readEffort(): Promise<void> {
-    const reading = this.#readEffortNow();
-    this.#effortReads.add(reading);
+    return this.#kept(this.#readEffortNow());
+  }
+
+  /**
+   * Asks Claude Code where it compacts the session on its own, in tokens of
+   * context, which its next result says (`compactsAt`): the
+   * `autoCompactThreshold` of `get_context_usage`, the figure it enforces,
+   * with its organization's ceiling, a window set for the one model and the
+   * output it reserves all in it. Asked at a launch and an attach, as each
+   * turn starts, as another model answers, and once the fleet's settings
+   * are in, so a turn's end waits on nothing. It gives none with
+   * auto-compaction off, and on a window of source `auto` gives one it does
+   * not hold the session to ({@link SESSION_DEFAULTS}).
+   */
+  #readCompactsAt(): Promise<void> {
+    this.#compactsAtAsks += 1;
+    const ask = this.#compactsAtAsks;
+    return this.#kept(
+      this.#handle.getContextUsage({ detail: "summary" }).then(
+        (usage) => {
+          if (ask === this.#compactsAtAsks) {
+            this.#compactsAt =
+              fieldOf(usage, "autocompactSource") === "auto"
+                ? undefined
+                : usage.autoCompactThreshold;
+          }
+        },
+        (error: unknown) =>
+          console.warn(
+            `[claude] ${this.instanceId}: where it compacts wasn't read: ${error instanceof Error ? error.message : String(error)}`
+          )
+      )
+    );
+  }
+
+  /** `reading`, kept until it lands ({@link #reads}). */
+  #kept(reading: Promise<void>): Promise<void> {
+    this.#reads.add(reading);
     detach(
-      reading.finally(() => this.#effortReads.delete(reading)),
+      reading.finally(() => this.#reads.delete(reading)),
       "finally"
     );
     return reading;
   }
 
-  /** The effort reads not yet answered ({@link #readEffort}). Each settles: its failure is said, never thrown. */
-  readonly #effortReads = new Set<Promise<void>>();
+  /** The reads of the CLI not yet answered, which a stop waits for ({@link #readEffort}, {@link #readCompactsAt}). Each settles: its failure is said, never thrown. */
+  readonly #reads = new Set<Promise<void>>();
 
   /** Who hears each SDK message the CLI sends, as it comes ({@link #whileLive}). */
   readonly #hearers = new Set<() => void>();
@@ -3346,7 +3362,11 @@ class ClaudeSession implements HarnessSession {
           this.#lastRequestAt = Date.now();
         }
         if (message.type === "assistant" && !message.parent_tool_use_id) {
-          this.#answeredBy = message.message.model;
+          if (this.#answeredBy !== message.message.model) {
+            // Another model took over within the turn: its window is its own.
+            this.#answeredBy = message.message.model;
+            detach(this.#readCompactsAt(), "readCompactsAt");
+          }
           this.#refusedAtLimit = atProviderLimit({ type: message.error });
         }
         let started = false;
@@ -3516,7 +3536,9 @@ class ClaudeSession implements HarnessSession {
             this.#skills = new Set(message.skills);
             detach(this.#readSkillFiles(), "readSkillFiles");
           }
-          this.#startedOn = message.model;
+          // Each turn starts with one: what moved the point since the last
+          // (its model, a settings file, an organization's policy) is in it.
+          detach(this.#readCompactsAt(), "readCompactsAt");
           ctx.session(message.session_id);
         }
         // The CLI's own word on its mode, which it changes itself too (plan
@@ -3541,20 +3563,8 @@ class ClaudeSession implements HarnessSession {
           if (neutral.type === "result" && this.#lastRequestAt !== undefined) {
             neutral.lastRequestAt = this.#lastRequestAt;
           }
-          // Where Claude Code compacts it on its own: its model's window and
-          // output, as this turn's usage of the model that answered it says,
-          // the window capped at the one it was handed.
-          const usage: Partial<Record<string, ModelUsage>> | undefined =
-            message.modelUsage;
-          const served =
-            usage?.[this.#answeredBy ?? ""] ?? usage?.[this.#startedOn ?? ""];
-          const window = this.#envWindow ?? this.#settingsWindow;
-          const compactsAt =
-            served && window !== undefined
-              ? claudeCompactsAt(served, window)
-              : undefined;
-          if (neutral.type === "result" && compactsAt !== undefined) {
-            neutral.compactsAt = compactsAt;
+          if (neutral.type === "result" && this.#compactsAt !== undefined) {
+            neutral.compactsAt = this.#compactsAt;
           }
           if (
             neutral.type === "result" &&
@@ -4761,7 +4771,7 @@ class ClaudeSession implements HarnessSession {
       patch as Parameters<Query["applyFlagSettings"]>[0]
     );
     this.#flagSettings = next;
-    this.#settingsWindow = settingsWindow(next);
+    detach(this.#readCompactsAt(), "readCompactsAt");
     return { applied: Object.keys(patch) };
   }
 
@@ -5288,12 +5298,12 @@ class ClaudeSession implements HarnessSession {
       );
     }
     // The interrupted turn's end read the effort: it lands while the query
-    // is open. A CLI that goes quiet or exits first gets the close, and the
-    // read says it failed.
-    const read = await this.#whileLive(() => Promise.all(this.#effortReads));
+    // is open, as does any read of where the session compacts. A CLI that
+    // goes quiet or exits first gets the close, and the read says it failed.
+    const read = await this.#whileLive(() => Promise.all(this.#reads));
     if (read.kind === "unanswered") {
       console.warn(
-        `[claude] ${this.instanceId}: its effort read was still unanswered ${read.after} ms into the stop (${read.reason === "dead" ? "the CLI exited" : "the CLI went quiet"}); the stop closes it`
+        `[claude] ${this.instanceId}: a read of it was still unanswered ${read.after} ms into the stop (${read.reason === "dead" ? "the CLI exited" : "the CLI went quiet"}); the stop closes it`
       );
     }
     this.#input.end();
