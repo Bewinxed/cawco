@@ -5,7 +5,9 @@
  */
 
 import { existsSync } from "node:fs";
+import { realpath } from "node:fs/promises";
 import { platform } from "node:os";
+import { unlessGone } from "@cawco/core/absent";
 import type { ServiceId } from "@cawco/core/binary-installation";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { makeFolder } from "@cawco/core/folders";
@@ -13,11 +15,13 @@ import {
   forgetLaunchdStart,
   launchdLog,
   launchdLogsDir,
+  launchdStartPath,
   removeLaunchdLog,
 } from "@cawco/core/launchd";
 import { hostEnvironment } from "@cawco/core/session-env";
 import { writeStateFile } from "@cawco/core/state-file";
 import { until } from "@cawco/core/until";
+import { connectWords } from "@cawco/core/words/connect";
 import { Schema } from "effect";
 import { foreignIn, KeeperKept } from "./keeper-job";
 import {
@@ -67,6 +71,63 @@ export const failed = (
  */
 export const writeUnit = (path: string, contents: string): Promise<void> =>
   writeStateFile(path, contents, { mode: 0o600 });
+
+/** The file launchd loaded a job from, as `launchctl print` says it. */
+const PLIST_LOADED = /^\s*path = (\/.+)$/mu;
+
+/** `path` with every link in it followed; as it is where nothing is there. */
+const followed = (path: string): Promise<string> =>
+  realpath(path).catch(unlessGone(path));
+
+/**
+ * The definition the service manager holds of service `name` when it is not
+ * the one this install writes: the file it was loaded from, or its name where
+ * launchd no longer says. Undefined when it holds none, or this install's.
+ * A job's plist and its start record both stand in its install's user folder,
+ * and `launchctl print` says both. It is asked and not `list`, since it takes
+ * the domain the job is in, and is read for these two paths alone.
+ */
+const othersDefinition = async (name: string): Promise<string | undefined> => {
+  if (platform() === "darwin") {
+    const job = label(name);
+    const printed = await run(["launchctl", "print", `${guiDomain()}/${job}`]);
+    const said = printed.stdout.toString();
+    return printed.exitCode !== 0 ||
+      said.includes(launchAgentPath(name)) ||
+      said.includes(launchdStartPath(job))
+      ? undefined
+      : (PLIST_LOADED.exec(said)?.[1] ?? job);
+  }
+  const shown = await run([
+    "systemctl",
+    "--user",
+    "show",
+    "-p",
+    "FragmentPath",
+    "--value",
+    unitName(name),
+  ]);
+  const held = shown.stdout.toString().trim();
+  return held === "" ||
+    (await followed(held)) === (await followed(systemdPath(name)))
+    ? undefined
+    : held;
+};
+
+/**
+ * Refuses, before anything is written or stopped, when one of the services
+ * `names` is another install's: their names are the user's (names.ts), so a
+ * CawCo from another user folder has the very ones this one would write,
+ * restart or remove.
+ */
+export const refuseOthers = async (names: readonly string[]): Promise<void> => {
+  for (const name of names) {
+    const held = await othersDefinition(name);
+    if (held !== undefined) {
+      throw new ServiceError(connectWords.otherInstall(held));
+    }
+  }
+};
 
 /** How long a booted-out LaunchAgent gets to finish exiting. */
 const BOOTOUT_WAIT_MS = 60_000;

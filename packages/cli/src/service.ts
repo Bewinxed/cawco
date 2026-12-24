@@ -8,6 +8,7 @@ import {
   installSystemdUnits,
   launchAgentLogs,
   loadLaunchAgent,
+  refuseOthers,
   restartLaunchAgent,
   restartSystemdUnit,
   run,
@@ -1056,6 +1057,14 @@ const servicesFor = (layout: Layout): Record<ServiceId, ServiceSpec> => {
         // port its socket holds, and every refresh writes the socket on the
         // port the unit recorded.
         [CAWCO_ENV.mcpPort]: gatewayPortSetting(),
+        // Its browsers' gate, where the installing shell moved it: the
+        // installer looked at that port (core install-script.ts), and an
+        // agent whose gate is another CawCo's port ends as it starts.
+        ...(readEnv(CAWCO_ENV.browserGatePort)
+          ? {
+              [CAWCO_ENV.browserGatePort]: readEnv(CAWCO_ENV.browserGatePort),
+            }
+          : {}),
       },
       // The gateway's port, held by the service manager across the agent's
       // restarts (agent gateway-socket.ts): a session's tool call or its
@@ -2063,6 +2072,9 @@ export const service = async (
   }
   const mac = host === "darwin";
   const specs = specsOf(ids, mode, binaryLayout);
+  if (action !== "status" && action !== "logs") {
+    await refuseOthers(specs.map((spec) => spec.name));
+  }
 
   switch (action) {
     case "install": {
