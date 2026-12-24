@@ -1896,6 +1896,19 @@ function injectedBlock(text: string, base: BlockBase): TranscriptBlock | null {
   // Its delegate's full id where the report names it, else the short one its
   // tag keeps; consumers pair either with the delegate's id by prefix.
   const report = parseReportMarker(text);
+  if (report?.notice) {
+    return {
+      ...base,
+      type: "ui.system_note",
+      content: report.body,
+      metadata: {
+        subtype: CAWCO_NOTICE,
+        noteKind: "CawCo",
+        noteTitle: noticeWords.workspace,
+        notice: "workspace",
+      },
+    };
+  }
   if (report) {
     return {
       ...base,

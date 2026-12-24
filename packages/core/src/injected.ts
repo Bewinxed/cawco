@@ -1402,6 +1402,8 @@ export function parseReportMarker(text: string): {
   name: string;
   short: string;
   failed: boolean;
+  /** The hub's own word about the delegate's workspace, not a report of the delegate's. */
+  notice: boolean;
   headline?: string;
   body: string;
   session?: string;
@@ -1419,6 +1421,7 @@ export function parseReportMarker(text: string): {
     name,
     short,
     failed: outcome === "failed",
+    notice: outcome === "notice",
     ...(headline ? { headline } : {}),
     body: said.replace(REPORT_FROM, ""),
     ...(session ? { session } : {}),

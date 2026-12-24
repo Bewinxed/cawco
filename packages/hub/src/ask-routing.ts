@@ -905,6 +905,11 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     { completion, notice = false, headline, outputs }: ReportTold
   ): void => {
     const { name, tag: label } = sessionLabel(delegate);
+    const link = sessionLink(delegate.id, boardTitle(delegate));
+    let trigger = `${link} ${failed ? "failed" : "reported"}`;
+    if (notice) {
+      trigger = `CawCo's note on the workspace of ${link}`;
+    }
     // What it handed this parent that is still unopened: its move, this turn.
     const handed = artifactToolWords.handedInReport(
       ctx.artifacts.handedUnopened(parent.id, delegate.id)
@@ -912,7 +917,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     const sent = ctx.deliverSend(
       sessionWord(
         parent,
-        `${reportMarker(label, failed, notice, headline)}${conversationContext(parent, `${sessionLink(delegate.id, boardTitle(delegate))} ${failed ? "failed" : "reported"}`) ?? reportFrom(sessionLink(delegate.id, boardTitle(delegate)))}\n\n${body}${handed}`,
+        `${reportMarker(label, failed, notice, headline)}${conversationContext(parent, trigger) ?? reportFrom(link)}\n\n${body}${handed}`,
         {
           kind: "peer",
           from: delegate.id,
