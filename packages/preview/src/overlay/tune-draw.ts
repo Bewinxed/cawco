@@ -17,7 +17,7 @@
  * ({@link Drawings.pageStyle}).
  */
 
-import { MutationWatch } from "@cawco/core/realm";
+import { isA, MutationWatch } from "@cawco/core/realm";
 import { flatParent } from "./tune-cascade";
 import { movedBy, withInline } from "./tune-inline";
 import {
@@ -103,10 +103,13 @@ export class Drawings {
     this.gliding = gliding;
   }
 
-  /** Whether what Tune draws on `el` now sets `name`: by that name, or by a shorthand or a logical name of it (`padding-inline`, as a rule's own declaration is drawn). */
+  /** Whether `name` computes on `el` as Tune has it now: what it draws there sets it, by that name, a shorthand or a logical name of it (`padding-inline`, as a rule's own declaration is drawn); or `el` eases to or from a drawing. */
   drawn(el: Element, name: string): boolean {
-    return [...(this.held.get(el)?.set.keys() ?? [])].some((one) =>
-      writes(one, name)
+    return (
+      this.gliding(el) ||
+      [...(this.held.get(el)?.set.keys() ?? [])].some((one) =>
+        writes(one, name)
+      )
     );
   }
 
@@ -243,7 +246,8 @@ export class Drawings {
    * Where `take` reads `names` alone, only what moves one of those comes off:
    * a padding taken off for the read of a colour lays the page out, and the
    * next style asked for walks every layer of it in WebKit (11 ms with 400
-   * rows more).
+   * rows more). A glide is held by the same rule: one of a padding stopped
+   * for the read of a colour jumps to its end, and lays the page out too.
    */
   atRest<T>(
     els: readonly Element[],
@@ -251,17 +255,27 @@ export class Drawings {
     reads: readonly Element[] = [],
     names: NamesRead = null
   ): T {
-    const drawn = els.flatMap((el) => {
+    /** Of `moved` on `el`, what moves a name read there. */
+    const mattering = (el: Element, moved: Iterable<string>): string[] => {
       const read = typeof names === "function" ? names(el) : names;
-      const set = [...(this.held.get(el)?.set.keys() ?? [])].filter(
+      return [...moved].filter(
         (name) =>
           read === null || read.some((one) => movedBy(new Set([name]), one))
       );
+    };
+    const drawn = els.flatMap((el) => {
+      const set = mattering(el, this.held.get(el)?.set.keys() ?? []);
       return set.length > 0 ? [{ el, set: new Set(set) }] : [];
     });
     const off = new Set(drawn.map(({ el }) => el));
     const all = reads.length > 0 ? [...new Set([...els, ...reads])] : els;
-    const moving = new Set(all.filter((el) => off.has(el) || this.gliding(el)));
+    const glides = new Map(
+      all.flatMap((el) => {
+        const eased = this.gliding(el) ? mattering(el, easingOn(el)) : [];
+        return eased.length > 0 ? [[el, eased] as const] : [];
+      })
+    );
+    const moving = new Set([...off, ...glides.keys()]);
     const still = moving.size > 0 ? all.filter(standsIn(moving)) : [];
     const undrawn = () => {
       const stood = drawn.map(({ el, set }) => {
@@ -277,10 +291,10 @@ export class Drawings {
         }
       }
     };
-    // One that eases to or from a drawing eases whatever it drew before.
-    const moves = all.some(this.gliding)
-      ? null
-      : new Set(drawn.flatMap(({ set }) => [...set]));
+    const moves = new Set([
+      ...drawn.flatMap(({ set }) => [...set]),
+      ...[...glides.values()].flat(),
+    ]);
     return withInline(new Map(still.map((el) => [el, []])), undrawn, moves);
   }
 
@@ -332,6 +346,16 @@ export class Drawings {
     }, 0);
   }
 }
+
+/** The properties `el` eases now. */
+const easingOn = (el: Element): string[] =>
+  el
+    .getAnimations()
+    .flatMap((one) =>
+      isA(one, "CSSTransition") && one.playState === "running"
+        ? [one.transitionProperty]
+        : []
+    );
 
 /** Whether an element is one of `those` or stands in one, slots and shadow hosts followed as what inherits is: each asked once. */
 const standsIn = (those: ReadonlySet<Element>): ((el: Element) => boolean) => {
