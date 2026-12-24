@@ -119,11 +119,12 @@ export interface AgySession {
   /** Its permission mode, as CawCo names it (core harness/modes.ts `modeOn` has made `auto` Bypass). */
   readonly mode: SharedMode;
   /**
-   * Its conversation's own dir in its home, once agy has opened it: what
-   * agy saves of its outputs and background commands there is the session's
-   * to read (core workspace-judge.ts `Call.ownOutputs`).
+   * The dirs of its home that are the session's to read (core
+   * workspace-judge.ts `Call.ownReads`): its MCP servers' schemas, and, once
+   * agy has opened its conversation, what agy saves there of its outputs and
+   * background commands.
    */
-  readonly ownOutputs: string | undefined;
+  readonly ownReads: readonly string[];
   /**
    * The tool to use instead of one of {@link denied}, by that name
    * ({@link agyInstead}): what its refusal names.
@@ -414,7 +415,7 @@ const refusedOutright = (
       tool,
       input,
       cwd: call.cwd,
-      ...(session.ownOutputs ? { ownOutputs: session.ownOutputs } : {}),
+      ownReads: session.ownReads,
     });
     return verdict.ok ? undefined : verdict.reason;
   }
