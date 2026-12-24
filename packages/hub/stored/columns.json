@@ -2909,6 +2909,10 @@
                   "artifact",
                   "asks"
                 ]
+              },
+              "form": {
+                "type": "boolean",
+                "const": true
               }
             },
             "required": [
@@ -2928,6 +2932,10 @@
                   "type": "string"
                 },
                 "additionalProperties": {}
+              },
+              "suggestions": {
+                "type": "array",
+                "items": {}
               }
             },
             "required": [
@@ -3090,6 +3098,13 @@
               },
               "message": {
                 "type": "string"
+              },
+              "remember": {
+                "type": "boolean"
+              },
+              "updatedPermissions": {
+                "type": "array",
+                "items": {}
               }
             }
           }

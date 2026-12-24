@@ -1,5 +1,6 @@
 import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
 import { controllerOf } from "@cawco/core/controller";
+import { detach } from "@cawco/core/detach";
 import type { ArrivingAsk, ParkedAsk } from "@cawco/core/frames";
 import { DELEGATE_WAIT_ORIGIN } from "@cawco/core/harness/kinds";
 import { traitsOf } from "@cawco/core/harness/traits";
@@ -29,7 +30,7 @@ import { HELD_REPORT, type HeldTriggerRow } from "./db/triggers";
 import type { ReportingSession, ReportTold } from "./hub-shapes";
 import { CONTROL_ORIGIN } from "./hub-words";
 import { boardTitle, sessionLabel } from "./labels";
-import { outlivesSession } from "./pending";
+import { holdsTurn, outlivesSession } from "./pending";
 import type { createSends } from "./sends";
 import { sessionWord } from "./session-word";
 import { turnAskersOf } from "./turn-askers";
@@ -102,7 +103,9 @@ const answerHow = (question: boolean): string =>
 export type AskRoutingContext = Pick<
   ClosureContext,
   | "accountWords"
+  | "answeringPermissions"
   | "artifacts"
+  | "atLimit"
   | "awaitingFirstTurn"
   | "db"
   | "delegateWaits"
@@ -118,6 +121,7 @@ export type AskRoutingContext = Pick<
   | "machinePause"
   | "machinePresence"
   | "movedFrom"
+  | "notifications"
   | "pending"
   | "publishDelegateEvent"
   | "publishUsage"
@@ -132,6 +136,7 @@ export type AskRoutingContext = Pick<
   | "transcripts"
   | "usageCounter"
   | "watch"
+  | "withdrawPrompt"
   | "workItems"
 > &
   Pick<ReturnType<typeof createSends>, "deliverSend">;
@@ -139,8 +144,8 @@ export type AskRoutingContext = Pick<
 export const createAskRouting = (ctx: AskRoutingContext) => {
   /**
    * What `instanceId`'s process was halted on, kept as the hub's own asks
-   * (server.ts `keepPrompt`): its permission prompts and its questions,
-   * which stay on every screen while it may run again.
+   * (server.ts `keepPrompt`): its permission prompts and its forms, which
+   * stay on every screen while it may run again.
    */
   const keepParked = (instanceId: string): void => {
     for (const ask of ctx.pending.list()) {
@@ -169,17 +174,15 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     /** What its failed sends offer back, beside `why` (a wake's refusal, `wakeOf`). */
     refusal?: StoredSendRefusal
   ): void => {
-    // A process gone mid-turn ends that turn: what it read of a grant
-    // lapses with it (asks.ts `turnEnded`). Its asks the hub owns stay
-    // unless it ended for good.
-    ctx.hubAsks.turnEnded(instanceId);
+    // Its asks the hub owns stay unless it ended for good, a grant its cut
+    // turn read among them (asks.ts `turnEnded`).
     ctx.hubAsks.withdrawEnded(instanceId);
     if (ctx.endedForGood(instanceId)) {
       ctx.reachCalls.withdrawEnded(instanceId);
     }
     if (!outlived) {
-      // If it runs again, a permission prompt or a question it was halted
-      // on stays as the hub's own ask, and the person's answer wakes it.
+      // If it runs again, a permission prompt or a form it was halted on
+      // stays as the hub's own ask, and its answer reaches the session.
       if (keep === "all") {
         keepParked(instanceId);
       }
@@ -336,6 +339,80 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
       ? ctx.db.delegateAsk(parked.requestId)?.parentInstanceId
       : undefined;
 
+  /** Whether `parked` holds its session's turn now, no answer to it on its way. */
+  const holding = (parked: ParkedAsk): boolean =>
+    holdsTurn(parked) && !ctx.answeringPermissions.has(parked.requestId ?? "");
+
+  /**
+   * Whether the session `id` reads nothing it is sent, however long: it
+   * waits out its account's limit, or its turn is held by a prompt of its
+   * own that waits on the person. One held on its own parent's answer goes
+   * on once that comes.
+   */
+  const readsNothing = (id: string): boolean =>
+    ctx.atLimit.waitsOut(id) ||
+    ctx.pending
+      .list()
+      .some(
+        (parked) =>
+          parked.instanceId === id &&
+          holding(parked) &&
+          parked.payload.routedTo !== "parent"
+      );
+
+  /**
+   * THE RULE FOR WHAT A PROMPT HOLDS: an approval that waits on the person
+   * blocks the one call it is about, never its session's turn, unless they
+   * are on that session's chat to answer it (the owner, 2026-12-23). Read
+   * whenever what it turns on moves: a prompt parks or is said again, the
+   * person changes chat or goes away, an ask becomes the person's, an
+   * answer did not land, a session is held at its limit.
+   *
+   * - A session with a prompt that waits on the person, who is not on its
+   *   chat, has every prompt of its turn kept as the hub's own ask (server.ts
+   *   `keepPrompt`), its card and push as they were, and refused at its
+   *   process in words saying where it waits. All of them, one its parent
+   *   holds too: any one holds the turn, and OpenCode refuses a session's
+   *   prompts together (its core `permission.ts` `reply`).
+   * - An ask routed to a parent that reads nothing ({@link readsNothing}) is
+   *   the person's, and the first rule then reads it.
+   */
+  const releaseTurns = (): void => {
+    const { chats } = ctx.notifications.person();
+    const held = ctx.pending.list().filter(holding);
+    const goesOn = new Set(
+      held
+        .filter(
+          ({ instanceId, payload }) =>
+            payload.routedTo !== "parent" && !chats.includes(instanceId ?? "")
+        )
+        .map(({ instanceId }) => instanceId)
+    );
+    for (const parked of held) {
+      if (!(goesOn.has(parked.instanceId) && ctx.keepPrompt(parked))) {
+        continue;
+      }
+      const words = ctx.hubAsks.waitsWords(parked.requestId ?? "");
+      if (words !== undefined) {
+        detach(
+          ctx.withdrawPrompt(parked, words),
+          `prompt ${parked.requestId} released`
+        );
+      }
+    }
+    const unread = ctx.pending.list().find((parked) => {
+      const parent = routedRecipient(parked);
+      return parent !== undefined && readsNothing(parent);
+    });
+    if (unread) {
+      console.log(
+        `[hub] ask ${unread.requestId} of ${unread.instanceId} was routed to ${routedRecipient(unread)}, which reads nothing now: it is the person's`
+      );
+      makePersons(unread);
+      releaseTurns();
+    }
+  };
+
   /**
    * A session just died — a parent, or a project's conversation — while an ask routed
    * to it was still parked. The user is the fallback: re-broadcast the ask
@@ -353,13 +430,16 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
       );
       makePersons(parked);
     }
+    releaseTurns();
   };
 
   /**
    * The parked ask routed to a delegate's parent made the person's: its
    * routing taken off, on every screen and push, and the sessions above
-   * told it is the person's now. Its parent's forward ({@link forward}) and
-   * its parent's end ({@link escalateRoutedAsks}) both come here.
+   * told it is the person's now. Its parent's forward ({@link forward}), its
+   * parent's end ({@link escalateRoutedAsks}) and a parent that reads
+   * nothing ({@link releaseTurns}) all come here; each reads
+   * {@link releaseTurns} after, as the ask may hold its session's turn.
    */
   const makePersons = (parked: ParkedAsk): void => {
     ctx.pending.unroute(parked.requestId ?? "");
@@ -393,6 +473,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
       `[hub] ask ${requestId} of ${parked.instanceId} forwarded to the person by ${parent.id}`
     );
     makePersons(parked);
+    releaseTurns();
     return `Forwarded ${requestId} to the person: their answer reaches your delegate, and you hear how it ended.`;
   };
 
@@ -533,6 +614,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
         makePersons(parked);
       }
     }
+    releaseTurns();
   };
 
   /** An ask's message to the session it is routed to ({@link askParent}). */
@@ -869,6 +951,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     settleRefusal,
     askRefusal,
     ownsPermission,
+    releaseTurns,
     escalateRoutedAsks,
     forward,
     delegateAskParent,

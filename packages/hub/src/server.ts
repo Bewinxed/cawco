@@ -632,6 +632,7 @@ import { createPasskeyRelay } from "./passkey-relay";
 import {
   type AnswerFrom,
   answerPermission,
+  holdsTurn,
   onPermissionAnswer,
   outlivesSession,
   Pending,
@@ -1516,6 +1517,7 @@ export const createServer = (
     unknownAccountsOf: () => unknownAccountsOf,
     updateAll: () => updateAll,
     welcomeConverge: () => welcomeConverge,
+    withdrawPrompt: () => withdrawPrompt,
     withdrawUnshown: () => withdrawUnshown,
     announceMcp: () => announceMcp,
     announceSkill: () => announceSkill,
@@ -1867,6 +1869,7 @@ export const createServer = (
     homeLoginMoveOf: () => homeLoginMoveOf,
     inCustody: () => inCustody,
     keepPrompt: () => keepPrompt,
+    releaseTurns: () => releaseTurns,
     oweMoveOff: () => oweMoveOff,
     publishDelegateEvent: () => publishDelegateEvent,
     settlePending: () => settlePending,
@@ -2190,6 +2193,7 @@ export const createServer = (
     relayControl,
     relaySend,
     saidInterrupt,
+    withdrawPrompt,
     withdrawUnshown,
   } = createRelayControl(ctx);
   const { readHistory, readOlder, storedWindow } = createHistory(ctx);
@@ -2340,6 +2344,7 @@ export const createServer = (
     forgetPending,
     ownsPermission,
     processGeneration,
+    releaseTurns,
     reportHeard,
     reportHeld,
     reportToParent,
@@ -2779,6 +2784,8 @@ export const createServer = (
     );
     if (parked && !existed) {
       delegateWaits.asked(envelope);
+      // A question put to a parent that reads nothing now is the person's.
+      releaseTurns();
     }
   };
   // The relay (relay.ts), made further down with ingress; an approved
@@ -3018,14 +3025,15 @@ export const createServer = (
     keep: (instanceId, shown) => artifacts.keepBlockStills(instanceId, shown),
   });
   /**
-   * A harness's permission prompt or question whose process went, kept as
-   * the hub's own ask (asks.ts `keep`) while its session may run again: the
-   * same card stays, and the session parks on it (the owner's picks on
-   * approval-waits, "Halts until you answer, and survives restarts", and on
-   * cold-wakes, 2026-11-23: "The hub keeps it"). The person's answer
-   * reaches the session as their act, which wakes it; nothing wakes it to
-   * ask again. False for anything else parked: an ask the hub raised,
-   * one an answer is already in flight for.
+   * A harness's permission prompt or form that no longer holds its turn (the
+   * person is not on its session's chat, ask-routing.ts `releaseTurns`; or its
+   * process went), kept as the hub's own ask (asks.ts `keep`) while its
+   * session may run: the same card stays, and the session goes on (the
+   * owner's picks: "The hub keeps it", cold-wakes, 2026-11-23, and on
+   * 2026-12-23, that what waits on them holds the one call alone). The
+   * person's answer reaches the session as their act, which wakes it;
+   * nothing wakes it to ask again. False for anything else parked: an ask
+   * the hub raised, one an answer is already in flight for.
    */
   const keepPrompt = (parked: ArrivingAsk): boolean => {
     const { payload } = parked;
@@ -13067,7 +13075,9 @@ export const createServer = (
 
   /**
    * Whether a session is between turns, on its machine's own word: no turn
-   * running, no send still pending that starts one, no ask of its parked. The one
+   * running, no send still pending that starts one, no prompt of its harness
+   * holding one. An ask that waits beside it holds no turn, so it is moved
+   * and kept warm as any other. The one
    * moment the hub puts anything into a session unasked: a keep-alive ping, or
    * a move to another account at its limit.
    */
@@ -13108,7 +13118,7 @@ export const createServer = (
       db
         .sendsIn(row.id, ["pending"])
         .every((send) => send.owedHeld || isQuietNote(send.body)) &&
-      !pending.list().some((ask) => ask.instanceId === row.id)
+      !pending.list().some((ask) => ask.instanceId === row.id && holdsTurn(ask))
     );
   };
 
@@ -13417,8 +13427,12 @@ export const createServer = (
       board.stallsMoved();
       releaseLimitHeld();
       publishStalls();
+      // A session held at its limit reads none of its delegates' asks.
+      releaseTurns();
     },
   });
+  // A prompt holds its session's turn only while the person is on its chat.
+  notifications.onPerson(() => releaseTurns());
   // The at-limit controller's holds, and what each project holds for want of
   // an account to start its session on (triggers.ts `rerunAll`).
   accountsMovedPort.fill(() => {

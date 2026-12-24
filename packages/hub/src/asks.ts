@@ -6,8 +6,8 @@
  *   the house shape and whether its work waits on them. Nothing on the
  *   session's side waits either way: the call answers at once
  *   (`askQuestionWords`), and the answer arrives as a message. A harness's
- *   own question whose process went before the person answered is kept as
- *   one ({@link keep}), its work waiting on it.
+ *   own form that waits on the person is kept as one ({@link keep}), its
+ *   answers granted to that form once, as a permit's call is.
  * - **approve**: whatever door an `admin_*_write` call comes in by (MCP from
  *   any harness, the REST door, `cawco tool`), and `project_settings`,
  *   opening a relay or installing a build when they ask: the hub records it
@@ -21,14 +21,17 @@
  *   session ({@link Asks.outcome}). A decline on the card is an answer as
  *   any other.
  *
- * - **permit**: a harness's own permission prompt (an edit, a command) whose
- *   process went before the person answered ({@link keep}). The session
- *   stays halted on the same card; Approve grants that exact call once
- *   ({@link granted}) and tells the session to make it again, Deny tells it
+ * - **permit**: a harness's own permission prompt (an edit, a command) that
+ *   waits on the person ({@link keep}): the person was not on its session's
+ *   chat, or left it, so the call was refused with where it waits
+ *   (ask-routing.ts `releaseTurns`) and the turn goes on; or its process went
+ *   first. The same card stays; Approve grants that exact call once
+ *   ({@link arrived}) and tells the session to make it again, Deny tells it
  *   no. Nothing runs on the hub. The grant holds only for the turn that
  *   reads its answer ({@link turnEnded}): ended unspent, it lapses, and
  *   the same call asks again (the owner's pick on calls-1031-evening,
- *   "Until the turn your answer starts ends").
+ *   "Until the turn your answer starts ends"). A turn its process's end
+ *   cuts is not over: the hub hands it back (cut-turns.ts), its grant with it.
  *
  * Each reaches every screen and push as a `permission_request` (pending.ts
  * `askEnvelope`), so no agent, gateway or hub restart cuts it.
@@ -79,11 +82,13 @@ import {
   FULL_SEND_ANSWER,
   HUB_RESTARTED,
   isAdminWrite,
+  isGranted,
   newAskId,
   type SourceFacts,
   sameCall,
   UserQuestionShape,
 } from "@cawco/core/asks";
+import { canonicalJson } from "@cawco/core/canonical-json";
 import { detach } from "@cawco/core/detach";
 import type { ArrivingAsk } from "@cawco/core/frames";
 import { ASK_ORIGIN } from "@cawco/core/harness/kinds";
@@ -99,6 +104,7 @@ import {
   askUnreadWords,
   browserAskedWords,
   connectAskedWords,
+  promptWaitsWords,
 } from "@cawco/core/words/ask-lines";
 import { noticeWords } from "@cawco/core/words/notices";
 import { z } from "zod";
@@ -312,20 +318,14 @@ const PIN_RESOLVED = "He resolved the pin without a reply.";
 /** Why a session's ask goes unanswered when it ends. */
 const ENDED_WHY = "its session ended before anyone answered";
 
-/** Why a permit goes when its session's next process asks the same call itself. */
+/** Why a permit goes when its session asks the same call again with the person there to answer it. */
 const ASKED_AGAIN_WHY = "its session asked the same call again";
 
 /**
- * The send a permit's answer goes as: named by its ask, so the turn that
+ * The send a grant's answer goes as: named by its ask, so the turn that
  * reads it is found by its record ({@link AsksDeps.answerRead}).
  */
 const answerSend = (askId: string): string => uuidOf(`${askId}\u0000answer`);
-
-/** A parked prompt's tool call, as its frame carries it. */
-const callOf = (envelope: ArrivingAsk): AskedPermit => {
-  const { toolName, input } = envelope.payload;
-  return { kind: "permit", tool: toolName, input };
-};
 
 /** A harness's question's questions, in the house shape every card reads. */
 const HARNESS_QUESTIONS = z.array(UserQuestionShape).min(1);
@@ -334,22 +334,73 @@ const HARNESS_QUESTIONS = z.array(UserQuestionShape).min(1);
  * What a parked prompt is kept as ({@link keep}): a harness's form (an
  * OpenCode MCP server's elicitation, a plugin's; agent opencode-session.ts
  * `#formAsked`) as the hub's question, its work waiting on the answer as the
- * harness's call did; any other prompt as a permit. A harness's own question
+ * harness's call does; any other prompt as a permit. A harness's own question
  * tool never parks here: every one is refused at its agent with the pointer
  * at CawCo's `ask`. Undefined for a question in no shape a card reads.
  */
 const keptAsk = (
   envelope: ArrivingAsk
 ): AskedPermit | AskedQuestion | undefined => {
-  const { toolName, input } = envelope.payload;
+  const { toolName, input, suggestions } = envelope.payload;
   if (toolName !== ASK_USER_QUESTION) {
-    return callOf(envelope);
+    return {
+      kind: "permit",
+      tool: toolName,
+      input,
+      ...(suggestions ? { suggestions } : {}),
+    };
   }
   const questions = HARNESS_QUESTIONS.safeParse(input.questions);
   return questions.success
-    ? { kind: "question", questions: questions.data, blocks: true }
+    ? { kind: "question", questions: questions.data, blocks: true, form: true }
     : undefined;
 };
+
+/** Whether `was`, an ask kept for a prompt, is the one `now` asks again: the same call, or the same form. */
+const samePrompt = (
+  was: AskRecord["asked"],
+  now: AskedPermit | AskedQuestion
+): boolean => {
+  if (now.kind === "permit") {
+    return was.kind === "permit" && sameCall(was, now);
+  }
+  return (
+    was.kind === "question" &&
+    !!was.form &&
+    canonicalJson(was.questions) === canonicalJson(now.questions)
+  );
+};
+
+/** What a granted prompt's harness is answered with: allowed as it asks, with the "Always allow" or the answers the person gave. */
+const grantedResult = (
+  { answer }: AskRecord,
+  { payload: { input } }: ArrivingAsk
+): PermissionResult => {
+  const given = answer?.result.behavior === "allow" ? answer.result : undefined;
+  return {
+    behavior: "allow",
+    updatedInput: given?.answers ? { ...input, answers: given.answers } : input,
+    ...(given?.remember ? { remember: true } : {}),
+    ...(given?.updatedPermissions
+      ? { updatedPermissions: given.updatedPermissions }
+      : {}),
+  };
+};
+
+/**
+ * What a prompt's process is told of the ask `ask` that waits in its place
+ * (core `promptWaitsWords`).
+ */
+const waitingWords = (ask: AskRecord): string =>
+  promptWaitsWords(askLink(ask), {
+    form: ask.asked.kind === "question",
+    routed: ask.routedTo === "parent",
+  });
+
+/** What becomes of a harness's prompt that is no new ask ({@link Asks.arrived}): allowed now, or refused in words saying where it waits. */
+type ArrivedPrompt =
+  | { kind: "granted"; result: PermissionResult }
+  | { kind: "waits"; words: string };
 
 /** An ask's request id, as tools name one. */
 export const ASK_ID = /^ask_[0-9a-f-]{36}$/u;
@@ -398,7 +449,7 @@ export const createAsks = (deps: AsksDeps) => {
     deps.tell(
       ask.instanceId,
       askAnsweredText(ask),
-      ask.asked.kind === "permit" ? { uuid: answerSend(ask.id) } : {}
+      isGranted(ask.asked) ? { uuid: answerSend(ask.id) } : {}
     );
 
   /** An approve ask's answer, carried out: run once when approved, and the caller told either way. */
@@ -650,7 +701,14 @@ export const createAsks = (deps: AsksDeps) => {
     if (asked.kind === "question") {
       kept = questionResult(asked, result);
     } else if (result.behavior === "allow") {
-      kept = { behavior: "allow" };
+      const { remember, updatedPermissions } = result;
+      kept = {
+        behavior: "allow",
+        ...(asked.kind === "permit" && remember ? { remember } : {}),
+        ...(asked.kind === "permit" && updatedPermissions
+          ? { updatedPermissions }
+          : {}),
+      };
     } else {
       kept = { behavior: "deny", message: result.message };
     }
@@ -852,8 +910,8 @@ export const createAsks = (deps: AsksDeps) => {
      * its harness's own word, a start or relaunch in it): when its row reads
      * Full Send, every approval it has open is approved by Full Send and
      * carried out, as one it asks from now on runs at once ({@link put}). A
-     * question stays the person's, and so does a permit for one, a sign-in
-     * and a take-over.
+     * question stays the person's, a harness's form among them, and so does
+     * a permit for one, a sign-in and a take-over.
      */
     fullSendFiled(instanceId: string): void {
       if (!inFullSend(instanceId)) {
@@ -883,16 +941,16 @@ export const createAsks = (deps: AsksDeps) => {
     },
 
     /**
-     * A harness's permission prompt or question whose process went before
-     * the person answered, kept as the hub's own ask under the same request
-     * id, so the same card stays on every screen and push, and its session
-     * parks on it: a prompt as a permit, a question as the hub's question,
-     * whose answer reaches the session as the person's act and wakes it
-     * (the owner's pick on cold-wakes, 2026-11-23: "The hub keeps it"; never
-     * a wake to ask it again). The prompt's own frame is replaced, not
-     * settled; one routed to its session's parent stays routed there.
-     * False for a question in no shape a card reads, which goes with its
-     * process.
+     * A harness's permission prompt or form that no longer holds its
+     * session's turn (the person is not on its chat, or its process went),
+     * kept as the hub's own ask under the same request id, so the same card
+     * stays on every screen and push: a prompt as a permit, a form as the
+     * hub's question. Its answer reaches the session as the person's act and
+     * wakes it (the owner's pick on cold-wakes, 2026-11-23: "The hub keeps
+     * it"; never a wake to ask it again). The prompt's own frame is
+     * replaced, not settled; one routed to its session's parent stays routed
+     * there. False for a form in no shape a card reads, which stays its
+     * process's.
      */
     keep(prompt: ArrivingAsk, asker: InstanceRow): boolean {
       const { raisedAt, routedTo, toolUseId } = prompt.payload;
@@ -912,34 +970,63 @@ export const createAsks = (deps: AsksDeps) => {
       deps.asks.add(ask);
       deps.park(askEnvelope(ask, asker));
       console.log(
-        `[asks] ${asker.id}'s process went while its ${asked.kind === "question" ? "question" : `${asked.tool} prompt`} waited on the person (${ask.id}): kept`
+        `[asks] ${asker.id}'s ${asked.kind === "question" ? "form" : `${asked.tool} prompt`} (${ask.id}) waits as the hub's own ask: it holds no turn`
       );
       return true;
     },
 
     /**
-     * Whether a prompt from `asker`'s harness is a call the person already
-     * approved as a permit: its grant spent, the call is allowed once. A
-     * prompt for the same call with no grant takes the open permit's place,
-     * which is withdrawn: the live prompt is the one to answer.
+     * A prompt from `asker`'s harness that an ask already kept answers for;
+     * undefined for a new one, which parks:
+     *
+     * - kept itself, its process never having heard so (its machine was
+     *   away as it was refused): refused again in the same words;
+     * - a call the person approved, or a form they answered: its grant
+     *   spent, it is allowed once;
+     * - a call or form still open: it is not asked twice, so it is refused
+     *   in the open ask's words. With the person on its chat (`here`) the
+     *   live prompt takes the open ask's place, which is withdrawn, so their
+     *   answer runs it where it stands.
      */
-    granted(asker: InstanceRow, prompt: ArrivingAsk): boolean {
-      const call = callOf(prompt);
-      const permitted = (ask: AskRecord): boolean =>
-        ask.asked.kind === "permit" && sameCall(ask.asked, call);
-      const grant = deps.asks.grant(asker.id, permitted, Date.now());
+    arrived(
+      asker: InstanceRow,
+      prompt: ArrivingAsk,
+      here: boolean
+    ): ArrivedPrompt | undefined {
+      const kept = deps.asks.get(prompt.requestId ?? "");
+      if (kept) {
+        return { kind: "waits", words: waitingWords(kept) };
+      }
+      const asked = keptAsk(prompt);
+      if (!asked) {
+        return;
+      }
+      const same = (ask: AskRecord): boolean => samePrompt(ask.asked, asked);
+      const grant = deps.asks.grant(asker.id, same, Date.now());
       if (grant) {
         console.log(
-          `[asks] ${asker.id} makes ${call.tool} again: allowed once by ${grant.id}`
+          `[asks] ${asker.id} makes ${prompt.payload.toolName} again: allowed once by ${grant.id}`
         );
-        return true;
+        return { kind: "granted", result: grantedResult(grant, prompt) };
       }
-      for (const ask of deps.asks.openOf(asker.id)) {
-        if (permitted(ask)) {
-          withdraw(ask, ASKED_AGAIN_WHY);
-        }
+      const open = deps.asks.openOf(asker.id).find(same);
+      if (!open) {
+        return;
       }
-      return false;
+      if (here && !open.routedTo) {
+        withdraw(open, ASKED_AGAIN_WHY);
+        return;
+      }
+      console.log(
+        `[asks] ${asker.id} makes ${prompt.payload.toolName} again while ${open.id} waits: not asked twice`
+      );
+      return { kind: "waits", words: waitingWords(open) };
+    },
+
+    /** What the process of the prompt kept as `id` is told of it ({@link keep}); undefined when none is. */
+    waitsWords(id: string): string | undefined {
+      const ask = deps.asks.get(id);
+      return ask && waitingWords(ask);
     },
 
     /**
@@ -988,14 +1075,16 @@ export const createAsks = (deps: AsksDeps) => {
     },
 
     /**
-     * A turn of `instanceId` ended, by its result or by its process going
-     * mid-turn: every approved permit whose answer that turn read lapses
-     * unspent. The turn that reads an answer is the one running when its
-     * send is read: the turn the answer started in a session at rest, or
-     * the running turn it reached at its next step. A grant whose answer is
+     * A turn of `instanceId` ended with its result: every grant whose
+     * answer that turn read lapses unspent. The turn that reads an answer is
+     * the one running when its send is read: the turn the answer started in
+     * a session at rest, or the running turn it reached at its next step. A
+     * turn its process's end cut, or its account's limit refused, goes on
+     * in the next process, and the grant with it. A grant whose answer is
      * still unread (owed to a process not yet up, or to the turn after)
-     * stays. Its message's line in the person's transcript says it lapsed;
-     * the session is not told, and the call asks the person again.
+     * stays. A permit's message's line in the person's transcript says it
+     * lapsed, unless Full Send gave it, where the call runs unasked; the
+     * session is not told, and the call asks the person again.
      */
     turnEnded(instanceId: string): void {
       const lapsed = deps.asks.lapse(
@@ -1007,6 +1096,12 @@ export const createAsks = (deps: AsksDeps) => {
         console.log(
           `[asks] ${named(ask)} (${ask.id}) lapsed unspent as ${instanceId}'s turn ended`
         );
+        if (
+          ask.asked.kind !== "permit" ||
+          ask.answer?.by.via === FULL_SEND_ANSWER.via
+        ) {
+          continue;
+        }
         deps.reline(
           answerSend(ask.id),
           noticeWords.askAnswered[askOutcome(ask)]

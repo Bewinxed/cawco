@@ -2665,6 +2665,19 @@ export const createAtLimit = (ports: AtLimitPorts) => {
         db.atLimit.hold(instanceId) !== undefined
       );
     },
+    /**
+     * Whether `instanceId` runs no turn, and so reads nothing it is sent,
+     * until a reset, a sign-in or a word from the person: held, and not on
+     * its way to another account at an announced moment ({@link announce}).
+     */
+    waitsOut(instanceId: string): boolean {
+      const held = db.atLimit.hold(instanceId);
+      const last = held && db.atLimit.latestEvent(instanceId)?.move;
+      return (
+        held !== undefined &&
+        !(last?.kind === "moving" && last.at === held.until)
+      );
+    },
     /** {@link lookAtNow}, for a caller outside this file. */
     lookNow: lookAtNow,
     /**

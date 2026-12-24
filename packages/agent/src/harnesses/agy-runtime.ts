@@ -62,6 +62,7 @@ import {
   type RequestPermissionResponse,
   type SessionNotification,
 } from "@agentclientprotocol/sdk";
+import { detach } from "@cawco/core/detach";
 import { makeFolder } from "@cawco/core/folders";
 import type { SessionCredentialInstall } from "@cawco/core/harness";
 import type {
@@ -71,6 +72,7 @@ import type {
 } from "@cawco/core/harness/agy-host-state";
 import type { ModelInfo } from "@cawco/core/harness/kinds";
 import { type SharedMode, sharedModeNamed } from "@cawco/core/harness/modes";
+import { reminderOf } from "@cawco/core/injected";
 import { AGY_APP_DATA, agyOwnCarryHome } from "@cawco/core/paths/harnesses";
 import { conversationGone } from "@cawco/core/relaunch";
 import {
@@ -389,8 +391,8 @@ class AgySession {
   readonly #decisions = new AgyDecisions();
   /** The calls refused because the judge decided nothing of them, until their ends are said. */
   readonly #undecided = new Set<string>();
-  /** The calls whose ask was denied, until their ends are said: agy says a denied command's in words to its model, and a denied write's not at all. */
-  readonly #denied = new Set<string>();
+  /** The calls whose ask was denied or taken back, each with what its end says, until that is said: agy says a denied command's in words to its model, and a denied write's not at all. */
+  readonly #denied = new Map<string, string>();
   /** Why the host stopped agy as no longer to be trusted, once it has. */
   #refused: string | undefined;
   /** Where agy writes each ended call's result, by agy's id, until its end is said (agy-transcript.ts). */
@@ -1312,13 +1314,14 @@ class AgySession {
 
   /** What CawCo's own refusal of a call that `failed` says, which agy's end of it does not; none for a call it let run. */
   #refusalOf(id: string, failed: boolean): string | undefined {
-    const denied = this.#denied.delete(id);
+    const denied = this.#denied.get(id);
+    this.#denied.delete(id);
     const undecided = this.#undecided.delete(id);
     if (!failed) {
       return undefined;
     }
-    if (denied) {
-      return agyWords.callDenied;
+    if (denied !== undefined) {
+      return denied;
     }
     return undecided ? agyWords.callNotDecided : undefined;
   }
@@ -1447,7 +1450,7 @@ class AgySession {
       if (result.behavior === "allow") {
         this.#decisions.approve(toolUseId);
       } else {
-        this.#denied.add(toolUseId);
+        this.#denied.set(toolUseId, agyWords.callDenied);
         if (this.sessionId) {
           this.#note(this.sessionId, (note) => ({
             ...note,
@@ -1464,9 +1467,30 @@ class AgySession {
     );
   }
 
-  withdrawPermission(requestId: string, _message?: string): void {
+  /**
+   * An ask CawCo takes back: its call refused, and `message` steered into the
+   * turn as a prompt of CawCo's own, as ACP's answer to an ask carries no
+   * words. The turn goes on in that prompt.
+   */
+  withdrawPermission(requestId: string, message: string): void {
     const ask = this.#asks.get(requestId);
-    this.#settle(requestId, taking(ask?.reject));
+    if (!ask) {
+      return;
+    }
+    const { toolUseId } = ask.asked;
+    if (toolUseId) {
+      this.#denied.set(toolUseId, message);
+    }
+    this.#settle(requestId, taking(ask.reject));
+    detach(
+      this.#prompt(
+        crypto.randomUUID(),
+        [{ type: "text", text: reminderOf(message) }],
+        true,
+        0
+      ),
+      `words of ask ${requestId}`
+    );
   }
 
   /** Every parked ask answered cancelled, as ACP asks of a cancelled turn, and said so to CawCo. */

@@ -27,6 +27,7 @@ import type { MachineLine } from "./db/session-lines";
 import { RESTORE_ORIGIN, TASKS_CUT_ORIGIN } from "./hub-words";
 import { opensTurn } from "./keep-alive";
 import { uuidOf } from "./named-uuid";
+import { holdsTurn } from "./pending";
 import type { createSends } from "./sends";
 import { turnAskersOf } from "./turn-askers";
 import { unreachable } from "./unreachable";
@@ -421,9 +422,10 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
    * - the at-limit controller has it, or its compaction after a move, or a
    *   continuation of it is under way, or it moves account at its turn's
    *   end: those send their own word;
-   * - an ask of it is parked: its process is waiting on that ask, or, its
-   *   process gone, the session is halted on its permit or its question
-   *   until the person's answer wakes it (asks.ts `keep`).
+   * - a prompt of its harness holds its turn now (pending.ts `holdsTurn`).
+   *   Any other ask waits beside it: its turn goes on, and a call that
+   *   waits on the person is refused again if it makes it (asks.ts
+   *   `arrived`).
    */
   const cutTurnOf = (
     row: PublicInstanceRow,
@@ -458,7 +460,9 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
           (job) =>
             job.sourceInstanceId === row.id && !ctx.SETTLED.has(job.stage)
         ) ||
-      ctx.pending.list().some((ask) => ask.instanceId === row.id);
+      ctx.pending
+        .list()
+        .some((ask) => ask.instanceId === row.id && holdsTurn(ask));
     return ruledOut ? undefined : open;
   };
 

@@ -30,6 +30,7 @@ import {
 } from "@cawco/core/harness";
 import { CODEX } from "@cawco/core/harness/codex";
 import { type SharedMode, sharedModeNamed } from "@cawco/core/harness/modes";
+import { reminderOf } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
 import { makeLock } from "@cawco/core/keyed-lock";
 import { outputTail } from "@cawco/core/output-tail";
@@ -203,6 +204,10 @@ interface Recall {
 interface ParkedAsk {
   readonly kind: "command" | "file" | "mcp";
   readonly rpcId: number | string;
+  /** The thread that asked, the session's or a subagent's. */
+  readonly threadId: string;
+  /** Its turn; null for an ask Codex ties to none. */
+  readonly turnId: string | null;
 }
 
 const textOf = (content: SentMessage["message"]["content"]): string =>
@@ -1259,7 +1264,8 @@ class CodexSession implements HarnessSession {
       this.#peer.answer(rpcId, { decision: "accept" }).catch(() => undefined);
       return;
     }
-    this.#asks.set(requestId, { kind: "command", rpcId });
+    const { threadId, turnId } = params;
+    this.#asks.set(requestId, { kind: "command", rpcId, threadId, turnId });
     this.#ctx.permission({
       requestId,
       toolName: "Bash",
@@ -1284,7 +1290,8 @@ class CodexSession implements HarnessSession {
         .catch(() => undefined);
       return;
     }
-    this.#asks.set(requestId, { kind: "file", rpcId });
+    const { threadId, turnId } = params;
+    this.#asks.set(requestId, { kind: "file", rpcId, threadId, turnId });
     this.#ctx.permission({
       requestId,
       toolName: "apply_patch",
@@ -1307,7 +1314,8 @@ class CodexSession implements HarnessSession {
         .catch(() => undefined);
       return;
     }
-    this.#asks.set(requestId, { kind: "mcp", rpcId });
+    const { threadId, turnId } = params;
+    this.#asks.set(requestId, { kind: "mcp", rpcId, threadId, turnId });
     this.#ctx.permission({
       requestId,
       toolName: `mcp__${params.serverName}`,
@@ -1358,17 +1366,44 @@ class CodexSession implements HarnessSession {
       );
   }
 
-  withdrawPermission(requestId: string, _message: string): void {
+  /**
+   * An ask the hub takes back. Codex's `decline` refuses the call and its
+   * turn goes on, where `cancel` ends the turn (its core `ReviewDecision`
+   * `Denied` and `Abort`), but carries no words: the model reads "rejected by
+   * user". So `message` is steered into the turn first, and the model's next
+   * request reads it with the refusal.
+   */
+  withdrawPermission(requestId: string, message: string): void {
     const ask = this.#asks.get(requestId);
     if (!ask) {
       return;
     }
     this.#asks.delete(requestId);
-    const answer =
-      ask.kind === "mcp"
-        ? { action: "cancel", content: null, _meta: null }
-        : { decision: "cancel" };
-    this.#peer.answer(ask.rpcId, answer).catch(() => undefined);
+    const declined = answerOf(ask.kind, { behavior: "deny", message });
+    this.#steerWords(ask, message)
+      .catch((error: unknown) =>
+        console.warn(
+          `[codex] ${this.#ctx.instanceId}: its turn isn't told why ask ${requestId} was taken back: ${error instanceof Error ? error.message : String(error)}`
+        )
+      )
+      .then(() => this.#peer.answer(ask.rpcId, declined))
+      .catch((error: unknown) =>
+        console.warn(
+          `[codex] ${this.#ctx.instanceId}: taking back ask ${requestId} failed: ${error instanceof Error ? error.message : String(error)}`
+        )
+      );
+  }
+
+  /** CawCo's words steered into the turn an ask came from, as a reminder a transcript folds; nothing for an ask tied to no turn. */
+  async #steerWords(ask: ParkedAsk, words: string): Promise<void> {
+    if (ask.turnId === null) {
+      return;
+    }
+    await this.#peer.request("turn/steer", {
+      threadId: ask.threadId,
+      expectedTurnId: ask.turnId,
+      input: [{ type: "text", text: reminderOf(words), text_elements: [] }],
+    });
   }
 
   send(message: SentMessage, extras: TurnExtras): void {

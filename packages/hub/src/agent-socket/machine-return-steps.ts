@@ -54,6 +54,7 @@ export type MachineReturnContext = Pick<
   | "keepAliveScheduler"
   | "keepCustody"
   | "keepPrompt"
+  | "releaseTurns"
   | "launchingOn"
   | "learnCheckout"
   | "lifetime"
@@ -414,8 +415,12 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
           told: traitsOf(orphan.row.harness).custody === "server",
         });
         ctx.decideCustody(orphan.row.id);
+      } else {
+        // Its process is gone, so its delegates' asks are the person's. One
+        // whose process runs on (`kept`) reads them still: made the
+        // person's here, each of them was pushed at every such restart.
+        ctx.escalateRoutedAsks(orphan.row.id);
       }
-      ctx.escalateRoutedAsks(orphan.row.id);
     }
     Object.assign(ret, {
       custody,
@@ -778,6 +783,7 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     for (const parked of ctx.pending.list()) {
       ctx.delegateWaits.asked(parked);
     }
+    ctx.releaseTurns();
   };
 
   const keepAliveWake = (_ret: MachineReturn): void => {
