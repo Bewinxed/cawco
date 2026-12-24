@@ -2988,7 +2988,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
               // `stopped`/`discarded`: those are decisions, and a daemon still
               // holding a process the operator asked to end is a bug to fix on
               // the daemon, not a status to overwrite here.
-              inArray(sql`+${instances.status}`, MISFILED_LIVE),
+              inArray(instances.status, MISFILED_LIVE),
               inArray(instances.id, liveIds)
             )
           )
@@ -3081,7 +3081,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
                   // that the beat lists has not moved, and writing it anyway
                   // would touch it every 15s, erasing the one column that says
                   // when a session last did something.
-                  inArray(instances.status, MISFILED_LIVE)
+                  inArray(sql`+${instances.status}`, MISFILED_LIVE)
                 )
               )
               .returning({ id: instances.id })
