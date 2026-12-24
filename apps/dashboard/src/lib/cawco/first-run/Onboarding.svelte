@@ -489,19 +489,19 @@
             <h2 class="m-0 text-tx-2 type-label">
               {words.folders.title(flow.machineName)}
             </h2>
-            {#if flow.folders}
-              <FolderCards
-                arrives={firstRun.welcomeOwed}
-                {flow}
-                onarrived={() => {
-                  if (firstRun.welcomeOwed) {
-                    machineWelcomed();
-                  }
-                }}
-              />
-            {:else}
-              {@render reads(words.reading.folders)}
-            {/if}
+            <FolderCards
+              arrives={firstRun.welcomeOwed}
+              {flow}
+              onarrived={() => {
+                if (firstRun.welcomeOwed) {
+                  machineWelcomed();
+                }
+              }}
+            >
+              {#snippet reading()}
+                {@render reads(words.reading.folders)}
+              {/snippet}
+            </FolderCards>
           </section>
         {/if}
 
@@ -564,7 +564,7 @@
 <!-- What is being read, after a moment: most reads are over before it is worth a word. -->
 {#snippet reads(what: string)}
   <p
-    class="mark-line m-0 flex min-h-control-lg items-center gap-items text-tx-2 type-body motion-safe:animate-ns-sec"
+    class="mark-line m-0 flex items-center gap-items text-tx-2 type-body motion-safe:animate-ns-sec"
     role="status"
     style:--delay="var(--duration-slow)"
   >

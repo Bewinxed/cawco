@@ -47,8 +47,14 @@
     return length <= MIDDLE ? "middle" : "title";
   });
 
+  /** The longest folder name the example takes: with it, the example stays within the room an empty field holds (two lines on a phone, one on a desk). */
+  const NAMED = 18;
   /** What the empty field shows: one plain request, its folder named once it is known. */
-  const example = $derived(firstRunWords.ask.placeholder(folder));
+  const example = $derived(
+    firstRunWords.ask.placeholder(
+      folder && folder.length <= NAMED ? folder : null
+    )
+  );
 
   function onkeydown(event: KeyboardEvent) {
     if (event.key !== "Enter" || event.isComposing || event.shiftKey) {
@@ -71,24 +77,16 @@
     class={[
       // Empty, it shows the field's own edge under the example, as a code's
       // or a key's does, a step darker with the caret; typed, the words stand alone.
-      "first-words grid min-w-0 border-b border-transparent pb-items transition-colors duration-(--duration-base) ease-out",
+      "first-words min-w-0 border-b border-transparent pb-items transition-colors duration-(--duration-base) ease-out",
       asked &&
         "has-placeholder-shown:border-ui-3 has-focus:has-placeholder-shown:border-tx-2",
     ]}
     data-size={size}
   >
-    {#if draft.text === ""}
-      <!-- A narrow screen wraps the example, which a field as tall as its own
-           words would cut: it holds the field's room. -->
-      <span
-        aria-hidden="true"
-        class="invisible col-start-1 row-start-1 wrap-anywhere">{example}</span
-      >
-    {/if}
     <textarea
       aria-labelledby={labelledby}
       autocapitalize="sentences"
-      class="type-inherit col-start-1 row-start-1 block max-h-first-words-most w-full resize-none overflow-y-auto fold-flat border-0 bg-transparent p-0 text-tx caret-accent outline-none placeholder:text-tx-2 wrap-anywhere placeholder-shown:min-h-full"
+      class="type-inherit block max-h-first-words-most w-full resize-none overflow-y-auto fold-flat border-0 bg-transparent p-0 text-tx caret-accent outline-none placeholder:text-tx-2 wrap-anywhere max-desk:placeholder-shown:min-h-first-two-lines"
       enterkeyhint="enter"
       onpaste={(event) => {
         if (draft.paste(event.clipboardData)) {
