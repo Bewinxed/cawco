@@ -370,6 +370,8 @@ const SCHEMAS = {
   resolvePermission: tuple([
     named,
     storedAs(PermissionResultSchema, controlWords.meant.permissionAnswer),
+    // The hub's to record (relay-control.ts `answerOfControl`); no harness reads it.
+    maybe(object({ act: optional(text) })),
   ]),
   withdrawPermission: tuple([named, text]),
 

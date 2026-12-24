@@ -101,6 +101,7 @@ import {
   askClosedWords,
   askQuestionWords,
   askRecordedWords,
+  askUnansweredWords,
   askUnreadWords,
   browserAskedWords,
   connectAskedWords,
@@ -181,6 +182,19 @@ const questionResult = (
     behavior: "allow",
     ...(answers.success ? { answers: answers.data } : {}),
   };
+};
+
+/** Throws when `result` leaves a question of `asked` without an answer: one is recorded only when each has its own, never for a question nobody answered. */
+const wholeAnswer = (asked: AskedQuestion, result: AskResult): void => {
+  if (result.behavior === "deny") {
+    return;
+  }
+  const unanswered = asked.questions
+    .map(({ question }) => question)
+    .filter((question) => !result.answers?.[question]?.length);
+  if (unanswered.length > 0) {
+    throw new Error(askUnansweredWords(unanswered));
+  }
 };
 
 /** The mode that approves every ask for its session (core `PermissionMode`). */
@@ -716,6 +730,7 @@ export const createAsks = (deps: AsksDeps) => {
     let kept: AskResult;
     if (asked.kind === "question") {
       kept = questionResult(asked, result);
+      wholeAnswer(asked, kept);
     } else if (result.behavior === "allow") {
       const { remember, updatedPermissions } = result;
       kept = {

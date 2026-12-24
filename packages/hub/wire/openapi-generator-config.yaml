@@ -24,6 +24,7 @@ typeOverrides:
     ArtifactPick: OpenEnums.ArtifactPick
     ArtifactReadSentBy: OpenEnums.ArtifactReadSentBy
     ArtifactStatusWaitingOn: OpenEnums.ArtifactStatusWaitingOn
+    AskAnswerAct: OpenEnums.AskAnswerAct
     AskAnswerBehavior: OpenEnums.AskAnswerBehavior
     AskAnswerVia: OpenEnums.AskAnswerVia
     AtPlanLimit: OpenEnums.AtPlanLimit

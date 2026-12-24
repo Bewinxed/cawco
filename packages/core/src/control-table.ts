@@ -526,7 +526,9 @@ interface ControlTable {
   removeFolderRefusal: Entry<[asked: RemoveFolder], string | null>;
   renameSession: Unread<[sessionKey: string, title: string, dir?: CatalogDir]>;
   repoRoot: Entry<[path: string], string | null>;
-  resolvePermission: Unread<[requestId: string, result: PermissionResult]>;
+  resolvePermission: Unread<
+    [requestId: string, result: PermissionResult, how?: { act?: string } | null]
+  >;
   restless: Entry<[ids: string[]], Record<string, string>>;
   runCommand: Entry<
     [

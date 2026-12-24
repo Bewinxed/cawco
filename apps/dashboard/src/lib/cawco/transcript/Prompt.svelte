@@ -10,6 +10,12 @@
   let handOn = false;
   /** When the last such answer was given. */
   let handedAt = 0;
+  /**
+   * How long after a question comes up a press on it is still the last
+   * one's second tap. Ours: a system's double tap is 300 to 500 ms, and no
+   * one reads a question in less.
+   */
+  const SECOND_TAP_MS = 400;
   /** How long an answer's hand-off waits for what takes the focus next. */
   const HAND_OFF_MS = 15_000;
 
@@ -411,6 +417,26 @@
     }, dur("--duration-slow"));
   });
 
+  /** When the question on the card came up: as the card stood, or as it turned to it. */
+  let cameUpAt = 0;
+  $effect(() => {
+    if (shown) {
+      cameUpAt = performance.now();
+    }
+  });
+  /**
+   * A press that lands as a question comes up was aimed at what stood there
+   * before: the second tap of a double tap on the last question's option,
+   * or a tap on the page as the card rose under it. It answers nothing. A
+   * key's own click has no `detail` and is always meant: 1, 2, Enter.
+   */
+  function straySecondTap(event: MouseEvent): void {
+    if (event.detail > 0 && performance.now() - cameUpAt < SECOND_TAP_MS) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
+
   /**
    * The card turns to question `index`, the keys with it when they are in
    * the card. Own words already written for it stand open in their field.
@@ -422,6 +448,7 @@
     }
     const keys = !!card?.contains(document.activeElement);
     turns += 1;
+    cameUpAt = performance.now();
     body?.scrollTo({ top: 0 });
     current = index;
     otherAt = q.options.length > 0 && otherPicked(q) ? index : null;
@@ -870,6 +897,7 @@
   style:--ask-read-share={size.read ?? undefined}
   data-state={shown ? "open" : "closed"}
   data-floor-of="ask"
+  onclickcapture={straySecondTap}
   bind:this={card}
 >
   {#if browserAsk}

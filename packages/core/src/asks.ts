@@ -232,8 +232,13 @@ export type QuestionInput = Pick<
   "blocks" | "meanwhile" | "questions" | "task" | "waiting"
 >;
 
+/** How an answer was given on a dashboard page: a press (a click, a tap) or the keyboard. */
+export const ANSWER_ACTS = ["press", "key"] as const;
+
 const ANSWER_BY = z.object({
+  act: z.enum(ANSWER_ACTS).optional(),
   behavior: z.enum(["allow", "deny"]).optional(),
+  client: z.string().optional(),
   name: z.string().optional(),
   quote: z.string().optional(),
   via: z.enum(["page", "app", "session", "harness", "fullSend", "words"]),
@@ -753,8 +758,12 @@ export const parseAskAnswered = (
  * naming where it came from").
  */
 export interface AskAnswer {
+  /** The act that sent it, as its page said; absent from a client that says none (the app), and from an answer no page gave. */
+  act?: (typeof ANSWER_ACTS)[number];
   /** Approve or deny; absent when the harness settled the ask itself and did not say. */
   behavior?: "allow" | "deny";
+  /** The browser it came from, by its user agent ("Safari on iPhone"): kept so an answer the person doesn't know as theirs can be traced. */
+  client?: string;
   /**
    * The paired device that answered (a page or the app), or the session that
    * did (a delegate's parent, its project's conversation), by name; absent when the
