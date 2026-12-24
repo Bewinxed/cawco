@@ -19,6 +19,7 @@
 import { stat } from "node:fs/promises";
 import { isGone } from "@cawco/core/absent";
 import { providerFault } from "@cawco/core/accounts";
+import { FULL_SEND_ANSWER } from "@cawco/core/asks";
 import type { RestartHold } from "@cawco/core/binary-updates";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { askToolOn, cawcoToolOf } from "@cawco/core/cawco-tools";
@@ -154,25 +155,79 @@ const codexModelOf = (
 };
 
 /**
+ * The approval policy a mode that asks nothing of its own runs on: Codex
+ * runs each command and edit unasked, and puts the two it holds back to its
+ * client, a command it takes for dangerous (`rm -f`) and one a `prompt` rule
+ * names. On `never` it refused both with nobody asked and told its client
+ * nothing: no item, so no row (codex 0.169.0, core/src/exec_policy.rs
+ * `render_decision_for_unmatched_command_for_platform`,
+ * `prompt_is_rejected_by_policy`). `sandbox_approval` is what lets it ask
+ * about a dangerous command; with no sandbox to leave, it asks nothing
+ * else. An MCP server's asks are on, so they come here too
+ * ({@link CodexSession.#askMcp}).
+ */
+const HELD_BACK_ONLY: V2.AskForApproval = {
+  granular: {
+    sandbox_approval: true,
+    rules: true,
+    skill_approval: false,
+    request_permissions: false,
+    mcp_elicitations: true,
+  },
+};
+
+/**
  * What each permission mode asks of Codex: its approval policy, and what the
- * adapter answers on its own. Codex's own sandbox stays off: in a
- * workspace the boundary holds every command, and it cannot run nested in
- * one (C-a1). `untrusted` asks before every command and edit (C-b);
- * `acceptEdits` answers its edits' asks itself; `plan` refuses every edit
- * and asks each command; `bypassPermissions` and `fullSend` ask nothing
- * (`never`).
+ * adapter answers on its own of Codex's asks about a command, an edit and an
+ * MCP tool. Codex's own sandbox stays off: in a workspace the boundary holds
+ * every command, and it cannot run nested in one (C-a1). `untrusted` asks
+ * before every command and edit (C-b); `acceptEdits` answers its edits' asks
+ * itself; `plan` refuses every edit and asks each command;
+ * `bypassPermissions` puts to the person only what Codex holds back
+ * ({@link HELD_BACK_ONLY}), as Claude Code's Bypass does; `fullSend` accepts
+ * that too.
  */
 const CODEX_MODES: Readonly<
   Record<
     SharedMode,
-    { approval: V2.AskForApproval; edits: "ask" | "accept" | "refuse" }
+    {
+      approval: V2.AskForApproval;
+      commands: "ask" | "accept";
+      edits: "ask" | "accept" | "refuse";
+      tools: "ask" | "accept";
+    }
   >
 > = {
-  default: { approval: "untrusted", edits: "ask" },
-  acceptEdits: { approval: "untrusted", edits: "accept" },
-  plan: { approval: "untrusted", edits: "refuse" },
-  bypassPermissions: { approval: "never", edits: "accept" },
-  fullSend: { approval: "never", edits: "accept" },
+  default: {
+    approval: "untrusted",
+    commands: "ask",
+    edits: "ask",
+    tools: "ask",
+  },
+  acceptEdits: {
+    approval: "untrusted",
+    commands: "ask",
+    edits: "accept",
+    tools: "ask",
+  },
+  plan: {
+    approval: "untrusted",
+    commands: "ask",
+    edits: "refuse",
+    tools: "ask",
+  },
+  bypassPermissions: {
+    approval: HELD_BACK_ONLY,
+    commands: "ask",
+    edits: "accept",
+    tools: "accept",
+  },
+  fullSend: {
+    approval: HELD_BACK_ONLY,
+    commands: "accept",
+    edits: "accept",
+    tools: "accept",
+  },
 };
 
 /** The words a question tool's call is refused with: CawCo's `ask` is the one route. */
@@ -225,6 +280,21 @@ const mcpGrants = (
       ]
     : [];
 };
+
+/** What every ask of Codex's own about an MCP tool call says of itself ({@link McpApproval}). */
+const decodeToolCallAsk = Schema.decodeUnknownOption(
+  Schema.Struct({ codex_approval_kind: Schema.Literal("mcp_tool_call") })
+);
+
+/**
+ * Whether an MCP server's ask is for leave alone: Codex's about one of its
+ * tools' calls, or a form of the server's with nothing to fill in. A form
+ * with fields, or a page to open, is the person's in every mode.
+ */
+const asksOnlyLeave = (params: V2.McpServerElicitationRequestParams): boolean =>
+  Option.isSome(decodeToolCallAsk(params._meta)) ||
+  (params.mode === "form" &&
+    Object.keys(params.requestedSchema.properties).length === 0);
 
 /** What Codex is answered for `ask`, which the person settled with `result`: remembered only where its card said so. */
 const answerOf = (
@@ -1349,7 +1419,7 @@ class CodexSession implements HarnessSession {
     rpcId: number | string,
     params: V2.CommandExecutionRequestApprovalParams
   ): void {
-    if (CODEX_MODES[this.#mode].approval === "never") {
+    if (CODEX_MODES[this.#mode].commands === "accept") {
       this.#peer.answer(rpcId, { decision: "accept" }).catch(() => undefined);
       return;
     }
@@ -1424,7 +1494,7 @@ class CodexSession implements HarnessSession {
     rpcId: number | string,
     params: V2.McpServerElicitationRequestParams
   ): void {
-    if (CODEX_MODES[this.#mode].approval === "never") {
+    if (CODEX_MODES[this.#mode].tools === "accept" && asksOnlyLeave(params)) {
       this.#peer
         .answer(rpcId, { action: "accept", content: null, _meta: null })
         .catch(() => undefined);
@@ -1789,7 +1859,14 @@ class CodexSession implements HarnessSession {
   #setMode(mode: SharedMode): { permissionMode: string } {
     this.#mode = mode;
     // Codex takes the policy with the next turn (turn/start
-    // `approvalPolicy`); what the adapter answers itself follows now.
+    // `approvalPolicy`); what the adapter answers itself follows now, the
+    // command and edit asks still open as Full Send is chosen among it.
+    for (const [requestId, { kind }] of this.#asks) {
+      if (mode === "fullSend" && kind !== "mcp") {
+        this.resolvePermission(requestId, { behavior: "allow" });
+        this.#ctx.permissionResolved?.(requestId, "answered", FULL_SEND_ANSWER);
+      }
+    }
     return { permissionMode: mode };
   }
 
