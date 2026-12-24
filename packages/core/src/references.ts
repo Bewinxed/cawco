@@ -154,7 +154,7 @@ export const commitLink = (
   subject: string
 ): string => referenceLink("commit", `${place}/${sha}`, subject);
 
-/** File `path` in place `place`, labelled by its path: its chip opens the session that changed it. */
+/** File `path` in place `place`, labelled by its path: its chip opens the file. */
 export const fileLink = (place: string, path: string, label: string): string =>
   referenceLink("file", `${place}/${path}`, label);
 

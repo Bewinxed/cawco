@@ -333,6 +333,8 @@
   const decisionSuggestions = $derived(suggestionsAt(suggestions, "decisions"));
   /** The task open beside the view, or as its own page on a phone: the URL's `?task=`. */
   const openTask = $derived(here.searchParams.get("task"));
+  /** A file's share of the split until the person sets one, in percent: a page wants the room a page is laid out in, as an artifact's does (side-state.svelte.ts `SIDE_WIDTHS`). */
+  const FILE_WIDTH = 60;
   /** The folder's file open beside the view, or as its own page on a phone: the URL's `?file=`. */
   const openFile = $derived(here.searchParams.get("file"));
   let needsOnly = $state(false);
@@ -2273,8 +2275,8 @@
             {:else}
               <Split
                 backLabel="Back to {viewWord}"
-                defaultWidth={40}
-                keep="task:{projectId}"
+                defaultWidth={openFile ? FILE_WIDTH : 40}
+                keep="{openFile ? 'file' : 'task'}:{projectId}"
                 main={viewPane}
                 open={!!openFile || (!!openTask && !!board.stages)}
                 side={sideCard}

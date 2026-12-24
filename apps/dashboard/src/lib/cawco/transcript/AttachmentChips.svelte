@@ -21,8 +21,9 @@
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { IconArtifactCanvas, IconClose } from "#lib/icons.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
+  import { attachedFile } from "../files/attached-file";
   import { lightbox } from "../lightbox/lightbox-state.svelte";
-  import type { ComposerDraft } from "./composer-draft.svelte";
+  import type { ComposerDraft, PendingFile } from "./composer-draft.svelte";
   import { glyphOf, linesLine, nameParts } from "./doc-face";
   import UploadRing from "./UploadRing.svelte";
 
@@ -61,6 +62,20 @@
   }
 
   const share = $props.id();
+
+  /** An uploaded file's press: it opens as what it is. None while it uploads, or for a picture, whose thumb is all of it. */
+  const opens = ({ as, name, ref }: PendingFile): Attached["press"] =>
+    ref && as !== "image"
+      ? {
+          label: `Open ${name}`,
+          run: () =>
+            lightbox.open({
+              kind: "file",
+              path: name,
+              source: attachedFile(ref, name),
+            }),
+        }
+      : undefined;
   const chips = $derived<Attached[]>([
     ...draft.images.map((img, i) => ({
       key: `image:${img.name}:${i}`,
@@ -122,7 +137,7 @@
               label: `Couldn't upload ${f.name}: ${f.error} Try again`,
               run: () => draft.upload(f.id),
             }
-          : undefined,
+          : opens(f),
         onremove: () => {
           draft.files = draft.files.filter((file) => file.id !== f.id);
         },

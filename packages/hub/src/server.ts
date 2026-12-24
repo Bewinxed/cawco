@@ -868,6 +868,7 @@ import { ToolCallKeys } from "./tool-call-keys";
 import { ToolFacts } from "./tool-facts";
 import { createToolInstalls } from "./tool-installs";
 import { ToolReleases } from "./tool-releases";
+import { createTreeFiles } from "./tree-files";
 import { createTranscripts } from "./transcripts";
 import { createTreeStops } from "./tree-stops";
 import { PROJECT_ORIGIN } from "./trigger-event";
@@ -12496,34 +12497,7 @@ export const createServer = (
       before = page.cursor;
     }
   }
-  /**
-   * The files `path` names in tree `at` (a clone workspace, a place, a
-   * design folder), by path from its root: a file, or a folder's at any
-   * depth, as bytes, read as a session bound to that root reads them (agent
-   * inputs.ts: a path that leaves the root, through `..` or a link, is
-   * refused there, and what every boundary hides), a retired workspace
-   * brought back first (artifact-events.ts `placeWhere`, tsk-615: a graph's
-   * states files read after its workspace retired). Refused in words when
-   * the tree is gone or the machine refuses.
-   */
-  const treeFiles = async (at: string, path: string) => {
-    const where = await placeWhere(at);
-    if (where instanceof ElysiaStatus) {
-      return where;
-    }
-    const { root } = where;
-    const named = posix.resolve(root.path, path);
-    if (!named.startsWith(`${root.path}/`)) {
-      return problem(400, {
-        code: "place-path-outside",
-        detail: `${path} is outside the tree's root; name a path from its root, inside it.`,
-      });
-    }
-    return await machineFiles.read(
-      { machineId: where.machineId, reach: [root, null] },
-      named
-    );
-  };
+  const { files: treeFiles } = createTreeFiles(ctx);
   // What a session hands another by name, as files (handed-inputs.ts).
   const handedInputs = createHandedInputs({
     artifacts,

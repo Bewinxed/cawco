@@ -28,11 +28,7 @@
    * Two columns once the review is wide enough (the pane expanded, the
    * task's own page): the words beside the stage, unclamped.
    */
-  import {
-    artifactName,
-    deliverableKind,
-    type ResultArtifact,
-  } from "@cawco/core/deliverables";
+  import { artifactName, type ResultArtifact } from "@cawco/core/deliverables";
   import { commonWords } from "@cawco/core/words/common";
   import { taskReviewWords as words } from "@cawco/core/words/task-review";
   import { Badge } from "#lib/components/ui/badge/index.js";
@@ -59,9 +55,8 @@
     approveTarget,
     decisionWait,
     folderFileHref,
-    folderRawFile,
     landedOf,
-    outputFile,
+    outputHref,
     readTask,
     retryTask,
     reviewOf,
@@ -276,14 +271,10 @@
       case "post":
         break;
     }
-    // One of the task's outputs is where the hub copied it; any other
-    // file is its address in the project's folder (`?file=`), and a
-    // picture, video or sound there is its bytes.
-    if (task.outputs.includes(one.path)) {
-      return outputFile(projectId, task.id, one.path).href;
-    }
-    return ["image", "video", "audio"].includes(deliverableKind(one.path))
-      ? folderRawFile(projectId, one.path).href
+    // One of the task's outputs is where the hub copied it; either opens in
+    // the file viewer on the project's page (`?file=`).
+    return task.outputs.includes(one.path)
+      ? outputHref(projectId, task.id, one.path)
       : folderFileHref(projectId, one.path);
   };
   /** An artifact handed in with no name of its own is named by its title, never its id. */

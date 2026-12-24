@@ -1,0 +1,228 @@
+<script lang="ts">
+  /**
+   * A PDF, its pages one under the other as a reader shows them, running on
+   * under the viewer's floating head: each at the viewer's width and never
+   * past its printed size, drawn by PDF.js (pdfjs-dist, as published) as it
+   * nears the view, its words selectable over it, and let go again once it
+   * is far from it, so a PDF of any length holds a few pages' pictures. Each
+   * page's box stands from its size, the first pages' at once and the rest
+   * as they are read.
+   *
+   * PDF.js reads the file in its own worker and runs nothing in it: no
+   * script, form or link of the file's is drawn or followed. The character
+   * maps, standard fonts, image decoders and colour profiles a PDF asks for
+   * are the hub's copy at the same version (`/api/pdfjs`).
+   */
+  import { fileCardWords } from "@cawco/core/words/file-viewer";
+  import { hubPath } from "@cawco/hub/client";
+  import {
+    GlobalWorkerOptions,
+    getDocument,
+    type PDFDocumentProxy,
+    TextLayer,
+    VerbosityLevel,
+  } from "pdfjs-dist";
+  import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+  import type { Attachment } from "svelte/attachments";
+  import { BarGlass } from "#lib/components/ui/bar-glass/index.js";
+  import { frameSize } from "#lib/platform/frame-observer.js";
+  import { hub } from "#lib/platform/hub.js";
+
+  let {
+    bytes,
+    onfail,
+  }: {
+    bytes: ArrayBuffer;
+    /** It could not be drawn: why. */
+    onfail: (error: unknown) => void;
+  } = $props();
+
+  /** The sharpest a page is drawn, in device pixels per CSS pixel. */
+  const DENSITY_MOST = 2;
+  /** A PDF's unit, the point, in CSS px: a page stands at most its printed size. */
+  const PX_PER_POINT = 96 / 72;
+  /** How many pages' sizes are read before their boxes stand: the first screenful and more, then as many again. */
+  const PAGES_AT_ONCE = 50;
+
+  /** A folder of PDF.js's data files, as PDF.js wants it: an address it appends a file's name to. */
+  const folder = (dir: string) => `${hubPath(hub.api.pdfjs({ dir }))}/`;
+
+  let pdf = $state.raw<PDFDocumentProxy | null>(null);
+  let sizes = $state.raw<{ width: number; height: number }[]>([]);
+  let total = $state(0);
+  let width = $state(0);
+  /** The page the view's middle stands in, from 1. */
+  let page = $state(1);
+
+  $effect(() => {
+    GlobalWorkerOptions.workerSrc = workerUrl;
+    let live = true;
+    const task = getDocument({
+      data: new Uint8Array(bytes.slice(0)),
+      cMapUrl: folder("cmaps"),
+      cMapPacked: true,
+      enableXfa: false,
+      standardFontDataUrl: folder("standard_fonts"),
+      wasmUrl: folder("wasm"),
+      iccUrl: folder("iccs"),
+      verbosity: VerbosityLevel.ERRORS,
+    });
+    const laidOut = async () => {
+      const loaded = await task.promise;
+      if (!live) {
+        return;
+      }
+      pdf = loaded;
+      total = loaded.numPages;
+      const read: { width: number; height: number }[] = [];
+      for (let at = 1; at <= loaded.numPages && live; at += 1) {
+        const one = await loaded.getPage(at);
+        const { width: w, height: h } = one.getViewport({ scale: 1 });
+        read.push({ width: w, height: h });
+        if (at % PAGES_AT_ONCE === 0 || at === loaded.numPages) {
+          sizes = [...read];
+        }
+      }
+    };
+    laidOut().catch((error: unknown) => {
+      if (live) {
+        onfail(error);
+      }
+    });
+    return () => {
+      live = false;
+      pdf = null;
+      task.destroy().catch(() => undefined);
+    };
+  });
+
+  /** Page `at` (from 1) of `doc` drawn into `box` at its width now: its picture, then its words over it. Answers what stops it. */
+  const draw = (doc: PDFDocumentProxy, at: number, box: HTMLElement) => {
+    let stop: (() => void) | undefined;
+    let gone = false;
+    const paint = async () => {
+      const one = await doc.getPage(at);
+      if (gone) {
+        return;
+      }
+      const scale = box.clientWidth / one.getViewport({ scale: 1 }).width;
+      const viewport = one.getViewport({ scale });
+      const density = Math.min(window.devicePixelRatio || 1, DENSITY_MOST);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.floor(viewport.width * density);
+      canvas.height = Math.floor(viewport.height * density);
+      canvas.className = "block size-full rounded-inherit";
+      const painting = one.render({
+        canvas,
+        viewport,
+        ...(density === 1 ? {} : { transform: [density, 0, 0, density, 0, 0] }),
+      });
+      stop = () => painting.cancel();
+      await painting.promise;
+      if (gone) {
+        return;
+      }
+      const words = document.createElement("div");
+      words.className = "pdf-text";
+      box.style.setProperty("--total-scale-factor", String(scale));
+      box.replaceChildren(canvas, words);
+      const layer = new TextLayer({
+        container: words,
+        textContentSource: one.streamTextContent(),
+        viewport,
+      });
+      stop = () => layer.cancel();
+      await layer.render();
+    };
+    paint().catch((error: unknown) => {
+      if (!gone) {
+        console.warn("A PDF page was not drawn:", error);
+      }
+    });
+    return () => {
+      gone = true;
+      stop?.();
+      box.replaceChildren();
+    };
+  };
+
+  /** Page `at`, drawn while it is within a screen of the view, again at each new width. */
+  const near =
+    (at: number): Attachment<HTMLElement> =>
+    (box) => {
+      const doc = pdf;
+      if (!(doc && width > 0)) {
+        return;
+      }
+      let clear: (() => void) | undefined;
+      const seen = new IntersectionObserver(
+        ([one]) => {
+          if (one?.isIntersecting) {
+            clear ??= draw(doc, at, box);
+          } else {
+            clear?.();
+            clear = undefined;
+          }
+        },
+        { root: box.closest("[data-slot=pdf-view]"), rootMargin: "100% 0px" }
+      );
+      seen.observe(box);
+      const middle = new IntersectionObserver(
+        ([one]) => {
+          if (one?.isIntersecting) {
+            page = at;
+          }
+        },
+        {
+          root: box.closest("[data-slot=pdf-view]"),
+          rootMargin: "-50% 0px -50% 0px",
+        }
+      );
+      middle.observe(box);
+      return () => {
+        seen.disconnect();
+        middle.disconnect();
+        clear?.();
+      };
+    };
+</script>
+
+<div class="relative flex min-h-0 flex-1 flex-col">
+  <div
+    class="min-h-0 flex-1 overflow-y-auto fold-room-bar-band pt-side-room head-fade-scroller"
+    data-slot="pdf-view"
+  >
+    <ol
+      class="m-0 flex list-none flex-col items-center gap-groups p-inset"
+      {@attach frameSize(
+        (node: HTMLElement) => node.clientWidth,
+        (next) => {
+          width = next;
+        }
+      )}
+    >
+      {#each sizes as size, at (at)}
+        <li
+          aria-label={fileCardWords.pageOf(at + 1, total)}
+          class="relative aspect-(--page-ratio) w-full max-w-file-page rounded-xs ring-1 ring-image-edge"
+          data-slot="pdf-page"
+          style:--page-ratio={size.width / size.height}
+          style:--file-page-width="{Math.round(size.width * PX_PER_POINT)}px"
+          {@attach near(at + 1)}
+        ></li>
+      {/each}
+    </ol>
+  </div>
+  {#if total > 0}
+    <!-- The page's place, glass over the view's leading foot, as a
+         document's (DocumentView). -->
+    <div class="absolute start-items bottom-items z-2 flex">
+      <BarGlass form="group">
+        <span
+          class="self-center px-items type-meta num whitespace-nowrap text-tx"
+          data-slot="page-count">{fileCardWords.pageOf(page, total)}</span
+        >
+      </BarGlass>
+    </div>
+  {/if}
+</div>

@@ -2,6 +2,7 @@
  * The hub's media and file stores.
  */
 
+import { pdfjsFile } from "@cawco/core/file-viewer";
 import { Elysia, problem, t } from "elysia";
 import {
   mediaContentType,
@@ -10,6 +11,7 @@ import {
   storedFilePath,
   storeFile,
 } from "../media";
+import { viewedFile } from "../viewed-file";
 
 export const fileRoutes = () =>
   new Elysia()
@@ -60,6 +62,22 @@ export const fileRoutes = () =>
         };
       }
     )
+    // PDF.js's published files at its version (core file-viewer.ts): the
+    // character maps, standard fonts, image decoders and colour profiles a
+    // PDF asks for as the dashboard's file card draws it, kept for good.
+    .get("/api/pdfjs/:dir/:name", async ({ params, set }) => {
+      const file = await pdfjsFile(params.dir, params.name);
+      if (!file) {
+        return problem(404, {
+          code: "no-such-pdfjs-file",
+          detail: `PDF.js has no ${params.dir}/${params.name}`,
+        });
+      }
+      for (const [name, value] of file.headers) {
+        set.headers[name] = value;
+      }
+      return await file.blob();
+    })
     // An attached file's bytes, by the hash a send's reference names.
     .get("/api/files/:hash", async ({ params, set }) => {
       const path = storedFilePath(params.hash);
@@ -70,4 +88,28 @@ export const fileRoutes = () =>
       set.headers["Content-Type"] = "application/octet-stream";
       set.headers["Cache-Control"] = "public, max-age=31536000, immutable";
       return file;
-    });
+    })
+    // The same bytes as the file of the name they were sent under
+    // (viewed-file.ts): with `view`, as the file viewer reads it.
+    .get(
+      "/api/files/:hash/named",
+      {
+        query: t.Object({
+          name: t.String({ minLength: 1 }),
+          view: t.Optional(t.Boolean()),
+        }),
+      },
+      async ({ params, query, set }) => {
+        const path = storedFilePath(params.hash);
+        const file = path ? Bun.file(path) : undefined;
+        if (!(file && (await file.exists()))) {
+          return problem(404, { code: "no-such-file", detail: "no such file" });
+        }
+        return await viewedFile(
+          query.name,
+          file,
+          set.headers,
+          query.view ?? false
+        );
+      }
+    );

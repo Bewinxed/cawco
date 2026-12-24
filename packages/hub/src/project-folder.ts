@@ -52,20 +52,28 @@ import { QUIET_MS } from "@cawco/core/bounded";
 import { makeFolder } from "@cawco/core/folders";
 import { freeBytes } from "@cawco/core/free-bytes";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
+import type {
+  OfficeEdit,
+  OfficeEdited,
+  OfficeText,
+} from "@cawco/core/office-edit";
 import { hubAreasDir, hubProjectsDir } from "@cawco/core/paths/hub";
 import { TOOL_ANSWER_CHARS } from "@cawco/core/prompt-budget";
 import { runLive } from "@cawco/core/run-captured";
 import { SAFE_GIT_ENV, SAFE_GIT_FLAGS } from "@cawco/core/safe-git";
+import { shortSha } from "@cawco/core/short-id";
 import { writeStateFile } from "@cawco/core/state-file";
 import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
+import { fileHistoryWords } from "@cawco/core/words/file-history";
+import { officeEditWords } from "@cawco/core/words/file-viewer";
 import { projectRulesWords } from "@cawco/core/words/project-rules";
 import { projectTrashWords } from "@cawco/core/words/project-trash";
 import { workWords } from "@cawco/core/words/work";
 import { FOLDER_FILE_LIMIT } from "@cawco/core/workspace/controls";
 import { resolveReal } from "@cawco/core/workspace-judge";
 import { systemProgram } from "@cawco/core/workspace-needs";
-import { Effect, Schedule } from "effect";
+import { Effect, Result, Schedule } from "effect";
 import { Elysia, ElysiaStatus, problem, t, type UnwrapSchema } from "elysia";
 import { fileTypeFromBlob } from "file-type";
 import {
@@ -74,7 +82,15 @@ import {
   modelPicture,
 } from "./model-picture";
 import { nextTurn } from "./next-turn";
+import {
+  OFFICE_EDIT,
+  type OfficeEditRefused,
+  officeEdited,
+  officeEditUnfit,
+  officeText,
+} from "./office-edit";
 import { type AnyProblem, isProblem } from "./refusal";
+import { viewedFile } from "./viewed-file";
 
 /**
  * Where every project's folder lives: `projects/` beside the database, by
@@ -444,6 +460,25 @@ const gitEnv = (): Record<string, string> => {
   return gitEnvironment;
 };
 
+/** `git` with `args` as it runs against the project folder at `root`. */
+const gitArgv = (root: string, args: readonly string[]) => [
+  "git",
+  ...SAFE_GIT_FLAGS,
+  `--git-dir=${join(root, ".git")}`,
+  `--work-tree=${root}`,
+  "-c",
+  `user.name=${HUB_NAME}`,
+  "-c",
+  `user.email=${NO_REPLY}`,
+  "-c",
+  "init.defaultBranch=main",
+  "-c",
+  "commit.gpgsign=false",
+  "-c",
+  "core.quotePath=false",
+  ...args,
+];
+
 /**
  * One git command against a project folder; answers its exit code and
  * output. `env` is added to its environment. `stdin` names a file it reads:
@@ -465,21 +500,7 @@ const run = async (
   const ran = await runLive(
     [
       ...(stdin ? [systemProgram("sh"), "-c", 'exec "$@" < "$0"', stdin] : []),
-      "git",
-      ...SAFE_GIT_FLAGS,
-      `--git-dir=${join(root, ".git")}`,
-      `--work-tree=${root}`,
-      "-c",
-      `user.name=${HUB_NAME}`,
-      "-c",
-      `user.email=${NO_REPLY}`,
-      "-c",
-      "init.defaultBranch=main",
-      "-c",
-      "commit.gpgsign=false",
-      "-c",
-      "core.quotePath=false",
-      ...args,
+      ...gitArgv(root, args),
     ],
     { cwd: root, env: { ...gitEnv(), ...env } }
   );
@@ -1460,13 +1481,6 @@ export const MEDIA_TYPES: Record<string, string> = {
   flac: "audio/flac",
 };
 
-/** A path's extension, lowercase, without its dot (`png`); empty when none. */
-export const fileExtension = (path: string): string => {
-  const name = basename(path);
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
-};
-
 /**
  * A folder file's bytes as served to a page: as `type`, never sniffed as
  * anything else, read again every time, and an SVG opened on its own runs
@@ -1484,6 +1498,13 @@ export const servedFile = (bytes: Blob, type: string) =>
 /** The largest file the raw route serves: a task's video or audio output. */
 // @limit measured: the largest file in 15 project folders is 2.1 MiB (build-box, 2026-11-26)
 const FOLDER_RAW_LIMIT = 256 * 1024 * 1024;
+
+/** A file past the most the raw route serves. */
+const rawTooLarge = (rel: string, bytes: number, limit: number) =>
+  problem(413, {
+    code: "folder-file-too-large",
+    detail: `${rel} is ${size(bytes)}; files open up to ${size(limit)}.`,
+  });
 
 /**
  * One file of the folder, text or not, up to `limit`: where it really is and
@@ -1511,13 +1532,9 @@ export const folderFileRaw = async (
       detail: `${rel} is a folder, not a file.`,
     });
   }
-  if (info.size > limit) {
-    return problem(413, {
-      code: "folder-file-too-large",
-      detail: `${rel} is ${size(info.size)}; files open up to ${size(limit)}.`,
-    });
-  }
-  return { path: rel, real, size: info.size };
+  return info.size > limit
+    ? rawTooLarge(rel, info.size, limit)
+    : { path: rel, real, size: info.size };
 };
 
 /**
@@ -2707,6 +2724,323 @@ export const folderHistory = async (
   return history;
 };
 
+/** A commit as a caller names it: SHA-1's or SHA-256's, whole or short. */
+const COMMIT_NAME = /^[0-9a-f]{4,64}$/u;
+/** The trailer a restore's commit names the copy it brought back by (as the repository's restore, file-history.ts). */
+const RESTORED_TRAILER = "CawCo-Restored-From";
+
+/**
+ * The copy of `rel` that commit `sha` left: the commit's whole name, the
+ * blob it holds and its size. A file renamed since is found under the name
+ * it had then, as {@link folderHistory} follows it. Refused when `sha` names
+ * no commit, or that commit left no file there.
+ */
+const copyIn = async (root: string, rel: string, sha: string) => {
+  if (!COMMIT_NAME.test(sha)) {
+    return problem(400, {
+      code: "folder-commit-unnamed",
+      detail: "Name the commit whose copy of the file to read.",
+    });
+  }
+  const named = await run(root, [
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    `${sha}^{commit}`,
+  ]);
+  if (named instanceof ElysiaStatus) {
+    return named;
+  }
+  const commitSha = named.stdout.trim();
+  if (named.code !== 0 || !commitSha) {
+    return problem(404, {
+      code: "folder-commit-unknown",
+      detail: `The project folder has no commit ${sha}.`,
+    });
+  }
+  /** The blob at `path` in the commit, or undefined for none. */
+  const blobAt = async (path: string) => {
+    const held = await run(root, [
+      "ls-tree",
+      "-l",
+      "-z",
+      commitSha,
+      "--",
+      path,
+    ]);
+    if (held instanceof ElysiaStatus) {
+      return held;
+    }
+    const [, type, blob, bytes] = held.stdout.split(WHITESPACE);
+    return held.code === 0 && type === "blob" && blob
+      ? { blob, sha: commitSha, size: Number(bytes) }
+      : undefined;
+  };
+  const here = await blobAt(rel);
+  if (here) {
+    return here;
+  }
+  const names = await git(root, [
+    "log",
+    "--follow",
+    "--name-only",
+    "-z",
+    "--format=%x1e%H",
+    "--",
+    rel,
+  ]);
+  if (names instanceof ElysiaStatus) {
+    return names;
+  }
+  const then = names
+    .split("\x1e")
+    .find((record) => record.startsWith(commitSha))
+    ?.slice(commitSha.length)
+    .split("\0")
+    .map((name) => name.trim())
+    .find(Boolean);
+  return (
+    (then ? await blobAt(then) : undefined) ??
+    problem(404, {
+      code: "folder-copy-missing",
+      detail: fileHistoryWords.noCopy(rel, shortSha(commitSha)),
+    })
+  );
+};
+
+/** Blob `blob`'s bytes, as git holds them. */
+const blobBytes = async (root: string, blob: string) => {
+  const child = Bun.spawn(gitArgv(root, ["cat-file", "blob", blob]), {
+    cwd: root,
+    env: gitEnv(),
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+  const [bytes, code] = await Promise.all([
+    new Response(child.stdout).blob(),
+    child.exited,
+  ]);
+  return code === 0
+    ? bytes
+    : problem(500, {
+        code: "folder-git-failed",
+        detail: `git cat-file failed in the project folder: exit ${code}.`,
+      });
+};
+
+/** One file of the folder as an older commit left it ({@link copyIn}), its bytes up to {@link FOLDER_RAW_LIMIT}. */
+const folderCopyRaw = async (
+  projectId: string,
+  rawPath: string,
+  sha: string
+) => {
+  const at = await inFolder(projectId, rawPath);
+  if (at instanceof ElysiaStatus) {
+    return at;
+  }
+  const { rel, root } = at;
+  const copy = await copyIn(root, rel, sha);
+  if (copy instanceof ElysiaStatus) {
+    return copy;
+  }
+  if (copy.size > FOLDER_RAW_LIMIT) {
+    return rawTooLarge(rel, copy.size, FOLDER_RAW_LIMIT);
+  }
+  const bytes = await blobBytes(root, copy.blob);
+  return bytes instanceof ElysiaStatus ? bytes : { path: rel, bytes };
+};
+
+/**
+ * Puts `bytes` in `rel`'s place and commits it with `message` over `was`,
+ * the commit the folder's turn began on: a commit that fails, or bytes the file's guard refuses,
+ * leaves the file as it was.
+ */
+const replaceFile = async (
+  root: string,
+  was: string,
+  rel: string,
+  bytes: Uint8Array,
+  message: string,
+  author: FolderAuthor
+) => {
+  const unfit = guarded(rel, bytes);
+  if (unfit) {
+    return unfit;
+  }
+  const before = new Map<string, Buffer | undefined>();
+  return await orPutBack(
+    () => putBackAll(root, [rel], before),
+    `${rel} is as it was.`,
+    async () => {
+      const put = await putFile(root, rel, bytes, before);
+      if (put instanceof ElysiaStatus) {
+        return put;
+      }
+      const done = await commitPaths(
+        root,
+        was,
+        { deletes: [], writes: [rel] },
+        message,
+        author
+      );
+      return done instanceof ElysiaStatus ? done : { path: rel, ...done };
+    }
+  );
+};
+
+/** {@link tellCommitted} for one file written, or left as it was. */
+const toldWritten = <T extends FolderCommit>(projectId: string, done: T): T => {
+  tellCommitted(projectId, {
+    written: done.changed ? [done.path] : [],
+    deleted: [],
+  });
+  return done;
+};
+
+/**
+ * Brings `rawPath` back as commit `sha` left it ({@link copyIn}), as a new
+ * commit on the folder's HEAD whose {@link RESTORED_TRAILER} names it: the
+ * copy it replaces stays in the history. A copy HEAD already holds makes no
+ * commit and answers HEAD with `changed: false`.
+ */
+const restoreFolderFile = async (
+  projectId: string,
+  rawPath: string,
+  sha: string
+) => {
+  const rel = folderPath(rawPath);
+  if (rel instanceof ElysiaStatus) {
+    return rel;
+  }
+  if (!rel) {
+    return problem(400, {
+      code: "folder-file-unnamed",
+      detail: "Name the file to bring back, like deal/model.xlsx.",
+    });
+  }
+  const root = projectRoot(projectId);
+  if (root instanceof ElysiaStatus) {
+    return root;
+  }
+  const restored = await inFolderTurn(projectId, root, async (was) => {
+    const copy = await copyIn(root, rel, sha);
+    if (copy instanceof ElysiaStatus) {
+      return copy;
+    }
+    const bytes = await blobBytes(root, copy.blob);
+    return bytes instanceof ElysiaStatus
+      ? bytes
+      : await replaceFile(
+          root,
+          was,
+          rel,
+          await bytes.bytes(),
+          `${fileHistoryWords.restoreSubject(rel, shortSha(copy.sha))}\n\n${RESTORED_TRAILER}: ${copy.sha}`,
+          YOU
+        );
+  });
+  return restored instanceof ElysiaStatus
+    ? restored
+    : toldWritten(projectId, restored);
+};
+
+/** An Office edit's refusal (office-edit.ts) as the route answers it. */
+const officeProblem = (refused: OfficeEditRefused) => {
+  const body = { code: refused.code, detail: refused.detail };
+  switch (refused.status) {
+    case 400:
+      return problem(400, body);
+    case 404:
+      return problem(404, body);
+    case 409:
+      return problem(409, body);
+    case 422:
+      return problem(422, body);
+    case 503:
+      return problem(503, {
+        code: "office-tools-unready",
+        detail: refused.detail,
+      });
+    default:
+      return refused.status satisfies never;
+  }
+};
+
+/** The file changed since the viewer read it: the edit is made on it as it stands, or not at all. */
+const editedStale = () =>
+  problem(409, { code: FILE_CHANGED, detail: officeEditWords.stale });
+
+/**
+ * Makes `edit` to the Word, Excel or PowerPoint file at `rawPath`
+ * (office-edit.ts) and commits it as the person's. `read` is the file's
+ * SHA-256 as the viewer read it: a file changed since, before the edit or
+ * while it is made, is never written over. The edit runs outside the
+ * folder's turn, so a large workbook's seconds hold up no other commit; the
+ * turn is taken for the commit alone. An edit that leaves the file as it is
+ * makes no commit and answers HEAD with `changed: false`.
+ */
+const editOfficeFile = async (
+  projectId: string,
+  rawPath: string,
+  read: string,
+  edit: OfficeEdit
+) => {
+  const file = await folderFileRaw(projectId, rawPath);
+  if (file instanceof ElysiaStatus) {
+    return file;
+  }
+  const { path: rel, real } = file;
+  const unfit = officeEditUnfit(rel, edit);
+  if (unfit) {
+    return officeProblem(unfit);
+  }
+  const root = projectRoot(projectId);
+  if (root instanceof ElysiaStatus) {
+    return root;
+  }
+  const source = await readFile(real);
+  if (sha256Of(source) !== read) {
+    return editedStale();
+  }
+  const made = await Effect.runPromise(
+    officeEdited(rel, source, edit).pipe(Effect.result)
+  );
+  if (Result.isFailure(made)) {
+    return officeProblem(made.failure);
+  }
+  const { bytes, subject, values } = made.success;
+  const edited = await inFolderTurn(projectId, root, async (was) =>
+    (await changedSince(root, rel, read))
+      ? editedStale()
+      : await replaceFile(root, was, rel, bytes, subject, YOU)
+  );
+  if (edited instanceof ElysiaStatus) {
+    return edited;
+  }
+  const answer: OfficeEdited = {
+    ...toldWritten(projectId, edited),
+    ...(values ? { values } : {}),
+  };
+  return answer;
+};
+
+/** The words an edit can change in the document or deck at `rawPath` (office-edit.ts `officeText`). */
+const readOfficeText = async (projectId: string, rawPath: string) => {
+  const file = await folderFileRaw(projectId, rawPath);
+  if (file instanceof ElysiaStatus) {
+    return file;
+  }
+  const read = await Effect.runPromise(
+    officeText(file.path, await readFile(file.real)).pipe(Effect.result)
+  );
+  if (Result.isFailure(read)) {
+    return officeProblem(read.failure);
+  }
+  const text: OfficeText = read.success;
+  return text;
+};
+
 /**
  * The newest commit that changed `rawPath`, with the value of the trailer
  * `trailer` it carries ("" for none): what a proposal kept as a file was
@@ -3345,92 +3679,193 @@ export const projectFolderRoutes = (
           code: "folder-project-unknown",
           detail: `The hub keeps no project ${id}.`,
         });
-  return new Elysia()
-    .get(
-      "/api/projects/:id/folder",
-      {
-        query: t.Object({
-          path: t.Optional(t.String()),
-          recursive: t.Optional(t.Boolean()),
-        }),
-      },
-      async ({ params, query }) =>
-        unknown(params.id) ??
-        (await listFolder(
-          params.id,
-          query.path ?? "",
-          query.recursive ?? false
-        ))
-    )
-    .get(
-      "/api/projects/:id/folder/file",
-      { query: t.Object({ path: t.String() }) },
-      async ({ params, query }) =>
-        unknown(params.id) ?? (await readFolderFile(params.id, query.path))
-    )
-    .get(
-      "/api/projects/:id/folder/raw",
-      { query: t.Object({ path: t.String() }) },
-      async ({ params, query, set }) => {
-        const missing = unknown(params.id);
-        if (missing) {
-          return missing;
+  return (
+    new Elysia()
+      .get(
+        "/api/projects/:id/folder",
+        {
+          query: t.Object({
+            path: t.Optional(t.String()),
+            recursive: t.Optional(t.Boolean()),
+          }),
+        },
+        async ({ params, query }) =>
+          unknown(params.id) ??
+          (await listFolder(
+            params.id,
+            query.path ?? "",
+            query.recursive ?? false
+          ))
+      )
+      .get(
+        "/api/projects/:id/folder/file",
+        { query: t.Object({ path: t.String() }) },
+        async ({ params, query }) =>
+          unknown(params.id) ?? (await readFolderFile(params.id, query.path))
+      )
+      // A file's bytes as it stands (viewed-file.ts).
+      .get(
+        "/api/projects/:id/folder/raw",
+        { query: t.Object({ path: t.String() }) },
+        async ({ params, query, set }) => {
+          const missing = unknown(params.id);
+          if (missing) {
+            return missing;
+          }
+          const file = await folderFileRaw(params.id, query.path);
+          return file instanceof ElysiaStatus
+            ? file
+            : await viewedFile(
+                file.path,
+                Bun.file(file.real),
+                set.headers,
+                false
+              );
         }
-        const file = await folderFileRaw(params.id, query.path);
-        if (file instanceof ElysiaStatus) {
-          return file;
+      )
+      // A file as commit `sha` left it, byte for byte.
+      .get(
+        "/api/projects/:id/folder/copy",
+        { query: t.Object({ path: t.String(), sha: t.String() }) },
+        async ({ params, query, set }) => {
+          const missing = unknown(params.id);
+          if (missing) {
+            return missing;
+          }
+          const copy = await folderCopyRaw(params.id, query.path, query.sha);
+          return copy instanceof ElysiaStatus
+            ? copy
+            : await viewedFile(copy.path, copy.bytes, set.headers, false);
         }
-        const body = Bun.file(file.real);
-        // Served on the dashboard's own origin: a page or a drawing in the
-        // folder is shown, never run (no script, no frame, no form). A PDF
-        // runs nothing there, and Chrome's viewer draws none in a sandbox.
-        set.headers["Content-Type"] = body.type || "application/octet-stream";
-        set.headers["Content-Length"] = String(file.size);
-        set.headers["Content-Disposition"] = "inline";
-        if (body.type !== "application/pdf") {
-          set.headers["Content-Security-Policy"] =
-            "sandbox; default-src 'none'";
+      )
+      // A file as the file viewer reads it, as it stands or as commit `sha`
+      // left it.
+      .get(
+        "/api/projects/:id/folder/view",
+        {
+          query: t.Object({ path: t.String(), sha: t.Optional(t.String()) }),
+        },
+        async ({ params, query, set }) => {
+          const missing = unknown(params.id);
+          if (missing) {
+            return missing;
+          }
+          const { path, sha } = query;
+          if (sha) {
+            const copy = await folderCopyRaw(params.id, path, sha);
+            return copy instanceof ElysiaStatus
+              ? copy
+              : await viewedFile(copy.path, copy.bytes, set.headers, true);
+          }
+          const file = await folderFileRaw(params.id, path);
+          return file instanceof ElysiaStatus
+            ? file
+            : await viewedFile(
+                file.path,
+                Bun.file(file.real),
+                set.headers,
+                true
+              );
         }
-        set.headers["X-Content-Type-Options"] = "nosniff";
-        set.headers["Cache-Control"] = "no-cache";
-        return body;
-      }
-    )
-    .put(
-      "/api/projects/:id/folder/file",
-      { body: FOLDER_WRITE },
-      async ({ params, body }) =>
-        unknown(params.id) ??
-        (await writeAsked(params.id, body, () => changed(params.id)))
-    )
-    .delete(
-      "/api/projects/:id/folder/file",
-      {
-        query: t.Object({
-          path: t.String(),
-          message: t.Optional(t.String()),
-        }),
-      },
-      async ({ params, query }) =>
-        unknown(params.id) ??
-        (await deleteAsked(params.id, query, () => changed(params.id)))
-    )
-    .get(
-      "/api/projects/:id/folder/history",
-      {
-        query: t.Object({
-          path: t.Optional(t.String()),
-          limit: t.Optional(t.Integer({ minimum: 1, maximum: HISTORY_LIMIT })),
-          skip: t.Optional(t.Integer({ minimum: 0 })),
-        }),
-      },
-      async ({ params, query }) =>
-        unknown(params.id) ??
-        (await folderHistory(
-          params.id,
-          query.path ?? "",
-          query.limit,
-          query.skip
-        ))
-    );
+      )
+      .put(
+        "/api/projects/:id/folder/file",
+        { body: FOLDER_WRITE },
+        async ({ params, body }) =>
+          unknown(params.id) ??
+          (await writeAsked(params.id, body, () => changed(params.id)))
+      )
+      .delete(
+        "/api/projects/:id/folder/file",
+        {
+          query: t.Object({
+            path: t.String(),
+            message: t.Optional(t.String()),
+          }),
+        },
+        async ({ params, query }) =>
+          unknown(params.id) ??
+          (await deleteAsked(params.id, query, () => changed(params.id)))
+      )
+      .get(
+        "/api/projects/:id/folder/history",
+        {
+          query: t.Object({
+            path: t.Optional(t.String()),
+            limit: t.Optional(
+              t.Integer({ minimum: 1, maximum: HISTORY_LIMIT })
+            ),
+            skip: t.Optional(t.Integer({ minimum: 0 })),
+          }),
+        },
+        async ({ params, query }) =>
+          unknown(params.id) ??
+          (await folderHistory(
+            params.id,
+            query.path ?? "",
+            query.limit,
+            query.skip
+          ))
+      )
+      // One of the file's copies brought back as a new commit; the copy it
+      // replaces stays among the file's copies.
+      .post(
+        "/api/projects/:id/folder/restore",
+        {
+          body: t.Object({
+            path: t.String({ minLength: 1 }),
+            sha: t.String({ minLength: 4 }),
+          }),
+        },
+        async ({ params, body }) => {
+          const missing = unknown(params.id);
+          if (missing) {
+            return missing;
+          }
+          const restored = await restoreFolderFile(
+            params.id,
+            body.path,
+            body.sha
+          );
+          if (!(restored instanceof ElysiaStatus)) {
+            changed(params.id);
+          }
+          return restored;
+        }
+      )
+      // The words of a document or a deck an edit can change.
+      .get(
+        "/api/projects/:id/folder/office-text",
+        { query: t.Object({ path: t.String({ minLength: 1 }) }) },
+        async ({ params, query }) =>
+          unknown(params.id) ?? (await readOfficeText(params.id, query.path))
+      )
+      // A Word, Excel or PowerPoint file edited and committed as the person's.
+      .post(
+        "/api/projects/:id/folder/office-edit",
+        {
+          body: t.Object({
+            path: t.String({ minLength: 1 }),
+            read: t.String({ pattern: "^[0-9a-f]{64}$" }),
+            edit: OFFICE_EDIT,
+          }),
+        },
+        async ({ params, body }) => {
+          const missing = unknown(params.id);
+          if (missing) {
+            return missing;
+          }
+          const edited = await editOfficeFile(
+            params.id,
+            body.path,
+            body.read,
+            body.edit
+          );
+          if (!(edited instanceof ElysiaStatus)) {
+            changed(params.id);
+          }
+          return edited;
+        }
+      )
+  );
 };

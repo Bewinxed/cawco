@@ -74,6 +74,7 @@
   import { sessionsStore } from "../stores/sessions.svelte";
   import ArtifactCards from "./ArtifactCards.svelte";
   import AttachmentCards from "./AttachmentCards.svelte";
+  import { attachedFile } from "./attached-file";
   import {
     type ArtifactCard,
     type AttachmentRow,
@@ -533,6 +534,12 @@
         kind: "text",
         name: row.name,
         content: row.open.content,
+      });
+    } else if (row.open.href) {
+      lightbox.open({
+        kind: "file",
+        path: row.name,
+        source: attachedFile(row.open.href, row.name),
       });
     }
   };

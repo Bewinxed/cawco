@@ -108,11 +108,11 @@ to = "/mnt/backup/cawco"`;
    * Settings view, and the tie setup's picks.
    */
   import { settingsViewWords } from "@cawco/core/words/settings-view";
+  import Markdown from "#lib/cawco/Markdown.svelte";
   import CawEmptyBoard from "#lib/cawco/project/CawEmptyBoard.svelte";
   import CawSeat from "#lib/cawco/project/CawSeat.svelte";
   import type { SeatedLead } from "#lib/cawco/project/caw-lead.svelte.js";
   import DraftColumn from "#lib/cawco/project/DraftColumn.svelte";
-  import FolderFileText from "#lib/cawco/project/FolderFileText.svelte";
   import AccountColumn from "#lib/cawco/project/settings/AccountColumn.svelte";
   import { stageArgs } from "#lib/cawco/project/settings/fixtures/stage-args.js";
   import PlacesList from "#lib/cawco/project/settings/PlacesList.svelte";
@@ -216,10 +216,12 @@ to = "/mnt/backup/cawco"`;
 </Piece>
 
 <Piece name="projects-folder-file-markdown">
-  <FolderFileText content={MARKDOWN} markdown />
+  <Markdown source={MARKDOWN} />
 </Piece>
 <Piece name="projects-folder-file-text">
-  <FolderFileText content={TEXT} markdown={false} />
+  <pre
+    class="m-0 type-code wrap-anywhere whitespace-pre-wrap text-tx"
+    data-slot="text">{TEXT}</pre>
 </Piece>
 
 <Piece name="projects-settings-tasks">

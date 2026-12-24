@@ -44,10 +44,13 @@ const FILES: readonly RegExp[] = [
   /^\/api\/agents\/[^/]+\/media$/u,
   /^\/api\/artifacts\/[^/]+\/(?:pictures|stills|thumbnail)\/[^/]+$/u,
   /^\/api\/favicon$/u,
-  /^\/api\/files\/[^/]+$/u,
+  /^\/api\/files\/[^/]+(?:\/named)?$/u,
   /^\/api\/media\/[^/]+$/u,
-  /^\/api\/projects\/[^/]+\/folder\/raw$/u,
+  // PDF.js's own files, which its worker asks for as a PDF names them.
+  /^\/api\/pdfjs\/[^/]+\/[^/]+$/u,
+  /^\/api\/projects\/[^/]+\/folder\/(?:copy|raw)$/u,
   /^\/api\/projects\/[^/]+\/tasks\/[^/]+\/outputs\/file$/u,
+  /^\/api\/workspaces\/[^/]+\/file$/u,
 ];
 
 /** A sign-in coming back from its service, a navigation from another site. */

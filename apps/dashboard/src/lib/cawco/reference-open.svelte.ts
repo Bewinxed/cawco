@@ -28,6 +28,8 @@ import {
   type OpenAt,
 } from "./artifact-names.svelte";
 import { barGlass } from "./bar-glass.svelte";
+import { treeFile } from "./files/tree-file";
+import { lightbox } from "./lightbox/lightbox-state.svelte";
 import { isSetupPage, openInPanel } from "./preview/open-in-panel";
 import { askPlan, type Thing } from "./reference-things.svelte";
 import { refusals } from "./refusals.svelte";
@@ -153,7 +155,8 @@ export async function openArtifactIn(
  * page at it (`?task=`, `&todo=`), which opens its own side card. A plan or
  * a step opens over its session's composer, at the step; a machine opens
  * the machines onto its row, where the dashboard keeps them (a card
- * from its chip, a phone's sidebar); an artifact (a design folder's workspace) opens
+ * from its chip, a phone's sidebar); a file opens over the page as what it
+ * is, read out of its tree (lightbox); an artifact (a design folder's workspace) opens
  * where a chip of it opens: from `here`, the session whose conversation the
  * chip stands in (session-here.ts).
  */
@@ -167,6 +170,11 @@ export async function openThing(
   const { place } = thing;
   if ("machines" in place) {
     barGlass.showMachine(place.machines, from);
+    return;
+  }
+  if ("file" in place) {
+    const { path, tree } = place.file;
+    lightbox.open({ kind: "file", path, source: treeFile(tree, path) });
     return;
   }
   if ("artifact" in place) {

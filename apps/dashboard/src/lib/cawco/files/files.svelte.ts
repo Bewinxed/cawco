@@ -19,6 +19,7 @@
  * panel.
  */
 
+import { fileExtension } from "@cawco/core/file-kinds";
 import { field, KIND_WORDS, matchOf, parse } from "@cawco/core/find-match";
 import { machineCalled } from "@cawco/core/machine-names";
 import type { ArtifactSummary, SessionAttachment } from "@cawco/core/protocol";
@@ -29,7 +30,6 @@ import { failureWords } from "#lib/platform/hub-read.js";
 import { readJson, writeJson } from "#lib/platform/storage.js";
 import { listAttachments, listConversation } from "../artifact-api";
 import type { Excerpt } from "../find/find-rows";
-import { extensionOf } from "../lightbox/extension";
 import { boardStore } from "../stores/board.svelte";
 import { needsStore } from "../stores/needs.svelte";
 import { previewsStore } from "../stores/previews.svelte";
@@ -240,7 +240,7 @@ const KIND_OF_EXTENSION: Record<string, string> = {
   svelte: "Svelte",
 };
 const kindOf = (name: string, mediaType: string): string => {
-  const extension = extensionOf(name);
+  const extension = fileExtension(name);
   if (extension) {
     return KIND_OF_EXTENSION[extension] ?? extension.toUpperCase();
   }
@@ -287,7 +287,7 @@ const TEXT_APPLICATION =
 const readsAsText = (name: string, mediaType: string): boolean =>
   mediaType.startsWith("text/") ||
   TEXT_APPLICATION.test(mediaType) ||
-  TEXT_EXTENSIONS.has(extensionOf(name));
+  TEXT_EXTENSIONS.has(fileExtension(name));
 
 /** A file's hub address (`/api/files/<sha256>`), when its line named the whole hash. */
 const fileHref = (ref: string | undefined): string | null =>

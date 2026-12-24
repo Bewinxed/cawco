@@ -17,16 +17,25 @@ export interface ServedFile<T = unknown> {
 /** A file a hub route serves: the route answers its bytes as a Blob (hub-read `fileOf`). */
 export type HubFile = ServedFile<Blob>;
 
+/** A query as an address spells it. */
+const asText = (query: Record<string, string | boolean>) =>
+  Object.fromEntries(
+    Object.entries(query).map(([name, value]) => [name, String(value)])
+  );
+
 /**
  * The file `route` serves for `query`: its address and its read, both made
  * from the one route, so the element and the read never name two files.
  */
-export function hubFile<Q extends Record<string, string>>(
+export function hubFile<Q extends Record<string, string | boolean>>(
   route: {
     "~path": string;
     get: (options: { query: Q }) => Promise<HubAnswer<Blob>>;
   },
   query: Q
 ): HubFile {
-  return { href: hubPath(route, query), ask: () => route.get({ query }) };
+  return {
+    href: hubPath(route, asText(query)),
+    ask: () => route.get({ query }),
+  };
 }

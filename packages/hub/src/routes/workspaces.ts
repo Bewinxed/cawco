@@ -8,6 +8,8 @@ import { addressOf } from "../client-address";
 import { hidden } from "../hidden";
 import type { HubContext } from "../hub-context";
 
+import { createTreeFiles } from "../tree-files";
+import { viewedFile } from "../viewed-file";
 import { type WorkItemCallsDeps, workItemCalls } from "../work-item-calls";
 import { workItemOut, workspaceOut } from "../work-out";
 import { sessionCallerRefusal } from "./session-caller";
@@ -17,6 +19,7 @@ export const workspaceRoutes = (
     HubContext,
     | "hubAuth"
     | "identities"
+    | "machineFiles"
     | "workspaceArchived"
     | "workspaceRetire"
     | keyof WorkItemCallsDeps
@@ -24,6 +27,7 @@ export const workspaceRoutes = (
 ) => {
   const { hubAuth, identities, workItems, workspaceArchived, workspaceRetire } =
     ctx;
+  const treeFiles = createTreeFiles(ctx);
   // The same call `discard_workspace` makes (work-item-calls.ts), after this
   // door's checks of who calls and what the body holds.
   const { discard } = workItemCalls(ctx);
@@ -74,6 +78,42 @@ export const workspaceRoutes = (
           ? { kind: "artifact" as const, artifactId: opens.artifact.id }
           : { kind: "machine" as const, machineId: opens.machine };
       })
+      // One file of a tree, as the file viewer (`view`), an element or a
+      // download reads it (viewed-file.ts): what a file's chip opens.
+      .get(
+        "/api/workspaces/:id/file",
+        {
+          query: t.Object({
+            path: t.String({ minLength: 1 }),
+            view: t.Optional(t.Boolean()),
+          }),
+        },
+        async ({ params, query, request, server, set }) => {
+          // A retired workspace is built again first, past the idle timer:
+          // more than a read, so a cookie alone never asks for it
+          // (cookie-reads.ts).
+          const caller = hubAuth.callerOf(request, addressOf(server, request));
+          const retired = ctx.db
+            .workspacesNamed(params.id)
+            .some((one) => one.id === params.id && one.state === "archived");
+          if (retired && caller.kind === "reader") {
+            return problem(409, {
+              code: "workspace-retired",
+              detail: `workspace ${params.id} has retired; open the file in CawCo to bring it back`,
+            });
+          }
+          server?.timeout(request, 0);
+          const bytes = await treeFiles.file(params.id, query.path);
+          return Buffer.isBuffer(bytes)
+            ? await viewedFile(
+                query.path,
+                new Blob([new Uint8Array(bytes)]),
+                set.headers,
+                query.view ?? false
+              )
+            : bytes;
+        }
+      )
       .get("/api/workspaces/:id/held", ({ params }) =>
         workItems.held(params.id)
       )
