@@ -26,12 +26,12 @@
  *
  * Once a minute one line ({@link loopMinute}) says how the loop fared: its
  * delay, the CPU its main thread and the whole process took, its memory, its
- * reads (Linux's `/proc/self/io`: read system calls and bytes a second,
- * every thread's), and the names that held it longest.
+ * reads (Linux's `/proc/self/task/<tid>/io`: read system calls and bytes a
+ * second, every thread's and no child's), and the names that held it longest.
  */
 
 import { heapSize } from "bun:jsc";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { readdir, rm, writeFile } from "node:fs/promises";
 import { Session } from "node:inspector/promises";
 import { join } from "node:path";
@@ -226,26 +226,64 @@ const mainThreadTicks = (): number | undefined => {
   return threadStat(stat).ticks;
 };
 
-/** `/proc/self/io`'s `syscr` and `rchar` lines (proc(5)): read system calls, and bytes read, every thread's. */
+/** A thread's `io`, its `syscr` and `rchar` lines (proc(5)): read system calls, and bytes read. */
 const SYSCR = /^syscr:\s*(\d+)$/mu;
 const RCHAR = /^rchar:\s*(\d+)$/mu;
 
-/** The process's reads so far, from Linux's `/proc/self/io`; none elsewhere. */
-const readsSoFar = (): { bytes: number; calls: number } | undefined => {
+interface Reads {
+  bytes: number;
+  calls: number;
+}
+
+/**
+ * Each of the process's threads' reads so far, by thread, from Linux's
+ * `/proc/self/task/<tid>/io`; none elsewhere. Never `/proc/self/io`: the
+ * kernel adds a child's whole count to it as the child is reaped
+ * (`wait_task_zombie`), so a daemon that ran git, a clone or a check read as
+ * reading their files itself (a child that read 200 MB put 210 MB on its
+ * parent, none of it on a thread, 2026-12-25).
+ */
+const readsByThread = (): Map<string, Reads> | undefined => {
   if (process.platform !== "linux") {
     return;
   }
-  let io: string;
+  const threads = new Map<string, Reads>();
   try {
-    io = readFileSync("/proc/self/io", "utf8");
+    for (const tid of readdirSync("/proc/self/task")) {
+      const io = readThreadIo(tid);
+      const calls = SYSCR.exec(io)?.[1];
+      const bytes = RCHAR.exec(io)?.[1];
+      if (calls && bytes) {
+        threads.set(tid, { calls: Number(calls), bytes: Number(bytes) });
+      }
+    }
   } catch {
     return;
   }
-  const calls = SYSCR.exec(io)?.[1];
-  const bytes = RCHAR.exec(io)?.[1];
-  return calls && bytes
-    ? { calls: Number(calls), bytes: Number(bytes) }
-    : undefined;
+  return threads;
+};
+
+/** Thread `tid`'s `io`; empty for one that ended since it was listed. */
+const readThreadIo = (tid: string): string => {
+  try {
+    return readFileSync(`/proc/self/task/${tid}/io`, "utf8");
+  } catch {
+    return "";
+  }
+};
+
+/** What the threads in `now` read since `before`; one that ended between is not in it. */
+const readSince = (
+  before: Map<string, Reads>,
+  now: Map<string, Reads>
+): Reads => {
+  const since: Reads = { bytes: 0, calls: 0 };
+  for (const [tid, { bytes, calls }] of now) {
+    const had = before.get(tid);
+    since.bytes += bytes - (had?.bytes ?? 0);
+    since.calls += calls - (had?.calls ?? 0);
+  }
+  return since;
 };
 
 /** Each name of the minute's top, as its line says it: its time, and how many runs. */
@@ -261,8 +299,8 @@ const topWords = (top: NamedTime[]): string =>
  * (node:perf_hooks `monitorEventLoopDelay`), the CPU its main thread
  * (Linux's `/proc`) and the whole process (`process.cpuUsage()`, every
  * thread's) took as a share of one core (`eventLoopUtilization()` answers
- * zeros in Bun, oven-sh/bun#38441), its reads a second (Linux's
- * `/proc/self/io`), its heap and resident memory, the {@link TOP_NAMED}
+ * zeros in Bun, oven-sh/bun#38441), its own reads a second ({@link
+ * readsByThread}), its heap and resident memory, the {@link TOP_NAMED}
  * names that held it longest (loop-watch.ts `tallyNamedWork`), and what
  * `admission` says of the minute (the hub's scheduler.ts). Each minute's CPU
  * goes to `profiler`. `every` runs the line on the process's own timer and
@@ -285,13 +323,14 @@ export const loopMinute = ({
   let at = performance.now();
   let cpu = process.cpuUsage();
   let ticks = mainThreadTicks();
-  let reads = readsSoFar();
+  let reads = readsByThread();
   const stop = every("loop minute line", MINUTE_MS, () => {
     const now = performance.now();
     const seconds = (now - at) / 1000;
     const used = process.cpuUsage(cpu);
     const nowTicks = mainThreadTicks();
-    const nowReads = readsSoFar();
+    const nowReads = readsByThread();
+    const read = reads && nowReads && readSince(reads, nowReads);
     const share = (cpuSeconds: number) =>
       Math.round((cpuSeconds / seconds) * 100);
     const mainCpu =
@@ -306,16 +345,10 @@ export const loopMinute = ({
         p99Ms: Math.round(delay.percentile(99) / 1e6),
         mainCpu,
         processCpu,
-        reads:
-          reads && nowReads
-            ? {
-                perSecond: Math.round((nowReads.calls - reads.calls) / seconds),
-                mbPerSecond:
-                  Math.round(
-                    ((nowReads.bytes - reads.bytes) / seconds / 1e6) * 10
-                  ) / 10,
-              }
-            : undefined,
+        reads: read && {
+          perSecond: Math.round(read.calls / seconds),
+          mbPerSecond: Math.round((read.bytes / seconds / 1e6) * 10) / 10,
+        },
         heapMb: Math.round(heapSize() / 1024 / 1024),
         rssMb: Math.round(process.memoryUsage.rss() / 1024 / 1024),
         top: topWords(takeTop(TOP_NAMED)),
