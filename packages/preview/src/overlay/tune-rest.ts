@@ -16,6 +16,11 @@
  * like its holder (tune-outside.ts) that is handed everything the value
  * reads as it is at rest.
  *
+ * The pointer comes and goes while a pick is read (Tune's own marks end the
+ * hover as they land under it), so whether it moves a value is asked in the
+ * very step that reads the element, never in one before: a value read under
+ * the pointer and asked about once it had gone was kept as the resting one.
+ *
  * What Tune draws on the element moves a value too, and is told the same
  * way: with a padding taken off for the read, an element picked again while
  * it stood drawn laid the page out and walked its every layer in one task
@@ -71,6 +76,15 @@ const takesColor = (longhand: string): boolean =>
 
 /** A value as what it reads is asked: its text, and the longhand it is of. */
 export type RestAsk = Pick<Declared, "longhand" | "text">;
+
+/** Each name the pointer was found to move, as it is at rest; null where no read can tell it. */
+export type Handed = ReadonlyMap<string, string | null>;
+
+/** A custom property the pointer moves that no probe reads yet: told once the next build tracks it. */
+export interface Untracked {
+  name: string;
+  root: Root;
+}
 
 /** What a value reads of the element it stands on: its custom properties, its colour, its font's size. */
 const readsOf = ({ longhand, text }: RestAsk): string[] => [
@@ -153,11 +167,11 @@ class RestReader {
   private readonly kept = new Map<Element, Map<string, string | null>>();
   private readonly outside: ShadowRoot;
   private readonly said: { el: Element; read: Read } | null;
-  /** By element, whether each rule of a pick state stands on its chain, and on it alone: every name a read asks meets the same rules, each matched once. */
+  /** By element, whether each rule of a pick state stands on its chain, and on it alone: every name asked about in one step meets the same rules, each matched once ({@link movedNow}). */
   private readonly onChain = new Map<Element, Map<Entry, boolean>>();
   private readonly onItself = new Map<Element, Map<Entry, boolean>>();
-  /** Custom properties the pointer moves that no probe reads yet: the next build tracks them. */
-  readonly wanted: { name: string; root: Root }[] = [];
+  /** Those it met ({@link Untracked}). */
+  readonly wanted: Untracked[] = [];
 
   constructor(
     env: ReadEnv,
@@ -171,6 +185,13 @@ class RestReader {
 
   private builtAt(at: Element): Built | null {
     return this.env.installedOf(rootOf(at))?.built ?? null;
+  }
+
+  /** Of `names`, those the pointer moves on `at` as this step runs. */
+  movedNow(at: Element, names: readonly string[]): string[] {
+    this.onChain.clear();
+    this.onItself.clear();
+    return names.filter((name) => this.moves(at, name));
   }
 
   /** Whether the pointer moves `name` on `at` now: a rule of a pick state sets it there, or what its value is made of. */
@@ -245,16 +266,23 @@ class RestReader {
     return value;
   }
 
-  /** Of what `asks` read on `at`, each thing the pointer moves, as it is at rest. */
-  *handed(at: Element, asks: readonly RestAsk[]): Steps<Map<string, string>> {
-    const out = new Map<string, string>();
-    for (const name of new Set(asks.flatMap(readsOf))) {
-      const value = this.moves(at, name) ? yield* this.value(at, name) : null;
-      if (value !== null) {
-        out.set(name, value);
+  /** Of what `asks` read on `at`, each thing the pointer moves, as it is at rest, with what `had` says already: whole for the step it returns in, where the pointer moves nothing it leaves out. */
+  *handed(
+    at: Element,
+    asks: readonly RestAsk[],
+    had: Handed = new Map()
+  ): Steps<Handed> {
+    const names = [...new Set(asks.flatMap(readsOf))];
+    const out = new Map(had);
+    for (;;) {
+      const due = this.movedNow(at, names).filter((name) => !out.has(name));
+      if (due.length === 0) {
+        return out;
+      }
+      for (const name of due) {
+        out.set(name, yield* this.value(at, name));
       }
     }
-    return out;
   }
 
   /** `asks` computed in a box like `at`, handed what they read as it is at rest; the box's making and reads a step. */
@@ -263,7 +291,7 @@ class RestReader {
     asks: readonly Declared[]
   ): Steps<Map<string, string>> {
     const handed = yield* this.handed(at, asks);
-    const values = measuredAt(at, this.outside, asks, handed);
+    const values = measuredAt(at, this.outside, asks, handedTo(handed, asks));
     yield;
     return values;
   }
@@ -378,17 +406,23 @@ function restAsks(
  * The element's values at rest, into `said.values`, which the parts and
  * their winners read: each one the pointer or Tune's drawing moves, computed
  * from its setter at rest where that is held, as steps a slicer cuts apart;
- * and those no box says, read with the drawing off. The custom
- * properties it met that no probe reads yet: tracked by the next build, it
+ * and those no box says, read with the drawing off. The others are read
+ * anew in the step that asks what the pointer moves. The custom properties
+ * it met that no probe reads yet go in `met`: tracked by the next build, it
  * is read again.
  */
 export function* readAtRestSteps(
   env: ReadEnv,
   el: Element,
   said: Read,
-  outside: ShadowRoot
-): Steps<{ name: string; root: Root }[]> {
+  outside: ShadowRoot,
+  met: Untracked[]
+): Steps<true> {
   const reader = new RestReader(env, outside, { el, read: said });
+  const now = styleOf(el);
+  for (const longhand of said.values.keys()) {
+    said.values.set(longhand, now.getPropertyValue(longhand));
+  }
   const { byHolder, undrawn } = restAsks(env, el, said, reader, outside);
   if (undrawn.length > 0) {
     const values = env.asPage(
@@ -411,26 +445,42 @@ export function* readAtRestSteps(
       }
     }
   }
-  return reader.wanted;
+  met.push(...reader.wanted);
+  return true;
 }
 
-/** What `asks` read of `el` that the pointer moves now, each as it is at rest: what a box like the element is handed, so a step, a typed value or a fallback computes as it will at rest. As steps a slicer cuts apart. */
-export const handedAtRestSteps = (
+/** What a read of an element at rest is made with: what was read of it, what its asks were `had` told before, and where the names it met that no probe reads yet go. */
+export interface RestOf {
+  had?: Handed;
+  met: Untracked[];
+  read: Read;
+}
+
+/** What `asks` read of `el` that the pointer moves now, each as it is at rest: what a box like the element is handed in the step this returns in, so a step, a typed value or a fallback computes as it will at rest. As steps a slicer cuts apart. */
+export function* handedAtRestSteps(
   env: ReadEnv,
   el: Element,
   outside: ShadowRoot,
   asks: readonly RestAsk[],
-  read: Read | null = null
-): Steps<Map<string, string>> =>
-  new RestReader(env, outside, read && { el, read }).handed(el, asks);
+  { had, met, read }: RestOf
+): Steps<Handed> {
+  const reader = new RestReader(env, outside, { el, read });
+  const handed = yield* reader.handed(el, asks, had);
+  met.push(...reader.wanted);
+  return handed;
+}
 
 /** Of what is `handed` to several asks ({@link handedAtRestSteps}), what `asks` read. */
 export const handedTo = (
-  handed: ReadonlyMap<string, string>,
+  handed: Handed,
   asks: readonly RestAsk[]
 ): Map<string, string> => {
   const names = new Set(asks.flatMap(readsOf));
-  return new Map([...handed].filter(([name]) => names.has(name)));
+  return new Map(
+    [...handed].flatMap(([name, value]) =>
+      value !== null && names.has(name) ? [[name, value] as const] : []
+    )
+  );
 };
 
 /** What `el` computes for each of `longhands` at rest: as it does now, where the pointer doesn't move it. As steps a slicer cuts apart. */
@@ -438,16 +488,19 @@ export function* valuesAtRestSteps(
   env: ReadEnv,
   el: Element,
   outside: ShadowRoot,
-  longhands: readonly string[]
+  longhands: readonly string[],
+  met: Untracked[]
 ): Steps<Map<string, string>> {
   const reader = new RestReader(env, outside, null);
   const values = new Map<string, string>();
   for (const longhand of longhands) {
-    const value = reader.moves(el, longhand)
-      ? yield* reader.value(el, longhand)
-      : null;
+    const value =
+      reader.movedNow(el, [longhand]).length > 0
+        ? yield* reader.value(el, longhand)
+        : null;
     values.set(longhand, value ?? styleOf(el).getPropertyValue(longhand));
     yield;
   }
+  met.push(...reader.wanted);
   return values;
 }
