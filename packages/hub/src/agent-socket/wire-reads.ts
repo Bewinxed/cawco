@@ -179,6 +179,7 @@ export const machineLineKind = (subtype: string): MachineLineKind | undefined =>
 const MACHINE_LINE_KINDS = everyOf<MachineLineKind>()([
   "limit",
   "outdated",
+  "refused",
   "room",
 ]);
 

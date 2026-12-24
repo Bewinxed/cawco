@@ -15508,6 +15508,7 @@
     "enum": [
       "limit",
       "outdated",
+      "refused",
       "watch",
       "moved",
       "room",

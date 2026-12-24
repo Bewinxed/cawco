@@ -222,7 +222,7 @@ export const sessionLinesDb = (core: DbCore): SessionLinesDb => {
     noteMachineLine: (id, kind, note) =>
       keepLine(id, kind, note, LIMIT_NOTES_KEPT),
     machineLinesOf: (id) =>
-      (["limit", "outdated", "room"] as const).flatMap((kind) =>
+      (["limit", "outdated", "refused", "room"] as const).flatMap((kind) =>
         linesOf(id, kind).map(({ id: lineId, at, content }) => ({
           kind,
           id: lineId,

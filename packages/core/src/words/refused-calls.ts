@@ -1,0 +1,87 @@
+/**
+ * What the person reads where a harness refused a call with nobody asked
+ * (core harness.ts `CALL_REFUSED`): its first sentence titles the line, and
+ * what the call was, why it was refused and how to allow it stand under it.
+ */
+
+import { spawnWords } from "./spawn";
+
+/** One of a harness's deny rules, as it holds it, and where it is set. */
+export interface DenyRule {
+  readonly rule: string;
+  readonly where: string;
+}
+
+const CHANGE_THE_RULE = "Change the rule to allow this.";
+
+const ENDED = /[.?!]$/u;
+
+/** `said` as a sentence of its own. */
+const sentence = (said: string): string =>
+  ENDED.test(said.trim()) ? said.trim() : `${said.trim()}.`;
+
+export const refusedCallWords = {
+  /** The line: `tool` as the harness names it, `what` the call's command, file or address, `why` one of the reasons below. */
+  line: (
+    harness: string,
+    tool: string | undefined,
+    what: string | undefined,
+    why: string
+  ): string =>
+    [
+      `${harness} refused ${tool ? `this ${tool} call` : "a call"} without asking you.`,
+      ...(what ? [what] : []),
+      why,
+    ].join("\n"),
+
+  /** A deny rule covers the call: `rules` are those that may, none where the harness doesn't say. */
+  byRule: (rules: readonly DenyRule[]): string => {
+    const [only, ...others] = rules;
+    if (!only) {
+      return `A deny rule in its settings covers it. ${CHANGE_THE_RULE}`;
+    }
+    if (others.length === 0) {
+      return `A deny rule covers it: ${only.rule}, in ${only.where}. ${CHANGE_THE_RULE}`;
+    }
+    return [
+      "One of these deny rules covers it:",
+      ...rules.map(({ rule, where }) => `${rule}, in ${where}`),
+      CHANGE_THE_RULE,
+    ].join("\n");
+  },
+
+  /** OpenCode's own rules refused it: it names the action (`said`), never the rule. */
+  byOpencodeRule: (said: string): string =>
+    `${sentence(said)} A deny rule in OpenCode's settings or this session's covers it. ${CHANGE_THE_RULE}`,
+
+  /** The session's mode refuses whatever isn't allowed already (Claude Code's `dontAsk`). */
+  byMode: `This session's permission mode refuses anything not already allowed. Pick ${spawnWords.modes.default} to be asked.`,
+
+  /** Claude Code's Auto mode refused it, for `said` where it says why. */
+  byAuto: (said: string | undefined): string =>
+    `${said ? `${sentence(said)} ` : ""}${spawnWords.modes.auto} mode never asks about this. Pick ${spawnWords.modes.default} to approve it yourself.`,
+
+  /** Any other refusal, for `said` where the harness says why. */
+  otherwise: (said: string | undefined): string =>
+    said ? sentence(said) : "It didn't say why.",
+
+  /** Where each source of Claude Code's rules is set, by its name for the source. */
+  claudeSource: (source: string): string => {
+    switch (source) {
+      case "userSettings":
+        return "your Claude Code settings on this machine";
+      case "projectSettings":
+        return "the project's shared Claude Code settings";
+      case "localSettings":
+        return "the project's Claude Code settings on this machine";
+      case "policySettings":
+        return "your organization's Claude Code settings";
+      case "flagSettings":
+        return "CawCo's own Claude Code settings";
+      case "cliArg":
+        return "CawCo's denied tools";
+      default:
+        return "this session's own rules";
+    }
+  },
+};

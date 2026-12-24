@@ -1153,6 +1153,7 @@ const SessionLineKindShape = /* @__PURE__ */ builtOnUse(() =>
     z.enum([
       "limit",
       "outdated",
+      "refused",
       "watch",
       "moved",
       "room",

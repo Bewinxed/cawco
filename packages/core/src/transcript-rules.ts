@@ -17,6 +17,7 @@ import type { ContextLine } from "./context-filing";
 import {
   ACCOUNT_MOVE,
   ARTIFACT_RESPONSES,
+  CALL_REFUSED,
   CAWCO_NOTICE,
   CLI_OUTDATED,
   CONTEXT_LINE,
@@ -1258,30 +1259,15 @@ export function mapFrame(
             })
           );
           break;
-        case "permission_denied": {
-          // The SDK short-circuited a tool call without ever surfacing a
-          // `canUseTool` ask — a sandbox override in bypass mode, a deny rule,
-          // an auto-mode classifier. Nothing else renders it, so name the tool
-          // and the deciding component's own reason rather than hiding it behind
-          // the generic `system.permission_denied` line.
-          const denied = sdk;
-          const tool = denied.tool_name ?? "a tool";
-          const reason =
-            denied.decision_reason ?? denied.message ?? "no reason given";
-          const reasonType = denied.decision_reason_type
-            ? ` (${denied.decision_reason_type})`
-            : "";
+        // A call the harness refused with nobody asked: titled by that, with
+        // the call, why, and how to allow it under it (core `CALL_REFUSED`).
+        case CALL_REFUSED: {
+          const [title, rest] = firstSentence(sdk.content ?? "");
           mapping.blocks.push(
-            systemLine(
-              base,
-              "ui.system_note",
-              `The SDK denied ${tool} without asking${reasonType}: ${reason}`,
-              {
-                subtype: "permission_denied",
-                noteKind: "Permission denied",
-                noteTitle: tool,
-              }
-            )
+            systemLine(base, "ui.error", rest, {
+              subtype: CALL_REFUSED,
+              errorTitle: title,
+            })
           );
           break;
         }

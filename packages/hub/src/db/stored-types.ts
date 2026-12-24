@@ -799,6 +799,8 @@ export type WorkspaceState = "active" | "held" | "archived";
  *   its machine said;
  * - `outdated`: its process runs a Claude Code other than its machine's
  *   (core `CLI_OUTDATED`), the line its machine said;
+ * - `refused`: a call its harness refused with nobody asked (core
+ *   `CALL_REFUSED`), the line its machine said;
  * - `watch`: what fleet watch did about it, or for it as the project's conversation (core
  *   `FLEET_WATCH`), the line with the triage's reason under it;
  * - `moved`: it started on a machine its project was moved to for it (core
@@ -815,6 +817,7 @@ export type WorkspaceState = "active" | "held" | "archived";
 export type SessionLineKind =
   | "limit"
   | "outdated"
+  | "refused"
   | "watch"
   | "moved"
   | "room"
