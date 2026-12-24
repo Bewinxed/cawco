@@ -1129,7 +1129,7 @@
               >
                 {#if line === SENDING_AGAIN}
                   <span class="mark-cell"><LiveDot /></span>
-                {/if}<span class="min-w-0">{line}</span>
+                {/if}<span class="min-w-0 wrap-anywhere">{line}</span>
               </p>
               <!-- The way back, right under why, at rest, as text buttons:
                    recovery is read and acted on, never a hover's. While what

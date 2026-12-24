@@ -408,6 +408,14 @@ function takeError(frame: FrameOf<"error">): void {
     const target = session(instanceId);
     // A relaunch that never came up has no init frame to end its wait.
     target.relaunching = false;
+    // Why the person's message didn't go, said on its own row with its Retry.
+    if (
+      Object.values(target.records).some(
+        (record) => record.state === "failed" && record.reason === message
+      )
+    ) {
+      return;
+    }
     // The start tried again at once and failed alike: said already, right above.
     const said = target.notes.at(-1);
     const again =
