@@ -25,7 +25,7 @@ import type { PaneCanvas } from "./pane-canvas.svelte";
 import type { PaneLayout } from "./pane-layout.svelte";
 import type { PaneNotice } from "./pane-notice.svelte";
 import type { PaneSubject } from "./pane-subject.svelte";
-import { enterFrame, turnedAwayWords } from "./pass";
+import { enterBeside, turnedAwayWords } from "./pass";
 import type { PreviewReach } from "./preview-reach.svelte";
 import { frameAhead } from "./tab-ahead";
 import {
@@ -641,10 +641,13 @@ export class PreviewFrame {
   /**
    * The frame was made: one made afresh (moved into another box, the
    * design graph's stage or out of it) holds no paint of the page yet, so
-   * it is shown once its page is drawn.
+   * it is shown once its page is drawn. One in place of another (`again`)
+   * stands over that one's page until its own is in.
    */
-  made() {
-    this.standing = null;
+  made(again: boolean) {
+    if (!again) {
+      this.standing = null;
+    }
     this.#navigated = this.frame;
     this.#deps.previewReach.heldBy(this.iframe?.contentWindow ?? null);
     this.#taking();
@@ -652,11 +655,10 @@ export class PreviewFrame {
 
   /**
    * The page turned the frame away (`cawco:locked`: no pass yet, or the one
-   * it held ran out or was revoked): the frame goes through the entry, which
-   * spends a ticket the hub gives now and lands it where it was loading, one
-   * navigation, once in a row. On plain http it is entered beside the frame,
-   * whose page then loads again in a new one (pass.ts `enterFrame`). An entry the hub won't give is the failure
-   * band, with Try again.
+   * it held ran out or was revoked): the browser is entered beside it with a
+   * ticket the hub gives now, and the page loads again, once in a row
+   * (pass.ts `enterBeside`). An entry the hub won't give is the failure band,
+   * with Try again.
    */
   async turnedAway() {
     const origin = this.#deps.previewReach.paneOrigin;
@@ -673,14 +675,14 @@ export class PreviewFrame {
       return;
     }
     this.#atLock = frame;
-    const entry = await enterFrame(origin, this.#deps.previewReach.framePlace);
+    const refused = await enterBeside(origin);
     if (frame !== this.iframe) {
       return;
     }
     this.#atLock = null;
-    if ("refused" in entry) {
+    if (refused !== null) {
       this.#deps.paneNotice.say({
-        message: previewWords.passRefused(entry.refused),
+        message: previewWords.passRefused(refused),
         again: "reload",
       });
       // The lock's page is all this load comes to: its silence is counted now.
@@ -688,11 +690,7 @@ export class PreviewFrame {
       return;
     }
     clearTimeout(this.#silence);
-    if (entry.url === null) {
-      this.loadAgain();
-    } else {
-      frame.src = entry.url;
-    }
+    this.loadAgain();
   }
 
   /** The proxy's page says which hop failed (`cawco:down`, frame-down.ts): the pane cannot read a preview origin's document. */

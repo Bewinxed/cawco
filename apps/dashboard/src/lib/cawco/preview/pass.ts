@@ -1,4 +1,3 @@
-import { vouchesNone } from "@cawco/core/page-writes";
 import { hostModeDomain, previewEnterUrl } from "@cawco/core/preview/routes";
 import { previewWords } from "@cawco/core/words/preview";
 import { hub } from "#lib/platform/hub.js";
@@ -64,28 +63,14 @@ export async function entryTo(
 }
 
 /**
- * How a page's frame that `origin` turned away goes on: by the entry
- * ({@link entryTo}); on plain http entered beside it, the page then loaded
- * again at another address (`url` null), for there a page takes answers only
- * in a frame no page stood in before (platform/lone-frame.svelte.ts).
- */
-export async function enterFrame(
-  origin: string,
-  place: string
-): Promise<{ url: string | null } | { refused: string }> {
-  if (!vouchesNone(origin)) {
-    return entryTo(origin, place);
-  }
-  const refused = await enterBeside(origin);
-  return refused === null ? { url: null } : { refused };
-}
-
-/**
- * Enters `origin`'s previews beside any frame: what holds no frame to send
- * through the entry (a page's own doc socket the lock refused since its
- * pass ran out) has the browser fetch the entry, whose answer is opaque to
- * this page and whose pass is the browser's to keep. Null once it landed,
- * else why not.
+ * Enters `origin`'s previews beside any frame: the browser fetches the
+ * entry, whose answer is opaque to this page and whose pass is the browser's
+ * to keep. For what holds no frame to send through it (a page's own doc
+ * socket the lock refused since its pass ran out), and for a page that takes
+ * answers, which then loads again at another address: a frame a page stood in
+ * is sent to none that brings a key (core page-writes.ts), and a page that
+ * says it was turned away and wasn't costs the person no answer. Null once it
+ * landed, else why not.
  */
 export async function enterBeside(origin: string): Promise<string | null> {
   const given = await ticket();

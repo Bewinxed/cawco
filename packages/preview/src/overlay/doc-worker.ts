@@ -59,7 +59,6 @@ import {
 } from "@cawco/core/doc-swap";
 import {
   sealedWrites,
-  vouchesNone,
   WRITE_KEY_HEADER,
   WRITE_KEY_PARAM,
 } from "@cawco/core/page-writes";
@@ -137,11 +136,8 @@ const credits: Credits = new Map();
 /** When the witness last told of a press that rubs ink out (`performance.now()`). */
 let rubbedAt = Number.NEGATIVE_INFINITY;
 
-/** Whether the hub keeps the person's words from this page (core page-writes.ts): it holds its key, or the Apple app shows it on plain http. */
-const vouches = (): boolean =>
-  writeKey !== null ||
-  (!!trust?.said.app &&
-    vouchesNone(`${trust.said.protocol}//${trust.said.host}`));
+/** Whether the hub keeps the person's words from this page (core page-writes.ts): it holds its key. */
+const vouches = (): boolean => writeKey !== null;
 
 const textEncoder = new TextEncoder();
 /** `bytes` sealed with the page's write key: its HMAC-SHA256, base64url (hub artifacts/write-key.ts reads it); null where the worker holds none. By noble: Web Crypto stands in no page on plain http. */

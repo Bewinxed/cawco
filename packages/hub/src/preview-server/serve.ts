@@ -283,8 +283,8 @@ const markedLoad = (request: Request): boolean =>
  * that showed the dashboard's page key had minted: its pass is sent to every
  * port of the host, and a program there writes whatever `Sec-Fetch-*` it
  * likes. On plain http, where a browser tells no load from another and keeps
- * no opener policy, only a mark that says the dashboard's frame stands alone
- * grants one, a trusted hub's too (core page-writes.ts). Elsewhere the
+ * no opener policy, only a mark that says the load stands alone, the
+ * dashboard's frame or the app's web view, grants one (core page-writes.ts). Elsewhere the
  * app's load and a trusted hub's are theirs as the browser says it
  * ({@link ticketedLoad}), or as their entry marked it ({@link markedLoad}).
  */
@@ -388,19 +388,29 @@ const noServiceWorker = (): Response =>
  * a frame on an origin of that load's own (db/previews.ts `loadOrigin`,
  * which the dashboard frames each one on), never on an origin another
  * frame of the same page could stand on in the same window, nor once its
- * page was handed its key there (keyed-loads.ts). A browser on plain http
- * says neither, and every load ticketed there is a frame's.
+ * page was handed its key there (keyed-loads.ts). On plain http, where a
+ * browser says neither, what it was granted by says it ({@link topLevel}).
  */
-const ownLoad = (request: Request, key: string): boolean =>
+const ownLoad = (
+  request: Request,
+  key: string,
+  granted: WriteGrant | null
+): boolean =>
+  topLevel(request, granted) || (isLoadOrigin(key) && !wasKeyed(key));
+
+/** Whether a load `granted` its page's write key is a window's own page: as its browser says it, or, on plain http, as an entry's mark names no artifact, where the dashboard's for a frame does (preview-access.ts `mintLoadMark`). */
+const topLevel = (request: Request, granted: WriteGrant | null): boolean =>
   request.headers.get("sec-fetch-dest") === "document" ||
-  (isLoadOrigin(key) && !wasKeyed(key));
+  (vouchesNone(new URL(request.url).origin) &&
+    granted !== null &&
+    granted.artifact === undefined);
 
 /** What a load of a folder preview, `granted` its page's write key, keeps of it: all where the load is its page's own ({@link ownLoad}). */
 const ticketsFolder = (
   request: Request,
   key: string,
   granted: WriteGrant | null
-): WriteGrant | null => (ownLoad(request, key) ? granted : null);
+): WriteGrant | null => (ownLoad(request, key, granted) ? granted : null);
 
 /** How a document is loaded. */
 interface LoadedAs {
@@ -1121,7 +1131,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       });
     }
     const writeTicket =
-      !env.store.runsCode(artifactId) || ownLoad(request, owner)
+      !env.store.runsCode(artifactId) || ownLoad(request, owner, ticketed)
         ? writeTicketOf(artifactId, ticketed)
         : undefined;
     const keyed = writeTicket !== undefined;
@@ -1817,8 +1827,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
    * What a load of the person's, `granted` its page's write key, keeps of it
    * where the page is a machine's app on origin `key`: all in a tab of its own alone, as every frame of it stands on
    * the one origin and any of them reaches another's window; and only where
-   * its app registered no service worker (workers.ts). None on plain http,
-   * whose browser names no tab.
+   * its app registered no service worker (workers.ts).
    */
   const ticketsMachine = (
     request: Request,
@@ -1827,7 +1836,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     granted: WriteGrant | null
   ): WriteGrant | null =>
     granted &&
-    request.headers.get("sec-fetch-dest") === "document" &&
+    topLevel(request, granted) &&
     !hasWorker(key, passOf(request, lock, key)?.deviceId ?? null)
       ? granted
       : null;

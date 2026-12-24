@@ -10,8 +10,8 @@
    * It draws in the dashboard's theme and pads its foot for the docked
    * composer (`inset.bottom`), which its frame's name says before the page's
    * first paint (core `framePlaceName`) as the hello says it after its load. It loads at once; turned away by its origin
-   * (no pass yet, or one that ran out), it goes through the entry once,
-   * which lands it where it was loading (preview/pass.ts `entryTo`); a pass
+   * (no pass yet, or one that ran out), the browser is entered beside it
+   * once and it loads again (preview/pass.ts `enterBeside`); a pass
    * that runs out while it stands open is entered again beside it, its page
    * not loaded again, and one whose address is gone hands over what it holds
    * and loads where it is served now (page-link.svelte.ts). Loaded and in view, it tells the hub
@@ -43,7 +43,7 @@
   import type { PaneLineSaid } from "#lib/cawco/preview/PaneLine.svelte";
   import { PageLink } from "#lib/cawco/preview/page-link.svelte.js";
   import { pageSource } from "#lib/cawco/preview/page-source.js";
-  import { enterFrame, turnedAwayWords } from "#lib/cawco/preview/pass.js";
+  import { enterBeside, turnedAwayWords } from "#lib/cawco/preview/pass.js";
   import {
     pageMessage,
     previewError,
@@ -102,19 +102,15 @@
 
   const place = $derived(`/__cawco/page/${artifactId}/`);
 
-  /** Turned away: the frame goes through the entry, which lands it at its page with the browser's pass. */
+  /** Turned away: the browser is entered beside the frame, and the page loads again with its pass. */
   async function enter(at: string) {
-    const entry = await enterFrame(at, place);
-    if ("refused" in entry) {
-      problem = entry.refused;
+    const refused = await enterBeside(at);
+    if (refused !== null) {
+      problem = refused;
       return;
     }
-    if (entry.url === null) {
-      entered = true;
-      tries += 1;
-    } else if (frame) {
-      frame.src = entry.url;
-    }
+    entered = true;
+    tries += 1;
   }
 
   /**
