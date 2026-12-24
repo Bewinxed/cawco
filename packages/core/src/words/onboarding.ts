@@ -368,6 +368,8 @@ export const firstRunWords = {
     keyLabel: "API key",
     act: "Sign in",
     checking: "Checking…",
+    /** A key on its way to the computer: its provider judges it at the first request, not here. */
+    saving: "Signing in…",
     newCode: "Get a new code",
     expired: "That code expired.",
     spent: "That didn't sign you in. Open the sign-in page again.",

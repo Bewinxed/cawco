@@ -1791,6 +1791,7 @@ export const createServer = (
     startFolderOf: () => startFolderOf,
     forkedFromOf: () => forkedFromOf,
     harnessReportOf: () => harnessReportOf,
+    hasAccountToRun: () => hasAccountToRun,
     heldClaim: () => heldClaim,
     inFlightRefusal: () => inFlightRefusal,
     launchAccount: () => launchAccount,
@@ -13875,8 +13876,9 @@ export const createServer = (
     {
       refusal,
       status,
+      unlisted,
       waits: unpicked,
-    }: { refusal: string; status?: number; waits?: string }
+    }: { refusal: string; status?: number; unlisted?: true; waits?: string }
   ): StartHeld => {
     if (status) {
       return heldFor("start", refusal);
@@ -13888,6 +13890,7 @@ export const createServer = (
     return heldFor("start", refusal, {
       fix: signedOut ? "sign-in" : "accounts",
       ...(unpicked ? { unpicked } : {}),
+      ...(unlisted ? { unlisted } : {}),
     });
   };
 

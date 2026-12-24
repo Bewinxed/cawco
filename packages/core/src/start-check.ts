@@ -30,6 +30,8 @@ export interface StartRefusal {
   fix?: StartFix;
   /** For the mode: none was chosen, or the machine refuses the one asked. */
   mode?: "unchosen" | "refused";
+  /** Its harness is signed in there and has yet to list a model: the start goes once it has, with nothing to put right (core words/spawn.ts `StartRefused`). */
+  unlisted?: true;
   /** The same for a screen that offers no model to pick: what stands in the way, and that an account puts it right. */
   unpicked?: string;
   words: string;

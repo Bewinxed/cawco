@@ -114,6 +114,20 @@
     }
   });
 
+  /** The agent is signed in and has listed no model yet. */
+  const unlisted = $derived(
+    flow.ready && flow.held !== null && draft.refusal?.unlisted === true
+  );
+  /** The other way on, beside the act. */
+  const beside = $derived.by(() => {
+    if (flow.agentless) {
+      return { label: words.ask.otherAgent, run: () => flow.otherAgent() };
+    }
+    return unlisted && !act.busy
+      ? { label: words.signIn.another, run: () => flow.signIn() }
+      : null;
+  });
+
   /** What the request screen's act does now, and what it says while it does. */
   const act = $derived.by(() => {
     const { agent } = flow;
@@ -149,7 +163,15 @@
       return {
         label: commonWords.tryAgain,
         busy: draft.check.pending,
-        run: () => draft.check.again(),
+        run: () => flow.again(),
+      };
+    }
+    // Signed in, its models still to come: nothing here is the person's to fix.
+    if (unlisted) {
+      return {
+        label: commonWords.tryAgain,
+        busy: draft.check.pending,
+        run: () => flow.again(),
       };
     }
     if (flow.ready && flow.held && draft.refusal?.fix === "accounts") {
@@ -481,11 +503,11 @@
               <div
                 class="flex flex-none items-center gap-items max-desk:flex-col max-desk:items-stretch"
               >
-                {#if flow.agentless}
+                {#if beside}
                   <Button
                     class="flex-none"
-                    label={words.ask.otherAgent}
-                    onclick={() => flow.otherAgent()}
+                    label={beside.label}
+                    onclick={beside.run}
                     size="lg"
                     variant="neutral"
                   />
@@ -618,7 +640,7 @@
         label={words.signIn.act}
         onclick={() => signing.sendKey()}
         pending={signing.sending}
-        pendingLabel={words.signIn.checking}
+        pendingLabel={words.signIn.saving}
         {primary}
         size="lg"
       />

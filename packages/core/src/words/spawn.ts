@@ -22,6 +22,8 @@ const PERMISSION_MODE = "Permission mode:";
  */
 export interface StartRefused {
   refusal: string;
+  /** Its harness has yet to list a model for the sign-in it has there: nothing is the person's to fix, and a start asked again once it has goes. */
+  unlisted?: true;
   waits: string;
 }
 
@@ -238,9 +240,16 @@ export const spawnWords = {
       return {
         refusal: `${harness} on ${machine} hasn't listed its models yet, so a start that picks none has none to run.${said} Pick a model, or start it again once its models are listed. Nothing was started.`,
         waits: `${harness} on ${machine} hasn't listed its models yet.${said}`,
+        unlisted: true,
       };
     },
-    /** The harness there lists no models, and names no default of its own. */
+    /** The harness is signed in there and its last report lists no models: it reports again a moment after a sign-in. */
+    noneYet: (harness: string, machine: string): StartRefused => ({
+      refusal: `${harness} on ${machine} is signed in, but lists no models yet, so a start that picks none has none to run. Start it again in a moment, or sign in another account in ${configurePage("accounts")}. Nothing was started.`,
+      waits: `${harness} on ${machine} is signed in, but lists no models yet.`,
+      unlisted: true,
+    }),
+    /** The harness there lists no models, names no default of its own, and nobody is known to be signed in to it. */
     noneListed: (harness: string, machine: string): StartRefused => {
       const signIn = `Sign an account in to it in ${configurePage("accounts")}.`;
       return {

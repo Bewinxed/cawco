@@ -183,7 +183,9 @@ export interface Started extends Placed {
 
 /** A start placed nowhere: why, to whoever started it, and to one whose send waits for it where that reads otherwise (core spawn.ts `StartRefused`). */
 interface NotPlaced
-  extends Pick<StartRefused, "refusal">, Partial<Pick<StartRefused, "waits">> {
+  extends
+    Pick<StartRefused, "refusal" | "unlisted">,
+    Partial<Pick<StartRefused, "waits">> {
   status?: 404 | 409;
 }
 
@@ -283,6 +285,7 @@ export type SpawnsContext = Pick<
   | "forgetPending"
   | "forkedFromOf"
   | "harnessReportOf"
+  | "hasAccountToRun"
   | "heldClaim"
   | "homeLoginMoveOf"
   | "inFlightRefusal"
@@ -966,7 +969,14 @@ export const createSpawns = (ctx: SpawnsContext) => {
       const unsigned = notSignedIn(machineId, payload, heldOn && held);
       return unsigned
         ? { refusal: unsigned }
-        : nothingListed(payload.harness, ctx.machineName(machineId), listing);
+        : nothingListed(
+            payload.harness,
+            ctx.machineName(machineId),
+            listing,
+            ctx.hasAccountToRun(machineId, payload.harness) ||
+              ctx.harnessReportOf(machineId, payload.harness)?.auth ===
+                "authenticated"
+          );
     }
     const found =
       held && heldOn
