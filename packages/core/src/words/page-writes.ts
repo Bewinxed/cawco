@@ -10,10 +10,14 @@ export const pageWritesWords = {
   /** What a framed page's own script hears of a write: the page is only shown there, and keeps nothing. */
   onlyShown:
     "This page is only shown here: it keeps its answers in the artifact panel and in a tab of its own.",
-  /** The person pressed on a page that holds no write key, one that loaded itself again in its frame: what they do instead. */
-  notKept: "That answer wasn't kept. Reload the page and answer again.",
-  /** Their Send there. */
-  notSent: "Nothing was sent. Reload the page and send again.",
+  /** An answer of theirs the page's script or an extension changed, put back as it was kept: their next one there is kept. */
+  notKept: "That answer wasn't kept. Answer again.",
+  /** The person pressed on a page that holds no write key, one that loaded itself again in its frame: only another load is given one. */
+  notKeptHere: "That answer wasn't kept. Reload the page and answer again.",
+  /** A Send the page's script pressed. */
+  notSent: "Nothing was sent. Send again.",
+  /** The person's Send on a page that holds no write key (`notKeptHere`). */
+  notSentHere: "Nothing was sent. Reload the page and send again.",
   /** The same press in a window of its own, which holds no key either: the link that takes them to where the page is answered. */
   answerInCawCo: "Nothing is kept from this window.",
   answerInCawCoLink: "Open in CawCo to answer",

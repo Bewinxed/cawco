@@ -866,7 +866,8 @@ function failed(
     alone &&
     seededId &&
     !witness.vouches() &&
-    (message === pageWritesWords.notKept || message === pageWritesWords.notSent)
+    (message === pageWritesWords.notKeptHere ||
+      message === pageWritesWords.notSentHere)
   ) {
     answerElsewhere(seededId);
   }

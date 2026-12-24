@@ -592,7 +592,9 @@ const refused = (reason: string) => {
     type: "refused",
     generation,
     reason:
-      reason === pageWritesWords.unkeyedPick ? pageWritesWords.notKept : reason,
+      reason === pageWritesWords.unkeyedPick
+        ? pageWritesWords.notKeptHere
+        : reason,
   });
   (refusedCopy?.clearData() ?? Promise.resolve())
     .catch(() => undefined)
