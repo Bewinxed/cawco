@@ -379,8 +379,9 @@ export const modelAdmitted = (
  * as listing none: a model no list admits never starts to fail at its
  * first send (edge-runner's fresh OpenCode, `opencode/deepseek-v4.1-flash`,
  * 2026-11-06). A model from a provider it lists nothing from says that
- * provider has no sign-in or key there; any other names what it does list,
- * those from the asked id's provider and sharing its first word first. The
+ * provider has no sign-in or key there; any other names what it does list:
+ * every model an account lists, or every one of the asked id's provider
+ * that shares its first word, and how many more. The
  * hub's refusal of a start (server.ts `modelRefusal`) and OpenCode's of a
  * send (agent opencode-session.ts, `provider.no-route`) say it in these
  * words.
@@ -415,19 +416,25 @@ export const unlistedModelRefusal = (
     return spawnWords.unlistedModel.noProvider(name, machine, model, provider);
   }
   const bare = provider ? model.slice(provider.length + 1) : model;
-  const word = bare.split(MODEL_ID_WORD)[0] ?? "";
-  const rank = (value: string): number =>
-    (providerOf(value) === provider ? 0 : 2) +
-    ((providerOf(value) ? value.slice(value.indexOf("/") + 1) : value)
+  const word = (bare.split(MODEL_ID_WORD)[0] ?? "").toLowerCase();
+  const sameProvider = (value: string): boolean =>
+    providerOf(value) === provider;
+  const sameWord = (value: string): boolean =>
+    (providerOf(value) ? value.slice(value.indexOf("/") + 1) : value)
       .toLowerCase()
-      .startsWith(word.toLowerCase())
-      ? 0
-      : 1);
+      .startsWith(word);
+  const rank = (value: string): number =>
+    (sameProvider(value) ? 0 : 2) + (sameWord(value) ? 0 : 1);
   const listed = offered
     .map((value, order) => ({ value, order }))
     .sort((a, b) => rank(a.value) - rank(b.value) || a.order - b.order)
     .map((one) => one.value);
-  const { shown } = firstNames(listed);
+  // Whoever asked picks another from what is named, so every model that may
+  // be the one meant is: an account's own whole list, which names no
+  // provider, or its provider's that share its first word.
+  const own = listed.filter(sameProvider);
+  const near = provider === undefined ? own : own.filter(sameWord);
+  const shown = near.length > 0 ? near : firstNames(listed).shown;
   const refusal = spawnWords.unlistedModel.words(
     name,
     machine,

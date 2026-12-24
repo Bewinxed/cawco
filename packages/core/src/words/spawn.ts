@@ -117,7 +117,8 @@ export const spawnWords = {
     /**
      * The harness there has not listed its models yet (a fresh install, a
      * read that failed: `why`, the machine's words), so a model can't be
-     * judged and nothing starts on one.
+     * judged and nothing starts on one. They are read again on their own
+     * (agent daemon.ts `rereadUnlisted`; hub accounts.ts).
      */
     unread: (
       harness: string,
@@ -125,7 +126,7 @@ export const spawnWords = {
       model: string,
       why: string | undefined
     ) =>
-      `${harness} on ${machine} hasn't listed its models yet, so nothing starts on ${model} there.${why ? ` ${why}` : ""} Start it again once its models are listed.`,
+      `${harness} on ${machine} hasn't listed its models yet, so nothing starts on ${model} there.${why ? ` ${why}` : ""} CawCo keeps reading them; start it again in a few minutes.`,
     /** Added when the model asked for is a harness's name. */
     harnessNamed: (model: string) =>
       `${model} is a harness, not a model. Choose it as the harness.`,
@@ -238,7 +239,7 @@ export const spawnWords = {
     ): StartRefused => {
       const said = why ? ` ${why}` : "";
       return {
-        refusal: `${harness} on ${machine} hasn't listed its models yet, so a start that picks none has none to run.${said} Pick a model, or start it again once its models are listed. Nothing was started.`,
+        refusal: `${harness} on ${machine} hasn't listed its models yet, so a start that picks none has none to run.${said} CawCo keeps reading them; start it again in a few minutes. Nothing was started.`,
         waits: `${harness} on ${machine} hasn't listed its models yet.${said}`,
         unlisted: true,
       };

@@ -4062,8 +4062,11 @@ export const createServer = (
    * yet, `opencode/deepseek-v4.1-flash` on edge-runner 2026-11-06) is
    * refused before its session is made rather than at its first turn. It
    * names the ids the harness lists, those from the asked id's provider and
-   * sharing its first word first. A harness signed out there is refused for
-   * that ({@link signedOutHarness}): it lists none until it is signed in.
+   * sharing its first word first. A harness the machine refuses to run (not
+   * installed, a version CawCo doesn't run) is refused for that
+   * ({@link refusedHarness}), and one signed out there for that ({@link
+   * signedOutHarness}), each with its way forward: neither lists any until
+   * it is put right.
    * Undefined when it lists it, and for no model named.
    */
   const modelRefusal = (
@@ -4080,7 +4083,9 @@ export const createServer = (
         modelListing(machineId, harness)
       );
     return unlisted
-      ? (signedOutHarness(machineId, harness) ?? unlisted)
+      ? (refusedHarness(machineId, harness) ??
+          signedOutHarness(machineId, harness) ??
+          unlisted)
       : undefined;
   };
   /** A new pi session that names no model, so pi's pick in its directory is asked first. */
