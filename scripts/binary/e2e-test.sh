@@ -1,5 +1,5 @@
 #!/bin/bash
-# End-to-end test of the binary installer and the app-driven updater, in rootless containers with real systemd: five
+# End-to-end test of the binary installer and the app-driven updater, in rootless containers with real systemd: seven
 # rigs, each its own scenario on its own machines, all at once. Usage:
 #   bun scripts/binary/build-e2e.ts /ABSOLUTE/BINARIES        # builds (or takes from the test cache) what this needs
 #   bash scripts/binary/e2e-test.sh /ABSOLUTE/FRESH/OUTPUT /ABSOLUTE/BINARIES
@@ -46,9 +46,10 @@ TMPDIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/cawco-proof-tmp-$(printf %s "$out
 ln -sfn "$out/tmp" "$TMPDIR"
 export TMPDIR
 
-# The builds (scripts/binary/build-e2e.ts): two of this tree. BASE is every rig's install; NEXT is newer, the build
-# each update goes to.
-export BASE=0.0.1-test.2 NEXT=0.0.1-test.3
+# The builds (scripts/binary/build-e2e.ts). NEXT is this tree, the build each update goes to. BASE is this tree too,
+# older: the rigs of this tree's own updater install it. STABLE is the last published stable's own code, which the
+# rigs of the update people run install: the build being replaced judges the one that replaces it (stable-base.ts).
+export STABLE=0.0.1-test.1 BASE=0.0.1-test.2 NEXT=0.0.1-test.3
 # The test's own pace for the update's timed steps (packages/core/src/clock.ts, replaced in these builds by
 # scripts/binary/test-clock.ts): the trial window (180 s), the confirm hold (60 s), the first retry delay (60 s), how
 # long a retiring keeper sits empty (20 s) and how far apart the hub sends the starts it kept (1.5 s) run this many
@@ -58,10 +59,10 @@ TEST_TIME_SCALE=6
 
 # ---------------------------------------------------------------- which rigs run
 # A rig is a function rig_<name> below; its checks are its `check "<name>" …` lines.
-RIGS=(hubself rollback migration handover sandbox)
+RIGS=(stablepaired stableopen hubself rollback migration handover sandbox)
 # How many systemd machines each rig boots (its `machines` refuses any other count): what it holds of the host user's
 # inotify instances while it runs.
-declare -A RIG_MACHINES=([hubself]=1 [rollback]=1 [migration]=1 [handover]=2 [sandbox]=2)
+declare -A RIG_MACHINES=([stablepaired]=1 [stableopen]=1 [hubself]=1 [rollback]=1 [migration]=1 [handover]=2 [sandbox]=2)
 # THE HOST USER'S INOTIFY INSTANCES are every rig's to share. The kernel charges an instance to its user in each user
 # namespace up to the initial one, and every rootless container's namespace is the host user's, so all machines of
 # every rig, and the host user's own processes, draw on one fs.inotify.max_user_instances (384 on build-box). Run A of
@@ -186,11 +187,11 @@ EOF
 orchestrate() {
   python3 -c 'import pexpect' 2> /dev/null || { echo "python3 with pexpect is needed to answer the installer's prompts (pip install pexpect)" >&2; exit 2; }
   command -v flock > /dev/null || { echo "flock (util-linux) is needed: one test at a time builds into the image store" >&2; exit 2; }
-  for need in cawco-2 cawco-3 keys/test-release-private.pem keys/test-release-public.pem; do
+  for need in cawco-1 cawco-1.json installer-1.sh cawco-2 cawco-3 keys/test-release-private.pem keys/test-release-public.pem; do
     [[ -e "$bins/$need" ]] || { echo "missing $bins/$need: run build-e2e.ts first" >&2; exit 2; }
   done
   free_gb=$(df -BG --output=avail "$out" | tail -n 1 | tr -dc 0-9)
-  (( free_gb >= 25 )) || { echo "only ${free_gb}G is free where $out is; the test needs 25G (each rig's machines are vfs copies of the image; a full disk made podman fail with 'database or disk is full' in an earlier run)" >&2; exit 2; }
+  (( free_gb >= 32 )) || { echo "only ${free_gb}G is free where $out is; the test needs 32G (each rig's machines are vfs copies of the image; a full disk made podman fail with 'database or disk is full' in an earlier run)" >&2; exit 2; }
   # The machine stays awake while the tests run (lib/hold-awake.sh): a job of no one's, so no wait here meets it.
   source "$here/../lib/hold-awake.sh"
   hold_awake "$$" "The end-to-end tests into $out" &
@@ -234,8 +235,11 @@ orchestrate() {
   fixture() { bun "$here/e2e-fixture.ts" "$@"; }
   # Each feed is published once here, and a rig takes it by hard links (use_feed): no rig tars or signs a build.
   feed() { local name=$1; shift; fixture release "$out/feeds/$name" "$@"; }
+  # What build-e2e.ts wrote of the stable's build: its tag, its commit, and how many migrations it has.
+  stable_said() { bun -e 'console.log((await Bun.file(process.argv[1]).json())[process.argv[2]])' "$bins/cawco-1.json" "$1"; }
   feeds() {
     local pids=() rc=0 pid
+    feed stable ok stable "$STABLE" "$(stable_said commit)" "$bins/cawco-1" "$key" 10 "$(stable_said schemaVersion)" & pids+=($!)
     feed base ok stable "$BASE" 2222222222222222222222222222222222222222 "$bins/cawco-2" "$key" 20 "$schema" & pids+=($!)
     feed next ok stable "$NEXT" 3333333333333333333333333333333333333333 "$bins/cawco-3" "$key" 30 "$schema" & pids+=($!)
     feed broken ok stable 0.0.1-test.10 1010101010101010101010101010101010101010 "$out/shared/broken-cawco" "$key" 31 "$schema" & pids+=($!)
@@ -248,6 +252,7 @@ orchestrate() {
   }
   fixtures() {
     fixture installer "$bins/keys/test-release-public.pem" "$out/shared/installer.sh" &&
+      cp "$bins/installer-1.sh" "$out/shared/installer-stable.sh" &&
       fixture broken-binary "$out/shared/broken-cawco" &&
       fixture broken-binary "$out/shared/migrating-cawco" migrates &&
       fixture broken-binary "$out/shared/reshaping-cawco" reshapes &&
@@ -276,7 +281,9 @@ orchestrate() {
   echo "setup: images and fixtures ($((SECONDS - STARTED))s): $HOST_IMAGE, $MACHINE_IMAGE"
 
   # ---------------------------------------------------------------- the rigs, at once
-  export out bins here self schema HOST_IMAGE MACHINE_IMAGE
+  STABLE_TAG=$(stable_said tag)
+  echo "setup: $STABLE is $STABLE_TAG, the stable release the update rigs start from"
+  export out bins here self schema STABLE_TAG HOST_IMAGE MACHINE_IMAGE
   cap=${TEST_RIGS:-${#SELECTED_RIGS[@]}}
   # The machines the host user's inotify instances leave room for (see INOTIFY_PER_MACHINE): its limit, less what its
   # own processes hold now and the reserve. Too little for one rig of two machines, and nothing would run: said, with
@@ -553,7 +560,7 @@ diagnose() {
   if $P container exists "$hubc" 2> /dev/null; then
     echo
     echo "---- the hub's /api/binary-updates/machines"
-    asu "$hubc" curl -sS --max-time 10 http://127.0.0.1:3456/api/binary-updates/machines || echo "(the hub did not answer)"
+    asu "$hubc" curl -sS --max-time 10 ${HUB_CALLER:+-K "$HUB_CALLER"} http://127.0.0.1:3456/api/binary-updates/machines || echo "(the hub did not answer)"
     echo
   fi
 }
@@ -587,7 +594,8 @@ run_script() { local c=$1; shift; as_user "$c" env BUN_BE_BUN=1 "$TEST_RUNNER" "
 need_hub() {
   as_user "$hubc" curl -fsS --max-time 10 http://127.0.0.1:3456/health > /dev/null 2>&1 || { echo "the hub is not answering"; return 1; }
 }
-hub_api() { as_user "$hubc" curl -fsS "http://127.0.0.1:3456$1" "${@:2}"; }
+# The hub's API, asked with no credential, or as the paired browser whose curl config HUB_CALLER names (browser_pairs).
+hub_api() { as_user "$hubc" curl -fsS ${HUB_CALLER:+-K "$HUB_CALLER"} "http://127.0.0.1:3456$1" "${@:2}"; }
 json() { bun -e "const t = await Bun.stdin.text(); if (!t.trim()) process.exit(0); const d = JSON.parse(t); const v = ($1)(d); console.log(v === undefined ? '' : v)"; }
 jsonl() { bun -e "const t = await Bun.stdin.text(); const d = t.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l)); const v = ($1)(d); console.log(v === undefined ? '' : v)"; }
 machine_id() { hub_api /api/agents | json "d => d.find(a => a.hostname === '$1')?.machineId"; }
@@ -905,6 +913,18 @@ check_hub_dashboard_3455() {
   on3000=$(as_user "$hubc" ss -Hltnp 'sport = :3000')
   [[ -z "$on3000" ]] || { echo "ASSERTION FAILED: something on the hub's machine listens on 3000: $on3000"; return 1; }
 }
+# The hub's machine from here is one made before hubs kept a record of where they answer (core hub-listens.ts), as
+# those updated from before 0.1.14 are: it has a database and no record, answers every address, and pairs only where
+# its person said so.
+hub_from_before_listens() {
+  local cawco=(as_user "$hubc" env ${HUB_DB_PATH:+CAWCO_DB_PATH=$HUB_DB_PATH} /home/cawco/.local/bin/cawco)
+  local db=${HUB_DB_PATH:-/home/cawco/.local/share/cawco/cawco.db}
+  as_user "$hubc" rm "${db%/*}/listens.json"
+  "${cawco[@]}" service install preview hub dashboard
+  "${cawco[@]}" service restart preview hub
+  as_user "$hubc" timeout 60 sh -c 'until curl -fsS http://127.0.0.1:3456/health 2> /dev/null | grep -q "\"ok\":true"; do sleep 0.5; done'
+  "${cawco[@]}" pairing off
+}
 # The hub installs from the rig's feed (build $1, from channel $2 when one is named, the installer's own otherwise):
 # pristine first (no git, Bun, Node or openssl), and the installer places none of git, Bun or Node.
 install_hub() {
@@ -915,16 +935,8 @@ install_hub() {
   # A new hub requires paired devices from its first start, and for good (hub hub-auth.ts `mode`).
   [[ "$(as_user "$hubc" curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3456/api/agents)" == 401 ]] \
     || { echo "ASSERTION FAILED: a new hub answered a caller nobody paired"; return 1; }
-  # The rig asks everything of the hub's API with no credential, and its other machine joins over the network: from here
-  # it is a hub made before hubs kept a record of where they answer (core hub-listens.ts), as those this build updates
-  # are. It has a database and no record, answers every address, and pairs only where its person said so.
-  local cawco=(as_user "$hubc" env ${HUB_DB_PATH:+CAWCO_DB_PATH=$HUB_DB_PATH} /home/cawco/.local/bin/cawco)
-  local db=${HUB_DB_PATH:-/home/cawco/.local/share/cawco/cawco.db}
-  as_user "$hubc" rm "${db%/*}/listens.json"
-  "${cawco[@]}" service install preview hub dashboard
-  "${cawco[@]}" service restart preview hub
-  as_user "$hubc" timeout 60 sh -c 'until curl -fsS http://127.0.0.1:3456/health 2> /dev/null | grep -q "\"ok\":true"; do sleep 0.5; done'
-  "${cawco[@]}" pairing off
+  # The rig asks everything of the hub's API with no credential, and its other machine joins over the network.
+  hub_from_before_listens
   # On the hub's machine 3455 is the dashboard on every address its sockets name: the network's (0.0.0.0, so the
   # machine's own address and 127.0.0.1) and [::1] where the machine has it (the loopback socket names it there
   # alone). `/` answers 307 to /session, the page with the app's markup. Nothing listens on 3000.
@@ -976,7 +988,7 @@ sign_in() {
   wait_until 60 '[[ "$(hub_api /api/agents | json "d => d.filter(a => a.status === \"online\").length")" == '"$#"' ]]'
 }
 # A rig's fleet: its machines booted, the hub installed from the feed named (and the joined machine joined, when the
-# rig has one), and the machines given signed in. Every rig installs this tree's build, BASE.
+# rig has one), and the machines given signed in. The rigs of this tree's own updater install its build, BASE.
 fleet() {
   local feed_name=$1 version=$2 roles=$3 signed=${4:-}
   use_feed "$feed_name"
@@ -991,12 +1003,124 @@ fleet() {
   fi
   [[ -z $signed ]] || setup "sign in $signed to a CawCo account" sign_in $signed
 }
-export -f check_hub_dashboard_3455 install_hub join_machine signed_in_on new_account sign_in
+export -f check_hub_dashboard_3455 hub_from_before_listens install_hub join_machine signed_in_on new_account sign_in
 
 # ================================================================ THE RIGS
-# A pristine machine installing the hub, and another joining it, is every rig's setup (`fleet`: install_hub,
-# join_machine, with their assertions): a build whose installer cannot bring up a hub (user units, linger, sudo openssl)
+# A pristine machine installing the hub, and another joining it, is the setup of every rig but the stable's (`fleet`:
+# install_hub, join_machine, with their assertions): a build whose installer cannot bring up a hub (user units, linger, sudo openssl)
 # or whose Connect a machine is broken fails every rig at that step, by name.
+# ---------------------------------------------------------------- stablepaired, stableopen: the update people run. A
+# hub of the last published stable's own code (stable-base.ts), installed by its own installer, updates to this tree
+# through its own updater: it downloads the build, swaps it in, writes its units and judges its trial, on the clock it
+# shipped with (the trial window is 180 s, the confirming hold 60 s). Once with paired devices required and a browser
+# paired, once without: 0.1.13 judged the dashboard by an address the next build had to answer only where pairing was
+# on, and rolled every update of such a hub back.
+export DASHBOARD=http://127.0.0.1:3455
+# The paired browser, as curl on the hub's machine plays it: a config of its cookie jar and the key its page made
+# (core page-key.ts), which every ask of the browser's is made with.
+BROWSER=/home/cawco/.cawco-test/browser
+export BROWSER
+browser() { as_user "$hubc" curl -fsS -K "$BROWSER" -H "origin: $DASHBOARD" "$DASHBOARD$1" "${@:2}"; }
+# What the hub says this browser is (GET /api/auth): the mode, who it is to the hub, and its device's id.
+browser_is() { browser /api/auth | json 'd => [d.mode, d.caller, d.device?.id].join(" ")'; }
+# A browser is let in, the way the stable has its person do it. A hub that keeps a record of where it answers requires
+# paired devices from its first start: its own user's link (`cawco open`) lets a browser in. One from before the record
+# trusts its network until a browser turns the requirement on, and that browser is the first paired.
+browser_pairs() {
+  local token
+  as_user "$hubc" sh -c 'umask 077; mkdir -p "${1%/*}" && : > "$1.jar" &&
+    printf "cookie = \"%s.jar\"\ncookie-jar = \"%s.jar\"\nheader = \"x-cawco-page-key: %s\"\n" "$1" "$1" "$(head -c 32 /dev/urandom | base64 | tr "+/" "-_" | tr -d "=")" > "$1"' sh "$BROWSER"
+  if as_user "$hubc" test -e "$DATA/listens.json"; then
+    token=$(as_user "$hubc" /home/cawco/.local/bin/cawco open | sed -nE 's/^ *http[^#]*#[^=]+=([A-Za-z0-9_-]+)$/\1/p')
+    [[ -n $token ]] || { echo "ASSERTION FAILED: cawco open gave no link that lets a browser in"; return 1; }
+    browser /api/pair/enter -X POST -H 'content-type: application/json' -d "{\"token\":\"$token\"}"
+  else
+    browser /api/auth/pairing -X PUT -H 'content-type: application/json' -d '{"required":true}'
+  fi
+}
+# The stable installed by its own installer, its hub answering.
+install_stable() {
+  as_user "$hubc" sh /shared/installer-stable.sh
+  as_user "$hubc" curl -fsS http://127.0.0.1:3456/health | grep -q '"ok":true'
+  [[ "$(as_user "$hubc" curl -fsS http://127.0.0.1:3456/health | json 'd => d.build?.version')" == "$STABLE" ]]
+  [[ "$(current_link "$hubc")" == "versions/$STABLE" ]]
+}
+install_stable_paired() {
+  install_stable
+  browser_pairs
+  browser_is > "$rigdir/browser.txt"
+  echo "the browser before the update: $(cat "$rigdir/browser.txt")"
+  [[ "$(cat "$rigdir/browser.txt")" == "pairing owner "?* ]] || { echo "ASSERTION FAILED: the browser is not the paired owner"; return 1; }
+  [[ "$(anonymous_gets)" == 401 ]] || { echo "ASSERTION FAILED: the hub answers a caller nobody paired"; return 1; }
+  # The hub's own machine is admitted, and holds the key it proves itself with.
+  wait_until 300 'as_user "$hubc" test -s /home/cawco/.config/cawco/machine-key && [[ "$(custody_of "$(machine_id hub)")" == available ]]'
+}
+install_stable_open() {
+  install_stable
+  ! as_user "$hubc" test -e "$DATA/listens.json" || hub_from_before_listens
+  [[ "$(anonymous_gets)" == 200 ]] || { echo "ASSERTION FAILED: the hub asks its network for pairing"; return 1; }
+  wait_until 300 '[[ "$(custody_of "$(machine_id hub)")" == available ]]'
+}
+# What a caller with no credential gets for the fleet's list, the person's to read.
+anonymous_gets() { as_user "$hubc" curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3456/api/agents; }
+# The stable's update helper's verdict on NEXT, in its own words (apply.log); nothing while it has none.
+stable_verdict() { as_user "$hubc" sh -c 'grep -F " decide $1: " "$2/binary/apply.log" 2> /dev/null | tail -n 1' sh "$NEXT" "$DATA"; }
+# The update has come to its end: the helper's verdict is written, or the update failed before it had a trial.
+stable_ended() { [[ -n "$(stable_verdict)" || "$(phase $hid)" == failed ]]; }
+stable_updates() {
+  need_hub
+  use_feed next
+  learn
+  install_now_request "$hid" > /dev/null
+  # However slow the machine, the updater comes to a verdict itself (past its own trial window it rolls back), so the
+  # wait is for that, and its bound is only for an updater that never does.
+  wait_until 1200 stable_ended
+  local said
+  said=$(stable_verdict)
+  echo "$STABLE_TAG's updater: $said"
+  [[ $said == *" decide $NEXT: confirm" ]] || { echo "ASSERTION FAILED: $STABLE_TAG's updater did not keep this tree's build: ${said:-$(field $hid error)}"; return 1; }
+  # A paired browser's page, loaded again on the new build, brings its key where the stable's pages had none.
+  [[ -z ${HUB_CALLER:-} ]] || wait_until 300 'browser /api/auth/page-key -X POST > /dev/null'
+  wait_until 300 '[[ "$(build_version $hid)" == $NEXT && "$(phase $hid)" == installed ]] && ! has_file "$hubc" trial.json'
+  [[ "$(current_link "$hubc")" == "versions/$NEXT" && -z "$(field $hid failedVersion)" ]]
+}
+browser_still_owner() {
+  need_hub
+  local before now
+  before=$(cat "$rigdir/browser.txt")
+  now=$(browser_is)
+  echo "the browser before the update: $before; after it: $now"
+  [[ $now == "$before" ]] || { echo "ASSERTION FAILED: the browser paired before the update is not the same owner after it: $now"; return 1; }
+  [[ "$(browser /api/agents | json 'd => d.filter(a => a.status === "online").length')" == 1 ]]
+  [[ "$(anonymous_gets)" == 401 ]] || { echo "ASSERTION FAILED: after the update the hub answers a caller nobody paired"; return 1; }
+}
+still_open() {
+  need_hub
+  [[ "$(anonymous_gets)" == 200 ]] || { echo "ASSERTION FAILED: after the update the hub asks its network for pairing"; return 1; }
+  as_user "$hubc" curl -fsS "$DASHBOARD/session" | grep -q _app/immutable
+}
+export -f browser browser_is browser_pairs install_stable install_stable_paired install_stable_open anonymous_gets stable_verdict stable_ended stable_updates browser_still_owner still_open
+# The rig's machine with the stable on it, set up by the function named.
+stable_hub() {
+  use_feed stable
+  setup "boot the machine" machines hub
+  setup "install the hub from $STABLE_TAG, $1" "$2"
+  export hid
+  hid=$(machine_id hub)
+  setup_done
+}
+rig_stablepaired() {
+  export HUB_CALLER=$BROWSER
+  stable_hub "with paired devices required and a browser paired" install_stable_paired
+  check "a hub of the last published stable that requires paired devices updates to this tree through its own updater, which keeps the build" stable_updates 1800
+  check "the browser paired before that update is the owner after it, and a caller nobody paired is refused" browser_still_owner 300 "a hub of the last published stable that requires paired devices updates to this tree through its own updater, which keeps the build"
+}
+rig_stableopen() {
+  stable_hub "with paired devices not required" install_stable_open
+  check "a hub of the last published stable that trusts its network updates to this tree through its own updater, which keeps the build" stable_updates 1800
+  check "after that update the hub trusts its network as before it, and serves its dashboard" still_open 300 "a hub of the last published stable that trusts its network updates to this tree through its own updater, which keeps the build"
+}
+
 # ---------------------------------------------------------------- hubself: the hub's own machine updates (the hub
 # restarts itself) with a child held on its keeper and sessions asked for while it installs.
 # Before it, the machine's units are put back to what builds before the dashboard moved to 3455 wrote: the dashboard's
