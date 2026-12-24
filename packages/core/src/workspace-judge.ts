@@ -32,7 +32,9 @@ import {
   lstatSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
+  type Stats,
   statSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
@@ -58,6 +60,26 @@ const errnoCode = (error: unknown): string | undefined =>
     ? error.code
     : undefined;
 
+/**
+ * How a folder workspace holds what its delegate wrote apart from the
+ * person's own files, its folder being theirs (agent layer.ts):
+ *
+ * - `overlay` (Linux): each filesystem its view lays an overlay over, at
+ *   `at`, with the dir that holds all the delegate wrote there. This judge
+ *   runs on the host, where the folder shows none of it, so every path is
+ *   read through these ({@link heldAt}).
+ * - `copy` (macOS): the folder as it was when the workspace's copy was made.
+ */
+export type FolderLayer =
+  | {
+      readonly form: "overlay";
+      readonly mounts: readonly {
+        readonly at: string;
+        readonly upper: string;
+      }[];
+    }
+  | { readonly base: string; readonly form: "copy" };
+
 /** A workspace's policy, every path a real path but an account's user-layer links. */
 export interface Policy {
   readonly allowRead: readonly string[];
@@ -66,6 +88,8 @@ export interface Policy {
   readonly clone: string;
   readonly denyRead: readonly string[];
   readonly denyWrite: readonly string[];
+  /** A folder workspace's layer; none for a repository's clone, all of which is judged as the delegate's. */
+  readonly folder?: FolderLayer;
   /** The user's home dir: what `~` names in a path a tool is handed. */
   readonly home: string;
   /**
@@ -144,6 +168,32 @@ export interface Call {
 
 const ALLOWED: Verdict = { ok: true };
 
+/** The policy's {@link FolderLayer}, read from its record; throws when it is not one. */
+const folderLayer = (value: unknown, file: string): FolderLayer => {
+  if (isRecord(value)) {
+    const { base, form, mounts } = value;
+    if (form === "copy" && typeof base === "string") {
+      return { form, base };
+    }
+    if (form === "overlay" && Array.isArray(mounts)) {
+      return {
+        form,
+        mounts: mounts.map((mount: unknown) => {
+          if (
+            isRecord(mount) &&
+            typeof mount.at === "string" &&
+            typeof mount.upper === "string"
+          ) {
+            return { at: mount.at, upper: mount.upper };
+          }
+          throw new Error(`${file}'s folder names a mount that is not one`);
+        }),
+      };
+    }
+  }
+  throw new Error(`${file}'s folder is no layer`);
+};
+
 /** Reads the policy the agent wrote; throws when it is not there or not one. */
 export const readPolicy = (file: string): Policy => {
   // A plain Bun script beside the policy (agent boundary/hook-judge.ts `JUDGE_SCRIPT`):
@@ -178,12 +228,14 @@ export const readPolicy = (file: string): Policy => {
   ) {
     throw new Error(`${file}'s protectConfig is no list of paths`);
   }
+  const folder: unknown = Reflect.get(policy, "folder");
   return {
     allowRead: lists("allowRead"),
     allowWrite: lists("allowWrite"),
     clone: named("clone"),
     denyRead: lists("denyRead"),
     denyWrite: lists("denyWrite"),
+    ...(folder === undefined ? {} : { folder: folderLayer(folder, file) }),
     home: named("home"),
     ...(protectConfig === undefined ? {} : { protectConfig }),
     scratch: named("scratch"),
@@ -267,17 +319,26 @@ const resolve = (path: string, asWritten: ReadonlySet<string>): string => {
       if (!(code && asWritten.has(code))) {
         throw error;
       }
-      const rest = parts.slice(index + 1);
-      if (rest.includes("..")) {
-        throw new Error(
-          `${path} climbs out of ${next}, which ${MISSING.has(code) ? "does not exist" : "cannot be looked up"}`,
-          { cause: error }
-        );
-      }
-      return join(next, ...rest);
+      return pastLookup(path, next, parts.slice(index + 1), error);
     }
   }
   return current;
+};
+
+/** `path` past `next`, a component that could not be looked up (`cause`): `rest` appended as written, refused when it climbs. */
+const pastLookup = (
+  path: string,
+  next: string,
+  rest: readonly string[],
+  cause: unknown
+): string => {
+  if (rest.includes("..")) {
+    throw new Error(
+      `${path} climbs out of ${next}, which ${MISSING.has(errnoCode(cause) ?? "") ? "does not exist" : "cannot be looked up"}`,
+      { cause }
+    );
+  }
+  return join(next, ...rest);
 };
 
 const within = (path: string, root: string): boolean =>
@@ -291,6 +352,129 @@ const deepest = (roots: readonly string[], path: string): string | undefined =>
       (found, root) => (found && found.length >= root.length ? found : root),
       undefined
     );
+
+/** What {@link heldAt} reads of a policy. */
+type Layered = Pick<Policy, "allowWrite" | "clone" | "folder">;
+
+/** Whether files `a` and `b` are one: the same link, or the same bytes; false when either can't be read. */
+const sameFile = (a: string, b: string): boolean => {
+  try {
+    return lstatSync(a).isSymbolicLink()
+      ? readlinkSync(a) === readlinkSync(b)
+      : readFileSync(a).equals(readFileSync(b));
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Where this process reads `path`, whose parent is a real path, as the
+ * workspace sees it, and whether its delegate wrote it rather than the
+ * person whose folder it is. In a Linux view what the delegate wrote is in
+ * the upper of the overlay over it; in a copy, whatever differs from its
+ * base. Whatever else the workspace writes (its scratch dir), and all of a
+ * repository's clone, is the delegate's.
+ */
+const heldAt = (
+  { allowWrite, clone, folder }: Layered,
+  path: string
+): { at: string; written: boolean } => {
+  if (folder?.form === "overlay") {
+    const over = deepest(
+      folder.mounts.map(({ at }) => at),
+      path
+    );
+    const mount = folder.mounts.find((each) => each.at === over);
+    const upper = mount && join(mount.upper, path.slice(mount.at.length));
+    if (upper !== undefined && present(upper)) {
+      return { at: upper, written: true };
+    }
+  }
+  const root = deepest(allowWrite, path);
+  if (folder && root === clone) {
+    return {
+      at: path,
+      written:
+        folder.form === "copy" &&
+        !sameFile(path, join(folder.base, path.slice(clone.length))),
+    };
+  }
+  return { at: path, written: root !== undefined };
+};
+
+/** How many links the kernel follows for one path before it answers ELOOP (path_resolution(7)). */
+const LINKS_FOLLOWED = 40;
+
+/** How a view's upper marks a file the delegate removed: a character device numbered 0/0 (overlayfs.rst, "Whiteouts and opaque directories"). */
+const isWhiteout = (stat: Stats): boolean =>
+  stat.isCharacterDevice() && stat.rdev === 0;
+
+/** What the workspace's `path` links to, read where it is held (`at`); undefined for what is no link. Throws as the kernel does when nothing is there, a file its view shows removed among them. */
+const linkAt = (at: string, path: string): string | undefined => {
+  const stat = lstatSync(at);
+  if (at !== path && isWhiteout(stat)) {
+    throw Object.assign(new Error(`${path} was removed`), { code: "ENOENT" });
+  }
+  return stat.isSymbolicLink() ? readlinkSync(at) : undefined;
+};
+
+/**
+ * `path` as the workspace resolves it, each component where it holds it
+ * ({@link heldAt}), as {@link resolveReal} resolves the host's own; and
+ * whether any link on the way is one its delegate wrote.
+ */
+const resolveHeld = (
+  policy: Layered,
+  path: string
+): { real: string; written: boolean } => {
+  if (!isAbsolute(path)) {
+    throw new Error(`${path} is not an absolute path`);
+  }
+  const parts = path.split("/").filter(Boolean);
+  let current = "/";
+  let written = false;
+  let links = 0;
+  for (let part = parts.shift(); part !== undefined; part = parts.shift()) {
+    if (part === ".") {
+      continue;
+    }
+    if (part === "..") {
+      current = dirname(current);
+      continue;
+    }
+    const next = join(current, part);
+    const held = heldAt(policy, next);
+    let link: string | undefined;
+    try {
+      link = linkAt(held.at, next);
+    } catch (error) {
+      if (!MISSING.has(errnoCode(error) ?? "")) {
+        throw error;
+      }
+      return { real: pastLookup(path, next, parts, error), written };
+    }
+    if (link === undefined) {
+      current = next;
+      continue;
+    }
+    links += 1;
+    if (links > LINKS_FOLLOWED) {
+      throw new Error(
+        `${path} leads through more than ${LINKS_FOLLOWED} links`
+      );
+    }
+    written ||= held.written;
+    current = isAbsolute(link) ? "/" : current;
+    parts.unshift(...link.split("/").filter(Boolean));
+  }
+  return { real: current, written };
+};
+
+/** `path`'s real path as the workspace sees it: through its view's layers on Linux, the host's own otherwise. */
+const realIn = (policy: Layered, path: string): string =>
+  policy.folder?.form === "overlay"
+    ? resolveHeld(policy, path).real
+    : resolveReal(path);
 
 const refused = (reason: string): Verdict => ({ ok: false, reason });
 
@@ -306,7 +490,7 @@ const elsewhere = (policy: Policy): string =>
 const judge = (policy: Policy, path: string, access: Access): Verdict => {
   let real: string;
   try {
-    real = resolveReal(path);
+    real = realIn(policy, path);
   } catch (error) {
     return refused(
       `${path} could not be resolved (${error instanceof Error ? error.message : String(error)}), so it is not ${access === "read" ? "read" : "written"}.`
@@ -982,9 +1166,20 @@ const foldersDownTo = (clone: string, dir: string): string[] => {
   ];
 };
 
-/** Every folder in the clone, links to folders not followed (each is judged where a harness reads through it, {@link foldersDownTo}), `.git` left out. */
-const everyFolder = (clone: string): string[] => {
-  const found = [clone];
+/** The folders a nested harness may read instructions from on its way to `path`: down to it as written, and down to where it really is. */
+const foldersRead = (policy: Policy, path: string): string[] => {
+  const named = foldersDownTo(policy.clone, path);
+  try {
+    return [...named, ...foldersDownTo(policy.clone, realIn(policy, path))];
+  } catch {
+    // Resolves nowhere: the call that names it is refused for that.
+    return named;
+  }
+};
+
+/** Every folder in `root`, links to folders not followed (each is judged where a harness reads through it, {@link foldersDownTo}), `.git` left out. */
+const everyFolder = (root: string): string[] => {
+  const found = [root];
   // A for-of over an array reaches what is pushed onto it as it runs.
   for (const dir of found) {
     let entries: Dirent[];
@@ -1002,6 +1197,29 @@ const everyFolder = (clone: string): string[] => {
   return found;
 };
 
+/**
+ * Every folder of the workspace its delegate may have put a link in: a
+ * folder's, those its layers and its scratch dir hold, so a person's home is
+ * never walked; a repository's clone or a copy's, all of them, since either
+ * is a tree of the workspace's own.
+ */
+const foldersWritten = (policy: Policy): string[] => {
+  const { allowWrite, clone, folder } = policy;
+  if (folder?.form !== "overlay") {
+    return everyFolder(clone);
+  }
+  return [
+    ...folder.mounts.flatMap(({ at, upper }) =>
+      within(at, clone)
+        ? everyFolder(upper).map((dir) => join(at, dir.slice(upper.length)))
+        : []
+    ),
+    ...allowWrite.flatMap((root) =>
+      root !== clone && within(root, clone) ? everyFolder(root) : []
+    ),
+  ];
+};
+
 /** Whether anything is at `path`, a link that leads nowhere included. */
 const present = (path: string): boolean => {
   try {
@@ -1013,67 +1231,125 @@ const present = (path: string): boolean => {
 };
 
 /** `path`'s real path, or how it fails to resolve. */
-const realOrWhy = (path: string): string => {
+const realOrWhy = (policy: Policy, path: string): string => {
   try {
-    return resolveReal(path);
+    return realIn(policy, path);
   } catch (error) {
     return `nowhere it can be resolved (${error instanceof Error ? error.message : String(error)})`;
   }
 };
 
+/** An instruction file, or a file one includes. */
+interface InstructionFile {
+  readonly file: string;
+  /** The instruction file that led to it: itself, or the one that includes it. */
+  readonly from: string;
+  /** Whether the person's own files name it: one in their folder, or what one of theirs that the delegate never wrote includes. */
+  readonly theirs: boolean;
+}
+
 /**
- * The first file of `files` (instruction files, or what one includes) that
- * `policy` does not let the session read, as the instruction file that led
- * to it and where it resolves; reading each it does read for its includes.
+ * Whether the person whose folder this is leads `file` where it goes: they
+ * name it, and no link on the way to it is one the delegate wrote. Never in
+ * a repository's clone, whose files are no one's word for it.
+ */
+const personLeads = (
+  policy: Policy,
+  { file, theirs }: Pick<InstructionFile, "file" | "theirs">
+): boolean => {
+  if (!(policy.folder && theirs)) {
+    return false;
+  }
+  try {
+    return !resolveHeld(policy, file).written;
+  } catch {
+    return false;
+  }
+};
+
+/** The files instruction file `one` includes, read as the workspace holds it; none when it can't be read. */
+const includedBy = (
+  policy: Policy,
+  includes: RegExp,
+  one: InstructionFile
+): InstructionFile[] => {
+  try {
+    const held = heldAt(policy, realIn(policy, one.file));
+    const theirs = personLeads(policy, one) && !held.written;
+    return [...readFileSync(held.at, "utf8").matchAll(includes)].flatMap(
+      (match) =>
+        against(match[1].trim(), [dirname(one.file)], policy.home).map(
+          (file) => ({ file, from: one.from, theirs })
+        )
+    );
+  } catch {
+    return [];
+  }
+};
+
+/**
+ * The first of `files` that the harness may not put in the model's context:
+ * one `policy` does not let the session read, unless the person leads it
+ * there themselves ({@link personLeads}). Each it may is read for its
+ * includes. None is there when nothing is at its path, as each is reached
+ * through its own folder.
  */
 const firstUnread = (
   policy: Policy,
   harness: InstructionFiles,
-  files: readonly { file: string; from: string }[],
+  files: readonly InstructionFile[],
   seen: Set<string>
-): { file: string; from: string; real: string } | undefined => {
-  for (const { file, from } of files) {
-    if (seen.has(file) || !present(file)) {
+): (InstructionFile & { real: string }) | undefined => {
+  for (const one of files) {
+    if (seen.has(one.file) || !presentIn(policy, one.file)) {
       continue;
     }
-    seen.add(file);
-    if (!judge(policy, file, "read").ok) {
-      return { file, from, real: realOrWhy(file) };
+    seen.add(one.file);
+    if (!(judge(policy, one.file, "read").ok || personLeads(policy, one))) {
+      return { ...one, real: realOrWhy(policy, one.file) };
     }
-    if (!harness.includes) {
-      continue;
-    }
-    let text: string;
-    try {
-      text = readFileSync(file, "utf8");
-    } catch {
-      continue;
-    }
-    const included = [...text.matchAll(harness.includes)].flatMap((match) =>
-      against(match[1].trim(), [dirname(file)], policy.home)
-    );
-    const unread = firstUnread(
-      policy,
-      harness,
-      included.map((path) => ({ file: path, from })),
-      seen
-    );
+    const unread =
+      harness.includes &&
+      firstUnread(
+        policy,
+        harness,
+        includedBy(policy, harness.includes, one),
+        seen
+      );
     if (unread) {
       return unread;
     }
   }
 };
 
+/** Whether anything is at `path` as the workspace sees it, a link that leads nowhere included. */
+const presentIn = (policy: Policy, path: string): boolean => {
+  if (policy.folder?.form !== "overlay") {
+    return present(path);
+  }
+  try {
+    const { at } = heldAt(
+      policy,
+      join(realIn(policy, dirname(path)), basename(path))
+    );
+    return !isWhiteout(lstatSync(at));
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Whether a harness may put instruction file `file`, which it found, in the
  * model's context: one outside the workspace's clone (a folder above it) is
- * the host's own, and one inside it must be a file the workspace reads
- * ({@link judgeInstructions}). A place's folder is its person's own.
+ * the host's own, and one inside it must be a file the workspace reads, or
+ * one the person whose folder it is leads there ({@link personLeads}). A
+ * place's folder is its person's own.
  */
 export const instructionRead = (policy: Policy, file: string): boolean =>
   policy.protectConfig !== undefined ||
   !within(lexical(file), policy.clone) ||
-  judge(policy, file, "read").ok;
+  judge(policy, file, "read").ok ||
+  personLeads(policy, { file, theirs: true });
 
 /** What {@link judgeInstructions} judges. */
 export interface InstructionsAt {
@@ -1083,8 +1359,12 @@ export interface InstructionsAt {
   /**
    * The paths a tool call names: a nested harness reads the instruction
    * files of each folder down to each as the call runs
-   * ({@link InstructionFiles.nested}). Absent at a launch or a turn, when
-   * every folder in the clone is judged for a nested harness.
+   * ({@link InstructionFiles.nested}). Absent at a launch, a turn and a
+   * compaction, when a nested harness also reads one with no tool call to
+   * judge it by: Claude Code loads the `CLAUDE.md` of each folder down to a
+   * file a message names with `@` (probe 2026-12-25, 2.1.337). Every
+   * folder the delegate may have put a link in is judged then
+   * ({@link foldersWritten}).
    */
   readonly reading?: readonly string[];
   /** What is refused, as the refusal begins: `this turn`, a tool's name. */
@@ -1095,7 +1375,10 @@ export interface InstructionsAt {
  * Whether the instruction files `at.harness` reads from the workspace's
  * clone are files the workspace reads: each, and each file it includes, at
  * its real path, by {@link judge}. The first that is not refuses, in one
- * sentence naming it and where it leads. Judged at a session's launch and
+ * sentence naming it and where it leads. In a folder workspace the folder is
+ * a person's, whose own instruction files go where they lead them, as in a
+ * place: only what the delegate wrote, a link anywhere on the way included,
+ * must stay in what the workspace reads ({@link personLeads}). Judged at a session's launch and
  * before each of its turns (agent session.ts), and for a nested harness
  * before each file call ({@link judgeCall}) and, on OpenCode, before each
  * model request (opencode-plugin-module.ts), so no read of the harness's
@@ -1115,8 +1398,8 @@ export const judgeInstructions = (
   const folders = new Set(foldersDownTo(policy.clone, at.cwd));
   if (harness.nested) {
     const below =
-      at.reading?.flatMap((dir) => foldersDownTo(policy.clone, dir)) ??
-      everyFolder(policy.clone);
+      at.reading?.flatMap((path) => foldersRead(policy, path)) ??
+      foldersWritten(policy);
     for (const dir of below) {
       folders.add(dir);
     }
@@ -1124,7 +1407,7 @@ export const judgeInstructions = (
   const files = [...folders].flatMap((dir) =>
     harness.names.map((name) => {
       const file = join(dir, name);
-      return { file, from: file };
+      return { file, from: file, theirs: true };
     })
   );
   const unread = firstUnread(policy, harness, files, new Set());
@@ -1141,7 +1424,7 @@ export const judgeInstructions = (
       ? `${unread.file} is an instruction file ${at.harness} reads on the host`
       : `${unread.from}, an instruction file ${at.harness} reads on the host, includes ${unread.file}`;
   return refused(
-    `cawco: ${at.refusing} was refused: ${what}, and it leads to ${unread.real}, which this workspace does not read, so remove it or point it inside the clone (${policy.clone}).`
+    `cawco: ${at.refusing} was refused: ${what}, and it leads to ${unread.real}, which this workspace does not read, so remove it or point it at a file this workspace reads.`
   );
 };
 

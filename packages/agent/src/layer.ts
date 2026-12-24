@@ -115,10 +115,13 @@ import type {
   WorkspaceConflict,
   WorkspaceKind,
 } from "@cawco/core/workspace/controls";
-import { resolveDenied } from "@cawco/core/workspace-judge";
+import { type FolderLayer, resolveDenied } from "@cawco/core/workspace-judge";
 import { systemProgram, trustedPath } from "@cawco/core/workspace-needs";
 import { workspacePolicy } from "@cawco/core/workspace-policy";
-import type { StoreMount } from "@cawco/core/workspace-stores";
+import {
+  readWorkspaceStores,
+  type StoreMount,
+} from "@cawco/core/workspace-stores";
 import { Clock, Effect, Schema } from "effect";
 import { z } from "zod";
 import { permissionsOf } from "./byte-names";
@@ -194,6 +197,32 @@ const viewFile = (id: string): string => join(layerDir(id), "view");
 /** Workspace `id`'s layer, when it has one on record. */
 export const readLayer = (id: string): Promise<Layer | undefined> =>
   readRecord(layerFile(id), LayerSchema);
+
+/**
+ * How workspace `id`'s folder tells what its delegate wrote from the
+ * person's own files, as its policy hands the judge of its harness's file
+ * tools (core workspace-judge.ts {@link FolderLayer}): the uppers its view
+ * lays over the folder and over the host's stores, or its copy's base. None
+ * for a repository's clone or a place.
+ */
+export const folderLayerOf = async (
+  id: string
+): Promise<FolderLayer | undefined> => {
+  const layer = await readLayer(id);
+  if (layer?.form === "overlay") {
+    const stores = (await readWorkspaceStores(id))?.mounts ?? [];
+    return {
+      form: "overlay",
+      mounts: [...(layer.mounts ?? []), ...stores].map(({ at, upper }) => ({
+        at,
+        upper,
+      })),
+    };
+  }
+  return layer?.form === "copy" && layer.base
+    ? { form: "copy", base: layer.base }
+    : undefined;
+};
 
 /** Writes workspace `id`'s layer record. */
 const writeLayer = (id: string, layer: Layer): Promise<void> =>

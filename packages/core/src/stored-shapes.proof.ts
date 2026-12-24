@@ -662,6 +662,7 @@ import type {
   FolderCutOutput,
   FolderFileSidesOutput,
   FolderFilesOutput,
+  FolderLayerOutput,
   FolderLookOutput,
   FolderMoveBlockOutput,
   FolderMoveCopiedOutput,
@@ -1084,7 +1085,10 @@ import type {
   WorkspaceRef as WorkspaceRefType,
   WorkspaceSaved as WorkspaceSavedType,
 } from "./workspace/controls";
-import type { Policy as PolicyType } from "./workspace-judge";
+import type {
+  FolderLayer as FolderLayerType,
+  Policy as PolicyType,
+} from "./workspace-judge";
 
 /**
  * Each property, through every level, as a plain object type. `readonly`
@@ -1433,6 +1437,7 @@ prove<
     Same<PlacePushOutput, PlacePushType>,
     Same<PlaceLargeFileOutput, PlaceLargeFileType>,
     Same<PlaceRepoOutput, PlaceRepoType>,
+    Same<FolderLayerOutput, FolderLayerType>,
     Same<PolicyOutput, PolicyType>,
     Same<RenderedByOutput, RenderedByType>,
     Same<AnimationReadOutput, AnimationReadType>,

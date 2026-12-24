@@ -124,6 +124,7 @@ import { listedPid } from "@cawco/core/signal";
 import { readRecord } from "@cawco/core/state-file";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKind, workspaceIdKindOf } from "@cawco/core/workspace-id";
+import type { Policy } from "@cawco/core/workspace-judge";
 import { systemProgram, workspaceNeeds } from "@cawco/core/workspace-needs";
 import { workspacePolicy } from "@cawco/core/workspace-policy";
 import { namedAndMore } from "@cawco/providers/names";
@@ -134,7 +135,13 @@ import { runFork, runPromise } from "../daemon-runtime";
 import { isGitDir } from "../git-dir";
 import { openGithubDoor } from "../github-door";
 import { openGitDoor } from "../hub-git";
-import { ensureView, layerOf, ownFolderSync, ownModules } from "../layer";
+import {
+  ensureView,
+  folderLayerOf,
+  layerOf,
+  ownFolderSync,
+  ownModules,
+} from "../layer";
 import { watchLockfiles } from "../lockfile-watch";
 import { borrowFromPool } from "../object-pool";
 import { boundaryProcId, isBoundaryOf } from "../proc-id";
@@ -749,7 +756,14 @@ const armHookNow = async (
   await makeFolder(claudeTmp, { mode: 0o700 });
   await writeWhole(
     policy,
-    `${JSON.stringify(await workspacePolicy({ id, path: held.path }), null, 2)}\n`,
+    `${JSON.stringify(
+      {
+        ...(await workspacePolicy({ id, path: held.path })),
+        folder: await folderLayerOf(id),
+      } satisfies Policy,
+      null,
+      2
+    )}\n`,
     0o644
   );
   const { procId, socket } = await judgeFor(id, held, hook, policy);
