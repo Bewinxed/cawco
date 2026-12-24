@@ -16,11 +16,11 @@ import {
   asc,
   desc,
   eq,
+  gte,
   inArray,
   isNotNull,
   isNull,
   ne,
-  notInArray,
   or,
   sql,
 } from "drizzle-orm";
@@ -537,6 +537,31 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
       )
       .get()?.usd ?? 0;
 
+  /** What each session of the project that spent since `monthStart` spent since then, and since `todayStart`: one that spent nothing is not in it. */
+  const spentBySession = (
+    projectId: string,
+    { todayStart, monthStart }: { monthStart: number; todayStart: number }
+  ) =>
+    db
+      .select({
+        id: instances.id,
+        origin: instances.origin,
+        today: sql<number>`sum(case when ${usageBuckets.start} >= ${todayStart} then ${usageBuckets.costUsd} else 0 end)`,
+        month: sql<number>`sum(${usageBuckets.costUsd})`,
+      })
+      .from(instances)
+      .innerJoin(usageBuckets, eq(usageBuckets.sessionId, instances.sessionId))
+      .where(
+        and(
+          eq(instances.projectId, projectId),
+          gte(usageBuckets.start, monthStart)
+        )
+      )
+      // The order `instances_project` hands them over in, so SQLite sorts
+      // nothing: by id it sorted every bucket of the month, twice the time.
+      .groupBy(sql`${instances}.rowid`)
+      .all();
+
   const onCapSet = db
     .select({ value: spendSettings.onCap })
     .from(spendSettings)
@@ -911,12 +936,24 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
       return { threads, lastTurnAt: last };
     },
     projectSpend: (projectId, { todayStart, monthStart }) => {
-      // Caw: what the project's conversations reported.
-      const caw = {
-        today: cawSince(projectId, todayStart),
-        month: cawSince(projectId, monthStart),
-      };
-      // Each attempt with what its session reported this month.
+      const spent = spentBySession(projectId, { todayStart, monthStart });
+      const usdOf = new Map(spent.map((one) => [one.id, one.month]));
+      // Every attempt of each task that moved this month: one of its attempts
+      // was made, ended or spent in it.
+      const moved = db
+        .select({ taskId: workItems.taskId })
+        .from(workItems)
+        .where(
+          and(
+            eq(workItems.projectId, projectId),
+            isNotNull(workItems.taskId),
+            or(
+              gte(workItems.createdAt, new Date(monthStart)),
+              gte(workItems.endedAt, new Date(monthStart)),
+              sql`${workItems.instanceId} in (select value from json_each(${JSON.stringify([...usdOf.keys()])}))`
+            )
+          )
+        );
       const items = db
         .select({
           taskId: workItems.taskId,
@@ -926,54 +963,39 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
           createdAt: workItems.createdAt,
           endedAt: workItems.endedAt,
           instanceId: workItems.instanceId,
-          today: sql<number>`coalesce(sum(case when ${usageBuckets.start} >= ${todayStart} then ${usageBuckets.costUsd} else 0 end), 0)`,
-          usd: sql<number>`coalesce(sum(case when ${usageBuckets.start} >= ${monthStart} then ${usageBuckets.costUsd} else 0 end), 0)`,
         })
         .from(workItems)
-        .leftJoin(instances, eq(instances.id, workItems.instanceId))
-        .leftJoin(usageBuckets, eq(usageBuckets.sessionId, instances.sessionId))
-        .where(
-          and(eq(workItems.projectId, projectId), isNotNull(workItems.taskId))
-        )
-        .groupBy(workItems.id)
-        .orderBy(asc(workItems.createdAt))
-        .all();
-      // Every other session of the project (not its conversation, counted
-      // above, and not an attempt).
-      const attemptSessions = items.flatMap((item) =>
-        item.instanceId ? [item.instanceId] : []
-      );
-      const others = db
-        .select({
-          today: sql<number>`coalesce(sum(case when ${usageBuckets.start} >= ${todayStart} then ${usageBuckets.costUsd} else 0 end), 0)`,
-          month: sql<number>`coalesce(sum(case when ${usageBuckets.start} >= ${monthStart} then ${usageBuckets.costUsd} else 0 end), 0)`,
-        })
-        .from(usageBuckets)
-        .innerJoin(instances, eq(instances.sessionId, usageBuckets.sessionId))
         .where(
           and(
-            eq(instances.projectId, projectId),
-            ne(instances.origin, "project"),
-            attemptSessions.length > 0
-              ? notInArray(instances.id, attemptSessions)
-              : undefined
+            eq(workItems.projectId, projectId),
+            inArray(workItems.taskId, moved)
           )
         )
-        .get();
-      const attemptsToday = items.reduce((sum, item) => sum + item.today, 0);
-      const attemptsMonth = items.reduce((sum, item) => sum + item.usd, 0);
-      const cawToday = caw.today;
-      const cawMonth = caw.month;
+        .orderBy(asc(workItems.createdAt))
+        .all();
+      const attempts = new Set(items.map((item) => item.instanceId));
+      const caw = { todayUsd: 0, monthUsd: 0 };
+      const others = { todayUsd: 0, monthUsd: 0 };
+      const total = { todayUsd: 0, monthUsd: 0 };
+      const add = (sum: typeof total, one: (typeof spent)[number]) => {
+        sum.todayUsd += one.today;
+        sum.monthUsd += one.month;
+      };
+      for (const one of spent) {
+        add(total, one);
+        // A session of the project is its conversation, an attempt, or
+        // neither: each counted once.
+        if (one.origin === "project") {
+          add(caw, one);
+        } else if (!attempts.has(one.id)) {
+          add(others, one);
+        }
+      }
       return {
-        todayUsd: cawToday + attemptsToday + (others?.today ?? 0),
-        monthUsd: cawMonth + attemptsMonth + (others?.month ?? 0),
-        caw: {
-          todayUsd: cawToday,
-          monthUsd: cawMonth,
-        },
-        others: { todayUsd: others?.today ?? 0, monthUsd: others?.month ?? 0 },
-        // The query took only rows with a task (`isNotNull`), which its
-        // row type does not say.
+        ...total,
+        caw,
+        others,
+        // The query took only rows with a task, which its row type does not say.
         items: items.flatMap(({ taskId, ...item }) =>
           taskId === null
             ? []
@@ -983,7 +1005,7 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
                   title: item.title,
                   type: item.type,
                   state: item.state,
-                  usd: item.usd,
+                  usd: usdOf.get(item.instanceId ?? "") ?? 0,
                   at: (item.endedAt ?? item.createdAt).getTime(),
                 },
               ]

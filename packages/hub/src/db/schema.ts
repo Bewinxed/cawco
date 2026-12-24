@@ -3281,7 +3281,13 @@ export const usageBuckets = sqliteTable(
       table.harness,
       table.start
     ),
-    index("usage_buckets_session_idx").on(table.sessionId),
+    // What a project's sessions spent since a time, summed off the index
+    // alone (db/projects.ts `spentBySession`).
+    index("usage_buckets_session_start_cost").on(
+      table.sessionId,
+      table.start,
+      table.costUsd
+    ),
   ]
 );
 
