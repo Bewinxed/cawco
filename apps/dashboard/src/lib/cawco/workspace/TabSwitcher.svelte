@@ -36,6 +36,7 @@
     aim,
     choose,
     closeSwitcher,
+    dismissSwitcher,
     groupsOf,
     hold,
     type SwitchRow,
@@ -195,8 +196,8 @@
   });
 
   /**
-   * The list shown puts itself away: a press outside it (a press on the
-   * bar is the bar's own, `holdBar`), Escape, or the page losing the
+   * The list shown puts itself away: a press outside it, which does nothing
+   * else (`dismissSwitcher`; a press on the bar is the bar's own, `holdBar`), Escape, or the page losing the
    * focus. A held finger's lift is the hold's (`holdBar`), a row's tap its
    * own (`tapRow`).
    */
@@ -214,7 +215,7 @@
         !list.contains(event.target) &&
         !bar.contains(event.target)
       ) {
-        closeSwitcher();
+        dismissSwitcher(event);
       }
     };
     const key = (event: KeyboardEvent) => {

@@ -224,23 +224,60 @@ export function choose(id: string): void {
 }
 
 /**
- * The click a held press's lift sends belongs to the hold, not to what is
- * under it: the next click, until the next press or {@link LIFT_CLICK_MS}.
+ * From here to the next press, what a browser sends for a tap (its mouse
+ * press, which focuses a field and opens its keyboard, and its click)
+ * reaches nothing. `lifted`: the finger is up, and what it sends comes
+ * within {@link LIFT_CLICK_MS} or not at all.
  */
-function swallowLiftClick(): void {
+function swallowTap(): { done: () => void; lifted: () => void } {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const swallow = (event: MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    done();
+    if (event.type === "click") {
+      done();
+    }
   };
   const done = () => {
     clearTimeout(timer);
+    window.removeEventListener("mousedown", swallow, true);
     window.removeEventListener("click", swallow, true);
     window.removeEventListener("pointerdown", done, true);
   };
-  const timer = setTimeout(done, LIFT_CLICK_MS);
+  window.addEventListener("mousedown", swallow, true);
   window.addEventListener("click", swallow, true);
   window.addEventListener("pointerdown", done, true);
+  return {
+    done,
+    lifted: () => {
+      timer = setTimeout(done, LIFT_CLICK_MS);
+    },
+  };
+}
+
+/**
+ * A press outside the list a tap opened puts it away and does nothing else:
+ * what it was pressed on hears neither the press nor its tap, however long
+ * the finger stays. One that scrolls (`pointercancel`) still scrolls.
+ */
+export function dismissSwitcher(press: PointerEvent): void {
+  press.stopPropagation();
+  closeSwitcher();
+  const tap = swallowTap();
+  const end = (event: PointerEvent) => {
+    if (event.pointerId !== press.pointerId) {
+      return;
+    }
+    window.removeEventListener("pointerup", end, true);
+    window.removeEventListener("pointercancel", end, true);
+    if (event.type === "pointerup") {
+      tap.lifted();
+    } else {
+      tap.done();
+    }
+  };
+  window.addEventListener("pointerup", end, true);
+  window.addEventListener("pointercancel", end, true);
 }
 
 interface BarHold {
@@ -358,7 +395,8 @@ export function holdBar(
     if (phase === "pressing") {
       return;
     }
-    swallowLiftClick();
+    // The tap a held press's lift sends is the hold's, not what is under it.
+    swallowTap().lifted();
     if (phase === "armed") {
       if (tab) {
         options.openMenu(tab);
