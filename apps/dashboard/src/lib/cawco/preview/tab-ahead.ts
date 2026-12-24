@@ -18,6 +18,7 @@ import {
 } from "@cawco/core/page-key";
 import { framePlaceName } from "@cawco/core/page-wire";
 import type { ArtifactAddress } from "@cawco/core/preview/routes";
+import type { LoneFrameHeld } from "#lib/platform/lone-frame.svelte.js";
 
 /** What the tab's server answers of where its artifact is served: the hub's address, and the whole address of its page's frame; `src` null for any artifact but a page. */
 export interface FrameAhead {
@@ -25,11 +26,10 @@ export interface FrameAhead {
   src: string | null;
 }
 
-/** The frame made ahead, what its page said before the pane heard it, and whether it loaded. */
-interface MadeFrame {
+/** The frame made ahead, as platform/lone-frame.svelte.ts makes one, what its page said before the pane heard it, and whether it loaded. */
+interface MadeFrame extends LoneFrameHeld {
   heard: MessageEvent[];
   loaded: boolean;
-  node: HTMLIFrameElement;
   src: string;
   /** Hears it no more. */
   stop: () => void;
@@ -52,6 +52,8 @@ declare global {
 
 /** Stands for the page's key in the subprotocols {@link start} names. */
 const KEY_HERE = "KEY";
+/** Stands for the part of the frame's name nobody can guess, in the name {@link start} is given. */
+const OWN_HERE = "OWN";
 /** How long what was started waits to be taken: half the life of the mark an address carries (hub preview-access.ts `LOAD_MARK_MS`). Our call. */
 const AHEAD_MS = 30_000;
 
@@ -68,6 +70,7 @@ const start = (said: {
   keyHere: string;
   kept: string;
   name: string;
+  ownHere: string;
   protocols: string[];
   socket: string;
   waitMs: number;
@@ -112,6 +115,15 @@ const start = (said: {
     },
   };
   window.cawcoTabAhead = ahead;
+  // The frame no other window reaches (lone-frame.svelte.ts), and whether this browser keeps it so.
+  const host = document.createElement("div");
+  const root = host.attachShadow({ mode: "closed" });
+  const before = window.length;
+  root.append(document.createElement("iframe"));
+  document.documentElement.append(host);
+  const alone = window.length === before;
+  host.remove();
+  root.replaceChildren();
   const load = (src: string) => {
     if (!("moveBefore" in Element.prototype && ahead.address)) {
       return;
@@ -120,8 +132,12 @@ const start = (said: {
     const scheme = document.documentElement.classList.contains("dark")
       ? "dark"
       : "light";
-    node.style.cssText = `position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;pointer-events:none;color-scheme:${scheme}`;
-    node.name = said.name;
+    host.style.cssText = `position:fixed;inset:0;opacity:0;pointer-events:none;color-scheme:${scheme}`;
+    node.style.cssText = "position:absolute;width:100%;height:100%;border:0";
+    node.name = said.name.replace(
+      said.ownHere,
+      crypto.getRandomValues(new Uint32Array(4)).join("-")
+    );
     node.src = src;
     const words: MessageEvent[] = [];
     const listen = (event: MessageEvent) => {
@@ -134,8 +150,10 @@ const start = (said: {
     };
     const made: MadeFrame = {
       heard: words,
+      host,
       loaded: false,
       node,
+      root,
       src,
       stop: () => {
         removeEventListener("message", listen);
@@ -145,20 +163,25 @@ const start = (said: {
     addEventListener("message", listen);
     node.addEventListener("load", loaded);
     // On the root: the answer may come before the parser has made the body.
-    document.documentElement.append(node);
+    root.append(node);
+    document.documentElement.append(host);
     ahead.frame = made;
     // A pane that never comes to it (its artifact is gone) leaves no page running unseen.
     setTimeout(() => {
       if (ahead.frame === made) {
         ahead.frame = null;
         made.stop();
-        node.remove();
+        host.remove();
       }
     }, said.waitMs);
   };
   ahead.address = fetch(said.ask, {
     method: "POST",
-    headers: key === null ? {} : { [said.header]: key },
+    headers: {
+      "content-type": "application/json",
+      ...(key === null ? {} : { [said.header]: key }),
+    },
+    body: JSON.stringify({ alone }),
   })
     .then((answer): Promise<FrameAhead> | null =>
       answer.ok ? answer.json() : null
@@ -181,7 +204,11 @@ export const tabAheadScript = (id: string, socket: string): string =>
     keyHere: KEY_HERE,
     kept: PAGE_KEY_KEPT,
     // Its head's room comes with the pane's hello, before the page is shown.
-    name: framePlaceName({ headed: true, bareScroll: true, headRoom: 0 }),
+    name: framePlaceName(
+      { headed: true, bareScroll: true, headRoom: 0 },
+      OWN_HERE
+    ),
+    ownHere: OWN_HERE,
     protocols: keyedProtocols(KEY_HERE),
     socket,
     waitMs: AHEAD_MS,

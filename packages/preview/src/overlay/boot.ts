@@ -15,7 +15,7 @@
 
 import { pageElementOf } from "@cawco/core/house-edge";
 import { CARDS_HOST } from "@cawco/core/house-root";
-import { OPENED_PARAM } from "@cawco/core/page-writes";
+import { loadOf, OPENED_PARAM } from "@cawco/core/page-writes";
 import { FRAMED_PARAM, LOAD_MARK_PARAM } from "@cawco/core/preview/routes";
 import { hold, isHeld } from "./hold";
 
@@ -207,19 +207,24 @@ export function holdPlace(): void {
 /**
  * What CawCo put on this document's address for itself, taken off it
  * before any script of the page's runs (overlay.ts), so the page never
- * reads it as its own: the person's load mark (core `LOAD_MARK_PARAM`),
+ * reads it as its own: the person's load mark (core `LOAD_MARK_PARAM`,
+ * `loadOf`),
  * which the preview server spent as it served the document, its word
  * that a page frames it only to show it (core `FRAMED_PARAM`), and that a
  * window of the app's holds it (core `OPENED_PARAM`).
  */
 export function takeOwnAddress(): void {
   const url = new URL(location.href);
+  const load = loadOf(url.pathname);
+  if (load) {
+    url.pathname = load.place;
+  }
   const own = [LOAD_MARK_PARAM, FRAMED_PARAM, OPENED_PARAM];
   const marked = own.some((name) => url.searchParams.has(name));
   for (const name of own) {
     url.searchParams.delete(name);
   }
-  if (marked) {
+  if (marked || load) {
     history.replaceState(
       history.state,
       "",

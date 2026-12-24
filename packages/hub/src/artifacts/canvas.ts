@@ -45,7 +45,8 @@ import type { ArtifactDocs } from "./docs";
  * shows it (`?embed=1`), so its overlay runs inside that page's frame, joins
  * the canvas's doc as no screen, and the page draws it read-only. `ticket`:
  * the load's one-time ticket for the canvas's write key (core
- * page-writes.ts), which its comments are kept by.
+ * page-writes.ts), which its comments are kept by; `unseen`, as core
+ * `InjectedAs` says it.
  */
 export async function serveCanvas(
   artifactId: string,
@@ -56,7 +57,11 @@ export async function serveCanvas(
     session?: string;
     state: string;
   },
-  { embed, ticket }: { embed: boolean; ticket?: string | undefined }
+  {
+    embed,
+    ticket,
+    unseen,
+  }: { embed: boolean; ticket?: string | undefined; unseen: boolean }
 ): Promise<Response> {
   if (pathname === "/") {
     return new Response(
@@ -69,7 +74,7 @@ export async function serveCanvas(
           ...(embed ? { embed: "1" } : {}),
         },
         undefined,
-        { ticket }
+        { ticket, unseen }
       ),
       {
         headers: {

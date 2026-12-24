@@ -361,7 +361,9 @@
       !(visible && active && shown === "preview" && kept?.from === "files") ||
       splitExpand?.expanded ||
       !(target instanceof Element && surfaceHost?.contains(target)) ||
-      target.closest("iframe, input, textarea, [contenteditable='true']")
+      target.closest(
+        "iframe, [data-lone-frame], input, textarea, [contenteditable='true']"
+      )
     ) {
       return;
     }

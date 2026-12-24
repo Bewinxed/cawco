@@ -120,9 +120,11 @@ const PLACE_NAME = "cawco-place:";
  * runs, in its head and before its first paint (preview overlay `takePlace`),
  * where the hello that says the same comes only once the page has loaded,
  * and a page laid out before it moved as the hello stood it in its place.
+ * `own`, a part no one can guess, for a frame no other window may find by its
+ * name (dashboard lone-frame.svelte.ts).
  */
-export const framePlaceName = (place: FramePlace): string =>
-  `${PLACE_NAME}${JSON.stringify(place)}`;
+export const framePlaceName = (place: FramePlace, own?: string): string =>
+  `${PLACE_NAME}${JSON.stringify(own === undefined ? place : { ...place, own })}`;
 
 /** The place a frame's name says ({@link framePlaceName}); null for any other name. */
 export function framePlaceOf(name: string): FramePlace | null {

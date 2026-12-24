@@ -170,6 +170,8 @@ export const composePage = (
     framed: { revision: number } | null;
     versioned: boolean;
     writeTicket: string | null;
+    /** Its overlay and its key script stand at the ticket's own path (preview proxy.ts `InjectedAs`), and `overlayAt` is left. */
+    unseen: boolean;
   }
 ): { body: string; links: string } => {
   const injected = injectOverlay(
@@ -182,7 +184,7 @@ export const composePage = (
         : { state: row.seedState }),
     },
     row.programHash ?? pageHash(html),
-    { ticket: at.writeTicket ?? undefined }
+    { ticket: at.writeTicket ?? undefined, unseen: at.unseen }
   ).replace(
     `<script src="${OVERLAY_PATH}"`,
     `<script crossorigin src="${at.overlayAt}"`

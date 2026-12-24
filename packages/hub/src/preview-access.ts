@@ -178,7 +178,9 @@ type TicketBody = z.infer<typeof TicketBodySchema>;
 const LoadBodySchema = TicketBodySchema.extend({
   /** The artifact it loads, where the hub was asked for that one's address. */
   a: z.string().optional(),
-  /** The origin (its key) the entry sends the browser on to. */
+  /** The dashboard loads it in a frame no other window reaches (core page-writes.ts), as it said on asking. */
+  alone: z.boolean().optional(),
+  /** The one origin (its key) it is for: where the entry sends the browser on to, or the artifact's address. */
   o: z.string().optional(),
 });
 
@@ -320,14 +322,16 @@ const pathOf = (place: string): string =>
  * How long a load's mark stands: the entry's redirect is followed at once.
  * Our call, a ticket's own life.
  */
-const LOAD_MARK_MS = TICKET_MS;
+export const LOAD_MARK_MS = TICKET_MS;
 
 /**
  * A mark that a document load is the person's own (core `LOAD_MARK_PARAM`):
  * the one an entry sends the browser on to, minted as `asker`'s ticket is
  * spent, or a frame of an artifact, minted as the dashboard asks where to
  * load it. Signed apart from every ticket, good for {@link LOAD_MARK_MS} and
- * once, and bound to that device and to `to`, the artifact or the origin.
+ * once, and bound to that device and to `to`, the artifact or the origin:
+ * both for a load that stands alone (`alone`, core page-writes.ts), which
+ * plain http's pages are ticketed by and by nothing else.
  * For a paired browser it is the only thing that makes a load the person's:
  * the pass is sent to every port of its host and the rest of a request is
  * whatever its sender writes, so a mark is minted for a request that showed
@@ -339,11 +343,13 @@ const LOAD_MARK_MS = TICKET_MS;
  */
 export const mintLoadMark = (
   { deviceId, page }: Asker,
-  to: { artifact: string } | { origin: string },
+  to: { alone?: boolean; artifact?: string; origin?: string },
   now = Date.now()
 ): string => {
   const body: z.infer<typeof LoadBodySchema> = {
-    ...("artifact" in to ? { a: to.artifact } : { o: to.origin }),
+    ...(to.artifact === undefined ? {} : { a: to.artifact }),
+    ...(to.origin === undefined ? {} : { o: to.origin }),
+    ...(to.alone ? { alone: true } : {}),
     d: deviceId,
     k: page,
     n: randomBytes(16).toString("base64url"),
@@ -364,7 +370,7 @@ export const spendLoadMark = (
   pass: Pick<LivePass, "deviceId" | "instanceId">,
   origin: string,
   now = Date.now()
-): Omit<WriteGrant, "words"> | null => {
+): (WriteGrant & { alone: boolean }) | null => {
   const body = opened(mark, "load", LoadBodySchema);
   return body &&
     pass.instanceId === null &&
@@ -373,7 +379,11 @@ export const spendLoadMark = (
     body.e > now &&
     body.i >= STARTED_AT &&
     spendName(body.n, body.e, now)
-    ? { page: body.k, ...(body.a === undefined ? {} : { artifact: body.a }) }
+    ? {
+        alone: body.alone === true,
+        page: body.k,
+        ...(body.a === undefined ? {} : { artifact: body.a }),
+      }
     : null;
 };
 

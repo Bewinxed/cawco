@@ -104,6 +104,8 @@ import {
 import { readDraft } from "@cawco/core/unsent-words";
 import { commentWords } from "@cawco/core/words/comments";
 import { cutShort } from "@cawco/core/words/helpers";
+import { pageWritesWords } from "@cawco/core/words/page-writes";
+import { answerElsewhere } from "./answer-elsewhere";
 import { answerAsks } from "./answers";
 import { artifact, type Link } from "./artifact";
 import { startAsks } from "./asks";
@@ -863,6 +865,13 @@ function failed(
   message: string
 ) {
   post("cawco:error", { message: cutShort(message, 300), of });
+  if (
+    alone &&
+    seededId &&
+    (message === pageWritesWords.notKept || message === pageWritesWords.notSent)
+  ) {
+    answerElsewhere(seededId);
+  }
 }
 
 /** What of the page's state its document shows and its script reads and writes (page-state.ts). */

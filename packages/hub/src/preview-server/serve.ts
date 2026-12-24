@@ -27,6 +27,7 @@ import {
   opensAsFile,
 } from "@cawco/core/file-viewer";
 import {
+  loadOf,
   OPENED_PARAM,
   ROUND_PARAM,
   ROUND_PATH,
@@ -282,7 +283,8 @@ const markedLoad = (request: Request): boolean =>
  * that showed the dashboard's page key had minted: its pass is sent to every
  * port of the host, and a program there writes whatever `Sec-Fetch-*` it
  * likes. On plain http, where a browser tells no load from another and keeps
- * no opener policy, the mark grants the person's comments and no pick. The
+ * no opener policy, only a mark that says the dashboard's frame stands alone
+ * grants one, a trusted hub's too (core page-writes.ts). Elsewhere the
  * app's load and a trusted hub's are theirs as the browser says it
  * ({@link ticketedLoad}), or as their entry marked it ({@link markedLoad}).
  */
@@ -296,26 +298,27 @@ const personsLoad = (
   if (!pass || pass.instanceId !== null) {
     return null;
   }
-  if (pass.browser) {
-    const words = vouchesNone(new URL(request.url).origin);
-    const marked =
-      mark !== null && (words || markedLoad(request))
-        ? spendLoadMark(mark, pass, key)
-        : null;
-    return marked && { ...marked, words };
+  const plain = vouchesNone(new URL(request.url).origin);
+  // Spent whatever grants the load: the page's script reads the address it came by.
+  const marked =
+    mark !== null && (plain || markedLoad(request))
+      ? spendLoadMark(mark, pass, key)
+      : null;
+  if (plain) {
+    return marked?.alone ? marked : null;
   }
-  return ticketedLoad(request, dashboards) ||
-    (mark !== null && markedLoad(request) && spendLoadMark(mark, pass, key))
-    ? { page: null, words: false }
-    : null;
+  if (pass.browser) {
+    return marked;
+  }
+  return marked || ticketedLoad(request, dashboards) ? { page: null } : null;
 };
 
 /**
  * `received` with what CawCo put on its address taken off: the person's load
- * mark (core `LOAD_MARK_PARAM`), null when it carries none; whether a window
- * that opened it holds it (core `OPENED_PARAM`); and whether it is
- * a frame's load of a page another page only shows (core `FRAMED_PARAM`): in
- * a tab of its own the same address is the page's.
+ * mark (core `LOAD_MARK_PARAM`, `underLoad`), null when it carries none;
+ * whether a window that opened it holds it (core `OPENED_PARAM`); and whether
+ * it is a frame's load of a page another page only shows (core
+ * `FRAMED_PARAM`): in a tab of its own the same address is the page's.
  */
 const withoutMarks = (
   received: Request
@@ -326,11 +329,15 @@ const withoutMarks = (
   request: Request;
 } => {
   const url = new URL(received.url);
-  const mark = url.searchParams.get(LOAD_MARK_PARAM);
+  const load = loadOf(url.pathname);
+  const mark = load?.secret ?? url.searchParams.get(LOAD_MARK_PARAM);
   const opened = url.searchParams.has(OPENED_PARAM);
   const shown = url.searchParams.has(FRAMED_PARAM);
   if (mark === null && !(shown || opened)) {
     return { framed: false, mark, opened, request: received };
+  }
+  if (load) {
+    url.pathname = load.place;
   }
   url.searchParams.delete(LOAD_MARK_PARAM);
   url.searchParams.delete(FRAMED_PARAM);
@@ -381,10 +388,11 @@ const noServiceWorker = (): Response =>
  * a frame on an origin of that load's own (db/previews.ts `loadOrigin`,
  * which the dashboard frames each one on), never on an origin another
  * frame of the same page could stand on in the same window, nor once its
- * page was handed its key there (keyed-loads.ts).
+ * page was handed its key there (keyed-loads.ts). A browser on plain http
+ * says neither, and every load ticketed there is a frame's.
  */
 const ownLoad = (request: Request, key: string): boolean =>
-  request.headers.get("sec-fetch-dest") !== "iframe" ||
+  request.headers.get("sec-fetch-dest") === "document" ||
   (isLoadOrigin(key) && !wasKeyed(key));
 
 /** What a load of a folder preview, `granted` its page's write key, keeps of it: all where the load is its page's own ({@link ownLoad}). */
@@ -402,6 +410,8 @@ interface LoadedAs {
   pass: LivePass | null;
   /** What the person's load of it is granted of its write key ({@link personsLoad}); null for any other load. */
   ticketed: WriteGrant | null;
+  /** On plain http, where the scripts of a ticketed load stand at paths no cache holds (core `underLoad`). */
+  unseen: boolean;
 }
 
 /** A file's headers, `type` its content type: kept for good at its folder's key (`versioned`), never kept at any other address. */
@@ -1086,7 +1096,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     pathname: string,
     owner: string,
     reachedAt: URL,
-    { framed, pass, ticketed }: LoadedAs,
+    { framed, pass, ticketed, unseen }: LoadedAs,
     mount = "/"
   ): Promise<Response> {
     const versioned = versionedFile(pathname);
@@ -1145,6 +1155,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       mount,
       overlayAt,
       pathname,
+      unseen,
       versioned: versioned !== null,
       writeTicket: writeTicket ?? null,
     });
@@ -1190,7 +1201,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     request: Request,
     row: FolderRow,
     url: URL,
-    { framed, ticketed }: LoadedAs
+    { framed, ticketed, unseen }: LoadedAs
   ): Promise<Response> {
     const root = await folderRootOf(row);
     if (root instanceof Response) {
@@ -1228,6 +1239,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     const page = injectOverlay(html, folderData(row), pageHash(html), {
       script,
       ticket,
+      unseen,
     });
     headers.set(...OPENER_POLICY);
     if (ticket !== undefined) {
@@ -1533,7 +1545,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
   async function canvasPage(
     artifactId: string,
     pathname: string,
-    { ticketed }: LoadedAs,
+    { ticketed, unseen }: LoadedAs,
     embed = false
   ): Promise<Response> {
     const document = pathname === "/";
@@ -1547,7 +1559,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         maps: row?.seedMaps ?? "{}",
         state: row?.seedState ?? "",
       }),
-      { embed, ticket }
+      { embed, ticket, unseen }
     );
     return ticket === undefined ? answer : asTicketed(answer, OPENER_POLICY);
   }
@@ -1698,20 +1710,27 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
    * page's write key handed to its overlay's witness, once, against the
    * load's ticket, for an artifact this origin serves, and only to the
    * browser's own load of a script (`Sec-Fetch-Dest: script`, which no
-   * `fetch` sends, and no browser on plain http), whose text no script of
-   * the page's can read; never kept. Anything else is a script that hands
-   * nothing.
+   * `fetch` sends), whose text no script of the page's can read; never kept.
+   * A browser on plain http says no such thing: there the ticket stands in
+   * the script's path (`secret`, core `underLoad`), and the page the ticket
+   * is in was served to a window no script reaches. Anything else is a
+   * script that hands nothing. The key goes to the setter the witness stood
+   * alone: where the overlay never ran, no global is left holding it.
    */
-  const keyScript = (request: Request, url: URL, key: string): Response => {
+  const keyScript = (
+    request: Request,
+    url: URL,
+    key: string,
+    secret: string | null
+  ): Response => {
     const headers = {
       "cache-control": "no-store",
       "content-type": "text/javascript",
     };
-    const ticket = url.searchParams.get(WRITE_TICKET_PARAM);
+    const plain = vouchesNone(url.origin);
+    const ticket = plain ? secret : url.searchParams.get(WRITE_TICKET_PARAM);
     const redeemed =
-      ticket &&
-      (request.headers.get("sec-fetch-dest") === "script" ||
-        vouchesNone(url.origin))
+      ticket && (plain || request.headers.get("sec-fetch-dest") === "script")
         ? redeemTicket(ticket)
         : null;
     if (!(redeemed && env.store.servedOn(redeemed.artifact, key))) {
@@ -1724,7 +1743,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       );
     }
     return new Response(
-      `window[${JSON.stringify(WRITE_KEY_GLOBAL)}]=${JSON.stringify(redeemed.key)};`,
+      `Object.getOwnPropertyDescriptor(window,${JSON.stringify(WRITE_KEY_GLOBAL)})?.set?.call(window,${JSON.stringify(redeemed.key)});`,
       { headers }
     );
   };
@@ -1794,9 +1813,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
    * What a load of the person's, `granted` its page's write key, keeps of it
    * where the page is a machine's app on origin `key`: all in a tab of its own alone, as every frame of it stands on
    * the one origin and any of them reaches another's window; and only where
-   * its app registered no service worker (workers.ts). On plain http, whose
-   * browser names no tab, a grant of the person's comments goes to either:
-   * any script there writes them already.
+   * its app registered no service worker (workers.ts). None on plain http,
+   * whose browser names no tab.
    */
   const ticketsMachine = (
     request: Request,
@@ -1805,7 +1823,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     granted: WriteGrant | null
   ): WriteGrant | null =>
     granted &&
-    (granted.words || request.headers.get("sec-fetch-dest") === "document") &&
+    request.headers.get("sec-fetch-dest") === "document" &&
     !hasWorker(key, passOf(request, lock, key)?.deviceId ?? null)
       ? granted
       : null;
@@ -1823,7 +1841,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
   /**
    * The dashboard paired browser `deviceId` holds its page's key at, where a
    * tab at `at` is sent round by it: one that browser reaches
-   * (preview-dashboards.ts), on the tab's own host before any other.
+   * (preview-dashboards.ts), on the tab's own host before any other. A
+   * trusted hub's browser (null) holds none, and any it reaches lets it in.
    */
   const dashboardOf = (
     deviceId: string | null,
@@ -1834,7 +1853,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       ? env.store
           .pageKeyOrigins(deviceId)
           .filter((origin) => reached.includes(origin))
-      : [];
+      : reached;
     return (
       held.find((origin) => new URL(origin).hostname === at.hostname) ?? held[0]
     );
@@ -1933,6 +1952,47 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     return roundPage(to.href);
   };
 
+  /**
+   * The person's tab on plain http at an artifact's own address, sent to the
+   * artifact's own tab on the dashboard as {@link sentRound} sends one: a
+   * page takes answers there in the dashboard's frame alone (core
+   * page-writes.ts). Its browser doesn't say what loads, so the page that
+   * sends it on looks: a frame, the Apple app's web view, and a window the
+   * app opened go on to the page as it is. Null for any other load.
+   */
+  const toFramedTab = (
+    request: Request,
+    url: URL,
+    key: string,
+    lock: PassCheck
+  ): Response | null => {
+    if (
+      !vouchesNone(url.origin) ||
+      request.method !== "GET" ||
+      !request.headers.get("accept")?.includes("text/html")
+    ) {
+      return null;
+    }
+    const pass = passOf(request, lock, key);
+    const loaded = loadedAt(key, url.pathname);
+    return pass &&
+      loaded?.kind === "page" &&
+      pass.instanceId === null &&
+      (pass.browser || pass.deviceId === null)
+      ? toOwnTab(url, pass.deviceId, loaded)
+      : null;
+  };
+
+  /** The person's tab sent on before its page is served: to the dashboard ({@link toFramedTab}), or round ({@link sentRound}); null for any other load. */
+  const sentElsewhere = async (
+    request: Request,
+    url: URL,
+    key: string,
+    lock: PassCheck
+  ): Promise<Response | null> =>
+    toFramedTab(request, url, key, lock) ??
+    (await sentRound(request, url, key, lock));
+
   /** A tab sent round ({@link sentRound}), sent back to its page, marked as the person's load. */
   const sentBack = (
     request: Request,
@@ -1978,11 +2038,12 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     request: Request,
     url: URL,
     key: string,
-    lock: PassCheck
+    lock: PassCheck,
+    mark: string | null
   ): Response | null => {
     switch (url.pathname) {
       case WRITE_KEY_SCRIPT_PATH:
-        return keyScript(request, url, key);
+        return keyScript(request, url, key, mark);
       case ROUND_PATH:
         return sentBack(request, url, key, lock);
       case UNSENT_PATH:
@@ -2038,12 +2099,13 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       ticketed: framed
         ? null
         : personsLoad(request, mark, pass, key, env.parents()),
+      unseen: vouchesNone(url.origin),
     };
     const found =
       workerAsked(request, key, lock) ??
-      keysPath(request, url, key, lock) ??
+      keysPath(request, url, key, lock, mark) ??
       (mark === null && !opened
-        ? await sentRound(request, url, key, lock)
+        ? await sentElsewhere(request, url, key, lock)
         : null) ??
       (await byId(request, url, key, as));
     if (found) {
@@ -2124,14 +2186,15 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
 
 /**
  * The page that sends its tab round by `address` before any script of the
- * app's runs; a window another of the app's opened and holds goes on to the
- * page as it is instead (core `OPENED_PARAM`). A script of the app's that
+ * app's runs; a window another of the app's opened and holds, a frame, and
+ * the Apple app's web view on its way to a dashboard's tab (not `hashed`) go
+ * on to the page as it is instead (core `OPENED_PARAM`). A script of the app's that
  * reads `address` here can only send a tab round by it. The page's own hash
  * goes along (`hashed`), but to an address that has one.
  */
 const roundPage = (address: string, hashed = true): Response =>
   new Response(
-    `<!doctype html><meta name="color-scheme" content="light dark"><script>if(opener){const u=new URL(location.href);u.searchParams.set(${JSON.stringify(OPENED_PARAM)},"1");location.replace(u.href)}else{location.replace(${JSON.stringify(address)}${hashed ? "+location.hash" : ""})}</script>`,
+    `<!doctype html><meta name="color-scheme" content="light dark"><script>if(opener||top!==self${hashed ? "" : "||window.webkit?.messageHandlers?.cawco"}){const u=new URL(location.href);u.searchParams.set(${JSON.stringify(OPENED_PARAM)},"1");location.replace(u.href)}else{location.replace(${JSON.stringify(address)}${hashed ? "+location.hash" : ""})}</script>`,
     {
       headers: {
         "cache-control": "no-store",

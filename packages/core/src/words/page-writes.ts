@@ -10,6 +10,13 @@ export const pageWritesWords = {
   /** What a framed page's own script hears of a write: the page is only shown there, and keeps nothing. */
   onlyShown:
     "This page is only shown here: it keeps its answers in the artifact panel and in a tab of its own.",
+  /** The person pressed on a page that holds no write key, one that loaded itself again in its frame: what they do instead. */
+  notKept: "That answer wasn't kept. Reload the page and answer again.",
+  /** Their Send there. */
+  notSent: "Nothing was sent. Reload the page and send again.",
+  /** The same press in a window of its own, which holds no key either: the link that takes them to where the page is answered. */
+  answerInCawCo: "Nothing is kept from this window.",
+  answerInCawCoLink: "Open in CawCo to answer",
   /** The hub's refusal of a comment, a reply, a resolve or a deletion from a doc socket that holds no page's write key (hub artifacts gate.ts). */
   unkeyedWords:
     "A comment on a page is the person's own words: a script on the page writes, changes and deletes none.",

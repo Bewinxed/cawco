@@ -862,7 +862,6 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     originKeyOf,
     sharedKeyOf,
     browserKeyOf,
-    frameOrigin,
     embedKeyOf,
     frameKey,
     shownFrame,

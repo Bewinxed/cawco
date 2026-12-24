@@ -65,6 +65,8 @@ import {
 } from "@cawco/core/page-writes";
 import { cutShort } from "@cawco/core/words/helpers";
 import { pageWritesWords } from "@cawco/core/words/page-writes";
+import { hmac } from "@noble/hashes/hmac.js";
+import { sha256 } from "@noble/hashes/sha2.js";
 import { IndexeddbPersistence } from "y-indexeddb";
 import { readAuthMessage } from "y-protocols/auth";
 import { messageAuth, WebsocketProvider } from "y-websocket";
@@ -135,34 +137,21 @@ const credits: Credits = new Map();
 /** When the witness last told of a press that rubs ink out (`performance.now()`). */
 let rubbedAt = Number.NEGATIVE_INFINITY;
 
-/** Whether the hub keeps the person's words from this page (core page-writes.ts): it holds its key, or stands where a browser vouches for no load. */
+/** Whether the hub keeps the person's words from this page (core page-writes.ts): it holds its key, or the Apple app shows it on plain http. */
 const vouches = (): boolean =>
   writeKey !== null ||
-  (!!trust && vouchesNone(`${trust.said.protocol}//${trust.said.host}`));
+  (!!trust?.said.app &&
+    vouchesNone(`${trust.said.protocol}//${trust.said.host}`));
 
 const textEncoder = new TextEncoder();
-/** The page's write key as an HMAC key, once the witness handed one. */
-let sealKey: Promise<CryptoKey> | null = null;
-/**
- * The witness handed a key, but this context seals nothing (Web Crypto
- * stands only in a secure context: a preview on plain HTTP): the device's
- * copy is never taken, and a Send carries its writes unsealed, whose picks
- * the hub keeps only from the socket.
- */
-let unsealable = false;
-/** `bytes` sealed with the page's write key: its HMAC-SHA256, base64url (hub artifacts/write-key.ts reads it). */
-const sealOf = async (bytes: Uint8Array): Promise<string | null> => {
-  if (!sealKey) {
-    return null;
-  }
-  const mac = new Uint8Array(
-    await crypto.subtle.sign("HMAC", await sealKey, new Uint8Array(bytes))
-  );
-  return bytesToBase64(mac)
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replaceAll("=", "");
-};
+/** `bytes` sealed with the page's write key: its HMAC-SHA256, base64url (hub artifacts/write-key.ts reads it); null where the worker holds none. By noble: Web Crypto stands in no page on plain http. */
+const sealOf = (bytes: Uint8Array): string | null =>
+  writeKey === null
+    ? null
+    : bytesToBase64(hmac(sha256, textEncoder.encode(writeKey), bytes))
+        .replaceAll("+", "-")
+        .replaceAll("/", "_")
+        .replaceAll("=", "");
 
 /** The origins of the transactions the worker makes for the page. */
 const PAGE = Symbol("page");
@@ -323,7 +312,7 @@ const SEAL = "cawco-seal";
 const SEALED = ["state", "pins", "entries", "resolves", "gone"] as const;
 
 /** What a doc holds of the person's ({@link SEALED}) sealed with the page's write key; null where the worker holds none. */
-const personsSeal = (of: Doc): Promise<string | null> =>
+const personsSeal = (of: Doc): string | null =>
   sealOf(
     textEncoder.encode(
       canonical(SEALED.map((name) => of.getMap(name).toJSON()))
@@ -341,10 +330,7 @@ const personsSeal = (of: Doc): Promise<string | null> =>
  * socket without one, refuses what it would add.
  */
 const deviceCopyHolds = async (name: string): Promise<boolean> => {
-  if (unsealable) {
-    throw new Error("This page can't seal its device copy here.");
-  }
-  if (!sealKey) {
+  if (writeKey === null) {
     return true;
   }
   const staging = new Doc();
@@ -355,7 +341,7 @@ const deviceCopyHolds = async (name: string): Promise<boolean> => {
     await read.whenSynced;
     const none = SEALED.every((map) => staging.getMap(map).size === 0);
     const sealed: unknown = await read.get(SEAL);
-    const holds = none || sealed === (await personsSeal(staging));
+    const holds = none || sealed === personsSeal(staging);
     if (!holds) {
       await read.clearData();
     }
@@ -367,11 +353,11 @@ const deviceCopyHolds = async (name: string): Promise<boolean> => {
 
 /** The device copy's seal kept current: written as what it stands for changes, whoever changed it. */
 const keepSealed = (own: IndexeddbPersistence, of: Doc) => {
-  if (!sealKey) {
+  if (writeKey === null) {
     return;
   }
   const seal = async () => {
-    const sealed = await personsSeal(of);
+    const sealed = personsSeal(of);
     if (sealed !== null && kept === own) {
       await own.set(SEAL, sealed);
     }
@@ -483,8 +469,8 @@ const takeOld = async () => {
     if (!(await old.wasTaken("rest")) && oneDoc(old.doc, doc)) {
       const state = canonical(old.doc.getMap("state").toJSON());
       const picked =
-        sealKey !== null &&
-        (await old.get(SEAL)) === (await sealOf(textEncoder.encode(state)));
+        writeKey !== null &&
+        (await old.get(SEAL)) === sealOf(textEncoder.encode(state));
       carryOver(
         old.doc,
         doc,
@@ -598,7 +584,13 @@ const connect = () => {
 const refused = (reason: string) => {
   const refusedCopy = kept;
   replaceDoc(generation + 1);
-  post({ type: "refused", generation, reason });
+  // The worker writes no pick but the person's press made: the hub's words for a script's are not said to them.
+  post({
+    type: "refused",
+    generation,
+    reason:
+      reason === pageWritesWords.unkeyedPick ? pageWritesWords.notKept : reason,
+  });
   (refusedCopy?.clearData() ?? Promise.resolve())
     .catch(() => undefined)
     .then(() => {
@@ -740,10 +732,10 @@ const keyFor = (at: Extract<ToWorker, { type: "join" }>): string | null => {
 };
 
 /** What the doc holds that the hub isn't known to, as a Send carries it: base64, sealed where the worker holds the key. */
-const sealedUnheard = async (): Promise<string> => {
+const sealedUnheard = (): string => {
   const update = unheardWrites();
   const writes = bytesToBase64(update);
-  const seal = await sealOf(update);
+  const seal = sealOf(update);
   return seal === null ? writes : sealedWrites(writes, seal);
 };
 
@@ -793,7 +785,7 @@ const send = async (
         body: JSON.stringify({
           ...(text ? { text } : {}),
           ...(isSendControl(control) ? { control } : {}),
-          writes: await sealedUnheard(),
+          writes: sealedUnheard(),
         }),
         signal: abort.signal,
       }).catch(() => null);
@@ -847,9 +839,7 @@ const said = (message: ToWorker) => {
       provider?.connect();
       return;
     case "writes":
-      sealedUnheard().then((writes) =>
-        post({ type: "writes", id: message.id, writes })
-      );
+      post({ type: "writes", id: message.id, writes: sealedUnheard() });
       return;
     case "send":
       send(message.text, message.control).then((outcome) =>
@@ -883,7 +873,7 @@ const said = (message: ToWorker) => {
   }
 };
 
-/** The page's write key, as the witness handed it once: its seal made from it, where this context can make one. */
+/** The page's write key, as the witness handed it once. */
 let keyTaken = false;
 const tookKey = (key: string | null) => {
   if (keyTaken || !trust?.said.keyed) {
@@ -891,17 +881,6 @@ const tookKey = (key: string | null) => {
   }
   keyTaken = true;
   writeKey = key;
-  if (key !== null && !globalThis.crypto?.subtle) {
-    unsealable = true;
-  } else if (key !== null) {
-    sealKey = crypto.subtle.importKey(
-      "raw",
-      textEncoder.encode(key),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"]
-    );
-  }
   keyCame();
 };
 

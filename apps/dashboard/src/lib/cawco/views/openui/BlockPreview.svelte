@@ -47,7 +47,8 @@
   import { theme } from "#lib/theme.svelte.js";
   import FrameDown from "../../preview/FrameDown.svelte";
   import { type Down, hearDown } from "../../preview/frame-down";
-  import { entryTo, turnedAwayWords } from "../../preview/pass";
+  import LoneFrame from "../../preview/LoneFrame.svelte";
+  import { enterFrame, turnedAwayWords } from "../../preview/pass";
   import { blockActsHere } from "../../transcript/block-acts.svelte";
   import BlockDesign from "./BlockDesign.svelte";
   import BlockPreviewFrame from "./BlockPreviewFrame.svelte";
@@ -144,7 +145,7 @@
     });
   });
 
-  let frame = $state<HTMLIFrameElement>();
+  let frame = $state<HTMLIFrameElement | null>(null);
   let served = $state<{ origin: string; src: string } | null>(null);
   let problem = $state<string | null>(null);
   let loaded = $state(false);
@@ -153,6 +154,8 @@
 
   /** Each asks where the page is served again: an HTML page's address is one load's alone (core page-writes.ts), and another load takes another. */
   let loads = $state(0);
+  /** An entry beside the frame let the page in, which loads again by it: turned away once more, it says so. */
+  let entered = false;
   /** The window this address was first loaded in: another is the frame moved in the page, which loads it again. */
   let heldBy: Window | null = null;
 
@@ -239,7 +242,8 @@
     if (!at) {
       return;
     }
-    let entered = false;
+    let turned = entered;
+    entered = false;
     const heard = (event: MessageEvent) => {
       if (
         event.source !== frame?.contentWindow ||
@@ -249,14 +253,17 @@
       ) {
         return;
       }
-      if (entered) {
+      if (turned) {
         problem = turnedAwayWords(at.origin);
         return;
       }
-      entered = true;
-      entryTo(at.origin, new URL(at.src).pathname).then((entry) => {
+      turned = true;
+      enterFrame(at.origin, new URL(at.src).pathname).then((entry) => {
         if ("refused" in entry) {
           problem = entry.refused;
+        } else if (entry.url === null) {
+          entered = true;
+          loads += 1;
         } else if (frame) {
           frame.src = entry.url;
         }
@@ -315,16 +322,14 @@
         place="files:block-preview"
       >
         {#if served}
-          <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: its load greets the page. -->
-          <!-- biome-ignore lint/security/useIframeSandbox: a page CawCo serves on its own preview origin, which needs scripts and that origin to run; with both a sandbox holds nothing back. -->
-          <iframe
-            bind:this={frame}
-            class="block size-full border-0"
-            loading="lazy"
+          <LoneFrame
+            class="block size-full"
+            lazy
             onload={hello}
             src={served.src}
             title={transcriptWords.blockPageFrame(title)}
-          ></iframe>
+            bind:frame
+          />
         {/if}
       </SkeletonOf>
       {#if down}

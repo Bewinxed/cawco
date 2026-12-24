@@ -45,6 +45,7 @@ import { getMeta, setMeta } from "@cawco/core/doc-meta";
 import { DOC_REPLACED, replacedMessage } from "@cawco/core/doc-swap";
 import { writeStateFile } from "@cawco/core/state-file";
 import { docSwapWords } from "@cawco/core/words/doc-swap";
+import { pageWritesWords } from "@cawco/core/words/page-writes";
 import { previewFailed } from "@cawco/preview/proxy";
 import { problemResponse } from "elysia/error";
 import { createDecoder, readVarUint, readVarUint8Array } from "lib0/decoding";
@@ -462,7 +463,10 @@ export const takeSentWrites = (
     });
     if (why) {
       notKept(artifactId, "a page's Send", why);
-      return why;
+      // The person pressed Send on it: the script's words are not theirs.
+      return why === pageWritesWords.unkeyedPick
+        ? pageWritesWords.notKept
+        : why;
     }
   }
   return null;

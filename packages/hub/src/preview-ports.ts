@@ -18,7 +18,7 @@ import {
 import { problem } from "elysia";
 import { FLEET_PORTS, PREVIEW_PORTS, PREVIEW_PORTS_TEXT } from "./config";
 import { isLoadOrigin, type PreviewsDb } from "./db/previews";
-import { SESSION_PASS_MS } from "./preview-access";
+import { LOAD_MARK_MS, SESSION_PASS_MS } from "./preview-access";
 import { HOP } from "./preview-origin";
 
 /** How long a port the preview server found another program holding is passed over: a session's pass ticket's life, as long as a vacant port is held. Our call. */
@@ -52,6 +52,28 @@ export function createPreviewPorts({
 }: PreviewPortsEnv) {
   /** Ports the preview server found another program holding, until when each is passed over. */
   const elsewhere = new Map<number, number>();
+  /**
+   * Each load's own origin whose page may still be on its way, until when:
+   * as long as the mark that loads it stands. No screen shows it yet, and
+   * its port taken back meanwhile left the page with no key, or served
+   * another's there: two frames asking at once, the range full, took it from
+   * one another.
+   */
+  const awaited = new Map<string, number>();
+  /** Origin `key` just took its port: where it is one load's own, its page is on its way. */
+  const awaits = (key: string): void => {
+    const now = Date.now();
+    for (const [one, until] of awaited) {
+      if (until <= now) {
+        awaited.delete(one);
+      }
+    }
+    if (isLoadOrigin(key)) {
+      awaited.set(key, now + LOAD_MARK_MS);
+    }
+  };
+  const onItsWay = (key: string): boolean =>
+    (awaited.get(key) ?? 0) > Date.now();
   /** Why the preview server couldn't bind on the hub's bind address at all (its last word); null while it binds. */
   let unbindable: string | null = null;
 
@@ -91,7 +113,8 @@ export function createPreviewPorts({
   /**
    * One port taken back for origin `asking`, the range being full: from
    * the origin least recently used (`used_at`, db previews.ts
-   * `portsByUse`) of those no screen shows ({@link inUse}); one whose owner
+   * `portsByUse`) of those no screen shows ({@link inUse}) and no page is on
+   * its way to ({@link awaited}); one whose owner
    * went first, then one load's own (`loadOrigin`), which no other load asks
    * for again, before any that a preview opens at each time and keeps its
    * storage by. Nothing else ends a load's origin: a tab left asleep, or
@@ -105,7 +128,7 @@ export function createPreviewPorts({
     const idle = db
       .portsByUse()
       .map((row) => row.key)
-      .filter((one) => one !== asking && !inUse(one));
+      .filter((one) => one !== asking && !inUse(one) && !onItsWay(one));
     const taken =
       idle.find((one) => !db.ownerHeld(one)) ??
       idle.find(isLoadOrigin) ??
@@ -225,6 +248,7 @@ export function createPreviewPorts({
         detail: `No session or project holds the preview origin ${key} now, so it serves nothing.`,
       });
     }
+    awaits(key);
     moved();
     return port;
   };

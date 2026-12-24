@@ -7,6 +7,7 @@ import { fileViewerPage, fileViewOf } from "@cawco/core/file-viewer";
 import type { ControlRefusal } from "@cawco/core/frames";
 import {
   KEYED_DATA,
+  underLoad,
   WRITE_KEY_SCRIPT_PATH,
   WRITE_TICKET_PARAM,
 } from "@cawco/core/page-writes";
@@ -599,9 +600,13 @@ function overlayAt(html: string): number {
 const GUTTER_FLOOR =
   "<style>@layer cawco-floor{:where(html){scrollbar-gutter:stable}}</style>";
 
-/** The tag of a load's key script, `ticket` its one-time ticket (core page-writes.ts). */
-const keyScript = (ticket: string): string =>
-  `<script src="${WRITE_KEY_SCRIPT_PATH}?${WRITE_TICKET_PARAM}=${encodeURIComponent(ticket)}"></script>`;
+/** The tag of a load's key script, `ticket` its one-time ticket (core page-writes.ts), in its path where it must be one no cache holds (`unseen`). */
+const keyScript = (ticket: string, unseen = false): string => {
+  const at = unseen
+    ? underLoad(ticket, WRITE_KEY_SCRIPT_PATH)
+    : `${WRITE_KEY_SCRIPT_PATH}?${WRITE_TICKET_PARAM}=${encodeURIComponent(ticket)}`;
+  return `<script src="${at}"></script>`;
+};
 
 /** How {@link injectOverlay} writes the tag. */
 export interface InjectedAs {
@@ -609,6 +614,8 @@ export interface InjectedAs {
   script?: typeof OVERLAY_PATH | typeof FRAMED_PATH;
   /** The load's one-time ticket for its write key (core page-writes.ts), whose key script follows the overlay's tag, which says so (`data-keyed`). */
   ticket?: string | undefined;
+  /** The page is on plain http, where a ticketed load's overlay and key script stand at the ticket's own path (core `underLoad`). */
+  unseen?: boolean;
 }
 
 /**
@@ -623,7 +630,7 @@ export function injectOverlay(
   html: string,
   data: Record<string, string> = {},
   hash: string = pageHash(html),
-  { script = OVERLAY_PATH, ticket }: InjectedAs = {}
+  { script = OVERLAY_PATH, ticket, unseen }: InjectedAs = {}
 ): string {
   const extra = Object.entries(ticket ? { ...data, [KEYED_DATA]: "" } : data)
     .map(
@@ -633,8 +640,9 @@ export function injectOverlay(
     .join("");
   // The load's key script, right after the overlay, which hands its key to
   // the overlay's witness (core page-writes.ts).
-  const key = ticket ? keyScript(ticket) : "";
-  const tag = `<script src="${script}" data-page-hash="${hash}"${extra}></script>${key}`;
+  const key = ticket ? keyScript(ticket, unseen) : "";
+  const from = ticket && unseen ? underLoad(ticket, script) : script;
+  const tag = `<script src="${from}" data-page-hash="${hash}"${extra}></script>${key}`;
   const at = overlayAt(html);
   return html.slice(0, at) + GUTTER_FLOOR + tag + html.slice(at);
 }

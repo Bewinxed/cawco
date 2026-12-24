@@ -21,6 +21,7 @@ import type { FrameSays } from "@cawco/core/page-wire";
 import { CANVAS_AWAY } from "@cawco/core/stage";
 import { skipObserved } from "#lib/platform/frame-observer.js";
 import { whenIdle } from "#lib/platform/idle-build.svelte.js";
+import { frameIn, framesUnder } from "#lib/platform/lone-frame.svelte.js";
 
 /** Marks the root while the tab is hidden. Returns the cleanup. */
 export function restWhenHidden(): () => void {
@@ -94,8 +95,9 @@ export function holdSkipped(away: boolean, { kept = false } = {}) {
     }
     tellFrames(node, true);
     const loaded = (event: Event) => {
-      if (event.target instanceof HTMLIFrameElement) {
-        tellFrame(event.target, true);
+      const frame = event.target instanceof Element && frameIn(event.target);
+      if (frame) {
+        tellFrame(frame, true);
       }
     };
     // `load` reaches no ancestor of a frame but in its capture phase.
@@ -211,7 +213,7 @@ const tellFrame = (frame: HTMLIFrameElement, away: boolean) =>
 
 /** Every frame under `node` told its pane is away, or back. */
 function tellFrames(node: Element, away: boolean): void {
-  for (const frame of node.querySelectorAll("iframe")) {
+  for (const frame of framesUnder(node)) {
     tellFrame(frame, away);
   }
 }

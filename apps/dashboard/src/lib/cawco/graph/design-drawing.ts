@@ -29,7 +29,7 @@ export type DesignDrawn =
 export async function originOf(
   id: string
 ): Promise<{ origin: string } | { problem: string }> {
-  const asked = await artifactAddress(id);
+  const asked = await artifactAddress(id, { alone: false });
   if ("problem" in asked) {
     return asked;
   }

@@ -2127,7 +2127,6 @@ export const createServer = (
     endPreviews,
     folderText,
     frameKey,
-    frameOrigin,
     keepPage,
     buildArtifactPage,
     openPreview,
@@ -8251,15 +8250,17 @@ export const createServer = (
   const loadAddress = async (row: ArtifactRow) => {
     // The files' key before the page is asked for: files that move after it move the key too.
     const folderKey = await artifacts.folderKey(row.id);
-    const named = await previewListeners.ready(
-      loadOrigin(row.origin, crypto.randomUUID())
-    );
+    const key = loadOrigin(row.origin, crypto.randomUUID());
+    const named = await previewListeners.ready(key);
     return isProblem(named)
       ? named
       : {
-          ...named,
-          once: true as const,
-          ...(folderKey === null ? {} : { folderKey }),
+          key,
+          address: {
+            ...named,
+            once: true as const,
+            ...(folderKey === null ? {} : { folderKey }),
+          },
         };
   };
 
@@ -8285,9 +8286,11 @@ export const createServer = (
     }
     const target = { artifact: shownArtifact(row), revision: "", show: "" };
     const key = frameKey(row.instanceId ?? owner, target);
-    return key === undefined
-      ? frameOrigin(row.instanceId ?? owner, target)
-      : await previewListeners.ready(key);
+    if (key === undefined) {
+      return;
+    }
+    const address = await previewListeners.ready(key);
+    return isProblem(address) ? address : { address, key };
   };
 
   /**

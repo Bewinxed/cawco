@@ -21,6 +21,7 @@ import { decisionsWords } from "@cawco/core/words/decisions";
 import { previewWords } from "@cawco/core/words/preview";
 import { hub } from "#lib/platform/hub.js";
 import { type HubAsked, hubAsk, hubRefusal } from "#lib/platform/hub-read.js";
+import { framesStandAlone } from "#lib/platform/lone-frame.svelte.js";
 import { addressAhead } from "./tab-ahead";
 
 /** The origin asked for: the one that serves a page, by the page (`artifact`); a session's. */
@@ -48,7 +49,7 @@ export async function pageSource(
   return {
     origin: route.origin,
     byHost: route.byHost,
-    src: `${route.origin}${markedPlace(wanted, asked.address.mark)}`,
+    src: `${route.origin}${markedPlace(route.origin, wanted, asked.address.mark)}`,
   };
 }
 
@@ -70,7 +71,7 @@ async function addressAt<A extends PreviewAddress>(
     : { problem: hubRefusal(asked.refused).message };
 }
 
-/** Where `origin` (a project's, a session's) is served now, its listener started when it has none; or the hub's refusal. */
+/** Where `origin` (a project's, a session's) is served now, its listener started when it has none; or the hub's refusal. A page's is asked for a frame that stands alone (LoneFrame, platform/lone-frame.svelte.ts). */
 export const originAddress = (
   origin: PageOrigin
 ): Promise<{ address: ArtifactAddress } | { problem: string }> =>
@@ -79,7 +80,7 @@ export const originAddress = (
         hubAsk(
           hub.api
             .artifacts({ artifact: origin.artifact })
-            ["preview-address"].post()
+            ["preview-address"].post({ alone: framesStandAlone() })
         )
       )
     : addressAt(
@@ -92,16 +93,20 @@ export const originAddress = (
  * Where artifact `id` is served now (hub preview-routes.ts
  * `/api/artifacts/:artifact/preview-address`), its origin opened when it
  * has none; or the hub's refusal. A pane whose frame names no origin asks
- * it (PreviewPane): the panel, an artifact's tab, a task's review.
+ * it (PreviewPane): the panel, an artifact's tab, a task's review. `alone`:
+ * that frame stands where no other window reaches it (platform/lone-frame.svelte.ts).
  */
 export const artifactAddress = async (
-  id: string
+  id: string,
+  { alone }: { alone: boolean }
 ): Promise<{ address: ArtifactAddress } | { problem: string }> => {
   // Its own tab's head asked already (tab-ahead.ts).
   const ahead = await addressAhead(id);
   return ahead
     ? { address: ahead }
     : addressAt(
-        hubAsk(hub.api.artifacts({ artifact: id })["preview-address"].post())
+        hubAsk(
+          hub.api.artifacts({ artifact: id })["preview-address"].post({ alone })
+        )
       );
 };

@@ -33,21 +33,12 @@ export interface WriteGrant {
   artifact?: string;
   /** The sha256 of the dashboard's page key that asked for the load (hub-auth.ts); null where none is asked: a trusted hub's browser, the app. */
   page: string | null;
-  /** It writes the person's comments and no pick: a page on plain http, whose own scripts a browser does not hold apart (core `vouchesNone`). */
-  words: boolean;
 }
 
-/** Artifact `artifactId`'s write key on `grant`. */
-const writeKeyOf = (
-  artifactId: string,
-  { page, words }: Pick<WriteGrant, "page" | "words">
-): string =>
+/** Artifact `artifactId`'s write key on page key `page`. */
+const writeKeyOf = (artifactId: string, page: string | null): string =>
   createHmac("sha256", keyOf())
-    .update(
-      page === null
-        ? artifactId
-        : `${artifactId}.${page}.${words ? "words" : "all"}`
-    )
+    .update(page === null ? artifactId : `${artifactId}.${page}.all`)
     .digest("base64url");
 
 /**
@@ -72,17 +63,9 @@ export const keyringFor = (
   keyless: boolean
 ): WriteKeyring => (keyless ? [...pages, null] : pages);
 
-/** The grants `keyring` may hold a write key on. */
-const grantsOf = (
-  keyring: WriteKeyring
-): Pick<WriteGrant, "page" | "words">[] =>
-  keyring === null
-    ? [{ page: null, words: false }]
-    : keyring.flatMap((page) => [
-        { page, words: false },
-        // One that stands on no page key was never of the comments alone.
-        ...(page === null ? [] : [{ page, words: true }]),
-      ]);
+/** The page keys `keyring` may hold a write key on. */
+const pagesOf = (keyring: WriteKeyring): readonly (string | null)[] =>
+  keyring ?? [null];
 
 const same = (want: string, said: string): boolean => {
   const a = Buffer.from(want);
@@ -90,22 +73,14 @@ const same = (want: string, said: string): boolean => {
   return a.length === b.length && timingSafeEqual(a, b);
 };
 
-/** What `said` writes as artifact `artifactId`'s write key on a page key of `keyring`: `all`, the person's comments alone (`words`), or nothing. */
+/** Whether `said` is artifact `artifactId`'s write key on a page key of `keyring`. */
 export const writesWith = (
   artifactId: string,
   said: string | null | undefined,
   keyring: WriteKeyring
-): "all" | "words" | null => {
-  const held = said
-    ? grantsOf(keyring).find((grant) =>
-        same(writeKeyOf(artifactId, grant), said)
-      )
-    : undefined;
-  if (!held) {
-    return null;
-  }
-  return held.words ? "words" : "all";
-};
+): boolean =>
+  !!said &&
+  pagesOf(keyring).some((page) => same(writeKeyOf(artifactId, page), said));
 
 /**
  * A Send's carried writes (core `SendBody.writes`) read: each page's
@@ -122,15 +97,13 @@ export const sentWritesOf = (
     const bytes = new Uint8Array(Buffer.from(update, "base64"));
     const sealed =
       seal !== null &&
-      grantsOf(keyring).some(
-        (grant) =>
-          !grant.words &&
-          same(
-            createHmac("sha256", writeKeyOf(artifactId, grant))
-              .update(bytes)
-              .digest("base64url"),
-            seal
-          )
+      pagesOf(keyring).some((page) =>
+        same(
+          createHmac("sha256", writeKeyOf(artifactId, page))
+            .update(bytes)
+            .digest("base64url"),
+          seal
+        )
       );
     return { sealed, update: bytes };
   });
@@ -181,7 +154,6 @@ const WriteTicketSchema = z.object({
   e: z.number(),
   n: z.string(),
   p: z.string().nullable(),
-  w: z.boolean(),
 });
 
 const ticketMac = (body: string): string =>
@@ -204,7 +176,6 @@ export const writeTicketOf = (
     JSON.stringify({
       a: artifactId,
       p: grant.page,
-      w: grant.words,
       n: randomBytes(16).toString("base64url"),
       e: Date.now() + TICKET_MS,
     })
@@ -245,6 +216,6 @@ export const redeemTicket = (
   spent.set(read.n, read.e);
   return {
     artifact: read.a,
-    key: writeKeyOf(read.a, { page: read.p, words: read.w }),
+    key: writeKeyOf(read.a, read.p),
   };
 };
