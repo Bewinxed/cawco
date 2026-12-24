@@ -5,7 +5,6 @@
     previewMode,
   } from "@cawco/core/comments/model";
   import { named } from "@cawco/core/named";
-  import { framePlaceName } from "@cawco/core/page-wire";
   import { pinName } from "@cawco/core/pin-name";
   import { STAGE_READY_MS } from "@cawco/core/stage";
   import { browserWords } from "@cawco/core/words/browser";
@@ -53,6 +52,7 @@
   import { appear, revealOn } from "#lib/platform/arrives.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
+  import { frameIn, hostOf } from "#lib/platform/lone-frame.svelte.js";
   import { theme } from "#lib/theme.svelte.js";
   import AskHere from "../AskHere.svelte";
   import { keepTune, tellTune } from "../artifact-api";
@@ -406,7 +406,7 @@
   const typingInPage = $derived(
     softKeyboard.up &&
       !!previewFrame.iframe &&
-      softKeyboard.focused === previewFrame.iframe
+      frameIn(softKeyboard.focused) === previewFrame.iframe
   );
   /** The questions agents ask on the page's elements (tsk-699), drawn over its frame. */
   const paneQuestions = new PaneQuestions({
@@ -1468,15 +1468,17 @@
       {@attach frameNode(previewFrame, () => ({
         // The previewed app runs on its own origin (the preview proxy's), which is the boundary: a sandbox would take the forms, popups and downloads it is being tried with.
         allow: "clipboard-write",
-        class:
-          "absolute start-0 top-0 block h-over-safe-foot w-full scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-1 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100",
-        "data-ready":
-          !covered && (previewFrame.loaded || previewFrame.standing !== null),
-        "data-safe-bottom": servedOnFoot,
-        "data-scheme": paneSubject.themedFrame ? theme.resolved : false,
-        "data-under-head": true,
-        inert: paneMode.unheard,
-        name: framePlaceName(previewFrame.place),
+        host: {
+          class:
+            "absolute start-0 top-0 block h-over-safe-foot w-full scheme-light scheme-dark:scheme-dark bg-system-canvas opacity-1 transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-100",
+          "data-ready":
+            !covered && (previewFrame.loaded || previewFrame.standing !== null),
+          "data-safe-bottom": servedOnFoot,
+          "data-scheme": paneSubject.themedFrame ? theme.resolved : false,
+          "data-under-head": true,
+          inert: paneMode.unheard,
+        },
+        place: previewFrame.place,
         src,
         title: sideWords.preview,
       }))}
@@ -1621,7 +1623,7 @@
           coverStood = false;
           revealOn(node, "out");
           if (previewFrame.iframe) {
-            revealOn(previewFrame.iframe, "in");
+            revealOn(hostOf(previewFrame.iframe), "in");
           }
         }
       }}

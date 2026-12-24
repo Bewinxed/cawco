@@ -1,3 +1,4 @@
+import { vouchesNone } from "@cawco/core/page-writes";
 import { hostModeDomain, previewEnterUrl } from "@cawco/core/preview/routes";
 import { previewWords } from "@cawco/core/words/preview";
 import { hub } from "#lib/platform/hub.js";
@@ -60,6 +61,23 @@ export async function entryTo(
   return "refused" in given
     ? given
     : { url: previewEnterUrl(origin, given.ticket, place) };
+}
+
+/**
+ * How a page's frame that `origin` turned away goes on: by the entry
+ * ({@link entryTo}); on plain http entered beside it, the page then loaded
+ * again at another address (`url` null), for there a page takes answers only
+ * in a frame no page stood in before (platform/lone-frame.svelte.ts).
+ */
+export async function enterFrame(
+  origin: string,
+  place: string
+): Promise<{ url: string | null } | { refused: string }> {
+  if (!vouchesNone(origin)) {
+    return entryTo(origin, place);
+  }
+  const refused = await enterBeside(origin);
+  return refused === null ? { url: null } : { refused };
 }
 
 /**

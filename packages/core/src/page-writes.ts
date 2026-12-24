@@ -62,12 +62,28 @@
  * `mintLoadMark`), and its write key stands on that page key.
  *
  * On a plain http address ({@link vouchesNone}) a browser sends no Fetch
- * Metadata and keeps no opener policy, so no page's script is kept out: its
- * pages write no pick, and their comments are kept as they come, a script's
- * too. There a paired browser's marked load is ticketed for a key that
- * writes the comments alone, kept in the page's own storage for its reloads.
- * The Apple app's page is its own host, in the page's own realm
- * (PreviewController.swift `host`), so what it says there is believed.
+ * Metadata and keeps no opener policy, so the dashboard keeps the page's
+ * window itself, and says so. Every frame it loads a page that takes answers
+ * in stands alone (dashboard lone-frame.svelte.ts): in a closed shadow root, so no
+ * window lists it, under a name no other can guess, and there a new element
+ * for each load, so what an earlier page of it opened holds a dead window.
+ * The mark it asks the hub for says the load stands so (`alone`), and there
+ * a load is ticketed by such a mark alone, for the one origin it was minted
+ * for: no top-level load, none that came by an entry, none unmarked. Nothing
+ * that opened the dashboard, no window left over on that port, and no other
+ * program's page there reaches the page before its overlay.
+ *
+ * The secrets of such a load stand in the path ({@link LOAD_PATH}), and its
+ * overlay with them: a program that held the port before may have left its
+ * own answers in the browser's cache there, for good, and one kept with
+ * `No-Vary-Search: params` answers any query of its path (measured on
+ * Chromium 160). A path no one has seen is asked of this server.
+ *
+ * A tab of its own is sent on to the artifact's tab on the dashboard
+ * (serve.ts `toFramedTab`). The Apple app's page and a trusted hub's keep
+ * their comments there with no key, a script's too; the app's page is its
+ * own host, in the page's own realm (PreviewController.swift `host`), so what
+ * it says there is believed.
  */
 
 const LOOPBACK = /^(?:localhost|.+\.localhost|127(?:\.\d+){3}|\[::1\])$/u;
@@ -85,7 +101,31 @@ export const vouchesNone = (origin: string | undefined): boolean => {
 
 /** Where a load's write key is served, as a script, against its ticket ({@link WRITE_TICKET_PARAM}). */
 export const WRITE_KEY_SCRIPT_PATH = "/__cawco/write-key.js";
-/** The key script's query parameter that carries the load's one-time ticket. */
+/**
+ * On plain http ({@link vouchesNone}), what a load's one-time secret, its
+ * mark or its ticket, is put before ({@link underLoad}): the page, its
+ * overlay and its key script each at a path no cache holds. The preview
+ * server takes it off as it reads a request, and the overlay takes it off
+ * the page's address before any script of the page's runs.
+ */
+const LOAD_PATH = "/__cawco/load/";
+/** `place` (a path on a preview origin) at load `secret`'s own path. */
+export const underLoad = (secret: string, place: string): string =>
+  `${LOAD_PATH}${secret}${place}`;
+/** What {@link underLoad} made `pathname` of; null for any other path. */
+export const loadOf = (
+  pathname: string
+): { place: string; secret: string } | null => {
+  if (!pathname.startsWith(LOAD_PATH)) {
+    return null;
+  }
+  const rest = pathname.slice(LOAD_PATH.length);
+  const cut = rest.indexOf("/");
+  return cut < 1
+    ? null
+    : { place: rest.slice(cut), secret: rest.slice(0, cut) };
+};
+/** The key script's query parameter that carries the load's one-time ticket, on every other address. */
 export const WRITE_TICKET_PARAM = "t";
 /**
  * Where a tab whose page loaded itself again is sent on its way back to the

@@ -93,6 +93,7 @@ import { untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { MediaQuery } from "svelte/reactivity";
 import { frameObserver } from "./frame-observer";
+import { frameIn } from "./lone-frame.svelte";
 import { raisesKeyboard } from "./raises-keyboard";
 
 const VAR = "--keyboard-overlap";
@@ -132,7 +133,7 @@ const riding = (node: EventTarget | null): HTMLElement | null =>
 /** The keys are taken: by a field, by a page's frame (a field in it), or held for a field a keyboard is still going with. */
 const keysTaken = (): boolean =>
   raisesKeyboard(document.activeElement) ||
-  document.activeElement instanceof HTMLIFrameElement ||
+  frameIn(document.activeElement) !== null ||
   softKeyboard.holder !== null;
 
 /** What has the focus, the page itself left out. */

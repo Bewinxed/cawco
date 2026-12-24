@@ -53,11 +53,16 @@ export const sendState = async (
       return;
     case "held":
       throw new Error(commentWords.sendHeld(SEND_HOLD_MS / 1000));
-    case "answered":
-      throw new Error(refusalWords(outcome.body, outcome.status));
+    case "answered": {
+      const said = refusalWords(outcome.body, outcome.status);
+      // The person pressed it, on a key the hub takes no more.
+      throw new Error(
+        said === pageWritesWords.unkeyedSend ? pageWritesWords.notSent : said
+      );
+    }
     case "refused":
       throw new Error(
-        outcome.why === "unpressed" ? NOT_PRESSED : pageWritesWords.unkeyedSend
+        outcome.why === "unpressed" ? NOT_PRESSED : pageWritesWords.notSent
       );
     default:
       throw new Error(NOT_PRESSED);

@@ -17,6 +17,7 @@ import { untrack } from "svelte";
 import { z } from "zod";
 import { hub } from "#lib/platform/hub.js";
 import { hubData } from "#lib/platform/hub-read.js";
+import { framesStandAlone } from "#lib/platform/lone-frame.svelte.js";
 import { readJson, writeJson } from "#lib/platform/storage.js";
 import { track } from "#lib/platform/track.js";
 import { pageVisible } from "../page-visible.svelte";
@@ -128,8 +129,8 @@ export class PreviewReach {
   /** What makes this frame's load the person's, one load alone (hub preview-access.ts); undefined where the hub gave none. */
   readonly mark = $derived(this.#named?.mark);
 
-  /** The window this load's address stands in: another is the frame made again. */
-  #heldBy: { origin: string; window: Window | null } | null = null;
+  /** The window this load's address, its origin and mark, stands in: another is the frame made again. */
+  #heldBy: { at: string; window: Window | null } | null = null;
 
   /**
    * Another address for the page's next load, where each is one load's
@@ -155,9 +156,9 @@ export class PreviewReach {
 
   /** The pane's frame holds `window`, as it was made or as it loaded: another than this address was first loaded in (the frame made again, or moved in the page, which loads it again) has had its key, so the page takes another address. */
   heldBy(window: Window | null): void {
-    const origin = this.paneOrigin;
-    if (this.#heldBy?.origin !== origin) {
-      this.#heldBy = { origin, window };
+    const at = `${this.paneOrigin} ${this.mark ?? ""}`;
+    if (this.#heldBy?.at !== at) {
+      this.#heldBy = { at, window };
     } else if (this.#heldBy.window !== window) {
       this.renew();
     }
@@ -321,7 +322,7 @@ export class PreviewReach {
       }
       let live = true;
       this.addressAsking = true;
-      artifactAddress(id).then((found) => {
+      artifactAddress(id, { alone: framesStandAlone() }).then((found) => {
         if (live) {
           this.hubSaid = { id, ...found };
           this.addressAsking = false;

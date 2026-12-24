@@ -1,5 +1,6 @@
 /** How a preview origin is reached: its address, routes, cookies and the pass into it. */
 
+import { underLoad, vouchesNone } from "../page-writes";
 import { onTailnet, type TailnetOrigin } from "../tailnet-https";
 
 /** Where a page stands on the origin that serves it by id: a project's page on its project's origin, any page in the Decisions tab. */
@@ -165,13 +166,17 @@ export const PREVIEW_ENTER_PATH = "/__cawco/enter";
  */
 export const LOAD_MARK_PARAM = "__cawco_load";
 
-/** `place` (a path on a preview origin) with `mark` on it, where the hub gave one ({@link LOAD_MARK_PARAM}). */
+/** `place`, a path on preview origin `origin`, with `mark` on it, where the hub gave one ({@link LOAD_MARK_PARAM}): on plain http in its path (core `underLoad`). */
 export const markedPlace = (
+  origin: string,
   place: string,
   mark: string | undefined
 ): string => {
   if (mark === undefined) {
     return place;
+  }
+  if (vouchesNone(origin)) {
+    return underLoad(mark, place);
   }
   const at = new URL(place, "http://place.invalid");
   at.searchParams.set(LOAD_MARK_PARAM, mark);

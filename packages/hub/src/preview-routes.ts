@@ -88,11 +88,13 @@ export const previewRoutes = (deps: {
    * previews.ts `loadOrigin`), a machine's preview or sheet its own,
    * anything else its session's or its project's. Undefined when no session
    * or project holds it; the listeners' refusal when its origin does not
-   * open.
+   * open. `key` names that origin.
    */
   artifactAddress: (
     id: string
-  ) => Promise<ArtifactAddress | AnyProblem | undefined>;
+  ) => Promise<
+    { address: ArtifactAddress; key: string } | AnyProblem | undefined
+  >;
   /**
    * Where browser `holder`, an agent's, opens artifact `id` itself: what
    * `artifact_browse` answers a session that drives it (server.ts), or why
@@ -183,24 +185,39 @@ export const previewRoutes = (deps: {
       // dashboard asks it for each frame it loads of a page or a preview
       // (PreviewPane `hubSaid`, page-source.ts), an HTML page's and a
       // folder's on an origin of that load's own; the app doesn't, so the
-      // apps' document leaves it out.
+      // apps' document leaves it out. `alone`: it stands the frame where no
+      // other window reaches it (core page-writes.ts), which its mark says,
+      // a trusted hub's too: a page of another origin neither asks this nor
+      // reads the answer.
       .post(
         "/api/artifacts/:artifact/preview-address",
-        hidden,
-        async ({ params, request }) => {
-          const address = await deps.artifactAddress(params.artifact);
-          if (address === undefined) {
+        {
+          ...hidden,
+          body: t.Optional(t.Object({ alone: t.Optional(t.Boolean()) })),
+        },
+        async ({ body, params, request }) => {
+          const found = await deps.artifactAddress(params.artifact);
+          if (found === undefined) {
             return problem(404, {
               code: "no-session-project-holds",
               detail: "No session or project holds that artifact.",
             });
           }
+          if (isProblem(found)) {
+            return found;
+          }
+          const { address, key } = found;
           const asker = deps.askerOf(request);
-          return isProblem(address) || asker.page === null
+          const alone = body?.alone === true;
+          return asker.page === null && !alone
             ? address
             : {
                 ...address,
-                mark: mintLoadMark(asker, { artifact: params.artifact }),
+                mark: mintLoadMark(asker, {
+                  alone,
+                  artifact: params.artifact,
+                  origin: key,
+                }),
               };
         }
       )

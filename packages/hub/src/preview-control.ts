@@ -286,8 +286,7 @@ const sendRefused = (
       detail: PICK_WORDS,
     });
   }
-  return writesWith(artifactId, sent.headers.get(WRITE_KEY_HEADER), keyring) ===
-    "all"
+  return writesWith(artifactId, sent.headers.get(WRITE_KEY_HEADER), keyring)
     ? null
     : problemResponse({
         status: 403,
@@ -305,16 +304,15 @@ const sendRefused = (
  * is sent to every port of its host.
  */
 const unkeyed = (
-  written: "all" | "words" | null,
+  keyed: boolean,
   reached: string | undefined,
   keyring: WriteKeyring
 ): { refuses?: Refuses } => {
-  if (written === "all") {
+  if (keyed) {
     return {};
   }
   const words =
-    written === "words" ||
-    (keyring === null && !!reached && vouchesNone(new URL(reached).origin));
+    keyring === null && !!reached && vouchesNone(new URL(reached).origin);
   return {
     refuses: words ? { ...UNKEYED_REFUSES, words: null } : UNKEYED_REFUSES,
   };

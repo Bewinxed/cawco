@@ -21,7 +21,7 @@
    * bones, the frame mounted under them.
    */
   import { detach } from "@cawco/core/detach";
-  import { type FrameSays, framePlaceName } from "@cawco/core/page-wire";
+  import type { FrameSays } from "@cawco/core/page-wire";
   import {
     PAGE_TOUCHED_MESSAGE,
     PREVIEW_LOCKED_MESSAGE,
@@ -38,11 +38,12 @@
   import { fleetPane } from "#lib/cawco/preview/fleet-pane.svelte.js";
   import { type Down, hearDown } from "#lib/cawco/preview/frame-down.js";
   import { FrameLinks } from "#lib/cawco/preview/frame-links.svelte.js";
+  import LoneFrame from "#lib/cawco/preview/LoneFrame.svelte";
   import { frameHand, holdOpen } from "#lib/cawco/preview/open-pages.js";
   import type { PaneLineSaid } from "#lib/cawco/preview/PaneLine.svelte";
   import { PageLink } from "#lib/cawco/preview/page-link.svelte.js";
   import { pageSource } from "#lib/cawco/preview/page-source.js";
-  import { entryTo, turnedAwayWords } from "#lib/cawco/preview/pass.js";
+  import { enterFrame, turnedAwayWords } from "#lib/cawco/preview/pass.js";
   import {
     pageMessage,
     previewError,
@@ -94,6 +95,8 @@
    */
   let notSent = $state<string | null>(null);
   let turnedAway = 0;
+  /** The next load is the one an entry beside the frame let in: turned away again, it is not entered twice. */
+  let entered = false;
   /** Asks again: Retry on the page's failure reads where it is served afresh. */
   let tries = $state(0);
 
@@ -101,12 +104,15 @@
 
   /** Turned away: the frame goes through the entry, which lands it at its page with the browser's pass. */
   async function enter(at: string) {
-    const entry = await entryTo(at, place);
+    const entry = await enterFrame(at, place);
     if ("refused" in entry) {
       problem = entry.refused;
       return;
     }
-    if (frame) {
+    if (entry.url === null) {
+      entered = true;
+      tries += 1;
+    } else if (frame) {
       frame.src = entry.url;
     }
   }
@@ -149,7 +155,8 @@
     loaded = false;
     connected = false;
     notSent = null;
-    turnedAway = 0;
+    turnedAway = entered ? 1 : 0;
+    entered = false;
     untrack(() => pageLink.reset());
     pageSource({ artifact }, wanted).then((found) => {
       if (!live) {
@@ -413,16 +420,14 @@
     place="decisions:page-frame"
   >
     {#if src}
-      <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: load starts the overlay handshake. -->
-      <!-- biome-ignore lint/security/useIframeSandbox: a page CawCo serves itself under /__cawco, which needs scripts and its own origin to run, and with both a sandbox holds nothing back. -->
-      <iframe
+      <LoneFrame
         class="block min-h-0 w-full flex-auto"
-        name={framePlaceName({ inset: { bottom: insetBottom } })}
         onload={hello}
+        place={{ inset: { bottom: insetBottom } }}
         {src}
         title="Decision page: {title}"
-        bind:this={frame}
-      ></iframe>
+        bind:frame
+      />
     {/if}
   </SkeletonOf>
 {/if}

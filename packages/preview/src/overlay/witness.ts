@@ -42,7 +42,6 @@ import {
   KEEPS_ATTRIBUTE,
   KEYED_DATA,
   SEND_ATTRIBUTE,
-  vouchesNone,
   WRITE_KEY_GLOBAL,
 } from "@cawco/core/page-writes";
 import { pageWritesWords } from "@cawco/core/words/page-writes";
@@ -169,23 +168,6 @@ const keyScripted =
   keyedArtifact !== null &&
   !!tag &&
   call<boolean>(hasAttribute, tag, `data-${KEYED_DATA}`);
-/** A plain http address, where any script of the page's may write the person's comments, so its key writes those alone (hub preview-server/serve.ts `personsLoad`). */
-const plain = vouchesNone(`${here.protocol}//${here.host}`);
-/** Where a tab on plain http keeps that key, for its own reloads: its port's own storage, which no other port reads. */
-const KEPT_WORDS_KEY = `cawco:words-key:${keyedArtifact}`;
-/** The key an earlier load of this page kept, on plain http with none on its way. */
-const keptKey = ((): string | null => {
-  if (!plain || keyScripted || keyedArtifact === null) {
-    return null;
-  }
-  try {
-    return win.localStorage.getItem(KEPT_WORDS_KEY);
-  } catch {
-    return null;
-  }
-})();
-/** A key is coming: its script's, or the one kept. */
-const keyComing = keyScripted || keptKey !== null;
 /** The overlay stands down in this document (overlay.ts): a key that comes is let go. */
 let stoodDown = false;
 /** The key, or word that none came, went to the worker: nothing more is handed. */
@@ -240,7 +222,7 @@ const startWorker = (): Worker | null => {
     workerless = true;
     return null;
   }
-  const keyed = keyComing && !stoodDown && !keyHanded;
+  const keyed = keyScripted && !stoodDown && !keyHanded;
   const trust: Trust = {
     type: "trust",
     app: inApp,
@@ -674,16 +656,9 @@ const handKey = (key: string | null) => {
     return;
   }
   keyHanded = true;
-  if (worker && keyComing && !stoodDown) {
+  if (worker && keyScripted && !stoodDown) {
     toWorker({ key });
     keyHeld = key !== null;
-    if (plain && key !== null) {
-      try {
-        win.localStorage.setItem(KEPT_WORDS_KEY, key);
-      } catch {
-        // No storage: a reload asks to be opened from CawCo again.
-      }
-    }
   }
 };
 defineProperty(win, WRITE_KEY_GLOBAL, {
@@ -699,11 +674,8 @@ call(addEventListener, doc, "DOMContentLoaded", () => handKey(null));
 export const witness = {
   /** The overlay runs in this document: a page whose key is coming starts its worker now, so the key has where to go. */
   begin: (): void => {
-    if (keyComing) {
+    if (keyScripted) {
       startWorker();
-    }
-    if (keptKey !== null) {
-      handKey(keptKey);
     }
   },
   /** The overlay stands down here (overlay.ts): a key that comes is let go. */
@@ -728,7 +700,7 @@ export const witness = {
   /** The Apple app hosts this page. */
   app: inApp,
   /** Whether the hub keeps the person's words from this page (core page-writes.ts). */
-  vouches: (): boolean => inApp || keyHeld || plain,
+  vouches: (): boolean => inApp || keyHeld,
   /** `els`, the ink's own icon and menu, in place of the last ones: a press on them may rub ink out. */
   erases: (els: readonly Element[]): void => {
     rubs = els;

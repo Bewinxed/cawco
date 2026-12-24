@@ -290,7 +290,7 @@
   }
   /* While a split's divider is dragged, no pane's iframe takes the pointer
      from it. */
-  [data-split-resizing] iframe {
+  [data-split-resizing] :is(iframe, [data-lone-frame]) {
     pointer-events: none;
   }
 

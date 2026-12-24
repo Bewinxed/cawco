@@ -11,11 +11,15 @@ import {
   previewRoute,
   projectPagePlace,
 } from "@cawco/core/preview/routes";
+import { z } from "zod";
 import { ownOrigin } from "#lib/cawco/own-origin.js";
 import type { FrameAhead } from "#lib/cawco/preview/tab-ahead.js";
 import { hubThrough } from "#lib/platform/hub.js";
 import { hubAsk } from "#lib/platform/hub-read.js";
 import type { RequestHandler } from "./$types";
+
+/** What the head asks with: whether its frame stands where no other window reaches it (platform/lone-frame.svelte.ts). */
+const AskSchema = z.object({ alone: z.boolean() });
 
 export const POST: RequestHandler = async (event) => {
   const key = event.request.headers.get(PAGE_KEY_HEADER);
@@ -23,8 +27,9 @@ export const POST: RequestHandler = async (event) => {
   const artifact = hubThrough(event.fetch).api.artifacts({
     artifact: event.params.id,
   });
+  const { alone } = AskSchema.parse(await event.request.json());
   const [address, found] = await Promise.all([
-    hubAsk(artifact["preview-address"].post({}, as)),
+    hubAsk(artifact["preview-address"].post({ alone }, as)),
     hubAsk(artifact.get(as)),
   ]);
   if (!(address.ok && found.ok)) {
@@ -37,7 +42,7 @@ export const POST: RequestHandler = async (event) => {
       address: address.value,
       src:
         route && found.value.kind === "page"
-          ? `${route.origin}${markedPlace(projectPagePlace(event.params.id), address.value.mark)}`
+          ? `${route.origin}${markedPlace(route.origin, projectPagePlace(event.params.id), address.value.mark)}`
           : null,
     } satisfies FrameAhead,
     { headers: { "cache-control": "no-store" } }
