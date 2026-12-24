@@ -13,6 +13,8 @@
  * `assets/9c99dae2/neon-answer.md`).
  */
 
+import { utcWords } from "./utc";
+
 export const agyWords = {
   /** A start that names no account. */
   needsAccount: "Antigravity needs an account. Add one on this machine.",
@@ -134,17 +136,7 @@ export const agyWords = {
   quota: (resetsAt: number | undefined) =>
     resetsAt === undefined
       ? "Out of quota for this model."
-      : `Out of quota for this model until ${new Date(resetsAt).toLocaleString(
-          "en-GB",
-          {
-            day: "numeric",
-            month: "short",
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: false,
-            timeZone: "UTC",
-          }
-        )} UTC.`,
+      : `Out of quota for this model until ${utcWords(resetsAt)}.`,
   /** agy ended the turn on an error from Google's API, in Google's words. */
   apiError: (said: string) => `Turn failed: ${said}`,
   /** A session whose agy is another version than the machine's. */

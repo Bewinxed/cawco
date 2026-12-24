@@ -7,6 +7,7 @@ import {
 } from "../image-generation";
 import { unhandled } from "../unhandled";
 import { configurePage } from "./configure";
+import { utcWords } from "./utc";
 
 /**
  * What `generate_image` says (agent image-generation.ts and its providers
@@ -166,9 +167,9 @@ export const imageGenerationWords = {
   /** A note: the run ended in an error after the image was written. */
   agyEndedAfterImage: (error: string) =>
     `Antigravity CLI ended with "${error}" after it wrote the image; the image is the one it made.`,
-  /** The run's quota is spent. */
-  agyQuota: (error: string) =>
-    `Google's image quota for this Antigravity account is spent (${error}). No image was saved and no retry was submitted; failed attempts count against the quota too.`,
+  /** The run's quota is spent, until `resetsAt` (epoch ms) where Google said when. */
+  agyQuota: (error: string, resetsAt: number | undefined) =>
+    `Google's image quota for this Antigravity account is spent${resetsAt === undefined ? "" : ` until ${utcWords(resetsAt)}`}${error ? ` (${error})` : ""}. No image was saved and no retry was submitted; failed attempts count against the quota too.`,
   /** The image tool failed inside Google's service. */
   agyInternal: (error: string) =>
     `Antigravity CLI's image tool failed (${error}). On Google AI Plus every image run fails this way; Pro or Ultra make images. No image was saved and no retry was submitted.`,
