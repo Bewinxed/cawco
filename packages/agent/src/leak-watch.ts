@@ -15,9 +15,11 @@
  *   the process that started it ended, once it has stayed so
  *   {@link ORPHAN_GRACE_MS} (a command's own output copiers outlive it by a
  *   moment). An orphan is reparented to whoever reaps for its parent: the
- *   service manager or init, outside the child's processes, or, inside a
+ *   service manager or init, above the child itself, or, inside a
  *   workspace's sandbox on Linux, the sandbox's init, which starts nothing
- *   of its own after its runner (boundary/state.ts `Place.idle`). A browser's
+ *   of its own after its runner (boundary/state.ts `Place.idle`). A parent
+ *   that runs on outside the child's cgroup has not ended: a browser moves
+ *   its main process, alone, to a scope of its own ({@link isLeft}). A browser's
  *   crash handler, which Chromium starts orphaned and which ends with its
  *   browser, is one only once no process of its browser's install runs
  *   ({@link browsersHandlers}).
@@ -396,24 +398,73 @@ const browsersHandlers = async (
   );
 };
 
+/** Who adopts what child `root`'s processes leave behind, outside any sandbox of its own: the kernel hands an orphan to a process above it, so one above `root`, or init. */
+const adoptersOf = (
+  root: number,
+  rows: ReadonlyMap<number, ProcessLineage>
+): Set<number> => {
+  const above = new Set([1]);
+  for (
+    let at = rows.get(root)?.ppid;
+    at && !above.has(at);
+    at = rows.get(at)?.ppid
+  ) {
+    above.add(at);
+  }
+  return above;
+};
+
+/**
+ * Whether what started `row` has ended: its parent is one of `adopters`. A
+ * parent that is neither one nor among `members` still runs, moved out of
+ * the child's cgroup, and is read by its own parent in turn: Chromium asks
+ * systemd for a scope of its own (`StartTransientUnit`) for its main process
+ * alone, and the zygotes and services it started stay in the cgroup they
+ * began in (2026-11-22: three of a running Playwright script's browser were
+ * told as left behind).
+ */
+const isLeft = (
+  row: ProcessLineage,
+  members: { has: (pid: number) => boolean },
+  adopters: ReadonlySet<number>,
+  rows: ReadonlyMap<number, ProcessLineage>
+): boolean => {
+  const passed = new Set<number>();
+  let at: number | undefined = row.ppid;
+  while (at !== undefined && !passed.has(at)) {
+    if (adopters.has(at)) {
+      return true;
+    }
+    if (members.has(at)) {
+      return false;
+    }
+    passed.add(at);
+    at = rows.get(at)?.ppid;
+  }
+  return false;
+};
+
 /** The leftovers of `members` past their grace and not yet told, in words; nothing when there are none. */
 const leftovers = async (
   root: ProcessLineage,
   members: ReadonlyMap<number, ProcessLineage>,
+  rows: ReadonlyMap<number, ProcessLineage>,
   sandbox: Sandbox | undefined,
   watching: Watching,
   target: LeakTarget
 ): Promise<Told | undefined> => {
   const init = sandbox && "inner" in sandbox ? sandbox : undefined;
   const idle = new Set(init?.idle);
+  const adopters = adoptersOf(root.pid, rows);
+  if (init) {
+    adopters.add(init.inner);
+  }
   const now = Date.now();
-  // A pid namespace's init (its parent 0, outside its namespace) is no one's leftover.
   const orphans = [...members.values()].filter(
     (row) =>
       row.pid !== root.pid &&
-      row.ppid !== 0 &&
-      (!members.has(row.ppid) ||
-        (row.ppid === init?.inner && !idle.has(row.pid))) &&
+      !idle.has(row.pid) &&
+      isLeft(row, members, adopters, rows) &&
       !watching.told.has(keyOf(row))
   );
   const browsing =
@@ -581,7 +632,14 @@ const lookAtChild = async (
         : climbed(row, resident, watching, limit, child.target);
     })
   );
-  const left = await leftovers(root, members, sandbox, watching, child.target);
+  const left = await leftovers(
+    root,
+    members,
+    table.rows,
+    sandbox,
+    watching,
+    child.target
+  );
   for (const found of [...memory, left]) {
     if (found) {
       console.warn(
@@ -786,15 +844,15 @@ const orphansIn = (
   pids: readonly number[],
   rows: ReadonlyMap<number, ProcessLineage>
 ): ProcessLineage[] => {
-  const members = new Set(pids);
+  const members = new Set([root, ...pids]);
+  const adopters = adoptersOf(root, rows);
   const taken = new Set(
     pids.filter((pid) => {
       const row = rows.get(pid);
       return (
         row !== undefined &&
         pid !== root &&
-        row.ppid !== 0 &&
-        !members.has(row.ppid)
+        isLeft(row, members, adopters, rows)
       );
     })
   );
