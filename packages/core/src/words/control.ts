@@ -41,12 +41,27 @@ export const controlWords = {
     `${all(names.map(link))} ${names.length === 1 ? "answers" : "answer"} to the person from here, and ${names.length === 1 ? "runs" : "run"} on.`,
   gave: (names: readonly Named[], to: Named) =>
     `${all(names.map(link))} ${names.length === 1 ? "answers" : "answer"} to ${link(to)} from here, open asks and queued work included.`,
-  /** The heading of the files more than one of the listed sessions changed. */
-  sharedHeading: "Changed by more than one of them:",
-  /** One such file. */
-  shared: (path: string, who: readonly string[], oneTree: boolean) =>
-    `- ${path}: ${all(who.map((title) => `“${title}”`))}${oneTree ? ", in the one folder they share" : ""}`,
-  sharedMore: (count: number) => `- and ${count} more files`,
+  /** The heading of the files changed in more than one of the listed sessions' folders. */
+  sharedHeading:
+    "Changed in more than one folder, so the copies meet as they land:",
+  /** One such file, by who works in each folder. */
+  shared: (path: string, who: readonly string[]) => `- ${path}: ${all(who)}`,
+  /** Who changed it in one folder: its one session, or the folder several share. */
+  sharedBy: (titles: readonly string[], folder: string) =>
+    titles.length === 1
+      ? `“${titles[0]}”`
+      : `one of the ${titles.length} in ${folder}`,
+  sharedMore: (count: number) =>
+    `- and ${count === 1 ? "1 more file" : `${count} more files`}: delegate_list with response_format detailed lists every one`,
+  /** A folder several of the listed sessions work in: its changes, said once for all of them. */
+  sharedFolder: (
+    who: number,
+    folder: string,
+    machine: string,
+    count: number,
+    files: string
+  ) =>
+    `${who} of them work in one folder, ${folder} on ${machine}, where ${count === 1 ? "1 file is" : `${count} files are`} changed (${files}); git can't say by which.`,
   /** Where a listed session works and what it changed there. */
   worksIn: (folder: string) => `in ${folder}`,
   changedNone: "no files changed",

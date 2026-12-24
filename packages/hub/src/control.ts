@@ -309,7 +309,7 @@ export const createControl = (deps: ControlDeps) => {
   const did = (words: string): Orchestrated => ({
     did: words,
     rows: [],
-    shared: [],
+    shared: { files: [], folders: [] },
   });
 
   /** `rows`, every one `actor`'s, handed to the session `asked` names, or let go. */

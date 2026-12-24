@@ -1574,7 +1574,10 @@ const holders = (
   ].join(", and ");
 
 /** A list's sort: ranked tasks by rank, then the rest by number. */
-const byRank = (a: TaskSummary, b: TaskSummary): number => {
+export const byRank = (
+  a: Pick<TaskSummary, "number" | "path" | "rank">,
+  b: Pick<TaskSummary, "number" | "path" | "rank">
+): number => {
   if (a.rank !== null && b.rank !== null && a.rank !== b.rank) {
     return a.rank < b.rank ? -1 : 1;
   }

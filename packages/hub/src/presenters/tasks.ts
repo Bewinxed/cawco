@@ -1,6 +1,6 @@
 /**
  * A project's tasks as an agent reads them (task-tools.ts): the board as one
- * line per task, a task's file as its sections and to-dos, an attempt as it
+ * line per task, by its id with its link's shape said once above them all, a task's file as its sections and to-dos, an attempt as it
  * started, a plan as its steps. A task, a to-do, a plan and a step each by
  * its link, labelled by its title or words (core references.ts), its id
  * (`tsk-12`, `td-3`, a step's) inside the link's destination: the person
@@ -40,6 +40,7 @@ import { taskLinkWords } from "@cawco/core/words/task-links";
 import { derivedName } from "@cawco/providers/derived-name";
 import { slotLabel } from "../routine-schedule";
 import type { TaskComment } from "../task-file";
+import type { TaskPage } from "../task-pages";
 import type { Closing, LinkOutcome, TaskView } from "../tasks";
 import {
   ago,
@@ -88,11 +89,15 @@ const edgeName = (links: LinkScope, id: string): string => {
 const edgesNamed = (links: LinkScope, ids: readonly string[]): string =>
   listed(ids.map((id) => edgeName(links, id)));
 
-/** A wait's target by its link, labelled by its title, question or name; with no project (discovery), its words in quotes. */
-const waitLink = (wait: WaitState, links: LinkScope): string =>
-  links.project && wait.href
-    ? markdownLink(derivedName(wait.label), wait.href)
+/** A wait's target by its link, labelled by its title, question or name; with no project (discovery, the list), a task by its id and its words in quotes, anything else by its words. */
+const waitLink = (wait: WaitState, links: LinkScope): string => {
+  if (links.project && wait.href) {
+    return markdownLink(derivedName(wait.label), wait.href);
+  }
+  return wait.kind === "task"
+    ? `${wait.target} ${quote(wait.label)}`
     : quote(wait.label);
+};
 
 /**
  * One wait, as every answer says it: its link and where it stands (`open`,
@@ -241,8 +246,12 @@ const runsLines = (
     : ["No runs yet."];
 };
 
-/** One task of the board, a line. */
-const taskLine = (task: TaskLine, now: number, links: LinkScope): string => {
+/** One task of the board, a line, naming tasks by id: the list says once how an id is linked. */
+export const taskLine = (
+  task: TaskLine,
+  now: number,
+  links: LinkScope
+): string => {
   const facts = [
     task.stage,
     ...(task.needsYou ? ["needs the operator"] : []),
@@ -274,39 +283,44 @@ const taskLine = (task: TaskLine, now: number, links: LinkScope): string => {
       : []),
     ...Object.entries(task.fields).map(([key, value]) => `${key} ${value}`),
     ...(task.problem ? [`its file: ${task.problem}`] : []),
-    `changed ${ago(task.updatedAt, now)}${task.updatedBy ? ` by ${task.updatedBy.name}` : ""}`,
+    `changed ${ago(task.updatedAt, now)}`,
   ];
   return `- ${taskName(links, task.id, task.title)} · ${facts.join(" · ")}`;
 };
 
-/** `task_read` without an id: the stages, then the board. */
+/** What `task_read` answers without an id: a page of the board (task-pages.ts), and the project's stages. */
+export interface TaskBoard extends TaskPage {
+  /** Its tasks, this page's alone. */
+  list: TaskList;
+  stages: StagesView;
+  /** The titles the page's edges name, by id; none in the detailed form. */
+  titles?: TaskTitles;
+}
+
+/** `task_read` without an id: the stages, how many tasks stand in each, then the page, open work first. */
 const taskListWords = (
-  board: {
-    list: TaskList;
-    stages: StagesView;
-    titles?: TaskTitles;
-  },
+  board: TaskBoard,
   links: LinkScope = NO_LINKS
 ): string => {
   const now = Date.now();
-  const { list, stages } = board;
-  // The list's own tasks name the edges between them; `titles`, the wholes it leaves out.
+  const { counts, list, stages, total } = board;
   const named: LinkScope = {
-    ...links,
-    titles: {
-      ...Object.fromEntries(list.tasks.map((task) => [task.id, task.title])),
-      ...board.titles,
-      ...links.titles,
-    },
+    ...NO_LINKS,
+    ...(board.titles ? { titles: board.titles } : {}),
   };
   return lines(
     `Stages: ${stages.stages.map(stageWords).join(" → ")}.`,
     list.stagesProblems.length > 0 &&
       `stages.md problems: ${list.stagesProblems.join("; ")}`,
-    list.tasks.length === 0
+    total === 0
       ? "No tasks match."
-      : `${count(list.tasks.length, "task")}; task_read with id reads one, the id ending its link:`,
+      : `${count(total, "task")}: ${counts.map((one) => `${one.count} ${one.stage}`).join(", ")}. Open work first; task_read with id reads one.`,
+    total > 0 &&
+      links.project &&
+      `To name one to the person: ${taskLink(links.project, "tsk-12", "its title")}, with its own id.`,
     list.tasks.map((task) => taskLine(task, now, named)),
+    board.next_cursor &&
+      `More past this page: pass cursor "${board.next_cursor}" with the same filters, or narrow with stage, q, label or type.`,
     list.problems.length > 0 &&
       `Unreadable task files: ${list.problems.join("; ")}`
   );
@@ -507,8 +521,7 @@ const taskWords = (task: TaskAnswer, links: LinkScope = NO_LINKS): string => {
 
 /** `task_read`: the board, or one task. */
 export const taskReadWords = (
-  read:
-    { list: TaskList; stages: StagesView; titles?: TaskTitles } | TaskAnswer,
+  read: TaskBoard | TaskAnswer,
   links: LinkScope = NO_LINKS
 ): string =>
   "list" in read ? taskListWords(read, links) : taskWords(read, links);

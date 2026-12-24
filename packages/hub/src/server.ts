@@ -11550,7 +11550,8 @@ export const createServer = (
         case "unread":
           return { unread: `git exited ${read.exitCode}` };
         case true: {
-          const tree = `${row.machineId}:${read.root}`;
+          const { root } = read;
+          const tree = `${row.machineId}:${root}`;
           // With no remote, a session's own folder is of the repository it was cut from.
           const own = db.ownFolderOf(row.id);
           return {
@@ -11558,6 +11559,7 @@ export const createServer = (
             repo:
               (read.origin && normaliseRemote(read.origin)) ||
               (own ? `${row.machineId}:${own.root}` : tree),
+            root,
             tree,
           };
         }

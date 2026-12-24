@@ -899,7 +899,7 @@ export function handoffTools(view: ToolView) {
     ),
     handoffTool(
       "delegate_list",
-      `The sessions you direct, your delegates and those you took charge of, newest first with theirs nested: each one's state, cache warmth, cost to take up again, report, folder and changed files, then the queued ones, the workspaces held with unlanded work and the reach granted under you, under what your next turn and each type's fresh first turn cost. Use it when you need where one stands, and with \`target\` while one works and you need its progress or context before its report. ${reachWords.grants}`,
+      `The sessions you direct, your delegates and those you took charge of, newest first with theirs nested: each one's state, cache warmth, cost to take up again, report, folder and changed files, under the files changed in more than one of their folders and each folder several share; then the queued ones, the workspaces held with unlanded work and the reach granted under you. It also says what your next turn and each type's fresh first turn cost. Use it when you need where one stands, and with \`target\` while one works and you need its progress or context before its report. ${reachWords.grants}`,
       {
         target: z
           .string()
@@ -1209,7 +1209,7 @@ export function handoffTools(view: ToolView) {
     ),
     handoffTool(
       "open_items",
-      "Your open items: your plan, task to-dos, filed tasks, your asks, every question you and your delegates put to the person, and your project's open questions to them. Use it first after a compaction, and to see which questions were answered.",
+      "Your open items: your plan, task to-dos, every question you and your delegates put to the person, your asks, your project's open questions to them, and the tasks you filed. Use it first after a compaction, and to see which questions were answered.",
       {
         cursor: z
           .string()
@@ -1285,7 +1285,11 @@ export function handoffTools(view: ToolView) {
       artifactList.name,
       artifactList.description,
       artifactList.input,
-      ({ cursor }, _format, bound) => bound.actions.artifacts.status(cursor),
+      ({ cursor, waiting }, _format, bound) =>
+        bound.actions.artifacts.status({
+          ...(cursor === undefined ? {} : { cursor }),
+          waitingOnly: waiting === true,
+        }),
       artifactListWords,
       { annotations: READ_ONLY }
     ),

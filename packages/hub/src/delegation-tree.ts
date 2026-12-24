@@ -90,17 +90,38 @@ export type ChangedFiles =
       files: string[];
       /** The repository they are in, one name for every checkout of it: its origin, else its root on its machine. */
       repo: string;
+      /** The working tree's root, as its machine names it. */
+      root: string;
       /** The working tree they stand in, on its machine. */
       tree: string;
     }
   | { unread: string };
 
-/** One file more than one of the listed sessions changed. */
-export interface SharedFile {
-  /** Whether they changed it in one working tree, so whose change it is can't be told. */
-  oneTree: boolean;
-  path: string;
+/** A working tree listed sessions stand in, by its root. */
+interface SharedTree {
+  root: string;
   sessions: { instanceId: string; title: string }[];
+}
+
+/** One file changed in more than one working tree: the copies meet as they land. */
+export interface SharedFile {
+  path: string;
+  /** The trees it is changed in, two at least, each with the listed sessions that work there. */
+  trees: SharedTree[];
+}
+
+/** One working tree more than one of the listed sessions works in: its changes are the folder's, no one session's. */
+export interface SharedFolder extends SharedTree {
+  files: string[];
+  machine: string;
+  /** The tree's name on its machine ({@link ChangedFiles}). */
+  tree: string;
+}
+
+/** What the listed sessions share: the files that collide between folders, and the folders they work in together. */
+export interface SharedWork {
+  files: SharedFile[];
+  folders: SharedFolder[];
 }
 
 export interface DelegateNode {
@@ -230,14 +251,14 @@ export interface DelegateList {
   held: HeldWork[];
   /** The delegates the caller may withdraw, still queued for owned files (work-items `queuedOf`). */
   queued: QueuedDelegate[];
-  /** The files more than one of its live sessions changed. */
-  shared: SharedFile[];
+  /** What its live sessions share. */
+  shared: SharedWork;
 }
 
-/** Sessions as rows, and what two of them both changed: what `orchestrate` answers. */
+/** Sessions as rows, and what they share: what `orchestrate` answers. */
 export interface SessionTable {
   rows: DelegateNode[];
-  shared: SharedFile[];
+  shared: SharedWork;
 }
 
 export interface DelegationTreeDeps {
@@ -386,32 +407,50 @@ const titleOf = (member: Member): string =>
 const everyNode = (nodes: readonly DelegateNode[]): DelegateNode[] =>
   nodes.flatMap((node) => [node, ...everyNode(node.children)]);
 
-/** The files more than one session of `nodes` changed, by path: the same path in the same repository, whichever checkout each works in. */
-const sharedOf = (nodes: readonly DelegateNode[]): SharedFile[] => {
-  const by = new Map<
-    string,
-    { path: string; trees: Set<string>; who: Map<string, string> }
-  >();
-  for (const { changed, instanceId, title } of everyNode(nodes)) {
+/**
+ * What the sessions of `nodes` share. Sessions in one working tree see the
+ * same changes, so those are said once, of the folder; a file collides when
+ * two trees of one repository both changed it.
+ */
+const sharedOf = (nodes: readonly DelegateNode[]): SharedWork => {
+  const trees = new Map<string, SharedFolder>();
+  const files = new Map<string, { path: string; trees: Set<string> }>();
+  for (const { changed, instanceId, machine, title } of everyNode(nodes)) {
     if (!(changed && "files" in changed)) {
       continue;
     }
+    const { repo, root, tree } = changed;
+    const at = trees.get(tree) ?? {
+      files: changed.files,
+      machine,
+      root,
+      sessions: [],
+      tree,
+    };
+    at.sessions.push({ instanceId, title });
+    trees.set(tree, at);
     for (const path of changed.files) {
-      const key = `${changed.repo}\0${path}`;
-      const file = by.get(key) ?? { path, trees: new Set(), who: new Map() };
-      file.trees.add(changed.tree);
-      file.who.set(instanceId, title);
-      by.set(key, file);
+      const key = `${repo}\0${path}`;
+      const file = files.get(key) ?? { path, trees: new Set() };
+      file.trees.add(tree);
+      files.set(key, file);
     }
   }
-  return [...by.values()]
-    .filter((file) => file.who.size > 1)
-    .map(({ path, trees, who }) => ({
-      path,
-      oneTree: trees.size === 1,
-      sessions: [...who].map(([instanceId, title]) => ({ instanceId, title })),
-    }))
-    .sort((a, b) => a.path.localeCompare(b.path));
+  return {
+    files: [...files.values()]
+      .filter((file) => file.trees.size > 1)
+      .map((file) => ({
+        path: file.path,
+        trees: [...file.trees].flatMap((tree) => {
+          const at = trees.get(tree);
+          return at ? [{ root: at.root, sessions: at.sessions }] : [];
+        }),
+      }))
+      .sort((a, b) => a.path.localeCompare(b.path)),
+    folders: [...trees.values()].filter(
+      (at) => at.sessions.length > 1 && at.files.length > 0
+    ),
+  };
 };
 
 /** Whether a moment falls inside the query's window: at or after `since`, before `before`. */
@@ -905,7 +944,7 @@ export const createDelegationTree = (deps: DelegationTreeDeps) => {
 
   /**
    * Sessions `ids` as the rows `delegate_list` shows, in the order given,
-   * and what two of them both changed: read off the hub's records and their
+   * and what they share: read off the hub's records and their
    * machines, no session woken.
    */
   const table = async (ids: readonly string[]): Promise<SessionTable> => {
