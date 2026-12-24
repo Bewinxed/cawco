@@ -9,6 +9,7 @@
 import type { MachinePath } from "@cawco/core/machine-path";
 import type { WaitWitness } from "@cawco/core/task-views";
 import { VERIFIER_PARENTS } from "@cawco/core/triggers";
+import type { PickedPlace } from "@cawco/core/work-place";
 import type { WorkspaceCut } from "@cawco/core/workspace/controls";
 import {
   and,
@@ -559,6 +560,8 @@ export interface WorkRowsDb {
   readonly workItemGlobs: (itemId: string) => string[];
   /** The outputs a work item declared, in the order it declared them; none when it declared none. */
   readonly workItemOutputs: (itemId: string) => string[];
+  /** Where each of these work items runs and why there, by its id; one placed for no reason of its own is not in it. */
+  readonly workItemPlaces: (ids: string[]) => Map<string, PickedPlace>;
   /** A workspace's items, newest first. */
   readonly workItemsIn: (workspaceId: string) => WorkItemRow[];
   /** The work items an id or its prefix names, as {@link workspacesNamed} reads a workspace's. */
@@ -800,6 +803,26 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
         }
         return row;
       }),
+    workItemPlaces: (ids) =>
+      new Map(
+        ids.length === 0
+          ? []
+          : db
+              .select({
+                id: workItems.id,
+                machineId: workspaces.machineId,
+                path: workspaces.repoRoot,
+                reason: workItems.placeReason,
+                need: workItems.placeNeed,
+              })
+              .from(workItems)
+              .innerJoin(workspaces, eq(workspaces.id, workItems.workspaceId))
+              .where(inArray(workItems.id, ids))
+              .all()
+              .flatMap(({ id, reason, ...place }) =>
+                reason ? [[id, { ...place, reason }] as const] : []
+              )
+      ),
     workItem: (id) =>
       db.select().from(workItems).where(eq(workItems.id, id)).get(),
     workItemTexts: (id) =>

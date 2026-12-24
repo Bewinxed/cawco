@@ -1562,6 +1562,11 @@ export const instances = sqliteTable(
     index("instances_controlled_by")
       .on(table.controlledBy)
       .where(sql`${table.controlledBy} is not null`),
+    // The starts the hub owes a machine, asked at every beat: none, nearly
+    // always, where it walked every session the machine ever had.
+    index("instances_spawn_owed")
+      .on(table.machineId, table.owedAt)
+      .where(sql`${table.owedSpawn} is not null`),
   ]
 );
 

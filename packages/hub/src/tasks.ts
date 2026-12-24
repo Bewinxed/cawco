@@ -1315,8 +1315,11 @@ const attemptOf = (
 });
 
 /** The newest attempt that finished with a report, as a task's read shows it ({@link TaskResult}). */
+/** A project's attempts as the store holds them, newest first. */
+type ProjectAttempts = ReturnType<TaskStore["attempts"]>;
+
 const resultOf = (
-  attempts: ReturnType<TaskStore["attempts"]>,
+  attempts: ProjectAttempts,
   attemptSummary: TaskStore["attemptSummary"]
 ): TaskResult | null => {
   for (const item of attempts) {
@@ -2030,27 +2033,26 @@ export const createTasks = (store: TaskStore) => {
   };
 
   /** The project's attempts, by task, newest first. */
-  const attemptsByTask = (projectId: string): Map<string, TaskAttempt[]> => {
+  const attemptsByTask = (
+    made: ProjectAttempts
+  ): Map<string, TaskAttempt[]> => {
     const byTask = new Map<string, TaskAttempt[]>();
-    for (const item of store.attempts(projectId)) {
+    for (const item of made) {
       if (item.taskId) {
-        byTask.set(item.taskId, [
-          ...(byTask.get(item.taskId) ?? []),
-          attemptOf(item),
-        ]);
+        const held = byTask.get(item.taskId);
+        if (held) {
+          held.push(attemptOf(item));
+        } else {
+          byTask.set(item.taskId, [attemptOf(item)]);
+        }
       }
     }
     return byTask;
   };
 
   /** The project's attempts the hub sent back unmet (work_items `unmetAt`), by id. */
-  const unmetIn = (projectId: string): Set<string> =>
-    new Set(
-      store
-        .attempts(projectId)
-        .filter((item) => item.unmetAt)
-        .map((item) => item.id)
-    );
+  const unmetIn = (made: ProjectAttempts): Set<string> =>
+    new Set(made.filter((item) => item.unmetAt).map((item) => item.id));
 
   /**
    * The project's attempts whose witnesses were kept as not read (work_items
@@ -2058,12 +2060,9 @@ export const createTasks = (store: TaskStore) => {
    * on that no placed witness names counts as possibly decided differently
    * since ({@link unwitnessed}).
    */
-  const waitsUnreadIn = (projectId: string): Set<string> =>
+  const waitsUnreadIn = (made: ProjectAttempts): Set<string> =>
     new Set(
-      store
-        .attempts(projectId)
-        .filter((item) => item.waitsUnread !== null)
-        .map((item) => item.id)
+      made.filter((item) => item.waitsUnread !== null).map((item) => item.id)
     );
 
   /** The tasks whose hook start waits for a slot. */
@@ -2078,6 +2077,8 @@ export const createTasks = (store: TaskStore) => {
   interface FlagContext {
     attempts: Map<string, TaskAttempt[]>;
     byId: Map<string, TaskIndexRow>;
+    /** Those attempts as the store holds them, newest first: read once per context. */
+    made: ProjectAttempts;
     /** Each task's parts, by id. */
     partsOf: Map<string, string[]>;
     /** The tasks whose hook start waits for a slot. */
@@ -2116,10 +2117,12 @@ export const createTasks = (store: TaskStore) => {
         }
       }
     }
+    const made = store.attempts(projectId);
     return {
-      attempts: attemptsByTask(projectId),
-      unmet: unmetIn(projectId),
-      waitsUnread: waitsUnreadIn(projectId),
+      made,
+      attempts: attemptsByTask(made),
+      unmet: unmetIn(made),
+      waitsUnread: waitsUnreadIn(made),
       byId,
       partsOf,
       waitersOf,
@@ -3881,9 +3884,7 @@ export const createTasks = (store: TaskStore) => {
       },
       times[0],
       resultOf(
-        store
-          .attempts(projectId)
-          .filter((item) => item.taskId === taskId(number)),
+        context.made.filter((item) => item.taskId === taskId(number)),
         store.attemptSummary
       ),
       store.links(projectId, taskId(number)),
@@ -4441,7 +4442,7 @@ export const createTasks = (store: TaskStore) => {
     const { path, number } = place;
     const id = taskId(number);
     if (
-      attemptsByTask(projectId)
+      attemptsByTask(store.attempts(projectId))
         .get(id)
         ?.some((attempt) => isLive(attempt.state))
     ) {
@@ -4759,13 +4760,14 @@ export const createTasks = (store: TaskStore) => {
   /**
    * The project's tasks `asks` holds of, from the index caught up with the
    * files first, each with what its row in Needs you says and when it last
-   * changed; `field`, the front matter field `asks` is told of. A task's row
+   * changed; `field`, the front matter field `asks` is told of (null: none).
+   * A task's row
    * alone is read, and nothing its lists, waits or attempts say: every page
    * load reads this for every project.
    */
   const listAsking = async (
     projectId: string,
-    field: string,
+    field: string | null,
     asks: (task: AskingTask) => boolean
   ) => {
     const caught = await headsNow(projectId);
@@ -4783,7 +4785,8 @@ export const createTasks = (store: TaskStore) => {
     const { reading } = read;
     const stages = reading.ok ? reading.stages : undefined;
     const routines = routinesIn(projectId, heads, stages);
-    const holding = store.holding(projectId, field);
+    const holding =
+      field === null ? new Set<string>() : store.holding(projectId, field);
     const asking = heads
       .map((head) => {
         const kind = kindIn(stages, head.stage);
@@ -4805,6 +4808,18 @@ export const createTasks = (store: TaskStore) => {
           ...task,
           updatedAt: timed.times[index].updatedAt,
         }));
+  };
+
+  /** Every task's id, title and own front matter fields, from the index caught up with the files first: nothing of its attempts, waits or times is read. */
+  const listFields = async (projectId: string) => {
+    const tracker = known(projectId);
+    if (tracker instanceof ElysiaStatus) {
+      return tracker;
+    }
+    const synced = await sync(projectId);
+    return synced instanceof ElysiaStatus
+      ? synced
+      : synced.rows.map(({ fields, id, title }) => ({ fields, id, title }));
   };
 
   /** The project's tasks from the index, caught up with the files first. */
@@ -6234,6 +6249,7 @@ export const createTasks = (store: TaskStore) => {
     /** The project's tasks from the index, caught up with the files first. */
     list: listTasks,
     listAsking,
+    listFields,
 
     /** One task, its file read and parsed; the index catches up if the file moved. */
     get: readTask,
@@ -6748,7 +6764,7 @@ export const createTasks = (store: TaskStore) => {
         return list;
       }
       emit({ kind: "changed", projectId });
-      const waitsUnread = waitsUnreadIn(projectId);
+      const waitsUnread = waitsUnreadIn(store.attempts(projectId));
       for (const task of list.tasks) {
         tellMoved(projectId, task, waitsUnread);
       }

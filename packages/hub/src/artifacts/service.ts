@@ -6981,6 +6981,9 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       );
     },
 
+    /** {@link program} of an artifact whose row is already read. */
+    programOf,
+
     /** A decision page's program as the hub keeps it; undefined for an HTML page, any other artifact, or none. */
     program: (id: string): string | undefined => {
       const row = db.get(id);

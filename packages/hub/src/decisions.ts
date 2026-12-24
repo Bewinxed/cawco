@@ -398,6 +398,8 @@ export interface DecisionsDeps {
   /** A file of the project's folder as one commit held it; undefined when it had none. */
   folderTextAt: typeof readFolderFileAt;
   instance: (id: string) => InstanceRow | undefined;
+  /** The kept sessions among `ids`, in one read. */
+  instances: (ids: string[]) => InstanceRow[];
   /** The hub's lifetime: record writes run on it, and a record followed is forked on it. */
   lifetime: HubLifetimeShape;
   markDataMigrated: (name: string) => void;
@@ -423,9 +425,13 @@ export interface DecisionsDeps {
   /**
    * Who hears the person on `artifact`: the one his marks and the hub's own
    * send of his answers go to (artifacts/taker.ts), its writer while it
-   * takes input, else a trigger on it (triggers.ts).
+   * takes input, else a trigger on it (triggers.ts). `writer`: the session
+   * that wrote it, as its reader holds it.
    */
-  taker: (artifact: ArtifactRow) => ArtifactTaker;
+  taker: (
+    artifact: ArtifactRow,
+    writer: InstanceRow | undefined
+  ) => ArtifactTaker;
   /** A Send's carried writes (core `SendBody.writes`) applied to the artifact's doc (artifacts/sync.ts `takeSentWrites`): why not, or null. */
   takeWrites: (
     artifactId: string,
@@ -654,6 +660,9 @@ const keptIn = async (
   return await folderText(projectId, builtPath(name));
 };
 
+/** The sessions that wrote a read's pages, by id. */
+type Writers = ReadonlyMap<string, InstanceRow>;
+
 export const createDecisions = (deps: DecisionsDeps) => {
   /** The refusal of a project the hub does not keep; none for one it does. */
   const unknownProject = (projectId: string) =>
@@ -725,15 +734,28 @@ export const createDecisions = (deps: DecisionsDeps) => {
     return recordOf(text);
   };
 
-  /** The session that wrote `artifact`, and who hears the person on it ({@link DecisionsDeps.taker}). */
-  const writerOf = (artifact: ArtifactRow | null): DecisionWriter | null => {
+  /** The sessions that wrote `artifacts`, by id, read together. */
+  const writersOf = (artifacts: (ArtifactRow | null)[]): Writers => {
+    const ids = new Set(
+      artifacts.flatMap((artifact) => artifact?.instanceId ?? [])
+    );
+    return new Map(
+      (ids.size > 0 ? deps.instances([...ids]) : []).map((row) => [row.id, row])
+    );
+  };
+
+  /** The session that wrote `artifact`, of `writers`, and who hears the person on it ({@link DecisionsDeps.taker}). */
+  const writerOf = (
+    artifact: ArtifactRow | null,
+    writers: Writers
+  ): DecisionWriter | null => {
     const row = artifact?.instanceId
-      ? deps.instance(artifact.instanceId)
+      ? writers.get(artifact.instanceId)
       : undefined;
     if (!(artifact && row)) {
       return null;
     }
-    const taker = deps.taker(artifact);
+    const taker = deps.taker(artifact, row);
     return {
       instanceId: row.id,
       title: boardTitle(row),
@@ -820,7 +842,8 @@ export const createDecisions = (deps: DecisionsDeps) => {
     projectId: string,
     name: string,
     artifact: ArtifactRow | null,
-    tasks: DecidedTask[]
+    tasks: DecidedTask[],
+    writers = writersOf([artifact])
   ): Promise<{ read: DecisionPageRead; page: ReadPage } | DecisionProblem> => {
     const page = await pageOf(projectId, name);
     if (page instanceof ElysiaStatus) {
@@ -839,7 +862,7 @@ export const createDecisions = (deps: DecisionsDeps) => {
       name,
       title: page.title || name,
       artifactId: artifact?.id ?? null,
-      writer: writerOf(artifact),
+      writer: writerOf(artifact, writers),
       cards: page.cards.length,
       picked: picksMade(
         page.cards.map((card) => ({ id: card.id, card })),
@@ -1445,9 +1468,10 @@ export const createDecisions = (deps: DecisionsDeps) => {
   ) => {
     const problems: string[] = [];
     const read: { cards: DecisionCard[]; facts: DecisionPageRead }[] = [];
+    const writers = writersOf(names.map(({ artifact }) => artifact));
     for (const { name, artifact } of names) {
       try {
-        const one = await readOne(projectId, name, artifact, tasks);
+        const one = await readOne(projectId, name, artifact, tasks, writers);
         if (one instanceof ElysiaStatus) {
           problems.push(
             `decisions/${name}/ did not read: ${one.response.detail}`

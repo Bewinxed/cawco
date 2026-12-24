@@ -5818,7 +5818,7 @@ export const createServer = (
   });
   /** Whether `row` is a decision page: a page, but not a kept block (kept-blocks.ts), which asks nothing. */
   const isDecisionPage = (row: ArtifactRow): boolean =>
-    row.kind === "page" && !isBlockProgram(artifacts.program(row.id));
+    row.kind === "page" && !isBlockProgram(artifacts.programOf(row));
   /**
    * A browser session's item ended: its browser artifact goes from every
    * list (artifacts/service.ts `dropBrowser`), made again if the item is
@@ -10554,21 +10554,23 @@ export const createServer = (
           tasks: [],
         });
         try {
-          const list = await tasks.list(project.id);
+          const list = await tasks.listAsking(
+            project.id,
+            null,
+            (task) => task.kind === "you"
+          );
           if (list instanceof ElysiaStatus) {
             return unread(list.response.detail);
           }
           return {
             missing: [],
-            tasks: list.tasks
-              .filter((task) => task.kind === "you")
-              .map((task) => ({
-                id: task.id,
-                projectId: project.id,
-                title: task.title,
-                stage: task.stage,
-                since: task.updatedAt,
-              })),
+            tasks: list.map((task) => ({
+              id: task.id,
+              projectId: project.id,
+              title: task.title,
+              stage: task.stage,
+              since: task.updatedAt,
+            })),
           };
         } catch (error) {
           return unread(error instanceof Error ? error.message : String(error));
@@ -10953,13 +10955,7 @@ export const createServer = (
   // A kept block is a page that asks nothing (kept-blocks.ts): none of it.
   const decisions = createDecisions({
     // Who hears him on a page: where his marks and the hub's own send go.
-    taker: (artifact) =>
-      takerOf(
-        artifact.instanceId
-          ? db.getInstancesByIds([artifact.instanceId])[0]
-          : undefined,
-        artifact
-      ),
+    taker: (artifact, writer) => takerOf(writer, artifact),
     // Newest-touched first: a republished page is its name's current one.
     artifacts: (projectId) =>
       db.artifacts
@@ -10984,6 +10980,7 @@ export const createServer = (
     folderTextAt: readFolderFileAt,
     folderNames: folderFileNames,
     instance: (id) => db.getInstancesByIds([id])[0],
+    instances: (ids) => db.getInstancesByIds(ids),
     lifetime,
     page: (artifactId) => {
       const doc = artifactDocs.doc(artifactId);
@@ -11004,8 +11001,8 @@ export const createServer = (
     takeWrites: (artifactId, writes, keyring) =>
       takeSentWrites(artifactDocs, artifactId, writes, keyring),
     tasks: async (projectId) => {
-      const list = await tasks.list(projectId);
-      return list instanceof ElysiaStatus ? list : decidedTasks(list.tasks);
+      const list = await tasks.listFields(projectId);
+      return list instanceof ElysiaStatus ? list : decidedTasks(list);
     },
     // The person's note, their words alone with the page beside them for
     // the agent; or their act, CawCo's notice of it.
