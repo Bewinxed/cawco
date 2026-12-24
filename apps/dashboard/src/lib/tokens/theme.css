@@ -3146,12 +3146,18 @@
     var(--inset) + var(--spacing-row-compact) + var(--spacing-items)
   );
   /* cawco/first-run/: the onboarding's room over its line, a share of the screen less the one line its room holds besides (`first-line-room`), and what its line, the person's words and a code are held to, in their own face */
-  --spacing-first-top: max(0px, calc(4dvh - var(--leading-display)));
-  --spacing-first-top-desk: max(0px, calc(11dvh - var(--leading-display)));
+  --spacing-first-top: round(
+    max(0px, calc(4dvh - var(--leading-display))),
+    var(--spacing)
+  );
+  --spacing-first-top-desk: round(
+    max(0px, calc(11dvh - var(--leading-display))),
+    var(--spacing)
+  );
   --spacing-first-line: 32ch;
   --spacing-first-code: 24ch;
   /* cawco/first-run/RequestField.svelte: the most the words take before they scroll */
-  --spacing-first-words-most: 46dvh;
+  --spacing-first-words-most: round(down, 46dvh, var(--spacing));
   /* cawco/first-run/: two lines of the face it is asked in: an empty request's room on a phone, and what was last asked on a folder's card */
   --spacing-first-two-lines: 2lh;
   /* cawco/first-run/FolderCards.svelte: a card's width, an even share of the strip (`--count`) between a card that still reads and one that doesn't sprawl */
