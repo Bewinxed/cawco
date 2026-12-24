@@ -8,27 +8,9 @@
  */
 
 import { isA, styleOf } from "@cawco/core/realm";
-import { FLOWS, logicalNamesOf, shorthandsOf } from "./tune-cascade-names";
+import { inlineOf, laidOn, lay, letGo, writes } from "./tune-laid";
 
 type Declaration = readonly [string, string];
-
-/** What an element's style said of a name before it was tried. */
-type Was = readonly [name: string, value: string, priority: string];
-
-/** An element's inline style, where it has one. */
-const inlineOf = (el: Element): CSSStyleDeclaration | undefined =>
-  (el as HTMLElement).style as CSSStyleDeclaration | undefined;
-
-const putBack = (
-  style: CSSStyleDeclaration,
-  [name, was, priority]: Was
-): void => {
-  if (was === "") {
-    style.removeProperty(name);
-  } else {
-    style.setProperty(name, was, priority);
-  }
-};
 
 /** A property of a colour's, which a length of the font never moves. */
 const A_COLOR = /(?:^|-)color$/u;
@@ -52,10 +34,11 @@ export const movedBy = (
   return [...names].some(
     (name) =>
       name.startsWith("--") ||
-      setsLonghand(name, prop) ||
-      setsLonghand(prop, name) ||
+      writes(name, prop) ||
+      writes(prop, name) ||
       (name === "color" && OF_COLOR.test(prop)) ||
-      ((name === "font-size" || name === "line-height") && !A_COLOR.test(prop))
+      ((writes(name, "font-size") || writes(name, "line-height")) &&
+        !A_COLOR.test(prop))
   );
 };
 
@@ -76,6 +59,19 @@ const eases = (el: Element, names: ReadonlySet<string> | null): boolean => {
   );
 };
 
+/** `declarations` over what is laid, the last set of a name the one that stands. */
+const over = (
+  before: ReadonlyMap<string, string> | undefined,
+  declarations: readonly Declaration[]
+): ReadonlyMap<string, string> => {
+  const all = new Map(before);
+  for (const [name, value] of declarations) {
+    all.delete(name);
+    all.set(name, value);
+  }
+  return all;
+};
+
 /**
  * `take`'s answer with each element's declarations set on it, every element
  * at once. `moves`: the names of every declaration set or taken off
@@ -93,19 +89,9 @@ export function withInline<T>(
   )
 ): T {
   const els = [...wanted.keys()].filter((el) => inlineOf(el));
-  const eased = els.filter((el) => eases(el, moves));
-  const set = (el: Element, name: string, value: string): Was => {
-    const style = inlineOf(el) as CSSStyleDeclaration;
-    const was: Was = [
-      name,
-      style.getPropertyValue(name),
-      style.getPropertyPriority(name),
-    ];
-    style.setProperty(name, value, "important");
-    return was;
-  };
+  const eased = new Set(els.filter((el) => eases(el, moves)));
   // A transition already running goes on computing its own value over what is read, whatever the element's transition says now (Chromium let a row's colour, easing after its parent's drawing, read the drawn value with the drawing off): its effect is taken off for the read, and put back after.
-  const running = eased.flatMap((el) =>
+  const running = [...eased].flatMap((el) =>
     el
       .getAnimations()
       .filter((one) => isA(one, "CSSTransition") && one.playState === "running")
@@ -114,29 +100,40 @@ export function withInline<T>(
   for (const one of running) {
     one.effect = null;
   }
-  const still = eased.map((el) => [el, set(el, "transition", "none")] as const);
-  const tried = els.map(
-    (el) =>
-      [
-        el,
-        (wanted.get(el) ?? []).map(([name, value]) => set(el, name, value)),
-      ] as const
-  );
+  /** What was laid on each before, and with its transitions held. */
+  const tried = els.flatMap((el) => {
+    const declarations = wanted.get(el) ?? [];
+    if (declarations.length === 0 && !eased.has(el)) {
+      return [];
+    }
+    const before = laidOn(el);
+    const held = eased.has(el)
+      ? over(before, [["transition", "none"]])
+      : before;
+    lay(el, over(held, declarations));
+    return [{ before, el, held }];
+  });
+  const back = (el: Element, to: ReadonlyMap<string, string> | undefined) => {
+    if (to) {
+      lay(el, to);
+    } else {
+      letGo(el);
+    }
+  };
   try {
     return take();
   } finally {
-    for (const [el, was] of tried) {
-      // The last set first: a name set twice goes back to what stood before either.
-      for (const one of [...was].reverse()) {
-        putBack(inlineOf(el) as CSSStyleDeclaration, one);
-      }
+    for (const { el, held } of tried) {
+      back(el, held);
     }
     const [first] = eased;
     if (first) {
       // Their own values computed while nothing eases: the next style they compute starts from these.
       styleOf(first).getPropertyValue("opacity");
-      for (const [el, was] of still) {
-        putBack(inlineOf(el) as CSSStyleDeclaration, was);
+      for (const { before, el } of tried) {
+        if (eased.has(el)) {
+          back(el, before);
+        }
       }
     }
     for (const [at, one] of running.entries()) {
@@ -153,52 +150,18 @@ export interface Tried {
   longhand: string;
 }
 
-/** Whether a declaration named `name` sets `longhand`: itself, a shorthand of it, or a logical name that is it in some flow (or that name's shorthand). */
-const setsLonghand = (name: string, longhand: string): boolean =>
-  name === longhand ||
-  shorthandsOf(longhand).includes(name) ||
-  FLOWS.some((flow) =>
-    logicalNamesOf(longhand, flow).some(
-      (one) => one === name || shorthandsOf(one).includes(name)
-    )
-  );
-
-/** Each declaration's name with every longhand it writes, as the browser expands it (`font` resets `font-variant-numeric`, which it can't name), asked once. */
-const partsKept = new Map<string, ReadonlySet<string>>();
-const partsOf = (name: string): ReadonlySet<string> => {
-  let parts = partsKept.get(name);
-  if (!parts) {
-    const { style } = document.createElement("div");
-    style.setProperty(name, "initial");
-    parts = new Set([name, ...style]);
-    partsKept.set(name, parts);
-  }
-  return parts;
-};
-
-/** Whether a declaration named `name` writes `longhand`, by its own name, as a shorthand that covers it, or by a logical name of it. */
-export const writes = (name: string, longhand: string): boolean =>
-  setsLonghand(name, longhand) || partsOf(name).has(longhand);
-
-/** Whether declarations of two names write over one another: one set or taken away changes what the other says. */
-export const overlap = (a: string, b: string): boolean => {
-  const parts = partsOf(b);
-  return (
-    [...partsOf(a)].some((one) => parts.has(one)) ||
-    setsLonghand(a, b) ||
-    setsLonghand(b, a)
+/** Whether what `a` sets and `b` doesn't moves what `b` reads: its longhand itself, or a size or a colour it is computed from (`1em`, `currentcolor`). */
+const disturbs = (a: Tried, b: Tried): boolean => {
+  const own = new Map([b.declaration, ...(b.beside ?? [])]);
+  return [a.declaration, ...(a.beside ?? [])].some(
+    ([name, value]) =>
+      own.get(name) !== value && movedBy(new Set([name]), b.longhand)
   );
 };
 
-/** Whether two tries can stand at once: on elements of their own, as one declaration, or where neither's declaration sets the other's longhand. */
+/** Whether two tries can stand at once: on elements of their own, or where neither's declarations move what the other reads. */
 const apart = (a: Tried, b: Tried): boolean =>
-  a.el !== b.el ||
-  (a.declaration[0] === b.declaration[0] &&
-    a.declaration[1] === b.declaration[1]) ||
-  !(
-    setsLonghand(a.declaration[0], b.longhand) ||
-    setsLonghand(b.declaration[0], a.longhand)
-  );
+  a.el !== b.el || !(disturbs(a, b) || disturbs(b, a));
 
 /** `tries` in rounds, each those that can stand at once. */
 export function roundsOf<T extends Tried>(tries: readonly T[]): T[][] {
