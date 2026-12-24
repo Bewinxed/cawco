@@ -271,6 +271,14 @@
   const sent = $derived(flow.starting);
   /** Its sign-in is done and it goes by itself: the question is over already. */
   const goes = $derived(sent || (waits && step === "ask"));
+  /** What a request on its way waits for, or is at. */
+  const awaited = $derived.by(() => {
+    const agent = flow.agent?.name ?? "";
+    if (sent) {
+      return words.ask.startingIn(agent, flow.place);
+    }
+    return flow.folders ? words.ask.readying(agent) : words.reading.folders;
+  });
   /** The page's line, the one it had once the request is on its way: it goes as it was. */
   let last = "";
   const line = $derived.by(() => {
@@ -396,11 +404,7 @@
                   {#if sent}<LiveDot />{:else}<Spinner
                       aria-hidden="true"
                     />{/if}
-                  <span
-                    >{sent
-                      ? words.ask.startingIn(flow.agent?.name ?? "", flow.place)
-                      : words.ask.readying(flow.agent?.name ?? "")}</span
-                  >
+                  <span>{awaited}</span>
                 </p>
               </div>
             {/if}

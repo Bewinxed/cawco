@@ -301,31 +301,28 @@ export class Onboarding {
         return () => clearTimeout(late);
       }
     });
-    // Its request goes by itself: signed in, once the hub says it can start.
-    // What the hub still waits on (the account's models, just after a
-    // sign-in) is waited out; anything else it refuses is the person's to
-    // put right, and to press Start on again.
+    // A request pressed for goes by itself once it can ({@link #verdict}):
+    // one that waited on a sign-in, and one pressed before the page knew.
     $effect(() => {
-      const { check, checked, holds, refusal } = this.draft;
-      if (!(this.goesOn && this.step === "ask" && this.ready)) {
+      if (!(this.goesOn && this.step === "ask")) {
         return;
       }
-      // The check itself failed (a hub that didn't answer): asked again in a moment.
-      if (check.error && !this.#once) {
-        const soon = setTimeout(() => check.again(), CHECK_AGAIN_MS);
-        return () => clearTimeout(soon);
-      }
-      if (check.pending || !(checked || check.error)) {
-        return;
-      }
-      if (holds.length === 0) {
-        untrack(() => this.#start());
-        return;
-      }
-      const settles =
-        refusal?.fix === "accounts" || this.signedOut || this.#settling;
-      if (this.#once || (refusal && !settles)) {
-        this.#kept.value.goesOn = false;
+      switch (this.#verdict) {
+        case "goes":
+          untrack(() => this.#start());
+          return;
+        case "held":
+          this.#kept.value.goesOn = false;
+          return;
+        case "unanswered": {
+          const { check } = this.draft;
+          const soon = setTimeout(() => check.again(), CHECK_AGAIN_MS);
+          return () => clearTimeout(soon);
+        }
+        case "waits":
+          return;
+        default:
+          return this.#verdict satisfies never;
       }
     });
     // However it is held, it waits so long and no longer.
@@ -701,7 +698,7 @@ export class Onboarding {
     this.draft.check.again();
   }
 
-  /** The one press: signs in where that is what is missing, else starts. */
+  /** The one press: signs in where that is what is missing, else starts; pressed before the page knows whether it can, it goes once it does. */
   send(): void {
     if (this.starting) {
       return;
@@ -710,16 +707,60 @@ export class Onboarding {
       this.signIn();
       return;
     }
+    if (this.#unknown) {
+      this.#kept.value.goesOn = this.draft.prompt.text.trim() !== "";
+      this.#once = true;
+      return;
+    }
     this.#start();
   }
 
-  /** The agent's own model is being asked, or the hub hasn't checked a start on it yet: what it said of one with none is not said. */
-  readonly #unnamed = $derived.by(
-    () => this.#naming || (this.#own !== null && this.draft.check.pending)
+  /** What the request starts with is still being read (the folders, the agent's own model, a sign-in just made): nothing is said to be missing meanwhile. */
+  readonly #reading = $derived(
+    this.folders === null || this.#naming || this.#settling
   );
-  /** What keeps a start back, said where the press is; null while nothing does, or while the folders are read, the agent's model is asked, or a sign-in just made is still to be heard of. */
+  /** Whether it can start isn't known yet: what it starts with is being read, or the hub hasn't answered for this start and nothing known stands in its way. */
+  readonly #unknown = $derived.by(() => {
+    const { answered, check, refusal } = this.draft;
+    return this.#reading || !(answered || refusal || check.error);
+  });
+  /**
+   * What becomes of a request pressed for, as things stand: it `goes`; it is
+   * `held`, for the person to put right and press again; the hub left its
+   * check `unanswered`, asked again in a moment; or it `waits` on what is
+   * still being read. Just after a sign-in that is the account's models
+   * too, which the hub says as a refusal for want of an account; pressed for
+   * by hand, that refusal is the answer ({@link #once}).
+   */
+  readonly #verdict = $derived.by(
+    (): "goes" | "held" | "unanswered" | "waits" => {
+      const { check, checked, holds, refusal } = this.draft;
+      if (this.signedOut) {
+        return "held";
+      }
+      if (!this.ready || this.folders === null || this.#naming) {
+        return "waits";
+      }
+      if (check.error) {
+        return this.#once ? "held" : "unanswered";
+      }
+      if (check.pending || !checked) {
+        return "waits";
+      }
+      if (holds.length === 0) {
+        return "goes";
+      }
+      if (this.#settling) {
+        return "waits";
+      }
+      return this.#once || (refusal && refusal.fix !== "accounts")
+        ? "held"
+        : "waits";
+    }
+  );
+  /** What keeps a start back, said where the press is; null while nothing does, or while that is still being read. */
   readonly held = $derived.by((): string | null => {
-    if (this.#unnamed || this.#settling || this.folders === null) {
+    if (this.#reading || this.folders === null) {
       return null;
     }
     // None was read, and none was chosen by hand either.
@@ -729,9 +770,9 @@ export class Onboarding {
     // This screen offers no model: the refusal said for one that doesn't.
     return this.draft.refusal?.unpicked ?? this.draft.holds[0]?.words ?? null;
   });
-  /** The request can't go now, whether or not the reason is said yet. */
+  /** The request can't go now, for what {@link held} says. */
   readonly stuck = $derived.by(
-    () => this.#unnamed || this.draft.holds.length > 0
+    () => !this.#unknown && this.draft.holds.length > 0
   );
 
   #start(): void {
