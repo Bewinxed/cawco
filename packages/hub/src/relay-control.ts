@@ -1,10 +1,11 @@
 import { RESOLVE_PERMISSION, WITHDRAW_PERMISSION } from "@cawco/core/ask-tools";
-import type { AskAnswer } from "@cawco/core/asks";
+import { ANSWER_ACTS, type AskAnswer } from "@cawco/core/asks";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import { INSPECT_CONFIG } from "@cawco/core/fleet";
 import type { ArrivingAsk } from "@cawco/core/frames";
 import { harnessName } from "@cawco/core/harness/kinds";
 import { traitsOf } from "@cawco/core/harness/traits";
+import { isRecord } from "@cawco/core/is-record";
 import type { ControlPayload, InstanceRow } from "@cawco/core/protocol";
 import { questionsOf } from "@cawco/core/question";
 import {
@@ -155,13 +156,20 @@ const controlArg = (
  */
 const answerOfControl = (
   control: ControlPayload
-): { requestId: string; result: PermissionResult } | undefined => {
-  const [requestId, said] = control.args ?? [];
+):
+  | { act?: AskAnswer["act"]; requestId: string; result: PermissionResult }
+  | undefined => {
+  const [requestId, said, how] = control.args ?? [];
   if (control.method !== RESOLVE_PERMISSION || typeof requestId !== "string") {
     return undefined;
   }
   const result = PermissionResultSchema.safeParse(said);
-  return result.success ? { requestId, result: result.data } : undefined;
+  const act = isRecord(how)
+    ? ANSWER_ACTS.find((one) => one === how.act)
+    : undefined;
+  return result.success
+    ? { requestId, result: result.data, ...(act ? { act } : {}) }
+    : undefined;
 };
 
 export type RelayControlContext = Pick<
@@ -531,7 +539,7 @@ export const createRelayControl = (ctx: RelayControlContext) => {
       message.instanceId ?? message.payload.instanceId ?? "",
       answer.requestId,
       answer.result,
-      from
+      { ...from, ...(answer.act ? { act: answer.act } : {}) }
     ).then(
       (refused) =>
         refused

@@ -7639,18 +7639,21 @@ export const createServer = (
     socket.close(1012, "Its device's standing changed.");
   /**
    * What each dashboard socket is, by its id, as an answer it gives is said
-   * to every other screen: a page (it sent `Origin`) or the app, and its
-   * paired device's name when it has one.
+   * to every other screen: a page (it sent `Origin`) or the app, its paired
+   * device's name when it has one, and a page's browser, which the answer's
+   * record keeps.
    */
   const dashboardClients = new Map<string, AnswerFrom>();
   /** `page`: the origin it sent, if any; `device`: the paired device it came as. */
   const noteDashboardClient = (
     socket: ClientSocket,
     page: string | undefined | null,
-    device: { name: string } | null | undefined
+    device: { name: string } | null | undefined,
+    userAgent: string | undefined
   ): void => {
     dashboardClients.set(socket.id, {
       via: page ? "page" : "app",
+      ...(page && userAgent ? { client: browserName(userAgent) } : {}),
       ...(device ? { name: device.name } : {}),
     });
   };
@@ -16113,7 +16116,12 @@ export const createServer = (
           // pages (the Apple app, scripts) send none and read this wire.
           const named = Number(ws.query.protocol);
           const page = pageOrigin(ws.headers);
-          noteDashboardClient(ws, page, caller.device);
+          noteDashboardClient(
+            ws,
+            page,
+            caller.device,
+            ws.headers["user-agent"]
+          );
           const older = Number.isFinite(named)
             ? named < WIRE_PROTOCOL
             : Boolean(page);

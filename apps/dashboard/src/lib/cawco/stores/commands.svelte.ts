@@ -28,6 +28,7 @@ import type { CommandKind } from "@cawco/core/stream";
 import { unhandled } from "@cawco/core/unhandled";
 import { SvelteMap } from "svelte/reactivity";
 import { z } from "zod";
+import { lastInput } from "#lib/components/ui/fluid-tabs/last-input.js";
 import { failureWords as messageOf } from "#lib/platform/hub-read.js";
 import { newId } from "#lib/platform/id.js";
 import { heldFetch } from "#lib/platform/leaving.js";
@@ -597,7 +598,11 @@ function wirePayload(
     case "permission.answer": {
       const { requestId, result } = request.intent;
       return {
-        ...controlPayload(RESOLVE_PERMISSION, [requestId, result]),
+        ...controlPayload(RESOLVE_PERMISSION, [
+          requestId,
+          result,
+          { act: lastInput.current === "key" ? "key" : "press" },
+        ]),
         requestId,
       };
     }

@@ -102,6 +102,10 @@ const ENDING_STOP = /[.]$/u;
 export const unstopped = (words: string): string =>
   words.trim().replace(ENDING_STOP, "");
 
+/** Why an answer to an ask's questions is not taken: these have none. */
+export const askUnansweredWords = (questions: readonly string[]): string =>
+  `No answer was given to ${questions.map((one) => `“${one}”`).join(", ")}. Each question of an ask needs its own, so nothing was recorded.`;
+
 /** Who gave an answer, as a refusal names them. */
 const answererWords = (by: AskAnswer): string => {
   if (by.name) {
