@@ -157,6 +157,7 @@
         {#if firstWords}
           <span
             data-line="words"
+            dir="auto"
             class={[
               "mt-inside line-clamp-2 text-pretty wrap-anywhere type-body",
               "text-tx",
@@ -239,7 +240,9 @@
               ]}
               data-box
               data-speaker={back.by}><Speaker class="size-icon-16" /></span
-            ><span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
+            ><span
+              class="min-w-0 flex-auto overflow-clip text-ellipsis whitespace-nowrap"
+              dir="auto"
               >{#if back.unread}<span
                   class="me-items font-medium text-needs"
                   data-slot="new-answer">{said.newAnswer}</span

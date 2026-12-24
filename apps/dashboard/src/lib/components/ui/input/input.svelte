@@ -205,6 +205,19 @@
    * inside.
    */
   const suggests = $derived(!!restProps.list);
+  /**
+   * Words set the field's direction, so Arabic starts at its right edge;
+   * what is typed exactly (a path, a command, a key: the mono face) and a
+   * figure keep the page's.
+   */
+  const direction = $derived(
+    (type === undefined || type === "text" || type === "search") &&
+      face !== "mono" &&
+      text !== "code" &&
+      text !== "display"
+      ? "auto"
+      : undefined
+  );
   /** Its classes: with an area, the caller's placement sizes the area and
       the field fills it; without one, they are the field's. */
   const fieldClasses = $derived(
@@ -236,6 +249,7 @@
     <input
       class={fieldClasses}
       data-slot={dataSlot}
+      dir={direction}
       placeholder={look === "inline" ? " " : undefined}
       {type}
       bind:this={ref}

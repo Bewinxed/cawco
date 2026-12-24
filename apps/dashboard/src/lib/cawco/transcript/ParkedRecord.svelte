@@ -168,7 +168,11 @@
       >
         <span class="flex-none type-label tracking-caps text-tx-2 uppercase"
           >{note.label}</span
-        >{note.text}
+        ><span
+          class="min-w-0 flex-auto wrap-anywhere"
+          data-slot="words"
+          dir="auto">{note.text}</span
+        >
       </p>
     {/if}
   </section>

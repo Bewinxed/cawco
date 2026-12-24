@@ -88,6 +88,16 @@
   const ELSEWHERE = /^<a (?=[^>]*\shref="(?!\/))/u;
   /** Each `<br>` the words wrote, a line break (literal-html.ts). */
   const broken = (html: string): string => html.replaceAll(BREAK, "<br>");
+  /** The element an HTML string opens with. */
+  const OPENS = /^<[a-z][a-z0-9]*/u;
+  /**
+   * A block takes its direction from its own words, as GitHub draws each: an
+   * Arabic paragraph starts at the right and the English one after it at the
+   * left. A list says it once for its items, whose markers stand on its
+   * start.
+   */
+  const directed = (html: string): string =>
+    html.replace(OPENS, '$& dir="auto"');
   /**
    * A table scrolls sideways inside the prose's width, its edge fading
    * while more of it stands past that edge (the house edge fade), so a
@@ -101,10 +111,18 @@
       html.replace(ELSEWHERE, '<a target="_blank" rel="noopener noreferrer" '),
     table: (html: string) =>
       `<div class="kit-edge-fade -mx-px overflow-x-auto fold-flat px-px">${html}</div>`,
-    p: broken,
+    p: (html: string) => directed(broken(html)),
     li: broken,
-    td: broken,
-    th: broken,
+    td: (html: string) => directed(broken(html)),
+    th: (html: string) => directed(broken(html)),
+    h1: directed,
+    h2: directed,
+    h3: directed,
+    h4: directed,
+    h5: directed,
+    h6: directed,
+    ul: directed,
+    ol: directed,
   };
 
   /**

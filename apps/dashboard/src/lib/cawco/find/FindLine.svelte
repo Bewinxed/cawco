@@ -92,6 +92,7 @@
         aria-keyshortcuts="Enter Shift+Enter Escape"
         aria-label={findInWords.field}
         autocomplete="off"
+        dir="auto"
         enterkeyhint="search"
         oninput={(event) => find.type(event.currentTarget.value)}
         {onkeydown}
