@@ -14,13 +14,14 @@
 import {
   type ArtifactAddress,
   markedPlace,
-  type PreviewAddress,
+  PREVIEW_CLEAR_PATH,
   previewRoute,
 } from "@cawco/core/preview/routes";
 import { decisionsWords } from "@cawco/core/words/decisions";
 import { previewWords } from "@cawco/core/words/preview";
 import { hub } from "#lib/platform/hub.js";
 import { type HubAsked, hubAsk, hubRefusal } from "#lib/platform/hub-read.js";
+import { heldFetch } from "#lib/platform/leaving.js";
 import { framesStandAlone } from "#lib/platform/lone-frame.svelte.js";
 import { addressAhead } from "./tab-ahead";
 
@@ -54,20 +55,38 @@ export async function pageSource(
 }
 
 /**
+ * `address`, asked for one load, once the browser let go of what it kept for
+ * its origin (core `PREVIEW_CLEAR_PATH`); any other as it is. An origin that
+ * doesn't answer says so as its frame loads.
+ */
+const cleared = async (address: ArtifactAddress): Promise<ArtifactAddress> => {
+  const origin = address.once && previewRoute(address, location)?.origin;
+  if (origin) {
+    await heldFetch(`${origin}${PREVIEW_CLEAR_PATH}`, {
+      mode: "no-cors",
+      // Sent with none, Chromium clears nothing.
+      credentials: "include",
+      cache: "no-store",
+    }).catch(() => undefined);
+  }
+  return address;
+};
+
+/**
  * Where the hub serves what `route` names (a `preview-address` route), its
  * listener started when it has none; or why it can't, in the hub's own
  * words: every preview port in use is said as the hub says it (hub
  * preview-ports.ts `preview-ports-taken`), wherever a frame of it stands.
  */
-async function addressAt<A extends PreviewAddress>(
-  call: Promise<HubAsked<A>>
-): Promise<{ address: A } | { problem: string }> {
+async function addressAt(
+  call: Promise<HubAsked<ArtifactAddress>>
+): Promise<{ address: ArtifactAddress } | { problem: string }> {
   const asked = await call.catch(() => null);
   if (!asked) {
     return { problem: previewWords.notOpenedLine };
   }
   return asked.ok
-    ? { address: asked.value }
+    ? { address: await cleared(asked.value) }
     : { problem: hubRefusal(asked.refused).message };
 }
 

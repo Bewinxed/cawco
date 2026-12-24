@@ -51,6 +51,7 @@ import {
   KEPT_PATH,
   LOAD_MARK_PARAM,
   OVERLAY_PATH,
+  PREVIEW_CLEAR_PATH,
   PREVIEW_ENTER_PATH,
   PREVIEW_ERRORS_PATH,
   PREVIEW_PING_PATH,
@@ -1095,6 +1096,30 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     }
     found?.headers.set("access-control-allow-origin", "*");
     return found ?? new Response("Not found", { status: 404 });
+  };
+
+  /** A load's own origin let go of what the browser kept for it (core `PREVIEW_CLEAR_PATH`), a browser with no pass yet having as much to let go of; null at any other path or origin. */
+  const letGoOf = (pathname: string, key: string): Response | null =>
+    isLoadOrigin(key) && pathname === PREVIEW_CLEAR_PATH
+      ? new Response(null, {
+          status: 204,
+          headers: {
+            "cache-control": "no-store",
+            "clear-site-data": '"storage"',
+          },
+        })
+      : null;
+
+  /** What origin `key` answers before its lock: {@link letGoOf}, {@link forAnyPage}. */
+  const beforeLock = async (
+    request: Request,
+    key: string,
+    lock: PassCheck
+  ): Promise<Response | null> => {
+    const url = new URL(request.url);
+    return (
+      letGoOf(url.pathname, key) ?? (await forAnyPage(request, url, key, lock))
+    );
   };
 
   /**
@@ -2151,9 +2176,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         const entered = await toHub(request, server, key, lock);
         return entered && framedBy(env, entered, env.ancestorsOf(key));
       }
-      const free = key
-        ? await forAnyPage(request, new URL(request.url), key, lock)
-        : null;
+      const free = key ? await beforeLock(request, key, lock) : null;
       if (
         !free &&
         pathname !== PREVIEW_PING_PATH &&
