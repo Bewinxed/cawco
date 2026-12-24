@@ -124,10 +124,12 @@ import {
   readsIn,
 } from "./tune-cascade";
 import {
+  classKey,
   FLOWS,
   type Flow,
   GLIDE,
   inheritsLonghand,
+  isLogical,
   isLonghand,
   logicalNamesOf,
   physicalOf,
@@ -190,6 +192,7 @@ import {
 } from "./tune-given";
 import { Holds } from "./tune-holds";
 import { computedWith, roundsOf, type Tried, withInline } from "./tune-inline";
+import { pageStyleOf } from "./tune-laid";
 import { tuneMarks } from "./tune-marks";
 import {
   boxLike,
@@ -1389,6 +1392,31 @@ interface Gate {
   variables: Map<Element, Set<string>>;
 }
 
+/** What the page itself writes on an element that gives it its values: its classes, and the tracked names its own style declares, each with its priority. */
+interface SetBy {
+  classes: ReadonlySet<string>;
+  style: ReadonlySet<string>;
+}
+const setByOf = (el: Element): SetBy => {
+  const style = pageStyleOf(el);
+  return {
+    classes: new Set(el.classList),
+    style: new Set(
+      [...(style ?? [])]
+        .filter((name) => isLonghand(name) || isLogical(name))
+        .map((name) => `${name} ${style?.getPropertyPriority(name)}`)
+    ),
+  };
+};
+/** What one of two sets holds and the other doesn't. */
+const unlike = (
+  a: ReadonlySet<string>,
+  b: ReadonlySet<string>
+): readonly string[] => [
+  ...[...a].filter((name) => !b.has(name)),
+  ...[...b].filter((name) => !a.has(name)),
+];
+
 /** An element's box asked of the browser: half its shorter side as last told, null until it is. */
 interface BoxAsked {
   readonly el: Element;
@@ -1433,6 +1461,8 @@ interface Chosen {
   rung: number;
   /** Each property's step names: the host's, else (it refused the trace) the page's own (core `pageSteps`). */
   scales: Partial<Record<TuneProperty, TuneStepName[]>>;
+  /** What the page gave it its values by as it was read ({@link SetBy}). */
+  setBy: SetBy;
   /** Sources whose first step moved the element. */
   shown: Set<string>;
   /** The stage's stamp each line it knows carries, by its key: every element of that line, whatever tag, carries it alike. */
@@ -3748,8 +3778,13 @@ export function startTune(deps: TuneDeps) {
       error instanceof Error ? error.message : String(error)
     );
 
-  /** Press → offers: rung `rung` of `ladder` chosen, its marks drawn now, then read, asked and offered in tasks of their own. */
-  const choose = (ladder: Element[], rung: number, ask: number): void => {
+  /** Press → offers: rung `rung` of `ladder` chosen, its marks drawn now, then read, asked and offered in tasks of their own. `again`: the one held already that is read again on the page's own account, its marks left to the panel's word. */
+  const choose = (
+    ladder: Element[],
+    rung: number,
+    ask: number,
+    again: Chosen | null = null
+  ): void => {
     const el = ladder[rung] ?? null;
     if (!el) {
       deps.post(TUNE_SELECTED, {
@@ -3761,28 +3796,108 @@ export function startTune(deps: TuneDeps) {
     clearGlide();
     reads += 1;
     const mine = reads;
-    const name = nameOf(el);
-    // Task 0: the outline and handles asked of the element's box, painted once the page is laid out (no layout read in the press's task), before any style work and before the host is asked.
-    markedId = null;
-    marks.mark({
-      el,
-      name,
-      tag: "",
-      scope: "line",
-      grips: emptyGripStates(),
-      reach: [],
-    });
-    deps.post(TUNE_READING, { ask, name });
+    if (!again) {
+      const name = nameOf(el);
+      // Task 0: the outline and handles asked of the element's box, painted once the page is laid out (no layout read in the press's task), before any style work and before the host is asked.
+      markedId = null;
+      marks.mark({
+        el,
+        name,
+        tag: "",
+        scope: "line",
+        grips: emptyGripStates(),
+        reach: [],
+      });
+      deps.post(TUNE_READING, { ask, name });
+    }
     askBox(el);
-    readAndOffer(ladder, rung, el, ask, () => mine === reads).catch(
-      (error: unknown) => {
+    openRead = mine;
+    readAndOffer(ladder, rung, el, { again, ask }, () => mine === reads)
+      .catch((error: unknown) => {
         // A defect in a later task: said, the marks left standing.
         deps.post(TUNE_SELECTED, {
           ask,
           refusal: refusalOf("unreadable", unreadable(el, error)),
         });
-      }
+      })
+      .finally(() => {
+        if (openRead === mine) {
+          openRead = null;
+        }
+        if (again && mine !== reads) {
+          // A press came first.
+          rewritten.add(again);
+          readRewritten();
+        }
+      });
+  };
+
+  /** The read under way, by its number; null while none is. */
+  let openRead: number | null = null;
+
+  /** Whether what was read of `one` is still offered: it is marked, or its changes are held. */
+  const inUse = ({ id }: Chosen): boolean => markedId === id || held.has(id);
+
+  /** Whether the page gives `one` its values by something else now than as it was read: a class its sheets know, or a tracked name its own style declares. */
+  const setAnew = ({ el, setBy }: Chosen): boolean => {
+    const now = setByOf(el);
+    const built = envFor().installedOf(rootOf(el))?.built;
+    return (
+      unlike(now.style, setBy.style).length > 0 ||
+      unlike(now.classes, setBy.classes).some((name) =>
+        built?.keys.has(classKey(name))
+      )
     );
+  };
+
+  /** The chosen elements the page has set anew since they were read ({@link setAnew}), each to be read again. */
+  const rewritten = new Set<Chosen>();
+  let rewrittenTimer: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * What the page has set anew read again, one element at a time,
+   * {@link SETTLE_MS} on, so writes that come together are read together:
+   * an offer made before them would write what the page's own style now
+   * wins over. Not while another is read, nor while a keep's write waits on
+   * its check, whose answer has the element read again; the agent's edit
+   * takes minutes, and holds nothing back.
+   */
+  const readRewritten = () => {
+    if (rewritten.size === 0 || rewrittenTimer !== undefined) {
+      return;
+    }
+    rewrittenTimer = setTimeout(() => {
+      rewrittenTimer = undefined;
+      const written = [...checking.values()].some(({ by }) => by === "tune");
+      const [one] = rewritten;
+      if (one && openRead === null && !written) {
+        rewritten.delete(one);
+        if (inUse(one) && standingOf(one) && setAnew(one)) {
+          reselect(one.id, { again: one, ask: 0 });
+        }
+      }
+      readRewritten();
+    }, SETTLE_MS);
+  };
+
+  const setByHeard = new WeakSet<Element>();
+  /** The page's writes of `el`'s classes and own style heard, for whatever was read of it. */
+  const hearSetBy = (el: Element) => {
+    const heard = () => {
+      for (const one of chosen.values()) {
+        if (one.el === el && inUse(one) && setAnew(one)) {
+          rewritten.add(one);
+        }
+      }
+      readRewritten();
+    };
+    if (!setByHeard.has(el)) {
+      setByHeard.add(el);
+      new MutationWatch(heard).observe(el, {
+        attributes: true,
+        attributeFilter: ["class", "style"],
+      });
+    }
+    heard();
   };
 
   /** The values the pointer moves read at rest, into `said`, in slices of their own (tune-rest.ts), each read of the cascade and each box measured a step; once more where one is made of a custom property no probe read yet. False once a newer pick began. */
@@ -3888,13 +4003,43 @@ export function startTune(deps: TuneDeps) {
     return (await between(live)) ? { parts, said } : null;
   };
 
+  /** `one` chosen, with what is offered of it: told, and marked till the panel says how. */
+  const chosenTold = (
+    one: Chosen,
+    selection: TuneSelection,
+    { again, ask }: { again: Chosen | null; ask: number }
+  ): void => {
+    chosen.set(one.id, one);
+    last = one;
+    deps.post(TUNE_SELECTED, {
+      ask,
+      own: again !== null,
+      selection,
+    } satisfies TuneSelected);
+    if (!again) {
+      marks.mark({
+        el: one.el,
+        name: selection.name,
+        tag: "",
+        scope: "line",
+        grips: emptyGripStates(),
+        reach: [],
+      });
+    }
+    if (!again || markedId === again.id) {
+      markedId = one.id;
+    }
+    hearSetBy(one.el);
+  };
+
   const readAndOffer = async (
     ladder: Element[],
     rung: number,
     el: Element,
-    ask: number,
+    { again, ask }: { again: Chosen | null; ask: number },
     live: () => boolean
   ): Promise<void> => {
+    const setBy = setByOf(el);
     const known = await readParts(el, live);
     if (!known) {
       return;
@@ -3931,25 +4076,14 @@ export function startTune(deps: TuneDeps) {
       rung,
       said,
       scales,
+      setBy,
       traced,
       tuneAsk,
     });
     const selection = await offer(one, live);
-    if (!selection) {
-      return;
+    if (selection) {
+      chosenTold(one, selection, { again, ask });
     }
-    chosen.set(one.id, one);
-    last = one;
-    deps.post(TUNE_SELECTED, { ask, selection } satisfies TuneSelected);
-    markedId = one.id;
-    marks.mark({
-      el,
-      name: selection.name,
-      tag: "",
-      scope: "line",
-      grips: emptyGripStates(),
-      reach: [],
-    });
   };
 
   /** A task's end: the page's turn, a frame's where the next one computes styles (tune-frames.ts), and whether this pick is still the newest. */
@@ -4175,6 +4309,7 @@ export function startTune(deps: TuneDeps) {
     rung: number;
     said: Read;
     scales: Chosen["scales"];
+    setBy: SetBy;
     traced: TuneTraced | TuneRefusal;
     tuneAsk: TuneAsk | null;
   }): Chosen => {
@@ -4216,6 +4351,7 @@ export function startTune(deps: TuneDeps) {
       root,
       rung: made.rung,
       scales: made.scales,
+      setBy: made.setBy,
       shown: new Set(),
       steps: new Map(),
       stamped: stampsBy,
@@ -5801,15 +5937,44 @@ export function startTune(deps: TuneDeps) {
     if (!offered || offered.kind === "agent") {
       return false;
     }
-    one.demoted.set(
-      removed ? removalKey(p, change.scope) : `${p}:${change.scope}`,
-      words.unmarkedHere(unread)
-    );
-    deps.post(TUNE_SELECTED, {
-      ask: 0,
-      selection: finished(selectionSteps(one)),
-    });
+    demote(one, [[change, words.unmarkedHere(unread)]]);
     return true;
+  };
+
+  /** Each of `changes` made the agent's, with why, and the panel told what is offered now; nothing said where it had each said already. */
+  const demote = (
+    one: Chosen,
+    changes: readonly (readonly [change: TuneChange, why: string])[]
+  ): void => {
+    const said = changes.map(([change, why]) => {
+      const p = partAtOf(one, change);
+      const key = isRemoveStep(change.step)
+        ? removalKey(p, change.scope)
+        : `${p}:${change.scope}`;
+      const had = one.demoted.get(key) === why;
+      one.demoted.set(key, why);
+      return had;
+    });
+    if (said.includes(false)) {
+      deps.post(TUNE_SELECTED, {
+        ask: 0,
+        own: true,
+        selection: finished(selectionSteps(one)),
+      });
+    }
+  };
+
+  // A page that sets a chosen element's style back each time a change is drawn on it: nothing there shows what a write would give.
+  drawings.onLost = (el) => {
+    for (const [id, { changes }] of held) {
+      const one = chosen.get(id);
+      if (one?.el === el) {
+        demote(
+          one,
+          changes.map((change) => [change, words.undoneByPage])
+        );
+      }
+    }
   };
 
   /** A gate's reads past its batches, each in a task of its own: a radius's halves, the layout's resolved values a box moves, and whether a variable of the change feeds others below. */
@@ -7315,7 +7480,7 @@ export function startTune(deps: TuneDeps) {
     ask: number,
     proofs: { change: number; key: string; part: ChosenPart; step: string }[]
   ) => {
-    let demoted = false;
+    const beaten: [change: TuneChange, why: string][] = [];
     for (const proof of proofs) {
       const change = changes[proof.change];
       const said = change ? drawingSays(one, proof, change) : "same";
@@ -7323,18 +7488,14 @@ export function startTune(deps: TuneDeps) {
         one.shown.add(proof.key);
       } else if (change && said !== "same") {
         // The agent's now: drawn as it is asked, on the element alone.
-        one.demoted.set(`${partAtOf(one, change)}:${change.scope}`, said.why);
         one.gates.delete(proof.key);
         one.reaches.delete(proof.key);
         one.mayReach.delete(proof.key);
-        demoted = true;
+        beaten.push([change, said.why]);
       }
     }
-    if (demoted && held.get(one.id)?.ask === ask) {
-      deps.post(TUNE_SELECTED, {
-        ask: 0,
-        selection: finished(selectionSteps(one)),
-      });
+    if (held.get(one.id)?.ask === ask) {
+      demote(one, beaten);
     }
   };
 
@@ -7366,14 +7527,23 @@ export function startTune(deps: TuneDeps) {
     one.mayReach.clear();
   };
 
+  /** `one` as the page has it now, `el`: what was read of whom its changes move let go, and the page's writes of it heard where it is another element. */
+  const standsAs = (one: Chosen, el: Element): void => {
+    const another = el !== one.el;
+    one.el = el;
+    gatesGone(one);
+    if (another) {
+      hearSetBy(el);
+    }
+  };
+
   /** Every chosen element drawn again: its reach found anew and its gates read again (after the page's sheets changed, or a drawn element was replaced). */
   const redraw = () => {
     landingLeft();
     for (const [id, next] of [...latest]) {
       const one = chosen.get(id);
       if (one) {
-        one.el = standingOf(one) ?? one.el;
-        gatesGone(one);
+        standsAs(one, standingOf(one) ?? one.el);
         // Said to the panel again: what it moves may have changed with the sheets.
         const again = next.again || held.get(id)?.ask === next.ask;
         preview(id, { ...next, again });
@@ -7836,8 +8006,15 @@ export function startTune(deps: TuneDeps) {
       : null;
   };
 
-  /** What the page puts in is heard for each check from its start till its answer ({@link holdDrawn}), each let go as it is answered. */
-  const drawnHeld = new Map<number, () => void>();
+  /** The checks with no answer yet, by their ask, whose edit each waits for: what the page puts in is heard from its start ({@link holdDrawn}), and let go as it is answered. */
+  const checking = new Map<
+    number,
+    { by: "tune" | "agent"; release: () => void }
+  >();
+  const checkOver = (ask: number) => {
+    checking.get(ask)?.release();
+    checking.delete(ask);
+  };
 
   /**
    * What a keep wrote, drawn from Keep until its check answers, by the
@@ -7913,8 +8090,7 @@ export function startTune(deps: TuneDeps) {
   /** A keep's check answered: each write the page has and doesn't show recorded as failed (the panel puts it back), then the panel told; `unseen` where the read failed. */
   const answered = (check: KeptCheck, answers: KeptRead[], unseen = false) => {
     sessionStorage.removeItem(KEPT_KEY);
-    drawnHeld.get(check.ask)?.();
-    drawnHeld.delete(check.ask);
+    checkOver(check.ask);
     landingOver([check.ask]);
     for (const [at, one] of check.changes.entries()) {
       if (!unseen && one.write && answers[at]?.held === false) {
@@ -8167,9 +8343,11 @@ export function startTune(deps: TuneDeps) {
 
   /**
    * What a change's write puts on the page, and the files it is in
-   * (tune-arrived.ts): its classes; or what it declares, in the rule or the
-   * element's own style it writes, a declaration it deletes by its name.
-   * None for a change the agent makes.
+   * (tune-arrived.ts): its classes, on the elements they land on; or what it
+   * declares, in the rule or the element's own style it writes, a
+   * declaration it deletes by its name. A class written in a rule's own body
+   * (`@apply`) lands on no element and makes no rule of its name: it is what
+   * that rule declares. None for a change the agent makes.
    */
   const writtenText = (
     one: Chosen,
@@ -8177,15 +8355,17 @@ export function startTune(deps: TuneDeps) {
     change: TuneChange
   ): Written | undefined => {
     const step = writtenOf(one, p, change);
+    const removal = removeOfferOf(one, p, change.scope)?.sources[0];
     const files = step
       ? [planOf(step.source.plan)?.file ?? ""].filter(Boolean)
-      : spansOf(removeOfferOf(one, p, change.scope)?.sources[0]).map(
-          (span) => span.file
-        );
+      : spansOf(removal).map((span) => span.file);
     if (files.length === 0) {
       return undefined;
     }
-    const classes = classesOf(one, change);
+    const reach = step ? [step.source.reach] : (removal?.reach ?? []);
+    const inBody =
+      reach.length > 0 && reach.every(({ kind }) => kind === "rule");
+    const classes = inBody ? null : classesOf(one, change);
     return {
       files: [...new Set(files)],
       ...(classes
@@ -8439,8 +8619,7 @@ export function startTune(deps: TuneDeps) {
     why: "anew" | "left"
   ): void => {
     undraw(id);
-    drawnHeld.get(ask)?.();
-    drawnHeld.delete(ask);
+    checkOver(ask);
     deps.post(TUNE_CHECKED, {
       ask,
       id,
@@ -8470,8 +8649,7 @@ export function startTune(deps: TuneDeps) {
       now = standingOf(one);
     }
     if (now && now !== one.el) {
-      one.el = now;
-      gatesGone(one);
+      standsAs(one, now);
     }
     return now !== null;
   };
@@ -8480,7 +8658,8 @@ export function startTune(deps: TuneDeps) {
   const checkMade = async (
     id: string,
     changes: TuneChange[],
-    ask: number
+    ask: number,
+    by: "tune" | "agent"
   ): Promise<{ check: KeptCheck; named: Named } | null> => {
     const one = chosen.get(id);
     if (!one) {
@@ -8495,7 +8674,7 @@ export function startTune(deps: TuneDeps) {
       }
     }
     // What the page puts in from here on: the update that carries the write may draw the element's line anew beside the old drawing, which is never read.
-    drawnHeld.set(ask, holdDrawn(documents()));
+    checking.set(ask, { by, release: holdDrawn(documents()) });
     const always = () => true;
     while (await takenAgain(one)) {
       // Who each change moves, where its drawing hasn't found it yet (kept before it was drawn), and what stands beside it.
@@ -8531,7 +8710,7 @@ export function startTune(deps: TuneDeps) {
     since: number
   ): Promise<void> => {
     clearGlide();
-    const made = await checkMade(id, changes, ask);
+    const made = await checkMade(id, changes, ask, by);
     if (!made) {
       return;
     }
@@ -8972,7 +9151,11 @@ export function startTune(deps: TuneDeps) {
   };
 
   /** Element `id` read again: where the page drew it anew (a kept change's update), the element its line draws at its place. */
-  const reselect = (id: string, ask: number, step?: "parent" | "child") => {
+  const reselect = (
+    id: string,
+    { again = null, ask }: { again?: Chosen | null; ask: number },
+    step?: "parent" | "child"
+  ) => {
     const one = chosen.get(id);
     if (!one) {
       deps.post(TUNE_SELECTED, {
@@ -9003,7 +9186,7 @@ export function startTune(deps: TuneDeps) {
     } else if (step === "child" && rung > 0) {
       choose(ladder, rung - 1, ask);
     } else {
-      choose(ladder, rung, ask);
+      choose(ladder, rung, ask, again);
     }
   };
 
@@ -9036,7 +9219,7 @@ export function startTune(deps: TuneDeps) {
     /** The element at a point of the viewport, chosen; or a chosen one read again. */
     select: (said: TuneSelect) => {
       if ("id" in said) {
-        reselect(said.id, said.ask, said.step);
+        reselect(said.id, { ask: said.ask }, said.step);
         return;
       }
       const { x, y, ask } = said;
@@ -9081,8 +9264,7 @@ export function startTune(deps: TuneDeps) {
       since: number
     ) => {
       kept(id, changes, ask, by, since).catch(() => {
-        drawnHeld.get(ask)?.();
-        drawnHeld.delete(ask);
+        checkOver(ask);
         landingOver([ask]);
         deps.post(TUNE_CHECKED, { ask, id, held: [], unseen: true });
       });

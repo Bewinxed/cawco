@@ -1173,7 +1173,12 @@ export interface TuneGripped {
   step?: string;
 }
 export type TuneSelected =
-  | { ask: number; selection: TuneSelection | null }
+  | {
+      ask: number;
+      /** An element held already, read or offered anew on the page's own account: it changes what is said of that one, never which is chosen. */
+      own?: boolean;
+      selection: TuneSelection | null;
+    }
   | { ask: number; refusal: TuneRefusal };
 export interface TunePreview {
   ask: number;
@@ -1506,7 +1511,11 @@ const SELECTION = object({
   ),
 });
 const SELECTED = union([
-  object({ ask: number(), selection: nullable(SELECTION) }),
+  object({
+    ask: number(),
+    own: optional(boolean()),
+    selection: nullable(SELECTION),
+  }),
   object({ ask: number(), refusal: REFUSAL }),
 ]);
 /** The page's chosen element, or why it can't be chosen, as the panel reads it. */
