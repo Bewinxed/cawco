@@ -4333,6 +4333,7 @@ const SpawnPayloadShape = /* @__PURE__ */ builtOnUse(() =>
       parent: z
         .object({ instanceId: z.string(), toolUseId: z.string().optional() })
         .optional(),
+      parkedAsks: z.array(z.string()).optional(),
       permissionMode: PermissionModeShape.unwrap().optional(),
       persistSession: z.boolean().optional(),
       place: z.string().optional(),
@@ -5830,6 +5831,7 @@ const RegisterAckPayloadShape = /* @__PURE__ */ builtOnUse(() =>
       instances: z.array(z.string()),
       machineCredential: z.string(),
       ok: z.literal(true),
+      parkedAsks: z.record(z.string(), z.array(z.string())).optional(),
       previewOrigins: HubPreviewOriginsShape.unwrap().optional(),
       previewPorts: z.object({ first: z.number(), last: z.number() }),
       revokedCredentials: z.array(z.string()).optional(),

@@ -34,6 +34,15 @@ export interface PendingShape {
   readonly get: (requestId: string) => ParkedAsk | undefined;
   readonly list: () => ParkedAsk[];
   /**
+   * The asks held open for the process of each session in `instanceIds`, by
+   * request id: what a returning agent is told of the sessions it takes back
+   * (core `RegisterAckPayload.parkedAsks`). One whose id an ask the hub owns
+   * has too is left out: an answer to it would be that one's.
+   */
+  readonly ofProcesses: (
+    instanceIds: readonly string[]
+  ) => Record<string, string[]>;
+  /**
    * The one place an ask's end is heard: called for every parked ask that
    * leaves, by `resolve` or `forget`, whichever path settled it. Set once by
    * the server, which tells every dashboard.
@@ -358,6 +367,17 @@ const make = (db: DbShape): PendingShape => {
       }
     },
     list: () => [...requests.values()],
+    ofProcesses: (instanceIds) => {
+      const asks: Record<string, string[]> = Object.fromEntries(
+        instanceIds.map((id) => [id, []])
+      );
+      for (const [requestId, { instanceId }] of requests) {
+        if (instanceId && !db.asks.get(requestId)) {
+          asks[instanceId]?.push(requestId);
+        }
+      }
+      return asks;
+    },
   };
 };
 
