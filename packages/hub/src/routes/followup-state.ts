@@ -8,7 +8,7 @@ import type { HubContext } from "../hub-context";
 import { followupCalls } from "../session-calls";
 
 export const followupStateRoutes = (
-  ctx: Pick<HubContext, "coldReading" | "db" | "followupState">
+  ctx: Pick<HubContext, "db" | "followupState">
 ) => {
   const { followupState } = followupCalls(ctx);
   return new Elysia().post(
