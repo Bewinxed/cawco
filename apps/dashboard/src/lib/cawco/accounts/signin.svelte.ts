@@ -15,12 +15,11 @@ import type {
   AccountSigninAnswer,
   PendingAccountSignin,
 } from "@cawco/core/accounts";
-import { readWithin } from "@cawco/core/bounded";
 import { detach } from "@cawco/core/detach";
-import { isLoopbackSource } from "@cawco/core/fleet";
 import { accountsWords } from "@cawco/core/words/accounts";
 import { failureWords, unreachable } from "#lib/platform/hub-read.js";
 import { beginSignin, completeSignin } from "../stores/accounts.svelte";
+import { comesBack } from "./comes-back";
 
 export type SigninPhase =
   "idle" | "opening" | "ready" | "checking" | "signed-in" | "mismatch";
@@ -44,28 +43,6 @@ export interface PasteSignin {
   useCode: () => void;
   /** The approval comes back by itself: there is no code to paste. */
   readonly waits: boolean;
-}
-
-/** How long the login's own listener has to answer this browser, on one machine with it. Our call. */
-const REACH_MS = 1000;
-
-/**
- * Whether this browser is on the machine that signs in: the page is this
- * computer's own, and what listens for `link`'s approval answers it (a page
- * forwarded from another computer finds nothing there). Asked nothing but
- * whether it is there: any path but the approval's own is a 404 to it.
- */
-async function comesBack(link: string): Promise<boolean> {
-  const back = URL.parse(
-    URL.parse(link)?.searchParams.get("redirect_uri") ?? ""
-  );
-  if (!(back && isLoopbackSource(location.href))) {
-    return false;
-  }
-  const asked = await readWithin(REACH_MS, (signal) =>
-    fetch(back.origin, { mode: "no-cors", signal })
-  ).catch(() => null);
-  return asked?.kind === "answered";
 }
 
 /** How long to leave the hub, once it went unheard, before it is asked again. Our call. */

@@ -113,12 +113,14 @@ export const CONTROL_BEGIN_PROVIDER_LOGIN = "beginProviderLogin";
 export const CONTROL_COMPLETE_PROVIDER_LOGIN = "completeProviderLogin";
 export const CONTROL_SET_PROVIDER_KEY = "setProviderKey";
 /**
- * Machine controls (arg: account id) for Codex's own sign-in, into the
+ * Machine controls (args: account id; for Begin also whether the browser is
+ * on the machine) for Codex's own sign-in, into the
  * account's Codex home on the machine (agent harnesses/codex-home.ts), which
  * CawCo never reads (the owner's pick "Codex's own sign-in", 2026-11-17):
  * Begin starts Codex's device-code sign-in and answers its page and code
- * ({@link ProviderSigninChallenge}); Complete waits up to a minute for the
- * person to enter it and answers how it stands
+ * ({@link ProviderSigninChallenge}), or for a browser on the machine the link
+ * whose approval comes back to Codex's own listener there (`here`); Complete
+ * waits up to a minute for the person to finish it and answers how it stands
  * ({@link ProviderSigninResult}), who it is as Codex says. An OpenAI key an
  * account is given ({@link CONTROL_SET_PROVIDER_KEY}) is handed to the
  * account's Codex home too, where Codex is installed.

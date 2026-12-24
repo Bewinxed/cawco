@@ -24,7 +24,10 @@
 import { existsSync, readdirSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import type { ProviderSigninResult } from "@cawco/core/accounts";
+import type {
+  ProviderSigninChallenge,
+  ProviderSigninResult,
+} from "@cawco/core/accounts";
 import { boundedRead } from "@cawco/core/effect/bounded";
 import { makeFolder } from "@cawco/core/folders";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
@@ -341,25 +344,24 @@ const signIns = new Map<string, CodexSignIn>();
 const DEVICE_CODE_MS = 15 * 60_000;
 
 /**
- * Starts Codex's own device-code sign-in in account `accountId`'s home: the
- * page and code the person enters on any device. The app-server that asked
+ * Starts Codex's own sign-in in account `accountId`'s home: a device code,
+ * its page and the code the person enters on any device; or with `here`, for
+ * a browser on this machine, the link whose approval comes back to Codex's
+ * own listener here, with nothing to copy. The app-server that asked
  * stays up until Codex says the sign-in ended, or the code expires.
  */
 export const beginCodexLogin = async (
-  accountId: string
-): Promise<{
-  expiresAt: number;
-  userCode: string;
-  verificationUrl: string;
-}> => {
+  accountId: string,
+  here = false
+): Promise<ProviderSigninChallenge> => {
   signIns.get(accountId)?.end();
   signIns.delete(accountId);
   const codex = await codexToStart();
   await prepareHome(accountId);
-  // The page and code Codex shows; how the sign-in ended; and its stop,
+  // The page and code Codex shows, or its link; how the sign-in ended; and its stop,
   // which a later begin, a completion or a sign-out says.
   const challenge = Deferred.makeUnsafe<
-    { userCode: string; verificationUrl: string },
+    { authUrl: string } | { userCode: string; verificationUrl: string },
     Error
   >();
   const done = Deferred.makeUnsafe<"done" | "expired" | Error>();
@@ -373,11 +375,11 @@ export const beginCodexLogin = async (
     codexEnv(codex, accountId),
     async (peer) => {
       const started = await peer.request("account/login/start", {
-        type: "chatgptDeviceCode",
+        type: here ? "chatgpt" : "chatgptDeviceCode",
       });
-      if (started.type !== "chatgptDeviceCode") {
+      if (!("authUrl" in started || "userCode" in started)) {
         throw new Error(
-          `Codex started a ${started.type} sign-in, not a device code.`
+          `Codex started a ${started.type} sign-in, not a link or a device code.`
         );
       }
       Deferred.doneUnsafe(challenge, Exit.succeed(started));
@@ -413,7 +415,9 @@ export const beginCodexLogin = async (
     end: () => Deferred.doneUnsafe(stopped, Exit.void),
     expiresAt,
   });
-  return { ...first, expiresAt };
+  return "authUrl" in first
+    ? { here: first.authUrl, url: first.authUrl }
+    : { ...first, expiresAt };
 };
 
 /** How long a completion waits on the person before it says the sign-in still waits. */

@@ -59,7 +59,9 @@
       Math.floor((left % 60_000) / 1000)
     )
   );
-  const shown = $derived(phase === "waiting" || phase === "expired");
+  const shown = $derived(
+    (phase === "waiting" || phase === "expired") && !flow?.waits
+  );
 </script>
 
 <div class="flex min-w-0 flex-col gap-items">
@@ -102,9 +104,11 @@
     {/if}
     <div data-slot="row" class="flex flex-wrap items-center gap-items">
       {#if flow?.phase === "waiting"}
-        <CopyButton size="sm" text={flow.code ?? ""} variant="neutral"
-          >{words.copy}</CopyButton
-        >
+        {#if !flow.waits}
+          <CopyButton size="sm" text={flow.code ?? ""} variant="neutral"
+            >{words.copy}</CopyButton
+          >
+        {/if}
         <Button
           href={flow.url ?? undefined}
           icon={IconArrowUpRight}
@@ -114,6 +118,15 @@
           target="_blank"
           {primary}
         />
+        {#if flow.waits}
+          <!-- The browser is on the machine: the approval comes back by itself. -->
+          <Button
+            label={accountsWords.signin.useCode}
+            onclick={() => flow.useCode()}
+            size="sm"
+            variant="ghost"
+          />
+        {/if}
       {:else if online}
         <Button
           label={phase === "idle" || phase === "starting"
@@ -127,7 +140,14 @@
         />
       {/if}
     </div>
-    {#if phase === "waiting"}
+    {#if flow?.waits && phase === "waiting"}
+      <p
+        class="mark-line type-meta flex items-center gap-items text-tx-2"
+        role="status"
+      >
+        <LiveDot status="needs" /><span>{accountsWords.signin.approve}</span>
+      </p>
+    {:else if phase === "waiting"}
       <p class="type-meta text-tx-2">
         {words.enterWithin}
         <span data-slot="num" class="num">{clock}</span>

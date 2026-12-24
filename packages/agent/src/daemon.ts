@@ -953,7 +953,9 @@ const registerProviderAccounts = (
         return result;
       })()
   );
-  supervisor.declareControl(CONTROL_BEGIN_CODEX_LOGIN, beginCodexLogin);
+  supervisor.declareControl(CONTROL_BEGIN_CODEX_LOGIN, (id, here) =>
+    beginCodexLogin(id, here)
+  );
   // An Antigravity account's sign-in, into its agy home here
   // (harnesses/agy-signin.ts).
   supervisor.declareControl(CONTROL_BEGIN_AGY_LOGIN, beginAgyLogin);

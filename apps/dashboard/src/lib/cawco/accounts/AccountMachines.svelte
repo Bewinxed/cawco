@@ -274,13 +274,13 @@
    */
   function parkedWord(place: Place): string | null {
     const flow = flowOf(place);
+    if (flow?.waits && flow.live) {
+      return words.machines.waitingApproval;
+    }
     if (place.codex) {
       return flow?.live || pendingOf(account.id, place.machine.machineId, true)
         ? words.machines.waitingCode
         : null;
-    }
-    if (flow instanceof SigninFlow && flow.waits && flow.live) {
-      return words.machines.waitingApproval;
     }
     if (flow?.live || pendingOf(account.id, place.machine.machineId)) {
       return flow instanceof SigninFlow || (!flow && claude)

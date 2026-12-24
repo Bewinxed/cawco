@@ -1216,7 +1216,9 @@
                         class="mark-line type-meta flex min-w-0 flex-1 items-center gap-items text-tx-2"
                         role="status"
                       >
-                        <LiveDot /><span>{accountsWords.signin.approve}</span>
+                        <LiveDot status="needs" /><span
+                          >{accountsWords.signin.approve}</span
+                        >
                       </span>
                       <Button
                         href={paste.byCode ?? undefined}

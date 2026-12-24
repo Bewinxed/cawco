@@ -14,6 +14,7 @@ import {
   CONTROL_FORGET_CODEX_LOGIN,
   CONTROL_SET_PROVIDER_KEY,
 } from "@cawco/core/accounts/controls";
+import type { ControlArgs } from "@cawco/core/control-table";
 import { CODEX } from "@cawco/core/harness/codex";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { marksRenewed } from "../account-marks";
@@ -79,10 +80,10 @@ export const accountSigninRoutes = ({
   >(
     machineId: string,
     control: C,
-    accountId: string,
+    args: ControlArgs<C>,
     failed: string
   ) => {
-    const answer = await callAgent(machineId, control, [accountId]);
+    const answer = await callAgent(machineId, control, args);
     switch (answer.kind) {
       case "unanswered":
         return unansweredIn(machineId, answer, awayWords(machineId, answer));
@@ -96,6 +97,31 @@ export const accountSigninRoutes = ({
       default:
         throw unreachable(answer);
     }
+  };
+  /** Codex's own sign-in of account `id` begun on `machineId`, by a device code or, `here`, by a link that comes back to it. */
+  const beginCodex = async (id: string, machineId: string, here: boolean) => {
+    const account = known(id);
+    if (account instanceof ElysiaStatus) {
+      return account;
+    }
+    if (account.provider !== CHATGPT_PROVIDER) {
+      return problem(400, {
+        code: "not-chatgpt",
+        detail: `${accountNameAmong(account, db.accounts.list())} isn't a ChatGPT account: Codex runs on an OpenAI key once the key is sent to the machine.`,
+      });
+    }
+    const answer = await codexAsk(
+      machineId,
+      CONTROL_BEGIN_CODEX_LOGIN,
+      here ? [account.id, true] : [account.id],
+      "Codex's sign-in did not start."
+    );
+    if (answer instanceof ElysiaStatus) {
+      pendingSignins.delete(pendingKey(account.id, machineId, true));
+      return answer;
+    }
+    keepPending(account.id, machineId, answer, true);
+    return answer;
   };
   /**
    * A machine's sign-in of `account`, under `signinId`, begun: Claude Code's
@@ -335,32 +361,13 @@ export const accountSigninRoutes = ({
       // again.
       .post(
         "/api/accounts/:id/machines/:machineId/codex-signin",
-        async ({ params }) => {
-          const account = known(params.id);
-          if (account instanceof ElysiaStatus) {
-            return account;
-          }
-          if (account.provider !== CHATGPT_PROVIDER) {
-            return problem(400, {
-              code: "not-chatgpt",
-              detail: `${accountNameAmong(account, db.accounts.list())} isn't a ChatGPT account: Codex runs on an OpenAI key once the key is sent to the machine.`,
-            });
-          }
-          const answer = await codexAsk(
-            params.machineId,
-            CONTROL_BEGIN_CODEX_LOGIN,
-            account.id,
-            "Codex's sign-in did not start."
-          );
-          if (answer instanceof ElysiaStatus) {
-            pendingSignins.delete(
-              pendingKey(account.id, params.machineId, true)
-            );
-            return answer;
-          }
-          keepPending(account.id, params.machineId, answer, true);
-          return answer;
-        }
+        ({ params }) => beginCodex(params.id, params.machineId, false)
+      )
+      // The same for a browser on that machine: a link whose approval comes
+      // back to Codex's own listener there, with no code to enter.
+      .post(
+        "/api/accounts/:id/machines/:machineId/codex-signin/here",
+        ({ params }) => beginCodex(params.id, params.machineId, true)
       )
       // Waits up to a minute for the person to enter Codex's code, and
       // says how it stands: `pending` while they have not, `expired` once
@@ -378,7 +385,7 @@ export const accountSigninRoutes = ({
           const answer = await codexAsk(
             params.machineId,
             CONTROL_COMPLETE_CODEX_LOGIN,
-            account.id,
+            [account.id],
             "Codex's sign-in did not finish."
           );
           if (answer instanceof ElysiaStatus) {
@@ -437,7 +444,7 @@ export const accountSigninRoutes = ({
           const answer = await codexAsk(
             params.machineId,
             CONTROL_FORGET_CODEX_LOGIN,
-            account.id,
+            [account.id],
             "Codex did not sign out."
           );
           if (answer instanceof ElysiaStatus) {
