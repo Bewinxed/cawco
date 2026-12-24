@@ -11,7 +11,8 @@
  *   (an `admin_*_write` is your ask, run once you approve it, asks.ts;
  *   in Full Send it runs at once).
  * - **delegate**: a delegated session or work item: the session tools, reads
- *   of its project's tasks, folder and its own task's to-dos; filing tasks
+ *   of its project's tasks, folder, its own task's to-dos and its words (its
+ *   description and acceptance); filing tasks
  *   and changing fleet settings go to its parent through handoff. One that
  *   orchestrates ({@link orchestrates}, a coordinator among them) also
  *   changes, comments on and starts attempts at any of its project's tasks
@@ -150,13 +151,11 @@ const TRIMMER_OWN = ["trim_propose"] as const;
 
 /**
  * The task tools a delegate lists only when it orchestrates
- * ({@link orchestrates}): it changes any of its project's tasks, and starts
- * and retries attempts that report to it (dispatch.ts `parentProblem`).
- * With them its todo_write and task_comment name any task
- * ({@link changesAnyTask}).
+ * ({@link orchestrates}): it starts and retries attempts that report to it
+ * (dispatch.ts `parentProblem`). With them its task_update, todo_write and
+ * task_comment name any task ({@link changesAnyTask}).
  */
 const ORCHESTRATOR_TASKS = [
-  "task_update",
   "task_start",
   "task_retry",
 ] as const satisfies readonly (typeof TASK_TOOL_NAMES)[number][];
@@ -191,6 +190,8 @@ const TOOLS: Record<Exclude<SessionRole, "worker">, ReadonlySet<string>> = {
     ...TASK_READ,
     // An attempt at a task hands in its result (task-tools.ts).
     "task_result",
+    // Its own task's description and acceptance; one that orchestrates, any task whole (task-tools.ts `ownTaskUpdate`).
+    "task_update",
     ...ORCHESTRATOR_TASKS,
     // One of the project's rules changed at the person's word.
     "memory_rule",
@@ -316,12 +317,12 @@ export const makesRoutines = (row: InstanceRow): boolean =>
   roleOf(row) === "worker";
 
 /**
- * Whether the session's todo_write and task_comment may name any of its
- * project's tasks, not only its own work item's: it changes tasks
- * (task_update), as a worker and an orchestrating delegate do.
+ * Whether the session's task_update, todo_write and task_comment may name
+ * any of its project's tasks, not only its own work item's: it runs tasks
+ * (task_start), as a worker and an orchestrating delegate do.
  */
 export const changesAnyTask = (row: InstanceRow): boolean =>
-  allows(row, "task_update");
+  allows(row, "task_start");
 
 /**
  * Which role-scoped memory a session loads (core fleet.ts `MemoryRole`): an
@@ -369,7 +370,7 @@ export const refusal = (row: InstanceRow, name: string): string => {
       return `${name} isn't available to fleet-watch triage: it reads the fleet and decides once with triage_decide.`;
     case "delegate":
       return ORCHESTRATORS_ONLY.has(name)
-        ? `${name} isn't available here: only a delegate that may start any type changes tasks or starts attempts, and this one is a leaf. Hand the change to the session that started it.`
+        ? `${name} isn't available here: only a delegate that may start any type starts attempts, and this one is a leaf. Hand the change to the session that started it.`
         : `${name} isn't available here: a delegate or work item files no tasks and changes no fleet settings. Hand the change to the session that started it.`;
     case "trimmer":
       return `${name} isn't available to the unused skills and servers routine: it proposes with trim_propose, and finishes.`;

@@ -870,11 +870,14 @@ const taskCreateShape = (types: readonly TypeChoice[]) => ({
  * The task tools, bound to the calling session; with no context, the same
  * definitions for discovery, whose handlers refuse. `types` writes
  * task_create's `type` ({@link taskCreateShape}); a call's validation reads
- * no description, so a call path leaves it out.
+ * no description, so a call path leaves it out. `ownAlone`: the session
+ * changes its own work item's task alone (roles.ts `changesAnyTask`), so its
+ * task_update writes that task's words and nothing else.
  */
 export function taskTools(
   context: TaskToolContext | undefined,
-  types: readonly TypeChoice[] = []
+  types: readonly TypeChoice[] = [],
+  ownAlone: boolean = context !== undefined && !context.anyTask
 ) {
   /**
    * The calling session's project, its tasks and how it acts on them;
@@ -1013,9 +1016,9 @@ export function taskTools(
     return titles instanceof ElysiaStatus ? titles : { ...task, titles };
   };
 
-  /** The task todo_write or task_comment may change: the work item's own, or any one a session that changes tasks names. */
+  /** The task task_update, todo_write or task_comment may change: the work item's own, or any one a session that changes tasks names. */
   const ownTask = (
-    name: "todo_write" | "task_comment",
+    name: "task_update" | "todo_write" | "task_comment",
     asked: string | undefined
   ) => {
     const own = context?.workItemTask ?? null;
@@ -1345,6 +1348,158 @@ export function taskTools(
       : await titled(projectId, changed, format);
   };
 
+  /** `task_update`'s change of task `id`: its fields that `patch` gives, then its move, when one is asked. */
+  const changed = async (
+    {
+      actor,
+      projectId,
+      tasks,
+    }: Exclude<ReturnType<typeof scope>, { readonly "~status": true }>,
+    id: string,
+    patch: Parameters<Tasks["update"]>[2],
+    { reason, stage }: { reason: string | undefined; stage: string | undefined }
+  ) => {
+    if (reason !== undefined && stage === undefined) {
+      return problem(400, {
+        code: "task-reason-without-stage",
+        detail:
+          "A reason goes with a stage move: give `stage` too, or leave `reason` out.",
+      });
+    }
+    const updated = Object.values(patch).some((value) => value !== undefined)
+      ? await tasks.update(projectId, id, patch, actor)
+      : undefined;
+    if (updated instanceof ElysiaStatus) {
+      return updated;
+    }
+    return stage === undefined
+      ? (updated ?? (await tasks.get(projectId, id)))
+      : await tasks.move(projectId, id, stage, actor, reason);
+  };
+
+  /** `task_update` for a session that changes any task of its project: every field, and its stage. */
+  const anyTaskUpdate = () =>
+    tool(
+      "task_update",
+      "Changes a task: moves its stage, or replaces each field you give. Use it when a task's facts or stage change; links go through task_link.",
+      {
+        id: taskRef(),
+        stage: z
+          .string()
+          .optional()
+          .describe(
+            "The stage it moves to, checked against the project's moves; back to the todo stage it waits in from an active stage with no live attempt, or from a done one with `reason`."
+          ),
+        reason: z.string().optional().describe("Why, with `stage`."),
+        title: z.string().optional().describe(AS_CREATE),
+        description: z.string().optional().describe(AS_CREATE),
+        acceptance: z.string().optional().describe(AS_CREATE),
+        type: z.string().nullable().optional().describe(AS_CREATE_NULL),
+        checks: lines(AS_CREATE),
+        outputs: lines(AS_CREATE),
+        context: lines(AS_CREATE),
+        lands: landsParameter().nullable().optional().describe(AS_CREATE_NULL),
+        runs_on: runsOnParameter()
+          .nullable()
+          .optional()
+          .describe(AS_CREATE_NULL),
+        group: groupParameter().nullable().optional().describe(AS_CREATE_NULL),
+        owns: ownsParameter().optional(),
+        budget: budgetParameter()
+          .nullable()
+          .optional()
+          .describe(AS_CREATE_NULL),
+        labels: lines(AS_CREATE),
+        links: linksParameter(),
+        fields: fieldsParameter(),
+        ...ROUTINE_SHAPE,
+        check: ROUTINE_SHAPE.check.describe(
+          "As task_create's; null removes it."
+        ),
+        enabled: z
+          .boolean()
+          .optional()
+          .describe("A routine: false pauses it, true resumes it."),
+      },
+      async (input, format) => {
+        const scoped = scope();
+        if (scoped instanceof ElysiaStatus) {
+          return scoped;
+        }
+        const { projectId } = scoped;
+        const routine = await routineUpdated(projectId, input, format);
+        if (routine !== undefined) {
+          return routine;
+        }
+        const {
+          id,
+          stage,
+          reason,
+          runs_on,
+          on: _on,
+          target: _target,
+          stop: _stop,
+          deadline: _deadline,
+          daily_cap_usd: _cap,
+          mode: _mode,
+          keep: _keep,
+          check: _check,
+          check_on: _checkOn,
+          enabled: _enabled,
+          ...rest
+        } = input;
+        const patch = { ...rest, runsOn: runs_on };
+        const task = await changed(scoped, id, patch, { reason, stage });
+        return task instanceof ElysiaStatus
+          ? task
+          : await titled(projectId, task, format, "closing" in task);
+      },
+      (said) =>
+        typeof said === "string" ? said : taskChangedWords(said, linkScope())
+    );
+
+  /** `task_update` for a delegate at work on a task: that task's description and acceptance, so a spec it writes stands in its task. */
+  const ownTaskUpdate = () =>
+    tool(
+      "task_update",
+      "Rewrites your task's description or acceptance. Use it when your work is the task's spec, or found its facts changed; its stage and every other task are changed by the session that started you.",
+      {
+        id: taskRef()
+          .optional()
+          .describe("Your task's id or link; default your work item's."),
+        description: TASK_CREATE_SHAPE.description,
+        acceptance: TASK_CREATE_SHAPE.acceptance,
+      },
+      async ({ id, description, acceptance }, format) => {
+        const scoped = scope();
+        if (scoped instanceof ElysiaStatus) {
+          return scoped;
+        }
+        const { projectId, tasks, actor } = scoped;
+        const ref = ownTask("task_update", id);
+        if (ref instanceof ElysiaStatus) {
+          return ref;
+        }
+        if (description === undefined && acceptance === undefined) {
+          return problem(400, {
+            code: "task-update-nothing",
+            detail:
+              'Give what changes: task_update({ description: "…" }), acceptance: "- …", or both.',
+          });
+        }
+        const task = await tasks.update(
+          projectId,
+          ref,
+          { description, acceptance },
+          actor
+        );
+        return task instanceof ElysiaStatus
+          ? task
+          : await titled(projectId, task, format);
+      },
+      (said) => taskChangedWords(said, linkScope())
+    );
+
   return [
     tool(
       "task_read",
@@ -1429,113 +1584,7 @@ export function taskTools(
       (said) =>
         typeof said === "string" ? said : taskCreatedWords(said, linkScope())
     ),
-    tool(
-      "task_update",
-      "Changes a task: moves its stage, or replaces each field you give. Use it when a task's facts or stage change; links go through task_link.",
-      {
-        id: taskRef(),
-        stage: z
-          .string()
-          .optional()
-          .describe(
-            "The stage it moves to, checked against the project's moves."
-          ),
-        reason: z.string().optional().describe("Why, with `stage`."),
-        title: z.string().optional().describe(AS_CREATE),
-        description: z.string().optional().describe(AS_CREATE),
-        acceptance: z.string().optional().describe(AS_CREATE),
-        type: z.string().nullable().optional().describe(AS_CREATE_NULL),
-        checks: lines(AS_CREATE),
-        outputs: lines(AS_CREATE),
-        context: lines(AS_CREATE),
-        lands: landsParameter().nullable().optional().describe(AS_CREATE_NULL),
-        runs_on: runsOnParameter()
-          .nullable()
-          .optional()
-          .describe(AS_CREATE_NULL),
-        group: groupParameter().nullable().optional().describe(AS_CREATE_NULL),
-        owns: ownsParameter().optional(),
-        budget: budgetParameter()
-          .nullable()
-          .optional()
-          .describe(AS_CREATE_NULL),
-        labels: lines(AS_CREATE),
-        links: linksParameter(),
-        fields: fieldsParameter(),
-        ...ROUTINE_SHAPE,
-        check: ROUTINE_SHAPE.check.describe(
-          "As task_create's; null removes it."
-        ),
-        enabled: z
-          .boolean()
-          .optional()
-          .describe("A routine: false pauses it, true resumes it."),
-      },
-      async (input, format) => {
-        const scoped = scope();
-        if (scoped instanceof ElysiaStatus) {
-          return scoped;
-        }
-        const { projectId, tasks, actor } = scoped;
-        const routine = await routineUpdated(projectId, input, format);
-        if (routine !== undefined) {
-          return routine;
-        }
-        const {
-          id,
-          stage,
-          reason,
-          runs_on,
-          on: _on,
-          target: _target,
-          stop: _stop,
-          deadline: _deadline,
-          daily_cap_usd: _cap,
-          mode: _mode,
-          keep: _keep,
-          check: _check,
-          check_on: _checkOn,
-          enabled: _enabled,
-          ...rest
-        } = input;
-        const patch = { ...rest, runsOn: runs_on };
-        if (reason !== undefined && stage === undefined) {
-          return problem(400, {
-            code: "task-reason-without-stage",
-            detail:
-              "A reason goes with a stage move: give `stage` too, or leave `reason` out.",
-          });
-        }
-        const fields = Object.values(patch).some(
-          (value) => value !== undefined
-        );
-        const updated = fields
-          ? await tasks.update(projectId, id, patch, actor)
-          : undefined;
-        if (updated instanceof ElysiaStatus) {
-          return updated;
-        }
-        const moved =
-          stage === undefined
-            ? undefined
-            : await tasks.move(projectId, id, stage, actor, reason);
-        if (moved instanceof ElysiaStatus) {
-          return moved;
-        }
-        const task = moved ?? updated ?? (await tasks.get(projectId, id));
-        if (task instanceof ElysiaStatus) {
-          return task;
-        }
-        return await titled(
-          projectId,
-          task,
-          format,
-          moved !== undefined && "closing" in moved
-        );
-      },
-      (said) =>
-        typeof said === "string" ? said : taskChangedWords(said, linkScope())
-    ),
+    ownAlone ? ownTaskUpdate() : anyTaskUpdate(),
     tool(
       "task_link",
       "Links a task: a wait, a part of a whole, or a duplicate. Use it to hold a task until something settles, to make it a part of a whole, to close it as a duplicate, or with `remove` to take a link out.",

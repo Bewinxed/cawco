@@ -4247,8 +4247,15 @@ export const createTasks = (store: TaskStore) => {
     stages: Stages,
     to: string,
     actor: TaskActor,
-    /** A close as a duplicate: any filer may make it, so the stage is checked as the hub's own moves are. */
-    asClose = false
+    {
+      asClose = false,
+      reason,
+    }: {
+      /** A close as a duplicate: any filer may make it, so the stage is checked as the hub's own moves are. */
+      asClose?: boolean;
+      /** Why, as the mover gave it. */
+      reason?: string;
+    } = {}
   ) => {
     const from = doc.read().fields.stage ?? "";
     if (from === to) {
@@ -4269,7 +4276,10 @@ export const createTasks = (store: TaskStore) => {
         to,
         actor.mover === "hub" || asClose
           ? hubProblem(stages, to)
-          : moveProblem(stages, id, from, to, actor.mover)
+          : moveProblem(stages, id, from, to, actor.mover, {
+              live: liveAt(projectId, id),
+              ...(reason ? { reason } : {}),
+            })
       ) ?? refuseNobody(projectId, stages, id, from, to, actor);
     if (refused) {
       return refused;
@@ -4325,7 +4335,9 @@ export const createTasks = (store: TaskStore) => {
     if (kindIn(stages, doc.read().fields.stage ?? "") === "dropped") {
       return kept;
     }
-    const stage = moveTo(projectId, doc, id, stages, dropped.name, actor, true);
+    const stage = moveTo(projectId, doc, id, stages, dropped.name, actor, {
+      asClose: true,
+    });
     if (stage instanceof ElysiaStatus) {
       return stage;
     }
@@ -5008,7 +5020,9 @@ export const createTasks = (store: TaskStore) => {
     if (to instanceof ElysiaStatus) {
       return to;
     }
-    const moved = moveTo(projectId, doc, id, stages, to, actor);
+    const moved = moveTo(projectId, doc, id, stages, to, actor, {
+      ...(why ? { reason: why } : {}),
+    });
     if (moved instanceof ElysiaStatus) {
       return moved;
     }
