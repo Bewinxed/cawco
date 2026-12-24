@@ -211,6 +211,7 @@ import {
   utilityOf,
 } from "./tune-proofs";
 import {
+  drawnAtRest,
   handedAtRestSteps,
   handedTo,
   measuredAt,
@@ -6071,6 +6072,39 @@ export function startTune(deps: TuneDeps) {
       ? removalReachOf(one, p, change.scope)
       : reachOf(one, p, change.scope, change.source);
 
+  /**
+   * What `els` compute for `longhands` with nothing drawn of them, kept on
+   * the gate for each one it has no reading of: an element the page drew
+   * anew since the gate read its reach (the chosen one, once its line
+   * renders again) is compared with its own value at rest, never with
+   * nothing, so one that already shows the step is no element the change
+   * moves.
+   */
+  const readRest = (
+    gate: Gate,
+    els: readonly Element[],
+    longhands: readonly string[]
+  ) => {
+    const asks = els.flatMap((el) =>
+      longhands
+        .filter((longhand) => !gate.rest.get(el)?.has(longhand))
+        .map((longhand) => [el, longhand] as const)
+    );
+    if (asks.length === 0) {
+      return;
+    }
+    const values = drawings.atRest(
+      [...new Set(asks.map(([el]) => el))],
+      () => settledMany(asks),
+      [],
+      [...new Set(asks.map(([, longhand]) => longhand))]
+    );
+    for (const [at, [el, longhand]] of asks.entries()) {
+      const rest = gate.rest.get(el) ?? new Map<string, string>();
+      gate.rest.set(el, rest.set(longhand, values[at] ?? ""));
+    }
+  };
+
   /** One batch of a gate's reach read (3.5a.1), as steps a slicer cuts apart: each element drawn where the written change wins on it too, a removal's with its own fallback; the readings it took. */
   const gateBatchSteps = function* (
     one: Chosen,
@@ -6082,29 +6116,24 @@ export function startTune(deps: TuneDeps) {
     const { bodies, longhands, removal, source } = plan;
     const deletes = source === null;
     const { property, sides } = plan.part;
-    drawings.atRest(batch, () => {
-      const own = sides.map((side) => longhandOf(property, side));
-      const values = settledMany(
-        batch.flatMap((el) => own.map((longhand) => [el, longhand] as const))
-      );
-      for (const [at, el] of batch.entries()) {
-        gate.rest.set(
-          el,
-          new Map(
-            own.map((longhand, l) => [
-              longhand,
-              values[at * own.length + l] ?? "",
-            ])
-          )
-        );
-      }
-    });
+    const own = sides.map((side) => longhandOf(property, side));
+    // One the property is drawn on (the element picked again while its step stands) is told from its answers below: taken off to be read, a padding of each laid the page out and walked its layers, 14 to 29 ms in WebKit with 400 rows more.
+    const under = batch.filter((el) =>
+      own.some((name) => drawings.drawn(el, name))
+    );
+    readRest(
+      gate,
+      batch.filter((el) => !under.includes(el)),
+      own
+    );
     yield;
+    const env = envFor();
     const readings = yield* readHeldSteps(
-      envFor(),
+      env,
       batch,
       [
         ...new Set([
+          ...(under.length > 0 ? own : []),
           ...plan.names,
           ...longhands,
           ...plan.takes,
@@ -6123,6 +6152,24 @@ export function startTune(deps: TuneDeps) {
       },
       hold
     );
+    // A Remove's readings leave its rules out: what stands at rest is read with them in.
+    const standing =
+      deletes && under.length > 0
+        ? yield* readHeldSteps(
+            env,
+            under,
+            own,
+            { off: null, trial: false },
+            hold
+          )
+        : readings;
+    const outside = cascade.outside(one.el.ownerDocument);
+    for (const el of under) {
+      yield;
+      const { answers } = standing.get(el) ?? { answers: new Map() };
+      gate.rest.set(el, drawnAtRest(env, el, outside, answers, own));
+      readRest(gate, [el], own);
+    }
     const built = cascade.fresh(one.el.ownerDocument)?.built;
     for (const [el, reading] of readings) {
       yield;
@@ -7057,7 +7104,7 @@ export function startTune(deps: TuneDeps) {
     const asked = new Map<Element, Map<string, string>>();
     const own = setLonghands(change);
     const kept = keptOn(one, change).filter((el) => frame.contains(el));
-    restOf(gate, kept, own);
+    readRest(gate, kept, own);
     yield;
     for (const el of kept) {
       const rest = gate.rest.get(el);
@@ -7082,37 +7129,6 @@ export function startTune(deps: TuneDeps) {
     return pairs.flatMap(({ el, longhand, was }, at) =>
       sameOn(el, longhand, now[at] ?? "", was) ? [] : [el]
     );
-  };
-
-  /**
-   * What `els` compute for `longhands` with nothing drawn, kept on the gate
-   * for each one it has no reading of: an element the page drew anew since
-   * the gate read its reach (the chosen one, once its line renders again)
-   * is compared with its own value at rest, never with nothing, so one that
-   * already shows the step is no element the change moves.
-   */
-  const restOf = (gate: Gate, els: Element[], longhands: string[]) => {
-    const unread = els.filter((el) => {
-      const rest = gate.rest.get(el);
-      return !(rest && longhands.every((longhand) => rest.has(longhand)));
-    });
-    if (unread.length === 0) {
-      return;
-    }
-    drawings.atRest(unread, () => {
-      const values = settledMany(
-        unread.flatMap((el) =>
-          longhands.map((longhand) => [el, longhand] as const)
-        )
-      );
-      for (const [at, el] of unread.entries()) {
-        const rest = new Map(gate.rest.get(el) ?? []);
-        for (const [l, longhand] of longhands.entries()) {
-          rest.set(longhand, values[at * longhands.length + l] ?? "");
-        }
-        gate.rest.set(el, rest);
-      }
-    });
   };
 
   /** What `changes` draw on each element they move, with what the classes they write move by their names (`named`, {@link namedOf}). */
