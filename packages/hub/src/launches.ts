@@ -157,6 +157,17 @@ export const createLaunches = (ctx: LaunchesContext) => {
       readonly requestId: string | undefined;
     }
   >();
+  /**
+   * The sessions whose launch is up by its process's own word (its
+   * credential installed) and whose machine has not listed them yet, by
+   * machine: it lists one once the process is wholly up, and a beat of one
+   * part alone (pi's report, a second after an account is signed in) says
+   * nothing of what is still starting. Read as gone, such a session was
+   * filed asleep and started a second time over its first turn. Still on
+   * their way ({@link launchingOn}) until a beat that names what starts
+   * (its custody) has said ({@link settleLaunchesOn}).
+   */
+  const unheard = new Map<string, string>();
   const launchInFlight = (instanceId: string): boolean =>
     launches.has(instanceId) || ctx.db.owesSpawn(instanceId);
   /** Why another launch of `instanceId` does not go now; none when it may. */
@@ -188,9 +199,26 @@ export const createLaunches = (ctx: LaunchesContext) => {
   };
   /** The launch of `instanceId` is up: what was kept for it meanwhile goes to it now. */
   const launchStarted = (instanceId: string, why: string): void => {
+    const machineId = launches.get(instanceId)?.machineId;
     if (launchSettled(instanceId, why)) {
+      if (machineId !== undefined) {
+        unheard.set(instanceId, machineId);
+      }
       ctx.machineCalls.processEvent(instanceId);
       ctx.releaseOwed({ instanceId });
+    }
+  };
+  /** `machineId` said what it lists (`running`) and names at all: of its sessions still {@link unheard}, only one still starting stays so. */
+  const heardOf = (
+    machineId: string,
+    running: ReadonlySet<string>,
+    named: ReadonlySet<string>
+  ): void => {
+    for (const [instanceId, machine] of [...unheard]) {
+      const starting = named.has(instanceId) && !running.has(instanceId);
+      if (machine === machineId && !starting) {
+        unheard.delete(instanceId);
+      }
     }
   };
   /**
@@ -221,6 +249,7 @@ export const createLaunches = (ctx: LaunchesContext) => {
       ...custody.instances,
       ...(custody.pending ?? []),
     ]);
+    heardOf(machineId, running, named);
     for (const [instanceId, launch] of [...launches]) {
       if (launch.machineId !== machineId) {
         continue;
@@ -398,11 +427,15 @@ export const createLaunches = (ctx: LaunchesContext) => {
     }
     return read;
   };
-  /** The sessions whose launch to `machineId` is on its way: a process the machine is about to have. */
-  const launchingOn = (machineId: string): string[] =>
-    [...launches]
+  /** The sessions whose launch to `machineId` is on its way: a process the machine is about to have, or has and is about to list ({@link unheard}). */
+  const launchingOn = (machineId: string): string[] => [
+    ...[...launches]
       .filter(([, launch]) => launch.machineId === machineId)
-      .map(([instanceId]) => instanceId);
+      .map(([instanceId]) => instanceId),
+    ...[...unheard]
+      .filter(([, machine]) => machine === machineId)
+      .map(([instanceId]) => instanceId),
+  ];
   /**
    * Sessions launched with no effort of their own: the first effort each
    * reads back is its model's default on its account (`putDefaultEffort`),
