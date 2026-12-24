@@ -51653,7 +51653,7 @@
             "type": "number"
           },
           "excluded": {
-            "description": "The untracked paths git ignores through no `.gitignore` the repository\ntracks: by a line of the clone's `.git/info/exclude`, or a `.gitignore`\nthat is itself untracked, each as `git status --ignored=matching` names\nit, relative to the clone (a folder ends in `/`). The paths `skip`\nnames, and what CawCo writes into a clone and lists there itself (its\ndeny paths' stand-ins, the placed skills and memory, its stage), are not\namong them. On 2026-10-17 a delegate kept a design page's source out of\nits landing this way, and retirement deleted it. Absent when none.",
+            "description": "The untracked paths git ignores through no `.gitignore` the repository\ntracks: by a line of the clone's `.git/info/exclude`, or a `.gitignore`\nthat is itself untracked, each as `git status --ignored=matching` names\nit, relative to the clone (a folder ends in `/`). The paths `skip`\nnames, and what CawCo writes into a clone and lists there itself (its\ndeny paths' stand-ins, the placed skills and memory, its stage), are not\namong them. On 2026-10-17 a delegate kept a design page's source out of\nits landing this way, and retirement deleted it. With them, what any\nignore rule covers of the outputs its items declared and never handed\nover ({@link WorkspaceArchive} `declared`). Absent when none.",
             "type": "array",
             "items": {
               "type": "string"
@@ -74326,7 +74326,7 @@
             "type": "number"
           },
           "excluded": {
-            "description": "The untracked paths git ignores through no `.gitignore` the repository\ntracks: by a line of the clone's `.git/info/exclude`, or a `.gitignore`\nthat is itself untracked, each as `git status --ignored=matching` names\nit, relative to the clone (a folder ends in `/`). The paths `skip`\nnames, and what CawCo writes into a clone and lists there itself (its\ndeny paths' stand-ins, the placed skills and memory, its stage), are not\namong them. On 2026-10-17 a delegate kept a design page's source out of\nits landing this way, and retirement deleted it. Absent when none.",
+            "description": "The untracked paths git ignores through no `.gitignore` the repository\ntracks: by a line of the clone's `.git/info/exclude`, or a `.gitignore`\nthat is itself untracked, each as `git status --ignored=matching` names\nit, relative to the clone (a folder ends in `/`). The paths `skip`\nnames, and what CawCo writes into a clone and lists there itself (its\ndeny paths' stand-ins, the placed skills and memory, its stage), are not\namong them. On 2026-10-17 a delegate kept a design page's source out of\nits landing this way, and retirement deleted it. With them, what any\nignore rule covers of the outputs its items declared and never handed\nover ({@link WorkspaceArchive} `declared`). Absent when none.",
             "type": "array",
             "items": {
               "type": "string"

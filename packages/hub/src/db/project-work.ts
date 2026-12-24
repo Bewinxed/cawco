@@ -533,8 +533,15 @@ export interface WorkRowsDb {
   readonly workspaceCreatesOn: (
     machineId: string
   ) => (typeof workspaceCreates.$inferSelect)[];
-  /** The outputs every done item of a workspace declared, each once: an item is done only with its outputs in its project's folder. */
-  readonly workspaceOutputs: (workspaceId: string) => string[];
+  /**
+   * The outputs a workspace's items declared, each once: `left`, those of an
+   * item that is not done, and `handedOver`, the others: an item is done
+   * only with its outputs in its project's folder.
+   */
+  readonly workspaceOutputs: (workspaceId: string) => {
+    handedOver: string[];
+    left: string[];
+  };
   /** The workspaces cut `from` workspace `workspaceId` (schema.ts `workspaces.cutFromWorkspace`), in any state. */
   readonly workspacesCutFrom: (workspaceId: string) => WorkspaceRow[];
   /**
@@ -790,23 +797,33 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
         .where(eq(workItemWaits.itemId, itemId))
         .orderBy(sql`rowid`)
         .all(),
-    workspaceOutputs: (workspaceId) => [
-      ...new Set(
-        db
-          .select({ path: workItemOutputs.path })
-          .from(workItemOutputs)
-          .innerJoin(workItems, eq(workItems.id, workItemOutputs.itemId))
-          .where(
-            and(
-              eq(workItems.workspaceId, workspaceId),
-              eq(workItems.state, "done")
-            )
-          )
-          .orderBy(sql`${workItemOutputs}.rowid`)
-          .all()
-          .map(({ path }) => path)
-      ),
-    ],
+    workspaceOutputs: (workspaceId) => {
+      const declared = db
+        .select({ path: workItemOutputs.path, state: workItems.state })
+        .from(workItemOutputs)
+        .innerJoin(workItems, eq(workItems.id, workItemOutputs.itemId))
+        .where(eq(workItems.workspaceId, workspaceId))
+        .orderBy(sql`${workItemOutputs}.rowid`)
+        .all();
+      const left = new Set(
+        declared.filter((one) => one.state !== "done").map((one) => one.path)
+      );
+      // One that a later item declared again and never handed over is left,
+      // and so is a folder's file, or the folder of one.
+      const isLeft = (path: string): boolean =>
+        [...left].some(
+          (one) =>
+            one === path ||
+            one.startsWith(`${path}/`) ||
+            path.startsWith(`${one}/`)
+        );
+      return {
+        handedOver: [...new Set(declared.map((one) => one.path))].filter(
+          (path) => !isLeft(path)
+        ),
+        left: [...left],
+      };
+    },
     liveOwningWorkItems: () => {
       const owning = new Map<string, { globs: string[]; item: WorkItemRow }>();
       for (const { item, glob } of db

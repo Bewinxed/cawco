@@ -244,24 +244,30 @@ const saysAll = (
     later.findings?.some((one) => Bun.deepEquals(one, finding))
   );
 
+/** Those of `earlier`, an item's finish_items oldest first, that no later one (`last` among them) says all of. */
+const unrepeated = (
+  earlier: readonly WorkItemSubmission[],
+  last?: WorkItemSubmission
+): WorkItemSubmission[] =>
+  earlier.filter(
+    (one, index) =>
+      ![...earlier.slice(index + 1), ...(last ? [last] : [])].some((later) =>
+        saysAll(later, one)
+      )
+  );
+
 /**
  * What an item's session handed in with the finish_items `earlier` that did
- * not go through, each whole, for the report its parent gets: a delegate
- * that finishes again often says "as in my previous report", and its parent
- * never saw that one. One a later finish (`last` among them) says all of is
- * left out.
+ * not go through, each whole, for whoever judges or reads its work (its
+ * parent's report, its acceptance check): a delegate that finishes again
+ * often says "as in my previous report", and neither saw that one. One a
+ * later finish says all of is left out ({@link unrepeated}).
  */
 export const earlierBlock = (
   earlier: readonly WorkItemSubmission[],
   last?: WorkItemSubmission
 ): string =>
-  earlier
-    .filter(
-      (one, index) =>
-        ![...earlier.slice(index + 1), ...(last ? [last] : [])].some((later) =>
-          saysAll(later, one)
-        )
-    )
+  unrepeated(earlier, last)
     .map(
       (one) =>
         `\n\n---\n\n${workWords.handedInEarlier}: ${one.headline}\n\n${one.summary}${one.blocked ? `\n\nBlocked: ${one.blocked.command}${fenced(one.blocked.error)}` : ""}${acceptanceBlock(one.acceptance)}${findingsBlock(one.findings)}`
@@ -869,13 +875,24 @@ export const createLandingRun = ({
     );
     return "";
   };
-  /** A pull request's body: what the delegate said it did, and where its report is. */
+  /**
+   * A pull request's body: what the delegate said it did, and where its
+   * report is. A summary that leans on one it handed in before is followed
+   * by that one, in words for a reader who knows nothing of CawCo; one it
+   * repeats is left out, whatever findings went with it, as none are here.
+   */
   const pullRequestBody = (item: WorkItemRow, summary: string): string => {
     const what = item.taskId
       ? `an attempt at the task “${item.title}”`
       : `work item ${shortId(item.id)}`;
     return [
       summary.trim(),
+      ...unrepeated(
+        (db.workItemTexts(item.id).handedIn ?? [])
+          .slice(0, -1)
+          .map((one) => ({ headline: one.headline, summary: one.summary })),
+        { headline: "", summary }
+      ).map((one) => `${workWords.earlierNotes}\n\n${one.summary.trim()}`),
       `This is ${what}; its report and transcript: ${sessionUrl(item.instanceId)}`,
     ].join("\n\n");
   };

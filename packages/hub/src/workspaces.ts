@@ -181,7 +181,7 @@ const holdsWorkWords = (held: HeldWork): string => {
         held.size,
         held.path
       )
-    : `Workspace ${shortId(held.workspaceId)} on ${held.machine} holds ${held.holds} (${held.size} at ${held.path}), so it was not archived and nothing was deleted: it is held.${named ? ` Kept out of git by its own excludes: ${named}.` : ""} Continue its work, or pass discard: true to archive it with its unlanded commits, changes, stashes and excluded files saved to a carry in ~/.cawco/carries on ${held.machine}.`;
+    : `Workspace ${shortId(held.workspaceId)} on ${held.machine} holds ${held.holds} (${held.size} at ${held.path}), so it was not archived and nothing was deleted: it is held.${named ? ` Kept out of git by an ignore rule: ${named}.` : ""} Continue its work, or pass discard: true to archive it with its unlanded commits, changes, stashes and excluded files saved to a carry in ~/.cawco/carries on ${held.machine}.`;
 };
 
 /** Failures in a row after which a settle's failure is lasting, and its session is told once. */
@@ -628,7 +628,7 @@ export const createWorkspaces = ({
   };
   /** The paths a workspace's done items handed over as outputs, each in the project's folder already: `git status` passes over them. One an item declared and never handed over is work like any other, and holds the workspace. */
   const handedOver = (workspace: WorkspaceRow): string[] =>
-    db.workspaceOutputs(workspace.id);
+    db.workspaceOutputs(workspace.id).handedOver;
   /** A held workspace's work as its row keeps it (schema.ts `workspaces.holding`). */
   const heldWork = (
     workspace: WorkspaceRow & { holding: WorkspaceHolding }
@@ -705,7 +705,7 @@ export const createWorkspaces = ({
         };
       }
       const named = work.excluded?.length
-        ? ` Kept out of git by its own excludes: ${work.excluded.join(", ")}.`
+        ? ` Kept out of git by an ignore rule: ${work.excluded.join(", ")}.`
         : "";
       return {
         text: `Workspace ${shortId(workspace.id)} of “${latest.title}” on ${work.machine} holds ${work.holds} (${work.size} at ${workspace.path}) that is nowhere else, so it was kept, not retired.${named} It is yours to decide: continue it (delegate with workspace: "${shortId(workspace.id)}", or with from: "${shortId(workspace.id)}" for a fresh delegate on its commits), or discard it (discard_workspace with workspace: "${shortId(workspace.id)}"), which saves that work to a carry in ~/.cawco/carries on ${work.machine} and removes the clone.`,
@@ -1031,12 +1031,14 @@ export const createWorkspaces = ({
       return await ownFolders.close(workspace, discard);
     }
     const landed = landedFrom(workspace.id);
+    const { left: declared } = db.workspaceOutputs(workspace.id);
     const request: WorkspaceArchive = {
       ...refOf(workspace),
       base: workspace.base,
       unlanded: discard ? "keep" : unlanded,
       skip,
       ...(landed.length > 0 ? { landed } : {}),
+      ...(declared.length > 0 ? { declared } : {}),
     };
     return await call(
       workspace.machineId,

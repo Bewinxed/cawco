@@ -95,7 +95,11 @@ import {
 } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { refuseShortOfWorkspace } from "@cawco/core/workspace-needs";
-import { excludedPaths, IGNORED_STATUS } from "@cawco/core/workspace-policy";
+import {
+  cloneWritten,
+  excludedPaths,
+  IGNORED_STATUS,
+} from "@cawco/core/workspace-policy";
 import { namedAndMore } from "@cawco/providers/names";
 import { quote } from "@cawco/providers/quote";
 import { Effect } from "effect";
@@ -106,7 +110,15 @@ import { setProject } from "./boundary/looks";
 import { closeUnderWay, isStarting } from "./boundary/state";
 import { closeBoundary, removeWorkspaceDirs } from "./boundary/stop";
 import { heldBy, runsIn } from "./boundary/watch";
-import { type Bytes, bytesOf, pathIn, runBytes, shown } from "./byte-names";
+import {
+  type Bytes,
+  bytesOf,
+  holdsFiles,
+  pathIn,
+  runBytes,
+  shown,
+  statAt,
+} from "./byte-names";
 import {
   type Apart,
   type CarrySource,
@@ -122,6 +134,7 @@ import { runPromise } from "./daemon-runtime";
 import { firstSessionOf, firstSpill } from "./first-session";
 import { placedAsMade } from "./fleet";
 import { dropPlaceSet } from "./fleet-place-set";
+import { isRemade } from "./folder-inventory";
 import { expandHome } from "./fs";
 import { hubGitEnv, hubRepo, hubRepoOf, isHubRemote } from "./git/hub-remote";
 import { keepBothIn } from "./git/keep-both";
@@ -1848,6 +1861,77 @@ const excludedIn = async (
 };
 
 /**
+ * What git ignores, by any rule, of the outputs `declared` in the clone at
+ * `clone` and never handed over ({@link WorkspaceArchive} `declared`): one
+ * inside an ignored folder by its own path, and what is ignored inside one,
+ * but for what CawCo wrote and the folders a tool makes again. No link is
+ * gone through, as nothing outside the clone is its delegate's to hand in.
+ */
+const declaredIn = async (
+  clone: string,
+  listed: readonly Bytes[],
+  declared: readonly string[]
+): Promise<Bytes[]> => {
+  const top = bytesOf(clone);
+  const own = cloneWritten(clone).map(bytesOf);
+  const ignored = listed
+    .filter((entry) => entry.startsWith("!! "))
+    .map((entry) => entry.slice("!! ".length))
+    .filter(
+      (entry) =>
+        !own.some((one) => entry === one || entry.startsWith(`${one}/`))
+    );
+  const found: Bytes[] = [];
+  for (const path of declared.map(bytesOf)) {
+    if (
+      ignored.some((entry) => entry.endsWith("/") && path.startsWith(entry))
+    ) {
+      found.push(...(await standing(top, path)));
+      continue;
+    }
+    for (const entry of ignored) {
+      const bare = entry.replace(FOLDER_SLASH, "");
+      if (
+        bare === path ||
+        (bare.startsWith(`${path}/`) && !(await isRemade(pathIn(top, bare))))
+      ) {
+        found.push(entry);
+      }
+    }
+  }
+  return found;
+};
+
+/** The slash git ends a folder's path with. */
+const FOLDER_SLASH = /\/$/u;
+
+/** `path` in the folder `top`, a folder with its slash, when a file or a folder of files stands there and no link is on the way; else nothing. */
+const standing = async (top: Bytes, path: Bytes): Promise<Bytes[]> => {
+  const parts = path.split("/");
+  for (let depth = 1; depth < parts.length; depth += 1) {
+    const above = await statAt(pathIn(top, parts.slice(0, depth).join("/")));
+    if (!above?.isDirectory()) {
+      return [];
+    }
+  }
+  const at = pathIn(top, path);
+  const found = await statAt(at);
+  if (found?.isDirectory()) {
+    return (await holdsFiles(at)) ? [`${path}/`] : [];
+  }
+  return found ? [path] : [];
+};
+
+/** `paths` each once, without those a folder among them (its path ending in `/`) already holds. */
+const outermost = (paths: readonly Bytes[]): Bytes[] => {
+  const folders = paths.filter((path) => path.endsWith("/"));
+  return [...new Set(paths)].filter(
+    (path) =>
+      !folders.some((folder) => folder !== path && path.startsWith(folder))
+  );
+};
+
+/**
  * What the clone at `clone` holds that its status does not show, in words
  * and by path: an operation under way or a submodule's repository in its git
  * directory, files git is told to pass over, submodules with something in
@@ -1938,7 +2022,8 @@ const ownCommits = async (
  * that the folder lacks. A
  * repository's: `skip` are paths `git status` passes over, its commits are
  * counted by {@link ownCommits} against `base`, and files a tracked
- * `.gitignore` covers are not read: they go with the copy. The person's own
+ * `.gitignore` covers are not read: they go with the copy, but for the
+ * outputs `declared` and never handed over ({@link declaredIn}). The person's own
  * untracked files a Linux view shows of the folder are no clone's: a
  * repository is always a clone of its own.
  */
@@ -1946,8 +2031,7 @@ const holding = async (
   workspace: WorkspaceRef,
   access: CopyAccess,
   skip: readonly string[],
-  base: string | undefined,
-  landed: readonly string[] | undefined
+  { base, declared = [], landed }: WorkspaceArchive
 ): Promise<HeldApart & { held: Held }> => {
   if (access.layer.kind === "folder") {
     // A folder's copy already deleted holds nothing of the delegate's: read
@@ -1998,10 +2082,12 @@ const holding = async (
   ]);
   const entries = listed.split("\0");
   const clone = access.at(workspace.path);
-  const [excluded, { also, apart }] = await Promise.all([
+  const [byItsOwn, outputs, { also, apart }] = await Promise.all([
     excludedIn(workspace.path, git, entries),
+    declaredIn(clone, entries, declared),
     unseenIn(clone, git, entries),
   ]);
+  const excluded = outermost([...byItsOwn, ...outputs]);
   return {
     apart,
     excluded,
@@ -2687,7 +2773,7 @@ const readAndClose = async (
     await refreshOrigin(workspace, access);
   }
   const read = access
-    ? await holding(workspace, access, skip, request.base, request.landed)
+    ? await holding(workspace, access, skip, request)
     : { ...NOTHING_APART, held: NOTHING_HELD };
   const { held } = read;
   const holds = !holdsNothing({ ...held, bytes: 0 });

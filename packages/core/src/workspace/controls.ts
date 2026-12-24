@@ -630,6 +630,12 @@ export const WORKSPACE_UNLANDED = ["keep", "unmade", "drop"] as const;
 /** What {@link CONTROL_WORKSPACE_ARCHIVE} and {@link CONTROL_WORKSPACE_DISCARD} are asked. `skip`, its items' handed-over outputs, `git status` passes over; `base`, the branch it lands on, named first as the branch its `head` is on when that branch holds it. */
 export interface WorkspaceArchive {
   base?: string;
+  /**
+   * The outputs its items declared and never handed over, by path in the
+   * clone: a file of theirs that git ignores, by whatever rule, is work
+   * ({@link WorkspaceHolding} `excluded`), since its parent asked for it.
+   */
+  declared?: string[];
   id: string;
   /**
    * Commits of the clone whose work is on `base` though no ref of its
@@ -694,7 +700,9 @@ export interface WorkspaceHolding {
    * names, and what CawCo writes into a clone and lists there itself (its
    * deny paths' stand-ins, the placed skills and memory, its stage), are not
    * among them. On 2026-10-17 a delegate kept a design page's source out of
-   * its landing this way, and retirement deleted it. Absent when none.
+   * its landing this way, and retirement deleted it. With them, what any
+   * ignore rule covers of the outputs its items declared and never handed
+   * over ({@link WorkspaceArchive} `declared`). Absent when none.
    */
   excluded?: string[];
   /** For a deleted session's own folder, the files and folders git ignores that no tool makes again (a folder ends in `/`): no launch will put them back. */
