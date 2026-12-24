@@ -291,7 +291,7 @@ export interface RoutineDeps {
     | "trim"
     | "workItem"
     | "workItemTexts"
-    | "workspacesNamed"
+    | "workItemPlaces"
   >;
   /** Starts a run a session does (dispatch.ts `startRun`). */
   readonly dispatch: Pick<Dispatcher, "placeNow" | "startRun">;
@@ -574,22 +574,16 @@ export const createRoutines = ({
 }: RoutineDeps) => {
   const store: TaskTriggersDb = db.routines;
 
-  /** A run as its readers see it, with the folder its session ran in and why that one. */
-  const runView = (run: RoutineRunRow): RoutineRunView => {
-    const item = run.workItemId ? db.workItem(run.workItemId) : undefined;
-    const [workspace] = item ? db.workspacesNamed(item.workspaceId) : [];
-    return runViewOf(
-      run,
-      item?.placeReason && workspace
-        ? {
-            machineId: workspace.machineId,
-            path: workspace.repoRoot,
-            reason: item.placeReason,
-            need: item.placeNeed,
-          }
-        : null
+  /** Runs as their readers see them, each with the folder its session ran in and why that one, read together. */
+  const runViews = (runs: RoutineRunRow[]): RoutineRunView[] => {
+    const places = db.workItemPlaces(
+      runs.flatMap((run) => run.workItemId ?? [])
+    );
+    return runs.map((run) =>
+      runViewOf(run, (run.workItemId && places.get(run.workItemId)) || null)
     );
   };
+  const runView = (run: RoutineRunRow): RoutineRunView => runViews([run])[0];
   /** Sessions whose turn read a conversation run's wake that has no result yet. */
   const armed = new Set<string>();
   /** Delegate sessions doing a run: their words are kept. */
@@ -3600,7 +3594,7 @@ export const createRoutines = ({
       lastSlot: ms(row.lastSlot),
       schedule: scheduleOf(row),
       createdAt: row.createdAt.getTime(),
-      runs: store.runs(row.id, RUNS_SHOWN).map(runView),
+      runs: runViews(store.runs(row.id, RUNS_SHOWN)),
       runsTotal: store.runsSince(row.id, 0).runs,
     };
   };
@@ -3714,7 +3708,7 @@ export const createRoutines = ({
       lastRun: newest ? runView(newest) : null,
       ...(runs
         ? {
-            runs: store.runs(row.id, runs.shown).map(runView),
+            runs: runViews(store.runs(row.id, runs.shown)),
             runsTotal: store.runsSince(row.id, 0).runs,
           }
         : {}),
@@ -3781,7 +3775,7 @@ export const createRoutines = ({
     const row = routineOf(id);
     return row instanceof ElysiaStatus
       ? row
-      : { runs: store.runs(row.id, RUNS_SHOWN, skip).map(runView) };
+      : { runs: runViews(store.runs(row.id, RUNS_SHOWN, skip)) };
   };
 
   /**

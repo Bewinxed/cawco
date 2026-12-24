@@ -122,25 +122,42 @@ export const createProjectStops = (ports: {
 
   const spawned = (row: Row) => row.spawnedAt?.getTime() ?? 0;
 
-  /** The project's running sessions, each top session followed by its delegates. */
+  /**
+   * The project's running sessions, each top session followed by its
+   * delegates. Reads the rows that may run and the sessions above them, never
+   * every session the project ever had.
+   */
   const running = (projectId: string): RunningSession[] => {
-    const all = members(projectId);
     const live = new Map(
-      all.filter(mayRun).map((row) => [row.id, row] as const)
+      ports.db
+        .projectMayRun(projectId)
+        .filter(mayRun)
+        .map((row) => [row.id, row] as const)
     );
-    const byId = new Map(all.map((row) => [row.id, row]));
+    /** The sessions above the live ones, each read once; undefined for one that is not the project's. */
+    const above = new Map<string, Row | undefined>();
+    const memberOf = (id: string): Row | undefined => {
+      const held = live.get(id);
+      if (held || above.has(id)) {
+        return held ?? above.get(id);
+      }
+      const row = ports.db.ownedInstance(id);
+      const member = row?.projectId === projectId ? row : undefined;
+      above.set(id, member);
+      return member;
+    };
     /** The nearest running ancestor: a stopped parent between them is skipped. */
     const parentOf = (row: Row): string | null => {
       const seen = new Set([row.id]);
       let up = row.parentInstanceId
-        ? byId.get(row.parentInstanceId)
+        ? memberOf(row.parentInstanceId)
         : undefined;
       while (up && !seen.has(up.id)) {
         if (live.has(up.id)) {
           return up.id;
         }
         seen.add(up.id);
-        up = up.parentInstanceId ? byId.get(up.parentInstanceId) : undefined;
+        up = up.parentInstanceId ? memberOf(up.parentInstanceId) : undefined;
       }
       return null;
     };

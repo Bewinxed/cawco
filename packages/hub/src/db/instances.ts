@@ -1116,6 +1116,12 @@ export interface InstancesDb {
   readonly personStopped: (id: string) => boolean;
   /** The harness conversations a session had before the one it runs now, oldest first (`instance_conversations`). */
   readonly priorConversations: (instanceId: string) => PriorConversation[];
+  /**
+   * The sessions of project `projectId` a process may stand for: kept, and
+   * not ended, asleep, or their end asked and not confirmed
+   * (project-stops.ts `mayRun` decides, by its machine's word too).
+   */
+  readonly projectMayRun: (projectId: string) => OwnedInstanceRow[];
   /** Every session of project `projectId`, hidden deletes and discarded rows included. */
   readonly projectOwnership: (projectId: string) => OwnedInstanceRow[];
   readonly reconcileHeartbeat: (
@@ -1711,6 +1717,33 @@ export const instancesDb = (core: DbCore): InstancesDb => {
           }
         }
       }),
+    projectMayRun: (projectId) =>
+      db
+        .select(ownedColumns)
+        .from(instances)
+        .where(
+          and(
+            eq(instances.projectId, projectId),
+            eq(instances.machineRemoved, false),
+            or(
+              and(
+                isNotNull(instances.endIntent),
+                isNull(instances.endConfirmedAt),
+                ne(instances.status, "discarded")
+              ),
+              and(
+                isNull(instances.endIntent),
+                inArray(instances.status, [
+                  "starting",
+                  "running",
+                  "unknown",
+                  "sleeping",
+                ])
+              )
+            )
+          )
+        )
+        .all(),
     projectOwnership: (projectId) =>
       db
         .select(ownedColumns)
@@ -2955,7 +2988,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
               // `stopped`/`discarded`: those are decisions, and a daemon still
               // holding a process the operator asked to end is a bug to fix on
               // the daemon, not a status to overwrite here.
-              inArray(instances.status, MISFILED_LIVE),
+              inArray(sql`+${instances.status}`, MISFILED_LIVE),
               inArray(instances.id, liveIds)
             )
           )
@@ -3037,7 +3070,11 @@ export const instancesDb = (core: DbCore): InstancesDb => {
               .set(promotedTo("running"))
               .where(
                 and(
-                  eq(instances.machineId, machineId),
+                  // Found by the ids the beat names: `+` keeps SQLite off
+                  // the machine's and the status's indexes (sqlite.org/
+                  // optoverview.html, "The unary + operator"), by which it
+                  // walked every session the machine ever stopped, 7 ms a beat.
+                  sql`+${instances.machineId} = ${machineId}`,
                   eq(instances.machineRemoved, false),
                   inArray(instances.id, liveIds),
                   // Note the omission of `running`: a row already at `running`

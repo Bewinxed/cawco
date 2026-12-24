@@ -1,0 +1,1 @@
+CREATE INDEX `instances_spawn_owed` ON `instances` (`machine_id`,`owed_at`) WHERE "instances"."owed_spawn" is not null;
