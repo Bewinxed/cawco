@@ -44,6 +44,7 @@ export type TurnFlowContext = TurnEndedContext &
     | "db"
     | "delegateAskParent"
     | "delegateWaits"
+    | "holdSignedOut"
     | "hubAsks"
     | "keepPrompt"
     | "keepTasks"
@@ -194,7 +195,10 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
    * typed for it is taken, whichever it is (routes/account-signins.ts). Not
    * a sign-in's token, which its harness refreshes by itself; nor a frame
    * that names an earlier launch of its row (pi's and OpenCode's name none:
-   * each reads the account's key as it makes a request).
+   * each reads the account's key as it makes a request). A work item's
+   * session goes on elsewhere, or waits for the key, as a refused sign-in's
+   * does (limit-moves.ts `takeCredentialTurn`); any other keeps its message,
+   * failed with the way back.
    */
   const noteKeyRefused = (
     machineId: string,
@@ -224,6 +228,9 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
         `[accounts] ${account.provider} refused the key of account ${account.id} on ${ctx.machineName(one)} (${refusalWords(neutral)}): signed out there until a key is sent again in ${configurePage("accounts")}`
       );
       ctx.publishUsage(one);
+    }
+    if (row.workItemId) {
+      ctx.takeCredentialTurn(instanceId);
     }
   };
 
@@ -758,6 +765,10 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
         "it failed",
         ctx.processGeneration(process)
       );
+      // Its account was signed out as it started (`grantLaunch` refused it).
+      if (ctx.holdSignedOut(process.id)) {
+        return "continue";
+      }
       ctx.processFailed(
         message.instanceId,
         agentFrame.errorMessage?.trim() ||

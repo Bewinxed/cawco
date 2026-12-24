@@ -33,11 +33,11 @@ interface Pacing {
 
 export type StartHoldsContext = Pick<
   ClosureContext,
-  | "accountStartRefusal"
   | "agentProtocols"
   | "binaryUpdateStates"
   | "db"
   | "forgetPending"
+  | "holdSignedOut"
   | "lifetime"
   | "machineCalls"
   | "machineName"
@@ -243,10 +243,10 @@ export const createStartHolds = (
    *
    * Each is bound as it goes ({@link bounded}), on the account its row runs
    * on now, and its machine asks for its credential as it starts it
-   * (`grantLaunch`). One that may not go (its account was signed out
-   * there while the machine updated, or its launch is refused) fails once
+   * (`grantLaunch`). One that may not go (its launch is refused) fails once
    * with the reason: the row and its work item say so, and what it was sent
-   * stays owed.
+   * stays owed; one refused for its account's sign-in waits for it
+   * (limit-moves.ts `holdSignedOut`).
    */
   const sendNextStart = (machineId: string): void => {
     const pacing = pacingOf(machineId);
@@ -271,7 +271,7 @@ export const createStartHolds = (
       return;
     }
     const asked = owed.envelope;
-    const launch = boundOwed(machineId, owed.id, asked.payload);
+    const launch = boundOwed(owed.id, asked.payload);
     if (!launch) {
       return;
     }
@@ -307,28 +307,22 @@ export const createStartHolds = (
 
   /**
    * A kept start bound as it goes ({@link flushOwedStarts}), or, when it may
-   * not go, failed once with the reason ({@link processFailed}).
+   * not go, held or failed once with the reason ({@link processFailed}).
    */
   const boundOwed = (
-    machineId: string,
     instanceId: string,
     asked: SpawnPayload
   ): SpawnPayload | undefined => {
-    /** The start does not go: its row fails once, with the reason. */
+    /** The start does not go: held for its account's sign-in, else its row fails once, with the reason. */
     const notStarted = (reason: string): undefined => {
       console.warn(`[hub] not starting ${instanceId}: ${reason}`);
-      ctx.processFailed(instanceId, reason);
+      if (!ctx.holdSignedOut(instanceId)) {
+        ctx.processFailed(instanceId, reason);
+      }
     };
     try {
-      // Its account may have been signed out there while the machine updated.
-      const [stored] = ctx.db.getInstancesByIds([instanceId]);
-      const refused =
-        stored &&
-        ctx.accountStartRefusal(machineId, stored, ctx.sessionName(stored));
-      if (refused) {
-        return notStarted(refused);
-      }
-      // In flight from here (`launchGoes`).
+      // In flight from here (`launchGoes`), on the account it moves to when
+      // its own was signed out there while the machine updated.
       const bound = launches.bounded(asked);
       return bound instanceof ElysiaStatus
         ? notStarted(bound.response.detail)
@@ -411,6 +405,9 @@ export const createStartHolds = (
     // send's gate (launches.ts `wakeOf`).
     const wake = launches.wakeOf(machineId, row, relaunch, "claim");
     if ("refused" in wake) {
+      if (ctx.holdSignedOut(instanceId)) {
+        return;
+      }
       ctx.forgetPending(
         instanceId,
         wake.refused.reason,
@@ -451,7 +448,9 @@ export const createStartHolds = (
     );
     // It may run on no account: what it was sent fails, saying why, as a wake no account can take does.
     if (sent instanceof ElysiaStatus) {
-      ctx.forgetPending(instanceId, sent.response.detail, false, "none");
+      if (!ctx.holdSignedOut(instanceId)) {
+        ctx.forgetPending(instanceId, sent.response.detail, false, "none");
+      }
       return;
     }
     // What a move ended with its old process, said to this one first.

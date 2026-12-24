@@ -765,6 +765,12 @@ interface WorkItemDeps extends Pick<
   /** What workspaces read of the hub, passed on whole (workspaces.ts). */
   readonly forWorkspaces: WorkspacesHub;
   /**
+   * Holds session `instanceId`, asleep, when its account is signed out on its
+   * machine and no other can take it (limit-moves.ts `holdSignedOut`);
+   * whether it is held.
+   */
+  readonly holdSignedOut: (instanceId: string) => boolean;
+  /**
    * THE gate on input to a session (server.ts `inputRefusal`): why a message
    * from `origin` may not reach it now, or nothing when it may.
    */
@@ -1503,6 +1509,7 @@ export const createWorkItems = ({
   recutKept,
   report: reportTo,
   resolveHanded,
+  holdSignedOut,
   inputRefusal,
   inTurn,
   atWork,
@@ -2490,7 +2497,8 @@ export const createWorkItems = ({
    * paused machine under its workspace; a declared wait; a landing in flight
    * (here, or left by a hub before this one); a session that has moved on to
    * another item; a machine that is not connected (it settles its sessions
-   * when it registers); a send on its way to the session, which is its next
+   * when it registers); a session waiting for an account, at its limit or
+   * for its sign-in; a send on its way to the session, which is its next
    * turn (a cut turn's hand-back included); a session resting on an answer
    * ({@link onAnswer}), or whose own delegates are at work ({@link
    * othersAtWork}): the answer or the report is its next turn.
@@ -2504,6 +2512,7 @@ export const createWorkItems = ({
       movedOn: () => row.workItemId !== item.id,
       offline: () => !online(row.machineId),
       waiting: () => db.planWaitsOpen(row.id) > 0,
+      accountHeld: () => stalled(row.id) !== undefined,
       sendComing: () => awaitsSend(row.id),
       onAnswer: () => onAnswer(row.id),
       othersAtWork: () => othersAtWork(row.id),
@@ -2555,6 +2564,9 @@ export const createWorkItems = ({
    * waits on, hub-words.ts `finish`), or the item failed with why.
    */
   const wakeOrFail = (item: WorkItemRow, row: InstanceRow): void => {
+    if (holdSignedOut(row.id)) {
+      return;
+    }
     const refused = asleepRefusal(item, row);
     if (refused) {
       sessionFailed(row, refused);

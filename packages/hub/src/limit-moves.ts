@@ -27,7 +27,6 @@ import {
   markWords,
 } from "@cawco/core/words/account-lines";
 import { accountsWords } from "@cawco/core/words/accounts";
-import { configurePage } from "@cawco/core/words/configure";
 import { onePlanWords } from "@cawco/core/words/one-plan";
 import { owedMoveWords } from "@cawco/core/words/owed-moves";
 import { relaunchWords } from "@cawco/core/words/relaunch";
@@ -139,14 +138,13 @@ export type LimitMovesContext = Pick<
   | "projectTypes"
   | "publishStalls"
   | "publishUsage"
-  | "refusalMoved"
-  | "refusedFailures"
   | "registry"
   | "releaseOwed"
   | "reportToParent"
   | "resolvedModel"
   | "resumeSpawn"
   | "rowsLeave"
+  | "sessionAsleep"
   | "sessionIdle"
   | "sessionName"
   | "signinsFor"
@@ -156,7 +154,6 @@ export type LimitMovesContext = Pick<
   | "taskAccounts"
   | "unstrand"
   | "tickLeaves"
-  | "turnInFlight"
 >;
 
 export const createLimitMoves = (ctx: LimitMovesContext) => {
@@ -2282,10 +2279,10 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    * Who answers the end of a turn of `instanceId` its live launch's Claude
    * Code ended on its account's credential (`settleRefusal`): the
    * at-limit controller ({@link credentialTurns}), or the turn's end as any
-   * failed turn's. A refusal moves the session and carries it on, but a work item's session only from a
-   * turn that called no tool, once per item, and only with an account to
-   * take it; otherwise its item fails as today, its failure naming the
-   * account ({@link refusedFailures}).
+   * failed turn's. A refusal moves the session to an account that can take
+   * it, or holds it until one can (at-limit.ts `signedOut`), and it carries
+   * on from where it stopped: a work item's session as any other, however
+   * much its turn had done, as its conversation and its clone go with it.
    */
   const takeCredentialTurn = (instanceId: string): void => {
     const [row] = ctx.db.getInstancesByIds([instanceId]);
@@ -2298,46 +2295,42 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     // A move owed to its next launch off this refusal is the controller's
     // to make now ({@link oweMoveOff}).
     const owed = ctx.owedMoves.get(instanceId);
-    const take = (): void => {
-      if (
-        owed?.leave === "refused" ||
-        (owed?.move?.kind === "moved" && owed.move.because?.kind === "refused")
-      ) {
-        ctx.owedMoves.delete(instanceId);
-      }
-      ctx.credentialTurns.add(instanceId);
-    };
-    const itemId = row.workItemId;
-    if (!itemId) {
-      take();
-      return;
-    }
-    let stays: string | undefined;
-    if (ctx.turnInFlight.worked(instanceId)) {
-      stays = "its turn had already done work, so it was not run again";
-    } else if (
-      ctx.refusalMoved.has(itemId) &&
-      ctx.refusalMoved.get(itemId) !== from.id
+    if (
+      owed?.leave === "refused" ||
+      (owed?.move?.kind === "moved" && owed.move.because?.kind === "refused")
     ) {
-      stays = "it was already moved once for this item";
-    } else if (ctx.atLimit.credentialMoveTo(row.id) === undefined) {
-      stays = `no other account it may run on is signed in on ${ctx.machineName(row.machineId)} with room for it`;
+      ctx.owedMoves.delete(instanceId);
     }
-    if (!stays) {
-      ctx.refusalMoved.set(itemId, from.id);
-      take();
-      return;
-    }
-    ctx.refusedFailures.set(instanceId, {
-      accountId: from.id,
-      words: `${accountNameAmong(from, ctx.db.accounts.list())}'s sign-in was refused, so it is signed out on ${ctx.machineName(row.machineId)}; ${stays}. Sign it in again in ${configurePage("accounts")}.`,
-    });
+    ctx.credentialTurns.add(instanceId);
   };
 
   /**
-   * A session that has to leave `accountId` (`why`): its account's
-   * credential was refused (its item failed on it, or it rests there), or a
-   * person removed the account. Its next launch runs on the account
+   * THE RULE FOR A START ITS ACCOUNT CAN'T TAKE: a session whose account is not
+   * signed in on its machine ({@link signedOutLeave}) and which no other
+   * account can take, is held where it is and asleep, what it is sent
+   * waiting at the hub, until an account can (at-limit.ts `holdSignedOut`).
+   * Asked of every start the hub can't make: a restore, a start its machine
+   * was owed, a wake, the sweep's of a work item asleep, and one its machine
+   * refused. So a sign-in lost between two processes fails no work item, as
+   * one lost in a turn doesn't. Whether it is held: false for one that never
+   * began a conversation, which has nothing to wait with.
+   */
+  const holdSignedOut = (instanceId: string): boolean => {
+    const [row] = ctx.db.getInstancesByIds([instanceId]);
+    if (
+      !(row && signedOutLeave(row)) ||
+      ctx.atLimit.credentialMoveTo(row.id) !== undefined ||
+      !ctx.atLimit.holdSignedOut(row.id)
+    ) {
+      return false;
+    }
+    ctx.sessionAsleep(row.id);
+    return true;
+  };
+
+  /**
+   * A session that has to leave `accountId` (`why`): a person removed the
+   * account, or signed it out there. Its next launch runs on the account
    * placement carries it to, its line written once its data is there
    * ({@link owedMoves}): a wake judges that account, and a machine's
    * register carries one at rest without waking it ({@link takeUpMovesOn});
@@ -2697,7 +2690,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     summaryMoveFailed,
     strandedStall,
     takeCredentialTurn,
-    oweMoveOff,
+    holdSignedOut,
     removalOf,
     removeWithSessions,
     signOutCodex,
