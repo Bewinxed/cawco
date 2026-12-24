@@ -223,6 +223,23 @@ export const lifeOf = (
   };
 };
 
+/**
+ * The active stage a task's attempt worked in: the last stage of kind
+ * `active` the task's moves put it in by `until`, when the attempt ended
+ * (null: it is live). Undefined when they put it in none.
+ */
+export const stageWorkedIn = (
+  events: readonly TaskHistoryEvent[],
+  stages: Stages,
+  until: number | null
+): string | undefined =>
+  events.findLast(
+    (event) =>
+      event.stage !== null &&
+      (until === null || event.at <= until) &&
+      kindIn(stages, event.stage.to) === "active"
+  )?.stage?.to;
+
 /** Where the folder's history last had a task's file, and what became of it. */
 export interface TaskFileFound {
   entry: FolderFileTimes;
