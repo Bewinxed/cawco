@@ -16,6 +16,7 @@
    * Caw comes in once, as the computer is met, onto the folder the work
    * goes to (first-run/FolderCards).
    */
+  import { machineLabel } from "@cawco/core/machine-names";
   import { commonWords } from "@cawco/core/words/common";
   import { firstRunWords } from "@cawco/core/words/onboarding";
   import cawcoIcon from "#lib/assets/brand/cawco-icon.png";
@@ -23,7 +24,7 @@
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
-  import { IconArrowUpRight } from "#lib/icons.js";
+  import { IconArrowUpRight, IconClose, IconTick } from "#lib/icons.js";
   import { appear, crossIn, crossOut, fades } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { keyboardRoom } from "#lib/platform/keyboard.svelte.js";
@@ -92,13 +93,19 @@
     }
     return signing.way.agy ? said.geminiKey : said.key(account);
   });
+  /** The computer that asks to join, by its name, else by what the hub knows it as. */
+  const waitingName = $derived(
+    flow.waiting
+      ? machineLabel(flow.waiting.hostname ?? flow.waiting.machineId)
+      : ""
+  );
   const title = $derived.by(() => {
     switch (step) {
       case "reading":
         return "";
       case "machine":
         if (flow.waiting) {
-          return words.machine.waiting(flow.waiting.hostname ?? "");
+          return words.machine.waiting(waitingName);
         }
         return flow.machine
           ? words.machine.offline(flow.machineName)
@@ -267,21 +274,22 @@
   const RESTS =
     "transition-opacity duration-(--duration-base) ease-out data-gone:opacity-0";
 
-  let admitting = $state(false);
+  /** The answer on its way: true lets it in. */
+  let answering = $state<boolean | null>(null);
   let refused = $state("");
   async function answer(admit: boolean) {
     const { waiting } = flow;
     if (!waiting) {
       return;
     }
-    admitting = true;
+    answering = admit;
     refused = "";
     try {
       await answerMachine(waiting.machineId, admit);
     } catch (error) {
       refused = failureWords(error);
     } finally {
-      admitting = false;
+      answering = null;
     }
   }
 
@@ -348,26 +356,17 @@
             </div>
           {/if}
           {#if step === "reading"}
-            <!-- After a moment: most reads are over before it is worth a word. -->
-            <p
-              class="mark-line m-0 flex items-center gap-items text-tx-2 type-body motion-safe:animate-ns-sec"
-              role="status"
-              style:--delay="var(--duration-slow)"
-            >
-              <Spinner aria-hidden="true" />
-              <span
-                >{flow.machine
-                  ? words.reading.agents(flow.machineName)
-                  : words.reading.computers}</span
-              >
-            </p>
+            {@render reads(
+              flow.machine
+                ? words.reading.agents(flow.machineName)
+                : words.reading.computers
+            )}
           {:else if screen === "ask"}
             <RequestField
               asked={!asksSignIn}
               busy={flow.starting}
               draft={draft.prompt}
               folder={flow.place}
-              settled={flow.folders !== null}
               labelledby={titleId}
               onsend={() => {
                 if (!(act.busy || act.off || asksSignIn)) {
@@ -404,21 +403,37 @@
             <div class="flex max-w-136 flex-col items-start gap-groups">
               {#if flow.waiting}
                 <p class="m-0 text-pretty text-tx-2 type-body">
-                  {words.machine.waitingLine}
+                  {words.machine.waitingLine(flow.waiting.address)}
                 </p>
-                <div class="flex gap-items">
+                <!-- A permission: its two answers are peers, at the row's two ends. -->
+                <div
+                  class="flex w-full items-center justify-between gap-groups"
+                >
                   <Button
+                    aria-label="{words.machine.approve} {waitingName}"
+                    answer="approve"
+                    class="min-w-40"
+                    disabled={answering === false}
                     failed={refused !== ""}
-                    label={words.machine.admit}
+                    icon={IconTick}
+                    label={words.machine.approve}
                     onclick={() => answer(true)}
-                    pending={admitting}
-                    {primary}
+                    pending={answering === true}
+                    pendingLabel={words.machine.approving}
                     size="lg"
+                    variant="neutral"
                   />
                   <Button
-                    disabled={admitting}
-                    label={words.machine.refuse}
+                    aria-label="{words.machine.deny} {waitingName}"
+                    answer="deny"
+                    class="min-w-40"
+                    disabled={answering === true}
+                    failed={refused !== ""}
+                    icon={IconClose}
+                    label={words.machine.deny}
                     onclick={() => answer(false)}
+                    pending={answering === false}
+                    pendingLabel={words.machine.denying}
                     size="lg"
                     variant="neutral"
                   />
@@ -459,7 +474,7 @@
           {/if}
         </section>
 
-        {#if screen === "ask" && flow.folders && !flow.choosing}
+        {#if screen === "ask" && !flow.choosing}
           <section
             class={[
               // A phone's keyboard leaves room for the words and the act alone.
@@ -474,15 +489,19 @@
             <h2 class="m-0 text-tx-2 type-label">
               {words.folders.title(flow.machineName)}
             </h2>
-            <FolderCards
-              arrives={firstRun.welcomeOwed}
-              {flow}
-              onarrived={() => {
-                if (firstRun.welcomeOwed) {
-                  machineWelcomed();
-                }
-              }}
-            />
+            {#if flow.folders}
+              <FolderCards
+                arrives={firstRun.welcomeOwed}
+                {flow}
+                onarrived={() => {
+                  if (firstRun.welcomeOwed) {
+                    machineWelcomed();
+                  }
+                }}
+              />
+            {:else}
+              {@render reads(words.reading.folders)}
+            {/if}
           </section>
         {/if}
 
@@ -541,6 +560,18 @@
   </div>
 </main>
 <ConnectWindow />
+
+<!-- What is being read, after a moment: most reads are over before it is worth a word. -->
+{#snippet reads(what: string)}
+  <p
+    class="mark-line m-0 flex min-h-control-lg items-center gap-items text-tx-2 type-body motion-safe:animate-ns-sec"
+    role="status"
+    style:--delay="var(--duration-slow)"
+  >
+    <Spinner aria-hidden="true" />
+    <span>{what}</span>
+  </p>
+{/snippet}
 
 {#snippet failure()}
   {#if problem}
