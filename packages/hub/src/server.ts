@@ -257,7 +257,7 @@ import {
 } from "@cawco/core/stream";
 import type { AttemptStart } from "@cawco/core/task-views";
 import { DAY_MS, HOUR_MS, secondsOf } from "@cawco/core/time";
-import { deriveTitleFromFirstMessage } from "@cawco/core/title";
+import { deriveTitleFromFirstMessage, namesItsReader } from "@cawco/core/title";
 import type { ToolStatus } from "@cawco/core/tools";
 import { toolSpec } from "@cawco/core/tools";
 import type { TranscriptPage } from "@cawco/core/transcript-types";
@@ -8466,15 +8466,25 @@ export const createServer = (
    */
   /**
    * The words a stored transcript opens with: its oldest user turn that names
-   * a session, never one CawCo wrote whole (its word to a fork). A transcript
+   * a session, never one CawCo wrote whole (its word to a fork), nor one of
+   * another session than those `row`'s work is for (core `namesItsReader`):
+   * with no row, its transcript is all that says who that is. A transcript
    * starts with the reader's own ask, so this is what the conversation is
    * called — and it is the same entry the dashboard's folding layer picks
    * when it names a session client-side.
    */
-  const firstTurnOf = (transcript: unknown[]): string | undefined => {
+  const firstTurnOf = (
+    transcript: unknown[],
+    row: InstanceRow | undefined
+  ): string | undefined => {
+    const askers = row && askersOf(row);
     for (const entry of transcript) {
       const text = userTurnText(entry);
-      if (text && deriveTitleFromFirstMessage(text)) {
+      if (
+        text &&
+        (!askers || namesItsReader(text, askers)) &&
+        deriveTitleFromFirstMessage(text)
+      ) {
         return text;
       }
     }
@@ -8516,19 +8526,34 @@ export const createServer = (
       listed.map((info) => {
         const source =
           (info.customTitle || info.summary)?.trim() || info.firstPrompt;
-        return [
-          info.sessionId,
-          typeof source === "string" ? deriveTitleFromFirstMessage(source) : "",
-        ] as const;
+        return [info.sessionId, source ?? ""] as const;
       })
     );
 
     for (const row of unnamed) {
-      const name = row.sessionId && names.get(row.sessionId);
+      const source = row.sessionId ? names.get(row.sessionId) : undefined;
+      const name =
+        source && namesItsReader(source, askersOf(row))
+          ? deriveTitleFromFirstMessage(source)
+          : "";
       if (name && !awaitsOwnWords(row.id)) {
         db.noteDerivedTitle(row.id, name);
       }
     }
+  };
+
+  /** Whether a send is the person's, or of a session whose work `row`'s is; a harness's echo, which says no origin, is told by its words alone ({@link namesItsReader}). */
+  const fromAsker = (message: unknown, row: InstanceRow): boolean => {
+    const origin =
+      isRecord(message) && isRecord(message.origin) ? message.origin : null;
+    if (origin === null || origin.kind === "human") {
+      return true;
+    }
+    return (
+      origin.kind === "peer" &&
+      typeof origin.fromSession === "string" &&
+      askersOf(row).includes(shortId(origin.fromSession))
+    );
   };
 
   const nameFromLiveTurn = (instanceId: string, message: unknown): void => {
@@ -8538,9 +8563,17 @@ export const createServer = (
     // Everything that is not a reader speaking — an init frame, a tool result
     // coming back on the same channel — leaves the session still unnamed and
     // still waiting: the first *words* are the name, whenever they arrive,
-    // and CawCo's own (its word to a fork) are none.
+    // and CawCo's own (its word to a fork) are none, nor another session's
+    // unless this one's work is for it.
     const text = userTurnText(message);
-    if (!(text && deriveTitleFromFirstMessage(text))) {
+    const [row] = db.getInstancesByIds([instanceId]);
+    if (!(
+      text &&
+      row &&
+      deriveTitleFromFirstMessage(text) &&
+      namesItsReader(text, askersOf(row)) &&
+      fromAsker(message, row)
+    )) {
       return;
     }
     awaitingFirstTurn.delete(instanceId);

@@ -241,7 +241,7 @@ export const instanceTitleRoutes = ({
                 if ("fault" in window) {
                   return { id: ask.id, title: null };
                 }
-                first = firstTurnOf(window.entries);
+                first = firstTurnOf(window.entries, row);
                 if (first || window.newer === null) {
                   break;
                 }
