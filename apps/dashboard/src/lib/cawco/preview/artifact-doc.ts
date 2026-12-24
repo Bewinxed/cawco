@@ -1,3 +1,4 @@
+import { ARTIFACT_SESSION_REFUSED } from "@cawco/core/artifact-session";
 import {
   type ArtifactChoices,
   type ChoiceEntry,
@@ -91,6 +92,13 @@ import { openPageWrites } from "./open-pages";
  * Our call.
  */
 export const LINK_DOWN_MS = 15_000;
+
+/** A socket to the hub with the page's key as it stands at each open (page-key.ts): y-websocket opens every one it reopens with the protocols it was made with, so a key replaced since was refused each time. */
+class KeyedSocket extends WebSocket {
+  constructor(url: string | URL) {
+    super(url, socketProtocols());
+  }
+}
 
 /** The doc as the pane reads it. */
 export interface ArtifactView extends ArtifactChoices {
@@ -464,7 +472,15 @@ export function joinArtifact(
     const joined = new WebsocketProvider(url, artifactId, into, {
       disableBc: true,
       resyncInterval: RESYNC_MS,
-      protocols: socketProtocols(),
+      WebSocketPolyfill: KeyedSocket,
+      // The hub closes a held pane's socket so that it opens again as what it
+      // is now (hub-auth.ts `closeSockets`: its page's key replaced, pairing
+      // turned on). Any other close of its choosing, or a first open it
+      // refused, stands.
+      shouldReconnect: ({ code }) =>
+        code < 4400 ||
+        code > 4499 ||
+        (held && code === ARTIFACT_SESSION_REFUSED.unpaired),
     });
     joined.on("sync", (now: boolean) => {
       if (!now) {
@@ -523,7 +539,7 @@ export function joinArtifact(
         dropped(event?.code ?? null);
       }
     });
-    // A close y-websocket won't reopen (4400–4499): the hub refused the link, said at once.
+    // A close it won't reopen (`shouldReconnect`): the hub refused the link, said at once.
     joined.on("closed", (close) => {
       if (!held) {
         clearDown();
