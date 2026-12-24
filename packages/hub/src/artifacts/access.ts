@@ -9,12 +9,19 @@ import type { InstanceRow } from "@cawco/core/protocol";
 import { sessionLink } from "@cawco/core/references";
 import { shortId } from "@cawco/core/short-id";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
+import { reachWords } from "@cawco/core/words/reach";
 import { ElysiaStatus, problem } from "elysia";
 import type { ArtifactRow } from "../db/artifacts";
 import type { ArtifactUnnamed } from "../decision-program";
-import { byHandle, type Handled, namesAny } from "../handles";
+import {
+  byHandle,
+  type Handled,
+  handleId,
+  isHandle,
+  namesAny,
+} from "../handles";
 import { sessionLabel } from "../labels";
-import { artifactReachable } from "../reach";
+import { artifactReachable, thingKey, thingOf } from "../reach";
 import { isSetupPage } from "../setup";
 import type { ArtifactServiceDeps } from "./deps";
 
@@ -72,6 +79,12 @@ export const boardOf = (row: ArtifactRow): string | null =>
 
 export const named = (row: Pick<ArtifactRow, "kind" | "name">) =>
   `the ${row.kind} "${row.name}"`;
+
+/** Why a session reads no artifact `id`: `row`, when there is one, is another's it does not see, and the call that asks for it; else there is none. */
+const unseenWords = (row: ArtifactRow | undefined, id: string): string =>
+  row
+    ? reachWords.seeRefused(named(row), row.id)
+    : artifactToolWords.noArtifact(id);
 
 /** What createAccess reads of the artifact service: its deps, and the service's parts it calls, each read when called. */
 export interface AccessContext {
@@ -171,8 +184,8 @@ export const createAccess = (ctx: AccessContext) => {
    * once, those it answers first: its own, its project's it answers, its
    * line's, its project's pages and those of the projects it
    * is the conversation of. What its project's cold writers left ({@link leftInProject})
-   * comes after these, only for what none of them names ({@link whole},
-   * service.ts `pinOf`).
+   * and what it was granted ({@link beyond}) come after these, only for what
+   * none of them names ({@link whole}, service.ts `pinOf`).
    */
   const nameable = (instance: InstanceRow): ArtifactRow[] => {
     const seen = new Map<string, ArtifactRow>();
@@ -191,24 +204,61 @@ export const createAccess = (ctx: AccessContext) => {
     }
     return [...seen.values()];
   };
+  /** The artifacts `instance` was granted to see (reach.ts `grantedTo`): each named by a grant, and those a granted session holds or made. */
+  const grantedTo = (instance: InstanceRow): ArtifactRow[] =>
+    deps.reach.grantedTo(instance).flatMap((key) => {
+      const { id } = thingOf(key);
+      switch (key) {
+        case thingKey.artifact(id): {
+          const row = db.get(id);
+          return row ? [row] : [];
+        }
+        case thingKey.session(id):
+          return [...db.ofInstance(id), ...db.ofMaker(id)];
+        default:
+          return [];
+      }
+    });
+  /** What the session sees past what it can name first ({@link nameable}): what its project's cold writers left, and what it was granted; each once. */
+  const beyond = (instance: InstanceRow): ArtifactRow[] => [
+    ...new Map(
+      [...leftInProject(instance), ...grantedTo(instance)].map((row) => [
+        row.id,
+        row,
+      ])
+    ).values(),
+  ];
   /**
-   * The artifact `asked` names for `instance`: a whole id as given, else its
-   * handle or its name among the artifacts the session can name
-   * ({@link nameable}), else, when it names none of those, among what its
-   * project's cold writers left ({@link leftInProject}), so a name of its
-   * own never turns ambiguous by another's; refused when none or several
-   * are (handles.ts).
+   * The artifact `asked` names for `instance`: a whole id, bare or in its
+   * link, as given, else its handle or its name among the artifacts the
+   * session can name ({@link nameable}), else, when it names none of those,
+   * among the rest it sees ({@link beyond}, and any whose id the handle
+   * begins that reach.ts lets it see), so a name of its own never turns
+   * ambiguous by another's; refused when none or several are (handles.ts),
+   * in words that list its own.
    */
   const whole = (instance: InstanceRow, asked: string) => {
-    if (WHOLE_ID.test(asked)) {
-      return asked;
+    const id = handleId(asked);
+    if (WHOLE_ID.test(id)) {
+      return id;
     }
     const near = nameable(instance);
-    return artifactNamed(asked, () =>
-      namesAny(asked, near, ARTIFACT_KEYS)
-        ? near
-        : [...near, ...leftInProject(instance)]
-    );
+    return artifactNamed(asked, () => {
+      if (namesAny(asked, near, ARTIFACT_KEYS)) {
+        return near;
+      }
+      const far = [
+        ...new Map(
+          [
+            ...beyond(instance),
+            ...(isHandle(asked)
+              ? db.named(id).filter((row) => sees(instance, row))
+              : []),
+          ].map((row) => [row.id, row])
+        ).values(),
+      ];
+      return namesAny(asked, far, ARTIFACT_KEYS) ? far : near;
+    });
   };
   /** The whole id of the artifact session `instanceId` names ({@link whole}). */
   const namedIn = (instanceId: string, asked: string) => {
@@ -222,12 +272,12 @@ export const createAccess = (ctx: AccessContext) => {
       return id;
     }
     const row = db.get(id);
-    // Another session of its line holds it: said as theirs, never as missing.
+    // Another session holds one it sees: said as theirs, never as missing.
     const way =
       row?.instanceId &&
       row.instanceId !== instance.id &&
       seenBy(instance, row);
-    if (row && (way === "own" || way === "line")) {
+    if (row && way) {
       return problem(403, {
         code: "artifact-others",
         detail: artifactToolWords.othersArtifact(
@@ -392,7 +442,7 @@ export const createAccess = (ctx: AccessContext) => {
       ? row
       : problem(404, {
           code: "artifact-unknown",
-          detail: artifactToolWords.noArtifact(id),
+          detail: unseenWords(row, id),
         });
   };
   /**
@@ -572,7 +622,7 @@ export const createAccess = (ctx: AccessContext) => {
       row ??
       problem(404, {
         code: "artifact-unknown",
-        detail: artifactToolWords.noArtifact(id),
+        detail: unseenWords(next, id),
       })
     );
   };
@@ -617,6 +667,7 @@ export const createAccess = (ctx: AccessContext) => {
   return {
     namedIn,
     above,
+    beyond,
     deletable,
     embeds,
     holder,

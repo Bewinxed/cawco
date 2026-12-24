@@ -47,8 +47,9 @@ export interface Reachable {
   holder?: string | null;
   /**
    * What a grant names it by, `<kind>:<id>` ({@link thingKey}): its own key
-   * first, then those of what holds it (a workspace's sessions), so a grant
-   * of a session reaches the workspace it works in.
+   * first, then those of what holds it (a workspace's sessions, an
+   * artifact's), so a grant of a session reaches the workspace it works in
+   * and the artifacts it holds and made.
    */
   keys: readonly string[];
   /** Whether its writers can leave it to their project: not an artifact's version held for another's panel. */
@@ -65,26 +66,42 @@ export const thingKey = {
   workspace: (id: string) => `workspace:${id}`,
 } as const;
 
-/** An artifact as the rule judges it: its holder and its maker, its project, its key. */
+/** A grant's key read back ({@link thingKey}): the kind of thing and its id. */
+export const thingOf = (key: string): { id: string; kind: string } => {
+  const at = key.indexOf(":");
+  return { kind: key.slice(0, at), id: key.slice(at + 1) };
+};
+
+/**
+ * An artifact as the rule judges it: its holder and its maker, its project,
+ * and its keys: its own, then those two sessions', so a grant of a session
+ * reaches the artifacts it holds and made.
+ */
 export const artifactReachable = (
   row: Pick<
     ArtifactRow,
     "heldFor" | "id" | "instanceId" | "madeBy" | "projectId"
   >
-): Reachable => ({
-  keys: [thingKey.artifact(row.heldFor ?? row.id)],
-  holder: row.instanceId,
-  leavable: row.heldFor === null && row.instanceId !== null,
-  projectId: row.projectId,
-  sessions: [
+): Reachable => {
+  const sessions = [
     ...new Set([row.instanceId, row.madeBy].filter((id): id is string => !!id)),
-  ],
-});
+  ];
+  return {
+    keys: [
+      thingKey.artifact(row.heldFor ?? row.id),
+      ...sessions.map(thingKey.session),
+    ],
+    holder: row.instanceId,
+    leavable: row.heldFor === null && row.instanceId !== null,
+    projectId: row.projectId,
+    sessions,
+  };
+};
 
 export interface ReachDeps {
   /** Cold as handoff's check finds it: what it left, its project takes up. */
   cold: (instance: InstanceRow) => boolean;
-  grants: Pick<ReachGrantsDb, "standing">;
+  grants: Pick<ReachGrantsDb, "standing" | "standingTo">;
   instance: (id: string) => InstanceRow | undefined;
   instances: (ids: string[]) => InstanceRow[];
   /** Whether the session's work item ended. */
@@ -209,6 +226,12 @@ export const createReach = (deps: ReachDeps) => {
             (right === "see" && grant.right === "copy")) &&
           holds(grant.grantee)
       );
+  /** What `caller` was itself granted to see, by each grant's key ({@link thingKey}), a copy grant's among them. */
+  const grantedTo = (caller: InstanceRow): string[] =>
+    deps.grants
+      .standingTo([caller.id])
+      .filter((grant) => grant.right !== "message")
+      .map((grant) => grant.thing);
   /** How `caller` may message the sessions of `thing` (this module's rule), `up` the sessions above it. */
   const messages = (
     caller: InstanceRow,
@@ -275,7 +298,7 @@ export const createReach = (deps: ReachDeps) => {
     return byGrant();
   };
 
-  return { above, left, reaches };
+  return { above, grantedTo, left, reaches };
 };
 
 export type Reach = ReturnType<typeof createReach>;

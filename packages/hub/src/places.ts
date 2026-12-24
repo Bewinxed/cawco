@@ -80,6 +80,8 @@ export type TreePlace = Extract<Place, { kind: "tree" }>;
 export interface PlacesDeps {
   /** Artifact `id`, by its whole id. */
   artifact: (id: string) => ArtifactRow | undefined;
+  /** The artifacts whose id is, or begins with, `idOrPrefix`. */
+  artifactsNamed: (idOrPrefix: string) => ArtifactRow[];
   grants: Pick<ReachGrantsDb, "grant">;
   /**
    * The place over a host-scope delegate's folder (workspaces.ts
@@ -292,9 +294,9 @@ export const createPlaces = (deps: PlacesDeps) => {
   };
   /**
    * Everything `asked` may name for `caller`: by id, the workspaces, sessions
-   * and work items its handle begins, a place's or design folder's whole
-   * id, and an artifact by its whole id; by id or name, the artifacts it can
-   * name and every machine.
+   * work items and artifacts its handle begins, and a place's or design
+   * folder's whole id; by name, the artifacts it can name; by id or name,
+   * every machine.
    */
   const candidates = (caller: InstanceRow, asked: string): Named[] => {
     const id = handleId(asked);
@@ -311,11 +313,14 @@ export const createPlaces = (deps: PlacesDeps) => {
             .map((row): Named => ({ kind: "item", row })),
         ]
       : [];
-    const whole = deps.artifact(id);
     const tree = workspaceIdKindOf(id);
     const artifacts = [
-      ...(whole ? [whole] : []),
-      ...deps.nameable(caller).filter((row) => row.id !== whole?.id),
+      ...new Map(
+        [
+          ...(isHandle(asked) ? deps.artifactsNamed(id) : []),
+          ...deps.nameable(caller),
+        ].map((row) => [row.id, row])
+      ).values(),
     ];
     return [
       ...byPrefix,

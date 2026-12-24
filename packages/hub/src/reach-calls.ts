@@ -45,7 +45,7 @@ import { byHandle, type Handled } from "./handles";
 import { boardTitle, sessionLabel } from "./labels";
 import type { Places } from "./places";
 import { ago } from "./presenters/words";
-import type { Reach, Reachable } from "./reach";
+import { type Reach, type Reachable, thingOf } from "./reach";
 import { sessionWord } from "./session-word";
 
 /** The system origin of the person's grant or refusal, told to its delegate as CawCo's notice. */
@@ -334,9 +334,7 @@ export const createReachCalls = (deps: ReachCallsDeps) => {
   };
   /** How a standing grant's thing reads in a list: what it names, and the handle `at` takes back. */
   const thingSaid = (key: string): string => {
-    const at = key.indexOf(":");
-    const kind = key.slice(0, at);
-    const id = key.slice(at + 1);
+    const { id, kind } = thingOf(key);
     if (kind === "session") {
       const row = one(id);
       return row

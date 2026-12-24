@@ -528,7 +528,7 @@ export interface ArtifactServiceDeps {
    */
   questionsMoved: (artifactId: string) => void;
   /** Who may reach what another session works on (reach.ts). */
-  reach: Pick<Reach, "above" | "left" | "reaches">;
+  reach: Pick<Reach, "above" | "grantedTo" | "left" | "reaches">;
   /**
    * A preview no panel shows, loaded once on its own origin as a pane's
    * load would be (its machine's listener started for what its row names
