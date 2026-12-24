@@ -5,11 +5,12 @@
  * was published on 2026-12-23 without them, and a hub installed from it could
  * never have updated again. The tests run apart (scripts/binary-tests.ts), so
  * the release waits on none of them, and a pass stands for every commit with
- * the same test inputs. Exit 2 with `Release refused: <why>`, or 0.
+ * the same test inputs, the stable its update tests start from among them. Exit 2 with `Release refused: <why>`, or 0.
  *
  *   bun scripts/release/binary-tested.ts <commit>
  */
 import { resolve } from "node:path";
+import { stableBase } from "../binary/stable-base";
 import { testInputsKey } from "../binary/test-inputs";
 import { allPassedAt } from "./binary-tests";
 
@@ -18,7 +19,12 @@ if (!commit) {
   console.error("Usage: bun scripts/release/binary-tested.ts <commit>");
   process.exit(2);
 }
-const inputs = await testInputsKey(resolve(import.meta.dir, "../.."), commit);
+const checkout = resolve(import.meta.dir, "../..");
+const inputs = await testInputsKey(
+  checkout,
+  commit,
+  await stableBase(checkout, commit)
+);
 const passedOn = await allPassedAt(inputs);
 if (!passedOn) {
   console.error(

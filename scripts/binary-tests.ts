@@ -5,7 +5,8 @@
  * The smoke test (smoke-test.sh) starts the binary's stack under systemd and
  * loads its dashboard in a browser; the end-to-end tests (e2e-test.sh, one
  * podman rig per scenario) install, update and roll back a build on real
- * machines. Without --only both run, side by side. Each runs in a worktree of
+ * machines, from the last published stable among them (binary/stable-base.ts;
+ * `CAWCO_TEST_BASE=vX.Y.Z` names another). Without --only both run, side by side. Each runs in a worktree of
  * the commit (default HEAD) built here, and each is skipped when it passed on
  * the same inputs before (scripts/release/binary-tests.ts); end-to-end tests
  * that failed run only their failed rigs again. On success the test cache is
@@ -16,6 +17,7 @@ import { mkdir, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { shortSha } from "../packages/core/src/short-id";
+import { stableBase } from "./binary/stable-base";
 import { testInputsKey } from "./binary/test-inputs";
 import {
   e2eBuilds,
@@ -139,7 +141,9 @@ try {
   await mkdir(staging, { recursive: true });
   await run(["git", "worktree", "add", "--detach", tree, commit]);
   await run([process.execPath, "install", "--frozen-lockfile"], tree);
-  state.inputs = await testInputsKey(tree, commit);
+  state.stable = await stableBase(tree, commit);
+  console.log(`[binary-tests] the update tests start from ${state.stable.tag}`);
+  state.inputs = await testInputsKey(tree, commit, state.stable);
   const version = `${(await Bun.file(join(tree, "packages/cli/package.json")).json()).version as string}-test+${shortSha(commit)}`;
   // The dashboard and every target-independent asset, once, for the builds below.
   await run([process.execPath, "scripts/build-binary.ts", "prepare"], tree);

@@ -8,6 +8,7 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import type { StableBase } from "../binary/stable-base";
 
 /** A command as a step runs it: `run` below in a real build. */
 export type Runner = (
@@ -25,6 +26,8 @@ export interface TestState {
   e2e?: { counts: Map<string, number>; todo: string[] };
   /** The test inputs' key at the commit (test-inputs.ts). */
   inputs?: string;
+  /** The stable release the update rigs start from (stable-base.ts). */
+  stable?: StableBase;
 }
 
 /** Why the container tests cannot run on this machine, or undefined when they can: they need podman. */
@@ -214,8 +217,8 @@ export async function e2eTests(
 
 /**
  * Once the tests have passed on a published build: the test cache keeps this
- * commit's end-to-end builds alone, and its image store sheds its dangling
- * images (test-cache-prune.sh).
+ * commit's end-to-end builds and the stable they start from alone, and its
+ * image store sheds its dangling images (test-cache-prune.sh).
  */
 export const pruneTestCache = (
   run: Runner,
@@ -223,6 +226,11 @@ export const pruneTestCache = (
   learned: TestState
 ): Promise<string> =>
   run(
-    ["bash", "scripts/binary/test-cache-prune.sh", inputsOf(learned)],
+    [
+      "bash",
+      "scripts/binary/test-cache-prune.sh",
+      inputsOf(learned),
+      learned.stable?.commit ?? fail("the stable is read with the test inputs"),
+    ],
     checkout
   );
