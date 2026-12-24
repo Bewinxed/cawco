@@ -84,6 +84,7 @@ import {
 import { type ProjectsDb, projectsDb } from "./projects";
 import { type ReachGrantsDb, reachGrantsDb } from "./reach-grants";
 import { type RelaysDb, relaysDb } from "./relays";
+import { type RewindsDb, rewindsDb } from "./rewinds";
 import { type RulesDb, rulesDb } from "./rules";
 import { type SendsDb, sendsDb } from "./sends";
 import type { Revocations } from "./session-identity";
@@ -210,6 +211,8 @@ interface HubStore {
   readonly restoreProject: ForgetDb["restore"];
   /** Rows a project's restore held back, put back (forget.ts `retry`). */
   readonly retryHeldRows: ForgetDb["retry"];
+  /** The rewinds their machines have not answered for yet (rewinds.ts). */
+  readonly rewinds: RewindsDb;
   /** Routines' triggers and runs (routines.ts). */
   readonly routines: TaskTriggersDb;
   /** The pull requests, merge requests and issues each session opened and owns (session-items.ts). */
@@ -423,6 +426,7 @@ const make = async (path: string): Promise<DbShape> => {
     usagePeriods: usagePeriodsDb(db),
     capabilityCalls: capabilityCallsDb(db),
     toolCallKeys: toolCallKeysDb(db),
+    rewinds: rewindsDb(db),
     turnCuts: turnCutsDb(db),
     treeStops: treeStopsDb(db),
     atLimit: atLimitDb(db),

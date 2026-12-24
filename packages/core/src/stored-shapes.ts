@@ -4354,6 +4354,7 @@ const SpawnPayloadShape = /* @__PURE__ */ builtOnUse(() =>
           sessionKey: z.string(),
           fork: z.boolean().optional(),
           atMessage: z.string().optional(),
+          rewindId: z.string().optional(),
         })
         .optional(),
       role: SessionRoleShape.unwrap().optional(),

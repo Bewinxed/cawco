@@ -1691,6 +1691,26 @@ export const instanceForkStart = sqliteTable("instance_fork_start", {
 });
 
 /**
+ * A rewind its session's machine has not answered for: kept from the moment
+ * the person takes the session back to a message until a start that carries
+ * it is answered (db rewinds.ts). From then on the conversation itself is
+ * back there, whatever becomes of its process; until then every start of the
+ * session carries it (launches.ts `bounded`), so one dropped with its agent,
+ * or held while its machine updates and stopped, is not lost with it.
+ */
+export const instanceRewind = sqliteTable("instance_rewind", {
+  instanceId: sessionColumn("instance_id")
+    .primaryKey()
+    .references(() => instances.id, { onDelete: "cascade" }),
+  /** The message it goes back to (core `SpawnPayload.resume`). */
+  atMessage: text("at_message").notNull(),
+  /** This rewind's own id, the same on every start that carries it: its machine makes it once. */
+  rewindId: text("rewind_id").notNull(),
+  /** The start it last went with; null: none has gone. */
+  requestId: text("request_id"),
+});
+
+/**
  * The fleet's delegate types (core `DelegateType`): the presets a
  * `delegate` call's `type` names (db/delegate-types.ts). Its lists are the
  * `delegate_type_*` tables, keyed by its name.

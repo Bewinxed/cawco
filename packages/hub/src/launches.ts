@@ -252,7 +252,8 @@ export const createLaunches = (ctx: LaunchesContext) => {
     launches.set(payload.instanceId, {
       machineId: stored.machineId,
       generation,
-      replaces: payload.relaunch === true,
+      replaces:
+        payload.relaunch === true || payload.resume?.rewindId !== undefined,
       requestId,
     });
     if (requestId === undefined) {
@@ -660,6 +661,24 @@ export const createLaunches = (ctx: LaunchesContext) => {
       ? payload
       : { ...payload, requestId: crypto.randomUUID() };
 
+  /**
+   * `payload` with the rewind its session still waits on (db rewinds.ts):
+   * whatever the start is for (a wake, a mode, a move, the rewind itself),
+   * the conversation goes back to that message before its process reads it.
+   */
+  const withRewind = (payload: SpawnPayload): SpawnPayload => {
+    const { instanceId, requestId, resume } = payload;
+    const rewind =
+      payload.reattachOnly || !resume || resume.fork
+        ? undefined
+        : ctx.db.rewinds.of(instanceId);
+    if (!(rewind && requestId && resume)) {
+      return payload;
+    }
+    ctx.db.rewinds.goes(instanceId, requestId);
+    return { ...payload, resume: { ...resume, ...rewind } };
+  };
+
   /** The folder a deleted session left behind that `cwd` on `machineId` is in, as a session resumed there has it. */
   const leftFolderOf = (
     machineId: string,
@@ -761,7 +780,7 @@ export const createLaunches = (ctx: LaunchesContext) => {
     knownRow?: InstanceRow,
     goesOn = false
   ) => {
-    const payload = withHeldPicks(underRequest(given));
+    const payload = withRewind(withHeldPicks(underRequest(given)));
     const {
       scratchWorktree: _callerWorktree,
       ownFolder: _callerFolder,

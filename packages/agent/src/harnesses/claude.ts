@@ -832,6 +832,28 @@ const forkedInto = async (
   return { ...asked, options, resume: { sessionKey: sessionId } };
 };
 
+/** The conversation `resume` names in `configDir`, filed for `cwd`, taken back to message `atMessage` for good (claude-rewind.ts). */
+const rewindTo = async (
+  configDir: string,
+  cwd: string,
+  atMessage: string,
+  { sessionKey, rewindId }: NonNullable<SpawnPayload["resume"]>
+): Promise<void> => {
+  const file = await transcriptIn(configDir, sessionKey, cwd);
+  if (!file) {
+    throw conversationGone();
+  }
+  await storeWork("claude.rewind", {
+    atMessage,
+    file,
+    rewindId: rewindId ?? crypto.randomUUID(),
+    sessionId: sessionKey,
+  });
+  console.info(
+    `[claude] conversation ${sessionKey} is back at message ${atMessage}`
+  );
+};
+
 const NEWLINE = 10;
 
 /**
@@ -2924,15 +2946,9 @@ class ClaudeSession implements HarnessSession {
         allowedTools: PERSON_AND_READ_TOOLS.map(
           (tool) => `mcp__${MCP_SERVER_NAME}__${tool}`
         ),
-        ...(resume
-          ? {
-              resume: resume.sessionKey,
-              ...(resume.fork ? { forkSession: true } : {}),
-              ...(resume.atMessage
-                ? { resumeSessionAt: resume.atMessage }
-                : {}),
-            }
-          : {}),
+        // A fork and a rewind are written before the launch
+        // ({@link ClaudeHarness.spawn}): each is a conversation to resume.
+        ...(resume ? { resume: resume.sessionKey } : {}),
         ...(persistSession === false ? { persistSession: false } : {}),
         ...(cliMode ? { permissionMode: cliMode } : {}),
         ...(model && { model }),
@@ -5099,7 +5115,7 @@ class ClaudeSession implements HarnessSession {
   /**
    * Claude Code starts no turn of its own between sends, so it never loops
    * into the supervisor's stop; its history is the CLI's own file, which
-   * CawCo writes nothing into.
+   * CawCo writes no message into.
    */
   noteStopped(): Promise<void> {
     return Promise.resolve();
@@ -5525,6 +5541,13 @@ class ClaudeHarness implements Harness<"claude"> {
     const fleetDenyList = await sessionFleetDenials();
     const session = sessionSpecOf(spec, account);
     const launch = await launchFleet(session, ctx);
+    const pluginDirs = await sessionPluginDirs(session, ctx.cwd);
+    // Written last, so a start refused before its process leaves the
+    // conversation as it was.
+    if (resume?.atMessage) {
+      await this.#keepers.ended(procIdFor("claude", ctx.instanceId));
+      await rewindTo(configDir, cwd, resume.atMessage, resume);
+    }
     const launched = new ClaudeSession(
       ctx.instanceId,
       ctx,
@@ -5538,15 +5561,14 @@ class ClaudeHarness implements Harness<"claude"> {
         fleetSettings: launch.settings,
         ...(launch.memory ? { memory: launch.memory } : {}),
         plugins: launch.plugins,
-        pluginDirs: await sessionPluginDirs(session, ctx.cwd),
+        pluginDirs,
       },
       { client, procId: procIdFor("claude", ctx.instanceId), executable }
     );
     // Its CLI names a conversation with its first turn, and a resumed one's is
     // there already: known now, so one relaunched and left alone sleeps as
-    // any other does. One just rewound is not: the CLI holds the rewind in
-    // its memory until that turn, and a sleep before it would undo it.
-    if (resume && !resume.atMessage) {
+    // any other does.
+    if (resume) {
       launched.sessionId = resume.sessionKey;
     }
     // A fork's is said too: whatever ends its process before anyone writes to

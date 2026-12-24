@@ -311,8 +311,15 @@ export interface SpawnPayload {
    * session id; `fork` reads the origin conversation into a new one; `atMessage`
    * resumes through that assistant turn in Claude; OpenCode reverts from
    * the selected user turn. A fork includes its anchor in either harness.
+   * `rewindId` names a rewind the hub sends, on each start that carries it
+   * until one is answered (hub db/rewinds.ts), so its machine makes it once.
    */
-  resume?: { sessionKey: string; fork?: boolean; atMessage?: string };
+  resume?: {
+    sessionKey: string;
+    fork?: boolean;
+    atMessage?: string;
+    rewindId?: string;
+  };
   /**
    * The toolset the session runs in, written on its row at this first spawn
    * and kept there: a delegate type's `role` is its work item's. Absent: the hub derives it (`delegate` or `worker`).

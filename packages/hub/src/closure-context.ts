@@ -1185,7 +1185,6 @@ export interface ClosureContext {
     paced?: boolean
   ) => void;
   retireSession: (instanceId: string) => void;
-  rewinds: Map<string, string>;
   ridingReported: (
     machineId: string,
     generation: number | null

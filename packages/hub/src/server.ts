@@ -1489,7 +1489,6 @@ export const createServer = (
     restarts: () => restarts,
     restore: () => restore,
     resumeCutTurn: () => resumeCutTurn,
-    rewinds: () => rewinds,
     pickAsks: () => pickAsks,
     applyHeldPicks: () => applyHeldPicks,
     keepPick: () => keepPick,
@@ -7362,14 +7361,23 @@ export const createServer = (
     // `row` is the register's snapshot, read before its machine was asked for
     // the launch directories of rows from before they were pinned. A row whose
     // conversation its machine has no record of is not restored.
-    const launched = atLaunchDir(row.id, restoredSpawn(row, reattachOnly));
+    // A process its machine still holds from before a rewind it never made
+    // has the turns taken away in its memory: it is started again, on the
+    // rewind, in place of taken back.
+    const rewound =
+      reattachOnly === true && db.rewinds.of(row.id) !== undefined;
+    const taken = rewound ? false : reattachOnly;
+    const launched = atLaunchDir(row.id, restoredSpawn(row, taken));
     if ("refusal" in launched) {
       console.warn(`[hub] not restored: ${launched.refusal}`);
       return;
     }
-    if (reattachOnly) {
-      reattach(agent, row, launched.payload, reattachOnly);
+    if (taken) {
+      reattach(agent, row, launched.payload, taken);
       return;
+    }
+    if (rewound) {
+      launchSettled(row.id, "its agent restarted before it made the rewind");
     }
     relaunch(agent, row, launched.payload);
   };
@@ -9030,8 +9038,6 @@ export const createServer = (
     tooling: (instanceId) => db.instanceTooling(instanceId) ?? undefined,
   });
 
-  /** A rewind's spawn, by its request: its transcript is read whole again if the spawn fails. */
-  const rewinds = new Map<string, string>();
   /**
    * A setting's pick on its way to a session's process, by its request: the
    * session's row takes it once the process says it applied it, and keeps
@@ -9042,20 +9048,18 @@ export const createServer = (
 
   /**
    * What a dashboard's spawn does to a transcript. A rewind (`atMessage`)
-   * cuts it back to its turn, as the process it starts reads it — and puts
-   * it back whole if the spawn fails. A fork's reads its history from the
+   * cuts it back to its turn, as the process it starts reads it, and is the
+   * hub's until its machine has made it (db rewinds.ts); a start refused
+   * puts the transcript back whole. A fork's reads its history from the
    * conversation it branches (history.ts `historyWhere`).
    */
-  const noteRespawn = (
+  const noteRewind = (
     instanceId: string,
-    requestId: string | undefined,
     { resume }: Pick<SpawnPayload, "resume">
   ): void => {
     if (resume?.atMessage && !resume.fork) {
+      db.rewinds.ask(instanceId, resume.atMessage);
       transcripts.reread(instanceId, resume.atMessage);
-      if (requestId) {
-        rewinds.set(requestId, instanceId);
-      }
     }
   };
 
@@ -13543,6 +13547,10 @@ export const createServer = (
       const bound = bounded(payload);
       if (bound instanceof ElysiaStatus) {
         console.warn(spawnWords.refusedLine(bound.response.detail));
+        if (message.payload.resume?.atMessage) {
+          db.rewinds.drop(instanceId);
+          transcripts.reread(instanceId);
+        }
         sendToClient(ws, failure(message, bound.response.detail));
         return;
       }
@@ -13634,7 +13642,6 @@ export const createServer = (
     ) {
       noteFreshStart(before);
     }
-    noteRespawn(instanceId, message.requestId, message.payload);
   };
 
   /** Whether `machineId` takes a start now (core `takesStarts`): linked, or inside its reconnect window. */
@@ -14066,6 +14073,7 @@ export const createServer = (
       ...openedAccount(payload, placed),
       ...forkedFromOf(payload),
     });
+    noteRewind(instanceId, message.payload);
     sendDashboardStart(ws, message, instanceId, {
       ...payload,
       projectId,
