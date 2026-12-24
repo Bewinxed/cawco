@@ -14,9 +14,18 @@
  * own bare repositories are not it: a project's main one there is its
  * folder's, and a repository its delegates work in is held there only once
  * one is cut from it (build-box's "cockpit" project, 2026-11-19, holds none of
- * CawCo's). A fleet that does not develop CawCo has none, and files nothing. None or more than one, the `[law]` log line says why, and
- * the next break looks again, so a project added later is found. A match is
- * kept for the hub's run.
+ * CawCo's). A fleet that does not develop CawCo has none, and files nothing:
+ * the `[law]` log line says so, and the next break looks again.
+ *
+ * More than one project may hold it. The law's open task is looked for in
+ * each, the oldest project first, and the break goes on the first one found;
+ * with none open, a new one is filed in the oldest project. So a break is
+ * always on one task, and a project made later moves nothing.
+ *
+ * A break that could not be written is kept and tried again each
+ * {@link LAW_NOTE_GAP_MS} until it is: the note that goes through says since
+ * when and why the ones before it did not, and the person is told once, as
+ * the first one fails ({@link LawTasksDeps.unwritten}).
  *
  * A law broken on every board publish breaks many times a second, and each
  * comment is a commit in the project's folder: the breaks after the first
@@ -35,10 +44,10 @@ import {
   type LawAbout,
 } from "@cawco/core/invariant";
 import { shortSha } from "@cawco/core/short-id";
-import { ElysiaStatus } from "elysia";
+import { type AnyProblem, isProblem } from "./refusal";
 import { hubActor, type Tasks } from "./tasks";
 
-/** The least time between two comments on one law's task: 10 min. */
+/** The least time between two writes on one law's task, a failed one's next try among them: 10 min. */
 const LAW_NOTE_GAP_MS = 600_000;
 
 /** Each law's task title: the law in plain words, as a defect is named. */
@@ -78,7 +87,18 @@ interface Occurrence {
 /** Breaks of one law not yet on its task: how many, and the newest. */
 interface Owed {
   count: number;
+  /** Set once a write of them failed: since when nothing reached the task, and why the last try did not. */
+  missed?: { since: Date; why: string };
   newest: Occurrence;
+}
+
+/** A break that is on no task: where it was to go, and why it is not there. */
+export interface Unwritten {
+  law: Law;
+  projectId: string;
+  /** The law's open task; null when it was to be a new one, or none could be read. */
+  taskId: string | null;
+  why: string;
 }
 
 /** The frames of the law's own code, which never name where it was raised. */
@@ -123,6 +143,15 @@ const occurrenceLines = (one: Occurrence): string[] => [
   "```",
 ];
 
+/** That earlier writes failed, so silence before this one is not read as the law holding. */
+const missedLines = ({ missed }: Owed): string[] =>
+  missed
+    ? [
+        "",
+        `Nothing could be written here from ${missed.since.toISOString()} until now: ${missed.why}`,
+      ]
+    : [];
+
 /** A new law task's description: the law, the break, and what to do. */
 const filedWords = (law: Law, owed: Owed, version: string): string =>
   [
@@ -131,6 +160,7 @@ const filedWords = (law: Law, owed: Owed, version: string): string =>
     `The frame or request it was found in failed. The hub logged it as a \`[law]\` line on hub ${version}.${owed.count > 1 ? ` It broke ${owed.count} times before this task was filed; the newest:` : ""}`,
     "",
     ...occurrenceLines(owed.newest),
+    ...missedLines(owed),
     "",
     "Find the code that let the law break, from the facts above and the law's own comment in `LAWS`, and fix the rule that produced it. A later break of this law while this task is open is a comment here.",
   ].join("\n");
@@ -143,103 +173,122 @@ const noteWords = (owed: Owed): string =>
       : "Broken again:",
     "",
     ...occurrenceLines(owed.newest),
+    ...missedLines(owed),
   ].join("\n");
 
 export interface LawTasksDeps {
   /** A timer the hub's lifetime ends (lifetime.ts `after`). */
   after: (name: string, ms: number, run: () => void) => unknown;
-  /** Every project the hub has, with the root commit of each of its places (null: not a checkout, or not read yet). */
+  /** Every project the hub has, when it was made, and the root commit of each of its places (null: not a checkout, or not read yet). */
   projects: () => readonly {
+    createdAt: Date;
     id: string;
     places: readonly { root: string | null }[];
   }[];
   tasks: Pick<Tasks, "comment" | "create" | "list">;
+  /** Tells the person a break is on no task: once, until one of that law's is written again. */
+  unwritten: (unwritten: Unwritten) => void;
   /** The hub's version, as the description names it. */
   version: string;
 }
 
+/** Why a call to the tasks did not go through: its refusal, or what it threw. */
+type Failed = AnyProblem | Error;
+
+const failed = (answer: unknown): answer is Failed =>
+  answer instanceof Error || isProblem(answer);
+
+const whyOf = (answer: Failed): string =>
+  answer instanceof Error ? failureOf(answer) : answer.response.detail;
+
+/** What a call to the tasks threw, as an answer: one project's fault never keeps the next from being read. */
+const thrown = (error: unknown): Error =>
+  error instanceof Error ? error : new Error(failureOf(error));
+
 export const createLawTasks = (deps: LawTasksDeps) => {
   const actor = hubActor("a system law broke");
-  /** The project that takes law tasks, once one matched in this run. */
-  let home: string | undefined;
   /** Breaks not yet on their task, by law. */
   const owed = new Map<Law, Owed>();
   /** Laws whose task is being written or whose gap is running: a break meanwhile waits in {@link owed}. */
   const writing = new Set<Law>();
 
-  /** The project whose repository is CawCo's; why none takes it when there is not one alone. */
-  const homeOf = (): { projectId: string } | { why: string } => {
-    if (home) {
-      return { projectId: home };
-    }
-    const ours = deps
+  /**
+   * Puts `due` on the law's open task, else on a new one; answers why it is
+   * on neither. In a fleet that does not develop CawCo there is no task to
+   * write, which is no failure.
+   */
+  const write = async (law: Law, due: Owed): Promise<Unwritten | undefined> => {
+    const holders = deps
       .projects()
       .filter((project) => developsCawco(project.places))
-      .map((project) => project.id);
-    const [only] = ours;
-    if (only && ours.length === 1) {
-      home = only;
-      return { projectId: only };
-    }
-    return {
-      why:
-        ours.length === 0
-          ? `no project on this hub has a checkout of CawCo's repository (root commit ${shortSha(CAWCO_ROOT_COMMIT)}) among its places`
-          : `${ours.length} projects have a checkout of CawCo's repository (${ours.join(", ")}), and the hub files in one alone`,
-    };
-  };
-
-  /** A refusal from the tasks: logged, and a project gone is looked for again. */
-  const refused = (
-    law: Law,
-    projectId: string,
-    refusal: { response: { detail: string }; status: number | string }
-  ) => {
-    if (refusal.status === 404) {
-      home = undefined;
-    }
-    console.error(
-      `[law] ${law}: its task in project ${projectId} was not written: ${refusal.response.detail}`
-    );
-  };
-
-  /** Puts `due` on the law's open task, else on a new one. */
-  const write = async (law: Law, due: Owed): Promise<void> => {
-    const found = homeOf();
-    if ("why" in found) {
-      console.error(`[law] ${law}: no task filed: ${found.why}.`);
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    const [oldest] = holders;
+    if (!oldest) {
+      console.error(
+        `[law] ${law}: no task filed: no project on this hub has a checkout of CawCo's repository (root commit ${shortSha(CAWCO_ROOT_COMMIT)}) among its places.`
+      );
       return;
     }
-    const { projectId } = found;
-    const listed = await deps.tasks.list(projectId, {
-      fields: { [LAW_FIELD]: law },
-    });
-    if (listed instanceof ElysiaStatus) {
-      refused(law, projectId, listed);
-      return;
-    }
-    const open = listed.tasks.find(
-      (task) => task.kind !== "done" && task.kind !== "dropped"
-    );
-    const done = open
-      ? await deps.tasks.comment(projectId, open.id, noteWords(due), actor)
-      : await deps.tasks.create(
-          projectId,
-          {
-            title: LAW_TITLES[law],
-            description: filedWords(law, due, deps.version),
-            labels: DEFECT.labels,
-            fields: { ...DEFECT.fields, [LAW_FIELD]: law },
-          },
-          actor
+    /** The oldest project whose tasks read, where a new task goes. */
+    let home: string | undefined;
+    let unread = "";
+    for (const { id: projectId } of holders) {
+      const listed = await deps.tasks
+        .list(projectId, { fields: { [LAW_FIELD]: law } })
+        .catch(thrown);
+      if (failed(listed)) {
+        unread ||= whyOf(listed);
+        console.error(
+          `[law] ${law}: project ${projectId}'s tasks were not read: ${whyOf(listed)}`
         );
-    if (done instanceof ElysiaStatus) {
-      refused(law, projectId, done);
-      return;
+        continue;
+      }
+      const open = listed.tasks.find(
+        (task) => task.kind !== "done" && task.kind !== "dropped"
+      );
+      if (open) {
+        const noted = await deps.tasks
+          .comment(projectId, open.id, noteWords(due), actor)
+          .catch(thrown);
+        if (failed(noted)) {
+          return { law, projectId, taskId: open.id, why: whyOf(noted) };
+        }
+        console.info(
+          `[law] ${law}: noted on ${open.id} in project ${projectId}`
+        );
+        return;
+      }
+      home ??= projectId;
     }
-    console.info(
-      `[law] ${law}: ${open ? "noted on" : "filed as"} ${done.id} in project ${projectId}`
-    );
+    if (!home) {
+      return { law, projectId: oldest.id, taskId: null, why: unread };
+    }
+    const filed = await deps.tasks
+      .create(
+        home,
+        {
+          title: LAW_TITLES[law],
+          description: filedWords(law, due, deps.version),
+          labels: DEFECT.labels,
+          fields: { ...DEFECT.fields, [LAW_FIELD]: law },
+        },
+        actor
+      )
+      .catch(thrown);
+    if (failed(filed)) {
+      return { law, projectId: home, taskId: null, why: whyOf(filed) };
+    }
+    console.info(`[law] ${law}: filed as ${filed.id} in project ${home}`);
+  };
+
+  /** Keeps `due`, which did not reach its task, under the breaks since. */
+  const keep = (law: Law, due: Owed, why: string): void => {
+    const since = owed.get(law);
+    owed.set(law, {
+      count: due.count + (since?.count ?? 0),
+      newest: since?.newest ?? due.newest,
+      missed: { since: due.missed?.since ?? due.newest.at, why },
+    });
   };
 
   /** Writes what is owed on `law`, then waits out its gap, until nothing is owed. */
@@ -252,11 +301,22 @@ export const createLawTasks = (deps: LawTasksDeps) => {
       }
       owed.delete(law);
       try {
-        await write(law, due);
+        const unwritten = await write(law, due);
+        if (unwritten) {
+          const { projectId, why } = unwritten;
+          console.error(
+            `[law] ${law}: its task in project ${projectId} was not written: ${why}`
+          );
+          if (!due.missed) {
+            deps.unwritten(unwritten);
+          }
+          keep(law, due, why);
+        }
       } catch (error) {
         console.error(
           `[law] ${law}: its task was not written: ${failureOf(error)}`
         );
+        keep(law, due, failureOf(error));
       }
       await new Promise<void>((resolve) => {
         deps.after("law note gap", LAW_NOTE_GAP_MS, resolve);

@@ -33,6 +33,11 @@ export const hubFailureWords = {
    */
   lawBroken:
     "The hub stopped on a fault in its own code before changing anything, and logged it for a fix",
+  /** A defect the hub found in its own code that it could not put on a task (hub law-tasks.ts), as a notification's title. */
+  defectUnwritten: "A CawCo defect isn't on its task",
+  /** Why, and what happens next; `why` is a refusal in the hub's own words, its stop with it. */
+  defectUnwrittenWhy: (why: string) =>
+    `The hub keeps it and tries again every 10 minutes. ${why}`,
   /**
    * The hub's 422 for a request carrying fields its route doesn't take
    * (hub unknown-fields.ts): each named by its dotted path, `on` the part
