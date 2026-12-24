@@ -465,11 +465,17 @@ export class NewSessionDraft {
         move: moves || undefined,
       };
       // Asked again as the hub comes back, a machine comes, drops or is given
-      // up on (its start is kept only while it reconnects), and the hub's
-      // accounts move (Auto never names an account since run out).
+      // up on (its start is kept only while it reconnects), its report of the
+      // harness moves (installed, signed in, its models listed: the check
+      // judges by it, and it comes a moment after the act it reports), and
+      // the hub's accounts move (Auto never names an account since run out).
       const links = machineIds.map((id) => {
         const machine = machineOf(id);
-        return [machine?.status, machine?.reconnectingUntil ?? null];
+        return [
+          machine?.status,
+          machine?.reconnectingUntil ?? null,
+          machine?.harnesses?.find((one) => one.harness === ask.start.harness),
+        ];
       });
       const view = accountsStore.accounts;
       const hubLinked = connectionStore.hub === "connected";

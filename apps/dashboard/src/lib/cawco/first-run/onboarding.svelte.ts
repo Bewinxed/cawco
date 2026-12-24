@@ -119,6 +119,8 @@ export class Onboarding {
   #took = $state(false);
   /** An install that was refused, or never answered: what happened to which agent, and the way on. */
   #refused = $state.raw<(InstallRefused & { kind: HarnessKind }) | null>(null);
+  /** The person asked the hub again ({@link again}): its next answer is final, not waited past. */
+  #once = $state(false);
   /** Who just signed in, for {@link READ_MS}. */
   #came = $state.raw<{ who: string | null } | null>(null);
   /** The session this page is opening. */
@@ -267,14 +269,20 @@ export class Onboarding {
       if (!(this.goesOn && this.step === "ask" && this.ready)) {
         return;
       }
-      if (check.pending || !checked) {
+      // The check itself failed (a hub that didn't answer): asked again in a moment.
+      if (check.error && !this.#once) {
+        const soon = setTimeout(() => check.again(), CHECK_AGAIN_MS);
+        return () => clearTimeout(soon);
+      }
+      if (check.pending || !(checked || check.error)) {
         return;
       }
       if (holds.length === 0) {
         untrack(() => this.#start());
         return;
       }
-      if (refusal && !(refusal.fix === "accounts" || this.signedOut)) {
+      const settles = refusal?.fix === "accounts" || this.signedOut;
+      if (this.#once || (refusal && !settles)) {
         this.#kept.value.goesOn = false;
       }
     });
@@ -544,6 +552,7 @@ export class Onboarding {
       return;
     }
     this.#kept.value.goesOn = this.draft.prompt.text.trim() !== "";
+    this.#once = false;
     const usual = usualWay(this.agent.kind);
     if (usual) {
       this.signInWith(usual);
@@ -602,6 +611,13 @@ export class Onboarding {
     this.#kept.value.way = null;
     this.#signing = null;
     await signing?.settle();
+  }
+
+  /** Asks the hub again whether the start may go, which it does at once if so. */
+  again(): void {
+    this.#kept.value.goesOn = this.draft.prompt.text.trim() !== "";
+    this.#once = true;
+    this.draft.check.again();
   }
 
   /** The one press: signs in where that is what is missing, else starts. */

@@ -73,15 +73,22 @@ export const startCandidates = (
   };
 };
 
-/** Why a harness lists nothing a start that picked no model could run. */
+/** Why a harness lists nothing a start that picked no model could run; `signedIn`, whether it has a sign-in there to list models for. */
 export const nothingListed = (
   harness: HarnessKind,
   machine: string,
-  listing: ModelListing
-): StartRefused =>
-  listing.read
-    ? spawnWords.startModel.noneListed(harnessName(harness), machine)
-    : spawnWords.startModel.unread(harnessName(harness), machine, listing.why);
+  listing: ModelListing,
+  signedIn: boolean
+): StartRefused => {
+  const words = spawnWords.startModel;
+  const name = harnessName(harness);
+  if (!listing.read) {
+    return words.unread(name, machine, listing.why);
+  }
+  return signedIn
+    ? words.noneYet(name, machine)
+    : words.noneListed(name, machine);
+};
 
 /** One provider's accounts as a refusal reads them: its name, and each account's {@link Standing}. */
 export interface ProviderStandings {

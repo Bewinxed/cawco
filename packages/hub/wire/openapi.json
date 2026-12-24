@@ -68510,6 +68510,11 @@
             "$ref": "#/components/schemas/StartRefusalMode",
             "description": "For the mode: none was chosen, or the machine refuses the one asked."
           },
+          "unlisted": {
+            "description": "Its harness is signed in there and has yet to list a model: the start goes once it has, with nothing to put right (core words/spawn.ts `StartRefused`).",
+            "const": true,
+            "type": "boolean"
+          },
           "unpicked": {
             "description": "The same for a screen that offers no model to pick: what stands in the way, and that an account puts it right.",
             "type": "string"

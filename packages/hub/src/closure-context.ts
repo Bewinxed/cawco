@@ -618,6 +618,8 @@ export interface ClosureContext {
     machineId: string,
     harness: string
   ) => HarnessReport | undefined;
+  /** Whether an account a start of `harness` runs on is signed in on `machineId`, or on its way in (account-signin.ts `hasAccountToRun`). */
+  hasAccountToRun: (machineId: string, harness: string) => boolean;
   heldClaim: (rowId: string) => string | undefined;
   heldSessions: Map<
     string,
