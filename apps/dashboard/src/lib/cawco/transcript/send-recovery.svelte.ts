@@ -15,7 +15,7 @@ import type { Account } from "@cawco/core/accounts";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { machineLabel } from "@cawco/core/machine-names";
 import type { ModeAsk, SendRefusal } from "@cawco/core/session-messages";
-import { nameOf, signinState } from "../accounts/model.svelte";
+import { nameOf, providerName, signinState } from "../accounts/model.svelte";
 import { signedInHere } from "../accounts/switch.svelte";
 import { type BoardRow, conversationHref } from "../links";
 import { permissionModeLabel } from "../permission-modes";
@@ -79,13 +79,21 @@ function signedOut(
       actions: [],
     };
   }
+  const why = signins.find(
+    (one) =>
+      one.accountId === refusal.accountId && one.machineId === refusal.machineId
+  )?.reason;
+  const key = account?.kind === "api_key";
   return {
-    line: `${named} isn't signed in on ${machine}, so this session can't run there. The message is kept here.`,
+    line:
+      key && why
+        ? `${providerName(account.provider)} refused this key. ${why}`
+        : `${named} isn't signed in on ${machine}, so this session can't run there. The message is kept here.`,
     holds: true,
     actions: [
       {
         kind: "link",
-        label: `Sign in on ${machine}`,
+        label: key ? "Send another key" : `Sign in on ${machine}`,
         href: `/config/accounts/${encodeURIComponent(refusal.accountId)}`,
       },
       ...signedInHere(session)

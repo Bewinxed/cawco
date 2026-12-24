@@ -1585,7 +1585,8 @@ export const createSends = (ctx: SendsContext) => {
       waiting,
       neutral.errors?.length
         ? neutral.errors.join("\n")
-        : neutral.result || `Harness error (${neutral.subtype}).`
+        : neutral.result || `Harness error (${neutral.subtype}).`,
+      neutral.credentialRefused ? signedOutOf(instanceId) : undefined
     );
   };
 
@@ -1649,17 +1650,39 @@ export const createSends = (ctx: SendsContext) => {
     );
   };
 
+  /** What refused a session's turn when its account's key was: the account, signed out on its machine by that refusal (agent-socket/turn-flow.ts `noteKeyRefused`); none for any other credential. */
+  const signedOutOf = (instanceId: string): StoredSendRefusal | undefined => {
+    const [row] = ctx.db.getInstancesByIds([instanceId]);
+    const out = ctx.db.accounts
+      .signins()
+      .find(
+        (one) =>
+          one.accountId === row?.accountId &&
+          one.machineId === row.machineId &&
+          one.state === "signed-out" &&
+          one.reason !== null
+      );
+    return (
+      out && {
+        kind: "account-signed-out",
+        accountId: out.accountId,
+        machineId: out.machineId,
+      }
+    );
+  };
+
   /** The sends a session read and nothing answered, failed for `reason`: their uuids. */
   const failWaiting = (
     instanceId: string,
     read: Map<string, string | undefined>,
-    reason: string
+    reason: string,
+    refusal?: StoredSendRefusal
   ): string[] => {
     const failed = ctx.db
       .sendsFor([...read.keys()])
       .filter((row) => row.state === "read");
     for (const row of failed) {
-      failSend(row, reason);
+      failSend(row, reason, refusal);
     }
     unanswered.delete(instanceId);
     return failed.map((row) => row.uuid);

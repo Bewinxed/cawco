@@ -56877,6 +56877,11 @@
             "description": "pi and OpenCode: the tokens the turn's last request sent (uncached input\nplus cache reads and writes, as the harness reports that request's\nusage), which is the session's context as it stood. Claude's is read off\n{@link promptCacheUsage}.",
             "type": "number"
           },
+          "credentialRefused": {
+            "description": "pi, OpenCode and Codex: the provider refused the credential the turn ran\non (core `credentialRefused`: a key mistyped or revoked, a sign-in it no\nlonger takes). Claude's is its assistant frame's `error`.",
+            "const": true,
+            "type": "boolean"
+          },
           "cut": {
             "description": "With {@link serverStopped}: the shell commands the turn was running as\nits server stopped, read off the session's own tool calls (agent\nsession.ts `#shells`), each said interrupted in the turn handed back.",
             "type": "array",

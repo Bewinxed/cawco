@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import {
   atProviderLimit,
+  credentialRefused,
   modelNotEnabled,
   outOfCredit,
   PROVIDER_PAUSE_MS,
@@ -1624,6 +1625,9 @@ class PiSession implements HarnessSession {
           ...(failed && outOfCredit(answer) ? { outOfCredit: true } : {}),
           ...(failed && providerFault(answer) ? { providerFault: true } : {}),
           ...(failed && modelNotEnabled(answer) ? { modelRefused: true } : {}),
+          ...(failed && credentialRefused(answer)
+            ? { credentialRefused: true }
+            : {}),
           ...(context === undefined ? {} : { contextTokens: context }),
           ...this.#compactsAt(),
         });

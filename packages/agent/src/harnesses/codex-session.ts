@@ -418,11 +418,18 @@ const refusalOf = (
   windows: V2.RateLimitSnapshot | undefined
 ): Pick<
   NeutralResultMessage,
-  "atLimit" | "limitResetsAt" | "modelRefused" | "outOfCredit"
+  | "atLimit"
+  | "credentialRefused"
+  | "limitResetsAt"
+  | "modelRefused"
+  | "outOfCredit"
 > => {
   const { codexErrorInfo: info, message } = error;
   if (info === "modelNotFound") {
     return { modelRefused: true };
+  }
+  if (info === "unauthorized") {
+    return { credentialRefused: true };
   }
   if (info !== "usageLimitExceeded" || message.includes(CODEX_NOT_IN_PLAN)) {
     return {};

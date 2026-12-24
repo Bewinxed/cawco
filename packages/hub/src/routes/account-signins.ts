@@ -489,10 +489,24 @@ export const accountSigninRoutes = ({
           }),
         },
         async ({ params, body }) => {
-          const account = known(params.id);
-          if (account instanceof ElysiaStatus) {
-            return account;
+          const held = known(params.id);
+          if (held instanceof ElysiaStatus) {
+            return held;
           }
+          // A key account is its key, and another key another account; but
+          // for one whose key its provider refused, which was never anyone's
+          // to keep: the key typed now is what it is.
+          const refused = db.accounts
+            .signins()
+            .some(
+              (one) =>
+                one.accountId === held.id &&
+                one.state === "signed-out" &&
+                one.reason !== null
+            );
+          const asTyped = (one: Account): Account =>
+            refused ? { ...one, identity: null } : one;
+          const account = asTyped(held);
           if (account.kind !== "api_key") {
             return problem(400, {
               code: "signs-not-key",
@@ -538,7 +552,7 @@ export const accountSigninRoutes = ({
                       "error" in joined ? joined : { ...result, joined }
                     )
                   : await settleProviderSignin(
-                      db.accounts.get(account.id) ?? account,
+                      asTyped(db.accounts.get(account.id) ?? account),
                       machineId,
                       result
                     );
