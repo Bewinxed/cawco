@@ -6,18 +6,17 @@
    * the take-over ends or the QR expires. The QR is also posted to the page's
    * window, where the CawCo Chrome extension's content script (if installed)
    * hears it and scans for the phone's advert; the advert comes back the same
-   * way and goes to the hub over this page's own socket. Under the QR, a line says how the hub's relay
-   * of the phone's Bluetooth advert is going (scanning where, timed out, no
-   * Bluetooth anywhere).
+   * way and goes to the hub over this page's own socket. Under the QR, a line
+   * says which machine to keep the phone near, then to finish on the phone, or
+   * what keeps the phone from being heard. The store lets an expired QR go.
    */
   import type { BrowserKey, PasskeyQrFrame } from "@cawco/core/browser";
-  import { PASSKEY_QR_TTL_MS } from "@cawco/core/browser";
   import { isRecord } from "@cawco/core/is-record";
   import { passkeyWords } from "@cawco/core/words/browser";
   import { Button } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { QrCode } from "#lib/components/ui/qr-code/index.js";
-  import { IconKey } from "#lib/icons.js";
+  import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { appear } from "#lib/platform/arrives.js";
   import { sendIfOpen } from "../hub/socket.svelte";
   import { dismissPasskeyQr } from "../stores/passkey-qr.svelte";
@@ -30,22 +29,6 @@
     frame: PasskeyQrFrame;
     browserKey: BrowserKey;
   } = $props();
-
-  /** Time left before the QR expires. */
-  let expired = $state(false);
-
-  $effect(() => {
-    const left = frame.raisedAt + PASSKEY_QR_TTL_MS - Date.now();
-    if (left <= 0) {
-      expired = true;
-      return;
-    }
-    expired = false;
-    const timer = setTimeout(() => {
-      expired = true;
-    }, left);
-    return () => clearTimeout(timer);
-  });
 
   /** The QR goes to the CawCo Chrome extension's content script, if one listens on this page. */
   $effect(() => {
@@ -89,13 +72,20 @@
     return () => window.removeEventListener("message", onMessage);
   });
 
-  const rpDisplay = $derived(
-    frame.rpOrigin ? frame.rpOrigin.replace(/^https?:\/\//u, "") : null
+  const title = $derived(
+    frame.rpOrigin
+      ? passkeyWords.title(frame.rpOrigin.replace(/^https?:\/\//u, ""))
+      : passkeyWords.titleBare
+  );
+
+  const relay = $derived(passkeyStatus(browserKey));
+  /** The phone is listened for, or is being met. */
+  const live = $derived(
+    relay?.status === "scanning" || relay?.status === "captured"
   );
 
   /** How the hub's relay of the phone's Bluetooth advert is going, in words. */
   const relayLine = $derived.by(() => {
-    const relay = passkeyStatus(browserKey);
     if (!relay || relay.status === "ended") {
       return null;
     }
@@ -113,60 +103,47 @@
   }
 </script>
 
-{#if !expired}
-  <!-- The overlay: a card centred in the browser well, over the stream. -->
+<!-- A card centred in the browser well, over the stream. -->
+<div
+  class="absolute inset-0 z-2 grid place-items-center bg-veil p-inset"
+  data-slot="passkey-qr-overlay"
+  transition:appear
+>
   <div
-    class="absolute inset-0 z-2 grid place-items-center bg-veil"
-    data-slot="passkey-qr-overlay"
-    transition:appear
+    class={elevatedVariants({
+      look: "panel",
+      class: "flex w-full max-w-90 flex-col items-center gap-groups",
+    })}
+    data-slot="passkey-qr-card"
   >
-    <!-- mark-line: the icon is in the title row, not beside the card's body -->
-    <div
-      class={elevatedVariants({
-        look: "panel",
-        class: "flex w-full max-w-95 flex-col items-center gap-groups",
-      })}
-      data-slot="passkey-qr-card"
-    >
-      <!-- Title with key icon. -->
-      <div class="mark-line flex items-center gap-items">
-        <span class="mark-cell">
-          <IconKey class="size-icon-16 text-accent" />
-        </span>
-        <span class="mark-text">
-          <h3 class="m-0 type-title text-tx">
-            {passkeyWords.title}
-          </h3>
-        </span>
-      </div>
-
-      <!-- Inline QR code: the raised surface behind it, the modules in
-             ink-strong, as the house's PhoneQr draws its own. -->
-      <QrCode label={passkeyWords.qrCode} size="lg" value={frame.fidoUri} />
-
-      <!-- Scan instructions. -->
-      <p class="m-0 type-body text-center text-pretty text-tx-2">
-        {rpDisplay ? passkeyWords.scanTo(rpDisplay) : passkeyWords.scan}
-      </p>
-
-      {#if relayLine}
-        <p class="m-0 type-meta text-center text-tx-2" role="status">
-          {relayLine}
-        </p>
-      {/if}
-
-      <!-- Extension install prompt. -->
-      <p class="m-0 type-meta text-center text-tx-2">
-        {passkeyWords.extensionPrompt}
-      </p>
-
-      <!-- Dismiss button. -->
-      <Button
-        label={passkeyWords.dismiss}
-        onclick={dismiss}
-        size="xs"
-        variant="link"
-      />
+    <div class="flex flex-col gap-inside text-center">
+      <h3 class="m-0 type-title text-balance wrap-anywhere text-tx">
+        {title}
+      </h3>
+      <p class="m-0 type-body text-tx-2">{passkeyWords.scan}</p>
     </div>
+
+    <QrCode label={passkeyWords.qrCode} size="lg" value={frame.fidoUri} />
+
+    {#if relayLine}
+      <p
+        class="mark-line m-0 flex items-start gap-items type-body text-tx"
+        role="status"
+      >
+        {#if live}
+          <span class="mark-cell"
+            ><Spinner aria-hidden="true" role="presentation" /></span
+          >
+        {/if}
+        <span class="mark-text text-center text-balance">{relayLine}</span>
+      </p>
+    {/if}
+
+    <Button
+      label={passkeyWords.hide}
+      onclick={dismiss}
+      size="sm"
+      variant="neutral"
+    />
   </div>
-{/if}
+</div>

@@ -99,35 +99,28 @@ export const browserFaultWords = {
  * browser's page, rendered as a QR for the person's phone to scan.
  */
 export const passkeyWords = {
-  /** The overlay's title. */
-  title: "Passkey sign-in required",
-  /** The line under the QR, naming the relying party. */
-  scanTo: (origin: string) => `Scan with your phone to sign in to ${origin}`,
-  /** The QR, as a screen reader names it; the line under it names the relying party. */
+  /** The card's title: the site that asked. */
+  title: (site: string) => `Sign in to ${site}`,
+  /** The title when the site is not known. */
+  titleBare: "Sign in with your passkey",
+  /** The line under the title. */
+  scan: "Scan this with your phone's camera.",
+  /** The QR, as a screen reader names it. */
   qrCode: "Passkey QR code",
-  /** The line when no RP origin is known. */
-  scan: "Scan with your phone to sign in",
-  /** The extension prompt. */
-  extensionPrompt: "For easier scanning, install the CawCo Chrome extension",
-  /** The extension prompt's link. */
-  install: "Install",
-  /** Puts the QR away. */
-  dismiss: "Dismiss",
-  /** The QR expired. */
-  expired: "The passkey QR expired",
-  /** The hub's relay of the phone's Bluetooth advert, by where it is, said under the QR. */
+  /** Puts the card away. */
+  hide: "Hide code",
+  /** How hearing the phone goes, said under the QR. */
   relay: {
     scanning: (machines: readonly string[]) =>
       machines.length === 1
-        ? `Listening for your phone on ${machines[0]}…`
-        : `Listening for your phone on ${machines.length} machines…`,
-    captured: "Passkey captured, signing in…",
-    timeout:
-      "No passkey heard in time. Scan the QR with your phone or install the Chrome extension.",
+        ? `Keep your phone near ${machines[0]}`
+        : `Keep your phone near one of ${machines.length} machines`,
+    captured: "Finish on your phone",
+    timeout: "Your phone wasn't heard. Start the sign-in again on the page.",
     denied: (machine: string) =>
-      `Allow CawCo Agent in Bluetooth, under Privacy & Security on ${machine}.`,
+      `Allow Bluetooth for CawCo Agent on ${machine}, in Privacy & Security.`,
     no_ble:
-      "No machine here has Bluetooth. Scan the QR with your phone or install the Chrome extension.",
+      "None of your machines can hear your phone. Connect one that has Bluetooth.",
   },
 };
 
