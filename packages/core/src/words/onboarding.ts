@@ -291,6 +291,8 @@ export const firstRunWords = {
     signIn: (account: string) => `Sign in to ${account}`,
     /** The agent is signed out, and a request waits: signing in starts it. */
     signInAndStart: "Sign in and start",
+    /** The agent runs on any of several accounts, or on none: the press lists them. */
+    chooseAccount: "Choose an account",
     /** Beside that press, the agent being on the computer already: what it asks, and what it leaves alone. */
     ownSignIn: (agent: string) =>
       `CawCo needs its own sign-in. ${agent} in your terminal stays as it is.`,
@@ -329,7 +331,8 @@ export const firstRunWords = {
   },
   /** No agent on the computer: one is put there. */
   install: {
-    title: "Choose an agent to install",
+    /** What is missing and what for: CawCo itself was just installed, and isn't the agent. */
+    title: "Install an agent to do the work",
     /** The press got no answer: nothing says yet whether it took. */
     notThere: (agent: string, machine: string) =>
       `${agent} isn't on ${machine} yet`,
@@ -355,15 +358,15 @@ export const firstRunWords = {
     closed: (account: string) => `Sign in to ${account}`,
     open: "Open sign-in page",
     openAgain: "Open the page again",
-    /** The provider's page is open, in this browser on the agent's own computer: approving it there is all it takes. */
-    approve: (account: string) => `Approve it on ${account}'s page`,
+    /** The provider's page is open, in this browser on the agent's own computer: finishing there is all it takes. The act is named whole, for the person's own request stands right under it. */
+    inTab: (account: string) => `Sign in to ${account} in the new tab`,
     /** Under the request that waits for it. */
-    startsOnceApproved: "Starts as soon as you approve it",
-    waiting: "Waiting for you to approve it",
+    startsOnceIn: "Starts once you're signed in",
+    waiting: "Waiting for you to sign in",
     useCode: "Use a code instead",
     paste: (account: string) => `Paste the code from ${account}`,
     /** The code is this page's to show: it is typed on the provider's. */
-    enter: (account: string) => `Enter this code at ${account}`,
+    enter: (account: string) => `Enter the code below at ${account}`,
     /** A key is asked for, by whose it is. */
     key: (provider: string) => `Paste your ${provider} API key`,
     /** Antigravity's own key is a Gemini one. */

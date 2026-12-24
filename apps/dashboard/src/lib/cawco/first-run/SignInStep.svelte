@@ -122,7 +122,7 @@
       role="status"
     >
       <LiveDot status={link ? "needs" : "working"} />
-      <span>{waits ? words.startsOnceApproved : words.waiting}</span>
+      <span>{waits ? words.startsOnceIn : words.waiting}</span>
     </p>
     {#if link}
       <div

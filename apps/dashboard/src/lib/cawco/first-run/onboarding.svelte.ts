@@ -443,13 +443,10 @@ export class Onboarding {
     (this.agent?.state === "ready" || this.free !== undefined) &&
       !this.signedOut
   );
-  /** The account a sign-in is to: the agent's usual one, else the agent itself. */
-  readonly accountName = $derived.by(() => {
-    if (!this.agent) {
-      return "";
-    }
-    return usualWay(this.agent.kind)?.name ?? this.agent.name;
-  });
+  /** The account a sign-in goes straight to, the agent's usual one; null where it takes several, and the press lists them. */
+  readonly accountName = $derived.by(
+    () => (this.agent && usualWay(this.agent.kind)?.name) ?? null
+  );
 
   /**
    * The computer is there, or was a moment ago and is on its way back (its
