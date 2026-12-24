@@ -85,7 +85,13 @@ export type DecisionState = "picking" | "sent" | "making" | "decided";
 
 /** The session that wrote a page. */
 export interface DecisionWriter {
-  /** It takes no input now: what the person does on the page is a trigger on it, for a session of Caw's (hub artifacts/taker.ts, triggers.ts). */
+  /**
+   * It takes no input now: what the person does on the page is a trigger on
+   * it, for a session of Caw's (hub artifacts/taker.ts, triggers.ts). In the
+   * Decisions tab's list, a page nothing waits on its session for (picking,
+   * decided) says only whether the session has ended: one asleep that could
+   * not be woken reads as not ended there, and as it is on the page's own read.
+   */
   ended: boolean;
   instanceId: string;
   title: string;

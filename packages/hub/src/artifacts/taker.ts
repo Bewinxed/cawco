@@ -16,13 +16,13 @@ const CLOSING_STOP = /\.$/u;
  * is refused (`refusal`: its conversation gone, its work's workspace
  * archived or taken over). A sleeping session takes it: a send wakes it.
  */
-export const takesNoInput = (
-  session: InstanceRow,
-  refusal: (id: string) => string | undefined
+export const takesNoInput = <Session extends InstanceRow>(
+  session: Session,
+  refusal: (session: Session) => string | undefined
 ): string | undefined =>
   ENDED_STATUSES.has(session.status)
     ? noticeWords.sessionEnded
-    : refusal(session.id);
+    : refusal(session);
 
 /** Where it goes: the writer, a trigger on the artifact (the router decides who), or no one. */
 export type ArtifactTaker =
@@ -40,10 +40,10 @@ export type ArtifactTaker =
  * project: the writer keeps what was not taken, with why. `refusal`
  * answers why a session takes no input, or nothing.
  */
-export const artifactTaker = (
-  writer: InstanceRow | undefined,
+export const artifactTaker = <Session extends InstanceRow>(
+  writer: Session | undefined,
   artifact: { instanceId: string | null; projectId: string | null },
-  refusal: (id: string) => string | undefined
+  refusal: (session: Session) => string | undefined
 ): ArtifactTaker => {
   const refused = writer ? takesNoInput(writer, refusal) : undefined;
   if (writer && refused === undefined) {
