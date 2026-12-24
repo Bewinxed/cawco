@@ -110,7 +110,7 @@ import { noticeWords } from "@cawco/core/words/notices";
 import { z } from "zod";
 import { QUESTION_FIELDS, questionRefusal } from "./ask-fields";
 import type { DbShape } from "./db";
-import { tool as mcpTool, sentence } from "./mcp-tool";
+import { defineTool, sentence } from "./mcp-tool";
 import { uuidOf } from "./named-uuid";
 import type { AnswerFrom, AskClosed } from "./pending";
 import { askEnvelope } from "./pending";
@@ -405,6 +405,21 @@ type ArrivedPrompt =
 
 /** An ask's request id, as tools name one. */
 const ASK_ID = /^ask_[0-9a-f-]{36}$/u;
+
+/** `ask` as it is listed, its handler bound to the asks it acts through ({@link createAsks}'s `tools`). */
+export const ASK_DEFINITION = defineTool(
+  "ask",
+  ASK_DESCRIPTION,
+  {
+    ...QUESTION_FIELDS,
+    replaces: z
+      .string()
+      .regex(ASK_ID)
+      .optional()
+      .describe("An open question of yours (ask_…) this one replaces."),
+  },
+  sentence
+);
 
 /** Words as two questions compare: one form of each character, one space, one case. */
 const plainWords = (text: string): string =>
@@ -1271,17 +1286,7 @@ export const createAsks = (deps: AsksDeps) => {
     /** `ask`, bound to the calling session (none for a listing). */
     tools(actor: InstanceRow | undefined, toolUseId?: string) {
       return [
-        mcpTool(
-          "ask",
-          ASK_DESCRIPTION,
-          {
-            ...QUESTION_FIELDS,
-            replaces: z
-              .string()
-              .regex(ASK_ID)
-              .optional()
-              .describe("An open question of yours (ask_…) this one replaces."),
-          },
+        ASK_DEFINITION.run(
           ({ questions, blocks, waiting, meanwhile, task, replaces }) => {
             if (!actor) {
               throw new Error("Discovery cannot execute tools");
@@ -1300,8 +1305,7 @@ export const createAsks = (deps: AsksDeps) => {
                 replaces
               ).words
             );
-          },
-          sentence
+          }
         ),
       ];
     },
