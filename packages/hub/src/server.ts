@@ -8268,7 +8268,7 @@ export const createServer = (
    * The origin artifact `id`'s newest version is served on (a next one held
    * for its owner's panel included), as artifact_browse and a decision
    * page's Preview take it: the version the owner's panel opened last may
-   * be older. A page that runs code (artifact-pages.ts `runsCode`) and a
+   * be older. A page and a
    * folder preview, on an origin of this load's own (db/previews.ts `loadOrigin`):
    * another frame of the same page, or its own tab, is another origin, and
    * reaches nothing of this one. Named once its listener stands there
@@ -8281,7 +8281,7 @@ export const createServer = (
     if (!(row && owner)) {
       return;
     }
-    if (runsCode(row.id) || isFolderRow(row)) {
+    if (row.kind === "page" || isFolderRow(row)) {
       return await loadAddress(row);
     }
     const target = { artifact: shownArtifact(row), revision: "", show: "" };

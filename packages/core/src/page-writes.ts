@@ -75,6 +75,11 @@
  * that opened the dashboard, no window left over on that port, and no other
  * program's page there reaches the page before its overlay.
  *
+ * A page the dashboard frames stands on an origin of that load's own on every
+ * address, and the browser lets go of what it kept for it before it loads
+ * (core preview/routes.ts `PREVIEW_CLEAR_PATH`): a service worker left there
+ * by what had its port before would read the page off the answer.
+ *
  * The secrets of such a load stand in the path ({@link LOAD_PATH}), and its
  * overlay with them: a program that held the port before may have left its
  * own answers in the browser's cache there, for good, and one kept with

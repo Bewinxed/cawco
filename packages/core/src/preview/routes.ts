@@ -28,7 +28,7 @@ export interface PreviewAddress {
 
 /**
  * Where a frame loads an artifact, as the hub names it for that load:
- * `once`, the address is the load's alone (an HTML page's, a folder
+ * `once`, the address is the load's alone (a page's, a folder
  * preview's: core page-writes.ts), so another load of it asks for another;
  * the key of a folder preview's files as it was named (`folderKey`); and,
  * for a paired browser's page, the `mark` that makes this one load the
@@ -153,6 +153,16 @@ export const PREVIEW_ERRORS_PATH = "/__cawco/errors";
  * sends the client on to `next` when it names one.
  */
 export const PREVIEW_ENTER_PATH = "/__cawco/enter";
+
+/**
+ * Asked of an origin made for one load ({@link ArtifactAddress} `once`)
+ * before its page is framed there: the browser lets go of all it keeps for
+ * it. What had its port before, a project's app or another program, may
+ * have left a service worker, which reads the page and its ticket off the
+ * answer before the browser does (measured on Chromium 160, core
+ * page-writes.ts).
+ */
+export const PREVIEW_CLEAR_PATH = "/__cawco/clear";
 
 /**
  * The query parameter a person's entry adds to the place it sends a
