@@ -9,6 +9,7 @@ import { storedTranscripts } from "../catalog-index";
 import { type ClaudeFork, writeClaudeFork } from "../harnesses/claude-fork";
 import {
   type ClaudeRewind,
+  rewoundEnd,
   writeClaudeRewind,
 } from "../harnesses/claude-rewind";
 import { readSaidWindow } from "../harnesses/claude-transcript";
@@ -42,6 +43,8 @@ const opsOf = {
   "claude.fork": (fork: ClaudeFork) => writeClaudeFork(fork),
   /** A Claude Code rewind written into its conversation (claude-rewind.ts): its lines read, however long, and two added. */
   "claude.rewind": (rewind: ClaudeRewind) => writeClaudeRewind(rewind),
+  /** The rewind a Claude Code conversation ends on, if any (claude-rewind.ts). */
+  "claude.rewoundEnd": (path: string) => rewoundEnd(path),
   /**
    * The transcripts in a harness's project folders, each with its mtime and
    * size (catalog-index.ts `storedTranscripts`): listed and stat'd here, so

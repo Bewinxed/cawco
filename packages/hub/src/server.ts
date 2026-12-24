@@ -9044,6 +9044,7 @@ export const createServer = (
     deleting: (instanceId) =>
       deletesSession(db.ownedInstance(instanceId)?.endIntent),
     tooling: (instanceId) => db.instanceTooling(instanceId) ?? undefined,
+    rewinding: (instanceId) => db.rewinds.of(instanceId) !== undefined,
   });
 
   /**
@@ -9067,6 +9068,10 @@ export const createServer = (
   ): void => {
     if (resume?.atMessage && !resume.fork) {
       db.rewinds.ask(instanceId, resume.atMessage);
+      // The last thing it said is the message it is back at, which the read
+      // below says: a send that fails is placed after that one.
+      anchors.delete(instanceId);
+      unanswered.delete(instanceId);
       transcripts.reread(instanceId, resume.atMessage);
     }
   };
@@ -13542,19 +13547,37 @@ export const createServer = (
     return true;
   };
 
+  /** Answers a dashboard's start as taken, for the hub keeps it until its machine can make it. */
+  const answerTaken = (
+    ws: ClientSocket,
+    message: ClientEnvelope<"spawn">
+  ): void => {
+    const requestId = message.requestId ?? message.payload.requestId;
+    if (requestId) {
+      sendToClient(ws, {
+        ...message,
+        verb: "frames",
+        requestId,
+        payload: { kind: "control_result", requestId, ok: true },
+      } satisfies HubEnvelope<"frames">);
+    }
+  };
+
   /**
    * A dashboard's start, its row written: sent now, or, while its machine
    * takes no start ({@link startHold}), kept on its row and sent, minted
    * then, when the machine can take it ({@link flushOwedStarts}). A kept
    * start is answered as taken now, as a start sent is answered by its
    * machine: whoever asked is not left waiting out a hold that lasts until
-   * the machine updates.
+   * the machine updates. So is a rewind asked `inTurn`, which its machine
+   * makes once that turn ends and the hub keeps until then (db rewinds.ts).
    */
   const sendDashboardStart = (
     ws: ClientSocket,
     message: ClientEnvelope<"spawn">,
     instanceId: string,
-    payload: SpawnPayload
+    payload: SpawnPayload,
+    inTurn: boolean
   ): void => {
     if (!holdingStarts(message.machineId)) {
       // Bound as it goes: a launch that may run on no account goes nowhere.
@@ -13568,24 +13591,20 @@ export const createServer = (
         sendToClient(ws, failure(message, bound.response.detail));
         return;
       }
-      forward({ ...message, payload: bound }, ws);
+      const taken = inTurn && bound.resume?.rewindId !== undefined;
+      forward({ ...message, payload: bound }, ws, !taken);
       // What waited for this start goes right behind it ({@link sendSpawn}).
       releaseOwed({ instanceId });
+      if (taken) {
+        answerTaken(ws, message);
+      }
       return;
     }
     db.oweSpawn(instanceId, { ...message, payload }, Date.now());
     console.info(
       `[hub] start of ${instanceId} kept for ${machineName(message.machineId)}: ${startHold(message.machineId)?.words}`
     );
-    const requestId = message.requestId ?? message.payload.requestId;
-    if (requestId) {
-      sendToClient(ws, {
-        ...message,
-        verb: "frames",
-        requestId,
-        payload: { kind: "control_result", requestId, ok: true },
-      } satisfies HubEnvelope<"frames">);
-    }
+    answerTaken(ws, message);
   };
 
   /**
@@ -14059,6 +14078,8 @@ export const createServer = (
     const { before, settled, placed, payload, origin, parent, projectId } =
       checked;
     noteDashboardStart(message, instanceId, asked, before);
+    // Read before its row opens again, which ends what was open on it.
+    const inTurn = db.turnOpen(instanceId);
     // Brought back by the operator: nothing of the stop is left to carry.
     openInstance({
       id: instanceId,
@@ -14088,10 +14109,13 @@ export const createServer = (
       ...forkedFromOf(payload),
     });
     noteRewind(instanceId, message.payload);
-    sendDashboardStart(ws, message, instanceId, {
-      ...payload,
-      projectId,
-    });
+    sendDashboardStart(
+      ws,
+      message,
+      instanceId,
+      { ...payload, projectId },
+      inTurn
+    );
     // A conversation that starts here: its first turn is its name.
     if (awaitsItsName(message.payload)) {
       awaitingFirstTurn.add(instanceId);

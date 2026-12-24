@@ -23,11 +23,19 @@
  * a compaction" (sdk.d.ts 0.3.337, `ForkSessionOptions.upToMessageId`). The
  * model is asked with what the SDK's own fork at that message holds.
  *
+ * Neither line is documented for writing, and Claude Code updates by itself,
+ * so a rewind is never taken on trust: until something is said after it,
+ * every start names the record as its `resumeSessionAt` ({@link rewoundEnd}),
+ * which takes "any chain-entry UUID" (sdk.d.ts 0.3.337). A CLI that reads the
+ * record asks the model with the same messages as without; one that doesn't
+ * refuses to start, and never reads the whole conversation instead.
+ *
  * Run on the agent's stores thread (stores/ops.ts), once no process has the
  * conversation open: the CLI writes its `last-prompt` as it ends too.
  */
 import { open } from "node:fs/promises";
-import type { ClaudeRecord } from "@cawco/core/claude-lines";
+import { type ClaudeRecord, claudeRecordOf } from "@cawco/core/claude-lines";
+import { ReverseReader, typeFilter } from "@cawco/jsonl-parser";
 import { type RewindPoint, rewindAt } from "./claude-transcript";
 
 export interface ClaudeRewind {
@@ -120,6 +128,42 @@ const boundaryOf = <R extends { uuid: string }>(
     },
   },
 });
+
+/** A rewind nothing was said after yet: the conversation's end. */
+export interface RewoundEnd {
+  /** The message it went back to. */
+  atMessage: string;
+  /** The rewind's own record. */
+  rewindId: string;
+}
+
+/** The lines that say whether a conversation went on after a rewind. */
+const SAID_OR_REWOUND = typeFilter("user", "assistant", "system");
+
+/** The rewind the transcript at `path` ends on, read back from its end; none once a message follows it, or when it has none. */
+export const rewoundEnd = async (
+  path: string
+): Promise<RewoundEnd | undefined> => {
+  const reader = new ReverseReader(path, { prefilter: SAID_OR_REWOUND });
+  for (;;) {
+    const read = await reader.more(1);
+    for (const { record } of reader.records.slice(0, read).reverse()) {
+      const line = claudeRecordOf(record);
+      if (!line || line.isSidechain) {
+        continue;
+      }
+      if (line.subtype === REWOUND && line.parentUuid) {
+        return { atMessage: line.parentUuid, rewindId: line.uuid };
+      }
+      if (line.type !== "system") {
+        return;
+      }
+    }
+    if (reader.spent) {
+      return;
+    }
+  }
+};
 
 const NEWLINE = 10;
 

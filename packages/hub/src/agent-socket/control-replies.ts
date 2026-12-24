@@ -190,6 +190,26 @@ export const controlReplyStagesOf = (ctx: ControlRepliesContext) => {
     return "continue";
   };
 
+  /**
+   * The start a rewind went with, answered: made, the conversation is back
+   * there for good; refused, its transcript was never cut. One a stop ended
+   * while it waited for the session's turn is still the person's rewind: it
+   * goes with the session's next start.
+   */
+  const rewindAnswered = (requestId: string, made: boolean): void => {
+    const rewound = ctx.db.rewinds.carriedBy(requestId);
+    if (
+      !rewound ||
+      (!made && ctx.db.ownedInstance(rewound)?.endIntent === "stop")
+    ) {
+      return;
+    }
+    ctx.db.rewinds.drop(rewound);
+    if (!made) {
+      ctx.transcripts.reread(rewound);
+    }
+  };
+
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one stage of the agent socket: its branches are this frame kind's handling in its fixed sequence.
   const fanOut = (run: FrameRun): FrameAnswer => {
     const { message } = run;
@@ -205,14 +225,8 @@ export const controlReplyStagesOf = (ctx: ControlRepliesContext) => {
       body.kind === "control_result" &&
       message.requestId !== undefined &&
       ctx.streams.settleCommand(message.requestId, body);
-    // The start a rewind went with: made, the conversation is back there for
-    // good; refused, its transcript was never cut.
-    const rewound =
-      body.kind === "control_result" && message.requestId
-        ? ctx.db.rewinds.answered(message.requestId)
-        : undefined;
-    if (rewound && body.kind === "control_result" && !body.ok) {
-      ctx.transcripts.reread(rewound);
+    if (body.kind === "control_result" && message.requestId) {
+      rewindAnswered(message.requestId, body.ok);
     }
     // A control's reply belongs to the dashboard that asked; the rest is fan-out.
     const requester =

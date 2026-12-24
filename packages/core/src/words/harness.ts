@@ -42,6 +42,9 @@ export const harnessWords = {
   /** One that ended on its own with `code`, in the last of what it said on stderr. */
   claudeExited: (code: number, said: string) =>
     `Claude Code stopped on its own (exit ${code}) and said “${said}”. A message to it starts it again.`,
+  /** One that ended with `code` because it found no rewind where CawCo wrote it (agent claude-rewind.ts `rewoundEnd`): it would have read the whole conversation. */
+  claudeRewindUnread: (code: number) =>
+    `Claude Code couldn't go back to where you rewound this session (exit ${code}). Nothing was sent, and the removed turns stay out. To go on, fork the session.`,
   /** What became of a server's process, said after its name: ended by `signal`, on its own with `code` in the last of what it `said` on stderr, or with neither known. */
   serverEnded: (
     signal: string | undefined,

@@ -388,7 +388,8 @@ const CAWCO_DIALS: BackoffPolicy = {
  * words: a signal (named, or an exit over 128) is a death the supervisor
  * attributes, to its own stop or to something outside CawCo; any other exit
  * of a resumed conversation whose transcript is no longer there
- * (`conversationKept`) is that conversation gone; any other is the CLI ending
+ * (`conversationKept`) is that conversation gone; one that names the rewind
+ * it was started at (`rewound`) read none of it; any other is the CLI ending
  * on its own, in the last of what it said on stderr (`exit.stderr`, which
  * its keeper kept), or as one that said nothing. Never a bare exit code. An
  * error with no exit behind it (a keeper's refusal, a lost ring, a spawn
@@ -399,6 +400,7 @@ const processEnded = async (
   error: unknown,
   exit: ProcessExit | undefined,
   conversationKept: (() => Promise<boolean>) | undefined,
+  rewound: string | undefined,
   /** The shell commands it was running, with what they printed (`#cutCommands`). */
   cut: () => Promise<CutCommand[]> = () => Promise.resolve([])
 ): Promise<void> => {
@@ -420,6 +422,10 @@ const processEnded = async (
     return;
   }
   const said = stderrSaid(exit.stderr);
+  if (rewound && exit.code !== null && said?.includes(rewound)) {
+    ctx.failed(new Error(harnessWords.claudeRewindUnread(exit.code)));
+    return;
+  }
   ctx.failed(
     new Error(
       said && exit.code !== null
@@ -823,35 +829,48 @@ const forkedInto = async (
   const { sessionId: picked, ...options }: ClaudeCallerOptions =
     claudeCallerOptionsOf(asked.options) ?? {};
   const sessionId = typeof picked === "string" ? picked : crypto.randomUUID();
+  // The end of an origin just rewound is the message it went back to: the
+  // fork holds that much, and nothing a CLI has to read a rewind for.
+  const at =
+    atMessage ?? (await storeWork("claude.rewoundEnd", origin))?.atMessage;
   await storeWork("claude.fork", {
     origin: { file: origin, sessionKey },
-    ...(atMessage ? { atMessage } : {}),
+    ...(at ? { atMessage: at } : {}),
     file: join(configDir, "projects", projectSlug(cwd), `${sessionId}.jsonl`),
     sessionId,
   });
   return { ...asked, options, resume: { sessionKey: sessionId } };
 };
 
-/** The conversation `resume` names in `configDir`, filed for `cwd`, taken back to message `atMessage` for good (claude-rewind.ts). */
-const rewindTo = async (
+/**
+ * The conversation `resume` names in `configDir`, filed for `cwd`, as its
+ * CLI is to resume it: taken back to `resume.atMessage` for good when it names
+ * one (claude-rewind.ts), once `ended` says no process writes it. Answers the
+ * record of the rewind it ends on, if any: what that CLI must resume at.
+ */
+const resumedAt = async (
   configDir: string,
   cwd: string,
-  atMessage: string,
-  { sessionKey, rewindId }: NonNullable<SpawnPayload["resume"]>
-): Promise<void> => {
+  { atMessage, rewindId, sessionKey }: NonNullable<SpawnPayload["resume"]>,
+  ended: () => Promise<void>
+): Promise<string | undefined> => {
   const file = await transcriptIn(configDir, sessionKey, cwd);
   if (!file) {
     throw conversationGone();
   }
-  await storeWork("claude.rewind", {
-    atMessage,
-    file,
-    rewindId: rewindId ?? crypto.randomUUID(),
-    sessionId: sessionKey,
-  });
-  console.info(
-    `[claude] conversation ${sessionKey} is back at message ${atMessage}`
-  );
+  if (atMessage) {
+    await ended();
+    await storeWork("claude.rewind", {
+      atMessage,
+      file,
+      rewindId: rewindId ?? crypto.randomUUID(),
+      sessionId: sessionKey,
+    });
+    console.info(
+      `[claude] conversation ${sessionKey} is back at message ${atMessage}`
+    );
+  }
+  return (await storeWork("claude.rewoundEnd", file))?.rewindId;
 };
 
 const NEWLINE = 10;
@@ -2737,6 +2756,8 @@ class ClaudeSession implements HarnessSession {
   #exit: ProcessExit | undefined;
   /** For a resumed conversation: whether its transcript is still where the CLI reads it ({@link processEnded}). */
   readonly #conversationKept: (() => Promise<boolean>) | undefined;
+  /** The record of the rewind its conversation ended on as it started, which its CLI was told to resume at. */
+  readonly #rewound: string | undefined;
   readonly instanceId: string;
   #lastRequestAt: number | undefined;
   /**
@@ -2803,7 +2824,8 @@ class ClaudeSession implements HarnessSession {
     fleetDenyList: readonly string[],
     /**
      * What only a launch has: `conversationKept` says, for a resumed
-     * conversation, whether its transcript is still on disk; `fleetMcp` is
+     * conversation, whether its transcript is still on disk; `rewound` is the
+     * record of the rewind it ends on (claude-rewind.ts); `fleetMcp` is
      * the fleet's servers it takes as it starts, `placedHooks` the fleet's
      * hooks and its folder's project's, `fleetSettings` the fleet's and its
      * project's Claude Code settings, `memory` the fleet's main memory and
@@ -2814,6 +2836,7 @@ class ClaudeSession implements HarnessSession {
      */
     launch: {
       conversationKept?: () => Promise<boolean>;
+      rewound?: string;
       fleetMcp?: Record<string, McpServerConfig>;
       placedHooks?: SetHook[];
       fleetSettings?: Record<string, unknown>;
@@ -2844,7 +2867,7 @@ class ClaudeSession implements HarnessSession {
     this.instanceId = instanceId;
     this.#ctx = ctx;
     this.#pluginDirs = launch.pluginDirs;
-    const { conversationKept, fleetMcp } = launch;
+    const { conversationKept, fleetMcp, rewound } = launch;
     const {
       options,
       permissionMode,
@@ -2883,6 +2906,7 @@ class ClaudeSession implements HarnessSession {
     this.#sessiond = sessiond;
     this.#stored = persistSession !== false;
     this.#conversationKept = conversationKept;
+    this.#rewound = rewound;
     const seqs = this.#seqs;
     const input = new InputStream();
     this.#input = input;
@@ -2947,8 +2971,11 @@ class ClaudeSession implements HarnessSession {
           (tool) => `mcp__${MCP_SERVER_NAME}__${tool}`
         ),
         // A fork and a rewind are written before the launch
-        // ({@link ClaudeHarness.spawn}): each is a conversation to resume.
+        // ({@link ClaudeHarness.spawn}): each is a conversation to resume,
+        // one that ends on a rewind at that rewind's own record, which a CLI
+        // that doesn't read it refuses.
         ...(resume ? { resume: resume.sessionKey } : {}),
+        ...(rewound ? { resumeSessionAt: rewound } : {}),
         ...(persistSession === false ? { persistSession: false } : {}),
         ...(cliMode ? { permissionMode: cliMode } : {}),
         ...(model && { model }),
@@ -3517,8 +3544,13 @@ class ClaudeSession implements HarnessSession {
       }
     } catch (error) {
       ctx.busy(false);
-      await processEnded(ctx, error, this.#exit, this.#conversationKept, () =>
-        this.#cutCommands()
+      await processEnded(
+        ctx,
+        error,
+        this.#exit,
+        this.#conversationKept,
+        this.#rewound,
+        () => this.#cutCommands()
       );
     } finally {
       this.#transcriptWatch?.();
@@ -5545,12 +5577,13 @@ class ClaudeHarness implements Harness<"claude"> {
     const session = sessionSpecOf(spec, account);
     const launch = await launchFleet(session, ctx);
     const pluginDirs = await sessionPluginDirs(session, ctx.cwd);
-    // Written last, so a start refused before its process leaves the
-    // conversation as it was.
-    if (resume?.atMessage) {
-      await this.#keepers.ended(procIdFor("claude", ctx.instanceId));
-      await rewindTo(configDir, cwd, resume.atMessage, resume);
-    }
+    // Last, so a start refused before its process leaves the conversation as
+    // it was.
+    const rewound =
+      resume &&
+      (await resumedAt(configDir, cwd, resume, () =>
+        this.#keepers.ended(procIdFor("claude", ctx.instanceId))
+      ));
     const launched = new ClaudeSession(
       ctx.instanceId,
       ctx,
@@ -5559,6 +5592,7 @@ class ClaudeHarness implements Harness<"claude"> {
       fleetDenyList,
       {
         ...(conversationKept ? { conversationKept } : {}),
+        ...(rewound ? { rewound } : {}),
         fleetMcp: launch.fleet,
         placedHooks: launch.hooks,
         fleetSettings: launch.settings,
