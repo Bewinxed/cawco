@@ -99,6 +99,7 @@ import type {
   WatchSyncOutput,
   WorkBudgetOutput,
   WorkItemSubmissionOutput,
+  WorkItemSubmissionsOutput,
   WorkOriginOutput,
   WorkspaceStateOutput,
 } from "./stored-shapes";
@@ -172,6 +173,7 @@ import type {
   WatchSettings as WatchSettingsType,
   WatchSync as WatchSyncType,
   WorkBudget as WorkBudgetType,
+  WorkItemSubmissions as WorkItemSubmissionsType,
   WorkItemSubmission as WorkItemSubmissionType,
   WorkOrigin as WorkOriginType,
   WorkspaceState as WorkspaceStateType,
@@ -285,6 +287,7 @@ prove<
     Same<WatchSettingsOutput, WatchSettingsType>,
     Same<WatchSyncOutput, WatchSyncType>,
     Same<WorkItemSubmissionOutput, WorkItemSubmissionType>,
+    Same<WorkItemSubmissionsOutput, WorkItemSubmissionsType>,
     Same<WorkOriginOutput, WorkOriginType>,
     Same<WorkspaceStateOutput, WorkspaceStateType>,
   ]

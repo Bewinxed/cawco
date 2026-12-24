@@ -189,7 +189,6 @@ import type {
   FolderLookAsk,
   FolderRemoved,
   FolderState,
-  HostOutputs,
   HostScratchAsk,
   InputPiece,
   InputsAdmitted,
@@ -198,6 +197,11 @@ import type {
   InputsRead,
   InputsRoom,
   InputWant,
+  OutputNamed,
+  OutputRead,
+  OutputsCarried,
+  OutputsCarryAsk,
+  OutputsListed,
   OwnFolderPointed,
   OwnFolderRetire,
   OwnFolderRetired,
@@ -213,7 +217,6 @@ import type {
   WorkspaceCommit,
   WorkspaceCut,
   WorkspaceFirstSession,
-  WorkspaceOutputs,
   WorkspaceRef,
   WorkspaceSaved,
   WorkspaceWorkEnd,
@@ -395,7 +398,7 @@ interface ControlTable {
   ghToken: Entry<[host: string, login: string], GhToken>;
   gitChanges: Entry<[dir: string, since: string], GitChanges>;
   gitPost: Entry<[ask: ForgeAsk], ForgeVerdict>;
-  hostOutputs: Entry<[asked: HostScratchAsk], HostOutputs>;
+  hostOutputs: Entry<[asked: HostScratchAsk], OutputsListed>;
   hostScratchRemove: Unread<[asked: HostScratchAsk]>;
   inputsAdmit: Entry<
     [paths: string[], bound: WorkspaceRef | null, project: string | null],
@@ -466,6 +469,8 @@ interface ControlTable {
   movePrepare: Entry<[request: MovePrepareRequest], MovePrepared>;
   moveRemoteCredential: Entry<[path: string], MoveRemoteAuth>;
   moveSnapshot: Entry<[request: MoveSnapshotRequest], MoveSnapshotResult>;
+  outputRead: Entry<[asked: OutputNamed], OutputRead>;
+  outputsCarry: Entry<[asked: OutputsCarryAsk], OutputsCarried>;
   ownFolderRetire: Entry<[asked: OwnFolderRetire], OwnFolderRetired>;
   ownFoldersPoint: Unread<[folders: OwnFolderPointed[]]>;
   "passkey.scanStart": Unread<[ask: PasskeyScanArgs]>;
@@ -620,7 +625,7 @@ interface ControlTable {
     WorkspaceCheckout
   >;
   workspaceDiscard: Entry<[asked: WorkspaceArchive], WorkspaceArchived>;
-  workspaceOutputs: Entry<[ref: WorkspaceRef], WorkspaceOutputs>;
+  workspaceOutputs: Entry<[ref: WorkspaceRef], OutputsListed>;
   workspaceSave: Entry<
     [ref: WorkspaceRef, named: string, png: string],
     WorkspaceSaved

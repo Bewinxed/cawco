@@ -181,6 +181,7 @@ import { failedWith, statusCommand } from "./landing";
 import {
   acceptanceBlock,
   createLandingRun,
+  earlierBlock,
   fenced,
   findingsBlock,
   LANDING_ENDED,
@@ -1533,8 +1534,18 @@ export const createWorkItems = ({
    * stop the same way (156e913bb): a stop not yet confirmed is a session that
    * may still run, and a report, a retry or a failure filed meanwhile was
    * read as the work's outcome while it went on.
+   *
+   * The report of an item that ended also carries what its session handed in
+   * and no report has: a finish_item sent back, or refused by a stop, before
+   * the item ended some other way.
    */
-  const report: WorkItemDeps["report"] = (row, body, ...rest) => {
+  const report: WorkItemDeps["report"] = (
+    row,
+    body,
+    failed,
+    notice,
+    ...rest
+  ) => {
     const item = row.workItemId ? db.workItem(row.workItemId) : undefined;
     if (item?.stoppingAt && LIVE.has(item.state)) {
       console.log(
@@ -1542,7 +1553,32 @@ export const createWorkItems = ({
       );
       return;
     }
-    reportTo(row, body, ...rest);
+    const unheard =
+      item && !(notice || LIVE.has(item.state))
+        ? db.workItemTexts(item.id).handedIn
+        : null;
+    reportTo(
+      row,
+      `${body}${earlierBlock(unheard ?? [])}`,
+      failed,
+      notice,
+      ...rest
+    );
+    if (item && unheard) {
+      db.updateWorkItem(item.id, { handedIn: null });
+    }
+  };
+  /**
+   * Keeps what `item`'s session handed in with a finish_item until a report
+   * carries it to its parent, whatever becomes of this finish: stored before
+   * anything can send it back, so a hub that restarts still has it. The same
+   * one again counts once, as the latest.
+   */
+  const keepHandedIn = (item: WorkItemRow, asked: WorkItemSubmission): void => {
+    const before = db.workItemTexts(item.id).handedIn ?? [];
+    db.updateWorkItem(item.id, {
+      handedIn: [...before.filter((one) => !Bun.deepEquals(one, asked)), asked],
+    });
   };
   /** Turns in a row each live item's session ended having done nothing, with nothing coming, by item. */
   const quiet = new Map<string, number>();
@@ -5055,9 +5091,16 @@ export const createWorkItems = ({
             error: change.error ?? FOLLOW_UP_STOPPED,
           }
         : {};
+    // Ended past every finish_item: what those handed in is its result.
+    const { handedIn } = db.workItemTexts(item.id);
+    const unheard =
+      handedIn && change.result === undefined
+        ? { result: `${change.error ?? ""}${earlierBlock(handedIn)}`.trim() }
+        : {};
     const ended =
       update(item.id, {
         ...change,
+        ...unheard,
         ...kept,
         endedAt: new Date(),
       }) ?? item;
@@ -5304,7 +5347,7 @@ export const createWorkItems = ({
    * ({@link rerun}), and this call lands that work: on 2026-10-17 a
    * follow-up commit could not land, the call answering the old report.
    */
-  const finishable = async (instanceId: string) => {
+  const finishable = async (instanceId: string, asked: WorkItemSubmission) => {
     const [row] = db.getInstancesByIds([instanceId]);
     const item = row ? itemOf(row) : undefined;
     if (!(row && item)) {
@@ -5335,10 +5378,13 @@ export const createWorkItems = ({
     const hold = itemHold(item, ["stopping", "landing", "finishing"], {
       finishing: () => landingRun.landingRuns(item.id),
     });
+    // The stop's report carries what it hands in ({@link report}), and its
+    // workspace's close keeps its outputs (workspaces.ts `keepScratchOutputs`).
     if (hold === "stopping") {
+      keepHandedIn(item, asked);
       return problem(409, {
         code: "work-item-stopping",
-        detail: workWords.stoppingRefused,
+        detail: workWords.stoppingFinish(item.projectId !== null),
       });
     }
     // A completing item's submission waits on its own delegates: a new
@@ -6246,7 +6292,7 @@ export const createWorkItems = ({
      * Answers what the tool returns.
      */
     async finishItem(instanceId: string, asked: WorkItemSubmission) {
-      const open = await finishable(instanceId);
+      const open = await finishable(instanceId, asked);
       if (typeof open === "string" || open instanceof ElysiaStatus) {
         return open;
       }
@@ -6257,6 +6303,7 @@ export const createWorkItems = ({
       if (pointer) {
         return chatPointerRefusal(pointer);
       }
+      keepHandedIn(item, asked);
       const held = await finishHeld(item, asked);
       if (held !== undefined) {
         return held;
@@ -6278,7 +6325,11 @@ export const createWorkItems = ({
       if (request.blocked) {
         await lastTurn(item);
         const error = `Blocked: ${request.blocked.command}${fenced(request.blocked.error)}`;
-        const body = `${request.summary}\n\n${error}${acceptanceBlock(request.acceptance)}${findingsBlock(request.findings)}`;
+        const earlier = earlierBlock(
+          (db.workItemTexts(item.id).handedIn ?? []).slice(0, -1),
+          asked
+        );
+        const body = `${request.summary}\n\n${error}${acceptanceBlock(request.acceptance)}${findingsBlock(request.findings)}${earlier}`;
         const ended = finish(item, {
           state: "failed",
           error,
@@ -6286,6 +6337,7 @@ export const createWorkItems = ({
           headline: request.headline,
           summary: request.summary,
           result: body,
+          handedIn: null,
           ...LANDING_ENDED,
         });
         const failed = ended.state === "failed";

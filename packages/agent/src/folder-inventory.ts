@@ -309,8 +309,8 @@ const holdsRepository = async (dir: string): Promise<boolean> => {
   return inner.includes(true);
 };
 
-/** Whether the ignored folder at `dir` goes for its tool to make again; one that cannot be read through is kept whole. */
-const isRemade = async (dir: Bytes): Promise<boolean> => {
+/** Whether the folder at `dir` goes for its tool to make again; one that cannot be read through is kept whole. */
+export const isRemade = async (dir: Bytes): Promise<boolean> => {
   try {
     const names = await namesIn(dir);
     for (const made of REMADE) {

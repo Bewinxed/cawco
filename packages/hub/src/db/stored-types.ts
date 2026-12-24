@@ -569,6 +569,9 @@ export interface WorkItemSubmission {
   summary: string;
 }
 
+/** Every distinct `finish_item` of an item its parent has not heard yet, oldest first (work_item_texts.handed_in). */
+export type WorkItemSubmissions = WorkItemSubmission[];
+
 /**
  * One record per message sent to a session (`SendRecord`, @cawco/core): what
  * was sent, when the hub took it, and where it stands. The hub is the only

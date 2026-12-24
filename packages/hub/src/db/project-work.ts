@@ -169,6 +169,7 @@ const NO_TEXTS: WorkItemTexts = {
   result: null,
   summary: null,
   digest: null,
+  handedIn: null,
 };
 
 /**
@@ -234,7 +235,7 @@ export const landedWork = (
  * it replaces cleared.
  */
 export type WorkItemChange = Partial<
-  Pick<WorkItemTexts, "result" | "summary" | "digest">
+  Pick<WorkItemTexts, "result" | "summary" | "digest" | "handedIn">
 > &
   Partial<
     Pick<
@@ -532,7 +533,7 @@ export interface WorkRowsDb {
   readonly workspaceCreatesOn: (
     machineId: string
   ) => (typeof workspaceCreates.$inferSelect)[];
-  /** The outputs every item of a workspace declared, each once. */
+  /** The outputs every done item of a workspace declared, each once: an item is done only with its outputs in its project's folder. */
   readonly workspaceOutputs: (workspaceId: string) => string[];
   /** The workspaces cut `from` workspace `workspaceId` (schema.ts `workspaces.cutFromWorkspace`), in any state. */
   readonly workspacesCutFrom: (workspaceId: string) => WorkspaceRow[];
@@ -761,6 +762,7 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
           result: workItemTexts.result,
           summary: workItemTexts.summary,
           digest: workItemTexts.digest,
+          handedIn: workItemTexts.handedIn,
         })
         .from(workItemTexts)
         .where(eq(workItemTexts.workItemId, id))
@@ -794,7 +796,12 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
           .select({ path: workItemOutputs.path })
           .from(workItemOutputs)
           .innerJoin(workItems, eq(workItems.id, workItemOutputs.itemId))
-          .where(eq(workItems.workspaceId, workspaceId))
+          .where(
+            and(
+              eq(workItems.workspaceId, workspaceId),
+              eq(workItems.state, "done")
+            )
+          )
           .orderBy(sql`${workItemOutputs}.rowid`)
           .all()
           .map(({ path }) => path)
@@ -1066,14 +1073,13 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
         )
         .orderBy(workItems.createdAt)
         .all(),
-    updateWorkItem: (id, { landed, result, summary, digest, ...change }) =>
+    updateWorkItem: (
+      id,
+      { landed, result, summary, digest, handedIn, ...change }
+    ) =>
       db.transaction((tx) => {
-        const words = {
-          ...(result === undefined ? {} : { result }),
-          ...(summary === undefined ? {} : { summary }),
-          ...(digest === undefined ? {} : { digest }),
-        };
-        if (Object.keys(words).length > 0) {
+        const words = { digest, handedIn, result, summary };
+        if (Object.values(words).some((word) => word !== undefined)) {
           tx.update(workItemTexts)
             .set(words)
             .where(eq(workItemTexts.workItemId, id))

@@ -16293,6 +16293,87 @@
       "both"
     ]
   },
+  "work_item_texts.handed_in": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "acceptance": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "evidence": {
+                "type": "string"
+              },
+              "line": {
+                "type": "string"
+              },
+              "met": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "string",
+                    "const": "not shown yet"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "evidence",
+              "line",
+              "met"
+            ]
+          }
+        },
+        "blocked": {
+          "type": "object",
+          "properties": {
+            "command": {
+              "type": "string"
+            },
+            "error": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "command",
+            "error"
+          ]
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "detail"
+            ]
+          }
+        },
+        "headline": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "headline",
+        "summary"
+      ]
+    }
+  },
   "work_items.acceptance": {
     "type": "array",
     "items": {

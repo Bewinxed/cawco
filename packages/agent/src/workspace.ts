@@ -72,6 +72,7 @@ import { cutShort } from "@cawco/core/words/helpers";
 import { heldWords, holdingWords } from "@cawco/core/words/workspace-holding";
 import type {
   CarryRestored,
+  OutputsListed,
   WorkspaceArchive,
   WorkspaceArchived,
   WorkspaceChanges,
@@ -82,7 +83,6 @@ import type {
   WorkspaceFirstSession,
   WorkspaceHolding,
   WorkspaceKind,
-  WorkspaceOutputs,
   WorkspaceRef,
   WorkspaceUnlanded,
 } from "@cawco/core/workspace/controls";
@@ -154,7 +154,7 @@ import {
   noteRefused,
   undeclaredEndpoint,
 } from "./host-lfs";
-import { outputsOf } from "./host-scratch";
+import { outputsListed } from "./host-scratch";
 import { fillEveryPool, fillFromPool } from "./host-store-fill";
 import { ownConfigChanges, ownConfigWords, runHubCommand } from "./hub-command";
 import {
@@ -2277,20 +2277,20 @@ export const discardWorkspace = (
   closeClone({ ...asked, unlanded: "keep" }, true);
 
 /**
- * {@link CONTROL_WORKSPACE_OUTPUTS}: the regular files of a closing
- * workspace's `$TMPDIR/outputs/`, read on this host as {@link closeClone}
- * reads its copy: its boundary killed first and never started, and every
- * process left running from it ended, so nothing writes the folder while it
- * is read. Nothing in it is followed: a link (the folder itself included) is
- * passed over, as the hub passes one over in what it keeps. A workspace whose
- * boundary cannot start (a damaged record) is read all the same.
+ * {@link CONTROL_WORKSPACE_OUTPUTS}: what a closing workspace's
+ * `$TMPDIR/outputs/` holds (host-scratch.ts `outputsListed`), listed on this
+ * host as {@link closeClone} reads its copy: its boundary killed first and
+ * never started, and every process left running from it ended, so nothing
+ * writes the folder while its files are read and carried after this. A
+ * workspace whose boundary cannot start (a damaged record) is read all the
+ * same.
  */
 export const workspaceOutputs = async (
   workspace: WorkspaceRef
-): Promise<WorkspaceOutputs> => {
+): Promise<OutputsListed> => {
   await stopWorkspaceBoundary(workspace);
   await endLeftInside(workspace);
-  return await outputsOf(workspace.id);
+  return await outputsListed(workspace.id);
 };
 
 /**

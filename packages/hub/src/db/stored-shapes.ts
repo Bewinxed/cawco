@@ -118,6 +118,7 @@ import type {
   WatchCursor as WatchCursorType,
   WatchSettings as WatchSettingsType,
   WatchSync as WatchSyncType,
+  WorkItemSubmissions as WorkItemSubmissionsType,
   WorkItemSubmission as WorkItemSubmissionType,
   WorkOrigin as WorkOriginType,
   WorkspaceState as WorkspaceStateType,
@@ -1375,6 +1376,20 @@ export const WorkItemSubmissionSchema: z.ZodLazy<
   z.ZodType<WorkItemSubmissionType>
 > = WorkItemSubmissionShape;
 export type WorkItemSubmissionOutput = z.output<typeof WorkItemSubmissionShape>;
+
+const WorkItemSubmissionsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.array(WorkItemSubmissionShape.unwrap()),
+    "WorkItemSubmissions",
+    "packages/hub/src/db/stored-types.ts"
+  )
+);
+export const WorkItemSubmissionsSchema: z.ZodLazy<
+  z.ZodType<WorkItemSubmissionsType>
+> = WorkItemSubmissionsShape;
+export type WorkItemSubmissionsOutput = z.output<
+  typeof WorkItemSubmissionsShape
+>;
 
 const WorkOriginShape = /* @__PURE__ */ builtOnUse(() =>
   declared(

@@ -197,6 +197,8 @@ import {
   CONTROL_INPUTS_READ,
   CONTROL_INPUTS_ROOM,
   CONTROL_INPUTS_WRITE,
+  CONTROL_OUTPUT_READ,
+  CONTROL_OUTPUTS_CARRY,
   CONTROL_OWN_FOLDER_RETIRE,
   CONTROL_OWN_FOLDERS_POINT,
   CONTROL_PLACE_PUSH,
@@ -349,7 +351,12 @@ import {
 import { PI_AUTH_CHECK_INTERVAL_MS } from "./harnesses/pi-auth";
 import { moveHookFields } from "./hook-fields-move";
 import { ghAccounts, ghAccountToken, ghRepo, ghRepos } from "./host-gh";
-import { hostOutputs, removeHostScratch } from "./host-scratch";
+import {
+  carryOutputs,
+  hostOutputs,
+  outputRead,
+  removeHostScratch,
+} from "./host-scratch";
 import { cancelCommand, runFollowedCommand } from "./hub-command";
 import { serveHubCredential } from "./hub-git";
 import { hubDropped, hubHeard } from "./hub-heard";
@@ -3646,14 +3653,22 @@ const startDaemon = (rediscover = false) =>
       (asked) => closingStages(asked, archiveWorkspace),
       workspaceLane
     );
-    // A closing workspace's `$TMPDIR/outputs/`, read on this host with its
+    // A closing workspace's `$TMPDIR/outputs/`, listed on this host with its
     // boundary killed first, before the hub archives it.
     supervisor.declareControl(
       CONTROL_WORKSPACE_OUTPUTS,
       workspaceOutputs,
       workspaceLane
     );
-    // A host-scope delegate's `$TMPDIR/outputs/`, read as it stands, and
+    // Either's files, read one a call, or carried when the project's folder
+    // does not take them (host-scratch.ts).
+    supervisor.declareControl(CONTROL_OUTPUT_READ, outputRead, workspaceLane);
+    supervisor.declareControl(
+      CONTROL_OUTPUTS_CARRY,
+      carryOutputs,
+      workspaceLane
+    );
+    // A host-scope delegate's `$TMPDIR/outputs/`, listed as it stands, and
     // its scratch dir removed once those are kept (host-scratch.ts).
     supervisor.declareControl(CONTROL_HOST_OUTPUTS, hostOutputs, workspaceLane);
     supervisor.declareControl(

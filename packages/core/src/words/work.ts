@@ -11,6 +11,22 @@ export type TypeChoice = Pick<
   "name" | "model" | "effort" | "description"
 >;
 
+/** The full stop a reason ends with, dropped where it stands in brackets. */
+const LAST_STOP = /\.$/u;
+
+/** What a closing workspace's outputs came to ({@link workWords.outputsKeptNotice}): paths under `$TMPDIR/outputs/`. */
+interface OutputsKept {
+  carried: readonly { path: string; why: string }[];
+  carries: readonly string[];
+  folder: string;
+  kept: readonly string[];
+  links: readonly string[];
+  machine: string;
+  remade: readonly string[];
+  title: string;
+  workspace: string;
+}
+
 export const workWords = {
   /**
    * The `type` parameter of delegate, start_session and task_create, read at
@@ -75,6 +91,70 @@ export const workWords = {
     `Your $TMPDIR is a scratch dir of your own on this machine. Files you leave in $TMPDIR/outputs/ are copied into the project's folder at ${assets}/ (each at its path under outputs/) when you finish: the one way a file of this machine reaches your parent, wherever it runs. The hub's report names each path for your parent, and the project's delegates read them there with folder_read.`,
   /** A host-scope delegate's scratch dir asked for by a name that is no workspace id (agent host-scratch.ts): nothing is read, made or removed. */
   hostScratchUnnamed: "a host scratch dir is named by its workspace's id",
+  /** A file of `$TMPDIR/outputs/` asked for by a path that leads out of it, or through a link (agent host-scratch.ts): nothing is read. */
+  outputUnnamed: (path: string) =>
+    `${path.toWellFormed()} names no file in $TMPDIR/outputs/`,
+  /** The README of a carry of outputs (agent host-scratch.ts `carryOutputs`). */
+  outputsCarryReadme: (workspace: string, time: string) =>
+    `# Outputs of workspace ${workspace}\n\nThe project's folder does not take these files, so they were saved here on ${time}, before the workspace closed. Each is in \`outputs/\` at the path it had in the delegate's \`$TMPDIR/outputs/\`.\n`,
+  /**
+   * The notice to the parent of what a closing workspace's
+   * `$TMPDIR/outputs/` held that no report named (hub workspaces.ts
+   * `keepScratchOutputs`): `kept` in the project's folder `folder`,
+   * `carried` in the carries on `machine` with why each is there, and what
+   * was not saved: the `links`, and the folders `remade` by their tools.
+   */
+  outputsKeptNotice: ({
+    carried,
+    carries,
+    folder,
+    kept,
+    links,
+    machine,
+    remade,
+    title,
+    workspace,
+  }: OutputsKept): string =>
+    [
+      `Workspace ${workspace} of “${title}” is closing. This is what it left in $TMPDIR/outputs/.`,
+      ...(kept.length > 0
+        ? [
+            `In the project's folder, which folder_read reads:\n${kept.map((path) => `- ${folder}/${path}`).join("\n")}`,
+          ]
+        : []),
+      ...(carried.length > 0
+        ? [
+            `The project's folder does not take these, so they are on ${machine} in ${carries.map((carry) => `${carry}/outputs/`).join(" and ")}:\n${carried.map((one) => `- ${one.path}: ${one.why}`).join("\n")}`,
+          ]
+        : []),
+      ...(links.length > 0
+        ? [`Links, which are not saved: ${links.join(", ")}.`]
+        : []),
+      ...(remade.length > 0 ? [workWords.outputsRemade(remade)] : []),
+    ].join("\n\n"),
+  /** The folders of a delegate's outputs that are not kept, since a tool makes each again (agent folder-inventory.ts `isRemade`). */
+  outputsRemade: (folders: readonly string[]): string =>
+    `Folders their tools make again, which are not saved: ${folders.map((one) => one.toWellFormed()).join(", ")}.`,
+  /** That notice's headline. */
+  outputsKeptHeadline: (title: string, files: number) =>
+    `“${title}” left ${files === 1 ? "1 file" : `${files} files`} in its outputs; each is saved.`,
+  /** Why an output's name is refused: the hub names a file by its UTF-8 path. */
+  outputNameUnread: "its name is not UTF-8",
+  /** A finish or close that waits for its machine's agent, which is from before it handed outputs over one file a call. */
+  outputsWaitForUpdate: (machine: string) =>
+    `CawCo on ${machine} is too old to hand over the files in $TMPDIR/outputs/, so they stay there until it updates.`,
+  /** Outputs the project's folder does not take, as finish_item sends them back (hub landing-run.ts `outputsProblem`). */
+  outputsUnfit: (files: readonly { path: string; why: string }[]) =>
+    `The project's folder does not take ${files.length === 1 ? "this output" : "these outputs"}: ${files.map((one) => `${one.path.toWellFormed()} (${one.why.replace(LAST_STOP, "")})`).join("; ")}. Make each one fit, or leave it out.`,
+  /** The outputs of a finished item that the project's folder turned down as they were copied, in its parent's report. */
+  outputsTurnedDown: (files: readonly { path: string; why: string }[]) =>
+    `Not copied:\n${files.map((one) => `- ${one.path.toWellFormed()}: ${one.why}`).join("\n")}`,
+  /** What becomes of outputs that did not arrive, in a parent's report. */
+  outputsStillThere:
+    "They are still in its workspace. You are told where each is kept when it closes.",
+  /** The heading over what an item handed in with a finish_item that did not go through, in its parent's report (hub landing-run.ts `earlierBlock`). */
+  handedInEarlier:
+    "Handed in earlier, with a finish_item that did not go through",
   /**
    * How a brief or a handoff names the files sent with it (core injected.ts
    * `withInputsLine`): the folder they landed in, as the receiver names it,
@@ -458,9 +538,12 @@ export const workWords = {
   /** `stop_delegate`'s word on a stopped item whose workspace is gone. */
   stopGone: (ws: string) =>
     `Its workspace ${ws} is gone or archived: nothing is held.`,
-  /** What a session a stop is walking hears when it calls finish_item or starts more work (hub tree-stops.ts). */
+  /** What a session a stop is walking hears when it calls finish_item: its files are copied as its workspace closes, and what it handed in goes with the stop's report (hub work-items.ts `finishable`). */
+  stoppingFinish: (hasProject: boolean) =>
+    `This session is being stopped, so nothing is landed. ${hasProject ? "This report and what is in $TMPDIR/outputs/ are kept for your parent." : "This report is kept for your parent."} There is nothing left to do: end your turn.`,
+  /** What a session a stop is walking hears when it starts more work (hub tree-stops.ts). */
   stoppingRefused:
-    "This session is being stopped: every delegate under it ends first, then it does. Nothing new starts and nothing is finished or landed meanwhile. End your turn.",
+    "This session is being stopped: every delegate under it ends first, then it does. Nothing new starts meanwhile. End your turn.",
   /** Who stopped an item again whose stop's end a new start took back, when its first stopper was not kept (hub tree-stops.ts `look`). */
   stopTakenBack:
     "its stop's end was taken back by a new start while its item was held",

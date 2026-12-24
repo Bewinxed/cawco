@@ -140,6 +140,8 @@ export const workspaceLane: ControlLane<
   | "workspaceDiscard"
   | "workspaceOutputs"
   | "hostOutputs"
+  | "outputRead"
+  | "outputsCarry"
   | "hostScratchRemove"
   | "workspaceWorkEnd"
   | "workspaceBundle"

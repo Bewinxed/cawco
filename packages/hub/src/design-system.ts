@@ -82,6 +82,7 @@ import { type TuneScales, tuneScalesOf } from "@cawco/core/stage-tune";
 import { askWords } from "@cawco/core/words/asks";
 import { lastLines } from "@cawco/core/words/helpers";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
+import { FOLDER_FILE_LIMIT } from "@cawco/core/workspace/controls";
 import {
   type BuiltTokens,
   buildTokens,
@@ -103,7 +104,6 @@ import type { HubLifetimeShape } from "./lifetime";
 import { awayProblem } from "./machine-answers";
 import { machineName } from "./machine-name";
 import {
-  FOLDER_FILE_LIMIT,
   folderContent,
   projectRoot,
   readFolderBytes,
