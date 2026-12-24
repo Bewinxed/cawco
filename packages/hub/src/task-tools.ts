@@ -349,7 +349,7 @@ const ROUTINE_SHAPE = {
     })
     .optional()
     .describe(
-      "Makes it a routine that starts on this schedule, its first run at once as a test; say why in your reply first, since the owner is told with what you said."
+      "Makes it a routine that starts on this schedule, its first run at once as a test."
     ),
   check: z
     .string()
@@ -848,6 +848,10 @@ const TASK_CREATE_SHAPE = {
   links: linksParameter(),
   fields: fieldsParameter(),
   ...ROUTINE_SHAPE,
+  // The one call the owner is told of (routines.ts `awaitWhy`).
+  on: ROUTINE_SHAPE.on.describe(
+    `${ROUTINE_SHAPE.on.description} Say why in your reply right before this call: the owner is told of it with those words, never with your thinking or what you said ahead of another call.`
+  ),
 };
 
 /**

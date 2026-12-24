@@ -1099,7 +1099,7 @@ export function createDelegationMcp(options: {
     name: string,
     input: Record<string, unknown>,
     cut?: AbortSignal,
-    toolUseId?: string
+    callId?: string
   ): Promise<CallToolResult> => {
     const started = startedBy(actor, name, cut);
     const entry =
@@ -1119,7 +1119,7 @@ export function createDelegationMcp(options: {
           ? {
               routines: options.routines,
               makesRoutines: makesRoutines(actor),
-              ...(toolUseId ? { callId: toolUseId } : {}),
+              ...(callId ? { callId } : {}),
             }
           : {}),
         writePlan: options.writePlan,
@@ -1273,6 +1273,8 @@ export function createDelegationMcp(options: {
     name: string,
     input: Record<string, unknown>,
     toolUseId: string | undefined,
+    /** The call's id on any harness that names it ({@link callIdOf}). */
+    callId: string | undefined,
     cut: AbortSignal
   ): Promise<CallToolResult | undefined> => {
     if (adminNames.has(name)) {
@@ -1288,7 +1290,7 @@ export function createDelegationMcp(options: {
       return await options.feedback.tool(actor, registryNames()).call(input);
     }
     if (options.tasks && TASK_TOOLS.has(name)) {
-      return await taskCall(actor, name, input, cut, toolUseId);
+      return await taskCall(actor, name, input, cut, callId);
     }
     return await groupCall(actor, name, input, toolUseId, cut);
   };
@@ -1372,7 +1374,7 @@ export function createDelegationMcp(options: {
         throw new Error(refusal(actor, name));
       }
       return handed(
-        (await route(actor, name, input, toolUseId, cut)) ??
+        (await route(actor, name, input, toolUseId, callId, cut)) ??
           (await sessionCall(actor, name, input, callId, cut))
       );
     } catch (error) {

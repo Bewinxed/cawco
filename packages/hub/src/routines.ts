@@ -454,6 +454,8 @@ const FAILED_ANSWER = new RegExp(
 /** A call of `task_result` or `finish_item`, under any harness's MCP prefix. */
 const RESULT_CALL = /(?:^|__|_)task_result$/u;
 const FINISH_CALL = /(?:^|__|_)finish_item$/u;
+/** A harness's own look-up of a tool's schema, which comes between what is said ahead of a call and the call. */
+const TOOL_LOOKUP = /^tool_?search$/iu;
 /** A call of `task_create` that may make a routine. */
 const CREATE_CALL = /(?:^|__|_)task_create$/u;
 /** Paragraphs in what a turn said: the last one before a `task_create` call is why it was made. */
@@ -2229,7 +2231,7 @@ export const createRoutines = ({
 
   // --- where a routine was made, and telling you -------------------------------------
 
-  /** What each session's turn said last: why a routine it makes now was made. Cleared at its turn's end. */
+  /** What each session said since its last other call: why a routine it makes now was made. Cleared at its turn's end. */
   const turnText = new Map<string, string>();
   /** `task_create` calls read off a session's frames before their routine was made. */
   const callsSeen = new Map<string, { callId: string; why: string | null }[]>();
@@ -2271,27 +2273,40 @@ export const createRoutines = ({
     return taken;
   };
 
-  /** Every session's frames: a `task_create` call reads what was said before it as the why of the routine it made. */
+  /**
+   * Every session's frames: a `task_create` call reads what was said right
+   * before it as the why of the routine it made. Words another call came
+   * after were about that one (2026-12-18: a session gave its why in its
+   * thinking, and the notice quoted what it had said several calls before);
+   * a subagent's are not the session's.
+   */
   const heard = (instanceId: string, neutral: NeutralMessage): void => {
     if (neutral.type === "result") {
       madeTurnOver(instanceId);
       return;
     }
-    if (neutral.type !== "assistant") {
+    if (neutral.type !== "assistant" || neutral.parent_tool_use_id) {
       return;
     }
-    const words: string[] = [];
     for (const block of neutral.message.content) {
-      if (block.type === "text") {
-        words.push(block.text);
-      } else if (block.type === "tool_use" && CREATE_CALL.test(block.name)) {
-        const first = words.join("\n").trim() || turnText.get(instanceId);
-        createSeen(instanceId, block.id, first ? paragraphOf(first) : null);
+      if (block.type === "text" && block.text.trim()) {
+        turnText.set(instanceId, block.text);
+      } else if (block.type === "tool_use") {
+        called(instanceId, block);
       }
     }
-    const text = words.join("\n").trim();
-    if (text) {
-      turnText.set(instanceId, text);
+  };
+
+  /** A call on a session's frame: a `task_create` reads the words said right before it; any other but a tool's look-up ends them. */
+  const called = (
+    instanceId: string,
+    { id, name }: { id: string; name: string }
+  ): void => {
+    if (CREATE_CALL.test(name)) {
+      const last = turnText.get(instanceId);
+      createSeen(instanceId, id, last ? paragraphOf(last) : null);
+    } else if (!TOOL_LOOKUP.test(name)) {
+      turnText.delete(instanceId);
     }
   };
 
@@ -2331,9 +2346,9 @@ export const createRoutines = ({
     routineId: string,
     callId: string | undefined
   ): void => {
-    const seen = takeFrom(callsSeen, actor.id, (each) =>
-      callId === undefined ? true : each.callId === callId
-    );
+    // A call its harness names no id for is the newest seen: one before it made no routine.
+    const id = callId ?? callsSeen.get(actor.id)?.at(-1)?.callId;
+    const seen = takeFrom(callsSeen, actor.id, (each) => each.callId === id);
     if (seen) {
       madeWhy(routineId, seen.why);
       return;
