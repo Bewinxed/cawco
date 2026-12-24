@@ -38,13 +38,22 @@
   const { flow } = $derived(signing);
   const paste = $derived(flow instanceof SigninFlow ? flow : null);
   const device = $derived(flow instanceof DeviceFlow ? flow : null);
+  const { approving } = $derived(signing);
+  /** The provider's page, whose approval comes back by itself. */
+  const link = $derived(flow?.waits ? flow.url : null);
   const problem = $derived(
     signing.problem === null ? null : quotedScreen(signing.problem)
   );
   /** The code was tried and refused: a new one is what puts it right. */
   const spent = $derived(paste !== null && paste.url === null);
   /** The way on, as the machine's sentence ends with it: said over it already. */
-  const AGAIN = / Open the sign-in link again(?: for a new code)?\.$/u;
+  const AGAIN =
+    / Open the sign-in link again(?: for a new code)?(?: \(\d{3}\))?\.$/u;
+  /** Why, under it: the last thing the sign-in's own screen said, else the machine's sentence. */
+  const reason = $derived(
+    problem?.lines?.split("\n").at(-1)?.trim() ||
+      (spent ? problem?.sentence.replace(AGAIN, "") : undefined)
+  );
   const uid = $props.id();
 
   let field = $state<HTMLInputElement | null>(null);
@@ -86,34 +95,42 @@
 </script>
 
 <div class="flex min-w-0 flex-col items-start gap-groups">
-  {#if paste && (paste.waits || (paste.phase === "opening" && !paste.url))}
+  {#if approving}
     <p
       class="mark-line m-0 flex items-center gap-items text-tx-2 type-body motion-safe:animate-ns-sec"
       role="status"
     >
-      <LiveDot />
+      <LiveDot status={link ? "needs" : "working"} />
       <span>{waits ? words.startsOnceApproved : words.waiting}</span>
     </p>
-    {#if paste.waits && paste.url}
+    {#if link}
       <div
         class="flex flex-wrap items-center gap-items motion-safe:animate-ns-sec"
       >
         <Button
-          href={paste.url}
+          href={link}
           icon={IconArrowUpRight}
           label={words.openAgain}
           rel="noopener noreferrer"
           target="_blank"
           variant="neutral"
         />
-        <Button
-          href={paste.byCode ?? undefined}
-          label={words.useCode}
-          onclick={() => paste.useCode()}
-          rel="noopener noreferrer"
-          target="_blank"
-          variant="ghost"
-        />
+        {#if paste}
+          <Button
+            href={paste.byCode ?? undefined}
+            label={words.useCode}
+            onclick={() => paste.useCode()}
+            rel="noopener noreferrer"
+            target="_blank"
+            variant="ghost"
+          />
+        {:else}
+          <Button
+            label={words.useCode}
+            onclick={() => device?.useCode()}
+            variant="ghost"
+          />
+        {/if}
       </div>
     {/if}
   {:else if paste?.url}
@@ -157,7 +174,7 @@
       <span
         class="mark-line flex items-center gap-items text-tx-2 type-meta num"
       >
-        <LiveDot />
+        <LiveDot status="needs" />
         <span>{accountsWords.device.enterWithin} {clock}</span>
       </span>
     </div>
@@ -192,14 +209,10 @@
       <p class="m-0 text-pretty wrap-anywhere text-danger type-body">
         {spent ? words.spent : problem.sentence}
       </p>
-      {#if spent}
-        <p class="m-0 text-pretty wrap-anywhere text-tx-2 type-meta">
-          {problem.sentence.replace(AGAIN, "")}
+      {#if reason}
+        <p class="m-0 text-pretty wrap-anywhere text-tx-2 type-body">
+          {reason}
         </p>
-      {/if}
-      {#if problem.lines}
-        <pre
-          class="m-0 text-tx-2 type-code whitespace-pre-wrap wrap-anywhere">{problem.lines}</pre>
       {/if}
     </div>
   {/if}

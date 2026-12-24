@@ -14,8 +14,8 @@ What a person meets between installing CawCo and their first agent at work (tsk-
 - An agent already signed in is picked before one that isn't, so a sign-in shows only where no agent can start.
 - The words stay where they were typed, at one height, from the first key to the moment they become the conversation's first message. A sign-in changes the line over them and what stands under them, the list of accounts to choose from included.
 - CawCo signs in for itself and leaves the terminal's Claude Code login where it is (the orchestrator's call, 23 December 2026). That is said beside the press: after it, the provider's page covers this one.
-- In a browser on the agent's computer, the approval comes back by itself; elsewhere a code goes as it is pasted. The request then starts with no further press.
-- A failure stands under the words, names its cause, and leaves them and the folder as they were. A computer on its way back leaves the screen alone.
+- In a browser on the agent's computer, the approval comes back by itself (Claude Code's and Codex's own listeners); elsewhere a code goes as it is pasted. The request then starts with no further press. The folders stay in view meanwhile; on a phone they give way to a code or a key.
+- A failure stands under the words, names its cause in the tool's own words where it has them, and leaves them and the folder as they were. A card pressed to install holds until the computer takes it or refuses. A computer on its way back leaves the screen alone.
 - Caw comes in once, as the first computer joins (the owner's earlier pick), onto the folder picked. The drawing is his ledge peek, already the product's.
 - Notifications and presence are asked after a session ended or asked something while the person was elsewhere, never here.
 - Widths: 390 and 1440, light and dark. On a phone with its keyboard up the folders give way to the words, the agent and the act.

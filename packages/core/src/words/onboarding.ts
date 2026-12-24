@@ -272,6 +272,11 @@ export const firstRunWords = {
   title: "Set up CawCo",
   skip: "Skip",
   back: "Back",
+  /** Before the first screen can be told: what is being read, the hub's computers, then the agents on the one there. */
+  reading: {
+    computers: "Reading your computers…",
+    agents: (machine: string) => `Reading the agents on ${machine}…`,
+  },
   ask: {
     title: "What do you want done first?",
     /** The field at rest: one plain request, in the folder it would run in. */
