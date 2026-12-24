@@ -25,7 +25,7 @@ import { type SentListener, type State, standBridge } from "./bridge";
 import { fillFields, trackFields } from "./fields";
 import { choiceOf, listenForPicks } from "./pick";
 import { asksIn } from "./trees";
-import { NOT_PRESSED } from "./witness";
+import { NOT_PRESSED, witness } from "./witness";
 
 /** What the document gives its state. */
 export interface PageStateDeps {
@@ -251,6 +251,7 @@ export function startPageState(deps: PageStateDeps): PageState {
       send,
     }),
     interacting: deps.interacting,
+    picks: witness.picks,
     picked: (choice) => artifact.state()[choice]?.options ?? [],
     refused: toldHost,
   });

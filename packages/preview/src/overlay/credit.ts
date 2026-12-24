@@ -19,6 +19,20 @@
  * - `value`, the text a field holds as he typed it, or the place the
  *   host's picker answered: that value alone.
  *
+ * On a decision page the house draws the cards, and a press in one gives
+ * none of these. Its two are:
+ *
+ * - `press`, one click or tap on an option, or its digit, as the overlay
+ *   takes it for a pick (pick.ts): that option taken, let go or toggled,
+ *   once, spent by the write it lets;
+ * - `typed`, the text the card's own field holds as he typed it: its note
+ *   (`note`), or his answer in his own words on Other's line (`words`), and
+ *   no other text. It stands until it is kept or he types on, however long
+ *   he rests before he leaves the field. The words let a pick go, so one
+ *   made after them ends it. Typed over a text that is neither what he typed
+ *   before nor what the page keeps, it is a script's in part, and lets
+ *   nothing ({@link Typed}).
+ *
  * A Send stands apart ({@link SEND}): a press on a Send control, or
  * ⌘/Ctrl+Enter.
  *
@@ -26,7 +40,7 @@
  * worker keeps no write of them from the page: only a pin's deletion with the
  * ink it stood on, as they rubbed that ink out ({@link unsaid}).
  */
-import type { ChoiceEntry } from "@cawco/core/choices";
+import { type ChoiceEntry, noteText } from "@cawco/core/choices";
 import { entryPin } from "@cawco/core/comments/model";
 import type { MapDoc } from "@cawco/core/doc-maps";
 import type { WriteOp } from "./doc-wire";
@@ -41,11 +55,15 @@ export const CREDIT_MS = 5000;
 /** The key a Send's press is credited under: no state key is it (core choices `CHOICE_ID` refuses a control character). */
 export const SEND = "\u0000send";
 
+/** A card's own fields: its note, and Other's line. */
+export type TypedField = "note" | "words";
+
 /** What one press lets the page write of one key. */
 type Credit =
   | { kind: "free" }
   | { kind: "options" }
-  | { kind: "option"; multiple: boolean; option: string }
+  | { kind: "option" | "press"; multiple: boolean; option: string }
+  | { kind: "typed"; field: TypedField; over: string; text: string }
   | { kind: "value"; value: unknown };
 
 /** One press the witness saw, as it tells the worker: each key it stands in, and what it lets of each. */
@@ -62,11 +80,26 @@ const creditOf = (said: unknown): Credit | null => {
     case "options":
       return { kind: "options" };
     case "option":
+    case "press":
       return "option" in said &&
         typeof said.option === "string" &&
         "multiple" in said &&
         typeof said.multiple === "boolean"
-        ? { kind: "option", option: said.option, multiple: said.multiple }
+        ? { kind: said.kind, option: said.option, multiple: said.multiple }
+        : null;
+    case "typed":
+      return "field" in said &&
+        (said.field === "note" || said.field === "words") &&
+        "over" in said &&
+        typeof said.over === "string" &&
+        "text" in said &&
+        typeof said.text === "string"
+        ? {
+            kind: "typed",
+            field: said.field,
+            over: said.over,
+            text: said.text,
+          }
         : null;
     case "value":
       return "value" in said ? { kind: "value", value: said.value } : null;
@@ -93,21 +126,74 @@ export const pressOf = (said: unknown): Press =>
       })
     : [];
 
-/** The presses standing now, by key, each stamped with when it was heard. */
-export type Credits = Map<string, { at: number; credit: Credit }[]>;
+/** What the person typed in one card's fields, not kept yet, and every note the page kept of the card: what a field may hold before he types on. */
+interface Typed {
+  kept: Set<string>;
+  note: string | null;
+  words: string | null;
+}
+
+/** What lets the page write now. */
+export interface Credits {
+  /** The presses standing, by key, each stamped with when it was heard. */
+  pressed: Map<string, { at: number; credit: Credit }[]>;
+  /** The cards typed in, or that keep a note, by key. */
+  typed: Map<string, Typed>;
+}
+export const noCredits = (): Credits => ({
+  pressed: new Map(),
+  typed: new Map(),
+});
+
+const typedAt = (credits: Credits, key: string): Typed => {
+  const held = credits.typed.get(key) ?? {
+    kept: new Set(),
+    note: null,
+    words: null,
+  };
+  credits.typed.set(key, held);
+  return held;
+};
 
 /** `press`, heard at `at` (`performance.now()`), kept among `credits`; those past {@link CREDIT_MS} let go. */
 export const credit = (credits: Credits, press: Press, at: number): void => {
-  for (const [key, held] of credits) {
+  const { pressed } = credits;
+  for (const [key, held] of pressed) {
     const fresh = held.filter((one) => at - one.at < CREDIT_MS);
     if (fresh.length === 0) {
-      credits.delete(key);
+      pressed.delete(key);
     } else {
-      credits.set(key, fresh);
+      pressed.set(key, fresh);
     }
   }
   for (const { key, credit: one } of press) {
-    credits.set(key, [...(credits.get(key) ?? []), { at, credit: one }]);
+    if (one.kind === "typed") {
+      const held = typedAt(credits, key);
+      const over = one.over.trim();
+      const his =
+        over === "" || one.over === held[one.field] || held.kept.has(over);
+      held[one.field] = his ? one.text : null;
+    } else {
+      pressed.set(key, [...(pressed.get(key) ?? []), { at, credit: one }]);
+    }
+  }
+};
+
+/** Card `key` stands as `entry` in the page's doc now, whoever wrote it: its note may be typed on, and a pick ends the words he left on Other's line. */
+export const stands = (
+  credits: Credits,
+  key: string,
+  entry: ChoiceEntry
+): void => {
+  if (!(entry.note || credits.typed.has(key))) {
+    return;
+  }
+  const held = typedAt(credits, key);
+  if (entry.note) {
+    held.kept.add(entry.note.trim());
+  }
+  if (entry.options.length > 0) {
+    held.words = null;
   }
 };
 
@@ -153,11 +239,19 @@ const lets = (
 ): boolean => {
   const was = before?.options ?? [];
   const options = !sameJson(was, after.options);
+  const value = !sameJson(before?.value ?? null, after.value);
+  if (one.kind === "typed") {
+    return one.field === "words"
+      ? after.ownWords === true &&
+          after.options.length === 0 &&
+          after.note === noteText(one.text.trim())
+      : !(options || value || after.ownWords) &&
+          after.note === noteText(one.text);
+  }
   // A pick lets his own words go (core `changedEntry`): only words given are a note's change.
   const note =
     (before?.note ?? null) !== after.note ||
     (!before?.ownWords && after.ownWords === true);
-  const value = !sameJson(before?.value ?? null, after.value);
   switch (one.kind) {
     case "options":
       return true;
@@ -166,6 +260,7 @@ const lets = (
         !options || (after.ownWords === true && after.options.length === 0)
       );
     case "option":
+    case "press":
       return (
         !(note || value) &&
         toggled(was, after.options, one.option, one.multiple)
@@ -177,12 +272,36 @@ const lets = (
   }
 };
 
+/** Whether what he typed in card `key`, not kept yet, lets `before` become `after`; kept with it, it lets nothing more. */
+const typedLets = (
+  credits: Credits,
+  key: string,
+  before: ChoiceEntry | undefined,
+  after: ChoiceEntry
+): boolean => {
+  const held = credits.typed.get(key);
+  for (const field of ["note", "words"] as const) {
+    const text = held?.[field] ?? null;
+    if (
+      held &&
+      text !== null &&
+      lets({ kind: "typed", field, over: "", text }, before, after)
+    ) {
+      held.kept.add(text.trim());
+      held[field] = null;
+      return true;
+    }
+  }
+  return false;
+};
+
 /**
  * Whether the presses standing now let the page write `after` over
  * `before` at `key`, at `at`: one of them does. A write that takes a key
  * out of `state` (`after` undefined) none lets: a page clears a pick by
  * writing it with no option. A press on a field is credited by its name
  * alone, so it lets its own key among several of that name (field-key.ts).
+ * A card's `press` and what he typed there are spent by the write they let.
  */
 export const credited = (
   credits: Credits,
@@ -190,22 +309,33 @@ export const credited = (
   before: ChoiceEntry | undefined,
   after: ChoiceEntry | undefined,
   at: number
-): boolean =>
-  after !== undefined &&
-  [...credits].some(
-    ([name, held]) =>
-      keyIsOf(key, name) &&
-      held.some(
-        (one) => at - one.at < CREDIT_MS && lets(one.credit, before, after)
-      )
-  );
+): boolean => {
+  if (after === undefined) {
+    return false;
+  }
+  for (const [name, held] of credits.pressed) {
+    const one = keyIsOf(key, name)
+      ? held.find(
+          ({ at: heard, credit: given }) =>
+            at - heard < CREDIT_MS && lets(given, before, after)
+        )
+      : undefined;
+    if (one) {
+      if (one.credit.kind === "press") {
+        held.splice(held.indexOf(one), 1);
+      }
+      return true;
+    }
+  }
+  return typedLets(credits, key, before, after);
+};
 
 /** Whether a Send's press stands now, at `at`; spent as it is read, so one press sends once. */
 export const sendPressed = (credits: Credits, at: number): boolean => {
-  const held = (credits.get(SEND) ?? []).filter(
+  const held = (credits.pressed.get(SEND) ?? []).filter(
     (one) => at - one.at < CREDIT_MS
   );
-  credits.delete(SEND);
+  credits.pressed.delete(SEND);
   return held.length > 0;
 };
 

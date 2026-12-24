@@ -70,6 +70,8 @@ export interface PickWiring {
   interacting: () => boolean;
   /** The options a choice holds picked now. */
   picked: (choice: string) => readonly string[];
+  /** The press on a card's option just heard is a pick: the witness lets it through ({@link press}). */
+  picks: () => void;
   /** A refused write, which the host and the page were already told of. */
   refused: () => void;
 }
@@ -122,6 +124,7 @@ function press(option: Element, wiring: PickWiring): void {
   } else {
     next = current.includes(value) ? null : value;
   }
+  wiring.picks();
   wiring.choose(choice, next).catch(wiring.refused);
 }
 

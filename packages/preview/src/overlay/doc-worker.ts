@@ -86,8 +86,10 @@ import {
   canonical,
   credit,
   credited,
+  noCredits,
   pressOf,
   sendPressed,
+  stands,
   unsaid,
 } from "./credit";
 import {
@@ -132,7 +134,7 @@ const SYNC_PATH =
 const TRAILING_SLASH = /\/$/u;
 
 /** The presses the witness told of, standing now. */
-const credits: Credits = new Map();
+const credits: Credits = noCredits();
 /** When the witness last told of a press that rubs ink out (`performance.now()`). */
 let rubbedAt = Number.NEGATIVE_INFINITY;
 
@@ -268,6 +270,11 @@ const watch = (own: Doc, at: number) => {
       return;
     }
     const { set, deleted } = changesOf(transaction, named);
+    if ("state" in set) {
+      for (const [key, entry] of Object.entries(set.state)) {
+        stands(credits, key, entry as ChoiceEntry);
+      }
+    }
     if (Object.keys(set).length > 0 || Object.keys(deleted).length > 0) {
       post({
         type: "changes",
