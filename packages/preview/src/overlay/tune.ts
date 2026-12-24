@@ -215,11 +215,14 @@ import {
 } from "./tune-proofs";
 import {
   drawnAtRest,
+  type Handed,
   handedAtRestSteps,
   handedTo,
   measuredAt,
   type RestAsk,
+  type RestOf,
   readAtRestSteps,
+  type Untracked,
   valuesAtRestSteps,
 } from "./tune-rest";
 import { atTheirEnd, transitionsOf, untilAtRest } from "./tune-settled";
@@ -3900,13 +3903,50 @@ export function startTune(deps: TuneDeps) {
     heard();
   };
 
-  /** The values the pointer moves read at rest, into `said`, in slices of their own (tune-rest.ts), each read of the cascade and each box measured a step; once more where one is made of a custom property no probe read yet. False once a newer pick began. */
+  /**
+   * `read`'s answer with each custom property the pointer moves of what it
+   * reads told: one no probe reads yet goes in what it is given to say so
+   * in, is tracked by the next build, and `read` is made again. Left out, a
+   * box like the element took the value it has under the pointer. In the
+   * task `read` ends in; null once a newer pick began.
+   */
+  const tracked = async <T>(
+    el: Element,
+    live: () => boolean,
+    read: (met: Untracked[]) => Promise<T | null>
+  ): Promise<T | null> => {
+    const asked: Untracked[] = [];
+    for (;;) {
+      const met: Untracked[] = [];
+      const answer = await read(met);
+      const due = met.filter(
+        ({ name, root }) =>
+          !asked.some((one) => one.name === name && one.root === root)
+      );
+      if (answer === null || due.length === 0) {
+        return answer;
+      }
+      asked.push(...due);
+      for (const { name, root } of due) {
+        cascade.want(root, name);
+      }
+      if (!(
+        (await between(live)) &&
+        (await ready(el, live)) &&
+        (await rested(el, live))
+      )) {
+        return null;
+      }
+    }
+  };
+
+  /** The values the pointer moves read at rest, into `said`, in slices of their own (tune-rest.ts), each read of the cascade and each box measured a step. False once a newer pick began. */
   const restRead = async (
     el: Element,
     said: Read,
     live: () => boolean
   ): Promise<boolean> => {
-    const readNow = () =>
+    const done = await tracked(el, live, (met) =>
       probing(() =>
         sliced(
           stepsAsPage(
@@ -3915,7 +3955,8 @@ export function startTune(deps: TuneDeps) {
               envFor(),
               el,
               said,
-              cascade.outside(el.ownerDocument)
+              cascade.outside(el.ownerDocument),
+              met
             ),
             HANDED
           ),
@@ -3923,25 +3964,9 @@ export function startTune(deps: TuneDeps) {
           restTurn(el, live),
           readAtRestSteps
         )
-      );
-    const wanted = await readNow();
-    if (wanted === null) {
-      return false;
-    }
-    if (wanted.length > 0) {
-      for (const one of wanted) {
-        cascade.want(one.root, one.name);
-      }
-      if (!(
-        (await between(live)) &&
-        (await ready(el, live)) &&
-        (await rested(el, live)) &&
-        (await readNow()) !== null
-      )) {
-        return false;
-      }
-    }
-    return between(live);
+      )
+    );
+    return done !== null && (await between(live));
   };
 
   /** Tasks 1 and 2: what sets each of `el`'s values and what would stand behind it, as its parts; null once a newer pick began. */
@@ -4766,8 +4791,9 @@ export function startTune(deps: TuneDeps) {
   /** What `asks` read of the chosen element that the pointer moves, as it is at rest (tune-rest.ts): as steps a slicer cuts apart, each read as the page has the element. */
   const handedOnSteps = (
     one: Pick<Chosen, "el" | "read">,
-    asks: readonly RestAsk[]
-  ): Steps<Map<string, string>> =>
+    asks: readonly RestAsk[],
+    { had, met }: Omit<RestOf, "read">
+  ): Steps<Handed> =>
     stepsAsPage(
       [one.el],
       handedAtRestSteps(
@@ -4775,15 +4801,29 @@ export function startTune(deps: TuneDeps) {
         one.el,
         cascade.outside(one.el.ownerDocument),
         asks,
-        one.read
+        { had, met, read: one.read }
       ),
       HANDED
+    );
+
+  /** What `asks` read of the chosen element that the pointer moves, `had` told before, whole for the task this returns in: the pointer may have come to the element since. Null once a newer pick began. */
+  const handedNow = (
+    one: Chosen,
+    asks: readonly RestAsk[],
+    had: Handed,
+    live: () => boolean
+  ): Promise<Handed | null> =>
+    tracked(one.el, live, (met) =>
+      probing(() =>
+        sliced(handedOnSteps(one, asks, { had, met }), live, frames.settled)
+      )
     );
 
   /** What each of `measures` computes to as it would on the chosen element at rest, by key: read a batch at a time in one box, whose making alone reads the element. */
   const measured = function* (
     one: Pick<Chosen, "el" | "read">,
-    measures: readonly Measure[]
+    measures: readonly Measure[],
+    met: Untracked[]
   ): Steps<Map<string, string>> {
     const { el } = one;
     const values = new Map<string, string>();
@@ -4795,10 +4835,13 @@ export function startTune(deps: TuneDeps) {
       each.map((text) => ({ longhand, text }))
     );
     // What the box is handed read first, a read of the cascade or a box measured a step.
-    const handed = yield* handedOnSteps(one, asks);
+    const handed = yield* handedOnSteps(one, asks, { met });
     const box = asPage(
       [el],
-      () => boxLike(el, cascade.outside(el.ownerDocument), texts, { handed }),
+      () =>
+        boxLike(el, cascade.outside(el.ownerDocument), texts, {
+          handed: handedTo(handed, asks),
+        }),
       HANDED
     );
     try {
@@ -4819,10 +4862,15 @@ export function startTune(deps: TuneDeps) {
   };
 
   /** Task 4b: who moves, each proven source's declarations on a measure node (its steps resolved there); a source whose value doesn't move is beaten. */
-  const movedSteps = function* (one: Chosen, jobs: GivenJob[]): Steps<true> {
+  const movedSteps = function* (
+    one: Chosen,
+    jobs: GivenJob[],
+    met: Untracked[]
+  ): Steps<true> {
     const moved = yield* measured(
       one,
-      asPage([one.el], () => jobMeasures(one.el, jobs), PART_NAMES)
+      asPage([one.el], () => jobMeasures(one.el, jobs), PART_NAMES),
+      met
     );
     for (const job of jobs) {
       const part = one.parts[Number(job.key.split(":")[0])];
@@ -4979,7 +5027,9 @@ export function startTune(deps: TuneDeps) {
     // With what each source makes of a step that isn't the step itself, in the same box.
     const values =
       (await between(live, frames.settled)) &&
-      (await sliced(offeredMeasures(one), live, frames.settled));
+      (await tracked(one.el, live, (met) =>
+        probing(() => sliced(offeredMeasures(one, met), live, frames.settled))
+      ));
     if (!values) {
       return null;
     }
@@ -5000,8 +5050,9 @@ export function startTune(deps: TuneDeps) {
       return null;
     }
     if (!(
-      (await sliced(movedSteps(one, jobs), live, frames.settled)) &&
-      (await between(live, frames.settled))
+      (await tracked(one.el, live, (met) =>
+        probing(() => sliced(movedSteps(one, jobs, met), live, frames.settled))
+      )) && (await between(live, frames.settled))
     )) {
       return null;
     }
@@ -5027,11 +5078,14 @@ export function startTune(deps: TuneDeps) {
   };
 
   /** The steps resolved where the element resolves them, with what each source makes of a step that isn't the step itself, in one box: the measures made as a step of their own, the slice's clock running over them too. */
-  const offeredMeasures = function* (one: Chosen): Steps<Map<string, string>> {
+  const offeredMeasures = function* (
+    one: Chosen,
+    met: Untracked[]
+  ): Steps<Map<string, string>> {
     const given = yield* givenMeasures(one);
     const measures = [...stepMeasures(one.scales), ...given];
     yield;
-    return yield* measured(one, measures);
+    return yield* measured(one, measures, met);
   };
 
   /** The measures of what each source the host offers gives its part's side (tune-given.ts), each once: a source a step, each ask reading the conditions it stands under (a WebKit pick's offers asked in one step was 13 to 16 ms). */
@@ -5493,22 +5547,33 @@ export function startTune(deps: TuneDeps) {
       HANDED
     );
     const fromParent = inherited.filter((each) => !sheet.includes(each));
-    const read = await probing(() =>
-      sliced(
-        atRestSteps(one, fromParent, [
-          ...restAsksOf(inMeasure),
-          ...restAsksOf(onEl, beside),
-          ...restAsksOf(sheet),
-        ]),
-        live,
-        frames.settled
+    const read = await tracked(el, live, (met) =>
+      probing(() =>
+        sliced(
+          atRestSteps(
+            one,
+            fromParent,
+            [
+              ...restAsksOf(inMeasure),
+              ...restAsksOf(onEl, beside),
+              ...restAsksOf(sheet),
+            ],
+            met
+          ),
+          live,
+          frames.settled
+        )
       )
     );
     if (!(read && (await between(live, frames.settled)))) {
       return null;
     }
     const { handed, inheritedAt } = read;
-    const inBox = measuredFallbacks(one, inMeasure, handed);
+    const toBox = await handedNow(one, restAsksOf(inMeasure), handed, live);
+    if (!toBox) {
+      return null;
+    }
+    const inBox = measuredFallbacks(one, inMeasure, toBox);
     const tried = await triedFallbacks(one, onEl, { beside, handed }, live);
     if (!tried) {
       return null;
@@ -5526,10 +5591,15 @@ export function startTune(deps: TuneDeps) {
       ...inBox,
       ...tried,
     ];
-    if (sheet.length > 0 && !(await between(live, frames.settled))) {
-      return null;
+    if (sheet.length > 0) {
+      const toSheet =
+        (await between(live, frames.settled)) &&
+        (await handedNow(one, restAsksOf(sheet), handed, live));
+      if (!toSheet) {
+        return null;
+      }
+      said.push(...sheetFallbacks(one, sheet, toSheet));
     }
-    said.push(...sheetFallbacks(one, sheet, handed));
     one.stays = staysOf(one, said);
     return fallbacksBySide(said);
   };
@@ -5538,7 +5608,7 @@ export function startTune(deps: TuneDeps) {
   const measuredFallbacks = (
     { el }: Chosen,
     asks: readonly FallbackAsk[],
-    handed: ReadonlyMap<string, string>
+    handed: Handed
   ): Fallen[] => {
     if (asks.length === 0) {
       return [];
@@ -5566,17 +5636,18 @@ export function startTune(deps: TuneDeps) {
 
   /** What `asks` compute to on the chosen element, or a box like it, with what stands `beside` each and what it reads `handed` at rest: those whose names stand apart at once, a round a task. Null once a newer pick began. */
   const triedFallbacks = async (
-    { el }: Chosen,
+    one: Chosen,
     asks: readonly FallbackAsk[],
     {
       beside,
       handed,
     }: {
       beside: ReadonlyMap<FallbackAsk, [string, string][]>;
-      handed: ReadonlyMap<string, string>;
+      handed: Handed;
     },
     live: () => boolean
   ): Promise<Fallen[] | null> => {
+    const { el } = one;
     const outside = cascade.outside(el.ownerDocument);
     const out: Fallen[] = [];
     const tries = asks.map((ask) => ({
@@ -5594,6 +5665,10 @@ export function startTune(deps: TuneDeps) {
         round.map(({ ask }) => ask),
         beside
       );
+      const now = await handedNow(one, texts, handed, live);
+      if (!now) {
+        return null;
+      }
       // Computed in a box like the element, nothing of its own drawing is read; on the element itself, every side it draws would stand beside what is tried.
       const alike = asPage(
         [el],
@@ -5602,7 +5677,7 @@ export function startTune(deps: TuneDeps) {
       );
       const values = asPage(
         [el],
-        () => computedApart(el, outside, round, handedTo(handed, texts)),
+        () => computedApart(el, outside, round, handedTo(now, texts)),
         alike ? HANDED : null
       );
       for (const [at, { ask }] of round.entries()) {
@@ -5627,8 +5702,9 @@ export function startTune(deps: TuneDeps) {
   const atRestSteps = function* (
     one: Chosen,
     inherited: readonly FallbackAsk[],
-    asks: readonly RestAsk[]
-  ): Steps<{ handed: Map<string, string>; inheritedAt: Map<string, string> }> {
+    asks: readonly RestAsk[],
+    met: Untracked[]
+  ): Steps<{ handed: Handed; inheritedAt: Map<string, string> }> {
     const { el } = one;
     const parent = flatParent(el);
     const inheritedAt = parent
@@ -5638,19 +5714,20 @@ export function startTune(deps: TuneDeps) {
             envFor(),
             parent,
             cascade.outside(el.ownerDocument),
-            inherited.map(({ longhand }) => longhand)
+            inherited.map(({ longhand }) => longhand),
+            met
           ),
           [...HANDED, ...inherited.map(({ longhand }) => longhand)]
         )
       : new Map<string, string>();
-    return { handed: yield* handedOnSteps(one, asks), inheritedAt };
+    return { handed: yield* handedOnSteps(one, asks, { met }), inheritedAt };
   };
 
   /** What `asks`, inheriting values the browser's own sheet sets on the chosen element, fall to, what they read of it `handedAll` at rest: each computed on the element itself, which no box like it stands in, as it computes from its parent. */
   const sheetFallbacks = (
     one: Chosen,
     asks: readonly FallbackAsk[],
-    handedAll: ReadonlyMap<string, string>
+    handedAll: Handed
   ): Fallen[] => {
     if (asks.length === 0) {
       return [];
@@ -7432,7 +7509,7 @@ export function startTune(deps: TuneDeps) {
     const on = standsOn(one, part, source, part.traced?.link ?? 0);
     const job = changeJob(part, one.holds.on(on, gives));
     return (
-      finished(measured(one, jobMeasures(one.el, [job]))).get(job.key) ||
+      finished(measured(one, jobMeasures(one.el, [job]), [])).get(job.key) ||
       undefined
     );
   };

@@ -119,7 +119,7 @@ export interface Read {
   runnersUp: Map<string, Link>;
   /** Each chain element's slot reads, where the element's root has a utilities block. */
   trials: Map<Element, Trials>;
-  /** What the element computed for each longhand before it was marked. */
+  /** What the element computes for each longhand: as the read found it, then at rest (tune-rest.ts `readAtRestSteps`). */
   values: Map<string, string>;
   /** Custom properties a hop met that its root's closure missed: the next build tracks them. */
   wanted: { name: string; root: Root }[];
@@ -804,25 +804,23 @@ class Reader {
   /**
    * Step 6: a value settled away from `start` must compute at `start` what
    * it computes where it settled. Where Tune draws on an element of the
-   * walk, the comparison starts above the highest one drawn (3.5a.6).
+   * walk, the comparison starts above the highest one drawn (3.5a.6). Both
+   * asked as this step finds the element: a value read before the marks went
+   * on, under a pointer that has gone since, computed otherwise than its
+   * setter with nothing of the pointer's left to say why, and a shadow the
+   * read had settled was the agent's.
    */
-  guard(start: Element, link: Link, path: Element[], before?: string): boolean {
+  guard(start: Element, link: Link, path: Element[]): boolean {
     return (
       link.holder === start ||
-      this.computesSame(start, link, path, before) ||
+      this.computesSame(start, link, path) ||
       this.pointerOn(start, link.name, path)
     );
   }
 
   /** Whether `link`'s value computes at `start` (above the highest element drawn on) what it computes where it settled. */
-  private computesSame(
-    start: Element,
-    link: Link,
-    path: Element[],
-    before?: string
-  ): boolean {
+  private computesSame(start: Element, link: Link, path: Element[]): boolean {
     let from = start;
-    let clean = before;
     const drawnAt = path.findLastIndex((one) => this.env.drawn(one, link.name));
     if (drawnAt >= 0) {
       const above = path[drawnAt + 1] ?? null;
@@ -830,16 +828,13 @@ class Reader {
         return true;
       }
       from = above;
-      clean = undefined;
     }
     const installed = this.installed(start);
     if (!installed) {
       return false;
     }
     const doc = start.ownerDocument;
-    const here = (
-      clean ?? this.styleOf(from).getPropertyValue(link.name)
-    ).trim();
+    const here = this.styleOf(from).getPropertyValue(link.name).trim();
     if (!link.holder) {
       const side = BORDER_WIDTH.exec(link.name)?.[1];
       if (side) {
@@ -899,12 +894,12 @@ class Reader {
   }
 
   /** One longhand's chain from `el`: the walk, then each variable hop at the element holding the link before it. */
-  answer(el: Element, longhand: string, before: string | undefined): Answer {
+  answer(el: Element, longhand: string): Answer {
     const links: Link[] = [];
     let start = el;
     let { link, path, unseen } = this.walk(longhand, el);
     for (let hop = 0; ; hop += 1) {
-      const why = unseen ?? this.doubt(el, start, link, path, hop, before);
+      const why = unseen ?? this.doubt(el, start, link, path, hop);
       if (why) {
         return { kind: "unseen", reason: why, links };
       }
@@ -934,10 +929,9 @@ class Reader {
     start: Element,
     link: Link,
     path: Element[],
-    hop: number,
-    before: string | undefined
+    hop: number
   ): string | null {
-    if (!this.guard(start, link, path, hop === 0 ? before : undefined)) {
+    if (!this.guard(start, link, path)) {
       return `${link.name} computes otherwise at ${hop === 0 ? "the element" : "the link"} than where the read settled it`;
     }
     if (!this.live(link)) {
@@ -1142,7 +1136,7 @@ export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
   const answers = new Map<string, Answer>();
   // 1. Clean reads: the element's values at rest; the read began once no transition or animation that ends ran on its chain (tune-settled.ts `untilAtRest`).
   const clean = getComputedStyle(el);
-  const before = new Map(
+  const values = new Map(
     LONGHANDS.map((one) => [one, clean.getPropertyValue(one)])
   );
   yield;
@@ -1169,7 +1163,7 @@ export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
     unmark = markAt(env, marks, (one) => !one.pays);
     yield* restyled();
     for (const longhand of LONGHANDS) {
-      answers.set(longhand, reader.answer(el, longhand, before.get(longhand)));
+      answers.set(longhand, reader.answer(el, longhand));
       yield;
     }
   } finally {
@@ -1184,7 +1178,7 @@ export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
     owns: new Map(),
     runnersUp: new Map(),
     trials: new Map(),
-    values: before,
+    values,
     wanted: reader.wanted,
   };
 }
@@ -1646,7 +1640,7 @@ function* readMarkedSteps(
   for (const el of els) {
     const answers = new Map<string, Answer>();
     for (const longhand of longhands) {
-      answers.set(longhand, reader.answer(el, longhand, undefined));
+      answers.set(longhand, reader.answer(el, longhand));
     }
     out.set(el, {
       answers,
