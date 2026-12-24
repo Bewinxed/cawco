@@ -182,6 +182,7 @@ import {
   templateHolding,
   templateStages,
   templateText,
+  type Workers,
   withRetiredMoverAsSession,
 } from "./stages";
 import {
@@ -215,6 +216,7 @@ import {
   inArchive,
   lifeOf,
   NO_STAGE,
+  stageWorkedIn,
   type TaskChange,
   TRAILERS,
   taskFileIn,
@@ -2415,6 +2417,30 @@ export const createTasks = (store: TaskStore) => {
       .attempts(projectId)
       .some((item) => item.taskId === id && isLive(item.state));
 
+  /** What can work on task `id`, its file at `path`, once it is in an active stage, and where its last attempt worked (stages.ts `Workers`). */
+  const workersOn = async (
+    projectId: string,
+    id: string,
+    path: string,
+    stages: Stages
+  ): Promise<Workers> => {
+    const workers = {
+      live: liveAt(projectId, id),
+      dispatches: dispatches(projectId),
+    };
+    const last = store.attempts(projectId).find((item) => item.taskId === id);
+    if (!last) {
+      return workers;
+    }
+    const folder = await folderFileTimes(projectId, "tasks");
+    const entry =
+      folder instanceof ElysiaStatus ? undefined : folder.times.get(path);
+    const workedIn =
+      entry &&
+      stageWorkedIn(historyOf(entry), stages, last.endedAt?.getTime() ?? null);
+    return workedIn === undefined ? workers : { ...workers, workedIn };
+  };
+
   /** The project's tracker; refused for a project the hub does not keep. */
   const known = (projectId: string) => {
     const project = store.project(projectId);
@@ -3846,10 +3872,11 @@ export const createTasks = (store: TaskStore) => {
         foundInNamed: foundAt && { label: foundAt.label, href: foundAt.href },
         sendBack:
           (stages &&
-            sendBackOf(stages, stage, {
-              live: flags.liveAttempt,
-              dispatches: dispatches(projectId),
-            })) ??
+            sendBackOf(
+              stages,
+              stage,
+              await workersOn(projectId, taskId(number), path, stages)
+            )) ??
           null,
       },
       times[0],
@@ -4220,15 +4247,16 @@ export const createTasks = (store: TaskStore) => {
     id: string,
     from: string,
     to: string,
-    actor: TaskActor
+    actor: TaskActor,
+    workers: Workers = {
+      live: liveAt(projectId, id),
+      dispatches: dispatches(projectId),
+    }
   ) => {
     if (actor.mover === "hub" || actor.tracker !== undefined) {
       return;
     }
-    const nobody = nobodyProblem(stages, id, from, to, {
-      live: liveAt(projectId, id),
-      dispatches: dispatches(projectId),
-    });
+    const nobody = nobodyProblem(stages, id, from, to, workers);
     return nobody
       ? problem(409, { code: "task-stage-nobody", detail: nobody })
       : undefined;
@@ -4250,11 +4278,14 @@ export const createTasks = (store: TaskStore) => {
     {
       asClose = false,
       reason,
+      workers,
     }: {
       /** A close as a duplicate: any filer may make it, so the stage is checked as the hub's own moves are. */
       asClose?: boolean;
       /** Why, as the mover gave it. */
       reason?: string;
+      /** What can work on it in an active stage. */
+      workers?: Workers;
     } = {}
   ) => {
     const from = doc.read().fields.stage ?? "";
@@ -4280,7 +4311,7 @@ export const createTasks = (store: TaskStore) => {
               live: liveAt(projectId, id),
               ...(reason ? { reason } : {}),
             })
-      ) ?? refuseNobody(projectId, stages, id, from, to, actor);
+      ) ?? refuseNobody(projectId, stages, id, from, to, actor, workers);
     if (refused) {
       return refused;
     }
@@ -5022,6 +5053,7 @@ export const createTasks = (store: TaskStore) => {
     }
     const moved = moveTo(projectId, doc, id, stages, to, actor, {
       ...(why ? { reason: why } : {}),
+      workers: await workersOn(projectId, id, doc.path, stages),
     });
     if (moved instanceof ElysiaStatus) {
       return moved;

@@ -518,6 +518,8 @@ export interface Workers {
   dispatches: boolean;
   /** An attempt at the task is starting or running. */
   live: boolean;
+  /** The active stage its last attempt worked in (task-history.ts `stageWorkedIn`); undefined when it had none. */
+  workedIn?: string;
 }
 
 /** Whether anything works on a task in `stage`: its live attempt, the stage's `runs:`, or the project's dispatch. */
@@ -526,8 +528,9 @@ const worked = (stage: Stage, workers: Workers): boolean =>
 
 /**
  * Where you send back a task waiting on you (in a stage of kind `you`), and
- * who takes it up there: the nearest stage before its own of kind active
- * the moves allow you, when something works on it there (its live attempt
+ * who takes it up there: the active stage its last attempt worked in, else,
+ * when it had none, the nearest active one before its own, where the moves
+ * allow you and something works on it there (its live attempt
  * carries on; else the stage's `runs:` or the project's dispatch starts
  * one); else the nearest todo stage before it the moves allow you, where
  * nobody is on it yet. Never an active stage with nothing working there.
@@ -547,8 +550,14 @@ export const sendBackOf = (
     .slice(0, stages.stages.indexOf(source))
     .reverse()
     .filter((stage) => open.has(stage.name));
-  const active = before.find(
-    (stage) => stage.kind === "active" && worked(stage, workers)
+  const last =
+    workers.workedIn === undefined
+      ? undefined
+      : stages.stages.find(
+          (stage) => stage.name === workers.workedIn && open.has(stage.name)
+        );
+  const active = (workers.workedIn === undefined ? before : [last]).find(
+    (stage) => stage?.kind === "active" && worked(stage, workers)
   );
   if (active) {
     return { stage: active.name, by: workers.live ? "attempt" : "start" };

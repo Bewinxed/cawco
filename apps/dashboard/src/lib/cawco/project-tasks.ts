@@ -503,7 +503,9 @@ export const movesFrom = (stages: StagesView, from: string): Set<string> =>
  * Where a task waiting on you goes once you approve it: the first stage
  * after its own, in the project's order, that the moves allow you, short
  * of a dropped one (social: review → scheduled; seo: review → approved).
- * Null when none is open to you.
+ * When that is an active stage, which would start a session on work you
+ * just approved, a done stage open to you goes first. Null when none is
+ * open to you.
  */
 export const approveTarget = (
   stages: StagesView,
@@ -511,12 +513,15 @@ export const approveTarget = (
 ): Stage | null => {
   const allowed = movesFrom(stages, from);
   const at = stages.stages.findIndex((stage) => stage.name === from);
-  return (
-    stages.stages
-      .slice(at + 1)
-      .find((stage) => stage.kind !== "dropped" && allowed.has(stage.name)) ??
-    null
+  const open = stages.stages.filter((stage) => allowed.has(stage.name));
+  const next = open.find(
+    (stage) => stage.kind !== "dropped" && stages.stages.indexOf(stage) > at
   );
+  const done =
+    next?.kind === "active"
+      ? open.find((stage) => stage.kind === "done")
+      : undefined;
+  return done ?? next ?? null;
 };
 
 /** What a card and a row say about a task's attempts and edges. */
