@@ -350,8 +350,11 @@ export const firstRunWords = {
     paste: (account: string) => `Paste the code from ${account}`,
     /** The code is this page's to show: it is typed on the provider's. */
     enter: (account: string) => `Enter this code at ${account}`,
-    key: (account: string) => `Paste your ${account}`,
-    keyLabel: "Key",
+    /** A key is asked for, by whose it is. */
+    key: (provider: string) => `Paste your ${provider} API key`,
+    /** Antigravity's own key is a Gemini one. */
+    geminiKey: "Paste your Gemini API key",
+    keyLabel: "API key",
     act: "Sign in",
     checking: "Checking…",
     newCode: "Get a new code",

@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * Every account an agent signs in with: the sign-ins first, then the
-   * keys, searched where there are many (OpenCode and pi take some fifty
+   * Every account an agent signs in with: the sign-ins, then the keys, each
+   * under its heading, searched where there are many (OpenCode and pi take some fifty
    * providers').
    */
   import { choiceKey } from "@cawco/core/accounts";
@@ -25,15 +25,24 @@
   const words = accountsWords.setup;
   let query = $state("");
   const ways = $derived(flow.agent ? waysOf(flow.agent.kind) : []);
-  const shown = $derived.by(() => {
+  /** The ways that fit, under Accounts' own two headings: one provider may take a sign-in and a key, and its name alone tells them apart nowhere. */
+  const groups = $derived.by(() => {
     const asked = query.trim().toLowerCase();
-    return ways
-      .filter((one) => choiceLabel(one).toLowerCase().includes(asked))
-      .sort(
-        (a, b) =>
-          Number(a.signin === "api-key") - Number(b.signin === "api-key")
-      );
+    const fits = ways.filter((one) =>
+      choiceLabel(one).toLowerCase().includes(asked)
+    );
+    return [
+      {
+        label: words.pickSignin,
+        rows: fits.filter((one) => one.signin !== "api-key"),
+      },
+      {
+        label: words.pickKeys,
+        rows: fits.filter((one) => one.signin === "api-key"),
+      },
+    ].filter((group) => group.rows.length > 0);
   });
+  const uid = $props.id();
 </script>
 
 <div class="flex min-h-0 max-w-136 flex-col gap-items">
@@ -58,29 +67,40 @@
       bind:value={query}
     />
   {/if}
-  <ul
-    class="kit-edge-fade-block m-0 -mx-inset min-h-0 list-none overflow-y-auto fold-flat ps-0"
+  <div
+    class="kit-edge-fade-block -mx-inset flex min-h-0 flex-col gap-groups overflow-y-auto fold-flat"
   >
-    {#each shown as way (choiceKey(way))}
-      <li>
-        <button
-          class="row-fill press-tint mark-line grid min-h-control-lg w-full grid-cols-(--cols) items-center gap-items px-inset text-start focus-inset"
-          onclick={() => flow.signInWith(way)}
-          style:--cols={"var(--spacing-row-compact) minmax(0, 1fr) var(--spacing-icon-16)"}
-          type="button"
-        >
-          <IconTile data-box><ProviderMark provider={way.provider} /></IconTile>
-          <span class="min-w-0 truncate type-label text-tx"
-            >{choiceLabel(way)}</span
-          >
-          <span aria-hidden="true" class="flex text-tx-2" data-box
-            ><IconChevronRight class="size-icon-16" /></span
-          >
-        </button>
-      </li>
+    {#each groups as group, at (group.label)}
+      <section aria-labelledby="{uid}-{at}">
+        <h2 class="m-0 px-inset pb-inside text-tx-2 type-label" id="{uid}-{at}">
+          {group.label}
+        </h2>
+        <ul class="m-0 list-none p-0">
+          {#each group.rows as way (choiceKey(way))}
+            <li>
+              <button
+                class="row-fill press-tint mark-line grid min-h-control-lg w-full grid-cols-(--cols) items-center gap-items px-inset text-start focus-inset"
+                onclick={() => flow.signInWith(way)}
+                style:--cols={"var(--spacing-row-compact) minmax(0, 1fr) var(--spacing-icon-16)"}
+                type="button"
+              >
+                <IconTile data-box
+                  ><ProviderMark provider={way.provider} /></IconTile
+                >
+                <span class="min-w-0 truncate type-label text-tx"
+                  >{choiceLabel(way)}</span
+                >
+                <span aria-hidden="true" class="flex text-tx-2" data-box
+                  ><IconChevronRight class="size-icon-16" /></span
+                >
+              </button>
+            </li>
+          {/each}
+        </ul>
+      </section>
     {:else}
-      <li
-        class="mark-line flex items-center gap-items px-inset py-items text-tx-2 type-meta"
+      <p
+        class="mark-line m-0 flex items-center gap-items px-inset py-items text-tx-2 type-meta"
       >
         {#if query.trim()}
           <span>{words.noMatch(query.trim())}</span>
@@ -88,7 +108,7 @@
           <!-- An agent just put there names its providers on its computer's next word. -->
           <LiveDot /><span>{firstRunWords.signIn.reading}</span>
         {/if}
-      </li>
+      </p>
     {/each}
-  </ul>
+  </div>
 </div>

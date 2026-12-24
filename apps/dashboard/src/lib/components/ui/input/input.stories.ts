@@ -40,6 +40,16 @@ export const Count = {
   },
 };
 
+/** A code pasted back, the one thing its screen asks for. */
+export const Line = {
+  args: {
+    "aria-label": "Code from the sign-in page",
+    look: "line",
+    placeholder: "Code",
+    text: "display",
+  },
+};
+
 /** A name the hub refused. */
 export const Refused = {
   args: { value: "cockpit/", "aria-invalid": true },

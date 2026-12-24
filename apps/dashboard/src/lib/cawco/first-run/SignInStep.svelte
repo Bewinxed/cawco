@@ -14,6 +14,7 @@
   import { onMount, tick } from "svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { CopyButton } from "#lib/components/ui/copy-button/index.js";
+  import { Input } from "#lib/components/ui/input/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconArrowUpRight } from "#lib/icons.js";
   import { appear } from "#lib/platform/arrives.js";
@@ -82,8 +83,6 @@
       detach(send(), "sign in");
     }
   }
-  const FIELD =
-    "type-code first-code w-full max-w-first-code border-0 border-b border-b-ui-3 bg-transparent px-0 py-items text-tx caret-accent outline-none placeholder:text-tx-3 aria-invalid:border-b-danger disabled:opacity-50";
 </script>
 
 <div class="flex min-w-0 flex-col items-start gap-groups">
@@ -118,13 +117,13 @@
       </div>
     {/if}
   {:else if paste?.url}
-    <input
+    <Input
       aria-describedby={problem ? `${uid}-problem` : undefined}
       aria-invalid={problem ? "true" : undefined}
       aria-labelledby={labelledby}
       autocapitalize="off"
       autocomplete="one-time-code"
-      class={FIELD}
+      class="w-full max-w-first-code"
       disabled={paste.phase === "checking"}
       onkeydown={(event) => enters(event, () => paste.done())}
       onpaste={async () => {
@@ -132,8 +131,10 @@
         await paste.done();
       }}
       placeholder={accountsWords.signin.codePlaceholder}
+      look="line"
       spellcheck="false"
-      bind:this={field}
+      text="display"
+      bind:ref={field}
       bind:value={paste.code}
     />
     <Button
@@ -161,18 +162,20 @@
       </span>
     </div>
   {:else if flow === null}
-    <input
+    <Input
       aria-describedby={problem ? `${uid}-problem` : undefined}
       aria-invalid={problem ? "true" : undefined}
       aria-labelledby={labelledby}
       autocomplete="off"
-      class={FIELD}
+      class="w-full max-w-first-code"
       disabled={signing.sending}
       onkeydown={(event) => enters(event, () => signing.sendKey())}
       placeholder={words.keyLabel}
+      look="line"
       spellcheck="false"
+      text="display"
       type="password"
-      bind:this={field}
+      bind:ref={field}
       bind:value={signing.key}
     />
   {/if}

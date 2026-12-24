@@ -624,10 +624,27 @@
   --text-lg: round(calc(var(--text-base) * 5 / 4), 1px);
   --text-xl: round(calc(var(--text-base) * 3 / 2), 1px);
 
+  /* cawco/first-run/ alone, past the four: the onboarding's line, the
+     person's request and a sign-in's code, which fill the window. Each runs
+     from a phone's size to a desk's with the window's width. */
+  --text-display: round(
+    clamp(calc(var(--spacing) * 8), 4dvw, calc(var(--spacing) * 15)),
+    1px
+  );
+  --text-display-sm: round(
+    clamp(calc(var(--spacing) * 6), 2.6dvw, calc(var(--spacing) * 9)),
+    1px
+  );
+
   --leading-sm: round(calc(var(--text-sm) * 1.35), var(--spacing));
   --leading-base: round(calc(var(--text-base) * 1.5), var(--spacing));
   --leading-lg: round(calc(var(--text-lg) * 1.25), var(--spacing));
   --leading-code: round(calc(var(--text-sm) * 1.5), var(--spacing));
+  --leading-display: round(calc(var(--text-display) * 1.12), var(--spacing));
+  --leading-display-sm: round(
+    calc(var(--text-display-sm) * 1.2),
+    var(--spacing)
+  );
 
   --tracking-tight: -0.01em;
   --tracking-caps: 0.05em;
@@ -2149,6 +2166,23 @@
 
   &:focus-within {
     --control-fill: var(--ground-down);
+  }
+}
+
+/* A field drawn as one line under what is typed, with no box (Input's look
+   `line`: a sign-in's code or key at display size). The line is the field's
+   own edge, so it steps to muted ink with the caret and to danger where it
+   is refused; the ring, the fill and the lift go. Taken with control-field;
+   on the input itself, so it stands over `control`'s own in Tailwind's order
+   of utilities. */
+@utility control-underline {
+  &:is(input) {
+    --control-fill: transparent;
+    --control-default-edge: var(--color-ui-3);
+    --control-lift: 0 0 #0000;
+    --ring: transparent;
+    border-width: 0 0 var(--border-w);
+    border-block-end-color: var(--control-edge);
   }
 }
 

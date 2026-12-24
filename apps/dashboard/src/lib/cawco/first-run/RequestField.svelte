@@ -74,7 +74,7 @@
     <textarea
       aria-labelledby={labelledby}
       autocapitalize="sentences"
-      class="type-inherit block max-h-first-words-most w-full resize-none overflow-y-auto fold-flat border-0 bg-transparent p-0 text-tx transition-colors duration-(--duration-base) ease-out caret-accent group-data-waits/words:text-tx-2 outline-none placeholder:text-tx-3 wrap-anywhere max-desk:placeholder-shown:min-h-first-example"
+      class="type-inherit block max-h-first-words-most w-full resize-none overflow-y-auto fold-flat border-0 bg-transparent p-0 text-tx transition-colors duration-(--duration-base) ease-out caret-accent group-data-waits/words:text-tx-2 outline-none placeholder:text-tx-2 wrap-anywhere max-desk:placeholder-shown:min-h-first-example"
       enterkeyhint="enter"
       onpaste={(event) => {
         if (draft.paste(event.clipboardData)) {
