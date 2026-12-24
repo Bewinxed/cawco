@@ -5,6 +5,7 @@
  * conversation the page would land on and the page keeps it. Pure: no
  * store, nothing of the browser.
  */
+import { railParentOf, startedUnderOf } from "@cawco/core/project-membership";
 import { epochOf } from "./board.svelte";
 import type { BoardRow } from "./links";
 import { standsAlone } from "./tree";
@@ -30,6 +31,23 @@ export const isDelegateOf = (
 ): boolean =>
   !standsAlone(row) || (!!row.parentInstanceId && listed(row.parentInstanceId));
 
+/**
+ * Whether a session hangs under another in every list that nests them (core
+ * `railParentOf`): work another session started ({@link isDelegateOf}), or
+ * one another took charge of. Never one that directs the session that
+ * started it, which stands above that one.
+ */
+export const isNestedOf = (
+  row: BoardRow,
+  rowOf: (id: string) => BoardRow | undefined
+): boolean => {
+  const above = railParentOf(row, rowOf);
+  if (above) {
+    return !standsAlone(row) || rowOf(above) !== undefined;
+  }
+  return !standsAlone(row) && startedUnderOf(row) === null;
+};
+
 /** When a session last moved: its pulse, else the hub's own update time. */
 export const movedAt = (row: BoardRow, pulseAt: number | undefined): number =>
   pulseAt ?? epochOf(row, "updatedAt");
@@ -50,15 +68,15 @@ export const askOpens = (request: {
 
 /**
  * The longest wait's session, else the latest work: the live session that
- * moved last, of two that moved together the first listed, never a delegate
- * and never one whose move was just cancelled (its tab closed for the
+ * moved last, of two that moved together the first listed, never one under
+ * another ({@link isNestedOf}) and never one whose move was just cancelled (its tab closed for the
  * fleet page, move design §2c).
  */
 export function landingOf(read: {
   waits: readonly Wait[];
   rows: readonly BoardRow[];
   pulseAt: (id: string) => number | undefined;
-  listed: (id: string) => boolean;
+  rowOf: (id: string) => BoardRow | undefined;
   cancelled: ReadonlySet<string>;
 }): string | null {
   const [longest] = [...read.waits].sort(
@@ -73,7 +91,7 @@ export function landingOf(read: {
   for (const row of read.rows) {
     if (
       !isLive(row) ||
-      isDelegateOf(row, read.listed) ||
+      isNestedOf(row, read.rowOf) ||
       read.cancelled.has(row.id)
     ) {
       continue;

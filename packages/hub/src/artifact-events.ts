@@ -9,7 +9,7 @@ import {
 import { picturesAfter } from "@cawco/core/comments/deliver";
 import type { ControlReply } from "@cawco/core/control-replies";
 import type { ControlArgs, ControlName } from "@cawco/core/control-table";
-import { controllerOf } from "@cawco/core/controller";
+import { asksThroughOf, controllerOf } from "@cawco/core/controller";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import { ARTIFACT_ORIGIN } from "@cawco/core/harness/kinds";
 import {
@@ -27,7 +27,6 @@ import { relaunchOf } from "@cawco/core/relaunch";
 import { shortId } from "@cawco/core/short-id";
 import { secondsOf } from "@cawco/core/time";
 import { transcriptUserText } from "@cawco/core/transcript-rules";
-import { isHubParent } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
 import { waitArtifact } from "@cawco/core/wait-targets";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
@@ -783,16 +782,14 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
   /**
    * The sessions the person sees as needing him now (core
    * `shownNeedingYou`): each held session's top, the one he talks to. A
-   * session's parent is its row's, never a hub-started run's thing (core
-   * `isHubParent`: such a run talks to the person itself). Find's state reads it.
+   * session's asks stand in the conversation core `asksThroughOf` names. Find's state reads it.
    */
   const needsYouNow = (): Set<string> =>
     shownNeedingYou({
       ...personSources(),
       parentOf: (instanceId) => {
-        const parent = ctx.db.getInstancesByIds([instanceId])[0]
-          ?.parentInstanceId;
-        return parent && !isHubParent(parent) ? parent : null;
+        const [row] = ctx.db.getInstancesByIds([instanceId]);
+        return row ? asksThroughOf(row) : null;
       },
     });
   /**

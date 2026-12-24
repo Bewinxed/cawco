@@ -171,7 +171,7 @@ export const createControl = (deps: ControlDeps) => {
       );
     }
     const above = aboveOf(to);
-    // A delegate nests under who directs it; any other session stays where it stands.
+    // A delegate is walked under who directs it; any other session keeps its parent, whatever the rails draw.
     const loop = rows.find(
       (row) =>
         above.controllers.has(row.id) ||

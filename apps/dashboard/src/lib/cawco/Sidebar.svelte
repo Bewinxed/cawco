@@ -20,6 +20,7 @@
    * flat) rather than in a text pill.
    */
   import { isFleetProject } from "@cawco/core/fleet-project";
+  import { topsIn } from "@cawco/core/project-membership";
   import { startedByOf } from "@cawco/core/triggers";
   import { projectEndWords } from "@cawco/core/words/project-ends";
   import { shellWords } from "@cawco/core/words/shell";
@@ -83,7 +84,8 @@
   import {
     home,
     instanceTitle,
-    isDelegate,
+    isNested,
+    isTaken,
     lastAt,
     machineName,
   } from "./home/home-state.svelte";
@@ -93,10 +95,11 @@
     branchOf,
     delegatesByTop,
     inFront,
+    markOver,
     pressingIn,
     rowsIn,
   } from "./home/session-branches";
-  import { filterShows, sessionFilter } from "./home/session-filter.svelte";
+  import { filterShown } from "./home/session-filter.svelte";
   import type { BoardRow } from "./links";
   import { rowHref } from "./links";
   import MachinesList from "./MachinesList.svelte";
@@ -291,14 +294,32 @@
   const orderedProjects = $derived(heldProjects());
 
   /**
-   * A project's running sessions that are their own top, never a delegate
-   * (owner: "the working count shouldn't count delegates"), newest started
-   * first: its count, on its mark, and the rows that mark unfolds under it.
+   * The running sessions at their own top, never one under another (owner:
+   * "the working count shouldn't count delegates"); and, for a running one
+   * another took charge of, the session at the top it hangs under, running
+   * or at rest, so work a sleeping controller holds is still listed.
+   */
+  const runningTops = $derived.by(() => {
+    const topOf = topsIn(boardStore.listedById);
+    const tops = new Set<BoardRow>();
+    for (const row of boardStore.runningInstances) {
+      if (isTaken(row)) {
+        tops.add(topOf(row));
+      } else if (!isNested(row)) {
+        tops.add(row);
+      }
+    }
+    return tops;
+  });
+
+  /**
+   * A project's share of them, newest started first: its count, on its
+   * mark, and the rows that mark unfolds under it.
    */
   const heldRunning = railHeld(() => {
     const running = new Map<string, BoardRow[]>();
-    for (const row of boardStore.runningInstances) {
-      if (row.projectId && !isDelegate(row)) {
+    for (const row of runningTops) {
+      if (row.projectId) {
         const rows = running.get(row.projectId);
         if (rows) {
           rows.push(row);
@@ -314,15 +335,15 @@
   });
   const runningIn = $derived(heldRunning());
 
+  /** The listed sessions the filter lets stand (session-filter.svelte.ts). */
+  const shown = $derived(filterShown(boardStore.listedById));
   /**
-   * Each listed top's delegates, at any depth, as the filter lists them
+   * Each listed top's delegates and the sessions it took charge of, at any depth, as the filter lists them
    * (session-filter.svelte.ts): read only while a project's sessions are out.
    */
   const heldDelegates = railHeld(() =>
     delegatesByTop(
-      boardStore.listedInstances.filter((row) =>
-        filterShows(row, boardStore.listedById)
-      ),
+      boardStore.listedInstances.filter((row) => shown.has(row.id)),
       boardStore.listedById
     )
   );
@@ -332,16 +353,19 @@
    * Each project's unattended sessions that stand under it: started by the
    * hub or Caw on their own for a task, an event or a routine (core
    * `startedByOf`), hanging under no listed session, newest first; none
-   * while the filter's Unattended is off. Listed as a finished delegate
+   * while the filter's Unattended is off, but one holding a session it
+   * took charge of. Listed as a finished delegate
    * is: running, then the newest, the rest behind "N older".
    */
   const heldUnattended = railHeld(() => {
     const standing = new Map<string, BoardRow[]>();
-    if (!sessionFilter.unattended) {
-      return standing;
-    }
     for (const row of boardStore.listedInstances) {
-      if (row.projectId && startedByOf(row.parentInstanceId)) {
+      if (
+        row.projectId &&
+        startedByOf(row.parentInstanceId) &&
+        shown.has(row.id) &&
+        !isTaken(row)
+      ) {
         const rows = standing.get(row.projectId);
         if (rows) {
           rows.push(row);
@@ -655,9 +679,7 @@
    * tone; else the ones running, never their delegates.
    */
   const heldFleetCount = railHeld(
-    () =>
-      asksStore.waitingCount ||
-      boardStore.runningInstances.filter((row) => !isDelegate(row)).length
+    () => asksStore.waitingCount || runningTops.size
   );
   const fleetCount = $derived(heldFleetCount());
   /** A project row's link in the rail: its end's tray hands the focus back to it. */
@@ -806,6 +828,7 @@
           href={rowHref(row.id)}
           instance={row}
           machineId={row.machineId}
+          mark={markOver(row, node.under)}
           stale={home.stale}
           title={instanceTitle(row)}
           trail={ageOf(row)}

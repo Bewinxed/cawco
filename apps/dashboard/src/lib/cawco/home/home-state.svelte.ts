@@ -28,8 +28,10 @@ import { machineLabel } from "@cawco/core/machine-names";
 import type { NeedsRow, NeedsRowTask } from "@cawco/core/needs-rows";
 import type { WaitingOffer } from "@cawco/core/project-conversation";
 import {
+  isAdopted,
   projectAt as projectHolding,
   railParentOf,
+  startedUnderOf,
   topsIn,
 } from "@cawco/core/project-membership";
 import { startedInOf } from "@cawco/core/protocol";
@@ -63,7 +65,13 @@ import { connect, INSTALL_PARAM } from "../connect/installs.svelte";
 import { buildConvergence } from "../convergence";
 import { connectionStore, type HubState } from "../hub/socket.svelte";
 import { pairingRequests, waitingMachines } from "../hub-auth.svelte";
-import { askOpens, isDelegateOf, landingOf, movedAt } from "../landing";
+import {
+  askOpens,
+  isDelegateOf,
+  isNestedOf,
+  landingOf,
+  movedAt,
+} from "../landing";
 import { type BoardRow, conversationHref } from "../links";
 import { machineVerdict, syncWordsOver } from "../machine-verdict";
 import { type MarkHue, markHue } from "../mark";
@@ -813,18 +821,25 @@ function projectOf(machineId: string, cwd: string | null | undefined): string {
 }
 
 /**
- * The project a row lists in: its tree's, the one the hub wrote on the
- * session at the top of its chain of parents (tree.ts `topsIn`), as the
- * rail places it; undefined while that session has none.
+ * The session at the top of the chain a row was started under (core
+ * `startedUnderOf`): whose project and folder it is named by, whoever took
+ * charge of it.
+ */
+const startedTopOf = (row: BoardRow): BoardRow =>
+  topsIn(boardStore.instanceIndex.byId, startedUnderOf)(row);
+
+/**
+ * The project a row is in: the one the hub wrote on the session at the top
+ * of its chain ({@link startedTopOf}); undefined while that session has none.
  */
 function rowProject(row: BoardRow): ProjectRow | undefined {
-  const top = topsIn(boardStore.instanceIndex.byId)(row);
+  const top = startedTopOf(row);
   return top.projectId
     ? projectsStore.projects.find((project) => project.id === top.projectId)
     : undefined;
 }
 
-/** The project a session lists in, by name, as the rail places it; undefined for one in none or not on the board. */
+/** The project a session is in, by name; undefined for one in none or not on the board. */
 export function sessionProjectName(id: string): string | undefined {
   const row = boardStore.instanceIndex.byId.get(id);
   return row ? rowProject(row)?.name : undefined;
@@ -839,7 +854,7 @@ export function projectOfRow(row: BoardRow): string {
   if (project) {
     return project.name;
   }
-  const top = topsIn(boardStore.instanceIndex.byId)(row);
+  const top = startedTopOf(row);
   return projectOf(top.machineId, startedInOf(top));
 }
 
@@ -875,7 +890,7 @@ function projectMarkOfRow(row: BoardRow): ProjectMarking | null {
   if (project) {
     return { name: project.name, hue: markHue(folderOf(project)) };
   }
-  const top = topsIn(boardStore.instanceIndex.byId)(row);
+  const top = startedTopOf(row);
   return projectAt(top.machineId, startedInOf(top));
 }
 
@@ -978,10 +993,18 @@ const enteredWorking = new Map<string, number>();
  * Work another session started: a delegate, Caw's work or an agent's
  * check, which only ever nests under the session that started it (tree.ts
  * `standsAlone`), or any session under a parent the fleet holds. The one
- * test the rail's lists and the tabs' counts both read.
+ * test the rail's filter reads; where a row stands is {@link isNested}'s.
  */
 export const isDelegate = (row: BoardRow): boolean =>
   isDelegateOf(row, (id) => boardStore.instanceIndex.byId.has(id));
+
+/** Whether a session hangs under another in the rails (landing.ts `isNestedOf`): the one test their lists and counts read. */
+export const isNested = (row: BoardRow): boolean =>
+  isNestedOf(row, boardStore.rowOf);
+
+/** Whether another session took charge of this one, and holds it under it in the rails (core `isAdopted`). */
+export const isTaken = (row: BoardRow): boolean =>
+  isAdopted(row, boardStore.rowOf);
 
 /* ── The machines ──────────────────────────────────────────────────── */
 
@@ -1074,13 +1097,14 @@ class Home {
 
   /**
    * What hangs directly under each session, as every list nests it (a
-   * session's delegates, the runs the hub started about it): core
+   * session's delegates, the sessions it took charge of, the runs the hub
+   * started about it): core
    * `railParentOf`.
    */
   readonly #children = $derived.by(() => {
     const children = new Map<string, string[]>();
     for (const row of boardStore.instanceIndex.byId.values()) {
-      const parent = railParentOf(row);
+      const parent = railParentOf(row, boardStore.rowOf);
       if (parent) {
         const held = children.get(parent);
         if (held) {
@@ -1652,7 +1676,7 @@ class Home {
       ),
       rows: boardStore.runningInstances,
       pulseAt: boardStore.pulseAt,
-      listed: (id) => boardStore.instanceIndex.byId.has(id),
+      rowOf: boardStore.rowOf,
       cancelled: new Set(
         movesStore.moves
           .filter((job) => job.stage === "cancelled")

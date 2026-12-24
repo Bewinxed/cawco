@@ -17,6 +17,7 @@
  * every older row its project used the same rule.
  */
 
+import type { ControlledRow } from "./controller";
 import { standsUnderOf } from "./triggers";
 
 /** A place a project has: a folder on one machine. */
@@ -84,26 +85,69 @@ export function projectAt<P extends MemberProject>(
   return best?.project;
 }
 
-/** A session row as the tree reads it: its id and the one it is a delegate of. */
-export interface MemberTreeRow {
+/** A session row as the tree reads it: its id, what started it and who directs it. */
+export interface MemberTreeRow extends ControlledRow {
   id: string;
-  parentInstanceId?: string | null;
 }
 
 /**
- * The session a row hangs under in the rails: the session a run the hub
- * started names in its parent id (core triggers.ts `standsUnderOf`: the
- * session a trigger on a session is about, fleet watch's overseer run
- * among them; a design check's builder), else the one that started it.
- * Only the rails' nesting reads this; reports, reach and pushes read
- * `parentInstanceId` alone.
+ * The session a row was started under: the one a run the hub started names
+ * in its parent id (core triggers.ts `standsUnderOf`: the session a trigger
+ * on a session is about, fleet watch's overseer run among them; a design
+ * check's builder), else the one that started it. Whose project a row is
+ * named by follows this; where it stands in a list is {@link railParentOf}.
  */
-export const railParentOf = (row: MemberTreeRow): string | null =>
+export const startedUnderOf = (row: MemberTreeRow): string | null =>
   standsUnderOf(row.parentInstanceId) ?? row.parentInstanceId ?? null;
 
+/** Whether `row`, a session with no work item, was taken charge of by a session `rowOf` finds: it hangs under that one. */
+export const isAdopted = <T extends MemberTreeRow>(
+  row: T,
+  rowOf: (id: string) => T | undefined
+): boolean =>
+  !row.workItemId &&
+  !!row.controlledBy &&
+  rowOf(row.controlledBy) !== undefined;
+
 /**
- * The session at the top of a row's chain of parents, over every row known
- * (a cycle stops where it closes): the row a tree is listed by. One finder
+ * THE SESSION A ROW HANGS UNDER, in every list that nests sessions and in
+ * what archiving a row takes with it: the one that directs it (core
+ * `controllerOf`: a delegate's parent, or the session that took charge of
+ * it), else the one it was started under ({@link startedUnderOf}). A
+ * controller `rowOf` does not find is passed over. Nothing else reads this:
+ * a stop's walk, the account, the folder, the permissions and reports
+ * follow the parent and the work item.
+ *
+ * A session may take charge of one it was started under. Who directs whom
+ * never loops (hub control.ts), so of two that would hang under each other
+ * the directed one does, and the other's start holds it nowhere: null.
+ */
+export const railParentOf = <T extends MemberTreeRow>(
+  row: T,
+  rowOf: (id: string) => T | undefined
+): string | null => {
+  const above = (one: T): string | null =>
+    isAdopted(one, rowOf) ? (one.controlledBy ?? null) : startedUnderOf(one);
+  const parent = above(row);
+  if (!parent || row.workItemId || isAdopted(row, rowOf)) {
+    return parent;
+  }
+  const seen = new Set<string>();
+  let at = rowOf(parent);
+  while (at && !seen.has(at.id)) {
+    if (at.id === row.id) {
+      return null;
+    }
+    seen.add(at.id);
+    const next = above(at);
+    at = next ? rowOf(next) : undefined;
+  }
+  return parent;
+};
+
+/**
+ * The session at the top of a row's chain, over every row known: by where
+ * rows hang ({@link railParentOf}), or by `above` (a cycle stops where it closes): the row a tree is listed by. One finder
  * per `byId`, which it reads as it stands: each chain is walked once, the
  * first time a row in it is asked, and every row on it is answered from
  * then on with no walk (a board of two thousand rows asks it of every row on
@@ -111,12 +155,14 @@ export const railParentOf = (row: MemberTreeRow): string | null =>
  * the first walk into it closed at.
  */
 export function topsIn<T extends MemberTreeRow>(
-  byId: ReadonlyMap<string, T>
+  byId: ReadonlyMap<string, T>,
+  above: (row: T) => string | null = (row) =>
+    railParentOf(row, (id) => byId.get(id))
 ): (row: T) => T {
   /** Each walked row's top; null while its own walk is on it. */
   const tops = new Map<string, T | null>();
   const parentOf = (row: T): T | undefined => {
-    const parent = railParentOf(row);
+    const parent = above(row);
     return parent ? byId.get(parent) : undefined;
   };
   /** Up from `row` to a row with no parent here, one already answered, or the one the chain closes on. */

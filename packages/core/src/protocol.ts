@@ -1426,8 +1426,8 @@ export interface InstanceRow {
    */
   owedMove?: { accountId: string; model?: string; waits: OwedMoveWait };
   /**
-   * The session that started this one (`delegate`, `start_session`), which every rail nests it under; absent on a
-   * session a person started. A delegate is told from a session merely
+   * The session that started this one (`delegate`, `start_session`), which every rail nests it under unless
+   * another took charge of it ({@link controlledBy}); absent on a session a person started. A delegate is told from a session merely
    * started by {@link workItemId}, never by where it stands.
    */
   parentInstanceId?: string | null;

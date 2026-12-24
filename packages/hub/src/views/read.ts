@@ -34,15 +34,17 @@ export interface ViewProject {
 }
 
 const wrapColumns = {
+  controlledBy: instances.controlledBy,
   id: instances.id,
   kind: instances.kind,
   origin: instances.origin,
   parentInstanceId: instances.parentInstanceId,
   sessionId: instances.sessionId,
+  workItemId: instances.workItemId,
   wroteAt: instances.wroteAt,
 };
 
-/** A session as Recent's stored list reads it: whose conversation it wraps, its parent, whose it is (core `personsOwn`). */
+/** A session as Recent's stored list reads it: whose conversation it wraps, its parent, who directs it, whose it is (core `personsOwn`). */
 export type WrapRow = {
   [Key in keyof typeof wrapColumns]: (typeof instances.$inferSelect)[Key];
 };

@@ -53353,7 +53353,7 @@
             ]
           },
           "parentInstanceId": {
-            "description": "The session that started this one (`delegate`, `start_session`), which every rail nests it under; absent on a\nsession a person started. A delegate is told from a session merely\nstarted by {@link workItemId}, never by where it stands.",
+            "description": "The session that started this one (`delegate`, `start_session`), which every rail nests it under unless\nanother took charge of it ({@link controlledBy}); absent on a session a person started. A delegate is told from a session merely\nstarted by {@link workItemId}, never by where it stands.",
             "type": "string"
           },
           "parentToolUseId": {
