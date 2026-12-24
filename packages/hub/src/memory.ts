@@ -8,7 +8,8 @@
  * - **Loaded at every launch**: each project's index is read at the hub's
  *   start and again at every commit that changes it, and every session of
  *   the project launches with it (`indexOf`, launches.ts `grantLaunch`).
- *   The line format and the changes are memory-lessons.ts's.
+ *   The line format and the changes are memory-lessons.ts's, which gives a
+ *   rule written with no id its id at each read.
  * - **One writer** (`memory_rule`, {@link ruleAsked}): a session removes,
  *   rewords or adds one rule at the person's word, read, checked and
  *   committed in one turn of the folder's commit queue (project-folder.ts
@@ -48,6 +49,7 @@ import {
   type MemoryFiles,
   newLessonId,
   type RuleHome,
+  withRuleIds,
 } from "./memory-lessons";
 import {
   changeFolderInTurn,
@@ -101,7 +103,7 @@ export const fileOr = async (projectId: string, path: string) => {
   return file.content;
 };
 
-/** The files a rule may live in, as they stand on disk, by path: the index, the skills' lessons and knowledge; a binary file of the brand kit left out. */
+/** The files a rule may live in, as they stand on disk, an id on every rule (memory-lessons.ts `withRuleIds`), by path: the index, the skills' lessons and knowledge; a binary file of the brand kit left out. */
 const rulesFiles = async (projectId: string) => {
   const lessons = await folderFilePaths(projectId, LESSONS_DIR);
   if (lessons instanceof ElysiaStatus) {
@@ -122,7 +124,7 @@ const rulesFiles = async (projectId: string) => {
       }
       return text;
     }
-    files[path] = text;
+    files[path] = withRuleIds(path, text);
   }
   const read: MemoryFiles = files;
   return read;
@@ -283,9 +285,12 @@ const ruleWordsProblem = async (
 /** The rule `id` names and its file, or why it names none memory_rule may act on. */
 const ruleOf = (files: MemoryFiles, id: string) => {
   if (!RULE_ID.test(id)) {
+    const said = allLessons(files).find(({ line }) => sameWords(line.text, id));
     return problem(400, {
       code: "memory-rule-id-unfit",
-      detail: projectRulesWords.ruleIdUnfit(id),
+      detail: said
+        ? projectRulesWords.ruleByWords(said.line.id)
+        : projectRulesWords.ruleIdUnfit(id),
     });
   }
   return (
@@ -361,7 +366,13 @@ const ruleChange = async (files: MemoryFiles, ask: RuleAsk) => {
       const change: Change = {
         kind: "add",
         home: ask.home,
-        line: { id, text: ask.text, why: ask.why ?? null, anchor: null },
+        line: {
+          id,
+          text: ask.text,
+          why: ask.why ?? null,
+          anchor: null,
+          under: [],
+        },
       };
       const path = homePath(ask.home);
       return {
@@ -508,10 +519,11 @@ export const createMemory = ({ db, folderChanged }: MemoryDeps) => {
 
   /** Project `projectId`'s index read again into {@link indexes}; a read the folder refuses leaves the copy it had. */
   const readIndex = async (projectId: string) => {
-    const agents = await fileOr(projectId, INDEX_FILE);
-    if (agents instanceof ElysiaStatus) {
-      return agents;
+    const written = await fileOr(projectId, INDEX_FILE);
+    if (written instanceof ElysiaStatus) {
+      return written;
     }
+    const agents = withRuleIds(INDEX_FILE, written);
     indexes.set(
       projectId,
       indexSays(agents) ? projectRulesWords.indexInstruction(agents) : ""
