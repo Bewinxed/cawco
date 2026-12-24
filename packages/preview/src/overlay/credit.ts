@@ -12,8 +12,10 @@
  * - `free`, a press anywhere in the element that names the key (a choice's
  *   card, a control that keeps a value): its note, its words or its value,
  *   never which options are picked, except that words of his own clear them;
- * - `options`, a key pressed on an option (Space, a digit, an arrow), or a
- *   change to a radio, a checkbox or a select: which options are picked too;
+ * - `options`, a key pressed on an option (Space, a digit, an arrow): which
+ *   options are picked too;
+ * - `held`, a change of theirs to a radio, a checkbox or a select: the
+ *   options it holds then, and no others;
  * - `option`, a click or tap on one option, or its digit pressed on its
  *   choice's Other: that option taken, let go or toggled, and nothing else;
  * - `value`, the text a field holds as he typed it, or the place the
@@ -62,6 +64,7 @@ export type TypedField = "note" | "words";
 type Credit =
   | { kind: "free" }
   | { kind: "options" }
+  | { kind: "held"; options: string[] }
   | { kind: "option" | "press"; multiple: boolean; option: string }
   | { kind: "typed"; field: TypedField; over: string; text: string }
   | { kind: "value"; value: unknown };
@@ -79,6 +82,12 @@ const creditOf = (said: unknown): Credit | null => {
       return { kind: "free" };
     case "options":
       return { kind: "options" };
+    case "held":
+      return "options" in said &&
+        Array.isArray(said.options) &&
+        said.options.every((one) => typeof one === "string")
+        ? { kind: "held", options: said.options }
+        : null;
     case "option":
     case "press":
       return "option" in said &&
@@ -255,6 +264,8 @@ const lets = (
   switch (one.kind) {
     case "options":
       return true;
+    case "held":
+      return !(note || value) && sameJson(after.options, one.options);
     case "free":
       return (
         !options || (after.ownWords === true && after.options.length === 0)

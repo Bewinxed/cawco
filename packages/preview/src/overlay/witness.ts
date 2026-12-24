@@ -34,9 +34,9 @@
  * choice's Other, bound to that option; a Send. Typing and a change a
  * script made are trusted too (`execCommand`, `checkbox.click()`): they are
  * the person's only where the browser itself made them ({@link hears}), or
- * the page answers a press of theirs: text while that press is on its way
- * through the page, a checkbox, a radio or a select as long as the press
- * stands (a control the page drew over its own).
+ * the page answers a press of theirs: text in the field the press is in or
+ * beside, while it is on its way through the page, a checkbox or a radio once for a press on it or on what
+ * the page draws in its place (stands-for.ts), as long as the press stands.
  *
  * A decision page's cards are the house's own (core `CARDS_DATA`), in a root
  * of their own, and the rest of the page is a project's: a press lets the
@@ -70,6 +70,18 @@ import {
   type TypedField,
 } from "./credit";
 import type { FromWorker, ToWorker, Trust } from "./doc-wire";
+import {
+  above,
+  asElement,
+  attr,
+  call,
+  eachBeside,
+  eachUnder,
+  getterOf,
+  is,
+  near,
+} from "./natives";
+import { besideField, pressedField } from "./stands-for";
 
 /** The doc worker's bundle (doc-worker.ts), its text put in by the overlay's build (preview proxy.ts `bundleScript`). */
 declare const __CAWCO_DOC_WORKER__: string;
@@ -78,13 +90,6 @@ declare const __CAWCO_DOC_WORKER__: string;
 export const NOT_PRESSED = pageWritesWords.notPressed;
 
 // ---- What it takes before any script of the page's -------------------------
-
-const { apply } = Reflect;
-const getterOf = (proto: object, name: string) =>
-  Object.getOwnPropertyDescriptor(proto, name)?.get as
-    ((...args: unknown[]) => unknown) | undefined;
-const call = <T>(fn: unknown, self: unknown, ...args: unknown[]): T =>
-  apply(fn as (...args: unknown[]) => unknown, self, args) as T;
 
 const { composedPath, stopImmediatePropagation } = Event.prototype;
 const phaseOf = getterOf(Event.prototype, "eventPhase");
@@ -100,20 +105,13 @@ const yOf = getterOf(MouseEvent.prototype, "clientY");
 const dataOf = getterOf(MessageEvent.prototype, "data");
 const sourceOf = getterOf(MessageEvent.prototype, "source");
 const originOf = getterOf(MessageEvent.prototype, "origin");
-const parentOf = getterOf(Node.prototype, "parentElement");
 const idOf = getterOf(Element.prototype, "id");
 const inputValue = getterOf(HTMLInputElement.prototype, "value");
 const inputType = getterOf(HTMLInputElement.prototype, "type");
 const areaValue = getterOf(HTMLTextAreaElement.prototype, "value");
 const editableOf = getterOf(HTMLElement.prototype, "isContentEditable");
 const currentScriptOf = getterOf(Document.prototype, "currentScript");
-const {
-  closest,
-  getAttribute,
-  hasAttribute,
-  matches,
-  querySelector: queryIn,
-} = Element.prototype;
+const { hasAttribute, querySelector: queryIn } = Element.prototype;
 const { contains } = Node.prototype;
 const { elementsFromPoint, getElementById } = Document.prototype;
 const { querySelector: queryRoot } = DocumentFragment.prototype;
@@ -167,20 +165,6 @@ const inApp =
   ).webkit?.messageHandlers?.cawco;
 
 const now = (): number => call<number>(nowOf, perf);
-
-/** `value` as an element the browser made, or null: a native getter throws on anything else. */
-const asElement = (value: unknown): Element | null => {
-  try {
-    call(idOf, value);
-    return value as Element;
-  } catch {
-    return null;
-  }
-};
-const attr = (el: Element, name: string): string | null =>
-  call<string | null>(getAttribute, el, name);
-const near = (el: Element, selector: string): Element | null =>
-  call<Element | null>(closest, el, selector);
 
 const tag = asElement(call(currentScriptOf, doc));
 /** The artifact the page's key is for, as the hub named it on the tag. */
@@ -386,7 +370,7 @@ const keysOf = (from: Element, hops: number): string => {
           out = and(out, keysOf(control, hops + 1));
         }
       }
-      at = asElement(call(parentOf, at));
+      at = above(at);
     }
     if (!names) {
       break;
@@ -399,7 +383,7 @@ const keysOf = (from: Element, hops: number): string => {
     if (kept) {
       out = and(out, keptEntries(kept));
     }
-    el = asElement(call(parentOf, names));
+    el = above(names);
   }
   return out;
 };
@@ -462,9 +446,36 @@ const unkeptType = (type: string): boolean =>
   type === "reset" ||
   type === "submit";
 
-/** A field's name (fields.ts `nameOf`), which its own key stands under (credit.ts `credited`), and what a press on it lets: its text as typed, or which options it holds. */
+const checkedOf = getterOf(HTMLInputElement.prototype, "checked");
+const optionValue = getterOf(HTMLOptionElement.prototype, "value");
+/** What a select holds picked now, or every checked box or radio of `el`'s name (fields.ts `keptOf`), as the credit of just that. */
+const heldIn = (el: Element, name: string): string => {
+  let values = "";
+  const add = (value: string) => {
+    values = and(values, call<string>(stringify, JSON, value));
+  };
+  if (is(el, "select")) {
+    eachUnder(el, "option:checked", (one) =>
+      add(call<string>(optionValue, one))
+    );
+  } else {
+    const type = call<string>(inputType, el);
+    eachBeside(el, "input", (one) => {
+      if (
+        (one === el || attr(one, "name") === name) &&
+        call<string>(inputType, one) === type &&
+        call<boolean>(checkedOf, one)
+      ) {
+        add(call<string>(inputValue, one));
+      }
+    });
+  }
+  return `{"kind":"held","options":[${values}]}`;
+};
+
+/** A field's name (fields.ts `nameOf`), which its own key stands under (credit.ts `credited`), and what a press on it lets: its text as typed, or the options it holds now. */
 const fieldEntry = (el: Element): string => {
-  if (!call<boolean>(matches, el, FIELDS)) {
+  if (!is(el, FIELDS)) {
     return "";
   }
   const key = attr(el, "name") || call<string>(idOf, el);
@@ -473,7 +484,7 @@ const fieldEntry = (el: Element): string => {
   }
   const name = call<string>(localNameOf, el);
   if (name === "select") {
-    return entry(key, OPTIONS);
+    return entry(key, heldIn(el, key));
   }
   if (name === "input") {
     const type = call<string>(inputType, el);
@@ -481,7 +492,7 @@ const fieldEntry = (el: Element): string => {
       return "";
     }
     if (type === "radio" || type === "checkbox") {
-      return entry(key, OPTIONS);
+      return entry(key, heldIn(el, key));
     }
     return entry(
       key,
@@ -521,7 +532,7 @@ const pressedOn = (event: Event, pointed: boolean): Element | null => {
   return pointed &&
     cover !== null &&
     first === cover.el &&
-    call<boolean>(matches, first, cover.when)
+    is(first, cover.when)
     ? underPoint(call<number>(xOf, event), call<number>(yOf, event))
     : null;
 };
@@ -644,16 +655,105 @@ const heardTyping = (
 /** Whether the person pressed, typed or changed something here in the last few seconds. */
 const acted = (): boolean => now() - actedAt < CREDIT_MS;
 
-/** Whether a change a script made at `at` answers a press of the person's. */
-const answersPress = (at: Element | null): boolean =>
-  (pressing !== null && call<number>(phaseOf, pressing) !== 0) ||
-  (at !== null &&
-    acted() &&
-    call<boolean>(
-      matches,
-      at,
-      "select, input[type=checkbox], input[type=radio]"
-    ));
+const PICKED = "input[type=checkbox],input[type=radio],select";
+/** The person's last press as it began, on `on`. */
+let press: {
+  /** A change of its field answered it. */
+  answered: boolean;
+  at: number;
+  /** The field whose text a script may write as the press goes by. */
+  beside: Element | null;
+  clicked: boolean;
+  /** The checkbox, radio or select it is on. */
+  field: Element | null;
+  /** They moved among its radios by an arrow, which picks another of them. */
+  group: boolean;
+  on: Element;
+} | null = null;
+
+/** The keys that press a drawn control, and those that move the pick among radios. */
+const pressKey = (key: string): boolean => key === " " || key === "Enter";
+const moveKey = (key: string): boolean =>
+  key === "ArrowUp" ||
+  key === "ArrowDown" ||
+  key === "ArrowLeft" ||
+  key === "ArrowRight";
+
+/**
+ * One press of the person's at `at`, what it is on read before the page
+ * hears it. It goes down, up and clicks, and is one: what the page's script
+ * made of its markup since it began says nothing. A click with none before
+ * it (a label's on its field, a screen reader's) is a press of its own.
+ */
+const heardOn = (event: Event, type: string, at: Element | null) => {
+  if (type === "pointerup" || type === "drop") {
+    return;
+  }
+  if (
+    type === "click" &&
+    at &&
+    press &&
+    !press.clicked &&
+    (call<boolean>(contains, at, press.on) ||
+      call<boolean>(contains, press.on, at))
+  ) {
+    press.clicked = true;
+    press.at = now();
+    return;
+  }
+  if (!at) {
+    press = null;
+    return;
+  }
+  const key = type === "keydown" ? call<string>(keyOfEvent, event) : "";
+  const field =
+    type !== "keydown" || pressKey(key) || moveKey(key)
+      ? pressedField(at)
+      : null;
+  const group = field !== null && moveKey(key);
+  press = {
+    answered: false,
+    at: now(),
+    beside: besideField(at),
+    clicked: type === "click",
+    field: group && !is(field, "[type=radio]") ? null : field,
+    group,
+    on: at,
+  };
+};
+
+/** Whether `field` is the one the last press is on, which it answers now, once. */
+const answersPress = (field: Element): boolean => {
+  if (!press?.field || press.answered || now() - press.at >= CREDIT_MS) {
+    return false;
+  }
+  const its =
+    press.field === field ||
+    (press.group &&
+      is(field, "[type=radio]") &&
+      attr(field, "name") !== null &&
+      attr(field, "name") === attr(press.field, "name"));
+  press.answered ||= its;
+  return its;
+};
+
+/** Whether the change heard at `at` is the person's: the browser's own, text a script puts in as their press goes through the page, or a field answering a press on it. */
+const theirs = (type: string, at: Element | null, native: boolean): boolean => {
+  if (!(at && is(at, PICKED))) {
+    return (
+      native ||
+      (pressing !== null &&
+        call<number>(phaseOf, pressing) !== 0 &&
+        at !== null &&
+        press?.beside === at)
+    );
+  }
+  // Its `input` says the same change first: the `change` after it is the one kept (fields.ts).
+  if (type === "input") {
+    return false;
+  }
+  return answersPress(at) || native;
+};
 
 /** One event of the person's heard, `native` where the browser itself made it ({@link hears}). */
 const heardEvent = (event: Event, native: boolean) => {
@@ -673,10 +773,15 @@ const heardEvent = (event: Event, native: boolean) => {
   if (before) {
     return;
   }
-  if (!typed) {
+  if (typed) {
+    if (!theirs(type, at, native)) {
+      return;
+    }
+  } else {
     pressing = event;
-  } else if (!(native || answersPress(at))) {
-    return;
+    if (native && !carded) {
+      heardOn(event, type, at);
+    }
   }
   if (at) {
     heardPress(
