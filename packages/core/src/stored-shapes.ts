@@ -5364,6 +5364,23 @@ const PlaceRepoShape = /* @__PURE__ */ builtOnUse(() =>
 export const PlaceRepoSchema = PlaceRepoShape;
 export type PlaceRepoOutput = z.output<typeof PlaceRepoShape>;
 
+const FolderLayerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        form: z.literal("overlay"),
+        mounts: z
+          .array(z.object({ at: z.string(), upper: z.string() }))
+          .readonly(),
+      }),
+      z.object({ base: z.string(), form: z.literal("copy") }),
+    ]),
+    "FolderLayer",
+    "packages/core/src/workspace-judge.ts"
+  )
+);
+export type FolderLayerOutput = z.output<typeof FolderLayerShape>;
+
 const PolicyShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -5372,6 +5389,7 @@ const PolicyShape = /* @__PURE__ */ builtOnUse(() =>
       clone: z.string(),
       denyRead: z.array(z.string()).readonly(),
       denyWrite: z.array(z.string()).readonly(),
+      folder: FolderLayerShape.unwrap().optional(),
       home: z.string(),
       protectConfig: z.array(z.string()).readonly().optional(),
       scratch: z.string(),
