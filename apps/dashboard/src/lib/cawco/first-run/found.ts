@@ -14,7 +14,12 @@ import type { FsEntry } from "@cawco/core/protocol";
 import { CONTROL_LIST_SESSIONS } from "@cawco/core/session/controls";
 import type { NeutralSessionInfo } from "@cawco/core/session-messages";
 import { harnessBlockOf } from "../harness-block.svelte";
-import { installedOn, signedInOn, signedOutOn } from "../harness-offer.svelte";
+import {
+  installedOn,
+  runsKeyless,
+  signedInOn,
+  signedOutOn,
+} from "../harness-offer.svelte";
 import type { Machine } from "../stores/board.svelte";
 import { machineControl, machineFs } from "../stores/machines";
 
@@ -58,10 +63,8 @@ export const installable = (machine: Machine): HarnessKind[] =>
   );
 
 /**
- * The model `kind` runs on `machine` with nobody signed in to it: a harness
- * that lists models of a provider of its own name has a keyless tier there
- * (OpenCode's `opencode/…`; hub server.ts `cawFreeWay` holds the same of a
- * project's Caw). Its own default where that is one, else the first listed;
+ * The model `kind` runs on `machine` with nobody signed in to it
+ * (`runsKeyless`): its own default where that is one, else the first listed;
  * undefined where it is signed in, or has none.
  */
 export const freeModelOn = (
@@ -74,7 +77,7 @@ export const freeModelOn = (
   }
   const models = report.models ?? [];
   const free = (value: string | undefined): value is string =>
-    value?.startsWith(`${kind}/`) === true;
+    value !== undefined && runsKeyless(kind, value);
   return [
     models.find((one) => one.value === "default")?.resolvedModel,
     ...models.map((one) => one.value),

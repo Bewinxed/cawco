@@ -89,27 +89,31 @@ export async function travel(
   const x = line.box.left - from.left;
   const y =
     line.box.top + line.box.height / 2 - from.top - (big.line * scale) / 2;
-  const timing = { duration: dur("--duration-slow"), fill: "both" } as const;
+  const timing = { duration: dur("--duration-slow") };
+  // Where they end: the page they stand on goes as they arrive.
+  words.style.opacity = "0";
   const runs = [
+    // CSS can't: it hands over to the message's own words, on their clock.
     words.animate(
       [{ opacity: 1 }, { opacity: 1, offset: HAND_OVER }, { opacity: 0 }],
       timing
     ),
+    // CSS can't: the message is the transcript's, which knows nothing of this page.
     into.animate(
       [{ opacity: 0 }, { opacity: 0, offset: HAND_OVER }, { opacity: 1 }],
-      { ...timing, fill: "backwards" }
+      timing
     ),
   ];
   if (motionOk.current) {
+    const there = `translate(${x}px, ${y}px) scale(${along}, ${scale})`;
     words.style.transformOrigin = "0 0";
+    words.style.transform = there;
     runs.push(
-      words.animate(
-        [
-          { transform: "none" },
-          { transform: `translate(${x}px, ${y}px) scale(${along}, ${scale})` },
-        ],
-        { ...timing, easing: CURVE.drawer }
-      )
+      // CSS can't: where it goes is measured on the message once it is drawn.
+      words.animate([{ transform: "none" }, { transform: there }], {
+        ...timing,
+        easing: CURVE.drawer,
+      })
     );
   }
   await Promise.allSettled(runs.map((run) => run.finished));
