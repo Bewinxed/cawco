@@ -6222,44 +6222,33 @@
 }
 
 /* The onboarding's own type (cawco/first-run/), the one place words stand
-   past the scale: its line, and what the person answers it with, sized from
-   the window between a phone's and a desk's. */
-@utility first-run-type {
-  --first-display: clamp(
-    calc(var(--spacing) * 8),
-    4dvw,
-    calc(var(--spacing) * 15)
-  );
-  --first-middle: clamp(
-    calc(var(--spacing) * 6),
-    2.6dvw,
-    calc(var(--spacing) * 9)
-  );
-}
+   past the scale (theme.css `--text-display`): its line, and what the person
+   answers it with. */
 @utility first-line {
-  font-size: var(--first-display);
+  font-size: var(--text-display);
   font-weight: var(--font-weight-medium);
   letter-spacing: var(--tracking-tight);
-  line-height: 1.08;
+  line-height: var(--leading-display);
 }
 /* The line's room over the request, held on a phone at the two lines its
    question takes: the words under it stay where they were typed while the
    line changes. */
 @utility first-line-stays {
   @variant max-desk {
-    min-block-size: calc(var(--first-display) * 1.08 * 2);
+    min-block-size: calc(var(--leading-display) * 2);
   }
 }
 /* The request: at the line's size while it is short, a step down each time
    it runs long (`data-size`), so it stays in view whole. */
 @utility first-words {
   max-inline-size: calc(var(--spacing-first-line) * 1.2);
-  font-size: var(--first-display);
+  font-size: var(--text-display);
   letter-spacing: var(--tracking-tight);
-  line-height: 1.16;
+  line-height: var(--leading-display);
   &[data-size="middle"] {
     max-inline-size: calc(var(--spacing-first-line) * 1.4);
-    font-size: var(--first-middle);
+    font-size: var(--text-display-sm);
+    line-height: var(--leading-display-sm);
   }
   &[data-size="title"] {
     max-inline-size: var(--spacing-measure);
@@ -6273,14 +6262,10 @@
   font: inherit;
   letter-spacing: inherit;
 }
-/* A sign-in's code or key, typed or read across to another screen. */
-@utility first-code {
-  font-size: var(--first-middle);
-  line-height: 1.2;
-}
+/* A sign-in's code, read across to another screen. */
 @utility first-code-shown {
-  font-size: var(--first-display);
-  line-height: 1;
+  font-size: var(--text-display);
+  line-height: var(--leading-display);
 }
 /* One word of a line, standing up from under its own foot: the clip leaves
    what hangs under the line, and gives its room back. */

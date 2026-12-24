@@ -15,6 +15,13 @@
         label: { field: "type-label" },
         title: { field: "type-title" },
         code: { field: "type-code" },
+        /** A code or a key typed exactly, the one thing its screen asks for
+            (the onboarding's sign-in). Its box is set in it too: under a
+            finger a field takes its box's size (design.css, the 16px floor). */
+        display: {
+          box: "text-display-sm",
+          field: "type-code text-display-sm leading-display-sm",
+        },
       },
       /** A field for a short figure (a share, minutes, thousands of
           tokens): the number field's width, tight pads, and its figure
@@ -86,6 +93,12 @@
           box: "flex rounded-xs",
           field:
             "block h-auto min-h-4 content-center overflow-clip px-inside text-ellipsis whitespace-nowrap type-label control-flat read-only:text-tx-2",
+        },
+        /** One line under what is typed, no box: the field that is a
+            screen's whole question (theme.css `control-underline`). */
+        line: {
+          box: "rounded-none",
+          field: "h-auto px-0 py-items control-underline",
         },
         /** An address typed exactly (a machine reached over SSH): its words
             a house step in. */
@@ -169,8 +182,9 @@
     "px-inset text-tx",
     "type-body file:inline-flex file:h-7",
     // Under a coarse pointer its words are 16px or more, the size iOS
-    // takes a field's focus at without zooming the page; a title's are.
-    text === "title" ? "" : "coarse:text-input-floor",
+    // takes a field's focus at without zooming the page; a title's and a
+    // display's are.
+    text === "title" || text === "display" ? "" : "coarse:text-input-floor",
     "file:border-0 file:bg-transparent file:font-medium",
     "file:text-tx file:type-label",
     "placeholder:text-tx-2",

@@ -85,7 +85,7 @@
         ? said.enter(account)
         : said.closed(account);
     }
-    return said.key(account);
+    return signing.way.agy ? said.geminiKey : said.key(account);
   });
   const title = $derived.by(() => {
     switch (step) {
@@ -233,7 +233,7 @@
 
 <main
   aria-label={words.title}
-  class="group/onboarding first-run-type steps-in-page fixed inset-x-0 top-0 h-dvh z-(--layer-sheet) flex flex-col ground-here px-inset pt-host-top pb-safe-inset text-tx transition-colors duration-(--duration-slow) ease-out data-leaves:pointer-events-none data-leaves:bg-transparent desk:px-sections desk:pt-groups"
+  class="group/onboarding steps-in-page fixed inset-x-0 top-0 h-dvh z-(--layer-sheet) flex flex-col ground-here px-inset pt-host-top pb-safe-inset text-tx transition-colors duration-(--duration-slow) ease-out data-leaves:pointer-events-none data-leaves:bg-transparent desk:px-sections desk:pt-groups"
   data-keyboard-rides
   data-leaves={flow.leaves || undefined}
   data-safe-bottom
