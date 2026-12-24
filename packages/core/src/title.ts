@@ -10,6 +10,7 @@
 
 import { derivedName } from "@cawco/providers/derived-name";
 import { shortId } from "./short-id";
+import { saidIn } from "./transcript-rules";
 
 const COMMAND_OPEN = /<command-(?:message|name)>/u;
 const COMMAND_CLOSE = /<\/command-(?:message|name)>/gu;
@@ -61,13 +62,14 @@ const withoutAttached = (raw: string): string => {
  * A session's first message as a title. A slash command's first message is the
  * harness echo, which wraps the invocation in `<command-message>` /
  * `<command-name>` — show the command, not the raw XML. Anything else has its
- * markup stripped and is folded onto one line. A session another session
- * started or delegated to is named by its caller, so it never gets here.
+ * markup stripped and is folded onto one line, its sender's words alone
+ * ({@link saidIn}): empty for a message CawCo wrote whole. A session another
+ * session started or delegated to is named by its caller, so it never gets here.
  */
 export function deriveTitleFromFirstMessage(raw: string): string {
   const command = commandEcho(raw)?.trim();
   // A file's or picture's line names what rode with the words, not what the session is about.
-  const typed = withoutAttached(raw);
+  const typed = withoutAttached(saidIn(raw));
   const cleaned = (command ?? typed.replace(ANY_TAG, " "))
     .replace(WHITESPACE_RUN, " ")
     .trim();

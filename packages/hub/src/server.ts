@@ -8444,15 +8444,16 @@ export const createServer = (
    * first message, and a turn with no text of its own never was.
    */
   /**
-   * The words a stored transcript opens with: its oldest user turn that says
-   * anything. A transcript starts with the reader's own ask, so this is what
-   * the conversation is called — and it is the same entry the dashboard's
-   * folding layer picks when it names a session client-side.
+   * The words a stored transcript opens with: its oldest user turn that names
+   * a session, never one CawCo wrote whole (its word to a fork). A transcript
+   * starts with the reader's own ask, so this is what the conversation is
+   * called — and it is the same entry the dashboard's folding layer picks
+   * when it names a session client-side.
    */
   const firstTurnOf = (transcript: unknown[]): string | undefined => {
     for (const entry of transcript) {
       const text = userTurnText(entry);
-      if (text) {
+      if (text && deriveTitleFromFirstMessage(text)) {
         return text;
       }
     }
@@ -8515,9 +8516,10 @@ export const createServer = (
     }
     // Everything that is not a reader speaking — an init frame, a tool result
     // coming back on the same channel — leaves the session still unnamed and
-    // still waiting: the first *words* are the name, whenever they arrive.
+    // still waiting: the first *words* are the name, whenever they arrive,
+    // and CawCo's own (its word to a fork) are none.
     const text = userTurnText(message);
-    if (!text) {
+    if (!(text && deriveTitleFromFirstMessage(text))) {
       return;
     }
     awaitingFirstTurn.delete(instanceId);

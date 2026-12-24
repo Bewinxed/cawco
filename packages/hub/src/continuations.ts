@@ -254,9 +254,9 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     // Named by what the person first asked in words — not the compaction
     // summary its live context starts with, nor a bare slash command
     // (`/clear`) that names nothing.
-    const first = extracted.asks.find(
-      (text) => !deriveTitleFromFirstMessage(text).startsWith("/")
-    );
+    const first = extracted.asks
+      .map(deriveTitleFromFirstMessage)
+      .find((title) => title && !title.startsWith("/"));
     const source: ContinuationSource & { machineId: string } = {
       instanceId: sourceId,
       machineId: where.machineId,
@@ -266,7 +266,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
       title:
         row?.title ||
         row?.derivedTitle ||
-        (first ? deriveTitleFromFirstMessage(first) : "") ||
+        first ||
         (row ? sessionLabel(row).name : leafOf(where.cwd)),
     };
     extracted.artifacts = `${extracted.artifacts}\n\n${gitSection(git, since)}`;

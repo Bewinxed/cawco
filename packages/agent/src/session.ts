@@ -170,6 +170,7 @@ import type { FrameProvenance, RegisterAckPayload } from "@cawco/core/stream";
 import { alreadyIngested, resumeCursor } from "@cawco/core/stream";
 import { deriveTitleFromFirstMessage } from "@cawco/core/title";
 import { INSTALL_TOOL, LIST_TOOLS, type ToolStatus } from "@cawco/core/tools";
+import { saidIn } from "@cawco/core/transcript-rules";
 import { unhandled } from "@cawco/core/unhandled";
 import { harnessWords } from "@cawco/core/words/harness";
 import {
@@ -550,13 +551,23 @@ const TURN_END_LOOK_MS = 250;
 /**
  * A listed session with its first prompt as a title
  * ({@link NeutralSessionInfo.firstTitle}), derived once here so no reader
- * parses the prompt.
+ * parses the prompt. Its summary keeps its words alone: Claude Code's is the
+ * conversation's last message as stored where it wrote none, CawCo's reminder
+ * in it and cut short (core `saidIn`).
  */
-const titled = (info: NeutralSessionInfo): NeutralSessionInfo => {
+const titled = ({
+  summary,
+  ...info
+}: NeutralSessionInfo): NeutralSessionInfo => {
   const firstTitle = info.firstPrompt
     ? deriveTitleFromFirstMessage(info.firstPrompt)
     : "";
-  return firstTitle ? { ...info, firstTitle } : info;
+  const said = summary ? saidIn(summary).trim() : "";
+  return {
+    ...info,
+    ...(said ? { summary: said } : {}),
+    ...(firstTitle ? { firstTitle } : {}),
+  };
 };
 
 /** A call for a session this agent runs no process for: a control refusal of kind `not-running`. */
