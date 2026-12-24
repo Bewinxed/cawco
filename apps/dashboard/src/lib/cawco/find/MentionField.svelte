@@ -1008,6 +1008,7 @@
   aria-expanded={mention.open || (rest["aria-expanded"] ?? false)}
   aria-label={label}
   contenteditable="true"
+  dir="auto"
   data-placeholder={placeholder}
   data-placeholder-full={placeholderFull}
   {oninput}

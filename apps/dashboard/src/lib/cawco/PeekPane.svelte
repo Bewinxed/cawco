@@ -635,6 +635,7 @@
             <!-- The one voice worth tinting: what the session was asked. -->
             <p
               class="line-clamp-4 rounded-lg bg-highlight px-inset py-items type-body wrap-break-word whitespace-pre-wrap"
+              dir="auto"
             >
               {message.content}
             </p>
@@ -647,13 +648,14 @@
             <!-- The agent's words read flat: its markdown, without the syntax. -->
             <p
               class="line-clamp-6 type-body wrap-break-word whitespace-pre-wrap"
+              dir="auto"
             >
               {plainMarkdown(message.content)}
             </p>
           {/if}
         {/each}
         {#if session?.streaming}
-          <p class="type-body wrap-break-word whitespace-pre-wrap">
+          <p class="type-body wrap-break-word whitespace-pre-wrap" dir="auto">
             {streamed}
             <span
               class="inline-block h-icon-16 w-1 rounded-xs bg-accent align-text-bottom"

@@ -121,7 +121,7 @@
     {#if card.note}
       <p
         data-slot="note"
-        class="mark-line type-body flex max-w-full items-start gap-items text-tx"
+        class="mark-line type-body flex w-full items-start gap-items text-tx"
       >
         <span aria-hidden="true" class="mark-cell"
           ><span
@@ -132,7 +132,8 @@
         >
         <span
           data-slot="words"
-          class="min-w-0 wrap-anywhere whitespace-pre-wrap">{card.note}</span
+          class="min-w-0 flex-auto wrap-anywhere whitespace-pre-wrap"
+          dir="auto">{card.note}</span
         >
       </p>
     {/if}

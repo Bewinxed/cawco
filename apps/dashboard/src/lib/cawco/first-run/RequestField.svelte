@@ -86,6 +86,7 @@
     <textarea
       aria-labelledby={labelledby}
       autocapitalize="sentences"
+      dir="auto"
       class="type-inherit block max-h-first-words-most w-full resize-none overflow-y-auto fold-flat border-0 bg-transparent p-0 text-tx caret-accent outline-none placeholder:text-tx-2 wrap-anywhere max-desk:placeholder-shown:min-h-first-two-lines"
       enterkeyhint="enter"
       onpaste={(event) => {

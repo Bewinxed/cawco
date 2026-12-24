@@ -112,6 +112,7 @@
   const cut = growCut(grows);
 </script>
 
+<!-- Its words set their own direction (`dir`): Arabic starts at the field's right edge. -->
 {#snippet control(placement?: ClassValue | null)}
   <textarea
     class={cn(
@@ -134,6 +135,7 @@
       placement
     )}
     data-slot={dataSlot}
+    dir="auto"
     bind:this={ref}
     bind:value
     {...restProps}

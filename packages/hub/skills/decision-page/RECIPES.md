@@ -23,7 +23,7 @@ An HTML card carries no kind, so it is always the person's to pick; a choice wit
     <button class="dp-opt" type="button" data-option="you"><b>You</b><span>Every brief is in your words.</span><span class="dp-cost">Nothing moves while you are away.</span><span class="dp-builds">Nothing new to build.</span></button>
     <button class="dp-opt" type="button" data-option="caw" data-recommended><span class="dp-tag">Recommended</span><b>Caw, woken by events</b><span>The board moves while you are away.</span><span class="dp-cost">You review its briefs after the fact.</span><span class="dp-builds">Event wake-ups for Caw, with board tools only.</span></button>
   </div>
-  <label class="dp-note">Note<textarea id="decision-lead-note" data-dp-note="lead" data-cawco-unkept rows="1" placeholder="Anything to add"></textarea></label>
+  <label class="dp-note">Note<textarea id="decision-lead-note" data-dp-note="lead" data-cawco-unkept dir="auto" rows="1" placeholder="Anything to add"></textarea></label>
   <p class="dp-why">Recommended: Caw, woken by events. Caw keeps the board moving while you are away.</p>
 </article>
 ```
