@@ -16,7 +16,7 @@ export type ControlledRow = Pick<
  * the hub does.
  *
  * The rails nest a session under it (project-membership.ts `railParentOf`),
- * and that alone: what stops with it, whose account it runs on, its folder
+ * and that alone: what stops or is archived with it, whose account it runs on, its folder
  * and what it may do follow its parent and its work item, never this.
  */
 export const controllerOf = ({

@@ -8,7 +8,7 @@
 
 <script lang="ts">
   import { machineLabel } from "@cawco/core/machine-names";
-  import { railParentOf } from "@cawco/core/project-membership";
+  import { startedUnderOf } from "@cawco/core/project-membership";
   import { startedInOf } from "@cawco/core/protocol";
   import { resolveSessionTitle } from "@cawco/core/title";
   import { machineWords } from "@cawco/core/words/machine";
@@ -59,7 +59,7 @@
   const count = (n: number, noun: string) =>
     `${n} ${noun}${n === 1 ? "" : "s"}`;
 
-  /** Its sessions, as the rail nests them, each with its last word. */
+  /** Its sessions, each under the one that started it, each with its last word. */
   const sessionsOn = (machineId: string): AskItem[] =>
     boardStore.instances
       .filter((row) => row.machineId === machineId)
@@ -67,7 +67,7 @@
         const status = sessionStatus(row);
         return {
           id: row.id,
-          parentId: railParentOf(row, boardStore.rowOf),
+          parentId: startedUnderOf(row),
           title: resolveSessionTitle({
             title: row.title,
             cwd: startedInOf(row),

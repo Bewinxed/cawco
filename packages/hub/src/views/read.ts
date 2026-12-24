@@ -35,6 +35,7 @@ export interface ViewProject {
 
 const wrapColumns = {
   controlledBy: instances.controlledBy,
+  doneAt: instances.doneAt,
   id: instances.id,
   kind: instances.kind,
   origin: instances.origin,

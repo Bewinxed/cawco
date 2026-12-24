@@ -18,6 +18,7 @@
  */
 
 import type { ControlledRow } from "./controller";
+import type { InstanceRow } from "./protocol";
 import { standsUnderOf } from "./triggers";
 
 /** A place a project has: a folder on one machine. */
@@ -85,8 +86,9 @@ export function projectAt<P extends MemberProject>(
   return best?.project;
 }
 
-/** A session row as the tree reads it: its id, what started it and who directs it. */
-export interface MemberTreeRow extends ControlledRow {
+/** A session row as the tree reads it: its id, what started it, who directs it, and whether the person is done with it. */
+export interface MemberTreeRow
+  extends ControlledRow, Pick<InstanceRow, "doneAt" | "wroteAt"> {
   id: string;
 }
 
@@ -95,27 +97,40 @@ export interface MemberTreeRow extends ControlledRow {
  * in its parent id (core triggers.ts `standsUnderOf`: the session a trigger
  * on a session is about, fleet watch's overseer run among them; a design
  * check's builder), else the one that started it. Whose project a row is
- * named by follows this; where it stands in a list is {@link railParentOf}.
+ * named by follows this, and what archiving a row takes with it, as a stop
+ * does; where it stands in a list is {@link railParentOf}.
  */
 export const startedUnderOf = (row: MemberTreeRow): string | null =>
   standsUnderOf(row.parentInstanceId) ?? row.parentInstanceId ?? null;
 
-/** Whether `row`, a session with no work item, was taken charge of by a session `rowOf` finds: it hangs under that one. */
+/** Whether the person pressed Done on a session after their last word to it: off Recent until they write to it again. */
+export const isDone = ({
+  doneAt,
+  wroteAt,
+}: Pick<MemberTreeRow, "doneAt" | "wroteAt">): boolean =>
+  !!doneAt && (!wroteAt || time(doneAt) >= time(wroteAt));
+
+/**
+ * Whether `row`, a session with no work item, hangs under the session that
+ * took charge of it: one `rowOf` finds and the person is not done with
+ * ({@link isDone}). Done puts the controller away alone, so what it only
+ * directs stands in its own place while it is.
+ */
 export const isAdopted = <T extends MemberTreeRow>(
   row: T,
   rowOf: (id: string) => T | undefined
-): boolean =>
-  !row.workItemId &&
-  !!row.controlledBy &&
-  rowOf(row.controlledBy) !== undefined;
+): boolean => {
+  const controller =
+    !row.workItemId && row.controlledBy ? rowOf(row.controlledBy) : undefined;
+  return controller !== undefined && !isDone(controller);
+};
 
 /**
- * THE SESSION A ROW HANGS UNDER, in every list that nests sessions and in
- * what archiving a row takes with it: the one that directs it (core
+ * THE SESSION A ROW HANGS UNDER, in every list that nests sessions: the one that directs it (core
  * `controllerOf`: a delegate's parent, or the session that took charge of
  * it), else the one it was started under ({@link startedUnderOf}). A
- * controller `rowOf` does not find is passed over. Nothing else reads this:
- * a stop's walk, the account, the folder, the permissions and reports
+ * controller `rowOf` does not find, or the person is done with, is passed
+ * over. No act on a tree reads this: archiving, a stop's walk, the account, the folder, the permissions and reports
  * follow the parent and the work item.
  *
  * A session may take charge of one it was started under. Who directs whom

@@ -1,7 +1,7 @@
 /**
  * What may be archived (taken off Finished without opening it): a session
  * that has stopped doing anything, with nothing under it still doing
- * something. One rule for every door: the dashboard offers no archive where
+ * something. A session it only directs is not under it. One rule for every door: the dashboard offers no archive where
  * it fails, and the hub refuses `POST /api/seen` archives of it. Each side
  * supplies what it knows: what a session is doing now, and what hangs under
  * it (its delegates).
