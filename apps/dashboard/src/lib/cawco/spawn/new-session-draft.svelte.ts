@@ -10,7 +10,11 @@ import { modeUnchosen, type PermissionMode } from "@cawco/core/harness/modes";
 import { traitsOf } from "@cawco/core/harness/traits";
 import { moveSize } from "@cawco/core/move";
 import { repoLeaf } from "@cawco/core/protocol";
-import type { StartCheck, StartRefusal } from "@cawco/core/start-check";
+import type {
+  StartAsk,
+  StartCheck,
+  StartRefusal,
+} from "@cawco/core/start-check";
 import { commonWords } from "@cawco/core/words/common";
 import { spawnWords } from "@cawco/core/words/spawn";
 import {
@@ -117,12 +121,37 @@ const SAID: Record<StartRefusal["about"] | "unchosen" | "refused", Hold["at"]> =
     mode: "notice",
   };
 
-/** What a refusal is about that another harness may not be refused for. */
-const OF_HARNESS: ReadonlySet<StartRefusal["about"]> = new Set([
-  "clean",
-  "mode",
-  "start",
-]);
+/**
+ * What of a start each refusal is about. The hub's last answer stands while
+ * the next is read, but a refusal only while what it is about is as it was
+ * when it was given: "Choose a folder" says nothing of the folder chosen
+ * since, nor one harness's refusal of another.
+ */
+const SUBJECT: Record<StartRefusal["about"], (ask: StartAsk) => unknown[]> = {
+  where: ({ machineIds, move, start }) => [
+    machineIds,
+    move,
+    start.cwd,
+    start.bootstrap,
+  ],
+  folder: (ask) => SUBJECT.where(ask),
+  machine: ({ machineIds }) => machineIds,
+  mode: ({ machineIds, start }) => [
+    machineIds,
+    start.harness,
+    start.permissionMode,
+  ],
+  clean: ({ start }) => [start.harness, start.clean],
+  start: ({ machineIds, start }) => [
+    machineIds,
+    start.harness,
+    start.model,
+    start.account,
+    start.projectId,
+  ],
+};
+const alike = (a: unknown, b: unknown): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
 
 /** What a start names, as the hub's press and its check read it. */
 export const startOf = (picks: SessionDraft) => ({
@@ -450,20 +479,26 @@ export class NewSessionDraft {
       : listed;
   });
 
+  /** The start as it is picked now, and the move it would make first: what the hub is asked about. */
+  readonly #asked = $derived.by(() => {
+    const { machineIds, move, projectId } = this;
+    const moves = move.to &&
+      projectId && { project: projectId, from: move.from?.id, path: move.at };
+    return {
+      machineIds: [...machineIds],
+      start: startOf(this.picks),
+      move: moves || undefined,
+    };
+  });
+
   /**
    * The hub's check of this start: its press's own checks run alone on
    * each machine (hub server.ts `checkStarts`), and a move's estimate.
    */
   readonly check = new KeyedRead(
     () => {
-      const { machineIds, move, projectId } = this;
-      const moves = move.to &&
-        projectId && { project: projectId, from: move.from?.id, path: move.at };
-      const ask = {
-        machineIds,
-        start: startOf(this.picks),
-        move: moves || undefined,
-      };
+      const ask = this.#asked;
+      const { machineIds } = this;
       // Asked again as the hub comes back, a machine comes, drops or is given
       // up on (its start is kept only while it reconnects), its report of the
       // harness moves (installed, signed in, its models listed: the check
@@ -484,13 +519,13 @@ export class NewSessionDraft {
         : null;
     },
     async ({ ask }, signal) => ({
-      harness: ask.start.harness,
+      ask,
       ...(await hubData(hub.api.starts.check.post(ask, { fetch: { signal } }))),
     }),
     ASK_SETTLE_MS
   );
   /** The check's answer; the last stands while the next is read. */
-  get checked(): (StartCheck & { harness: HarnessKind }) | undefined {
+  get checked(): (StartCheck & { ask: StartAsk }) | undefined {
     return this.check.value ?? this.check.last;
   }
   get #here() {
@@ -502,12 +537,18 @@ export class NewSessionDraft {
   }
   get #refused() {
     const { checked } = this;
-    // The last answer stands while the next is read, but not what it said of
-    // another harness: the one chosen now was never refused for it.
-    const ofAnother = checked && checked.harness !== this.harness;
     return checked?.machines.find(
-      ({ refusal }) => refusal && !(ofAnother && OF_HARNESS.has(refusal.about))
+      ({ refusal }) => refusal && this.#stillOf(refusal.about, checked.ask)
     );
+  }
+  /** Whether what `about` names is, in the start as it is now, as it was in `ask`. */
+  #stillOf(about: StartRefusal["about"], ask: StartAsk): boolean {
+    const subject = SUBJECT[about];
+    return alike(subject(ask), subject(this.#asked));
+  }
+  /** The hub's answer in hand is of this very start, whether or not it is being asked again. */
+  get answered(): boolean {
+    return this.checked !== undefined && alike(this.checked.ask, this.#asked);
   }
   /** The machine {@link refusal} is of, by its name. */
   get refusedOn(): string {
@@ -515,10 +556,14 @@ export class NewSessionDraft {
   }
   /** That Start makes the folder, on the machines without it. */
   get folderNote(): string {
-    const hosts = this.checked?.machines
+    const { checked } = this;
+    if (!(checked && this.#stillOf("where", checked.ask))) {
+      return "";
+    }
+    const hosts = checked.machines
       .filter((one) => one.makesFolder)
       .map((one) => hostOf(one.machineId));
-    return hosts?.length ? spawnWords.form.folderMissing(hosts.join(", ")) : "";
+    return hosts.length ? spawnWords.form.folderMissing(hosts.join(", ")) : "";
   }
   /**
    * What the harness itself lists before a folder is chosen: in the machine's
