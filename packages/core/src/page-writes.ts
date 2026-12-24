@@ -80,8 +80,9 @@
  * (core preview/routes.ts `PREVIEW_CLEAR_PATH`): a service worker left there
  * by what had its port before would read the page off the answer.
  *
- * The secrets of such a load stand in the path ({@link LOAD_PATH}), and its
- * overlay with them: a program that held the port before may have left its
+ * Wherever no certificate says whose a port is, this machine's own addresses
+ * among them ({@link anyonesPort}), the secrets of a load stand in the path
+ * ({@link LOAD_PATH}), and its overlay with them: a program that held the port before may have left its
  * own answers in the browser's cache there, for good, and one kept with
  * `No-Vary-Search: params` answers any query of its path (measured on
  * Chromium 160). A path no one has seen is asked of this server.
@@ -108,8 +109,11 @@ export const vouchesNone = (origin: string | undefined): boolean => {
 
 /** Where a load's write key is served, as a script, against its ticket ({@link WRITE_TICKET_PARAM}). */
 export const WRITE_KEY_SCRIPT_PATH = "/__cawco/write-key.js";
+/** Whether a port of `origin`'s may have been any program's before it was CawCo's: http, where no certificate says whose it is. */
+export const anyonesPort = (origin: string): boolean =>
+  URL.parse(origin)?.protocol === "http:";
 /**
- * On plain http ({@link vouchesNone}), what a load's one-time secret, its
+ * On http ({@link anyonesPort}), what a load's one-time secret, its
  * mark or its ticket, is put before ({@link underLoad}): the page, its
  * overlay and its key script each at a path no cache holds. The preview
  * server takes it off as it reads a request, and the overlay takes it off
