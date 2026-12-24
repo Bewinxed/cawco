@@ -774,13 +774,13 @@ export function handoffTools(view: ToolView) {
           .string()
           .optional()
           .describe(
-            "The repository a new workspace is cut from, an absolute path on `machine`. Default: this session's. With host: the folder it runs in; default the agent user's home."
+            "The repository a new workspace is cut from, an absolute path on `machine`. Default: this session's; where that is on another machine, or is no folder of the project's, the project's own. With host: the folder it runs in; default the agent user's home."
           ),
         machine: z
           .string()
           .optional()
           .describe(
-            "A hostname (list_sessions names those online) or machineId; default this session's."
+            "A hostname (list_sessions names those online) or machineId; default this session's. Without cwd, one the project has no folder on waits for the person to add it there."
           ),
         skills: z
           .array(z.string())
@@ -790,7 +790,7 @@ export function handoffTools(view: ToolView) {
           .string()
           .optional()
           .describe(
-            "An earlier delegate's work to follow up: its session, workspace, work item or artifact, by its handle, id or cawco: link. The brief goes to its last session, landing as this call's `lands` says, never the earlier item's. Not with type, model, harness, skills, fork or machine."
+            "An earlier delegate's work to follow up: its session, workspace, work item or artifact, by its handle, id or cawco: link. The brief goes to its last session, landing as this call's `lands` says, never the earlier item's. It goes on as it runs: not with fork or skills, nor another type, model, harness or machine."
           ),
         from: z
           .string()

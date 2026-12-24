@@ -24,9 +24,17 @@ const needs: Record<WorkNeed, string> = {
   power: "a powerful machine",
 };
 
+/** Whether `runs_on` asks for a kind of machine, never one by its name. */
+const isKind = (runsOn: string): runsOn is "apple" | "linux" =>
+  runsOn === "apple" || runsOn === "linux";
+
 /** `runs_on` as the machine it asks for: a capability's kind of machine, or the machine's own name. */
 const wanted = (runsOn: string): string =>
-  runsOn === "apple" || runsOn === "linux" ? needs[runsOn] : runsOn;
+  isKind(runsOn) ? needs[runsOn] : runsOn;
+
+/** Where none of a project's folders is, after the machine {@link asked} for: on one of a kind, or on the one named. */
+const nowhere = (held: Pick<HeldForPlace, "runsOn">): string =>
+  held.runsOn && !isKind(held.runsOn) ? "there" : "on one";
 
 const and = (names: readonly string[]): string =>
   new Intl.ListFormat("en", { type: "conjunction" }).format(names);
@@ -70,7 +78,7 @@ export const workPlaceWords = {
     const need = asked(held);
     const lines: Record<PlaceHold, string> = {
       none: "It has no folder yet.",
-      unfit: `The work needs ${need ?? "another machine"}, and none of its folders is on one.`,
+      unfit: `The work needs ${need ?? "another machine"}, and none of its folders is ${nowhere(held)}.`,
       away: `Its folder is on ${and(machines)}, which ${machines.length === 1 ? "is" : "are"} away. Work starts when ${machines.length === 1 ? "it's" : "one is"} back, or in a folder you add.`,
       gone: `Its folder on ${and(machines)} is gone.`,
     };
@@ -155,12 +163,15 @@ export const workPlaceWords = {
     const need = asked(held);
     const lines: Record<PlaceHold, string> = {
       none: `${project} has no folder to work in. The person is asked for one in Needs you`,
-      unfit: `This work needs ${need ?? "another machine"}, and none of ${project}'s folders is on one. The person is asked for one in Needs you`,
+      unfit: `This work needs ${need ?? "another machine"}, and none of ${project}'s folders is ${nowhere(held)}. The person is asked for one in Needs you`,
       away: `${project}'s folder${need ? ` that can run this (it needs ${need})` : ""} is on ${and(machines)}, which ${machines.length === 1 ? "is" : "are"} offline or paused. The person sees it in Needs you and can add another`,
       gone: `${project}'s folder on ${and(machines)} is no longer there. The person is asked for one in Needs you`,
     };
     return `${lines[held.why]}.`;
   },
+  /** A delegate's machine that the project's Runs on leaves out. */
+  leftOut: (project: string, runsOn: string, machine: string) =>
+    `${project}'s work runs only on ${wanted(runsOn)}, never on ${machine}. Leave machine out, and it runs there.`,
   heldStarts: "It starts by itself once a folder can take it.",
   forkElsewhere: (project: string, machine: string) =>
     `A fork runs on its parent's machine, and ${project} has no folder on ${machine}. Delegate without fork.`,
