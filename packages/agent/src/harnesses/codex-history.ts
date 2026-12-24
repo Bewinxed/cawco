@@ -67,6 +67,18 @@ export const inStore = async <T>(
   );
 };
 
+/**
+ * The calls running now on each thread a session here runs, by thread, each
+ * call by its item's id, oldest first (codex-session.ts keeps them). Codex
+ * writes a call to its store, and lists it, once it has ended (measured,
+ * Codex 0.169.0: `thread/turns/list` leaves a running command out, on the
+ * thread's own app-server too), so a stored read takes them from here.
+ */
+export const runningCalls = new Map<
+  string,
+  ReadonlyMap<string, { item: V2.ThreadItem; parent: string | null }>
+>();
+
 /** The skills Codex lists for folder `cwd`, those switched on, each name once: the first of it. */
 export const codexSkills = async (
   peer: CodexPeer,
@@ -204,6 +216,9 @@ const userText = (content: V2.UserInput[]): string =>
     .flatMap((part) => (part.type === "text" ? [part.text] : []))
     .join("\n");
 
+/** The id a tool item's call goes by, live and stored. */
+export const callId = (item: V2.ThreadItem): string => `${item.id}:call`;
+
 /** A tool item's call and result, as the live stream says them (codex-session.ts). */
 const toolEntries = (
   threadId: string,
@@ -221,7 +236,7 @@ const toolEntries = (
     entry(
       threadId,
       "assistant",
-      `${item.id}:call`,
+      callId(item),
       { role: "assistant", content: [use] },
       item.startedAtMs
     ),
@@ -337,13 +352,30 @@ const turnEntries = (threadId: string, turn: V2.Turn): SessionMessage[] => {
   return entries;
 };
 
-/** Every entry of a stored thread, oldest first. */
-export const codexEntries = (threadId: string): Promise<SessionMessage[]> =>
-  inStore(async (peer) =>
+/** Every entry of a stored thread, oldest first, then its calls that run now ({@link runningCalls}). */
+export const codexEntries = async (
+  threadId: string
+): Promise<SessionMessage[]> => {
+  // Taken before the read: a call that ends during it has its result in a
+  // frame behind the read, or is stored by then.
+  const running = [...(runningCalls.get(threadId)?.values() ?? [])];
+  const stored = await inStore(async (peer) =>
     (await turnsOf(peer, threadId)).flatMap((turn) =>
       turnEntries(threadId, turn)
     )
   );
+  const held = new Set(stored.map((one) => one.uuid));
+  return [
+    ...stored,
+    // A subagent's calls are its own thread's.
+    ...running
+      .filter(({ item, parent }) => parent === null && !held.has(callId(item)))
+      .flatMap(({ item }) => {
+        const call = toolUseOf(item);
+        return call ? toolEntries(threadId, item, call, undefined) : [];
+      }),
+  ];
+};
 
 /** Whether `entry` starts a turn: a window starts at one. */
 const startsTurn = (one: SessionMessage | undefined): boolean =>

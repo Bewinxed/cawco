@@ -89,7 +89,12 @@ import {
   writeRefused,
 } from "../sessiond-client";
 import { RING_START, readRing } from "../sessiond-custody";
-import { codexCommandsOf, codexSkills } from "./codex-history";
+import {
+  callId,
+  codexCommandsOf,
+  codexSkills,
+  runningCalls,
+} from "./codex-history";
 import {
   CODEX_NEEDS_ACCOUNT,
   codexEnv,
@@ -431,6 +436,11 @@ class CodexSession implements HarnessSession {
   readonly #asks = new Map<string, ParkedAsk>();
   /** Each fileChange item's changes, by item id: what its ask shows. */
   readonly #changes = new Map<string, V2.FileUpdateChange[]>();
+  /** The thread's calls that run now, its subagents' too, by item id: what a stored read of the thread lacks ({@link runningCalls}). */
+  readonly #calls = new Map<
+    string,
+    { item: V2.ThreadItem; parent: string | null }
+  >();
   /** Sends handed to Codex it has not taken up yet, by uuid. */
   readonly #unread = new Set<string>();
   /** The last send handed to Codex, its skills read first: the next send waits for it ({@link send}). */
@@ -513,6 +523,10 @@ class CodexSession implements HarnessSession {
           this.#state.exited = true;
           this.#peer.close(new Error("Codex's app-server ended"));
           this.#unread.clear();
+          const thread = this.sessionId;
+          if (thread && runningCalls.get(thread) === this.#calls) {
+            runningCalls.delete(thread);
+          }
           this.#setBusy(false);
           ctx.closed?.();
           this.#client.release(this.#procId, this.#pid);
@@ -656,6 +670,7 @@ class CodexSession implements HarnessSession {
    */
   #adopted(thread: V2.Thread): void {
     this.sessionId = thread.id;
+    runningCalls.set(thread.id, this.#calls);
     sessionOpened(this.#ctx, (message) => this.#emit(message), thread.id, {
       cwd: this.#ctx.cwd,
       model: this.#model,
@@ -816,6 +831,14 @@ class CodexSession implements HarnessSession {
     this.#recall = undefined;
     this.#setBusy(active);
     this.#adopted(thread);
+    // A hub that read the thread before now read it without the calls that
+    // run ({@link runningCalls}); one that has them holds each by its id. At
+    // rest none is said: a call says its session works.
+    if (active) {
+      for (const { item, parent } of this.#calls.values()) {
+        this.#sayCall(item, parent);
+      }
+    }
   }
 
   /** What a turn's item, its start or its end leaves for the lines after it: an edit's changes, a subagent's thread, the answer's words. */
@@ -1001,11 +1024,19 @@ class CodexSession implements HarnessSession {
       this.#emit({ type: "system", subtype: "status", status: "compacting" });
       return;
     }
+    if (toolUseOf(item)) {
+      this.#calls.set(item.id, { item, parent });
+      this.#sayCall(item, parent);
+    }
+  }
+
+  /** A tool item's call, as it starts. */
+  #sayCall(item: V2.ThreadItem, parent: string | null): void {
     const use = toolUseOf(item);
     if (use) {
       this.#emit({
         type: "assistant",
-        uuid: `${item.id}:call`,
+        uuid: callId(item),
         parent_tool_use_id: parent,
         message: {
           content: [
@@ -1045,6 +1076,7 @@ class CodexSession implements HarnessSession {
       this.#known(item);
     }
     this.#changes.delete(item.id);
+    this.#calls.delete(item.id);
     const result = toolResultOf(item);
     if (result) {
       this.#emit({
@@ -1579,6 +1611,7 @@ class CodexSession implements HarnessSession {
   tables(): Record<string, number> {
     return {
       asks: this.#asks.size,
+      calls: this.#calls.size,
       changes: this.#changes.size,
       children: this.#children.size,
       requests: this.#peer.waiting,
