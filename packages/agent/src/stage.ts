@@ -132,7 +132,6 @@ import {
 } from "@cawco/core/stage";
 import {
   BUILD_PATH,
-  type BuiltSize,
   builtFilesBase,
   type CanvasBuildAsk,
   type StageBuild,
@@ -2718,8 +2717,9 @@ async function buildNow(
  * at rest (`read`, core stage-build.ts `StageBuild`): each never read before
  * drawn now in the daemon's Chromium (stage-render.ts `measureBuilt`), and
  * what came of it kept. `fresh` where another build stands here by now. One
- * that can't be read is kept as `unsized`, and is not read again until its
- * next build.
+ * a browser couldn't read is kept as `unsized`, and is not read again until
+ * its next build; with no browser to read them, none is kept as anything and
+ * why is answered, so the next view's ask reads them once one is here.
  */
 async function readNow(
   ports: StagePorts,
@@ -2749,6 +2749,7 @@ async function readNow(
   if (unread.length === 0) {
     return { built };
   }
+  // Throws where no browser here could draw them (`buildStage` answers why).
   const measured = await measureBuilt(
     {
       base: builtFilesBase(ask.artifact),
@@ -2756,13 +2757,7 @@ async function readNow(
       out: join(buildFolderOf(root, ask.artifact), "out"),
     },
     unread
-  ).catch((error: unknown) => {
-    // No browser here could draw them.
-    console.warn(
-      `[stage] ${ask.artifact}: its stories weren't read: ${error instanceof Error ? error.message : String(error)}`
-    );
-    return new Map<string, BuiltSize>();
-  });
+  );
   const kept = await keepRead(
     root,
     ask.artifact,

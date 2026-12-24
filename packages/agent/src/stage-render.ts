@@ -1116,7 +1116,7 @@ export interface StoryToMeasure {
  * as tall as that width's screen, in the shared Chromium, and its shape at
  * rest read as a Preview hears it (core `CANVAS_EMBED_SIZE`). A story that
  * says it can't be drawn, or says no shape within {@link MEASURE_MS}, is
- * left unmeasured; no Chromium on the machine, none are.
+ * left unmeasured. Fails, with why, where no Chromium on the machine starts.
  */
 export async function measureBuilt(
   build: BuildToMeasure,

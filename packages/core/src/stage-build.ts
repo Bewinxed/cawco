@@ -99,7 +99,7 @@ export interface StageBuilt {
   sizes?: BuiltSizes;
   /** Each states file's stories ({@link BuiltStories}). */
   stories: BuiltStories;
-  /** The stories (`file:Story`) whose read ended with no size: one that threw, said none in time, or had no browser to draw it. Not read again in this build. */
+  /** The stories (`file:Story`) whose read ended with no size: one that threw, or said none in time. Not read again in this build. */
   unsized?: string[];
   /** The window each story is laid out in ({@link BuiltWidths}). None in a build kept before it was written. */
   widths?: BuiltWidths;
