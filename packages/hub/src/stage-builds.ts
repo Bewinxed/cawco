@@ -89,6 +89,8 @@ const HASH = /^[0-9a-f]{64}$/u;
 
 /** How often a build shown on an open page is looked at: an edit reaches its Previews within this and its build. Our call: the brief's "within seconds". */
 const LOOK_MS = 2000;
+/** How long after stories weren't read (no browser on their machine) a look at their build asks for them again: each ask tries to start one. Our call. */
+const READ_AGAIN_MS = 60_000;
 
 /** How many bytes of files one read asks of a machine at most: base64 in one control reply. Our call, well under the wire's 512 MB. */
 const PULL_BYTES = 24 * 1024 * 1024;
@@ -198,6 +200,8 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   const lookedAt = new Map<string, number>();
   /** Why each artifact's last build failed, while it has none held. */
   const failed = new Map<string, string>();
+  /** Why each artifact's stories were last not read, and when: said once, and a look asks again {@link READ_AGAIN_MS} on. */
+  const notRead = new Map<string, { at: number; why: string }>();
   /** The artifacts whose first build is being made. */
   const first = new Set<string>();
 
@@ -283,6 +287,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     rmSync(heldPath(id), { force: true });
     lookedAt.delete(id);
     failed.delete(id);
+    notRead.delete(id);
     first.delete(id);
   };
 
@@ -370,8 +375,13 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     });
     const why =
       ("refused" in said && said.refused) || ("failed" in said && said.failed);
-    if (why) {
+    if (why && notRead.get(id)?.why !== why) {
       console.warn(`[stage-builds] ${shortId(id)}'s stories not read: ${why}`);
+    }
+    if (why) {
+      notRead.set(id, { at: Date.now(), why });
+    } else {
+      notRead.delete(id);
     }
     return "built" in said && said.built.key === built.key ? said.built : built;
   };
@@ -437,6 +447,18 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     return { fault };
   };
 
+  /** The stories artifact `id`'s graph names read behind whoever asked, where any never was ({@link read}); one its machine couldn't read just now waits out {@link READ_AGAIN_MS}. */
+  const readNamed = (id: string): void => {
+    const named = graphNames(id);
+    const waited = Date.now() - (notRead.get(id)?.at ?? 0) >= READ_AGAIN_MS;
+    if (waited && named.length > 0 && unread(id, named).length > 0) {
+      deps.lifetime.fork(
+        "stage build's stories read",
+        Effect.promise(() => read(id, named))
+      );
+    }
+  };
+
   /** Build `built` of artifact `id`, made at `at`, taken as the one held: its files pulled, and each story read in the build before it read in this one first, so no view of one changes how it is drawn while its new read comes; then the pages showing it are told, and the stories its graph names read behind it ({@link read}): what a page made next shows first. */
   const taken = async (
     id: string,
@@ -467,13 +489,8 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     if (held?.built.key !== now.built.key) {
       deps.moved(id);
     }
-    const named = graphNames(id);
-    if (named.length > 0) {
-      deps.lifetime.fork(
-        "stage build's stories read",
-        Effect.promise(() => read(id, named))
-      );
-    }
+    notRead.delete(id);
+    readNamed(id);
     return ran;
   };
 
@@ -509,14 +526,17 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       };
     }
     lookedAt.set(id, Date.now());
-    return "fresh" in said
-      ? settled(id, null, held)
-      : await taken(
-          id,
-          why,
-          { workspace: sheet.workspace, files: sheet.files },
-          said.built
-        );
+    if ("fresh" in said) {
+      // Its machine had no browser as it was built, and may have one now.
+      readNamed(id);
+      return settled(id, null, held);
+    }
+    return await taken(
+      id,
+      why,
+      { workspace: sheet.workspace, files: sheet.files },
+      said.built
+    );
   };
 
   /**
