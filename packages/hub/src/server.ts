@@ -14962,10 +14962,14 @@ export const createServer = (
       });
     }
     if (providers) {
-      machineProviders.set(machineId, {
-        ...machineProviders.get(machineId),
-        ...providers,
-      });
+      const held = machineProviders.get(machineId);
+      const known = { ...held, ...providers };
+      if (!Bun.deepEquals(held, known)) {
+        machineProviders.set(machineId, known);
+        // What an account can be signed in for moved (an agent just
+        // installed there names its providers): every open page reads it.
+        publishUsage(machineId);
+      }
     }
   };
 
