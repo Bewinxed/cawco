@@ -23,6 +23,8 @@
   let mode = $state<"dir" | "repo">("dir");
   let dir = $state("");
   let repo = $state("");
+  /** The folder it opened on: put away as it came, nothing is chosen. */
+  let from = "";
 
   function opens() {
     mode = cloning ? "repo" : "dir";
@@ -30,6 +32,7 @@
     dir = cloning
       ? underHome(flow.draft.cwd, home)
       : underHome(flow.folder?.path ?? "~", home);
+    from = dir;
   }
   /** A clone goes beside the person's other folders, never into the one picked. */
   function turn(next: "dir" | "repo") {
@@ -57,7 +60,7 @@
   onchange={(next) => {
     if (next) {
       opens();
-    } else {
+    } else if (mode === "repo" || dir !== from) {
       takes();
     }
     open = next;

@@ -1194,6 +1194,14 @@ export function ask<T>(
   });
 }
 
+/** The machine's own refusal of a call, in its words: it was asked and it answered, where any other failure says nothing of what was asked about. */
+export class MachineRefused extends Error {
+  constructor(words: string) {
+    super(words);
+    this.name = "MachineRefused";
+  }
+}
+
 /**
  * A start the hub refused because no permission mode is named for it (a
  * revive or a rewind of a row with none, and none chosen for its harness on

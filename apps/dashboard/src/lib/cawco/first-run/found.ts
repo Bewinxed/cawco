@@ -23,6 +23,7 @@ import {
   signedInOn,
   signedOutOn,
 } from "../harness-offer.svelte";
+import { MachineRefused } from "../hub/socket.svelte";
 import type { Machine } from "../stores/board.svelte";
 import { machineControl, machineFs } from "../stores/machines";
 
@@ -127,7 +128,7 @@ export interface FoundFolder {
 }
 
 /** How many folders are offered: one look takes them in. */
-const OFFERED = 4;
+export const OFFERED = 4;
 /** Where people keep their checkouts, under their home. */
 const PARENTS = new Set([
   "code",
@@ -174,17 +175,35 @@ export const parentOf = (path: string): string =>
 const leafOf = (path: string): string =>
   path.split("/").filter(Boolean).at(-1) ?? path;
 
-/** The folder's entries, or null where it is gone or the machine didn't say. */
+/** The folder's entries; null where the machine says it can't be listed (gone, or not to be read), `unread` where nothing came back from it. */
 async function entries(
   machineId: string,
   path: string
-): Promise<FsEntry[] | null> {
+): Promise<FsEntry[] | "unread" | null> {
   try {
     const read = await machineFs(machineId, "list", path);
-    return read.kind === "answered" ? read.value : null;
-  } catch {
-    return null;
+    return read.kind === "answered" ? read.value : "unread";
+  } catch (cause) {
+    return cause instanceof MachineRefused ? null : "unread";
   }
+}
+
+/** The sessions its agents have there; none where the machine says it can't list them. */
+async function sessionsOn(
+  machineId: string
+): Promise<readonly NeutralSessionInfo[] | "unread"> {
+  try {
+    const read = await machineControl(machineId, CONTROL_LIST_SESSIONS, []);
+    return read.kind === "answered" ? read.value : "unread";
+  } catch (cause) {
+    return cause instanceof MachineRefused ? [] : "unread";
+  }
+}
+
+/** Folders as they were read: `whole` when every read of the machine was answered. */
+export interface FoldersRead {
+  found: FoundFolder[];
+  whole: boolean;
 }
 
 /** Each folder a session of any agent ran in, the latest first, with that session. */
@@ -215,69 +234,74 @@ function workedIn(
 async function checkouts(
   machineId: string,
   home: string
-): Promise<FoundFolder[]> {
-  const top = ((await entries(machineId, home)) ?? []).filter(
+): Promise<FoldersRead> {
+  const listed = await entries(machineId, home);
+  const top = listedOf(listed).filter(
     (one) => one.kind === "dir" && !one.name.startsWith(".")
   );
   const parents = top.filter(
     (one) => !one.git && PARENTS.has(one.name.toLowerCase())
   );
   const under = await Promise.all(
-    parents.map(async (parent) => {
-      const at = `${home}/${parent.name}`;
-      return ((await entries(machineId, at)) ?? []).map((one) => ({
-        ...one,
-        path: `${at}/${one.name}`,
-      }));
+    parents.map(async ({ name }) => {
+      const at = `${home}/${name}`;
+      return { at, listed: await entries(machineId, at) };
     })
   );
-  return [
-    ...top.map((one) => ({ ...one, path: `${home}/${one.name}` })),
-    ...under.flat(),
-  ]
-    .filter((one) => one.git)
-    .map(({ name, path }) => ({ name, path }));
+  return {
+    found: [{ at: home, listed: top }, ...under].flatMap((one) =>
+      listedOf(one.listed)
+        .filter((entry) => entry.git)
+        .map(({ name }) => ({ name, path: `${one.at}/${name}` }))
+    ),
+    whole: ![listed, ...under.map((one) => one.listed)].includes("unread"),
+  };
 }
+
+const listedOf = (read: FsEntry[] | "unread" | null): FsEntry[] =>
+  read === "unread" ? [] : (read ?? []);
 
 /**
  * The folders to offer on `machineId`: those its agents worked in and that
- * are still there, the latest first, then the person's checkouts.
+ * are still there, the latest first, then the person's checkouts; CawCo's
+ * own where the machine says it has neither.
  */
 export async function foldersOn(
   machineId: string,
   home: string | undefined
-): Promise<FoundFolder[]> {
-  const read = await machineControl(machineId, CONTROL_LIST_SESSIONS, []).catch(
-    () => null
-  );
-  const worked = workedIn(read?.kind === "answered" ? read.value : [], home);
-  const there = await Promise.all(
+): Promise<FoldersRead> {
+  const sessions = await sessionsOn(machineId);
+  const worked = workedIn(sessions === "unread" ? [] : sessions, home);
+  const looked = await Promise.all(
     worked
       .slice(0, OFFERED * 2)
-      .map(async (one) =>
-        (await entries(machineId, one.path)) === null ? [] : [one]
-      )
+      .map(async (one) => ({ one, listed: await entries(machineId, one.path) }))
   );
-  const found = there.flat();
+  const found = looked.flatMap(({ one, listed }) =>
+    Array.isArray(listed) ? [one] : []
+  );
+  let whole =
+    sessions !== "unread" && looked.every(({ listed }) => listed !== "unread");
   if (found.length < OFFERED && home) {
-    const known = new Set(found.map((one) => one.path));
+    const kept = await checkouts(machineId, home);
+    whole &&= kept.whole;
     found.push(
-      ...(await checkouts(machineId, home)).filter(
-        (one) => !known.has(one.path)
+      ...kept.found.filter(
+        (one) => !found.some((held) => held.path === one.path)
       )
     );
   }
-  return found.length > 0 || !home
-    ? found.slice(0, OFFERED)
-    : [await ownFolder(machineId, home)];
-}
-
-/** The folder offered where the computer has none to work in: CawCo's own in the person's home, made as the work starts where it isn't there. */
-async function ownFolder(
-  machineId: string,
-  home: string
-): Promise<FoundFolder> {
-  const path = `${home}/CawCo`;
-  const there = (await entries(machineId, path)) !== null;
-  return { name: "CawCo", path, ...(there ? {} : { fresh: true }) };
+  if (found.length > 0 || !(home && whole)) {
+    return { found: found.slice(0, OFFERED), whole };
+  }
+  const own = `${home}/CawCo`;
+  const there = await entries(machineId, own);
+  return there === "unread"
+    ? { found, whole: false }
+    : {
+        found: [
+          { name: "CawCo", path: own, ...(there ? {} : { fresh: true }) },
+        ],
+        whole: true,
+      };
 }
