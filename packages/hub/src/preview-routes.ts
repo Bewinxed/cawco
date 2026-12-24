@@ -29,6 +29,7 @@ import type { BrowserPassHolder, Caller, HubAuthShape } from "./hub-auth";
 import { noteParent, type PreviewListeners } from "./preview";
 import {
   type Asker,
+  holdsPass,
   mintLoadMark,
   mintTicket,
   presentedPasses,
@@ -209,10 +210,16 @@ export const previewRoutes = (deps: {
           const { address, key } = found;
           const asker = deps.askerOf(request);
           const alone = body?.alone === true;
+          // A browser with no pass takes it with the address: turned away first, it asked four more times before its page.
+          const enter =
+            alone && !holdsPass(request, deps.passes, asker.deviceId)
+              ? { enter: mintTicket(asker).ticket }
+              : {};
           return asker.page === null && !alone
             ? address
             : {
                 ...address,
+                ...enter,
                 mark: mintLoadMark(asker, {
                   alone,
                   artifact: params.artifact,

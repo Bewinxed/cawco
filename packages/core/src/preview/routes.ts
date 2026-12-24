@@ -1,6 +1,6 @@
 /** How a preview origin is reached: its address, routes, cookies and the pass into it. */
 
-import { anyonesPort, underLoad } from "../page-writes";
+import { anyonesPort, underLoad, vouchesNone } from "../page-writes";
 import { onTailnet, type TailnetOrigin } from "../tailnet-https";
 
 /** Where a page stands on the origin that serves it by id: a project's page on its project's origin, any page in the Decisions tab. */
@@ -35,6 +35,8 @@ export interface PreviewAddress {
  * person's ({@link LOAD_MARK_PARAM}), which another load asks for afresh.
  */
 export interface ArtifactAddress extends PreviewAddress {
+  /** A ticket into it, where the browser that asked holds no pass: taken before the frame loads ({@link readyUrl}), so its first load is its page's. */
+  enter?: string;
   folderKey?: string;
   mark?: string;
   once?: true;
@@ -156,8 +158,9 @@ export const PREVIEW_ENTER_PATH = "/__cawco/enter";
 
 /**
  * Asked of an origin made for one load ({@link ArtifactAddress} `once`)
- * before its page is framed there: the browser lets go of all it keeps for
- * it. What had its port before, a project's app or another program, may
+ * before its page is framed there, where nothing else is ({@link readyUrl}):
+ * the browser lets go of all it keeps for it, as the entry's answer there
+ * has it do too. What had its port before, a project's app or another program, may
  * have left a service worker, which reads the page and its ticket off the
  * answer before the browser does, or a page of its own kept for good, which
  * the browser draws in place of this one (both measured on Chromium 160,
@@ -310,3 +313,23 @@ export const DASHBOARD_COOKIE = /^(?:__Host-|__Secure-)?cawco-/u;
 export type PreviewSettings =
   | { mode: "port"; ports: string }
   | { mode: "host"; pattern: string; passDomain: string; ports: string };
+
+/**
+ * What a frame's browser asks of `address`, reached at `origin`, before the
+ * frame loads there, in one request: the entry, where it holds no pass, or
+ * an origin of one load's let go of ({@link PREVIEW_CLEAR_PATH}). Null where
+ * neither is due: on plain http, whose pages a browser gives no service
+ * worker and lets go of nothing for, a load's own path is what keeps a page
+ * from what was left there (core page-writes.ts `underLoad`).
+ */
+export const readyUrl = (
+  address: ArtifactAddress,
+  origin: string
+): string | null => {
+  if (address.enter !== undefined) {
+    return previewEnterUrl(origin, address.enter);
+  }
+  return address.once && !vouchesNone(origin)
+    ? `${origin}${PREVIEW_CLEAR_PATH}`
+    : null;
+};

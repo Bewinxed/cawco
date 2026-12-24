@@ -192,10 +192,7 @@ import { witness } from "./witness";
 /** A page hash: sha256, hex. */
 const PAGE_HASH = /^[0-9a-f]{64}$/u;
 /** The page hash on the overlay's tag in a page's HTML (core `injectOverlay`). */
-const SERVED_HASH =
-  /<script src="\/__cawco\/overlay\.js(?:\?k=[0-9a-z]+)?" data-page-hash="([0-9a-f]{64})"/u;
-/** The overlay's own tag's address: its path, at the overlay's key (core `keyOverlay`) or not. */
-const OVERLAY_SRC = /^\/__cawco\/overlay\.js(?:\?|$)/u;
+const SERVED_HASH = /<script [^>]*data-page-hash="([0-9a-f]{64})"/u;
 /**
  * The pane's mode (its head's Interact | Comment | Draw): Interact gives the
  * page every press; Comment takes them, and a tap pins a comment to what it
@@ -1206,8 +1203,7 @@ const kept = (node: Node): boolean =>
   node === pins.room ||
   node === changes.layer ||
   (node instanceof Element && node.hasAttribute("data-cawco-host")) ||
-  (node instanceof HTMLScriptElement &&
-    OVERLAY_SRC.test(node.getAttribute("src") ?? ""));
+  (node instanceof HTMLScriptElement && node.dataset.pageHash !== undefined);
 
 /**
  * Where the page was served: the root of its own address in the panel, its

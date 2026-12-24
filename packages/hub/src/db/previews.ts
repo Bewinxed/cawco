@@ -93,7 +93,7 @@ export interface PreviewsDb {
    * (`used_at`, one never used before any): the order a full range takes
    * a port back in (preview.ts `reclaimOne`).
    */
-  readonly portsByUse: () => { key: string; port: number }[];
+  readonly portsByUse: () => { key: string; usedAt: Date | null }[];
   readonly setSettings: (settings: StoredPreviewSettings) => void;
   readonly settings: () => StoredPreviewSettings;
   /** Origin `key` was used at `at` (preview.ts `used`, at most once a minute). */
@@ -185,7 +185,7 @@ export const previewsDb = (db: BunSQLiteDatabase): PreviewsDb => {
         .from(previewPorts)
         .orderBy(asc(previewPorts.usedAt), asc(previewPorts.port))
         .all()
-        .map(keyed),
+        .map((row) => ({ key: keyed(row).key, usedAt: row.usedAt })),
     used: (key, at) => {
       db.update(previewPorts).set({ usedAt: at }).where(owned(key)).run();
     },

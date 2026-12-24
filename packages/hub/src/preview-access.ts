@@ -323,7 +323,7 @@ const pathOf = (place: string): string =>
  * How long a load's mark stands: the entry's redirect is followed at once.
  * Our call, a ticket's own life.
  */
-export const LOAD_MARK_MS = TICKET_MS;
+const LOAD_MARK_MS = TICKET_MS;
 
 /**
  * A mark that a document load is the person's own (core `LOAD_MARK_PARAM`):
@@ -513,6 +513,17 @@ const tokensUnder = (
 export const presentedPasses = (request: Request): string[] =>
   tokensUnder(request, isPersonPass);
 
+/** Whether `request` presents a live pass of the person's own, given to `deviceId`: a frame it loads is let in. */
+export const holdsPass = (
+  request: Request,
+  passes: Pick<PreviewPassesDb, "live">,
+  deviceId: string | null
+): boolean =>
+  presentedPasses(request).some((hash) => {
+    const pass = passes.live(hash, new Date(), undefined);
+    return pass?.instanceId === null && pass.deviceId === deviceId;
+  });
+
 /** When each pass's last use was written, by its id. */
 const touched = new Map<string, number>();
 
@@ -551,27 +562,34 @@ export const passOf = (
 
 /** What a kept file's key names. */
 const KeptBodySchema = z.object({
-  /** The design whose build's files it opens; null for CawCo's own scripts. */
+  /** The design whose build's files it opens; null for CawCo's own files. */
   a: z.string().nullable(),
   /** The paired device it was given to; null on a trusted hub. */
   d: z.string().nullable(),
+  /** Written into the documents that carry a ticket alone ({@link keptKeyFor}). */
+  t: z.literal(true).optional(),
 });
 
 /**
  * The key a page's addresses of kept files carry (core `KEPT_PATH`), for
- * `artifact`'s build or CawCo's own scripts (null), given to the person's
+ * `artifact`'s build or CawCo's own files (null), given to the person's
  * pass `pass`: the same for one device each time, so the browser finds what
- * it kept. Null for a session's pass, whose browser loads each file from the
- * page's own origin.
+ * it kept. `ticketed`: for a document that carries a ticket, which no
+ * program that holds the pass is ever served, so what held the port before
+ * never knew the address to leave a file of its own at. Null for a
+ * session's pass, whose browser loads each file from the page's own origin.
  */
 export const keptKeyFor = (
   pass: LivePass | null,
-  artifact: string | null
+  artifact: string | null,
+  ticketed = false
 ): string | null =>
   pass && pass.instanceId === null
-    ? signed("kept", { a: artifact, d: pass.deviceId } satisfies z.output<
-        typeof KeptBodySchema
-      >)
+    ? signed("kept", {
+        a: artifact,
+        d: pass.deviceId,
+        ...(ticketed ? { t: true as const } : {}),
+      } satisfies z.output<typeof KeptBodySchema>)
     : null;
 
 /** What `key` opens (`artifact`, null for CawCo's own scripts), while the device it was given to still holds a pass; null for any other. */

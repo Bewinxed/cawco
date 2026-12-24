@@ -17,15 +17,14 @@ import {
   PAGE_KEY_KEPT,
 } from "@cawco/core/page-key";
 import { framePlaceName } from "@cawco/core/page-wire";
-import {
-  type ArtifactAddress,
-  PREVIEW_CLEAR_PATH,
-} from "@cawco/core/preview/routes";
+import type { ArtifactAddress } from "@cawco/core/preview/routes";
 import type { LoneFrameHeld } from "#lib/platform/lone-frame.svelte.js";
 
 /** What the tab's server answers of where its artifact is served: the hub's address, and the whole address of its page's frame; `src` null for any artifact but a page. */
 export interface FrameAhead {
   address: ArtifactAddress;
+  /** What the browser asks first, so the frame's load is its page's (core `readyUrl`); null for nothing. */
+  ready: string | null;
   src: string | null;
 }
 
@@ -68,7 +67,6 @@ const AHEAD_MS = 30_000;
  */
 const start = (said: {
   ask: string;
-  clear: string;
   header: string;
   id: string;
   keyHere: string;
@@ -179,13 +177,14 @@ const start = (said: {
       }
     }, said.waitMs);
   };
-  /** What the browser kept for that origin is let go first (core PREVIEW_CLEAR_PATH). */
-  const clears = (src: string) =>
-    fetch(new URL(said.clear, src), {
-      mode: "no-cors",
-      credentials: "include",
-      cache: "no-store",
-    }).catch(() => null);
+  const readied = (ready: string | null) =>
+    ready === null
+      ? null
+      : fetch(ready, {
+          mode: "no-cors",
+          credentials: "include",
+          cache: "no-store",
+        }).catch(() => null);
   ahead.address = fetch(said.ask, {
     method: "POST",
     headers: {
@@ -200,7 +199,7 @@ const start = (said: {
     .catch(() => null)
     .then(async (found) => {
       if (found?.src) {
-        await clears(found.src);
+        await readied(found.ready);
         load(found.src);
       }
       return found?.address ?? null;
@@ -211,7 +210,6 @@ const start = (said: {
 export const tabAheadScript = (id: string, socket: string): string =>
   `<script>(${start})(${JSON.stringify({
     ask: `/preview/${encodeURIComponent(id)}/frame`,
-    clear: PREVIEW_CLEAR_PATH,
     header: PAGE_KEY_HEADER,
     id,
     keyHere: KEY_HERE,

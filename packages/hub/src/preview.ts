@@ -30,7 +30,7 @@ import {
   PREVIEW_PORTS_TEXT,
 } from "./config";
 import type { ArtifactRow } from "./db/artifacts";
-import { type PreviewsDb, projectOfOrigin } from "./db/previews";
+import { isLoadOrigin, type PreviewsDb, projectOfOrigin } from "./db/previews";
 import {
   type HostPattern,
   hostFor,
@@ -346,10 +346,11 @@ export function createPreviewListeners(
    * Whether a screen shows origin `key` through a session's panel it
    * follows: a session's own origin while a screen follows the session; an
    * artifact's while a followed session's panel shows that artifact. A
-   * project's origin no panel keeps: a frame of it does, or nothing.
+   * project's origin no panel keeps, nor one load's own, of which the
+   * artifact has had many: a frame of it does, or nothing.
    */
   const panelShows = (key: string): boolean => {
-    if (projectOfOrigin(key) !== null) {
+    if (projectOfOrigin(key) !== null || isLoadOrigin(key)) {
       return false;
     }
     if (!isEmbed(key)) {
@@ -464,6 +465,7 @@ export function createPreviewListeners(
     watched(key: string, on: boolean): void {
       if (on) {
         watched.add(key);
+        ports.arrived(key);
       } else {
         watched.delete(key);
       }

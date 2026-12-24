@@ -10,12 +10,14 @@
  * embed's address, the framer an embed allows) is made here.
  */
 import { PICTURES_TAG } from "@cawco/core/decisions-library";
+import { underLoad } from "@cawco/core/page-writes";
 import type { PreviewUnavailable } from "@cawco/core/preview/protocol";
 import { OVERLAY_PATH } from "@cawco/core/preview/routes";
 import { builtFilesBase } from "@cawco/core/stage-build";
 import {
   causeOf,
   injectOverlay,
+  keptOverlay,
   pageHash,
   versionAssets,
 } from "@cawco/preview/proxy";
@@ -170,11 +172,13 @@ export const composePage = (
     framed: { revision: number } | null;
     versioned: boolean;
     writeTicket: string | null;
-    /** Its overlay and its key script stand at the ticket's own path (preview proxy.ts `InjectedAs`), and `overlayAt` is left. */
+    /** The overlay's hash, where the page takes answers: it runs only that one (preview proxy.ts `keptOverlay`). Null for any other load. */
+    integrity: string | null;
+    /** Its key script stands at the ticket's own path (preview proxy.ts `InjectedAs`), as its overlay does where the one at `overlayAt` isn't CawCo's. */
     unseen: boolean;
   }
 ): { body: string; links: string } => {
-  const injected = injectOverlay(
+  const written = injectOverlay(
     html,
     {
       artifact: artifactId,
@@ -185,10 +189,19 @@ export const composePage = (
     },
     row.programHash ?? pageHash(html),
     { ticket: at.writeTicket ?? undefined, unseen: at.unseen }
-  ).replace(
-    `<script src="${OVERLAY_PATH}"`,
-    `<script crossorigin src="${at.overlayAt}"`
   );
+  const injected =
+    at.writeTicket !== null && at.integrity !== null
+      ? keptOverlay(
+          written,
+          at.unseen ? underLoad(at.writeTicket, OVERLAY_PATH) : OVERLAY_PATH,
+          at.overlayAt,
+          at.integrity
+        )
+      : written.replace(
+          `<script src="${OVERLAY_PATH}"`,
+          `<script crossorigin src="${at.overlayAt}"`
+        );
   const head = programHead(row, at.embedAt);
   const page = (
     head ? injected.replace("</head>", `${head}</head>`) : injected

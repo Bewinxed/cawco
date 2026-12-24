@@ -87,6 +87,7 @@ import {
   proxyHeaders,
   RELAY_HEADER,
   SCRIPT_KEY,
+  scriptIntegrity,
   scriptResponse,
   socketRefusal,
   upgradePreview,
@@ -1022,15 +1023,18 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
    * where the browser has kept nothing yet, on the origin its project's or
    * its session's pages share. A script of CawCo's names the hub's own
    * addresses, so it is behind the pass (core `KEPT_PATH`), and a session's
-   * browser loads it from the page's own origin.
+   * browser loads it from the page's own origin. `ticketed`: the page's
+   * document carries a ticket (preview-access.ts `keptKeyFor`).
    */
   const keptAt = async (
     artifactId: string,
     owner: string,
     reachedAt: URL,
-    pass: LivePass | null
+    pass: LivePass | null,
+    ticketed: boolean
   ): Promise<{ host: string; script: (path: string) => string }> => {
-    const host = `${DECISION_ASSETS}${await decisionHostKey()}/`;
+    const hostKey = await decisionHostKey();
+    const host = `${DECISION_ASSETS}${hostKey}/`;
     const row = isLoadOrigin(owner) && env.store.artifact(artifactId);
     const shared = row && env.store.sharedOrigin(row);
     const port = shared ? await portFor(shared) : undefined;
@@ -1038,21 +1042,22 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       return { host, script: (path) => path };
     }
     const at = originBeside(owner, reachedAt, shared, port);
-    const key = keptKeyFor(pass, null);
+    const key = keptKeyFor(pass, null, ticketed);
+    if (key === null) {
+      return { host: `${at}${host}`, script: (path) => path };
+    }
+    const kept = `${at}${KEPT_PATH}${key}/`;
     return {
-      host: `${at}${host}`,
-      script: (path) =>
-        key === null
-          ? path
-          : `${at}${KEPT_PATH}${key}/${path.slice(path.lastIndexOf("/") + 1)}`,
+      host: `${kept}${HOST_FILES}${hostKey}/`,
+      script: (path) => `${kept}${path.slice(path.lastIndexOf("/") + 1)}`,
     };
   };
 
   /**
    * What `request` asks of origin `key` that any page may load, with no
    * cookie: CawCo's own files (decision-host.ts), and a file at a kept
-   * file's key (core `KEPT_PATH`): a script of CawCo's, or a file of the
-   * build the key names, which this origin serves. No other route may be
+   * file's key (core `KEPT_PATH`): one of those, a script of CawCo's, or a
+   * file of the build the key names, which this origin serves. No other route may be
    * read by a page on another origin. Null for any other path.
    */
   const forAnyPage = async (
@@ -1087,6 +1092,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       found = env.store.servedOn(names.artifact, key)
         ? await builtFile(names.artifact, file)
         : null;
+    } else if (file.startsWith(HOST_FILES)) {
+      found = await decisionHostFile(file.slice(HOST_FILES.length));
     } else if (`/__cawco/${file}` === OVERLAY_PATH) {
       found = await scriptResponse(
         OVERLAY_PATH,
@@ -1102,13 +1109,12 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
   /** A load's own origin let go of what the browser kept for it (core `PREVIEW_CLEAR_PATH`), a browser with no pass yet having as much to let go of; null at any other path or origin. */
   const letGoOf = (pathname: string, key: string): Response | null =>
     isLoadOrigin(key) && pathname === PREVIEW_CLEAR_PATH
-      ? new Response(null, {
-          status: 204,
-          headers: {
-            "cache-control": "no-store",
-            "clear-site-data": '"cache", "storage"',
-          },
-        })
+      ? lettingGo(
+          new Response(null, {
+            status: 204,
+            headers: { "cache-control": "no-store" },
+          })
+        )
       : null;
 
   /** What origin `key` answers before its lock: {@link letGoOf}, {@link forAnyPage}. */
@@ -1121,6 +1127,26 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     return (
       letGoOf(url.pathname, key) ?? (await forAnyPage(request, url, key, lock))
     );
+  };
+
+  /** Where the document of page `artifactId` loads CawCo's own files from, and its overlay's hash where the tag must hold it (document.ts `composePage`). `keyed`: the document carries a ticket. */
+  const ownFiles = async (
+    artifactId: string,
+    owner: string,
+    reachedAt: URL,
+    { framed, pass }: Pick<LoadedAs, "framed" | "pass">,
+    keyed: boolean
+  ) => {
+    const [kept, script, integrity] = await Promise.all([
+      keptAt(artifactId, owner, reachedAt, pass, keyed),
+      keyedScriptPath(scriptOf(framed), env.parents()),
+      keyed ? scriptIntegrity(OVERLAY_PATH, env.parents()) : null,
+    ]);
+    return {
+      hostAt: kept.host,
+      integrity,
+      overlayAt: framed ? script : kept.script(script),
+    };
   };
 
   /**
@@ -1161,13 +1187,11 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         ? writeTicketOf(artifactId, ticketed)
         : undefined;
     const keyed = writeTicket !== undefined;
-    const [ports, kept, script] = await Promise.all([
-      embedPorts(row),
-      keptAt(artifactId, owner, reachedAt, pass),
-      keyedScriptPath(scriptOf(framed), env.parents()),
-    ]);
-    const overlayAt = framed ? script : kept.script(script);
     const shown = shownAt(artifactId, framed);
+    const [ports, { hostAt, integrity, overlayAt }] = await Promise.all([
+      embedPorts(row),
+      ownFiles(artifactId, owner, reachedAt, { framed, pass }, keyed),
+    ]);
     const etag = documentEtag([
       row.etag,
       shown,
@@ -1178,7 +1202,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       pathname,
       reachedAt.origin,
       overlayAt,
-      kept.host,
+      hostAt,
       [...ports],
       env.portOf(owner) ?? null,
       env.hostPattern()?.domain ?? null,
@@ -1191,7 +1215,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     const composed = composePage(artifactId, await body.text(), row, {
       embedAt,
       framed: shown,
-      hostAt: kept.host,
+      hostAt,
+      integrity,
       mount,
       overlayAt,
       pathname,
@@ -2158,6 +2183,26 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     return serveShown(request, server, key, url, direct, lock, as);
   }
 
+  /** An entry, which spends a ticket and writes a pass: the hub's. Into one load's own origin it is taken in place of the clear, before its page is framed (core preview/routes.ts `readyUrl`). */
+  const enters = async (
+    request: Request,
+    server: Server<ListenerSocket>,
+    key: string | undefined,
+    lock: PassCheck
+  ): Promise<Response | undefined> => {
+    const entered = await toHub(request, server, key, lock);
+    return (
+      entered &&
+      framedBy(
+        env,
+        key && isLoadOrigin(key) && entered.status === 204
+          ? lettingGo(entered)
+          : entered,
+        env.ancestorsOf(key)
+      )
+    );
+  };
+
   return {
     /**
      * One request on a listener whose origin is `key` (undefined: a name or
@@ -2174,10 +2219,8 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       if (pathname === PREVIEW_PING_PATH && !key) {
         return framedBy(env, ping(), env.ancestorsOf(key));
       }
-      // An entry spends a ticket and writes a pass: the hub's.
       if (pathname === PREVIEW_ENTER_PATH) {
-        const entered = await toHub(request, server, key, lock);
-        return entered && framedBy(env, entered, env.ancestorsOf(key));
+        return await enters(request, server, key, lock);
       }
       const free = key ? await beforeLock(request, key, lock) : null;
       if (
@@ -2254,6 +2297,12 @@ const unsentPage = (last: boolean): Response =>
     }
   );
 
+/** `answer`, with which the browser lets go of all it keeps for the origin that gave it. */
+const lettingGo = (answer: Response): Response => {
+  answer.headers.set("clear-site-data", '"cache", "storage"');
+  return answer;
+};
+
 /** A tab sent on to `address`, no window that held it kept ({@link OPENER_POLICY}), nor the answer. */
 const awayTo = (address: string): Response =>
   new Response(null, {
@@ -2264,6 +2313,9 @@ const awayTo = (address: string): Response =>
       [OPENER_POLICY[0]]: OPENER_POLICY[1],
     },
   });
+
+/** Where CawCo's own files stand among those a kept file's key opens (core `KEPT_PATH`). */
+const HOST_FILES = "decision/";
 
 /** Plain http's scheme, at an address's head. */
 const PLAIN_SCHEME = /^http:/u;

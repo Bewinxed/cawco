@@ -18,11 +18,16 @@ import {
 import { problem } from "elysia";
 import { FLEET_PORTS, PREVIEW_PORTS, PREVIEW_PORTS_TEXT } from "./config";
 import { isLoadOrigin, type PreviewsDb } from "./db/previews";
-import { LOAD_MARK_MS, SESSION_PASS_MS } from "./preview-access";
+import { SESSION_PASS_MS } from "./preview-access";
 import { HOP } from "./preview-origin";
 
 /** How long a port the preview server found another program holding is passed over: a session's pass ticket's life, as long as a vacant port is held. Our call. */
 const HELD_ELSEWHERE_MS = SESSION_PASS_MS;
+
+/** How long a load's page has to arrive, its socket open, before its origin counts as left, ms: a first open on a phone's line takes about 5 s. Our call. */
+const ARRIVES_MS = 20_000;
+/** How long after its last request an origin may still be serving a page's files, ms: a use is written at most once a minute (preview.ts `used`). Our call. */
+const SERVES_MS = 120_000;
 
 /** What the ports need of the hub around them. */
 export interface PreviewPortsEnv {
@@ -52,28 +57,22 @@ export function createPreviewPorts({
 }: PreviewPortsEnv) {
   /** Ports the preview server found another program holding, until when each is passed over. */
   const elsewhere = new Map<number, number>();
-  /**
-   * Each load's own origin whose page may still be on its way, until when:
-   * as long as the mark that loads it stands. No screen shows it yet, and
-   * its port taken back meanwhile left the page with no key, or served
-   * another's there: two frames asking at once, the range full, took it from
-   * one another.
-   */
-  const awaited = new Map<string, number>();
+  /** Each load's own origin whose page hasn't arrived ({@link ARRIVES_MS}), by when it took its port. */
+  const coming = new Map<string, number>();
   /** Origin `key` just took its port: where it is one load's own, its page is on its way. */
-  const awaits = (key: string): void => {
+  const comes = (key: string): void => {
     const now = Date.now();
-    for (const [one, until] of awaited) {
-      if (until <= now) {
-        awaited.delete(one);
+    for (const [one, since] of coming) {
+      if (now - since > ARRIVES_MS) {
+        coming.delete(one);
       }
     }
     if (isLoadOrigin(key)) {
-      awaited.set(key, now + LOAD_MARK_MS);
+      coming.set(key, now);
     }
   };
   const onItsWay = (key: string): boolean =>
-    (awaited.get(key) ?? 0) > Date.now();
+    Date.now() - (coming.get(key) ?? 0) <= ARRIVES_MS;
   /** Why the preview server couldn't bind on the hub's bind address at all (its last word); null while it binds. */
   let unbindable: string | null = null;
 
@@ -111,31 +110,40 @@ export function createPreviewPorts({
   };
 
   /**
-   * One port taken back for origin `asking`, the range being full: from
-   * the origin least recently used (`used_at`, db previews.ts
-   * `portsByUse`) of those no screen shows ({@link inUse}) and no page is on
-   * its way to ({@link awaited}); one whose owner
-   * went first, then one load's own (`loadOrigin`), which no other load asks
-   * for again, before any that a preview opens at each time and keeps its
-   * storage by. Nothing else ends a load's origin: a tab left asleep, or
-   * from before an update, finds its page's there as it wakes, until the
-   * range needs that port. Its row is dropped, and what shows it is told again without
-   * that address: the next ask for it takes a free port, and says that
-   * address (`letGo`). The key that let its port go; undefined when every
-   * port is in use.
+   * One port taken back for origin `asking`, the range being full: from the
+   * origin least recently used (`used_at`, db previews.ts `portsByUse`) of
+   * those no screen shows ({@link inUse}). In this order:
+   * 1. one whose owner went;
+   * 2. one load's own (`loadOrigin`) whose page came and left, which no
+   *    other load asks for again;
+   * 3. one a preview opens at each time, and keeps its storage by, once
+   *    nothing asked it anything for a while ({@link SERVES_MS});
+   * 4. one load's own whose page is still on its way, the longest on it;
+   * 5. any left.
+   * A page on its way needs its own origin, and those its files are kept on
+   * (preview-server/serve.ts `keptAt`): with either taken from under it, it
+   * came with no key or drew nothing. The row is dropped, and what shows it
+   * is told again without that address: the next ask for it takes a free
+   * port, and says that address (`letGo`). The key that let its port go;
+   * undefined when a screen shows every origin.
    */
   const reclaimOne = (asking: string): string | undefined => {
     const idle = db
       .portsByUse()
-      .map((row) => row.key)
-      .filter((one) => one !== asking && !inUse(one) && !onItsWay(one));
-    const taken =
-      idle.find((one) => !db.ownerHeld(one)) ??
-      idle.find(isLoadOrigin) ??
-      idle[0];
+      .filter(({ key }) => key !== asking && !inUse(key));
+    const settled = idle.filter(({ key }) => !onItsWay(key));
+    const quiet = Date.now() - SERVES_MS;
+    const taken = (
+      settled.find(({ key }) => !db.ownerHeld(key)) ??
+      settled.find(({ key }) => isLoadOrigin(key)) ??
+      settled.find(({ usedAt }) => (usedAt?.getTime() ?? 0) < quiet) ??
+      idle.find(({ key }) => isLoadOrigin(key)) ??
+      idle[0]
+    )?.key;
     if (taken === undefined) {
       return;
     }
+    coming.delete(taken);
     db.dropPort(taken);
     letGo([taken]);
     return taken;
@@ -248,7 +256,7 @@ export function createPreviewPorts({
         detail: `No session or project holds the preview origin ${key} now, so it serves nothing.`,
       });
     }
-    awaits(key);
+    comes(key);
     moved();
     return port;
   };
@@ -256,6 +264,11 @@ export function createPreviewPorts({
   return {
     /** Origin `key`'s port, taken when it has none; the problem of why none is free for it. */
     open,
+
+    /** The page of origin `key` came: a socket of it opened. */
+    arrived: (key: string): void => {
+      coming.delete(key);
+    },
 
     /** Origin `key` holds no port now: its row goes, and the preview server lets its listener go (holding the port a while for a stale address). */
     release: (key: string): void => {

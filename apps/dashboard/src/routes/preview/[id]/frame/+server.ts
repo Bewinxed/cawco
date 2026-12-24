@@ -10,6 +10,7 @@ import {
   markedPlace,
   previewRoute,
   projectPagePlace,
+  readyUrl,
 } from "@cawco/core/preview/routes";
 import { z } from "zod";
 import { ownOrigin } from "#lib/cawco/own-origin.js";
@@ -40,6 +41,7 @@ export const POST: RequestHandler = async (event) => {
   return Response.json(
     {
       address: address.value,
+      ready: route ? readyUrl(address.value, route.origin) : null,
       src:
         route && found.value.kind === "page"
           ? `${route.origin}${markedPlace(route.origin, projectPagePlace(event.params.id), address.value.mark)}`
