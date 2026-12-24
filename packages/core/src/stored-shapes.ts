@@ -2695,6 +2695,7 @@ const FleetMcpTakenShape = /* @__PURE__ */ builtOnUse(() =>
       error: z.string().optional(),
       holds: z.boolean(),
       kind: FleetMcpChangeKindShape.unwrap(),
+      later: z.literal(true).optional(),
       name: z.string(),
       status: z.string(),
       tools: z.number().optional(),

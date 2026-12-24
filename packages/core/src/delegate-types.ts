@@ -484,6 +484,16 @@ export const mcpServerDeniedBy = (
     return mcp?.server === server && mcp.tool === "*";
   });
 
+/** The tools of the MCP server `server` that a denied-tool list names one by one, by the server's own names for them. */
+export const mcpToolsDenied = (
+  names: readonly string[],
+  server: string
+): string[] =>
+  names.flatMap((name) => {
+    const mcp = mcpDenial(name);
+    return mcp?.server === server && mcp.tool !== "*" ? [mcp.tool] : [];
+  });
+
 /**
  * `harness`'s own tool ids for a denied-tool list written in Claude Code's
  * names, as its descriptor's `deniedTools` says: a Claude name through its

@@ -78,6 +78,8 @@ import { conversationGone } from "@cawco/core/relaunch";
 import {
   CONTROL_CONTEXT_USAGE,
   CONTROL_INTERRUPT,
+  type CONTROL_MCP_FLEET_CHANGED,
+  type CONTROL_MCP_FLEET_HEAL,
   CONTROL_SET_EFFORT,
   CONTROL_SET_MODEL,
   CONTROL_SET_PERMISSION_MODE,
@@ -151,9 +153,9 @@ import { type AgyHostNote, changeAgyHostNote } from "./agy-notes";
 import {
   type AgySteps,
   closingStep,
+  errorAfter,
   lastStep,
   promptSteps,
-  errorAfter,
   streamedError,
   type TurnFault,
   tailSteps,
@@ -434,12 +436,12 @@ class AgySession {
     const useInstead = new Map(Object.entries(this.#start.useInstead));
     const { home } = this.#start.launch;
     const { workspace } = this.#start;
-    return {
-      denied,
-      useInstead,
     const servers = this.#start.mcpServers.map(({ name }) =>
       join(home, AGY_APP_DATA, "mcp", name)
     );
+    return {
+      denied,
+      useInstead,
       get mode() {
         return session.#mode;
       },
@@ -2072,7 +2074,14 @@ class AgySession {
     return { credential };
   }
 
-  readonly controls: SessionControls<"agy"> = {
+  /**
+   * Its controls but the fleet's MCP changes, which the agent answers off
+   * what it started the session with (agy-sessiond.ts, started-mcp.ts).
+   */
+  readonly controls: Omit<
+    SessionControls<"agy">,
+    typeof CONTROL_MCP_FLEET_CHANGED | typeof CONTROL_MCP_FLEET_HEAL
+  > = {
     ...credentialControls(
       (credential, initial) => this.#installCredential(credential, initial),
       () => this.#verifyCredential()

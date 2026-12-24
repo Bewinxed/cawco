@@ -161,6 +161,9 @@ export const askWords = {
     `Signed in to ${server}, but its tools did not reach this session: ${said}. The sign-in is kept: a new session gets them.`,
   connectTakeUnanswered: (server: string) =>
     `Signed in to ${server}, but this session's machine did not say whether its tools arrived. Search for them before calling one.`,
+  /** The session asked for a server signed in to already, which its harness takes only as the session starts again, once this turn ends. */
+  connectAtNextStart: (server: string) =>
+    `Signed in to ${server} already. Its tools reach this session as it starts again, once this turn ends. To go on with them, set a wait on a step of your plan (todo_write, within "1m") and end the turn.`,
   connectAsleep: (server: string) =>
     `Signed in to ${server}. This session was not running then, so this message started it with ${server} signed in. Search for its tools before calling one; if they are missing, call connect_ask for ${server} again: it asks nobody now, and says what this session holds.`,
   /** The record's tail, the server's name, opens the MCP page. */

@@ -192,6 +192,8 @@ export const CODEX = {
     "reloadSkills",
     "mcpServerStatus",
     "getContextUsage",
+    "fleetMcpChanged",
+    "fleetMcpHeal",
   ],
 
   rewindAnchor: "user-turn",

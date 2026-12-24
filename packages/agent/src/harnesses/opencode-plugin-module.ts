@@ -1302,13 +1302,19 @@ const watchEvents = (ctx: Context, directory: string): AbortController => {
 
 // The project MCP servers CawCo placed at the deepest place holding
 // `directory` (its place's file), set where the location's config names
-// no server by that name.
+// no server by that name. One that waits on the person's sign-in is none
+// of the location's, as in every harness (the agent's fleet-mcp-set.ts
+// `loadedMcpAt`).
 const placeMcp = (
   editor: Parameters<Parameters<Context["mcp"]["transform"]>[0]>[0],
   directory: string
 ): void => {
-  for (const [name, config] of Object.entries(placeAt(directory)?.mcp ?? {})) {
-    if (!editor.get(name)) {
+  const place = placeAt(directory);
+  const waits = new Set(place?.signedOut);
+  for (const [name, config] of Object.entries(place?.mcp ?? {})) {
+    if (waits.has(name)) {
+      editor.remove(name);
+    } else if (!editor.get(name)) {
       editor.set(name, opencodeMcp(config));
     }
   }

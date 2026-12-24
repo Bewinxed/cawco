@@ -11,8 +11,7 @@ import { fileURLToPath } from "node:url";
 import type { RestartHold } from "@cawco/core/binary-updates";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import { CONTROL_REPLIES } from "@cawco/core/control-replies";
-import { inStartingSet } from "@cawco/core/delegate-types";
-import { frontMatterBlock } from "@cawco/core/fleet";
+import { type FleetMcpConfig, frontMatterBlock } from "@cawco/core/fleet";
 import { SESSION_STOPPED } from "@cawco/core/harness";
 import {
   type AgyHostCommand,
@@ -30,7 +29,12 @@ import { mcpGatewayPort } from "@cawco/core/ports";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import { runtimeVersion, standalone } from "@cawco/core/runtime";
 import type { MoveEnded } from "@cawco/core/session/controls";
-import { CONTROL_SET_PERMISSION_MODE } from "@cawco/core/session/controls";
+import {
+  CONTROL_MCP_FLEET_CHANGED,
+  CONTROL_MCP_FLEET_HEAL,
+  CONTROL_SET_PERMISSION_MODE,
+  type FleetMcpTakeAnswer,
+} from "@cawco/core/session/controls";
 import type {
   NeutralMessage,
   PermissionResult,
@@ -42,7 +46,6 @@ import { readPolicy } from "@cawco/core/workspace-judge";
 import { Effect } from "effect";
 import { runPromise } from "../daemon-runtime";
 import { MCP_SERVER_NAME } from "../delegation";
-import { fleetMcpAt } from "../fleet-mcp-set";
 import { withFleetNamed } from "../fleet-named";
 import { gateForm } from "../gate-form";
 import {
@@ -63,6 +66,12 @@ import { enterSpawn } from "../layer";
 import { gatedCawco, throughMcpGate } from "../mcp-gate";
 import { procIdFor } from "../proc-id";
 import type { SessiondClient } from "../sessiond-client";
+import {
+  StartedMcp,
+  startedMcpAt,
+  startedMcpEnv,
+  takeLine,
+} from "../started-mcp";
 import { agyHookHeld } from "./agy-canary";
 import { AGY_SKILLS } from "./agy-fleet";
 import { agyDeniedTools, agyInstead } from "./agy-judge";
@@ -104,6 +113,8 @@ class AgyRemoteSession
   #hostGated = true;
   /** The MCP gateway port its host was started on, when it is not this agent's ({@link movedGateway}). */
   readonly #movedFrom: string | undefined;
+  /** The fleet's servers it was started with, against the fleet's now. */
+  readonly #mcp: StartedMcp;
   /** Why this session was refused, once it has been: said once. */
   #refusal: string | undefined;
   /** The tool calls agy began that have not ended, by id ({@link beforeFrame}). */
@@ -121,6 +132,7 @@ class AgyRemoteSession
       accountId?: string;
       afterSeq: number;
       installed?: string;
+      mcp: StartedMcp;
       movedFrom?: string;
       recoveryHead?: number;
     }
@@ -139,6 +151,7 @@ class AgyRemoteSession
     });
     this.#installed = options.installed;
     this.#movedFrom = options.movedFrom;
+    this.#mcp = options.mcp;
     this.#accountId = options.accountId;
   }
 
@@ -198,13 +211,18 @@ class AgyRemoteSession
    * any session whose host handed agy a server's own headers, started
    * before the gate relayed them (core agy-host-state.ts `gated`), so agy
    * stops writing them to its store, or whose MCP servers are on another
-   * port than this agent's gateway, so it reaches CawCo's tools again.
+   * port than this agent's gateway, so it reaches CawCo's tools again; and
+   * one whose fleet servers changed since it started, as agy takes none
+   * later (started-mcp.ts), once nothing of it runs in the background.
    */
   askRelaunch(): void {
     this.relaunchIf({
       boundary:
         this.ctx.boundary !== undefined && this.#hostForm !== gateForm("agy"),
-      gateway: this.#movedFrom !== undefined || !this.#hostGated,
+      gateway:
+        this.#movedFrom !== undefined ||
+        !this.#hostGated ||
+        (this.#mcp.stale && this.holding() === undefined),
     });
   }
 
@@ -390,7 +408,23 @@ class AgyRemoteSession
       CONTROL_REPLIES[CONTROL_SET_PERMISSION_MODE].parse(
         await this.ask({ method: CONTROL_SET_PERMISSION_MODE, args })
       ),
+    [CONTROL_MCP_FLEET_CHANGED]: (changes) =>
+      this.#tookMcp(this.#mcp.take(changes)),
+    [CONTROL_MCP_FLEET_HEAL]: (names) =>
+      this.#tookMcp(this.#mcp.heal(names ?? [])),
   };
+
+  /** What a fleet MCP change came to, said on the machine's log, the relaunch it needs asked for when no turn runs. */
+  async #tookMcp(
+    taking: Promise<FleetMcpTakeAnswer>
+  ): Promise<FleetMcpTakeAnswer> {
+    const taken = await taking;
+    console.info(`[agy] ${this.ctx.instanceId}: fleet MCP ${takeLine(taken)}`);
+    if (!this.busyNow) {
+      this.askRelaunch();
+    }
+    return taken;
+  }
 
   /** Its background commands, which end with agy's process. */
   heldForLater(): RestartHold[] {
@@ -479,37 +513,35 @@ const agyServer = (
  * The MCP servers a session hands agy, every one through the session's gate
  * (mcp-gate.ts), since agy writes each server's headers into its
  * conversation database in plain text and keeps them: CawCo's own, which
- * the gate relays with the session's credential, and every fleet server its
- * folder loads (the fleet's own and its project's placed copies, held to
- * its starting set), one with a command run on the host (chrome-devtools
- * with its browser door), a remote one relayed with its headers. So agy
- * holds the session's gate token alone, refused once the session's process
- * ends. A server agy's ACP takes no form of (a remote SSE one) is left out.
- * A fenced session takes CawCo's alone, as does one in agy's own home
- * (`withFleet` false), whose setup is agy's.
+ * the gate relays with the session's credential, and `fleet`, the fleet's
+ * servers it starts with (started-mcp.ts `startedMcpAt`), one with a command
+ * run on the host (chrome-devtools with its browser door), a remote one
+ * relayed with its headers. So agy holds the session's gate token alone,
+ * refused once the session's process ends.
  */
-const mcpServersOf = async (
-  spec: SpawnPayload,
+const mcpServersOf = (
   ctx: HarnessContext,
-  withFleet: boolean
-): Promise<AgyMcpServer[]> => {
+  fleet: Record<string, FleetMcpConfig>
+): AgyMcpServer[] => {
   const gate = ctx.mcpGate;
   if (!gate) {
     throw new Error(agyWords.noGate);
   }
-  const own = agyServer(MCP_SERVER_NAME, gatedCawco(gate));
-  if (!withFleet || spec.fence) {
-    return [own];
-  }
-  const all = inStartingSet(await fleetMcpAt(ctx.cwd), spec.startingSet);
-  const fleet = Object.entries(throughMcpGate(all, gate)).flatMap(
-    ([name, config]) =>
-      name !== MCP_SERVER_NAME && "url" in config && config.type === "http"
-        ? [agyServer(name, config)]
-        : []
-  );
-  return [own, ...fleet];
+  return [
+    agyServer(MCP_SERVER_NAME, gatedCawco(gate)),
+    ...Object.entries(throughMcpGate(fleet, gate)).flatMap(([name, config]) =>
+      "url" in config ? [agyServer(name, config)] : []
+    ),
+  ];
 };
+
+/** The fleet's servers a start of `spec` now takes; none in agy's own home (`own`), whose setup is agy's. */
+const fleetOf = (
+  spec: SpawnPayload,
+  ctx: HarnessContext,
+  own: boolean
+): Promise<Record<string, FleetMcpConfig>> =>
+  own ? Promise.resolve({}) : startedMcpAt(spec, ctx.cwd);
 
 /**
  * The session's own memory documents, each under its path, for its dir's
@@ -666,8 +698,8 @@ export const spawnAgy = async (
   if (!own && accountId) {
     scrubAgyStoreSoon(accountStore(accountId));
   }
-  // agy's own home runs under its own setup: none of the fleet's.
-  const mcpServers = await mcpServersOf(spec, ctx, !own);
+  const fleet = await fleetOf(spec, ctx, own);
+  const mcpServers = mcpServersOf(ctx, fleet);
   const client = await agyKeepers.current();
   const procId = procIdFor("agy", ctx.instanceId);
   await agyKeepers.replaceElsewhere(procId, client);
@@ -689,6 +721,7 @@ export const spawnAgy = async (
       // environment comes whole in the start, never from here.
       env: {
         [CAWCO_ENV.mcpPort]: String(mcpGatewayPort()),
+        ...startedMcpEnv(fleet),
         ...(hubUrl ? { [CAWCO_ENV.hubUrl]: hubUrl } : {}),
       },
     })
@@ -704,6 +737,7 @@ export const spawnAgy = async (
     { epoch: listed.epoch, pid: proc.pid },
     {
       afterSeq: 0,
+      mcp: StartedMcp.started(() => fleetOf(spec, ctx, own), fleet),
       ...(launch.version ? { installed: launch.version } : {}),
       ...(!own && accountId ? { accountId } : {}),
     }
@@ -777,12 +811,12 @@ export const adoptAgy = async (
     )
   );
   const movedFrom = await movedGateway(proc.pid);
-  const accountId = (await continuesOwn(spec, ctx))
-    ? undefined
-    : spec.accountDir?.accountId;
+  const own = await continuesOwn(spec, ctx);
+  const accountId = own ? undefined : spec.accountDir?.accountId;
   const session = new AgyRemoteSession(proc.client, ctx, proc, {
     ...(accountId ? { accountId } : {}),
     afterSeq: options.afterSeq ?? options.head,
+    mcp: await StartedMcp.takenBack(() => fleetOf(spec, ctx, own), proc.pid),
     recoveryHead: options.head,
     ...(installed ? { installed } : {}),
     ...(movedFrom ? { movedFrom } : {}),

@@ -98,8 +98,9 @@ export interface FleetMcpChange {
 /**
  * Fleet MCP servers changed at the hub (arg: `FleetMcpChange[]`), sent to
  * every live session on a machine once that machine's fleet sync has written
- * the change to its harness files. The session takes it in place: its
- * conversation stays and no new session starts. Answers
+ * the change to its harness files. The session takes it in place, or is
+ * started again on its conversation at its next rest where its harness fixes
+ * its servers as it starts ({@link FleetMcpTaken.later}). Answers
  * {@link FleetMcpTakeAnswer}: what each named server reads in the session
  * afterwards. A connect ask is answered from it (hub connect-asks.ts).
  */
@@ -115,6 +116,12 @@ export interface FleetMcpTaken {
    */
   holds: boolean;
   kind: FleetMcpChangeKind;
+  /**
+   * Its harness takes a server only as a session starts, so the session is
+   * started again at its next rest and holds the server from then on: a
+   * connect ask is answered once it has.
+   */
+  later?: true;
   name: string;
   /** The harness's word for it afterwards, `gone`, or why it was kept as it was. */
   status: string;

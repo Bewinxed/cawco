@@ -13156,8 +13156,9 @@ export const createServer = (
    * workspace's hook that refuses instead; or its Claude Code process ran a
    * manual `/compact` ({@link COMPACT_RELAUNCH}), so its next one runs in a
    * process that never held the history before it; or its process names
-   * another MCP gateway port than its agent serves on ({@link
-   * GATEWAY_RELAUNCH}), so it reaches CawCo's tools again. Relaunched on its
+   * another MCP gateway port than its agent serves on, or fixed its fleet
+   * servers before they changed ({@link GATEWAY_RELAUNCH}), so it reaches
+   * them as they are. Relaunched on its
    * conversation, account and config dir — the at-limit move's path. Only
    * between turns: one mid-turn, or with a send or an ask outstanding, is
    * left to its next turn's end, which says so again. A send that follows the

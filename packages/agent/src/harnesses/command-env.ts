@@ -61,7 +61,7 @@ export const movedGateway = async (
 };
 
 /** What process `pid` was started with, by variable. */
-const startedWith = async (
+export const startedWith = async (
   pid: number
 ): Promise<(name: string) => string | undefined> => {
   const env = (await processArgs(pid))?.env ?? [];
