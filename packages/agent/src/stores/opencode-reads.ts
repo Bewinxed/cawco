@@ -225,6 +225,19 @@ const sessionDatabases = async (): Promise<string[]> => {
   return paths;
 };
 
+/**
+ * The sign-in OpenCode uses of each integration, as it picks it (2.3.0's own
+ * read: `active`, then the newest). `active` is no yes or no: a sign-in it
+ * imported from 1.x's `auth.json` has none, and is used all the same, so
+ * asking for `active = 1` read everyone who came from 1.x as signed out.
+ */
+const IN_USE = `(
+  SELECT *, row_number() OVER (
+    PARTITION BY integration_id
+    ORDER BY active DESC, time_created DESC, id DESC
+  ) AS place FROM credential WHERE integration_id IS NOT NULL
+) WHERE place = 1`;
+
 /** Every read the loop may ask of OpenCode's databases, by name. */
 export const opencodeReads = {
   /**
@@ -252,13 +265,13 @@ export const opencodeReads = {
       )
     ),
 
-  /** What kind each active sign-in is (`oauth`, `key`, …), by its integration: the type alone, never its value. */
+  /** What kind each sign-in in use ({@link IN_USE}) is (`oauth`, `key`, …), by its integration: the type alone, never its value. */
   ownSignInTypes: (): Promise<Record<string, string>> =>
     readDb(machineDb(), {}, (db) =>
       Object.fromEntries(
         db
           .query<{ integration_id: string | null; type: string | null }, []>(
-            "SELECT integration_id, json_extract(value, '$.type') AS type FROM credential WHERE active = 1"
+            `SELECT integration_id, json_extract(value, '$.type') AS type FROM ${IN_USE}`
           )
           .all()
           .flatMap((row) =>
@@ -270,7 +283,7 @@ export const opencodeReads = {
     ),
 
   /**
-   * The active sign-ins whole: each one's id, its integration and its value,
+   * The sign-ins in use ({@link IN_USE}) whole: each one's id, its integration and its value,
    * as the server's own `GET /api/credential` gives them from this table.
    * Read for the move of a login into a CawCo account, which takes the
    * value; none for a database 2.0 has not made yet.
@@ -283,7 +296,7 @@ export const opencodeReads = {
     >(machineDb(), [], (db) =>
       db
         .query<{ id: string; integration_id: string; value: string }, []>(
-          "SELECT id, integration_id, value FROM credential WHERE active = 1 AND integration_id IS NOT NULL ORDER BY id"
+          `SELECT id, integration_id, value FROM ${IN_USE} ORDER BY id`
         )
         .all()
         .map((row) => ({
@@ -293,12 +306,12 @@ export const opencodeReads = {
         }))
     ),
 
-  /** The providers the active sign-ins are for (each one's integration), never their values. */
+  /** The providers the sign-ins in use ({@link IN_USE}) are for (each one's integration), never their values. */
   ownIntegrations: (): Promise<string[]> =>
     readDb<string[]>(machineDb(), [], (db) =>
       db
         .query<{ integration_id: string | null }, []>(
-          "SELECT DISTINCT integration_id FROM credential WHERE active = 1"
+          `SELECT integration_id FROM ${IN_USE}`
         )
         .all()
         .flatMap((row) => (row.integration_id ? [row.integration_id] : []))
