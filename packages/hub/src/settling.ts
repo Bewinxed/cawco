@@ -38,7 +38,9 @@ import type { AnyProblem } from "./refusal";
  * A card withdrawn (`question_close`) asks no one: its member's row is let
  * go of, and the member stops (`withdrawn`): its run ends when no other
  * card waits on it, else it is told to leave that one. A pick that comes
- * after is refused (artifacts/service.ts `withdrawnRefusal`).
+ * after is refused (artifacts/service.ts `withdrawnRefusal`). A page
+ * deleted withdraws every card on it the same way (`pageDeleted`), one
+ * whose hand-off was still on its way as it was deleted included.
  */
 
 import type { ChoiceEntry } from "@cawco/core/choices";
@@ -435,7 +437,7 @@ export const createSettling = (deps: SettlingDeps) => {
    */
   const stopMember = (
     kept: CardSettlingRow,
-    withdrawal: Omit<CardWithdrawal, "at">
+    withdrawal: Omit<CardWithdrawal, "at" | "by"> & { by: string | null }
   ): void => {
     const { instanceId, workItemId } = kept;
     if (
@@ -470,13 +472,52 @@ export const createSettling = (deps: SettlingDeps) => {
     );
   };
 
+  /** Rows `kept` of page `title`, which is gone: no member has their cards any more, and each stops ({@link stopMember}). */
+  const letGo = (
+    kept: readonly CardSettlingRow[],
+    title: string,
+    by: string | null,
+    questionOf: (card: string) => string
+  ): void => {
+    const held = kept.filter(holds);
+    const at = new Date();
+    for (const one of held) {
+      deps.db.markWithdrawn(one.artifactId, one.card, at);
+    }
+    const told = new Set<string | null>();
+    for (const one of held) {
+      // One word to a session, however many of the page's cards it held.
+      if (!told.has(one.instanceId)) {
+        told.add(one.instanceId);
+        stopMember(one, {
+          by,
+          question: held
+            .filter((other) => other.instanceId === one.instanceId)
+            .map((other) => questionOf(other.card))
+            .join("”, “"),
+          why: decidesWords.pageDeleted(title),
+        });
+      }
+    }
+  };
+
   /**
-   * The ledger rows of cards a member was just sent. A card withdrawn while
-   * its member was being started had no row yet to let go of, so each row's
-   * page is read again as it is written.
+   * The ledger rows of cards of `pages` a member was just sent. A card
+   * withdrawn, or a page deleted, while its member was being started had no
+   * row yet to let go of, so each row's page is read again as it is written.
    */
-  const putSent = (rows: CardSettlingRow[]): void => {
+  const putSent = (pages: PageCards[], rows: CardSettlingRow[]): void => {
     deps.db.putSettlings(rows);
+    for (const sent of pages) {
+      if (!deps.pageCards(sent.row.id, [])) {
+        letGo(
+          rows.filter((row) => row.artifactId === sent.row.id),
+          sent.row.title,
+          null,
+          (card) => sent.all.find((one) => one.id === card)?.question ?? card
+        );
+      }
+    }
     for (const row of rows) {
       const page = deps.pageCards(row.artifactId, []);
       const close = page?.closes[row.card];
@@ -516,6 +557,7 @@ export const createSettling = (deps: SettlingDeps) => {
       return { state: "failed", why: told.why };
     }
     putSent(
+      [page],
       page.cards.map((card) =>
         rowOf(page.row, card, asker, "caw", {
           instanceId: told.instanceId,
@@ -557,6 +599,7 @@ export const createSettling = (deps: SettlingDeps) => {
       return handed;
     }
     putSent(
+      [page],
       page.cards.map((card) =>
         rowOf(page.row, card, asker, member.id, {
           instanceId: session.id,
@@ -626,6 +669,7 @@ export const createSettling = (deps: SettlingDeps) => {
       return unstarted;
     }
     putSent(
+      pages,
       pages.flatMap((one) =>
         one.cards.map((card) =>
           rowOf(one.row, card, asker, member.id, {
@@ -671,6 +715,24 @@ export const createSettling = (deps: SettlingDeps) => {
     } catch (error) {
       return notStarted(error instanceof Error ? error.message : String(error));
     }
+  };
+
+  /** `page`'s cards sent where `send` says; to no one once the page was deleted, as while its other cards were being sent. */
+  const toMember = async (
+    fleet: FleetDecides,
+    send: Send,
+    asker: InstanceRow,
+    page: PageCards
+  ): Promise<RouteState> => {
+    if (!deps.pageCards(page.row.id, [])) {
+      return {
+        state: "failed",
+        why: `${decidesWords.pageDeleted(page.row.title)}.`,
+      };
+    }
+    return send.to === "caw"
+      ? await toCaw(fleet, asker, page, send.projectId)
+      : await toAgent(fleet, send.member, asker, page);
   };
 
   /**
@@ -834,10 +896,7 @@ export const createSettling = (deps: SettlingDeps) => {
       const { states, sent } = sortAll(asker, page, routes);
       for (const { send, cards: handed } of sent.values()) {
         const one = { ...page, cards: handed };
-        const went =
-          send.to === "caw"
-            ? await toCaw(fleet, asker, one, send.projectId)
-            : await toAgent(fleet, send.member, asker, one);
+        const went = await toMember(fleet, send, asker, one);
         for (const card of handed) {
           states.set(card.id, went);
         }
@@ -944,6 +1003,15 @@ export const createSettling = (deps: SettlingDeps) => {
         stopMember(kept, withdrawal);
       }
     },
+
+    /** Page `page` was deleted, by session `by` (null: by no session): every card a member still held asks no one now ({@link letGo}). */
+    pageDeleted: (page: PageCards, by: string | null): void =>
+      letGo(
+        deps.db.settlings(page.row.id),
+        page.row.title,
+        by,
+        (card) => page.all.find((one) => one.id === card)?.question ?? card
+      ),
 
     /**
      * The person wrote cards `keys` of page `artifactId`: the one way his

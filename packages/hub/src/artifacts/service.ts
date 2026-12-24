@@ -1450,11 +1450,13 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * page's HTML, a picture). A promoted copy in the project's folder is the
    * project's and stays. A next version held for it goes first.
    */
-  const discard = (row: ArtifactRow) => {
+  const discard = (row: ArtifactRow, by: string | null = null) => {
     const next = db.heldOf(row.id);
     if (next) {
       discard(next);
     }
+    // A held version's cards are its artifact's, which stands.
+    const page = row.heldFor === null ? pageCards(row.id, []) : undefined;
     // Its Canvases and Previews stay its pictures once it is gone (needs.ts).
     const media = mediaOf(row);
     keptAsMedia(row, media);
@@ -1472,6 +1474,9 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       deps.dropDesign(design.tree);
     }
     store.remove(row.id);
+    if (page) {
+      deps.decides.pageDeleted(page, by);
+    }
     if (row.heldFor !== null) {
       versionMoved(row);
     }
@@ -2110,6 +2115,31 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       )
     );
 
+  /** Page `artifactId`'s cards, those of `cards` still open apart; undefined when it is gone or asks none. */
+  const pageCards = (artifactId: string, cards: readonly string[]) => {
+    const row = db.get(artifactId);
+    const program = row ? programOf(row) : undefined;
+    if (!(row && program !== undefined)) {
+      return;
+    }
+    const all = readKept(program).cards;
+    const doc = docs.doc(row.id);
+    const state = stateOf(doc);
+    const closes = cardCloses(doc);
+    return {
+      row,
+      all,
+      closes,
+      state,
+      cards: all.filter(
+        (card) =>
+          cards.includes(card.id) &&
+          !closes[card.id] &&
+          !pickMade(card, state[card.id])
+      ),
+    };
+  };
+
   /**
    * The refusal of an agent's pick on `card` of page `row`, which a session
    * withdrew (`question_close`): it asks no one, and the withdrawal is what
@@ -2191,7 +2221,15 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   ) => {
     const found = readable(instance, page);
     if (found instanceof ElysiaStatus) {
-      return found;
+      const gone = artifactNamed(page, () =>
+        deps.decides.gonePages().map((id) => ({ id, kind: "page", name: "" }))
+      );
+      return typeof gone === "string"
+        ? problem(404, {
+            code: "artifact-settle-card-unknown",
+            detail: decidesWords.settlePageDeleted,
+          })
+        : found;
     }
     const row = found.heldFor ? (db.get(found.heldFor) ?? found) : found;
     const program = programOf(row);
@@ -6565,29 +6603,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * and its closes, as a Who decides brief reads them (settling.ts);
      * undefined when the page or its program is gone.
      */
-    pageCards: (artifactId: string, cards: readonly string[]) => {
-      const row = db.get(artifactId);
-      const program = row ? programOf(row) : undefined;
-      if (!(row && program !== undefined)) {
-        return;
-      }
-      const all = readKept(program).cards;
-      const doc = docs.doc(row.id);
-      const state = stateOf(doc);
-      const closes = cardCloses(doc);
-      return {
-        row,
-        all,
-        closes,
-        state,
-        cards: all.filter(
-          (card) =>
-            cards.includes(card.id) &&
-            !closes[card.id] &&
-            !pickMade(card, state[card.id])
-        ),
-      };
-    },
+    pageCards,
 
     /** The open decision pages' cards filed under kind `kind` with no pick yet and not closed by the agent, by page (Who decides' kinds). */
     waitingUnder: (
@@ -7904,7 +7920,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           return refused;
         }
       }
-      discard(row);
+      discard(row, instance.id);
       if (row.instanceId !== instance.id) {
         if (writerShown && row.instanceId !== null) {
           deps.close(row.instanceId);

@@ -5373,6 +5373,8 @@ export const createServer = (
       routed: (asker, row, page) => settling.routed(asker, row, page),
       withdrawn: (artifactId, card, withdrawal) =>
         settling.withdrawn(artifactId, card, withdrawal),
+      pageDeleted: (page, by) => settling.pageDeleted(page, by),
+      gonePages: () => db.decides.gonePages(),
       settler: (settler, row, card, reading) =>
         settling.settler(settler, row, card, reading),
       settled: (row, card, member, answer) =>
