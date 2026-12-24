@@ -65,6 +65,8 @@ export interface ScrollPinHost {
     readonly tickets: Map<string, Ticket>;
   };
   readonly finder: {
+    readonly holds: boolean;
+    readonly keepInView: () => void;
     readonly movedOn: () => void;
   };
   readonly jumper: {
@@ -1085,7 +1087,9 @@ export class ScrollPin {
    * a pane that is not the one worked in too (one of two side by side),
    * which follows no row of its own (`pinned`): its rows coming in are
    * content, the composer's room is not. A view anywhere else keeps its
-   * offset, so no row it reads moves.
+   * offset, so no row it reads moves. One find put at its match is find's
+   * to keep, at the end or not (TranscriptFind `holds`): the end is not
+   * where the reader chose to be.
    */
   endMoved(shift: number): void {
     if (
@@ -1093,6 +1097,10 @@ export class ScrollPin {
       this.#host.jumper.jumping ||
       Math.abs(shift) < 0.5
     ) {
+      return;
+    }
+    if (this.#host.finder.holds) {
+      this.#host.finder.keepInView();
       return;
     }
     const tail = this.tailTop(this.scroller);

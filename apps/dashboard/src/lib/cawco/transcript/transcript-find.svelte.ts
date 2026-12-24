@@ -8,7 +8,12 @@
 import { untrack } from "svelte";
 import { track } from "#lib/platform/track.js";
 import { findIn } from "../find/conversation-find.svelte";
-import { markFind, rangesOf, unmarkFind } from "../find/find-marks";
+import {
+  currentMark,
+  markFind,
+  rangesOf,
+  unmarkFind,
+} from "../find/find-marks";
 import type { SessionState } from "../stores/sessions.svelte";
 import { recordIn, rowHolding } from "./open-at.svelte";
 import type { Row } from "./rows";
@@ -19,6 +24,7 @@ export interface TranscriptFindHost {
     readonly jump: () => void;
   };
   readonly keeper: {
+    readonly band: () => { bottom: number; top: number };
     readonly placeAt: (top: number) => { block: string; into: number } | null;
   };
   readonly landed: boolean;
@@ -122,19 +128,67 @@ export class TranscriptFind {
    * scroll key that finds nothing left to scroll.
    */
   movedOn = (): void => {
+    this.holds = false;
     if (this.findHere.landed) {
       this.findHere.leave();
     }
   };
 
-  readonly #scrollKey = (event: KeyboardEvent): void => {
-    if (SCROLL_KEYS.has(event.key)) {
+  /**
+   * A wheel, a touch or a scroll key on the conversation. One on what floats
+   * in its dock is a press there: the touch that presses Back to where you
+   * were took it away before its click.
+   */
+  readonly #input = (event: Event): void => {
+    if (
+      event.target instanceof Element &&
+      event.target.closest('[data-slot="dock"]')
+    ) {
+      return;
+    }
+    if (!(event instanceof KeyboardEvent) || SCROLL_KEYS.has(event.key)) {
       this.movedOn();
+    }
+  };
+
+  /**
+   * THE MATCH HOLDS THE VIEW. Find put it at the place stepped to, and the
+   * reader has not moved it since, through the close that leaves them there:
+   * the composer's room growing or shrinking then keeps the match in view,
+   * and the end of the conversation, where the match may well stand, is not
+   * followed (ScrollPin `endMoved`). The composer growing its find field took
+   * a view at the end down with it, and the match over its top.
+   */
+  holds = false;
+
+  /**
+   * The room over the foot changed while the match holds the view: a match
+   * it covered, or left out, is brought back into the band the reader sees
+   * (KeptPlace `band`). Closed, the view stays where it is.
+   */
+  keepInView = (): void => {
+    const { scroller } = this.#host.pin;
+    if (!(scroller && this.findHere.open)) {
+      return;
+    }
+    const box = currentMark(
+      this.#host.session.instanceId
+    )?.getBoundingClientRect();
+    const { bottom, top } = this.#host.keeper.band();
+    const from = scroller.getBoundingClientRect().top;
+    if (
+      !box ||
+      box.height === 0 ||
+      box.top - from < top ||
+      box.bottom - from > bottom
+    ) {
+      this.findHere.seekAgain();
     }
   };
 
   /** Back where you were: to the record read as find opened, or the tail. */
   backWhereYouWere = (): void => {
+    this.holds = false;
     if (this.findHere.back().tail) {
       this.#host.jumper.jump();
     }
@@ -176,6 +230,7 @@ export class TranscriptFind {
         this.findHere.stepped > 0 &&
         untrack(() => this.findHere.current?.live)
       ) {
+        this.holds = false;
         untrack(this.#host.jumper.jump);
       }
     });
@@ -230,13 +285,13 @@ export class TranscriptFind {
       if (!(node && this.findHere.landed)) {
         return;
       }
-      node.addEventListener("wheel", this.movedOn, { passive: true });
-      node.addEventListener("touchstart", this.movedOn, { passive: true });
-      node.addEventListener("keydown", this.#scrollKey);
+      node.addEventListener("wheel", this.#input, { passive: true });
+      node.addEventListener("touchstart", this.#input, { passive: true });
+      node.addEventListener("keydown", this.#input);
       return () => {
-        node.removeEventListener("wheel", this.movedOn);
-        node.removeEventListener("touchstart", this.movedOn);
-        node.removeEventListener("keydown", this.#scrollKey);
+        node.removeEventListener("wheel", this.#input);
+        node.removeEventListener("touchstart", this.#input);
+        node.removeEventListener("keydown", this.#input);
       };
     });
   }
