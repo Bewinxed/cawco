@@ -103,8 +103,6 @@ const HUB_PATH_USERS: Record<string, string> = {
     "the story's hub answers these routes at the network's edge, matched by their path (MSW's request handlers)",
   "apps/dashboard/src/lib/cawco/workspace/fixtures/working-area-hub.ts":
     "the story's hub answers these routes at the network's edge, matched by their path (MSW's request handlers)",
-  "packages/agent/src/binary-update.ts":
-    "a build's download, written to disk as it comes and said how far it has gone",
   "packages/cli/src/binary-health.ts":
     "the address a probe names in what it says, beside its read through Eden",
   "packages/cli/src/service.ts":

@@ -60,6 +60,13 @@ type NoHead = Record<string, never>;
 /** No call a route gains: the type fn's answer for a route that is no byte route. */
 type NoCalls = Record<never, never>;
 
+/** A `bytesOut` route's answers as `getBytes` hands them: its success the bytes, however the route wrote them (a stream, a file on disk). */
+type BytesOf<Res extends Record<number, unknown>> = {
+  [Status in keyof Res]: Status extends 200 | 206
+    ? ReadableStream<Uint8Array>
+    : Res[Status];
+};
+
 /** The calls a byte route gains (hub byte-routes.ts): on a `bytesIn` PUT, `putBytes`; on a `bytesOut` GET, `getBytes`. */
 export interface ByteCallsFn extends PluginTypeFn {
   output: (this["node"] extends {
@@ -83,10 +90,11 @@ export interface ByteCallsFn extends PluginTypeFn {
       };
     }
       ? {
-          /** The answer's bytes as a stream, unread; a refusal as the route answers it. */
+          /** The answer's bytes as a stream, unread; a refusal as the route answers it. `headers` asks for a part of them (`range`). */
           getBytes: (options?: {
+            headers?: Record<string, string>;
             signal?: AbortSignal;
-          }) => Promise<Treaty.TreatyResponse<Res>>;
+          }) => Promise<Treaty.TreatyResponse<BytesOf<Res>>>;
         }
       : NoCalls);
 }
@@ -218,12 +226,13 @@ const byteCalls = (
       },
       getBytes: (
         context: PluginVerbContext,
-        options?: { signal?: AbortSignal }
+        options?: { headers?: Record<string, string>; signal?: AbortSignal }
       ) =>
         ask(
           context,
           {
             method: "GET",
+            ...(options?.headers ? { headers: options.headers } : {}),
             ...(options?.signal ? { signal: options.signal } : {}),
           },
           (response) => response.body
@@ -292,11 +301,10 @@ export const hubRoutes: HubClient = hubClient("", fetch);
 
 /**
  * A route's address, for a request Eden's client cannot send itself (a
- * beacon, an upload that says how far it has gone, a download read as it
- * comes, an element's `src`) or one handed on: each segment of Eden's path
- * (`~path`) encoded, as Eden encodes a path parameter's value when it sends,
- * and `query` after it. Relative to the client's base; a caller with an
- * origin puts it before.
+ * beacon, an upload that says how far it has gone, an element's `src`) or
+ * one handed on: each segment of Eden's path (`~path`) encoded, as Eden
+ * encodes a path parameter's value when it sends, and `query` after it.
+ * Relative to the client's base; a caller with an origin puts it before.
  */
 export function hubPath(
   route: { "~path": string },

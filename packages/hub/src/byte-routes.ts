@@ -1,6 +1,7 @@
 /**
  * The routes whose bodies are byte streams, read and written as they go (a
- * folder move's relay, folder-move-relay.ts). Each is marked by a macro
+ * folder move's relay, folder-move-relay.ts; a build's archive,
+ * binary-updates.ts). Each is marked by a macro
  * whose `meta` stands on the route's Eden type, so the hub's typed client
  * gives exactly these routes its byte-stream calls (client.ts `putBytes` on
  * a `bytesIn` PUT, `getBytes` on a `bytesOut` GET), where Eden's own verbs

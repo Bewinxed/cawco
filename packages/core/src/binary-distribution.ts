@@ -6,13 +6,14 @@ import type { Octokit } from "@octokit/rest";
 import type { BinaryUpdatePolicy } from "./binary-updates";
 import { readWithin } from "./bounded";
 import { makeFolder } from "./folders";
-import { refusalWords } from "./hub-refusal";
+import { problemWords } from "./hub-refusal";
 import { type ReleaseManifest, verifyManifest } from "./release-manifest";
 import {
   type Answered,
   type DownloadProgress,
   downloadResumably,
   fileMatches,
+  type HostAnswer,
 } from "./resumable-download";
 import { ArchiveFetchingShape } from "./stored-shapes";
 import { secondsOf } from "./time";
@@ -406,7 +407,7 @@ export async function archiveFor(
     looked(null);
     const partial = `${path}.partial`;
     await downloadResumably({
-      url: source.href,
+      ask: (init) => fetch(source, init),
       partial,
       size: artifact.size,
       what,
@@ -454,47 +455,35 @@ export interface ArchiveFetching {
 }
 
 /**
- * What a machine's updater makes of its hub's answer to an archive's ask
- * before it is read as a body. A 503 with `Retry-After` is "not yet" (RFC
+ * What a machine's updater makes of its hub's refusal of an archive's ask,
+ * `value` its body as the hub's client read it. A 503 with `Retry-After` is "not yet" (RFC
  * 9110 §10.2.3: the service is expected back after that delay): a wait of
  * that many seconds, outside the download's no-progress count, with the
  * hub's progress said on the way (`hubFetching`) when its problem carries
  * it ({@link ArchiveFetching}). The hub's fetch ends held or failed, so the
- * wait ends too. A 416, or a 503 or above without `Retry-After`, is read as the download reads it
- * (start over, or retry); any other refusal (the hub's fetch failed, 502; a
- * build it does not offer, 404) is this attempt's failure, said with the
- * problem's detail. The agent's download reads every answer through it
- * (agent binary-update.ts `#download`).
+ * wait ends too. A 416, or a 503 or above without `Retry-After`, is the
+ * download's to read (start over, or retry); any other refusal (the hub's
+ * fetch failed, 502; a build it does not offer, 404) is this attempt's
+ * failure, said with the problem's detail. The agent's download reads every
+ * refusal through it (agent binary-update.ts `#download`).
  */
-export async function archiveAnswered(
-  response: Response,
+export function archiveRefused(
+  refusal: { headers: Headers; status: number; value: unknown },
   hubFetching: (progress: DownloadProgress) => void
-): Promise<Answered | undefined> {
-  if (response.ok) {
-    return;
-  }
-  const text = await response.text().catch(() => "");
-  const again = Number(response.headers.get("retry-after"));
-  if (response.status === 503 && again > 0) {
-    const progress = ((): DownloadProgress | undefined => {
-      try {
-        return ArchiveFetchingShape.safeParse(JSON.parse(text)).data?.fetching;
-      } catch {
-        return undefined;
-      }
-    })();
+): HostAnswer | Answered {
+  const { headers, status, value } = refusal;
+  const again = Number(headers.get("retry-after"));
+  if (status === 503 && again > 0) {
+    const progress = ArchiveFetchingShape.safeParse(value).data?.fetching;
     if (progress) {
       hubFetching(progress);
     }
     return { waitMs: again * 1000 };
   }
-  if (response.status === 416 || response.status >= 503) {
-    return;
+  if (status === 416 || status >= 503) {
+    return { body: null, headers, status };
   }
   return {
-    refuse: downloadWords.hubRefused(
-      response.status,
-      refusalWords(text, response.status)
-    ),
+    refuse: downloadWords.hubRefused(status, problemWords(value, status)),
   };
 }
