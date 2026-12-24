@@ -28,6 +28,7 @@ import { hostname } from "node:os";
 import type { ProviderRefusal } from "@cawco/core/accounts";
 import {
   atProviderLimit,
+  credentialRefused,
   modelNotEnabled,
   outOfCredit,
   providerErrorOf,
@@ -753,6 +754,8 @@ const missedTurnEnd = (
  */
 interface TurnClosing {
   atLimit?: true;
+  /** The provider refused the credential (core `credentialRefused`). */
+  credentialRefused?: true;
   errors?: string[];
   is_error: boolean;
   /** With {@link atLimit}: when that limit resets, epoch ms, as the provider's answer named it. */
@@ -781,7 +784,11 @@ const REFUSAL_LINES: Record<AccountRefusal, string> = {
 /** A refusal's flags on a turn's result. */
 type RefusalFlags = Pick<
   TurnClosing,
-  "atLimit" | "modelRefused" | "outOfCredit" | "providerFault"
+  | "atLimit"
+  | "credentialRefused"
+  | "modelRefused"
+  | "outOfCredit"
+  | "providerFault"
 >;
 
 /** Each refusal's flag on the turn's result. */
@@ -835,6 +842,7 @@ const refusalOf = (refusal: ProviderRefusal): AccountRefusal | undefined => {
 /** The refusal flags a turn's closing carries, each only where it is set. */
 const refusalFlagsOn = (closing: TurnClosing | undefined): RefusalFlags => ({
   ...(closing?.atLimit ? { atLimit: true } : {}),
+  ...(closing?.credentialRefused ? { credentialRefused: true } : {}),
   ...(closing?.outOfCredit ? { outOfCredit: true } : {}),
   ...(closing?.modelRefused ? { modelRefused: true } : {}),
   ...(closing?.providerFault ? { providerFault: true } : {}),
@@ -1987,6 +1995,7 @@ export class OpencodeSession implements HarnessSession {
             ? { limitResetsAt: refusal.resetsAt }
             : {}),
           ...(providerFault(refusal) ? { providerFault: true } : {}),
+          ...(credentialRefused(refusal) ? { credentialRefused: true } : {}),
         });
         break;
       }

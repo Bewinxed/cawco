@@ -1030,6 +1030,12 @@ export interface NeutralResultMessage {
    */
   contextTokens?: number;
   /**
+   * pi, OpenCode and Codex: the provider refused the credential the turn ran
+   * on (core `credentialRefused`: a key mistyped or revoked, a sign-in it no
+   * longer takes). Claude's is its assistant frame's `error`.
+   */
+  credentialRefused?: true;
+  /**
    * With {@link serverStopped}: the shell commands the turn was running as
    * its server stopped, read off the session's own tool calls (agent
    * session.ts `#shells`), each said interrupted in the turn handed back.

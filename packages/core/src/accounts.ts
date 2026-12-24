@@ -1327,6 +1327,14 @@ export const modelNotEnabled = ({
   (code !== undefined && ACCESS_CODES.has(code));
 
 /**
+ * Whether a provider refused the credential itself: a 401, which says
+ * nothing of a limit, a credit or a model. A key mistyped or revoked, or a
+ * sign-in it no longer takes. Its words are never read.
+ */
+export const credentialRefused = (refusal: ProviderRefusal): boolean =>
+  refusal.status === 401 && !outOfCredit(refusal) && !modelNotEnabled(refusal);
+
+/**
  * A provider's error answer, as OpenAI-shaped APIs give it
  * (`{"error":{"code":…,"type":…}}`) and Anthropic-shaped ones
  * (`{"type":"error","error":{"type":…}}`). ChatGPT's `usage_limit_reached`

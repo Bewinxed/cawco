@@ -11,12 +11,14 @@ import {
   PROVIDER_RETRY,
 } from "@cawco/core/session-messages";
 import { unreadAskWords } from "@cawco/core/words/ask-lines";
+import { configurePage } from "@cawco/core/words/configure";
 import { Effect } from "effect";
 import {
   noteAnswered,
   noteNotEnabled,
   noteOutOfCredit,
 } from "../account-marks";
+import { signOutRefused } from "../accounts";
 import { briefingsObserve } from "../briefings";
 import type { HubContext } from "../hub-context";
 import { holdsTurn, outlivesSession, unreadFields } from "../pending";
@@ -183,6 +185,48 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
     return refused !== undefined;
   };
 
+  /**
+   * A turn whose provider refused the API key it ran on (core
+   * `credentialRefused`): a key is right or wrong for good, so its account
+   * is signed out on the machine with the provider's words ({@link
+   * signOutRefused}), as Claude Code's refused sign-in is. Nothing new is
+   * placed on it there, its message offers the way back, and the next key
+   * typed for it is taken, whichever it is (routes/account-signins.ts). Not
+   * a sign-in's token, which its harness refreshes by itself; nor a frame
+   * that names an earlier launch of its row (pi's and OpenCode's name none:
+   * each reads the account's key as it makes a request).
+   */
+  const noteKeyRefused = (
+    machineId: string,
+    instanceId: string,
+    generation: string | undefined,
+    neutral: NeutralMessage
+  ): void => {
+    if (!(neutral.type === "result" && neutral.credentialRefused)) {
+      return;
+    }
+    const [row] = ctx.db.getInstancesByIds([instanceId]);
+    const account = row?.accountId
+      ? ctx.db.accounts.get(row.accountId)
+      : undefined;
+    if (
+      !(row && account?.kind === "api_key") ||
+      (generation && generation !== ctx.processGeneration(row))
+    ) {
+      return;
+    }
+    const out = signOutRefused(ctx.db, machineId, account.id, {
+      reach: "machine",
+      reason: refusalWords(neutral),
+    });
+    for (const one of out) {
+      console.warn(
+        `[accounts] ${account.provider} refused the key of account ${account.id} on ${ctx.machineName(one)} (${refusalWords(neutral)}): signed out there until a key is sent again in ${configurePage("accounts")}`
+      );
+      ctx.publishUsage(one);
+    }
+  };
+
   const turnFrames = onSessionFrame(
     ({ message, agentFrame, internal }, frame, instanceId) => {
       // A turn's first frame opens it before anything reads it:
@@ -215,6 +259,12 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
       // a first turn on a model the hub chose decides where that turn
       // goes, before anything fails what it read (start-model-moves.ts).
       if (!internal) {
+        noteKeyRefused(
+          message.machineId,
+          instanceId,
+          agentFrame.processGeneration,
+          frame.message
+        );
         ctx.startModelMoves.frame(
           instanceId,
           frame.message,
