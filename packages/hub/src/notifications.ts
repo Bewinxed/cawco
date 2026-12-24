@@ -144,6 +144,9 @@ export const waitFlagCollapseId = (
   taskId: string,
   target: string
 ): string => collapseOf("wait", `${projectId}:${taskId}:${target}`);
+/** A defect of CawCo's own that is on no task (law-tasks.ts): one per law. */
+export const defectCollapseId = (law: string): string =>
+  collapseOf("defect", law);
 /** A device asking to pair (hub-auth.ts), by the code it shows: one per pairing. */
 export const pairingCollapseId = (userCode: string): string =>
   collapseOf("pairing", userCode);

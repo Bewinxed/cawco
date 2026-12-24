@@ -100,6 +100,7 @@ import { configurePage } from "@cawco/core/words/configure";
 import { contactWords } from "@cawco/core/words/contact";
 import { decidesWords } from "@cawco/core/words/decides";
 import { needs as needCount } from "@cawco/core/words/helpers";
+import { hubFailureWords } from "@cawco/core/words/hub-failure";
 import { causeLine } from "@cawco/core/words/install";
 import { mcpWords } from "@cawco/core/words/mcp";
 import { pairingWords } from "@cawco/core/words/pairing";
@@ -113,11 +114,13 @@ import type { DbShape } from "./db";
 import type { PushDeviceRow } from "./db/presence";
 import { hidden } from "./hidden";
 import { boardTitle } from "./labels";
+import type { Unwritten } from "./law-tasks";
 import type { HubLifetimeShape, HubTimer } from "./lifetime";
 import {
   artifactCollapseId,
   askCollapseId,
   decidedCollapseId,
+  defectCollapseId,
   installCollapseId,
   machineCollapseId,
   mcpCollapseId,
@@ -291,6 +294,15 @@ type PushData =
       projectId: string | null;
     }
   | {
+      /**
+       * A defect of CawCo's own that is on no task (law-tasks.ts), with no
+       * open task to show: opens its project. The app opens the board for a
+       * kind it does not know.
+       */
+      kind: "project";
+      projectId: string;
+    }
+  | {
       /** Several things need you at once (a burst): opens Needs you. */
       kind: "needs";
       count: number;
@@ -431,13 +443,17 @@ const idOf = (item: Arrival): string => item.notification.collapseId;
 /** What a burst's items are, when they are all one thing: "6 tasks need you". */
 /**
  * Where a desk alert opens when that is a place of the dashboard's own: a
- * member's answer opens its card in the project's Decisions. Null: it opens
- * by its session.
+ * member's answer opens its card in the project's Decisions, a defect on no
+ * task its project. Null: it opens by its session.
  */
-const deskPath = (data: PushData): string | null =>
-  data.kind === "decided" && data.projectId
+const deskPath = (data: PushData): string | null => {
+  if (data.kind === "project") {
+    return `/project/${encodeURIComponent(data.projectId)}`;
+  }
+  return data.kind === "decided" && data.projectId
     ? `/project/${encodeURIComponent(data.projectId)}?view=decisions&page=${encodeURIComponent(data.artifactId)}#${encodeURIComponent(data.card)}`
     : null;
+};
 
 const NOUNS: Partial<Record<PushData["kind"], string>> = {
   ask: "asks",
@@ -1999,6 +2015,46 @@ export const createPush = ({
         },
       });
       console.log(`[push] task ${projectId}/${taskId}: a wait is flagged`);
+    },
+
+    /**
+     * A defect the hub found in its own code is on no task (law-tasks.ts
+     * `unwritten`): the board does not show it, so this does. It opens the
+     * defect's open task, else the project. Why goes sealed: it may name a
+     * file.
+     */
+    defectUnwritten({ law, projectId, taskId, why }: Unwritten): void {
+      const project = projectName(projectId);
+      const collapseId = defectCollapseId(law);
+      arrive({
+        ask: false,
+        instanceId: null,
+        landedAt: new Date(),
+        still: () => true,
+        notification: {
+          shown: alertOf(hubFailureWords.defectUnwritten, project),
+          sealed: alertOf(
+            hubFailureWords.defectUnwritten,
+            project,
+            hubFailureWords.defectUnwrittenWhy(why)
+          ),
+          category: taskId
+            ? PUSH_CATEGORIES.taskOpenOnly
+            : PUSH_CATEGORIES.needs,
+          collapseId,
+          group: projectId,
+          data: taskId
+            ? {
+                kind: "task",
+                instanceId: null,
+                machineId: null,
+                projectId,
+                taskId,
+              }
+            : { kind: "project", projectId },
+        },
+      });
+      console.log(`[push] ${law} is on no task: arrives as ${collapseId}`);
     },
 
     /**

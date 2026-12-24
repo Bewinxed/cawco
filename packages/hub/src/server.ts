@@ -9909,6 +9909,7 @@ export const createServer = (
       after: lifetime.after,
       projects: () => db.listProjects(),
       tasks,
+      unwritten: (unwritten) => push.defectUnwritten(unwritten),
       version: HUB_VERSION,
     }).broke
   );
