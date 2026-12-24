@@ -1721,8 +1721,6 @@ export const createServer = (
     prepareContinuation: () => prepareContinuation,
     processMayRun: () => processMayRun,
     publishStalls: () => publishStalls,
-    refusalMoved: () => refusalMoved,
-    refusedFailures: () => refusedFailures,
     reportToParent: () => reportToParent,
     tellPersonAsked: () => tellPersonAsked,
     resolvedModel: () => resolvedModel,
@@ -1833,6 +1831,7 @@ export const createServer = (
     moveAtMessage: () => moveAtMessage,
     movingAtMessage: () => movingAtMessage,
     takeOwedMove: () => takeOwedMove,
+    holdSignedOut: () => holdSignedOut,
     tellEndedByMove: () => tellEndedByMove,
     unstrand: () => unstrand,
     agentProtocols: () => agentProtocols,
@@ -1865,7 +1864,6 @@ export const createServer = (
     inCustody: () => inCustody,
     keepPrompt: () => keepPrompt,
     releaseTurns: () => releaseTurns,
-    oweMoveOff: () => oweMoveOff,
     publishDelegateEvent: () => publishDelegateEvent,
     settlePending: () => settlePending,
     touched: () => touched,
@@ -2003,7 +2001,6 @@ export const createServer = (
     moveByHand,
     moveJobOf,
     moveOwedAtRefusal,
-    oweMoveOff,
     owedCarries,
     owedOn,
     pickWithMove,
@@ -2023,6 +2020,7 @@ export const createServer = (
     summarizerOf,
     summaryMoveFailed,
     takeCredentialTurn,
+    holdSignedOut,
     takeOwedMove,
     takeUpMovesOn,
     takeUpOwedMove,
@@ -4480,21 +4478,6 @@ export const createServer = (
       atLimit.resetUnnamed(instanceId, again);
     }
   };
-  /**
-   * A work item's turn its account's refused credential ended and the hub
-   * does not carry on: the account, and why not, for the item's failure.
-   */
-  const refusedFailures = new Map<
-    string,
-    { accountId: string; words: string }
-  >();
-  /**
-   * Work items whose session a refused account has already moved once, by
-   * item: the account it moved off. A turn refused on that same account
-   * before the move lands (a send started it while the move waited for the
-   * turn's end) is the same refusal, and the move it already has takes it.
-   */
-  const refusalMoved = new Map<string, string>();
   /**
    * Installs somebody is waiting on, by `requestId`: what keeps a machine from
    * being sent the same install twice while the first is still running, and
@@ -7492,9 +7475,17 @@ export const createServer = (
       forgetPending(row.id, why);
       console.warn(`[hub] not restoring ${row.id}: ${why}`);
     };
-    const unsigned = accountStartRefusal(row.machineId, row, sessionName(row));
+    // On the account it moves to, when its own is signed out here.
+    const [stored] = db.getInstancesByIds([row.id]);
+    const unsigned = accountStartRefusal(
+      row.machineId,
+      stored ? owedOn(stored) : row,
+      sessionName(row)
+    );
     if (unsigned) {
-      failRestore(unsigned);
+      if (!holdSignedOut(row.id)) {
+        failRestore(unsigned);
+      }
       return;
     }
     const settled = settleMode(row.machineId, asked, reviveMode(row));
@@ -9552,6 +9543,7 @@ export const createServer = (
           )
         : undefined,
     stalled: (instanceId) => stallOfPort.now()(instanceId)?.words,
+    holdSignedOut: (instanceId) => holdSignedOut(instanceId),
     // The stops, made below: a held item's stop whose end was taken back
     // is asked again (tree-stops.ts `look`).
     stopsLook: () => stopsLookPort.now()(),
@@ -13457,7 +13449,7 @@ export const createServer = (
       await takeUpOwedMove(row.id);
     },
     // A delegate's parent hears of it as a notice, the line its transcript has.
-    refusedMove: (row, move) => {
+    tellParent: (row, move) => {
       const [listed] = db.listedInstancesByIds([row.id]);
       if (listed && controllerOf(listed)) {
         reportToParent(listed, accountMoveSentence(move, Date.now()), false, {

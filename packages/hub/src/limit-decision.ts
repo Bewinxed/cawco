@@ -393,8 +393,6 @@ export interface AtLimitPorts {
   noticed: (notice: RebalanceNotice) => void;
   /** The account each session owing a person's move, or with a launch on its way, goes to, by session. */
   owed: () => ReadonlyMap<string, string>;
-  /** A move off a refused sign-in, said to whoever hears `row`'s reports. */
-  refusedMove: (row: LimitRow, move: AccountMove) => void;
   /**
    * Has `row` carry on, on the account it is on, where what `stopped` it
    * left it: its account's limit, or a sign-in failure. `quiet`: the
@@ -407,6 +405,8 @@ export interface AtLimitPorts {
    * you, in these words, until they act on it (fleet-watch.ts `tellYou`).
    */
   stale: (row: LimitRow, title: string, body: string) => void;
+  /** What a refused sign-in came to (its hold, or its move), said to whoever hears `row`'s reports. */
+  tellParent: (row: LimitRow, move: AccountMove) => void;
   /** Takes the line `id` out of `row`'s transcript. */
   unnote: (row: Pick<LimitRow, "id">, id: string) => void;
   /** `row`'s stale hold was taken up or ended: its Needs you notice goes. */

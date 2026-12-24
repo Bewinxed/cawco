@@ -25,11 +25,9 @@ export type TurnEndedContext = Pick<
   | "keepAliveScheduler"
   | "lastRequestContext"
   | "lifetime"
-  | "oweMoveOff"
   | "owedMoves"
   | "projectOffers"
   | "push"
-  | "refusedFailures"
   | "relaunchOnAccount"
   | "reportToParent"
   | "ruleEngine"
@@ -259,10 +257,6 @@ export const turnEndedStepsOf = (ctx: TurnEndedContext) => {
         .filter(Boolean)
         .join("\n") || undefined;
     const failed = !!neutral.is_error;
-    // A turn its account's refused credential ended that the
-    // hub does not carry on: its failure names the account.
-    const refused = ctx.refusedFailures.get(turnId);
-    ctx.refusedFailures.delete(turnId);
     // A failed turn's words, blank ones skipped: a result frame
     // can carry `result: ""`, and that is no reason.
     const said = {
@@ -270,11 +264,10 @@ export const turnEndedStepsOf = (ctx: TurnEndedContext) => {
       text: text || harnessError || "(the delegate produced no text this turn)",
       ...(failed
         ? {
-            error: `${
+            error:
               harnessError ||
               neutral.result?.trim() ||
-              `The harness ended the turn as failed (${neutral.subtype}) and gave no words for it.`
-            }${refused ? `\n${refused.words}` : ""}`,
+              `The harness ended the turn as failed (${neutral.subtype}) and gave no words for it.`,
           }
         : {}),
     };
@@ -387,9 +380,6 @@ export const turnEndedStepsOf = (ctx: TurnEndedContext) => {
       // nothing answers it; a session that is not delegated
       // work has its turn answered as it always has.
       handUp();
-      if (refused) {
-        ctx.oweMoveOff(turnId, refused.accountId, "refused");
-      }
       // Nothing waits on whether a rule answered a turn that is
       // not held, but the owner's push does: a turn a rule
       // answered goes on, and waits on no one. A turn an

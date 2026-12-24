@@ -138,7 +138,10 @@ import { LIMIT_ORIGIN } from "./session-word";
  * out on its machine): the session moves whole the same way, to an account
  * of the same organization first, and carries on there; with none to take
  * it, it is held, what it is sent waiting at the hub, until its account is
- * signed in again or another comes free.
+ * signed in again or another comes free. So is one that can't be started
+ * because its account was signed out while it had no process
+ * (limit-moves.ts `holdSignedOut`). Its parent is told, of the hold and of
+ * the move.
  *
  * Whoever started the refused turn (a person, its parent, another session,
  * a wait's end or any other word of the hub's), the session moves to an
@@ -626,23 +629,44 @@ export const createAtLimit = (ports: AtLimitPorts) => {
    * Holds `row`, whose credential Claude Code refused and which no other
    * account can take, with no reset to wait for (`until` null): what it is
    * sent waits at the hub until `current` is signed in again or another
-   * account comes free ({@link lookAt}). Its line, the one place the
-   * refusal is told, is written once per hold.
+   * account comes free ({@link lookAt}). Its line is written once per hold,
+   * and said to its parent then: what happened, and what it waits for.
    */
   const holdRefused = (row: LimitRow, current: Account): void => {
-    const held = db.atLimit.hold(row.id);
+    if (!refusalSaid(row.id)) {
+      sayRefused(row, {
+        kind: "signed-out",
+        account: namedAccount(current, db.accounts.list()),
+      });
+    }
+    putSignedOut(row, current);
+  };
+
+  /** Whether `instanceId`'s hold on a refused sign-in was said, to its transcript and its parent: any but one an announced move stands in ({@link announce}), whose line says the move alone. */
+  const refusalSaid = (instanceId: string): boolean =>
+    heldSignedOut(instanceId) &&
+    db.atLimit.latestEvent(instanceId)?.move?.kind !== "moving";
+
+  /** `line`, what `row`'s refused sign-in came to, in its transcript, and to its parent the first time: a later try is no news. */
+  const sayRefused = (row: LimitRow, line: AccountMove): void => {
+    const told = refusalSaid(row.id);
+    ports.note(row, line);
+    if (!told) {
+      ports.tellParent(row, line);
+    }
+  };
+
+  /** Whether `instanceId` is held on a refused sign-in: a hold with no reset. */
+  const heldSignedOut = (instanceId: string): boolean =>
+    db.atLimit.hold(instanceId)?.until === null;
+
+  /** `row`'s hold on `current`'s refused sign-in, in place of any it had. */
+  const putSignedOut = (row: LimitRow, current: Account): void =>
     db.atLimit.putHold({
       instanceId: row.id,
       accountId: current.id,
       until: null,
     });
-    if (held?.until !== null) {
-      ports.note(row, {
-        kind: "signed-out",
-        account: namedAccount(current, db.accounts.list()),
-      });
-    }
-  };
 
   /**
    * Why each session on extra usage past its plan limit stays there, as last
@@ -871,7 +895,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       // Said once, as the line written the first time logged itself: it
       // already says the hub tries again.
       const accounts = db.accounts.list();
-      ports.note(row, {
+      const line = {
         kind: "unmoved",
         action: "move",
         ...(how.refused ? { signedOut: true as const } : {}),
@@ -880,7 +904,12 @@ export const createAtLimit = (ports: AtLimitPorts) => {
         step: "start",
         reason,
         ...(how.waits ? { waits: true as const } : {}),
-      });
+      } as const;
+      if (how.refused) {
+        sayRefused(row, line);
+      } else {
+        ports.note(row, line);
+      }
     }
     if (!how.held) {
       return;
@@ -955,7 +984,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       line
     );
     if (refused) {
-      ports.refusedMove(row, moved);
+      ports.tellParent(row, moved);
     }
     return undefined;
   };
@@ -1018,7 +1047,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
         until: at,
       });
     } else if (cause === "refused-credential") {
-      holdRefused(row, current);
+      putSignedOut(row, current);
     }
     const pending = notices.get(row.id);
     if (pending) {
@@ -1129,6 +1158,16 @@ export const createAtLimit = (ports: AtLimitPorts) => {
     return true;
   };
 
+  /** `row`, on an account the hub reads no decision for now: said, and held when that account's sign-in was refused, as nothing else would wait for it. */
+  const undecided = (row: LimitRow, current: Account, cause: Cause): void => {
+    console.info(
+      `[at-limit] ${ports.named(row)} isn't decided: ${accountNameAmong(current, db.accounts.list())} is none of its provider's accounts the hub reads now. The next change of the accounts decides again.`
+    );
+    if (cause === "refused-credential") {
+      holdRefused(row, current);
+    }
+  };
+
   /**
    * Moves `row` off `current`, or holds it, as the one decision says
    * (decide.ts); one a person moved, only as they asked
@@ -1161,9 +1200,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       const now = Date.now();
       const decided = decide(row, current, cause, now);
       if (!decided) {
-        console.info(
-          `[at-limit] ${ports.named(row)} isn't decided: ${accountNameAmong(current, db.accounts.list())} is none of its provider's accounts the hub reads now. The next change of the accounts decides again.`
-        );
+        undecided(row, current, cause);
         return;
       }
       const byHand = ports.handMove(row);
@@ -2883,6 +2920,26 @@ export const createAtLimit = (ports: AtLimitPorts) => {
           }
         )
       ),
+    /**
+     * `instanceId` can't be started: its account is not signed in on its
+     * machine and no other can take it (limit-moves.ts `holdSignedOut`). It
+     * is held as one whose turn was refused is ({@link holdRefused}), and
+     * carries on the same way. Whether it is held: not one that is over, or
+     * that never began a conversation.
+     */
+    holdSignedOut(instanceId: string): boolean {
+      const row = rowOf(instanceId);
+      const current = row ? currentOf(row) : undefined;
+      if (!(row?.sessionId && current) || over(row)) {
+        return false;
+      }
+      if (!heldSignedOut(instanceId)) {
+        holdRefused(row, current);
+        ports.changed();
+        plan();
+      }
+      return true;
+    },
     /**
      * A turn of `instanceId` ended as any turn does, after the decisions of
      * its provider queued before: one its account's extra usage answered

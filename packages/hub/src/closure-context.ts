@@ -167,7 +167,6 @@ import type {
   Located,
   LoginMoveResults,
   MachineAway,
-  MoveOffWhy,
   ReportTold,
   SessionLocation,
   SettledSpawn,
@@ -628,6 +627,8 @@ export interface ClosureContext {
     string,
     { machineId: string; since: number; reason: string }
   >;
+  /** Holds a session its account's sign-in lets no start of go, until an account can take it (limit-moves.ts); whether it is held. */
+  holdSignedOut: (instanceId: string) => boolean;
   homeCredentialOf: (
     machineId: string,
     store: HomeStore,
@@ -981,12 +982,6 @@ export interface ClosureContext {
   };
   owedOn: (row: StoredRow, use?: AccountUse) => StoredRow;
   owedTargets: () => Map<string, string>;
-  /** This hub's own machine id, once read; undefined before. */
-  oweMoveOff: (
-    instanceId: string,
-    accountId: string,
-    why: MoveOffWhy
-  ) => boolean;
   /**
    * What a start's harness would run on by itself, asked of its machine
    * where that depends on the start's directory (pi, server.ts); undefined
@@ -1125,8 +1120,6 @@ export interface ClosureContext {
     result: NeutralResultMessage,
     keepAlive: boolean
   ) => void;
-  refusalMoved: Map<string, string>;
-  refusedFailures: Map<string, { accountId: string; words: string }>;
   refusedHarness: (
     machineId: string,
     harness: HarnessKind

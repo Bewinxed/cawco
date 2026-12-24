@@ -27,6 +27,9 @@ import { isBlocked, type WorkItemRow } from "./db/project-work";
  *   ending.
  * - `movedOn`: its session has moved on to another item.
  * - `offline`: its session's machine is not connected.
+ * - `accountHeld`: its session waits for an account: at its account's limit
+ *   or for its sign-in (at-limit.ts `stall`), or on none since its account
+ *   went. The controller carries it on once one can take it.
  * - `sendComing`: a send on its way to its session is its next turn.
  * - `onAnswer`: its session has an open question of its own, whoever is to
  *   answer it (work-items.ts `onAnswer`): the answer is its next turn.
@@ -46,6 +49,7 @@ const HOLD_ORDER = [
   "finishing",
   "movedOn",
   "offline",
+  "accountHeld",
   "sendComing",
   "onAnswer",
   "othersAtWork",
@@ -57,6 +61,7 @@ export type ItemHold = (typeof HOLD_ORDER)[number];
 /** The holds read from what the hub knows now rather than from the item's row. */
 type FactHold = Extract<
   ItemHold,
+  | "accountHeld"
   | "custody"
   | "finishing"
   | "movedOn"

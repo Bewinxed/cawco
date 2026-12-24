@@ -56,8 +56,6 @@ export interface TurnWords {
  *   `turnEnded`). On Claude Code and pi the call ends the turn (core
  *   no-reply.ts `END_TURN_META`): its tool result is the turn's last frame
  *   before a `success` result, with no assistant frame after it.
- * - Whether it has called a tool: it has done work, which a credential's
- *   refusal never runs again (limit-moves.ts `takeCredentialTurn`).
  * - When it last sent a request: its start (its first request goes as the
  *   turn begins), then each of its own assistant frames (each answers one
  *   request, the next following its tool results). Its prompt cache lives
@@ -68,12 +66,10 @@ export interface TurnWords {
 export const turnState = () => {
   const said = new Map<string, string[]>();
   const endsOnNoReply = new Set<string>();
-  const worked = new Set<string>();
   const requested = new Map<string, number>();
   const forget = (instanceId: string): void => {
     said.delete(instanceId);
     endsOnNoReply.delete(instanceId);
-    worked.delete(instanceId);
     requested.delete(instanceId);
   };
   return {
@@ -84,8 +80,6 @@ export const turnState = () => {
     },
     /** A turn's end, whatever ended it: what it said and did goes. */
     over: forget,
-    /** Whether the turn in flight has called a tool. */
-    worked: (instanceId: string): boolean => worked.has(instanceId),
     /** When the turn in flight last sent a request, epoch ms; undefined when this hub heard none of it (it started before the hub did, or no turn is in flight). */
     requestAt: (instanceId: string): number | undefined =>
       requested.get(instanceId),
@@ -99,7 +93,6 @@ export const turnState = () => {
       const lastCall = content.findLast((block) => block.type === "tool_use");
       if (lastCall) {
         said.delete(instanceId);
-        worked.add(instanceId);
         // OpenCode's `cawco_` and pi's bare name alike.
         if ((cawcoToolOf(lastCall.name) ?? lastCall.name) === NO_REPLY_TOOL) {
           endsOnNoReply.add(instanceId);
