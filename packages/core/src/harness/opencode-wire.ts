@@ -276,6 +276,12 @@ const WORDS_BY_KEY = record(string(), string());
 export const opencodeWordsByKeyOf = readerOf(WORDS_BY_KEY);
 
 /**
+ * The messages each fork copied, by the fork's id (`fork-copies.json`): each
+ * copy's id to the id its original was stored under.
+ */
+export const opencodeForkCopiesOf = readerOf(record(string(), WORDS_BY_KEY));
+
+/**
  * The fleet's MCP servers as CawCo writes them for OpenCode
  * (`fleet-mcp.json`), by name, each in the shape OpenCode's
  * `mcp.servers` takes, which a server's launch config carries whole.

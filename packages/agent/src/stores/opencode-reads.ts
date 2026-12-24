@@ -143,6 +143,14 @@ export interface SessionQuery {
   id?: string;
 }
 
+/** Whether a database holds sessions: one 2.0 is still making has no table of them yet. */
+const holdsSessions = (db: Database): boolean =>
+  db
+    .query(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'session_v2'"
+    )
+    .get() !== null;
+
 /**
  * The root sessions in the database at `path`, `query` narrowing them, each
  * with its last `user` message's time, in the one query. A database 2.0 is
@@ -162,13 +170,7 @@ const sessionsIn = (
   query: SessionQuery
 ): Promise<StoredSession[]> =>
   readDbOrFail<StoredSession[]>(path, [], (db) => {
-    if (
-      !db
-        .query(
-          "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'session_v2'"
-        )
-        .get()
-    ) {
+    if (!holdsSessions(db)) {
       return [];
     }
     return db
@@ -183,6 +185,45 @@ const sessionsIn = (
       )
       .all(query.directory ?? null, query.id ?? null);
   });
+
+/** A fork's user messages, each by its id, with the id of the message it copied. */
+export interface ForkCopies {
+  copies: Record<string, string>;
+  /** The session it was forked from. */
+  of: string;
+}
+
+/** A session's `user` messages written by `until`, in its order. */
+interface UserRow {
+  id: string;
+  time_created: number;
+}
+
+const userRowsIn = (
+  path: string,
+  sessionId: string,
+  until: number
+): Promise<UserRow[]> =>
+  readDbOrFail<UserRow[]>(path, [], (db) =>
+    db
+      .query<UserRow, [string, number]>(
+        `SELECT id, time_created FROM session_message
+           WHERE session_id = ? AND type = 'user' AND time_created <= ?
+           ORDER BY seq`
+      )
+      .all(sessionId, until)
+  );
+
+/** The databases on the machine that hold sessions ({@link holdsSessions}). */
+const sessionDatabases = async (): Promise<string[]> => {
+  const paths: string[] = [];
+  for (const path of opencodeDatabases()) {
+    if (await readDbOrFail(path, false, holdsSessions)) {
+      paths.push(path);
+    }
+  }
+  return paths;
+};
 
 /** Every read the loop may ask of OpenCode's databases, by name. */
 export const opencodeReads = {
@@ -280,6 +321,56 @@ export const opencodeReads = {
       }
     }
     return [...seen.values()];
+  },
+
+  /**
+   * Which message each user message of fork `id` is a copy of; undefined for
+   * a session that is no fork. A fork copies its origin's messages under new
+   * ids, in their order, each created when its original was
+   * (packages/core/src/session/projector.ts `projectFork`,
+   * anomalyco/opencode v2.3.0), so a copy is the message of its origin
+   * created at that moment; several created in one are taken in order. What
+   * either was sent since the fork was made is no copy. An origin since
+   * deleted, or rewound past a message, no longer says that message's id.
+   */
+  forkCopies: async (id: string): Promise<ForkCopies | undefined> => {
+    const paths = await sessionDatabases();
+    for (const path of paths) {
+      const fork = await readDbOrFail<{
+        fork_session_id: string;
+        time_created: number;
+      } | null>(path, null, (db) =>
+        db
+          .query<{ fork_session_id: string; time_created: number }, [string]>(
+            "SELECT fork_session_id, time_created FROM session_v2 WHERE id = ? AND fork_session_id IS NOT NULL"
+          )
+          .get(id)
+      );
+      if (!fork) {
+        continue;
+      }
+      const of = fork.fork_session_id;
+      const originals = new Map<number, string[]>();
+      for (const holder of paths) {
+        const rows = await userRowsIn(holder, of, fork.time_created);
+        for (const row of rows) {
+          const same = originals.get(row.time_created) ?? [];
+          originals.set(row.time_created, [...same, row.id]);
+        }
+        // A session a move left half-way is in two databases: one says it.
+        if (rows.length > 0) {
+          break;
+        }
+      }
+      const copies: Record<string, string> = {};
+      for (const copy of await userRowsIn(path, id, fork.time_created)) {
+        const original = originals.get(copy.time_created)?.shift();
+        if (original) {
+          copies[copy.id] = original;
+        }
+      }
+      return { of, copies };
+    }
   },
 
   /**

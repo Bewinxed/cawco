@@ -73,6 +73,7 @@ import {
   opencodeConfigOf,
   opencodeCredentialValue,
   opencodeFleetMcpOf,
+  opencodeForkCopiesOf,
   opencodeWordsByKeyOf,
 } from "@cawco/core/harness/opencode-wire";
 import { isRecord } from "@cawco/core/is-record";
@@ -1333,6 +1334,8 @@ const writeTag = async (
  * stored was in the machine's database, which 2.0 converted in place.
  */
 const SESSION_HOMES = opencodeRecordFile("session-homes.json");
+/** The messages each fork copied ({@link copiesOf}). */
+const FORK_COPIES = opencodeRecordFile("fork-copies.json");
 
 /**
  * How long the session listing of every database is given on the agent's stores
@@ -6614,6 +6617,8 @@ class OpencodeHarness implements Harness<"opencode"> {
         );
       }
       sessionId = forked.id;
+      // Noted now: its origin may be rewound or deleted before anyone reads it.
+      await copiesOf(sessionId, true);
       await setHome(
         [sessionId],
         (await readHomes())[spec.resume.sessionKey] ?? ""
@@ -7072,8 +7077,9 @@ class OpencodeHarness implements Harness<"opencode"> {
           `the waiting sends of ${sessionKey}`
         )
       : [];
+    const copies = await copiesOf(sessionKey, info.fork !== undefined);
     let entries = syncSection("OpenCode transcript built", () =>
-      toTranscript(sessionKey, messages, waiting)
+      toTranscript(sessionKey, messages, waiting, copies)
     );
     const cut = window.cutAfter
       ? entries.findIndex((entry) => entry.uuid === window.cutAfter)
@@ -7136,6 +7142,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       sessionID: sessionKey,
     });
     forgetBackground(sessionKey);
+    await forgetCopies(sessionKey);
   }
 
   /** The machine-scoped controls OpenCode's harness answers. */
@@ -7885,6 +7892,72 @@ async function setHome(sessionIds: string[], home: string): Promise<void> {
 async function readHomes(): Promise<Record<string, string>> {
   return (await readOwnJson(SESSION_HOMES, opencodeWordsByKeyOf)) ?? {};
 }
+
+// ----------------------------------------------------- fork copies
+const readCopies = async (): Promise<Record<string, Record<string, string>>> =>
+  (await readOwnJson(FORK_COPIES, opencodeForkCopiesOf)) ?? {};
+
+/** Changes to {@link FORK_COPIES}, one at a time: each reads the record and writes it whole. */
+const copiesWrites = makeLock();
+
+/**
+ * Which message each message fork `sessionId` copied was first stored as, for
+ * the hub knows a send by that id: read off OpenCode's databases
+ * (opencode-reads.ts `forkCopies`) as the fork is made and noted for good, or
+ * at the first read of a fork from before that. A fork of a fork copied its
+ * origin's copies, so each is followed to the message first sent. Its
+ * history reads without them when they can't be read.
+ */
+async function copiesOf(
+  sessionId: string,
+  fork: boolean
+): Promise<Record<string, string>> {
+  try {
+    const noted = (await readCopies())[sessionId];
+    if (noted || !fork) {
+      return noted ?? {};
+    }
+    const read = answerOf(
+      await storeRead("opencode.forkCopies", sessionId, SESSIONS_READ_MS),
+      `the messages fork ${sessionId} copied`
+    );
+    if (!read) {
+      return {};
+    }
+    const before = await copiesOf(read.of, true);
+    const copies = Object.fromEntries(
+      Object.entries(read.copies).map(([copy, original]) => [
+        copy,
+        before[original] ?? original,
+      ])
+    );
+    // None found is not noted: an origin on its way between two servers is
+    // in neither for a moment.
+    if (Object.keys(copies).length > 0) {
+      await copiesWrites.run(async () => {
+        await writeJson(FORK_COPIES, {
+          ...(await readCopies()),
+          [sessionId]: copies,
+        });
+      });
+    }
+    return copies;
+  } catch (error) {
+    console.warn(
+      `[opencode] ${sessionId}: its origin's messages were not found, so they read as the fork's own: ${errorText(error)}`
+    );
+    return {};
+  }
+}
+
+/** A deleted fork's note, dropped. */
+const forgetCopies = (sessionId: string): Promise<void> =>
+  copiesWrites.run(async () => {
+    const { [sessionId]: dropped, ...left } = await readCopies();
+    if (dropped) {
+      await writeJson(FORK_COPIES, left);
+    }
+  });
 
 /**
  * An OpenCode CawCo runs is here (tools.ts `toolGate`). One missing, or at

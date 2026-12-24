@@ -6242,6 +6242,7 @@ const SessionMessageShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       compactSummary: z.literal(true).optional(),
+      copyOf: z.string().optional(),
       error: z.string().optional(),
       failedSends: z.array(z.string()).optional(),
       joined: z.number().optional(),

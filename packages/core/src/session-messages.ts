@@ -299,6 +299,13 @@ export interface SessionMessage {
    */
   compactSummary?: true;
   /**
+   * On a user entry of a fork whose harness stores the messages it copies
+   * under ids of their own (OpenCode): the id its original was stored under,
+   * in the first conversation it was sent to. The hub knows the send by that
+   * one. Every other harness's copy keeps its original's id.
+   */
+  copyOf?: string;
+  /**
    * An assistant entry the harness wrote in place of the model's answer: its
    * error, as the live frame carried it ({@link NeutralAssistantMessage.error}).
    */
