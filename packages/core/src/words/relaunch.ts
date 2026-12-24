@@ -2,9 +2,10 @@
  * What the hub's log says of a relaunch at rest (hub server.ts
  * `relaunchAtRest`): a session whose CLI runs a boundary hook that fails
  * open, whose Claude Code process ran a manual `/compact`, or whose process
- * names another MCP gateway port than its agent serves on, relaunched on
- * its conversation between turns, and the hold on a boundary relaunch; and
- * of an account move's relaunch (`relaunchOnAccount`, `relaunchMoved`),
+ * holds other MCP servers than it should (another gateway port than its
+ * agent serves on, the fleet's before a change), relaunched on its
+ * conversation between turns, and the hold on a boundary relaunch; and of
+ * an account move's relaunch (`relaunchOnAccount`, `relaunchMoved`),
  * which starts only a session whose process worked (`processWorks`).
  * Written to the machine's log only: no screen draws it, so it is not
  * written into the app (scripts/words-swift.ts).
@@ -23,7 +24,7 @@ const RELAUNCH_FOR = {
     tag: "compact",
     onto: "into a process that never held its compacted history",
   },
-  gateway: { tag: "gateway", onto: "onto the MCP gateway's port" },
+  gateway: { tag: "gateway", onto: "onto its MCP servers as they are now" },
 } as const;
 
 export type RelaunchFor = keyof typeof RELAUNCH_FOR;

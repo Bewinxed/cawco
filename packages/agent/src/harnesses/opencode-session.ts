@@ -62,7 +62,7 @@ import { EFFORT_LEVELS } from "@cawco/core/harness/kinds";
 import type { PermissionMode } from "@cawco/core/harness/modes";
 import { OPENCODE } from "@cawco/core/harness/opencode";
 import { isRecord } from "@cawco/core/is-record";
-import { makeLock } from "@cawco/core/keyed-lock";
+import { makeKeyedLock, makeLock } from "@cawco/core/keyed-lock";
 import { machineLabel } from "@cawco/core/machine-names";
 import { unlistedModelRefusal } from "@cawco/core/model-names";
 import { opencodeRecordFile } from "@cawco/core/paths/harnesses";
@@ -120,6 +120,7 @@ import {
   SERVER_STOPPED_MID_TURN,
 } from "@cawco/core/words/session-ends";
 import type {
+  ExperimentalMcpAddInput,
   FormInfo,
   ModelInfo as OpencodeModel,
   PermissionReplyInput,
@@ -130,7 +131,9 @@ import type {
 } from "@opencode/client";
 import { Deferred, Effect, Exit } from "effect";
 import { z } from "zod";
+import { CHROME_DEVTOOLS } from "../browser/door";
 import { later, runPromise } from "../daemon-runtime";
+import { fleetMcpAt, loadedMcpAt } from "../fleet-mcp-set";
 import { readFleetMemory } from "../fleet-memory";
 import { withFleetNamed } from "../fleet-named";
 import type {
@@ -140,6 +143,8 @@ import type {
 } from "../harness";
 import { cannot } from "../harness";
 import { forgetLaunchSkills } from "../launch-skills";
+import { hostedEntry } from "../mcp-host";
+import { MCP_CONNECT_MS } from "../mcp-status";
 import { placedMemoryIn } from "../placed-memory";
 import { fromPromise } from "../rejected";
 import { holdRestart, withRestartHold } from "../restart";
@@ -160,6 +165,7 @@ import {
   SEND_NOW_METADATA,
   type ServerLife,
   sessionIdOf,
+  waitForMcp,
 } from "./opencode-client";
 import {
   forgetOpencodeCredential,
@@ -497,6 +503,9 @@ const MCP_NAME_UNSAFE = /[^a-zA-Z0-9_-]/gu;
 /** How long a session's read of its location's MCP servers may take ({@link mcpOutside}). */
 const MCP_LIST_READ_MS = 65_000;
 
+/** Each location's fleet MCP changes, taken one session after another ({@link OpencodeSession}). */
+const takingMcp = makeKeyedLock();
+
 /**
  * The tools of every MCP server the location has outside `reached` (a
  * fenced session's CawCo alone, a starting set's servers), denied
@@ -504,7 +513,8 @@ const MCP_LIST_READ_MS = 65_000;
  * Mode's catalog and refuses a call to it, and gives the model a server's
  * instructions only while one of its tools is not denied (mcp/instructions.ts
  * `McpInstructions.load`). The list is the location's MCP servers, read each
- * time a turn is about to run, so a server added later is held off too.
+ * time a turn is about to run, and every server the fleet has for the
+ * folder, so one a sign-in adds while the turn runs is held off too.
  */
 const mcpOutside = async (
   client: OpencodeClient,
@@ -516,11 +526,14 @@ const mcpOutside = async (
   );
   switch (listed.kind) {
     case "answered":
-      return listed.value.data
-        .filter((server) => !reached.has(server.name))
-        .map((server) =>
-          deny(`${server.name.replace(MCP_NAME_UNSAFE, "_")}_*`)
-        );
+      return [
+        ...new Set([
+          ...listed.value.data.map((server) => server.name),
+          ...Object.keys(await fleetMcpAt(directory)),
+        ]),
+      ]
+        .filter((name) => !reached.has(name))
+        .map((name) => deny(`${name.replace(MCP_NAME_UNSAFE, "_")}_*`));
     case "unanswered":
       throw new Error(
         `A session held to some MCP servers runs no turn before it reads which ones its folder has: ${notAnswered("the location's MCP servers", listed)}`
@@ -4292,14 +4305,15 @@ export class OpencodeSession implements HarnessSession {
         ? this.#client.experimental.mcp.connect(target)
         : this.#client.experimental.mcp.disconnect(target));
     },
-    // Already taken by the fleet sync that came before this: the fleet's
-    // servers ride the launch config, so a change starts a new server and
-    // each session moves to it once idle; a fleet server OpenCode holds
-    // failed at a live session's directory is started again there
-    // (opencode.ts `#startFailed`). What each reads at this session's
-    // directory is the answer: OpenCode lists a connected server's
-    // tools at the session's next step.
+    // The fleet's servers ride the launch config, so a change starts a new
+    // server and each session moves to it once idle; until then one gained
+    // is added at this session's directory and one gone removed there
+    // ({@link #takeFleetMcp}), and one OpenCode holds failed is started
+    // again there (opencode.ts `#startFailed`). What each reads at the
+    // directory is the answer: OpenCode lists a connected server's tools at
+    // the session's next step.
     [CONTROL_MCP_FLEET_CHANGED]: async (changes) => {
+      await this.#takeFleetMcp(changes.map(({ name }) => name));
       const taken = await this.#fleetMcpHeld(changes);
       console.info(
         `[opencode] ${this.instanceId}: fleet MCP ${taken.servers.map(({ name, kind, status }) => `${name} ${kind}: ${status}`).join("; ")}`
@@ -4308,6 +4322,76 @@ export class OpencodeSession implements HarnessSession {
     },
     [CONTROL_MCP_FLEET_HEAL]: (names) => this.#healFleetMcp(names ?? []),
   };
+
+  /**
+   * The fleet servers `names` as a location booted now would have them, at
+   * this session's directory on the server it runs on: one it lacks added
+   * through the location's gate (`mcp.add`: "Add an MCP server at runtime or
+   * replace an existing one, connecting it immediately", OpenCode's API),
+   * and one the fleet no longer loads there removed. The directory's
+   * sessions share its servers, so they take a change one after another.
+   */
+  async #takeFleetMcp(names: readonly string[]): Promise<void> {
+    await takingMcp
+      .run(this.#directory, async () => {
+        const client = this.#client;
+        const where = at(this.#directory);
+        const [wanted, listed] = await Promise.all([
+          loadedMcpAt(this.#directory),
+          client.mcp.list(where),
+        ]);
+        const has = new Set(listed.data.map((server) => server.name));
+        let added = false;
+        for (const name of names) {
+          if (!(name in wanted)) {
+            if (has.has(name)) {
+              await client.experimental.mcp.remove({ server: name, ...where });
+            }
+          } else if (!has.has(name) && this.#takesServer(name)) {
+            await client.experimental.mcp.add({
+              server: name,
+              config: this.#gatedServer(name),
+              ...where,
+            });
+            added = true;
+          }
+        }
+        if (added) {
+          await waitForMcp(client, this.#directory, this.#lifetime.signal);
+        }
+      })
+      .catch((error: unknown) =>
+        console.warn(
+          `[opencode] ${this.instanceId}: fleet MCP ${names.join(", ")} not taken in place: ${error instanceof Error ? error.message : String(error)}`
+        )
+      );
+  }
+
+  /** Whether the location may be given fleet server `name` for this session: one of its own, and no browser tools where every session of a folder would share one page (opencode-plugin-module.ts `transformMcp`). */
+  #takesServer(name: string): boolean {
+    return (
+      (this.#onlyServers?.has(name) ?? true) &&
+      (name !== CHROME_DEVTOOLS || this.#ctx.workspace !== undefined)
+    );
+  }
+
+  /** Fleet server `name` on the location's gate, by the host key, as CawCo's plugin settles each (opencode-plugin-module.ts `settleServer`). */
+  #gatedServer(name: string): ExperimentalMcpAddInput["config"] {
+    const gate = this.#ctx.mcpGate;
+    if (!gate) {
+      throw new Error("this session has no MCP gate");
+    }
+    const { url, headers } = hostedEntry(
+      `${gate.base}${encodeURIComponent(name)}`
+    );
+    return {
+      type: "remote",
+      url,
+      ...(headers ? { headers } : {}),
+      oauth: false,
+      timeout: { startup: MCP_CONNECT_MS, catalog: MCP_CONNECT_MS },
+    };
+  }
 
   /** Each changed server as OpenCode holds it at this session's directory: it lists a connected server's tools at the session's next step. */
   async #fleetMcpHeld(
@@ -4332,11 +4416,13 @@ export class OpencodeSession implements HarnessSession {
 
   /**
    * The hub's ask of named fleet servers (core `CONTROL_MCP_FLEET_HEAL`):
-   * one OpenCode holds failed at this session's directory is started again
+   * one the directory lacks is added there ({@link #takeFleetMcp}), and one
+   * OpenCode holds failed at this session's directory is started again
    * there, as `CONTROL_MCP_RECONNECT` starts it, and each is answered as
    * OpenCode holds it afterwards.
    */
   async #healFleetMcp(names: readonly string[]): Promise<FleetMcpTakeAnswer> {
+    await this.#takeFleetMcp(names);
     const asked = names.map((name) => ({ name, kind: "signed-in" as const }));
     const before = await this.#fleetMcpHeld(asked);
     for (const { name, status } of before.servers) {

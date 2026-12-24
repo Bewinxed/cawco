@@ -156,8 +156,15 @@ them. Antigravity takes them all in `session/new` (agent `agy-sessiond.ts`
 session's credential: agy writes every MCP server's headers into its
 conversation database and keeps them, so it is handed the gate token alone.
 None goes in its agy dir's `mcp_config.json`, which agy would start
-outside the gate; a server whose transport agy's ACP lacks (remote SSE) is
-left out. How its calls
+outside the gate. A server that waits on the person's sign-in is loaded by
+no session (`fleet-mcp-set.ts` `loadedMcpAt`): dialled, it answers 503,
+which a harness tells its model is a server that failed. The hub names it
+beside `connect_ask` instead, and the sign-in brings it as a server added.
+Claude Code, pi and OpenCode take one in place (`fleetMcpChanged`); a
+harness that fixes a session's servers as it starts (Antigravity, Codex) is
+started again on its conversation at its next rest, through `StartedMcp`
+(`started-mcp.ts`), which also leaves out a remote SSE server, a transport
+neither takes. How its calls
 name a server is descriptor `callNaming` (Antigravity's:
 `mcp_<server>_<tool>`). The few CawCo tools a session loads upfront carry
 every harness's always-load `_meta` key in `tools/list` (descriptor

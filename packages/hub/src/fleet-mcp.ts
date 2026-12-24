@@ -1601,11 +1601,10 @@ export class FleetMcp {
     // proxy's origin (the machine's gateway or the hub), where no `/register`
     // exists; Claude Code then reports "Dynamic Client Registration rejected
     // (HTTP 404)" and keeps the server in its needs-auth cache for 15
-    // minutes, past the hub's sign-in. A Claude Code or pi session is not
-    // handed the server until the sign-in (agent fleet-mcp-set.ts
-    // `loadedMcpAt`); one that holds it from before, and every other
-    // harness's, reads these words in its notice of a server that failed to
-    // connect, so they say the sign-in reaches it where it runs: the hub
+    // minutes, past the hub's sign-in. No session is handed the server
+    // until the sign-in (agent fleet-mcp-set.ts `loadedMcpAt`); one that
+    // holds it from before reads these words in its notice of a server that
+    // failed to connect, so they say the sign-in reaches it where it runs: the hub
     // hands every live session the change (`sendMcpChanges` in server.ts).
     if (!(row?.tokens && server.authMode === "oauth")) {
       return problem(503, {

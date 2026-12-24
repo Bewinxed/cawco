@@ -60,6 +60,14 @@ export const gatePath = (gateId: string): string =>
 /** How much of a config's hash its gate URL carries: enough to tell two configs of one server apart. */
 const CONFIG_MARK_LENGTH = 16;
 
+/** `config`'s mark: its hash, which tells it from every other config of its server and says nothing of what it holds. */
+export const configMark = (config: FleetMcpConfig): string =>
+  // @limit measured: 16 hex characters are 64 bits of SHA-256; the MCP configs one gate has held, so two collide after about 2^32 names
+  createHash("sha256")
+    .update(JSON.stringify(config))
+    .digest("hex")
+    .slice(0, CONFIG_MARK_LENGTH);
+
 /**
  * Server `name` of `gate`, on `config`, as a harness's config names a remote
  * server (SSE for an SSE one, streamable HTTP for the rest), holding nothing
@@ -76,11 +84,7 @@ const gatedEntry = (
   config: FleetMcpConfig
 ): Extract<FleetMcpConfig, { url: string }> => ({
   type: config.type === "sse" ? "sse" : "http",
-  // @limit measured: 16 hex characters are 64 bits of SHA-256; the MCP configs one gate has held, so two collide after about 2^32 names
-  url: `${gate.base}${encodeURIComponent(name)}?config=${createHash("sha256")
-    .update(JSON.stringify(config))
-    .digest("hex")
-    .slice(0, CONFIG_MARK_LENGTH)}`,
+  url: `${gate.base}${encodeURIComponent(name)}?config=${configMark(config)}`,
   headers: { ...gate.headers },
 });
 

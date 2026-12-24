@@ -162,19 +162,23 @@ const refuseDenied = (server: string, denials: SessionDenials): void => {
 /**
  * What a session's take of a signed-in server came to, in words: connected
  * when the server's tools are in its tool list (`said`), else its
- * harness's words, or that its machine did not say (`failed`).
+ * harness's words, or that its machine did not say (`failed`); `later`
+ * when the session is started again at its next rest to hold them.
  */
 const tookWords = (
   server: string,
   took: FleetMcpTook,
   facts: ConnectAsksDeps["facts"]
-): { said: string } | { failed: string } => {
+): { said: string } | { failed: string } | "later" => {
   const taken =
     took.kind === "taken"
       ? took.servers.find((one) => one.name === server)
       : undefined;
   if (!taken) {
     return { failed: askWords.connectTakeUnanswered(server) };
+  }
+  if (taken.later) {
+    return "later";
   }
   if (!taken.holds) {
     const said = `${taken.status}${taken.error ? `, ${taken.error}` : ""}`;
@@ -205,14 +209,21 @@ export const createConnectAsks = (deps: ConnectAsksDeps) => {
   /** The signed-in asks whose session is being asked what it holds now, by request id: one question each. */
   const asking = new Set<string>();
 
-  /** Ask `id`'s session answered `took`: it is told what that comes to. */
+  /**
+   * Ask `id`'s session answered `took`: it is told what that comes to. One
+   * that holds the server only once it is started again is told then
+   * ({@link launched}).
+   */
   const answerFromTake = (
     id: string,
     server: string,
     took: FleetMcpTook
   ): void => {
     asking.delete(id);
-    deps.asks.outcome(id, tookWords(server, took, deps.facts));
+    const told = tookWords(server, took, deps.facts);
+    if (told !== "later") {
+      deps.asks.outcome(id, told);
+    }
   };
 
   /**
@@ -261,6 +272,9 @@ export const createConnectAsks = (deps: ConnectAsksDeps) => {
         );
         const took = await deps.heal(actor, server);
         const told = tookWords(server, took, deps.facts);
+        if (told === "later") {
+          return askWords.connectAtNextStart(server);
+        }
         if ("failed" in told) {
           throw new Error(told.failed);
         }
@@ -332,6 +346,19 @@ export const createConnectAsks = (deps: ConnectAsksDeps) => {
     look(machineId: string): void {
       for (const { ask, server } of signedInAsks()) {
         if (deps.instance(ask.instanceId)?.machineId === machineId) {
+          lookOne(ask, server);
+        }
+      }
+    },
+
+    /**
+     * `instanceId`'s session is up: each of its asks signed in for that no
+     * take is answering is answered from it as it stands, which is how one
+     * whose harness takes a server only as a session starts hears of it.
+     */
+    launched(instanceId: string): void {
+      for (const { ask, server } of signedInAsks()) {
+        if (ask.instanceId === instanceId) {
           lookOne(ask, server);
         }
       }

@@ -22,7 +22,12 @@ import { providerFault } from "@cawco/core/accounts";
 import type { RestartHold } from "@cawco/core/binary-updates";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { askToolOn, cawcoToolOf } from "@cawco/core/cawco-tools";
-import { deniedToolsOn } from "@cawco/core/delegate-types";
+import {
+  deniedToolsOn,
+  mcpServerDeniedBy,
+  mcpToolsDenied,
+} from "@cawco/core/delegate-types";
+import type { FleetMcpConfig } from "@cawco/core/fleet";
 import {
   GATEWAY_RELAUNCH,
   isQuietNote,
@@ -40,6 +45,8 @@ import { conversationGone } from "@cawco/core/relaunch";
 import {
   CONTROL_CONTEXT_USAGE,
   CONTROL_INTERRUPT,
+  CONTROL_MCP_FLEET_CHANGED,
+  CONTROL_MCP_FLEET_HEAL,
   CONTROL_MCP_STATUS,
   CONTROL_RELOAD_SKILLS,
   CONTROL_SET_EFFORT,
@@ -47,6 +54,7 @@ import {
   CONTROL_SET_PERMISSION_MODE,
   CONTROL_SUPPORTED_COMMANDS,
   CONTROL_SUPPORTED_MODELS,
+  type FleetMcpTakeAnswer,
   type MoveEnded,
 } from "@cawco/core/session/controls";
 import {
@@ -82,6 +90,8 @@ import type {
 import { unreadSendsHeld } from "../harness";
 import { type HeldProc, KeeperPool } from "../keepers";
 import { launchedWith, owedSkills, skillsGoWith } from "../launch-skills";
+import { type McpGate, throughMcpGate } from "../mcp-gate";
+import { MCP_CONNECT_MS } from "../mcp-status";
 import { procIdFor } from "../proc-id";
 import { acknowledgeSessionCredential } from "../session-identity";
 import {
@@ -91,6 +101,12 @@ import {
   writeRefused,
 } from "../sessiond-client";
 import { RING_START, readRing } from "../sessiond-custody";
+import {
+  StartedMcp,
+  startedMcpAt,
+  startedMcpEnv,
+  takeLine,
+} from "../started-mcp";
 import {
   callId,
   codexCommandsOf,
@@ -309,6 +325,8 @@ export const codexWindows = new Map<string, number>();
 interface CodexLaunch {
   readonly accountId: string;
   readonly bin: string;
+  /** The fleet's MCP servers it is started with (started-mcp.ts `startedMcpAt`). */
+  readonly fleet: Record<string, FleetMcpConfig>;
   /**
    * Its developer instructions: the fleet's memory, its folder's placed
    * memory and the hub's documents for it, each under its path; none for
@@ -523,6 +541,8 @@ class CodexSession implements HarnessSession {
    * rest ({@link askRelaunch}).
    */
   readonly #movedFrom: string | undefined;
+  /** The fleet's servers its thread was opened with, against the fleet's now. */
+  readonly #mcp: StartedMcp;
   /** The line Codex's ask came in on, for the seq its frame is said under. */
   #lineSeq = 0;
 
@@ -531,6 +551,7 @@ class CodexSession implements HarnessSession {
     ctx: HarnessContext,
     proc: { epoch: string; pid: number },
     launch: Pick<CodexLaunch, "mode" | "model">,
+    mcp: StartedMcp,
     taken: { head: number; heardTo: number; movedFrom?: string } = {
       head: 0,
       heardTo: 0,
@@ -546,6 +567,7 @@ class CodexSession implements HarnessSession {
     this.#heardTo = taken.heardTo;
     this.#recoveryHead = taken.head;
     this.#movedFrom = taken.movedFrom;
+    this.#mcp = mcp;
     this.#launchCredential = ctx.sessionCredential;
     this.#askPrefix = `codex-${shortId(proc.epoch)}-${proc.pid}-`;
     this.#peer = new CodexPeer((line) => this.#write(line), {
@@ -657,14 +679,15 @@ class CodexSession implements HarnessSession {
 
   /**
    * Asks the hub to relaunch the session onto this agent's MCP gateway
-   * (core `GATEWAY_RELAUNCH`) when its thread's config names another port:
-   * Codex fixes a thread's MCP servers as it starts. At the attach when no
-   * turn runs and as each turn ends, as a Claude Code session asks; the hub
-   * relaunches it only while it is idle.
+   * (core `GATEWAY_RELAUNCH`) when its thread's config names another port, or
+   * other fleet servers than the fleet has now: Codex fixes a thread's MCP
+   * servers as it starts. At the attach when no turn runs and as each turn
+   * ends, as a Claude Code session asks; the hub relaunches it only while it
+   * is idle.
    */
   #askRelaunch(): void {
     if (
-      this.#movedFrom !== undefined &&
+      (this.#movedFrom !== undefined || this.#mcp.stale) &&
       this.#resting &&
       this.#state.ready &&
       !this.#state.exited
@@ -696,7 +719,7 @@ class CodexSession implements HarnessSession {
       cwd: ctx.cwd,
       approvalPolicy: CODEX_MODES[this.#mode].approval,
       sandbox: "danger-full-access" as const,
-      config: this.#threadConfig(spec),
+      config: this.#threadConfig(spec, launch.fleet),
       ...(model ? { model: model.id } : {}),
       ...(launch.instructions
         ? { developerInstructions: launch.instructions }
@@ -746,11 +769,16 @@ class CodexSession implements HarnessSession {
   /**
    * Its config for the thread: CawCo's MCP server with this session's
    * credential, over the connection and never argv (C-d), its tools
-   * answered without Codex's own ask (the hub gates them); a clean session's
+   * answered without Codex's own ask (the hub gates them); each fleet server
+   * it starts with, through its MCP gate, asked about as the session's mode
+   * says, without the tools the session is denied; a clean session's
    * reads of project instructions and skills off (C-o); Codex's subagents
    * and its goals off where the session's denials name them.
    */
-  #threadConfig(spec: SpawnPayload): Record<string, JsonValue> {
+  #threadConfig(
+    spec: SpawnPayload,
+    fleet: CodexLaunch["fleet"]
+  ): Record<string, JsonValue> {
     const cawco = delegationMcp(
       this.#ctx.instanceId,
       this.#ctx.sessionCredential
@@ -758,6 +786,7 @@ class CodexSession implements HarnessSession {
     const denied = codexDenials(spec);
     return {
       mcp_servers: {
+        ...fleetServers(fleet, this.#ctx.mcpGate, spec.denyTools ?? []),
         [MCP_SERVER_NAME]: {
           url: cawco.url,
           ...(cawco.headers ? { http_headers: cawco.headers } : {}),
@@ -1776,13 +1805,44 @@ class CodexSession implements HarnessSession {
     });
   }
 
+  /** The thread's MCP servers as Codex holds them: they are in the thread's own config, which a list that names no thread leaves out (codex 0.169.0). */
   async #mcpStatus() {
-    const listed = await this.#peer.request("mcpServerStatus/list", {});
+    const listed = await this.#peer.request("mcpServerStatus/list", {
+      threadId: this.sessionId,
+    });
     return listed.data.map((server) => ({
       name: server.name,
       status: server.runtimeStatus ?? "pending",
       tools: Object.keys(server.tools ?? {}).map((name) => ({ name })),
     }));
+  }
+
+  /**
+   * What a fleet MCP change came to: each server the thread holds as Codex
+   * says it stands, said on the machine's log, the relaunch it needs asked
+   * for when no turn runs.
+   */
+  async #tookMcp(
+    taking: Promise<FleetMcpTakeAnswer>
+  ): Promise<FleetMcpTakeAnswer> {
+    const [{ servers }, listed] = await Promise.all([
+      taking,
+      this.#mcpStatus(),
+    ]);
+    const statuses = new Map(listed.map(({ name, status }) => [name, status]));
+    const taken: FleetMcpTakeAnswer = {
+      servers: servers.map((server) => {
+        const status = statuses.get(server.name);
+        return server.holds && status
+          ? { ...server, status, holds: !CODEX_MCP_DOWN.has(status) }
+          : server;
+      }),
+    };
+    console.info(
+      `[codex] ${this.#ctx.instanceId}: fleet MCP ${takeLine(taken)}`
+    );
+    this.#askRelaunch();
+    return taken;
   }
 
   async #commands(): Promise<SlashCommand[]> {
@@ -1818,6 +1878,10 @@ class CodexSession implements HarnessSession {
       });
     },
     [CONTROL_MCP_STATUS]: () => this.#mcpStatus(),
+    [CONTROL_MCP_FLEET_CHANGED]: (changes) =>
+      this.#tookMcp(this.#mcp.take(changes)),
+    [CONTROL_MCP_FLEET_HEAL]: (names) =>
+      this.#tookMcp(this.#mcp.heal(names ?? [])),
     [CONTROL_CONTEXT_USAGE]: () => this.#contextUsage(),
   };
 
@@ -1920,6 +1984,49 @@ const codexDenials = (spec: Pick<SpawnPayload, "denyTools">) => {
   };
 };
 
+/** What Codex says of an MCP server whose tools its thread does not have. */
+const CODEX_MCP_DOWN: ReadonlySet<string> = new Set([
+  "authenticationRequired",
+  "failed",
+  "cancelled",
+  "disabled",
+] satisfies V2.McpServerConnectionStatus[]);
+
+/**
+ * The fleet's servers as a thread's config names them, each through the
+ * session's MCP gate, so Codex holds the gate's token and no server's own
+ * headers. One whose every tool is denied is left out; a tool denied by name
+ * is off on its server.
+ */
+const fleetServers = (
+  fleet: CodexLaunch["fleet"],
+  gate: McpGate | undefined,
+  denied: readonly string[]
+): Record<string, JsonValue> =>
+  gate
+    ? Object.fromEntries(
+        Object.entries(throughMcpGate(fleet, gate)).flatMap(
+          ([name, config]) => {
+            if (!("url" in config) || mcpServerDeniedBy(denied, name)) {
+              return [];
+            }
+            const off = mcpToolsDenied(denied, name);
+            return [
+              [
+                name,
+                {
+                  url: config.url,
+                  ...(config.headers ? { http_headers: config.headers } : {}),
+                  startup_timeout_sec: MCP_CONNECT_MS / 1000,
+                  ...(off.length > 0 ? { disabled_tools: off } : {}),
+                },
+              ],
+            ];
+          }
+        )
+      )
+    : {};
+
 /** The permission mode a spawn starts in, refused when it names one Codex does not have. */
 const codexModeOf = (spec: SpawnPayload): SharedMode => {
   const mode = sharedModeNamed(spec.permissionMode ?? "default");
@@ -1954,6 +2061,13 @@ const launchInputs = (
   }));
 };
 
+/** The fleet's servers a start of `spec` now takes; none for a clean session. */
+const fleetOf = (
+  spec: SpawnPayload,
+  ctx: HarnessContext
+): Promise<CodexLaunch["fleet"]> =>
+  spec.clean ? Promise.resolve({}) : startedMcpAt(spec, ctx.cwd);
+
 /** A new Codex session: its home readied, its app-server started under the keeper, its thread opened. */
 export const spawnCodex = async (
   spec: SpawnPayload,
@@ -1971,9 +2085,11 @@ export const spawnCodex = async (
   }
   const codex = await codexToStart();
   const instructions = await instructionsOf(spec, ctx.cwd);
+  const fleet = await fleetOf(spec, ctx);
   const launch: CodexLaunch = {
     accountId,
     bin: codex.bin,
+    fleet,
     mode: codexModeOf(spec),
     model: spec.model,
     ...(instructions ? { instructions } : {}),
@@ -2007,6 +2123,7 @@ export const spawnCodex = async (
         // The port its thread's config names, for the agent that takes it
         // back ({@link movedGateway}).
         [CAWCO_ENV.mcpPort]: String(mcpGatewayPort()),
+        ...startedMcpEnv(fleet),
       }),
     }
   );
@@ -2014,7 +2131,13 @@ export const spawnCodex = async (
   if (!held) {
     throw new Error("Codex's app-server did not start");
   }
-  const session = new CodexSession(client, ctx, held, launch);
+  const session = new CodexSession(
+    client,
+    ctx,
+    held,
+    launch,
+    StartedMcp.started(() => fleetOf(spec, ctx), fleet)
+  );
   session.follow(0);
   try {
     await session.open(spec, launch);
@@ -2088,15 +2211,17 @@ export const adoptCodex = async (
   if (!held) {
     throw new Error(`Codex's app-server for ${spec.instanceId} is gone`);
   }
-  const [thread, movedFrom] = await Promise.all([
+  const [thread, movedFrom, mcp] = await Promise.all([
     heldThread(held),
     movedGateway(held.pid),
+    StartedMcp.takenBack(() => fleetOf(spec, ctx), held.pid),
   ]);
   const session = new CodexSession(
     held.client,
     ctx,
     held,
     { mode: codexModeOf(spec), model: spec.model },
+    mcp,
     {
       head: options.head,
       heardTo: options.afterSeq ?? options.head,

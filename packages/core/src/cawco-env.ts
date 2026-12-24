@@ -135,6 +135,13 @@ export const CAWCO_ENV = {
    */
   mcpPort: "CAWCO_MCP_PORT",
   /**
+   * Set by the agent on the process of a session whose harness fixes its MCP
+   * servers as it starts: the fleet servers it was started with, each
+   * `<name>=<its config's mark>`, which an agent that takes the process back
+   * reads (agent started-mcp.ts).
+   */
+  startedMcp: "CAWCO_STARTED_MCP",
+  /**
    * The port of the agent's DevTools gate (browser.ts `browserGatePort`).
    * Unset on every installed machine; a second agent on one host (a rig, a
    * scratch fleet) names its own.

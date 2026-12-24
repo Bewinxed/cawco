@@ -10,6 +10,7 @@ import { peekSendSignal, RELAUNCH_SUBTYPES } from "./wire-reads";
 
 export type SessionSignalsContext = Pick<
   HubContext,
+  | "connectAsks"
   | "db"
   | "effortUnasked"
   | "interruptedTurns"
@@ -121,6 +122,8 @@ export const sessionSignalStagesOf = (ctx: SessionSignalsContext) => {
           ctx.turnsWritten.delete(instanceId);
           ctx.interruptedTurns.delete(instanceId);
           ctx.resumeCutTurn(instanceId);
+          // It may hold a server the person signed in to only from now.
+          ctx.connectAsks.launched(instanceId);
         }
       }
       return "continue";

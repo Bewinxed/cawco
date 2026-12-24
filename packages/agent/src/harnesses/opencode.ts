@@ -168,7 +168,7 @@ import { harnessMcpUrl } from "../delegation";
 import { fleetOwnTools, sessionFleetDenials } from "../denied-tools";
 import { memoryState, syncMemory } from "../fleet";
 import { hookStatesInSet, readFleetHarnessSet } from "../fleet-harness-set";
-import { apartSignedOut, readFleetMcpSet } from "../fleet-mcp-set";
+import { apartSignedOut, readFleetMcpSet, signedOutOf } from "../fleet-mcp-set";
 import type { FleetPart } from "../fleet-parts";
 import { placeSets } from "../fleet-place-set";
 import { GATE_FORM_ENV, gateForm, LAUNCH_FLAGS } from "../gate-form";
@@ -1004,10 +1004,12 @@ const recordOf = (value: unknown): Record<string, unknown> =>
  * writes his only to take back out a name it once put there, from its
  * `mcp.servers` and 1.x's flat `mcp.<name>` alike, so his own `opencode`
  * loads only what he configured; CawCo's own server is every server's by
- * its launch config.
+ * its launch config. A server that waits on the person's sign-in is left
+ * out until it lands, as every harness leaves it out (fleet-mcp-set.ts
+ * `loadedMcpAt`).
  */
 const syncOpencodeMcp = async (
-  desired: { name: string; config: FleetMcpConfig; enabled: boolean }[],
+  desired: readonly FleetMcpServer[],
   managed: string[],
   report: Record<string, FleetItemState>
 ): Promise<string[]> => {
@@ -1036,10 +1038,13 @@ const syncOpencodeMcp = async (
       mcp: { ...mcp, servers },
     });
   }
+  const waits = new Set(signedOutOf(wanted));
   await writeJson(
     OPENCODE_FLEET_MCP,
     Object.fromEntries(
-      wanted.map((server) => [server.name, toOpencodeMcp(server.config)])
+      wanted
+        .filter((server) => !waits.has(server.name))
+        .map((server) => [server.name, toOpencodeMcp(server.config)])
     )
   );
   return names;
@@ -1061,13 +1066,13 @@ const OPENCODE_PLACED_REVISION = opencodeRecordFile("placed-mcp.revision");
  */
 const OPENCODE_PLACED_SEEN = opencodeRecordFile("placed-mcp.seen.json");
 
-/** Each place's enabled servers in `desired`, as OpenCode takes them, hashed, by its folder. */
+/** Each place's enabled servers in `desired` that wait on no sign-in, as OpenCode takes them, hashed, by its folder. */
 const serversByPlace = (
   desired: readonly FleetMcpServer[]
 ): Record<string, string> => {
   const byPlace = new Map<string, Record<string, unknown>>();
   for (const server of desired) {
-    if (server.enabled && server.cwd) {
+    if (server.enabled && server.cwd && signedOutOf([server]).length === 0) {
       byPlace.set(server.cwd, {
         ...byPlace.get(server.cwd),
         [server.name]: toOpencodeMcp(server.config),

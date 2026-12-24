@@ -392,6 +392,8 @@ export const AGY = {
     "supportedModels",
     "supportedCommands",
     "getContextUsage",
+    "fleetMcpChanged",
+    "fleetMcpHeal",
   ],
 
   rewindAnchor: "user-turn",
