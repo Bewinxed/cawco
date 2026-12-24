@@ -3150,9 +3150,8 @@
   --spacing-first-top-desk: 11dvh;
   --spacing-first-line: 32ch;
   --spacing-first-code: 24ch;
-  /* cawco/first-run/RequestField.svelte: the most the words take before they scroll, and the example's room where it wraps */
+  /* cawco/first-run/RequestField.svelte: the most the words take before they scroll */
   --spacing-first-words-most: 46dvh;
-  --spacing-first-example: 3lh;
   /* cawco/first-run/FolderCards.svelte: a card's width, an even share of the strip (`--count`) between a card that still reads and one that doesn't sprawl */
   --spacing-folder-card: clamp(
     calc(var(--spacing) * 48),
