@@ -6,6 +6,7 @@ import {
   ANY_TYPE,
   type DelegateType,
   parseConnectionTool,
+  startsAny,
 } from "@cawco/core/delegate-types";
 import { HARNESS_PLUGINS } from "@cawco/core/harness/kinds";
 import { LONG_CALLS } from "@cawco/core/long-calls";
@@ -397,7 +398,7 @@ export const definedTools = (
 ): ToolDefinition[] => [
   ...handoff(view),
   ...admin,
-  ...taskTools(undefined, view.types),
+  ...taskTools(undefined, view.types, !startsAny(view.mayStart)),
   projectFromSessionTool(),
   projectSettingsListed,
   ...CAW_DEFINITIONS,

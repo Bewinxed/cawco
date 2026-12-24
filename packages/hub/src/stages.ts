@@ -40,6 +40,11 @@
  *   to has no `by:` naming someone else. A file without `moves` lets you and
  *   a session make any move, and the routine move a task held by a stage's
  *   `after:` or `until:` on to the next stage that is not dropped.
+ * - **A session puts a task back** where no line says so ({@link moveProblem}):
+ *   one that `moves` lets move tasks at all may return one from an active
+ *   stage, no attempt at it live, and reopen one from a done stage with a
+ *   reason, each to the todo stage it waits in, unless that stage's `by:`
+ *   names someone else.
  * - **Its look**, beside the hooks: `color: <hue>` and `icon: <glyph>` give
  *   the stage's mark on the board, a glyph by a plain word in a section hue
  *   (core `STAGE_COLORS`, `STAGE_ICONS`). Neither is required; a stage with
@@ -622,15 +627,58 @@ export const startProblem = (
 };
 
 /**
+ * The todo stage a session may put a task back in from `from`, whatever
+ * lines `moves` has: the one it waits in ({@link waitingStageOf}), from an
+ * active stage or a done one, in a project whose moves let a session move
+ * tasks at all, while its `by:` names no one else. Undefined otherwise.
+ */
+const putBackStage = (stages: Stages, from: string): Stage | undefined => {
+  const kind = stageNamed(stages, from)?.kind;
+  const back =
+    kind === "active" || kind === "done"
+      ? waitingStageOf(stages, from)
+      : undefined;
+  return back &&
+    mayEnter(back, "session") &&
+    stages.moves.some((move) => move.who.includes("session"))
+    ? back
+    : undefined;
+};
+
+/** What a move is judged by besides the stages: whether an attempt at the task is live, and the reason given. */
+export interface MoveAsked {
+  live: boolean;
+  reason?: string;
+}
+
+/** What still keeps a session from putting `task` back in `to` ({@link putBackStage}): an attempt still on it, or no reason to reopen it. */
+const putBackProblem = (
+  stages: Stages,
+  task: string,
+  from: string,
+  to: string,
+  { live, reason }: MoveAsked
+): string | undefined => {
+  if (live) {
+    return `${task} cannot go back from ${from} to ${to} while an attempt at it is live: wait for the attempt to end, or stop it with stop_delegate, then move it.`;
+  }
+  return stageNamed(stages, from)?.kind === "done" && !reason
+    ? `${task} is in ${from}, a done stage: reopen it with the reason, task_update { id: "${task}", stage: "${to}", reason: "<what is not done>" }.`
+    : undefined;
+};
+
+/**
  * Why `who` may not move `task` from `from` to `to`, naming the moves they
- * can make instead; undefined when the move is allowed.
+ * can make instead; undefined when a line of `moves` allows it, or it is a
+ * session putting the task back ({@link putBackStage}).
  */
 export const moveProblem = (
   stages: Stages,
   task: string,
   from: string,
   to: string,
-  who: Mover
+  who: Mover,
+  asked: MoveAsked
 ): string | undefined => {
   const target = stageNamed(stages, to);
   if (!target) {
@@ -639,12 +687,21 @@ export const moveProblem = (
   if (mayEnter(target, who) && covers(stages, from, to, who)) {
     return;
   }
+  const back = who === "session" ? putBackStage(stages, from) : undefined;
+  if (back?.name === to) {
+    return putBackProblem(stages, task, from, to, asked);
+  }
   const { by } = target.hooks;
   const why =
     !by || by === who
       ? `${moverPhrase(who)} may not make that move`
       : `only ${moverPhrase(by)} moves a task to ${to}`;
-  const open = movesFrom(stages, from, who);
+  const open = [
+    ...new Set([
+      ...movesFrom(stages, from, who),
+      ...(back && !asked.live ? [back.name] : []),
+    ]),
+  ];
   const instead =
     open.length > 0
       ? `From ${from || "where it is"}, ${moverPhrase(who)} can move it to ${listed(open)}.`

@@ -1098,7 +1098,7 @@ export const createDispatcher = ({
     if (task.kind === "done" || task.kind === "dropped") {
       return problem(409, {
         code: "dispatch-task-closed",
-        detail: `This task is in ${task.stage}, a ${task.kind} stage; move it back before starting an attempt.`,
+        detail: `This task is in ${task.stage}, a ${task.kind} stage. Move it back to the todo stage it waits in, with task_update { id: "${task.id}", stage, reason }, then start an attempt.`,
       });
     }
     // A budget line that does not read is never read as none: whatever a
@@ -1177,7 +1177,8 @@ export const createDispatcher = ({
       task.id,
       task.stage,
       active.name,
-      "session"
+      "session",
+      { live: false }
     );
     return misfit
       ? problem(409, { code: "dispatch-move-not-session", detail: misfit })
