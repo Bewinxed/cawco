@@ -614,7 +614,7 @@ export interface InjectedAs {
   script?: typeof OVERLAY_PATH | typeof FRAMED_PATH;
   /** The load's one-time ticket for its write key (core page-writes.ts), whose key script follows the overlay's tag, which says so (`data-keyed`). */
   ticket?: string | undefined;
-  /** The page is on plain http, where a ticketed load's overlay and key script stand at the ticket's own path (core `underLoad`). */
+  /** The page is on http, where a ticketed load's overlay and key script stand at the ticket's own path (core `underLoad`). */
   unseen?: boolean;
 }
 

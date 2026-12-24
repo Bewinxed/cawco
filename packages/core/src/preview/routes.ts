@@ -1,6 +1,6 @@
 /** How a preview origin is reached: its address, routes, cookies and the pass into it. */
 
-import { underLoad, vouchesNone } from "../page-writes";
+import { anyonesPort, underLoad } from "../page-writes";
 import { onTailnet, type TailnetOrigin } from "../tailnet-https";
 
 /** Where a page stands on the origin that serves it by id: a project's page on its project's origin, any page in the Decisions tab. */
@@ -159,8 +159,9 @@ export const PREVIEW_ENTER_PATH = "/__cawco/enter";
  * before its page is framed there: the browser lets go of all it keeps for
  * it. What had its port before, a project's app or another program, may
  * have left a service worker, which reads the page and its ticket off the
- * answer before the browser does (measured on Chromium 160, core
- * page-writes.ts).
+ * answer before the browser does, or a page of its own kept for good, which
+ * the browser draws in place of this one (both measured on Chromium 160,
+ * core page-writes.ts).
  */
 export const PREVIEW_CLEAR_PATH = "/__cawco/clear";
 
@@ -176,7 +177,7 @@ export const PREVIEW_CLEAR_PATH = "/__cawco/clear";
  */
 export const LOAD_MARK_PARAM = "__cawco_load";
 
-/** `place`, a path on preview origin `origin`, with `mark` on it, where the hub gave one ({@link LOAD_MARK_PARAM}): on plain http in its path (core `underLoad`). */
+/** `place`, a path on preview origin `origin`, with `mark` on it, where the hub gave one ({@link LOAD_MARK_PARAM}): on http in its path (core `underLoad`). */
 export const markedPlace = (
   origin: string,
   place: string,
@@ -185,7 +186,7 @@ export const markedPlace = (
   if (mark === undefined) {
     return place;
   }
-  if (vouchesNone(origin)) {
+  if (anyonesPort(origin)) {
     return underLoad(mark, place);
   }
   const at = new URL(place, "http://place.invalid");

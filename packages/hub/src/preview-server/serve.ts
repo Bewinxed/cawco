@@ -27,6 +27,7 @@ import {
   opensAsFile,
 } from "@cawco/core/file-viewer";
 import {
+  anyonesPort,
   loadOf,
   OPENED_PARAM,
   ROUND_PARAM,
@@ -421,7 +422,7 @@ interface LoadedAs {
   pass: LivePass | null;
   /** What the person's load of it is granted of its write key ({@link personsLoad}); null for any other load. */
   ticketed: WriteGrant | null;
-  /** On plain http, where the scripts of a ticketed load stand at paths no cache holds (core `underLoad`). */
+  /** On http, where the scripts of a ticketed load stand at paths no cache holds (core `underLoad`). */
   unseen: boolean;
 }
 
@@ -1105,7 +1106,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
           status: 204,
           headers: {
             "cache-control": "no-store",
-            "clear-site-data": '"storage"',
+            "clear-site-data": '"cache", "storage"',
           },
         })
       : null;
@@ -1750,9 +1751,9 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
    * load's ticket, for an artifact this origin serves, and only to the
    * browser's own load of a script (`Sec-Fetch-Dest: script`, which no
    * `fetch` sends), whose text no script of the page's can read; never kept.
-   * A browser on plain http says no such thing: there the ticket stands in
-   * the script's path (`secret`, core `underLoad`), and the page the ticket
-   * is in was served to a window no script reaches. Anything else is a
+   * On http the ticket stands in the script's path (`secret`, core
+   * `underLoad`). A browser on plain http doesn't say what loads: there the
+   * page the ticket is in was served to a window no script reaches. Anything else is a
    * script that hands nothing. The key goes to the setter the witness stood
    * alone: where the overlay never ran, no global is left holding it.
    */
@@ -1767,7 +1768,9 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       "content-type": "text/javascript",
     };
     const plain = vouchesNone(url.origin);
-    const ticket = plain ? secret : url.searchParams.get(WRITE_TICKET_PARAM);
+    const ticket = anyonesPort(url.origin)
+      ? secret
+      : url.searchParams.get(WRITE_TICKET_PARAM);
     const redeemed =
       ticket && (plain || request.headers.get("sec-fetch-dest") === "script")
         ? redeemTicket(ticket)
@@ -2137,7 +2140,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       ticketed: framed
         ? null
         : personsLoad(request, mark, pass, key, env.parents()),
-      unseen: vouchesNone(url.origin),
+      unseen: anyonesPort(url.origin),
     };
     const found =
       workerAsked(request, key, lock) ??
