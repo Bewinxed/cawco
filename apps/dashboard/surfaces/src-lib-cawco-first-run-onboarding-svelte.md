@@ -22,4 +22,4 @@ What a person meets between installing CawCo and their first agent at work (tsk-
 - A failure stands under the words, names its cause in the tool's own words where it has them, and leaves them and the folder as they were. A card pressed to install holds until the computer takes it or refuses. A computer on its way back leaves the screen alone.
 - Caw comes in once, as the first computer joins (the owner's earlier pick), onto the folder picked. The drawing is his ledge peek, already the product's.
 - Notifications and presence are never asked here: their ask waits until the onboarding is over (the owner's pick is that every browser asks as the dashboard loads).
-- Widths: 390 and 1440, light and dark. On a phone with its keyboard up the folders give way to the words, the agent and the act.
+- Widths: 390 and 1440, light and dark. On a phone with its keyboard up the folders give way to the words, the agent and the act. Under Safari's bars a 390px phone keeps 699px of its 844, and 369 with the keyboard up: the agents stand in one row that scrolls sideways, as the folders do, the empty room over the question goes first, and the field typed in is always whole.
