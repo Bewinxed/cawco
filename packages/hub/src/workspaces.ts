@@ -29,6 +29,8 @@ import { isWorkspaceNeedsRefusal } from "@cawco/core/words/workspace-needs";
 import {
   CONTROL_HOST_OUTPUTS,
   CONTROL_HOST_SCRATCH_REMOVE,
+  CONTROL_OUTPUT_READ,
+  CONTROL_OUTPUTS_CARRY,
   CONTROL_WORKSPACE_ARCHIVE,
   CONTROL_WORKSPACE_AT,
   CONTROL_WORKSPACE_BOUNDARY,
@@ -40,6 +42,8 @@ import {
   CONTROL_WORKSPACE_OUTPUTS,
   CONTROL_WORKSPACE_WORK_END,
   OUTPUTS_DIR,
+  type OutputListed,
+  type OutputsListed,
   type WorkspaceArchive,
   type WorkspaceArchived,
   type WorkspaceBundleAsk,
@@ -47,7 +51,6 @@ import {
   type WorkspaceCut,
   type WorkspaceFirstSession,
   type WorkspaceHolding,
-  type WorkspaceOutputs,
   type WorkspaceRef,
   type WorkspaceUnlanded,
   type WorkspaceWorkEnd,
@@ -70,7 +73,6 @@ import type { MachineCall } from "./machine-answers";
 import {
   COMMIT_UNCARRIED,
   CUT_COMMIT_GONE,
-  MALFORMED_REPLY,
   MachineProblem,
   SOURCE_UNREAD,
   thrownAgain,
@@ -78,7 +80,13 @@ import {
 import { machineName } from "./machine-name";
 import type { CommandOptions } from "./machine-pause";
 import { createOwnFolderSettle, type FolderSettled } from "./own-folder-settle";
-import { makeProjectFolder, writeFolderFiles } from "./project-folder";
+import {
+  folderLacks,
+  folderRefuses,
+  makeProjectFolder,
+  takeFolderFiles,
+} from "./project-folder";
+import { isProblem } from "./refusal";
 import { createSettleTries } from "./settle-tries";
 import { LIVE } from "./work-item-state";
 
@@ -294,26 +302,34 @@ export const outputsFolder = (item: Pick<WorkItemRow, "id" | "taskId">) =>
 /** `$TMPDIR/outputs/` as a delegate is told of it (core `OUTPUTS_DIR`). */
 export const SCRATCH_OUTPUTS = `$TMPDIR/${OUTPUTS_DIR}/`;
 
+/** The files and links `find` looks for, those with a line break in their path apart: a listing is a line a file. */
+export const FIND_LISTED = "\\( -type l -o -type f \\) ! -path '*\n*'";
+const FIND_BROKEN = "\\( -type l -o -type f \\) -path '*\n*'";
+
+/**
+ * The shell that prints a line of `kind` for the folder `dir` (a shell word)
+ * when a path in it holds a line break. Its name ends in a control
+ * character, so the project's folder refuses it as it would the file.
+ */
+export const brokenNames = (kind: string, dir: string): string =>
+  `[ -z "$(find ${dir} ${FIND_BROKEN} | head -n 1)" ] || printf '${kind} 0 %s/a name with a line break\\001\\n' ${dir}`;
+
 /**
  * The shell that lists the workspace's `$TMPDIR/outputs/`, a line a file:
  * `file <bytes> <path under outputs/>`, or `link 0 <path>` for a link (which
  * could lead anywhere, so it is never read). Nothing when there is no such
  * folder.
  */
-export const SCRATCH_OUTPUTS_LIST = `if [ -n "$TMPDIR" ] && [ -d "$TMPDIR/${OUTPUTS_DIR}" ]; then cd "$TMPDIR/${OUTPUTS_DIR}" && find . -mindepth 1 \\( -type l -o -type f \\) | LC_ALL=C sort | while IFS= read -r f; do f="\${f#./}"; if [ -L "$f" ]; then echo "link 0 $f"; else echo "file $(wc -c < "$f" | tr -d ' ') $f"; fi; done; fi`;
-
-/** One entry of `$TMPDIR/outputs/`: its path under it, its size, whether it is a link. */
-export interface ScratchOutput {
-  link: boolean;
-  path: string;
-  size: number;
-}
+export const SCRATCH_OUTPUTS_LIST = `if [ -n "$TMPDIR" ] && [ -d "$TMPDIR/${OUTPUTS_DIR}" ]; then cd "$TMPDIR/${OUTPUTS_DIR}" && find . -mindepth 1 ${FIND_LISTED} | LC_ALL=C sort | while IFS= read -r f; do f="\${f#./}"; if [ -L "$f" ]; then echo "link 0 $f"; else echo "file $(wc -c < "$f" | tr -d ' ') $f"; fi; done; ${brokenNames("file", ".")}; fi`;
 
 /** The line between the parts of one read of a workspace ({@link unlandedOf}). */
 const READ_PART = "--cawco-part--";
 
+/** Outputs that stay where they are until their machine's agent updates ({@link workWords.outputsWaitForUpdate}). */
+export class OutputsWait extends Error {}
+
 /** {@link SCRATCH_OUTPUTS_LIST}'s answer, read. */
-export const scratchOutputsOf = (stdout: string): ScratchOutput[] =>
+export const scratchOutputsOf = (stdout: string): OutputListed[] =>
   stdout
     .split("\n")
     .filter(Boolean)
@@ -610,7 +626,7 @@ export const createWorkspaces = ({
     }
     return found;
   };
-  /** The paths a workspace's items handed over as outputs: `git status` passes over them. */
+  /** The paths a workspace's done items handed over as outputs, each in the project's folder already: `git status` passes over them. One an item declared and never handed over is work like any other, and holds the workspace. */
   const handedOver = (workspace: WorkspaceRow): string[] =>
     db.workspaceOutputs(workspace.id);
   /** A held workspace's work as its row keeps it (schema.ts `workspaces.holding`). */
@@ -788,52 +804,65 @@ export const createWorkspaces = ({
     );
   };
   /**
-   * What a workspace's `$TMPDIR/outputs/` holds, copied into the project's
-   * folder under its latest item's assets folder before the workspace
+   * What each workspace's last look at its outputs told its parent of those
+   * no folder holds ({@link keepScratchOutputs}): a close tried again finds
+   * the same carry and says nothing twice.
+   */
+  const outputsTold = new Map<string, string>();
+  /**
+   * What a workspace's `$TMPDIR/outputs/` holds, kept before the workspace
    * closes, `$TMPDIR` with it ({@link closeWorkspace}): an item that ended
    * without finishing (cancelled, failed, reopened and left) collected
    * nothing at finish_item, and on 2026-10-25 a delegate's report there went
-   * with its workspace. Read on its machine's host with its boundary killed
-   * first ({@link CONTROL_WORKSPACE_OUTPUTS}), as the archive after it reads
-   * the copy: a workspace whose boundary cannot start closes all the same.
-   * A copy that fails keeps the workspace: closing is
-   * refused with why, and the next settle tries again. A host-scope one's
-   * are read as they stand ({@link CONTROL_HOST_OUTPUTS}) before its scratch
-   * dir goes ({@link settleHost}). An item of no project has no folder to
-   * copy into.
+   * with its workspace.
+   *
+   * Every file has a place, so no file keeps another from its own: the
+   * project's folder takes what it can, under the latest item's assets
+   * folder, and what it can't take goes to a carry on the machine
+   * ({@link CONTROL_OUTPUTS_CARRY}). The session that started the work is
+   * told of each one no report named.
+   *
+   * Listed first, then read one file a call ({@link CONTROL_OUTPUT_READ}),
+   * passing over those the folder already holds. A clone's boundary is
+   * killed before its listing ({@link CONTROL_WORKSPACE_OUTPUTS}), as for the
+   * archive after it: a workspace whose boundary cannot start closes all the
+   * same. A host-scope one's are read as they stand before its scratch dir
+   * goes ({@link settleHost}). When the machine or the folder's git fails,
+   * the workspace stays with why, and the next settle tries again. An item
+   * of no project has no folder to copy into.
    */
   const keepScratchOutputs = async (workspace: WorkspaceRow) => {
-    const item = db.workItemsIn(workspace.id).find((one) => one.projectId);
+    const items = db.workItemsIn(workspace.id);
+    const item = items.find((one) => one.projectId);
     if (!item?.projectId) {
       return;
     }
     const folder = outputsFolder(item);
     try {
-      const read = isHostFolder(workspace)
-        ? await hostOutputsRead(workspace)
+      const { listed, remade = [] } = isHostFolder(workspace)
+        ? await hostOutputs(workspace)
         : await call(workspace.machineId, CONTROL_WORKSPACE_OUTPUTS, [
             refOf(workspace),
           ]);
-      const files = read.files.map((one) => ({
-        path: `${folder}/${one.path}`,
-        content: Buffer.from(one.content, "base64"),
-      }));
-      if (files.length === 0) {
-        return;
-      }
-      const written = await writeFolderFiles(item.projectId, files, {
-        author: { name: item.title },
-        message: `assets: ${SCRATCH_OUTPUTS} of work item ${shortId(item.id)}, kept as its workspace closed`,
-      });
-      if (written instanceof ElysiaStatus) {
-        return problem(written.status, {
+      const placed = await outputsPlaced(
+        workspace,
+        { ...item, projectId: item.projectId },
+        listed.filter((one) => !one.link)
+      );
+      if (isProblem(placed)) {
+        return problem(placed.status, {
           code: "workspace-outputs-not-kept",
-          detail: `its ${SCRATCH_OUTPUTS} could not be copied into ${folder}/ of its project's folder, so it stays: ${written.response.detail}`,
+          detail: `its ${SCRATCH_OUTPUTS} could not be copied into ${folder}/ of its project's folder, so it stays: ${placed.response.detail}`,
         });
       }
-      console.log(
-        `[workspaces] ${workspace.id}: ${SCRATCH_OUTPUTS} copied into ${folder}/ before it closed ${written.changed ? `at ${shortSha(written.sha)}` : "(already there, unchanged)"}: ${written.paths.join(", ")}`
-      );
+      outputsNotice(workspace, items, {
+        ...placed,
+        folder,
+        links: listed
+          .filter((one) => one.link)
+          .map((one) => one.path.toWellFormed()),
+        remade: remade.map((path) => path.toWellFormed()),
+      });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       throw thrownAgain(
@@ -841,6 +870,106 @@ export const createWorkspaces = ({
         `its ${SCRATCH_OUTPUTS} could not be copied into ${folder}/ of its project's folder, so it stays: ${reason}`
       );
     }
+  };
+  /**
+   * Each of `listed`, files of a closing workspace's `$TMPDIR/outputs/`, put
+   * in its place ({@link keepScratchOutputs}): `kept`, new in the project's
+   * folder, and `carried`, those it does not take, in the `carries`.
+   */
+  const outputsPlaced = async (
+    workspace: WorkspaceRow,
+    item: WorkItemRow & { projectId: string },
+    listed: readonly OutputListed[]
+  ) => {
+    const folder = outputsFolder(item);
+    /** A path in the project's folder as it is under `outputs/`. */
+    const under = (path: string): string => path.slice(folder.length + 1);
+    const lacks = await folderLacks(
+      item.projectId,
+      listed.map((one) => ({ ...one, path: `${folder}/${one.path}` }))
+    );
+    if (isProblem(lacks)) {
+      return lacks;
+    }
+    const unfit = await folderRefuses(item.projectId, lacks);
+    if (isProblem(unfit)) {
+      return unfit;
+    }
+    const passed = new Set(unfit.map((one) => one.path));
+    const files: { path: string; content: Uint8Array }[] = [];
+    for (const { path } of lacks.filter((one) => !passed.has(one.path))) {
+      const content = await outputRead(workspace, under(path));
+      if (content) {
+        files.push({ path, content });
+      }
+    }
+    const taken = await takeFolderFiles(item.projectId, files, {
+      author: { name: item.title },
+      message: `assets: ${SCRATCH_OUTPUTS} of work item ${shortId(item.id)}, kept as its workspace closed`,
+    });
+    if (isProblem(taken)) {
+      return taken;
+    }
+    const refused = [...unfit, ...taken.refused].map(({ path, why }) => ({
+      path: under(path),
+      why,
+    }));
+    const { carries } =
+      refused.length > 0
+        ? await call(workspace.machineId, CONTROL_OUTPUTS_CARRY, [
+            { id: workspace.id, paths: refused.map((one) => one.path) },
+          ])
+        : { carries: [] };
+    return {
+      carried: refused.map(({ path, why }) => ({
+        path: path.toWellFormed(),
+        why,
+      })),
+      carries,
+      kept: taken.commits?.changed ? taken.commits.paths.map(under) : [],
+    };
+  };
+  /**
+   * Tells the session that started a closing workspace's work where the
+   * outputs no report named are ({@link keepScratchOutputs}); nothing when
+   * there are none, or when that session never reads ({@link
+   * startedByNoOne}).
+   */
+  const outputsNotice = (
+    workspace: WorkspaceRow,
+    items: readonly WorkItemRow[],
+    found: Omit<
+      Parameters<typeof workWords.outputsKeptNotice>[0],
+      "machine" | "title" | "workspace"
+    >
+  ): void => {
+    const { carried, carries, folder, kept, links } = found;
+    const elsewhere = JSON.stringify([carried, carries, links]);
+    const isNew =
+      carried.length + links.length > 0 &&
+      outputsTold.get(workspace.id) !== elsewhere;
+    if (kept.length === 0 && !isNew) {
+      return;
+    }
+    outputsTold.set(workspace.id, elsewhere);
+    console.log(
+      `[workspaces] ${workspace.id}: of ${SCRATCH_OUTPUTS}, before it closed: ${kept.length} copied into ${folder}/, ${carried.length} in ${carries.join(", ") || "no carry"}, ${links.length} link(s) left`
+    );
+    if (startedByNoOne(items)) {
+      return;
+    }
+    workspaceNotice(workspace, (latest) => ({
+      text: workWords.outputsKeptNotice({
+        ...found,
+        machine: machineName(db, workspace.machineId),
+        title: latest.title,
+        workspace: shortId(workspace.id),
+      }),
+      headline: workWords.outputsKeptHeadline(
+        latest.title,
+        kept.length + carried.length
+      ),
+    }));
   };
   /**
    * A control on a host-scope workspace's scratch dir (agent
@@ -863,28 +992,34 @@ export const createWorkspaces = ({
       throw error;
     }
   };
-  /** A host-scope workspace's `$TMPDIR/outputs/`, each regular file with its bytes ({@link CONTROL_HOST_OUTPUTS}). */
-  const hostOutputsRead = (
-    workspace: WorkspaceRow
-  ): Promise<WorkspaceOutputs> =>
-    onHostScratch(
-      workspace,
-      CONTROL_HOST_OUTPUTS,
-      [{ id: workspace.id, read: true }],
-      { files: [] }
-    ).then((read) => {
-      // A listing where bytes were asked is not its reply: the machine's
-      // malformed answer, as every call answers one (machine-answers.ts).
-      if ("listed" in read) {
-        throw new MachineProblem(
-          problem(502, {
-            code: MALFORMED_REPLY,
-            detail: `${machineName(db, workspace.machineId)} answered a read of ${workspace.id}'s outputs with their listing`,
-          })
-        );
-      }
-      return read;
+  /** What a host-scope workspace's `$TMPDIR/outputs/` holds, as it stands ({@link CONTROL_HOST_OUTPUTS}). */
+  const hostOutputs = (workspace: WorkspaceRow): Promise<OutputsListed> =>
+    onHostScratch(workspace, CONTROL_HOST_OUTPUTS, [{ id: workspace.id }], {
+      listed: [],
     });
+  /**
+   * The bytes of the listed file `path` of a workspace's
+   * `$TMPDIR/outputs/`; nothing when it is gone since. An agent from before
+   * {@link CONTROL_OUTPUT_READ} still has the file, so this throws
+   * {@link OutputsWait}, and whoever asked waits for its update.
+   */
+  const outputRead = async (
+    workspace: WorkspaceRow,
+    path: string
+  ): Promise<Uint8Array | undefined> => {
+    try {
+      const { content } = await call(workspace.machineId, CONTROL_OUTPUT_READ, [
+        { id: workspace.id, path },
+      ]);
+      return content === null ? undefined : Buffer.from(content, "base64");
+    } catch (error) {
+      throw knowsNotControl(error, CONTROL_OUTPUT_READ)
+        ? new OutputsWait(
+            workWords.outputsWaitForUpdate(machineName(db, workspace.machineId))
+          )
+        : error;
+    }
+  };
   /** {@link closeWorkspace}'s ask of its machine: a clone's archive or discard, or a deleted session's folder let go of (own-folder-settle.ts `close`). */
   const closedOn = async (
     workspace: WorkspaceRow,
@@ -3254,7 +3389,8 @@ export const createWorkspaces = ({
     settleFolderOf: ownFolders.settleFor,
     isHeld,
     onHostScratch,
-    hostOutputsRead,
+    hostOutputs,
+    outputRead,
     resettleSoon,
     retiredFor,
     turnMayRetire,

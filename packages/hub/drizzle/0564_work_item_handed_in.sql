@@ -1,0 +1,1 @@
+ALTER TABLE `work_item_texts` ADD `handed_in` text;

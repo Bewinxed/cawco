@@ -10,14 +10,14 @@ import { workWords } from "@cawco/core/words/work";
 import {
   type ChangedPath,
   type ChangeVersion,
-  CONTROL_HOST_OUTPUTS,
   CONTROL_WORKSPACE_APPLY,
   CONTROL_WORKSPACE_CHANGES,
   OUTPUTS_DIR,
+  type OutputListed,
+  type OutputsListed,
   type WorkspaceConflict,
 } from "@cawco/core/workspace/controls";
 import { Effect, Result } from "effect";
-import { ElysiaStatus, problem } from "elysia";
 import type { DbShape } from "./db";
 import type { WorkItemRow, WorkspaceRow } from "./db/project-work";
 import type {
@@ -44,26 +44,29 @@ import {
   reportedDiffstat,
   reportedRange,
 } from "./landing";
-import { MALFORMED_REPLY, MachineProblem } from "./machine-answers";
 import { machineName } from "./machine-name";
 import { CommandStopped, WouldWait } from "./machine-pause";
 import {
-  FOLDER_FILE_LIMIT,
+  type FolderTaken,
   folderFreeBytes,
-  projectRoot,
-  writeFolderFiles,
+  folderRefuses,
+  storedProjectRoot,
+  takeFolderFiles,
 } from "./project-folder";
+import { isProblem } from "./refusal";
 import { LIVE } from "./work-item-state";
 import type { Workspaces, WorkspacesDeps } from "./workspaces";
 import {
+  brokenNames,
+  FIND_LISTED,
   isFolderOverlay,
   isHostFolder,
   landingKey,
+  OutputsWait,
   outputsFolder,
   refOf,
   SCRATCH_OUTPUTS,
   SCRATCH_OUTPUTS_LIST,
-  type ScratchOutput,
   scratchOutputsOf,
 } from "./workspaces";
 import type { Writes } from "./writes";
@@ -85,7 +88,6 @@ const TREE_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u;
 /** The branch an item that lands `branch` or `pr` is pushed to: `cawco/tsk-12`. */
 const landingBranch = (item: Pick<WorkItemRow, "id" | "taskId">) =>
   `cawco/${landingKey(item)}`;
-const MIB = 1024 * 1024;
 /**
  * The shell that says of each output whether it is missing, a link, or a
  * file of some size. A folder is said file by file, so a link inside it is
@@ -93,7 +95,7 @@ const MIB = 1024 * 1024;
  * is missing.
  */
 const outputProbe = (path: string): string =>
-  `p=${shellQuote(path)}; if [ -L "$p" ]; then echo "link $p"; elif [ -d "$p" ]; then find "$p" -type l | while IFS= read -r f; do echo "link $f"; done; find "$p" -type f | while IFS= read -r f; do echo "size $(wc -c < "$f" | tr -d ' ') $f"; done; [ -n "$(find "$p" -type f | head -n 1)" ] || echo "missing $p"; elif [ ! -f "$p" ]; then echo "missing $p"; else echo "size $(wc -c < "$p" | tr -d ' ') $p"; fi`;
+  `p=${shellQuote(path)}; if [ -L "$p" ]; then echo "link 0 $p"; elif [ -d "$p" ]; then find "$p" ${FIND_LISTED} | LC_ALL=C sort | while IFS= read -r f; do if [ -L "$f" ]; then echo "link 0 $f"; else echo "file $(wc -c < "$f" | tr -d ' ') $f"; fi; done; ${brokenNames("file", '"$p"')}; [ -n "$(find "$p" -type f | head -n 1)" ] || echo "missing 0 $p"; elif [ ! -f "$p" ]; then echo "missing 0 $p"; else echo "file $(wc -c < "$p" | tr -d ' ') $p"; fi`;
 // @limit external: Linux's MAX_ARG_STRLEN, 131,072 bytes for one argument (32 pages, include/uapi/linux/binfmts.h)
 const MAX_ARG_STRLEN = 131_072;
 /** The longest one probe command runs: half the OS's limit on one argument. */
@@ -124,92 +126,52 @@ const outputsProbes = (outputs: string[]): string[] => {
   return commands;
 };
 /**
- * The shell that lists the files to collect for one output, a path from the
- * workspace's root a line: the file itself, or every file under a folder.
+ * An item's outputs as they stand ({@link createLandingRun} `outputsNow`):
+ * the declared ones, by path from the workspace's root, with those found
+ * nowhere; and what is in `$TMPDIR/outputs/`, by path under it.
  */
-const outputFilesCommand = (path: string): string =>
-  `p=${shellQuote(path)}; if [ -d "$p" ]; then find "$p" -type f | LC_ALL=C sort; else echo "$p"; fi`;
-/**
- * What is wrong with the files in `$TMPDIR/outputs/`, a sentence each: a
- * link, a file past the folder's size limit, or a file that would land at
- * the path of a declared output's file (`declared`, paths from the
- * workspace's root), since both land under the item's assets folder.
- */
-const scratchOutputsSaid = (
-  scratch: readonly ScratchOutput[],
-  declared: ReadonlySet<string>
-): string[] => {
-  const links = scratch.filter((one) => one.link).map((one) => one.path);
-  const large = scratch
-    .filter((one) => !one.link && one.size > FOLDER_FILE_LIMIT)
-    .map((one) => `${one.path} is ${(one.size / MIB).toFixed(2)} MiB`);
+interface OutputsNow {
+  declared: OutputListed[];
+  missing: string[];
+  /** The folders in `$TMPDIR/outputs/` that a tool makes again, left out of `scratch`: a host-scope workspace's, whose machine tells them. */
+  remade: string[];
+  scratch: OutputListed[];
+}
+/** Whether `listed` holds a file at `path`, or under it as a folder. */
+const holdsAt = (listed: readonly OutputListed[], path: string): boolean =>
+  listed.some(
+    (one) => !one.link && (one.path === path || one.path.startsWith(`${path}/`))
+  );
+/** The paths of the links in `listed`. */
+const linksIn = (listed: readonly OutputListed[]): string[] =>
+  listed.filter((one) => one.link).map((one) => one.path);
+/** What is wrong with the outputs themselves, a sentence each: one found nowhere, a link, or a file in `$TMPDIR/outputs/` at the path of a declared one's, since both land there. */
+const outputsSaid = ({ declared, missing, scratch }: OutputsNow): string[] => {
+  const taken = new Set(declared.map((one) => one.path));
   const twins = scratch
-    .filter((one) => declared.has(one.path))
+    .filter((one) => taken.has(one.path))
     .map((one) => one.path);
+  const links = linksIn(declared);
+  const scratchLinks = linksIn(scratch);
   return [
-    ...(links.length > 0
+    ...(missing.length > 0
       ? [
-          `These files in ${SCRATCH_OUTPUTS} are links, and the hub copies files: ${links.join(", ")}. Write the file itself there.`,
+          `These outputs are nowhere: ${missing.join(", ")}; write each at its path from the workspace's root, or at that path under ${SCRATCH_OUTPUTS}.`,
         ]
       : []),
-    ...(large.length > 0
+    ...(links.length > 0
       ? [
-          `In ${SCRATCH_OUTPUTS}, ${large.join("; ")}; a file there stops at ${FOLDER_FILE_LIMIT / MIB} MiB.`,
+          `These outputs are links, and the hub copies files: ${links.join(", ")}. Write the file itself at that path.`,
+        ]
+      : []),
+    ...(scratchLinks.length > 0
+      ? [
+          `These files in ${SCRATCH_OUTPUTS} are links, and the hub copies files: ${scratchLinks.join(", ")}. Write the file itself there.`,
         ]
       : []),
     ...(twins.length > 0
       ? [
           `These files in ${SCRATCH_OUTPUTS} would land where your declared outputs of the same path land: ${twins.join(", ")}. Rename one.`,
-        ]
-      : []),
-  ];
-};
-/** The workspace-root paths of the files a declared outputs probe ({@link outputsProbes}) found. */
-const declaredFilesOf = (stdout: string): Set<string> =>
-  new Set(
-    stdout
-      .split("\n")
-      .filter((line) => line.startsWith("size "))
-      .map((line) => line.split(" ").slice(2).join(" ").replaceAll("//", "/"))
-  );
-/** The bytes of every file a probe's answer sizes, and of the scratch files, added up. */
-const outputsBytes = (
-  stdout: string,
-  scratch: readonly ScratchOutput[]
-): number =>
-  stdout
-    .split("\n")
-    .filter((line) => line.startsWith("size "))
-    .reduce((sum, line) => sum + Number(line.split(" ")[1]), 0) +
-  scratch.reduce((sum, one) => sum + (one.link ? 0 : one.size), 0);
-/** What a probe's answer says is wrong with the outputs, a sentence each. */
-const outputsSaid = (stdout: string): string[] => {
-  const by: Record<"missing" | "link", string[]> = { missing: [], link: [] };
-  const large: string[] = [];
-  for (const line of stdout.split("\n")) {
-    const [word, ...rest] = line.split(" ");
-    if (word === "missing" || word === "link") {
-      by[word].push(rest.join(" "));
-    } else if (word === "size" && Number(rest[0]) > FOLDER_FILE_LIMIT) {
-      large.push(
-        `${rest.slice(1).join(" ")} is ${(Number(rest[0]) / MIB).toFixed(2)} MiB`
-      );
-    }
-  }
-  return [
-    ...(by.missing.length > 0
-      ? [
-          `These outputs are not in your workspace: ${by.missing.join(", ")}; write each at its path from the workspace's root.`,
-        ]
-      : []),
-    ...(by.link.length > 0
-      ? [
-          `These outputs are links, and the hub copies files: ${by.link.join(", ")}. Write the file itself at that path.`,
-        ]
-      : []),
-    ...(large.length > 0
-      ? [
-          `${large.join("; ")}; an output stops at ${FOLDER_FILE_LIMIT / MIB} MiB.`,
         ]
       : []),
   ];
@@ -272,6 +234,39 @@ export const findingsBlock = (
   findings?.length
     ? `\n\nFindings:\n${findings.map((finding, index) => `${index + 1}. ${finding.title}: ${finding.detail}`).join("\n")}`
     : "";
+/** Whether `later` says all `earlier` did: its report holds that one's words, and its findings each of that one's. */
+const saysAll = (
+  later: WorkItemSubmission,
+  earlier: WorkItemSubmission
+): boolean =>
+  later.summary.includes(earlier.summary.trim()) &&
+  (earlier.findings ?? []).every((finding) =>
+    later.findings?.some((one) => Bun.deepEquals(one, finding))
+  );
+
+/**
+ * What an item's session handed in with the finish_items `earlier` that did
+ * not go through, each whole, for the report its parent gets: a delegate
+ * that finishes again often says "as in my previous report", and its parent
+ * never saw that one. One a later finish (`last` among them) says all of is
+ * left out.
+ */
+export const earlierBlock = (
+  earlier: readonly WorkItemSubmission[],
+  last?: WorkItemSubmission
+): string =>
+  earlier
+    .filter(
+      (one, index) =>
+        ![...earlier.slice(index + 1), ...(last ? [last] : [])].some((later) =>
+          saysAll(later, one)
+        )
+    )
+    .map(
+      (one) =>
+        `\n\n---\n\n${workWords.handedInEarlier}: ${one.headline}\n\n${one.summary}${one.blocked ? `\n\nBlocked: ${one.blocked.command}${fenced(one.blocked.error)}` : ""}${acceptanceBlock(one.acceptance)}${findingsBlock(one.findings)}`
+    )
+    .join("");
 /**
  * What landing a finished item came to: done (with the pull request it
  * opened or found, landing `pr`), back to its session, or refused.
@@ -1101,189 +1096,208 @@ export const createLandingRun = ({
       line: `Landed: ${applied.applied} ${applied.applied === 1 ? "path" : "paths"} of this workspace's changes are in ${read.folder} on ${machineName(db, workspace.machineId)}.${changedList(read.changed)}`,
     };
   };
+  /** What a shell in the item's workspace printed, inside its boundary; throws `failed` with its words when it could not. */
+  const printed = async (
+    workspace: WorkspaceRow,
+    item: WorkItemRow,
+    cmd: string,
+    failed: string
+  ): Promise<string> => {
+    const ran = await runIn(workspace, item)(cmd, undefined);
+    if (ran.exitCode !== 0) {
+      throw new Error(`${failed}: ${failedWith(ran)}`);
+    }
+    return ran.stdout;
+  };
   /**
-   * Whether each of the item's outputs is in its workspace: a file, or a
-   * folder of files (no link, which could lead anywhere), each within the
-   * size the project's folder takes; and, for an item of a project, whether
-   * what it left in `$TMPDIR/outputs/` can be copied ({@link
-   * scratchOutputsSaid}). The text that sends the item back when one is
-   * not; else nothing.
+   * The item's outputs as they stand now: each declared one, a file or every
+   * file of a folder, and, for an item of a project, what it left in
+   * `$TMPDIR/outputs/`, read inside the workspace's boundary, or on its host
+   * for a host-scope one (workspaces.ts `hostOutputs`). A declared one that
+   * is not at its path but is at that path in `$TMPDIR/outputs/` is there:
+   * both land at the same place.
+   */
+  const outputsNow = async (
+    workspace: WorkspaceRow,
+    item: WorkItemRow
+  ): Promise<OutputsNow> => {
+    const said: string[] = [];
+    for (const probe of outputsProbes(db.workItemOutputs(item.id))) {
+      said.push(
+        await printed(
+          workspace,
+          item,
+          probe,
+          "the hub could not look for the item's outputs"
+        )
+      );
+    }
+    const lines = said.join("\n");
+    let found: OutputsListed = { listed: [] };
+    if (item.projectId) {
+      found = isHostFolder(workspace)
+        ? await workspaces.hostOutputs(workspace)
+        : {
+            listed: scratchOutputsOf(
+              await printed(
+                workspace,
+                item,
+                SCRATCH_OUTPUTS_LIST,
+                `${SCRATCH_OUTPUTS} could not be listed`
+              )
+            ),
+          };
+    }
+    const { listed: scratch, remade = [] } = found;
+    // One in a folder that is declared too is listed by both.
+    const declared = new Map(
+      scratchOutputsOf(lines).map((one) => [one.path, one])
+    );
+    return {
+      declared: [...declared.values()],
+      missing: lines
+        .split("\n")
+        .filter((line) => line.startsWith("missing 0 "))
+        .map((line) => line.slice("missing 0 ".length))
+        .filter((path) => !holdsAt(scratch, path)),
+      remade,
+      scratch,
+    };
+  };
+  /**
+   * What keeps the item's outputs from being collected, while its session
+   * can still act on it: one found nowhere, a link (which could lead
+   * anywhere), a file the project's folder does not take (project-folder.ts
+   * `folderRefuses`), or more than its disk has free. The text that sends
+   * the item back; else nothing.
    */
   const outputsProblem = async (
     workspace: WorkspaceRow,
     item: WorkItemRow
   ): Promise<string | undefined> => {
-    const outputs = db.workItemOutputs(item.id);
-    const result = { stdout: "" };
-    for (const probe of outputsProbes(outputs)) {
-      const probed = await runIn(workspace, item)(probe, undefined);
-      if (probed.exitCode !== 0) {
-        throw new Error(
-          `the hub could not look for the item's outputs: ${failedWith(probed)}`
+    const now = await outputsNow(workspace, item);
+    const problems = outputsSaid(now);
+    if (item.projectId) {
+      const folder = outputsFolder(item);
+      const files = [...now.declared, ...now.scratch].filter(
+        (one) => !one.link
+      );
+      const refused = await folderRefuses(
+        item.projectId,
+        files.map(({ path, size }) => ({ path: `${folder}/${path}`, size }))
+      );
+      if (isProblem(refused)) {
+        return `Not landed: the project's folder could not be read for the item's outputs: ${refused.response.detail} Call finish_item again.`;
+      }
+      if (refused.length > 0) {
+        problems.push(
+          workWords.outputsUnfit(
+            refused.map(({ path, why }) => ({
+              path: path.slice(folder.length + 1),
+              why,
+            }))
+          )
         );
       }
-      result.stdout += `${probed.stdout}\n`;
+      const total = files.reduce((sum, one) => sum + one.size, 0);
+      const free = await folderFreeBytes({ id: item.projectId });
+      if (total > free) {
+        problems.push(
+          workWords.outputsNoRoom(humanSize(total), humanSize(free))
+        );
+      }
     }
-    const scratch = item.projectId ? await scratchOutputs(workspace, item) : [];
-    const total = outputsBytes(result.stdout, scratch);
-    const free = item.projectId
-      ? await folderFreeBytes({ id: item.projectId })
-      : total;
-    const problems = [
-      ...outputsSaid(result.stdout),
-      ...scratchOutputsSaid(scratch, declaredFilesOf(result.stdout)),
-      ...(total > free
-        ? [workWords.outputsNoRoom(humanSize(total), humanSize(free))]
-        : []),
-    ];
     return problems.length > 0
       ? `Not landed: the item's outputs are not ready. ${problems.join(" ")} Then call finish_item again.`
       : undefined;
   };
   /**
-   * What the workspace's `$TMPDIR/outputs/` holds ({@link
-   * SCRATCH_OUTPUTS_LIST}), read inside its boundary; a host-scope one's
-   * listed on its host ({@link CONTROL_HOST_OUTPUTS}), as it stands.
-   */
-  const scratchOutputs = async (
-    workspace: WorkspaceRow,
-    item: WorkItemRow
-  ): Promise<ScratchOutput[]> => {
-    if (isHostFolder(workspace)) {
-      const read = await workspaces.onHostScratch(
-        workspace,
-        CONTROL_HOST_OUTPUTS,
-        [{ id: workspace.id, read: false }],
-        { listed: [] }
-      );
-      // Bytes where a listing was asked are not its reply: the machine's
-      // malformed answer, as every call answers one (machine-answers.ts).
-      if (!("listed" in read)) {
-        throw new MachineProblem(
-          problem(502, {
-            code: MALFORMED_REPLY,
-            detail: `${SCRATCH_OUTPUTS} of ${workspace.id} could not be listed: its machine answered their bytes`,
-          })
-        );
-      }
-      return read.listed;
-    }
-    const listed = await runIn(workspace, item)(
-      SCRATCH_OUTPUTS_LIST,
-      undefined
-    );
-    if (listed.exitCode !== 0) {
-      throw new Error(
-        `${SCRATCH_OUTPUTS} could not be listed: ${failedWith(listed)}`
-      );
-    }
-    return scratchOutputsOf(listed.stdout);
-  };
-  /**
-   * The files of `$TMPDIR/outputs/` read from the workspace, each at its
-   * path under it within the item's assets `folder`: `$TMPDIR/outputs/x.md`
-   * lands at `assets/<item>/x.md`. Links are not read. A host-scope one's
-   * are read on its host as they stand ({@link CONTROL_HOST_OUTPUTS}): its
-   * scratch dir is no boundary's.
-   */
-  const scratchOutputFiles = async (
-    workspace: WorkspaceRow,
-    item: WorkItemRow,
-    folder: string
-  ): Promise<{ path: string; content: Uint8Array }[]> => {
-    if (isHostFolder(workspace)) {
-      const read = await workspaces.hostOutputsRead(workspace);
-      return read.files.map((one) => ({
-        path: `${folder}/${one.path}`,
-        content: Buffer.from(one.content, "base64"),
-      }));
-    }
-    const files: { path: string; content: Uint8Array }[] = [];
-    for (const one of await scratchOutputs(workspace, item)) {
-      if (one.link) {
-        continue;
-      }
-      const read = await runIn(workspace, item)(
-        `base64 < "$TMPDIR/${OUTPUTS_DIR}/"${shellQuote(one.path)}`,
-        undefined
-      );
-      if (read.exitCode !== 0) {
-        throw new Error(
-          `${SCRATCH_OUTPUTS}${one.path} could not be read: ${failedWith(read)}`
-        );
-      }
-      files.push({
-        path: `${folder}/${one.path}`,
-        content: Buffer.from(read.stdout, "base64"),
-      });
-    }
-    return files;
-  };
-  /**
-   * One output's files read from the workspace, each at its whole path from
-   * the workspace's root under the item's assets `folder` (so two folders of
-   * one name never merge): the file itself, or every file of a folder, its
-   * subfolders' included.
-   */
-  const outputFiles = async (
-    workspace: WorkspaceRow,
-    item: WorkItemRow,
-    output: string,
-    folder: string
-  ): Promise<{ path: string; content: Uint8Array }[]> => {
-    const listed = await runIn(workspace, item)(
-      outputFilesCommand(output),
-      undefined
-    );
-    if (listed.exitCode !== 0) {
-      throw new Error(`${output} could not be listed: ${failedWith(listed)}`);
-    }
-    const files: { path: string; content: Uint8Array }[] = [];
-    for (const path of listed.stdout.split("\n").filter(Boolean)) {
-      const read = await runIn(workspace, item)(
-        `base64 < ${shellQuote(path)}`,
-        undefined
-      );
-      if (read.exitCode !== 0) {
-        throw new Error(`${path} could not be read: ${failedWith(read)}`);
-      }
-      files.push({
-        path: `${folder}/${path}`,
-        content: Buffer.from(read.stdout, "base64"),
-      });
-    }
-    return files;
-  };
-  /**
-   * The item's outputs, declared and in `$TMPDIR/outputs/`, read from its
-   * workspace and written into its project's folder under its assets folder
-   * in one commit (project-folder.ts); null when there are none; the
-   * folder's refusal of the commit.
+   * The item's outputs ({@link outputsNow}), each read on its own and
+   * written into its project's folder in one commit (project-folder.ts
+   * `takeFolderFiles`), under the item's assets folder at its path from the
+   * workspace's root, or under `$TMPDIR/outputs/`; null when there are none.
+   * Links are not read.
    */
   const copyOutputs = async (
     workspace: WorkspaceRow,
     item: WorkItemRow & { projectId: string }
   ) => {
     const folder = outputsFolder(item);
+    const { declared, remade, scratch } = await outputsNow(workspace, item);
     const files: { path: string; content: Uint8Array }[] = [];
-    for (const output of db.workItemOutputs(item.id)) {
-      files.push(...(await outputFiles(workspace, item, output, folder)));
+    const add = (path: string, content: Uint8Array | undefined): void => {
+      if (content) {
+        files.push({ path: `${folder}/${path}`, content });
+      }
+    };
+    const read = async (from: string, named: string): Promise<Uint8Array> =>
+      Buffer.from(
+        await printed(
+          workspace,
+          item,
+          `base64 < ${from}`,
+          `${named} could not be read`
+        ),
+        "base64"
+      );
+    for (const { link, path } of declared) {
+      add(path, link ? undefined : await read(shellQuote(path), path));
     }
-    files.push(...(await scratchOutputFiles(workspace, item, folder)));
+    for (const { link, path } of scratch) {
+      if (link) {
+        continue;
+      }
+      add(
+        path,
+        isHostFolder(workspace)
+          ? await workspaces.outputRead(workspace, path)
+          : await read(
+              `"$TMPDIR/${OUTPUTS_DIR}/"${shellQuote(path)}`,
+              `${SCRATCH_OUTPUTS}${path}`
+            )
+      );
+    }
     if (files.length === 0) {
       return null;
     }
-    return await writeFolderFiles(item.projectId, files, {
+    const taken = await takeFolderFiles(item.projectId, files, {
       author: { name: item.title },
       message: `assets: ${item.taskId ? `outputs of ${item.taskId}, attempt ${shortId(item.id)}` : `outputs of work item ${shortId(item.id)}`}`,
     });
+    return isProblem(taken) ? taken : { ...taken, remade };
+  };
+  /** The report's lines on outputs as the project's folder took them ({@link copyOutputs}): each path it holds, and each it turned down. */
+  const copiedLine = (
+    projectId: string,
+    { commits, refused, remade }: FolderTaken & { remade: readonly string[] }
+  ): { ok: boolean; line: string; paths: string[] } => {
+    const turnedDown =
+      refused.length > 0
+        ? `\n\n${workWords.outputsTurnedDown(refused)}\n${workWords.outputsStillThere}`
+        : "";
+    if (!commits) {
+      return { ok: false, line: turnedDown, paths: [] };
+    }
+    // Absolute, as the project's workspaces on the hub's machine read them
+    // (core workspace-policy.ts `projectFolder`); a delegate on any machine
+    // reads them by the folder path with `folder_read`.
+    const root = storedProjectRoot({ id: projectId });
+    return {
+      ok: refused.length === 0,
+      paths: commits.paths,
+      line: `\n\nOutputs, copied into the project's folder ${commits.changed ? `at ${shortSha(commits.sha)}` : "(already there, unchanged)"}, readable by the project's delegates (on the hub's machine at these paths, on any machine with folder_read and the path after ${root}/):\n${commits.paths.map((path) => `- ${root}/${path}`).join("\n")}${remade.length > 0 ? `\n\n${workWords.outputsRemade(remade)}` : ""}${turnedDown}`,
+    };
   };
   /**
    * Copies the item's outputs from its workspace into its project's folder,
    * under `assets/<task or item>/` ({@link copyOutputs}): its declared
    * outputs and whatever it left in `$TMPDIR/outputs/`. The report's lines
-   * on them, whether they arrived, and the paths they arrived at from the
-   * folder's root.
+   * on them, whether they all arrived, and the paths they arrived at from the
+   * folder's root. Those that did not are still in the workspace, whose close
+   * keeps them and tells the parent where (workspaces.ts
+   * `keepScratchOutputs`); a declared one holds the workspace, as any change
+   * does. A machine that cannot hand them over until it updates throws
+   * (workspaces.ts `OutputsWait`): the item waits for it.
    */
   const collectOutputs = async (
     workspace: WorkspaceRow,
@@ -1302,7 +1316,7 @@ export const createLandingRun = ({
     const folder = outputsFolder(item);
     const uncollected = (reason: string) => ({
       ok: false,
-      line: `\n\nOutputs not collected into ${folder}/: ${reason}`,
+      line: `\n\nOutputs not collected into ${folder}/: ${reason} ${workWords.outputsStillThere}`,
       paths: [],
     });
     try {
@@ -1310,22 +1324,14 @@ export const createLandingRun = ({
       if (!written) {
         return { ok: true, line: "", paths: [] };
       }
-      if (written instanceof ElysiaStatus) {
+      if (isProblem(written)) {
         return uncollected(written.response.detail);
       }
-      // Absolute, as the project's workspaces on the hub's machine read them
-      // (core workspace-policy.ts `projectFolder`); a delegate on any machine
-      // reads them by the folder path with `folder_read`.
-      const root = projectRoot(projectId);
-      if (root instanceof ElysiaStatus) {
-        return uncollected(root.response.detail);
-      }
-      return {
-        ok: true,
-        paths: written.paths,
-        line: `\n\nOutputs, copied into the project's folder ${written.changed ? `at ${shortSha(written.sha)}` : "(already there, unchanged)"}, readable by the project's delegates (on the hub's machine at these paths, on any machine with folder_read and the path after ${root}/):\n${written.paths.map((path) => `- ${root}/${path}`).join("\n")}`,
-      };
+      return copiedLine(projectId, written);
     } catch (error) {
+      if (error instanceof OutputsWait) {
+        throw error;
+      }
       return uncollected(
         error instanceof Error ? error.message : String(error)
       );
@@ -1449,18 +1455,23 @@ export const createLandingRun = ({
     // its workspace, $TMPDIR with it, goes once nothing holds it.
     const collected = await collectOutputs(workspace, item);
     const failure = failureOf(landing, collected);
+    const earlier = earlierBlock(
+      (db.workItemTexts(item.id).handedIn ?? []).slice(0, -1),
+      submission
+    );
     const body = finishedReport(
       submission.summary,
       landing,
       collected,
-      `${isHostFolder(workspace) ? "" : await reportedChanges(workspace, item, landing)}${acceptanceBlock(submission.acceptance)}${findingsBlock(submission.findings)}`
+      `${isHostFolder(workspace) ? "" : await reportedChanges(workspace, item, landing)}${acceptanceBlock(submission.acceptance)}${findingsBlock(submission.findings)}${earlier}`
     );
     const ended = finish(db.workItem(item.id) ?? item, {
       ...(failure ? { state: "failed", error: failure } : { state: "done" }),
       result: body,
       summary: submission.summary,
       headline: submission.headline,
-      digest: `${submission.summary.trim()}\n${landing.line}${collected.line}`,
+      digest: `${submission.summary.trim()}\n${landing.line}${collected.line}${earlier}`,
+      handedIn: null,
       ...landedFields(landing),
       ...LANDING_ENDED,
     });
@@ -1540,8 +1551,9 @@ export const createLandingRun = ({
   /**
    * A host-scope item's finish_item: no clone, so no landing and no
    * diffstat; its report and its `$TMPDIR/outputs/` are the whole of it, a
-   * link or a file past the folder's limit there sent back first
-   * ({@link outputsProblem}).
+   * link or a file the folder does not take there sent back first
+   * ({@link outputsProblem}). Files its machine cannot hand over yet send it
+   * back too, nothing lost and nothing failed.
    */
   const reportHost = async (
     item: WorkItemRow,
@@ -1553,10 +1565,21 @@ export const createLandingRun = ({
     if (unready) {
       return unready;
     }
-    return await reportLanding(item, row, workspace, submission, {
-      kind: "done",
-      line: "Nothing landed: it ran with host scope.",
-    });
+    try {
+      return await reportLanding(item, row, workspace, submission, {
+        kind: "done",
+        line: "Nothing landed: it ran with host scope.",
+      });
+    } catch (error) {
+      if (!(error instanceof OutputsWait)) {
+        throw error;
+      }
+      endLanding(item.id);
+      return {
+        done: false,
+        text: `Not finished: ${error.message} Call finish_item again then.`,
+      };
+    }
   };
   /**
    * {@link settleLanding}'s run: a landing refused before it starts

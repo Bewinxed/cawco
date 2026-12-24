@@ -21,6 +21,11 @@
  * of the folder. Writes and deletes are commits, taken one at a time per
  * project: a promise chain per project keeps two commits from interleaving.
  *
+ * Sessions commit in the folder too, with their own git, at any moment. The
+ * hub's commit is built beside theirs, and moves HEAD and the index they
+ * share together, under git's own lock ({@link commitPaths}), so neither
+ * loses the other's files.
+ *
  * Every git call runs with the hub's own identity (`-c user.name/user.email`,
  * never written to any config) and without the machine's global or system git
  * config, so an operator's signing key, hooks or aliases never reach it.
@@ -28,6 +33,7 @@
 
 import type { Stats } from "node:fs";
 import {
+  copyFile,
   lstat,
   readdir,
   readFile,
@@ -37,6 +43,7 @@ import {
   rmdir,
   stat,
   unlink,
+  writeFile,
 } from "node:fs/promises";
 import { devNull } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
@@ -54,7 +61,11 @@ import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
 import { projectRulesWords } from "@cawco/core/words/project-rules";
 import { projectTrashWords } from "@cawco/core/words/project-trash";
+import { workWords } from "@cawco/core/words/work";
+import { FOLDER_FILE_LIMIT } from "@cawco/core/workspace/controls";
 import { resolveReal } from "@cawco/core/workspace-judge";
+import { systemProgram } from "@cawco/core/workspace-needs";
+import { Effect, Schedule } from "effect";
 import { Elysia, ElysiaStatus, problem, t, type UnwrapSchema } from "elysia";
 import { fileTypeFromBlob } from "file-type";
 import {
@@ -85,13 +96,6 @@ export const areaFolder = (areaId: string): string => `${AREA_KEY}${areaId}`;
 
 /** What forgetting a project set aside, kept rather than erased (project-trash.ts). */
 export const PROJECT_TRASH_DIR = join(PROJECTS_DIR, ".trash");
-
-/**
- * Reads and writes stop here, text or bytes: the folder is a git repository
- * whose every version the hub keeps, read whole. A design system's fonts
- * (woff2, tens of KiB) and images fit; heavier media are not the folder's.
- */
-export const FOLDER_FILE_LIMIT = 1024 * 1024;
 
 /** How a write's content is given: words as they are, or bytes as base64 (a font, an image). */
 export const FOLDER_ENCODINGS = ["utf8", "base64"] as const;
@@ -440,8 +444,17 @@ const gitEnv = (): Record<string, string> => {
   return gitEnvironment;
 };
 
-/** One git command against a project folder; answers its exit code and output. */
-const run = async (root: string, args: string[]) => {
+/**
+ * One git command against a project folder; answers its exit code and
+ * output. `env` is added to its environment. `stdin` names a file it reads:
+ * paths go to git that way, since a change of thousands of files is longer
+ * than one command line may be.
+ */
+const run = async (
+  root: string,
+  args: string[],
+  { env, stdin }: { env?: Record<string, string>; stdin?: string } = {}
+) => {
   if (!Bun.which("git")) {
     return problem(503, {
       code: "folder-git-missing",
@@ -451,6 +464,7 @@ const run = async (root: string, args: string[]) => {
   }
   const ran = await runLive(
     [
+      ...(stdin ? [systemProgram("sh"), "-c", 'exec "$@" < "$0"', stdin] : []),
       "git",
       ...SAFE_GIT_FLAGS,
       `--git-dir=${join(root, ".git")}`,
@@ -467,7 +481,7 @@ const run = async (root: string, args: string[]) => {
       "core.quotePath=false",
       ...args,
     ],
-    { cwd: root, env: gitEnv() }
+    { cwd: root, env: { ...gitEnv(), ...env } }
   );
   switch (ran.kind) {
     case "answered":
@@ -484,8 +498,12 @@ const run = async (root: string, args: string[]) => {
 };
 
 /** {@link run}, refusing with the first line of git's own words when it fails. */
-const git = async (root: string, args: string[]) => {
-  const result = await run(root, args);
+const git = async (
+  root: string,
+  args: string[],
+  how?: Parameters<typeof run>[2]
+) => {
+  const result = await run(root, args, how);
   if (result instanceof ElysiaStatus) {
     return result;
   }
@@ -508,13 +526,8 @@ const putBack = <R extends AnyProblem>(refused: R, asWas: string) =>
       })
     : refused;
 
-const head = async (root: string) => {
-  const out = await git(root, ["rev-parse", "HEAD"]);
-  return out instanceof ElysiaStatus ? out : out.trim();
-};
-
-/** `Name <email>` git accepts: no angle brackets or control characters in the name. */
-const signature = (author: FolderAuthor): string => {
+/** A commit's author as git reads one from its environment: no angle brackets or control characters in the name. */
+const authorEnv = (author: FolderAuthor): Record<string, string> => {
   const name = [...author.name]
     .filter((char) => !hasControl(char))
     .join("")
@@ -522,7 +535,7 @@ const signature = (author: FolderAuthor): string => {
     .trim();
   const email =
     author.email && EMAIL.test(author.email) ? author.email : NO_REPLY;
-  return `${name || YOU.name} <${email}>`;
+  return { GIT_AUTHOR_NAME: name || YOU.name, GIT_AUTHOR_EMAIL: email };
 };
 
 /** The commit message a caller asked for, trimmed; undefined for none, so the hub names the change. */
@@ -531,67 +544,210 @@ const askedMessage = (message: string | undefined) => {
   return trimmed || undefined;
 };
 
+/** The paths a change touches, each from the folder's root: the files it wrote, and those it took out. */
+interface Touched {
+  deletes: string[];
+  writes: string[];
+}
+
+/** Another git held a lock of the folder's, or moved HEAD, as this one ran: git's own words for either. */
+const COLLIDED = /\.lock': File exists|cannot lock ref/u;
+
+/** Git holds the locks a commit takes for milliseconds. One still held after {@link QUIET_MS} is no commit under way: its git was killed. */
+const besideOthers = Schedule.spaced("50 millis").pipe(
+  Schedule.upTo({ duration: QUIET_MS })
+);
+
+/** `step`, run again while another git in the folder is in its way; the refusal of the last try when it stays there. */
+const pastOthers = <T>(step: () => Promise<T>): Promise<T> =>
+  Effect.runPromise(
+    Effect.promise(step).pipe(
+      Effect.flatMap((done) =>
+        isProblem(done) && COLLIDED.test(done.response.detail)
+          ? Effect.fail(done)
+          : Effect.succeed(done)
+      ),
+      Effect.retry(besideOthers),
+      Effect.catch((refused) => Effect.succeed(refused))
+    )
+  );
+
 /**
- * Stages `rels` with `stage`, then commits those paths alone. Content that is
- * already what HEAD holds makes no commit and answers HEAD.
+ * `touched` put into an index as the work tree has it: each written file
+ * added, each taken-out one removed. It is `git update-index`, which takes a
+ * path it is given: `git add` refuses one a `.gitignore` covers, and a
+ * delegate's outputs can hold a `.gitignore` of their own. `index` is one of
+ * the hub's own, whose lock no other git takes.
+ */
+const intoIndex = async (root: string, touched: Touched, index: string) => {
+  const list = join(root, ".git", "cawco-paths");
+  for (const [rels, how] of [
+    [touched.deletes, ["--force-remove"]],
+    [touched.writes, ["--add", "--replace"]],
+  ] as const) {
+    if (rels.length === 0) {
+      continue;
+    }
+    await writeFile(list, rels.map((rel) => `${rel}\0`).join(""));
+    const put = await git(root, ["update-index", ...how, "-z", "--stdin"], {
+      stdin: list,
+      env: { GIT_INDEX_FILE: index },
+    });
+    if (put instanceof ElysiaStatus) {
+      return put;
+    }
+  }
+};
+
+/**
+ * The tree of commit `base` with `touched` as the work tree has it, and
+ * whether that is `base`'s own tree. Made in an index of the hub's own,
+ * which no other git reads or locks; one project's turn uses it at a time,
+ * so what a hub that died left of it is cleared here.
+ */
+const treeWith = async (root: string, base: string, touched: Touched) => {
+  const index = join(root, ".git", "cawco-index");
+  const env = { GIT_INDEX_FILE: index };
+  await rm(`${index}.lock`, { force: true });
+  const read = await git(root, ["read-tree", base], { env });
+  if (read instanceof ElysiaStatus) {
+    return read;
+  }
+  const put = await intoIndex(root, touched, index);
+  if (put) {
+    return put;
+  }
+  const tree = await git(root, ["write-tree"], { env });
+  if (tree instanceof ElysiaStatus) {
+    return tree;
+  }
+  const had = await git(root, ["rev-parse", `${base}^{tree}`]);
+  return had instanceof ElysiaStatus
+    ? had
+    : { tree: tree.trim(), same: tree === had };
+};
+
+/** What the hub writes in an `index.lock` of its own: one a hub that died left behind is known by it, and taken over. */
+const HUB_LOCK = "cawco";
+
+/**
+ * `work` while the hub holds the folder's `index.lock`, git's own claim on
+ * the index: no other git writes the index meanwhile. Refused as git refuses
+ * it while another holds it.
+ */
+const holdingIndex = async <T>(root: string, work: () => Promise<T>) => {
+  const lock = join(root, ".git", "index.lock");
+  try {
+    await writeFile(lock, HUB_LOCK, { flag: "wx" });
+  } catch (error) {
+    if (errnoCode(error) !== "EEXIST") {
+      throw error;
+    }
+    if ((await readFile(lock, "utf8").catch(noop)) !== HUB_LOCK) {
+      return problem(500, {
+        code: "folder-git-failed",
+        detail: `Another git is at work in the project folder: Unable to create '${lock}': File exists.`,
+      });
+    }
+  }
+  try {
+    return await work();
+  } finally {
+    await rm(lock, { force: true });
+  }
+};
+
+/**
+ * Moves HEAD from `at` to `sha`, a commit of `touched` on it, and the
+ * folder's index with it, under the index's lock. Both or neither, as a
+ * session sees them: its `git commit` writes the whole index as the next
+ * tree, so an index without files HEAD has would take them out again. (Files
+ * staged ahead of the commit, with no lock across the two, were lost so to
+ * sessions committing in a loop: git reads the index before it locks it, and
+ * wrote back the one it had read.)
+ */
+const moveHead = (
+  root: string,
+  touched: Touched,
+  { at, message, sha }: { at: string; message: string; sha: string }
+) =>
+  holdingIndex(root, async () => {
+    const index = join(root, ".git", "index");
+    const next = join(root, ".git", "cawco-next-index");
+    await rm(`${next}.lock`, { force: true });
+    await copyFile(index, next);
+    const put = await intoIndex(root, touched, next);
+    if (put) {
+      return put;
+    }
+    // The index first: a hub that dies between the two leaves the files
+    // staged, which harms nothing.
+    await rename(next, index);
+    const moved = await git(root, [
+      "update-ref",
+      "-m",
+      `commit: ${message.split("\n")[0]}`,
+      "HEAD",
+      sha,
+      at,
+    ]);
+    return moved instanceof ElysiaStatus ? moved : undefined;
+  });
+
+/**
+ * Commits `touched` alone, as the work tree has it, on top of HEAD. `was` is
+ * HEAD from before the files were placed: `changed` says whether it held
+ * them so already, in which case nothing is committed.
+ *
+ * A session may run git in the folder at any moment. So the commit is built
+ * from an index of the hub's own ({@link treeWith}) and put at HEAD only
+ * while HEAD is the commit it was built on ({@link moveHead}); when a
+ * session's commit came first, it is built again on that one. When that
+ * commit took these very files, HEAD holds them and the write has succeeded,
+ * whoever's commit carried it.
  */
 const commitPaths = async (
   root: string,
-  rels: string[],
-  stage: string[],
+  was: string,
+  touched: Touched,
   message: string,
   author: FolderAuthor
 ) => {
-  const staging = await git(root, stage);
-  if (staging instanceof ElysiaStatus) {
-    return staging;
+  const first = await treeWith(root, was, touched);
+  if (first instanceof ElysiaStatus) {
+    return first;
   }
-  const staged = await run(root, [
-    "diff",
-    "--cached",
-    "--quiet",
-    "--",
-    ...rels,
-  ]);
-  if (staged instanceof ElysiaStatus) {
-    return staged;
-  }
-  if (staged.code !== 0 && staged.code !== 1) {
-    return problem(500, {
-      code: "folder-git-failed",
-      detail: `git diff failed in the project folder: ${staged.stderr.trim()}`,
-    });
-  }
-  if (staged.code === 1) {
-    const committed = await git(root, [
-      "commit",
-      "-q",
-      `--author=${signature(author)}`,
-      "-m",
-      message,
-      "--",
-      ...rels,
-    ]);
-    if (committed instanceof ElysiaStatus) {
-      return committed;
+  const committed = await pastOthers(async () => {
+    const at = await headCommit(root);
+    const now = at === was ? first : await treeWith(root, at, touched);
+    if (now instanceof ElysiaStatus) {
+      return now;
     }
+    if (now.same) {
+      return { sha: at, changed: !first.same };
+    }
+    const made = await git(
+      root,
+      ["commit-tree", now.tree, "-p", at, "-m", message],
+      { env: authorEnv(author) }
+    );
+    if (made instanceof ElysiaStatus) {
+      return made;
+    }
+    const sha = made.trim();
+    const kept = await moveHead(root, touched, { at, message, sha });
+    return kept ?? { sha, changed: true };
+  });
+  if (!(committed instanceof ElysiaStatus) && committed.changed) {
+    // What `git commit` does after each commit, and the commands above do
+    // not: the folder's loose objects packed once there are many.
+    // The commit stands whatever that answers.
+    await run(root, ["maintenance", "run", "--auto", "--quiet"]).then(
+      noop,
+      noop
+    );
   }
-  const sha = await head(root);
-  return sha instanceof ElysiaStatus
-    ? sha
-    : { sha, changed: staged.code === 1 };
-};
-
-/** {@link commitPaths} for one path. */
-const commit = async (
-  root: string,
-  rel: string,
-  stage: string[],
-  message: string,
-  author: FolderAuthor
-) => {
-  const done = await commitPaths(root, [rel], stage, message, author);
-  return done instanceof ElysiaStatus ? done : { path: rel, ...done };
+  return committed;
 };
 
 // --- one project at a time ---------------------------------------------------
@@ -1570,20 +1726,34 @@ const writeTo = (projectId: string, message: string | undefined) => {
   return root instanceof ElysiaStatus ? root : { asked, root };
 };
 
-/** `work` in the project's turn, once its folder is made ({@link prepare}). */
+/** `work` in the project's turn, once its folder is made ({@link prepare}), given the folder's HEAD as the turn begins. */
 const inFolderTurn = <T>(
   projectId: string,
   root: string,
-  work: () => Promise<T>
+  work: (was: string) => Promise<T>
 ) =>
   projectTurns.run(projectId, async () => {
     const prepared = await prepare(projectId, root);
-    return prepared instanceof ElysiaStatus ? prepared : await work();
+    return prepared instanceof ElysiaStatus
+      ? prepared
+      : await work(await headCommit(root));
   });
 
 /** Unstages `rels` whatever git answers: a reset that fails, or that the folder refuses, leaves the index as it was. */
-const unstage = (root: string, rels: string[]): Promise<void> =>
-  run(root, ["reset", "-q", "--", ...rels]).then(noop, noop);
+const unstage = async (root: string, rels: string[]): Promise<void> => {
+  const list = join(root, ".git", "cawco-paths");
+  await writeFile(list, rels.map((rel) => `${rel}\0`).join(""))
+    .then(() =>
+      pastOthers(() =>
+        git(
+          root,
+          ["reset", "-q", "--pathspec-from-file=-", "--pathspec-file-nul"],
+          { stdin: list }
+        )
+      )
+    )
+    .then(noop, noop);
+};
 
 /**
  * `steps` against the folder, `putAllBack` run when one of them refuses or
@@ -1643,7 +1813,7 @@ export const writeFolderFile = async (
     return to;
   }
   const { asked, root } = to;
-  const written = await inFolderTurn(projectId, root, async () => {
+  const written = await inFolderTurn(projectId, root, async (was) => {
     const stale =
       options.read === undefined
         ? undefined
@@ -1680,15 +1850,16 @@ export const writeFolderFile = async (
       }
       await unstage(root, [rel]);
     };
-    return await orPutBack(restore, `${rel} is as it was.`, () =>
-      commit(
+    return await orPutBack(restore, `${rel} is as it was.`, async () => {
+      const done = await commitPaths(
         root,
-        rel,
-        ["add", "-A", "--", rel],
+        was,
+        { deletes: [], writes: [rel] },
         message,
         options.author ?? YOU
-      )
-    );
+      );
+      return done instanceof ElysiaStatus ? done : { path: rel, ...done };
+    });
   });
   if (written instanceof ElysiaStatus) {
     return written;
@@ -1783,15 +1954,19 @@ const fileToDelete = async (root: string, rel: string) => {
   return target;
 };
 
+/** Refuses `rel`: a file sits where a folder of its path would be. */
+const underFile = (rel: string) =>
+  problem(409, {
+    code: "folder-write-under-file",
+    detail: `A file sits where ${dirname(rel)} would be a folder, so ${rel} cannot be written.`,
+  });
+
 /** Makes the folder `rel` (at `abs`) is written in; refused when a file sits where it would be. */
 const parentFolder = (abs: string, rel: string) =>
   makeFolder(dirname(abs)).catch((error: unknown) => {
     const code = errnoCode(error);
     if (code === "EEXIST" || code === "ENOTDIR") {
-      return problem(409, {
-        code: "folder-write-under-file",
-        detail: `A file sits where ${dirname(rel)} would be a folder, so ${rel} cannot be written.`,
-      });
+      return underFile(rel);
     }
     throw error;
   });
@@ -1869,6 +2044,156 @@ export const writeFolderFiles = (
   options: FolderWriteOptions & { message: string }
 ) => changeFolderFiles(projectId, { writes: files, deletes: [] }, options);
 
+/** Hears a file a change leaves out, and why its place refused it. */
+type PassOver = (path: string, why: string) => void;
+
+/** A file the folder did not take, and why. */
+export interface FolderRefused {
+  path: string;
+  why: string;
+}
+
+/** What {@link takeFolderFiles} came to: `commits`, of what the folder took, undefined when it took none; and each file it did not take. */
+export interface FolderTaken {
+  commits?: FolderCommits;
+  refused: FolderRefused[];
+}
+
+/** Why the folder takes no file of `bytes` bytes at `path`, wherever it would stand; nothing when it takes one. */
+const unfitFile = (path: string, bytes: number): string | undefined => {
+  // The first is a name decoded with a byte lost, the second one listed so
+  // its machine finds it by that byte (core `OutputListed`).
+  if (path.includes("\uFFFD") || !path.isWellFormed()) {
+    return workWords.outputNameUnread;
+  }
+  const rel = folderPath(path);
+  if (rel instanceof ElysiaStatus) {
+    return rel.response.detail;
+  }
+  return bytes > FOLDER_FILE_LIMIT
+    ? `it is ${size(bytes)}, and a file there stops at ${size(FOLDER_FILE_LIMIT)}`
+    : undefined;
+};
+
+/**
+ * Which of `files` project `projectId`'s folder does not take, and why:
+ * its size, its name, or what stands at its place (a folder there, a file
+ * where a folder of its path would be). Read and nothing written, so a
+ * finish_item names them while the delegate can still act.
+ */
+export const folderRefuses = async (
+  projectId: string,
+  files: readonly { path: string; size: number }[]
+) => {
+  const root = await forReading(projectId);
+  if (root instanceof ElysiaStatus) {
+    return root;
+  }
+  const refused: FolderRefused[] = [];
+  for (const { path, size: bytes } of files) {
+    const why = unfitFile(path, bytes) ?? (await placeRefuses(root, path));
+    if (why) {
+      refused.push({ path, why });
+    }
+  }
+  return refused;
+};
+
+/** Why no file can stand at `rel` as the folder is now, or nothing. */
+const placeRefuses = async (
+  root: string,
+  rel: string
+): Promise<string | undefined> => {
+  const target = await fileToWrite(root, rel);
+  if (target instanceof ElysiaStatus) {
+    return target.response.detail;
+  }
+  for (
+    let above = dirname(target.abs);
+    within(root, above) && above !== root;
+    above = dirname(above)
+  ) {
+    const there = await lstatIfThere(above);
+    if (there) {
+      return there.isDirectory() ? undefined : underFile(rel).response.detail;
+    }
+  }
+};
+
+/**
+ * Writes what the folder takes of `files` in one commit, as {@link
+ * writeFolderFiles} does, and answers the rest with why ({@link
+ * FolderTaken}): a file it cannot take holds back no other.
+ */
+export const takeFolderFiles = async (
+  projectId: string,
+  files: readonly { path: string; content: Uint8Array }[],
+  options: { author: FolderAuthor; message: string }
+) => {
+  const refused: FolderRefused[] = [];
+  const fit = files.filter(({ path, content }) => {
+    const why = unfitFile(path, content.byteLength);
+    if (why) {
+      refused.push({ path, why });
+    }
+    return !why;
+  });
+  if (fit.length === 0) {
+    const none: FolderTaken = { refused };
+    return none;
+  }
+  const checked = changeAsked({ ...options, deletes: [], writes: fit });
+  if (checked instanceof ElysiaStatus) {
+    return checked;
+  }
+  const root = projectRoot(projectId);
+  if (root instanceof ElysiaStatus) {
+    return root;
+  }
+  const commits = await inFolderTurn(projectId, root, (was) =>
+    changeCommitted(
+      root,
+      was,
+      checked,
+      options.author,
+      undefined,
+      (path, why) => refused.push({ path, why })
+    )
+  );
+  if (commits instanceof ElysiaStatus) {
+    return commits;
+  }
+  tellCommitted(projectId, {
+    written: commits.changed ? commits.paths : [],
+    deleted: [],
+  });
+  const took: FolderTaken = {
+    refused,
+    ...(commits.paths.length > 0 ? { commits } : {}),
+  };
+  return took;
+};
+
+/** The files of `files` project `projectId`'s folder does not hold with those very bytes: what is left to copy. */
+export const folderLacks = async <F extends { path: string; sha256?: string }>(
+  projectId: string,
+  files: readonly F[]
+) => {
+  const root = await forReading(projectId);
+  if (root instanceof ElysiaStatus) {
+    return root;
+  }
+  const held = await eachFile(files, async ({ path, sha256 }) => {
+    if (sha256 === undefined || unfitFile(path, 0)) {
+      return false;
+    }
+    const at = join(root, path);
+    const there = await lstatIfThere(at);
+    return there?.isFile() === true && sha256Of(await readFile(at)) === sha256;
+  });
+  return files.filter((_file, index) => !held[index]);
+};
+
 /** Takes `rel` out of the tree, keeping in `before` what it held so a failed commit can put it back. */
 const removeFile = async (
   root: string,
@@ -1889,18 +2214,23 @@ const removeFile = async (
 /**
  * Puts each of `change`'s writes in place and takes each delete out,
  * keeping in `before` what they held; with `exclusive`, each write's place
- * is claimed again once all are in. The first refusal is answered.
+ * is claimed again once all are in. The first refusal is answered, or with
+ * `passOver` told to it, the file left out.
  */
 const placeChange = async (
   root: string,
   change: { deletes: string[]; writes: { bytes: Uint8Array; rel: string }[] },
   before: Map<string, Buffer | undefined>,
-  exclusive: Exclusive | undefined
+  exclusive: Exclusive | undefined,
+  passOver: PassOver | undefined
 ) => {
   for (const { rel, bytes } of change.writes) {
     const put = await putFile(root, rel, bytes, before, exclusive);
     if (put instanceof ElysiaStatus) {
-      return put;
+      if (!passOver) {
+        return put;
+      }
+      passOver(rel, put.response.detail);
     }
   }
   for (const rel of change.deletes) {
@@ -1990,29 +2320,52 @@ type ChangeChecked = Exclude<ReturnType<typeof changeAsked>, AnyProblem>;
 
 /**
  * A checked change ({@link changeAsked}) placed and committed, inside the
- * project's turn; a failure puts every file back as it was.
+ * project's turn, whose HEAD at its start is `was`; a failure puts every
+ * file back as it was. With `passOver`, a file whose place refuses it is
+ * told to that and the others are committed.
  */
 const changeCommitted = (
   root: string,
+  was: string,
   change: ChangeChecked,
   author: FolderAuthor,
-  exclusive: Exclusive | undefined
+  exclusive?: Exclusive,
+  passOver?: PassOver
 ) => {
   const rels = [...change.writes.map((write) => write.rel), ...change.deletes];
+  /** The writes passed over. */
+  const passed = new Set<string>();
   /** What each path held before, to put back if anything fails. */
   const before = new Map<string, Buffer | undefined>();
   return orPutBack(
     () => putBackAll(root, rels, before),
     `${rels.join(", ")} are as they were.`,
     async () => {
-      const placed = await placeChange(root, change, before, exclusive);
+      const placed = await placeChange(
+        root,
+        change,
+        before,
+        exclusive,
+        passOver &&
+          ((path, why) => {
+            passed.add(path);
+            passOver(path, why);
+          })
+      );
       if (placed instanceof ElysiaStatus) {
         return placed;
       }
+      const writes = change.writes
+        .map((write) => write.rel)
+        .filter((rel) => !passed.has(rel));
+      if (writes.length + change.deletes.length === 0) {
+        const none: FolderCommits = { changed: false, paths: [], sha: was };
+        return none;
+      }
       const done = await commitPaths(
         root,
-        rels,
-        ["add", "-A", "--", ...rels],
+        was,
+        { deletes: change.deletes, writes },
         change.asked,
         author
       );
@@ -2022,7 +2375,10 @@ const changeCommitted = (
       for (const rel of change.deletes) {
         await pruneEmpty(root, dirname(join(root, rel)));
       }
-      const commits: FolderCommits = { ...done, paths: rels };
+      const commits: FolderCommits = {
+        ...done,
+        paths: [...writes, ...change.deletes],
+      };
       return commits;
     }
   );
@@ -2049,8 +2405,14 @@ export const changeFolderFiles = async (
   if (root instanceof ElysiaStatus) {
     return root;
   }
-  const commits = await inFolderTurn(projectId, root, () =>
-    changeCommitted(root, checked, options.author ?? YOU, options.exclusive)
+  const commits = await inFolderTurn(projectId, root, (was) =>
+    changeCommitted(
+      root,
+      was,
+      checked,
+      options.author ?? YOU,
+      options.exclusive
+    )
   );
   if (commits instanceof ElysiaStatus) {
     return commits;
@@ -2086,14 +2448,16 @@ export const changeFolderInTurn = async <T>(
   const done = await inFolderTurn(
     projectId,
     root,
-    async (): Promise<
+    async (
+      was
+    ): Promise<
       | {
           landed?: { checked: ChangeChecked; commits: FolderCommits };
           value: T;
         }
       | AnyProblem
     > => {
-      const decided = await decide(await headCommit(root));
+      const decided = await decide(was);
       if (isProblem(decided)) {
         return decided;
       }
@@ -2107,9 +2471,9 @@ export const changeFolderInTurn = async <T>(
       }
       const commits = await changeCommitted(
         root,
+        was,
         checked,
-        change.author ?? YOU,
-        undefined
+        change.author ?? YOU
       );
       return isProblem(commits)
         ? commits
@@ -2167,7 +2531,7 @@ export const deleteFolderFile = async (
     return to;
   }
   const { asked, root } = to;
-  const done = await inFolderTurn(projectId, root, async () => {
+  const done = await inFolderTurn(projectId, root, async (was) => {
     const target = await fileToDelete(root, rel);
     if (target instanceof ElysiaStatus) {
       return target;
@@ -2183,17 +2547,18 @@ export const deleteFolderFile = async (
       await unstage(root, [rel]);
     };
     return await orPutBack(restore, `${rel} is as it was.`, async () => {
-      const made = await commit(
+      const made = await commitPaths(
         root,
-        rel,
-        ["rm", "-q", "--cached", "--ignore-unmatch", "--", rel],
+        was,
+        { deletes: [rel], writes: [] },
         message,
         options.author ?? YOU
       );
-      if (!(made instanceof ElysiaStatus)) {
-        await pruneEmpty(root, dirname(abs));
+      if (made instanceof ElysiaStatus) {
+        return made;
       }
-      return made;
+      await pruneEmpty(root, dirname(abs));
+      return { path: rel, ...made };
     });
   });
   if (done instanceof ElysiaStatus) {
@@ -2234,7 +2599,7 @@ export const moveFolderFile = async (
     return into;
   }
   const { asked, root } = into;
-  const moved = await inFolderTurn(projectId, root, async () => {
+  const moved = await inFolderTurn(projectId, root, async (was) => {
     const target = await fileToTake(root, from);
     if (target instanceof ElysiaStatus) {
       return target;
@@ -2263,12 +2628,15 @@ export const moveFolderFile = async (
         if (put instanceof ElysiaStatus) {
           return put;
         }
-        before.set(source, bytes);
-        await unlink(source);
+        // Moved onto itself, it is written where it is.
+        if (from !== to) {
+          before.set(source, bytes);
+          await unlink(source);
+        }
         const done = await commitPaths(
           root,
-          [from, to],
-          ["add", "-A", "--", from, to],
+          was,
+          { deletes: from === to ? [] : [from], writes: [to] },
           asked ?? `Move ${from} to ${to}`,
           options.author ?? YOU
         );

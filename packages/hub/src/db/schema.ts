@@ -243,6 +243,7 @@ import {
   WatchSettingsSchema,
   WatchSyncSchema,
   WorkItemSubmissionSchema,
+  WorkItemSubmissionsSchema,
   WorkOriginSchema,
   WorkspaceStateSchema,
 } from "./stored-shapes";
@@ -2403,6 +2404,14 @@ export const workItemTexts = sqliteTable("work_item_texts", {
    * line, written when it lands.
    */
   digest: text("digest"),
+  /**
+   * Every distinct `finish_item` its session called that its parent has not
+   * heard, oldest first: one sent back (its landing failed, a check held it,
+   * its session is being stopped) stays here, so the report that does go out
+   * carries it (landing-run.ts `earlierBlock`). Null once a report carried
+   * them.
+   */
+  handedIn: storedJson(WorkItemSubmissionsSchema)("handed_in"),
 });
 
 /**

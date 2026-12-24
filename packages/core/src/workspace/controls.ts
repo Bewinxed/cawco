@@ -396,14 +396,14 @@ export const CONTROL_WORKSPACE_ARCHIVE = "workspaceArchive";
 export const CONTROL_WORKSPACE_DISCARD = "workspaceDiscard";
 
 /**
- * The files of a closing workspace's `$TMPDIR/outputs/` ({@link OUTPUTS_DIR}),
- * read on its machine's host as {@link CONTROL_WORKSPACE_ARCHIVE} reads its
+ * What a closing workspace's `$TMPDIR/outputs/` ({@link OUTPUTS_DIR}) holds,
+ * listed on its machine's host as {@link CONTROL_WORKSPACE_ARCHIVE} reads its
  * copy: its boundary killed first with every process in it, never started
  * (one that is down, or cannot start, stays down), so nothing writes the
- * folder while it is read, and no link in it is followed. The hub sends it as
- * a workspace closes, before the archive, and keeps the files in the
- * project's folder (hub workspaces.ts `keepScratchOutputs`). Args
- * `[WorkspaceRef]`; answers {@link WorkspaceOutputs}. Only the hub sends it.
+ * folder from here on, and no link in it is followed. The hub sends it as a
+ * workspace closes, before the archive, then reads each file it keeps on its
+ * own ({@link CONTROL_OUTPUT_READ}; hub workspaces.ts `keepScratchOutputs`).
+ * Args `[WorkspaceRef]`; answers {@link OutputsListed}. Only the hub sends it.
  */
 export const CONTROL_WORKSPACE_OUTPUTS = "workspaceOutputs";
 
@@ -425,35 +425,88 @@ export const CONTROL_SESSION_SERVERS = "sessionServers";
 export const CONTROL_WORKSPACE_CLONES = "workspaceClones";
 
 /**
- * The files of a host-scope delegate's `$TMPDIR/outputs/` ({@link
- * OUTPUTS_DIR}): its host workspace's scratch dir, which its session's
- * commands get as `TMPDIR` though they run on the host
- * (`SpawnPayload.hostScratch`). Read as they stand, no link followed and
- * nothing stopped: the folder is the delegate's alone, and its session is
- * the machine's own. The hub sends it as the item finishes and as its host
- * workspace settles (hub landing-run.ts `scratchOutputFiles`,
- * `keepScratchOutputs`). Args `[{ id, read }]`, the host workspace's id:
- * with `read`, answers {@link WorkspaceOutputs}, each regular file with its
- * bytes; without, `{ listed: HostOutputListed[] }`, each file and link with
- * its size alone, for the hub's checks before it copies. Only the hub sends
- * it.
+ * What a host-scope delegate's `$TMPDIR/outputs/` ({@link OUTPUTS_DIR})
+ * holds: its host workspace's scratch dir, which its session's commands get
+ * as `TMPDIR` though they run on the host (`SpawnPayload.hostScratch`).
+ * Listed as it stands, no link followed and nothing stopped: the folder is
+ * the delegate's alone, and its session is the machine's own. The hub sends
+ * it as the item finishes and as its host workspace settles (hub
+ * workspaces.ts `hostOutputs`), then reads each file on its own
+ * ({@link CONTROL_OUTPUT_READ}). Args `[{ id }]`, the host workspace's id;
+ * answers {@link OutputsListed}. Only the hub sends it.
  */
 export const CONTROL_HOST_OUTPUTS = "hostOutputs";
 
-/** One entry of a host-scope delegate's `$TMPDIR/outputs/` as {@link CONTROL_HOST_OUTPUTS} lists it: its path under `outputs/`, whether it is a link, and its size (a link's 0). */
-export interface HostOutputListed {
+/**
+ * The bytes of one file of a workspace's `$TMPDIR/outputs/`, by the path its
+ * listing gave it, no link followed: one file a call, so a folder of any
+ * size is read by calls that each answer soon. Asked of a clone only once
+ * {@link CONTROL_WORKSPACE_OUTPUTS} ended its boundary. An agent that does
+ * not know it leaves the files where they are, and the close waits for its
+ * update. Args `[OutputNamed]`; answers {@link OutputRead}. Only the hub
+ * sends it.
+ */
+export const CONTROL_OUTPUT_READ = "outputRead";
+
+/**
+ * Files of a closing workspace's `$TMPDIR/outputs/` that its project's
+ * folder does not take (over its size limit, a name it refuses), copied into
+ * a carry on their machine (`~/.cawco/carries`) before the scratch dir goes.
+ * A file an earlier carry of the workspace already holds as it is now is not
+ * copied again, so a close tried again makes no second copy. Args
+ * `[OutputsCarryAsk]`; answers {@link OutputsCarried}. Only the hub sends it.
+ */
+export const CONTROL_OUTPUTS_CARRY = "outputsCarry";
+
+/**
+ * One entry of a `$TMPDIR/outputs/` as its machine lists it. A name that is
+ * no UTF-8 has each byte past ASCII as a lone surrogate (agent
+ * byte-names.ts `textName`), so the machine finds the file by it again.
+ */
+export interface OutputListed {
   link: boolean;
   path: string;
+  /** Of a file no larger than {@link FOLDER_FILE_LIMIT}: its bytes' sha256, which tells one the project's folder holds already. */
+  sha256?: string;
+  /** Its bytes; a link's 0. */
   size: number;
 }
 
-/** What {@link CONTROL_HOST_OUTPUTS} answers without `read`: each file and link, with its size alone. */
-export interface HostOutputsListed {
-  listed: HostOutputListed[];
+/** What {@link CONTROL_WORKSPACE_OUTPUTS} and {@link CONTROL_HOST_OUTPUTS} answer: every file and link, by its path under `outputs/`. */
+export interface OutputsListed {
+  listed: OutputListed[];
+  /** The folders a tool makes again (`node_modules`, a cache; agent folder-inventory.ts `isRemade`), not gone into. */
+  remade?: string[];
 }
 
-/** What {@link CONTROL_HOST_OUTPUTS} answers: with `read`, each file's bytes; without, its listing. */
-export type HostOutputs = WorkspaceOutputs | HostOutputsListed;
+/** One file of workspace `id`'s `$TMPDIR/outputs/`, by its path there. */
+export interface OutputNamed {
+  id: string;
+  path: string;
+}
+
+/** What {@link CONTROL_OUTPUT_READ} answers: the file's bytes as base64, or null for one gone since it was listed. */
+export interface OutputRead {
+  content: string | null;
+}
+
+/** What {@link CONTROL_OUTPUTS_CARRY} is asked: the files of workspace `id`'s `$TMPDIR/outputs/`, by their paths there. */
+export interface OutputsCarryAsk {
+  id: string;
+  paths: string[];
+}
+
+/** What {@link CONTROL_OUTPUTS_CARRY} answers: the carries that hold the files, each file at its path under `outputs/` in one of them. */
+export interface OutputsCarried {
+  carries: string[];
+}
+
+/**
+ * The largest file a project's folder takes: the folder is a git repository
+ * whose every version the hub keeps, read whole. A design system's fonts
+ * (woff2, tens of KiB) and images fit; heavier media are not the folder's.
+ */
+export const FOLDER_FILE_LIMIT = 1024 * 1024;
 
 /**
  * A host-scope delegate's scratch dir removed, `outputs/` with it, once its
@@ -463,10 +516,9 @@ export type HostOutputs = WorkspaceOutputs | HostOutputsListed;
  */
 export const CONTROL_HOST_SCRATCH_REMOVE = "hostScratchRemove";
 
-/** What {@link CONTROL_HOST_OUTPUTS} and {@link CONTROL_HOST_SCRATCH_REMOVE} are asked: the host workspace's id; an outputs read with `read`, each file's bytes. */
+/** What {@link CONTROL_HOST_OUTPUTS} and {@link CONTROL_HOST_SCRATCH_REMOVE} are asked: the host workspace's id. */
 export interface HostScratchAsk {
   id: string;
-  read?: boolean;
 }
 
 /**
@@ -536,11 +588,6 @@ export interface OwnFolderRetired {
   /** The programs working in it, by name, when they alone keep it: it is asked again once they may have ended. */
   programs?: string[];
   stood?: FolderStood;
-}
-
-/** What {@link CONTROL_WORKSPACE_OUTPUTS} answers: each regular file, by its path under `outputs/`, with base64 of its bytes. */
-export interface WorkspaceOutputs {
-  files: { content: string; path: string }[];
 }
 
 /**
@@ -878,7 +925,7 @@ export const INPUTS_DIR = "inputs";
  * The folder in a workspace's scratch dir (its `$TMPDIR`) whose files the hub
  * copies into the item's project's folder, under its assets folder, when the
  * item finishes and again before the workspace closes (hub landing-run.ts
- * `scratchOutputs`): `$TMPDIR` goes with the workspace, and on 2026-10-25 a
+ * `outputsNow`): `$TMPDIR` goes with the workspace, and on 2026-10-25 a
  * delegate's report there went with it.
  */
 export const OUTPUTS_DIR = "outputs";

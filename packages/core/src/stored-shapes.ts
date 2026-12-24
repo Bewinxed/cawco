@@ -3863,46 +3863,6 @@ const HookDraftShape = /* @__PURE__ */ builtOnUse(() =>
 export const HookDraftSchema = HookDraftShape;
 export type HookDraftOutput = z.output<typeof HookDraftShape>;
 
-const WorkspaceOutputsShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({
-      files: z.array(z.object({ content: z.string(), path: z.string() })),
-    }),
-    "WorkspaceOutputs",
-    "packages/core/src/workspace/controls.ts"
-  )
-);
-export const WorkspaceOutputsSchema = WorkspaceOutputsShape;
-export type WorkspaceOutputsOutput = z.output<typeof WorkspaceOutputsShape>;
-
-const HostOutputListedShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({ link: z.boolean(), path: z.string(), size: z.number() }),
-    "HostOutputListed",
-    "packages/core/src/workspace/controls.ts"
-  )
-);
-export type HostOutputListedOutput = z.output<typeof HostOutputListedShape>;
-
-const HostOutputsListedShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({ listed: z.array(HostOutputListedShape.unwrap()) }),
-    "HostOutputsListed",
-    "packages/core/src/workspace/controls.ts"
-  )
-);
-export type HostOutputsListedOutput = z.output<typeof HostOutputsListedShape>;
-
-const HostOutputsShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.union([WorkspaceOutputsShape.unwrap(), HostOutputsListedShape.unwrap()]),
-    "HostOutputs",
-    "packages/core/src/workspace/controls.ts"
-  )
-);
-export const HostOutputsSchema = HostOutputsShape;
-export type HostOutputsOutput = z.output<typeof HostOutputsShape>;
-
 const HubRequestAnswerShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.union([
@@ -4834,6 +4794,53 @@ const OpenCodeGoLimitsShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export const OpenCodeGoLimitsSchema = OpenCodeGoLimitsShape;
 export type OpenCodeGoLimitsOutput = z.output<typeof OpenCodeGoLimitsShape>;
+
+const OutputReadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ content: z.string().nullable() }),
+    "OutputRead",
+    "packages/core/src/workspace/controls.ts"
+  )
+);
+export const OutputReadSchema = OutputReadShape;
+export type OutputReadOutput = z.output<typeof OutputReadShape>;
+
+const OutputsCarriedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ carries: z.array(z.string()) }),
+    "OutputsCarried",
+    "packages/core/src/workspace/controls.ts"
+  )
+);
+export const OutputsCarriedSchema = OutputsCarriedShape;
+export type OutputsCarriedOutput = z.output<typeof OutputsCarriedShape>;
+
+const OutputListedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      link: z.boolean(),
+      path: z.string(),
+      sha256: z.string().optional(),
+      size: z.number(),
+    }),
+    "OutputListed",
+    "packages/core/src/workspace/controls.ts"
+  )
+);
+export type OutputListedOutput = z.output<typeof OutputListedShape>;
+
+const OutputsListedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      listed: z.array(OutputListedShape.unwrap()),
+      remade: z.array(z.string()).optional(),
+    }),
+    "OutputsListed",
+    "packages/core/src/workspace/controls.ts"
+  )
+);
+export const OutputsListedSchema = OutputsListedShape;
+export type OutputsListedOutput = z.output<typeof OutputsListedShape>;
 
 const OwedMoveWaitShape = /* @__PURE__ */ builtOnUse(() =>
   declared(

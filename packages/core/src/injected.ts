@@ -249,7 +249,7 @@ const outputsLine = (outputs: string[] | undefined): string =>
 
 /**
  * What a session is told of `$TMPDIR/outputs/` (hub landing-run.ts
- * `scratchOutputs`): copied into its project's folder at `assets` when it
+ * `outputsNow`): copied into its project's folder at `assets` when it
  * finishes and again before its workspace goes, or, with no project, not
  * collected at all.
  */

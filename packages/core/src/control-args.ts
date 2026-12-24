@@ -151,7 +151,15 @@ const InputsPlace = union([
 /** A host-scope workspace's scratch dir, by the workspace's id. */
 const HostScratchAsk = object({
   id: pipe(text, regex(HUB_ID, controlWords.notWorkspace)),
-  read: optional(boolean()),
+});
+/** One file of a workspace's `$TMPDIR/outputs/`, by its path there. */
+const OutputNamed = object({
+  id: pipe(text, regex(HUB_ID, controlWords.notWorkspace)),
+  path: text,
+});
+const OutputsCarryAsk = object({
+  id: pipe(text, regex(HUB_ID, controlWords.notWorkspace)),
+  paths: array(text),
 });
 const OwnFolderRetire = object({
   discard: optional(pipe(text, regex(HUB_ID, controlWords.notWorkspace))),
@@ -547,6 +555,8 @@ const SCHEMAS = {
   sessionServers: tuple([named]),
   hostOutputs: tuple([HostScratchAsk]),
   hostScratchRemove: tuple([HostScratchAsk]),
+  outputRead: tuple([OutputNamed]),
+  outputsCarry: tuple([OutputsCarryAsk]),
   ownFolderRetire: tuple([OwnFolderRetire]),
   ownFoldersPoint: tuple([
     array(object({ from: optional(text), path: absolute, root: absolute })),

@@ -58,9 +58,10 @@ import { harnessNamed, isEffortLevel } from "@cawco/core/harness/kinds";
 import { LANDS_MODES, type LandsMode } from "@cawco/core/injected";
 import { isOneOf } from "@cawco/core/one-of";
 import { delegateTypesWords } from "@cawco/core/words/delegate-types";
+import { FOLDER_FILE_LIMIT } from "@cawco/core/workspace/controls";
 import { Elysia, ElysiaStatus, problem } from "elysia";
 import type { DelegateTypesShape } from "./db/delegate-types";
-import { areaFolder, FOLDER_FILE_LIMIT, projectRoot } from "./project-folder";
+import { areaFolder, projectRoot } from "./project-folder";
 import { startingSetOfLines } from "./project-starting-set";
 
 import { listOf, scalarOf } from "./task-file";
