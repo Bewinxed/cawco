@@ -153,6 +153,7 @@ import {
   type WorkItemRow,
   type WorkspaceRow,
 } from "./db/project-work";
+import type { ProjectRow } from "./db/projects";
 import type { UntoldWrite } from "./db/reach-grants";
 import type {
   DelegateCall,
@@ -197,6 +198,7 @@ import { folderPath } from "./project-folder";
 import { PROVIDER_ANSWERED } from "./provider-retries";
 import type { ProblemsOf } from "./refusal";
 import { chatPointer, chatPointerRefusal } from "./report-pointer";
+import { fits } from "./runs-on";
 import { sessionWord } from "./session-word";
 import type { Todo } from "./task-file";
 import type { Tasks } from "./tasks";
@@ -3110,17 +3112,116 @@ export const createWorkItems = ({
     );
   };
 
+  /** The problem of a delegate that names no folder on a machine its project's Runs on leaves out; nothing for any other. */
+  const machineLeftOut = (project: ProjectRow, machineId: string) => {
+    const machine = db.machineFactsOf(machineId);
+    return project.runsOn && machine && !fits(project.runsOn, machine)
+      ? problem(400, {
+          code: "work-item-machine-needs-cwd",
+          detail: workPlaceWords.leftOut(
+            project.name,
+            project.runsOn,
+            machineName(db, machineId)
+          ),
+        })
+      : undefined;
+  };
+
   /**
-   * A delegate whose brief names neither its machine nor its folder, where
-   * its parent's own folder can't take it: its parent works in no folder of
-   * the project's ({@link atHome}), or on a machine where the project's
-   * account is not signed in. It is cut from the folder picked for it
-   * (work-place.ts), or held when none can take it. A brief that names
-   * either keeps it, and one whose parent works in a folder of the
-   * project's, or in one the person started it in, is cut from that. A
-   * member of Who decides settling a card is too, wherever its writer is: it
-   * reads and answers, and a project is set up before it has a folder. A
-   * fork goes on its parent's machine alone, where its conversation is.
+   * A delegate cut from the project's folder picked for it (work-place.ts),
+   * on the machine it names when it names one. With none that can take it,
+   * its parent's own folder does when `ownTakes` it, else it is held and the
+   * person asked for a folder, on the machine it named: a session's word
+   * makes no folder of a project's (Projects spec §5.1).
+   */
+  const placedByPick = async (
+    request: WorkItemRequest,
+    parent: Parent,
+    project: ProjectRow,
+    ownTakes: (held: HeldForPlace) => boolean
+  ) => {
+    const { machineId } = request;
+    const leftOut = machineId ? machineLeftOut(project, machineId) : undefined;
+    if (leftOut) {
+      return leftOut;
+    }
+    const place = await workPlaces.pick(
+      project,
+      {
+        runsOn: machineId ?? project.runsOn,
+        near: { machineId: parent.machineId, cwd: startedInOf(parent) },
+      },
+      { kept: null, title: request.title, text: request.prompt }
+    );
+    if (place.kind === "folder") {
+      const { cwd, why } = place;
+      return { ...request, machineId: place.machineId, cwd, placeWhy: why };
+    }
+    const { held } = place;
+    if (ownTakes(held)) {
+      return request;
+    }
+    // The machine it named, by the name the person's question says.
+    const named = machineId && db.machineFactsOf(machineId)?.hostname;
+    return placeHeld(
+      project.name,
+      named ? { ...held, runsOn: named } : held,
+      held.machines.map((id) => machineName(db, id))
+    );
+  };
+
+  /** Whether the project's account is signed in on `parent`'s machine; true with none set. */
+  const accountHere = (project: ProjectRow, parent: Parent): boolean => {
+    const account = project.inEffect.account.value;
+    return (
+      !account || signedInOn(db.accounts.signins(), account, parent.machineId)
+    );
+  };
+
+  /** Whether a delegate no folder can take only reads and answers, while its project has none: it is cut from its parent's own folder. */
+  const readsOnly = (
+    request: WorkItemRequest,
+    parent: Parent,
+    held: HeldForPlace
+  ): boolean =>
+    held.why === "none" &&
+    request.lands === "none" &&
+    startedInOf(parent) !== "";
+
+  /** A fork whose parent works in no folder of the project's: cut from the project's on its parent's machine, where its conversation is. */
+  const forkPlaced = (
+    request: WorkItemRequest,
+    parent: Parent,
+    project: ProjectRow
+  ) => {
+    const here = workPlaces.now(project, { runsOn: parent.machineId });
+    if (here.kind === "folder") {
+      return { ...request, machineId: here.machineId, cwd: here.cwd };
+    }
+    return readsOnly(request, parent, here.held)
+      ? request
+      : problem(409, {
+          code: "work-item-fork-no-folder",
+          detail: workPlaceWords.forkElsewhere(
+            project.name,
+            machineName(db, parent.machineId)
+          ),
+        });
+  };
+
+  /**
+   * Where a delegate whose brief names no folder is cut, when its parent's
+   * own folder can't take it ({@link placedByPick}): it names another
+   * machine; or its parent works in no folder of the project's ({@link
+   * atHome}), or on a machine where the project's account is not signed in,
+   * whose folder still takes it, on an account placement picks, when none
+   * else can. A brief that names a folder keeps it, and one whose parent
+   * works in a folder of the project's, or in one the person started it in,
+   * is cut from that. While the project has no folder at all, so is one that
+   * only reads and answers, wherever its parent is: one that lands nothing
+   * ({@link readsOnly}), and a member of Who decides settling a card. A fork
+   * goes on its parent's machine alone, where its conversation is: one on
+   * another is refused as such ({@link targetMachine}).
    */
   const placedFor = async (
     request: WorkItemRequest,
@@ -3128,58 +3229,25 @@ export const createWorkItems = ({
     projectId: string | null
   ) => {
     const project = projectId ? db.project(projectId) : undefined;
-    if (
-      !project ||
-      request.settlesCards ||
-      request.machineId ||
-      request.cwd?.trim()
-    ) {
+    if (!project || request.settlesCards || request.cwd?.trim()) {
       return request;
     }
+    const { fork, machineId } = request;
     const home = atHome(parent, project.id);
-    const account = project.inEffect.account.value;
-    const elsewhere =
-      !!account &&
-      !signedInOn(db.accounts.signins(), account, parent.machineId);
-    if (!(home || (elsewhere && !request.fork))) {
-      return request;
+    const away = !!machineId && machineId !== parent.machineId;
+    if (fork) {
+      return home && !away ? forkPlaced(request, parent, project) : request;
     }
-    if (request.fork) {
-      const here = workPlaces.now(project, { runsOn: parent.machineId });
-      return here.kind === "folder"
-        ? { ...request, machineId: here.machineId, cwd: here.cwd }
-        : problem(409, {
-            code: "work-item-fork-no-folder",
-            detail: workPlaceWords.forkElsewhere(
-              project.name,
-              machineName(db, parent.machineId)
-            ),
-          });
-    }
-    const place = await workPlaces.pick(
-      project,
-      {
-        runsOn: project.runsOn,
-        near: { machineId: parent.machineId, cwd: startedInOf(parent) },
-      },
-      { kept: null, title: request.title, text: request.prompt }
-    );
-    if (place.kind === "held") {
-      // Its parent's own folder still can, on an account placement picks.
-      return home
-        ? placeHeld(
-            project.name,
-            place.held,
-            place.held.machines.map((id) => machineName(db, id))
-          )
-        : request;
-    }
-    return {
-      ...request,
-      machineId: place.machineId,
-      cwd: place.cwd,
-      placeWhy: place.why,
-    };
+    const ownFolder =
+      !(home || away) && (!!machineId || accountHere(project, parent));
+    return ownFolder
+      ? request
+      : await placedByPick(
+          request,
+          parent,
+          project,
+          (held) => !away && (!home || readsOnly(request, parent, held))
+        );
   };
 
   /** A new workspace's machine; a remote one needs its own repository and cannot fork. */
@@ -3197,7 +3265,7 @@ export const createWorkItems = ({
         return problem(400, {
           code: "work-item-machine-needs-cwd",
           detail:
-            "A delegate on another machine needs cwd: the repository's absolute path on that machine.",
+            "This session is in no project, so nothing says which folder of that machine to work in. Name cwd: the repository's absolute path there.",
         });
       }
     }
@@ -3427,7 +3495,8 @@ export const createWorkItems = ({
    * A follow-up in the workspace `needle` names: continued in the session its
    * last item ran ({@link continueIn}), or, when that session never started,
    * the workspace alone for a new session to start in. The session's settings
-   * are its own, so a request naming others is refused.
+   * are its own, so a request naming others is refused ({@link otherThan});
+   * one naming what it runs on already goes.
    */
   const followUp = (
     needle: string,
@@ -3435,33 +3504,53 @@ export const createWorkItems = ({
     parent: Parent,
     inputs: Inputs
   ) => {
-    if (
-      request.type ||
-      request.model ||
-      request.harness ||
-      request.fork ||
-      request.machineId !== undefined ||
-      request.skills?.length
-    ) {
-      return problem(400, {
-        code: "work-item-follow-up-settings",
-        detail:
-          "a follow-up continues the same session; delegate without workspace for a different model or machine",
-      });
-    }
     const claimed = workspaces.claim(needle);
     if (claimed instanceof ElysiaStatus) {
       return claimed;
     }
     const { previous } = claimed;
-    // Continuing a held workspace ends its hold: its work is live again.
-    const workspace = workspaces.continued(claimed.workspace);
     const [session] = previous
       ? db.getInstancesByIds([previous.instanceId])
       : [];
+    const others = otherThan(
+      request,
+      claimed.workspace,
+      session?.sessionId ? session : undefined
+    );
+    if (others.length > 0) {
+      return problem(400, {
+        code: "work-item-follow-up-settings",
+        detail: `A follow-up goes on in workspace ${shortId(claimed.workspace.id)} on ${machineName(db, claimed.workspace.machineId)}, in the session it has. Leave out ${others.join(", ")}, or delegate without workspace for a new session.`,
+      });
+    }
+    // Continuing a held workspace ends its hold: its work is live again.
+    const workspace = workspaces.continued(claimed.workspace);
     return previous && session?.sessionId
       ? continueIn(workspace, previous, session, parent, request, inputs)
       : workspace;
+  };
+
+  /** What a follow-up's request names that `workspace`, or the `session` it goes on in, is not: nothing when it names only what they are. */
+  const otherThan = (
+    { fork, harness, machineId, model, skills, type }: WorkItemRequest,
+    workspace: WorkspaceRow,
+    session: InstanceRow | undefined
+  ): string[] => {
+    const named = {
+      machine: machineId && machineId !== workspace.machineId,
+      fork,
+      ...(session
+        ? {
+            type: type && type !== session.delegateType,
+            model: model && model !== session.model,
+            harness: harness && harness !== session.harness,
+            skills: skills?.length,
+          }
+        : {}),
+    };
+    return Object.entries(named).flatMap(([name, other]) =>
+      other ? [name] : []
+    );
   };
 
   /**
