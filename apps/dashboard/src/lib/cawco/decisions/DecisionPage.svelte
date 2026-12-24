@@ -11,17 +11,18 @@
    * place, nothing modal). Its bar is one row with no ground of its own
    * (DESIGN.md, The Title Bars Follow Liquid Glass Rule): the back symbol,
    * named "Back to Decisions", and the page's title. Its facts are content
-   * under it: the ring and its figure, its state pill, and the pages it
-   * links to as words ("After: …", "Unlocks: …"), each opening that page
-   * here. Under them, while it
+   * under it: the ring and its figure (none while the page's own foot
+   * counts its picks), its state pill, and the pages it links to as words
+   * ("After: …", "Unlocks: …"), each opening that page here. Under them, while it
    * is picked on, the page itself, live (PageFrame); once decided, its
    * record: the cards as they were settled (RecordCard), on the page's own
    * grid. At its foot, one docked composer: a note for the session (its
    * send says the words to the session and never sends the page's picks:
-   * talk is never a Send) and the page's one coral act, the next step: I'm
-   * done picking, which decides it; then Make tasks, a decided page's
-   * optional next step, until its tasks are filed; then none (and none on
-   * a project's setup page, whose own Send is Set up). A refusal
+   * talk is never a Send) and, once the page is decided, its one coral act:
+   * Make tasks, its optional next step, until its tasks are filed. A page
+   * picked on has none here, as its own Send at its foot is the only Send
+   * (the owner's pick, "Only the page's own Send"); one that asks no choices
+   * carries none, and I'm done picking stands here for it. A refusal
    * stays the page as it was and says why in the composer's line.
    */
   import { decisionsWords as words } from "@cawco/core/words/decisions";
@@ -178,21 +179,40 @@
     return () => watch.disconnect();
   });
 
+  /** The page carries its own Send at its foot, beside its own count: every page that asks choices (hub artifacts/service.ts `stampMeta`), a project's setup page among them. */
+  const ownSend = $derived(
+    name === SETUP_PAGE || (shown !== undefined && shown.cards > 0)
+  );
+
+  /** The ring and its figure stand under the bar, unless the live page's foot counts the same picks. */
+  const counted = $derived(
+    shown !== undefined && (isDecided(shown) || !ownSend)
+  );
+  /** The pages it links to, by which way. */
+  const links = $derived(
+    [
+      { label: words.after, to: summary?.after ?? [], kind: "after" },
+      { label: words.unlocks, to: summary?.unlocks ?? [], kind: "unlocks" },
+    ].filter((group) => group.to.length > 0)
+  );
+
   /**
-   * The page's one act, the next step: Make tasks once decided, none once
-   * its tasks are filed. A project's setup page has none: its own Send is
-   * Set up, the one way a project is set up, and it makes no tasks.
+   * The composer's one act: Make tasks once decided, none once its tasks are
+   * filed, and I'm done picking for a page picked on that has no Send of its
+   * own. A project's setup page never has one: it makes no tasks.
    */
   const primary = $derived.by(() => {
     if (!shown || shown.tasks > 0 || name === SETUP_PAGE) {
       return null;
     }
     if (shown.state === "picking") {
-      return {
-        label: words.done,
-        pendingLabel: words.sending,
-        act: "send" as const,
-      };
+      return ownSend
+        ? null
+        : {
+            label: words.done,
+            pendingLabel: words.sending,
+            act: "send" as const,
+          };
     }
     return {
       label: words.makeTasks,
@@ -284,19 +304,22 @@
         {shown?.title ?? name}
       </h2>
     </div>
-    {#if shown}
+    {#if shown && (counted || pill || links.length > 0)}
       <!-- What the page stands at, as content under the bar. -->
       <div
         data-slot="page-facts"
         class="flex flex-none flex-wrap items-center gap-x-items gap-y-items"
       >
-        <span class="mark-line inline-flex items-center gap-items text-tx">
-          <TaskRing
-            done={isDecided(shown) ? 1 : shown.picked}
-            total={isDecided(shown) ? 1 : shown.cards}
-          />
-          <span data-slot="num" class="type-meta num text-tx-2">{figure}</span>
-        </span>
+        {#if counted}
+          <span class="mark-line inline-flex items-center gap-items text-tx">
+            <TaskRing
+              done={isDecided(shown) ? 1 : shown.picked}
+              total={isDecided(shown) ? 1 : shown.cards}
+            />
+            <span data-slot="num" class="type-meta num text-tx-2">{figure}</span
+            >
+          </span>
+        {/if}
         {#if pill}
           <!-- Its state as a row's is: the kit's badge, its glyph and word in the state's ink. -->
           <Badge
@@ -311,26 +334,24 @@
               >{/if}</Badge
           >
         {/if}
-        {#each [{ label: words.after, to: summary?.after ?? [], kind: "after" }, { label: words.unlocks, to: summary?.unlocks ?? [], kind: "unlocks" }] as group (group.kind)}
-          {#if group.to.length > 0}
-            <span class="type-meta text-pretty" data-links={group.kind}>
-              <span class="text-tx-2">{group.label}</span>
-              {#each group.to as link, index (link.name)}
-                <a
-                  class="rounded-xs text-tx underline decoration-ui-2 underline-offset-3 wrap-anywhere hover:decoration-tx-2 focus-halo"
-                  data-link-to={link.name}
-                  href={pageHref(link.name)}
-                  onclick={(event) => {
-                    if (!plainClick(event)) {
-                      return;
-                    }
-                    event.preventDefault();
-                    onopenpage(link.name);
-                  }}>{link.title}</a
-                >{index < group.to.length - 1 ? ", " : ""}
-              {/each}
-            </span>
-          {/if}
+        {#each links as group (group.kind)}
+          <span class="type-meta text-pretty" data-links={group.kind}>
+            <span class="text-tx-2">{group.label}</span>
+            {#each group.to as link, index (link.name)}
+              <a
+                class="rounded-xs text-tx underline decoration-ui-2 underline-offset-3 wrap-anywhere hover:decoration-tx-2 focus-halo"
+                data-link-to={link.name}
+                href={pageHref(link.name)}
+                onclick={(event) => {
+                  if (!plainClick(event)) {
+                    return;
+                  }
+                  event.preventDefault();
+                  onopenpage(link.name);
+                }}>{link.title}</a
+              >{index < group.to.length - 1 ? ", " : ""}
+            {/each}
+          </span>
         {/each}
       </div>
     {/if}

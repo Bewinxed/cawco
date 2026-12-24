@@ -7,6 +7,7 @@
    * whichever artifact its panel shows. Its overlay joins
    * the page's document itself (the `cawco:hello` names it), so a pick here is
    * a pick in the panel and every other view, and a revision morphs in place.
+   * The tab's bar over it names it, so its own title is left out (`headed`).
    * It draws in the dashboard's theme and pads its foot for the docked
    * composer (`inset.bottom`), which its frame's name says before the page's
    * first paint (core `framePlaceName`) as the hello says it after its load. It loads at once; turned away by its origin
@@ -239,6 +240,7 @@
       theme: theme.resolved,
       artifact: { id: artifactId, kind: "page", name },
       sync: `/__cawco/artifact/${artifactId}`,
+      headed: true,
       inset: { bottom: insetBottom },
     } satisfies FrameSays);
   }
@@ -416,7 +418,7 @@
       <LoneFrame
         class="block min-h-0 w-full flex-auto"
         onload={hello}
-        place={{ inset: { bottom: insetBottom } }}
+        place={{ headed: true, inset: { bottom: insetBottom } }}
         {src}
         title="Decision page: {title}"
         bind:frame
