@@ -59,6 +59,7 @@
  */
 
 import { isA } from "@cawco/core/realm";
+import { isFamilyStep } from "@cawco/core/stage-tune";
 import { engine } from "./engine";
 import { debtsOf } from "./listener-debts";
 import {
@@ -883,6 +884,75 @@ function readsOf(
       work.push(read);
     }
   }
+}
+
+/** Each of `from` with every name `next` gives one of them, and one of those. */
+const reached = (
+  from: Iterable<string>,
+  next: (name: string) => Iterable<string>
+): Set<string> => {
+  const met = new Set(from);
+  // A set's walk reaches what is added on the way.
+  for (const one of met) {
+    for (const name of next(one)) {
+      met.add(name);
+    }
+  }
+  return met;
+};
+
+/** How the page's custom properties are made: those a rule of a pick state sets, and each with what its values read, either way. */
+interface Makes {
+  from: Map<string, Set<string>>;
+  into: Map<string, Set<string>>;
+  pointed: Set<string>;
+}
+
+/** One rule's custom property taken into `makes`; `pointed` where the rule is a pick state's. */
+function madeBy({ name, value }: Item, pointed: boolean, makes: Makes): void {
+  if (pointed) {
+    makes.pointed.add(name);
+  }
+  for (const read of value.includes("var(") ? readsIn(value) : []) {
+    makes.from.set(name, (makes.from.get(name) ?? new Set()).add(read));
+    makes.into.set(read, (makes.into.get(read) ?? new Set()).add(name));
+  }
+}
+
+/**
+ * The steps Tune offers that the pointer moves (a theme's `--color-ui`,
+ * where a hovered control is a level up), with what they are made of that it
+ * moves too. An element picked under the pointer is told each at rest by its
+ * probe (tune-rest.ts); tracked only as a pick met them, each found the next
+ * once the sheet was built again, and the pick of a context menu's row was
+ * four builds, each a restyle of the page in WebKit.
+ */
+function* pointedSteps(found: readonly Found[]): Steps<Set<string>> {
+  const makes: Makes = { from: new Map(), into: new Map(), pointed: new Set() };
+  for (const one of found) {
+    const customs =
+      one.kind === "rule"
+        ? one.items.filter(({ name }) => name.startsWith("--"))
+        : [];
+    if (one.kind !== "rule" || customs.length === 0) {
+      continue;
+    }
+    const { whole } = one.entry;
+    const pointed = (yield* atRestSteps(whole)) !== whole;
+    for (const custom of customs) {
+      // By the clock alone: a theme's rule holds hundreds.
+      if (stepSpent()) {
+        yield;
+      }
+      madeBy(custom, pointed, makes);
+    }
+  }
+  const moved = reached(makes.pointed, (name) => makes.into.get(name) ?? []);
+  return reached(
+    [...moved].filter((name) => isFamilyStep(name)),
+    (name) =>
+      [...(makes.from.get(name) ?? [])].filter((read) => moved.has(read))
+  );
 }
 
 /** The closure of tracked custom properties: every one a tracked declaration's one-`var()` value reaches, through custom properties' own one-`var()` values. */
@@ -1880,7 +1950,10 @@ function* finish(options: {
 }): Steps<{ built: Built; parts: Part[] }> {
   const { root, walk, view } = options;
   const doc = isA(root, "Document") ? root : root.ownerDocument;
-  const customs = yield* closureOf(walk.found, options.extra);
+  const customs = yield* closureOf(walk.found, [
+    ...options.extra,
+    ...(yield* pointedSteps(walk.found)),
+  ]);
   let ids = 0;
   for (const one of walk.found) {
     if (one.kind === "rule") {
