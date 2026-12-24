@@ -5144,7 +5144,7 @@ export const continuations = sqliteTable(
 /** The lines a session's machine says about it, which the hub keeps as said. */
 export type MachineLineKind = Extract<
   SessionLineKind,
-  "limit" | "outdated" | "room"
+  "limit" | "outdated" | "refused" | "room"
 >;
 
 /**

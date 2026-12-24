@@ -115,6 +115,7 @@ import { pricedRequest } from "@cawco/core/usage/pricing";
 import { configurePage } from "@cawco/core/words/configure";
 import { deniedToolWords } from "@cawco/core/words/denied-tools";
 import { PERMISSION_DENIED } from "@cawco/core/words/permission-lines";
+import { refusedCallWords } from "@cawco/core/words/refused-calls";
 import {
   mcpNotConnectedLine,
   SERVER_STOPPED_MID_TURN,
@@ -182,6 +183,7 @@ import {
   toolNameOf,
   toolResultOf,
 } from "./opencode-transcript";
+import { refusedCallLine } from "./refused-call";
 import { listedSkillFiles } from "./skill-files";
 
 /** A session's pending gates read back: three reads, from 250 ms apart. */
@@ -1350,6 +1352,8 @@ export class OpencodeSession implements HarnessSession {
     { form: FormInfo; keys: Map<string, FormInfo["fields"][number]> }
   >();
   readonly #seenGates = new Set<string>();
+  /** The running calls an ask was raised for: one refused that is not here was refused with nobody asked ({@link #sayRefused}). */
+  readonly #askedCalls = new Set<string>();
   readonly #resolvedGates = new Set<string>();
   /** The rule each open ask's "Always allow" saves, by its id ({@link rememberable}); an ask with none is allowed once. */
   readonly #rememberable = new Map<
@@ -1898,6 +1902,23 @@ export class OpencodeSession implements HarnessSession {
           },
         });
         this.#toolsEmitted.set(id, "resolved");
+        // A deny rule's refusal and a person's Deny with words end the same
+        // way (OpenCode 2.3.0, core/src/session/to-session-error.ts
+        // `permission.rejected`); only the second was asked first.
+        if (
+          !this.#askedCalls.delete(id) &&
+          event.type === "session.tool.failed" &&
+          event.data.error.type === "permission.rejected"
+        ) {
+          this.#ctx.frame(
+            refusedCallLine(
+              OPENCODE.words.name,
+              id,
+              { input: this.#toolInputs.get(id), name },
+              refusedCallWords.byOpencodeRule(event.data.error.message)
+            )
+          );
+        }
         break;
       }
       case "session.retry.scheduled":
@@ -2502,6 +2523,9 @@ export class OpencodeSession implements HarnessSession {
       return;
     }
     this.#seenGates.add(asked.id);
+    if (asked.source) {
+      this.#askedCalls.add(asked.source.id);
+    }
     // OpenCode asks; the daemon is where a session's mode is enforced.
     if (
       autoAllows(this.#permissionMode, "tool") ||

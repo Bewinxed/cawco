@@ -214,6 +214,10 @@ import { deniedToolWords } from "@cawco/core/words/denied-tools";
 import { harnessWords } from "@cawco/core/words/harness";
 import { pictureWords } from "@cawco/core/words/pictures";
 import {
+  type DenyRule,
+  refusedCallWords,
+} from "@cawco/core/words/refused-calls";
+import {
   completeLines,
   lineRecords,
   newStats,
@@ -365,6 +369,7 @@ import { keeperCustody } from "./keeper-custody";
 import { lastPromptAt } from "./last-prompt";
 import { neutralSubagentChange } from "./neutral-subagents";
 import { signalOfExit, stderrSaid } from "./process-exit";
+import { refusedCallLine } from "./refused-call";
 import { sessionOpened } from "./session-opened";
 import { claudeSkillFile } from "./skill-files";
 import { StoreCarry } from "./store-carry";
@@ -439,6 +444,56 @@ const processEnded = async (
 /** A field read off a line as text: itself when it is a string, else nothing. */
 const textOf = (value: unknown): string | undefined =>
   typeof value === "string" ? value : undefined;
+
+/**
+ * The calls whose results `message` holds that Claude Code refused with
+ * nobody asked, each with the type of its reason: its word beside each
+ * result (`tool_result_meta`'s `permission_decision`, which the SDK does not
+ * type; read on 2.1.326, the floor, 2.1.337 and 2.1.345). Its `source` is
+ * `config` for a rule, a mode or a check, `hook` for a hook, whose own words
+ * the call's row holds, and `user_reject` for the answer to an ask. The
+ * `permission_denied` frame leaves out a file tool's refusal (sdk.d.ts
+ * `SDKPermissionDeniedMessage`).
+ */
+const refusedUnasked = (
+  message: SDKMessage
+): { id: string; reasonType?: string }[] => {
+  const meta = fieldOf(message, "tool_result_meta");
+  return (Array.isArray(meta) ? meta : []).flatMap((entry: unknown) => {
+    const id = textOf(fieldOf(entry, "id"));
+    const decision = fieldOf(entry, "permission_decision");
+    if (
+      id === undefined ||
+      fieldOf(decision, "decision") !== "reject" ||
+      fieldOf(decision, "source") !== "config"
+    ) {
+      return [];
+    }
+    const reasonType = textOf(fieldOf(decision, "reason_type"));
+    return [{ id, ...(reasonType === undefined ? {} : { reasonType }) }];
+  });
+};
+
+/** A permission rule's tool, and what it is held to in brackets when it is: `Edit(src/**)`, `Bash`. */
+const RULE = /^([^(]+)(\(.*\))?$/su;
+
+/** The end of a rule over an MCP server's every tool: `mcp__server__*`. */
+const EVERY_TOOL = /__\*$/u;
+
+/**
+ * Whether deny rule `rule` may be the one a call of `tool` met: one of the
+ * tool's own or its MCP server's, or a path rule (`Edit(…)`, `Read(…)`),
+ * which holds for a command that names the path as for the file tools.
+ */
+const mayCover = (rule: string, tool: string): boolean => {
+  const [, name = "", held] = RULE.exec(rule) ?? [];
+  if (name === tool) {
+    return true;
+  }
+  return tool.startsWith("mcp__")
+    ? tool.startsWith(`${name.replace(EVERY_TOOL, "")}__`)
+    : held !== undefined && (name === "Edit" || name === "Read");
+};
 
 /** A hook's frame (`hook_started`, `hook_response`, sdk.d.ts), read by shape. */
 interface HookFrame {
@@ -2700,6 +2755,10 @@ class ClaudeSession implements HarnessSession {
    * What decides whether a send reaches the turn now ({@link #waitsForCalls}).
    */
   readonly #calls = new Map<string, string>();
+  /** Every call running now, a subagent's too, by `tool_use` id: what a refusal of it names ({@link #sayRefused}). */
+  readonly #called = new Map<string, { input: unknown; name: string }>();
+  /** Why Claude Code refused a call unasked, in its words, by `tool_use` id, until the call's result ({@link #sayRefused}). */
+  readonly #refusedFor = new Map<string, string>();
   /** Where the CLI keeps its temp files ({@link tempRootOf}). */
   readonly #tempRoot: string;
   /**
@@ -3380,6 +3439,17 @@ class ClaudeSession implements HarnessSession {
         if (this.#hookFailure(message)) {
           continue;
         }
+        // Why it refuses a call unasked, held for the call's result, which
+        // every refusal has and this frame has not ({@link #sayRefused}).
+        if (
+          message.type === "system" &&
+          message.subtype === "permission_denied"
+        ) {
+          if (message.decision_reason) {
+            this.#refusedFor.set(message.tool_use_id, message.decision_reason);
+          }
+          continue;
+        }
         // The CLI's whole list each time, so it replaces what was held.
         // Ambient entries are its own watchers, which run for as long as the
         // process does ("hosts should exclude them from activity
@@ -3520,6 +3590,7 @@ class ClaudeSession implements HarnessSession {
         }
         this.#stamp(message);
         ctx.frame(neutral);
+        this.#sayRefused(message);
         // A turn of a CLI whose boundary hook fails open has ended: its
         // boundary is where the hub relaunches it onto the hook that refuses.
         if (message.type === "result") {
@@ -3580,6 +3651,106 @@ class ClaudeSession implements HarnessSession {
       });
     }
     return true;
+  }
+
+  /**
+   * Says each call in `message` that Claude Code refused with nobody asked
+   * (core `CALL_REFUSED`), once its result is said. An ask it raises comes
+   * to `canUseTool`. What it refuses with no ask: a call a deny rule covers,
+   * in Bypass too, a command over a path an `Edit` rule names included; a
+   * call Auto mode's check refused, or a removal it leaves to a person,
+   * which it asks of no SDK host; and any call in a mode that never asks.
+   */
+  #sayRefused(message: SDKMessage): void {
+    if (message.type === "result") {
+      this.#called.clear();
+      this.#refusedFor.clear();
+      return;
+    }
+    if (
+      (message.type !== "assistant" && message.type !== "user") ||
+      !Array.isArray(message.message.content)
+    ) {
+      return;
+    }
+    const refused = message.type === "user" ? refusedUnasked(message) : [];
+    for (const { id, reasonType } of refused) {
+      const call = this.#called.get(id);
+      const said = this.#refusedFor.get(id);
+      console.log(
+        `[claude] refused unasked: ${call?.name ?? id} (${reasonType ?? "no reason type"})${said ? ` — ${said}` : ""}`
+      );
+      detach(
+        this.#whyRefused(reasonType, call?.name, said).then((why) =>
+          this.#ctx.frame(refusedCallLine(CLAUDE.words.name, id, call, why))
+        ),
+        "sayRefused"
+      );
+    }
+    for (const block of message.message.content) {
+      if (block.type === "tool_use") {
+        this.#called.set(block.id, { input: block.input, name: block.name });
+      } else if (block.type === "tool_result") {
+        this.#called.delete(block.tool_use_id);
+        this.#refusedFor.delete(block.tool_use_id);
+      }
+    }
+  }
+
+  /** Why Claude Code refused a call of `tool`, by the type of its reason, in the person's words. */
+  async #whyRefused(
+    reasonType: string | undefined,
+    tool: string | undefined,
+    said: string | undefined
+  ): Promise<string> {
+    // A command refused for one of its parts says so, whichever rule the part met.
+    if (reasonType === "rule" || reasonType === "subcommandResults") {
+      return refusedCallWords.byRule(await this.#denyRules(tool));
+    }
+    if (reasonType === "mode") {
+      return refusedCallWords.byMode;
+    }
+    return this.#mode.cli === "auto"
+      ? refusedCallWords.byAuto(said)
+      : refusedCallWords.otherwise(said);
+  }
+
+  /**
+   * The deny rules in force that may cover a call of `tool`, each with where
+   * it is set. Claude Code names neither with its refusal; it lists the
+   * session's rules (`listPermissionRules`, on the `Query` at runtime but
+   * missing from its type, as `getSettings` is).
+   */
+  async #denyRules(tool: string | undefined): Promise<DenyRule[]> {
+    const list = fieldOf(this.#handle, "listPermissionRules");
+    if (!tool || typeof list !== "function") {
+      return [];
+    }
+    try {
+      const listed: unknown = await list.call(this.#handle);
+      const rules = fieldOf(fieldOf(listed, "state"), "rules");
+      return (Array.isArray(rules) ? rules : []).flatMap((entry: unknown) => {
+        const rule = textOf(fieldOf(entry, "rule"));
+        return rule !== undefined &&
+          fieldOf(entry, "behavior") === "deny" &&
+          fieldOf(entry, "notInEffect") !== true &&
+          mayCover(rule, tool)
+          ? [
+              {
+                rule,
+                where: refusedCallWords.claudeSource(
+                  textOf(fieldOf(entry, "source")) ?? ""
+                ),
+              },
+            ]
+          : [];
+      });
+    } catch (error) {
+      console.warn(
+        `[claude] ${this.instanceId}: its permission rules weren't read: ${error instanceof Error ? error.message : String(error)}`
+      );
+      return [];
+    }
   }
 
   /** Keeps {@link #commands} and {@link #calls} from the main thread's frames. */

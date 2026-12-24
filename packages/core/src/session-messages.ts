@@ -1215,11 +1215,6 @@ export interface NeutralSystemMessage {
   // model_fallback
   content?: string;
   cwd?: string;
-  // permission_denied — the tool the SDK denied without asking, the
-  // component that decided (`decision_reason_type`) and its reason, or the
-  // SDK's own words
-  decision_reason?: string;
-  decision_reason_type?: string;
   description?: string;
   // effort ({@link EFFORT_READ}) — the level the session sends, null for none
   effort?: EffortLevel | null;
@@ -1293,7 +1288,6 @@ export interface NeutralSystemMessage {
   task_id?: string;
   text?: string;
   timestamp?: string;
-  tool_name?: string;
   // task_started / task_progress / task_notification / task_updated
   tool_use_id?: string;
   tools?: string[];

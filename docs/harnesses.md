@@ -210,6 +210,18 @@ them into the turn. An approval grants the same call once, matched by core
 `asks.ts` `sameCall`: an input field the model words afresh each time, which
 runs nothing, is left out there. pi raises no prompt.
 
+A harness that can hold a call back asks; it is run on settings that never
+turn an ask into a refusal (Codex's Bypass, `codex-session.ts`
+`HELD_BACK_ONLY`: on `never` it refused a dangerous command and told its client
+nothing). A call it refuses with nobody asked, as a deny rule of the person's
+does in every mode, is said to the person: a `CALL_REFUSED` line, built by agent
+`harnesses/refused-call.ts` in the words of core `words/refused-calls.ts`,
+which the hub keeps on the session's row. Claude Code's adapter reads it off the
+call's result (`claude.ts` `#sayRefused`), OpenCode's off a refused call no ask
+was raised for. Codex tells its client nothing of a command a `forbidden` rule
+of a trusted project refuses. A refusal CawCo itself makes (a denied tool, the
+workspace's boundary, agy's judge) is in the call's own result.
+
 **Always allow.** The card offers it only where the harness remembers this
 very call, and says everything it saves (`grants`, core `standing-grants.ts`,
 worded in `words/permission-lines.ts`). The rule is the harness's own, and the

@@ -5,6 +5,7 @@ import { lookUntil } from "@cawco/core/effect/poll";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import type { ArrivingAsk, AsleepFrame } from "@cawco/core/frames";
 import {
+  CALL_REFUSED,
   CLI_OUTDATED,
   FRESH_START,
   LIMIT_REACHED,
@@ -106,13 +107,15 @@ export const freshStartLine = (
 export const MACHINE_LINE_SUBTYPE: Record<MachineLineKind, string> = {
   limit: LIMIT_REACHED,
   outdated: CLI_OUTDATED,
+  refused: CALL_REFUSED,
   room: ROOM_HELD,
 };
 
 /**
  * A line its machine said about a session, as the row keeps it: a limit its
- * keeper held it to (core `LIMIT_REACHED`), or its process on a Claude Code
- * other than the machine's (core `CLI_OUTDATED`). The same on the live
+ * keeper held it to (core `LIMIT_REACHED`), its process on a Claude Code
+ * other than the machine's (core `CLI_OUTDATED`), or a call its harness
+ * refused with nobody asked (core `CALL_REFUSED`). The same on the live
  * stream and a later transcript read, titled by its first sentence.
  */
 export const machineLine = (

@@ -57379,12 +57379,6 @@
           "cwd": {
             "type": "string"
           },
-          "decision_reason": {
-            "type": "string"
-          },
-          "decision_reason_type": {
-            "type": "string"
-          },
           "description": {
             "type": "string"
           },
@@ -58171,9 +58165,6 @@
             "type": "string"
           },
           "timestamp": {
-            "type": "string"
-          },
-          "tool_name": {
             "type": "string"
           },
           "tool_use_id": {

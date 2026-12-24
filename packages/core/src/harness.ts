@@ -312,6 +312,17 @@ export const CUSTODY_HELD = "custody_held";
 export const LIMIT_REACHED = "limit_reached";
 
 /**
+ * A call the session's harness refused with nobody asked: a deny rule
+ * covers it, or a check that raises no ask. An ask that is raised goes to the
+ * person instead, and this is never said of one they or a parent answered.
+ * The agent's frame to the hub (`content`, core words/refused-calls.ts;
+ * `uuid` names the call), and the hub's line in the session's transcript,
+ * kept on its row. Drawn as an error titled by its first sentence, the rest
+ * under it.
+ */
+export const CALL_REFUSED = "call_refused";
+
+/**
  * Something a session started leaks: a process whose memory keeps climbing
  * past its machine's threshold, or processes left running after the command
  * that started them ended (agent leak-watch.ts). The agent's frame to the hub
