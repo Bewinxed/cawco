@@ -18,7 +18,7 @@
 
 import { MutationWatch } from "@cawco/core/realm";
 import { flatParent } from "./tune-cascade";
-import { movedBy, withInline } from "./tune-inline";
+import { movedBy, overlap, withInline, writes } from "./tune-inline";
 
 /** What a read made with the drawing off reads: these names, of every element or as each says, or anything (null). */
 export type NamesRead =
@@ -74,6 +74,38 @@ interface Drawn {
   wasPriority: string;
 }
 
+/**
+ * Of what is drawn on an element (`set`), what comes off for a read of
+ * `names` (every one where null), in its order: each declaration that moves
+ * one of them, and with it each that writes over it or that it writes over.
+ * `font` taken off alone takes the `font-variant-numeric` drawn beside it
+ * away, and put back writes over it: the page's own write, by the look of
+ * it, and what stood before is then forgotten for good ({@link Drawings}
+ * `heard`).
+ */
+function comesOff(
+  set: ReadonlyMap<string, Drawn> | undefined,
+  names: readonly string[] | null
+): Map<string, Drawn> {
+  if (!set || names === null) {
+    return new Map(set);
+  }
+  const off = new Set(
+    [...set.keys()].filter((name) =>
+      names.some((one) => movedBy(new Set([name]), one))
+    )
+  );
+  // A set's walk reaches what is added on the way.
+  for (const one of off) {
+    for (const name of set.keys()) {
+      if (overlap(one, name)) {
+        off.add(name);
+      }
+    }
+  }
+  return new Map([...set].filter(([name]) => off.has(name)));
+}
+
 /** Every drawing standing, across the documents Tune reaches. */
 export class Drawings {
   private readonly held = new Map<Element, Held>();
@@ -87,9 +119,11 @@ export class Drawings {
     this.gliding = gliding;
   }
 
-  /** Whether Tune draws `name` on `el` now. */
+  /** Whether what Tune draws on `el` now sets `name`: by that name, or by a shorthand or a logical name of it (`padding-inline`, as a rule's own declaration is drawn). */
   drawn(el: Element, name: string): boolean {
-    return this.held.get(el)?.set.has(name) === true;
+    return [...(this.held.get(el)?.set.keys() ?? [])].some((one) =>
+      writes(one, name)
+    );
   }
 
   /** Whether a drawing stands on `el` now. */
@@ -264,12 +298,7 @@ export class Drawings {
   ): T {
     const drawn = els.flatMap((el) => {
       const read = typeof names === "function" ? names(el) : names;
-      const set = new Map(
-        [...(this.held.get(el)?.set ?? [])].filter(
-          ([name]) =>
-            read === null || read.some((one) => movedBy(new Set([name]), one))
-        )
-      );
+      const set = comesOff(this.held.get(el)?.set, read);
       return set.size > 0
         ? [{ el, set, style: (el as HTMLElement).style }]
         : [];
