@@ -274,6 +274,7 @@ import type {
   CheckoutMove as CheckoutMoveType,
   FolderBack as FolderBackType,
   FolderCut as FolderCutType,
+  FolderLeft as FolderLeftType,
   LandsMode as LandsModeType,
 } from "./injected";
 import type {
@@ -663,6 +664,7 @@ import type {
   FolderFileSidesOutput,
   FolderFilesOutput,
   FolderLayerOutput,
+  FolderLeftOutput,
   FolderLookOutput,
   FolderMoveBlockOutput,
   FolderMoveCopiedOutput,
@@ -1412,6 +1414,7 @@ prove<
     Same<OutputsListedOutput, OutputsListedType>,
     Same<OwedMoveWaitOutput, OwedMoveWaitType>,
     Same<FolderBackOutput, FolderBackType>,
+    Same<FolderLeftOutput, FolderLeftType>,
     Same<FolderCutOutput, FolderCutType>,
     Same<WorkspaceHoldingOutput, WorkspaceHoldingType>,
     Same<OwnFolderRetiredOutput, OwnFolderRetiredType>,

@@ -4,12 +4,30 @@
  * (folder-move.ts, own-folders.ts). A read that fails throws: it is never
  * answered as nothing found.
  */
-import { readdirSync, readFileSync, readlinkSync } from "node:fs";
-import { isAbsolute, join, relative } from "node:path";
+import {
+  closeSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  type Stats,
+  statSync,
+} from "node:fs";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
+import {
+  darwinFilesOf,
+  darwinHasEnded,
+  darwinOwnFile,
+  darwinPrograms,
+  type HeldFile,
+  processArgs,
+} from "@cawco/core/process-identity";
 import { runCaptured } from "@cawco/core/run-captured";
 import { GIT_LOCALE } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
+import { Effect } from "effect";
+import { runPromise } from "./daemon-runtime";
 import { within } from "./remove-folder";
 import { errorText, warn } from "./session-log";
 
@@ -19,22 +37,6 @@ const MOUNTED_ON = / on (.+) \(/u;
 const OCTAL = /\\([0-7]{3})/gu;
 /** A process's entry in `/proc`. */
 const PID = /^\d+$/u;
-
-/** `argv` run to its end in the C locale, its stdout; `exits` are the statuses it answers by. */
-const said = async (
-  argv: readonly string[],
-  exits: readonly number[]
-): Promise<string> => {
-  const ran = await runCaptured(argv, {
-    env: { ...hostEnvironment(), ...GIT_LOCALE },
-  });
-  if (!exits.includes(ran.code)) {
-    throw new Error(
-      `${argv[0]} failed: ${ran.stderr.trim() || `exit ${ran.code}`}`
-    );
-  }
-  return ran.stdout;
-};
 
 /** Each mount on this machine: its id and where it is mounted. */
 export const mountTable = async (): Promise<{ id: string; at: string }[]> => {
@@ -50,7 +52,13 @@ export const mountTable = async (): Promise<{ id: string; at: string }[]> => {
         };
       });
   }
-  return (await said(["mount"], [0]))
+  const ran = await runCaptured(["mount"], {
+    env: { ...hostEnvironment(), ...GIT_LOCALE },
+  });
+  if (ran.code !== 0) {
+    throw new Error(`mount failed: ${ran.stderr.trim() || `exit ${ran.code}`}`);
+  }
+  return ran.stdout
     .split("\n")
     .map((line) => MOUNTED_ON.exec(line)?.[1])
     .filter((at): at is string => !!at)
@@ -191,28 +199,35 @@ const hasEnded = (pid: string): boolean => {
   return state === "" || state === "Z" || state === "X";
 };
 
+/** A process as it is looked at. */
+interface Looked {
+  /** Whether it is no more, or only waits for its parent to reap it. */
+  hasEnded: () => boolean;
+  name: () => string;
+  pid: number;
+  /** Whether it works in the folder it is looked for in; one that can't be read throws. */
+  worksIn: () => boolean | Promise<boolean>;
+}
+
 /**
- * {@link worksIn}, with an answer for a process that can't be read. One on
- * its way out answers what no list of errors covers (its `mountinfo` EINVAL,
- * once it let go of its mounts: fs/proc_namespace.c `mounts_open_common`),
- * so it is looked at again: ended, it works nowhere; still there and still
- * unreadable, it counts as working in `root`, as anything unknown does.
+ * Whether `program` works in `root`, with an answer for one that can't be
+ * read. One on its way out answers what no list of errors covers (its
+ * `mountinfo` EINVAL, once it let go of its mounts: fs/proc_namespace.c
+ * `mounts_open_common`), so it is looked at again: ended, it works nowhere;
+ * still there and still unreadable, it counts as working in `root`, as
+ * anything unknown does.
  */
-const worksInNow = async (
-  pid: string,
-  root: string,
-  spaces: Map<string, Mounted[]>
-): Promise<boolean> => {
+const worksInNow = async (program: Looked, root: string): Promise<boolean> => {
   for (let look = 1; look <= LOOKS; look += 1) {
     try {
-      return worksIn(pid, root, spaces);
+      return await program.worksIn();
     } catch (error) {
-      if (hasEnded(pid)) {
+      if (program.hasEnded()) {
         return false;
       }
       if (look === LOOKS) {
         warn(
-          `[folder-use] process ${pid} can't be read, so it counts as working in ${root}: ${errorText(error)}`
+          `[folder-use] ${program.name()} (${program.pid}) can't be read, so it counts as working in ${root}: ${errorText(error)}`
         );
       }
     }
@@ -221,48 +236,149 @@ const worksInNow = async (
   return true;
 };
 
-/** {@link programsAt} on macOS, off `lsof -F` (lsof(8), "OUTPUT FOR OTHER PROGRAMS": a `p` line a process, its `c` name, an `n` line each file). It exits 1 when any file of any process could not be read, which its others still were. */
-const programsByLsof = async (root: string): Promise<Program[]> => {
-  const uid = String(process.getuid?.());
-  const listed = await said(
-    ["lsof", "-w", "-n", "-P", "-u", uid, "-F", "pcn"],
-    [0, 1]
-  );
-  const found = new Map<string, Program>();
-  let pid = "";
-  let name = "";
-  for (const line of listed.split("\n")) {
-    const value = line.slice(1);
-    if (line.startsWith("p")) {
-      pid = value;
-    } else if (line.startsWith("c")) {
-      name = value;
-    } else if (
-      line.startsWith("n/") &&
-      pid !== String(process.pid) &&
-      within(value, root)
-    ) {
-      found.set(pid, { name, pid: Number(pid) });
-    }
-  }
-  return [...found.values()];
-};
-
-/** Programs other than this agent that work under `root`, a real path, this user's with their folder, an open file or their program there, and on Linux anyone's given a script there. */
-export const programsAt = async (root: string): Promise<Program[]> => {
-  if (process.platform !== "linux") {
-    return await programsByLsof(root);
-  }
+/** Every program but this agent, by its entry in `/proc`, looked at for the folder at `root`. */
+const linuxPrograms = (root: string): Looked[] => {
   const own = String(process.pid);
   const spaces = new Map<string, Mounted[]>();
+  return readdirSync("/proc")
+    .filter((pid) => PID.test(pid) && pid !== own)
+    .map((pid) => ({
+      hasEnded: () => hasEnded(pid),
+      name: () =>
+        readOr(
+          () => readFileSync(`/proc/${pid}/comm`, "utf8").trim(),
+          "a program"
+        ),
+      pid: Number(pid),
+      worksIn: () => worksIn(pid, root, spaces),
+    }));
+};
+
+/** Where the folder at `root` is, as macOS's kernel names it: the spelling every path it gives of a file in there starts with, however the two were typed (APFS keeps names of any case and any composition of an accent, and compares neither). */
+const kernelPlace = (root: string): HeldFile => {
+  const fd = openSync(root, "r");
+  try {
+    const place = darwinOwnFile(fd);
+    if (!place?.path) {
+      throw new Error(`the kernel gives no path for ${root}`);
+    }
+    return place;
+  } finally {
+    closeSync(fd);
+  }
+};
+
+/** Whether `path`, one a program was started with, is in the folder that is `root` on disk: it, or a folder above it, is that one. Each folder is looked at once, and kept in `known`. */
+const standsIn = (
+  path: string,
+  root: Pick<Stats, "dev" | "ino">,
+  known: Map<string, boolean>
+): boolean => {
+  const held = known.get(path);
+  if (held !== undefined) {
+    return held;
+  }
+  let found: Stats | undefined;
+  try {
+    found = statSync(path);
+  } catch {
+    // Not there any more, or no path at all: the folders above it say.
+  }
+  const isIt = found?.dev === root.dev && found.ino === root.ino;
+  const stands =
+    isIt || (dirname(path) !== path && standsIn(dirname(path), root, known));
+  known.set(path, stands);
+  return stands;
+};
+
+/** The longest path a macOS call takes, its NUL included (<sys/syslimits.h>): a longer argument names no file. */
+// @limit external: macOS PATH_MAX is 1024 (<sys/syslimits.h>)
+const PATH_MAX = 1024;
+
+/** How many links a path is followed through (`MAXSYMLINKS`, <sys/param.h>). */
+// @limit external: macOS MAXSYMLINKS is 32 (<sys/param.h>)
+const LINKS_AT_MOST = 32;
+
+/** {@link standsIn} of `path` or of what it is a link to. Asked by stat(2) and readlink(2) alone: a realpath(3) here opens the file, and macOS asks the person before anything of theirs in Documents or Downloads is opened. */
+const leadsInto = (
+  path: string,
+  root: Pick<Stats, "dev" | "ino">,
+  known: Map<string, boolean>
+): boolean => {
+  let at = path;
+  for (let links = 0; links <= LINKS_AT_MOST; links += 1) {
+    if (standsIn(at, root, known)) {
+      return true;
+    }
+    try {
+      const target = readlinkSync(at);
+      at = isAbsolute(target) ? target : `${dirname(at)}/${target}`;
+    } catch {
+      // No link, or not there any more.
+      return false;
+    }
+  }
+  return false;
+};
+
+/**
+ * {@link linuxPrograms} on macOS, by what the kernel says of each (core
+ * process-identity.ts `darwinFilesOf`, `processArgs`), a path of its own
+ * compared byte for byte with the folder's. A file it gives no path for, on
+ * the folder's disk, may be there, so its program can't be read.
+ */
+const darwinProgramsNow = (root: string): Looked[] => {
+  const place = kernelPlace(root);
+  const under = `${place.path}/`;
+  const onDisk = statSync(root);
+  const known = new Map<string, boolean>();
+  return darwinPrograms().map((program) => ({
+    hasEnded: () => darwinHasEnded(program.pid),
+    name: () => program.name,
+    pid: program.pid,
+    worksIn: async () => {
+      for (const { device, path } of darwinFilesOf(program)) {
+        if (path === place.path || path.startsWith(under)) {
+          return true;
+        }
+        if (path === "" && device === place.device) {
+          throw new Error("it holds a file the kernel gives no path for");
+        }
+      }
+      const args = await processArgs(program.pid);
+      if (!args) {
+        throw new Error("its arguments can't be read");
+      }
+      return args.argv
+        .slice(0, 2)
+        .some(
+          (arg) =>
+            isAbsolute(arg) &&
+            arg.length < PATH_MAX &&
+            leadsInto(arg, onDisk, known)
+        );
+    },
+  }));
+};
+
+/** How long programs are looked at before the loop has a turn. Ours: each is some hundred calls to the kernel, a millisecond or so. */
+const LOOKING_MS = 8;
+
+/** Programs other than this agent that work under `root`, a real path: this user's with their folder, a file they have open or mapped, their program or the script it was given there; on Linux anyone's that can be read. */
+export const programsAt = async (root: string): Promise<Program[]> => {
+  const programs =
+    process.platform === "linux"
+      ? linuxPrograms(root)
+      : darwinProgramsNow(root);
   const found: Program[] = [];
-  for (const pid of readdirSync("/proc")) {
-    if (PID.test(pid) && pid !== own && (await worksInNow(pid, root, spaces))) {
-      const name = readOr(
-        () => readFileSync(`/proc/${pid}/comm`, "utf8").trim(),
-        "a program"
-      );
-      found.push({ name, pid: Number(pid) });
+  let since = performance.now();
+  for (const program of programs) {
+    if (await worksInNow(program, root)) {
+      found.push({ name: program.name(), pid: program.pid });
+    }
+    if (performance.now() - since > LOOKING_MS) {
+      await runPromise(Effect.yieldNow);
+      since = performance.now();
     }
   }
   return found;

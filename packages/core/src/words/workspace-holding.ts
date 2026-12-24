@@ -69,6 +69,15 @@ export const heldWords = {
       "entry that is no file, folder or link",
       "entries that are no file, folder or link"
     ),
+  /** On macOS, what CawCo can't unlock, or won't: a lock of the system's or of another user's, or one a file outside the folder shares. */
+  locked: (paths: readonly string[]) =>
+    countedNamed(
+      paths,
+      "locked entry CawCo can't unlock",
+      "locked entries CawCo can't unlock"
+    ),
+  /** The folder itself is Locked in the Finder, or its access list forbids something. */
+  folderLocked: "a lock on the folder itself",
   /** Neither tracked, untracked nor ignored as git tells it. */
   unlisted: (paths: readonly string[]) =>
     countedNamed(paths, "entry git doesn't list", "entries git doesn't list"),

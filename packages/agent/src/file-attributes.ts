@@ -1,12 +1,15 @@
 /**
  * What a file carries past its content and permissions that git keeps none
- * of: the attributes a person's programs set on it (`user.*`) and its access
- * list, by the system's own calls (xattr(7), acl(5); on macOS xattr(2)).
- * What the system sets for itself (`security.*`, `com.apple.*`) is not read:
- * it sets it again. A disk that has none answers none.
+ * of: the attributes a person or their programs set on it, its access list,
+ * and on macOS its flags (Locked, hidden), by the system's own calls
+ * (xattr(7), acl(5); on macOS xattr(2), and file-locks.ts for the other
+ * two). What the system sets for itself (`security.*`, most of
+ * `com.apple.*`: {@link APPLE_THEIRS}) is not read: it sets it again. A disk
+ * that has none answers none.
  */
 import { dlopen, FFIType, ptr, read } from "bun:ffi";
 import { type Bytes, onDisk } from "./byte-names";
+import { type Locks, setAcl, setTheirFlags } from "./file-locks";
 
 /** One attribute of an entry: its name, and its value in base64. */
 export type FileAttribute = [name: string, value: string];
@@ -48,8 +51,8 @@ const openDarwin = () =>
 /** The three calls, one shape on both systems: each answers a count, or less than 0. */
 interface Calls {
   errno: () => number;
-  get: (path: Buffer, name: Buffer, value: Buffer) => number;
-  list: (path: Buffer, names: Buffer) => number;
+  get: (path: Buffer, name: Buffer, value: Buffer | null) => number;
+  list: (path: Buffer, names: Buffer | null) => number;
   set: (path: Buffer, name: Buffer, value: Buffer, size: number) => number;
 }
 
@@ -66,15 +69,20 @@ const opened = (): Calls => {
           symbols.getxattr(
             ptr(path),
             ptr(name),
-            ptr(value),
-            value.length,
+            value && ptr(value),
+            value?.length ?? 0,
             0,
             NOFOLLOW
           )
         ),
       list: (path, names) =>
         Number(
-          symbols.listxattr(ptr(path), ptr(names), names.length, NOFOLLOW)
+          symbols.listxattr(
+            ptr(path),
+            names && ptr(names),
+            names?.length ?? 0,
+            NOFOLLOW
+          )
         ),
       set: (path, name, value, size) =>
         symbols.setxattr(ptr(path), ptr(name), ptr(value), size, 0, NOFOLLOW),
@@ -84,21 +92,41 @@ const opened = (): Calls => {
   return {
     errno: () => read.i32(symbols.__errno_location() ?? 0, 0),
     get: (path, name, value) =>
-      Number(symbols.lgetxattr(ptr(path), ptr(name), ptr(value), value.length)),
+      Number(
+        symbols.lgetxattr(
+          ptr(path),
+          ptr(name),
+          value && ptr(value),
+          value?.length ?? 0
+        )
+      ),
     list: (path, names) =>
-      Number(symbols.llistxattr(ptr(path), ptr(names), names.length)),
+      Number(
+        symbols.llistxattr(ptr(path), names && ptr(names), names?.length ?? 0)
+      ),
     set: (path, name, value, size) =>
       symbols.lsetxattr(ptr(path), ptr(name), ptr(value), size, 0),
   };
 };
 let calls: Calls | undefined;
 
-/** The most a name list, and a value, may take (linux/limits.h `XATTR_LIST_MAX`, `XATTR_SIZE_MAX`). */
-// @limit external: linux/limits.h: XATTR_LIST_MAX and XATTR_SIZE_MAX are both 65536
-const ATTRIBUTE_MAX = 65_536;
+/** What an answer takes at first: the most a name list, and a value, may take on Linux (linux/limits.h `XATTR_LIST_MAX`, `XATTR_SIZE_MAX`). On macOS a resource fork takes what it takes. */
+const ANSWER_BYTES = 65_536;
 
 /** Where each call writes its answer: read before the next is made. */
-const answer = Buffer.alloc(ATTRIBUTE_MAX);
+let answer = Buffer.alloc(ANSWER_BYTES);
+
+/** `ask`'s answer in {@link answer}, its size asked first (with no buffer): a resource fork that does not fit is answered in part, with no error (getxattr(2), `position`). Its bytes, or less than 0. */
+const answered = (ask: (into: Buffer | null) => number): number => {
+  const size = ask(null);
+  if (size <= 0) {
+    return size;
+  }
+  if (size > answer.length) {
+    answer = Buffer.alloc(size);
+  }
+  return ask(answer);
+};
 
 /** What a disk that keeps no attributes answers: ENOTSUP, 95 on Linux and 45 on macOS. */
 const NONE_KEPT = process.platform === "darwin" ? 45 : 95;
@@ -110,38 +138,103 @@ const GONE: ReadonlySet<number> = new Set(
 const cString = (value: Buffer | string): Buffer =>
   Buffer.concat([Buffer.from(value), Buffer.from([0])]);
 
+/**
+ * The attributes of Apple's names that are a person's, or a program's of
+ * theirs: those its own table of them (copyfile xattr_flags.c
+ * `defaultUnboxedPropertyTable`) has a copy keep (`XATTR_OPERATION_INTENT_COPY`:
+ * neither "Keep only for backup" nor never kept): the label, the custom icon
+ * and the like (`FinderInfo`), the resource fork, a text's encoding, that a
+ * file came from outside (`quarantine`), and the tags, comments and other
+ * Spotlight items under {@link APPLE_ITEMS}. Any other the system sets
+ * itself, on what it runs or shows (`provenance`, `macl`,
+ * `lastuseddate#PS`), or lets nobody else set (`security.`,
+ * `root.installed`).
+ */
+const APPLE_THEIRS: ReadonlySet<string> = new Set([
+  "com.apple.FinderInfo",
+  "com.apple.ResourceFork",
+  "com.apple.TextEncoding",
+  "com.apple.quarantine",
+]);
+/** What every Spotlight item is under (`_kMDItemUserTags`, `kMDItemFinderComment`), and those of the same table that say how a file is shared, which iCloud sets: "Keep only for backup". */
+const APPLE_ITEMS = "com.apple.metadata:";
+const SHARING_ITEMS: ReadonlySet<string> = new Set([
+  "kMDItemCollaborationIdentifier",
+  "kMDItemFavoriteRank",
+  "kMDItemIsShared",
+  "kMDItemOwnerName",
+  "kMDItemSharedItemCurrentUserRole",
+]);
+
+/** `name` without the properties written after it (xattr_name_with_flags(3): `name#PS`). */
+const bareName = (name: string): string => name.replace(PROPERTIES, "");
+const PROPERTIES = /#[^#]*$/u;
+
+/** Whether attribute `name` of macOS is a person's to set. */
+const isTheirsOnMac = (name: string): boolean => {
+  const bare = bareName(name);
+  if (!bare.startsWith("com.apple.")) {
+    return true;
+  }
+  return bare.startsWith(APPLE_ITEMS)
+    ? !SHARING_ITEMS.has(bare.slice(APPLE_ITEMS.length))
+    : APPLE_THEIRS.has(bare);
+};
+
 /** Whether attribute `name` is a person's to set. */
 const isTheirs = (name: string): boolean =>
   process.platform === "darwin"
-    ? !name.startsWith("com.apple.")
-    : name.startsWith("user.") || isAccessList(name);
+    ? isTheirsOnMac(name)
+    : name.startsWith("user.") || isLinuxList(name);
 
 /** Whether attribute `name` is Linux's access list of a file, or the one a folder gives what is made in it. */
-export const isAccessList = (name: string): boolean =>
+const isLinuxList = (name: string): boolean =>
   name.startsWith("system.posix_acl_");
+
+/** What an access list of macOS is kept as, the name the kernel keeps it by, which xattr(2) shows nobody (<sys/kauth.h> `KAUTH_FILESEC_XATTR`); its value is what acl_copy_ext_native(3) writes. */
+const MAC_LIST = "com.apple.system.Security";
+/** What a file's flags are kept as: no attribute has the name. The value is `st_flags`, a word. */
+const MAC_FLAGS = "st_flags";
+
+/** Whether `name` says who may do what to an entry, or that nobody may: such are set once everything else of it is. */
+export const isAccess = (name: string): boolean =>
+  isLinuxList(name) || name === MAC_LIST || name === MAC_FLAGS;
+
+/** `locks` as attributes, in the order they are set. */
+export const accessAttributes = ({ acl, flags }: Locks): FileAttribute[] => {
+  const word = Buffer.alloc(4);
+  word.writeUInt32LE(flags);
+  return [
+    ...(acl ? [[MAC_LIST, acl.toString("base64")] as FileAttribute] : []),
+    [MAC_FLAGS, word.toString("base64")],
+  ];
+};
 
 /** The person's attributes of what stands at `path`, a link's its own; none for one gone. Any other failure throws. */
 export const attributesOf = (path: Bytes): FileAttribute[] => {
   calls ??= opened();
+  const { get, list, errno: code } = calls;
   const at = cString(onDisk(path));
-  const failed = (call: string): FileAttribute[] => {
-    const errno = calls?.errno() ?? 0;
-    if (errno === NONE_KEPT || GONE.has(errno)) {
-      return [];
+  const failed = (call: string): void => {
+    const errno = code();
+    if (errno !== NONE_KEPT && !GONE.has(errno)) {
+      throw new Error(`${call} of ${onDisk(path)} failed: errno ${errno}`);
     }
-    throw new Error(`${call} of ${onDisk(path)} failed: errno ${errno}`);
   };
-  const listed = calls.list(at, answer);
+  const listed = answered((into) => list(at, into));
   if (listed < 0) {
-    return failed("listxattr");
+    failed("listxattr");
   }
   const found: FileAttribute[] = [];
-  const names = answer.subarray(0, listed).toString("utf8").split("\0");
+  const names = answer
+    .subarray(0, Math.max(0, listed))
+    .toString("utf8")
+    .split("\0");
   for (const name of names) {
     if (!(name && isTheirs(name))) {
       continue;
     }
-    const size = calls.get(at, cString(name), answer);
+    const size = answered((into) => get(at, cString(name), into));
     if (size < 0) {
       failed("getxattr");
     } else {
@@ -151,25 +244,41 @@ export const attributesOf = (path: Bytes): FileAttribute[] => {
   return found;
 };
 
-/** `attributes` set on what stands at `path`. */
-export const setAttributes = (
-  path: Bytes,
-  attributes: readonly FileAttribute[]
-): void => {
+/** {@link setAttribute} of one that xattr(2) sets. */
+const setXattr = (path: Bytes, name: string, bytes: Buffer): void => {
   calls ??= opened();
-  for (const [name, value] of attributes) {
-    const bytes = Buffer.from(value, "base64");
-    const set = calls.set(
-      cString(onDisk(path)),
-      cString(name),
-      // An empty value has no address to give.
-      bytes.length > 0 ? bytes : Buffer.alloc(1),
-      bytes.length
+  const { get, set, errno: code } = calls;
+  const at = cString(onDisk(path));
+  const size = answered((into) => get(at, cString(name), into));
+  if (size >= 0 && answer.subarray(0, size).equals(bytes)) {
+    return;
+  }
+  const done = set(
+    at,
+    cString(name),
+    // An empty value has no address to give.
+    bytes.length > 0 ? bytes : Buffer.alloc(1),
+    bytes.length
+  );
+  if (done !== 0 && !GONE.has(code())) {
+    throw new Error(
+      `setxattr ${name} of ${onDisk(path)} failed: errno ${code()}`
     );
-    if (set !== 0 && !GONE.has(calls.errno())) {
-      throw new Error(
-        `setxattr ${name} of ${onDisk(path)} failed: errno ${calls.errno()}`
-      );
-    }
+  }
+};
+
+/** Attribute `name` of what stands at `path` set to `value`, unless it is that already. Nothing for one gone. */
+export const setAttribute = (
+  path: Bytes,
+  name: string,
+  value: string
+): void => {
+  const bytes = Buffer.from(value, "base64");
+  if (name === MAC_LIST) {
+    setAcl(onDisk(path), bytes);
+  } else if (name === MAC_FLAGS) {
+    setTheirFlags(onDisk(path), bytes.readUInt32LE());
+  } else {
+    setXattr(path, name, bytes);
   }
 };

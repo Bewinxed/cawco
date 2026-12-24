@@ -43,7 +43,12 @@ import {
   statAt,
 } from "./byte-names";
 import { type Apart, LOST_COMMITS } from "./carry";
-import { attributesOf, type FileAttribute } from "./file-attributes";
+import {
+  accessAttributes,
+  attributesOf,
+  type FileAttribute,
+} from "./file-attributes";
+import { isLocked, isSystemLocked, type Locks, locksOf } from "./file-locks";
 import { mountTable } from "./folder-use";
 import {
   filledSubmodules,
@@ -85,7 +90,7 @@ export interface FolderInventory {
   also: string[];
   /** What a carry of it copies as it is. */
   apart: Apart[];
-  /** What each tracked entry carries that git keeps none of. */
+  /** What each entry a cut would make again carries that git keeps none of, the folder itself (no path) too; of what is kept, what stops it from being moved (file-locks.ts). */
   attributes: [path: Bytes, attributes: FileAttribute[]][];
   /** The branch it is on; undefined on none. */
   branch: string | undefined;
@@ -417,6 +422,10 @@ interface Walked extends Pick<
   | "remade"
   | "unsavedBytes"
 > {
+  /** What is locked past what CawCo may take off. */
+  fixed: Bytes[];
+  /** Whether the folder itself is locked, so it can't be renamed. */
+  isLocked: boolean;
   repositories: Bytes[];
   seen: Map<Bytes, string>;
   special: Bytes[];
@@ -434,7 +443,9 @@ const walked = async (top: Bytes, known: Known): Promise<Walked> => {
   const found: Walked = {
     attributes: [],
     files: [],
+    fixed: [],
     folders: [],
+    isLocked: false,
     kept: [],
     modes: [],
     mounted: [],
@@ -467,23 +478,50 @@ const walked = async (top: Bytes, known: Known): Promise<Walked> => {
     found.modes.push(["", permissionsOf(root)]);
   }
 
-  /** What git keeps none of at the tracked `path`, kept to be set again. */
-  const noteAttributes = (path: Bytes): void => {
-    const attributes = attributesOf(pathIn(top, path));
+  /** What the entry `path`, whose locks are `locks`, has that is to be set on it again; `cut`: a cut makes it anew, with none of its attributes. */
+  const noteAttributes = (
+    path: Bytes,
+    locks: Locks | undefined,
+    { cut }: { cut: boolean }
+  ): void => {
+    const attributes = [
+      ...(cut ? attributesOf(pathIn(top, path)) : []),
+      ...(locks ? accessAttributes(locks) : []),
+    ];
     if (attributes.length > 0) {
       found.attributes.push([path, attributes]);
     }
   };
+  const uid = BigInt(process.geteuid?.() ?? 0);
+  /** The locks of the entry `path`, noted when they are not CawCo's to take off for a moment: the system's, another user's, or a file's that has another name, maybe outside the folder. */
+  const locksNoted = (path: Bytes, entry: Stat): Locks | undefined => {
+    const locks = locksOf(onDisk(pathIn(top, path)));
+    if (
+      locks &&
+      (isSystemLocked(locks) ||
+        (isLocked(locks) &&
+          (entry.uid !== uid || (entry.isFile() && entry.nlink > 1n))))
+    ) {
+      found.fixed.push(path);
+    }
+    return locks;
+  };
+  if (root) {
+    const locks = locksOf(onDisk(top));
+    found.isLocked =
+      locks !== undefined && (isLocked(locks) || isSystemLocked(locks));
+    noteAttributes("", locks, { cut: true });
+  }
 
   /** The tracked entry `path`: git's status says whether it is what the index has. */
   const trackedEntry = (path: Bytes, entry: Stat, mode: string): void => {
+    noteAttributes(path, locksNoted(path, entry), { cut: true });
     if (mode === SUBMODULE) {
       // An empty folder, or git-rest.ts `filledSubmodules` names it.
       found.folders.push(path);
       return;
     }
     found.files.push([path, markOf(entry)]);
-    noteAttributes(path);
     const given = mode === "100755" ? folderMode : plain;
     if (entry.isFile() && permissionsOf(entry) !== given) {
       found.modes.push([path, permissionsOf(entry)]);
@@ -500,6 +538,7 @@ const walked = async (top: Bytes, known: Known): Promise<Walked> => {
       return;
     }
     const hidden = isIgnored || ignored.has(path);
+    noteAttributes(path, locksNoted(path, entry), { cut: tracked.has(path) });
     if (hidden && !holding.has(path) && !rows.has(path)) {
       const isTools = await isRemade(pathIn(top, path));
       (isTools ? found.remade : found.kept).push(isTools ? path : `${path}/`);
@@ -507,7 +546,6 @@ const walked = async (top: Bytes, known: Known): Promise<Walked> => {
     }
     if (tracked.has(path)) {
       found.folders.push(path);
-      noteAttributes(path);
       if (permissionsOf(entry) !== folderMode) {
         found.modes.push([path, permissionsOf(entry)]);
       }
@@ -517,6 +555,7 @@ const walked = async (top: Bytes, known: Known): Promise<Walked> => {
 
   /** An entry that is no folder and that git does not track. */
   const untracked = (path: Bytes, entry: Stat, isIgnored: boolean): void => {
+    noteAttributes(path, locksNoted(path, entry), { cut: secrets.has(path) });
     if (!(entry.isFile() || entry.isSymbolicLink())) {
       found.special.push(path);
     } else if (rows.has(path) || secrets.has(path)) {
@@ -881,6 +920,8 @@ export const inventoryOf = async (
       ...wordsOf(repositories, heldWords.repositories),
       ...wordsOf(walk.unread, heldWords.unread),
       ...wordsOf(walk.special, heldWords.special),
+      ...(walk.isLocked ? [heldWords.folderLocked] : []),
+      ...wordsOf(walk.fixed, heldWords.locked),
       ...wordsOf(mounted, heldWords.mounted),
       ...wordsOf(walk.unlisted, heldWords.unlisted),
     ],

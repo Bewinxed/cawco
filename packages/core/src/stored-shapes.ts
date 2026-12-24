@@ -4878,12 +4878,22 @@ const FolderBackShape = /* @__PURE__ */ builtOnUse(() =>
       commits: z.string().optional(),
       gone: z.array(z.string()).optional(),
       missing: z.array(z.string()).optional(),
+      unmarked: z.array(z.string()).optional(),
     }),
     "FolderBack",
     "packages/core/src/injected.ts"
   )
 );
 export type FolderBackOutput = z.output<typeof FolderBackShape>;
+
+const FolderLeftShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ at: z.string(), names: z.array(z.string()) }),
+    "FolderLeft",
+    "packages/core/src/injected.ts"
+  )
+);
+export type FolderLeftOutput = z.output<typeof FolderLeftShape>;
 
 export const FolderCutShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
@@ -4895,6 +4905,7 @@ export const FolderCutShape = /* @__PURE__ */ builtOnUse(() =>
       beside: z.array(z.string()).optional(),
       cwd: z.string(),
       forkOf: z.string().optional(),
+      left: z.array(FolderLeftShape.unwrap()).optional(),
       saved: z.string().optional(),
       stale: z.literal(true).optional(),
       unsaved: z.literal(true).optional(),
