@@ -138,6 +138,13 @@ export class Onboarding {
   #refused = $state.raw<(InstallRefused & { kind: HarnessKind }) | null>(null);
   /** The person asked the hub again ({@link again}): its next answer is final, not waited past. */
   #once = $state(false);
+  /**
+   * The agent a sign-in here just finished for. The sign-in's own answer is
+   * the newest word on it: the computer's report, the hub's accounts and its
+   * check of the start each say so a moment later, and what they said before
+   * doesn't stand meanwhile. Null once all of them have.
+   */
+  #signedInTo = $state<HarnessKind | null>(null);
   /** Who just signed in, for {@link READ_MS}. */
   #came = $state.raw<{ who: string | null } | null>(null);
   /** The session this page is opening. */
@@ -268,6 +275,32 @@ export class Onboarding {
         untrack(() => detach(this.signedIn(), "signedIn"));
       }
     });
+    // Everything else has heard of a sign-in made here: their word stands again.
+    $effect(() => {
+      const kind = this.#signedInTo;
+      const { machine } = this;
+      if (!(kind && machine)) {
+        return;
+      }
+      const reported = agentsOn(machine).find((one) => one.kind === kind);
+      const { check, refusal } = this.draft;
+      const unchecked =
+        this.#settling && (check.pending || refusal?.fix === "sign-in");
+      if (reported?.state !== "signed-out" && !unchecked) {
+        untrack(() => {
+          this.#signedInTo = null;
+        });
+      }
+    });
+    // Or they never do, and what they say is what there is.
+    $effect(() => {
+      if (this.#signedInTo) {
+        const late = setTimeout(() => {
+          this.#signedInTo = null;
+        }, READY_MS);
+        return () => clearTimeout(late);
+      }
+    });
     // Its request goes by itself: signed in, once the hub says it can start.
     // What the hub still waits on (the account's models, just after a
     // sign-in) is waited out; anything else it refuses is the person's to
@@ -289,7 +322,8 @@ export class Onboarding {
         untrack(() => this.#start());
         return;
       }
-      const settles = refusal?.fix === "accounts" || this.signedOut;
+      const settles =
+        refusal?.fix === "accounts" || this.signedOut || this.#settling;
       if (this.#once || (refusal && !settles)) {
         this.#kept.value.goesOn = false;
       }
@@ -331,7 +365,11 @@ export class Onboarding {
     if (!this.machine?.harnesses) {
       return null;
     }
-    const there = agentsOn(this.machine);
+    const there = agentsOn(this.machine).map((one) =>
+      one.kind === this.#signedInTo && one.state === "signed-out"
+        ? { ...one, state: "ready" as const }
+        : one
+    );
     const kind = this.#took ? this.#putting : null;
     return kind && !there.some((one) => one.kind === kind)
       ? [...there, { kind, name: harnessName(kind), state: "installing" }]
@@ -420,10 +458,14 @@ export class Onboarding {
   );
   /** That model, chosen: the request runs on it. */
   readonly free = $derived(this.#kept.value.free ? this.freeModel : undefined);
+  /** The agent was signed in to a moment ago, and what is known of it is still catching up ({@link #signedInTo}). */
+  readonly #settling = $derived(
+    this.agent !== null && this.agent.kind === this.#signedInTo
+  );
   /** The agent has no sign-in to start on: by the machine's report, else by the hub's check of the start. */
   readonly signedOut = $derived.by(
     () =>
-      !this.free &&
+      !(this.free || this.#settling) &&
       (this.agent?.state === "signed-out" ||
         this.draft.refusal?.fix === "sign-in")
   );
@@ -513,6 +555,8 @@ export class Onboarding {
 
   // ── What the person does ───────────────────────────────────────────────
   pickAgent(kind: HarnessKind): void {
+    // Who signed in was said of the agent before.
+    this.#came = null;
     this.#kept.value.harness = kind;
     this.#kept.value.goesOn = false;
   }
@@ -644,6 +688,7 @@ export class Onboarding {
         this.#came = null;
       }, READ_MS);
     }
+    this.#signedInTo = signing?.harness ?? null;
     this.#kept.value.way = null;
     this.#signing = null;
     await signing?.settle();
@@ -672,9 +717,9 @@ export class Onboarding {
   readonly #unnamed = $derived.by(
     () => this.#naming || (this.#own !== null && this.draft.check.pending)
   );
-  /** What keeps a start back, said where the press is; null while nothing does, or while the folders are read or the agent's model is asked. */
+  /** What keeps a start back, said where the press is; null while nothing does, or while the folders are read, the agent's model is asked, or a sign-in just made is still to be heard of. */
   readonly held = $derived.by((): string | null => {
-    if (this.#unnamed || this.folders === null) {
+    if (this.#unnamed || this.#settling || this.folders === null) {
       return null;
     }
     // None was read, and none was chosen by hand either.
