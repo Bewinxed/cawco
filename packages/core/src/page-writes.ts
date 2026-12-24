@@ -48,7 +48,10 @@
  * The worker keeps a page's write to `state` only when the overlay's
  * witness saw the person press that control just now: a trusted event
  * inside the element that names the key, an option it presses bound to that
- * option; and of a comment only its deletion with the ink it stood on, as
+ * option; on a decision page, whose cards the house draws, one press on an
+ * option lets that one pick through and a note is the text typed into the
+ * card's own field, and nothing else of the page writes either (preview
+ * overlay credit.ts); and of a comment only its deletion with the ink it stood on, as
  * the person rubbed that ink out (preview overlay credit.ts `unsaid`). What names the keys a press writes: a choice's
  * `data-cawco-choice`, a named field's own `name` or `id`,
  * {@link KEEPS_ATTRIBUTE} for a value a control keeps with `cawco.set`, and
@@ -161,6 +164,8 @@ export const OPENED_PARAM = "__cawco_opened";
 export const WRITE_KEY_GLOBAL = "__cawcoWriteKey";
 /** The overlay tag's data (`data-keyed`) that says its key script follows it, as core `injectOverlay` names its data. */
 export const KEYED_DATA = "keyed";
+/** The overlay tag's data (`data-cards`) that says the house draws the page's controls itself: a decision page, its cards in their own root (core house-root.ts `CARDS_HOST`). */
+export const CARDS_DATA = "cards";
 /** The doc socket's query parameter that carries the write key. */
 export const WRITE_KEY_PARAM = "key";
 /** The Send's header that carries the write key. */

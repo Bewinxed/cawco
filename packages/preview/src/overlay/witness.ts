@@ -31,7 +31,17 @@
  * (`data-cawco-choice`), the values it keeps (`data-cawco-keeps`) and a
  * field's own key, through a popup a control there controls
  * (`aria-controls`); an option clicked, or named by its digit from its
- * choice's Other, bound to that option; a Send.
+ * choice's Other, bound to that option; a Send. Typing and a change a
+ * script made are trusted too (`execCommand`, `checkbox.click()`): they are
+ * the person's only where the browser itself made them, or a press of theirs
+ * is still on its way through the page ({@link hears}).
+ *
+ * A decision page's cards are the house's own (core `CARDS_DATA`), in a root
+ * of their own, and the rest of the page is a project's: a press lets the
+ * page write only what stands in that root, and there no more than it says.
+ * An option clicked is a pick as the overlay takes it for one
+ * ({@link witness.picks}), and a note is the text the person typed in the
+ * card's own field ({@link typedOf}).
  *
  * Ink the person rubs out (the pen's eraser, or the ink's own icon and menu,
  * {@link witness.erases}) goes to the worker as that (`rubs`).
@@ -39,6 +49,7 @@
 
 import { CARDS_HOST } from "@cawco/core/house-root";
 import {
+  CARDS_DATA,
   KEEPS_ATTRIBUTE,
   KEYED_DATA,
   SEND_ATTRIBUTE,
@@ -49,9 +60,11 @@ import {
   type Credits,
   credit,
   credited,
+  noCredits,
   pressOf,
   SEND,
   sendPressed,
+  type TypedField,
 } from "./credit";
 import type { FromWorker, ToWorker, Trust } from "./doc-wire";
 
@@ -70,7 +83,8 @@ const getterOf = (proto: object, name: string) =>
 const call = <T>(fn: unknown, self: unknown, ...args: unknown[]): T =>
   apply(fn as (...args: unknown[]) => unknown, self, args) as T;
 
-const { composedPath } = Event.prototype;
+const { composedPath, stopImmediatePropagation } = Event.prototype;
+const phaseOf = getterOf(Event.prototype, "eventPhase");
 const typeOf = getterOf(Event.prototype, "type");
 const keyOfEvent = getterOf(KeyboardEvent.prototype, "key");
 const metaOf = getterOf(KeyboardEvent.prototype, "metaKey");
@@ -114,6 +128,7 @@ const { escape: cssEscape } = CSS;
 const { hasOwnProperty: hasOwn } = Object.prototype;
 const { isArray } = Array;
 const { freeze, defineProperty } = Object;
+const { queueMicrotask: soon } = window;
 const WorkerCtor = Worker;
 const ChannelCtor = MessageChannel;
 const BlobCtor = Blob;
@@ -168,6 +183,8 @@ const keyScripted =
   keyedArtifact !== null &&
   !!tag &&
   call<boolean>(hasAttribute, tag, `data-${KEYED_DATA}`);
+/** The page's controls are the house's cards (core `CARDS_DATA`), and the rest of it a project's. */
+const carded = !!tag && call<boolean>(hasAttribute, tag, `data-${CARDS_DATA}`);
 /** The overlay stands down in this document (overlay.ts): a key that comes is let go. */
 let stoodDown = false;
 /** The key, or word that none came, went to the worker: nothing more is handed. */
@@ -247,7 +264,7 @@ const startWorker = (): Worker | null => {
 const { stringify, parse } = JSON;
 
 /** The presses standing now, as the worker keeps them too: what the page may write before it asks. */
-const credits: Credits = new Map();
+const credits: Credits = noCredits();
 /** The overlay's own elements (its layer's host): a press there is on CawCo's own control, and lets the page write nothing. */
 const own: Element[] = [];
 /** The one thing in them a press goes through, to what stands under it: the layer that covers the page, while `when` names it. */
@@ -259,6 +276,16 @@ const isOwn = (el: Element): boolean =>
   call<boolean>(some, own, (mine: Element) =>
     call<boolean>(contains, mine, el)
   );
+
+/** The shadow root the page's cards stand in; null before they are drawn, and on any other page. */
+const cardsRoot = (): unknown => {
+  const at = asElement(call(getElementById, doc, CARDS_HOST));
+  return at && call<unknown>(shadowOf, at);
+};
+
+/** Whether `el` is of the house's own cards, not of the project's components slotted into them. */
+const inCards = (el: Element): boolean =>
+  carded && call(getRootNode, el) === cardsRoot();
 
 /** What a pointer at the viewport's `x`, `y` lands on, under the overlay's own layer: in a decision page's cards, what stands there in their shadow root. */
 const underPoint = (x: number, y: number): Element | null => {
@@ -304,6 +331,14 @@ const NAMES_KEYS = `[${CHOICE}],[${KEEPS}]`;
 /** How many popups a press may stand in, one controlled by a control in the next. Our call: a menu's submenu. */
 const HOPS_MOST = 4;
 
+/** The keys a decision page's own controls keep beside its cards: its dials' values, and a setup's (decisions host Dials.svelte, Setup.svelte, SetupTitle.svelte). */
+const keepsHere = (key: string): boolean =>
+  !carded ||
+  key === "dials" ||
+  key === "aim" ||
+  key === "stages" ||
+  key === "name";
+
 /** Each key of a `data-cawco-keeps` list, space-separated, as entries a press credits freely. */
 const keptEntries = (list: string): string => {
   let out = "";
@@ -311,7 +346,7 @@ const keptEntries = (list: string): string => {
   for (let i = 0; i <= list.length; i += 1) {
     const char = i < list.length ? list[i] : " ";
     if (char === " ") {
-      if (word !== "") {
+      if (word !== "" && keepsHere(word)) {
         out = and(out, entry(word, FREE));
       }
       word = "";
@@ -326,7 +361,7 @@ const keptEntries = (list: string): string => {
  * Every state key `from` stands in, as entries a press credits freely: each
  * choice and kept value of its ancestors, and of the control a popup it
  * stands in hangs from, by the control's `aria-controls` naming one of its
- * ancestors' ids.
+ * ancestors' ids. A card of the house's gives none.
  */
 const keysOf = (from: Element, hops: number): string => {
   let out = "";
@@ -350,7 +385,7 @@ const keysOf = (from: Element, hops: number): string => {
       break;
     }
     const choice = attr(names, CHOICE);
-    if (choice) {
+    if (choice && !carded) {
       out = and(out, entry(choice, FREE));
     }
     const kept = attr(names, KEEPS);
@@ -377,21 +412,25 @@ const optionEntry = (el: Element, pointed: boolean): string => {
   const multiple = call<boolean>(hasAttribute, holder, "data-cawco-multiple");
   return entry(
     choice,
-    `{"kind":"option","option":${call<string>(stringify, JSON, value)},"multiple":${multiple ? "true" : "false"}}`
+    `{"kind":"${carded ? "press" : "option"}","option":${call<string>(stringify, JSON, value)},"multiple":${multiple ? "true" : "false"}}`
   );
 };
 
 /**
  * A digit pressed on a choice's own Other, an option of the person's words
- * and none of its `data-option`s: the option of that choice wearing the
- * digit (the kit's option group, `data-digit`), credited as a press on it
- * is, that option alone; "" for any other key or place.
+ * and none of its `data-option`s, or on any option of a card's: the option
+ * of that choice wearing the digit (the kit's option group, `data-digit`),
+ * credited as a press on it is, that option alone; "" for any other key or
+ * place.
  */
 const digitEntry = (el: Element, key: string): string => {
   if (!(key.length === 1 && key >= "1" && key <= "9")) {
     return "";
   }
-  const other = near(el, "[data-digit]:not([data-option])");
+  const other = near(
+    el,
+    carded ? "[data-digit]" : "[data-digit]:not([data-option])"
+  );
   const holder = other && near(other, `[${CHOICE}]`);
   const option =
     holder &&
@@ -480,49 +519,147 @@ const pressedOn = (event: Event, pointed: boolean): Element | null => {
     : null;
 };
 
+// ---- A card's own fields ----------------------------------------------------
+
+/** A card's field `el` is, the house's own: its note, or Other's line (decisions host Decision.svelte). */
+const cardField = (el: Element): { field: TypedField; key: string } | null => {
+  const holder = near(el, `[${CHOICE}]`);
+  const key = holder && attr(holder, CHOICE);
+  if (!key) {
+    return null;
+  }
+  const name = call<string>(localNameOf, el);
+  if (
+    name === "textarea" &&
+    call<string>(idOf, el) === `decision-${key}-note`
+  ) {
+    return { key, field: "note" };
+  }
+  return name === "input" && call<boolean>(hasAttribute, el, "data-other")
+    ? { key, field: "words" }
+    : null;
+};
+const textIn = (el: Element, field: TypedField): string =>
+  call<string>(field === "note" ? areaValue : inputValue, el);
+
+/** The card's field the person is about to type in, and the text in it: read as the browser says so (`beforeinput`), after which no script runs until it is typed. */
+let typingOver: { el: Element; text: string } | null = null;
+
+/** What the person typed in `el`, a card's field, over the text it held, as a press's JSON; "" in any other field. The witness keeps its own over none: the worker alone knows what the page keeps. */
+const typedOf = (el: Element, over: string): string => {
+  const at = cardField(el);
+  return at
+    ? entry(
+        at.key,
+        `{"kind":"typed","field":"${at.field}","over":${call<string>(stringify, JSON, over)},"text":${call<string>(stringify, JSON, textIn(el, at.field))}}`
+      )
+    : "";
+};
+
 const isPointer = (type: string): boolean =>
   type === "pointerdown" ||
   type === "pointerup" ||
   type === "click" ||
   type === "drop";
 
-/** What one trusted event lets the page write, as a press's JSON entries: each key it stands in, freely; an option clicked, or a key on one; a field's own; a Send. */
-const entriesOf = (event: Event): string => {
-  const type = call<string>(typeOf, event);
+/** Whether a press of `type` at `at` sends: on a Send, which a decision page's own footer holds, or ⌘/Ctrl+Enter. */
+const sendsAt = (event: Event, type: string, at: Element): boolean =>
+  type === "click"
+    ? near(at, `[${SEND_ATTRIBUTE}]`) !== null && (!carded || inCards(at))
+    : type === "keydown" &&
+      call<string>(keyOfEvent, event) === "Enter" &&
+      (call<boolean>(metaOf, event) || call<boolean>(ctrlOf, event));
+
+/** The pick the person's last press on a card's option makes, once the overlay takes it for one ({@link witness.picks}); "" when it was on none. */
+let offered = "";
+
+/** What one press of the person's at `at` lets the page write, as JSON entries: each key it stands in, freely; an option clicked, or a key on one; a field's own. */
+const givenBy = (event: Event, type: string, at: Element): string => {
   const pointed = isPointer(type);
-  const at = pressedOn(event, pointed);
-  if (!at) {
-    return "";
+  const digit =
+    type === "keydown" ? digitEntry(at, call<string>(keyOfEvent, event)) : "";
+  if (carded) {
+    // A project's element carries what attributes its script likes.
+    const house = inCards(at);
+    if (pointed || type === "keydown") {
+      offered = house ? and(pointed ? optionEntry(at, true) : "", digit) : "";
+    }
+    return house ? keysOf(at, 0) : "";
   }
   let out = keysOf(at, 0);
   if (pointed || type === "keydown") {
     out = and(out, optionEntry(at, pointed));
   }
-  if (type === "keydown") {
-    out = and(out, digitEntry(at, call<string>(keyOfEvent, event)));
-  }
-  if (type === "input" || type === "change") {
-    out = and(out, fieldEntry(at));
-  }
-  const sends =
-    (type === "click" && near(at, `[${SEND_ATTRIBUTE}]`) !== null) ||
-    (type === "keydown" &&
-      call<string>(keyOfEvent, event) === "Enter" &&
-      (call<boolean>(metaOf, event) || call<boolean>(ctrlOf, event)));
-  if (sends) {
-    out = and(out, entry(SEND, FREE));
-  }
-  return out;
+  return and(
+    and(out, digit),
+    type === "input" || type === "change" ? fieldEntry(at) : ""
+  );
 };
 
-/** One press heard, its entries' JSON: told the worker on the witness's own port first, then kept here. */
-const heardPress = (entries: string) => {
+/** One press heard, its entries' JSON: told the worker on the witness's own port first, then kept here, as `mine`. */
+const heardPress = (entries: string, mine = entries) => {
   if (entries === "") {
     return;
   }
-  const press = `[${entries}]`;
-  toWorker({ press });
-  credit(credits, pressOf(call<unknown>(parse, JSON, press)), now());
+  toWorker({ press: `[${entries}]` });
+  credit(credits, pressOf(call<unknown>(parse, JSON, `[${mine}]`)), now());
+};
+
+/** The press of the person's heard last: on its way through the page until its dispatch is over (DOM `Event.eventPhase`). */
+let pressing: Event | null = null;
+
+/** The person types in `el`, a card's `field`: `type` is `input` once the text is in it, and before it what the browser says first. */
+const heardTyping = (
+  event: Event,
+  type: string,
+  native: boolean,
+  el: Element,
+  field: TypedField
+) => {
+  if (!native) {
+    typingOver = null;
+    return;
+  }
+  if (type !== "input") {
+    typingOver = { el, text: textIn(el, field) };
+    // No script of the page's hears it, to write in the field first.
+    call(stopImmediatePropagation, event);
+    return;
+  }
+  // A browser that typed without saying so first is believed: no script can make it.
+  const over = typingOver?.el === el ? typingOver.text : "";
+  typingOver = null;
+  heardPress(typedOf(el, over), typedOf(el, ""));
+};
+
+/** One event of the person's heard, `native` where the browser itself made it ({@link hears}). */
+const heardEvent = (event: Event, native: boolean) => {
+  const type = call<string>(typeOf, event);
+  const before = type === "beforeinput" || type === "textInput";
+  const typed = type === "input" || type === "change";
+  const at = pressedOn(event, isPointer(type));
+  const field =
+    at && (before || type === "input") && inCards(at) ? cardField(at) : null;
+  if (at && field) {
+    heardTyping(event, type, native, at, field.field);
+    return;
+  }
+  if (before) {
+    return;
+  }
+  if (!typed) {
+    pressing = event;
+  } else if (!(native || (pressing && call<number>(phaseOf, pressing) !== 0))) {
+    return;
+  }
+  if (at) {
+    heardPress(
+      and(
+        givenBy(event, type, at),
+        sendsAt(event, type, at) ? entry(SEND, FREE) : ""
+      )
+    );
+  }
 };
 
 const PRESSES = [
@@ -530,22 +667,48 @@ const PRESSES = [
   "pointerup",
   "click",
   "keydown",
+  "beforeinput",
+  "textInput",
   "input",
   "change",
   "drop",
 ];
-for (const type of PRESSES) {
+/** The event a microtask ran for between its two listeners below. */
+let rested: Event | null = null;
+/**
+ * Each trusted event is heard by two listeners, one right after the other,
+ * and a microtask the first asks for: the browser runs it between them only
+ * where no script stands on the stack (HTML "clean up after running
+ * script"), so where it didn't, a script's own call made the event.
+ */
+const hears = (type: string) => {
   call(
     addEventListener,
     win,
     type,
     (event: Event) => {
+      call(soon, win, () => {
+        rested = event;
+      });
+    },
+    true
+  );
+  call(
+    addEventListener,
+    win,
+    type,
+    (event: Event) => {
+      const native = rested === event;
+      rested = null;
       if (event.isTrusted) {
-        heardPress(entriesOf(event));
+        heardEvent(event, native);
       }
     },
     true
   );
+};
+for (const type of PRESSES) {
+  hears(type);
 }
 
 // ---- Ink rubbed out ---------------------------------------------------------
@@ -711,6 +874,11 @@ export const witness = {
     before: Parameters<typeof credited>[2],
     after: Parameters<typeof credited>[3]
   ): boolean => credited(credits, key, before, after, now()),
+  /** The overlay takes the press just heard on a card's option for a pick (pick.ts): the worker lets that one through. A press it reads as another act, words selected or a comment, is never told. */
+  picks: (): void => {
+    heardPress(offered);
+    offered = "";
+  },
   /** Whether a press on a Send stands now; spent as it is read. */
   sends: (): boolean => sendPressed(credits, now()),
 };

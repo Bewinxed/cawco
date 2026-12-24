@@ -10,7 +10,7 @@
  * embed's address, the framer an embed allows) is made here.
  */
 import { PICTURES_TAG } from "@cawco/core/decisions-library";
-import { underLoad } from "@cawco/core/page-writes";
+import { CARDS_DATA, underLoad } from "@cawco/core/page-writes";
 import type { PreviewUnavailable } from "@cawco/core/preview/protocol";
 import { OVERLAY_PATH } from "@cawco/core/preview/routes";
 import { builtFilesBase } from "@cawco/core/stage-build";
@@ -183,6 +183,8 @@ export const composePage = (
     {
       artifact: artifactId,
       maps: row.seedMaps,
+      // A program's page: its cards are the house's own (preview overlay witness.ts).
+      ...(row.programHash === null ? {} : { [CARDS_DATA]: "" }),
       ...(at.framed
         ? { revision: String(at.framed.revision) }
         : { state: row.seedState }),
