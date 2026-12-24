@@ -2721,11 +2721,12 @@ class Link {
     if (contextOwner && contextOwner !== this.workspace) {
       return GATE_WORDS.others;
     }
-    const windowOwner =
-      typeof params.windowId === "number"
-        ? this.#gate.windowOwner(params.windowId)
-        : undefined;
-    if (windowOwner && windowOwner !== this.workspace) {
+    // An agent learns a window's id only from the gate's answer to its own
+    // page, which records it (`ownWindow`): one with no owner here is a guess.
+    if (
+      typeof params.windowId === "number" &&
+      this.#gate.windowOwner(params.windowId) !== this.workspace
+    ) {
       return GATE_WORDS.others;
     }
   }
