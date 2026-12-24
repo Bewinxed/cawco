@@ -465,7 +465,7 @@ export const takeSentWrites = (
       notKept(artifactId, "a page's Send", why);
       // The person pressed Send on it: the script's words are not theirs.
       return why === pageWritesWords.unkeyedPick
-        ? pageWritesWords.notKept
+        ? pageWritesWords.notKeptHere
         : why;
     }
   }
