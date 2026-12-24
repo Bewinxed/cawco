@@ -13,7 +13,7 @@
   import NsPopover from "../spawn/NsPopover.svelte";
   import CardRows from "./CardRows.svelte";
   import { underHome } from "./found";
-  import type { Onboarding } from "./onboarding.svelte";
+  import type { Onboarding } from "./onboarding-flow.svelte";
 
   let { flow }: { flow: Onboarding } = $props();
 

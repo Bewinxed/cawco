@@ -17,7 +17,7 @@
   import { IconChevronRight } from "#lib/icons.js";
   import { choiceLabel } from "../accounts/model.svelte";
   import ProviderMark from "../accounts/ProviderMark.svelte";
-  import type { Onboarding } from "./onboarding.svelte";
+  import type { Onboarding } from "./onboarding-flow.svelte";
   import { waysOf } from "./signing-in.svelte";
 
   let { flow }: { flow: Onboarding } = $props();
