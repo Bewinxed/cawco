@@ -28,6 +28,7 @@
     AlertTitle,
   } from "#lib/components/ui/alert/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { framePressed } from "#lib/components/ui/frame-press.svelte.js";
   import pageBones from "#lib/components/ui/skeleton/bones/files-panel-page.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { theme } from "#lib/theme.svelte.js";
@@ -114,6 +115,9 @@
     switch (type) {
       case PAGE_TOUCHED_MESSAGE:
         heardInput();
+        break;
+      case "cawco:press":
+        framePressed();
         break;
       case "cawco:ready":
         stage.connected = true;

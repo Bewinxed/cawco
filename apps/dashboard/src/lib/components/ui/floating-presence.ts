@@ -76,24 +76,33 @@ export function pressedAway(site: {
 }): {
   onCloseAutoFocus: (event: Event) => void;
   onInteractOutside: (event: PointerEvent) => void;
+  /** A press outside it that shuts it and this document never hears: a framed page's (frame-press). */
+  pressed: () => void;
 } {
   let away = false;
   let trigger: HTMLElement | null = null;
+  // Its trigger names it only while it is open (bits-ui writes
+  // `aria-controls` then): read as the press comes, before the close.
+  const findTrigger = () => {
+    const surface = site.content();
+    trigger = surface?.id
+      ? document.querySelector<HTMLElement>(
+          `[aria-controls="${CSS.escape(surface.id)}"]`
+        )
+      : null;
+  };
   return {
+    pressed: () => {
+      away = true;
+      findTrigger();
+    },
     onInteractOutside: (event) => {
       site.onInteractOutside()?.(event);
       // A press on another floating surface (its own submenu, a menu it
       // opened) is no press on the page: that surface handles the focus.
       const target = event.target instanceof Element ? event.target : null;
       away = !(event.defaultPrevented || target?.closest("[data-kit-layer]"));
-      // Its trigger names it only while it is open (bits-ui writes
-      // `aria-controls` then): read now, before the close.
-      const surface = site.content();
-      trigger = surface?.id
-        ? document.querySelector<HTMLElement>(
-            `[aria-controls="${CSS.escape(surface.id)}"]`
-          )
-        : null;
+      findTrigger();
     },
     onCloseAutoFocus: (event) => {
       site.onCloseAutoFocus()?.(event);

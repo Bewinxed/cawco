@@ -12,6 +12,7 @@
 
 import { layerProps, type Placement } from "./anchored.svelte.js";
 import { pressedAway } from "./floating-presence.js";
+import { shutsOnFramePress } from "./frame-press.svelte.js";
 import { markMenuEnds } from "./menu-item/ends.js";
 
 function ends(content: () => HTMLElement | null): void {
@@ -27,7 +28,8 @@ export function menuSurface(
   site: Parameters<typeof pressedAway>[0],
   placement: () => Placement
 ) {
-  const away = pressedAway(site);
+  const { pressed, ...away } = pressedAway(site);
+  shutsOnFramePress(pressed);
   ends(site.content);
   return {
     ...away,
