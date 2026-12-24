@@ -128,7 +128,7 @@ export interface Read {
 export interface ReadEnv {
   /** `take`'s answer as the page has `els` and what they inherit from: Tune's drawing off for it alone, of what moves the names it reads (tune-draw.ts `Drawings.atRest`). */
   asPage: <T>(els: readonly Element[], take: () => T, names: NamesRead) => T;
-  /** Whether Tune draws `name` on `el` now. */
+  /** Whether `name` computes on `el` as Tune has it now: drawn there, or eased to or from a drawing. */
   drawn: (el: Element, name: string) => boolean;
   /** Whether Tune draws anything on `el` now. */
   drawnOn: (el: Element) => boolean;

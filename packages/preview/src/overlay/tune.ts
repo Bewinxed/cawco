@@ -6359,7 +6359,7 @@ export function startTune(deps: TuneDeps) {
     const deletes = source === null;
     const { property, sides } = plan.part;
     const own = sides.map((side) => longhandOf(property, side));
-    // One the property is drawn on (the element picked again while its step stands) is told from its answers below: taken off to be read, a padding of each laid the page out and walked its layers, 14 to 29 ms in WebKit with 400 rows more.
+    // One the property is drawn on (the element picked again while its step stands), or eases back from a step, is told from its answers below: taken off or stopped to be read, a padding of each laid the page out and walked its layers, 13 to 29 ms in WebKit with 400 rows more.
     const under = batch.filter((el) =>
       own.some((name) => drawings.drawn(el, name))
     );
