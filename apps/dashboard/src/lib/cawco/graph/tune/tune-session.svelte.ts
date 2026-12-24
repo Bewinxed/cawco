@@ -676,6 +676,8 @@ export class TuneSession {
   readonly #checks = new Map<number, Check>();
   /** The ask of a read again after a keep, by the element's line: its answer keeps the element chosen. */
   readonly #rereads = new Map<number, string>();
+  /** The elements the page read again on its own account while a keep was writing: read once more after it. */
+  readonly #overlooked = new Set<string>();
   /** Reads again a keep waits on, by their ask: each answered with the element's selection as the page reads it now, or null. */
   readonly #awaited = new Map<
     number,
@@ -833,6 +835,7 @@ export class TuneSession {
     this.pointing = null;
     this.#checks.clear();
     this.#rereads.clear();
+    this.#overlooked.clear();
     for (const done of this.#awaited.values()) {
       done(null);
     }
@@ -863,7 +866,8 @@ export class TuneSession {
           this.#selected(
             said.ask,
             "selection" in said ? said.selection : null,
-            "refusal" in said ? said.refusal : null
+            "refusal" in said ? said.refusal : null,
+            "own" in said && said.own === true
           );
         }
         return true;
@@ -902,17 +906,51 @@ export class TuneSession {
     }
   }
 
+  /** Whether a keep is writing, or its write waits on the check of element `at`: what it writes was offered of the element as it was read then. */
+  #written(at: string): boolean {
+    return (
+      this.#writing !== null ||
+      [...this.#checks.values()].some(
+        (check) => check.at === at && check.by !== "agent"
+      )
+    );
+  }
+
+  /** Whether what the page says of element `at` on its own account is taken: not of one let go since, and one read anew while a keep writes on it is read once more after that. */
+  #takes({ at, id }: TuneSelection): boolean {
+    const had = this.held[at];
+    if (had && had.selection.id !== id && this.#written(at)) {
+      this.#overlooked.add(at);
+      return false;
+    }
+    return had !== undefined;
+  }
+
+  /** Each element the page read again on its own account while a keep was writing ({@link #written}) read once more, but where the keep's own check does. */
+  #lookAgain() {
+    const overlooked = [...this.#overlooked];
+    this.#overlooked.clear();
+    for (const at of overlooked) {
+      if (!this.#written(at)) {
+        this.#readAgain(at);
+      }
+    }
+  }
+
   #selected(
     ask: number,
     selection: TuneSelection | null,
-    refusal: TuneRefusal | null
+    refusal: TuneRefusal | null,
+    own: boolean
   ) {
     const reread = this.#rereads.get(ask);
     this.#rereads.delete(ask);
     const waiting = this.#awaited.get(ask);
     this.#awaited.delete(ask);
     waiting?.(selection);
-    this.reading = null;
+    if (!own) {
+      this.reading = null;
+    }
     if (!selection) {
       // A read again that found nothing leaves the element as it was.
       if (reread === undefined) {
@@ -925,6 +963,9 @@ export class TuneSession {
       return;
     }
     const { at } = selection;
+    if (own && !this.#takes(selection)) {
+      return;
+    }
     const was = this.held[at];
     if (was && was.selection.id !== selection.id) {
       this.#post(TUNE_CLEAR, { ask: this.#next(), id: was.selection.id });
@@ -944,12 +985,14 @@ export class TuneSession {
         alike: {},
       },
     };
-    if (reread === undefined || this.current === reread) {
+    if (!own && (reread === undefined || this.current === reread)) {
       this.current = at;
     }
-    this.refusal = null;
     this.#preview(at);
-    this.#mark();
+    if (this.reading === null) {
+      this.refusal = null;
+      this.#mark();
+    }
   }
 
   /** What the page drew of an element's newest preview: what it couldn't, and how many the changes move. Said again whenever it draws them again. */
@@ -2099,6 +2142,7 @@ export class TuneSession {
       for (const at of Object.keys(this.held)) {
         this.#preview(at);
       }
+      this.#lookAgain();
       return;
     }
     // A write the hub refused (its line changed since the pick) is the agent's, with why.
@@ -2143,6 +2187,7 @@ export class TuneSession {
         this.#preview(at);
       }
     }
+    this.#lookAgain();
     this.#mark();
   }
 
