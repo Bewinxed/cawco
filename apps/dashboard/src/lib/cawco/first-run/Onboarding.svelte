@@ -150,17 +150,24 @@
     (): {
       title: string;
       body?: string;
+      /** What to press, where the body doesn't say. */
+      again?: string;
       /** An installer's own output. */
       lines?: string[];
     } | null => {
+      const { refused: install } = flow;
+      if (install && (step === "ask" || step === "agent")) {
+        return {
+          title: install.title,
+          body: install.why,
+          again: install.again,
+        };
+      }
       if (step !== "ask" || flow.starting) {
         return null;
       }
       if (flow.showing?.state === "failed") {
         return { title: words.ask.notStarted, body: flow.showing.error };
-      }
-      if (flow.refused) {
-        return { title: flow.refused };
       }
       const { agent } = flow;
       if (agent?.state === "failed") {
@@ -312,27 +319,9 @@
                 </p>
               </div>
             {/if}
-            {#if problem}
-              <div class="max-w-measure" in:appear>
-                <A.Alert variant="destructive">
-                  <A.AlertTitle>{problem.title}</A.AlertTitle>
-                  {#if problem.body}
-                    <A.AlertDescription>{problem.body}</A.AlertDescription>
-                  {:else if problem.lines?.length}
-                    <A.AlertDescription>
-                      <MonoWell
-                        copy={problem.lines.join("\n")}
-                        copyLabel={words.ask.copySaid}
-                        label={words.ask.installerSaid}
-                        lines={problem.lines}
-                        rows={Math.min(problem.lines.length, 3)}
-                      />
-                    </A.AlertDescription>
-                  {/if}
-                </A.Alert>
-              </div>
-            {/if}
+            {@render failure()}
           {:else if step === "agent"}
+            {@render failure()}
             <AgentInstall {flow} />
           {:else if step === "machine"}
             <div class="flex max-w-136 flex-col items-start gap-groups">
@@ -466,6 +455,34 @@
   </div>
 </main>
 <ConnectWindow />
+
+{#snippet failure()}
+  {#if problem}
+    <div class="max-w-measure" in:appear>
+      <A.Alert variant="destructive">
+        <A.AlertTitle>{problem.title}</A.AlertTitle>
+        {#if problem.body}
+          <A.AlertDescription>
+            <p class="m-0">{problem.body}</p>
+            {#if problem.again}
+              <p class="m-0">{problem.again}</p>
+            {/if}
+          </A.AlertDescription>
+        {:else if problem.lines?.length}
+          <A.AlertDescription>
+            <MonoWell
+              copy={problem.lines.join("\n")}
+              copyLabel={words.ask.copySaid}
+              label={words.ask.installerSaid}
+              lines={problem.lines}
+              rows={Math.min(problem.lines.length, 3)}
+            />
+          </A.AlertDescription>
+        {/if}
+      </A.Alert>
+    </div>
+  {/if}
+{/snippet}
 
 {#snippet signInFoot()}
   <div class="flex min-w-0 items-center gap-items max-desk:order-1">

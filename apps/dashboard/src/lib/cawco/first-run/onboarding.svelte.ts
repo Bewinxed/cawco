@@ -20,13 +20,15 @@ import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { descriptorOf, harnessName } from "@cawco/core/harness/kinds";
 import { machineLabel } from "@cawco/core/machine-names";
 import { repoPath } from "@cawco/core/protocol";
+import { firstRunWords } from "@cawco/core/words/onboarding";
 import { onMount, tick, untrack } from "svelte";
 import { z } from "zod";
-import { failureWords } from "#lib/platform/hub-read.js";
+import { failureWords, unreachable } from "#lib/platform/hub-read.js";
 import { newId } from "#lib/platform/id.js";
 import { goto } from "$app/navigation";
 import { choicesOf } from "../accounts/model.svelte";
 import { fixHarness } from "../harness-block.svelte";
+import { didntAnswer } from "../hub/control";
 import { waitingMachines } from "../hub-auth.svelte";
 import { conversationHref } from "../links";
 import { spawning } from "../spawn/new-session.svelte";
@@ -39,6 +41,7 @@ import { boardStore } from "../stores/board.svelte";
 import { firstRunLeaves, firstRunOver } from "../stores/first-run.svelte";
 import { TabDraft } from "../tab-draft.svelte";
 import { keepDraft } from "../transcript/keep-draft.svelte";
+import { TRY_AGAIN } from "../unanswered";
 import {
   agentsOn,
   atHome,
@@ -60,6 +63,14 @@ const READ_MS = 1600;
 
 /** How long a request waits, after a sign-in, for the hub to say it can start: its machine reads an account's models in seconds. Past it the page says what holds it. Our call. */
 const READY_MS = 45_000;
+
+/** What a refused install says: what happened, why, and what to press. */
+export interface InstallRefused {
+  /** What to press, where `why` doesn't say. */
+  again?: string;
+  title: string;
+  why: string;
+}
 
 /** The screen shown: the first thing not settled. */
 export type OnboardingStep =
@@ -99,8 +110,8 @@ export class Onboarding {
    * (the tool's, the agent's) comes first.
    */
   #putting = $state<HarnessKind | null>(null);
-  /** An install the machine never took: why. */
-  refused = $state<string | null>(null);
+  /** An install that was refused, or never answered: what happened to which agent, and the way on. */
+  #refused = $state.raw<(InstallRefused & { kind: HarnessKind }) | null>(null);
   /** Who just signed in, for {@link READ_MS}. */
   #came = $state.raw<{ who: string | null } | null>(null);
   /** The session this page is opening. */
@@ -264,6 +275,12 @@ export class Onboarding {
       null
     );
   });
+  /** The refused install, while the computer shows nothing of that agent since: one it has there, or is putting there after all, speaks for itself. */
+  readonly refused = $derived.by((): InstallRefused | null => {
+    const refused = this.#refused;
+    const there = this.agents?.find((one) => one.kind === refused?.kind);
+    return !there || there.state === "outdated" ? refused : null;
+  });
   /** No agent is there, and every install tried here failed. */
   readonly agentless = $derived(
     this.agents?.every((one) => one.state === "failed") === true
@@ -402,6 +419,7 @@ export class Onboarding {
 
   /** Back to the agents to install, after one that didn't. */
   otherAgent(): void {
+    this.#refused = null;
     this.#kept.value.harness = null;
   }
 
@@ -418,24 +436,46 @@ export class Onboarding {
     this.draft.cwd = atHome(into, this.home);
   }
 
+  /** What puts a refused install right: its card again, or the act that asked for it. */
+  #wayOn(agent: string): string {
+    return this.step === "agent"
+      ? firstRunWords.install.again(agent)
+      : TRY_AGAIN;
+  }
+
   /** Puts an agent on the computer; the request can be written meanwhile. */
   async install(kind: HarnessKind): Promise<void> {
     const { machine } = this;
     if (!machine) {
       return;
     }
+    const agent = harnessName(kind);
+    const said = firstRunWords.install;
     this.pickAgent(kind);
-    this.refused = null;
+    this.#refused = null;
     this.#putting = kind;
     try {
       const read = await fixHarness(machine.machineId, kind);
       if (read.kind === "unanswered") {
         this.#putting = null;
-        this.refused = `${harnessName(kind)}: ${this.machineName} didn't answer.`;
+        this.#refused = {
+          kind,
+          title: said.notThere(agent, this.machineName),
+          why: didntAnswer(machine.machineId, read, {
+            outcome: said.notKnown(agent),
+            again: this.#wayOn(agent),
+          }),
+        };
       }
     } catch (error) {
       this.#putting = null;
-      this.refused = failureWords(error);
+      this.#refused = {
+        kind,
+        title: firstRunWords.ask.notInstalled(agent, this.machineName),
+        why: failureWords(error),
+        // A hub that wasn't reached says its own way back.
+        ...(unreachable(error) ? {} : { again: this.#wayOn(agent) }),
+      };
     }
   }
 
