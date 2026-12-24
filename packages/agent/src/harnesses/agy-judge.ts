@@ -64,6 +64,8 @@ const HookInput = Schema.Struct({
     name: Schema.String,
     args: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
   }),
+  /** After a call: what it failed of, in agy's words; empty for one that did not (agy-fleet-hooks.ts). */
+  error: Schema.optional(Schema.String),
 });
 
 /** A call as agy handed its hook, as the judge reads it. */
@@ -636,20 +638,24 @@ const conversationOf = (event: AgyHookEvent): string | undefined =>
     ? event.call.conversationId
     : event.conversationId;
 
+/** What an image run hears of its agy ({@link agyImageRunJudge}). */
+export interface AgyImageRunHeard {
+  /** agy's image tool ended: `error` what it failed of, in agy's words; none for one that made its image and saved it. agy goes on once this is done. */
+  readonly imageTool: (error: string | undefined) => Promise<void>;
+  /** A conversation an event came from: the run's own and its subagent's, whose folders hold the image and whose stores the run removes as it ends. */
+  readonly seen: (conversationId: string) => void;
+}
+
 /**
  * An image run's judge: a call about to run is judged by the run's
- * allowlist. Each conversation an event comes from is handed to `seen`: the
- * run's own and its subagent's, whose folders hold the image and whose
- * stores the run removes as it ends.
+ * allowlist, and `heard` is told of each conversation and of the image
+ * tool's end.
  */
-export const agyImageRunJudge = (
-  folder: string,
-  seen: (conversationId: string) => void
-) => {
+export const agyImageRunJudge = (folder: string, heard: AgyImageRunHeard) => {
   const told = (event: AgyHookEvent): void => {
     const conversationId = conversationOf(event);
     if (conversationId) {
-      seen(conversationId);
+      heard.seen(conversationId);
     }
   };
   return {
@@ -659,6 +665,13 @@ export const agyImageRunJudge = (
       told(event);
       return Promise.resolve(imageRunAnswer(event.call, folder));
     },
-    told,
+    told: async (
+      event: Exclude<AgyHookEvent, { kind: "before" }>
+    ): Promise<void> => {
+      told(event);
+      if (event.kind === "after" && event.call.toolCall.name === IMAGE_TOOL) {
+        await heard.imageTool(event.call.error || undefined);
+      }
+    },
   };
 };

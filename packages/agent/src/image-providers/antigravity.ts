@@ -33,7 +33,11 @@ import {
   signInAcp,
   startAcp,
 } from "../harnesses/agy-launch";
-import { turnFault } from "../harnesses/agy-outcome";
+import {
+  errorFault,
+  type TurnFault,
+  turnFault,
+} from "../harnesses/agy-outcome";
 import {
   accountStore,
   agyAccountIds,
@@ -73,8 +77,9 @@ import {
  * judge, which lets the main agent hand the image to agy's
  * `image-generator` subagent, that subagent's `generate_image` run on the
  * run's references, and reads of the run's folder, and denies the rest
- * (agy-judge.ts `agyImageRunJudge`). The image is found by its bytes
- * ({@link madeImage}), and the run's conversations, its own and its
+ * (agy-judge.ts `agyImageRunJudge`). The image is the one agy's image tool
+ * had saved as it ended well ({@link newestImage}); a run whose tool failed,
+ * or never ran, made none. The run's conversations, its own and its
  * subagent's, and the implicit trajectory its agy wrote as it started are
  * removed from the home as the run ends, so an image run never shows as a
  * conversation and leaves nothing of itself in the home.
@@ -148,10 +153,18 @@ const writeReferences = async (
 
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg"]);
 
-/** Each image file under `dir`, written since `since` (ms epoch), newest first. */
-const imagesUnder = async (dir: string, since: number): Promise<string[]> => {
+interface ImageFile {
+  readonly mtime: number;
+  readonly path: string;
+}
+
+/** Each image file under `dir`, written since `since` (ms epoch). */
+const imagesUnder = async (
+  dir: string,
+  since: number
+): Promise<ImageFile[]> => {
   const names = await readdir(dir, { recursive: true }).catch(() => []);
-  const found: { mtime: number; path: string }[] = [];
+  const found: ImageFile[] = [];
   for (const name of names) {
     const path = join(dir, name);
     if (!IMAGE_EXTENSIONS.has(extname(path).toLowerCase())) {
@@ -162,39 +175,29 @@ const imagesUnder = async (dir: string, since: number): Promise<string[]> => {
       found.push({ path, mtime: info.mtimeMs });
     }
   }
-  return found.sort((a, b) => b.mtime - a.mtime).map((one) => one.path);
+  return found;
 };
 
 /**
- * The image the run made, its bytes: the newest image file written since
- * the run started in its conversation's folder or the run's own folder,
- * never one whose bytes are a reference's. agy writes its image in its
- * conversation's folder (`<app-data>/brain/<session>/<name>_<time>.jpg`,
- * measured on agy 1.5.0, 2026-11-04), not where it is asked, and CawCo
- * writes the references in the run's own folder after the run's start: a
- * run that made nothing would otherwise answer one of them back as its
- * image (a reference's pixels returned when agy's tool call failed,
- * measured on agy 1.5.1, 2026-11-05). So what counts as agy's is decided
- * by its bytes, which no name, folder or copy of agy's changes.
+ * The newest image file under `places` written since `since`, its bytes,
+ * read as agy's image tool ends well, before agy goes on: the one it just
+ * saved. agy saves it in a conversation's folder
+ * (`<app-data>/brain/<session>/<name>_<time>.jpg`, measured on agy 1.5.0,
+ * 2026-11-04), not where it is asked, and keeps there its own re-encoded
+ * copies of the references it read before (a 2000 × 1125 JPEG of one was
+ * answered as the image when the tool had failed on a spent quota, tsk-646).
+ * So a file alone proves nothing: only the tool's own word that it did not
+ * fail has one looked for.
  */
-const madeImage = async (
+const newestImage = async (
   places: readonly string[],
-  since: number,
-  references: ImageJob["references"]
+  since: number
 ): Promise<Buffer | undefined> => {
   const found = (
     await Promise.all(places.map((place) => imagesUnder(place, since)))
   ).flat();
-  for (const path of found) {
-    const bytes = await readFile(path).catch(() => undefined);
-    if (
-      bytes &&
-      !references.some((reference) => reference.bytes.equals(bytes))
-    ) {
-      return bytes;
-    }
-  }
-  return undefined;
+  const [newest] = found.sort((a, b) => b.mtime - a.mtime);
+  return newest && (await readFile(newest.path));
 };
 
 /** An id agy gives a conversation: a UUID. */
@@ -217,8 +220,7 @@ const RUN_LOG = "agy.log";
 /** How long agy is given to end once signalled, before the run lets it go. */
 const AGY_END_MS = 10_000;
 
-/** What agy says when it is out of quota, and failed inside Google's service (measured on Plus). */
-const QUOTA = /RESOURCE_EXHAUSTED|code 429/u;
+/** What agy says when it failed inside Google's service (measured on Plus). */
 const INTERNAL = /INTERNAL \(code 500\)|\b500 INTERNAL\b/u;
 
 /** The last lines of what agy said, for a sentence. */
@@ -227,10 +229,10 @@ const tailOf = (text: string): string =>
 
 /** How a run that made no image ended: its stop reason, its error, and what agy said. */
 interface RunEnd {
-  /** The turn's error in agy's or Google's words, when it ended on one. */
+  /** What agy's image tool failed of, else the turn's error, in agy's or Google's words. */
   readonly error: string;
-  /** Whether the account's quota is spent, as agy's store says (agy-outcome.ts `turnFault`). */
-  readonly limit: boolean;
+  /** What that error, or what agy said, comes to (agy-outcome.ts): a spent quota, with its reset. */
+  readonly fault: TurnFault;
   /** What the agent answered, and the tail of agy's stderr. */
   readonly said: string;
   readonly stopReason: string;
@@ -242,11 +244,13 @@ interface RunEnd {
  * its words.
  */
 const noImage = (end: RunEnd): Error => {
-  const all = `${end.error}\n${end.said}`;
-  if (end.limit || QUOTA.test(all)) {
-    return new Error(imageGenerationWords.agyQuota(end.error || end.said));
+  const { fault } = end;
+  if (fault.atLimit) {
+    return new Error(
+      imageGenerationWords.agyQuota(end.error || end.said, fault.resetsAt)
+    );
   }
-  if (INTERNAL.test(all)) {
+  if (INTERNAL.test(`${end.error}\n${end.said}`)) {
     return new Error(imageGenerationWords.agyInternal(end.error || end.said));
   }
   return new Error(
@@ -269,9 +273,9 @@ const errorWords = (error: unknown): string => {
  * One run on account `accountId`: a folder of its own with the job's
  * references in it ({@link writeReferences}), the account's agy started
  * over ACP as its sessions are, the run's judge answering its hook, one
- * session asked for one image. The image is found where agy wrote it
- * ({@link madeImage}), whatever the turn's end; a turn that ended in an
- * error after writing it is said in a note. agy, its judge, the run's
+ * session asked for one image. The image is the one agy's image tool saved
+ * ({@link newestImage}), whatever the turn's end; a turn that ended in an
+ * error after it is said in a note. agy, its judge, the run's
  * folder and the conversation it made are all gone as the run ends, done
  * or interrupted.
  */
@@ -314,10 +318,13 @@ const runAgy = Effect.fn("runAgy")(function* (
    * What the run heard: its session once opened, every conversation its
    * hook was called from (its own and its subagent's), the implicit
    * trajectories that appeared as its agy started, the agent's words, agy's
-   * last stderr line.
+   * last stderr line, and how its image tool last ended: the image it
+   * saved, or what it failed of.
    */
   const heard: {
     conversations: Set<string>;
+    image?: Buffer;
+    imageError?: string;
     implicit: Set<string>;
     sessionId?: string;
     stderr: string;
@@ -327,11 +334,24 @@ const runAgy = Effect.fn("runAgy")(function* (
   yield* serveAgyJudge(
     launch.judgeSocket,
     decisions,
-    agyImageRunJudge(cwd, (conversationId) => {
-      // Only an id agy makes names a folder the run removes.
-      if (CONVERSATION_ID.test(conversationId)) {
-        heard.conversations.add(conversationId);
-      }
+    agyImageRunJudge(cwd, {
+      seen: (conversationId) => {
+        // Only an id agy makes names a folder the run removes.
+        if (CONVERSATION_ID.test(conversationId)) {
+          heard.conversations.add(conversationId);
+        }
+      },
+      imageTool: async (error) => {
+        heard.imageError = error;
+        if (error === undefined) {
+          heard.image = await newestImage(
+            [...conversationsOf(heard)].map((id) =>
+              join(launch.home, AGY_APP_DATA, "brain", id)
+            ),
+            since
+          );
+        }
+      },
     })
   ).pipe(Effect.mapError(imageRunFailed));
   // The conversations and implicit trajectories the run made, gone once agy
@@ -466,45 +486,42 @@ const runAgy = Effect.fn("runAgy")(function* (
       Effect.succeed({ answer: undefined, error: errorWords(cause) })
     )
   );
-  const bytes = yield* Effect.tryPromise({
-    try: () =>
-      madeImage(
-        [
-          ...[...conversationsOf(heard)].map((id) =>
-            join(launch.home, AGY_APP_DATA, "brain", id)
-          ),
-          cwd,
-        ],
-        since,
-        job.references
-      ),
-    catch: imageRunFailed,
-  });
   const { stopReason } = promptAnswer(answered.answer);
-  const fault = turnFault(
+  const now = yield* Clock.currentTimeMillis;
+  const turn = turnFault(
     { home: launch.home, own: false },
     opened.sessionId,
     -1,
     stopReason,
-    yield* Clock.currentTimeMillis
+    now
   );
-  const failure = answered.error || fault?.words || "";
-  if (!bytes) {
+  const { image, imageError } = heard;
+  if (!image) {
+    // What the tool failed of is why there is no image; the turn, which
+    // agy's agent often ends well after it, only where the tool said none.
+    const error = cutShort(
+      imageError || answered.error || turn?.words || "",
+      600
+    );
+    const said = [tailOf(heard.text), tailOf(heard.stderr)]
+      .filter(Boolean)
+      .join(" / ");
     return yield* Effect.fail(
       imageRunFailed(
         noImage({
           stopReason,
-          error: failure,
-          limit: fault?.atLimit === true,
-          said: [tailOf(heard.text), tailOf(heard.stderr)]
-            .filter(Boolean)
-            .join(" / "),
+          error,
+          fault: turn?.atLimit
+            ? turn
+            : errorFault(`${error}\n${said}`, undefined, now),
+          said,
         })
       )
     );
   }
+  const failure = answered.error || turn?.words;
   return {
-    bytes,
+    bytes: image,
     notes: failure ? [imageGenerationWords.agyEndedAfterImage(failure)] : [],
   };
 }, Effect.scoped);
