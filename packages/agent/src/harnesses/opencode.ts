@@ -119,7 +119,7 @@ import { HOUR_MS, secondsOf } from "@cawco/core/time";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { unhandled } from "@cawco/core/unhandled";
 import { contactWords } from "@cawco/core/words/contact";
-import { harnessRefusedWords } from "@cawco/core/words/harness";
+import { harnessRefusedWords, harnessWords } from "@cawco/core/words/harness";
 import {
   opencodeMoveUnconfirmedSentence,
   opencodeSignInFaultWords,
@@ -217,7 +217,7 @@ import {
 import { withAccountReads } from "../provider-usage";
 import { asThrown, fromPromise, type Rejected } from "../rejected";
 import { fenced } from "../restart";
-import type { SessiondClient } from "../sessiond-client";
+import type { ProcessExit, SessiondClient } from "../sessiond-client";
 import { listStandIns } from "../stand-ins";
 import { OpencodeServerFactsSchema } from "../stored-shapes";
 import { storeRead, storeWork } from "../stores/client";
@@ -291,6 +291,7 @@ import {
   turnWasOpen,
 } from "./opencode-session";
 import { opensTurn, toTranscript } from "./opencode-transcript";
+import { signalOfExit, stderrSaid } from "./process-exit";
 import { sessionOpened } from "./session-opened";
 
 /** A reattach's read the server did not answer in time: undecided, so the reattach tries again, within its budget (`#recover`). */
@@ -320,6 +321,13 @@ interface RecoveryWave {
   pending: number;
   round?: RecoveryRound;
 }
+
+/** How often a session whose request never arrived looks whether its server ended, and for how long: the 15 s a server is given to end (opencode-server.ts `TERM_GRACE`). Ours. */
+const SERVER_LOST_LOOK = { every: 200, deadlineMs: 15_000 } as const;
+
+/** What became of a server's process, in words said after its name. */
+const serverEndWords = (end: ProcessExit): string =>
+  harnessWords.serverEnded(signalOfExit(end), end.code, stderrSaid(end.stderr));
 
 /** How long the 1.x cutover waits before it asks a 1.x server still running to retire again. Ours. */
 const V1_RETIRE_LOOK_MS = 5000;
@@ -864,7 +872,7 @@ const serverAnnounced = Effect.fnUntraced(function* (
               settle(Effect.succeed(url));
             }
           },
-          exit: (exitCode, _signal, exited) => {
+          exit: (code, endedBy, exited, stderr) => {
             if (settled) {
               return;
             }
@@ -873,7 +881,7 @@ const serverAnnounced = Effect.fnUntraced(function* (
             settle(
               Effect.fail(
                 new Error(
-                  `[opencode] serve exited (code ${exitCode}) before announcing a port`
+                  `it ${serverEndWords({ code, signal: endedBy, stderr })}`
                 )
               )
             );
@@ -2979,13 +2987,13 @@ class OpencodeHarness implements Harness<"opencode"> {
   }
 
   /**
-   * The servers' upkeep on each tick, converging or not: dead clients cut,
+   * The servers' upkeep on each tick, converging or not: dead servers ended,
    * retired generations ended, idle servers retired ({@link #retireIdle}).
    * False once nothing is left to watch: the watcher stops, and the next
    * start ({@link #ensure}) starts it again.
    */
   async #tendServers(): Promise<boolean> {
-    this.#cutOnDeadServers();
+    this.#endDeadServers();
     for (const slot of this.#slots()) {
       slot.owner.maintain();
     }
@@ -4367,10 +4375,10 @@ class OpencodeHarness implements Harness<"opencode"> {
   }
 
   /**
-   * Makes `identity`, the slot's active generation, the server its sessions
-   * talk to: one client for it, cached on the slot. Live predecessor sessions
-   * keep their own clients; only handles of the slot whose generation has
-   * disappeared are rebound. A connection failure through this client means
+   * Makes `identity`, the slot's active generation, the server its next
+   * sessions talk to: one client for it, cached on the slot. A session on a
+   * generation before it keeps that one's client until it moves over at rest
+   * ({@link #migrate}), or ends with it ({@link #serverEnded}). A connection failure through this client means
    * the server is gone (crashed, killed): the slot's cached client is dropped
    * there, so the next call starts or finds the server again. An abort this
    * process asked for is not the server going away.
@@ -4402,24 +4410,6 @@ class OpencodeHarness implements Harness<"opencode"> {
     );
     slot.client = client;
     this.#generationClients.set(identity.procId, client);
-    const generations = this.#generations();
-    for (const session of this.#sessions.values()) {
-      if (this.#slotOf(session.account, session.view) !== slot) {
-        continue;
-      }
-      const old = this.#sessionOwners.get(session.instanceId);
-      if (
-        old &&
-        generations.some((generation) => generation.procId === old.procId)
-      ) {
-        continue;
-      }
-      session.rebindClient(client);
-      if (session.sessionId) {
-        this.#sessionOwners.set(session.instanceId, identity);
-        this.#activity(identity).bind(session.sessionId, session.instanceId);
-      }
-    }
     this.#ensurePump(identity).catch(console.warn);
     return client;
   }
@@ -5079,6 +5069,10 @@ class OpencodeHarness implements Harness<"opencode"> {
       const owner = new AbortController();
       this.#pumps.set(key, owner);
       detach(this.#pump(identity, owner.signal).catch(console.warn), "pump");
+      detach(
+        this.#followEnd(identity, owner.signal).catch(console.warn),
+        "followEnd"
+      );
     }
     // Set by the pump before its first await; none when it ended at once,
     // its server's slot gone.
@@ -5331,26 +5325,114 @@ class OpencodeHarness implements Harness<"opencode"> {
   }
 
   /**
-   * THE SERVER-DEATH CUT, on every tick of the config watcher: a session
-   * whose turn is open on a server process that is gone (killed from
-   * outside, crashed: no shutdown it announced) has that turn ended cut, as
-   * a shutdown cuts it ({@link OpencodeSession.serverGone}), which the hub
-   * hands back to it on the next server, and the agent ends what its
-   * commands left running (left-running.ts). Said in the log, with each
-   * session it cut.
+   * A server's end as its keeper says it, however it ended, followed for as
+   * long as its events are ({@link #ensurePump}). One no keeper of this
+   * agent holds has nobody to say it: {@link #endDeadServers} finds it.
    */
-  #cutOnDeadServers(): void {
-    const cut = [...this.#sessions.values()].filter((session) => {
-      const pid = session.serverPidNow();
-      return (
-        pid !== undefined && !isAlive(listedPid(pid)) && session.serverGone()
-      );
+  async #followEnd(
+    identity: ServerIdentity,
+    stopped: AbortSignal
+  ): Promise<void> {
+    const keeper = await this.#keepers.byEpoch(identity.epoch);
+    if (!keeper || stopped.aborted) {
+      return;
+    }
+    const stop = keeper.subscribe(identity.procId, {
+      exit: (code, signal, _pid, stderr) =>
+        this.#serverEnded(identity, { code, signal, stderr }),
     });
-    if (cut.length > 0) {
+    stopped.addEventListener("abort", stop, { once: true });
+  }
+
+  /**
+   * THE END OF A SERVER IS THE END OF EVERY SESSION ON IT, whatever ended
+   * it: killed for its memory, killed by hand, crashed. Its slot lets go of
+   * it, so the next start brings one new server up for all of them, and each
+   * session ends as it would with a process of its own ({@link
+   * OpencodeSession.serverEnded}): the hub hands a cut turn back, and opens
+   * any of them again at its next message. A session still opening on it is
+   * refused as it is published (`attached`).
+   */
+  #serverEnded(identity: ServerIdentity, end: ProcessExit): void {
+    const { procId } = identity;
+    const slot = this.#slotOfGeneration(identity);
+    const client = this.#generationClients.get(procId);
+    if (slot && client && slot.client === client) {
+      slot.client = null;
+      slot.ready = null;
+      slot.applied = null;
+    }
+    this.#pumps.get(procId)?.abort();
+    this.#pumps.delete(procId);
+    this.#pumpReady.delete(procId);
+    this.#pumpConnected.delete(procId);
+    this.#generationClients.delete(procId);
+    if (slot) {
+      // Off the record at once, before the sessions let go of their folders in it.
+      detach(slot.owner.ended(identity), "opencode server ended");
+    }
+    const why = new Error(`OpenCode's server ${serverEndWords(end)}`);
+    const on = [...this.#sessionOwners].filter(
+      ([, owner]) => owner.procId === procId
+    );
+    if (on.length === 0) {
+      console.info(
+        `[opencode] ${procId}/${identity.pid}: ${why.message}; no session was on it`
+      );
+    } else {
       console.warn(
-        `[opencode] the server process under ${cut.map((session) => `${session.instanceId} (pid ${session.serverPidNow()})`).join(", ")} died; their open turns end cut`
+        `[opencode] ${procId}/${identity.pid}: ${why.message}; on it: ${on.map(([instanceId]) => instanceId).join(", ")}`
       );
     }
+    for (const [instanceId] of on) {
+      const session = this.#sessions.get(instanceId);
+      if (session) {
+        session.serverEnded(signalOfExit(end), why);
+      } else {
+        this.#sessionOwners.delete(instanceId);
+      }
+    }
+  }
+
+  /** On every tick of the config watcher, a server with a session on it whose process is gone and whose end no keeper said. */
+  #endDeadServers(): void {
+    const serving = new Map(
+      [...this.#sessionOwners.values()].map((owner) => [owner.procId, owner])
+    );
+    for (const identity of serving.values()) {
+      if (!isAlive(listedPid(identity.pid))) {
+        this.#serverEnded(identity, { code: null, signal: null });
+      }
+    }
+  }
+
+  /**
+   * Whether the server a session was on (`identity`) ended, asked by a
+   * session whose request to it never arrived: a server refuses requests from
+   * the moment it ends, before its keeper says so. True once its end is said,
+   * false once it answers, or still runs after {@link SERVER_LOST_LOOK}.
+   */
+  async #serverLost(identity: ServerIdentity): Promise<boolean> {
+    const looked = await runPromise(
+      lookUntil(
+        SERVER_LOST_LOOK,
+        fromPromise(async (): Promise<boolean | undefined> => {
+          if (
+            !this.#generations().some((one) => one.procId === identity.procId)
+          ) {
+            return true;
+          }
+          const client = this.#clientForGeneration(identity);
+          return await askOpencode((options) =>
+            client.server.info(options)
+          ).then(
+            () => false,
+            () => undefined
+          );
+        })
+      )
+    );
+    return looked.kind === "found" && looked.value;
   }
 
   /** One event of a generation, to the session or subagent it is of, and to the generation's activity. */
@@ -6646,6 +6728,17 @@ class OpencodeHarness implements Harness<"opencode"> {
       }
     }
 
+    // What its inbox kept through the server before this one: a send handed
+    // over again goes in as the message it is there.
+    const inbox =
+      spec.resume && !spec.resume.fork
+        ? (
+            await ask(`what session ${sessionId} has not read`, (options) =>
+              client.session.inbox.list({ sessionID: sessionId }, options)
+            )
+          ).map((item) => item.id)
+        : [];
+
     // A fenced session reaches CawCo's server alone; one with a starting set,
     // its set's servers and CawCo's, and its set's skills alone.
     const onlyServers =
@@ -6724,6 +6817,9 @@ class OpencodeHarness implements Harness<"opencode"> {
       readActivity: () =>
         this.#sessionBusy(sessionId, this.#sessionOwners.get(ctx.instanceId)),
       lifeOf: (serving) => this.#lifeOf(serving),
+      inbox,
+      serverLost: () =>
+        this.#serverLost(this.#sessionOwners.get(ctx.instanceId) ?? identity),
       serverPid: () =>
         (this.#sessionOwners.get(ctx.instanceId) ?? identity).pid,
       prepareDispatch: (forTurn) => this.#prepareDispatch(session, forTurn),

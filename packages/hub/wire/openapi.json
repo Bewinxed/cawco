@@ -39446,7 +39446,7 @@
         "type": "object",
         "properties": {
           "died": {
-            "description": "Its process died on a signal while the daemon ran it, and nothing of the\ndaemon's stopped it (an OOM kill, a sessiond restart, a stray `kill`):\nthe signal, and the harness's own words. The hub starts it again with\nthe turn it cut, unless it died so right after the last such start.",
+            "description": "Its process died while the daemon ran it, and nothing of the daemon's\nstopped it: on a signal (an OOM kill, a sessiond restart, a stray\n`kill`), or with none, by itself under its turn (an OpenCode server that\ncrashed); `error` says how. The hub starts it again with the turn it\ncut, unless it died so right after the last such start.",
             "type": "object",
             "properties": {
               "cut": {
@@ -39463,8 +39463,7 @@
               }
             },
             "required": [
-              "error",
-              "signal"
+              "error"
             ]
           },
           "instanceId": {
@@ -40404,7 +40403,7 @@
                     "$ref": "#/components/schemas/EndedBy"
                   },
                   "kind": {
-                    "description": "The session's process was ended, and by whom: a stop someone asked\nfor, or a signal from outside CawCo. A stop is never a failure; the\nline says what starts it again.",
+                    "description": "The session's process was ended, and by whom: a stop someone asked\nfor, a signal from outside CawCo, or its own crash. A stop is never a failure; the\nline says what starts it again.",
                     "type": "string",
                     "enum": [
                       "ended"
@@ -46110,7 +46109,7 @@
         ]
       },
       "EndedBy": {
-        "description": "Who ended a session's process ({@link AccountMove} `ended`): a person (the\ndashboard's Stop), a session (its parent's `stop_delegate`, or its project's conversation's), the\nhub's own work (`why`: a work item over, a project\nforgotten), or a signal no part of CawCo sent (`outside`), after which the\nturn it cut is handed back when there was one (`resumes`).",
+        "description": "Who ended a session's process ({@link AccountMove} `ended`): a person (the\ndashboard's Stop), a session (its parent's `stop_delegate`, or its project's conversation's), the\nhub's own work (`why`: a work item over, a project\nforgotten), a signal no part of CawCo sent (`outside`), or the process\nitself (an OpenCode server that crashed: `why`). After those last two the\nturn it cut is handed back when there was one (`resumes`).",
         "anyOf": [
           {
             "type": "object",
@@ -46127,6 +46126,28 @@
             },
             "required": [
               "kind",
+              "why"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "itself"
+                ]
+              },
+              "resumes": {
+                "type": "boolean"
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "resumes",
               "why"
             ]
           },
@@ -56796,7 +56817,7 @@
             "type": "string"
           },
           "serverStopped": {
-            "description": "OpenCode: the server the turn ran in stopped before it finished\n(`session.execution.interrupted` reason `shutdown`, or a reattach that\nfinds the turn unfinished): cut, not ended, so the hub hands it back.\n`errors` carries the same in words (core `SERVER_STOPPED_MID_TURN`).",
+            "description": "OpenCode: the server the turn ran in stopped before it finished, while\nno agent was there to hear it end (a reattach that finds the turn\nunfinished): cut, not ended, so the hub hands it back.\n`errors` carries the same in words (core `SERVER_STOPPED_MID_TURN`).",
             "const": true,
             "type": "boolean"
           },
@@ -57639,7 +57660,7 @@
                     "$ref": "#/components/schemas/EndedBy"
                   },
                   "kind": {
-                    "description": "The session's process was ended, and by whom: a stop someone asked\nfor, or a signal from outside CawCo. A stop is never a failure; the\nline says what starts it again.",
+                    "description": "The session's process was ended, and by whom: a stop someone asked\nfor, a signal from outside CawCo, or its own crash. A stop is never a failure; the\nline says what starts it again.",
                     "type": "string",
                     "enum": [
                       "ended"
@@ -124443,6 +124464,28 @@
                   "kind": {
                     "type": "string",
                     "enum": [
+                      "itself"
+                    ]
+                  },
+                  "resumes": {
+                    "type": "boolean"
+                  },
+                  "why": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "resumes",
+                  "why"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
                       "outside"
                     ]
                   },
@@ -125065,6 +125108,28 @@
                         },
                         "required": [
                           "kind",
+                          "why"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "itself"
+                            ]
+                          },
+                          "resumes": {
+                            "type": "boolean"
+                          },
+                          "why": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "resumes",
                           "why"
                         ]
                       },

@@ -319,6 +319,11 @@ const EndedByShape = /* @__PURE__ */ builtOnUse(() =>
         signal: z.string(),
         resumes: z.boolean(),
       }),
+      z.object({
+        kind: z.literal("itself"),
+        why: z.string(),
+        resumes: z.boolean(),
+      }),
     ]),
     "EndedBy",
     "packages/core/src/accounts.ts"

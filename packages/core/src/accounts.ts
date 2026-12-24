@@ -2020,7 +2020,7 @@ export type AccountMove =
   | {
       /**
        * The session's process was ended, and by whom: a stop someone asked
-       * for, or a signal from outside CawCo. A stop is never a failure; the
+       * for, a signal from outside CawCo, or its own crash. A stop is never a failure; the
        * line says what starts it again.
        */
       kind: "ended";
@@ -2082,14 +2082,16 @@ export const ACCOUNT_MOVE_KINDS = everyOf<AccountMoveKind>()([
  * Who ended a session's process ({@link AccountMove} `ended`): a person (the
  * dashboard's Stop), a session (its parent's `stop_delegate`, or its project's conversation's), the
  * hub's own work (`why`: a work item over, a project
- * forgotten), or a signal no part of CawCo sent (`outside`), after which the
+ * forgotten), a signal no part of CawCo sent (`outside`), or the process
+ * itself (an OpenCode server that crashed: `why`). After those last two the
  * turn it cut is handed back when there was one (`resumes`).
  */
 export type EndedBy =
   | { kind: "person" }
   | { kind: "session"; name: string }
   | { kind: "hub"; why: string }
-  | { kind: "outside"; signal: string; resumes: boolean };
+  | { kind: "outside"; signal: string; resumes: boolean }
+  | { kind: "itself"; why: string; resumes: boolean };
 
 /**
  * The steps of continuing a session from a summary, in order: read its

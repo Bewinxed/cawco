@@ -2453,7 +2453,7 @@ export const createWorkItems = ({
    * Its process lost without a turn ending is how it gets here: a process
    * that exits on its own between turns or mid-turn with no turn recorded
    * open (the agent files it asleep, `#gone`), one a signal killed with no
-   * turn recorded to hand back (cut-turns.ts `diedOnSignal`), a heartbeat that
+   * turn recorded to hand back (cut-turns.ts `processDied`), a heartbeat that
    * no longer lists it (an OpenCode server restart; db `reconcileHeartbeat`),
    * a register that restored no process for it (a turn a restart cut, its
    * row older than the restore's horizon or past its cap: the first sweep

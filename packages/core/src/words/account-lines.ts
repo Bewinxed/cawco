@@ -661,6 +661,12 @@ const unmovedWords = (
 const STOPPED_NEXT =
   "A message from a person or its parent starts it again, with its conversation";
 
+/** What starts a session again whose process nobody stopped: the turn it was in, when one was cut. */
+const diedNext = (resumes: boolean): string =>
+  resumes
+    ? "the turn it was in is handed back, which starts it again"
+    : "its next message starts it again";
+
 /** A process ended, in words: who ended it, and what starts it again. Never a failure. */
 const endedWords = (by: EndedBy): { line: string; detail: string } => {
   switch (by.kind) {
@@ -670,14 +676,17 @@ const endedWords = (by: EndedBy): { line: string; detail: string } => {
       return { line: `Stopped by ${by.name}`, detail: STOPPED_NEXT };
     case "hub":
       return { line: `Stopped: ${by.why}`, detail: STOPPED_NEXT };
+    case "itself":
+      return {
+        line: "Its process stopped on its own",
+        detail: `${by.why}; ${diedNext(by.resumes)}`,
+      };
     case "outside":
       break;
   }
   return {
     line: `Ended from outside CawCo (${by.signal})`,
-    detail: by.resumes
-      ? "Something on its machine ended its process; the turn it was in is handed back, which starts it again"
-      : "Something on its machine ended its process; its next message starts it again",
+    detail: `Something on its machine ended its process; ${diedNext(by.resumes)}`,
   };
 };
 

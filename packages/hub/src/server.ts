@@ -1430,7 +1430,7 @@ export const createServer = (
     continuationsWhole: () => continuationsWhole,
     decideCustody: () => decideCustody,
     delegateAskParent: () => delegateAskParent,
-    diedOnSignal: () => diedOnSignal,
+    processDied: () => processDied,
     effortUnasked: () => effortUnasked,
     endLeak: () => endLeak,
     endPreviews: () => endPreviews,
@@ -2051,7 +2051,7 @@ export const createServer = (
   } = createCompaction(ctx);
   const {
     awaitsSend,
-    diedOnSignal,
+    processDied,
     goneWithProcess,
     keepTasks,
     noteFreshStart,

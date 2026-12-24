@@ -1075,9 +1075,9 @@ export interface NeutralResultMessage {
   recovered?: boolean;
   result?: string;
   /**
-   * OpenCode: the server the turn ran in stopped before it finished
-   * (`session.execution.interrupted` reason `shutdown`, or a reattach that
-   * finds the turn unfinished): cut, not ended, so the hub hands it back.
+   * OpenCode: the server the turn ran in stopped before it finished, while
+   * no agent was there to hear it end (a reattach that finds the turn
+   * unfinished): cut, not ended, so the hub hands it back.
    * `errors` carries the same in words (core `SERVER_STOPPED_MID_TURN`).
    */
   serverStopped?: true;

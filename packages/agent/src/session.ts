@@ -3625,8 +3625,10 @@ export class SessionSupervisor {
         }
         this.#live.drop(instanceId, { why: "died" });
         this.#gone(instanceId, processGeneration, {
-          signal,
-          error: `its process was ended by ${signal} from outside CawCo`,
+          ...(signal ? { signal } : {}),
+          error: signal
+            ? `its process was ended by ${signal} from outside CawCo`
+            : errorText(error),
           // The commands it cut, with what they printed when its harness
           // kept that (Claude Code), else as its tool calls named them: the
           // hub says each one interrupted in the turn it hands back.
@@ -4608,15 +4610,17 @@ export class SessionSupervisor {
   /**
    * The session's process went away and nothing failed: the hub files it
    * asleep, its next message waking it, and is handed back what that process
-   * never read, which wakes it now. `died`: a signal killed it, and the hub
-   * starts it again with the turn it cut.
+   * never read, which wakes it now. `died`: a signal killed it, or it ended
+   * by itself under its turn, and the hub starts it again with the turn it
+   * cut.
    */
   /**
    * The session's shell calls, off its own frames: each one running is kept
    * by its tool use ({@link #shells}) until its result, and the tree its
    * command runs in is recorded under its harness process
-   * (left-running.ts). An OpenCode turn its server's stop cut carries the
-   * commands it was running (`cut`), and is that process gone.
+   * (left-running.ts). An OpenCode turn found cut by its server's stop, as
+   * this agent takes its session back, carries the commands it was running
+   * (`cut`), and is that process gone.
    */
   #noteShell(
     instanceId: string,

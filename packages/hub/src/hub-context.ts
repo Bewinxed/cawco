@@ -88,7 +88,7 @@ export interface HubContext
     >,
     Pick<
       ReturnType<typeof createCutTurns>,
-      | "diedOnSignal"
+      | "processDied"
       | "goneWithProcess"
       | "keepTasks"
       | "noteMachineLine"
