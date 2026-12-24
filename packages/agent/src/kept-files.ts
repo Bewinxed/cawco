@@ -7,7 +7,9 @@
  * beside its record (core `ownFolderKeptDir`) in one rename, all that is
  * left of it (own-folder-removal.ts), and moved back as it is cut again: on
  * the one filesystem a home is, so an entry is in the folder or beside the
- * record whenever the agent ends, and neither step copies it.
+ * record whenever the agent ends, and neither step copies it. What the
+ * system will not let go of on the way ends beside them, under a name of
+ * its own ({@link strand}), and is said: it keeps nothing from waking.
  *
  * The checkout's secret files the cut copied in are told from the session's
  * own by the hash of what it copied: those still so go, and come again from
@@ -19,6 +21,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
+import type { FolderLeft } from "@cawco/core/injected";
 import { ownFolderKeptDir } from "@cawco/core/paths/own-folder";
 import {
   type Bytes,
@@ -27,10 +30,12 @@ import {
   mergeInto,
   moveEntry,
   pathIn,
+  refusal,
   shown,
   statAt,
 } from "./byte-names";
 import { gitLive } from "./git/run";
+import { besideName } from "./own-folder-path";
 import { removeTree } from "./remove-tree";
 import { copyWithMode, isOwnSecret, ownSecretsIn } from "./workspace";
 
@@ -68,14 +73,46 @@ export const keptOf = async (
 /** A folder's entry ends in it. */
 const TRAILING_SLASH = /\/$/u;
 
+/** Told what of a folder could not be put where it belongs, before it is moved there. */
+export type LeftNoted = (left: FolderLeft) => Promise<void>;
+
+/** The entries `names` of the folder at `path`, which the system would not let go of where they are, in `from`, moved beside what is kept of the folder with all else `from` has: one rename, which nothing set on what is in it refuses. */
+const strand = async (
+  path: string,
+  from: Bytes,
+  names: readonly Bytes[],
+  noted: LeftNoted
+): Promise<void> => {
+  const at = besideName(keptDirOf(path), "left");
+  const left = names.map(shown);
+  await noted({ at, names: left });
+  try {
+    await moveEntry(from, bytesOf(at));
+  } catch (error) {
+    refusal(error);
+    await noted({ at: shown(from), names: left });
+  }
+};
+
 /** What is left at `left` of the folder at `path` moved beside its record; nothing when nothing is. */
-export const keepLeft = async (path: string, left: Bytes): Promise<void> => {
+export const keepLeft = async (
+  path: string,
+  left: Bytes,
+  noted: LeftNoted
+): Promise<void> => {
   if (!(await statAt(left))) {
     return;
   }
   const kept = bytesOf(keptDirOf(path));
   await makeFolder(dirname(keptDirOf(path)));
-  await ((await statAt(kept)) ? mergeInto(left, kept) : moveEntry(left, kept));
+  if (!(await statAt(kept))) {
+    await moveEntry(left, kept);
+    return;
+  }
+  const refused = await mergeInto(left, kept);
+  if (refused.length > 0) {
+    await strand(path, left, refused, noted);
+  }
 };
 
 /** Whether what is kept of the folder at `path` can be moved there by a rename: both are on one disk. */
@@ -87,8 +124,17 @@ export const keepsOnOneDisk = async (path: string): Promise<boolean> => {
 };
 
 /** What was kept of the folder at `path` moved into it, where it stands now (`dir`). */
-export const putBack = (path: string, dir: string): Promise<void> =>
-  mergeInto(bytesOf(keptDirOf(path)), bytesOf(dir));
+export const putBack = async (
+  path: string,
+  dir: string,
+  noted: LeftNoted
+): Promise<void> => {
+  const kept = bytesOf(keptDirOf(path));
+  const refused = await mergeInto(kept, bytesOf(dir));
+  if (refused.length > 0) {
+    await strand(path, kept, refused, noted);
+  }
+};
 
 /** What was kept of the folder at `path` gone with its records. */
 export const dropKept = (path: string): Promise<void> =>

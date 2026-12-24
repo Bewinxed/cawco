@@ -20,10 +20,12 @@
  * design), and what its installs wrote there; from 2026-12-05 Mac
  * workspaces failed to retire with "ENOTEMPTY: directory not empty, rm
  * '~/.cawco/tmp/<id8>'" on every try, the refusal never reaching the chmod
- * below.
+ * below. There a file or folder Locked in the Finder, or whose access list
+ * forbids its deletion, refuses too (file-locks.ts).
  */
 import { chmod, lstat, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { liftLocks } from "./file-locks";
 
 /**
  * What `rm` answers when a folder on the way refuses its owner: read-only,
@@ -43,12 +45,13 @@ const ownerBits = (mode: number): number => Math.floor(mode / 0o100) % 0o10;
 const permissionBits = (mode: number): number => mode % 0o1_0000;
 
 /**
- * Every folder under `dir` (`dir` too) given its owner's read, write and
- * search bits where it lacks one, each before it is read, so a folder of no
- * read is walked too. A link is never followed: only folders of the tree
- * itself change.
+ * Everything under `dir` (`dir` too) unlocked, and every folder given its
+ * owner's read, write and search bits where it lacks one, each before it is
+ * read, so a folder of no read is walked too. A link is never followed: only
+ * the tree itself changes.
  */
 const ownerMayRemove = async (dir: string): Promise<void> => {
+  liftLocks(Buffer.from(dir));
   const info = await lstat(dir).catch(() => undefined);
   if (!info?.isDirectory()) {
     return;
@@ -58,8 +61,11 @@ const ownerMayRemove = async (dir: string): Promise<void> => {
     await chmod(dir, mode - ownerBits(mode) * 0o100 + 0o700);
   }
   for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const inner = join(dir, entry.name);
     if (entry.isDirectory()) {
-      await ownerMayRemove(join(dir, entry.name));
+      await ownerMayRemove(inner);
+    } else {
+      liftLocks(Buffer.from(inner));
     }
   }
 };
@@ -80,8 +86,8 @@ const refused = (error: unknown): true => {
 /**
  * Removes the tree at `path`, a link there as the link itself; nothing there
  * is no error. A tree with a folder its owner may not write or read (a Go
- * module cache, a layer's `.opencode`) has every such folder given back to
- * its owner, then goes whole. Any other failure throws.
+ * module cache, a layer's `.opencode`), or with a locked entry, has all of
+ * them opened to their owner, then goes whole. Any other failure throws.
  */
 export const removeTree = async (path: string): Promise<void> => {
   try {

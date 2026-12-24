@@ -21,8 +21,10 @@ import {
   dropEmpty,
   dropFolders,
   holdsFiles,
+  moveEntry,
   permissionsOf,
   statAt,
+  whileOpen,
 } from "./byte-names";
 import { programsIn } from "./folder-use";
 import { exchange, NO_FLAG, renameExclusive } from "./rename-flags";
@@ -110,6 +112,12 @@ export type Noted = (found: string) => Promise<void>;
 /** How many names one moment may give before they are told apart by a number. */
 let nth = 0;
 
+/** A name of its own beside `path` for something of that folder's, `what` it is. */
+export const besideName = (path: string, what: string): string => {
+  nth += 1;
+  return `${path}.${what}-${new Date().toISOString().replaceAll(":", "")}-${nth}`;
+};
+
 /** What stands at `at`, which was written at the path `path` of a folder that was away, moved beside that path whole; folders with nothing in them go. */
 export const setAside = async (
   at: string,
@@ -127,10 +135,9 @@ export const setAside = async (
       return;
     }
   }
-  nth += 1;
-  const found = `${path}.found-${new Date().toISOString().replaceAll(":", "")}-${nth}`;
+  const found = besideName(path, "found");
   await noted(found);
-  await rename(at, found).catch(unlessGone(undefined));
+  await moveEntry(bytes, bytesOf(found)).catch(unlessGone(undefined));
   warn(
     `[own-folders] ${path} was written in while its folder was away: that is in ${found}`
   );
@@ -145,6 +152,32 @@ const TAKEN: ReadonlySet<string | undefined> = new Set([
   "ENOTDIR",
   "ENOTEMPTY",
 ]);
+
+/** `exchange` of `from` and `path`, whatever keeps the person who has both from moving what stands at `path`: the errno's name when it fails. */
+const exchanged = async (
+  from: string,
+  path: string
+): Promise<string | undefined> => {
+  const [a, b] = [bytesOf(from), bytesOf(path)];
+  try {
+    await whileOpen({
+      act: () => {
+        const code = exchange(from, path);
+        return code === undefined
+          ? Promise.resolve()
+          : Promise.reject(Object.assign(new Error(code), { code }));
+      },
+      folders: [a, b],
+      now: (at) => (at === a ? b : a),
+    });
+  } catch (error) {
+    const code = errnoCode(error);
+    if (code === undefined) {
+      throw error;
+    }
+    return code;
+  }
+};
 
 /** `from` renamed to `path` where nothing stands: whether it was. */
 const renamedTo = async (from: string, path: string): Promise<boolean> => {
@@ -174,7 +207,7 @@ export const takePath = async (
       }
       continue;
     }
-    const failed = exchange(from, path);
+    const failed = await exchanged(from, path);
     if (failed === undefined) {
       // What stood at the path is where the folder was.
       await setAside(from, path, noted);

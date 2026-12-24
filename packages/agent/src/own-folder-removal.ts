@@ -11,7 +11,8 @@
  * 3. Its `.git` file goes: from here on it is no worktree, and is only
  *    finished, never put back ({@link leave}). Each thing on the list goes,
  *    a file only while it is still what was read. Nothing removes the folder
- *    as a whole: whatever is left is what was kept, and what nobody listed.
+ *    as a whole: whatever is left is what was kept, what nobody listed, and
+ *    what the system would not let go of.
  * 4. What is left is moved beside the record in one rename (kept-files.ts).
  *
  * The folders a tool makes again are only renamed out of the way here, and
@@ -20,14 +21,18 @@
  *
  * An agent that ended before step 3 left a whole worktree beside its path,
  * and one that ended after it left the list to go on by ({@link standsAside}).
+ * Either way the next launch gets the folder whole: put back, or finished
+ * and cut again with everything kept of it. With the list lost too, all that
+ * is left of it is kept, and laid over the checkout it is cut from again.
  */
 import { readdir, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { errnoCode, unlessGone } from "@cawco/core/absent";
+import { unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { z } from "zod";
 import {
+  type Bytes,
   bytesOf,
   dropEmpty,
   dropFile,
@@ -35,14 +40,15 @@ import {
   moveEntry,
   onDisk,
   pathIn,
+  refusal,
   shown,
   statAt,
 } from "./byte-names";
 import { type FolderInventory, markOf } from "./folder-inventory";
-import { keepLeft } from "./kept-files";
+import { keepLeft, type LeftNoted } from "./kept-files";
 import { gitKeptOf } from "./own-folder-git";
 import { removeTree } from "./remove-tree";
-import { warn } from "./session-log";
+import { errorText, warn } from "./session-log";
 
 /** Where the folder at `path` stands from its rename until it is gone. */
 export const asideOf = (path: string): string => `${path}.cawco-aside`;
@@ -96,18 +102,27 @@ const emptied = async (
  * Everything in `dir` (`~/.worktrees`) that waits to be deleted, deleted:
  * whole trees of packages, which take many times what the rest of a removal
  * does. Nothing waits for it, and it waits for `calm` between one tree and
- * the next: a folder cut again beside it shares the disk with it.
+ * the next: a folder cut again beside it shares the disk with it. One that
+ * can't be deleted keeps no other: it is thrown once they are.
  */
 export const emptyTrash = async (
   dir: string,
   calm: () => Promise<void>
 ): Promise<void> => {
+  const failed: unknown[] = [];
   for (const name of await readdir(dir).catch(unlessGone([]))) {
     if (name.includes(TRASH)) {
       const trash = join(dir, name);
-      await emptied(trash, TREES_DOWN, calm);
-      await removeTree(trash);
+      try {
+        await emptied(trash, TREES_DOWN, calm);
+        await removeTree(trash);
+      } catch (error) {
+        failed.push(error);
+      }
     }
+  }
+  if (failed.length > 0) {
+    throw failed[0];
   }
 };
 
@@ -153,22 +168,35 @@ export const standsAside = async (
   return (await statAt(pathIn(aside, ".git"))) ? "whole" : "leaving";
 };
 
+/** `error`, for which `entry` of the folder at `path` stays with what is kept: the system refuses to let it go. Any other is thrown. */
+const staysFor =
+  (path: string, entry: Bytes) =>
+  (error: unknown): void =>
+    warn(
+      `${path}: ${shown(entry)} could not be removed, so it is kept: ${errorText(refusal(error))}`
+    );
+
 /**
  * The folder beside `path` taken apart by its list, and what is left of it
  * moved beside its record (steps 3 and 4 of the module doc). Run again after
- * it was cut short, it goes on. Without a list it throws, and leaves the
- * folder as it is.
+ * it was cut short, it goes on. Without a list nothing of it is known to be
+ * anywhere else, so all of it is kept. An entry the system refuses to let go
+ * is kept too, and never stops the rest.
  */
-export const leave = async (path: string): Promise<void> => {
-  const list = await leavingOf(path);
-  if (!list) {
-    throw new Error(
-      `${asideOf(path)} is there with no list of what of it may go, so it stays.`
-    );
-  }
+export const leave = async (path: string, noted: LeftNoted): Promise<void> => {
   const aside = bytesOf(asideOf(path));
-  const going = goingOf(path);
+  const list = await leavingOf(path);
   await dropFile(pathIn(aside, ".git"));
+  if (!list) {
+    warn(
+      `${asideOf(path)} is there with no list of what of it may go, so all of it is kept`
+    );
+    await keepLeft(path, aside, noted);
+    // What an earlier run had gathered was on the list it had.
+    await goingToTrash(path);
+    return;
+  }
+  const going = goingOf(path);
   await makeFolder(going);
   // Each in one rename, so none is ever there in part.
   for (const [at, folder] of list.remade.entries()) {
@@ -176,18 +204,16 @@ export const leave = async (path: string): Promise<void> => {
       await moveEntry(
         pathIn(aside, folder),
         pathIn(bytesOf(going), `${process.pid}-${Date.now()}-${at}`)
-      );
+      ).catch(staysFor(path, folder));
     }
   }
-  // Those in a folder its owner may not write, which is opened for one at a time.
+  // Those the system does not let go of as they are, which are opened one at a time.
   const closed: string[] = [];
   await forEach(list.files, async ([file, mark]) => {
     const found = await statAt(pathIn(aside, file));
     if (found && markOf(found) === mark) {
       await unlink(onDisk(pathIn(aside, file))).catch((error: unknown) => {
-        if (errnoCode(error) !== "EACCES") {
-          throw error;
-        }
+        refusal(error);
         closed.push(file);
       });
     } else if (found) {
@@ -197,12 +223,12 @@ export const leave = async (path: string): Promise<void> => {
     }
   });
   for (const file of closed) {
-    await dropFile(pathIn(aside, file));
+    await dropFile(pathIn(aside, file)).catch(staysFor(path, file));
   }
   for (const folder of list.folders) {
-    await dropEmpty(pathIn(aside, folder));
+    await dropEmpty(pathIn(aside, folder)).catch(staysFor(path, folder));
   }
-  await dropEmpty(aside);
-  await keepLeft(path, aside);
+  await dropEmpty(aside).catch(staysFor(path, ""));
+  await keepLeft(path, aside, noted);
   await goingToTrash(path);
 };

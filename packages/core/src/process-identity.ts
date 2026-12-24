@@ -44,6 +44,8 @@ const KINFO = {
   /** `p_comm`: `MAXCOMLEN + 1` bytes, NUL-ended; `ps` shows up to 16 characters of it. */
   comm: 243,
   commSize: 17,
+  /** `kp_eproc.e_ucred.cr_uid`, the user it acts as: past `kp_proc`, two pointers, `struct _pcred` (104 bytes) and `cr_ref`. */
+  uid: 420,
   /** `kp_eproc.e_ppid`, `e_pgid`, `e_tpgid` and `e_flag`. */
   ppid: 560,
   pgid: 564,
@@ -56,6 +58,8 @@ const P_PPWAIT = 0x10;
 const P_SYSTEM = 0x2_00;
 const P_TRACED = 0x8_00;
 const P_WEXIT = 0x20_00;
+/** A thread of it has a working directory of its own (`pthread_chdir_np`). */
+const P_THCWD = 0x1_00_00_00;
 /** `e_flag`'s session leader bit (<sys/sysctl.h>). */
 const EPROC_SLEADER = 0x2;
 /** `KERN_PROC` and its `KERN_PROC_ALL` and `KERN_PROC_PID` (<sys/sysctl.h>). */
@@ -109,12 +113,66 @@ const MAXSLP = 20;
 /** Thread handles asked for at first; a process with more is read again with room for twice as many. */
 const THREADS_ROOM = 256;
 
+/**
+ * What `proc_pidinfo`, `proc_pidfdinfo` and `proc_pidfileportinfo`
+ * (<libproc.h>) are asked for the files a process holds, and the structs they
+ * fill (xnu bsd/sys/proc_info.h), each field at its natural alignment. Every
+ * one that names a file ends in a `struct vnode_info_path`: `vip_vi`, 152
+ * bytes (`struct vinfo_stat`, 136, whose first fields are `vst_dev`,
+ * `vst_mode` and `vst_nlink`; `vi_type`, `vi_pad` and `vi_fsid`), then
+ * `vip_path`, `MAXPATHLEN` bytes (<sys/param.h>: `PATH_MAX`, 1024).
+ */
+const VNODE_LINKS = 6;
+const VNODE_PATH = 152;
+const VNODE_SIZE = VNODE_PATH + 1024;
+/** `PROC_PIDLISTFDS`: a `struct proc_fdinfo` each, `proc_fd` and `proc_fdtype`, 8 bytes. `PROC_PIDLISTFILEPORTS` answers the same of the files it holds by a Mach port. */
+const PROC_PIDLISTFDS = 1;
+const PROC_PIDLISTFILEPORTS = 14;
+const FDINFO_SIZE = 8;
+/** `PROX_FDTYPE_VNODE`: the descriptor is of a file. */
+const FD_IS_FILE = 1;
+/** `PROC_PIDFDVNODEPATHINFO`, and `PROC_PIDFILEPORTVNODEPATHINFO` for a port: `struct vnode_fdinfowithpath`, a `struct proc_fileinfo` (24 bytes) before the file. */
+const PROC_PIDFDVNODEPATHINFO = 2;
+const FILEINFO_SIZE = 24;
+/** `PROC_PIDVNODEPATHINFO`: `struct proc_vnodepathinfo`, its working directory, then its root. */
+const PROC_PIDVNODEPATHINFO = 9;
+/** `PROC_PIDTHREADPATHINFO`: `struct proc_threadwithpathinfo`, a `struct proc_threadinfo` before the thread's own working directory. */
+const PROC_PIDTHREADPATHINFO = 10;
+/**
+ * `PROC_PIDREGIONPATHINFO2` (xnu bsd/sys/proc_info_private.h), as Apple's
+ * lsof asks (lsof dialects/darwin/libproc/dproc.c `process_text`): the first
+ * region at or past an address that maps a file, in a `struct
+ * proc_regionwithpathinfo`, a `struct proc_regioninfo` (96 bytes, `pri_address`
+ * and `pri_size` its last two fields) before the file.
+ */
+const PROC_PIDREGIONPATHINFO2 = 22;
+const REGION_ADDRESS = 80;
+const REGION_SIZE = 88;
+const REGIONINFO_SIZE = 96;
+/** `errno` (xnu bsd/sys/errno.h) for a process that is no more. */
+const ESRCH = 3;
+/**
+ * What those calls answer for a file that is not (or no longer) there, or
+ * that this process may not look at: ENOENT, ESRCH, EBADF, EINVAL (the last
+ * region passed, a port gone) and ENOTSUP; EPERM and EACCES.
+ */
+const NOT_SHOWN: ReadonlySet<number> = new Set([1, 2, ESRCH, 9, 13, 22, 45]);
+
 const openLibSystem = () =>
   dlopen("/usr/lib/libSystem.B.dylib", {
     proc_pidinfo: {
       args: [FFIType.i32, FFIType.i32, FFIType.u64, FFIType.ptr, FFIType.i32],
       returns: FFIType.i32,
     },
+    proc_pidfdinfo: {
+      args: [FFIType.i32, FFIType.i32, FFIType.i32, FFIType.ptr, FFIType.i32],
+      returns: FFIType.i32,
+    },
+    proc_pidfileportinfo: {
+      args: [FFIType.i32, FFIType.u32, FFIType.i32, FFIType.ptr, FFIType.i32],
+      returns: FFIType.i32,
+    },
+    __error: { args: [], returns: FFIType.ptr },
     proc_pid_rusage: {
       args: [FFIType.i32, FFIType.i32, FFIType.ptr],
       returns: FFIType.i32,
@@ -277,6 +335,7 @@ interface Kinfo {
   startSeconds: number;
   stat: number;
   tpgid: number;
+  uid: number;
 }
 
 const kinfoAt = (bytes: Uint8Array, at: number): Kinfo => {
@@ -293,6 +352,7 @@ const kinfoAt = (bytes: Uint8Array, at: number): Kinfo => {
     pid: view.getInt32(KINFO.pid, true),
     nice: view.getInt8(KINFO.nice),
     comm: decoder.decode(end < 0 ? comm : comm.subarray(0, end)),
+    uid: view.getUint32(KINFO.uid, true),
     ppid: view.getInt32(KINFO.ppid, true),
     pgid: view.getInt32(KINFO.pgid, true),
     tpgid: view.getInt32(KINFO.tpgid, true),
@@ -600,6 +660,254 @@ const darwinArgs = (
     env.push(variable);
   }
   return { argv, env };
+};
+
+/** A file a process holds: the disk it is on (`st_dev`), and its path as the kernel has it now, one character for each of its bytes (latin1), so no name is another's. Empty for one the kernel gives no path for, which one longer than `MAXPATHLEN` is. */
+export interface HeldFile {
+  device: number;
+  path: string;
+}
+
+/** The `struct vnode_info_path` at `at` in `bytes`; undefined for none, and for a file with no path that has no name left on its disk either. */
+const heldFile = (bytes: Buffer, at: number): HeldFile | undefined => {
+  const end = bytes.indexOf(0, at + VNODE_PATH);
+  const path = bytes.toString("latin1", at + VNODE_PATH, end);
+  return path || bytes.readUInt16LE(at + VNODE_LINKS) > 0
+    ? { device: bytes.readInt32LE(at), path }
+    : undefined;
+};
+
+/** `ask`, one of libproc's calls about process `pid`, filling `into` whole: undefined for what is {@link NOT_SHOWN}. Any other failure throws, and so does an answer of another size, which is no struct this reader knows. */
+const filledWhole = (
+  pid: number,
+  what: string,
+  into: Buffer,
+  ask: (into: Buffer) => number
+): Buffer | undefined => {
+  const filled = ask(into);
+  if (filled === into.length) {
+    return into;
+  }
+  const errno = libErrno();
+  if (filled <= 0 && NOT_SHOWN.has(errno)) {
+    return;
+  }
+  throw new Error(
+    filled > 0
+      ? `${what} of process ${pid} answered ${filled} bytes, not ${into.length}`
+      : `${what} of process ${pid} failed: errno ${errno}`
+  );
+};
+
+/** `errno` as the last call left it. */
+const libErrno = (): number => {
+  const at = lib().symbols.__error();
+  return at ? readMemory.i32(at, 0) : 0;
+};
+
+/** What process `pid` holds by a number, of the files among them: its descriptors (`PROC_PIDLISTFDS`), or its ports (`PROC_PIDLISTFILEPORTS`). Undefined when there is no such process. */
+const darwinHandles = (pid: number, flavor: number): number[] | undefined => {
+  const ask = (into: Buffer | null): number =>
+    lib().symbols.proc_pidinfo(pid, flavor, 0, into, into?.length ?? 0);
+  // Asked with no buffer it answers the room they take, and some over.
+  let room = ask(null);
+  if (room <= 0) {
+    if (flavor === PROC_PIDLISTFILEPORTS) {
+      // It has none.
+      return [];
+    }
+    const errno = libErrno();
+    if (errno === ESRCH) {
+      return;
+    }
+    throw new Error(
+      `the open files of process ${pid} can't be listed: errno ${errno}`
+    );
+  }
+  for (;;) {
+    const list = Buffer.alloc(room);
+    const filled = Math.max(0, ask(list));
+    if (filled < room) {
+      const handles: number[] = [];
+      for (let at = 0; at + FDINFO_SIZE <= filled; at += FDINFO_SIZE) {
+        if (list.readUInt32LE(at + 4) === FD_IS_FILE) {
+          handles.push(list.readUInt32LE(at));
+        }
+      }
+      return handles;
+    }
+    // Filled to the brim, it may hold only some of them.
+    room *= 2;
+  }
+};
+
+/** The file behind descriptor `fd` of process `pid`. */
+const darwinFileOf = (pid: number, fd: number): HeldFile | undefined => {
+  const found = filledWhole(
+    pid,
+    "PROC_PIDFDVNODEPATHINFO",
+    Buffer.alloc(FILEINFO_SIZE + VNODE_SIZE),
+    (into) =>
+      lib().symbols.proc_pidfdinfo(
+        pid,
+        fd,
+        PROC_PIDFDVNODEPATHINFO,
+        into,
+        into.length
+      )
+  );
+  return found && heldFile(found, FILEINFO_SIZE);
+};
+
+/** macOS: the file this process has open as `fd`, by the path the kernel gives it to {@link darwinFilesOf} too. */
+export const darwinOwnFile = (fd: number): HeldFile | undefined =>
+  darwinFileOf(process.pid, fd);
+
+/** The files process `pid` has mapped, the program it runs first among them. */
+function* darwinMapped(pid: number): Generator<HeldFile | undefined> {
+  const region = Buffer.alloc(REGIONINFO_SIZE + VNODE_SIZE);
+  for (let from = 0n; ;) {
+    const address = from;
+    const found = filledWhole(pid, "PROC_PIDREGIONPATHINFO2", region, (into) =>
+      lib().symbols.proc_pidinfo(
+        pid,
+        PROC_PIDREGIONPATHINFO2,
+        address,
+        into,
+        into.length
+      )
+    );
+    if (!found) {
+      return;
+    }
+    yield heldFile(found, REGIONINFO_SIZE);
+    from =
+      found.readBigUInt64LE(REGION_ADDRESS) +
+      found.readBigUInt64LE(REGION_SIZE);
+    if (from <= address) {
+      throw new Error(
+        `the memory of process ${pid} was not read past ${address}`
+      );
+    }
+  }
+}
+
+/** The working directories of process `pid`'s threads that have one of their own. */
+function* darwinThreadFolders(pid: number): Generator<HeldFile | undefined> {
+  const thread = Buffer.alloc(THREADINFO_SIZE + VNODE_SIZE);
+  for (const handle of darwinThreadHandles(pid)) {
+    const found = filledWhole(pid, "PROC_PIDTHREADPATHINFO", thread, (into) =>
+      lib().symbols.proc_pidinfo(
+        pid,
+        PROC_PIDTHREADPATHINFO,
+        handle,
+        into,
+        into.length
+      )
+    );
+    yield found && heldFile(found, THREADINFO_SIZE);
+  }
+}
+
+/** {@link darwinFilesOf}, with a hole for each file that is not shown. */
+function* darwinHeld(
+  pid: number,
+  threadFolders: boolean
+): Generator<HeldFile | undefined> {
+  const descriptors = darwinHandles(pid, PROC_PIDLISTFDS);
+  if (!descriptors) {
+    return;
+  }
+  const folders = filledWhole(
+    pid,
+    "PROC_PIDVNODEPATHINFO",
+    Buffer.alloc(2 * VNODE_SIZE),
+    (into) =>
+      lib().symbols.proc_pidinfo(
+        pid,
+        PROC_PIDVNODEPATHINFO,
+        0,
+        into,
+        into.length
+      )
+  );
+  if (folders) {
+    yield heldFile(folders, 0);
+    yield heldFile(folders, VNODE_SIZE);
+  }
+  if (threadFolders) {
+    yield* darwinThreadFolders(pid);
+  }
+  yield* darwinMapped(pid);
+  for (const fd of descriptors) {
+    yield darwinFileOf(pid, fd);
+  }
+  for (const port of darwinHandles(pid, PROC_PIDLISTFILEPORTS) ?? []) {
+    const found = filledWhole(
+      pid,
+      "PROC_PIDFILEPORTVNODEPATHINFO",
+      Buffer.alloc(FILEINFO_SIZE + VNODE_SIZE),
+      (into) =>
+        lib().symbols.proc_pidfileportinfo(
+          pid,
+          port,
+          PROC_PIDFDVNODEPATHINFO,
+          into,
+          into.length
+        )
+    );
+    yield found && heldFile(found, FILEINFO_SIZE);
+  }
+}
+
+/** A process of this user's on macOS. */
+export interface DarwinProgram {
+  /** Its name, up to 16 characters of it. */
+  name: string;
+  pid: number;
+  /** Whether a thread of it has a working directory of its own. */
+  threadFolders: boolean;
+}
+
+/** macOS: every process that acts as this user, but this one and those that have ended. */
+export const darwinPrograms = (): DarwinProgram[] => {
+  const uid = process.geteuid?.();
+  return darwinKinfos().flatMap((info) =>
+    info.uid === uid && info.pid !== process.pid && info.stat !== SZOMB
+      ? [
+          {
+            name: info.comm,
+            pid: info.pid,
+            threadFolders: hasBit(info.flag, P_THCWD),
+          },
+        ]
+      : []
+  );
+};
+
+/**
+ * macOS: every file a process of this user's holds, as Apple's lsof finds
+ * them (dproc.c `gather_proc_info`): its working directory and root, a
+ * thread's own, each file it has mapped, the program it runs among them, and
+ * each it has open, by a descriptor or a port. Read one at a time, so the
+ * caller may stop at any. None for one that has ended; a process that can't
+ * be read throws.
+ */
+export function* darwinFilesOf({
+  pid,
+  threadFolders,
+}: DarwinProgram): Generator<HeldFile> {
+  for (const file of darwinHeld(pid, threadFolders)) {
+    if (file) {
+      yield file;
+    }
+  }
+}
+
+/** macOS: whether process `pid` has ended: gone, or left for its parent to reap. */
+export const darwinHasEnded = (pid: number): boolean => {
+  const info = darwinKinfo(pid);
+  return info === undefined || info.stat === SZOMB;
 };
 
 // ── Linux: /proc ─────────────────────────────────────────────────────────

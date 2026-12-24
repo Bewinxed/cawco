@@ -16,6 +16,7 @@ import {
   unlink,
 } from "node:fs/promises";
 import { errnoCode, unlessGone } from "@cawco/core/absent";
+import { type Locks, liftLocks, setLocks } from "./file-locks";
 
 /** A path, one character for each of its bytes (latin1): joined, split and compared as text, and the same bytes again as {@link onDisk}. A path of ASCII alone is itself. */
 export type Bytes = string;
@@ -169,60 +170,125 @@ export const holdsFiles = async (dir: Bytes): Promise<boolean> => {
 export const permissionsOf = (found: Stat): number =>
   Number(found.mode % 0o1_0000n);
 
-/** The permission bits `mode` with its owner's read, write and search all set; undefined when its owner may write and search already. */
+/** The permission bits `mode` with its owner's read, write and search all set; undefined when they are. */
 const openedMode = (mode: number): number | undefined => {
   const owner = Math.floor(mode / 0o100) % 0o10;
-  // Write is 2 and search is 1.
-  return owner % 4 === 3 ? undefined : mode + (0o7 - owner) * 0o100;
+  return owner === 0o7 ? undefined : mode + (0o7 - owner) * 0o100;
 };
 
 /** The folder `path` is in. */
 const parentOf = (path: Bytes): Bytes =>
   path.slice(0, path.lastIndexOf("/")) || "/";
 
-/**
- * `act`, and when one of `folders` refuses it because its owner may not
- * write there (EACCES), `act` again with each of them its owner's to write
- * for that long. A folder's permissions are given back wherever `act` left
- * it, which `now` says.
- */
-const whileWritable = async (
-  folders: readonly Bytes[],
-  act: () => Promise<void>,
-  now: (folder: Bytes) => Bytes = (folder) => folder
+/** What a step answers whose entry or folder is closed to its owner for now: by permissions, or on macOS by its flags or access list (file-locks.ts). */
+const CLOSED: ReadonlySet<string | undefined> = new Set(
+  process.platform === "darwin" ? ["EACCES", "EPERM"] : ["EACCES"]
+);
+
+/** What a step answers that the system refuses, and would again if it were asked again: the entry stays where it is. */
+const REFUSED: ReadonlySet<string | undefined> = new Set([
+  "EACCES",
+  "EBUSY",
+  "EEXIST",
+  "EISDIR",
+  "ENAMETOOLONG",
+  "ENOTDIR",
+  "ENOTEMPTY",
+  "EPERM",
+  "EXDEV",
+]);
+
+/** `error` when the system refused the step ({@link REFUSED}); any other is thrown. */
+export const refusal = (error: unknown): Error => {
+  if (error instanceof Error && REFUSED.has(errnoCode(error))) {
+    return error;
+  }
+  throw error;
+};
+
+/** The step {@link whileOpen} runs, by what it touches. */
+interface Step {
+  act: () => Promise<void>;
+  /** The folders it reads, or makes or takes names in, and any it gives another parent. */
+  folders: readonly Bytes[];
+  /** Where one of them is once `act` has run; nowhere for one that went. */
+  now?: (at: Bytes) => Bytes | undefined;
+  /** What else it moves, replaces or removes. */
+  others?: readonly Bytes[];
+}
+
+/** What {@link openAll} took off, to be given back. */
+interface Opened {
+  locks: [Bytes, Locks][];
+  modes: [Bytes, number][];
+}
+
+/** What keeps the owner of `folders` and `others` from changing them taken off, each noted in `had` as it goes. */
+const openAll = async (
+  { folders, others = [] }: Step,
+  had: Opened
 ): Promise<void> => {
-  try {
-    await act();
-    return;
-  } catch (error) {
-    if (errnoCode(error) !== "EACCES") {
-      throw error;
+  for (const at of new Set([...folders, ...others])) {
+    const locks = liftLocks(onDisk(at));
+    if (locks) {
+      had.locks.push([at, locks]);
     }
   }
-  const opened: [Bytes, number][] = [];
-  let done = false;
-  try {
-    for (const folder of folders) {
-      const found = await statAt(folder);
-      const mode = found?.isDirectory() ? permissionsOf(found) : undefined;
-      const writable = mode === undefined ? undefined : openedMode(mode);
-      if (mode !== undefined && writable !== undefined) {
-        await chmod(onDisk(folder), writable);
-        opened.push([folder, mode]);
-      }
-    }
-    await act();
-    done = true;
-  } finally {
-    for (const [folder, mode] of opened) {
-      await chmod(onDisk(done ? now(folder) : folder), mode).catch(
-        unlessGone(undefined)
-      );
+  for (const folder of folders) {
+    const found = await statAt(folder);
+    const mode = found?.isDirectory() ? permissionsOf(found) : undefined;
+    const writable = mode === undefined ? undefined : openedMode(mode);
+    if (mode !== undefined && writable !== undefined) {
+      await chmod(onDisk(folder), writable);
+      had.modes.push([folder, mode]);
     }
   }
 };
 
-/** What stands at `path`, and everything under it, given its owner's read, and a folder its search too, where it lacks one; but for the folders `but` names. A link is left as it is; one of another user's throws. */
+/**
+ * `step`'s act, and when what it touches is {@link CLOSED} to its owner, the
+ * act again with each of them open for that long. Permissions, flags and
+ * access lists are given back wherever the act left what had them, which
+ * `now` says.
+ */
+export const whileOpen = async (step: Step): Promise<void> => {
+  const { act, now = (at) => at } = step;
+  try {
+    await act();
+    return;
+  } catch (error) {
+    if (!CLOSED.has(errnoCode(error))) {
+      throw error;
+    }
+  }
+  const had: Opened = { locks: [], modes: [] };
+  let done = false;
+  try {
+    await openAll(step, had);
+    await act();
+    done = true;
+  } finally {
+    for (const [folder, mode] of had.modes) {
+      const at = done ? now(folder) : folder;
+      if (at !== undefined) {
+        await chmod(onDisk(at), mode).catch(unlessGone(undefined));
+      }
+    }
+    for (const [entry, locks] of had.locks) {
+      const at = done ? now(entry) : entry;
+      if (at !== undefined) {
+        try {
+          setLocks(onDisk(at), locks);
+        } catch {
+          // The step is done all the same. A folder put away has them on its
+          // record, which gives them back last and says when it can't.
+        }
+      }
+    }
+  }
+};
+
+/** What stands at `path`, and everything under it, given its owner's read, and a folder its search too, where it lacks one, and unlocked (file-locks.ts); but for the folders `but` names. A link is left as it is; one of another user's throws. */
 export const openToOwner = async (
   path: Bytes,
   but: ReadonlySet<Bytes>
@@ -231,6 +297,7 @@ export const openToOwner = async (
     return;
   }
   const found = await statAt(path);
+  liftLocks(onDisk(path));
   if (!(found?.isDirectory() || found?.isFile())) {
     return;
   }
@@ -257,29 +324,41 @@ const HOLDS_SOMETHING: ReadonlySet<string | undefined> = new Set([
 
 /** The folder at `path` removed when it is empty; one that holds something, or is gone, is left. */
 export const dropEmpty = (path: Bytes): Promise<void> =>
-  whileWritable([parentOf(path)], () =>
-    rmdir(onDisk(path))
-      .catch(unlessGone(undefined))
-      .catch((error: unknown) => {
-        if (!HOLDS_SOMETHING.has(errnoCode(error))) {
-          throw error;
-        }
-      })
-  );
+  whileOpen({
+    act: () =>
+      rmdir(onDisk(path))
+        .catch(unlessGone(undefined))
+        .catch((error: unknown) => {
+          if (!HOLDS_SOMETHING.has(errnoCode(error))) {
+            throw error;
+          }
+        }),
+    folders: [parentOf(path)],
+    others: [path],
+  });
 
 /** The file or link at `path` removed; one that is gone is no error. */
 export const dropFile = (path: Bytes): Promise<void> =>
-  whileWritable([parentOf(path)], () =>
-    unlink(onDisk(path)).catch(unlessGone(undefined))
-  );
+  whileOpen({
+    act: () => unlink(onDisk(path)).catch(unlessGone(undefined)),
+    folders: [parentOf(path)],
+    others: [path],
+  });
 
 /** What stands at `from` renamed to `to`, whole, over a file standing there. A folder changes parent only while its owner may write it (rename(2), EACCES: "needed to update the .. entry"). */
 export const moveEntry = (from: Bytes, to: Bytes): Promise<void> =>
-  whileWritable(
-    [parentOf(from), parentOf(to), from],
-    () => rename(onDisk(from), onDisk(to)),
-    (folder) => (folder === from ? to : folder)
-  );
+  whileOpen({
+    act: () => rename(onDisk(from), onDisk(to)),
+    folders: [parentOf(from), parentOf(to), from],
+    now: (at) => {
+      if (at === from) {
+        return to;
+      }
+      // What stood there is gone, and its locks were its own.
+      return at === to ? undefined : at;
+    },
+    others: [to],
+  });
 
 /** Every folder under the folder at `dir`, and `dir`, removed where nothing but folders is in it. */
 export const dropFolders = async (dir: Bytes): Promise<void> => {
@@ -292,24 +371,50 @@ export const dropFolders = async (dir: Bytes): Promise<void> => {
   await dropEmpty(dir);
 };
 
+/** {@link namesIn} the folder at `path`, opened to its owner for that long where it is closed; none when nothing is there. */
+const namesOpened = async (path: Bytes): Promise<Bytes[]> => {
+  let names: Bytes[] = [];
+  await whileOpen({
+    act: async () => {
+      names = await namesIn(path).catch(unlessGone<Bytes[]>([]));
+    },
+    folders: [path],
+  });
+  return names;
+};
+
 /**
  * Everything in the folder `from` moved into the folder `to`, each at its
  * path: a folder `to` has too is gone into, and anything else is one rename.
  * `from` goes with its last entry. Run again after it was cut short, it
- * moves what is left.
+ * moves what is left. Answers the path of each entry the system would not
+ * let go of ({@link refusal}), which is where it was; the rest is moved.
  */
-export const mergeInto = async (from: Bytes, to: Bytes): Promise<void> => {
-  for (const name of await namesIn(from).catch(unlessGone([]))) {
-    const source = pathIn(from, name);
-    const target = pathIn(to, name);
-    const [moved, there] = await Promise.all([statAt(source), statAt(target)]);
-    if (moved?.isDirectory() && there?.isDirectory()) {
-      await mergeInto(source, target);
-    } else if (moved) {
-      await moveEntry(source, target);
+export const mergeInto = async (from: Bytes, to: Bytes): Promise<Bytes[]> => {
+  const refused: Bytes[] = [];
+  const merge = async (dir: Bytes): Promise<void> => {
+    for (const name of await namesOpened(pathIn(from, dir))) {
+      const path = pathIn(dir, name);
+      const [source, target] = [pathIn(from, path), pathIn(to, path)];
+      try {
+        const [moved, there] = await Promise.all([
+          statAt(source),
+          statAt(target),
+        ]);
+        if (moved?.isDirectory() && there?.isDirectory()) {
+          await merge(path);
+        } else if (moved) {
+          await moveEntry(source, target);
+        }
+      } catch (error) {
+        refusal(error);
+        refused.push(path);
+      }
     }
-  }
-  await dropEmpty(from);
+    await dropEmpty(pathIn(from, dir)).catch(refusal);
+  };
+  await merge("");
+  return refused;
 };
 
 /** A command's end, its stdout one character a byte. */

@@ -315,12 +315,20 @@ export interface FolderCut {
   cwd: string;
   /** For a fork, the folder its origin runs in, whose commit it was cut at. */
   forkOf?: string;
+  /** What it held that could not be put back in it, from every try. */
+  left?: FolderLeft[];
   /** Where the commits only the folder that is gone named were saved. */
   saved?: string;
   /** The remote's default branch could not be fetched: `at` is what was here already. */
   stale?: true;
   /** `cwd` is a checkout just copied here: it was cut at that one's commit, with its uncommitted changes laid on top. */
   unsaved?: true;
+}
+
+/** What the system would not let CawCo move back into a session's own folder: each by its path there, and the folder all of it is in now. */
+export interface FolderLeft {
+  at: string;
+  names: string[];
 }
 
 /** What differs in a session's own folder cut again where it stood (agent own-folders.ts), of which at least one is there. */
@@ -337,6 +345,8 @@ export interface FolderBack {
   gone?: string[];
   /** The folders a tool makes again that it held and the new one lacks. */
   missing?: string[];
+  /** What is back without all it had besides its content: its permissions, an attribute (a Finder tag), its access list, its lock. */
+  unmarked?: string[];
 }
 
 /** Where a session's own folder starts, in its opening's words: the branch and commit. */
@@ -377,11 +387,16 @@ export const ownFolderLine = (cut: FolderCut): string => {
     beside = [],
     cwd,
     forkOf,
+    left = [],
     saved,
     unsaved,
   } = cut;
   const came = [
     ...(back ? [folderBackLine(back)] : []),
+    ...left.map(
+      ({ at: where, names }) =>
+        `The system would not let ${andList(names)} be moved back into your folder: ${names.length === 1 ? "it is" : "they are"} safe in ${where}. Tell the person.`
+    ),
     ...(beside.length > 0
       ? [
           `What was written at your folder's path while it was away is in ${andList(beside)}.`,
@@ -429,6 +444,7 @@ const folderBackLine = ({
   commits,
   gone = [],
   missing = [],
+  unmarked = [],
 }: FolderBack): string =>
   [
     "While you slept your folder was put away and cut again at the commit you left it on, with what you wrote in it.",
@@ -452,6 +468,11 @@ const folderBackLine = ({
     ...(missing.length > 0
       ? [
           `These folders did not come back, and the tool that made each makes it again: ${foldersNamed(missing)}. ${INSTALL_AGAIN}`,
+        ]
+      : []),
+    ...(unmarked.length > 0
+      ? [
+          `${andList(unmarked)} came back without all the permissions, tags or locks ${unmarked.length === 1 ? "it" : "they"} had. Tell the person.`,
         ]
       : []),
     ...(commits

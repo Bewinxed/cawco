@@ -65,13 +65,14 @@ import {
   onDisk,
   openToOwner,
   pathIn,
+  permissionsOf,
   shown,
   statAt,
 } from "./byte-names";
 import { REFLOG_BUNDLE } from "./carry";
 import { runPromise } from "./daemon-runtime";
 import { bytesOnDisk, roomSaid, saysNoRoom } from "./disk-full";
-import { isAccessList, setAttributes } from "./file-attributes";
+import { isAccess, setAttribute } from "./file-attributes";
 import { placedAsMade } from "./fleet";
 import { dropPlaceSet } from "./fleet-place-set";
 import {
@@ -104,6 +105,7 @@ import {
   keepsOnOneDisk,
   keptDirOf,
   keptOf,
+  type LeftNoted,
   OWN,
   type Placed,
   placedAsIn,
@@ -147,7 +149,6 @@ import {
   asideOf,
   emptyTrash,
   goingToTrash,
-  type Leaving,
   leave,
   leavingOf,
   leftGoing,
@@ -724,6 +725,7 @@ const withBack = (
   const changed = both(said?.changed, back.changed);
   const gone = both(said?.gone, back.gone);
   const missing = both(said?.missing, back.missing);
+  const unmarked = both(said?.unmarked, back.unmarked);
   return {
     ...(announce ?? { cwd: from ?? root }),
     back: {
@@ -732,6 +734,7 @@ const withBack = (
       ...(changed ? { changed } : {}),
       ...(gone ? { gone } : {}),
       ...(missing ? { missing } : {}),
+      ...(unmarked ? { unmarked } : {}),
     },
   };
 };
@@ -1087,12 +1090,16 @@ export class OwnFolders {
       const cut = await this.#stands(folder, worktree.retired);
       const now = await known();
       const placed = cut.placed ?? now.placed;
-      const beside = now.announce?.beside;
+      const { beside, left } = now.announce ?? {};
       const announce = withBack(
         {
           ...folder,
           announce: cut.anew
-            ? { ...cut.anew, ...(beside ? { beside } : {}) }
+            ? {
+                ...cut.anew,
+                ...(beside ? { beside } : {}),
+                ...(left ? { left } : {}),
+              }
             : now.announce,
         },
         cut.back
@@ -1124,7 +1131,7 @@ export class OwnFolders {
       // The folder took its path back, and this is what stood there.
       await setAside(asideOf(path), path, this.#noted(path));
     } else if (found === "leaving") {
-      await leave(path);
+      await leave(path, this.#leftNoted(path));
       await this.#unlisted(path, root);
       this.#emptied();
     }
@@ -1140,6 +1147,21 @@ export class OwnFolders {
           announce: {
             ...(announce ?? { cwd: from ?? root }),
             beside: [...(announce?.beside ?? []), found],
+          },
+        };
+      });
+  }
+
+  /** What of the folder at `path` the system would not let go of is where this is given: said on its records, as {@link #noted}. */
+  #leftNoted(path: string): LeftNoted {
+    return (found) =>
+      this.#change(path, (folder) => {
+        const { announce, from, root } = folder;
+        return {
+          ...folder,
+          announce: {
+            ...(announce ?? { cwd: from ?? root }),
+            left: [...(announce?.left ?? []), found],
           },
         };
       });
@@ -1283,7 +1305,7 @@ export class OwnFolders {
       projectId: folder.projectId,
     });
     // Kept by a removal whose record is gone: its session's all the same.
-    await putBack(path, path);
+    await putBack(path, path, this.#leftNoted(path));
     await makeFolder(folder.dir);
     return {
       anew: { ...made?.cut, again: true, cwd: folder.from ?? root },
@@ -1373,12 +1395,14 @@ export class OwnFolders {
   /**
    * A retired folder whose worktree stands whole made ready, and its records
    * say it stands: what was kept of it moved back (kept-files.ts), what git
-   * kept for it alone (own-folder-git.ts), the permissions its session set,
-   * then the checkout's secret files where none of its session's own is, and
-   * its project's rows. Each step leaves alone what an earlier run of it
-   * did, so one cut short is run again. Answers what differs from before,
-   * and what was placed. `now`: where it stands, its own path or beside
-   * it, where it is made whole before it takes the path.
+   * kept for it alone (own-folder-git.ts), the checkout's secret files where
+   * none of its session's own is, its project's rows, and last, once nothing
+   * more is written in it, the attributes, permissions and locks its session
+   * set ({@link #marked}): any of them may let nobody write there. Each step
+   * leaves alone what an earlier run of it did, so one cut short is run
+   * again. What can't be put back is said, and stops nothing. Answers what
+   * differs from before, and what was placed. `now`: where it stands, its
+   * own path or beside it, where it is made whole before it takes the path.
    */
   async #finished(
     folder: OwnFolder,
@@ -1387,7 +1411,7 @@ export class OwnFolders {
   ): Promise<{ back?: FolderBack; placed: Placed }> {
     const { dir, path, projectId, root } = folder;
     const at = await worktreeAt(now);
-    await putBack(path, now);
+    await putBack(path, now, this.#leftNoted(path));
     const refused = await putGitBack(path, at);
     const commits = refused
       ? await carryCommits(path, stood, at.common)
@@ -1397,16 +1421,6 @@ export class OwnFolders {
         `[own-folders] ${path}: the commits its reflog alone named were not put back in ${root}, and are in ${commits}: ${refused}`
       );
     }
-    const left = await leavingOf(path);
-    // Before the permissions, which may let nobody write one; an access list
-    // after them, as a chmod changes it.
-    this.#attributesBack(now, left, (name) => !isAccessList(name));
-    for (const [entry, mode] of left?.modes ?? []) {
-      await chmod(onDisk(pathIn(bytesOf(now), entry)), mode).catch(
-        unlessGone(undefined)
-      );
-    }
-    this.#attributesBack(now, left, isAccessList);
     const before = await this.#placedAt(path);
     const { deleted = [] } = stood;
     const placed = await withOwnSecrets(
@@ -1423,6 +1437,7 @@ export class OwnFolders {
     }
     await this.#furnished(path, projectId);
     await makeFolder(dir);
+    const unmarked = await this.#marked(path);
     const missing = await absentOf(path, stood.ignored);
     const gone = await absentOf(
       path,
@@ -1447,6 +1462,7 @@ export class OwnFolders {
       ...(commits ? { commits } : {}),
       ...(gone.length > 0 ? { gone } : {}),
       ...(missing.length > 0 ? { missing } : {}),
+      ...(unmarked.length > 0 ? { unmarked } : {}),
     };
     const back = Object.keys(differs).length > 0 ? differs : undefined;
     await this.#change(path, ({ retired: _over, ...kept }) => {
@@ -1457,22 +1473,46 @@ export class OwnFolders {
     return { placed, ...(back ? { back } : {}) };
   }
 
-  /** The attributes `left` says the entries of the folder at `path` had, those `which` picks, set on them again. One that can't be is said: every file is there without it. */
-  #attributesBack(
-    path: string,
-    left: Leaving | undefined,
-    which: (name: string) => boolean
-  ): void {
-    for (const [entry, attributes] of left?.attributes ?? []) {
+  /**
+   * The attributes, permissions and locks its record says the entries of the
+   * folder at `path` had, set on them again. Each entry that did not get all
+   * of them is answered by its path: it is there without them.
+   */
+  async #marked(path: string): Promise<string[]> {
+    const kept = await leavingOf(path);
+    const top = bytesOf(path);
+    const unmarked = new Set<string>();
+    const lacks = (entry: Bytes, error: unknown): void => {
+      warn(`[own-folders] ${path}: ${errorText(error)}`);
+      unmarked.add(shown(entry) || path);
+    };
+    const attributes = (which: (name: string) => boolean): void => {
+      for (const [entry, had] of kept?.attributes ?? []) {
+        for (const [name, value] of had.filter(([one]) => which(one))) {
+          try {
+            setAttribute(pathIn(top, entry), name, value);
+          } catch (error) {
+            lacks(entry, error);
+          }
+        }
+      }
+    };
+    // Before the permissions, which may let nobody write one; what says who
+    // may do what after them, as a chmod changes an access list.
+    attributes((name) => !isAccess(name));
+    for (const [entry, mode] of kept?.modes ?? []) {
+      const at = pathIn(top, entry);
       try {
-        setAttributes(
-          pathIn(bytesOf(path), entry),
-          attributes.filter(([name]) => which(name))
-        );
+        const found = await statAt(at);
+        if (found && permissionsOf(found) !== mode) {
+          await chmod(onDisk(at), mode);
+        }
       } catch (error) {
-        warn(`[own-folders] ${path}: ${errorText(error)}`);
+        lacks(entry, error);
       }
     }
+    attributes(isAccess);
+    return [...unmarked];
   }
 
   /** What this machine's records say was placed in the folder at `path`; undefined when none does. */
@@ -1538,14 +1578,20 @@ export class OwnFolders {
   /** What `instanceId`'s next message says of its folder: once, until {@link told}. */
   async untold(instanceId: string): Promise<FolderCut | undefined> {
     const announce = (await this.#folderOf(instanceId))?.announce;
-    if (!announce?.beside) {
+    if (!(announce?.beside || announce?.left)) {
       return announce;
     }
-    const { beside, ...rest } = announce;
-    const gone = await absentOf("/", beside);
+    const { beside = [], left = [], ...rest } = announce;
+    // Said before each was moved, which a step cut short never did.
+    const gone = await absentOf("/", [...beside, ...left.map(({ at }) => at)]);
     const there = beside.filter((one) => !gone.includes(one));
-    if (there.length > 0) {
-      return { ...rest, beside: there };
+    const out = left.filter(({ at }) => !gone.includes(at));
+    if (there.length > 0 || out.length > 0) {
+      return {
+        ...rest,
+        ...(there.length > 0 ? { beside: there } : {}),
+        ...(out.length > 0 ? { left: out } : {}),
+      };
     }
     return rest.at || rest.back ? rest : undefined;
   }
@@ -1911,7 +1957,7 @@ export class OwnFolders {
     if (!taken) {
       return await held([heldWords.meanwhile]);
     }
-    await leave(path);
+    await leave(path, this.#leftNoted(path));
     await this.#unlisted(path, root);
     await dropPlaceSet(path);
     // On no list, so written as it went: kept, and a deleted session's to say.
