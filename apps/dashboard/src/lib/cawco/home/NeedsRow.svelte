@@ -139,7 +139,7 @@
   {@render end?.()}
   <span
     data-slot="want"
-    class="pointer-events-none relative col-start-2 col-end-4 row-2 line-clamp-2 line-clamp-std-2 type-body wrap-anywhere text-tx group-kind-choice/row:block group-kind-choice/row:line-clamp-undo group-kind-tailnet/row:block group-kind-tailnet/row:line-clamp-undo group-kind-desk/row:block group-kind-desk/row:line-clamp-undo group-kind-watch/row:block group-kind-watch/row:line-clamp-undo"
+    class="pointer-events-none relative col-start-2 col-end-4 row-2 line-clamp-2 line-clamp-std-2 type-body wrap-anywhere text-tx group-kind-choice/row:block group-kind-choice/row:line-clamp-undo group-kind-tailnet/row:block group-kind-tailnet/row:line-clamp-undo group-kind-watch/row:block group-kind-watch/row:line-clamp-undo"
     >{want}</span
   >
   {@render below?.()}

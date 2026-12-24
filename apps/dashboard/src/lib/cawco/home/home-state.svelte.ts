@@ -43,7 +43,6 @@ import { lfsWords } from "@cawco/core/words/lfs";
 import { mcpWords } from "@cawco/core/words/mcp";
 import { offerWords } from "@cawco/core/words/offers";
 import { outsiderWords } from "@cawco/core/words/outsiders";
-import { presenceWords } from "@cawco/core/words/presence";
 import { STREAM_RELAY_WORDS } from "@cawco/core/words/stream-relay";
 import { tailnetWords } from "@cawco/core/words/tailnet";
 import { workPlaceWords } from "@cawco/core/words/work-place";
@@ -74,14 +73,6 @@ import {
 import { type BoardRow, conversationHref } from "../links";
 import { machineVerdict, syncWordsOver } from "../machine-verdict";
 import { type MarkHue, markHue } from "../mark";
-import { pageVisible } from "../page-visible.svelte";
-import {
-  asksHere,
-  noticeAway,
-  onPhone,
-  person,
-  rowAsks,
-} from "../person.svelte";
 import { stageLabel } from "../project-tasks";
 import type { ProjectRow } from "../projects";
 import { folderOf } from "../projects";
@@ -485,32 +476,6 @@ interface TailnetItem {
 }
 
 /**
- * The consent step: this computer telling CawCo when the person is at it
- * (its CawCo agent's report, else Chromium's Idle Detection) and showing
- * what needs them as a desktop notification (presence.ts), while either is
- * still to ask (person.svelte.ts `rowAsks`: on a phone, notifications
- * alone) and the row wasn't put away
- * with Skip, which is a no, remembered. Its notice says why and what the
- * person gets, what is read and what never is; Allow is the yes: it turns
- * the agent's report on, or asks the browser. Nothing reports before it.
- * Once allowed the row ticks (`done`) for a moment, then leaves.
- */
-interface DeskItem {
-  /** This computer's CawCo agent, by its machine's name, whose report Allow turns on; null when the browser asks, or none can. */
-  agent: string | null;
-  done: boolean;
-  idle: boolean;
-  key: string;
-  kind: "desk";
-  notify: boolean;
-  place: string;
-  raisedAt: undefined;
-  title: string;
-  /** No agent here and no Idle Detection (Safari, Firefox, Brave): the row says this browser can't. */
-  unavailable: boolean;
-}
-
-/**
  * The stream relay's guided journey (hub relay-journey.ts), while it asks:
  * set up from Caw's setup card, Settings › Browsers or a take-over through a
  * domain, and not yet live and proven from outside, nor put away with Later
@@ -735,7 +700,6 @@ export type NeedsItem =
   | WatchItem
   | OfferItem
   | TailnetItem
-  | DeskItem
   | RelayItem
   | PairingItem
   | AdmissionItem
@@ -1246,27 +1210,6 @@ class Home {
       $effect(() => {
         settleSeen();
       });
-      // What this browser could have told the person of while they were
-      // elsewhere (person `noticeAway`): an ask, or a session's end, with
-      // this tab out of view, or there already as the tab opens.
-      let opening = true;
-      $effect(() => {
-        if (person.due || !boardStore.fleetRead) {
-          return;
-        }
-        const told =
-          (opening || !pageVisible.current) &&
-          (asksStore.blocked.length > 0 ||
-            boardStore.instances.some(
-              (row) =>
-                !row.parentInstanceId &&
-                epochOf(row, "turnEndedAt") > seenAt(row)
-            ));
-        opening = false;
-        if (told) {
-          untrack(noticeAway);
-        }
-      });
       // The looks the hub did not take go again as it is connected again:
       // once a connection, never on a mark's own change.
       $effect(() => {
@@ -1425,39 +1368,6 @@ class Home {
             },
           ]
         : [];
-    // This browser's presence: its step while something is still to ask,
-    // its tick a moment after; a press's refusal stands on it until Skip.
-    // While a press stands, the row says what that press asked for.
-    const ask = person.asked ?? rowAsks();
-    // Until this browser's permissions are read (the server's paint, and the
-    // page's first moments), the row stands where its setup is not settled
-    // (person `settled`, the pref the server read), so the first paint
-    // already holds it and Ask Caw's count.
-    const desk: NeedsItem[] = (
-      person.permissions
-        ? asksHere() ||
-          person.ticked ||
-          (person.due && !person.settled && person.refusal?.blocked)
-        : person.due && !person.settled
-    )
-      ? [
-          {
-            kind: "desk",
-            key: "desk:this-browser",
-            idle: ask.idle,
-            notify: ask.notify,
-            unavailable: ask.unavailable,
-            agent: ask.agent,
-            done: person.ticked,
-            title: presenceWords.title(
-              ask.agent !== null || ask.idle || ask.unavailable,
-              onPhone()
-            ),
-            place: "Onboarding",
-            raisedAt: undefined,
-          },
-        ]
-      : [];
     // The stream relay's journey: its row while it asks, its tick a moment after.
     const journey = relayStore.relayJourney;
     const relaying: NeedsItem[] =
@@ -1622,7 +1532,6 @@ class Home {
       ...watched,
       ...offered,
       ...secured,
-      ...desk,
       ...relaying,
       ...pairings,
       ...admissions,

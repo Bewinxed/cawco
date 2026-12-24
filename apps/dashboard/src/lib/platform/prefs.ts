@@ -48,17 +48,10 @@ export const RAIL_HIDDEN_PREF = "cawco-rail-hidden";
 export const FIRST_SCREEN_PREF = "cawco-first-screen";
 /**
  * This browser's presence setup finished or skipped (person.svelte.ts),
- * the person's own act: the server draws Needs you's onboarding row only
- * where it is absent, so the row and Ask Caw's count stand from the first
- * paint.
+ * the person's own act: the ask at load (notify-ask.svelte.ts) comes up only
+ * where it is absent.
  */
 export const PRESENCE_SETTLED_PREF = "cawco-presence-settled";
-/**
- * Something this browser could have told the person of happened while they
- * weren't looking (person.svelte.ts `noticeAway`): from then on its presence
- * setup is asked for, never before there was anything to be told.
- */
-export const PRESENCE_DUE_PREF = "cawco-presence-due";
 /** The font set the person picked (font-set.svelte.ts): its id alone. */
 export const FONT_SET_PREF = "cawco-font-set";
 /**
@@ -76,7 +69,6 @@ export const PREFS = [
   WORKSPACE_CTX_PREF,
   FIRST_SCREEN_PREF,
   PRESENCE_SETTLED_PREF,
-  PRESENCE_DUE_PREF,
   FONT_SET_PREF,
   APP_SCREEN_PREF,
   "cawco-recent-groups",
@@ -108,7 +100,9 @@ export type Pref = (typeof PREFS)[number];
  * card heights (config/SectionFrame), the last narrow-or-wide (the CSS's
  * `narrow:` and `wide:`, screen-line.svelte.ts), the desk rail's foot
  * height (Sidebar `footReserve`), the delegate tray's fit and the
- * folder tabs' shapes (the tray and the folder tabs are gone). A request still carrying
+ * folder tabs' shapes (the tray and the folder tabs are gone). That there
+ * was something to tell the person of (`cawco-presence-due`) held the
+ * notifications ask back, which now comes as the dashboard loads. A request still carrying
  * one has it deleted (hooks.server.ts), and the page forgets its
  * localStorage copy (hooks.client.ts), so no browser carries them again.
  */
@@ -122,6 +116,7 @@ export const RETIRED_PREFS = [
   "cawco-tray-fit",
   "cawco-tab-boxes",
   "cawco-minimized-asks",
+  "cawco-presence-due",
 ] as const;
 
 /**

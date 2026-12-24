@@ -521,7 +521,6 @@
 @custom-variant kind-ask (&[data-kind="ask"]);
 @custom-variant kind-asked (&[data-kind="asked"]);
 @custom-variant kind-choice (&[data-kind="choice"]);
-@custom-variant kind-desk (&[data-kind="desk"]);
 @custom-variant kind-fail (&[data-kind="fail"]);
 @custom-variant kind-gone (&[data-kind="gone"]);
 @custom-variant kind-tailnet (&[data-kind="tailnet"]);

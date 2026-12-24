@@ -21,5 +21,5 @@ What a person meets between installing CawCo and their first agent at work (tsk-
 - In a browser on the agent's computer, the approval comes back by itself (Claude Code's and Codex's own listeners); elsewhere a code goes as it is pasted. The request then starts with no further press. The folders stay in view meanwhile; on a phone they give way to a code or a key.
 - A failure stands under the words, names its cause in the tool's own words where it has them, and leaves them and the folder as they were. A card pressed to install holds until the computer takes it or refuses. A computer on its way back leaves the screen alone.
 - Caw comes in once, as the first computer joins (the owner's earlier pick), onto the folder picked. The drawing is his ledge peek, already the product's.
-- Notifications and presence are asked after a session ended or asked something while the person was elsewhere, never here.
+- Notifications and presence are never asked here: their ask waits until the onboarding is over (the owner's pick is that every browser asks as the dashboard loads).
 - Widths: 390 and 1440, light and dark. On a phone with its keyboard up the folders give way to the words, the agent and the act.
