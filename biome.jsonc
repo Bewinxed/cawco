@@ -31,6 +31,9 @@
     "./scripts/lint/no-exit-code.grit",
     "./scripts/lint/uncaught-handlers-exit.grit",
     "./scripts/lint/stored-json.grit",
+    // The hub opens drizzle through openDrizzle alone, whose queries are
+    // compiled once (packages/hub/src/db/connection.ts).
+    "./scripts/lint/drizzle-one-door.grit",
     // An artifact's row goes through dropArtifacts alone, which ends its
     // preview origin (packages/hub/src/db/artifacts.ts).
     "./scripts/lint/artifact-rows-drop.grit",

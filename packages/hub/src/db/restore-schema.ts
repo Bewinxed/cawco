@@ -34,6 +34,7 @@
  * The scratch database lives in its own folder under the system's temporary
  * one, gone when the restore is.
  */
+import { Database } from "bun:sqlite";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -44,9 +45,10 @@ import {
   MIGRATIONS_DIR,
   migrationState,
 } from "@cawco/core/migration-state";
-import { type BunSQLiteDatabase, drizzle } from "drizzle-orm/bun-sqlite";
+import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { z } from "zod";
 import { nextTurn } from "../next-turn";
+import { openDrizzle } from "./connection";
 import { type ProjectRows, sqliteValue } from "./forget";
 import {
   applyMigrations,
@@ -220,7 +222,7 @@ export const migratedRows = async (
 ): Promise<MigratedRows> => {
   const dir = mkdtempSync(join(tmpdir(), "cawco-restore-"));
   const path = join(dir, "record.db");
-  const db = drizzle(path);
+  const db = openDrizzle(new Database(path));
   try {
     await migrateTo(db, db.$client, path, journal);
     // Rows go in as the record keeps them, naming rows the live database

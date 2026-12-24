@@ -8,7 +8,7 @@
  */
 import { Database } from "bun:sqlite";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/bun-sqlite";
+import { openDrizzle } from "../db/connection";
 import { findDb } from "../db/find";
 import { keptInstances } from "../db/instances";
 import { agents, instances, projectPlaces, projects } from "../db/schema";
@@ -72,7 +72,7 @@ export const openViewsDb = (path: string) => {
   // (db/index.ts).
   client.run("PRAGMA cache_size = -65536");
   client.run("PRAGMA mmap_size = 1073741824");
-  const db = drizzle({ client });
+  const db = openDrizzle(client);
 
   return {
     find: findDb(db),

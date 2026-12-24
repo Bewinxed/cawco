@@ -10,7 +10,6 @@ import { Database } from "bun:sqlite";
 import { machineLabel } from "@cawco/core/machine-names";
 import { previewWords } from "@cawco/core/words/preview";
 import { and, eq, isNull, or, type SQL, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/bun-sqlite";
 import { DB_PATH } from "../config";
 import {
   type ArtifactDocumentRow,
@@ -18,6 +17,7 @@ import {
   documentStands,
 } from "../db/artifact-documents";
 import { type ArtifactRow, artifactOf } from "../db/artifacts";
+import { openDrizzle } from "../db/connection";
 import { pageKeysOf } from "../db/hub-auth";
 import { type LivePass, previewPassesDb } from "../db/preview-passes";
 import {
@@ -40,7 +40,7 @@ const BUSY_MS = 2000;
 export const openPreviewStore = (path = DB_PATH) => {
   const client = new Database(path, { readonly: true });
   client.run(`PRAGMA busy_timeout = ${BUSY_MS}`);
-  const db = drizzle({ client });
+  const db = openDrizzle(client);
   const previews = previewsDb(db);
   const passes = previewPassesDb(db);
   const pageKeys = pageKeysOf(db);
