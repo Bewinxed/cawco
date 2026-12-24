@@ -365,7 +365,7 @@ export const createTriggers = (deps: TriggersDeps) => {
     if (OVER_STATUSES.has(session.status)) {
       return { why: `it is ${session.status}`, over: true };
     }
-    if (isProjectConversation(session, () => project)) {
+    if (isProjectConversation(session, () => project.conversationInstanceId)) {
       return { why: "it is the project's Caw conversation", over: true };
     }
     const refused = deps.refusal(session);

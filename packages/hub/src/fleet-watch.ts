@@ -424,6 +424,7 @@ export interface FleetWatchDeps {
     | "getJevSettings"
     | "getOpenRouterConnection"
     | "listedInstancesByIds"
+    | "conversationOf"
     | "project"
     | "putWatchNotice"
     | "watchNotices"
@@ -683,7 +684,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
   const stewardOf = (row: InstanceRow): Steward => {
     const controller = controllerOf(row);
     if (
-      isProjectConversation(row, db.project) ||
+      isProjectConversation(row, db.conversationOf) ||
       row.role === "overseer" ||
       (!controller && personsOwn(row) && talksWithPerson(row))
     ) {
@@ -700,7 +701,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       : undefined;
     const parent = controller ? rowOf(controller) : undefined;
     if (parent && parent.status !== "discarded") {
-      if (caw && isProjectConversation(parent, db.project)) {
+      if (caw && isProjectConversation(parent, db.conversationOf)) {
         return caw;
       }
       return { kind: "session", id: parent.id, name: deps.name(parent) };

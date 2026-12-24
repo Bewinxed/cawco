@@ -1281,13 +1281,15 @@ export const createInstalls = (deps: InstallsDeps) => {
         takeBackLost(entry);
         continue;
       }
-      const machine = machineOf(install.machineId);
       if (
-        install.state === "running" &&
-        install.route === "command" &&
-        machine?.online &&
-        !readying.has(install.id)
+        install.state !== "running" ||
+        install.route !== "command" ||
+        readying.has(install.id)
       ) {
+        continue;
+      }
+      const machine = machineOf(install.machineId);
+      if (machine?.online) {
         install.hostname = machine.hostname;
         ready(entry, machine.machineId);
       }

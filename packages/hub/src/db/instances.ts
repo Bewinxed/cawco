@@ -743,6 +743,10 @@ export interface InstancesDb {
     id: string,
     intent: SessionEndIntent
   ) => typeof instances.$inferSelect | undefined;
+  /** How session `id` is being ended, off its row alone: asked for every frame it says. Undefined for no such row. */
+  readonly endIntentOf: (
+    id: string
+  ) => OwnedInstanceRow["endIntent"] | undefined;
   /**
    * The agent reported the session dead: what killed it, kept for late
    * readers, and its kind when what failed typed it (core `LastErrorKind`).
@@ -1344,6 +1348,11 @@ export const instancesDb = (core: DbCore): InstancesDb => {
     .from(instances)
     .where(eq(instances.id, sessionKey))
     .prepare();
+  const endIntentOf = db
+    .select({ endIntent: instances.endIntent })
+    .from(instances)
+    .where(eq(instances.id, sessionKey))
+    .prepare();
   const ownedOnMachine = db
     .select(ownedColumns)
     .from(instances)
@@ -1599,6 +1608,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         .innerJoin(instances, eq(instances.id, instanceTooling.instanceId))
         .where(and(eq(instanceTooling.instanceId, id), keptInstances()))
         .get()?.tooling,
+    endIntentOf: (id) => endIntentOf.get({ id })?.endIntent,
     ownedInstance: (id, machineId) =>
       machineId === undefined
         ? ownedById.get({ id })

@@ -519,7 +519,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
   ): string | undefined => {
     const [row] = ctx.db.getInstancesByIds([parent.id]);
     const project = row?.projectId ? ctx.db.project(row.projectId) : undefined;
-    return row && project && isProjectConversation(row, ctx.db.project)
+    return row && project && isProjectConversation(row, ctx.db.conversationOf)
       ? eventContext(project, "delegate-report", trigger)
       : undefined;
   };
@@ -766,7 +766,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     if (!delegate.workItemId) {
       return true;
     }
-    if (isProjectConversation(parent, ctx.db.project)) {
+    if (isProjectConversation(parent, ctx.db.conversationOf)) {
       return reachable(parent);
     }
     const [row] = ctx.db.getInstancesByIds([delegate.id]);

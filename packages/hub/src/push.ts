@@ -1723,7 +1723,7 @@ export const createPush = ({
     if (owned) {
       return owned;
     }
-    if (row && isProjectConversation(row, db.project)) {
+    if (row && isProjectConversation(row, db.conversationOf)) {
       return "Caw";
     }
     return sessionName(instanceId) || "A session";

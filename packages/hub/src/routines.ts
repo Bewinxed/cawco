@@ -284,6 +284,7 @@ export interface RoutineDeps {
     | "ingress"
     | "listProjects"
     | "personWroteSince"
+    | "conversationOf"
     | "project"
     | "routines"
     | "setProjectReview"
@@ -1811,25 +1812,26 @@ export const createRoutines = ({
   const said = (
     instanceId: string,
     neutral: NeutralMessage,
-    /** The session is a project's conversation: his words count from before his wake's read receipt arms him. */
-    lead = false
+    /** Whether the session is a project's conversation, asked only when it decides: his words count from before his wake's read receipt arms him. */
+    lead: () => boolean
   ): void => {
     heard(instanceId, neutral);
     const watched =
       armed.has(instanceId) || running.has(instanceId) || held.has(instanceId);
-    if (!(watched || lead)) {
-      return;
-    }
     if (watched && HUB_DEBUG) {
       console.log(
         `[routines] frame ${shortId(instanceId)} ${neutral.type} armed=${armed.has(instanceId)}`
       );
     }
-    if (neutral.type === "result") {
-      turnOver(instanceId);
+    if (neutral.type !== "result" && neutral.type !== "assistant") {
       return;
     }
-    if (neutral.type === "assistant") {
+    if (!(watched || lead())) {
+      return;
+    }
+    if (neutral.type === "result") {
+      turnOver(instanceId);
+    } else {
       spoke(instanceId, neutral);
     }
   };
@@ -2394,7 +2396,7 @@ export const createRoutines = ({
     const lasts = lastsOf(routine);
     const who = isProjectConversation(
       { id: maker, projectId: routine.projectId },
-      db.project
+      db.conversationOf
     )
       ? "Caw"
       : { delegate: "A delegate", session: "A session" }[by];

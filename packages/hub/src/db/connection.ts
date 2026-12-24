@@ -9,7 +9,7 @@
  *
  * {@link openDrizzle} is the one way the hub opens drizzle (the lint rule
  * scripts/lint/drizzle-one-door.grit), so a query written as drizzle's docs
- * write it gets three things with no `.prepare()` of its own:
+ * write it gets four things with no `.prepare()` of its own:
  * - its text is made in one pass over drizzle's tree ({@link
  *   OnePassDialect.sqlToQuery}). A chunk this file does not name is handed
  *   to drizzle by itself, so what it renders is always drizzle's own text;
@@ -17,13 +17,14 @@
  *   OnePassDialect.buildSelectQuery});
  * - its statement is Bun's cached one (`client.query`, as drizzle 1.0's Bun
  *   driver asks for it), compiled once while it stays among the
- *   {@link STATEMENTS_KEPT} last used.
+ *   {@link STATEMENTS_KEPT} last used;
+ * - its rows are read by one list of readers ({@link FlatRowsQuery}).
  *
  * It extends the classes drizzle exports and patches nothing. `.prepare()`
  * still saves the tree, for a query that runs many times a second.
  */
 
-import { Database } from "bun:sqlite";
+import { Database, type Statement } from "bun:sqlite";
 import {
   Column,
   getTableColumns,
@@ -42,6 +43,7 @@ import {
 import { NoopLogger } from "drizzle-orm/logger";
 import type { ExtractTablesWithRelations } from "drizzle-orm/relations";
 import {
+  type DriverValueDecoder,
   Name,
   type Query,
   type QueryWithTypings,
@@ -221,6 +223,85 @@ Object.assign(Database, { MAX_QUERY_CACHE_SIZE: STATEMENTS_KEPT });
 
 const NO_LOG = new NoopLogger();
 
+/** Reads one stored value as its field's type; undefined where the stored value is it. */
+type ReadValue = ((value: unknown) => unknown) | undefined;
+
+interface Read {
+  name: string;
+  read: ReadValue;
+}
+
+const asStored = Column.prototype.mapFromDriverValue;
+
+/** What drizzle reads a selected field's value with (its `mapResultRow`): the column, or the expression's own decoder. */
+const readerOf = (field: SelectedFields[number]["field"]): ReadValue => {
+  if (is(field, Column)) {
+    return field.mapFromDriverValue === asStored
+      ? undefined
+      : (value) => field.mapFromDriverValue(value);
+  }
+  let expression: object = field;
+  if (is(field, SQL.Aliased)) {
+    expression = field.sql;
+  } else if (is(field, Subquery)) {
+    expression = field._.sql;
+  }
+  const decoder: DriverValueDecoder<unknown, unknown> = Reflect.get(
+    expression,
+    "decoder"
+  );
+  return (value) => decoder.mapFromDriverValue(value);
+};
+
+/**
+ * drizzle's prepared query for rows whose every field stands at the top (a
+ * select of one table, or of named fields): how each value is read is worked
+ * out once a query, where drizzle's `mapResultRow` works it out for every
+ * value of every row.
+ */
+class FlatRowsQuery<
+  T extends Omit<PreparedQueryConfig, "run">,
+> extends PreparedQuery<T> {
+  readonly #selected: SelectedFields;
+  #reads: Read[] | undefined;
+
+  constructor(
+    statement: Statement,
+    query: Query,
+    fields: SelectedFields,
+    executeMethod: SQLiteExecuteMethod
+  ) {
+    super(statement, query, NO_LOG, fields, executeMethod, true);
+    this.#selected = fields;
+  }
+
+  override all(given?: Record<string, unknown>): T["all"] {
+    return this.#rows(given).map((row) => this.#rowOf(row));
+  }
+
+  override get(given?: Record<string, unknown>): T["get"] {
+    const [row] = this.#rows(given);
+    return row && this.#rowOf(row);
+  }
+
+  #rows(given: Record<string, unknown> | undefined): unknown[][] {
+    return this.values(given) as unknown[][];
+  }
+
+  #rowOf(row: unknown[]): Record<string, unknown> {
+    this.#reads ??= this.#selected.map(({ field, path }) => ({
+      name: path[0] ?? "",
+      read: readerOf(field),
+    }));
+    const made: Record<string, unknown> = {};
+    for (const [at, { name, read }] of this.#reads.entries()) {
+      const value = row[at];
+      made[name] = value === null || !read ? value : read(value);
+    }
+    return made;
+  }
+}
+
 class KeptStatementsSession extends SQLiteBunSession<
   Record<string, never>,
   ExtractTablesWithRelations<Record<string, never>>
@@ -232,7 +313,7 @@ class KeptStatementsSession extends SQLiteBunSession<
     this.#client = client;
   }
 
-  /** drizzle's own, but for `client.query` where it asks `client.prepare`. */
+  /** drizzle's own, but for `client.query` where it asks `client.prepare`, and flat rows read by {@link FlatRowsQuery}. */
   override prepareQuery<T extends Omit<PreparedQueryConfig, "run">>(
     query: Query,
     fields: SelectedFields | undefined,
@@ -240,8 +321,12 @@ class KeptStatementsSession extends SQLiteBunSession<
     isResponseInArrayMode: boolean,
     customResultMapper?: (rows: unknown[][]) => unknown
   ): PreparedQuery<T> {
+    const statement = this.#client.query(query.sql);
+    if (fields?.every(({ path }) => path.length === 1) && !customResultMapper) {
+      return new FlatRowsQuery<T>(statement, query, fields, executeMethod);
+    }
     return new PreparedQuery<T>(
-      this.#client.query(query.sql),
+      statement,
       query,
       NO_LOG,
       fields,

@@ -218,9 +218,8 @@ const trimmerDenied = (harness: string): readonly string[] => {
  */
 export const isProjectConversation = (
   row: Pick<InstanceRow, "id" | "projectId">,
-  project: (id: string) => { conversationInstanceId: string | null } | undefined
-): boolean =>
-  !!row.projectId && project(row.projectId)?.conversationInstanceId === row.id;
+  conversationOf: (projectId: string) => string | null
+): boolean => !!row.projectId && conversationOf(row.projectId) === row.id;
 
 /**
  * A spawn as it reaches a machine: an overseer row's (a fleet-watch triage
@@ -464,6 +463,7 @@ export interface CawDeps {
     | "getInstancesByIds"
     | "ingress"
     | "listProjects"
+    | "conversationOf"
     | "project"
     | "projectNotes"
     | "projectSpend"
@@ -1586,7 +1586,7 @@ export const createCaw = ({
      * between.
      */
     isConversation: (session: Pick<InstanceRow, "id" | "projectId">): boolean =>
-      isProjectConversation(session, db.project) ||
+      isProjectConversation(session, db.conversationOf) ||
       (!!session.projectId &&
         startingIds.get(session.projectId) === session.id),
     /** Where a project's sessions start (triggers.ts): its checkout, else its folder. */
@@ -1649,7 +1649,9 @@ export const createCaw = ({
       actor: Pick<InstanceRow, "id" | "projectId">,
       note: ProjectNote
     ) {
-      if (!(actor.projectId && isProjectConversation(actor, db.project))) {
+      if (!(
+        actor.projectId && isProjectConversation(actor, db.conversationOf)
+      )) {
         return;
       }
       const project = db.project(actor.projectId);
