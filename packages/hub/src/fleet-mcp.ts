@@ -185,7 +185,8 @@ const FRESH_TOKEN_MS = 10_000;
  * past (RFC 6749 §5.2, RFC 6750 §3.1): its refresh token is no good, or the
  * client that token is bound to (§6) is one the server doesn't know
  * (`invalid_client`: it forgot the hub's registration) or lets renew nothing
- * (`unauthorized_client`). A new sign-in registers a new client. A server
+ * (`unauthorized_client`), or the server renews no sign-in at all
+ * (`unsupported_grant_type`). A new sign-in registers a new client. A server
  * that is ill says so with other errors or doesn't answer, and one that
  * couldn't load the shared client's document for now answers 503
  * (draft-ietf-oauth-client-id-metadata-document-03 §6.1).
@@ -195,6 +196,7 @@ const ENDING = new Set([
   "invalid_grant",
   "invalid_token",
   "unauthorized_client",
+  "unsupported_grant_type",
 ]);
 type OAuthRow = NonNullable<ReturnType<DbShape["getMcpOauth"]>>;
 type McpServerRow = NonNullable<ReturnType<DbShape["getMcpServer"]>>;
