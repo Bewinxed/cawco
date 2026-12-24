@@ -1123,6 +1123,13 @@ export class SessionSupervisor {
    * stop ends the wait: the start is dropped ({@link dispatch}).
    */
   readonly #relaunchWaits = new Map<string, Deferred.Deferred<never, Error>>();
+  /**
+   * The sessions whose waiting start was a rewind when a stop ended the wait,
+   * until that stop has run: the process it ends still holds the turns taken
+   * away, so what was sent since goes back to the hub, never to it
+   * ({@link #noProcessFor}). The hub keeps the rewind for the next start.
+   */
+  readonly #rewindsStopped = new Set<string>();
   /** The keepers a start's room is read under: the current one names where its children start ({@link #roomForStart}). */
   readonly #keepers = new KeeperPool();
   /** The machine's fleet convergence, which reads the live sessions only to tell one to heal (fleet-converger.ts). */
@@ -3039,6 +3046,9 @@ export class SessionSupervisor {
         const ended = await this.#turnEnded(instanceId, running);
         if (ended.stopped) {
           console.info(`[session] ${instanceId}: ${ended.stopped}`);
+          if (payload.resume?.atMessage) {
+            this.#rewindsStopped.add(instanceId);
+          }
           if (ack) {
             this.sink({
               kind: "control_result",
@@ -4591,7 +4601,10 @@ export class SessionSupervisor {
    */
   #noProcessFor(payload: SendPayload, keepAlive: boolean): boolean {
     const { instanceId } = payload;
-    if (this.#live.sessions.has(instanceId)) {
+    if (
+      this.#live.sessions.has(instanceId) &&
+      !this.#rewindsStopped.has(instanceId)
+    ) {
       return false;
     }
     if (keepAlive) {
@@ -5195,6 +5208,8 @@ export class SessionSupervisor {
       } else {
         this.sink({ kind: "error", instanceId, verb: "stop", message });
       }
+    } finally {
+      this.#rewindsStopped.delete(instanceId);
     }
   }
 

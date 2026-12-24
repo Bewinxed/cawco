@@ -1601,6 +1601,10 @@ export const createSends = (ctx: SendsContext) => {
       { type: "assistant" }
     >
   ): void => {
+    // Said in a turn a rewind took away: no screen draws a row for it.
+    if (ctx.db.rewinds.of(instanceId)) {
+      return;
+    }
     const waiting = unanswered.get(instanceId);
     if (neutral.error && waiting?.size) {
       const words = neutral.message.content

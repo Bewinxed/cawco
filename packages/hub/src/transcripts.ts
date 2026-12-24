@@ -152,6 +152,11 @@ export interface TranscriptPorts {
   ) => Promise<OlderRead>;
   /** Tells the session's followers their stream cannot go on from what they hold: each reads the newest page again (`stream.reset`). */
   readonly reset: (instanceId: string) => void;
+  /**
+   * Whether the session waits on a rewind its machine has yet to make (db
+   * rewinds.ts): the turn its process still runs is one taken away.
+   */
+  readonly rewinding: (instanceId: string) => boolean;
   /** One frame onto the session's Ledger stream. */
   readonly sequence: (instanceId: string, frame: SessionStreamFrame) => void;
   /**
@@ -191,6 +196,25 @@ interface GonePayload {
 
 /** What waits behind a read in flight: a session's frame or record, one of the hub's lines, or its process gone. */
 type Held = TranscriptPayload | LinePayload | GonePayload;
+
+/**
+ * What a session's transcript takes of `payload` while a rewind waits for
+ * its turn to end: none of what that turn says, which was taken away with
+ * it, but its end, and what the session is (`init`). A send's record and the
+ * hub's own lines stand.
+ */
+const takenAway = (payload: Held): Held | undefined => {
+  if (payload.kind !== "frame") {
+    return payload;
+  }
+  const { message } = payload;
+  if (message.type === "result") {
+    return { kind: "gone" };
+  }
+  return message.type === "system" && message.subtype === "init"
+    ? payload
+    : undefined;
+};
 
 /** A frame that paints the reply being written: a partial, or the reply so far re-sent whole. */
 const partial = (message: NeutralMessage): boolean =>
@@ -556,8 +580,12 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
     return entry;
   };
 
-  const ingest = (instanceId: string, payload: Held): void => {
+  const ingest = (instanceId: string, given: Held): void => {
     if (ports.deleting(instanceId)) {
+      return;
+    }
+    const payload = ports.rewinding(instanceId) ? takenAway(given) : given;
+    if (!payload) {
       return;
     }
     const entry = entryFor(instanceId);
