@@ -176,6 +176,11 @@ export const decidesWords = {
   /** An agent's pick on a card a session withdrew, refused. */
   withdrawnAlready: (question: string, why: string) =>
     `“${question}” was withdrawn: ${unstopped(why)}. It asks no one now, so nothing was picked.`,
+  /** Why a card asks no more: its page, and every card on it, was deleted. */
+  pageDeleted: (title: string) => `its page “${title}” was deleted`,
+  /** An agent's pick on a card of a page that was deleted, refused. */
+  settlePageDeleted:
+    "That decision page was deleted, so its cards ask no one now and nothing was picked. Leave them.",
   /** Why the hub stops a member's run whose card was withdrawn. */
   withdrawnStop: (question: string, why: string) =>
     `“${question}”, the card it was settling, was withdrawn: ${unstopped(why)}`,

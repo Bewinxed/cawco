@@ -85,6 +85,9 @@ export interface DecidesDb {
   readonly doneRoutesOwed: () => string[];
   /** The fleet's Who decides, whole: the built-in members with what he changed, the members he added, every kind and its member. */
   readonly fleet: () => FleetDecides;
+  /** The pages with routed cards that are deleted since, by id. */
+  readonly gonePages: () => string[];
+  /** Every card a member still holds ({@link holds}), a card that came to him aside. */
   /** Every kind, in order. */
   readonly kinds: () => Kind[];
   /** Stamps card `card` of `artifactId` settled at `at`. */
@@ -115,7 +118,6 @@ export interface DecidesDb {
     member: string,
     projectId: string | null
   ) => CardSettlingRow[];
-  /** Every card a member still holds ({@link holds}), a card that came to him aside. */
   readonly open: () => CardSettlingRow[];
   /** A kind added or renamed. */
   readonly putKind: (kind: Kind) => void;
@@ -443,6 +445,14 @@ export const decidesDb = (
           )
         )
         .get(),
+    gonePages: () =>
+      db
+        .selectDistinct({ id: cardSettlings.artifactId })
+        .from(cardSettlings)
+        .leftJoin(artifacts, eq(artifacts.id, cardSettlings.artifactId))
+        .where(isNull(artifacts.id))
+        .all()
+        .map(({ id }) => id),
     open: () =>
       db
         .select()

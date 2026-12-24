@@ -200,6 +200,10 @@ export interface ArtifactServiceDeps {
       card: string,
       withdrawal: CardWithdrawal
     ) => void;
+    /** Page `page` was deleted, by session `by` when one did it: every card a member still held is withdrawn (settling.ts `pageDeleted`). */
+    pageDeleted: (page: PageCards, by: string | null) => void;
+    /** The pages whose cards the hub routed and that are deleted since, by id. */
+    gonePages: () => string[];
     /** The cards of page `artifactId` the hub sent to a member other than the person (the ledger's, settling.ts): theirs to settle, never parked in the person's composer. */
     routedOff: (artifactId: string) => ReadonlySet<string>;
   };
