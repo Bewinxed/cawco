@@ -9084,8 +9084,7 @@ export const createServer = (
     },
     commands: (instanceId) => db.instanceCommands(instanceId) ?? undefined,
     cuts: (instanceId) => db.turnCuts.of(instanceId),
-    deleting: (instanceId) =>
-      deletesSession(db.ownedInstance(instanceId)?.endIntent),
+    deleting: (instanceId) => deletesSession(db.endIntentOf(instanceId)),
     tooling: (instanceId) => db.instanceTooling(instanceId) ?? undefined,
     rewinding: (instanceId) => db.rewinds.of(instanceId) !== undefined,
   });

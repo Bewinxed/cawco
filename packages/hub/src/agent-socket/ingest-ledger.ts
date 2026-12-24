@@ -54,11 +54,13 @@ export const ingestLedgerStagesOf = (ctx: IngestLedgerContext) => {
       // from before its wake's read receipt too. None of a stream's
       // deltas carry them.
       if (admitted.message.type !== "stream_event") {
-        const [framed] = ctx.db.getInstancesByIds([message.instanceId]);
+        const { ownedSession } = run;
         ctx.routines.said(
           message.instanceId,
           admitted.message,
-          !!framed && isProjectConversation(framed, ctx.db.project)
+          () =>
+            !!ownedSession &&
+            isProjectConversation(ownedSession, ctx.db.conversationOf)
         );
       }
     }
@@ -75,11 +77,13 @@ export const ingestLedgerStagesOf = (ctx: IngestLedgerContext) => {
       message.instanceId &&
       (body.kind === "frame" || body.kind === "pulse")
     ) {
-      const [row] = ctx.db.getInstancesByIds([message.instanceId]);
       const frame = body.kind === "frame" ? body : undefined;
+      if (!(run.ownedSession?.keepAliveTurn || frame?.keepAlive === true)) {
+        return "continue";
+      }
       const signal = frame ? peekSendSignal(frame) : undefined;
-      const quiet = !!row?.keepAliveTurn || frame?.keepAlive === true;
-      if (quiet && row) {
+      const [row] = ctx.db.getInstancesByIds([message.instanceId]);
+      if (row) {
         if (signal) {
           ctx.takeSendSignal(row.id, signal);
           if (

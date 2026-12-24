@@ -131,12 +131,17 @@ export const sessionSignalStagesOf = (ctx: SessionSignalsContext) => {
   );
 
   const settingsFiled = (run: FrameRun): FrameAnswer => {
-    const { message } = run;
-    const { kind } = message.payload;
+    const { instanceId, payload } = run.message;
     // Applied settings are filed before a control reply is consumed
-    // by REST or turned into a dashboard acknowledgement.
-    if ((kind === "frame" || kind === "control_result") && message.instanceId) {
-      ctx.noteSessionSettings(message.instanceId, message.payload);
+    // by REST or turned into a dashboard acknowledgement. A session's own
+    // word on them is a `system` message: no word or delta of its is read
+    // for them.
+    if (
+      instanceId &&
+      (payload.kind === "control_result" ||
+        (payload.kind === "frame" && payload.message.type === "system"))
+    ) {
+      ctx.noteSessionSettings(instanceId, payload);
     }
     return "continue";
   };

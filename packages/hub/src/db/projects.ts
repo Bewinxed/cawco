@@ -245,6 +245,8 @@ export interface ProjectsDb {
   readonly checkoutsOn: (
     machineId: string
   ) => { found: boolean; id: string; projectId: string; path: string }[];
+  /** The session project `id`'s events reach (its Caw's), by its id; null while it has none, or for an id the hub does not hold. */
+  readonly conversationOf: (id: string) => string | null;
   /**
    * A project, with its folder on the hub as its first place, and the
    * checkout it was made from (`checkout`), its primary, when it has one.
@@ -600,6 +602,12 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
     .orderBy(asc(projectLinks.createdAt), sql`rowid`)
     .prepare();
 
+  const conversationOf = db
+    .select({ id: projects.conversationInstanceId })
+    .from(projects)
+    .where(eq(projects.id, named))
+    .prepare();
+
   /** One project and its places, read inside a transaction or out of one. */
   const projectOf = (id: string): ProjectRow | undefined => {
     const row = rowOf.get({ id });
@@ -632,6 +640,7 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
           .all(),
         aboveProjects()
       ),
+    conversationOf: (id) => conversationOf.get({ id })?.id ?? null,
     project: (id) => projectOf(id),
     projectsWorkedOn: (machineId) =>
       db
