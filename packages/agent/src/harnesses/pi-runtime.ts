@@ -96,6 +96,7 @@ import {
   type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import { Deferred, Effect, Exit } from "effect";
+import { z } from "zod";
 import { type Boundary, boundaryCommand } from "../boundary/state";
 import { runPromise } from "../daemon-runtime";
 import {
@@ -1128,6 +1129,24 @@ class ProviderAnswers {
   }
 }
 
+/** A refusal pi-ai's OpenAI client words as its status and the provider's error body whole (`401: {"message":"…","code":401}`). */
+const REFUSAL_BODY = /^(?<status>\d{3}):? (?<body>\{.*\})$/su;
+const REFUSAL_SAID = z.object({ message: z.string().min(1) });
+
+/** `text` with the provider's own sentence in place of the body it came in; as it is for any other. */
+const plainRefusal = (text: string): string => {
+  const { body, status } = REFUSAL_BODY.exec(text)?.groups ?? {};
+  if (!body) {
+    return text;
+  }
+  try {
+    const said = REFUSAL_SAID.safeParse(JSON.parse(body));
+    return said.success ? `${status}: ${said.data.message}` : text;
+  } catch {
+    return text;
+  }
+};
+
 /** One request's pi-ai `Usage` on `model` (`provider/id`), priced by CawCo at `at` (epoch ms, core `pricedRequest`). */
 const priced = (model: string, usage: Usage, at: number): ModelTurnUsage =>
   pricedRequest(
@@ -1595,7 +1614,7 @@ class PiSession implements HarnessSession {
         this.#setBusy(false);
         const errors = event.messages.flatMap((message) =>
           message.role === "assistant" && message.errorMessage
-            ? [message.errorMessage]
+            ? [plainRefusal(message.errorMessage)]
             : []
         );
         const failed = errors.length > 0;
