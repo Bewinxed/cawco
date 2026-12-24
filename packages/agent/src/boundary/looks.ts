@@ -16,6 +16,7 @@ import { secondsOf } from "@cawco/core/time";
 import { until } from "@cawco/core/until";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
+import { policyLook, workspacePolicy } from "@cawco/core/workspace-policy";
 import { Effect, type Fiber } from "effect";
 import { z } from "zod";
 import { runFork } from "../daemon-runtime";
@@ -202,6 +203,9 @@ const recheckNow = async (
   const runningIds = (
     ids ?? (await readdir(workspacesDir()).catch(() => []))
   ).filter((id) => procs.some((proc) => isBoundaryOf(proc.procId, id)));
+  // One look for all of them; taken again after a boundary is replaced,
+  // which takes a while.
+  let look = policyLook();
   for (const id of runningIds) {
     if (isStarting(id) || isClosing(id)) {
       continue;
@@ -211,9 +215,9 @@ const recheckNow = async (
       continue;
     }
     const ref = { id, path: held.path };
-    const narrowed = await narrowedGenerations(ref, held).catch(
-      () => undefined
-    );
+    const narrowed = await workspacePolicy(ref, look)
+      .then((policy) => narrowedGenerations(ref, held, policy))
+      .catch(() => undefined);
     if (!narrowed || isStarting(id) || isClosing(id)) {
       continue;
     }
@@ -238,6 +242,7 @@ const recheckNow = async (
         );
       })
     );
+    look = policyLook();
   }
 };
 
