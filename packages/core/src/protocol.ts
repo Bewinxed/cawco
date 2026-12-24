@@ -817,7 +817,7 @@ export interface FsPayload {
 
 /**
  * The most an `fs media` read carries: one picture or video the transcript
- * card reads off a machine in a single frame (`send_to_user`, `show_image`).
+ * card reads off a machine in a single frame (`show_image`).
  */
 // @limit measured: the largest media file the hub holds is 42.0 MiB of 30,389 (build-box, 2026-11-26)
 export const MEDIA_LIMIT_BYTES = 50 * 1024 * 1024;

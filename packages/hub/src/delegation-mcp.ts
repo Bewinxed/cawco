@@ -678,8 +678,6 @@ export function createDelegationMcp(options: {
   callKeys: Pick<CallKeys, "once">;
   /** Whom `actor` owes a reply to a message it has read; null for none. While one is owed, `no_reply_needed` refuses. */
   replyOwed: (actor: InstanceRow) => ReplyOwed | null;
-  /** `send_to_user`'s push to the person's paired devices (push.ts `userMessage`); its transcript row is the call itself. */
-  sendToUser: (actor: InstanceRow, message: string) => void;
   /** `set_away_note`: `actor`'s note to the person on their return (away-notes.ts `write`); throws while they are not away. */
   awayNote: (actor: InstanceRow, note: string) => string;
   /**
@@ -1413,7 +1411,6 @@ export function createDelegationMcp(options: {
         options.projectAt(machineId || actor.machineId, cwd),
       delegateList: tree ? (query) => tree(actor, query) : undefined,
       replyOwed: () => options.replyOwed(actor),
-      sendToUser: (message) => options.sendToUser(actor, message),
       awayNote: (note) => options.awayNote(actor, note),
       shownRefusal: (tool, paths) => options.shownRefusal?.(actor, tool, paths),
       instancesByShortId: options.instancesByShortId,

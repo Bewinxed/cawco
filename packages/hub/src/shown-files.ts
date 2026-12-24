@@ -1,6 +1,6 @@
 /**
- * The files a session in a boundary shows the person (`show_image`'s `path`,
- * `send_to_user`'s `attachments`) that lie in a workspace's scratch dir or
+ * The files a session in a boundary shows the person (`show_image`'s `path`)
+ * that lie in a workspace's scratch dir or
  * clone on its machine: its own workspace's, or one its delegates run in,
  * at any depth, and no other. The workspace's judge hands these to the hub
  * (core workspace-judge.ts `handedToHub`), because only the hub knows a

@@ -135,9 +135,6 @@ export const artifactCollapseId = (artifactId: string): string =>
 /** A member of Who decides answered a card (settling.ts): one per card, cleared when he picks again or opens it. */
 export const decidedCollapseId = (artifactId: string, card: string): string =>
   collapseOf("decided", `${artifactId}#${card}`);
-/** A session's message to the person (`send_to_user`): one per session, a newer replaces the older. */
-export const messageCollapseId = (instanceId: string): string =>
-  collapseOf("message", instanceId);
 /** A task waiting on the owner: one per task, a newer replaces the older. */
 export const taskCollapseId = (projectId: string, taskId: string): string =>
   collapseOf("task", `${projectId}:${taskId}`);

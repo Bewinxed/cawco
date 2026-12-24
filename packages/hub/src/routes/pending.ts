@@ -14,11 +14,7 @@ import type { Envelope } from "@cawco/core/protocol";
 import { Elysia, problem, t } from "elysia";
 import { AskCard } from "../ask-presentation";
 import type { HubContext } from "../hub-context";
-import {
-  askCollapseId,
-  messageCollapseId,
-  turnCollapseId,
-} from "../notifications";
+import { askCollapseId, turnCollapseId } from "../notifications";
 
 export const pendingRoutes = ({
   archiveView,
@@ -92,13 +88,12 @@ export const pendingRoutes = ({
           db.markDone(instanceIds, at);
         }
         if (body.kind === "look") {
-          // Looked at: a session's finished turn or failure, its message
-          // and its asks are read, so their notifications come down.
+          // Looked at: a session's finished turn or failure and its
+          // asks are read, so their notifications come down.
           const looked = new Set(instanceIds);
           notifications.clear(
             [
               ...instanceIds.map((id) => turnCollapseId(id)),
-              ...instanceIds.map((id) => messageCollapseId(id)),
               ...pending
                 .list()
                 .flatMap((parked) =>

@@ -1,9 +1,5 @@
 <script lang="ts">
-  import {
-    shownAttachments,
-    sidecarOf,
-    VIDEO_FILE,
-  } from "@cawco/core/attachments";
+  import { sidecarOf, VIDEO_FILE } from "@cawco/core/attachments";
   import { parseReference } from "@cawco/core/references";
   import {
     hasBody as bodyFor,
@@ -59,9 +55,8 @@
   import { fades } from "#lib/platform/arrives.js";
   import { hub } from "#lib/platform/hub.js";
   import { type HubFile, hubFile } from "#lib/platform/hub-file.js";
-  import { failureWords, hubData } from "#lib/platform/hub-read.js";
+  import { failureWords } from "#lib/platform/hub-read.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
-  import { browser } from "$app/env";
   /**
    * A run of tool calls as rail-led rows — never a nested card. The rail is a
    * 2px stripe; each row is a glyph, the verb, a mono argument, and whatever the
@@ -77,7 +72,6 @@
   import PageThumb from "../preview/PageThumb.svelte";
   import type { Message } from "../types";
   import { useLedger } from "./arrivals.svelte";
-  import DocThumb from "./DocThumb.svelte";
   import { disclosure } from "./disclosure.svelte";
   import Messaged from "./Messaged.svelte";
   import TranscriptRow from "./Row.svelte";
@@ -93,49 +87,6 @@
   /** Where a video's captions would be served from; nothing for a picture. */
   const captionsOf = (machineId: string, path: string): HubFile | undefined =>
     isVideo(path) ? machineMedia(machineId, sidecarOf(path)) : undefined;
-  /** A captions file sent with no video of its own: a file, not a picture. */
-  const CAPTIONS_FILE = /\.vtt$/iu;
-  /**
-   * A lone captions file's text, read once per address, for its file row.
-   * The browser reads it, from its own origin: the server's render has no
-   * origin to read a relative address from, so it draws the row waiting, and
-   * hydration reads.
-   */
-  const captionTexts = new Map<string, Promise<string>>();
-  const captionText = (file: HubFile): Promise<string> => {
-    if (!browser) {
-      return new Promise<string>(() => undefined);
-    }
-    let text = captionTexts.get(file.href);
-    if (!text) {
-      text = hubData(file.ask()).then(
-        async (captions) => await captions.text()
-      );
-      captionTexts.set(file.href, text);
-    }
-    return text;
-  };
-
-  /** `send_to_user` under any harness's naming of it (`mcp__cawco__…`, `cawco_…`). */
-  const SEND_TO_USER = /(^|_)send_to_user$/u;
-
-  /**
-   * What a `send_to_user` call attached, shown under its row as the owner
-   * gets it (core `shownAttachments`).
-   */
-  const sentAttachments = (m: Message): string[] => {
-    const name = (m.metadata?.toolName ?? "").toLowerCase();
-    if (!SEND_TO_USER.test(name)) {
-      return [];
-    }
-    const attached = m.metadata?.toolInput?.attachments;
-    return Array.isArray(attached)
-      ? shownAttachments(
-          attached.filter((path): path is string => typeof path === "string")
-        )
-      : [];
-  };
-
   /** The calls that change a page or answer a comment, under any harness's naming of them. */
   const POINTING_CALL =
     /(^|_)(artifact_update|artifact_create|comment_reply|comment_resolve)$/u;
@@ -883,46 +834,6 @@
                 />
               </div>
             {/if}
-          {/if}
-          {#if machine && !failed && sentAttachments(m).length}
-            <div
-              data-slot="shots"
-              class="flex flex-wrap gap-items ms-x-hang mt-items"
-              data-gallery
-            >
-              {#each sentAttachments(m) as path (path)}
-                {#if CAPTIONS_FILE.test(path)}
-                  <svelte:boundary>
-                    {const content = $derived(
-                      await captionText(machineMedia(machine(), path)).catch(
-                        () => null
-                      )
-                    )}
-                    {#if content !== null}
-                      <DocThumb {content} name={pathLeaf(path)} />
-                    {:else}
-                      <Shot
-                        alt={pathLeaf(path)}
-                        missing="Captions file"
-                        {path}
-                        size="card"
-                        src={machineMedia(machine(), path).href}
-                      />
-                    {/if}
-                    {#snippet pending()}{/snippet}
-                  </svelte:boundary>
-                {:else}
-                  <Shot
-                    alt={pathLeaf(path)}
-                    captions={captionsOf(machine(), path)}
-                    {path}
-                    size="card"
-                    src={machineMedia(machine(), path).href}
-                    video={isVideo(path)}
-                  />
-                {/if}
-              {/each}
-            </div>
           {/if}
           {#if !exchange?.length}
             {@render chips()}

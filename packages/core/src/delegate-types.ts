@@ -335,7 +335,6 @@ export const PERSON_AND_READ_TOOLS = [
   "ask",
   "browser_ask",
   "connect_ask",
-  "send_to_user",
   // The note the person reads on their return (hub away-notes.ts).
   AWAY_NOTE_TOOL,
   "show_image",

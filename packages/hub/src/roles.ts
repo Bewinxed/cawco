@@ -85,7 +85,6 @@ export const roleOf = (row: InstanceRow): SessionRole => {
  */
 const CORE = [
   "handoff",
-  "send_to_user",
   "ask",
   // Its parent asked for reach into another agent's work (reach-calls.ts).
   "reach_ask",
