@@ -4,12 +4,15 @@
  * the machine itself.
  */
 
+import { CONTROL_PI_DEFAULT_MODEL } from "@cawco/core/accounts/controls";
 import {
   descriptorOf,
   HARNESSES,
   type HarnessKind,
   harnessName,
 } from "@cawco/core/harness/kinds";
+import { traitsOf } from "@cawco/core/harness/traits";
+import { modelRun } from "@cawco/core/model-names";
 import type { FsEntry } from "@cawco/core/protocol";
 import { CONTROL_LIST_SESSIONS } from "@cawco/core/session/controls";
 import type { NeutralSessionInfo } from "@cawco/core/session-messages";
@@ -84,8 +87,39 @@ export const freeModelOn = (
   ].find(free);
 };
 
+/**
+ * The model `kind` starts on by itself on `machine` in `cwd`, for one that
+ * runs on its own store there: what it lists as its default, else what it
+ * says it would pick (pi, whose default is a folder's); null where it names
+ * none. The person's own choice or the agent's, never this page's.
+ */
+export async function ownModelOf(
+  machine: Machine,
+  kind: HarnessKind,
+  cwd: string
+): Promise<string | null> {
+  const listed = machine.harnesses
+    ?.find((one) => one.harness === kind)
+    ?.models?.find((one) => one.value === "default");
+  if (listed) {
+    return modelRun(listed);
+  }
+  if (!traitsOf(kind).resolvesModelNames) {
+    return null;
+  }
+  const read = await machineControl(
+    machine.machineId,
+    CONTROL_PI_DEFAULT_MODEL,
+    [cwd, true],
+    kind
+  ).catch(() => null);
+  return read?.kind === "answered" ? read.value : null;
+}
+
 /** A folder the work could run in. */
 export interface FoundFolder {
+  /** Not there yet: made as the work starts. */
+  fresh?: true;
   /** The last session there: the agent it ran on, what it was asked, and when. */
   last?: { at: number; harness: HarnessKind; title: string };
   name: string;
@@ -121,11 +155,17 @@ export const underHome = (path: string, home: string | undefined): string =>
     ? `~${path.slice(home.length)}`
     : path;
 
-/** The path that names, whole: `~` as their home. */
-export const atHome = (path: string, home: string | undefined): string =>
-  home && (path === "~" || path.startsWith("~/"))
-    ? `${home}${path.slice(1)}`
-    : path;
+/** Slashes at a path's end, but for the root's own. */
+const END_SLASHES = /(?<=.)\/+$/u;
+
+/** The path that names, whole: `~` as their home, with no slash at its end, so one folder has one name. */
+export const atHome = (path: string, home: string | undefined): string => {
+  const whole =
+    home && (path === "~" || path.startsWith("~/"))
+      ? `${home}${path.slice(1)}`
+      : path;
+  return whole.replace(END_SLASHES, "");
+};
 
 /** The folder a path stands in. */
 export const parentOf = (path: string): string =>
@@ -227,11 +267,17 @@ export async function foldersOn(
       )
     );
   }
-  return found.slice(0, OFFERED);
+  return found.length > 0 || !home
+    ? found.slice(0, OFFERED)
+    : [await ownFolder(machineId, home)];
 }
 
-/** The folder offered where the computer has none to work in yet: made as the work starts. */
-export const freshFolder = (): FoundFolder => ({
-  name: "CawCo",
-  path: "~/CawCo",
-});
+/** The folder offered where the computer has none to work in: CawCo's own in the person's home, made as the work starts where it isn't there. */
+async function ownFolder(
+  machineId: string,
+  home: string
+): Promise<FoundFolder> {
+  const path = `${home}/CawCo`;
+  const there = (await entries(machineId, path)) !== null;
+  return { name: "CawCo", path, ...(there ? {} : { fresh: true }) };
+}

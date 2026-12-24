@@ -30,6 +30,8 @@ export interface StartRefusal {
   fix?: StartFix;
   /** For the mode: none was chosen, or the machine refuses the one asked. */
   mode?: "unchosen" | "refused";
+  /** The same for a screen that offers no model to pick: what stands in the way, and that an account puts it right. */
+  unpicked?: string;
   words: string;
 }
 

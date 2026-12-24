@@ -28,6 +28,7 @@ import { newId } from "#lib/platform/id.js";
 import { goto } from "$app/navigation";
 import { choicesOf } from "../accounts/model.svelte";
 import { fixHarness } from "../harness-block.svelte";
+import { runsOnOwnStore } from "../harness-offer.svelte";
 import { didntAnswer } from "../hub/control";
 import { waitingMachines } from "../hub-auth.svelte";
 import { conversationHref } from "../links";
@@ -49,7 +50,7 @@ import {
   type FoundFolder,
   foldersOn,
   freeModelOn,
-  freshFolder,
+  ownModelOf,
   parentOf,
 } from "./found";
 import { SigningIn, usualWay } from "./signing-in.svelte";
@@ -101,6 +102,10 @@ export class Onboarding {
     })
   );
   readonly #words: { discard: () => void };
+  /** The model the agent on its own store there would start on, once it has said. */
+  #own = $state.raw<{ model: string | null } | null>(null);
+  /** It is being asked. */
+  #naming = $state(false);
   /** The folders found on the computer; null until it has answered. */
   folders = $state.raw<FoundFolder[] | null>(null);
   #signing = $state.raw<SigningIn | null>(null);
@@ -141,18 +146,56 @@ export class Onboarding {
     // The draft follows what is picked here: the agent, its computer, the folder.
     $effect(() => {
       const { machine, agent, folder, free } = this;
+      const own = this.#own;
       untrack(() => {
         if (machine) {
           this.draft.machineIds = [machine.machineId];
         }
         if (agent) {
           this.draft.harnessPick = agent.kind;
-          this.draft.model = free ?? "";
+          this.draft.model = free ?? own?.model ?? "";
         }
         if (folder && this.draft.repo === undefined) {
           this.draft.cwd = folder.path;
         }
       });
+    });
+    // The model an agent on its own store starts on: its own word, for the
+    // hub names none there (start-models.ts).
+    const asksOwn = $derived.by(() => {
+      const { agent, machine, folder } = this;
+      return machine?.status === "online" &&
+        agent?.state === "ready" &&
+        folder &&
+        runsOnOwnStore(agent.kind, machine.machineId)
+        ? `${machine.machineId} ${agent.kind} ${folder.path}`
+        : null;
+    });
+    $effect(() => {
+      const key = asksOwn;
+      this.#own = null;
+      this.#naming = key !== null;
+      const { agent, machine, folder } = untrack(() => ({
+        agent: this.agent,
+        machine: this.machine,
+        folder: this.folder,
+      }));
+      if (!(key && agent && machine && folder)) {
+        return;
+      }
+      let here = true;
+      detach(
+        ownModelOf(machine, agent.kind, folder.path).then((model) => {
+          if (here) {
+            this.#own = { model };
+            this.#naming = false;
+          }
+        }),
+        "ownModelOf"
+      );
+      return () => {
+        here = false;
+      };
     });
     // The agent pressed for shows on the computer: its install is under way.
     $effect(() => {
@@ -305,16 +348,15 @@ export class Onboarding {
   readonly offered = $derived.by((): FoundFolder[] => {
     const found = this.folders ?? [];
     const { folder } = this.#kept.value;
-    const shown = found.length > 0 ? found : [freshFolder()];
-    return folder && !shown.some((one) => one.path === folder)
+    return folder && !found.some((one) => one.path === folder)
       ? [
           {
             path: folder,
             name: folder.split("/").filter(Boolean).at(-1) ?? folder,
           },
-          ...shown.slice(0, 3),
+          ...found.slice(0, 3),
         ]
-      : shown;
+      : found;
   });
   /** The folder the work runs in; null until the computer's are read. */
   readonly folder = $derived.by((): FoundFolder | null => {
@@ -340,10 +382,8 @@ export class Onboarding {
     if (this.cloning) {
       return repoPath(this.cloning).split("/").at(-1) ?? null;
     }
-    return this.fresh ? null : (this.folder?.name ?? null);
+    return this.folder?.fresh ? null : (this.folder?.name ?? null);
   });
-  /** None of the person's own folders was found: the one offered is made as the work starts. */
-  readonly fresh = $derived(this.folders?.length === 0);
 
   readonly showing = $derived(parkedStart(spawning.shown));
   readonly starting = $derived(
@@ -576,11 +616,22 @@ export class Onboarding {
     this.#start();
   }
 
-  /** What keeps a start back, said where the press is; null while nothing does. */
+  /** The agent's own model is being asked, or the hub hasn't checked a start on it yet: what it said of one with none is not said. */
+  readonly #unnamed = $derived.by(
+    () => this.#naming || (this.#own !== null && this.draft.check.pending)
+  );
+  /** What keeps a start back, said where the press is; null while nothing does, or while the agent's model is still asked. */
   readonly held = $derived.by((): string | null => {
-    const failed = this.showing?.state === "failed" ? this.showing.error : null;
-    return failed ?? this.draft.holds[0]?.words ?? null;
+    if (this.#unnamed) {
+      return null;
+    }
+    // This screen offers no model: the refusal said for one that doesn't.
+    return this.draft.refusal?.unpicked ?? this.draft.holds[0]?.words ?? null;
   });
+  /** The request can't go now, whether or not the reason is said yet. */
+  readonly stuck = $derived.by(
+    () => this.#unnamed || this.draft.holds.length > 0
+  );
 
   #start(): void {
     if (this.draft.prompt.text.trim() === "" || this.draft.holds.length > 0) {

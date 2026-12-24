@@ -44,7 +44,7 @@
 
   /** What the card says under its path: the last thing asked there, or that it is new. */
   const lineOf = (one: FoundFolder): string =>
-    flow.fresh ? words.fresh : (one.last?.title ?? "");
+    one.fresh ? words.fresh : (one.last?.title ?? "");
 </script>
 
 <!-- The cards share one width, the strip's own share, so Caw's place is a

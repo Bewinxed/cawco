@@ -13872,7 +13872,11 @@ export const createServer = (
   const placementHeld = (
     machineId: string,
     harness: HarnessKind,
-    { refusal, status }: { refusal: string; status?: number }
+    {
+      refusal,
+      status,
+      waits: unpicked,
+    }: { refusal: string; status?: number; waits?: string }
   ): StartHeld => {
     if (status) {
       return heldFor("start", refusal);
@@ -13883,6 +13887,7 @@ export const createServer = (
     const signedOut = signedOutHarness(machineId, harness) === refusal;
     return heldFor("start", refusal, {
       fix: signedOut ? "sign-in" : "accounts",
+      ...(unpicked ? { unpicked } : {}),
     });
   };
 

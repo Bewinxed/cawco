@@ -471,7 +471,8 @@ interface ControlTable {
   "passkey.scanStart": Unread<[ask: PasskeyScanArgs]>;
   "passkey.scanStop": Unread<[ask: PasskeyScanArgs]>;
   pauseForMove: Entry<[], PausedForMove>;
-  piDefaultModel: Entry<[cwd: string], string | null>;
+  /** `pick`: with no default saved, the model pi picks by itself among the providers it can use there. */
+  piDefaultModel: Entry<[cwd: string, pick?: boolean], string | null>;
   placePush: Entry<
     [path: string, projectId: string, dryRun?: boolean | null],
     PlacePush
