@@ -13,11 +13,7 @@ import {
   hubReached,
   refusedOrUnreached,
 } from "#lib/platform/hub-read.js";
-import {
-  keepPrefs,
-  PRESENCE_DUE_PREF,
-  PRESENCE_SETTLED_PREF,
-} from "#lib/platform/prefs.js";
+import { keepPrefs, PRESENCE_SETTLED_PREF } from "#lib/platform/prefs.js";
 import { stored, unstore } from "#lib/platform/storage.js";
 import { goto } from "$app/navigation";
 import { page as servedPage } from "$app/state";
@@ -36,6 +32,7 @@ import {
   setDeskReport,
   setDeskThreshold,
 } from "./presence";
+import { firstRun } from "./stores/first-run.svelte";
 
 /**
  * Where this browser kept a Skip before the pref did: read once and carried
@@ -43,9 +40,18 @@ import {
  */
 const LEGACY_SKIP = { key: "cawco-presence-onboarding", value: "skipped" };
 
-/** A refusal's words; `blocked` when it is this browser's, naming the setting. */
+/**
+ * Tells this browser's other open tabs that its setup is settled, so none
+ * asks for what was answered in one.
+ */
+const SETTLED_CHANNEL = "cawco-presence-settled";
+let tabs: BroadcastChannel | undefined;
+
+/** The setup's Allow presses and its Not now, counted: an answer that comes after a later one is let go. */
+let presses = 0;
+
+/** A refusal's words; the browser's name the setting. */
 interface Refusal {
-  readonly blocked: boolean;
   readonly message: string;
   readonly title: string;
 }
@@ -53,10 +59,8 @@ interface Refusal {
 interface PersonState {
   /** This browser's report was answered here, yes or no (presence.ts `deskAnswered`). */
   answered: boolean;
-  /** What the last press asked this browser for: the row says it until the row leaves. */
+  /** What the ask's own Allow asked for: the ask says it until it leaves (notify-ask.svelte.ts). */
   asked: DeskAsk | null;
-  /** Something happened while the person wasn't looking, so the setup is asked for (`PRESENCE_DUE_PREF`). */
-  due: boolean;
   /** A press on its way: Appear away (`away`), the away clock (`clock`), this browser's report (`desk`), a machine by id, or this browser (`allow`). */
   pending: string | null;
   /** This browser's permissions; null until read. */
@@ -73,7 +77,7 @@ interface PersonState {
   settled: boolean | null;
   /** The machine this browser is on, as the hub tied it; null when none is. */
   thisMachine: string | null;
-  /** This browser's permissions were just granted from the row: it ticks a moment, then leaves. */
+  /** This browser's permissions were just granted from the ask: it ticks a moment, then leaves. */
   ticked: boolean;
   /** The person as the hub last said; null until read. */
   view: PersonView | null;
@@ -87,7 +91,6 @@ const state = $state<PersonState>({
   asked: null,
   thisMachine: null,
   settled: null,
-  due: false,
   ticked: false,
   reportOn: false,
   answered: false,
@@ -112,14 +115,10 @@ export const person = {
   /**
    * This browser's presence setup finished or skipped: as the server read
    * its pref for the first paint, until this page settles it. The
-   * onboarding row stands where it is not, from the server's paint.
+   * ask at load stands only where it is not.
    */
   get settled(): boolean {
     return state.settled ?? servedPage.data.presenceSettled === true;
-  },
-  /** The setup has something to be for: work ended, or asked, while they were elsewhere. */
-  get due(): boolean {
-    return state.due || servedPage.data.presenceDue === true;
   },
   get ticked(): boolean {
     return state.ticked;
@@ -132,13 +131,40 @@ function takePerson(view: PersonView): void {
   setDeskThreshold(view.awayAfterMs);
 }
 
-/** Kept for the next server render: this browser's presence setup is settled. */
+/** Kept for the next load and told to the other tabs: this browser's presence setup is settled. */
 function settle(): void {
   if (state.settled === true) {
     return;
   }
   state.settled = true;
   keepPrefs({ [PRESENCE_SETTLED_PREF]: "1" });
+  tabs?.postMessage(null);
+}
+
+/** Hears a setup settled in another tab of this browser; returns its stop. */
+export function startSettled(): () => void {
+  const opened = new BroadcastChannel(SETTLED_CHANNEL);
+  tabs = opened;
+  opened.onmessage = async () => {
+    state.settled = true;
+    state.reportOn = deskReportOn();
+    state.answered = deskAnswered();
+    if (state.permissions) {
+      state.permissions = await deskPermissions();
+    }
+  };
+  return () => {
+    opened.close();
+    tabs = undefined;
+  };
+}
+
+/** The last press's refusal goes with the next press, and the ask it stood on with it. */
+function clearRefusal(): void {
+  if (state.refusal) {
+    state.refusal = null;
+    state.asked = null;
+  }
 }
 
 /** This browser's own state (its report, its answer), read as the client starts. */
@@ -154,7 +180,7 @@ export function readDesk(): void {
 /**
  * A `person` frame: the person, whole. The greeting's names the machine
  * the hub ties this socket's address to, and with it this browser's
- * permissions land: alone, a row would flash its ask on a computer whose
+ * permissions land: alone, the ask would flash on a computer whose
  * agent already reads it.
  */
 export async function takePersonFrame(frame: FrameOf<"person">): Promise<void> {
@@ -165,9 +191,9 @@ export async function takePersonFrame(frame: FrameOf<"person">): Promise<void> {
   const permissions = await deskPermissions();
   state.thisMachine = frame.thisMachine;
   state.permissions = permissions;
-  // Nothing left to ask here: the setup was finished before, so the next
-  // first paint draws no row.
-  if (!(person.settled || leftToAsk())) {
+  // Nothing left to ask here: the setup was finished before. A phone is
+  // never asked, so nothing is settled there.
+  if (!(onPhone() || person.settled || leftToAsk())) {
     settle();
   }
 }
@@ -175,12 +201,11 @@ export async function takePersonFrame(frame: FrameOf<"person">): Promise<void> {
 /** Runs one press against the hub: its answer is the view, its refusal said in words. */
 async function press(key: string, view: Promise<PersonView>): Promise<void> {
   state.pending = key;
-  state.refusal = null;
+  clearRefusal();
   try {
     takePerson(await view);
   } catch (error) {
     state.refusal = {
-      blocked: false,
       message: failureWords(error),
       title: presenceWords.refused,
     };
@@ -216,7 +241,7 @@ export const setMachineCounts = (
     )
   );
 
-/** How long the row's tick stands before it leaves. */
+/** How long the ask's tick stands before it leaves. */
 const TICK_MS = 2400;
 
 /**
@@ -239,14 +264,21 @@ const deskSource = (): "agent" | "browser" | "none" => {
   return state.permissions?.idle === "unsupported" ? "none" : "browser";
 };
 
+/** Nothing to ask a browser for. */
+const NO_ASK: DeskAsk = { agent: null, idle: false, notify: false };
+
 /**
- * What the consent step is still to ask here, nothing on before the yes:
- * this computer's agent's report while it is off (its agent can read the
- * desktop); else this browser's Idle Detection while not yet answered here
- * and not blocked; else, with neither, that this browser can't (Safari,
- * Firefox, Brave with no agent); and notifications while still to answer.
+ * What this browser is still to be asked for, nothing on before the yes:
+ * notifications while still to answer; and this computer's agent's report
+ * while it is off (its agent can read the desktop), else this browser's Idle
+ * Detection while not yet answered here and not blocked. Never on a phone
+ * or tablet: the hub shows an alert on a computer's tab alone (hub
+ * notifications.ts `deskTab`), and the app is what reaches a phone.
  */
 export const deskAsks = (): DeskAsk => {
+  if (onPhone()) {
+    return NO_ASK;
+  }
   const { permissions } = state;
   const source = deskSource();
   const agent = agentHere();
@@ -255,23 +287,14 @@ export const deskAsks = (): DeskAsk => {
     idle:
       source === "browser" && permissions?.idle !== "denied" && !state.answered,
     notify: permissions?.notify === "default",
-    unavailable: source === "none",
   };
 };
 
-/**
- * What the onboarding row asks for: on a phone notifications alone, never
- * whether the person is using it; elsewhere all {@link deskAsks} names.
- */
-export const rowAsks = (): DeskAsk =>
-  onPhone()
-    ? {
-        agent: null,
-        idle: false,
-        notify: state.permissions?.notify === "default",
-        unavailable: false,
-      }
-    : deskAsks();
+/** This browser is still to be asked for something. */
+export const leftToAsk = (): boolean => {
+  const ask = deskAsks();
+  return ask.agent !== null || ask.idle || ask.notify;
+};
 
 /**
  * This device's report of whether the person is at this computer, as the
@@ -306,7 +329,7 @@ export async function setAtComputer(on: boolean): Promise<void> {
     return;
   }
   state.pending = "desk";
-  state.refusal = null;
+  clearRefusal();
   try {
     state.permissions = await setDeskReport(on);
     state.reportOn = deskReportOn();
@@ -316,7 +339,6 @@ export async function setAtComputer(on: boolean): Promise<void> {
     }
   } catch (error) {
     state.refusal = {
-      blocked: true,
       message: error instanceof Error ? error.message : String(error),
       title: presenceWords.notAsked,
     };
@@ -327,123 +349,136 @@ export async function setAtComputer(on: boolean): Promise<void> {
 
 /**
  * Site settings this browser blocks for CawCo, by the names it shows them:
- * Idle Detection only where it counts ({@link deskAsks}' rule) and was
- * offered (`idle`: not the phone's row), notifications always.
+ * Idle Detection only where it counts ({@link deskAsks}' rule),
+ * notifications always.
  */
-const blockedNames = (after: DeskPermissions, idle: boolean): string[] => [
-  ...(idle && after.idle === "denied" && deskSource() === "browser"
-    ? [presenceWords.deviceUse]
-    : []),
+const blockedNames = (after: DeskPermissions): string[] => [
   ...(after.notify === "denied"
     ? [presenceWords.notifications(after.place)]
+    : []),
+  ...(after.idle === "denied" && deskSource() === "browser"
+    ? [presenceWords.deviceUse]
     : []),
 ];
 
 /**
- * What this browser blocks and where to turn it on; null when nothing is.
- * `idle` false leaves Idle Detection out: the phone's row never offered it.
+ * What this browser blocks and where to turn it on; null when nothing is,
+ * and on a phone, which is asked for nothing ({@link deskAsks}).
  */
-export const blockedHere = (idle = true): Refusal | null => {
+export const blockedHere = (): Refusal | null => {
   const { permissions } = state;
-  const names = permissions ? blockedNames(permissions, idle) : [];
+  const names = permissions && !onPhone() ? blockedNames(permissions) : [];
   if (!permissions || names.length === 0) {
     return null;
   }
   return {
-    blocked: true,
     title: presenceWords.blocked(names),
     message: presenceWords.unblock(permissions.place, names.length > 1),
   };
 };
 
-/**
- * Asks this browser, on the person's press, for what its place offers: the
- * onboarding row's {@link rowAsks} (`row`), the presence menu's
- * {@link deskAsks} (`menu`); the browser's own prompts. A refusal names
- * each setting it blocks and where to turn it on.
- */
-export async function allowHere(from: "row" | "menu"): Promise<void> {
-  const ask = from === "row" ? rowAsks() : deskAsks();
-  // The row says what the press asked for and ticks it; on a phone it
-  // never says the menu's presence, so a menu press there leaves it be.
-  const inRow = from === "row" || !onPhone();
-  if (inRow) {
-    state.asked = ask;
+/** Turns on the report of the CawCo agent on `machineId`; its refusal in words, null once it is on. */
+async function countAgent(machineId: string): Promise<Refusal | null> {
+  try {
+    takePerson(
+      await hubData(
+        hub.api.person.devices({ machineId }).post({ counts: true }),
+        refusedOrUnreached
+      )
+    );
+    return null;
+  } catch (error) {
+    return { title: presenceWords.refused, message: failureWords(error) };
   }
+}
+
+/**
+ * Asks this browser, on the person's press, for what is left to ask
+ * ({@link deskAsks}): from the ask at load (`ask`) or the presence menu
+ * (`menu`), with the browser's own prompts. A refusal names each setting it
+ * blocks and where to turn it on. A prompt closed with no answer leaves the
+ * ask standing.
+ */
+export async function allowHere(from: "ask" | "menu"): Promise<void> {
+  const ask = deskAsks();
+  presses += 1;
+  const mine = presses;
+  state.asked = from === "ask" ? ask : null;
   state.pending = "allow";
   state.refusal = null;
   // The browser's prompts first, in the press itself (presence.ts).
   const allowed = allowDesk(ask);
   const agent = ask.agent === null ? null : state.thisMachine;
   try {
-    state.permissions = await allowed;
-    if (agent) {
-      const answer = await hubData(
-        hub.api.person.devices({ machineId: agent }).post({ counts: true }),
-        refusedOrUnreached
-      );
-      takePerson(answer);
-    }
-    state.reportOn = deskReportOn();
-    state.answered = deskAnswered();
-    const blocked = blockedHere(from === "menu" || !onPhone());
-    if (blocked) {
-      state.refusal = blocked;
+    const permissions = await allowed;
+    if (mine !== presses) {
+      // Not now was pressed while the browser's prompt stood.
+      state.permissions = permissions;
       return;
     }
-    if (!inRow) {
+    const refused = agent ? await countAgent(agent) : null;
+    state.permissions = permissions;
+    state.reportOn = deskReportOn();
+    state.answered = deskAnswered();
+    if (!leftToAsk()) {
+      settle();
+    }
+    state.refusal = refused ?? blockedHere();
+    if (state.refusal || state.asked === null) {
+      return;
+    }
+    if (leftToAsk()) {
+      state.asked = null;
       return;
     }
     state.ticked = true;
-    settle();
-    setTimeout(() => {
-      state.ticked = false;
-      state.asked = null;
-    }, TICK_MS);
+    setTimeout(closeAsk, TICK_MS);
   } catch (error) {
     state.refusal = {
-      blocked: true,
       message: error instanceof Error ? error.message : String(error),
       title: presenceWords.notAsked,
     };
   } finally {
-    state.pending = null;
+    if (mine === presses) {
+      state.pending = null;
+    }
   }
 }
 
-/** Puts the onboarding row away in this browser; the presence menu still offers it. */
-export function skipHere(): void {
-  settle();
-  declineDesk();
-  state.reportOn = false;
-  state.answered = true;
+/** The ask leaves, its answer given: its tick or its refusal was read. */
+export function closeAsk(): void {
+  state.ticked = false;
   state.refusal = null;
   state.asked = null;
 }
 
-/** Work ended, or asked, with the person elsewhere: being told of it means something from here on. */
-export function noticeAway(): void {
-  if (!person.due) {
-    state.due = true;
-    keepPrefs({ [PRESENCE_DUE_PREF]: "1" });
+/** Not now: this browser is not asked again; the presence menu still offers it. */
+export function skipHere(): void {
+  presses += 1;
+  state.pending = null;
+  // A report turned on here before is not what was asked about: it stays.
+  if (deskAsks().idle) {
+    declineDesk();
+    state.reportOn = false;
+    state.answered = true;
   }
+  settle();
+  closeAsk();
 }
 
 /**
- * The onboarding row stands: this browser is still to be asked for
- * something ({@link deskAsks}), there was something to be told of
- * ({@link noticeAway}), and the row wasn't put away.
+ * The ask at load stands: once this browser's permissions are read, while
+ * something is still to ask here and it was never answered, and past its own
+ * Allow until that is done with. A new hub's onboarding is never
+ * interrupted: the ask waits until it is over.
  */
-export const asksHere = (): boolean =>
-  person.due && !person.settled && leftToAsk();
-
-/** This browser is still to be asked for something. */
-const leftToAsk = (): boolean => {
-  const ask = rowAsks();
-  // A browser that can't read presence, with notifications answered, has
-  // nothing to allow: the presence menu says so ("not available here").
-  return ask.agent !== null || ask.idle || ask.notify;
-};
+export const askStands = (): boolean =>
+  state.asked !== null ||
+  (state.permissions !== null &&
+    !person.settled &&
+    !firstRun.owed &&
+    !firstRun.leaving &&
+    leftToAsk());
 
 const phoneQuery = new MediaQuery("(pointer: coarse) and (hover: none)");
 /**

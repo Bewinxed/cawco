@@ -25,6 +25,8 @@ import { startFiles } from "./files/files.svelte";
 import { startHarnessBlock } from "./harness-block.svelte";
 import { startHome } from "./home/home-state.svelte";
 import { startSocket } from "./hub/socket.svelte";
+import { startNotifyAsk } from "./notify-ask.svelte";
+import { startSettled } from "./person.svelte";
 import { startReload } from "./reload.svelte";
 import { startNewSession } from "./spawn/new-session.svelte";
 import { startParked } from "./spawn/parked.svelte";
@@ -71,6 +73,10 @@ export function startApp(): () => void {
     drafts.start(),
     // The account sign-ins under way, taking up each accounts read.
     startFlows(),
+    // This browser's setup, settled in another tab.
+    startSettled(),
+    // The notifications ask, up once this browser's permissions are read.
+    startNotifyAsk(),
   ];
   return () => {
     for (const stop of stops.reverse()) {
