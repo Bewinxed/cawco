@@ -139,7 +139,7 @@ const TrialMarkerSchema = z.object({
   /** The rollback's reason is the hub's silence, not the build's own fault (cli binary-health.ts `HealthProblem`). */
   hubSilent: z.literal(true).optional(),
   previous: z.string(),
-  /** Why a rollback was decided: the problem that stood at the deadline. */
+  /** Why a rollback was decided: the problem that kept the build from health (cli binary-apply.ts `TrialWatch`). */
   reason: z.string().optional(),
   /** How many resumed helpers in a row failed to decide it (cli binary-apply.ts `RESUME_TRIES` ends it). */
   resumesFailed: z.number().int().nonnegative().optional(),

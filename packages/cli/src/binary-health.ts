@@ -8,7 +8,8 @@
  * A problem names what was asked, how long it was waited on and what came
  * back, so the sentence a rollback is filed under says why on its own, and
  * whether it is the hub's silence rather than the build's own
- * ({@link HealthProblem}).
+ * ({@link HealthProblem}). A probe the trial's deadline cut short heard
+ * nothing it can speak for, and is no problem at all ({@link Probed}).
  */
 
 import { machineFetch } from "@cawco/agent/machine-fetch";
@@ -34,10 +35,6 @@ import {
   succeeded,
 } from "@cawco/hub/client";
 
-/** A read inside a read: the inner one's outcome, or the outer one's when it let go first. */
-const flat = <T>(outer: Bounded<Bounded<T>>): Bounded<T> =>
-  outer.kind === "answered" ? outer.value : outer;
-
 /*
  * One request of a probe is waited on while its bytes arrive (core
  * bounded.ts `readWhileLive`: its head, then each chunk), and never past the
@@ -50,7 +47,7 @@ const flat = <T>(outer: Bounded<Bounded<T>>): Bounded<T> =>
  * registered on it each time. A quiet spell of nothing is a hub that says
  * nothing; the verification asks again after it.
  */
-/** The least a request is waited on, however near the deadline it is asked. */
+/** The least a request is waited on, however near the deadline it is asked: a build that answers at the last is healthy. */
 const PROBE_FLOOR_MS = 1000;
 
 /**
@@ -58,11 +55,14 @@ const PROBE_FLOOR_MS = 1000;
  * says what came back (`GET <url>: <what came back> after <ms>ms`). An
  * answered request has its HTTP `status`, and `value` when it was a 2xx whose
  * body read; a failed one never reached an answer (the connection was
- * refused, or the request could not be signed).
+ * refused, or the request could not be signed). An unanswered one heard
+ * nothing for a whole quiet spell (core bounded.ts `QUIET_MS`); a cut one
+ * was let go sooner, by the trial's deadline.
  */
 type Asked<T> =
   | { kind: "answered"; said: string; status: number; value?: T }
   | { kind: "unanswered"; said: string }
+  | { kind: "cut"; said: string }
   | { kind: "failed"; said: string };
 
 /** What one try of a probe came to. */
@@ -82,14 +82,21 @@ async function askWithin<T>(
   const after = () => `after ${Math.round(performance.now() - started)}ms`;
   let got: Bounded<Tried<T>>;
   try {
-    got = Number.isFinite(byMs)
-      ? flat(
-          await readWithin(
-            Math.max(PROBE_FLOOR_MS, byMs - Date.now()),
-            (trial) => readWhileLive(try_, { signal: trial })
-          )
-        )
-      : await readWhileLive(try_);
+    if (Number.isFinite(byMs)) {
+      const trial = await readWithin(
+        Math.max(PROBE_FLOOR_MS, byMs - Date.now()),
+        (signal) => readWhileLive(try_, { signal })
+      );
+      if (trial.kind === "unanswered") {
+        return {
+          kind: "cut",
+          said: `GET ${url}: cut short by the trial's deadline after ${trial.after}ms`,
+        };
+      }
+      got = trial.value;
+    } else {
+      got = await readWhileLive(try_);
+    }
   } catch (error) {
     return {
       kind: "failed",
@@ -190,16 +197,34 @@ const askHub = <A extends HubAnswer>(
  */
 export interface HealthProblem {
   hubSilent: boolean;
+  /** What is not up. */
+  part: "hub" | "dashboard" | "agent" | "keeper";
   said: string;
 }
 
-const own = (said: string): HealthProblem => ({ said, hubSilent: false });
+/**
+ * What a probe came to: the first thing wrong, or `cut`, when the trial's
+ * deadline let go of a request before it was given its quiet spell: whether
+ * that part is up is not known, so it is never the reason for a rollback.
+ */
+export type Probed =
+  | { kind: "healthy" }
+  | { kind: "problem"; problem: HealthProblem }
+  | { kind: "cut"; said: string };
 
-/** The first thing wrong, or `undefined` when everything is up on `version` since `sinceMs`. */
+const HEALTHY: Probed = { kind: "healthy" };
+
+/** A problem of the build's own, at `part`. */
+const own = (part: HealthProblem["part"], said: string): Probed => ({
+  kind: "problem",
+  problem: { part, said, hubSilent: false },
+});
+
+/** The first thing wrong, or healthy when everything is up on `version` since `sinceMs`. */
 export async function probeHealth(options: {
   /** The agent's process must have started after this (default: `sinceMs`). */
   agentStartedAfterMs?: number;
-  /** The trial's deadline, in ms since the epoch: no request is waited on past it (beyond {@link PROBE_FLOOR_MS}). */
+  /** The trial's deadline, in ms since the epoch: no request is waited on past it (beyond {@link PROBE_FLOOR_MS}), and one it lets go of is `cut`. */
   byMs?: number;
   installation: Pick<BinaryInstallation, "dashboardUrl" | "hubUrl" | "role">;
   machineId: string;
@@ -207,7 +232,7 @@ export async function probeHealth(options: {
   requireCustody?: boolean;
   sinceMs: number;
   version: string;
-}): Promise<HealthProblem | undefined> {
+}): Promise<Probed> {
   const { installation, sinceMs } = options;
   const local =
     installation.role === "hub"
@@ -217,14 +242,13 @@ export async function probeHealth(options: {
           sinceMs,
           options.byMs
         )
-      : undefined;
-  return (
-    (local === undefined ? undefined : own(local)) ??
-    probeAgentRow({
-      ...options,
-      agentSince: options.agentStartedAfterMs ?? sinceMs,
-    })
-  );
+      : HEALTHY;
+  return local.kind === "healthy"
+    ? probeAgentRow({
+        ...options,
+        agentSince: options.agentStartedAfterMs ?? sinceMs,
+      })
+    : local;
 }
 
 /** On the hub's machine: the hub on `version`, started after `sinceMs`, and the dashboard answering. */
@@ -233,7 +257,7 @@ async function probeHubMachine(
   version: string,
   sinceMs: number,
   byMs?: number
-): Promise<string | undefined> {
+): Promise<Probed> {
   // A probe with no answer is a problem that stands for now: the trial's
   // verification asks again until its deadline (cli binary-apply.ts `verify`).
   const hub = installation.hubUrl;
@@ -244,23 +268,28 @@ async function probeHubMachine(
     byMs
   );
   switch (health.kind) {
+    case "cut":
+      return health;
     case "unanswered":
     case "failed":
-      return `the hub does not answer (${health.said})`;
+      return own("hub", `the hub does not answer (${health.said})`);
     case "answered":
       break;
     default:
       unhandled("read", health);
   }
   if (health.value?.ok !== true) {
-    return `the hub does not answer ok (${health.said})`;
+    return own("hub", `the hub does not answer ok (${health.said})`);
   }
   const { build } = health.value;
   if (build?.version !== version || (build.startedAt ?? 0) <= sinceMs) {
-    return `the hub is not the new build started after the swap (${build?.version ?? "no version"}, started ${build?.startedAt ?? "at no time it said"}; ${health.said})`;
+    return own(
+      "hub",
+      `the hub is not the new build started after the swap (${build?.version ?? "no version"}, started ${build?.startedAt ?? "at no time it said"}; ${health.said})`
+    );
   }
   if (!installation.dashboardUrl) {
-    return undefined;
+    return HEALTHY;
   }
   const dashboard = await askDashboard(
     installation.dashboardUrl,
@@ -271,13 +300,21 @@ async function probeHubMachine(
     byMs
   );
   switch (dashboard.kind) {
+    case "cut":
+      return dashboard;
     case "unanswered":
     case "failed":
-      return `the dashboard does not answer (${dashboard.said})`;
+      return own(
+        "dashboard",
+        `the dashboard does not answer (${dashboard.said})`
+      );
     case "answered":
       return dashboard.value === true
-        ? undefined
-        : `the dashboard does not answer ok (${dashboard.said})`;
+        ? HEALTHY
+        : own(
+            "dashboard",
+            `the dashboard does not answer ok (${dashboard.said})`
+          );
     default:
       unhandled("read", dashboard);
   }
@@ -291,7 +328,7 @@ async function probeAgentRow(options: {
   machineId: string;
   requireCustody?: boolean;
   version: string;
-}): Promise<HealthProblem | undefined> {
+}): Promise<Probed> {
   const { installation, machineId, version, agentSince } = options;
   // This machine's own row: the fleet's list is the person's (hub hub-auth.ts).
   const hub = installation.hubUrl;
@@ -301,11 +338,17 @@ async function probeAgentRow(options: {
     (client) => client.api.agents({ machineId }).get(),
     options.byMs
   );
-  const silent = (what: string): HealthProblem => ({
-    said: `this machine's agent is not registered with the hub on the new build (the hub ${what}; ${asked.said})`,
-    hubSilent: installation.role !== "hub",
+  const silent = (what: string): Probed => ({
+    kind: "problem",
+    problem: {
+      part: "agent",
+      said: `this machine's agent is not registered with the hub on the new build (the hub ${what}; ${asked.said})`,
+      hubSilent: installation.role !== "hub",
+    },
   });
   switch (asked.kind) {
+    case "cut":
+      return asked;
     case "unanswered":
     case "failed":
       return silent("did not answer for its row");
@@ -329,13 +372,15 @@ async function probeAgentRow(options: {
       ? `its row says ${row.status} on ${row.build?.version ?? "no version"}`
       : (unknown ?? "no row came back");
     return own(
+      "agent",
       `this machine's agent is not registered with the hub on the new build (${seen}; ${asked.said})`
     );
   }
   if (options.requireCustody && row.custody?.state !== "available") {
     return own(
+      "keeper",
       `this machine's agent isn't connected to the process that keeps its sessions running (its row says ${row.custody?.state ?? "nothing about that connection"})`
     );
   }
-  return undefined;
+  return HEALTHY;
 }

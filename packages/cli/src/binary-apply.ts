@@ -124,7 +124,7 @@ import { SIDECARS, updaterFiles } from "@cawco/core/update-copies";
 import { updatesWords } from "@cawco/core/words/updates";
 import { z } from "zod";
 import { recordApply } from "./apply-record";
-import { type HealthProblem, probeHealth } from "./binary-health";
+import { type HealthProblem, type Probed, probeHealth } from "./binary-health";
 import { binaryLayout } from "./binary-install";
 import { installedHubDbPath, type ServiceAction, service } from "./service";
 
@@ -157,6 +157,8 @@ const say = async (line: string): Promise<void> => {
   console.log(`update: ${line}`);
   await note(line);
 };
+/** Why a trial is rolled back: the words it is filed under, and whether they are the hub's silence (cli binary-health.ts {@link HealthProblem}): both of one problem, never of two. */
+type RollbackReason = Pick<HealthProblem, "hubSilent" | "said">;
 /** How often an unchanged verification problem is said again while it is waited out. */
 const VERIFY_REPEAT_MS = 10_000;
 const message = (error: unknown): string =>
@@ -951,7 +953,7 @@ async function decide(start: TrialMarker, resumed: boolean): Promise<void> {
 async function settle(
   start: TrialMarker,
   awake: AwakeTime
-): Promise<HealthProblem | undefined> {
+): Promise<RollbackReason | undefined> {
   const up = await verify(start, 0, awake);
   if (up) {
     return up;
@@ -1017,8 +1019,9 @@ const causeWords = (cause: RollbackCause, trial: TrialMarker): string => {
  * Whether the trial build is healthy (see probeHealth, with the agent holding
  * its keeper connection) for `holdMs` (0: the first time it answers), unbroken
  * by a problem of its own; a stretch the hub says nothing in pauses the count:
- * `undefined` when it is, the problem that stood at the deadline when it is
- * not. A running migration moves the deadline, up to {@link MIGRATION_CAP_MS}.
+ * `undefined` when it is, the problem that kept it from health when it is not
+ * healthy at its deadline ({@link TrialWatch}'s `#kept`). A running migration
+ * moves the deadline, up to {@link MIGRATION_CAP_MS}.
  *
  * Every verification says what it waits on and how it ends, in the journal
  * and in `apply.log`: each new answer as it changes (and again every 10s while
@@ -1036,7 +1039,7 @@ async function verify(
   start: TrialMarker,
   holdMs: number,
   awake: AwakeTime
-): Promise<HealthProblem | undefined> {
+): Promise<RollbackReason | undefined> {
   const installation = await readInstallation();
   if (!installation) {
     return {
@@ -1059,9 +1062,7 @@ async function verify(
         installation: { ...installation, role: watch.trial.role },
         machineId: id,
         sinceMs: watch.trial.swappedAt * 1000,
-        ...(watch.trial.decideBy === undefined
-          ? {}
-          : { byMs: watch.trial.decideBy * 1000 }),
+        ...watch.probeBy(),
         version: watch.trial.version,
         requireCustody: true,
       })
@@ -1076,7 +1077,18 @@ async function verify(
 /** The timing inside a problem, which changes every attempt while what it says does not. */
 const TIMING = / (?:after|in) \d+ms/gu;
 
-/** One verification's running account: the trial as it stands, the streak, and what was last said. */
+/** One problem heard, and the awake time it stood: from the look before it to its own. */
+interface Stood {
+  from: number;
+  problem: HealthProblem;
+  to: number;
+}
+
+/** Problems that are one: the same part, silent or not. What came back inside them may change from attempt to attempt. */
+const sameProblem = (a: HealthProblem, b: HealthProblem): boolean =>
+  a.part === b.part && a.hubSilent === b.hubSilent;
+
+/** One verification's running account: the trial as it stands, the streak, the problems since it was last healthy, and what was last said. */
 class TrialWatch {
   trial: TrialMarker;
   readonly #awake: AwakeTime;
@@ -1095,6 +1107,14 @@ class TrialWatch {
    * the build's own ends the streak.
    */
   #streak: { heldMs: number; lastAt: number; paused: boolean } | undefined;
+  /**
+   * What stood between the build and health since it last was healthy (or
+   * since this verification began), oldest first, no further back than
+   * {@link CONFIRM_MS}: what {@link #kept} finds a rollback's reason in.
+   */
+  #stood: Stood[] = [];
+  /** When this watch last heard anything of the build, in awake time. */
+  #heardAt: number;
   #lastSaid: { at: number; problem: string } | undefined;
   #migrating = false;
 
@@ -1103,7 +1123,21 @@ class TrialWatch {
     this.#holdMs = holdMs;
     this.#awake = awake;
     this.#started = awake.awakeNow();
+    this.#heardAt = this.#started;
     this.#sleptSeen = awake.sleptMs;
+  }
+
+  /**
+   * The deadline the next probe's requests end by, once a problem stands to
+   * decide the trial with. With none (the build's last answer was healthy, or
+   * none was asked for yet) each request gets its whole quiet spell: a
+   * healthy build's hold runs past the deadline, and one slow answer there
+   * is no fault of its.
+   */
+  probeBy(): { byMs?: number } {
+    return this.#stood.length === 0 || this.trial.decideBy === undefined
+      ? {}
+      : { byMs: this.trial.decideBy * 1000 };
   }
 
   /** Awake time since this verification began. */
@@ -1167,7 +1201,7 @@ class TrialWatch {
 
   /** One probe's answer, weighed: done with the problem that decides it, or done healthy, or not done. */
   async weigh(
-    problem: HealthProblem | undefined
+    probed: Probed
   ): Promise<{ done: boolean; problem?: HealthProblem }> {
     this.#attempts += 1;
     // Read before the answer: one that came in just after a wake was asked
@@ -1178,7 +1212,78 @@ class TrialWatch {
       this.#sleptSeen = this.#awake.sleptMs;
       await this.#slept(slept);
     }
-    return problem ? this.#unhealthy(problem) : this.#healthy();
+    switch (probed.kind) {
+      case "healthy":
+        return this.#healthy();
+      case "problem":
+        this.#stands(probed.problem);
+        return this.#unhealthy(probed.problem);
+      case "cut":
+        return (await this.#decided(probed.said)) ?? { done: false };
+      default:
+        unhandled("probe", probed);
+    }
+  }
+
+  /** `problem` stood from the last word heard of the build until now. */
+  #stands(problem: HealthProblem): void {
+    const now = this.#awake.awakeNow();
+    this.#stood = [
+      ...this.#stood.filter((one) => one.to > now - CONFIRM_MS),
+      { from: this.#heardAt, problem, to: now },
+    ];
+    this.#heardAt = now;
+  }
+
+  /**
+   * The problem that kept the build from being confirmed: of those that stood
+   * in the last {@link CONFIRM_MS}, the time it had to be healthy for, the
+   * one that stood longest (the later of two that stood as long), as it was
+   * last said. A trial whose problem changed part way is so named by what it
+   * was left with: the hub that took a minute to start, long up, is no reason
+   * for the agent that then never registered, and neither is one bad answer
+   * at the very end for what held until then.
+   */
+  #kept(): HealthProblem | undefined {
+    const since = this.#awake.awakeNow() - CONFIRM_MS;
+    let longest: { ms: number; problem: HealthProblem } | undefined;
+    for (const { problem } of this.#stood) {
+      const ms = this.#stood
+        .filter((one) => sameProblem(one.problem, problem))
+        .reduce(
+          (sum, one) => sum + Math.max(0, one.to - Math.max(one.from, since)),
+          0
+        );
+      if (!longest || ms >= longest.ms) {
+        longest = { ms, problem };
+      }
+    }
+    return longest?.problem;
+  }
+
+  /**
+   * The verdict once the deadline is past: what kept the build from health
+   * ({@link #kept}), with `last`, what the last probe came to, beside it in
+   * the log where that is something else. The hub's silence decides as any
+   * problem does: a rollback that is no verdict on the build (core
+   * binary-updates.ts `HUB_SILENT_TRIALS`).
+   */
+  async #decided(
+    last: string
+  ): Promise<{ done: true; problem: HealthProblem } | undefined> {
+    const problem =
+      this.#awake.now() / 1000 > (this.trial.decideBy ?? 0)
+        ? this.#kept()
+        : undefined;
+    if (!problem) {
+      return undefined;
+    }
+    const beside =
+      last === problem.said ? "" : `; the last probe, no reason of it: ${last}`;
+    await say(
+      `verify ${this.trial.version}: not healthy at its deadline, ${this.#elapsed()} after ${this.#attempts} attempts: ${problem.said}${beside}`
+    );
+    return { done: true, problem };
   }
 
   async #unhealthy(
@@ -1194,14 +1299,9 @@ class TrialWatch {
         `verify ${version}: the hub fell silent at ${this.#elapsed()} with ${(streak.heldMs / 1000).toFixed(1)}s of ${this.#holdMs / 1000}s held; the hold waits for it`
       );
     }
-    // Past the deadline the hub's silence decides as it always has: a
-    // rollback that is no verdict on the build (core binary-updates.ts
-    // `HUB_SILENT_TRIALS`).
-    if (this.#awake.now() / 1000 > (this.trial.decideBy ?? 0)) {
-      await say(
-        `verify ${version}: not healthy at its deadline, ${this.#elapsed()} after ${this.#attempts} attempts: ${problem.said}`
-      );
-      return { done: true, problem };
+    const decided = await this.#decided(problem.said);
+    if (decided) {
+      return decided;
     }
     const gist = problem.said.replace(TIMING, "");
     const said = this.#lastSaid;
@@ -1221,6 +1321,8 @@ class TrialWatch {
   async #healthy(): Promise<{ done: boolean }> {
     const { version } = this.trial;
     const now = this.#awake.awakeNow();
+    this.#stood = [];
+    this.#heardAt = now;
     const streak = this.#streak;
     if (streak === undefined) {
       this.#streak = { heldMs: 0, lastAt: now, paused: false };
