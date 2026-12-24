@@ -1844,6 +1844,14 @@ export function tuneMarks(
     }
   };
 
+  /**
+   * The open popover's words are to be drawn anew for what is marked now:
+   * with the next paint's writes, in its frame's step. Written as a message
+   * marked the element again, they were laid out by the next settle, with a
+   * walk of the page's every layer, 14 ms of a task in WebKit with 400 rows
+   * more as a change was handed to the agent with the popover open.
+   */
+  let popDue = false;
   const closePop = () => {
     if (!openPop) {
       return;
@@ -2690,6 +2698,10 @@ export function tuneMarks(
       unseenTillDraw = false;
       unmask();
     }
+    if (popDue) {
+      popDue = false;
+      renderPop();
+    }
     settleLaidOut();
   };
 
@@ -3096,7 +3108,7 @@ export function tuneMarks(
       lastChosenSpots = null;
       closePop();
     } else if (openPop && !pop.contains(shadow.activeElement)) {
-      renderPop();
+      popDue = true;
     }
     paintLaidOut();
   };
