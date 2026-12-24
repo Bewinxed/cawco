@@ -3768,6 +3768,18 @@
 @utility animate-page-settle {
   animation: page-settle var(--duration-slow) var(--ease-drawer);
 }
+@keyframes first-yields {
+  from {
+    flex-shrink: 64;
+    min-block-size: 0;
+    overflow-y: clip;
+  }
+  to {
+    flex-shrink: 0;
+    min-block-size: 0;
+    overflow-y: clip;
+  }
+}
 @keyframes page-settle {
   from {
     opacity: 0.6;
@@ -6269,6 +6281,15 @@
     font-size: var(--text-lg);
     line-height: var(--leading-lg);
   }
+}
+/* The folders on a phone, drawn again as the keyboard leaves
+   (first-run/Onboarding): while the foot under them still rides it down
+   (`data-safe-bottom`), the room there is goes to the person's words, and the
+   folders take what is left, cut at their foot, until both stand whole. Back
+   at their full height at once, they stood where the words do until the foot
+   had cleared it. An animation, as it runs from the frame a box is drawn. */
+@utility animate-first-yields {
+  animation: first-yields var(--duration-keyboard) linear;
 }
 /* A field that sets no type of its own: its box's. */
 @utility type-inherit {
