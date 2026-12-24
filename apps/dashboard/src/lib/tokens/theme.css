@@ -4028,6 +4028,12 @@
   --side-room: calc(var(--spacing-bar-band) + var(--spacing-items));
 }
 /* cawco/side/SideSurface.svelte: a panel's head room, the bar band */
+/* The room at a file's top under a notice that floats beneath the head
+   (files/viewer/FileViewer): the head's, handed down as `--head-room`, and
+   the notice's own height. */
+@utility side-room-noticed {
+  --side-room: calc(var(--head-room) + var(--notice-height));
+}
 @utility side-room-bar {
   --side-room: var(--spacing-bar-band);
 }

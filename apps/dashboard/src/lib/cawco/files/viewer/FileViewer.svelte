@@ -35,6 +35,7 @@
     IconHistory,
     IconPen,
   } from "#lib/icons.js";
+  import { frameSize } from "#lib/platform/frame-observer.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
   import { HEAD_PRIORITY, type HeadItem } from "../../side/head";
   import PageSurface from "../../side/PageSurface.svelte";
@@ -168,6 +169,12 @@
   const pathId = `${uid}-path`;
   /** The notice's height, px, while one stands. */
   let noticed = $state(0);
+  const measured = frameSize(
+    (node: HTMLElement) => node.offsetHeight,
+    (next) => {
+      noticed = next;
+    }
+  );
 </script>
 
 <!-- The title: the file's name with its menu chevron, plain text at rest,
@@ -347,10 +354,7 @@
     data-folder-file={path}
   >
     {#if older !== null}
-      <div
-        class="absolute inset-x-items top-side-room z-1"
-        bind:offsetHeight={noticed}
-      >
+      <div class="absolute inset-x-items top-side-room z-1" {@attach measured}>
         <FileNotice
           acts={[
             {
@@ -373,10 +377,7 @@
         />
       </div>
     {:else if clash}
-      <div
-        class="absolute inset-x-items top-side-room z-1"
-        bind:offsetHeight={noticed}
-      >
+      <div class="absolute inset-x-items top-side-room z-1" {@attach measured}>
         <FileNotice
           acts={[
             { label: fileCardWords.keepBoth, run: clash.onkeep },
@@ -390,10 +391,11 @@
       </div>
     {/if}
     <div
-      style:--side-room={older !== null || clash
-        ? `calc(var(--head-room) + ${noticed}px)`
-        : undefined}
-      class="flex min-h-0 flex-1 flex-col"
+      style:--notice-height="{noticed}px"
+      class={[
+        "flex min-h-0 flex-1 flex-col",
+        (older !== null || clash) && "side-room-noticed",
+      ]}
     >
       <FileBody
         {kind}

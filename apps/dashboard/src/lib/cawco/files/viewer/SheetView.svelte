@@ -40,6 +40,7 @@
     bytes,
     stored,
     onfail,
+    ondrawn,
     onEdit,
     place = $bindable({}),
   }: {
@@ -47,6 +48,8 @@
     /** The hub served it with the results it was saved with. */
     stored: boolean;
     onfail: (error: unknown) => void;
+    /** It is drawn: the skeleton it stands behind goes. */
+    ondrawn: () => void;
     /** Saves a cell's edit; none, and the bar only reads. */
     onEdit?: SendEdit;
     /** The sheet and cell it opens on, kept as the person moves. */
@@ -173,6 +176,7 @@
         if (!live) {
           return;
         }
+        ondrawn();
         viewer = sheet;
         sheets = sheet.sheetNames;
         shown = String(sheet.sheetIndex);

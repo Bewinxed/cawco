@@ -57,8 +57,8 @@
   <AlertDescription>
     <span class="flex flex-col gap-items">
       <span
-        >{says}{#if path}
-          <bdi class="type-code wrap-anywhere">{path}</bdi>{/if}</span
+        >{says}{#if path}{" "}<bdi class="type-code wrap-anywhere">{path}</bdi
+          >{/if}</span
       >
       {#if refused}
         <span class="text-danger" role="alert">{refused}</span>

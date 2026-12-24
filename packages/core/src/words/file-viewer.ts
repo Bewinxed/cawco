@@ -225,7 +225,8 @@ export const officeEditWords = {
     "This cell feeds a pivot table. Edit it in Excel to keep the two in step.",
   noComment: "That comment is no longer in the file.",
   noRevision: "That change is no longer in the file.",
-  stale: "The file changed since you opened it. Open it again.",
+  stale:
+    "Not saved: the file changed meanwhile. Cancel to see it as it is now.",
   noSlide: (slide: number) => `There’s no slide ${slide}.`,
   noText: "That text is no longer on the slide.",
   noParagraph: "That text is no longer in the document.",
