@@ -6,8 +6,10 @@
    */
   import { choiceKey } from "@cawco/core/accounts";
   import { accountsWords } from "@cawco/core/words/accounts";
+  import { commonWords } from "@cawco/core/words/common";
   import { firstRunWords } from "@cawco/core/words/onboarding";
   import { conversationWords } from "@cawco/core/words/project-conversation";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { iconCardVariants } from "#lib/components/ui/icon-card/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -103,7 +105,15 @@
         class="mark-line m-0 flex items-center gap-items px-inset py-items text-tx-2 type-meta"
       >
         {#if query.trim()}
-          <span>{words.noMatch(query.trim())}</span>
+          <span class="min-w-0 flex-1">{words.noMatch(query.trim())}</span>
+          <Button
+            label={commonWords.clearSearch}
+            onclick={() => {
+              query = "";
+            }}
+            size="sm"
+            variant="neutral"
+          />
         {:else}
           <!-- An agent just put there names its providers on its computer's next word. -->
           <LiveDot /><span>{firstRunWords.signIn.reading}</span>

@@ -21,6 +21,7 @@
   import * as A from "#lib/components/ui/alert/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
+  import { Spinner } from "#lib/components/ui/spinner/index.js";
   import { IconArrowUpRight } from "#lib/icons.js";
   import { appear, crossIn, crossOut, fades } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -70,9 +71,12 @@
     if (!signing || flow.choosing) {
       return said.which(flow.agent?.name ?? "");
     }
+    if (signing.approving) {
+      return said.approve(account);
+    }
     const { flow: way } = signing;
     if (way instanceof SigninFlow) {
-      if (way.phase === "opening" || (way.waits && way.url)) {
+      if (way.phase === "opening") {
         return said.approve(account);
       }
       return way.url ? said.paste(account) : said.closed(account);
@@ -285,7 +289,21 @@
               <Headline id={titleId} text={line} />
             </div>
           {/if}
-          {#if screen === "ask"}
+          {#if step === "reading"}
+            <!-- After a moment: most reads are over before it is worth a word. -->
+            <p
+              class="mark-line m-0 flex items-center gap-items text-tx-2 type-body motion-safe:animate-ns-sec"
+              role="status"
+              style:--delay="var(--duration-slow)"
+            >
+              <Spinner aria-hidden="true" />
+              <span
+                >{flow.machine
+                  ? words.reading.agents(flow.machineName)
+                  : words.reading.computers}</span
+              >
+            </p>
+          {:else if screen === "ask"}
             <RequestField
               busy={flow.starting}
               draft={draft.prompt}
@@ -381,11 +399,13 @@
           {/if}
         </section>
 
-        {#if step === "ask" && flow.folders && !waits}
+        {#if screen === "ask" && flow.folders && !flow.choosing}
           <section
             class={[
               // A phone's keyboard leaves room for the words and the act alone.
               "@container flex-none max-desk:group-data-on-keyboard/onboarding:hidden",
+              // So does a code to paste or a key to type.
+              asksSignIn && !signing?.approving && "max-desk:hidden",
               RESTS,
             ]}
             data-gone={goes || undefined}
@@ -501,12 +521,11 @@
       />
     {/if}
   </div>
-  {#if signing && !flow.choosing}
+  <!-- While it is approved on the provider's page, there is nothing to press here. -->
+  {#if signing && !flow.choosing && !signing.approving}
     {const way = $derived(signing.flow)}
     {#if way instanceof SigninFlow}
-      {#if way.waits || (way.phase === "opening" && !way.url)}
-        <!-- Nothing to press here: it is approved on the provider's page. -->
-      {:else if way.url}
+      {#if way.url}
         <Button
           class="flex-none"
           disabled={way.code.trim() === ""}
@@ -543,7 +562,8 @@
       {:else}
         <Button
           class="flex-none"
-          label={words.signIn.newCode}
+          icon={way.here ? IconArrowUpRight : undefined}
+          label={way.here ? words.signIn.open : words.signIn.newCode}
           onclick={() => way.start()}
           pending={way.phase === "starting"}
           {primary}

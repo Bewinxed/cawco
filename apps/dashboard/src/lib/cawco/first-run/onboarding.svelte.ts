@@ -110,6 +110,8 @@ export class Onboarding {
    * (the tool's, the agent's) comes first.
    */
   #putting = $state<HarnessKind | null>(null);
+  /** The computer has said a word of it since: only then is its install under way. */
+  #took = $state(false);
   /** An install that was refused, or never answered: what happened to which agent, and the way on. */
   #refused = $state.raw<(InstallRefused & { kind: HarnessKind }) | null>(null);
   /** Who just signed in, for {@link READ_MS}. */
@@ -151,6 +153,18 @@ export class Onboarding {
           this.draft.cwd = folder.path;
         }
       });
+    });
+    // The agent pressed for shows on the computer: its install is under way.
+    $effect(() => {
+      const { machine } = this;
+      const kind = this.#putting;
+      if (
+        machine &&
+        kind &&
+        agentsOn(machine).some((one) => one.kind === kind)
+      ) {
+        this.#took = true;
+      }
     });
     // The computer's folders, read once it is there.
     const online = $derived(
@@ -259,11 +273,13 @@ export class Onboarding {
       return null;
     }
     const there = agentsOn(this.machine);
-    const kind = this.#putting;
+    const kind = this.#took ? this.#putting : null;
     return kind && !there.some((one) => one.kind === kind)
       ? [...there, { kind, name: harnessName(kind), state: "installing" }]
       : there;
   });
+  /** The agent whose card was just pressed, until the computer takes it or refuses. */
+  readonly asked = $derived(this.#took ? null : this.#putting);
   /** The agent the request goes to: the pick, else the first that can start, else the first there. */
   readonly agent = $derived.by((): FoundAgent | null => {
     const all = this.agents ?? [];
@@ -446,13 +462,14 @@ export class Onboarding {
   /** Puts an agent on the computer; the request can be written meanwhile. */
   async install(kind: HarnessKind): Promise<void> {
     const { machine } = this;
-    if (!machine) {
+    if (!machine || this.asked) {
       return;
     }
     const agent = harnessName(kind);
     const said = firstRunWords.install;
     this.pickAgent(kind);
     this.#refused = null;
+    this.#took = false;
     this.#putting = kind;
     try {
       const read = await fixHarness(machine.machineId, kind);
@@ -466,6 +483,8 @@ export class Onboarding {
             again: this.#wayOn(agent),
           }),
         };
+      } else {
+        this.#took = true;
       }
     } catch (error) {
       this.#putting = null;
@@ -580,13 +599,24 @@ export class Onboarding {
     this.#opened = target;
     firstRunLeaves();
     await tick();
-    await goto(conversationHref(target, boardStore.instanceIndex));
-    await travel(this.drawn, this.#command, () => {
-      this.leaves = true;
-    });
+    // Side by side: the message is drawn before its page has loaded whole.
+    await Promise.all([
+      goto(conversationHref(target, boardStore.instanceIndex)),
+      travel(this.drawn, this.#command, () => {
+        this.leaves = true;
+      }),
+    ]);
     dropStart(id);
     spawning.shown = null;
     this.#over();
+    // The caret goes on where the words went, where that raises no keyboard.
+    if (matchMedia("(pointer: fine)").matches) {
+      document
+        .querySelector<HTMLElement>(
+          '[data-slot="composer-field"] [contenteditable="true"]'
+        )
+        ?.focus({ preventScroll: true });
+    }
   }
 
   /** Past it with nothing started: the app as it stands. */

@@ -182,6 +182,17 @@ export class SigningIn {
     return this.#keyDone || this.flow?.phase === "signed-in";
   }
 
+  /** The provider's page is opening, or open, and approving it there is all it takes. */
+  get approving(): boolean {
+    const { flow } = this;
+    if (flow instanceof SigninFlow) {
+      return flow.waits || (flow.phase === "opening" && !flow.url);
+    }
+    return (
+      flow !== null && (flow.waits || (flow.phase === "starting" && flow.here))
+    );
+  }
+
   /** A link, a code or a key is out, and its answer is still to come. */
   get live(): boolean {
     return this.sending || this.flow?.live === true;
