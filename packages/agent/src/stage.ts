@@ -278,7 +278,8 @@ const HOST_FILE = `${HOST_DIR}/${HOST_NAME}`;
 
 /**
  * The ports a stage takes on its boundary's loopback (the host's on macOS),
- * one per workspace and root, by its key's hash ({@link stagePort}). Ours:
+ * one per workspace and root, by its key's hash ({@link stagePorts}), or the
+ * next one free where another program holds that ({@link freePort}). Ours:
  * clear of Vite's 5173 and the common dev ports, and below Linux's ephemeral
  * range, 32768–60999 (kernel ip-sysctl.rst, `ip_local_port_range`), where a
  * socket the kernel gave a port to could hold a stage's first; 41000–48999
@@ -292,13 +293,14 @@ const STAGE_PORTS = { first: 20_000, last: 23_999 } as const;
 const SYNCTHING_PORT = 22_000;
 
 /**
- * The stage port of a key whose hash is `hash`: the hash-th port of
- * {@link STAGE_PORTS} past every port CawCo holds as this agent names it now
+ * The ports a key whose hash is `hash` serves on, in the order it tries
+ * them: the hash-th port of {@link STAGE_PORTS}, then each one after it,
+ * round to the first, past every port CawCo holds as this agent names it now
  * (its gateway and its browsers' range, a scratch fleet's moved ones among
  * them) and Syncthing's. scripts/fixed-ports-check.ts
  * keeps every other port constant of CawCo's out of the range.
  */
-const stagePort = (hash: number): number => {
+const stagePorts = (hash: number): readonly [number, ...number[]] => {
   const held = new Set<number>([
     mcpGatewayPort(),
     ...heldBrowserPorts(),
@@ -310,11 +312,12 @@ const stagePort = (hash: number): number => {
       ports.push(port);
     }
   }
-  const port = ports[hash % ports.length];
+  const at = hash % ports.length;
+  const [port, ...after] = [...ports.slice(at), ...ports.slice(0, at)];
   if (port === undefined) {
     throw new Error("No port is free for a stage.");
   }
-  return port;
+  return [port, ...after];
 };
 
 /** How often a starting preview server's port is asked whether it answers yet. Ours. */
@@ -455,7 +458,8 @@ interface Stage {
    */
   lookedAt: number;
   message?: string;
-  readonly port: number;
+  /** Where it serves: a sheet's as its last start found it free ({@link freePort}), a preview's server's its own. */
+  port: number;
   /** Where its changes are told. */
   readonly ports: StagePorts;
   /** Settles once it is `live`, or rejects with why it is not. */
@@ -992,7 +996,7 @@ function stageFor(tree: Tree, story: string, rootOnly = false): StagePlace {
       runtime,
       toolchain,
     },
-    port: sheetPort(key),
+    port: sheetPorts(key)[0],
     ports: tree.ports,
   };
 }
@@ -1000,9 +1004,9 @@ function stageFor(tree: Tree, story: string, rootOnly = false): StagePlace {
 /** A sheet's stage's key: its workspace and toolchain root. */
 const sheetKey = (workspace: string, dir: string) => `${workspace}:${dir}`;
 
-/** The port a sheet's stage of key `key` serves on: its key's own. */
-const sheetPort = (key: string): number =>
-  stagePort(createHash("sha256").update(key).digest().readUInt32BE(0));
+/** The ports a sheet's stage of key `key` serves on, its key's own first ({@link stagePorts}). */
+const sheetPorts = (key: string): readonly [number, ...number[]] =>
+  stagePorts(createHash("sha256").update(key).digest().readUInt32BE(0));
 
 /** A preview server's key: its workspace and port, one server per port. */
 const serveKey = (workspace: string, port: number) => `${workspace}@${port}`;
@@ -1637,6 +1641,43 @@ const portLetGo = (stage: Stage, waitMs: number): Effect.Effect<boolean> =>
     healthy(stage)
   ).pipe(Effect.map((poll) => poll.kind === "found"));
 
+/** Whether another stage of this daemon serves on `port`, or is starting on it: on macOS every boundary shares the host's network. */
+const stageOn = (port: number, but: Stage): boolean =>
+  [...stages.values()].some(
+    (stage) =>
+      stage !== but &&
+      stage.port === port &&
+      stage.status !== "asleep" &&
+      stage.status !== "error"
+  );
+
+/**
+ * A sheet's stage put on the first of its ports ({@link sheetPorts}) that
+ * nothing else holds; whether one was. The host a failed health look ended
+ * (`crashed` → `kill`: its executor's TERM has the boundary's runner TERM the
+ * host's group, then KILL it 4 s on, boundary/runner.ts `runnerText`
+ * `cancel`) lets go of its port first: a replacement started beside it was
+ * refused it until its restarts were spent. What still holds a port after
+ * that is another program's (cloudflared's metrics listener takes 20241 on
+ * the host's loopback, which a Mac's boundaries share), and stays its own.
+ */
+const freePort = Effect.fnUntraced(function* (
+  stage: Stage
+): Effect.fn.Return<boolean, Error> {
+  yield* portLetGo(stage, HOST_LET_GO_MS);
+  for (const port of sheetPorts(stage.key)) {
+    if (stageOn(port, stage)) {
+      continue;
+    }
+    // Said before it is looked at, so a stage starting beside this one passes over it.
+    stage.port = port;
+    if (!(yield* fromPromise(() => listens(stage)))) {
+      return true;
+    }
+  }
+  return false;
+});
+
 /** The stage in `error` with why, started again only when someone asks for it ({@link wake}); the hub told. */
 function inError(stage: Stage, why: string): void {
   stage.status = "error";
@@ -1968,15 +2009,10 @@ const starting = Effect.fnUntraced(function* (
   );
   if (stage.runs.kind === "sheet") {
     yield* fromPromise(() => writeHost(stage));
-    // The host a failed health look ended (`crashed` → `kill`: its
-    // executor's TERM has the boundary's runner TERM the host's group, then
-    // KILL it 4 s on, boundary/runner.ts `runnerText` `cancel`) lets go of the port
-    // first: one hung there holds it, and a replacement started beside it
-    // only says "Port … is already in use" until its restarts are spent.
-    if (!(yield* portLetGo(stage, HOST_LET_GO_MS))) {
+    if (!(yield* freePort(stage))) {
       return yield* refusedStart(
         stage,
-        `port ${stage.port} in this workspace is still held ${HOST_LET_GO_MS / 1000}s after its stage was ended, so its host wasn't started again. Stop what holds it, then show the canvas again.`
+        `every port from ${STAGE_PORTS.first} to ${STAGE_PORTS.last} in this workspace is held by another program, so its host wasn't started. Stop one, then show the canvas again.`
       );
     }
   } else if (!(yield* portLetGo(stage, SERVE_LET_GO_MS))) {
@@ -3029,6 +3065,14 @@ const keyOf = (source: PreviewSource): string | null => {
     return sheetKey(source.workspace, source.stage.dir);
   }
   return source.serve ? serveKey(source.workspace, source.port) : null;
+};
+
+/** The port `source` is served on now: its stage's, which moves off one another program holds ({@link freePort}), else the one it names. */
+export const servedPort = (
+  source: Extract<PreviewSource, { port: number }>
+): number => {
+  const key = keyOf(source);
+  return (key ? stages.get(key)?.port : undefined) ?? source.port;
 };
 
 /** Whether a stage serves `source` (a sheet's, or a port preview's recorded command), so its server is started again by itself once it stops. */
