@@ -231,7 +231,7 @@
     <div
       class={dialogTray.tray({
         class:
-          "pointer-events-auto flex w-full max-w-240 max-h-dvh-86 flex-col data-fades:animate-fade-out",
+          "pointer-events-auto flex w-full phone:max-w-safe-240 flex-col data-fades:animate-fade-out",
       })}
       bind:this={sheet}
       data-fades={fades || undefined}

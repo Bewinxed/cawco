@@ -124,28 +124,54 @@ const historyCommand = (path: string, count: number): string =>
   ].join("\n");
 
 /**
- * The restore: the copy's blob at `path` committed on the fetched branch's
+ * The restore: the copy's blob at `path` (or at `from`, another path, whose
+ * copy takes this one's place) committed on the fetched branch's
  * tip off the working tree, then pushed. Its first line `restored` or
  * `unchanged`, its second the branch, its third the commit. Exit 3: no
  * branch; 4: the fetch failed; 5: no such copy; 7: the push was refused
  * (`rejected` in its words when the branch moved on).
  */
-const restoreCommand = (path: string, sha: string, subject: string): string =>
+const restoreCommand = (
+  path: string,
+  sha: string | undefined,
+  from: string,
+  subject: string
+): string =>
   [
     `${SAFE_GIT_SHELL}set -u`,
     LANDED_BRANCH,
     `[ "$f" = 1 ] || { echo "$e" >&2; exit 4; }`,
     `p=${shellQuote(path)}`,
+    `q=${shellQuote(from)}`,
     `tip=$(git rev-parse --verify "refs/remotes/origin/$b^{commit}") || exit 3`,
-    `src=$(git rev-parse --verify --quiet ${shellQuote(`${sha}^{commit}`)}) && [ "$(git cat-file -t "$src:$p" 2>/dev/null)" = blob ] || exit 5`,
-    `mode=$(git ls-tree "$src" -- "$p" | awk '{ print $1; exit }')`,
+    `src=$(git rev-parse --verify --quiet ${sha ? shellQuote(`${sha}^{commit}`) : `"$tip"`}) && [ "$(git cat-file -t "$src:$q" 2>/dev/null)" = blob ] || exit 5`,
+    `mode=$(git ls-tree "$src" -- "$q" | awk '{ print $1; exit }')`,
     `d=$(mktemp -d "\${TMPDIR:-/tmp}/cawco-restore.XXXXXX") || exit 1`,
     `trap 'rm -rf "$d"' EXIT`,
-    `GIT_INDEX_FILE=$d/index git read-tree "$tip" && GIT_INDEX_FILE=$d/index git update-index --add --cacheinfo "$mode,$(git rev-parse "$src:$p"),$p" && tree=$(GIT_INDEX_FILE=$d/index git write-tree) || exit 1`,
+    `GIT_INDEX_FILE=$d/index git read-tree "$tip" && GIT_INDEX_FILE=$d/index git update-index --add --cacheinfo "$mode,$(git rev-parse "$src:$q"),$p" && tree=$(GIT_INDEX_FILE=$d/index git write-tree) || exit 1`,
     `if [ "$tree" = "$(git rev-parse "$tip^{tree}")" ]; then printf 'unchanged\\n%s\\n%s\\n' "$b" "$tip"; exit 0; fi`,
     `c=$(git commit-tree "$tree" -p "$tip" -m ${shellQuote(subject)} -m "${RESTORED_TRAILER}: $src") || exit 1`,
     `git push --quiet origin "$c:refs/heads/$b" 2>&1 || exit 7`,
     `printf 'restored\\n%s\\n%s\\n' "$b" "$c"`,
+  ].join("\n");
+
+// @limit external: a machine ends a command that writes past 8 MiB (agent hub-command.ts `OUTPUT_LIMIT`), and base64 is over a third longer than the bytes
+const READ_MOST = 5 * 1024 * 1024;
+
+/**
+ * The read of one copy's bytes: at `sha`, else on the fetched branch's tip.
+ * Exit 3: no branch; 5: no such copy; 6: past {@link READ_MOST}.
+ */
+const bytesCommand = (path: string, sha: string | undefined): string =>
+  [
+    `${SAFE_GIT_SHELL}set -u`,
+    ...(sha
+      ? [`r=${shellQuote(sha)}`]
+      : [LANDED_BRANCH, `r="refs/remotes/origin/$b"`]),
+    `p=${shellQuote(path)}`,
+    `o=$(git rev-parse --verify --quiet "$r^{commit}") && [ "$(git cat-file -t "$o:$p" 2>/dev/null)" = blob ] || exit 5`,
+    `[ "$(git cat-file -s "$o:$p")" -le ${READ_MOST} ] || exit 6`,
+    `git cat-file blob "$o:$p" | base64`,
   ].join("\n");
 
 /** One read record as its copy, before who made it is looked up. */
@@ -300,16 +326,24 @@ export const createFileHistory = (deps: FileHistoryDeps) => {
   const restoreOnce = Effect.fn("fileHistory.restoreOnce")(function* (
     place: PlaceRow,
     path: string,
-    sha: string
+    copy: { from: string } | { sha: string }
   ) {
     const machine = deps.machineName(place.machineId);
     const ran = yield* runIn(
       place,
-      restoreCommand(
-        path,
-        sha,
-        fileHistoryWords.restoreSubject(path, shortSha(sha))
-      )
+      "sha" in copy
+        ? restoreCommand(
+            path,
+            copy.sha,
+            path,
+            fileHistoryWords.restoreSubject(path, shortSha(copy.sha))
+          )
+        : restoreCommand(
+            path,
+            undefined,
+            copy.from,
+            fileHistoryWords.replaceSubject(path, copy.from)
+          )
     );
     const said = `${ran.stdout}${ran.stderr}`.trim();
     switch (ran.exitCode) {
@@ -339,7 +373,9 @@ export const createFileHistory = (deps: FileHistoryDeps) => {
         return yield* refused(
           404,
           "no-such-copy",
-          fileHistoryWords.noCopy(path, shortSha(sha))
+          "sha" in copy
+            ? fileHistoryWords.noCopy(path, shortSha(copy.sha))
+            : fileHistoryWords.noCopy(copy.from, "the project's branch")
         );
       case 7:
         if (said.includes("rejected") || said.includes("non-fast-forward")) {
@@ -359,25 +395,86 @@ export const createFileHistory = (deps: FileHistoryDeps) => {
     }
   });
 
-  /** `rawPath` brought back as it was in `sha`, as a new commit on the landed branch. */
-  const restore = Effect.fn("fileHistory.restore")(function* (
+  /** `rawPath`'s bytes as they landed, or as commit `sha` left them, up to {@link READ_MOST}. */
+  const bytes = Effect.fn("fileHistory.bytes")(function* (
     projectId: string,
     rawPath: string,
-    sha: string
+    sha: string | undefined
   ) {
     const path = insidePath(rawPath);
     if (!path) {
       return yield* refused(400, "bad-path", fileHistoryWords.badPath(rawPath));
     }
-    if (!COMMIT.test(sha)) {
+    const missing = refused(
+      404,
+      "no-such-copy",
+      fileHistoryWords.noCopy(
+        path,
+        sha ? shortSha(sha) : "the project's branch"
+      )
+    );
+    if (sha && !COMMIT.test(sha)) {
+      return yield* missing;
+    }
+    const place = yield* checkoutsOf(projectId);
+    const machine = deps.machineName(place.machineId);
+    const ran = yield* runIn(place, bytesCommand(path, sha));
+    switch (ran.exitCode) {
+      case 0:
+        return { path, bytes: Buffer.from(ran.stdout, "base64") };
+      case 3:
+        return yield* refused(
+          409,
+          "no-branch",
+          fileHistoryWords.noBranch(machine, ran.stderr.trim())
+        );
+      case 5:
+        return yield* missing;
+      case 6:
+        return yield* refused(
+          409,
+          "copy-too-large",
+          fileHistoryWords.tooLarge(path)
+        );
+      default:
+        return yield* refused(
+          502,
+          "copy-unread",
+          fileHistoryWords.unread(machine, ran.stderr.trim())
+        );
+    }
+  });
+
+  /**
+   * `rawPath` brought back as it was in a commit (`sha`), or as another file
+   * on the branch is now (`from`: the other of two kept copies), as a new
+   * commit on the landed branch.
+   */
+  const restore = Effect.fn("fileHistory.restore")(function* (
+    projectId: string,
+    rawPath: string,
+    copy: { from: string } | { sha: string }
+  ) {
+    const path = insidePath(rawPath);
+    if (!path) {
+      return yield* refused(400, "bad-path", fileHistoryWords.badPath(rawPath));
+    }
+    if ("sha" in copy && !COMMIT.test(copy.sha)) {
       return yield* refused(
         404,
         "no-such-copy",
-        fileHistoryWords.noCopy(path, sha)
+        fileHistoryWords.noCopy(path, copy.sha)
+      );
+    }
+    if ("from" in copy && insidePath(copy.from) !== copy.from) {
+      return yield* refused(
+        400,
+        "bad-path",
+        fileHistoryWords.badPath(copy.from)
       );
     }
     const place = yield* checkoutsOf(projectId);
-    return yield* restoreOnce(place, path, sha).pipe(
+    return yield* restoreOnce(place, path, copy).pipe(
       Effect.retry({
         schedule: RACE_WAIT,
         times: RACE_TRIES,
@@ -393,8 +490,14 @@ export const createFileHistory = (deps: FileHistoryDeps) => {
     /** The promise edge of {@link history}: its answer, or the refusal it ended on. */
     history: (projectId: string, path: string, limit?: number) =>
       deps.lifetime.run(Effect.result(history(projectId, path, limit))),
+    /** The promise edge of {@link bytes}: its answer, or the refusal it ended on. */
+    bytes: (projectId: string, path: string, sha?: string) =>
+      deps.lifetime.run(Effect.result(bytes(projectId, path, sha))),
     /** The promise edge of {@link restore}: its answer, or the refusal it ended on. */
-    restore: (projectId: string, path: string, sha: string) =>
-      deps.lifetime.run(Effect.result(restore(projectId, path, sha))),
+    restore: (
+      projectId: string,
+      path: string,
+      copy: { from: string } | { sha: string }
+    ) => deps.lifetime.run(Effect.result(restore(projectId, path, copy))),
   };
 };

@@ -4,7 +4,7 @@
  * the person, a CawCo session, or anyone else by their name. Placeholders
  * until the project's copy pass decides them (tsk-587 D9).
  */
-import type { FileToucher } from "../file-history";
+import { type FileToucher, repositoryFileHref } from "../file-history";
 
 /** Who made a copy, as the task's lines name them. */
 const madeBy = (by: FileToucher): string => {
@@ -45,13 +45,17 @@ export const keptBothWords = {
     copyBy: FileToucher;
     path: string;
     pathBy: FileToucher;
-  }) =>
-    [
+    projectId: string;
+  }) => {
+    const opens = (path: string) =>
+      `[\`${path}\`](${repositoryFileHref(kept.projectId, path)})`;
+    return [
       `Two sides changed \`${kept.path}\`. Both copies are kept:`,
       "",
-      `- \`${kept.path}\`: ${madeBy(kept.pathBy)}.`,
-      `- \`${kept.copy}\`: ${madeBy(kept.copyBy)}, which stood there before it.`,
+      `- ${opens(kept.path)}: ${madeBy(kept.pathBy)}.`,
+      `- ${opens(kept.copy)}: ${madeBy(kept.copyBy)}, which stood there before it.`,
       "",
-      `They were kept in commit ${kept.commit}. Delete the one that should not go on, or keep both.`,
-    ].join("\n"),
+      `They were kept in commit ${kept.commit}. Open the first to keep both or put the other in its place.`,
+    ].join("\n");
+  },
 };
