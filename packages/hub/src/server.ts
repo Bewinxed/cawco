@@ -3969,7 +3969,7 @@ export const createServer = (
    * itself in its directory, asked of its machine, which merges pi's global
    * settings with `<cwd>/.pi/settings.json` as pi does: the first model the
    * hub tries for it (start-models.ts `startCandidates`), `model` null when
-   * pi would pick among the machine's own providers. Undefined when nothing
+   * pi can use no provider there. Undefined when nothing
    * is asked: a picked model, a resumed session, any harness's but pi's,
    * whose own default its listing names. A machine that cannot say refuses
    * the start: silent, or its failure (502 spawn-default-unnamed).

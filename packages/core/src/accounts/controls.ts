@@ -55,13 +55,11 @@ export const CONTROL_JOIN_ACCOUNT_LOGIN = "joinAccountLogin";
 export const CONTROL_JOIN_PROVIDER_ACCOUNT = "joinProviderAccount";
 
 /**
- * pi harness control (args: the session's directory, whether pi is to pick): the model pi starts a
- * new session on there when none is named, as pi picks it (its saved
- * default from the global settings and `<cwd>/.pi/settings.json` merged,
- * when that model's provider has auth configured, accounts counted), as
- * `provider/id`; null when pi would pick among the machine's own providers,
- * or with `pick`, the one pi picks there (its own first model for the first
- * provider it can use), null only when it can use none.
+ * pi harness control (arg: the session's directory): the model pi starts a
+ * new session on there when none is named, as pi picks it, as `provider/id`:
+ * its saved default from the global settings and `<cwd>/.pi/settings.json`
+ * merged, when that model's provider has auth configured, else its own pick
+ * among the providers it can use; accounts counted. Null when it can use none.
  */
 export const CONTROL_PI_DEFAULT_MODEL = "piDefaultModel";
 

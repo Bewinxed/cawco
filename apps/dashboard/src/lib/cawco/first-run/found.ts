@@ -110,7 +110,7 @@ export async function ownModelOf(
   const read = await machineControl(
     machine.machineId,
     CONTROL_PI_DEFAULT_MODEL,
-    [cwd, true],
+    [cwd],
     kind
   ).catch(() => null);
   return read?.kind === "answered" ? read.value : null;

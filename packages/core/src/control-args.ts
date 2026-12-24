@@ -294,7 +294,7 @@ const SCHEMAS = {
   moveHomeLogin: tuple([text, AccountIdentity]),
   joinAccountLogin: tuple([text, text, AccountIdentity]),
   joinProviderAccount: tuple([text, text, AccountIdentity]),
-  piDefaultModel: tuple([text, optional(boolean())]),
+  piDefaultModel: tuple([text]),
   lendAccount: tuple([text]),
   borrowAccount: tuple([
     text,

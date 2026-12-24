@@ -469,16 +469,13 @@ const modelNames = async (): Promise<Record<string, string>> => {
  * settings merge for that directory (`SettingsManager.create(cwd)`: the
  * global `settings.json` and `<cwd>/.pi/settings.json`,
  * core/settings-manager.js 99-100), when that model's provider has auth
- * configured (`findInitialModel`, core/model-resolver.js 503-515). Null when
- * it has none: pi then picks among the machine's own providers, which needs
- * no account; `pick`: the one it picks, read off a session of pi's own made
- * in memory with no model named (`createAgentSession`: "Default: from
- * settings, else first available", dist/core/sdk.d.ts) and let go unused.
+ * configured (`findInitialModel`, core/model-resolver.js 503-515), else the
+ * one pi picks among the providers it can use, read off a session of pi's
+ * own made in memory with no model named (`createAgentSession`: "Default:
+ * from settings, else first available", dist/core/sdk.d.ts) and let go
+ * unused. Null when it can use none.
  */
-const piDefaultModel = async (
-  cwd: string,
-  pick = false
-): Promise<string | null> => {
+const piDefaultModel = async (cwd: string): Promise<string | null> => {
   const { agentDir, modelRuntime, resourceLoader } = await PiProfile.services();
   await modelRuntime.getAvailable();
   const settings = SettingsManager.create(cwd, getAgentDir());
@@ -488,9 +485,6 @@ const piDefaultModel = async (
     provider && id ? modelRuntime.getModel(provider, id) : undefined;
   if (saved && modelRuntime.hasConfiguredAuth(saved.provider)) {
     return piModelValue(saved);
-  }
-  if (!pick) {
-    return null;
   }
   const { session } = await createAgentSession({
     cwd,
@@ -1501,7 +1495,7 @@ export class PiProfile {
   }
   /** The machine-scoped controls pi's harness answers. */
   readonly machineControls: SomeControls = {
-    [CONTROL_PI_DEFAULT_MODEL]: (cwd, pick) => piDefaultModel(cwd, pick),
+    [CONTROL_PI_DEFAULT_MODEL]: (cwd) => piDefaultModel(cwd),
     [CONTROL_FOLDER_COMMANDS]: (cwd) => folderCommands(cwd),
     [CONTROL_MODEL_CATALOG]: () => modelCatalog(),
   };
