@@ -93,6 +93,19 @@ export const signedOutOn = (
   );
 };
 
+/** Whether `harness` runs on `machineId` on a store of its own there, with no CawCo account signed in for it: the hub names no model for a start on one (hub start-models.ts), so its form does. */
+export const runsOnOwnStore = (
+  harness: HarnessKind,
+  machineId: string
+): boolean => {
+  const facts = signinFacts();
+  return (
+    facts !== null &&
+    !signsInItself(harness) &&
+    !hasAccountSignin(harness, machineId, facts)
+  );
+};
+
 /**
  * Whether `model` runs on `harness` with nobody signed in to it: a harness
  * that lists models of a provider of its own name has a keyless tier there

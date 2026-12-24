@@ -11,7 +11,8 @@ What a person meets between installing CawCo and their first agent at work (tsk-
 
 - It sets CawCo up with them and says nothing about CawCo: everything on it is theirs (their agents, folders, words, first session). No tour, no example work.
 - One question, and only for what is missing. The agents and folders are read off the computer; a computer to connect, an agent to install or a sign-in stands in front of the request only when it is owed. Signed in, it is typing and one press.
-- An agent already signed in is picked before one that isn't, so a sign-in shows only where no agent can start.
+- An agent already signed in is picked before one that isn't, so a sign-in shows only where no agent can start. One signed in in its own store (pi, OpenCode) starts on the model it picks itself.
+- Start is never on where the hub would refuse it: the refusal stands under the words, and the act is what puts it right (another account, the install, try again), or off where the screen itself does (a folder).
 - The words stay where they were typed, at one height, from the first key to the moment they become the conversation's first message. A sign-in changes the line over them and what stands under them, the list of accounts to choose from included.
 - CawCo signs in for itself and leaves the terminal's Claude Code login where it is (the orchestrator's call, 23 December 2026). That is said beside the press: after it, the provider's page covers this one.
 - In a browser on the agent's computer, the approval comes back by itself (Claude Code's and Codex's own listeners); elsewhere a code goes as it is pasted. The request then starts with no further press. The folders stay in view meanwhile; on a phone they give way to a code or a key.

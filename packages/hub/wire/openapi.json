@@ -68510,6 +68510,10 @@
             "$ref": "#/components/schemas/StartRefusalMode",
             "description": "For the mode: none was chosen, or the machine refuses the one asked."
           },
+          "unpicked": {
+            "description": "The same for a screen that offers no model to pick: what stands in the way, and that an account puts it right.",
+            "type": "string"
+          },
           "words": {
             "type": "string"
           }

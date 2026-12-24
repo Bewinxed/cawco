@@ -16,6 +16,7 @@
    * Caw comes in once, as the computer is met, onto the folder the work
    * goes to (first-run/FolderCards).
    */
+  import { commonWords } from "@cawco/core/words/common";
   import { firstRunWords } from "@cawco/core/words/onboarding";
   import cawcoIcon from "#lib/assets/brand/cawco-icon.png";
   import * as A from "#lib/components/ui/alert/index.js";
@@ -142,10 +143,38 @@
         run: () => flow.send(),
       };
     }
+    // What the hub would refuse the start for, by what puts it right from
+    // here; anything else (a folder) is put right on the screen as it is.
+    if (flow.ready && flow.held && draft.check.error) {
+      return {
+        label: commonWords.tryAgain,
+        busy: draft.check.pending,
+        run: () => draft.check.again(),
+      };
+    }
+    if (flow.ready && flow.held && draft.refusal?.fix === "accounts") {
+      return {
+        label: words.signIn.another,
+        busy: false,
+        run: () => flow.signIn(),
+      };
+    }
+    if (
+      flow.ready &&
+      flow.held &&
+      draft.refusal?.fix === "cli-tools" &&
+      agent
+    ) {
+      return {
+        label: said.mend("failed", agent.name),
+        busy: false,
+        run: () => flow.install(agent.kind),
+      };
+    }
     return {
       label: said.start,
       busy: false,
-      off: empty,
+      off: empty || flow.stuck,
       run: () => flow.send(),
     };
   });
@@ -311,7 +340,7 @@
               settled={flow.folders !== null}
               labelledby={titleId}
               onsend={() => {
-                if (!(act.busy || asksSignIn)) {
+                if (!(act.busy || act.off || asksSignIn)) {
                   act.run?.();
                 }
               }}

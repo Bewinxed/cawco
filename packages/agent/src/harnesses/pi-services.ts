@@ -66,6 +66,7 @@ import {
 import {
   type AgentSessionServices,
   CURRENT_SESSION_VERSION,
+  createAgentSession,
   createAgentSessionServices,
   createSyntheticSourceInfo,
   DefaultPackageManager,
@@ -470,19 +471,41 @@ const modelNames = async (): Promise<Record<string, string>> => {
  * core/settings-manager.js 99-100), when that model's provider has auth
  * configured (`findInitialModel`, core/model-resolver.js 503-515). Null when
  * it has none: pi then picks among the machine's own providers, which needs
- * no account.
+ * no account; `pick`: the one it picks, read off a session of pi's own made
+ * in memory with no model named (`createAgentSession`: "Default: from
+ * settings, else first available", dist/core/sdk.d.ts) and let go unused.
  */
-const piDefaultModel = async (cwd: string): Promise<string | null> => {
-  const { modelRuntime } = await PiProfile.services();
+const piDefaultModel = async (
+  cwd: string,
+  pick = false
+): Promise<string | null> => {
+  const { agentDir, modelRuntime, resourceLoader } = await PiProfile.services();
   await modelRuntime.getAvailable();
   const settings = SettingsManager.create(cwd, getAgentDir());
   const provider = settings.getDefaultProvider();
   const id = settings.getDefaultModel();
   const saved =
     provider && id ? modelRuntime.getModel(provider, id) : undefined;
-  return saved && modelRuntime.hasConfiguredAuth(saved.provider)
-    ? piModelValue(saved)
-    : null;
+  if (saved && modelRuntime.hasConfiguredAuth(saved.provider)) {
+    return piModelValue(saved);
+  }
+  if (!pick) {
+    return null;
+  }
+  const { session } = await createAgentSession({
+    cwd,
+    agentDir,
+    modelRuntime,
+    noTools: "all",
+    resourceLoader,
+    sessionManager: SessionManager.inMemory(cwd),
+    settingsManager: settings,
+  });
+  try {
+    return session.model ? piModelValue(session.model) : null;
+  } finally {
+    session.dispose();
+  }
 };
 
 /**
@@ -1478,7 +1501,7 @@ export class PiProfile {
   }
   /** The machine-scoped controls pi's harness answers. */
   readonly machineControls: SomeControls = {
-    [CONTROL_PI_DEFAULT_MODEL]: (cwd) => piDefaultModel(cwd),
+    [CONTROL_PI_DEFAULT_MODEL]: (cwd, pick) => piDefaultModel(cwd, pick),
     [CONTROL_FOLDER_COMMANDS]: (cwd) => folderCommands(cwd),
     [CONTROL_MODEL_CATALOG]: () => modelCatalog(),
   };
