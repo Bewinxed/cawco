@@ -5542,15 +5542,22 @@ class ClaudeHarness implements Harness<"claude"> {
       },
       { client, procId: procIdFor("claude", ctx.instanceId), executable }
     );
-    // Its CLI names a conversation with its first turn: a fork's is there
-    // already, so it is named now, and whatever ends its process before
-    // anyone writes to it leaves a conversation to resume.
+    // Its CLI names a conversation with its first turn, and a resumed one's is
+    // there already: known now, so one relaunched and left alone sleeps as
+    // any other does. One just rewound is not: the CLI holds the rewind in
+    // its memory until that turn, and a sleep before it would undo it.
+    if (resume && !resume.atMessage) {
+      launched.sessionId = resume.sessionKey;
+    }
+    // A fork's is said too: whatever ends its process before anyone writes to
+    // it leaves a conversation to resume.
     if (forked?.resume) {
-      launched.sessionId = forked.resume.sessionKey;
-      sessionOpened(ctx, (message) => ctx.frame(message), launched.sessionId, {
-        cwd: ctx.cwd,
-        ...(spec.model ? { model: spec.model } : {}),
-      });
+      sessionOpened(
+        ctx,
+        (message) => ctx.frame(message),
+        forked.resume.sessionKey,
+        { cwd: ctx.cwd, ...(spec.model ? { model: spec.model } : {}) }
+      );
     }
     return launched;
   }
