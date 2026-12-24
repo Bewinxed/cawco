@@ -135,7 +135,7 @@ import { isVersionManager, readWorkspaceStores } from "./workspace-stores";
  * store, the project's memory documents as the fleet places them), and its
  * stage's host (agent stage.ts `writeHost`).
  */
-const cloneWritten = (clone: string): string[] =>
+export const cloneWritten = (clone: string): string[] =>
   [...cloneDenies(clone).map((deny) => deny.path), join(clone, ".cawco")].map(
     (path) => relative(clone, path)
   );

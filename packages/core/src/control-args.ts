@@ -171,6 +171,7 @@ const OwnFolderRetire = object({
 const offset = pipe(count, integer(), minValue(0));
 const WorkspaceArchive = object({
   base: optional(text),
+  declared: optional(texts),
   id: named,
   landed: optional(texts),
   path: optional(text),

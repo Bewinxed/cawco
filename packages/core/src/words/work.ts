@@ -152,6 +152,8 @@ export const workWords = {
   /** What becomes of outputs that did not arrive, in a parent's report. */
   outputsStillThere:
     "They are still in its workspace. You are told where each is kept when it closes.",
+  /** The heading over an earlier summary of the same work in a pull request's body, read on the forge (hub landing-run.ts `pullRequestBody`). */
+  earlierNotes: "## Earlier notes on this change",
   /** The heading over what an item handed in with a finish_item that did not go through, in its parent's report (hub landing-run.ts `earlierBlock`). */
   handedInEarlier:
     "Handed in earlier, with a finish_item that did not go through",

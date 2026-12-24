@@ -15,7 +15,8 @@
  *   own is untouched;
  * - `stashes/<n>.patch`: each stash entry with its untracked files (a
  *   clone's; a worktree shares its repository's stash, which outlives it);
- * - `excluded/`: a checkout's files kept out of git only by its own excludes
+ * - `excluded/`: a checkout's files kept out of git only by its own excludes,
+ *   and the outputs it declared that git ignores
  *   (core harness.ts `WorkspaceHolding` `excluded`), each at its path in it,
  *   copied as they are ({@link copyStrays});
  * - `ignored/`: the files and folders git ignores in a session's own folder
@@ -507,7 +508,7 @@ export const carryReadme = async ({
     stashes &&
       "- `stashes/<n>.patch`: stash entry n, untracked files included: `git apply`.",
     excluded &&
-      `- \`excluded/\`: the files the ${checkout}'s own excludes kept out of git, each at its path in it: \`cp -a ${quoted("excluded")}/. .\` in a checkout.`,
+      `- \`excluded/\`: the files of the ${checkout} an ignore rule kept out of git, each at its path in it: \`cp -a ${quoted("excluded")}/. .\` in a checkout.`,
     ignored &&
       `- \`ignored/\`: the files git ignores that no tool makes again, each at its path in it: \`cp -a ${quoted("ignored")}/. .\` in a checkout.`,
     unseen &&

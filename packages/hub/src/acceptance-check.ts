@@ -63,7 +63,7 @@ import type {
   WorkItemSubmission,
 } from "./db/stored-types";
 import type { Run } from "./design-system";
-import { metWord, statementOf } from "./landing-run";
+import { earlierBlock, metWord, statementOf } from "./landing-run";
 import type { ProblemsOf } from "./refusal";
 import { criteriaOf } from "./task-file";
 import { hubActor, type Tasks } from "./tasks";
@@ -283,6 +283,13 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
     return { projectId, taskId, task, criteria, workspace };
   };
 
+  /** The worker's evidence as a reviewer reads it: what it handed in now, then what it handed in before that this does not repeat (landing-run.ts `earlierBlock`). */
+  const evidenceOf = (
+    item: WorkItemRow,
+    submission: WorkItemSubmission
+  ): string =>
+    `${submission.summary.trim() || "(no summary)"}\n\n${statedLines(submission.acceptance)}${earlierBlock((db.workItemTexts(item.id).handedIn ?? []).slice(0, -1), submission)}`;
+
   /** The reviewer's first brief: the task, what the worker was asked, the change, how to judge, how to answer, then the worker's evidence. */
   const briefOf = (
     item: WorkItemRow,
@@ -304,7 +311,7 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
       `## The change\n\nThe worker's work sits on commit ${at.head}, on top of origin/${workspace.base}; its objects are in your clone, which is checked out at it, detached. ${setUp}`,
       `## How\n\nForm your own findings first, from the change itself: for each criterion, read the code it touches and run what proves it (the task's checks, and the build, lint and type check the repository's instructions name). Only then read the worker's evidence at the end of this brief, and test each claim in it against what you found. A criterion is met when the change makes it true now. Not met: say what is wrong and where (a file and line, a command and its output). Not shown yet: only when nothing but the landed work can show it (a release, a deploy, a live service), saying what will show it.`,
       `## Your answer\n\nCall acceptance_verdict once: every criterion word for word, each with \`met\` (true, false, or "not shown yet") and its note, and a summary. Then end your turn. When one is not met, the worker fixes it, and its next hand-in comes to you as a message: judge that round the same way. When one is not shown yet, a message asks you to check it once the work lands. The hub finishes your item.`,
-      `## The worker's evidence (read last)\n\n${submission.summary.trim() || "(no summary)"}\n\n${statedLines(submission.acceptance)}`,
+      `## The worker's evidence (read last)\n\n${evidenceOf(item, submission)}`,
     ].join("\n\n");
   };
 
@@ -329,7 +336,7 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
             `What the session that asked wrote it since, oldest first:\n\n${later}`,
           ]
         : []),
-      `Judge every criterion again as before, forming your own findings first, then read its evidence:\n\n${submission.summary.trim() || "(no summary)"}\n\n${statedLines(submission.acceptance)}`,
+      `Judge every criterion again as before, forming your own findings first, then read its evidence:\n\n${evidenceOf(item, submission)}`,
       "Call acceptance_verdict once, then end your turn.",
     ].join("\n\n");
   };
