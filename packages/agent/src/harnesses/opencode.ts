@@ -1407,7 +1407,7 @@ const sessionsOnMachine = async (
 };
 
 /**
- * Why a resume or a fork of `sessionKey` failed, from the error its server
+ * Why a resume, a fork or a send of `sessionKey` failed, from the error its server
  * answered. A server that holds no such session (`notFound`), when no
  * OpenCode database on the machine holds it either ({@link sessionsOnMachine}
  * reads every one by the id, root or not), is the conversation gone from
@@ -6823,6 +6823,12 @@ class OpencodeHarness implements Harness<"opencode"> {
         this.#sessionBusy(sessionId, this.#sessionOwners.get(ctx.instanceId)),
       lifeOf: (serving) => this.#lifeOf(serving),
       inbox,
+      missing: (error) =>
+        missingSession(
+          sessionId,
+          error,
+          `OpenCode refused session ${sessionId}`
+        ),
       serverLost: () =>
         this.#serverLost(this.#sessionOwners.get(ctx.instanceId) ?? identity),
       serverPid: () =>
