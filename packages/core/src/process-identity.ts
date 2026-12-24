@@ -1209,57 +1209,76 @@ export async function cpuTimeUsed(pid: number): Promise<number | undefined> {
         LINUX_TICKS_PER_SECOND;
 }
 
+/** A process as {@link treeCpuTimes} reads it. */
+interface CpuRow {
+  cpu: () => number | undefined;
+  pgid: number;
+  pid: number;
+  ppid: number;
+}
+
+/** Every process on the machine with the CPU time it has used. */
+const readCpuRows = async (): Promise<CpuRow[]> => {
+  if (process.platform !== "linux") {
+    return darwinKinfos().map((info) => ({
+      pid: info.pid,
+      ppid: info.ppid,
+      pgid: info.pgid,
+      cpu: () => darwinCpuMicroseconds(info.pid),
+    }));
+  }
+  const read = await Promise.all(
+    (await linuxPids()).map(async (pid): Promise<CpuRow | undefined> => {
+      const fields = (await linuxStat(pid))?.fields;
+      if (fields?.[12] === undefined) {
+        return;
+      }
+      const used =
+        ((Number(fields[11]) + Number(fields[12])) * 1_000_000) /
+        LINUX_TICKS_PER_SECOND;
+      return {
+        pid,
+        ppid: Number(fields[1]),
+        pgid: Number(fields[2]),
+        cpu: () => used,
+      };
+    })
+  );
+  return read.filter((row): row is CpuRow => row !== undefined);
+};
+
+/** How long one read of the machine's processes answers every tree asked of it: far inside the beat a tree is watched at (bounded.ts `BEAT_MS`, 15 s). */
+const CPU_ROWS_SHARED_MS = 1000;
+let cpuRows: { at: number; rows: Promise<CpuRow[]> } | undefined;
+
+/**
+ * {@link readCpuRows}, one read shared by whoever asks within {@link
+ * CPU_ROWS_SHARED_MS}. The agent watches a tree for each command it runs,
+ * and each watch read every process on the machine for itself: 20 commands
+ * watched for 32 s made 8,638 reads of /proc among 35 processes, and make
+ * 418 (2026-12-25).
+ */
+const sharedCpuRows = (): Promise<CpuRow[]> => {
+  const now = performance.now();
+  if (!cpuRows || now - cpuRows.at > CPU_ROWS_SHARED_MS) {
+    cpuRows = { at: now, rows: readCpuRows() };
+  }
+  return cpuRows.rows;
+};
+
 /**
  * The CPU time each process under `leader` has used, by pid, in
  * microseconds ({@link cpuTimeUsed}'s reading of each): every process in
  * its group and every descendant of it, whatever group that one leads
  * (an install a `cawco binary-pins` runs in a group of its own). On Linux
  * from each process's `stat`; on macOS from the one `kern.proc.all`
- * sysctl, asking only those processes for their task. Empty when none is
- * left.
+ * sysctl, asking only those processes for their task. As the machine stood
+ * within the last second ({@link sharedCpuRows}). Empty when none is left.
  */
 export async function treeCpuTimes(
   leader: number
 ): Promise<Map<number, number>> {
-  const rows: {
-    cpu: () => number | undefined;
-    pgid: number;
-    pid: number;
-    ppid: number;
-  }[] = [];
-  if (process.platform === "linux") {
-    const read = await Promise.all(
-      (await linuxPids()).map(async (pid) => {
-        const fields = (await linuxStat(pid))?.fields;
-        if (fields?.[12] === undefined) {
-          return;
-        }
-        const used =
-          ((Number(fields[11]) + Number(fields[12])) * 1_000_000) /
-          LINUX_TICKS_PER_SECOND;
-        return {
-          pid,
-          ppid: Number(fields[1]),
-          pgid: Number(fields[2]),
-          cpu: () => used,
-        };
-      })
-    );
-    for (const row of read) {
-      if (row) {
-        rows.push(row);
-      }
-    }
-  } else {
-    for (const info of darwinKinfos()) {
-      rows.push({
-        pid: info.pid,
-        ppid: info.ppid,
-        pgid: info.pgid,
-        cpu: () => darwinCpuMicroseconds(info.pid),
-      });
-    }
-  }
+  const rows = await sharedCpuRows();
   const children = new Map<number, number[]>();
   for (const row of rows) {
     children.set(row.ppid, [...(children.get(row.ppid) ?? []), row.pid]);

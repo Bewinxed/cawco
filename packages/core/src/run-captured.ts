@@ -279,11 +279,15 @@ const awaitGone = async (gone: Fiber.Fiber<unknown>): Promise<void> => {
   );
 };
 
+/** When a watch looks first: most commands (a git read, a lookup) are over by then, and are never looked at. */
+const FIRST_LOOK_MS = 1000;
+
 /**
  * Calls `alive` each beat that a process `times` names (pid to CPU time
  * used) has spent CPU time since the beat before, or a process is there
  * that was not then: work silent by nature is alive while it works. Looks
- * once now, then each `BEAT_MS`; stops when `signal` aborts.
+ * once after {@link FIRST_LOOK_MS}, then each `BEAT_MS`; stops when `signal`
+ * aborts.
  */
 export const watchCpu = (
   times: () => Promise<ReadonlyMap<number, number>>,
@@ -306,8 +310,18 @@ export const watchCpu = (
     look().catch(() => undefined);
   }, BEAT_MS);
   beat.unref();
-  look().catch(() => undefined);
-  signal.addEventListener("abort", () => clearInterval(beat), { once: true });
+  const first = setTimeout(() => {
+    look().catch(() => undefined);
+  }, FIRST_LOOK_MS);
+  first.unref();
+  signal.addEventListener(
+    "abort",
+    () => {
+      clearInterval(beat);
+      clearTimeout(first);
+    },
+    { once: true }
+  );
 };
 
 /**
