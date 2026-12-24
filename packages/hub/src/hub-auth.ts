@@ -789,7 +789,7 @@ export const createHubAuth = ({
 
   /** The paired browser whose cookie a request carries, key or none. */
   const browserOf = (header: HeaderReader, address: string | null) =>
-    ownerCookieTokens(header("cookie"))
+    ownerCookieTokens(header("cookie"), hubId())
       .map((token) => deviceOf(token, address))
       .find((one) => one?.kind === "browser")?.device;
 
@@ -814,7 +814,7 @@ export const createHubAuth = ({
     let reader: Extract<Caller, { kind: "reader" }> | undefined;
     for (const one of [
       sent,
-      ...ownerCookieTokens(header("cookie")).map((cookie) =>
+      ...ownerCookieTokens(header("cookie"), hubId()).map((cookie) =>
         deviceOf(cookie, address)
       ),
     ]) {
@@ -1444,14 +1444,20 @@ export const createHubAuth = ({
     new Elysia()
       // What this request is to the hub, and the mode: every client reads it
       // to know whether to pair. A paired browser's cookie is given to it
-      // again, so its pairing lasts from its latest visit (core `ownerCookie`).
+      // again under this hub's own name, so its pairing lasts from its latest
+      // visit, and one paired up to 0.1.17 moves over (core `ownerCookie`).
       .get("/api/auth", ({ request, server, set }): HubAuthState => {
         const now = state(callerOf(request, addressOf(server, request)));
-        const token = ownerCookieTokens(request.headers.get("cookie")).find(
-          (one) => deviceOf(one, null)?.device.id === now.device?.id
-        );
+        const token = ownerCookieTokens(
+          request.headers.get("cookie"),
+          hubId()
+        ).find((one) => deviceOf(one, null)?.device.id === now.device?.id);
         if (now.device && token) {
-          set.headers["set-cookie"] = ownerCookie(token, secureFor(request));
+          set.headers["set-cookie"] = ownerCookie(
+            token,
+            hubId(),
+            secureFor(request)
+          );
         }
         return now;
       })
@@ -1536,6 +1542,7 @@ export const createHubAuth = ({
             if (polled.token) {
               set.headers["set-cookie"] = ownerCookie(
                 polled.token,
+                hubId(),
                 secureFor(request)
               );
             }
@@ -1578,6 +1585,7 @@ export const createHubAuth = ({
           bind(request, made.device.id, key, false);
           set.headers["set-cookie"] = ownerCookie(
             made.token,
+            hubId(),
             secureFor(request)
           );
           changed();
@@ -1676,6 +1684,7 @@ export const createHubAuth = ({
           if (kind === "browser") {
             set.headers["set-cookie"] = ownerCookie(
               made.token,
+              hubId(),
               secureFor(request)
             );
             return { mode: mode(), device: made.device };

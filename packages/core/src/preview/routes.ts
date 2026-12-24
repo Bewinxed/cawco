@@ -239,7 +239,7 @@ export const PREVIEW_LOCKED_MESSAGE = "cawco:locked";
  * there carries it. `__Secure-`, never `__Host-`: a cookie with a `Domain`
  * can't carry `__Host-` (RFC 6265bis §5.7 step 21).
  */
-export const PREVIEW_PASS_COOKIE = "__Secure-cawco-pass";
+const PREVIEW_PASS_COOKIE = "__Secure-cawco-pass";
 
 /**
  * The same pass on a preview origin's own port reached over plain http (a
@@ -248,7 +248,21 @@ export const PREVIEW_PASS_COOKIE = "__Secure-cawco-pass";
  * entry opens every preview port the host serves. Over https a port takes
  * {@link PREVIEW_PASS_COOKIE}, on its host alone.
  */
-export const PREVIEW_PORT_PASS_COOKIE = "cawco-preview-pass";
+const PREVIEW_PORT_PASS_COOKIE = "cawco-preview-pass";
+
+/**
+ * The person's pass cookie as hub `hubId` sets it, `Secure`
+ * ({@link PREVIEW_PASS_COOKIE}) or over plain http
+ * ({@link PREVIEW_PORT_PASS_COOKIE}): named for its hub, as the owner cookie
+ * is (core hub-auth.ts), so two hubs on one host never take each other's
+ * place.
+ */
+export const personPassCookie = (hubId: string, secure: boolean): string =>
+  `${secure ? PREVIEW_PASS_COOKIE : PREVIEW_PORT_PASS_COOKIE}-${hubId}`;
+
+const PERSON_PASS = /^(?:__Secure-cawco-pass|cawco-preview-pass)(?:-.+)?$/u;
+/** Whether `name` is a person's pass cookie, any hub's, or one from before each hub named its own (up to 0.1.17). Its token says whose it is. */
+export const isPersonPass = (name: string): boolean => PERSON_PASS.test(name);
 
 /** A ticket into the previews for the device or browser that asked: single-use, and spent by `expiresAt` (ms epoch). */
 export interface PreviewTicket {
