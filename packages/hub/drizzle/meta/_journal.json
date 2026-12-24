@@ -3914,6 +3914,13 @@
       "when": 1798154788250,
       "tag": "0566_spawn_owed_by_machine",
       "breakpoints": true
+    },
+    {
+      "idx": 567,
+      "version": "6",
+      "when": 1798156342493,
+      "tag": "0567_spend_off_the_index",
+      "breakpoints": true
     }
   ]
 }
