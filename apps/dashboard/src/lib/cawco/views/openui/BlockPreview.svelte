@@ -14,8 +14,8 @@
   <id>/`, preview/page-source.ts, as the Decisions tab and Files load a
   page): another origin than the dashboard's, so its HTML runs in its own
   sandbox, as every page artifact does. Its frame is greeted as every host
-  greets a page (`cawco:hello`, the dashboard's theme), and a frame its
-  origin turns away goes through the entry once, which lands it at its page.
+  greets a page (`cawco:hello`, the dashboard's theme), and one its origin
+  turns away loads again once the browser is entered beside it.
 
   It loads only once its block draws (TranscriptBlock draws a block as it
   nears the view). Sized by its agent it takes that room, unsized the
@@ -48,7 +48,7 @@
   import FrameDown from "../../preview/FrameDown.svelte";
   import { type Down, hearDown } from "../../preview/frame-down";
   import LoneFrame from "../../preview/LoneFrame.svelte";
-  import { enterFrame, turnedAwayWords } from "../../preview/pass";
+  import { enterBeside, turnedAwayWords } from "../../preview/pass";
   import { blockActsHere } from "../../transcript/block-acts.svelte";
   import BlockDesign from "./BlockDesign.svelte";
   import BlockPreviewFrame from "./BlockPreviewFrame.svelte";
@@ -236,7 +236,7 @@
     )
   );
 
-  // Turned away by its origin, it goes through the entry once, which lands it at its page.
+  // Turned away by its origin, the browser is entered beside it once, and the page loads again.
   $effect(() => {
     const at = served;
     if (!at) {
@@ -258,14 +258,12 @@
         return;
       }
       turned = true;
-      enterFrame(at.origin, new URL(at.src).pathname).then((entry) => {
-        if ("refused" in entry) {
-          problem = entry.refused;
-        } else if (entry.url === null) {
+      enterBeside(at.origin).then((refused) => {
+        if (refused === null) {
           entered = true;
           loads += 1;
-        } else if (frame) {
-          frame.src = entry.url;
+        } else {
+          problem = refused;
         }
       });
     };

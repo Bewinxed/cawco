@@ -95,8 +95,9 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { gatedLineScript } from "@cawco/core/browser-gate";
+import { loadOf } from "@cawco/core/page-writes";
 import {
-  LOAD_MARK_PARAM,
+  markedPlace,
   PREVIEW_ENTER_PATH,
   PREVIEW_LOCKED_MESSAGE,
   PREVIEW_PASS_COOKIE,
@@ -178,7 +179,7 @@ type TicketBody = z.infer<typeof TicketBodySchema>;
 const LoadBodySchema = TicketBodySchema.extend({
   /** The artifact it loads, where the hub was asked for that one's address. */
   a: z.string().optional(),
-  /** The dashboard loads it in a frame no other window reaches (core page-writes.ts), as it said on asking. */
+  /** It loads where no other window reaches it (core page-writes.ts): in the dashboard's frame, as it said on asking, or in the app's web view. */
   alone: z.boolean().optional(),
   /** The one origin (its key) it is for: where the entry sends the browser on to, or the artifact's address. */
   o: z.string().optional(),
@@ -584,7 +585,7 @@ export const keptOpened = (
     : null;
 };
 
-/** `next` as a path on the request's own origin; one that leaves it, or names the entry, is the root. */
+/** `next` as a path on the request's own origin, less the load it was asked at (core `underLoad`: the app enters again at the address its last load was sent to); one that leaves it, or names the entry, is the root. */
 const placeOf = (url: URL, next: string): string => {
   if (!next.startsWith("/") || next.startsWith("//") || next.includes("\\")) {
     return "/";
@@ -593,7 +594,7 @@ const placeOf = (url: URL, next: string): string => {
   if (at.origin !== url.origin || at.pathname === PREVIEW_ENTER_PATH) {
     return "/";
   }
-  return `${at.pathname}${at.search}${at.hash}`;
+  return `${loadOf(at.pathname)?.place ?? at.pathname}${at.search}${at.hash}`;
 };
 
 const LOCKED_WORDS =
@@ -693,8 +694,15 @@ export const enter = (
   const secure = secureFor(request, lock);
   const pass = passFor(request, spending, now, secure);
   // The person's entry marks the load it sends the browser on to as theirs.
+  // One that shows no page key is the app's, whose web view opens no window that could hold its page (PreviewController.swift), or a trusted hub's.
   const mark =
-    "session" in spending ? null : mintLoadMark(spending, { origin: key }, now);
+    "session" in spending
+      ? null
+      : mintLoadMark(
+          spending,
+          { alone: spending.page === null, origin: key },
+          now
+        );
   // The person's live pass the browser presents stays: an entry made beside
   // it (another tab, another origin of the same host) spends its ticket and
   // sets nothing, so no tab's entry rotates the pass another tab holds.
@@ -749,15 +757,11 @@ const entered = (
   if (next === null) {
     return new Response(null, { status: 204, headers: all });
   }
-  const place = new URL(placeOf(url, next), url.origin);
-  if (mark !== null) {
-    place.searchParams.set(LOAD_MARK_PARAM, mark);
-  }
   return new Response(null, {
     status: 302,
     headers: {
       ...all,
-      location: `${place.pathname}${place.search}${place.hash}`,
+      location: markedPlace(url.origin, placeOf(url, next), mark ?? undefined),
     },
   });
 };

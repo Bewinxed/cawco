@@ -2,10 +2,11 @@
  * An iframe no window but this one can name (core page-writes.ts): it stands
  * in a closed shadow root, whose frames `window.frames` lists for no one
  * (HTML Standard, "document-tree child navigables"), and under a name with a
- * part nobody can guess, so `open("", name)` finds it for no page either. On
- * plain http, where a browser cuts no window off from another, it is also
- * made anew for each address it loads: a window an earlier page in it opened
- * holds the element that page stood in, and that one is gone.
+ * part nobody can guess, so `open("", name)` finds it for no page either. It
+ * is made anew for each address it loads: a window an earlier page in it
+ * opened holds the element that page stood in, on every address (measured on
+ * plain http and on localhost, whose opener policy leaves a frame's own
+ * popups their opener), and that one goes once the next page is in.
  *
  * Its host is what the page's own document knows of it: the element that
  * takes its classes and has the focus while the frame does. {@link frameIn}
@@ -13,7 +14,6 @@
  */
 
 import { type FramePlace, framePlaceName } from "@cawco/core/page-wire";
-import { vouchesNone } from "@cawco/core/page-writes";
 import { untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { newId } from "./id";
@@ -32,8 +32,8 @@ const LONE_FRAME = "data-lone-frame";
 /** The frame fills its host, which stands it where it goes. */
 const FILLS =
   "position:absolute;inset:0;display:block;width:100%;height:100%;border:0";
-/** Each load takes a new element where a browser keeps every window that ever held one. */
-const FRESH = typeof location !== "undefined" && vouchesNone(location.origin);
+/** How long the page before stands under one that never loads, ms. Our call. */
+const GONE_AFTER_MS = 10_000;
 
 const frames = new WeakMap<Element, HTMLIFrameElement>();
 
@@ -112,7 +112,8 @@ const setAll = (
 /**
  * Stands such a frame in the box it is attached to, following `attributes`:
  * the one `ahead` hands over, moved in as it runs, else a new one. `made`
- * hears each element, the first and every one after it; `loaded`, each load.
+ * hears each element, and whether it stands in place of another, whose page
+ * is left drawn until this one's loads; `loaded`, each load.
  */
 export const loneFrame =
   (
@@ -124,7 +125,7 @@ export const loneFrame =
     }: {
       ahead?: (src: string) => (LoneFrameHeld & { src: string }) | undefined;
       loaded: () => void;
-      made: (node: HTMLIFrameElement) => void;
+      made: (node: HTMLIFrameElement, again: boolean) => void;
     }
   ): Attachment =>
   (box) => {
@@ -148,12 +149,14 @@ export const loneFrame =
     const follow = () => {
       const { host: onHost, place, src: to, ...onFrame } = attributes();
       const another = to !== src;
-      const remade = another && src !== null && FRESH;
-      if (remade) {
-        node.remove();
+      const before = another && src !== null ? node : null;
+      if (before) {
         node = document.createElement("iframe");
         own = newId();
         stands();
+        const gone = () => before.remove();
+        node.addEventListener("load", gone, { once: true });
+        setTimeout(gone, GONE_AFTER_MS);
       }
       node.style.cssText = FILLS;
       setAll(host, onHost);
@@ -162,15 +165,16 @@ export const loneFrame =
         src = to;
         node.src = to;
       }
-      if (remade) {
-        root.append(node);
-        untrack(() => made(node));
+      if (before) {
+        // Under the page before it, till it loads: the later of two stands over.
+        root.prepend(node);
+        untrack(() => made(node, true));
       }
     };
     // Its address is on it before it stands: a frame with none loads a blank page first.
     untrack(follow);
     moveInto(box, host);
-    untrack(() => made(node));
+    untrack(() => made(node, false));
     $effect.pre(follow);
     return () => host.remove();
   };

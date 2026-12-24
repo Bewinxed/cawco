@@ -64,12 +64,14 @@
  * On a plain http address ({@link vouchesNone}) a browser sends no Fetch
  * Metadata and keeps no opener policy, so the dashboard keeps the page's
  * window itself, and says so. Every frame it loads a page that takes answers
- * in stands alone (dashboard lone-frame.svelte.ts): in a closed shadow root, so no
- * window lists it, under a name no other can guess, and there a new element
- * for each load, so what an earlier page of it opened holds a dead window.
- * The mark it asks the hub for says the load stands so (`alone`), and there
- * a load is ticketed by such a mark alone, for the one origin it was minted
- * for: no top-level load, none that came by an entry, none unmarked. Nothing
+ * in stands alone (dashboard lone-frame.svelte.ts), as it does on every
+ * address: in a closed shadow root, so no window lists it, under a name no
+ * other can guess, a new element for each load, so what an earlier page of
+ * it opened holds a dead window. The mark it asks the hub for says the load
+ * stands so (`alone`), and on plain http a load is ticketed by such a mark
+ * alone, for the one origin it was minted for: no tab's, none unmarked. The
+ * Apple app's web view opens no window that could hold its page, so its
+ * entry's mark says so too. Nothing
  * that opened the dashboard, no window left over on that port, and no other
  * program's page there reaches the page before its overlay.
  *
@@ -80,10 +82,10 @@
  * Chromium 160). A path no one has seen is asked of this server.
  *
  * A tab of its own is sent on to the artifact's tab on the dashboard
- * (serve.ts `toFramedTab`). The Apple app's page and a trusted hub's keep
- * their comments there with no key, a script's too; the app's page is its
- * own host, in the page's own realm (PreviewController.swift `host`), so what
- * it says there is believed.
+ * (serve.ts `toFramedTab`).
+ *
+ * The Apple app's page is its own host, in the page's own realm
+ * (PreviewController.swift `host`), so what it says there is believed.
  */
 
 const LOOPBACK = /^(?:localhost|.+\.localhost|127(?:\.\d+){3}|\[::1\])$/u;

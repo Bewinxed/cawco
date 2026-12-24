@@ -673,14 +673,11 @@ const canvasProblem = (change: Change): string | null => {
 
 /**
  * What a client may not write, each with the words that refuse it: a pick
- * (`state`), and the person's words on a comment ({@link wordsWritten});
- * none for a page reached where a browser can't vouch for its loads (a
- * plain http address: core page-writes.ts), whose comments stand as they
- * came.
+ * (`state`), and the person's words on a comment ({@link wordsWritten}).
  */
 export interface Refuses {
   picks: string;
-  words: string | null;
+  words: string;
 }
 
 /** An agent's browser writes no pick and no comment: both are the person's alone (hub person-acts.ts). */
@@ -754,7 +751,7 @@ const refusedProblem = (
   if (refuses && pickWritten(change)) {
     return refuses.picks;
   }
-  return refuses?.words && wordsWritten(change) ? refuses.words : null;
+  return refuses && wordsWritten(change) ? refuses.words : null;
 };
 
 /** Why a person's update may not be kept; null when it may. */

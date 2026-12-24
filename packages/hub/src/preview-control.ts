@@ -9,11 +9,7 @@
 import type { ArtifactKind } from "@cawco/core/artifact-kinds";
 import { boundedRead } from "@cawco/core/effect/bounded";
 import type { PageFaultReport } from "@cawco/core/page-faults";
-import {
-  vouchesNone,
-  WRITE_KEY_HEADER,
-  WRITE_KEY_PARAM,
-} from "@cawco/core/page-writes";
+import { WRITE_KEY_HEADER, WRITE_KEY_PARAM } from "@cawco/core/page-writes";
 import {
   PREVIEW_ENTER_PATH,
   PREVIEW_ERRORS_PATH,
@@ -27,7 +23,7 @@ import { Context, Deferred, Effect, Layer } from "effect";
 import { Elysia, ElysiaStatus, problem } from "elysia";
 import { problemResponse } from "elysia/error";
 import type { ArtifactDocuments } from "./artifact-documents";
-import { AGENT_REFUSES, type Refuses, UNKEYED_REFUSES } from "./artifacts/gate";
+import { AGENT_REFUSES, UNKEYED_REFUSES } from "./artifacts/gate";
 import type { artifactPictures, artifactSend } from "./artifacts/page-posts";
 import {
   ARTIFACT_PATH,
@@ -293,29 +289,6 @@ const sendRefused = (
         code: "person-act",
         detail: pageWritesWords.unkeyedSend,
       });
-};
-
-/**
- * What the doc socket of a page of artifact `artifactId` may not write, by
- * the write key it carries. Where a browser vouches for no load (core
- * `vouchesNone`, read off the address the preview server was reached at,
- * never the client's own `Origin`), the app's page and a trusted hub's write
- * comments with none; a paired browser's need a key there too, for its pass
- * is sent to every port of its host.
- */
-const unkeyed = (
-  keyed: boolean,
-  reached: string | undefined,
-  keyring: WriteKeyring
-): { refuses?: Refuses } => {
-  if (keyed) {
-    return {};
-  }
-  const words =
-    keyring === null && !!reached && vouchesNone(new URL(reached).origin);
-  return {
-    refuses: words ? { ...UNKEYED_REFUSES, words: null } : UNKEYED_REFUSES,
-  };
 };
 
 /** A relayed request as the browser sent it: its address restored, and the lock it met. */
@@ -631,13 +604,10 @@ export const previewControlRoutes = (
             // A page's socket writes the person's picks and words only with
             // its write key, which its overlay's worker alone holds (core
             // page-writes.ts).
-            ...(ws.query[VIEWER_PARAM] === AGENT_VIEWER
+            ...(ws.query[VIEWER_PARAM] === AGENT_VIEWER ||
+            writesWith(artifact, ws.query[WRITE_KEY_PARAM], keyring)
               ? {}
-              : unkeyed(
-                  writesWith(artifact, ws.query[WRITE_KEY_PARAM], keyring),
-                  ws.headers[REACHED_HEADER],
-                  keyring
-                )),
+              : { refuses: UNKEYED_REFUSES }),
           },
           send: (message) => ws.send(message),
           close: (code, reason) => ws.close(code, reason),

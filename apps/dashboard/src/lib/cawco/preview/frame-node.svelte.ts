@@ -31,9 +31,9 @@ export const frameNode = (
       return taken;
     },
     loaded: () => frame.loadedHere(),
-    made: (node) => {
+    made: (node, again) => {
       frame.iframe = node;
-      frame.made();
+      frame.made(again);
       const ahead = taken;
       taken = undefined;
       if (ahead) {
