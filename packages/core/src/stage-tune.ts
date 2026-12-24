@@ -1909,6 +1909,10 @@ const TUNE_FAMILIES: Record<TuneScale, RegExp> = {
   shadow: /^--shadow-[\w-]+$/u,
 };
 
+/** Whether custom property `name` names a family of some scale's steps ({@link familySteps}). */
+export const isFamilyStep = (name: string): boolean =>
+  Object.values(TUNE_FAMILIES).some((family) => family.test(name));
+
 const LEADING_DASHES = /^--/u;
 
 /** A scale's steps among the custom properties the page's sheets declare (`declared`): those that name its family, each called by its name less the dashes. */
