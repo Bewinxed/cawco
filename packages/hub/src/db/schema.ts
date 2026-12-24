@@ -2525,6 +2525,30 @@ export const workItemOutputs = sqliteTable(
 );
 
 /**
+ * Each landing of a work item, in order: an item reopened by a follow-up
+ * lands again, and its row (`work_items.landed_*`) holds the newest alone.
+ * What the attempt landed is all of them: its reviewer reads each
+ * (acceptance-check.ts), and each is its task's own build (design-system.ts
+ * `ownLandings`). Filled for a landing from before this table with the one
+ * its item kept.
+ */
+export const workItemLandings = sqliteTable(
+  "work_item_landings",
+  {
+    itemId: text("item_id")
+      .notNull()
+      .references(() => workItems.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull(),
+    sha: text("sha").notNull(),
+    /** The base commit it was rebased onto; null for a push to a branch of its own. */
+    onto: text("onto"),
+    /** When it landed; null where its item kept no time. */
+    at: timestamp("at"),
+  },
+  (table) => [primaryKey({ columns: [table.itemId, table.seq] })]
+);
+
+/**
  * What an attempt at a task was dispatched on (dispatch.ts): each card or
  * pin its task waited on, its own or its parts' chain's, and the value it
  * settled with then (task-waits.ts `value`), one row each, read in the order
