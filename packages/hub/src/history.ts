@@ -726,7 +726,7 @@ export const createHistory = (ctx: HistoryContext) => {
     transcript: SessionMessage[]
   ): void => {
     if (!(row.title || row.derivedTitle)) {
-      const first = ctx.firstTurnOf(transcript);
+      const first = ctx.firstTurnOf(transcript, row);
       if (first) {
         ctx.nameFromFirstTurn(row.id, first);
       }

@@ -9,6 +9,7 @@
  */
 
 import { derivedName } from "@cawco/providers/derived-name";
+import { readMarkerTag } from "./injected";
 import { shortId } from "./short-id";
 import { saidIn } from "./transcript-rules";
 
@@ -75,6 +76,22 @@ export function deriveTitleFromFirstMessage(raw: string): string {
     .trim();
   return derivedName(cleaned);
 }
+
+/**
+ * Whether message `raw` may name the session that reads it, by its own work:
+ * the person's words, or a hand-off from one of `askers` (the sessions whose
+ * work it does, by short id), its brief. Another session's word, or CawCo's
+ * on its behalf (a report, an ask, a rule), is theirs.
+ */
+export const namesItsReader = (
+  raw: string,
+  askers: readonly string[]
+): boolean => {
+  const tag = readMarkerTag(raw);
+  return (
+    !tag || (tag.kind === "handoff" && askers.includes(tag.fields.short ?? ""))
+  );
+};
 
 /**
  * What a session is called, wherever it is named — the tab strip, the session

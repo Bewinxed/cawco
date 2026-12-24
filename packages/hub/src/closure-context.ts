@@ -548,7 +548,10 @@ export interface ClosureContext {
     instanceId: string,
     said: { uuid?: unknown; content?: unknown }
   ) => { row: PublicInstanceRow; uuid: string; content: string } | undefined;
-  firstTurnOf: (transcript: unknown[]) => string | undefined;
+  firstTurnOf: (
+    transcript: unknown[],
+    row: InstanceRow | undefined
+  ) => string | undefined;
   fleetChanged: (why?: string) => void;
   fleetMcp: FleetMcp;
   fleetSyncs: FleetSync;
