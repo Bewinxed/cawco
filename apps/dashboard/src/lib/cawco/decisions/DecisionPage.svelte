@@ -357,24 +357,24 @@
         {/if}
       </SkeletonOf>
     {:else if !read || read.artifactId}
-      <!-- The live page's frame, its bones while the page is read. -->
+      <!-- The live page's frame, from the list's own word of which page it is: its address is asked beside its read, not after it. -->
       <SkeletonOf
         label={waitWords.decisionPage}
         bones={pageBones}
         class="flex-auto"
         column
         fill
-        loading={read === null}
+        loading={!shown?.artifactId}
         place="decisions:page"
       >
-        {#if read?.artifactId}
+        {#if shown?.artifactId}
           <PageFrame
-            artifactId={read.artifactId}
+            artifactId={shown.artifactId}
             {card}
             insetBottom={pageInset}
             bind:line={pageLine}
-            name={read.name}
-            title={read.title}
+            name={shown.name}
+            title={shown.title}
           />
         {/if}
       </SkeletonOf>

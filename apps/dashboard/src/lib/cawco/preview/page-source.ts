@@ -14,8 +14,8 @@
 import {
   type ArtifactAddress,
   markedPlace,
-  PREVIEW_CLEAR_PATH,
   previewRoute,
+  readyUrl,
 } from "@cawco/core/preview/routes";
 import { decisionsWords } from "@cawco/core/words/decisions";
 import { previewWords } from "@cawco/core/words/preview";
@@ -55,16 +55,17 @@ export async function pageSource(
 }
 
 /**
- * `address`, asked for one load, once the browser let go of what it kept for
- * its origin (core `PREVIEW_CLEAR_PATH`); any other as it is. An origin that
- * doesn't answer says so as its frame loads.
+ * `address` once this browser is ready to load there (core `readyUrl`): let
+ * in, and let go of what it kept for an origin made for the load. An origin
+ * that doesn't answer says so as its frame loads.
  */
-const cleared = async (address: ArtifactAddress): Promise<ArtifactAddress> => {
-  const origin = address.once && previewRoute(address, location)?.origin;
-  if (origin) {
-    await heldFetch(`${origin}${PREVIEW_CLEAR_PATH}`, {
+const readied = async (address: ArtifactAddress): Promise<ArtifactAddress> => {
+  const origin = previewRoute(address, location)?.origin;
+  const ready = origin ? readyUrl(address, origin) : null;
+  if (ready !== null) {
+    await heldFetch(ready, {
       mode: "no-cors",
-      // Sent with none, Chromium clears nothing.
+      // Its answer sets the pass; and sent with none, Chromium lets go of nothing.
       credentials: "include",
       cache: "no-store",
     }).catch(() => undefined);
@@ -86,7 +87,7 @@ async function addressAt(
     return { problem: previewWords.notOpenedLine };
   }
   return asked.ok
-    ? { address: await cleared(asked.value) }
+    ? { address: await readied(asked.value) }
     : { problem: hubRefusal(asked.refused).message };
 }
 

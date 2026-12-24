@@ -82,10 +82,14 @@
  *
  * Wherever no certificate says whose a port is, this machine's own addresses
  * among them ({@link anyonesPort}), the secrets of a load stand in the path
- * ({@link LOAD_PATH}), and its overlay with them: a program that held the port before may have left its
+ * ({@link LOAD_PATH}): a program that held the port before may have left its
  * own answers in the browser's cache there, for good, and one kept with
  * `No-Vary-Search: params` answers any query of its path (measured on
- * Chromium 160). A path no one has seen is asked of this server.
+ * Chromium 160). A path no one has seen is asked of this server. A page
+ * artifact's overlay, the same for every load, is kept by the browser at an
+ * origin that stays, and runs only where it is the one the page's tag names by
+ * its hash; any other is passed over for the one at the load's own path
+ * (preview proxy.ts `keptOverlay`).
  *
  * A tab of its own is sent on to the artifact's tab on the dashboard
  * (serve.ts `toFramedTab`).
@@ -114,8 +118,8 @@ export const anyonesPort = (origin: string): boolean =>
   URL.parse(origin)?.protocol === "http:";
 /**
  * On http ({@link anyonesPort}), what a load's one-time secret, its
- * mark or its ticket, is put before ({@link underLoad}): the page, its
- * overlay and its key script each at a path no cache holds. The preview
+ * mark or its ticket, is put before ({@link underLoad}): the page, its key
+ * script and the overlay it falls back on each at a path no cache holds. The preview
  * server takes it off as it reads a request, and the overlay takes it off
  * the page's address before any script of the page's runs.
  */

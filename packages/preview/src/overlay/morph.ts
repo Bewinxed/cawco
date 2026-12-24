@@ -103,6 +103,12 @@ export function morphPage(
   // Parsed whole, as the browser parsed the page: idiomorph takes text that
   // closes no html tag for a fragment, and has no html element to morph into.
   const next = new DOMParser().parseFromString(html, "text/html");
+  // The overlay's tag there is another address of the one that runs (hub document.ts `composePage`): put in, it would run it again.
+  for (const script of [...next.scripts]) {
+    if (kept(script)) {
+      script.remove();
+    }
+  }
   Idiomorph.morph(document.documentElement, next.documentElement, {
     morphStyle: "outerHTML",
     head: { style: "morph" },

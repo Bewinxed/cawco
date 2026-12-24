@@ -8,6 +8,7 @@ import type { ControlRefusal } from "@cawco/core/frames";
 import {
   KEYED_DATA,
   underLoad,
+  WRITE_KEY_GLOBAL,
   WRITE_KEY_SCRIPT_PATH,
   WRITE_TICKET_PARAM,
 } from "@cawco/core/page-writes";
@@ -204,6 +205,13 @@ async function scriptKey(
   keyed.set(script, { text, key });
   return key;
 }
+
+/** `script`'s whole text as it is now, as a tag's `integrity` names it: a browser runs nothing else from that tag. */
+export const scriptIntegrity = async (
+  script: PreviewScript,
+  parents: readonly string[]
+): Promise<string> =>
+  `sha256-${new Bun.CryptoHasher("sha256").update(await scriptText(script, parents)).digest("base64")}`;
 
 /** `script`'s address at its key now, which a page's tag names ({@link keyOverlay}). */
 export const keyedScriptPath = async (
@@ -646,6 +654,36 @@ export function injectOverlay(
   const at = overlayAt(html);
   return html.slice(0, at) + GUTTER_FLOOR + tag + html.slice(at);
 }
+
+/**
+ * `page` ({@link injectOverlay}, its overlay at `own`) with that tag at `at`,
+ * where the browser keeps it between loads, run only where it is `integrity`'s.
+ * Where it isn't (another program's file kept there from when it held the
+ * port, one from a moment before a dashboard's address joined the script, a
+ * load that failed), the line after it writes the tag again at `own`, the
+ * page's own origin's, before the key script and any of the page's: the
+ * witness's setter says whether the overlay ran.
+ */
+export const keptOverlay = (
+  page: string,
+  own: string,
+  at: string,
+  integrity: string
+): string => {
+  const start = page.indexOf(`<script src="${own}"`);
+  if (start === -1) {
+    return page;
+  }
+  const end = page.indexOf("</script>", start) + "</script>".length;
+  const tag = page
+    .slice(start, end)
+    .replace(
+      `src="${own}"`,
+      `crossorigin integrity="${integrity}" src="${at}"`
+    );
+  const again = `<script>if(!Object.getOwnPropertyDescriptor(window,${JSON.stringify(WRITE_KEY_GLOBAL)})?.set){const t=document.currentScript.previousElementSibling.cloneNode();t.removeAttribute("integrity");t.removeAttribute("crossorigin");t.setAttribute("src",${JSON.stringify(own)});document.write(t.outerHTML)}</script>`;
+  return page.slice(0, start) + tag + again + page.slice(end);
+};
 
 /*
  * A static folder's files at one state of the folder: `/__cawco/v/<key>/<path>`
