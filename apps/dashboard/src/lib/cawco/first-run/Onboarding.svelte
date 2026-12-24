@@ -42,7 +42,7 @@
   import AgentInstall from "./AgentInstall.svelte";
   import FolderCards from "./FolderCards.svelte";
   import Headline from "./Headline.svelte";
-  import { Onboarding } from "./onboarding.svelte";
+  import { Onboarding } from "./onboarding-flow.svelte";
   import RequestField from "./RequestField.svelte";
   import SignInStep from "./SignInStep.svelte";
   import SignInWays from "./SignInWays.svelte";

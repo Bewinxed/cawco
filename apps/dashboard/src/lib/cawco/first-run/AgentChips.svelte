@@ -14,7 +14,7 @@
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
   import HarnessLogo from "../HarnessLogo.svelte";
   import type { FoundAgent } from "./found";
-  import type { Onboarding } from "./onboarding.svelte";
+  import type { Onboarding } from "./onboarding-flow.svelte";
 
   let { flow }: { flow: Onboarding } = $props();
 

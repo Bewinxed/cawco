@@ -2,7 +2,7 @@
 version: 1
 slug: "src-lib-cawco-first-run-onboarding-svelte"
 primary_target: "src/lib/cawco/first-run/Onboarding.svelte"
-related_targets: ["src/lib/cawco/first-run/onboarding.svelte.ts","src/lib/cawco/first-run/SignInStep.svelte","src/lib/cawco/first-run/FolderCards.svelte","src/lib/cawco/first-run/AgentInstall.svelte","src/lib/cawco/accounts/signin.svelte.ts"]
+related_targets: ["src/lib/cawco/first-run/onboarding-flow.svelte.ts","src/lib/cawco/first-run/SignInStep.svelte","src/lib/cawco/first-run/FolderCards.svelte","src/lib/cawco/first-run/AgentInstall.svelte","src/lib/cawco/accounts/signin.svelte.ts"]
 ---
 
 # A new hub's onboarding

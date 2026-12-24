@@ -18,7 +18,7 @@
   import CardRows from "./CardRows.svelte";
   import { type FoundFolder, parentOf, underHome } from "./found";
   import OtherFolder from "./OtherFolder.svelte";
-  import type { Onboarding } from "./onboarding.svelte";
+  import type { Onboarding } from "./onboarding-flow.svelte";
 
   let {
     flow,

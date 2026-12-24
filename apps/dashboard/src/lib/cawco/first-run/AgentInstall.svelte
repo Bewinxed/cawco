@@ -11,7 +11,7 @@
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
   import HarnessLogo from "../HarnessLogo.svelte";
   import { installable } from "./found";
-  import type { Onboarding } from "./onboarding.svelte";
+  import type { Onboarding } from "./onboarding-flow.svelte";
 
   let { flow }: { flow: Onboarding } = $props();
   const kinds = $derived(flow.machine ? installable(flow.machine) : []);
