@@ -61,6 +61,7 @@ import { asThrown, fromPromise } from "./rejected";
 import { type ServerReach, serverRequest, serverSocket } from "./server-dial";
 import {
   networkOf,
+  servedPort,
   sourceEnded,
   sourceUp,
   sourceViewer,
@@ -736,6 +737,8 @@ async function start(
   const { port, workspace, stage, serve } = options;
   const source = portSource(port, { workspace, stage, serve });
   const restarts = stagedSource(source);
+  /** The source at the port it is served on now (stage.ts `servedPort`). */
+  const servedNow = () => ({ ...source, port: servedPort(source) });
   /** A server that stopped, as the proxy's own page says it: one a stage serves is started again by itself, any other only by hand. */
   const serverDown = (why: string): Response =>
     downResponse(
@@ -923,27 +926,6 @@ async function start(
     // A hub the app passes it on to records no origin of it (core
     // `dashboardOriginOf`): the page's is the address given just below.
     asked.set(PREVIEW_RELAYED_HEADER, "1");
-    asked.set("host", `localhost:${source.port}`);
-    for (const name of FORWARDING_HEADERS) {
-      asked.delete(name);
-    }
-    if (asked.has("origin")) {
-      asked.set("origin", `http://localhost:${source.port}`);
-    }
-    // The page's own Referer names the preview origin: the dev server
-    // hears it as its own address, as it does the Host and Origin.
-    const referer = asked.get("referer");
-    if (referer) {
-      try {
-        const ref = new URL(referer);
-        asked.set(
-          "referer",
-          `http://localhost:${source.port}${ref.pathname}${ref.search}`
-        );
-      } catch {
-        asked.delete("referer");
-      }
-    }
     asked.set("accept-encoding", "identity");
     // A socket into a stage that isn't live is refused at once, its
     // wake started and not waited on: held, it held every socket of
@@ -961,9 +943,32 @@ async function start(
     if (asleep) {
       return asleep;
     }
+    // Read once its stage stands: a start moves it off a port another program holds.
+    const served = servedNow();
+    asked.set("host", `localhost:${served.port}`);
+    for (const name of FORWARDING_HEADERS) {
+      asked.delete(name);
+    }
+    if (asked.has("origin")) {
+      asked.set("origin", `http://localhost:${served.port}`);
+    }
+    // The page's own Referer names the preview origin: the dev server
+    // hears it as its own address, as it does the Host and Origin.
+    const referer = asked.get("referer");
+    if (referer) {
+      try {
+        const ref = new URL(referer);
+        asked.set(
+          "referer",
+          `http://localhost:${served.port}${ref.pathname}${ref.search}`
+        );
+      } catch {
+        asked.delete("referer");
+      }
+    }
     let upstream: ServerReach;
     try {
-      upstream = await upstreamOf(instanceId, source);
+      upstream = await upstreamOf(instanceId, served);
     } catch (error) {
       if (error instanceof WorkspaceDown) {
         previewFailed(
@@ -979,7 +984,7 @@ async function start(
     }
     const at = `${url.pathname}${url.search}`;
     if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
-      const ws = serverSocket(upstream, source.port, at);
+      const ws = serverSocket(upstream, served.port, at);
       const socketRefused = await upgradePreview(request, server, ws, asked, {
         hop: "agent listener",
         instanceId,
@@ -990,8 +995,8 @@ async function start(
       });
       return socketRefused && socketRefusal(socketRefused);
     }
-    const ask = (): Promise<Response> => {
-      const { url: to, via } = serverRequest(upstream, source.port, at);
+    const askAt = (reach: ServerReach, on: number): Promise<Response> => {
+      const { url: to, via } = serverRequest(reach, on, at);
       return fetch(to, {
         method: request.method,
         headers: asked,
@@ -1001,7 +1006,7 @@ async function start(
       });
     };
     try {
-      response = await ask();
+      response = await askAt(upstream, served.port);
     } catch (error) {
       // Nothing answered: the workspace closed under it, or its server is down.
       const network = networkOf(source);
@@ -1014,12 +1019,15 @@ async function start(
         await closeBridge(instanceId);
         return downResponse("workspace", 503);
       }
-      const again = await afterRestart(request, ask);
+      const again = await afterRestart(request, async () => {
+        const now = servedNow();
+        return await askAt(await upstreamOf(instanceId, now), now.port);
+      });
       if (again?.kind === "refused") {
         return again.answer;
       }
       if (again?.kind !== "answered") {
-        const why = await unanswered(source, error);
+        const why = await unanswered(servedNow(), error);
         previewFailed("agent listener", instanceId, why);
         return serverDown(why);
       }
@@ -1042,10 +1050,10 @@ async function start(
     if (location) {
       // A redirect back to the app itself, under any loopback name, has
       // to stay inside the proxy: the browser's loopback is not this one.
-      const target = new URL(location, `http://localhost:${source.port}/`);
+      const target = new URL(location, `http://localhost:${served.port}/`);
       if (
         LOOPBACK.has(target.hostname) &&
-        Number(target.port || 80) === source.port
+        Number(target.port || 80) === served.port
       ) {
         headers.set(
           "location",
