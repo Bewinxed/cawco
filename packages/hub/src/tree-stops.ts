@@ -202,7 +202,11 @@ export const createTreeStops = ({ db, end, workItems }: TreeStopDeps) => {
   /** `row`'s session ended: its item takes its final state, its row goes, and the root reports. */
   const settle = (row: TreeStopRow): void => {
     const [session] = db.getInstancesByIds([row.instanceId]);
-    const workItemId = session?.workItemId ?? null;
+    // A session whose row is gone names no item: the live one still names it.
+    const workItemId =
+      session?.workItemId ??
+      db.liveWorkItems().find((one) => one.instanceId === row.instanceId)?.id ??
+      null;
     workItems.stopConfirmed({ workItemId }, row.by);
     db.treeStops.drop(row.instanceId);
     const item = workItemId ? db.workItem(workItemId) : undefined;

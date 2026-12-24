@@ -982,6 +982,9 @@ const BUDGET_SWEEP_MS = 30_000;
 
 /** Why a live item whose session row no longer exists fails. */
 const SESSION_GONE = "its session is gone";
+/** Why a live item failed whose session's row names other work, or none: only that session could have finished it. */
+const SESSION_MOVED_ON =
+  "its session went on to other work without finishing it";
 /** A session row in `error` that kept no words for why. */
 const SESSION_FAILED_UNSAID =
   "Its session failed, and its machine sent no words for why.";
@@ -1461,12 +1464,11 @@ const FAILED_TURN_HOLDS = TURN_HOLDS.filter(
   (hold) => hold !== "waiting" && hold !== "verifying"
 );
 
-/** What leaves a live item that has a session row as the sessions' follow finds it: its custody undecided, its landing, its session moved on. */
+/** What leaves a live item that has a session row as the sessions' follow finds it: its custody undecided, its landing. */
 const FOLLOW_HOLDS = [
   "custody",
   "landing",
   "completing",
-  "movedOn",
 ] as const satisfies readonly ItemHold[];
 
 /** What leaves a live item's session asleep with nothing done: every hold but a verifier's. */
@@ -2338,10 +2340,13 @@ export const createWorkItems = ({
    * `only` limits the read to those sessions: the ones whose rows just moved
    * (server.ts, off the database's change log of `instances`); without it,
    * every live item (the sweep, which reads what a hub before this one wrote).
+   * The sweep alone fails an item whose session's row no longer names it: the
+   * two are written in one step, so between steps nothing is on its way to
+   * finish it, and it would hold its workspace for good.
    */
   /**
-   * Whether {@link followSessions} leaves a live item as it is: its session
-   * moved on to another item, its landing runs, or THE CUSTODY WAIT: while
+   * Whether {@link followSessions} leaves a live item as it is: its landing
+   * runs, or THE CUSTODY WAIT: while
    * its machine's reconnect has not decided whether the session's process is
    * still there, nothing fails or reports the item, and the next look after
    * the decision follows it ({@link WorkItemDeps.custodyPending}).
@@ -2356,7 +2361,6 @@ export const createWorkItems = ({
           row?.machineId ?? standIn(item).machineId,
           item.instanceId
         ),
-      movedOn: () => !!row && row.workItemId !== item.id,
     }) !== undefined;
 
   /** The session rows of `items`, by id. */
@@ -2368,6 +2372,39 @@ export const createWorkItems = ({
         .getInstancesByIds(items.map((item) => item.instanceId))
         .map((row) => [row.id, row])
     );
+
+  /** A live item whose session `row` went on to other work ({@link followSessions}): failed, and whoever hears that session's reports told. */
+  const leftBehind = (item: WorkItemRow, row: InstanceRow): void => {
+    quiet.delete(item.id);
+    const ended = finish(item, {
+      state: "failed",
+      error: SESSION_MOVED_ON,
+      ...LANDING_ENDED,
+    });
+    console.log(`[work-items] ${item.id}: ${SESSION_MOVED_ON}`);
+    report(
+      row,
+      `${item.title}: ${SESSION_MOVED_ON}.${reportLine(ended)}`,
+      ended.state === "failed"
+    );
+  };
+
+  /** Live item `item` after its session's `row` ({@link followSessions}); `moved`, read as that row was written, which another step may still be writing. */
+  const followRow = (
+    item: WorkItemRow,
+    row: InstanceRow,
+    moved: boolean
+  ): void => {
+    if (row.workItemId !== item.id) {
+      if (!moved) {
+        leftBehind(item, row);
+      }
+      return;
+    }
+    if (row.status === "error") {
+      sessionFailed(row, row.lastError ?? SESSION_FAILED_UNSAID);
+    }
+  };
 
   const followSessions = (only?: ReadonlySet<string>): void => {
     const live = db
@@ -2388,9 +2425,7 @@ export const createWorkItems = ({
         continue;
       }
       if (row) {
-        if (row.status === "error") {
-          sessionFailed(row, row.lastError ?? SESSION_FAILED_UNSAID);
-        }
+        followRow(item, row, only !== undefined);
         continue;
       }
       quiet.delete(item.id);
@@ -6873,7 +6908,10 @@ export const createWorkItems = ({
 
     /** Every held workspace, with what it holds and where ({@link HeldWork}), newest first. */
     heldWorkspaces: (): HeldWork[] =>
-      db.heldWorkspaces().filter(workspaces.isHeld).map(workspaces.heldWork),
+      db
+        .heldWorkspaces()
+        .filter(workspaces.isHeld)
+        .map((one) => workspaces.heldWork(one)),
 
     /** The sweep's look at the workspaces on a machine (workspaces.ts `settleOn`). */
     settleOn: workspaces.settleOn,
@@ -7020,8 +7058,8 @@ export const createWorkItems = ({
 
     /**
      * `discard_workspace` from session `from`: {@link archive} with
-     * `discard`, for a workspace that session cut or delegated an item into,
-     * or one of the project it leads ({@link discardable}). Refused while
+     * `discard`, for a workspace that session decides (workspaces.ts
+     * `decides`). Refused while
      * what it serves waits on the person, in words that give the session
      * its two ways forward, unless `approved`: the person approved that
      * session's ask to discard it anyway (server.ts, the approve ask's run).
