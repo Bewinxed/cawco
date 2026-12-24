@@ -198,6 +198,8 @@ export default {
         "scripts/resolution-check.ts",
         // scripts/check.ts
         "scripts/git-door-words-check.ts",
+        // scripts/check.ts
+        "scripts/shell-names-check.ts",
         // scripts/ship.sh
         "scripts/release.ts",
         // scripts/ship.sh

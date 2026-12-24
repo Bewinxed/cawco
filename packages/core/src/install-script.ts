@@ -155,7 +155,7 @@ const FIRST: Flavour = {
     fi
   fi
   if [ -n "$FOUND" ]; then
-    step "joining $FOUND" "Joining $FOUND…"
+    step "joining $FOUND" "Joining \${FOUND}…"
     ROLE=agent
     set -- --hub "$FOUND" --channel "$CHANNEL" --log "$LOG"
   else
@@ -477,7 +477,7 @@ ${flavour.checksChannel}
   ARCHIVE_SIZE="$(printf '%s' "$ENTRY" | sed 's/.*"size":\\([0-9]*\\).*/\\1/')"
   BINARY_SHA="$(printf '%s' "$ENTRY" | sed 's/.*"binarySha256":"\\([0-9a-f]*\\)".*/\\1/')"
 
-  step "downloading CawCo $VERSION for $TARGET" "Downloading CawCo $VERSION…"
+  step "downloading CawCo $VERSION for $TARGET" "Downloading CawCo \${VERSION}…"
   download "$BASE/$ARCHIVE" "$WORK/$ARCHIVE" "$ARCHIVE_SIZE"
   [ "$(sha256_of "$WORK/$ARCHIVE")" = "$ARCHIVE_SHA" ] || fail "the download does not match the signed checksum. Nothing was installed."
   mkdir "$WORK/extract"
