@@ -20,8 +20,14 @@
 
 import type { ChoiceChange } from "@cawco/core/choices";
 import { goesOnce } from "@cawco/core/words/held-sends";
+import { pageWritesWords } from "@cawco/core/words/page-writes";
 import { artifact } from "./artifact";
-import { type SentListener, type State, standBridge } from "./bridge";
+import {
+  type RefusedListener,
+  type SentListener,
+  type State,
+  standBridge,
+} from "./bridge";
 import { fillFields, trackFields } from "./fields";
 import { choiceOf, listenForPicks } from "./pick";
 import { asksIn } from "./trees";
@@ -58,7 +64,7 @@ export interface PageState {
   /** Marks each option in the page as picked or not. */
   reflect: () => void;
   /** A write of the person's the page's bounds or the hub refused. */
-  refused: (reason: string) => void;
+  refused: (reason: string, key?: string) => void;
   /** The page's own listeners hear the state as it stands. */
   told: () => void;
   /** Tells the page when the person last pressed Send, once it changes. */
@@ -72,7 +78,7 @@ export function startPageState(deps: PageStateDeps): PageState {
   /** Who hears the hub's record of the person's last Send (`cawco.on("sent")`). */
   const sentListeners = new Set<SentListener>();
   /** Who hears why a write of the person's was refused (`cawco.on("refused")`). */
-  const refusedListeners = new Set<(reason: string) => void>();
+  const refusedListeners = new Set<RefusedListener>();
   /** The last Send each of them heard, so a meta change that is no send tells none. */
   let sentHeard: string | undefined;
 
@@ -100,10 +106,10 @@ export function startPageState(deps: PageStateDeps): PageState {
    * hears it, and so does the page (`cawco.on("refused")`), which shows the
    * picks the hub kept and says why where the person pressed.
    */
-  function refusedWrite(reason: string) {
+  function refusedWrite(reason: string, key?: string) {
     failed("state", reason);
     for (const listener of refusedListeners) {
-      listener(reason);
+      listener(reason, key);
     }
   }
 
@@ -113,7 +119,7 @@ export function startPageState(deps: PageStateDeps): PageState {
     if (problem) {
       // A write no press of the person's made is refused to the page's script alone: the person did nothing to hear about.
       if (problem !== NOT_PRESSED && !onlyShown) {
-        refusedWrite(problem);
+        refusedWrite(problem, entry.choice);
       }
       return Promise.reject(new Error(problem));
     }
@@ -173,13 +179,17 @@ export function startPageState(deps: PageStateDeps): PageState {
     if (onlyShown || !keepsFields()) {
       return;
     }
-    const problem = artifact.write({
+    let problem = artifact.write({
       choice: key,
       pageHash: pageHash(),
       ...holds,
     });
     if (problem === NOT_PRESSED) {
-      return;
+      if (!witness.acted()) {
+        // A script of the page's changed it with nobody here: nothing to say.
+        return;
+      }
+      problem = pageWritesWords.notKept;
     }
     // Said under the field itself, as the browser says any field's problem.
     if ("setCustomValidity" in el) {
@@ -188,7 +198,10 @@ export function startPageState(deps: PageStateDeps): PageState {
     if (problem) {
       refusedFields.add(key);
       (el as HTMLInputElement).reportValidity?.();
-      failed("field", `${key}: ${problem}`);
+      failed(
+        "field",
+        problem === pageWritesWords.notKept ? problem : `${key}: ${problem}`
+      );
     } else if (refusedFields.delete(key)) {
       resolved("field");
     }
@@ -196,11 +209,10 @@ export function startPageState(deps: PageStateDeps): PageState {
 
   const on = ((
     event: "picks" | "sent" | "refused",
-    listener:
-      ((current: State) => void) | SentListener | ((reason: string) => void)
+    listener: ((current: State) => void) | SentListener | RefusedListener
   ) => {
     if (event === "refused") {
-      const heard = listener as (reason: string) => void;
+      const heard = listener as RefusedListener;
       refusedListeners.add(heard);
       return () => refusedListeners.delete(heard);
     }
@@ -237,8 +249,12 @@ export function startPageState(deps: PageStateDeps): PageState {
     }
   };
 
-  /** A refusal the host and the page were already told of (`refusedWrite`); the page stays as stored. */
-  const toldHost = () => undefined;
+  /** A pick of the person's the page didn't keep: said, but where the host and the page were already told ({@link refusedWrite}). The page stays as stored. */
+  const pickRefused = (choice: string, error: unknown) => {
+    if (error instanceof Error && error.message === NOT_PRESSED) {
+      refusedWrite(pageWritesWords.notKept, choice);
+    }
+  };
 
   /** Writes the pick a press on an option makes: Comment mode's, which the page never hears. */
   const pick = listenForPicks(window, {
@@ -253,7 +269,7 @@ export function startPageState(deps: PageStateDeps): PageState {
     interacting: deps.interacting,
     picks: witness.picks,
     picked: (choice) => artifact.state()[choice]?.options ?? [],
-    refused: toldHost,
+    refused: pickRefused,
   });
 
   return {

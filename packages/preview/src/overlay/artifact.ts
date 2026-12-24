@@ -125,8 +125,8 @@ export interface Watchers {
   marked: () => void;
   /** `meta` changed: a new revision, a send. */
   meta: () => void;
-  /** The hub would not keep what this page wrote; the doc was joined again from the hub's. */
-  refused: (reason: string) => void;
+  /** The hub would not keep what this page wrote, and the doc was joined again from the hub's; or the worker would not keep one answer (`key`). */
+  refused: (reason: string, key?: string) => void;
   /**
    * `state` changed at `keys` (null: all of it); `remote` when another view,
    * the agent or the hub made the change, not this page.
@@ -453,6 +453,10 @@ const heard = (message: FromWorker) => {
       // A script of the page's wrote past the overlay: told to the page, and to its agent with the page's other faults.
       console.error(`[cawco] ${message.reason}`);
       faultSaid(message.reason);
+      // An answer shown for a moment as kept: the person hears it wasn't, whoever wrote it.
+      for (const key of message.keys) {
+        watchers.refused?.(pageWritesWords.notKept, key);
+      }
       return;
     case "writes":
       writesAsked.get(message.id)?.(message.writes);

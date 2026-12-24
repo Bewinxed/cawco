@@ -17,6 +17,7 @@ import { type Component, flushSync, mount } from "svelte";
 import { tokensOn } from "#lib/platform/motion/curves.svelte.js";
 import { watchEdgeFades } from "#lib/platform/motion/fade-runs.svelte.js";
 import HouseRoot from "./HouseRoot.svelte";
+import { bridge } from "./page.svelte.js";
 import { darkOn, scheme } from "./scheme.svelte.js";
 
 /** The house's sheet for a shadow root, beside this module. */
@@ -50,7 +51,8 @@ function markAsPage(root: HTMLElement): void {
 /**
  * `content` drawn in a shadow root of `host`'s, `host` styled by `place`
  * alone, once the house's sheet has loaded, so nothing shows unstyled. What
- * is typed in it stays in it (core house-edge.ts).
+ * is typed in it stays in it (core house-edge.ts). The root is the one the
+ * overlay makes, where there is one.
  */
 export async function drawInHouse(
   host: HTMLElement,
@@ -59,7 +61,7 @@ export async function drawInHouse(
 ): Promise<ShadowRoot> {
   host.style.cssText = `all: initial; ${place}`;
   host.style.setProperty(HOUSE_REM, getComputedStyle(host).fontSize);
-  const shadow = host.attachShadow({ mode: "open" });
+  const shadow = bridge()?.root(host) ?? host.attachShadow({ mode: "open" });
   keepIn(host);
   const sheet = document.createElement("link");
   sheet.rel = "stylesheet";

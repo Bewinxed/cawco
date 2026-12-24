@@ -19,8 +19,9 @@
     type DialValues,
     dialsOfConfig,
   } from "../../graph/dials";
+  import RowFault from "../../RowFault.svelte";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";
-  import { decisionHost } from "./page.svelte.js";
+  import { decisionHost, keeps } from "./page.svelte.js";
   import Well from "./Well.svelte";
 
   let {
@@ -75,14 +76,21 @@
     onvalues?.($state.snapshot(set));
   });
   let keeping: ReturnType<typeof setTimeout> | undefined;
+  /** Why the last turn wasn't kept; null while it was. */
+  let refused = $state<string | null>(null);
   /** The panel's values kept under `dials`, every other panel's as the hub keeps them. */
   const keep = () => {
     clearTimeout(keeping);
     keeping = setTimeout(() => {
-      host
-        .bridge()
-        ?.set?.("dials", { ...keptAll, [name]: { ...read.written, ...values } })
-        .catch((error: unknown) => console.error("[decision-page]", error));
+      refused = null;
+      const now = { ...keptAll, [name]: { ...read.written, ...values } };
+      keeps("dials", host.bridge()?.set?.("dials", now), (reason) => {
+        // The panel goes back to what is kept.
+        clearTimeout(keeping);
+        values = keptAll[name] ?? {};
+        undo = null;
+        refused = reason;
+      });
     }, KEEP_AFTER_MS);
   };
   const turn = (path: string, value: DialValue) => {
@@ -121,5 +129,6 @@
       {values}
       written={read.written}
     />
+    <RowFault data-slot="dials-refused" reason={refused} />
   </div>
 </Well>

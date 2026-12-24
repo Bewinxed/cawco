@@ -865,6 +865,7 @@ function failed(
   if (
     alone &&
     seededId &&
+    !witness.vouches() &&
     (message === pageWritesWords.notKept || message === pageWritesWords.notSent)
   ) {
     answerElsewhere(seededId);

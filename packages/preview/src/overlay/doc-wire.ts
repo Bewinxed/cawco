@@ -133,8 +133,8 @@ export type FromWorker =
    * took is written onto it by value once it holds the hub's.
    */
   | { generation: number; type: "replaced" }
-  /** The worker would not keep a write a script of the page's made, and why: the page's mirror stands as the doc does again. */
-  | { reason: string; type: "unkept" }
+  /** The worker would not keep a write no act of the person's let, and why: the page's mirror stands as the doc does again. `keys`: those of `state`, an answer each. */
+  | { keys: string[]; reason: string; type: "unkept" }
   /** Doc `generation`'s whole state, or one change to it, for the page's replica. */
   | { generation: number; type: "replica"; update: Uint8Array }
   /**

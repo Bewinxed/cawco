@@ -9,6 +9,7 @@ import type { ChoiceEntry } from "@cawco/core/choices";
 import { PICTURES_TAG, type PictureSize } from "@cawco/core/decisions-library";
 import type { DecisionMedia, SaidShape, Scheme } from "@cawco/core/stage";
 import { decisionsWords } from "@cawco/core/words/decisions";
+import { pageWritesWords } from "@cawco/core/words/page-writes";
 import { getContext } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { z } from "zod";
@@ -110,6 +111,12 @@ export const refusal = $state<{ card: string | null; reason: string | null }>({
 export const pressedIn = (card: string): void => {
   refusal.card = card;
   refusal.reason = null;
+};
+
+/** What they wrote on card `card` wasn't kept, for `reason`: said there, whichever card they pressed since; with none, on the page. */
+export const refusedOn = (card: string | null, reason: string): void => {
+  refusal.card = card;
+  refusal.reason = reason;
 };
 
 /** The person's last Send, as the hub keeps it: when, ISO (its doc's `meta.sentAt`; null before), and what it waits for while no session has it, in words (core held-sends.ts). */
@@ -268,10 +275,15 @@ export interface Bridge {
       listener: (sentAt: string | null, waits: string | null) => void
     ): () => void;
     /** Why a write of the person's was refused, as each is (overlay page-state.ts `refusedWrite`). */
-    (event: "refused", listener: (reason: string) => void): () => void;
+    (
+      event: "refused",
+      listener: (reason: string, choice?: string) => void
+    ): () => void;
   };
   /** Opens an artifact where a chip of it opens (the host's `openReference`): the refusal's words, or null once it opened. */
   open: (artifact: string) => Promise<string | null>;
+  /** The shadow root of `host`'s that the page's cards are drawn in (overlay witness.ts `root`). */
+  root: (host: Element) => ShadowRoot;
   /** `control` names what the person pressed: the hub's journal says it. */
   send: (text?: string, control?: "page-send" | "page-key") => Promise<void>;
   set: (key: string, value: unknown) => Promise<void>;
@@ -280,6 +292,41 @@ export interface Bridge {
 }
 
 export const bridge = (): Bridge | null => window.cawco ?? null;
+
+/** Who hears why the last write under each key wasn't kept ({@link keeps}). */
+const askers = new Map<string, (reason: string) => void>();
+
+/**
+ * What the person wrote under `key`, asked of the page to keep. `refused`
+ * hears why it wasn't, at once or as the page's worker or the hub says so:
+ * it puts back what is kept, and says it where they wrote. So nothing the
+ * page won't keep stands there as if it were.
+ */
+export const keeps = (
+  key: string,
+  write: Promise<void> | undefined,
+  refused: (reason: string) => void
+): void => {
+  askers.set(key, refused);
+  write?.catch((error: unknown) => {
+    const said = error instanceof Error ? error.message : String(error);
+    refused(
+      said === pageWritesWords.notPressed ? pageWritesWords.notKept : said
+    );
+  });
+};
+
+/** Hears what the page or the hub refuses of the person's from now on: by who asked it, else on the card it is of or was pressed last. */
+export const hearRefusals = (): void => {
+  bridge()?.on("refused", (reason, choice) => {
+    const asker = choice === undefined ? undefined : askers.get(choice);
+    if (asker) {
+      asker(reason);
+    } else {
+      refusal.reason = reason;
+    }
+  });
+};
 
 /**
  * Where a card reads its picks and writes them: on a decision page, the

@@ -57,12 +57,16 @@ export const framesUnder = (node: Element): HTMLIFrameElement[] =>
     (one) => frameIn(one) ?? []
   );
 
-const makeHeld = (): LoneFrameHeld => {
+/** A host with nothing in its root yet. */
+const makeHost = (): Omit<LoneFrameHeld, "node"> => {
   const host = document.createElement("div");
+  return { host, root: host.attachShadow({ mode: "closed" }) };
+};
+const makeHeld = (): LoneFrameHeld => {
+  const held = makeHost();
   const node = document.createElement("iframe");
-  const root = host.attachShadow({ mode: "closed" });
-  root.append(node);
-  return { host, node, root };
+  held.root.append(node);
+  return { ...held, node };
 };
 
 let alone: boolean | undefined;
@@ -111,7 +115,7 @@ const setAll = (
 
 /**
  * Stands such a frame in the box it is attached to, following `attributes`:
- * the one `ahead` hands over, moved in as it runs, else a new one. `made`
+ * the frame `ahead` hands over, moved in as it runs, else a new one. `made`
  * hears each element, and whether it stands in place of another, whose page
  * is left drawn until this one's loads; `loaded`, each load.
  */
@@ -130,7 +134,10 @@ export const loneFrame =
   ): Attachment =>
   (box) => {
     const handed = untrack(() => ahead?.(attributes().src));
-    const { host, root, ...first } = handed ?? makeHeld();
+    // Moved by itself, out of the host it was made in: with that host, Firefox 162 loads it again.
+    const { host, root, ...first } = handed
+      ? { ...makeHost(), node: handed.node }
+      : makeHeld();
     let { node } = first;
     let own = newId();
     // As `src` is set the frame loads what it names: an address it already holds is left.
@@ -173,7 +180,11 @@ export const loneFrame =
     };
     // Its address is on it before it stands: a frame with none loads a blank page first.
     untrack(follow);
-    moveInto(box, host);
+    box.append(host);
+    if (handed) {
+      moveInto(root, node);
+      handed.host.remove();
+    }
     untrack(() => made(node, false));
     $effect.pre(follow);
     return () => host.remove();

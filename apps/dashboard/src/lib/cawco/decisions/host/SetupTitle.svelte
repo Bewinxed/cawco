@@ -14,12 +14,16 @@
 
   let { drafted }: { drafted: string } = $props();
 
-  // What the hub kept wins over the draft, so a reload draws the rename.
+  /** What the hub kept wins over the draft, so a reload draws the rename. */
+  const kept = (): string => {
+    const name = picks.now.name?.value;
+    return typeof name === "string" && name ? name : drafted;
+  };
   let editing = false;
   $effect(() => {
-    const kept = picks.now.name?.value;
+    const now = kept();
     if (!editing) {
-      setupName.now = typeof kept === "string" && kept ? kept : drafted;
+      setupName.now = now;
     }
   });
   let before = "";
@@ -38,12 +42,12 @@
     editing = true;
     before = setupName.now;
   }}
-  oninput={(event) => renameTo(event.currentTarget.value)}
+  oninput={(event) => renameTo(event.currentTarget.value, kept)}
   onkeydown={(event) => {
     if (event.key === "Enter") {
       event.currentTarget.blur();
     } else if (event.key === "Escape") {
-      renameTo(before);
+      renameTo(before, kept);
       event.currentTarget.value = before;
       event.currentTarget.blur();
     }
