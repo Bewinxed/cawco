@@ -96,11 +96,15 @@
   /** How the hub's relay of the phone's Bluetooth advert is going, in words. */
   const relayLine = $derived.by(() => {
     const relay = passkeyStatus(browserKey);
-    if (!relay) {
+    if (!relay || relay.status === "ended") {
       return null;
     }
-    return relay.status === "scanning"
-      ? passkeyWords.relay.scanning(relay.scanningMachines ?? [])
+    const machines = relay.scanningMachines ?? [];
+    if (relay.status === "scanning") {
+      return passkeyWords.relay.scanning(machines);
+    }
+    return relay.status === "denied"
+      ? passkeyWords.relay.denied(machines[0] ?? "")
       : passkeyWords.relay[relay.status];
   });
 

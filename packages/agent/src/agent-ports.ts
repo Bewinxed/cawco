@@ -14,6 +14,7 @@ import type {
   BrowserFrame,
   BrowserHandedBackFrame,
   PasskeyQrFrame,
+  PasskeyStatusFrame,
 } from "@cawco/core/browser";
 import type { CommandQueueFrame } from "@cawco/core/commands/controls";
 import type { MachineSend } from "@cawco/core/envelopes";
@@ -43,6 +44,8 @@ export interface AgentPorts {
   readonly opencodeAccounts: OpencodeAccountsHost;
   /** The FIDO URI of a passkey QR a take-over's bridge made for a WebAuthn ceremony (browser/shield.ts). */
   readonly passkeyQr: (frame: PasskeyQrFrame) => void;
+  /** How the ceremony behind that QR goes on (browser/shield.ts). */
+  readonly passkeyStatus: (frame: PasskeyStatusFrame) => void;
   /** The stream relay's state (browser/relay.ts). */
   readonly relay: (frame: RelayFrame) => void;
   /** A take-over the agent ended itself (browser/shield.ts). */

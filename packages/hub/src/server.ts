@@ -15429,14 +15429,11 @@ export const createServer = (
     frames: (_ws, message) => {
       const { serviceData, rssi, capturedAt } = message.payload;
       detach(
-        browsers.relayPasskeyAdvert(
-          "extension",
-          { serviceData, rssi, capturedAt },
-          {
-            captured: (key) => passkeyRelay.captured(key),
-            injected: (key) => passkeyRelay.injected(key),
-          }
-        ),
+        browsers.relayPasskeyAdvert("extension", {
+          serviceData,
+          rssi,
+          capturedAt,
+        }),
         "relay the passkey advert"
       );
     },

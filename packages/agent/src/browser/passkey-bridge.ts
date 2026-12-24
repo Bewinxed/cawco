@@ -125,6 +125,9 @@ export interface BridgeQr {
   rpOrigin: string;
 }
 
+/** How a ceremony goes on once its QR is shown: its phone heard, then over, signed in or not. */
+export type BridgeStatus = "captured" | "ended";
+
 const base64url = (data: Buffer): string => data.toString("base64url");
 
 /** The credential as `PublicKeyCredential.toJSON()` gives it, the shape the proxy reads back (value_conversions.cc `GetAssertionResponseFromValue`). */
@@ -197,6 +200,7 @@ const ceremonyOf = (
 export class PasskeyBridge {
   readonly #link: CdpLink;
   readonly #onQr: (qr: BridgeQr) => void;
+  readonly #onStatus: (status: BridgeStatus) => void;
   readonly #onFail: (error: unknown) => void;
   /** The storage's reads every {@link POLL_MS}: their stop. */
   #reads: (() => void) | undefined;
@@ -214,10 +218,12 @@ export class PasskeyBridge {
   private constructor(
     link: CdpLink,
     onQr: (qr: BridgeQr) => void,
+    onStatus: (status: BridgeStatus) => void,
     onFail: (error: unknown) => void
   ) {
     this.#link = link;
     this.#onQr = onQr;
+    this.#onStatus = onStatus;
     this.#onFail = onFail;
     link.onEvent = ({ method, params }) => {
       if (
@@ -258,11 +264,13 @@ export class PasskeyBridge {
   static async open(
     devtools: string,
     onQr: (qr: BridgeQr) => void,
+    onStatus: (status: BridgeStatus) => void,
     onFail: (error: unknown) => void
   ): Promise<PasskeyBridge> {
     const bridge = new PasskeyBridge(
       await CdpLink.open(devtools),
       onQr,
+      onStatus,
       onFail
     );
     try {
@@ -293,6 +301,7 @@ export class PasskeyBridge {
       return true;
     }
     ceremony.meeting = true;
+    this.#onStatus("captured");
     console.info(
       `[passkey] the phone for ${ceremony.options.rpId} advertised: meeting it on the caBLE tunnel`
     );
@@ -437,6 +446,7 @@ export class PasskeyBridge {
     ) {
       waiting.abort.abort();
       this.#ceremony = undefined;
+      this.#onStatus("ended");
     }
     for (const request of stood) {
       if (!this.#taken.has(request.requestId)) {
@@ -486,7 +496,11 @@ export class PasskeyBridge {
       return;
     }
     this.#ceremony = undefined;
+    console.info(
+      `[passkey] the sign-in to ${ceremony.options.rpId} ${"error" in answer ? `failed: ${answer.error.message}` : "was signed by the phone"}`
+    );
     await this.#write(ceremony.requestId, answer).catch(this.#onFail);
+    this.#onStatus("ended");
   }
 
   /** `passkey-response:<id>`, which the extension completes the ceremony with. */

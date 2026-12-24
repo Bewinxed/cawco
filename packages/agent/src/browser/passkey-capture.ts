@@ -16,7 +16,7 @@
  * (0xFFF9) so only caBLE adverts come through, parses the ServiceData hex
  * dump and RSSI from its output, and calls the `onAdvert` callback with the
  * raw 20-byte service data and signal strength. On macOS it runs a small
- * CoreBluetooth program through `swift -e`, which prints the same two facts
+ * CoreBluetooth script through `osascript`, which prints the same two facts
  * per advert.
  *
  * The phone advertises for only ~4 seconds, so every advert is forwarded
@@ -29,7 +29,13 @@ import {
   createInterface,
   type Interface as ReadlineInterface,
 } from "node:readline";
-import type { BrowserKey, PasskeyAdvertFrame } from "@cawco/core/browser";
+import {
+  type BrowserKey,
+  PASSKEY_QR_TTL_MS,
+  type PasskeyAdvertFrame,
+  type PasskeyStatusFrame,
+} from "@cawco/core/browser";
+import { systemProgram } from "@cawco/core/workspace-needs";
 import { Context, Effect, Layer } from "effect";
 import { DaemonLinks } from "../daemon-links";
 import { runPromise } from "../daemon-runtime";
@@ -62,46 +68,62 @@ const UUID_PREFIX_BYTES = 2;
 /** Expected caBLE advert payload length (after the UUID prefix). */
 const CABLE_PAYLOAD_LENGTH = 20;
 
-/** How long a scan runs before it stops itself; the hub's own timeout is shorter. */
-const SCAN_TIMEOUT_MS = 35_000;
+/** How long a scan runs before it stops itself: just past the QR's life, when the hub stops it. */
+const SCAN_TIMEOUT_MS = PASSKEY_QR_TTL_MS + 5000;
 
-/** The macOS scanner prints `FIDO_ADVERT:<peripheral>:<base64 service data>:<rssi>` per advert. */
+/** The macOS scanner prints `FIDO_ADVERT:<base64 service data>:<rssi>` per advert. */
 const DARWIN_ADVERT_PREFIX = "FIDO_ADVERT:";
 
-/**
- * The Swift program macOS scans with: CoreBluetooth, filtered to the FIDO
- * caBLE service, one line per advert on stdout.
- */
-const DARWIN_SCANNER_SOURCE = `
-import CoreBluetooth
-import Foundation
+/** The macOS scanner prints `FIDO_STATE:<CBManagerState>` on each change of the radio's state. */
+const DARWIN_STATE_PREFIX = "FIDO_STATE:";
 
-class Scanner: NSObject, CBCentralManagerDelegate {
-  let service = CBUUID(string: "${FIDO_CABLE_UUID}")
-  var central: CBCentralManager!
-  override init() {
-    super.init()
-    central = CBCentralManager(delegate: self, queue: nil)
-  }
-  func centralManagerDidUpdateState(_ central: CBCentralManager) {
-    if central.state == .poweredOn {
-      central.scanForPeripherals(
-        withServices: [service],
-        options: [CBCentralManagerScanOptionAllowDuplicatesKey: true]
-      )
-    }
-  }
-  func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
-                      advertisementData: [String: Any], rssi: NSNumber) {
-    guard let data = (advertisementData[CBAdvertisementDataServiceDataKey] as? [CBUUID: Data])?[service]
-    else { return }
-    print("${DARWIN_ADVERT_PREFIX}\\(peripheral.identifier.uuidString):\\(data.base64EncodedString()):\\(rssi.intValue)")
-    fflush(stdout)
-  }
-}
-let scanner = Scanner()
-RunLoop.current.run()
-`;
+/** `CBManagerState.unauthorized`: macOS refuses the agent Bluetooth. */
+const DARWIN_UNAUTHORIZED = "3";
+
+/**
+ * What macOS scans with: CoreBluetooth through `osascript -l JavaScript`'s
+ * ObjC bridge, which every Mac has, filtered to the FIDO caBLE service, one
+ * line per advert. It exits when its stdin reads end of file, so it never
+ * outlives the agent (as power.ts's listener).
+ */
+const DARWIN_SCANNER = `ObjC.import("Foundation");
+ObjC.import("CoreBluetooth");
+ObjC.import("stdlib");
+const out = $.NSFileHandle.fileHandleWithStandardOutput;
+const say = (line) => out.writeData($(line + "\\n").dataUsingEncoding($.NSUTF8StringEncoding));
+const service = $.CBUUID.UUIDWithString("FFF9");
+ObjC.registerSubclass({
+  name: "CawCoPasskeyScanner",
+  protocols: ["CBCentralManagerDelegate"],
+  methods: {
+    "centralManagerDidUpdateState:": {
+      types: ["void", ["id"]],
+      implementation: (central) => {
+        say("${DARWIN_STATE_PREFIX}" + central.state);
+        if (Number(central.state) === 5) {
+          central.scanForPeripheralsWithServicesOptions($([service]), $({ kCBScanOptionAllowDuplicates: true }));
+        }
+      },
+    },
+    "centralManager:didDiscoverPeripheral:advertisementData:RSSI:": {
+      types: ["void", ["id", "id", "id", "id"]],
+      implementation: (_central, _peripheral, advert, rssi) => {
+        const all = advert.objectForKey("kCBAdvDataServiceData");
+        const data = all.isNil() ? all : all.objectForKey(service);
+        if (!data.isNil()) say("${DARWIN_ADVERT_PREFIX}" + data.base64EncodedStringWithOptions(0).js + ":" + rssi.intValue);
+      },
+    },
+  },
+});
+const delegate = $.CawCoPasskeyScanner.alloc.init;
+const central = $.CBCentralManager.alloc.initWithDelegateQueue(delegate, $());
+const input = $.NSFileHandle.fileHandleWithStandardInput;
+$.NSNotificationCenter.defaultCenter.addObserverForNameObjectQueueUsingBlock("NSFileHandleReadCompletionNotification", input, $.NSOperationQueue.mainQueue, (note) => {
+  if (Number(note.userInfo.objectForKey("NSFileHandleNotificationDataItem").length) === 0) $.exit(0);
+  input.readInBackgroundAndNotify;
+});
+input.readInBackgroundAndNotify;
+$.NSRunLoop.currentRunLoop.run;`;
 
 // ── Top-level regex patterns (biome lint/performance/useTopLevelRegex) ──
 
@@ -152,14 +174,14 @@ export class PasskeyScanner {
   readonly #deviceServiceData = new Map<string, Buffer>();
   readonly #deviceRssi = new Map<string, number>();
 
-  /** Whether this machine can scan: a BLE adapter and the tool that reads it (BlueZ's `bluetoothctl`, or macOS's `swift`). */
+  /** Whether this machine can scan: a BLE adapter and the tool that reads it (BlueZ's `bluetoothctl`; every Mac has its own). */
   static available(): Promise<boolean> {
     // The promise edge of the scanner's tools asked whether they run.
     return runPromise(
       Effect.gen(function* () {
         if (platform() === "darwin") {
           const { hasBle } = yield* fromPromise(detectPasskeyRelay);
-          return hasBle && "out" in (yield* printed("swift", ["--version"]));
+          return hasBle;
         }
         const listed = yield* printed("bluetoothctl", ["list"]);
         // Each controller line starts with "Controller".
@@ -170,10 +192,13 @@ export class PasskeyScanner {
 
   /**
    * Start scanning for FIDO caBLE adverts. Calls `onAdvert` for each one
-   * discovered. Throws if no BLE adapter is found or bluetoothctl is
-   * missing.
+   * discovered, and `onDenied` when macOS refuses Bluetooth. Throws if no
+   * BLE adapter is found or bluetoothctl is missing.
    */
-  async start(onAdvert: (advert: CapturedAdvert) => void): Promise<void> {
+  async start(
+    onAdvert: (advert: CapturedAdvert) => void,
+    onDenied: () => void
+  ): Promise<void> {
     if (this.#proc) {
       throw new Error("PasskeyScanner is already running");
     }
@@ -184,13 +209,12 @@ export class PasskeyScanner {
     if (!has) {
       throw new Error(
         "No BLE scanner available. Ensure a Bluetooth controller is present " +
-          "and BlueZ is installed (`apt install bluez`), or on macOS that " +
-          "the Swift toolchain is."
+          "and, on Linux, BlueZ is installed (`apt install bluez`)."
       );
     }
 
     if (platform() === "darwin") {
-      this.#startDarwin(onAdvert);
+      this.#startDarwin(onAdvert, onDenied);
       return;
     }
 
@@ -318,26 +342,47 @@ export class PasskeyScanner {
 
   // ── Private helpers ──────────────────────────────────────────────
 
-  /** macOS: run the CoreBluetooth program and read its advert lines. */
-  #startDarwin(onAdvert: (advert: CapturedAdvert) => void): void {
-    const proc = spawn("swift", ["-e", DARWIN_SCANNER_SOURCE], {
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+  /** macOS: run the CoreBluetooth script and read its lines. */
+  #startDarwin(
+    onAdvert: (advert: CapturedAdvert) => void,
+    onDenied: () => void
+  ): void {
+    const proc = spawn(
+      systemProgram("osascript"),
+      ["-l", "JavaScript", "-e", DARWIN_SCANNER],
+      { stdio: ["pipe", "pipe", "pipe"] }
+    );
     proc.on("error", (err) => {
       this.#dead = true;
-      console.error(`[passkey-capture] swift error: ${err.message}`);
+      console.error(`[passkey-capture] osascript error: ${err.message}`);
     });
-    proc.on("close", () => {
+    proc.on("close", (code, signal) => {
       this.#dead = true;
+      if (this.#proc === proc) {
+        console.error(
+          `[passkey-capture] the macOS scanner ended by itself (${signal ?? code})`
+        );
+      }
     });
     this.#proc = proc;
-    const rl = createInterface({ input: proc.stdout ?? undefined });
+    createInterface({ input: proc.stderr }).on("line", (line) => {
+      console.error(`[passkey-capture] macOS scanner: ${line}`);
+    });
+    const rl = createInterface({ input: proc.stdout });
     this.#rl = rl;
     rl.on("line", (line: string) => {
+      if (line.startsWith(DARWIN_STATE_PREFIX)) {
+        const state = line.slice(DARWIN_STATE_PREFIX.length);
+        console.info(`[passkey-capture] Bluetooth state ${state}`);
+        if (state === DARWIN_UNAUTHORIZED) {
+          onDenied();
+        }
+        return;
+      }
       if (!line.startsWith(DARWIN_ADVERT_PREFIX)) {
         return;
       }
-      const [, data, rssi] = line.slice(DARWIN_ADVERT_PREFIX.length).split(":");
+      const [data, rssi] = line.slice(DARWIN_ADVERT_PREFIX.length).split(":");
       const serviceData = Buffer.from(data ?? "", "base64");
       if (serviceData.length !== CABLE_PAYLOAD_LENGTH) {
         return;
@@ -435,11 +480,16 @@ export class PasskeyScanner {
 export class PasskeyCapture {
   readonly #keys = new Map<BrowserKey, ReturnType<typeof setTimeout>>();
   readonly #onAdvert: (advert: CapturedAdvert) => void;
+  readonly #onDenied: (key: BrowserKey) => void;
   #scanner: PasskeyScanner | undefined;
   #starting: Promise<void> | undefined;
 
-  constructor(onAdvert: (advert: CapturedAdvert) => void) {
+  constructor(
+    onAdvert: (advert: CapturedAdvert) => void,
+    onDenied: (key: BrowserKey) => void
+  ) {
     this.#onAdvert = onAdvert;
+    this.#onDenied = onDenied;
   }
 
   /** Whether this machine can scan at all. */
@@ -485,7 +535,11 @@ export class PasskeyCapture {
     }
     this.#starting ??= (async () => {
       const scanner = new PasskeyScanner();
-      await scanner.start(this.#onAdvert);
+      await scanner.start(this.#onAdvert, () => {
+        for (const key of this.#keys.keys()) {
+          this.#onDenied(key);
+        }
+      });
       if (this.#keys.size === 0) {
         // Every key stopped while the scanner was starting.
         scanner.stop();
@@ -517,13 +571,20 @@ export const PasskeysLayer = Layer.effect(Passkeys)(
     return yield* Effect.acquireRelease(
       Effect.sync(
         () =>
-          new PasskeyCapture((advert) =>
-            frame({
-              kind: "passkey_advert",
-              serviceData: advert.serviceData.toString("base64"),
-              rssi: advert.rssi,
-              capturedAt: Date.now(),
-            } satisfies PasskeyAdvertFrame)
+          new PasskeyCapture(
+            (advert) =>
+              frame({
+                kind: "passkey_advert",
+                serviceData: advert.serviceData.toString("base64"),
+                rssi: advert.rssi,
+                capturedAt: Date.now(),
+              } satisfies PasskeyAdvertFrame),
+            (key) =>
+              frame({
+                kind: "passkey_status",
+                key,
+                status: "denied",
+              } satisfies PasskeyStatusFrame)
           )
       ),
       (capture) =>

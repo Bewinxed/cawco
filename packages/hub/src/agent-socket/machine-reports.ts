@@ -209,24 +209,29 @@ export const machineReportStagesOf = (ctx: MachineReportsContext) => {
       const qr = { ...body, machineId: message.machineId };
       ctx.browsers.heardPasskeyQr(qr);
       ctx.registry.broadcast({ verb: "frames", machineId: "hub", payload: qr });
-      ctx.passkeyRelay.start(qr.key, qr.machineId);
+      ctx.passkeyRelay.start(qr.key);
+      return "stop";
+    }
+    // How the ceremony goes on its machine, or a scan macOS refused.
+    if (body.kind === "passkey_status") {
+      if (body.status === "ended") {
+        ctx.browsers.passkeyEnded(body.key);
+      }
+      ctx.passkeyRelay.heard(message.machineId, body.key, body.status);
       return "stop";
     }
     // The advert a scanning machine caught goes to the take-over browsers
-    // of the other machines (browsers.ts); the scan that caught it stops.
+    // (browsers.ts); the scans go on until the QR's own phone is heard.
     if (body.kind === "passkey_advert") {
       const { serviceData, rssi, capturedAt } = body;
       ctx.lifetime.fork(
         "relay the passkey advert",
         Effect.tryPromise(() =>
-          ctx.browsers.relayPasskeyAdvert(
-            message.machineId,
-            { serviceData, rssi, capturedAt },
-            {
-              captured: (key) => ctx.passkeyRelay.captured(key),
-              injected: (key) => ctx.passkeyRelay.injected(key),
-            }
-          )
+          ctx.browsers.relayPasskeyAdvert(message.machineId, {
+            serviceData,
+            rssi,
+            capturedAt,
+          })
         )
       );
       return "stop";

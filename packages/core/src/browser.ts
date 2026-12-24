@@ -490,8 +490,8 @@ export const browserSlug = (key: BrowserKey): string => key.replace(":", "-");
 /**
  * A FIDO caBLE BLE advertisement captured on a machine the hub asked to scan
  * (`passkey.scanStart`), sent hub-ward as a {@link PasskeyAdvertFrame}. The
- * hub forwards it to every other machine with a live browser whose take-over
- * is active. The service data is the raw 20-byte payload from the BLE
+ * hub forwards it to every machine with a live browser whose take-over is
+ * active. The service data is the raw 20-byte payload from the BLE
  * advertisement under UUID 0000fff9-0000-1000-8000-00805f9b34fb,
  * base64-encoded.
  */
@@ -546,16 +546,21 @@ export interface PasskeyScanArgs {
   key: BrowserKey;
 }
 
-/** The current phase of a passkey relay attempt. */
+/**
+ * The current phase of a passkey relay attempt. The browser's machine says
+ * `captured` once the QR's own phone was heard, and `ended` once its ceremony
+ * is over, signed in or not: the QR is spent. A scanning machine says
+ * `denied` when macOS refuses it Bluetooth.
+ */
 export type PasskeyRelayStatus =
-  "scanning" | "captured" | "injected" | "authenticated" | "timeout" | "no_ble";
+  "scanning" | "captured" | "ended" | "timeout" | "no_ble" | "denied";
 
-/** Hub → dashboards: passkey relay status update. */
+/** Daemon → hub → dashboards: passkey relay status update. */
 export interface PasskeyStatusFrame {
   /** The browser key that needs the passkey. */
   key: BrowserKey;
   kind: "passkey_status";
-  /** Which machines are scanning (machine names). */
+  /** Which machines are scanning, or the one refused Bluetooth (machine names). */
   scanningMachines?: string[];
   /** Current state of the relay attempt. */
   status: PasskeyRelayStatus;

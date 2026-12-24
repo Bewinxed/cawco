@@ -498,6 +498,11 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       passkeyQrs.set(frame.key, frame);
     },
 
+    /** `key`'s ceremony is over: its QR is spent. */
+    passkeyEnded(key: BrowserKey): void {
+      passkeyQrs.delete(key);
+    },
+
     /** The latest unexpired passkey QR of each browser that has one; an expired one is let go. */
     passkeyQrs(): PasskeyQrFrame[] {
       const now = Date.now();
@@ -798,18 +803,14 @@ export const createBrowsers = (deps: BrowsersDeps) => {
 
     /**
      * A FIDO caBLE BLE advertisement captured on `sourceMachineId`: relayed
-     * to every other machine's browser whose take-over is active, as
-     * `browser.injectAdvert`. Validates the service data and its age first.
-     * `heard` is told of each take-over's browser as it is found (the scan
-     * that caught the advert can stop) and again once the advert reached it.
+     * to every browser whose take-over is active, the source machine's own
+     * included, as `browser.injectAdvert`. Validates the service data and
+     * its age first. The browser whose QR it answers says so itself
+     * (`passkey_status`).
      */
     async relayPasskeyAdvert(
       sourceMachineId: string,
-      args: BrowserPasskeyAdvertArgs,
-      heard: {
-        captured: (key: BrowserKey) => void;
-        injected: (key: BrowserKey) => void;
-      }
+      args: BrowserPasskeyAdvertArgs
     ): Promise<void> {
       const from = deps.machineName(sourceMachineId);
       // The base64 of the service data must decode to exactly 20 bytes.
@@ -827,9 +828,7 @@ export const createBrowsers = (deps: BrowsersDeps) => {
         );
         return;
       }
-      const targets = db.browsers
-        .list()
-        .filter((row) => row.machineId !== sourceMachineId && row.takeover);
+      const targets = db.browsers.list().filter((row) => row.takeover);
       if (targets.length === 0) {
         return;
       }
@@ -838,7 +837,6 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       );
       await Promise.all(
         targets.map(async ({ machineId, key }) => {
-          heard.captured(key);
           try {
             await deps.call(machineId, BROWSER_INJECT_ADVERT, [
               {
@@ -849,7 +847,6 @@ export const createBrowsers = (deps: BrowsersDeps) => {
                 sourceMachineId,
               } satisfies BrowserInjectAdvertArgs,
             ]);
-            heard.injected(key);
           } catch (error) {
             console.warn(
               `[browser] passkey inject to ${deps.machineName(machineId)} (${key}) failed: ${error instanceof Error ? error.message : String(error)}`

@@ -162,7 +162,7 @@ const turns = makeKeyedLock<BrowserKey>();
 /** What the shield tells the hub through: the registry's frames, and a take-over it ended itself, each of this machine. */
 export type ShieldPorts = Pick<
   AgentPorts,
-  "browsers" | "machineId" | "passkeyQr" | "shield"
+  "browsers" | "machineId" | "passkeyQr" | "passkeyStatus" | "shield"
 >;
 
 /** The browsers whose passkey bridge failed last, so a streak is said once. */
@@ -1116,7 +1116,7 @@ const watchPasskey = async (
 const passkeyBusy = new Set<BrowserKey>();
 
 const openPasskeyBridge = async (
-  { machineId, passkeyQr }: ShieldPorts,
+  { machineId, passkeyQr, passkeyStatus }: ShieldPorts,
   key: BrowserKey,
   take: Held
 ): Promise<void> => {
@@ -1149,6 +1149,7 @@ const openPasskeyBridge = async (
       });
       console.info(`[browser] ${key}: passkey QR made for ${rpOrigin}`);
     },
+    (status) => passkeyStatus({ kind: "passkey_status", key, status }),
     said
   ).catch((error: unknown): undefined => {
     said(error);
