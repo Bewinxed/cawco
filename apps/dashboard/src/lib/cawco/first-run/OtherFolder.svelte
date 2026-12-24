@@ -11,6 +11,7 @@
   import { IconFolderGit, IconFolderOpen } from "#lib/icons.js";
   import LocationSection from "../spawn/LocationSection.svelte";
   import NsPopover from "../spawn/NsPopover.svelte";
+  import CardRows from "./CardRows.svelte";
   import { underHome } from "./found";
   import type { Onboarding } from "./onboarding.svelte";
 
@@ -69,7 +70,7 @@
   tall
   triggerClass={iconCardVariants({
     class:
-      "group-data-worked:min-h-28 w-folder-card row-span-full grid min-w-0 grid-rows-subgrid gap-items motion-safe:animate-ns-sec",
+      "w-folder-card row-span-full grid min-w-0 grid-rows-subgrid gap-items motion-safe:animate-ns-sec",
   })}
   triggerData={cloning ? { "data-chosen": true } : {}}
   width="calc(var(--spacing) * 100)"
@@ -91,7 +92,8 @@
         >{cloning ? repoPath(cloning) : words.other}</span
       >
     </span>
-    <span class="row-start-2 -row-end-1 text-pretty text-tx-2"
+    <CardRows />
+    <span class="col-start-1 row-start-2 -row-end-1 text-pretty text-tx-2"
       >{cloning
         ? words.clonedInto(underHome(flow.draft.cwd, home))
         : words.otherLine}</span
