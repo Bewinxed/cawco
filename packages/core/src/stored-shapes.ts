@@ -1156,6 +1156,15 @@ export type CarrySessionOutcomeOutput = z.output<
   typeof CarrySessionOutcomeShape
 >;
 
+const CarryLeftShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ at: z.string(), what: z.string(), why: z.string() }),
+    "CarryLeft",
+    "packages/core/src/workspace/controls.ts"
+  )
+);
+export type CarryLeftOutput = z.output<typeof CarryLeftShape>;
+
 const CarryRestoredShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.union([
@@ -1176,7 +1185,14 @@ const CheckoutMoveShape = /* @__PURE__ */ builtOnUse(() =>
         carry: z.string().optional(),
         commit: z.string(),
         kind: z.literal("recut"),
+        left: z.array(CarryLeftShape.unwrap()).optional(),
         restored: CarryRestoredShape.unwrap().optional(),
+      }),
+      z.object({
+        carry: z.string().optional(),
+        folder: z.string(),
+        kind: z.literal("remade"),
+        left: z.array(CarryLeftShape.unwrap()).optional(),
       }),
       z.object({
         branch: z.string(),
@@ -7885,6 +7901,7 @@ const WorkspaceCheckoutShape = /* @__PURE__ */ builtOnUse(() =>
       boundaryPid: z.number(),
       branch: z.string(),
       kind: WorkspaceKindShape.unwrap(),
+      left: z.array(CarryLeftShape.unwrap()).optional(),
       path: z.string(),
       repoRoot: z.string(),
       restored: CarryRestoredShape.unwrap().optional(),

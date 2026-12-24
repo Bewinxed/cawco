@@ -15,6 +15,13 @@ export const LFS_FILTERS: [string, string][] = [
   ["filter.lfs.required", "true"],
 ];
 
+/** A large file's pointer, what git holds of it: its sha256 and its size. */
+export const LFS_POINTER =
+  /^version https:\/\/git-lfs\.github\.com\/spec\/v1\noid sha256:([0-9a-f]{64})\nsize (\d+)\n/u;
+/** The size an LFS pointer stays under: a blob this large or larger is none. */
+// @limit external: Git LFS pointer files "must be less than 1024 bytes in size, including any pointer extension lines" (https://github.com/git-lfs/git-lfs/blob/main/docs/spec.md#the-pointer)
+export const POINTER_MAX = 1024;
+
 /**
  * The LFS endpoint git-lfs derives from a clone URL: `<url>/info/lfs` for
  * one ending in `.git`, `<url>.git/info/lfs` otherwise

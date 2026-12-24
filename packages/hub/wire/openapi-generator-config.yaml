@@ -102,6 +102,7 @@ typeOverrides:
     FleetScope: OpenEnums.FleetScope
     FolderChangedFileStatus: OpenEnums.FolderChangedFileStatus
     FolderEntryKind: OpenEnums.FolderEntryKind
+    FolderForm: OpenEnums.FolderForm
     FolderMoveProgressFramePhase: OpenEnums.FolderMoveProgressFramePhase
     ForgePollViewProvider: OpenEnums.ForgePollViewProvider
     FormName: OpenEnums.FormName

@@ -221,11 +221,15 @@ export const unrestedWords = async (
 
 /** One entry of a checkout's index. */
 export interface IndexEntry {
-  /** Whether git was told not to look at the file (`skip-worktree`, `assume-unchanged`), so its status never shows an edit of it. */
+  /** Whether git was told to take the file as unchanged (`assume-unchanged`). */
+  assumed: boolean;
+  /** Whether git was told not to look at the file ({@link IndexEntry.assumed}, {@link IndexEntry.skipped}), so its status never shows an edit of it. */
   flagged: boolean;
   /** Its mode in octal, as git writes it: {@link SUBMODULE}, a link's, a file's. */
   mode: string;
   oid: string;
+  /** Whether git was told to leave the file out of the work tree (`skip-worktree`). */
+  skipped: boolean;
 }
 
 /** The mode of a submodule's entry. */
@@ -251,10 +255,15 @@ export const indexOf = (listed: Bytes): Map<Bytes, IndexEntry> => {
       throw new Error(`git ls-files answered ${shown(line)}`);
     }
     const [, tag, mode, oid, path] = read;
+    // git-ls-files(1): `S` for skip-worktree, lower case for assume-unchanged.
+    const skipped = tag.toUpperCase() === "S";
+    const assumed = tag !== tag.toUpperCase();
     entries.set(path, {
-      flagged: tag === "S" || tag !== tag.toUpperCase(),
+      assumed,
+      flagged: skipped || assumed,
       mode,
       oid,
+      skipped,
     });
   }
   return entries;

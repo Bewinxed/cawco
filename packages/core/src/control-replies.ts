@@ -439,6 +439,7 @@ import type {
   WorkspaceChanges,
   WorkspaceCheckout,
   WorkspaceCommit,
+  WorkspaceFolders,
   WorkspaceRef,
   WorkspaceSaved,
 } from "./workspace/controls";
@@ -473,6 +474,7 @@ import {
   CONTROL_WORKSPACE_CLONES,
   CONTROL_WORKSPACE_CREATE,
   CONTROL_WORKSPACE_DISCARD,
+  CONTROL_WORKSPACE_FOLDERS,
   CONTROL_WORKSPACE_OUTPUTS,
   CONTROL_WORKSPACE_SAVE,
   CONTROL_WORKSPACE_WORK_END,
@@ -722,6 +724,9 @@ const CONTROLS = {
   ),
   [CONTROL_WORKSPACE_OUTPUTS]: reply<OutputsListed>(OutputsListedSchema),
   [CONTROL_WORKSPACE_CLONES]: z.array(z.string()),
+  [CONTROL_WORKSPACE_FOLDERS]: reply<WorkspaceFolders>(
+    z.object({ scratch: z.array(z.string()), states: z.array(z.string()) })
+  ),
   [CONTROL_SESSION_SERVERS]: z.number(),
   [CONTROL_HOST_OUTPUTS]: reply<OutputsListed>(OutputsListedSchema),
   [CONTROL_OUTPUT_READ]: reply<OutputRead>(OutputReadSchema),

@@ -58,7 +58,8 @@ export interface HeldSession {
 
 /** A workspace of the project, as its removal needs it. */
 export interface HeldWorkspace {
-  carry: string | null;
+  /** The folders on its machine that hold what it needs to come back, or what was let go of with it (schema.ts `workspaces.carry`, `headCarry`). */
+  carries: string[];
   /** A host-scope delegate's: no clone of its own. */
   host: boolean;
   id: string;
@@ -122,7 +123,11 @@ export const projectWorkDb = (db: BunSQLiteDatabase): ProjectWorkDb => ({
     return {
       sessions,
       workspaces: rows.map((row) => ({
-        carry: row.carry,
+        carries: [
+          ...new Set(
+            [row.carry, row.headCarry].filter((carry) => carry !== null)
+          ),
+        ],
         host: row.host,
         id: row.id,
         machineId: row.machineId,

@@ -767,7 +767,7 @@ export const createLandingRun = ({
         : {
             kind: "landing",
             branch: base,
-            from: prior?.from ?? from.commit,
+            from: prior?.kind === "landing" ? prior.from : from.commit,
             to: to.commit,
           };
     db.updateWorkspace(id, { movedUntold: move });

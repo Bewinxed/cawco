@@ -970,9 +970,9 @@ export interface HandoffActions {
     query: DelegateListQuery
   ) => Promise<DelegateList | DelegatePeek>;
   /**
-   * Lets go of a workspace one of this session's delegates worked in: what
-   * it holds that is nowhere else goes to a carry on its machine, then its
-   * clone goes (hub work-items.ts `discardFor`). Answers what the hub did.
+   * Lets go of a workspace this session decides (hub workspaces.ts
+   * `decides`): what it holds that is nowhere else goes to a carry on its
+   * machine, then its private copy goes (work-items.ts `discardFor`). Answers what the hub did.
    */
   readonly discardWorkspace: (
     workspace: string,
@@ -1282,7 +1282,7 @@ function stoppedHoldWords(
       `${unlanded.changed} changed file${unlanded.changed === 1 ? "" : "s"} or stash${unlanded.changed === 1 ? "" : "es"}`,
   ].filter(Boolean);
   if (held.length > 0) {
-    return `${workWords.stopHolds(ws, held.join(" and "))} ${workWords.holdWays(ws)}`;
+    return `${workWords.stopHolds(ws, held.join(" and "))} ${workWords.holdWays(ws, unlanded.copy)}`;
   }
   return workWords.stopRetires(ws);
 }

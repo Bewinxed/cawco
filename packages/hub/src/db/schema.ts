@@ -1965,11 +1965,12 @@ export const workspaces = sqliteTable(
     /**
      * The commit its clone's HEAD was on when it retired, on `origin`'s branch
      * that held it then, as its machine read it right before deleting the
-     * clone (agent workspace.ts `headOnOrigin`): a retired workspace is cut
+     * clone (agent workspace.ts `standsAt`): a retired workspace is cut
      * again there for its delegate to go on, and one with none is not cut
-     * again (workspaces.ts `recuttable`). One whose item landed none retires
-     * with its commits in a carry: its head names that carry, and where its
-     * HEAD built on the branch (agent workspace.ts `carriedFrom`). Null until
+     * again (workspaces.ts `recuttable`). Its head names the carry that holds
+     * what `origin`'s base would not bring back (core `WorkspaceCut`), its
+     * unlanded work too when that went to a carry; a folder workspace's has
+     * that alone, its branch and commit empty. Null until
      * it retires. Its branch, its commit and its carry (core `WorkspaceCut`):
      * the branch and commit null together; the carry null for one with
      * none (workspaces.ts `headOf`).
@@ -1996,10 +1997,11 @@ export const workspaces = sqliteTable(
     movedUntold:
       storedJson(CheckoutMoveSchema)("moved_untold").$type<CheckoutMove>(),
     /**
-     * The carry its machine wrote as it went: a discard's, its parent or the
-     * person letting its unlanded work go, which is never cut again; or its
-     * retirement's, its items landing none, which a cut again restores
-     * (`head.carry`).
+     * The carry of its unlanded work its machine wrote as it went: a
+     * discard's, its parent or the person letting that work go, which is
+     * never cut again; or its retirement's, its items landing none, which a
+     * cut again restores (`head.carry`) and leaves here, as what its starter
+     * was told of (workspaces.ts `toldCarried`).
      */
     carry: text("carry"),
     /**

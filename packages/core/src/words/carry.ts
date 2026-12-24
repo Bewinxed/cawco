@@ -22,6 +22,13 @@ export interface FolderCopy {
   path: string;
 }
 
+/** What a carry says it holds that its workspace did not get back (core workspace/controls.ts `CarryLeft`). */
+interface Left {
+  at: string;
+  what: string;
+  why: string;
+}
+
 /** "Its view of <folder> is gone" or "Its copy <path> of <folder> is gone", in `its` case. */
 const goneWords = (its: "Its" | "its", { form, folder, path }: FolderCopy) =>
   form === "overlay"
@@ -29,6 +36,34 @@ const goneWords = (its: "Its" | "its", { form, folder, path }: FolderCopy) =>
     : `${its} copy ${path} of ${folder} is gone`;
 
 export const carryWords = {
+  /** What the session that goes on in a workspace made again is told did not come back; nothing when all of it did. */
+  notPutBack: (left: readonly Left[]) =>
+    left.length === 0
+      ? ""
+      : ` Not put back: ${left.map(({ at, what, why }) => `${what} (${why}; see ${at})`).join("; ")}.`,
+  /** A clone's stash, in a carry of a build that kept it as patches alone. */
+  stash: "your stash",
+  savedAsPatches: "it was saved as patches",
+  /** One stash entry, by its message. */
+  stashEntry: (message: string) => `the stash entry “${message}”`,
+  /** The commits of a clone besides the one it is on. */
+  otherCommits: "your other branches, tags, stash and reflog",
+  /** What a clone's git directory held of an operation under way. */
+  notRestarted: "CawCo doesn't start one again",
+  /** What a carry's README says it could not copy. */
+  /** A carry deleted since its workspace was put away. */
+  itsContents: "what its carry held",
+  carryGone: "that folder was deleted",
+  notCopied: "what its README lists as not copied",
+  notSaved: "it couldn't be saved",
+  excludedFiles: "files your own excludes kept out of git",
+  unseenFiles: "files git doesn't show in its status",
+  passedOver: "git's marks on the files it passes over",
+  changedFiles: "the files you changed",
+  /** A clone's uncommitted diff. */
+  changes: "your uncommitted changes",
+  /** A folder workspace's carry, on a machine whose agent is from before it put one back. */
+  olderAgent: "its machine runs an older CawCo",
   /**
    * The notice to the session that started a folder workspace's work, as it
    * retires with the files it changed in a carry (hub workspaces.ts

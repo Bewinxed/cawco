@@ -565,6 +565,7 @@ import type {
   BrowserViewerSessionOutput,
   BuildInfoOutput,
   CapPeriodOutput,
+  CarryLeftOutput,
   CarryRestoredOutput,
   CarrySessionOutcomeOutput,
   CarrySessionRequestOutput,
@@ -1050,6 +1051,7 @@ import type {
   WorkItemState as WorkItemStateType,
 } from "./work-items";
 import type {
+  CarryLeft as CarryLeftType,
   CarryRestored as CarryRestoredType,
   ChangedPath as ChangedPathType,
   ChangeVersion as ChangeVersionType,
@@ -1174,6 +1176,7 @@ prove<
     Same<EndedTaskOutput, EndedTaskType>,
     Same<MoveEndedOutput, MoveEndedType>,
     Same<CarrySessionOutcomeOutput, CarrySessionOutcomeType>,
+    Same<CarryLeftOutput, CarryLeftType>,
     Same<CarryRestoredOutput, CarryRestoredType>,
     Same<CheckoutMoveOutput, CheckoutMoveType>,
     Same<FaultCauseOutput, FaultCauseType>,

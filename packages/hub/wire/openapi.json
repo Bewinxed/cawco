@@ -42363,6 +42363,26 @@
           "month"
         ]
       },
+      "CarryLeft": {
+        "description": "Something a carry holds that its workspace cut again did not get back: `what` it is, `why`, and `at`, where it is on the machine.",
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "what",
+          "why"
+        ]
+      },
       "CarrySpan": {
         "description": "Which account carries new sessions from `from` to `to`; null: none can. It\nends where placement stops putting new sessions on the account: at the\nfloor it keeps ({@link Account.reservePct}, {@link Account.sessionReservePct}),\nor its limit with none kept.",
         "type": "object",
@@ -49538,6 +49558,28 @@
           "renamed"
         ]
       },
+      "FolderCopy": {
+        "description": "A folder workspace's view or copy: its form, the folder, and where it worked.",
+        "type": "object",
+        "properties": {
+          "folder": {
+            "description": "The folder the workspace was made from.",
+            "type": "string"
+          },
+          "form": {
+            "$ref": "#/components/schemas/FolderForm"
+          },
+          "path": {
+            "description": "Where it worked: the folder itself (overlay), or its copy (copy).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder",
+          "form",
+          "path"
+        ]
+      },
       "FolderEntry": {
         "type": "object",
         "properties": {
@@ -49637,6 +49679,14 @@
               "state"
             ]
           }
+        ]
+      },
+      "FolderForm": {
+        "description": "How a folder workspace held its folder (agent layer.ts `LayerForm`): a\nLinux view of the folder at its own path (`overlay`), or a macOS copy of\nit at a path of its own (`copy`). The hub reads it from the workspace's\nrow (workspaces.ts `ownCopy`), the agent from its layer record.",
+        "type": "string",
+        "enum": [
+          "copy",
+          "overlay"
         ]
       },
       "FolderHistory": {
@@ -51664,6 +51714,10 @@
           "bytes": {
             "type": "number"
           },
+          "copy": {
+            "$ref": "#/components/schemas/FolderCopy",
+            "description": "A folder workspace's view or copy ({@link folderCopyOf}): the folder itself is the person's, and is none of what it holds."
+          },
           "dirty": {
             "type": "number"
           },
@@ -51719,7 +51773,7 @@
             ]
           },
           "size": {
-            "description": "The clone's size on disk, in words.",
+            "description": "The size on disk of the clone, or of a folder workspace's own files, in words.",
             "type": "string"
           },
           "stashes": {
@@ -74302,7 +74356,7 @@
         ]
       },
       "WorkspaceCut": {
-        "description": "Where a workspace cut again is cut ({@link CONTROL_WORKSPACE_CREATE}'s\n`at`): the commit its clone's HEAD was on when it retired, on `origin`'s\nbranch `branch` that held it then (its base when the base held it), read\nby its machine's archive ({@link WorkspaceArchived} `head`) and fetched as\nthe clone is. Never the base's tip: a landing stopped while queued leaves\ncommits no landing recorded, and a cut at the tip left them behind\n(2026-10-17).\n\n`carry`, for a workspace whose commits went to a carry as it retired (an\nitem that lands none, hub workspaces.ts `settle`): that carry's folder on\nits machine. `commit` is then where its HEAD built on `branch`, and the\ncarry's commits are fetched from its bundle on top: the clone is cut again\nat the HEAD it had.",
+        "description": "Where a workspace cut again is cut ({@link CONTROL_WORKSPACE_CREATE}'s\n`at`): `commit`, the one its clone's HEAD was on when it retired, read by\nits machine's archive ({@link WorkspaceArchived} `head`), and `branch`,\n`origin`'s that held it then, its base when that did or when none did.\nNever the base's tip: a landing stopped while queued leaves commits no\nlanding recorded, and a cut at the tip left them behind (2026-10-17).\n\n`carry`, the folder on its machine with what the workspace needs to come\nback that `origin`'s base alone would not bring (agent carry.ts): its\ncommits, since any other branch may be deleted or pushed over while it is\naway, and, for one whose unlanded work went to a carry as it retired (hub\nworkspaces.ts `settle`), that work. A carry of a build before 2026-12-25\nnames in `commit` where its HEAD built on `branch`; the HEAD it had is in\nthe carry. A folder workspace has no commit: `branch` and `commit` are\nempty, and the carry holds the files it changed.",
         "type": "object",
         "properties": {
           "branch": {
@@ -196543,6 +196597,48 @@
               "title",
               "type"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "workspace-from-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
+                  503,
+                  504
+                ],
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
           }
         ]
       },
@@ -197332,6 +197428,48 @@
                 "enum": [
                   404
                 ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "workspace-from-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
+                  503,
+                  504
+                ],
+                "type": "number"
               },
               "title": {
                 "type": "string"
@@ -199357,10 +199495,16 @@
                 "type": "string"
               },
               "status": {
-                "type": "number",
                 "enum": [
-                  409
-                ]
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
+                  503,
+                  504
+                ],
+                "type": "number"
               },
               "title": {
                 "type": "string"
@@ -199704,6 +199848,48 @@
               "title",
               "type"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "workspace-from-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
+                  503,
+                  504
+                ],
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
           }
         ]
       },
@@ -199837,6 +200023,48 @@
                 "enum": [
                   502
                 ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "workspace-from-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
+                  503,
+                  504
+                ],
+                "type": "number"
               },
               "title": {
                 "type": "string"
@@ -200149,6 +200377,48 @@
               "title",
               "type"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "workspace-from-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
+                  503,
+                  504
+                ],
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
           }
         ]
       },
@@ -200246,6 +200516,48 @@
                   400,
                   404,
                   500,
+                  503,
+                  504
+                ],
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "workspace-from-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
                   503,
                   504
                 ],
@@ -207671,6 +207983,48 @@
               "title",
               "type"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "workspace-from-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
+                  503,
+                  504
+                ],
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
           }
         ]
       },
@@ -208280,6 +208634,48 @@
                 "enum": [
                   404
                 ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "workspace-from-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
+                  503,
+                  504
+                ],
+                "type": "number"
               },
               "title": {
                 "type": "string"
@@ -209729,10 +210125,16 @@
                 "type": "string"
               },
               "status": {
-                "type": "number",
                 "enum": [
-                  409
-                ]
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
+                  503,
+                  504
+                ],
+                "type": "number"
               },
               "title": {
                 "type": "string"
@@ -210000,6 +210402,48 @@
               "title",
               "type"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "workspace-from-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
+                  503,
+                  504
+                ],
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
           }
         ]
       },
@@ -210061,6 +210505,48 @@
                 "enum": [
                   502
                 ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "workspace-from-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
+                  503,
+                  504
+                ],
+                "type": "number"
               },
               "title": {
                 "type": "string"
@@ -210373,6 +210859,48 @@
               "title",
               "type"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "workspace-from-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
+                  503,
+                  504
+                ],
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
           }
         ]
       },
@@ -210470,6 +210998,48 @@
                   400,
                   404,
                   500,
+                  503,
+                  504
+                ],
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "workspace-from-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
                   503,
                   504
                 ],
@@ -215902,6 +216472,48 @@
               "title",
               "type"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "workspace-from-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
+                  503,
+                  504
+                ],
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
           }
         ]
       },
@@ -216511,6 +217123,48 @@
                 "enum": [
                   404
                 ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "workspace-from-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
+                  503,
+                  504
+                ],
+                "type": "number"
               },
               "title": {
                 "type": "string"
@@ -217960,10 +218614,16 @@
                 "type": "string"
               },
               "status": {
-                "type": "number",
                 "enum": [
-                  409
-                ]
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
+                  503,
+                  504
+                ],
+                "type": "number"
               },
               "title": {
                 "type": "string"
@@ -218231,6 +218891,48 @@
               "title",
               "type"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "workspace-from-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
+                  503,
+                  504
+                ],
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
           }
         ]
       },
@@ -218292,6 +218994,48 @@
                 "enum": [
                   502
                 ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "workspace-from-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
+                  503,
+                  504
+                ],
+                "type": "number"
               },
               "title": {
                 "type": "string"
@@ -218604,6 +219348,48 @@
               "title",
               "type"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "workspace-from-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
+                  503,
+                  504
+                ],
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
           }
         ]
       },
@@ -218701,6 +219487,48 @@
                   400,
                   404,
                   500,
+                  503,
+                  504
+                ],
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "workspace-from-unread"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  400,
+                  404,
+                  409,
+                  500,
+                  502,
                   503,
                   504
                 ],
@@ -238152,8 +238980,14 @@
                       "recut"
                     ]
                   },
+                  "left": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/CarryLeft"
+                    }
+                  },
                   "restored": {
-                    "description": "What a workspace cut again from its carry ({@link WorkspaceCut} `carry`)\nmade of the carry's uncommitted diff: `applied`, the patch, laid on its\nHEAD (changes unstaged, new files untracked); or `refused`, the patch,\nleft in the carry, and `why` in git's words, which name each file.",
+                    "description": "What a repository's workspace cut again from its carry ({@link * WorkspaceCut} `carry`) made of the carry's uncommitted diff: `applied`, the patch, laid on its\nHEAD (changes unstaged, new files untracked); or `refused`, the patch,\nleft in the carry, and `why` in git's words, which name each file.",
                     "anyOf": [
                       {
                         "type": "object",
@@ -238187,6 +239021,33 @@
                 "required": [
                   "branch",
                   "commit",
+                  "kind"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "carry": {
+                    "type": "string"
+                  },
+                  "folder": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "remade"
+                    ]
+                  },
+                  "left": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/CarryLeft"
+                    }
+                  }
+                },
+                "required": [
+                  "folder",
                   "kind"
                 ]
               }

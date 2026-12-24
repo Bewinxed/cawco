@@ -216,6 +216,7 @@ import {
   CONTROL_WORKSPACE_CLONES,
   CONTROL_WORKSPACE_CREATE,
   CONTROL_WORKSPACE_DISCARD,
+  CONTROL_WORKSPACE_FOLDERS,
   CONTROL_WORKSPACE_OUTPUTS,
   CONTROL_WORKSPACE_SAVE,
   CONTROL_WORKSPACE_WORK_END,
@@ -475,6 +476,7 @@ import {
   workspaceBoundary,
   workspaceBundle,
   workspaceChanges,
+  workspaceFolders,
   workspaceOutputs,
   worktreeFolders,
 } from "./workspace";
@@ -3690,6 +3692,8 @@ const startDaemon = (rediscover = false) =>
     // The hub's sweep: which folders under ~/.worktrees stand, so an
     // archived workspace whose clone is still there is closed again.
     supervisor.declareControl(CONTROL_WORKSPACE_CLONES, worktreeFolders);
+    // The same sweep: what an archived workspace still has here by its id.
+    supervisor.declareControl(CONTROL_WORKSPACE_FOLDERS, workspaceFolders);
     // A finished turn's push: which of the session's commands only serve.
     supervisor.declareControl(CONTROL_SESSION_SERVERS, sessionServers);
     // An archive whose unlanded work a person let go: a carry first.

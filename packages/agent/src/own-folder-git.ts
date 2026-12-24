@@ -1,5 +1,9 @@
 /**
- * What git keeps for a session's own folder alone, and loses with it: its
+ * What git keeps for one checkout alone, and loses with it, kept while the
+ * checkout is away and put back as it is cut again: for a session's own
+ * folder here, for a delegate's clone in its carry (clone-history.ts).
+ *
+ * A session's own folder: its
  * HEAD's reflog, the commits only that names (the ones a `reset --hard`
  * left, a rebase's old ones), and its hold on the commit it is on, which a
  * branch may be all that is left to keep (folder-inventory.ts `ahead`). As
@@ -94,7 +98,7 @@ const textAt = async (path: string): Promise<string> =>
   (await statAt(bytesOf(path))) ? await Bun.file(path).text() : "";
 
 /** git in the repository at `gitDir`, its exit thrown with its stderr. */
-const inRepository = async (
+export const inRepository = async (
   gitDir: string,
   args: readonly string[],
   input?: string
@@ -197,7 +201,8 @@ const pastTips = async (
     (
       await inRepository(
         common,
-        ["rev-list", "--count", "--stdin"],
+        // With its objects: a tag's own is past `tips` though its commit is not.
+        ["rev-list", "--objects", "--count", "--stdin"],
         listed([...commits, ...tips.map((id) => `^${id}`)])
       )
     ).trim()
@@ -309,37 +314,60 @@ export const bundleNamed = async (
   );
 
 /**
- * What git keeps for the folder at `path` alone, its worktree read at `at`
- * with its HEAD on `commit`, written beside its record in place of anything
- * there. With the commits its reflog names goes `commit` itself: while the
- * folder stands its worktree keeps that from git's gc, and once it is gone
- * only a branch does, which is deleted when its work is merged. So the
- * bundle leaves out what the default branch holds and nothing else.
+ * What git keeps for a checkout alone, its git directory read at `at`,
+ * written into the new folder `kept`: `commits` with those its reflog
+ * names, less what `tips` reach, in one bundle, and the {@link LASTING}
+ * files. `path` is the checkout's, for the words of a full disk. Answers
+ * whether there were any commits past `tips`.
  */
-export const keepGit = async (
-  path: string,
-  at: WorktreeAt,
-  commit: string
-): Promise<void> => {
-  const kept = gitKeptOf(path);
-  await dropGitKept(path);
+export const keepHistory = async (
+  kept: string,
+  at: Pick<WorktreeAt, "common" | "gitDir">,
+  {
+    commits,
+    path,
+    tips,
+  }: { commits: readonly string[]; path: string; tips: readonly string[] }
+): Promise<boolean> => {
   await makeFolder(kept);
-  const commits = [...new Set([commit, ...(await namedIn(at, NAMING))])];
-  const tips = await defaultTip(at.common);
-  await roomSaid(
+  const all = [...new Set([...commits, ...(await namedIn(at, NAMING))])];
+  const any = await roomSaid(
     {
       act: "put away",
-      need: () => bundleBytes(at.common, commits, tips),
+      need: () => bundleBytes(at.common, all, tips),
       path,
       places: [kept],
     },
-    () => bundled(at.common, commits, tips, join(kept, REFLOG_BUNDLE))
+    () => bundled(at.common, all, tips, join(kept, REFLOG_BUNDLE))
   );
   for (const name of LASTING) {
     const target = join(kept, "files", name);
     await makeFolder(dirname(target));
     await copyFile(join(at.gitDir, name), target).catch(unlessGone(undefined));
   }
+  return any;
+};
+
+/**
+ * What git keeps for the folder at `path` alone, its worktree read at `at`
+ * with its HEAD on `commit`, written beside its record in place of anything
+ * there ({@link keepHistory}). With the commits its reflog names goes
+ * `commit` itself: while the folder stands its worktree keeps that from
+ * git's gc, and once it is gone only a branch does, which is deleted when
+ * its work is merged. So the bundle leaves out what the default branch holds
+ * and nothing else.
+ */
+export const keepGit = async (
+  path: string,
+  at: WorktreeAt,
+  commit: string
+): Promise<void> => {
+  await dropGitKept(path);
+  await keepHistory(gitKeptOf(path), at, {
+    commits: [commit],
+    path,
+    tips: await defaultTip(at.common),
+  });
 };
 
 /** The commits each ref of the bundle at `file` names. */
@@ -349,13 +377,14 @@ const bundleHeads = async (common: string, file: string): Promise<string[]> =>
     .filter(Boolean)
     .map((line) => line.slice(0, line.indexOf(" ")));
 
-/** The commits {@link keepGit} bundled for the folder at `path` put in the repository at `common`, which may have lost any of them to its gc; nothing when it has them all. A repository that lacks what they build on refuses them, and that is thrown. */
-export const putCommitsBack = async (
+/** The commits {@link keepHistory} bundled into `kept` put in the repository at `common`, which may have lost any of them to its gc; nothing when it has them all. A repository that lacks what they build on refuses them, and that is thrown. `path` is the checkout's, for the words of a full disk. */
+export const putHistoryCommits = async (
+  kept: string,
   path: string,
   common: string
 ): Promise<void> => {
-  const bundle = join(gitKeptOf(path), REFLOG_BUNDLE);
-  if (!(await keptCommits(path))) {
+  const bundle = join(kept, REFLOG_BUNDLE);
+  if (!(await bundleIn(kept))) {
     return;
   }
   const heads = await bundleHeads(common, bundle);
@@ -372,6 +401,23 @@ export const putCommitsBack = async (
   }
 };
 
+/** The commits {@link keepGit} bundled for the folder at `path` put in the repository at `common` ({@link putHistoryCommits}). */
+export const putCommitsBack = (path: string, common: string): Promise<void> =>
+  putHistoryCommits(gitKeptOf(path), path, common);
+
+/** The {@link LASTING} files {@link keepHistory} copied into `kept` put in the git directory at `gitDir`, over what its cut wrote there. */
+export const putHistoryFiles = async (
+  kept: string,
+  gitDir: string
+): Promise<void> => {
+  for (const name of LASTING) {
+    await makeFolder(dirname(join(gitDir, name)));
+    await copyFile(join(kept, "files", name), join(gitDir, name)).catch(
+      unlessGone(undefined)
+    );
+  }
+};
+
 /**
  * What {@link keepGit} wrote for the folder at `path` put in its worktree
  * `at`, cut again: the commits in the repository first, so the reflog names
@@ -382,7 +428,6 @@ export const putGitBack = async (
   path: string,
   at: WorktreeAt
 ): Promise<string | undefined> => {
-  const kept = gitKeptOf(path);
   const refused = await putCommitsBack(path, at.common).then(
     () => undefined,
     (error: Error) => {
@@ -395,17 +440,16 @@ export const putGitBack = async (
   if (refused) {
     return refused;
   }
-  for (const name of LASTING) {
-    await makeFolder(dirname(join(at.gitDir, name)));
-    await copyFile(join(kept, "files", name), join(at.gitDir, name)).catch(
-      unlessGone(undefined)
-    );
-  }
+  await putHistoryFiles(gitKeptOf(path), at.gitDir);
 };
 
+/** Whether {@link keepHistory} bundled any commits into `kept`. */
+const bundleIn = async (kept: string): Promise<boolean> =>
+  (await statAt(bytesOf(join(kept, REFLOG_BUNDLE)))) !== undefined;
+
 /** Whether {@link keepGit} bundled any commits of the folder at `path`. */
-const keptCommits = async (path: string): Promise<boolean> =>
-  (await statAt(bytesOf(join(gitKeptOf(path), REFLOG_BUNDLE)))) !== undefined;
+const keptCommits = (path: string): Promise<boolean> =>
+  bundleIn(gitKeptOf(path));
 
 /** Whether the commits bundled for the folder at `path` hold any that no branch, remote or tag of the repository at `common` reaches now, or that it has lost; with the repository gone (`common` undefined), whether there are any. */
 export const bundleIsAlone = async (

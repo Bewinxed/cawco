@@ -217,6 +217,7 @@ import type {
   WorkspaceCommit,
   WorkspaceCut,
   WorkspaceFirstSession,
+  WorkspaceFolders,
   WorkspaceRef,
   WorkspaceSaved,
   WorkspaceWorkEnd,
@@ -627,6 +628,7 @@ interface ControlTable {
     WorkspaceCheckout
   >;
   workspaceDiscard: Entry<[asked: WorkspaceArchive], WorkspaceArchived>;
+  workspaceFolders: Entry<[], WorkspaceFolders>;
   workspaceOutputs: Entry<[ref: WorkspaceRef], OutputsListed>;
   workspaceSave: Entry<
     [ref: WorkspaceRef, named: string, png: string],

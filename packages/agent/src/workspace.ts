@@ -22,11 +22,13 @@ import {
   readdir,
   readFile,
   realpath,
+  rename,
   rm,
   stat,
   writeFile,
 } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
+import { unlessGone } from "@cawco/core/absent";
 import type { CommandResult } from "@cawco/core/commands/controls";
 import type { ControlArgs } from "@cawco/core/control-table";
 import { lockWhenFree, openDirLock, unlock } from "@cawco/core/flock";
@@ -44,6 +46,7 @@ import {
   ownCommitsShell,
 } from "@cawco/core/own-commits";
 import { isSecretFileName } from "@cawco/core/paths/host-policy";
+import { workspaceScratchRoot } from "@cawco/core/paths/roots";
 import {
   appleBuildsDir,
   workspaceCarriesDir,
@@ -68,10 +71,13 @@ import {
   readRecord,
   writeStateFile,
 } from "@cawco/core/state-file";
+import { WorkspaceArchivedSchema } from "@cawco/core/stored-shapes";
+import { carryWords } from "@cawco/core/words/carry";
 import { cutShort } from "@cawco/core/words/helpers";
 import { heldWords, holdingWords } from "@cawco/core/words/workspace-holding";
 import type {
-  CarryRestored,
+  CarryLeft,
+  ChangedPath,
   OutputsListed,
   WorkspaceArchive,
   WorkspaceArchived,
@@ -81,6 +87,7 @@ import type {
   WorkspaceConflict,
   WorkspaceCut,
   WorkspaceFirstSession,
+  WorkspaceFolders,
   WorkspaceHolding,
   WorkspaceKind,
   WorkspaceRef,
@@ -100,7 +107,6 @@ import {
   excludedPaths,
   IGNORED_STATUS,
 } from "@cawco/core/workspace-policy";
-import { namedAndMore } from "@cawco/providers/names";
 import { quote } from "@cawco/providers/quote";
 import { Effect } from "effect";
 import { stopWorkspaceBoundary, whileBoundaryClosed } from "./boundary/control";
@@ -114,6 +120,7 @@ import {
   type Bytes,
   bytesOf,
   holdsFiles,
+  nulList,
   pathIn,
   runBytes,
   shown,
@@ -122,14 +129,28 @@ import {
 import {
   type Apart,
   type CarrySource,
+  CHANGED_TREE,
   carryFolder,
   carryReadme,
   carrySteps,
   copyApart,
   copyStrays,
+  copyWithLinks,
+  flushed,
+  keptFolder,
+  linksOf,
   ownFilesOnly,
 } from "./carry";
+import { putChangesBack, putWorkBack, sinceFile } from "./carry-back";
 import { poolSourceOf, prepareClone } from "./clone";
+import {
+  type Carried,
+  type Flagged,
+  keepCloneHistory,
+  putCloneHistory,
+  putCommits,
+  readCarried,
+} from "./clone-history";
 import { runPromise } from "./daemon-runtime";
 import { firstSessionOf, firstSpill } from "./first-session";
 import { placedAsMade } from "./fleet";
@@ -184,6 +205,7 @@ import {
   changesOf,
   endView,
   ensureView,
+  keepSince,
   type Layer,
   type LayerForm,
   layerDir,
@@ -196,6 +218,7 @@ import {
   removeLayer,
   viewArgv,
   viewPath,
+  writtenFrom,
 } from "./layer";
 import { watchEveryWorkspace } from "./lockfile-watch";
 import {
@@ -476,6 +499,17 @@ const accessOf = async (
 ): Promise<CopyAccess | undefined> => {
   const layer = await layerOf(workspace.id, workspace.path);
   return layer ? await accessTo(workspace, layer) : undefined;
+};
+
+/** {@link accessOf}, refused for a workspace with no copy there. */
+const accessOrThrow = async (workspace: WorkspaceRef): Promise<CopyAccess> => {
+  const access = await accessOf(workspace);
+  if (!access) {
+    throw new Error(
+      `workspace ${workspace.id} has no copy at ${workspace.path}`
+    );
+  }
+  return access;
 };
 
 /** {@link accessOf} for `workspace`'s `layer`, read already. */
@@ -969,11 +1003,13 @@ const kindAt = async (
  * repository whose `origin` is the hub reaches it with this machine's
  * credential, env-only; the owner's own pulls and pushes there go through
  * `cawco git-credential`, named in its config ({@link readySource}). `cut`
- * cuts a retired workspace again at its own path (a function of its id):
- * `ws/<id8>` at the commit its clone's HEAD was on when it retired, fetched
- * from `origin`'s branch that held it then, tracking the default branch as a
- * first cut does. A commit that branch no longer holds refuses it, since a
- * cut anywhere else would leave it behind. Something already at the path
+ * cuts a retired workspace again at its own path (a function of its id), at
+ * the commit its clone's HEAD was on when it retired and on the branch it
+ * was on, tracking the default branch as a first cut does, with everything
+ * its carry holds put back ({@link WorkspaceCut} `carry`, clone-history.ts,
+ * carry-back.ts); what could not be is answered as `left`. A commit found
+ * nowhere refuses it ({@link bringHead}), since a cut anywhere else would
+ * leave it behind. Something already at the path
  * refuses any cut, and is left as it is, unless it is this workspace's own
  * cut cut short ({@link clearOwnCut}). The cut is marked under way before it
  * writes anything at the path, and unmarked once it is whole
@@ -1017,15 +1053,15 @@ const cutClone = async (
   const authed = hub ? gitLive(remoteEnv) : plain;
   const id8 = shortId(id);
   const path = expandHome(`~/.worktrees/${basename(repoRoot)}-${id8}`);
-  const branch = `ws/${id8}`;
+  const branch = branchOf(id);
   const state = join(workspacesDir(), id);
   const started = Date.now();
-  // Cut again with a carry's commits: the clone's own start is the carry's
-  // HEAD, which is what a cut cut short holds and is cleared with.
   const carried = cut?.carry ? await carryOf(id, cut.carry) : undefined;
-  const marked: WorkspaceCut | null = cut
-    ? { branch: cut.branch, commit: carried?.commits?.head ?? cut.commit }
-    : null;
+  // The HEAD it had, which its carry knows: what a cut cut short holds, and
+  // is cleared with.
+  const head = carried?.head ?? cut?.commit;
+  const marked: WorkspaceCut | null =
+    cut && head ? { branch: cut.branch, commit: head } : null;
   await clearOwnCut(id, path, repoRoot, marked);
   try {
     await makeFolder(state);
@@ -1067,13 +1103,21 @@ const cutClone = async (
         pool: pooled.pool,
       } satisfies CreateRecord)
     );
-    if (cut) {
-      await fetchCut(path, id, base, cut, authed);
+    let without: string | undefined;
+    if (cut && head) {
+      without = await bringHead({
+        base,
+        branch: cut.branch,
+        carried,
+        env: remoteEnv,
+        git: authed,
+        head,
+        id,
+        origin: pooled.origin,
+        path,
+      });
     }
-    if (carried?.commits) {
-      await carryOnto(path, carried.commits, plain);
-    }
-    const start = startOf(cut, carried, base);
+    const start = head ?? `origin/${base}`;
     const checkout = (await marksLfs(authed, path, start))
       ? await lfsCheckout({
           declared: await declared(),
@@ -1084,16 +1128,13 @@ const cutClone = async (
           start,
         })
       : authed;
-    await checkout(path, "checkout", "--quiet", "-b", branch, start);
-    if (cut) {
-      await plain(
-        path,
-        "branch",
-        "--quiet",
-        `--set-upstream-to=origin/${base}`,
-        branch
-      );
-    }
+    await checkOut(path, checkout, {
+      // On the branch it was on, or on none as it was.
+      on: carried ? carried.branch : branch,
+      start,
+      upstream: cut && `origin/${base}`,
+    });
+    const unkept = carried ? await putCloneHistory(path, carried, plain) : [];
     await copyOwnSecrets(repoRoot, path, plain);
     await placeFirst(id, path, { account, first, projectId });
     // The project's rows this agent holds, in the clone before its boundary
@@ -1103,8 +1144,16 @@ const cutClone = async (
       await placeProjectRows(id, path, projectId, placeRows);
     }
     const boundary = await ensureBoundary({ id, path });
-    const restored = await applyCarried({ id, path }, carried);
+    const back = carried
+      ? await putWorkBack({ id, path }, carried)
+      : { left: [], restored: undefined };
+    const left = [
+      ...carryRefused(cut?.carry, carried, without),
+      ...unkept,
+      ...back.left,
+    ];
     await cutMade(id);
+    await rm(answerFile(id), { force: true });
     console.info(
       `[workspace] ${id}: cut from ${repoRoot} (a clone) at ${path} on ${branch} in ${Date.now() - started} ms`
     );
@@ -1116,7 +1165,8 @@ const cutClone = async (
       base,
       boundaryPid: boundary.pid,
       tmp: workspaceScratchDir(id),
-      ...(restored ? { restored } : {}),
+      ...(back.restored ? { restored: back.restored } : {}),
+      ...(left.length > 0 ? { left } : {}),
     };
   } catch (error) {
     await archiveWorkspace({
@@ -1134,8 +1184,10 @@ const cutClone = async (
  * through the workspace's own view; on macOS an APFS clone at
  * `~/.worktrees/<name>-<id8>`), and its boundary. It lands by its change
  * set (layer.ts `applyChanges`). What the workspace already has is cleared
- * first, or refuses it ({@link clearStaleLayer}). The layer is recorded
- * unmade before anything of it is made, and made once it is whole.
+ * first, or refuses it ({@link clearStaleLayer}). Made again with a carry
+ * (`cut`), the files it had changed are put in it (carry-back.ts
+ * `putChangesBack`). The layer is recorded unmade before anything of it is
+ * made, and made once it is whole.
  */
 const makeFolderLayer = async (
   id: string,
@@ -1148,6 +1200,7 @@ const makeFolderLayer = async (
       ? folder
       : expandHome(`~/.worktrees/${basename(folder)}-${shortId(id)}`);
   const state = join(workspacesDir(), id);
+  const carry = cut?.carry ? ownCarry(id, cut.carry) : undefined;
   await clearStaleLayer(id, path, Boolean(cut));
   try {
     await makeFolder(state);
@@ -1166,7 +1219,12 @@ const makeFolderLayer = async (
       await placeProjectRows(id, path, projectId, placeRows);
     }
     const boundary = await ensureBoundary(workspace);
+    const there = carry && (await lstat(carry).catch(unlessGone(undefined)));
+    const left =
+      carry &&
+      (there ? await putChangesBack(workspace, carry) : [carryGone(carry)]);
     await markMade(id);
+    await rm(answerFile(id), { force: true });
     console.info(
       `[workspace] ${id}: made of ${folder} (folder, ${layer.form}) at ${path} in ${Date.now() - layer.started} ms`
     );
@@ -1178,6 +1236,8 @@ const makeFolderLayer = async (
       base: "",
       boundaryPid: boundary.pid,
       tmp: workspaceScratchDir(id),
+      // Said even when nothing is left: what an agent from before this never says.
+      ...(left ? { left } : {}),
     };
   } catch (error) {
     await archiveWorkspace({
@@ -1190,36 +1250,12 @@ const makeFolderLayer = async (
 };
 
 /**
- * A carry a workspace is cut again with ({@link WorkspaceCut} `carry`): its
- * commits (its bundle and the HEAD it was saved at), when it holds any, and
- * its uncommitted diff, when it holds one.
+ * The carry `folder` names for workspace `id` made again: one of this
+ * machine's carries (`~/.cawco/carries/<id>-…`, carry.ts `carryFolder`,
+ * `keptFolder`). Refused, nothing made, for a folder outside the carries or
+ * of another workspace's.
  */
-interface Carried {
-  commits?: CarriedCommits;
-  patch?: string;
-}
-
-/** A carry's commits: its bundle and the HEAD it was saved at. */
-interface CarriedCommits {
-  bundle: string;
-  head: string;
-}
-
-/** Whether `path` is a regular file. */
-const isFile = async (path: string): Promise<boolean> =>
-  (await lstat(path).catch(() => undefined))?.isFile() ?? false;
-
-/**
- * The carry `folder` names for workspace `id`'s cut again: one of this
- * machine's carries (`~/.cawco/carries/<id>-<time>`, carry.ts
- * `carryFolder`). Its commits are the HEAD its `head` file says and its
- * `commits.bundle`; one with none (only its uncommitted diff, or commits
- * whose changes all landed) is cut at the commit its HEAD built on. Its
- * `uncommitted.patch` is laid on top once the clone's boundary runs
- * ({@link applyCarried}). Refused, nothing cut, for a folder outside the
- * carries or of another workspace's.
- */
-const carryOf = async (id: string, folder: string): Promise<Carried> => {
+const ownCarry = (id: string, folder: string): string => {
   const named = resolve(folder);
   if (
     dirname(named) !== resolve(workspaceCarriesDir()) ||
@@ -1229,93 +1265,29 @@ const carryOf = async (id: string, folder: string): Promise<Carried> => {
       `workspace ${id} is not cut again: ${folder} is not one of its carries in ${workspaceCarriesDir()}`
     );
   }
-  const bundle = join(named, "commits.bundle");
-  const patch = join(named, "uncommitted.patch");
-  const head = (
-    await readFile(join(named, "head"), "utf8").catch(() => "")
-  ).trim();
-  return {
-    ...(COMMIT.test(head) && (await isFile(bundle))
-      ? { commits: { bundle, head } }
-      : {}),
-    ...((await isFile(patch)) ? { patch } : {}),
-  };
+  return named;
 };
 
 /**
- * The carry's commits fetched into the new clone at `path` from its bundle
- * (git on this host, the carry being this agent's own folder), and its HEAD
- * there as a commit: what the clone checks out ({@link createWorkspace}).
+ * {@link ownCarry} of a clone, read. One that is gone refuses the cut when it
+ * held unlanded work, which can come from nowhere else; the one kept of a
+ * clone that held none (carry.ts `keptFolder`) is undefined then, as its
+ * commit may still be on `origin`.
  */
-const carryOnto = async (
-  path: string,
-  carried: CarriedCommits,
-  git: Git
-): Promise<void> => {
-  await git(path, "fetch", "--quiet", "--no-tags", carried.bundle, "HEAD");
-  await git(path, "cat-file", "-e", `${carried.head}^{commit}`);
-};
-
-/** Where a cut checks its branch out: the carry's HEAD, the commit it is cut again at, or origin's `base`. */
-const startOf = (
-  cut: WorkspaceCut | undefined,
-  carried: Carried | undefined,
-  base: string
-): string => carried?.commits?.head ?? cut?.commit ?? `origin/${base}`;
-
-/**
- * A carry's uncommitted diff (`patch`, carry.ts: every changed, deleted and
- * untracked file against its HEAD) laid on the clone cut again at that HEAD:
- * copied into its scratch dir as a file of its own, then `git apply` inside
- * its boundary, which refuses any path the workspace may not write (a deny
- * path), as the workspace's own commands are refused. Its changes come back
- * unstaged and its new files untracked, as `git apply` writes them; all of
- * it or none (`git apply` is atomic). One that does not apply says why in
- * git's words, which name each file, and stays in the carry.
- */
-const applyCarried = async (
-  workspace: WorkspaceRef,
-  carried: Carried | undefined
-): Promise<CarryRestored | undefined> => {
-  const patch = carried?.patch;
-  if (!patch) {
-    return;
-  }
-  const { scratch } = await ensureBoundary(workspace);
-  const name = `.cawco-carry-${crypto.randomUUID()}.patch`;
-  const copy = join(scratch, name);
-  try {
-    await writeStateFile(copy, await readFile(patch), {
-      exclusive: true,
-      mode: 0o600,
-    });
-    const applied = await runHubCommand(
-      workspace.path,
-      `${SAFE_GIT_SHELL}git apply --whitespace=nowarn "$TMPDIR"/${name}`,
-      undefined,
-      workspace
-    );
-    if (applied.exitCode === 0) {
-      console.info(
-        `[workspace] ${workspace.id}: cut again with its carry's uncommitted diff ${patch} applied`
-      );
-      return { applied: patch };
+const carryOf = async (
+  id: string,
+  folder: string
+): Promise<Carried | undefined> => {
+  const named = ownCarry(id, folder);
+  if (!(await lstat(named).catch(unlessGone(undefined)))) {
+    if (named === keptFolder(id)) {
+      return;
     }
-    const why =
-      namedAndMore(
-        (applied.stderr || applied.stdout)
-          .trim()
-          .split("\n")
-          .filter((line) => line.trim() !== "")
-          .map(quote)
-      ) || `git apply exited ${applied.exitCode}`;
-    console.warn(
-      `[workspace] ${workspace.id}: its carry's uncommitted diff ${patch} did not apply, and stays in the carry: ${why}`
+    throw new CutCommitGone(
+      `workspace ${id} is not cut again: its carry ${named}, which held what it needs to come back, is gone`
     );
-    return { refused: patch, why };
-  } finally {
-    await rm(copy, { force: true });
   }
+  return await readCarried(named);
 };
 
 /** `git ls-remote --exit-code`'s status when `origin` has no ref the patterns name (git-scm.com/docs/git-ls-remote). */
@@ -1339,48 +1311,152 @@ const branchGone = async (
       error instanceof GitExited && error.exitCode === NO_MATCHING_REF
   );
 
-/**
- * A cut again's commit in the new clone at `path` ({@link WorkspaceCut}):
- * `origin`'s branch that held it fetched, unless it is `base`, which the
- * clone has; refused (core `CutCommitGone`) when that branch is gone from
- * `origin` or no longer holds it, since a cut anywhere else would leave the
- * workspace's commits behind.
- */
-const fetchCut = async (
-  path: string,
-  id: string,
-  base: string,
-  cut: WorkspaceCut,
-  git: Git
-): Promise<void> => {
-  const gone = (cause: Error, why: string) =>
-    new CutCommitGone(
-      `workspace ${id} is not cut again: ${shortSha(cut.commit)}, the commit its clone was on when it retired, is not on origin (${why}), and a cut anywhere else would leave its commits behind`,
-      { cause }
-    );
-  if (cut.branch !== base) {
-    await git(
-      path,
-      "fetch",
-      "--quiet",
-      "--no-tags",
-      "origin",
-      `+refs/heads/${cut.branch}:refs/remotes/origin/${cut.branch}`
-    ).catch(async (error: Error) => {
-      throw (await branchGone(path, cut.branch, git))
-        ? gone(error, `its branch ${cut.branch} is gone from origin`)
-        : error;
-    });
+/** Whether the clone at `path`, or the pool it borrows from, has the commit `head`. */
+const hasCommit = (path: string, head: string, git: Git): Promise<boolean> =>
+  git(path, "cat-file", "-e", `${head}^{commit}`).then(
+    () => true,
+    () => false
+  );
+
+/** What is said of a cut again's `carry`: `carried` nothing, that it is gone; `without`, why the commits of it besides its HEAD could not be had. */
+const carryRefused = (
+  carry: string | undefined,
+  carried: Carried | undefined,
+  without: string | undefined
+): CarryLeft[] => {
+  if (!carry) {
+    return [];
   }
+  if (!carried) {
+    return [carryGone(carry)];
+  }
+  return without
+    ? [{ at: carry, what: carryWords.otherCommits, why: without }]
+    : [];
+};
+
+/** The new clone at `path` checked out at `start` by `git`, on the new branch `on` or on none, that branch tracking `upstream` when given. */
+const checkOut = async (
+  path: string,
+  git: Git,
+  {
+    on,
+    start,
+    upstream,
+  }: {
+    on: string | undefined;
+    start: string;
+    upstream: string | undefined;
+  }
+): Promise<void> => {
   await git(
     path,
-    "merge-base",
-    "--is-ancestor",
-    cut.commit,
-    `origin/${cut.branch}`
-  ).catch((error: Error) => {
-    throw gone(error, `origin's ${cut.branch} doesn't hold it`);
-  });
+    "checkout",
+    "--quiet",
+    ...(on ? ["-b", on] : ["--detach"]),
+    start
+  );
+  if (upstream && on) {
+    await git(path, "branch", "--quiet", `--set-upstream-to=${upstream}`, on);
+  }
+};
+
+/** What the session that goes on is told of a carry someone deleted: `folder`, where it was. */
+const carryGone = (folder: string): CarryLeft => ({
+  at: folder,
+  what: carryWords.itsContents,
+  why: carryWords.carryGone,
+});
+
+/**
+ * The commit `head` a cut again starts at in the new clone at `path`,
+ * whatever became of the branch that held it: from its carry
+ * (clone-history.ts `putCommits`), which leaves out only what `origin`'s
+ * base held, or from the object pool the clone borrows. A workspace that
+ * retired before its commits were kept has it from `origin` alone: from
+ * `branch`, that held it then; asked for by its id, which most hosts answer
+ * for a commit no branch has any more; or from any other branch. Found
+ * nowhere, the cut is refused (core `CutCommitGone`): one anywhere else
+ * would leave the workspace's commits behind. `branch` is fetched whenever
+ * it is there, so the clone knows what of its work is on it. Answers why the
+ * other commits of its carry could not be had, when only they could not.
+ */
+const bringHead = async ({
+  base,
+  branch,
+  carried,
+  env,
+  git,
+  head,
+  id,
+  origin,
+  path,
+}: {
+  base: string;
+  branch: string;
+  carried: Carried | undefined;
+  env: Record<string, string>;
+  git: Git;
+  head: string;
+  id: string;
+  origin: string;
+  path: string;
+}): Promise<string | undefined> => {
+  const fetched = async (refspec: string): Promise<void> => {
+    await poolFirst(id, origin, [refspec], env);
+    await git(path, "fetch", "--quiet", "--no-tags", "origin", refspec);
+  };
+  const onBranch =
+    branch === base || branch === ""
+      ? undefined
+      : await fetched(
+          `+refs/heads/${branch}:refs/remotes/origin/${branch}`
+        ).then(
+          () => undefined,
+          (error: Error) => error
+        );
+  let refused: Error | undefined;
+  const fromCarry = async (): Promise<void> => {
+    refused = undefined;
+    if (carried) {
+      await putCommits(path, carried).catch((error: Error) => {
+        refused = error;
+      });
+    }
+  };
+  await fromCarry();
+  if (refused === undefined && (await hasCommit(path, head, git))) {
+    return;
+  }
+  // What its carry builds on, or the commit itself, from anywhere on origin.
+  const byId = await git(path, "fetch", "--quiet", "--no-tags", "origin", head)
+    .then(() => undefined)
+    .catch((error: Error) => error);
+  if (byId === undefined && refused === undefined) {
+    return;
+  }
+  const everything = await fetched(FETCH_ORIGIN_BRANCHES).then(
+    () => undefined,
+    (error: Error) => error
+  );
+  await fromCarry();
+  // Its HEAD without the rest of its carry's commits, which say why.
+  if (await hasCommit(path, head, git)) {
+    return refused?.message;
+  }
+  // Not reached is not gone: asked again, it may be there.
+  if (everything) {
+    throw everything;
+  }
+  const why =
+    refused?.message ??
+    (onBranch && (await branchGone(path, branch, git))
+      ? `its branch ${branch} is gone from origin`
+      : `no branch of origin holds it, ${branch || base} among them`);
+  throw new CutCommitGone(
+    `workspace ${id} is not cut again: ${shortSha(head)}, the commit its clone was on when it retired, is not on this machine or on origin (${why}), and a cut anywhere else would leave its commits behind${carried ? `. What was saved of it is in ${carried.folder}` : ""}`,
+    { cause: refused ?? onBranch ?? byId }
+  );
 };
 
 /**
@@ -1547,10 +1623,12 @@ export const workspaceBundle = async (
 
 /**
  * {@link CONTROL_WORKSPACE_AT}: a workspace at another workspace's commit. The bundle is written into its scratch dir as a new file (never
- * through one already there), then inside its boundary git fetches its base,
- * when its history lacks what the bundle builds on, and the bundle. A check
- * of a place's stage clone has the place's own checkout as its `origin`,
- * which its boundary can't read, and lacks nothing of it. The commit is checked out, detached, with every untracked
+ * through one already there), and inside its boundary git takes the bundle.
+ * When its history lacks what that builds on, `origin`'s branches are
+ * fetched first, on this host with the boundary closed
+ * ({@link refreshOrigin}, as an archive fetches them): a boundary cannot read
+ * an `origin` that is a folder of this machine. A stage clone, whose
+ * `origin` is the place's own checkout, lacks nothing of it. The commit is checked out, detached, with every untracked
  * file gone, by git on this host with the boundary closed
  * ({@link whileBoundaryClosed}, {@link closedCloneGit}'s checks first), as a
  * first cut checks out before its boundary exists: the policy denies the
@@ -1568,7 +1646,7 @@ export const workspaceBundle = async (
  * outside any boundary.
  */
 export const workspaceAt = async (
-  ...[workspace, base, { head, bundle }, source]: ControlArgs<
+  ...[workspace, , { head, bundle }, source]: ControlArgs<
     typeof CONTROL_WORKSPACE_AT
   >
 ): Promise<void> => {
@@ -1585,10 +1663,16 @@ export const workspaceAt = async (
     }
     const whole = bundle
       ? `git bundle verify --quiet "$TMPDIR"/${name}`
-      : `git merge-base --is-ancestor ${head} HEAD`;
-    await git(
-      `${whole} >/dev/null 2>&1 || git fetch --quiet origin ${shellQuote(String(base))}`
+      : `git cat-file -e ${head}^{commit}`;
+    const lacks = await git(
+      `${whole} >/dev/null 2>&1 || echo lacks what it builds on`
     );
+    if (lacks) {
+      await whileBoundaryClosed(workspace, async () =>
+        refreshOrigin(workspace, await accessOrThrow(workspace))
+      );
+      await ensureBoundary(workspace);
+    }
     if (bundle) {
       await git(`git fetch --quiet "$TMPDIR"/${name} HEAD`);
     }
@@ -1606,13 +1690,10 @@ export const workspaceAt = async (
       `if git grep -q filter=lfs ${head} -- ':(glob)**/.gitattributes'; then echo lfs; fi`
     )) === "lfs";
   await whileBoundaryClosed(workspace, async () => {
-    const access = await accessOf(workspace);
-    if (!access) {
-      throw new Error(
-        `workspace ${workspace.id} has no copy at ${workspace.path}`
-      );
-    }
-    const host = await closedCloneGit(workspace, access);
+    const host = await closedCloneGit(
+      workspace,
+      await accessOrThrow(workspace)
+    );
     const env = { GIT_LFS_SKIP_SMUDGE: "1" };
     await host(["checkout", "--quiet", "--force", "--detach", head], { env });
     await host(["clean", "-ffdq"], { env });
@@ -1725,6 +1806,8 @@ interface HeldApart {
   apart: Apart[];
   /** {@link WorkspaceHolding} `excluded`. */
   excluded: Bytes[];
+  /** The files among {@link apart} git was told to pass over. */
+  flagged?: Flagged;
 }
 
 const NOTHING_APART: HeldApart = { apart: [], excluded: [] };
@@ -1943,15 +2026,15 @@ const unseenIn = async (
   clone: string,
   git: ClosedGit,
   listed: readonly Bytes[]
-): Promise<{ also: string[]; apart: Apart[] }> => {
+): Promise<{ also: string[]; apart: Apart[]; flagged: Flagged }> => {
   const top = bytesOf(clone);
   const [unrested, index] = await Promise.all([
     unrestedIn(pathIn(top, ".git"), "clone"),
     git(INDEX_LISTING, { bytes: true }).then(indexOf),
   ]);
-  const flagged = [...index].flatMap(([path, entry]) =>
-    entry.flagged ? [path] : []
-  );
+  const flaggedBy = (how: "assumed" | "flagged" | "skipped"): Bytes[] =>
+    [...index].flatMap(([path, entry]) => (entry[how] ? [path] : []));
+  const flagged = flaggedBy("flagged");
   const filled = await filledSubmodules(top, index);
   const nested = listed.flatMap((entry) =>
     entry.startsWith("?? ") && entry.endsWith("/")
@@ -1971,6 +2054,7 @@ const unseenIn = async (
       })),
       ...unrested.map((path): Apart => ({ from: "git", path })),
     ],
+    flagged: { assumed: flaggedBy("assumed"), skipped: flaggedBy("skipped") },
   };
 };
 
@@ -2082,7 +2166,7 @@ const holding = async (
   ]);
   const entries = listed.split("\0");
   const clone = access.at(workspace.path);
-  const [byItsOwn, outputs, { also, apart }] = await Promise.all([
+  const [byItsOwn, outputs, { also, apart, flagged }] = await Promise.all([
     excludedIn(workspace.path, git, entries),
     declaredIn(clone, entries, declared),
     unseenIn(clone, git, entries),
@@ -2091,6 +2175,7 @@ const holding = async (
   return {
     apart,
     excluded,
+    flagged,
     held: {
       ahead,
       dirty: lines(status),
@@ -2101,33 +2186,28 @@ const holding = async (
   };
 };
 
+/** Whether workspace `workspace`'s copy is a git clone that is still there. */
+const isClone = async (
+  { path }: WorkspaceRef,
+  access: CopyAccess
+): Promise<boolean> =>
+  access.layer.kind === "repo" &&
+  (await lstat(access.at(join(path, ".git"))).catch(unlessGone(undefined))) !==
+    undefined;
+
 /**
- * Where a clone that holds nothing of its own ({@link holding}) is cut again
- * once it is deleted ({@link WorkspaceCut}): its HEAD, on `origin`'s branch
- * `base` when that holds it, else the one most recently committed to among
- * those that do. Git on this host once its boundary is closed
- * ({@link closedCloneGit}). Nothing for a folder whose `.git` is gone, nor
- * for a HEAD `landed` reaches: its work went on in the workspace cut from it,
- * which landed it, and is cut again from nowhere here. A HEAD no branch of
- * `origin` holds whose every change is on `origin/<base>` under other
- * commits ({@link ownCommits} counted none) is cut again at that base's
- * commit: it holds all of that work. Without a `base` it reads, such a HEAD
- * throws, and nothing is deleted.
+ * Where a clone is cut again once it is deleted ({@link WorkspaceCut}): the
+ * commit its HEAD is on, on `origin`'s branch `base` when that holds it, else
+ * the one most recently committed to among those that do, else `base` all
+ * the same: what no branch there holds, its carry does
+ * ({@link keepStanding}, {@link writeCarry}). Git on this host once its
+ * boundary is closed ({@link closedCloneGit}).
  */
-const headOnOrigin = async (
+const standsAt = async (
   workspace: WorkspaceRef,
   access: CopyAccess,
-  base: string | undefined,
-  landed: readonly string[] | undefined
-): Promise<WorkspaceCut | undefined> => {
-  if (
-    access.layer.kind !== "repo" ||
-    !(await lstat(access.at(join(workspace.path, ".git"))).catch(
-      () => undefined
-    ))
-  ) {
-    return;
-  }
+  base: string | undefined
+): Promise<WorkspaceCut> => {
   const git = await closedCloneGit(workspace, access);
   const commit = await git(["rev-parse", "--verify", "HEAD^{commit}"]);
   const holders = (
@@ -2142,55 +2222,90 @@ const headOnOrigin = async (
   )
     .split("\n")
     .filter((name) => name && name !== "HEAD");
-  const branch = base && holders.includes(base) ? base : holders[0];
-  if (
-    !branch &&
-    landed?.length &&
-    Number(
-      await git(["rev-list", "--count", commit, "--not", ...notLanded(landed)])
-    ) === 0
-  ) {
-    return;
-  }
-  if (branch) {
-    return { branch, commit };
-  }
-  const tip =
-    base &&
-    (await git(
-      ["rev-parse", "-q", "--verify", `refs/remotes/origin/${base}^{commit}`],
-      { exits: [0, 1] }
-    ));
-  if (!(base && tip)) {
-    throw new Error(
-      `Workspace ${workspace.id} was not archived: its HEAD ${shortSha(commit)} is on no branch of origin, so its clone could not be cut again there, and nothing was deleted.`
-    );
-  }
-  return { branch: base, commit: tip };
+  return {
+    branch: (base && holders.includes(base) ? base : holders[0]) ?? base ?? "",
+    commit,
+  };
 };
 
 /**
- * Where a clone whose commits went to a carry is cut again
- * ({@link WorkspaceCut}): the commit on `origin/<base>` its HEAD builds on
- * (`git merge-base`), with the carry's commits fetched on top as it is cut
- * ({@link carryOnto}). Nothing without a base it reads or a commit both
- * share. Git on this host once its boundary is closed ({@link closedCloneGit}).
+ * Whether the work of a clone that holds nothing of its own went on in the
+ * workspace cut from it, which landed it: its HEAD, at `stands`, is on no
+ * branch of `origin`, and `landed` reaches it. It is cut again nowhere: the
+ * hub opens what it served in that one.
  */
-const carriedFrom = async (
+const wentOn = async (
+  workspace: WorkspaceRef,
+  access: CopyAccess,
+  { commit }: WorkspaceCut,
+  landed: readonly string[] | undefined
+): Promise<boolean> => {
+  if (!landed?.length) {
+    return false;
+  }
+  const git = await closedCloneGit(workspace, access);
+  const past = (of: readonly string[]): Promise<string> =>
+    git(["rev-list", "--count", commit, "--not", ...of]);
+  return (
+    Number(await past(["--remotes=origin"])) > 0 &&
+    Number(await past(notLanded(landed))) === 0
+  );
+};
+
+/** The branch every cut of workspace `id` checks out first. */
+const branchOf = (id: string): string => `ws/${shortId(id)}`;
+
+/**
+ * What a clone that holds nothing of its own ({@link holding}) needs to come
+ * back past `origin`'s `base` (clone-history.ts), written into its one kept
+ * carry (carry.ts `keptFolder`) in place of an earlier one's, before the
+ * clone is deleted: its commits are on `origin`, on a branch that may be
+ * deleted or pushed over while it is away, and what only its reflog names is
+ * nowhere. Answers that carry's folder; undefined, with none written, for a
+ * clone the base alone brings back whole.
+ */
+const keepStanding = async (
   workspace: WorkspaceRef,
   access: CopyAccess,
   base: string | undefined
-): Promise<WorkspaceCut | undefined> => {
-  if (!base) {
-    return;
+): Promise<string | undefined> => {
+  await closedCloneGit(workspace, access);
+  const kept = keptFolder(workspace.id);
+  const making = `${kept}.making`;
+  await makeFolder(workspaceCarriesDir(), { mode: 0o700 });
+  await removeTree(making);
+  try {
+    await makeFolder(making, { mode: 0o700 });
+    const needed = await keepCloneHistory(making, {
+      base: base || undefined,
+      branch: branchOf(workspace.id),
+      dir: access.at(workspace.path),
+    });
+    if (!needed) {
+      return;
+    }
+    await writeFile(
+      join(making, "README.md"),
+      await carryReadme({
+        title: `Workspace ${workspace.id}, as it was when it was put away`,
+        checkout: "clone",
+        path: workspace.path,
+        words: holdingWords({ ...NOTHING_HELD, bytes: 0 }),
+        folder: making,
+      }).then((text) => text.replaceAll(making, kept))
+    );
+    await flushed(making);
+    await removeTree(kept);
+    await rename(making, kept);
+    return kept;
+  } catch (error) {
+    throw new Error(
+      `Workspace ${workspace.id} was not archived: what it needs to come back could not be written, so nothing was deleted. ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error }
+    );
+  } finally {
+    await removeTree(making);
   }
-  const git = await closedCloneGit(workspace, access);
-  // Exit 1: no commit in common; 128: no such base here. Neither is cut again.
-  const commit = await git(
-    ["merge-base", "HEAD", `refs/remotes/origin/${base}`],
-    { exits: [0, 1, 128] }
-  );
-  return COMMIT.test(commit) ? { branch: base, commit } : undefined;
 };
 
 /**
@@ -2216,8 +2331,8 @@ const cacheOfWorkspace = (clone: string, form: LayerForm): string[] => {
  * Writes what a workspace holds that is nowhere else into a new carry folder
  * in `~/.cawco/carries` (carry.ts), git running on this host once its
  * boundary is closed ({@link closedCloneGit}'s checks first), its excluded
- * files copied as they are into its `excluded/` (carry.ts `copyStrays`),
- * and answers that folder and the excluded entries not copied; `skip`, its
+ * files copied as they are into its `excluded/` (carry.ts `copyWithLinks`),
+ * what git kept of it into its `history/` (clone-history.ts), and answers that folder and the excluded entries not copied; `skip`, its
  * items' handed-over outputs, left out of the uncommitted diff. A carry
  * that cannot be written whole, or that holds anything but folders and
  * files of its own, is taken away again and nothing is deleted.
@@ -2225,8 +2340,9 @@ const cacheOfWorkspace = (clone: string, form: LayerForm): string[] => {
 const writeCarry = async (
   workspace: WorkspaceRef,
   access: CopyAccess,
-  { apart, excluded, held }: HeldApart & { held: Held },
-  skip: readonly string[]
+  { apart, excluded, flagged, held }: HeldApart & { held: Held },
+  skip: readonly string[],
+  base: string | undefined
 ): Promise<{ carry: string; left: string[] }> => {
   await closedCloneGit(workspace, access);
   return await intoCarry(workspace.id, async (carry) => {
@@ -2253,10 +2369,25 @@ const writeCarry = async (
     const dir = access.at(workspace.path);
     const left = [
       ...(excluded.length > 0
-        ? await copyStrays(dir, excluded, join(carry, "excluded"))
+        ? await copyWithLinks(dir, excluded, join(carry, "excluded"))
         : []),
-      ...(await copyApart(apart, { dir, gitDir: join(dir, ".git") }, carry)),
+      ...(await copyApart(
+        apart,
+        { dir, gitDir: join(dir, ".git") },
+        carry,
+        copyWithLinks
+      )),
     ];
+    const changed = join(carry, CHANGED_TREE);
+    const tree = await readFile(changed, "utf8").catch(unlessGone(""));
+    await rm(changed, { force: true });
+    await keepCloneHistory(carry, {
+      base: base || undefined,
+      branch: branchOf(workspace.id),
+      dir,
+      ...(flagged ? { flagged } : {}),
+      ...(tree.trim() ? { tree: tree.trim() } : {}),
+    });
     await ownFilesOnly(carry);
     return left;
   });
@@ -2301,9 +2432,11 @@ const intoCarry = async (
 /**
  * The carry of a folder workspace's change set (layer.ts `changesOf`): each
  * written path copied as the delegate left it into the carry's `changes/`,
- * at its path in the folder, and each deleted one named in `deleted.txt`.
- * One that could not be written whole is taken away again, and nothing is
- * deleted.
+ * at its path in the folder, from whichever of its layers has it (layer.ts
+ * `writtenFrom`), and each deleted one named in `deleted.txt`; with what
+ * its conflicts are read against, for the workspace made again. One that
+ * could not be written whole, a path of the change set missing from it
+ * among them, is taken away again, and nothing is deleted.
  */
 const carryChanged = (
   id: string,
@@ -2311,25 +2444,49 @@ const carryChanged = (
 ): Promise<{ carry: string; left: string[] }> =>
   intoCarry(id, async (carry) => {
     const changed = await changesOf(id, layer);
-    const written = changed
-      .filter((each) => each.change === "write")
-      .map((each) => each.path);
-    const from =
-      layer.form === "overlay"
-        ? (layer.mounts?.[0]?.upper ?? layerDir(id))
-        : layer.path;
-    const left = await copyStrays(
-      from,
-      written.map(bytesOf),
-      join(carry, "changes")
-    );
+    const paths = (change: ChangedPath["change"]): string[] =>
+      changed.flatMap((each) => (each.change === change ? [each.path] : []));
+    const written = paths("write");
+    const changes = join(carry, "changes");
+    const links: Bytes[] = [];
+    const left: string[] = [];
+    await makeFolder(changes, { mode: 0o700 });
+    for (const tree of writtenFrom(layer, written)) {
+      const linked: Bytes[] = [];
+      left.push(
+        ...(await copyStrays(
+          tree.from,
+          tree.paths.map(bytesOf),
+          join(changes, tree.under),
+          linked
+        ))
+      );
+      links.push(
+        ...linked.map((path, at) =>
+          at % 2 === 0 ? path : pathIn(bytesOf(tree.under), path)
+        )
+      );
+    }
+    if (links.length > 0) {
+      await writeFile(linksOf(changes), nulList(links));
+    }
+    const linked = new Set(links.filter((_, at) => at % 2 === 1));
+    for (const path of written) {
+      const there =
+        linked.has(bytesOf(path)) ||
+        left.some((one) => one.startsWith(`${path}: `)) ||
+        (await lstat(join(changes, path)).catch(unlessGone(undefined)));
+      if (!there) {
+        throw new Error(`${path}, which it changed, could not be copied`);
+      }
+    }
     await writeFile(
       join(carry, "deleted.txt"),
-      changed
-        .filter((each) => each.change === "delete")
-        .map((each) => `${each.path}\n`)
+      paths("delete")
+        .map((path) => `${path}\n`)
         .join("")
     );
+    await keepSince(sinceFile(carry), layer, changed);
     return left;
   });
 
@@ -2389,6 +2546,25 @@ export const worktreeFolders = async (): Promise<string[]> => {
   return entries
     .filter((entry) => entry.isDirectory())
     .map((entry) => join(root, entry.name));
+};
+
+/** A scratch dir's name: a workspace id's first 8 characters. */
+const SCRATCH_NAME = /^[0-9a-f]{8}$/u;
+
+/** {@link CONTROL_WORKSPACE_FOLDERS}: the state dirs of workspaces CawCo cut, by id, and the scratch dirs left without one. A place's and a design's are none of them. */
+export const workspaceFolders = async (): Promise<WorkspaceFolders> => {
+  const [states, scratch] = await Promise.all(
+    [workspacesDir(), workspaceScratchRoot()].map((dir) =>
+      readdir(dir).catch(unlessGone<string[]>([]))
+    )
+  );
+  const beside = new Set(states.map(shortId));
+  return {
+    scratch: scratch.filter(
+      (name) => SCRATCH_NAME.test(name) && !beside.has(name)
+    ),
+    states: states.filter((id) => workspaceIdKindOf(id) === "clone"),
+  };
 };
 
 /** How many times {@link endLeftInside} reads and kills: enough for a process forked between a reading and its kill. */
@@ -2572,8 +2748,8 @@ const endLeftInside = async (workspace: WorkspaceRef): Promise<void> => {
  * What a clone being archived holds that is nowhere else ({@link holding}),
  * written to a new carry before anything is deleted ({@link writeCarry}; a
  * folder that is no git clone has its own entries copied, {@link
- * carryStrays}), with its README; and where a git clone's HEAD built on its
- * base ({@link carriedFrom}), for a cut again that restores the carry.
+ * carryStrays}), with its README; and where a git clone stood
+ * ({@link standsAt}), for a cut again that restores the carry.
  */
 const carryAway = async (
   workspace: WorkspaceRef,
@@ -2599,7 +2775,7 @@ const carryAway = async (
       path: layer.path,
     };
   } else if (held.strays === undefined) {
-    written = await writeCarry(workspace, access, read, skip);
+    written = await writeCarry(workspace, access, read, skip, request.base);
     checkout = "clone";
   } else {
     written = await carryStrays(request.id, workspace.path);
@@ -2608,7 +2784,7 @@ const carryAway = async (
   const { carry, left } = written;
   const head =
     checkout === "clone"
-      ? await carriedFrom(workspace, access, request.base)
+      ? await standsAt(workspace, access, request.base)
       : undefined;
   await writeFile(
     join(carry, "README.md"),
@@ -2621,6 +2797,7 @@ const carryAway = async (
       left,
     })
   );
+  await flushed(carry);
   console.info(
     `[workspace] ${request.id}: ${words} in ${workspace.path} saved to the carry ${carry}`
   );
@@ -2676,6 +2853,32 @@ const closeClone = async (
   }
 };
 
+/**
+ * What the archive of workspace `id` answered, kept beside its carries from
+ * before its copy goes until it is made again: a hub that ended before it
+ * heard asks once more, of a copy that is gone, and is told where the
+ * workspace comes back from all the same ({@link answeredBefore}).
+ */
+const answerFile = (id: string): string =>
+  join(workspaceCarriesDir(), `${id}.json`);
+
+/** What an archive that finds no copy answers: what the one that removed it did ({@link answerFile}), when it said. A create never finished, or a project deleted for good, has nothing to come back to. */
+const answeredBefore = async ({
+  id,
+  unlanded,
+}: WorkspaceArchive): Promise<WorkspaceArchived> => {
+  if (unlanded === "unmade") {
+    return { carry: null };
+  }
+  if (unlanded === "drop") {
+    await rm(answerFile(id), { force: true });
+    await removeTree(keptFolder(id));
+    return { carry: null };
+  }
+  const answered = await readRecord(answerFile(id), WorkspaceArchivedSchema);
+  return answered ?? { carry: null };
+};
+
 const closeCloneNow = async (
   request: WorkspaceArchive,
   carryHeld: boolean
@@ -2683,7 +2886,7 @@ const closeCloneNow = async (
   const path = request.path ?? (await createdPath(request.id));
   if (!path) {
     await removeWorkspaceDirs(request.id);
-    return { carry: null };
+    return await answeredBefore(request);
   }
   const workspace: WorkspaceRef = { id: request.id, path };
   const skip = request.skip ?? [];
@@ -2691,7 +2894,22 @@ const closeCloneNow = async (
   // its view end, and what reads it below runs in it alone.
   await stopWorkspaceBoundary(workspace);
   await endLeftInside(workspace);
-  const layer = await layerOf(workspace.id, workspace.path);
+  // Read unless it names a copy with nothing of anyone's own (a request
+  // naming no mode is a `keep`), or its create never finished: no session
+  // ran in it (layer.ts `markMade`). Unread, a Linux view is not started to
+  // close it, so a view that cannot mount is still discarded.
+  const unread = request.unlanded === "unmade" || request.unlanded === "drop";
+  const layer = await layerOf(workspace.id, workspace.path).catch(
+    (error: Error) => {
+      if (unread) {
+        return;
+      }
+      throw new Error(
+        `Workspace ${workspace.id} was not archived: what it holds could not be read, so nothing was deleted. ${error.message}`,
+        { cause: error }
+      );
+    }
+  );
   if (!layer) {
     // No layer there (a create cut short before it made one, or a clone
     // already gone from its path): nothing of the folder is the workspace's,
@@ -2701,17 +2919,10 @@ const closeCloneNow = async (
     console.info(
       `[workspace] ${request.id}: archived; it had no copy at ${path}, and its state, scratch dir and module folder are gone`
     );
-    return { carry: null };
+    return await answeredBefore(request);
   }
-  // Read unless it names a copy with nothing of anyone's own (a request
-  // naming no mode is a `keep`), or its create never finished: no session
-  // ran in it (layer.ts `markMade`). Unread, a Linux view is not started to
-  // close it, so a view that cannot mount is still discarded.
-  const unread: WorkspaceUnlanded[] = ["unmade", "drop"];
   const access =
-    layer.made && !unread.includes(request.unlanded)
-      ? await accessTo(workspace, layer)
-      : undefined;
+    layer.made && !unread ? await accessTo(workspace, layer) : undefined;
   try {
     return await readAndClose(workspace, layer, access, request, {
       carryHeld,
@@ -2758,7 +2969,6 @@ const readAndClose = async (
   request: WorkspaceArchive,
   { carryHeld, skip }: { carryHeld: boolean; skip: readonly string[] }
 ): Promise<WorkspaceArchived> => {
-  const { path } = workspace;
   if (access && layer.kind === "repo") {
     // A git clone CawCo does not run git in is held, with why, for a
     // discard as for a keep: nothing of it can be read or carried, and only
@@ -2780,32 +2990,82 @@ const readAndClose = async (
   if (access && holds && !carryHeld) {
     return { carry: null, held: await keepHeld(workspace, access, held) };
   }
-  // Read before the copy goes: where it is made again, and what it carries.
-  const { carry, head } =
-    access && holds
-      ? await carryAway(workspace, access, request, read, skip)
-      : {
-          carry: null,
-          head:
-            access && held.strays === undefined
-              ? await headOnOrigin(
-                  workspace,
-                  access,
-                  request.base,
-                  request.landed
-                )
-              : undefined,
-        };
-  const cached = cacheOfWorkspace(path, layer.form);
-  await removeLayer(request.id, layer);
-  await closeBoundary(workspace);
-  // Its place's file goes with it (fleet-place-set.ts): nothing else of the
-  // fleet's moves for an archive.
-  await Promise.all([...cached.map(removeTree), dropPlaceSet(workspace.path)]);
+  // Read and written before the copy goes: where it is made again, and what
+  // it carries.
+  const { carry, head } = await savedFirst(workspace, access, request, read, {
+    holds,
+    skip,
+  });
+  const answer: WorkspaceArchived = head ? { carry, head } : { carry };
+  if (access) {
+    await writeStateFile(answerFile(request.id), JSON.stringify(answer));
+  }
+  const cached = await removeCopy(workspace, layer);
+  // Its next cut starts from what this close wrote, and one let go of, or
+  // of a project deleted for good, starts nowhere. A copy never made says
+  // nothing of the one before it.
+  if (request.unlanded !== "unmade" && !head?.carry) {
+    await removeTree(keptFolder(request.id));
+  }
   console.info(
-    `[workspace] ${request.id}: archived; its ${goneFolder(layer, held.strays)}, state, scratch dir, module folder and ${cached.length} other cache folders of its own are gone${head ? `; it is made again at ${shortSha(head.commit)} on origin's ${head.branch}${carry ? ", its carry's commits on top" : ""}` : ""}`
+    `[workspace] ${request.id}: archived; its ${goneFolder(layer, held.strays)}, state, scratch dir, module folder and ${cached} other cache folders of its own are gone${head ? `; it is made again at ${shortSha(head.commit)} on origin's ${head.branch}${(carry ?? head.carry) ? `, from its carry ${carry ?? head.carry}` : ""}` : ""}`
   );
-  return head ? { carry, head } : { carry };
+  return answer;
+};
+
+/** What {@link readAndClose} writes before the copy goes: a carry of what it `holds` ({@link carryAway}), else what a clone that holds nothing needs to come back ({@link putAway}); and where it is cut again. */
+const savedFirst = async (
+  workspace: WorkspaceRef,
+  access: CopyAccess | undefined,
+  request: WorkspaceArchive,
+  read: HeldApart & { held: Held },
+  { holds, skip }: { holds: boolean; skip: readonly string[] }
+): Promise<{ carry: string | null; head: WorkspaceCut | undefined }> => {
+  if (access && holds) {
+    return await carryAway(workspace, access, request, read, skip);
+  }
+  return {
+    carry: null,
+    head:
+      access && read.held.strays === undefined
+        ? await putAway(workspace, access, request)
+        : undefined,
+  };
+};
+
+/** Workspace `workspace`'s copy gone with everything it owns here by its id and by its path; answers how many cache folders of its own went. */
+const removeCopy = async (
+  workspace: WorkspaceRef,
+  layer: Layer
+): Promise<number> => {
+  const cached = cacheOfWorkspace(workspace.path, layer.form);
+  await removeLayer(workspace.id, layer);
+  await closeBoundary(workspace);
+  // Its place's file goes with it (fleet-place-set.ts), and nothing else of
+  // the fleet's moves for an archive. A view's path is the person's folder,
+  // whose place's file is its own.
+  await Promise.all([
+    ...cached.map(removeTree),
+    ...(layer.form === "overlay" ? [] : [dropPlaceSet(workspace.path)]),
+  ]);
+  return cached.length;
+};
+
+/** Where the clone of a workspace that holds nothing of its own is cut again ({@link standsAt}), with what that needs kept ({@link keepStanding}); undefined for one cut again nowhere. */
+const putAway = async (
+  workspace: WorkspaceRef,
+  access: CopyAccess,
+  { base, landed }: WorkspaceArchive
+): Promise<WorkspaceCut | undefined> => {
+  if (!(await isClone(workspace, access))) {
+    return;
+  }
+  const stands = await standsAt(workspace, access, base);
+  if (await wentOn(workspace, access, stands, landed)) {
+    return;
+  }
+  const carry = await keepStanding(workspace, access, base);
+  return carry ? { ...stands, carry } : stands;
 };
 
 /**

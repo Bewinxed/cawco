@@ -191,7 +191,10 @@ export const projectDelete = (deps: ProjectDeleteDeps) => {
     new Set([
       ...plan.browsers.map((one) => one.machineId),
       ...plan.workspaces
-        .filter((one) => !one.host && (one.state !== "archived" || one.carry))
+        .filter(
+          (one) =>
+            !one.host && (one.state !== "archived" || one.carries.length > 0)
+        )
         .map((one) => one.machineId),
       ...(fromDisk ? plan.places.map((one) => one.machineId) : []),
     ]);
@@ -236,21 +239,18 @@ export const projectDelete = (deps: ProjectDeleteDeps) => {
           what: `Workspace ${workspace.id}`,
           run: () => dropClone(workspace),
         })),
-      ...cut.flatMap(({ carry, machineId }): Removal[] => {
-        if (!carry) {
-          return [];
-        }
-        const folder: RemoveFolder = { kind: "carry", path: carry };
-        return [
-          {
+      ...cut.flatMap(({ carries, machineId }) =>
+        carries.map((carry): Removal => {
+          const folder: RemoveFolder = { kind: "carry", path: carry };
+          return {
             folder,
             kind: "carries",
             machineId,
             what: `The carry ${carry}`,
             run: () => removeFolder(machineId, folder),
-          },
-        ];
-      }),
+          };
+        })
+      ),
       ...(fromDisk ? plan.places : []).map((place): Removal => {
         const folder: RemoveFolder = { kind: "place", path: place.path };
         return {

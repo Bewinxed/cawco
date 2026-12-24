@@ -75,6 +75,7 @@ import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import {
   chmod,
   lstat,
+  lutimes,
   readdir,
   readFile,
   readlink,
@@ -199,7 +200,9 @@ const writeLayer = (id: string, layer: Layer): Promise<void> =>
   writeStateFile(layerFile(id), `${JSON.stringify(layer, null, 2)}\n`);
 
 /**
- * Workspace `id`'s layer: a folder's record, or, for a tree of its own with
+ * Workspace `id`'s layer: a folder's record, a damaged one thrown (it may
+ * name what a delegate wrote, so its workspace is never taken for one with
+ * nothing of its own), or, for a tree of its own with
  * no record (a folder where workspace `id`'s clone is cut:
  * `~/.worktrees/<repo>-<id8>`, and nowhere else, so a person's own folder is
  * never taken for one), the `clone` form, with no base: a repository's
@@ -213,7 +216,7 @@ export const layerOf = async (
   id: string,
   path: string
 ): Promise<Layer | undefined> => {
-  const layer = await readLayer(id).catch(() => undefined);
+  const layer = await readLayer(id);
   if (layer) {
     return layer;
   }
@@ -2064,16 +2067,137 @@ const copyChanges = async (
   return changes;
 };
 
+/** The mount of a view whose upper has what the delegate wrote at `target`: the deepest that holds it. */
+const mountHolding = (layer: Layer, target: string) =>
+  [...(layer.mounts ?? [])].reverse().find((each) => within(target, each.at));
+
 /** Where the delegate's version of `rel` is read on the host: the upper that holds it, or the copy. */
 const delegateFile = (layer: Layer, rel: string): string | undefined => {
   if (layer.form !== "overlay") {
     return join(layer.path, rel);
   }
   const target = join(layer.folder, rel);
-  const mount = [...(layer.mounts ?? [])]
-    .reverse()
-    .find((each) => within(target, each.at));
+  const mount = mountHolding(layer, target);
   return mount ? join(mount.upper, relative(mount.at, target)) : undefined;
+};
+
+/** Paths of F the delegate wrote, by the tree on the host that has them: `from`, that tree; `under`, where F has it; `paths`, each from there. */
+export interface WrittenFrom {
+  from: string;
+  paths: string[];
+  under: string;
+}
+
+/** `written`, paths of F the delegate wrote, each where its version is read on the host ({@link delegateFile}): what a carry copies (workspace.ts `carryChanged`). */
+export const writtenFrom = (
+  layer: Layer,
+  written: readonly string[]
+): WrittenFrom[] => {
+  if (layer.form !== "overlay") {
+    return [{ from: layer.path, paths: [...written], under: "" }];
+  }
+  const trees = new Map<string, WrittenFrom>();
+  for (const rel of written) {
+    const target = join(layer.folder, rel);
+    const mount = mountHolding(layer, target);
+    if (!mount) {
+      throw new Error(`${target} is in no layer of the workspace's view`);
+    }
+    const tree = trees.get(mount.at) ?? {
+      from: mount.upper,
+      paths: [],
+      under: relative(layer.folder, mount.at),
+    };
+    tree.paths.push(relative(mount.at, target));
+    trees.set(mount.at, tree);
+  }
+  return [...trees.values()];
+};
+
+/**
+ * What a folder workspace's conflicts are read against, kept in its carry
+ * while it is away: when its view of F began and what it was shown since (a
+ * Linux view), and what its base had at each path it changed (a copy). A
+ * change the person made to one of those files meanwhile is then the
+ * conflict it would have been.
+ */
+const SinceSchema = z.object({
+  seen: z.record(z.string(), z.number()).optional(),
+  started: z.number(),
+  was: z
+    .record(
+      z.string(),
+      z.object({
+        kind: z.enum(["file", "link", "dir", "other"]),
+        mode: z.number(),
+        mtimeNs: z.string(),
+        size: z.number(),
+      })
+    )
+    .optional(),
+});
+
+/** What the carry of workspace `layer`, whose changes are `changed`, keeps for its conflicts, written to `file`. */
+export const keepSince = async (
+  file: string,
+  layer: Layer,
+  changed: readonly ChangedPath[]
+): Promise<void> => {
+  const { base, seen, started } = layer;
+  const was: NonNullable<z.infer<typeof SinceSchema>["was"]> = {};
+  for (const { path } of base ? changed : []) {
+    const entry = await entryAt(join(base ?? "", path));
+    if (entry) {
+      was[path] = { ...entry, mtimeNs: String(entry.mtimeNs) };
+    }
+  }
+  await writeStateFile(
+    file,
+    JSON.stringify({
+      started,
+      ...(seen ? { seen } : {}),
+      ...(base ? { was } : {}),
+    } satisfies z.infer<typeof SinceSchema>)
+  );
+};
+
+/**
+ * Workspace `id`'s layer, made again of F as it is now with its `changed`
+ * paths put back, reading its conflicts against what `file` kept
+ * ({@link keepSince}). With none kept (a carry of a build before 2026-12-25)
+ * each path F has is a conflict once, both versions shown.
+ */
+export const readSince = async (
+  id: string,
+  file: string,
+  changed: readonly string[]
+): Promise<void> => {
+  const layer = await readLayer(id);
+  if (!layer) {
+    return;
+  }
+  const since = await readRecord(file, SinceSchema);
+  if (layer.form === "overlay") {
+    await writeLayer(id, {
+      ...layer,
+      seen: since?.seen ?? {},
+      started: since?.started ?? 0,
+    });
+    return;
+  }
+  const { base } = layer;
+  for (const path of base ? changed : []) {
+    const at = join(base ?? "", path);
+    const then = since?.was?.[path];
+    const now = await entryAt(at);
+    if (
+      now &&
+      !sameEntry(now, then && { ...then, mtimeNs: BigInt(then.mtimeNs) })
+    ) {
+      // No entry of F has this time, so F reads as changed since the base.
+      await lutimes(at, 0, 0);
+    }
+  }
 };
 
 /**

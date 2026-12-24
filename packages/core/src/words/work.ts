@@ -4,6 +4,7 @@
 
 import { quote } from "@cawco/providers/quote";
 import type { DelegateType } from "../delegate-types";
+import type { FolderCopy } from "./carry";
 
 /** What the `type` parameter says of one delegate type: its name, what it runs, and its own description. */
 export type TypeChoice = Pick<
@@ -378,23 +379,25 @@ export const workWords = {
     `Queued start held: delegate ask unreadable (“${quote(stored)}”). Starting or moving the task replaces it.`,
   /** Where a retired workspace's commits went (hub workspaces.ts `carryNotice`): its carry's folder on its machine. */
   carriedTo: (carry: string) =>
-    `the commits it held on no remote were saved to the carry ${carry}`,
+    `what it held that is nowhere else was saved to the carry ${carry}`,
   /**
    * The notice to the session that started a workspace's work, as it
    * retires with its commits in a carry (hub workspaces.ts `carryNotice`):
-   * `ws` its handle, `title` its latest item's.
+   * `ws` its handle, `title` its latest item's, `again` whether it can be
+   * cut again.
    */
   carriedNotice: (
     ws: string,
     title: string,
     carry: string,
     machine: string,
-    path: string
+    path: string,
+    again: boolean
   ) =>
-    `Workspace ${ws} of “${title}” retired: its work lands none, so ${workWords.carriedTo(carry)} on ${machine} (its README says how to take each part back), and its clone ${path} is gone. A handoff or a follow-up to it cuts it again with those commits.`,
+    `Workspace ${ws} of “${title}” retired: its work lands none, so ${workWords.carriedTo(carry)} on ${machine} (its README says how to take each part back), and its clone ${path} is gone. ${again ? "A handoff or a follow-up to it cuts it again with what that carry holds." : "It can't be cut again: its folder was no git clone any more, so no commit of it is known."}`,
   /** That notice's headline. */
   carriedHeadline: (ws: string, carry: string, machine: string) =>
-    `Workspace ${ws} retired; its commits are in the carry ${carry} on ${machine}.`,
+    `Workspace ${ws} retired; what it held is in the carry ${carry} on ${machine}.`,
   /**
    * What a held workspace whose clone CawCo did not read is (core
    * `WorkspaceHolding.refused`, `refused` its machine's words: "<clone>/.git/config
@@ -443,9 +446,41 @@ export const workWords = {
   /** `stop_delegate`'s word on a stopped item's workspace that holds work (`held`, in words): held, its stopper's to decide. */
   stopHolds: (ws: string, held: string) =>
     `Its workspace ${ws} holds ${held}, so it is held, not retired, once its session ends.`,
+  /**
+   * What a discard does past its carry, after "and": `copy`, a folder
+   * workspace's view or copy of the person's folder, which is never touched;
+   * none for a repository's clone.
+   */
+  removes: (copy?: FolderCopy) => {
+    if (!copy) {
+      return "removes the clone";
+    }
+    return `removes its private ${copy.form === "overlay" ? "view" : "copy"} of ${copy.folder}; the folder itself is not touched`;
+  },
+  /** How much of the disk a view of a folder takes: its own files, never the folder's. */
+  ownFiles: (size: string, folder: string) =>
+    `${size} of its own files, kept apart from ${folder}`,
+  /** `discard_workspace`'s answer: `carry`, where what it held is, or null when it held nothing that is nowhere else. */
+  discardedNow: (ws: string, carry: string | null, copy?: FolderCopy) => {
+    const gone = copy
+      ? `its private ${copy.form === "overlay" ? "view" : "copy"} of ${copy.folder} is gone. The folder itself was not touched.`
+      : "its clone is gone.";
+    return carry
+      ? `Discarded workspace ${ws}: what it held that was nowhere else is in the carry ${carry} on its machine, and ${gone}`
+      : `Archived workspace ${ws}: it held nothing that is nowhere else, so no carry was written, and ${gone}`;
+  },
+  /** Why a discarded workspace is not made again (hub workspaces.ts `archivedWords`). */
+  discarded: (ws: string, carry: string, machine: string, copy?: FolderCopy) =>
+    `its workspace ${ws} was let go of: what it held is in the carry ${carry} on ${machine}, and its ${copy ? `private ${copy.form === "overlay" ? "view" : "copy"} of ${copy.folder}` : "clone"} is gone.`,
+  /** Why a workspace is not made again where it was: it was a view of `folder`, a git repository, and CawCo makes none of those any more. `carry` holds what it had changed, when it had. */
+  notMadeAgain: (ws: string, folder: string, carry?: string) =>
+    `workspace ${ws} worked on a view of ${folder}, a git repository, and a repository's workspace is a clone of its own now, so it isn't made again${carry ? `. The files it had changed are in the carry ${carry}` : ""}`,
+  /** `discard_workspace` refused: whose the workspace is to decide (hub workspaces.ts `decides`), `starter` the session that started its work, by its link. */
+  discardNotYours: (ws: string, starter: string | false | undefined) =>
+    `Workspace ${ws} is not yours to let go of: ${starter ? `${starter} started its work and can still decide it` : "its work is not of your project"}. Nothing was deleted.`,
   /** The two ways out of a held workspace, as `stop_delegate` names them. */
-  holdWays: (ws: string) =>
-    `It is yours to decide: continue it (handoff to it, or delegate(..., workspace: "${ws}"): either continues its own session), or discard it (discard_workspace with workspace: "${ws}"), which saves that work to a carry in ~/.cawco/carries on its machine and removes the clone.`,
+  holdWays: (ws: string, copy?: FolderCopy) =>
+    `It is yours to decide: continue it (handoff to it, or delegate(..., workspace: "${ws}"): either continues its own session), or discard it (discard_workspace with workspace: "${ws}"), which saves that work to a carry in ~/.cawco/carries on its machine and ${workWords.removes(copy)}.`,
   /** `stop_delegate`'s word on a stopped item's workspace that holds nothing that is nowhere else. */
   stopRetires: (ws: string) =>
     `Its workspace ${ws} holds nothing that is nowhere else, so it retires once its session ends; a handoff to it cuts it again where it was.`,

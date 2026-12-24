@@ -22,9 +22,11 @@
  * A finished delegate stays continuable without its folder: a handoff or a
  * follow-up to a retired one cuts its clone again at the same path, at the
  * commit its clone's HEAD was on as its machine deleted it (never its base's
- * tip), and it goes on in the same session (workspaces.ts `recut`). Files
- * git ignores go with the clone; a delegate keeps one by handing it in as an
- * output.
+ * tip), and it goes on in the same session (workspaces.ts `recut`). Its
+ * commits, branches, tags, stash and files come back from the carry its
+ * machine wrote first, whatever became of its branch on `origin`, and what
+ * cannot is named to that session. Files a tracked `.gitignore` covers go
+ * with the clone; a delegate keeps one by handing it in as an output.
  *
  * The folder of its own a session with no work item runs in goes and comes
  * back by the same rule, once that session is at rest (own-folder-settle.ts).
@@ -36,8 +38,9 @@
  * each active workspace on every online machine is settled (one whose
  * clone is gone from its machine holds nothing it serves), each host-scope
  * one among them (workspaces.ts `settleHost`);
- * each held one whose starter will never decide it is carried off,
- * and each archived one whose clone its machine still has is closed again
+ * each held one whose starter will never decide it is carried off, any
+ * other held one read again now and then, and retired once nothing in it is
+ * unique (workspaces.ts `lookAtHeld`), and each archived one whose clone its machine still has is closed again
  * (workspaces.ts `settleOn`). The same look keeps up each stage serving the
  * person an artifact waiting on him (a preview's server, a design graph's or
  * a page's sheet), which would otherwise sleep once its idle half hour ran

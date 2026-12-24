@@ -27,6 +27,10 @@ export const bytesOf = (path: string): Bytes =>
 /** `path` as a file call takes it. */
 export const onDisk = (path: Bytes): Buffer => Buffer.from(path, "latin1");
 
+/** `paths` as a file lists them for a command that takes them with `-0`, NUL after each. */
+export const nulList = (paths: readonly Bytes[]): Buffer =>
+  onDisk(paths.map((path) => `${path}\0`).join(""));
+
 /** `path` as a person reads it: a byte that is no UTF-8 as U+FFFD. */
 export const shown = (path: Bytes): string => onDisk(path).toString("utf8");
 
