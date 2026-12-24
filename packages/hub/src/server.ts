@@ -5381,7 +5381,7 @@ export const createServer = (
             .map((one) => one.card)
         ),
     },
-    personSaid: (id) => db.personSaidOf(id),
+    personSaidBy: (ref) => db.personSaidBy(ref),
     // The panel closes at once; what it showed is still served on its own
     // origin, for its tab and its decision cards.
     close: (instanceId) => {
