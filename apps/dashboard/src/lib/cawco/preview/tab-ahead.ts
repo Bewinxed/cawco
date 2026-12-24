@@ -198,11 +198,15 @@ const start = (said: {
     )
     .catch(() => null)
     .then(async (found) => {
-      if (found?.src) {
-        await readied(found.ready);
+      if (!found) {
+        return null;
+      }
+      // Whoever takes the address loads there at once: the frame here, or the pane.
+      await readied(found.ready);
+      if (found.src) {
         load(found.src);
       }
-      return found?.address ?? null;
+      return found.address;
     });
 };
 
