@@ -88,8 +88,9 @@ export interface SendDelivery {
   pause?: string;
   /**
    * It had no process, and the send started one (core `relaunchOf`): on its
-   * conversation (`resume`), or fresh under its id because it never began
-   * one (`fresh`). Absent when it had a process or the send is held.
+   * conversation, or on the one it was forked from (`resume`), or fresh
+   * under its id because it never began one (`fresh`). Absent when it had a
+   * process or the send is held.
    */
   woke?: "fresh" | "resume";
 }
@@ -3027,7 +3028,9 @@ export const createSends = (ctx: SendsContext) => {
         : undefined;
     return {
       ...holdWords(hold, before),
-      ...(plan && plan.kind !== "refused" ? { woke: plan.kind } : {}),
+      ...(plan && plan.kind !== "refused"
+        ? { woke: plan.kind === "fresh" ? plan.kind : ("resume" as const) }
+        : {}),
       busy: ctx.pulses.get(instanceId)?.busy === true,
     };
   };

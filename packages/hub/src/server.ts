@@ -178,8 +178,10 @@ import {
 } from "@cawco/core/protocol";
 import { artifactLink, sessionLink } from "@cawco/core/references";
 import {
+  type ForkStart,
   type LastErrorKind,
   relaunchOf,
+  resumeOf,
   startRefused,
 } from "@cawco/core/relaunch";
 import {
@@ -295,7 +297,6 @@ import {
   relaunchWords,
 } from "@cawco/core/words/relaunch";
 import {
-  CONVERSATION_GONE,
   STOP_ANSWERED_UNENDED,
   stopUnconfirmed,
 } from "@cawco/core/words/session-ends";
@@ -1177,6 +1178,13 @@ const envelopeOf = (
 /** The leaks told so far, by session and leak, most recent last: one an agent says again (after a restart) is told once. */
 const LEAKS_KEPT = 4096;
 
+/** The statuses of a session with no process, or one on its way out: what a send starts again. */
+const WAKEABLE: ReadonlySet<string> = new Set([
+  "sleeping",
+  "error",
+  "stopping",
+  "stopped",
+]);
 /** Statuses whose session's parked asks survive a hub start: a process may hold them, or a move's approval waits on its `moving` row. */
 const PARKS_ASKS: ReadonlySet<InstanceStatus> = new Set([
   "running",
@@ -2185,8 +2193,7 @@ export const createServer = (
     saidInterrupt,
     withdrawUnshown,
   } = createRelayControl(ctx);
-  const { forkSeeds, readHistory, readOlder, storedWindow } =
-    createHistory(ctx);
+  const { readHistory, readOlder, storedWindow } = createHistory(ctx);
   const {
     announceSkill,
     callFs,
@@ -3770,6 +3777,7 @@ export const createServer = (
    */
   const wakesForSend = (row: {
     continuedInto: string | null;
+    forkStart: ForkStart | null;
     harness: string;
     id: string;
     lastErrorKind: LastErrorKind | null;
@@ -3779,10 +3787,7 @@ export const createServer = (
     relaunchOf(row).kind !== "refused" &&
     moves.holds(row.id) === undefined &&
     !launchInFlight(row.id) &&
-    (row.status === "sleeping" ||
-      row.status === "error" ||
-      row.status === "stopping" ||
-      row.status === "stopped");
+    WAKEABLE.has(row.status);
   /**
    * Whether `origin` is a person's word (core `byPerson`) or the word of the
    * session that directs `row` (core `controllerOf`): the two that wake any
@@ -4161,11 +4166,13 @@ export const createServer = (
         ),
       };
     }
-    if (
-      row?.lastErrorKind === "conversation-gone" &&
-      relaunchOf(row).kind === "refused"
-    ) {
-      return { reason: CONVERSATION_GONE, gone: true };
+    // One with no process that never starts again (core `relaunchOf`): its
+    // conversation is gone, or the point it was forked at can't be told.
+    if (row && !row.continuedInto && WAKEABLE.has(row.status)) {
+      const plan = relaunchOf(row);
+      if (plan.kind === "refused") {
+        return { reason: plan.reason, gone: true };
+      }
     }
     // A send to a session whose process is gone wakes it ({@link wakeForSend}),
     // fresh when its harness never began a conversation (core `relaunchOf`);
@@ -7348,7 +7355,7 @@ export const createServer = (
       !registry.agent(row.machineId) ||
       db.ownedInstance(row.id, row.machineId)?.machineRemoved ||
       db.ownedInstance(row.id, row.machineId)?.endIntent ||
-      (!reattachOnly && row.lastErrorKind === "conversation-gone")
+      (!reattachOnly && relaunchOf(row).kind === "refused")
     ) {
       return;
     }
@@ -7379,9 +7386,9 @@ export const createServer = (
       instanceId: row.id,
       cwd: row.cwd,
       ...(reattachOnly ? { reattachOnly } : {}),
-      ...(row.sessionId && (reattachOnly || relaunchOf(row).kind !== "fresh")
-        ? { resume: { sessionKey: row.sessionId } }
-        : {}),
+      ...(reattachOnly
+        ? row.sessionId && { resume: { sessionKey: row.sessionId } }
+        : resumeOf(relaunchOf(row))),
       harness: row.harness,
       ...(row.model ? { model: row.model } : {}),
       ...(storedMode ? { permissionMode: storedMode } : {}),
@@ -8404,12 +8411,25 @@ export const createServer = (
   );
 
   /**
+   * Whether a fork has yet to be written to: its first turn names it
+   * ({@link nameFromLiveTurn}), and the history it copied opens with its
+   * origin's first words, which name the origin.
+   */
+  const awaitsOwnWords = (instanceId: string): boolean =>
+    awaitingFirstTurn.has(instanceId) &&
+    !!db.getInstancesByIds([instanceId])[0]?.forkedFrom;
+
+  /**
    * Names an unnamed row after what its session was first asked to do, using
    * core's cleaning so the string is identical to the one the dashboard derives
    * from the transcript. Write-once and never over a given title, so this can
-   * be called from every path that might see the first message first.
+   * be called from every path that might see the first message first; a fork
+   * still waiting for its own is not named here ({@link awaitsOwnWords}).
    */
   const nameFromFirstTurn = (instanceId: string, raw: string): string => {
+    if (awaitsOwnWords(instanceId)) {
+      return "";
+    }
     const derived = deriveTitleFromFirstMessage(raw);
     if (derived) {
       db.noteDerivedTitle(instanceId, derived);
@@ -8482,7 +8502,7 @@ export const createServer = (
 
     for (const row of unnamed) {
       const name = row.sessionId && names.get(row.sessionId);
-      if (name) {
+      if (name && !awaitsOwnWords(row.id)) {
         db.noteDerivedTitle(row.id, name);
       }
     }
@@ -9018,24 +9038,17 @@ export const createServer = (
   const pickAsks = new Map<string, { instanceId: string; pick: SettingPick }>();
 
   /**
-   * What a dashboard's spawn does to a transcript. A fork reads its history
-   * from the conversation it branches, up to the turn it branched at. A
-   * rewind (`atMessage`) cuts the transcript back to its turn, as the
-   * process it starts reads it — and puts it back whole if the spawn fails.
+   * What a dashboard's spawn does to a transcript. A rewind (`atMessage`)
+   * cuts it back to its turn, as the process it starts reads it — and puts
+   * it back whole if the spawn fails. A fork's reads its history from the
+   * conversation it branches (history.ts `historyWhere`).
    */
   const noteRespawn = (
     instanceId: string,
     requestId: string | undefined,
     { resume }: Pick<SpawnPayload, "resume">
   ): void => {
-    if (resume?.fork && resume.sessionKey) {
-      forkSeeds.set(instanceId, {
-        sessionKey: resume.sessionKey,
-        ...(resume.atMessage ? { at: resume.atMessage } : {}),
-      });
-      return;
-    }
-    if (resume?.atMessage) {
+    if (resume?.atMessage && !resume.fork) {
       transcripts.reread(instanceId, resume.atMessage);
       if (requestId) {
         rewinds.set(requestId, instanceId);

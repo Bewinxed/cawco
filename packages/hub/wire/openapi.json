@@ -50009,6 +50009,27 @@
           "places"
         ]
       },
+      "ForkStart": {
+        "description": "What a fork was started from (its spawn's `resume`), which the hub keeps\nuntil the fork names a conversation of its own.",
+        "type": "object",
+        "properties": {
+          "atMessage": {
+            "description": "The message it was made at; null: its origin's end as it was made.",
+            "type": "string"
+          },
+          "endStands": {
+            "description": "Whether its origin's end is still the one it was made at: no turn of it since.",
+            "type": "boolean"
+          },
+          "sessionKey": {
+            "description": "The conversation it was made from; null for a fork from before the hub kept it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "endStands"
+        ]
+      },
       "Form": {
         "description": "A story's form: a preset's name and width, or a width of its own (`custom`).",
         "type": "object",
@@ -53086,6 +53107,10 @@
           "effort": {
             "$ref": "#/components/schemas/InstanceRowEffort",
             "description": "The effort the session actually sends, as its agent last read it back from\nthe harness ({@link import (\"./harness\").EFFORT_READ}): a level, `none` when\nit sends no effort, null until the first reading lands. What its chip\nshows; never what a launch of it asks for ({@link chosenEffort})."
+          },
+          "forkStart": {
+            "description": "What a fork was made from, until it names a conversation of its own (hub\nschema.ts `instanceForkStart`): what a start of it again forks from\n(core relaunch.ts `relaunchOf`). Null on every other session.",
+            "$ref": "#/components/schemas/ForkStart"
           },
           "harness": {
             "$ref": "#/components/schemas/HarnessKind",
@@ -98616,6 +98641,10 @@
             "effort": {
               "$ref": "#/components/schemas/InstanceRowEffort"
             },
+            "forkStart": {
+              "description": "What it was forked from, until it names a conversation of its own ({@link forkStartColumn}).",
+              "$ref": "#/components/schemas/ForkStart"
+            },
             "forkedFrom": {
               "type": "string"
             },
@@ -98925,6 +98954,10 @@
           },
           "effort": {
             "$ref": "#/components/schemas/InstanceRowEffort"
+          },
+          "forkStart": {
+            "description": "What it was forked from, until it names a conversation of its own ({@link forkStartColumn}).",
+            "$ref": "#/components/schemas/ForkStart"
           },
           "forkedFrom": {
             "type": "string"
@@ -127318,6 +127351,10 @@
           },
           "effort": {
             "$ref": "#/components/schemas/InstanceRowEffort"
+          },
+          "forkStart": {
+            "description": "What it was forked from, until it names a conversation of its own ({@link forkStartColumn}).",
+            "$ref": "#/components/schemas/ForkStart"
           },
           "forkedFrom": {
             "type": "string"

@@ -54,6 +54,7 @@ const reading: { [K in StoreOp]: Join<string, StoreAnswer<K>, unknown> } = {
   "opencode.backupV1": makeJoin(),
   "usage.scan": makeJoin(),
   "claude.saidWindow": makeJoin(),
+  "claude.fork": makeJoin(),
   "catalog.transcripts": makeJoin(),
 };
 

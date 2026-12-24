@@ -5,8 +5,9 @@
  */
 
 import { traitsOf } from "./harness/traits";
+import { unhandled } from "./unhandled";
 import { continuedWords } from "./words/relaunch";
-import { CONVERSATION_GONE } from "./words/session-ends";
+import { CONVERSATION_GONE, FORK_POINT_UNKEPT } from "./words/session-ends";
 
 /**
  * What a session's failure was, typed where it is found, beside the words
@@ -69,12 +70,28 @@ export const lastErrorKindOf = (error: unknown): LastErrorKind | undefined =>
   error instanceof KindedError ? error.lastErrorKind : undefined;
 
 /**
+ * What a fork was started from (its spawn's `resume`), which the hub keeps
+ * until the fork names a conversation of its own.
+ */
+export interface ForkStart {
+  /** The message it was made at; null: its origin's end as it was made. */
+  atMessage: string | null;
+  /** Whether its origin's end is still the one it was made at: no turn of it since. */
+  endStands: boolean;
+  /** The conversation it was made from; null for a fork from before the hub kept it. */
+  sessionKey: string | null;
+}
+
+/**
  * How a session with no process comes back: on its conversation by its key;
+ * a fork whose start ended before it had a conversation of its own, forked
+ * again from the same conversation at the same point ({@link ForkStart});
  * fresh under the same id when nobody ever wrote in one, so there is nothing
  * to lose: its harness never said init (no key), or named a conversation it
  * stores only with its first message and none was read (Codex, pi: core
  * descriptor.ts `keepsUnwritten`); or not at all when its
- * conversation existed and is gone, or a continuation took its work item on
+ * conversation existed and is gone, when the point a fork was made at can't
+ * be told any more, or when a continuation took its work item on
  * ({@link InstanceRow.continuedInto}): two sessions never work one item in
  * one workspace. The one decision for every revive: a relaunch or rewind
  * from the dashboard, the hub's wake for a send, and a relaunch on another
@@ -82,11 +99,28 @@ export const lastErrorKindOf = (error: unknown): LastErrorKind | undefined =>
  */
 export type Relaunch =
   | { kind: "resume"; sessionKey: string }
+  | { kind: "fork"; sessionKey: string; atMessage?: string }
   | { kind: "fresh" }
   | { kind: "refused"; reason: string };
 
+/** A fork started again as it was made, where that is still known. */
+const forkedAgain = ({
+  sessionKey,
+  atMessage,
+  endStands,
+}: ForkStart): Relaunch => {
+  if (sessionKey && atMessage) {
+    return { kind: "fork", sessionKey, atMessage };
+  }
+  return sessionKey && endStands
+    ? { kind: "fork", sessionKey }
+    : { kind: "refused", reason: FORK_POINT_UNKEPT };
+};
+
 export const relaunchOf = (row: {
   continuedInto?: string | null;
+  /** What it was forked from, while it has no conversation of its own ({@link InstanceRow.forkStart}); absent where that isn't known. */
+  forkStart?: ForkStart | null;
   harness: string;
   lastErrorKind?: LastErrorKind | null;
   sessionId: string | null;
@@ -102,7 +136,31 @@ export const relaunchOf = (row: {
   if (row.lastErrorKind === "conversation-gone") {
     return { kind: "refused", reason: CONVERSATION_GONE };
   }
-  return row.sessionId
-    ? { kind: "resume", sessionKey: row.sessionId }
-    : { kind: "fresh" };
+  if (row.sessionId) {
+    return { kind: "resume", sessionKey: row.sessionId };
+  }
+  return row.forkStart ? forkedAgain(row.forkStart) : { kind: "fresh" };
+};
+
+/** What a start on `plan` resumes (`SpawnPayload.resume`): nothing for one from nothing. */
+export const resumeOf = (
+  plan: Relaunch
+): { resume?: { atMessage?: string; fork?: boolean; sessionKey: string } } => {
+  switch (plan.kind) {
+    case "resume":
+      return { resume: { sessionKey: plan.sessionKey } };
+    case "fork":
+      return {
+        resume: {
+          sessionKey: plan.sessionKey,
+          fork: true,
+          ...(plan.atMessage ? { atMessage: plan.atMessage } : {}),
+        },
+      };
+    case "fresh":
+    case "refused":
+      return {};
+    default:
+      return unhandled("resume", plan);
+  }
 };

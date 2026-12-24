@@ -152,7 +152,8 @@ const takeFirstSession = async (
  * id; a new conversation or a fork takes the id minted for it as its
  * workspace was cut ({@link takeFirstSession}), whose folder the boundary
  * started with, else one of its own, passed as the SDK's `sessionId` ("Use a
- * specific session ID … when `forkSession` is also set", sdk.d.ts 0.3.301).
+ * specific session ID", sdk.d.ts 0.3.301); a fork's own conversation is
+ * written under it before its CLI starts (harnesses/claude-fork.ts).
  * The one rule for every Claude launch, the binary tests' stand-in included,
  * so a launch's folder is the one the cut placed and the boundary's form
  * stays as it started.

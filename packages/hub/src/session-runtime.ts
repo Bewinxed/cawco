@@ -63,6 +63,7 @@ const make = () => {
   const forget = (instanceId: string): void => {
     pulses.delete(instanceId);
     touched.delete(instanceId);
+    awaitingFirstTurn.delete(instanceId);
   };
 
   return {

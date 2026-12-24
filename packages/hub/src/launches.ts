@@ -24,7 +24,7 @@ import type {
 } from "@cawco/core/protocol";
 import { resumedKey, startedInOf } from "@cawco/core/protocol";
 import type { Relaunch } from "@cawco/core/relaunch";
-import { relaunchOf } from "@cawco/core/relaunch";
+import { relaunchOf, resumeOf } from "@cawco/core/relaunch";
 import type { ModeAsk } from "@cawco/core/session-messages";
 import { projectRulesWords } from "@cawco/core/words/project-rules";
 import { spawnWords } from "@cawco/core/words/spawn";
@@ -476,10 +476,16 @@ export const createLaunches = (ctx: LaunchesContext) => {
    * as the row opens, so a fork is one from before its first send: it reads
    * its origin's cache and never moves account on its own (at-limit.ts),
    * and none of its origin's delegates is its own ({@link forkLineage}).
+   * With it, what it was started from, until it has a conversation of its
+   * own (schema `instanceForkStart`).
    */
-  const forkedFromOf = (payload: SpawnPayload): { forkedFrom?: string } =>
+  const forkedFromOf: ClosureContext["forkedFromOf"] = (payload) =>
     payload.resume?.fork
       ? {
+          forkStart: {
+            sessionKey: payload.resume.sessionKey,
+            atMessage: payload.resume.atMessage ?? null,
+          },
           forkedFrom:
             ctx.db.instanceBySessionId(payload.resume.sessionKey)?.id ??
             payload.resume.sessionKey,
@@ -787,9 +793,10 @@ export const createLaunches = (ctx: LaunchesContext) => {
     const launching = {
       ...asked,
       ...model,
-      // A session started again from nothing (core `relaunchOf`) loads what
-      // it was first started with, which no caller of a revive names.
-      ...(payload.reattachOnly || payload.resume || payload.skills
+      // A session started again from nothing, or forked again (core
+      // `relaunchOf`), loads what it was first started with, which no caller
+      // of a revive names.
+      ...(payload.reattachOnly || resumedKey(payload) || payload.skills
         ? {}
         : launchSkillsAgain(row.id)),
     };
@@ -1171,8 +1178,8 @@ export const createLaunches = (ctx: LaunchesContext) => {
   };
 
   /**
-   * A revive's start: on the settings the session last ran with, on its
-   * conversation when it has one (`plan`). A row whose launch directory is
+   * A revive's start: on the settings the session last ran with, on what
+   * `plan` resumes (core `resumeOf`). A row whose launch directory is
    * known holds it in `cwd` (`atLaunchDir`).
    */
   const revivePayloadOf = (
@@ -1183,9 +1190,7 @@ export const createLaunches = (ctx: LaunchesContext) => {
     instanceId: row.id,
     cwd: row.cwd,
     harness: row.harness,
-    ...(plan.kind === "resume"
-      ? { resume: { sessionKey: plan.sessionKey } }
-      : {}),
+    ...resumeOf(plan),
     ...(relaunch ? { relaunch: true as const } : {}),
     ...(row.kind === "scratch" ? { scratch: {} } : {}),
     // Its effort is the one chosen for it, which `bounded` puts on every launch.

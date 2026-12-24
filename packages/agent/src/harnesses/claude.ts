@@ -363,6 +363,7 @@ import { credentialControls } from "./credential-controls";
 import { keeperCustody } from "./keeper-custody";
 import { lastPromptAt } from "./last-prompt";
 import { neutralSubagentChange } from "./neutral-subagents";
+import { sessionOpened } from "./session-opened";
 import { claudeSkillFile } from "./skill-files";
 import { StoreCarry } from "./store-carry";
 import { tailLines } from "./transcript-tail";
@@ -846,6 +847,35 @@ async function launchAccountOf(
     ? move.accountId
     : undefined;
 }
+
+/**
+ * Fork `asked` with a conversation of its own in `configDir`, filed for
+ * `cwd` (claude-fork.ts), and the launch that resumes it. Its origin's is
+ * read wherever it is stored on this machine; one stored nowhere is gone.
+ */
+const forkedInto = async (
+  configDir: string,
+  cwd: string,
+  asked: SpawnPayload,
+  { sessionKey, atMessage }: NonNullable<SpawnPayload["resume"]>
+): Promise<SpawnPayload> => {
+  const origin = await claudeSessionFile(sessionKey, cwd);
+  if (!origin) {
+    throw conversationGone();
+  }
+  // The id its workspace's boundary was started for, when it runs in one
+  // (first-session.ts `claudeLaunchSpill`).
+  const { sessionId: picked, ...options }: ClaudeCallerOptions =
+    claudeCallerOptionsOf(asked.options) ?? {};
+  const sessionId = typeof picked === "string" ? picked : crypto.randomUUID();
+  await storeWork("claude.fork", {
+    origin: { file: origin, sessionKey },
+    ...(atMessage ? { atMessage } : {}),
+    file: join(configDir, "projects", projectSlug(cwd), `${sessionId}.jsonl`),
+    sessionId,
+  });
+  return { ...asked, options, resume: { sessionKey: sessionId } };
+};
 
 const NEWLINE = 10;
 
@@ -5472,11 +5502,11 @@ class ClaudeHarness implements Harness<"claude"> {
   }
 
   async spawn(
-    spec: SpawnPayload,
+    asked: SpawnPayload,
     given: HarnessContext
   ): Promise<HarnessSession> {
     // Each turn's end reads the account's windows shortly after.
-    const ctx = withAccountReads(spec, given);
+    const ctx = withAccountReads(asked, given);
     // THE VERSION FLOOR: no Claude Code below it starts a session here, on
     // a start, a wake or a relaunch alike (all of them come through here).
     const executable = await claudeToStart();
@@ -5491,49 +5521,43 @@ class ClaudeHarness implements Harness<"claude"> {
       procIdFor("claude", ctx.instanceId),
       client
     );
-    const account = await launchAccountOf(spec);
+    const account = await launchAccountOf(asked);
     // No account: the machine's own login, moving into one now.
     const place = { accountId: account ?? null };
     const configDir = sessionConfigDir(place);
     if (!account) {
       console.info(
-        `[claude] ${ctx.instanceId} runs on this machine's own login, which is moving into account ${spec.homeLoginMove?.accountId}`
+        `[claude] ${ctx.instanceId} runs on this machine's own login, which is moving into account ${asked.homeLoginMove?.accountId}`
       );
     }
     const cwd = await realpath(ctx.cwd).catch(() => ctx.cwd);
+    // A fork has its own conversation from here on, and resumes it.
+    const forked = asked.resume?.fork
+      ? await forkedInto(configDir, cwd, asked, asked.resume)
+      : undefined;
+    const spec = forked ?? asked;
     // Whether the conversation it resumes is where its CLI reads it: asked
     // before the launch, and again of a CLI that ends on its own, which is
     // then that conversation gone ({@link processEnded}).
-    const resumed = spec.resume;
-    const conversationKept = resumed
+    const { resume } = spec;
+    const conversationKept = resume
       ? async (): Promise<boolean> =>
-          resumed.fork
-            ? !!(await claudeSessionFile(resumed.sessionKey, ctx.cwd))
-            : !!(await transcriptIn(configDir, resumed.sessionKey, cwd))
+          !!(await transcriptIn(configDir, resume.sessionKey, cwd))
       : undefined;
-    if (spec.resume) {
+    if (resume) {
       // A conversation goes on in the dir it runs in now, carried whole
       // into it first, for the launch that places a row on its account
-      // carries it here. A fork reads its origin's where it is: it runs on
-      // its origin's account, and its origin may be running.
-      if (spec.resume.fork) {
-        if (!(await conversationKept?.())) {
-          throw conversationGone();
-        }
-      } else {
-        const carried = (
-          await carrySessions([
-            { sessionId: spec.resume.sessionKey, ...place, cwd },
-          ])
-        ).get(spec.resume.sessionKey);
-        if (carried && "error" in carried) {
-          throw new Error(
-            `Claude Code's conversation could not be brought into ${configDir}: ${carried.error}`
-          );
-        }
-        if (!(await conversationKept?.())) {
-          throw conversationGone();
-        }
+      // carries it here.
+      const carried = (
+        await carrySessions([{ sessionId: resume.sessionKey, ...place, cwd }])
+      ).get(resume.sessionKey);
+      if (carried && "error" in carried) {
+        throw new Error(
+          `Claude Code's conversation could not be brought into ${configDir}: ${carried.error}`
+        );
+      }
+      if (!(await conversationKept?.())) {
+        throw conversationGone();
       }
     }
     // The session's data is in this dir now: the hub's row says its account
@@ -5546,7 +5570,7 @@ class ClaudeHarness implements Harness<"claude"> {
     const fleetDenyList = await sessionFleetDenials();
     const session = sessionSpecOf(spec, account);
     const launch = await launchFleet(session, ctx);
-    return new ClaudeSession(
+    const launched = new ClaudeSession(
       ctx.instanceId,
       ctx,
       ctx.cwd,
@@ -5563,6 +5587,17 @@ class ClaudeHarness implements Harness<"claude"> {
       },
       { client, procId: procIdFor("claude", ctx.instanceId), executable }
     );
+    // Its CLI names a conversation with its first turn: a fork's is there
+    // already, so it is named now, and whatever ends its process before
+    // anyone writes to it leaves a conversation to resume.
+    if (forked?.resume) {
+      launched.sessionId = forked.resume.sessionKey;
+      sessionOpened(ctx, (message) => ctx.frame(message), launched.sessionId, {
+        cwd: ctx.cwd,
+        ...(spec.model ? { model: spec.model } : {}),
+      });
+    }
+    return launched;
   }
 
   async reattach(

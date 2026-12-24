@@ -81,7 +81,7 @@ import type {
   SpawnPayload,
   TabNamed,
 } from "@cawco/core/protocol";
-import type { LastErrorKind } from "@cawco/core/relaunch";
+import type { ForkStart, LastErrorKind } from "@cawco/core/relaunch";
 import type {
   EndedTask,
   GitChanges,
@@ -571,7 +571,10 @@ export interface ClosureContext {
   ) => void;
   forgetPendingOf: (accountId: string) => void;
   forgottenProjects: ProjectTrash;
-  forkedFromOf: (payload: SpawnPayload) => { forkedFrom?: string };
+  forkedFromOf: (payload: SpawnPayload) => {
+    forkedFrom?: string;
+    forkStart?: { atMessage: string | null; sessionKey: string };
+  };
   forkNoticeFor: (instanceId: string) => string | undefined;
   forward: (
     envelope: Forwarded,
@@ -753,6 +756,7 @@ export interface ClosureContext {
   keptAsleep: (
     row: {
       continuedInto: string | null;
+      forkStart: ForkStart | null;
       harness: string;
       id: string;
       lastErrorKind: LastErrorKind | null;
@@ -1525,6 +1529,7 @@ export interface ClosureContext {
   ) => void;
   wakesForSend: (row: {
     continuedInto: string | null;
+    forkStart: ForkStart | null;
     harness: string;
     id: string;
     lastErrorKind: LastErrorKind | null;

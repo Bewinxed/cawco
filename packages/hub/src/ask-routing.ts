@@ -202,8 +202,12 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     ctx.lead?.sessionEnded(instanceId);
     ctx.touched.delete(instanceId);
     // A session that died before it ever said anything is never going to name
-    // itself; nothing should still be waiting to hear its first words.
-    ctx.awaitingFirstTurn.delete(instanceId);
+    // itself; nothing should still be waiting to hear its first words. A fork
+    // starts again on the history it copied, which would name it after its
+    // origin: its own first words are still waited for.
+    if (!ctx.db.getInstancesByIds([instanceId])[0]?.forkedFrom) {
+      ctx.awaitingFirstTurn.delete(instanceId);
+    }
     // Nor is anything it was sent and never read going to run — unless its
     // harness wrote it down as it went. A process that outlived its agent
     // may hold it still: custody decides that (`decideCustody`).
