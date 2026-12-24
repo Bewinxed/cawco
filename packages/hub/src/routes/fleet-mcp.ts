@@ -12,8 +12,10 @@ import { mcpWords } from "@cawco/core/words/mcp";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import type { Static } from "typebox";
 import { undoable } from "../db/trash";
+import { addressOf, clientAddressOf } from "../hub-auth";
 import type { HubContext } from "../hub-context";
 import { type MachineReadsContext, unansweredProblem } from "../machine-reads";
+import { askedFrom } from "../relay-journey";
 import { boundFields } from "./bound-fields";
 
 /**
@@ -250,8 +252,11 @@ export const fleetMcpCalls = (
   };
 };
 
-export const fleetMcpRoutes = (ctx: Parameters<typeof fleetMcpCalls>[0]) => {
-  const { fleetMcp } = ctx;
+export const fleetMcpRoutes = (
+  ctx: Parameters<typeof fleetMcpCalls>[0] &
+    Pick<HubContext, "isHubMachine" | "notifications">
+) => {
+  const { fleetMcp, isHubMachine, notifications } = ctx;
   const calls = fleetMcpCalls(ctx);
   return (
     new Elysia()
@@ -279,9 +284,22 @@ export const fleetMcpRoutes = (ctx: Parameters<typeof fleetMcpCalls>[0]) => {
             })
           ),
         },
-        async ({ params, body }) => {
+        async ({ params, body, request, server }) => {
+          const machine = notifications.machineAt(
+            askedFrom(
+              request.headers,
+              clientAddressOf(
+                (header) => request.headers.get(header),
+                addressOf(server, request)
+              )
+            )
+          );
           try {
-            return await fleetMcp.start(params.name, body?.access);
+            return await fleetMcp.start(
+              params.name,
+              body?.access,
+              machine !== null && (await isHubMachine(machine))
+            );
           } catch (error) {
             return problem(400, {
               code: "mcp-server-not-saved",

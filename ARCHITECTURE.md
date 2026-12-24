@@ -248,7 +248,10 @@ Client registration, access and refresh tokens, expiry and a ten-minute pending
 authorization live in the private `fleet_mcp_oauth` table. Credentials stay in
 the hub; fleet sync carries the proxy URL `/mcp/fleet/<name>`.
 
-Configure → MCP servers offers **Sign in**. The authorization returns to the
+Configure → MCP servers offers **Sign in**. The provider's page is HTTPS or on
+a loopback host. A loopback page is on the hub's machine, so the hub starts that
+sign-in only for a browser there, and tells any other what to do instead. The
+authorization returns to the
 dashboard on the address the person reached their hub by (`/oauth/mcp`),
 directly or, for a provider that identifies clients by a metadata document,
 through `cawco.dev/oauth/callback`; completion updates the dashboard and

@@ -459,7 +459,7 @@ export const createTailnetHttps = ({
 export type TailnetHttpsService = ReturnType<typeof createTailnetHttps>;
 
 const RELAY_HOP = "tailnet dashboard relay";
-/** What a client says of where it came from that the relay doesn't carry on: it says its hop in `X-Forwarded-*` alone. */
+/** What a client says of where it came from that the relay doesn't carry on: it names the address it was reached from itself. */
 const UNCARRIED_HEADERS = ["forwarded", "x-forwarded-for"];
 const LIST_SEPARATOR = /\s*,\s*/u;
 
@@ -527,8 +527,10 @@ const readAt = (request: Request, reached: string): Request => {
  * (apps/dashboard public-origin.ts) for its gate, its CSRF check and the
  * page origin it tells the hub: a browser on the name is `https://<name>`,
  * one on the agent's relay `http://localhost:<port>`, as each page's Origin
- * says. Answers go back as they came, compressed or not, each chunk as it
- * is written.
+ * says. `X-Forwarded-For` is the address that reached this listener, so the
+ * hub ties the browser to its machine (relay-journey.ts `askedFrom`) where
+ * the connection itself says loopback. Answers go back as they came,
+ * compressed or not, each chunk as it is written.
  *
  * It speaks HTTP/2 to a browser that offers it (ALPN), as a preview's HTTPS
  * does (preview.ts says how): a cold page asks for its stylesheets, modules
@@ -557,6 +559,10 @@ export const dashboardRelay =
         const headers = proxyHeaders(request.headers);
         for (const name of UNCARRIED_HEADERS) {
           headers.delete(name);
+        }
+        const from = server.requestIP(request)?.address;
+        if (from) {
+          headers.set("x-forwarded-for", from);
         }
         const hop = (name: string, value: string): void => {
           const before = request.headers.get(name);
