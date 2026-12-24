@@ -2967,6 +2967,11 @@ export class SessionSupervisor {
         cwd,
       });
     }
+    // Whether this launch let go of its session's process or asked for a new
+    // one, and the session that came of it: what a failure ends
+    // ({@link #endLaunched}).
+    let launching = false;
+    let launched: HarnessSession | undefined;
     try {
       if (payload.scratchWorktree) {
         await this.#ownFolders.recorded(instanceId, payload.scratchWorktree, {
@@ -3067,6 +3072,7 @@ export class SessionSupervisor {
       if (running) {
         // Ended by this daemon: its end is no failure ({@link LiveSessions.stopsHere}).
         this.#live.drop(instanceId, { why: "relaunched", ended: running });
+        launching = !payload.reattachOnly;
         await running.stop();
       }
       // What the process this replaces was handed and never read goes back to
@@ -3142,6 +3148,7 @@ export class SessionSupervisor {
       if (!spec.reattachOnly) {
         holdInstructions(this.#placed.get(instanceId), "this launch");
       }
+      launching = !spec.reattachOnly;
       const session = spec.reattachOnly
         ? await adapter.reattach(spec, ctx)
         : await adapter.spawn(spill?.spec ?? spec, ctx);
@@ -3153,6 +3160,7 @@ export class SessionSupervisor {
         return;
       }
       holder.session = session;
+      launched = launching ? session : undefined;
       // A launch is in its mode and holds its credential before it is
       // published; a reattach is published at once, and its held child
       // answers behind that ({@link #settleAttached}).
@@ -3302,6 +3310,9 @@ export class SessionSupervisor {
       // this process, and a diagnosis on the machine itself was once blind to
       // why a resume died.
       warn(`spawn ${instanceId} failed: ${message}`);
+      if (launching) {
+        await this.#endLaunched(instanceId, launched);
+      }
       if (ack) {
         this.sink({
           kind: "control_result",
@@ -3311,7 +3322,36 @@ export class SessionSupervisor {
           error: message,
         });
       }
-      this.#fail(instanceId, error, payload.processGeneration);
+      this.#fail(
+        instanceId,
+        error,
+        payload.processGeneration,
+        this.#live.sessions.has(instanceId)
+      );
+    }
+  }
+
+  /**
+   * What a launch that failed had started, ended before the hub hears it
+   * failed, as every failed session's process is ({@link #endFailed}): its
+   * harness's session `launched`, when it came up (refused its mode or its
+   * credential), and any child a keeper holds for it. Left running, no one
+   * drove it, and what the session was sent waited beside a live process.
+   */
+  async #endLaunched(
+    instanceId: string,
+    launched: HarnessSession | undefined
+  ): Promise<void> {
+    if (launched && this.#live.sessions.get(instanceId) === launched) {
+      this.#live.drop(instanceId, { why: "refused", ended: launched });
+    }
+    try {
+      await launched?.stop();
+      await endHeld(instanceId);
+    } catch (problem) {
+      warn(
+        `${instanceId}: its process could not be ended after its start failed: ${errorText(problem)}`
+      );
     }
   }
 
@@ -4778,8 +4818,20 @@ export class SessionSupervisor {
     );
   }
 
-  #fail(instanceId: string, error: unknown, processGeneration?: string): void {
-    this.#leftGone(instanceId);
+  /**
+   * A session that failed, said to the hub with why. `goesOn`: only a start
+   * of it did, before it replaced the process the session runs, which keeps
+   * what it was handed and takes what comes.
+   */
+  #fail(
+    instanceId: string,
+    error: unknown,
+    processGeneration?: string,
+    goesOn = false
+  ): void {
+    if (!goesOn) {
+      this.#leftGone(instanceId);
+    }
     // Its process was refused its input, and that said why it failed
     // ({@link #refusedInput}): the harness's stream ending on it is the same
     // failure, said once.
@@ -4807,7 +4859,9 @@ export class SessionSupervisor {
     if (message !== said) {
       warn(`${instanceId}: ${said}`);
     }
-    this.#failures.set(instanceId, message);
+    if (!goesOn) {
+      this.#failures.set(instanceId, message);
+    }
     const lastErrorKind = lastErrorKindOf(error);
     const frame = {
       kind: "error" as const,
@@ -4816,6 +4870,7 @@ export class SessionSupervisor {
       verb: "spawn" as const,
       message,
       ...(lastErrorKind ? { lastErrorKind } : {}),
+      ...(goesOn ? { running: true as const } : {}),
     };
     // The hub fails the row and its work item on this frame alone. One that
     // could not go out now goes out on the next connection.
@@ -4826,7 +4881,9 @@ export class SessionSupervisor {
     }
     // Behind the failure, so the hub has filed it failed when they arrive:
     // what the failed process never read waits for the session's next start.
-    this.#handBack(instanceId);
+    if (!goesOn) {
+      this.#handBack(instanceId);
+    }
   }
 
   /**
@@ -5814,7 +5871,8 @@ async function applyStoredPermissionMode(
  * launched is published only once it has installed the credential the hub
  * granted as it started ({@link #granted}) and the hub has acknowledged it.
  * Nothing has been sent to it yet, so one that cannot is stopped before its
- * first turn, and the throw is its spawn's failure with the reason. A child
+ * first turn (`#endLaunched`), and the throw is its spawn's failure with the
+ * reason. A child
  * this agent attached to proves the credential it already holds after it
  * is published ({@link #settleAttached}).
  */
@@ -5826,8 +5884,6 @@ async function admit(
     // Remembered for redaction as it was granted ({@link #granted}).
     await installCredential(session, launched.credential);
   } catch (problem) {
-    // biome-ignore lint/suspicious/noEmptyBlockStatements: best effort — the refusal below is the outcome either way
-    await session.stop().catch(() => {});
     throw new HeldProcessRefused(
       `The session's CawCo MCP credential could not be installed, so it was stopped before its first turn: ${errorText(problem)}`,
       { cause: problem }

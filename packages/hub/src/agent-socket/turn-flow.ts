@@ -765,14 +765,25 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
         "it failed",
         ctx.processGeneration(process)
       );
+      const why =
+        agentFrame.errorMessage?.trim() ||
+        `The session's process on ${ctx.machineName(message.machineId)} failed, and its agent sent no words for why.`;
+      if (agentFrame.running) {
+        // The start failed, never the session: its earlier process goes on.
+        // In one turn, so the publish reads the row live with why the start
+        // failed: its item goes on, and what it is owed is handed to it
+        // (sends.ts `processUp`).
+        ctx.db.failInstance(message.instanceId, why);
+        ctx.db.markInstanceLive(message.instanceId);
+        return "continue";
+      }
       // Its account was signed out as it started (`grantLaunch` refused it).
       if (ctx.holdSignedOut(process.id)) {
         return "continue";
       }
       ctx.processFailed(
         message.instanceId,
-        agentFrame.errorMessage?.trim() ||
-          `The session's process on ${ctx.machineName(message.machineId)} failed, and its agent sent no words for why.`,
+        why,
         asLastErrorKind(agentFrame.lastErrorKind)
       );
     }

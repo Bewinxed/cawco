@@ -629,6 +629,8 @@ interface ErrorFrame {
   /** A start that found no permission mode to start its session on: the page asks for one (core `ModeAsk`); `message` is never shown where this is read. */
   modeAsk?: ModeAsk;
   requestId?: string;
+  /** A start (`verb` spawn) that failed before it replaced the process its session already runs: that process goes on, and takes what the session is sent. */
+  running?: true;
   verb?: Verb;
 }
 

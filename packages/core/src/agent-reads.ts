@@ -170,6 +170,8 @@ export interface FrameReads {
   processGeneration: string | undefined;
   /** A `control_result`'s id, for an agent that puts it in the payload. */
   requestId: string | undefined;
+  /** An `error` frame about a start whose session's earlier process goes on (frames.ts `running`). */
+  running: boolean;
   /** A `session_address` frame's conversation. */
   sessionId: string | undefined;
   /**
