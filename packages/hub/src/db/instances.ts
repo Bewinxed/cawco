@@ -61,6 +61,7 @@ import {
   instanceAliases,
   instanceConversations,
   instanceForkStart,
+  instanceLaunchClone,
   instanceLaunchSkills,
   instanceMayStart,
   instanceStartingSet,
@@ -807,6 +808,10 @@ export interface InstancesDb {
   readonly instanceTooling: (id: string) => SessionTooling | null | undefined;
   /** The listed sessions whose keep-alive is on: the only ones it schedules. */
   readonly keepAliveInstances: () => PublicInstanceRow[];
+  /** The repository the session was launched to clone, or undefined for one that clones none. */
+  readonly launchCloneOf: (
+    id: string
+  ) => { baseDir: string; repo: string } | undefined;
   /**
    * The directory a row was launched in, which every spawn of it uses;
    * `"unknown"` when its machine had no record of its conversation; undefined
@@ -1001,6 +1006,8 @@ export interface InstancesDb {
     startingSet: StartingSet | null;
     /** The skills its start named (core `SpawnPayload.skills`); set at its first spawn, never after. */
     skills?: readonly string[];
+    /** The repository its start clones (core `SpawnPayload.bootstrap`); set at its first spawn, never after. */
+    bootstrap?: { baseDir: string; repo: string };
     /** The account placement chose; a row that has one keeps it. */
     accountId?: string;
     /** The account its start named, as placed; a row that has one keeps it. */
@@ -1964,6 +1971,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
       clean = false,
       startingSet,
       skills = [],
+      bootstrap,
       accountId,
       namedAccount,
       forkedFrom,
@@ -2148,6 +2156,12 @@ export const instancesDb = (core: DbCore): InstancesDb => {
                   name,
                 }))
               )
+              .onConflictDoNothing()
+              .run();
+          }
+          if (bootstrap) {
+            tx.insert(instanceLaunchClone)
+              .values({ instanceId: id, ...bootstrap })
               .onConflictDoNothing()
               .run();
           }
@@ -2771,6 +2785,15 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         .orderBy(asc(instanceLaunchSkills.position))
         .all()
         .map(({ name }) => name),
+    launchCloneOf: (id) =>
+      db
+        .select({
+          repo: instanceLaunchClone.repo,
+          baseDir: instanceLaunchClone.baseDir,
+        })
+        .from(instanceLaunchClone)
+        .where(eq(instanceLaunchClone.instanceId, id))
+        .get(),
     launchDirOf: (id) => {
       const row = db
         .select({ cwd: instances.cwd, launchDir: instances.launchDir })

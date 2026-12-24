@@ -1908,6 +1908,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
       clean: payload.clean === true,
       startingSet,
       skills: payload.skills,
+      bootstrap: payload.bootstrap,
       ...openedAccount(payload, placed),
       // The account its start named, as placement honoured it.
       ...(payload.account && placed.accountId
@@ -2265,6 +2266,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
       ...(workItemId ? { workItemId } : {}),
       ...carried.row(payload),
       skills: payload.skills,
+      bootstrap: payload.bootstrap,
       ...openedAccount(payload, placed),
       ...ctx.forkedFromOf(payload),
     });

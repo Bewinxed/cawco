@@ -407,7 +407,15 @@ function takeError(frame: FrameOf<"error">): void {
     const target = session(instanceId);
     // A relaunch that never came up has no init frame to end its wait.
     target.relaunching = false;
-    addNote(target, errorMessage(instanceId, message));
+    // The start tried again at once and failed alike: said already, right above.
+    const said = target.notes.at(-1);
+    const again =
+      said?.message.type === "ui.error" &&
+      said.message.content === message &&
+      said.after === (target.blocks.at(-1)?.id ?? null);
+    if (!again) {
+      addNote(target, errorMessage(instanceId, message));
+    }
   } else {
     console.error("[cawco] hub error:", message);
   }

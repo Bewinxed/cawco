@@ -1674,6 +1674,22 @@ export const instanceLaunchSkills = sqliteTable(
 );
 
 /**
+ * The repository a session was launched to clone (core `SpawnPayload.bootstrap`):
+ * what a start of it from nothing clones again (core relaunch.ts `relaunchOf`
+ * fresh), so one whose clone failed never runs in a folder that was never
+ * filled. A clone already there is used as it stands. Written by its first
+ * spawn and never after.
+ */
+export const instanceLaunchClone = sqliteTable("instance_launch_clone", {
+  instanceId: sessionColumn("instance_id")
+    .primaryKey()
+    .references(() => instances.id, { onDelete: "cascade" }),
+  repo: text("repo").notNull(),
+  /** The folder it is cloned into, on the session's machine. */
+  baseDir: text("base_dir").notNull(),
+});
+
+/**
  * What a fork was started from (core `ForkStart`): its spawn's `resume`,
  * kept as its row opens and let go as the fork names a conversation of its
  * own, so a start that ended before then is made again from the same

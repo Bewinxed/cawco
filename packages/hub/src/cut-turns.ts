@@ -13,6 +13,7 @@ import {
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { InstanceRow } from "@cawco/core/protocol";
 import type { LastErrorKind } from "@cawco/core/relaunch";
+import { relaunchOf } from "@cawco/core/relaunch";
 import type { EndedTask } from "@cawco/core/session/controls";
 import { workWords } from "@cawco/core/words/work";
 import { Effect } from "effect";
@@ -135,6 +136,7 @@ export type CutTurnsContext = Pick<
   | "escalateRoutedAsks"
   | "lifetime"
   | "losePending"
+  | "settlePending"
   | "machineCalls"
   | "machineName"
   | "noteAtLimit"
@@ -537,7 +539,8 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
    * its parent told why, as every row in `error` takes its item
    * (work-items `followSessions`, on this publish) — and what it was sent
    * and never read waits, owed, for the session's next start, or fails with
-   * it when its conversation is gone. The owner's own session pushes that
+   * it when its conversation is gone, or when it never had one and the
+   * message is the person's. The owner's own session pushes that
    * it failed (push.ts `sessionFailed`); one another session directs tells
    * that one, and the person too when its turn was theirs. One whose
    * conversation is gone directs nothing from here.
@@ -550,6 +553,18 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
     ctx.turnWaiters.get(instanceId)?.reject(new Error(reason));
     ctx.db.failInstance(instanceId, reason, kind);
     sayNestedBoundaryFix(reason);
+    // Before its harness ever began a conversation (its folder not cloned, its
+    // process refused), nothing comes to start it again by itself: the
+    // person's own message is theirs to send again, said as not sent and why.
+    const [failed] = ctx.db.getInstancesByIds([instanceId]);
+    if (failed && !failed.sessionId && relaunchOf(failed).kind === "fresh") {
+      ctx.settlePending(
+        instanceId,
+        reason,
+        "fail",
+        ({ body }) => (body.origin?.kind ?? "human") === "human"
+      );
+    }
     ctx.losePending(instanceId, kind !== "conversation-gone", reason);
     // What it was told of the person's plan changes goes on to a new session.
     if (kind === "conversation-gone") {

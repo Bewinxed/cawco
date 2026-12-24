@@ -572,10 +572,28 @@ export const createLaunches = (ctx: LaunchesContext) => {
     ...(row.startingSet && !row.clean ? { startingSet: row.startingSet } : {}),
   });
 
-  /** The skills its first start named, for one that starts it from nothing. */
-  const launchSkillsAgain = (instanceId: string): { skills?: string[] } => {
-    const skills = ctx.db.launchSkillsOf(instanceId);
-    return skills.length > 0 ? { skills } : {};
+  /**
+   * What a session's first start named and no caller of a revive does, for a
+   * start of it from nothing (core `relaunchOf`): its skills, and the
+   * repository it clones, cloned now where that failed. Nothing for a
+   * reattach or a resume, nor in place of what this start names itself.
+   */
+  const launchedAgain = (
+    row: InstanceRow,
+    payload: SpawnPayload
+  ): Pick<SpawnPayload, "bootstrap" | "skills"> => {
+    if (payload.reattachOnly || resumedKey(payload)) {
+      return {};
+    }
+    const skills = payload.skills ? [] : ctx.db.launchSkillsOf(row.id);
+    const clone = payload.bootstrap ? undefined : ctx.db.launchCloneOf(row.id);
+    const baseDir = clone && ctx.db.machinePathOn(row.machineId, clone.baseDir);
+    return {
+      ...(skills.length > 0 ? { skills } : {}),
+      ...(!baseDir || baseDir instanceof MachinePathRefused
+        ? {}
+        : { bootstrap: { repo: clone.repo, baseDir } }),
+    };
   };
 
   /** The boundary a session's every spawn carries: its work item's workspace; none for any other session. */
@@ -812,12 +830,7 @@ export const createLaunches = (ctx: LaunchesContext) => {
     const launching = {
       ...asked,
       ...model,
-      // A session started again from nothing, or forked again (core
-      // `relaunchOf`), loads what it was first started with, which no caller
-      // of a revive names.
-      ...(payload.reattachOnly || resumedKey(payload) || payload.skills
-        ? {}
-        : launchSkillsAgain(row.id)),
+      ...launchedAgain(row, payload),
     };
     // The row's harness, on every launch it sends: its conversation is that
     // harness's ({@link enforceRowSessionKey} refused any other).
