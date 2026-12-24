@@ -5268,6 +5268,7 @@ export const createServer = (
   });
   const places = createPlaces({
     artifact: (id) => db.artifacts.get(id),
+    artifactsNamed: (idOrPrefix) => db.artifacts.named(idOrPrefix),
     grants: db.reachGrants,
     instance: (id) => db.getInstancesByIds([id])[0],
     instancesByPrefix: (prefix) =>

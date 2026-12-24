@@ -11,6 +11,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lt,
   or,
   type SQL,
   sql,
@@ -305,6 +306,8 @@ export interface ArtifactsDb {
    * since Needs you last read them.
    */
   readonly mayWait: () => ArtifactRow[];
+  /** The artifacts whose id is, or begins with, `idOrPrefix`, a held next version among them. */
+  readonly named: (idOrPrefix: string) => ArtifactRow[];
   /** A session's artifacts, newest first; never a held next version, as no list below holds one. */
   readonly ofInstance: (instanceId: string) => ArtifactRow[];
   /**
@@ -722,6 +725,18 @@ export const artifactsDb = (
       const row = storedById.get({ id });
       return row && artifactOf(row);
     },
+    named: (idOrPrefix) =>
+      db
+        .select()
+        .from(artifacts)
+        .where(
+          and(
+            gte(artifacts.id, idOrPrefix),
+            lt(artifacts.id, `${idOrPrefix}\uffff`)
+          )
+        )
+        .all()
+        .map(artifactOf),
     byOrigin: (origin) => {
       const row = storedByOrigin.get({ origin });
       return row && artifactOf(row);

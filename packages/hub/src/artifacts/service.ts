@@ -803,6 +803,7 @@ const saySend = (
 const createdExtras = ({
   broken,
   stage,
+    beyond,
   weight,
 }: {
   broken: PageBroken | undefined;
@@ -1438,10 +1439,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         }
       }
     };
-    // What its project's cold writers left is searched only when nothing nearer holds the pin.
+    // What it was granted and its project's cold writers left is searched only when nothing nearer holds the pin.
     return (
       among(nameable(instance)) ??
-      among(leftInProject(instance)) ??
+      among(beyond(instance)) ??
       problem(404, {
         code: "artifact-pin-unknown",
         detail: artifactToolWords.noPin(pinId),
