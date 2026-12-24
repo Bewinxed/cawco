@@ -45,6 +45,9 @@ export interface PasteSignin {
   readonly waits: boolean;
 }
 
+/** The refusal of part of a code, as a read's failure says it: the hub's words without their closing stop, their status after (hub-read `failureSentence`). */
+const NOT_WHOLE = accountsWords.signin.notWhole.replace(/\.$/u, "");
+
 /** How long to leave the hub, once it went unheard, before it is asked again. Our call. */
 const AGAIN_MS = 2000;
 
@@ -207,7 +210,7 @@ export class SigninFlow implements PasteSignin {
       const said = failureWords(error);
       // Part of a code is refused before it is typed, and one the hub never
       // heard was not typed either: the link still waits for the whole of it.
-      if (unreachable(error) || said.includes(accountsWords.signin.notWhole)) {
+      if (unreachable(error) || said.includes(NOT_WHOLE)) {
         this.phase = "ready";
         this.problem = said;
         return;

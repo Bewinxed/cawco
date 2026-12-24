@@ -54,19 +54,14 @@
   data-worked={flow.offered.some((one) => one.last) || undefined}
   style:--count={flow.offered.length + 1}
 >
-  <RadioGroup.Root
-    aria-label={words.title(flow.machineName)}
-    class="relative grid min-w-max grid-flow-col justify-start gap-items pt-folder-perch"
-    onValueChange={(path) => flow.pickFolder(path)}
-    value={cloning ? "" : (flow.folder?.path ?? "")}
-  >
-    {#if at >= 0 && flow.folders}
-      <div
-        aria-hidden="true"
-        class="translate-to-card pointer-events-none absolute start-0 top-0 z-3 grid w-folder-card justify-items-center motion-safe:transition-[translate] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer"
-        style:--at={at}
-      >
-        <div class="grid h-folder-perch content-end">
+  <div class="min-w-max">
+    <!-- Caw's room over the cards: he shows over the one picked by this much. -->
+    <div aria-hidden="true" class="relative h-9">
+      {#if at >= 0 && flow.folders}
+        <div
+          class="translate-to-card pointer-events-none absolute inset-y-0 start-0 z-3 grid w-folder-card content-end justify-items-center motion-safe:transition-[translate] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer"
+          style:--at={at}
+        >
           <Caw
             ledge
             onentered={onarrived}
@@ -75,42 +70,51 @@
             still={!enters}
           />
         </div>
-      </div>
-    {/if}
-    {#each flow.offered as one, index (one.path)}
-      <RadioGroup.Item
-        class={iconCardVariants({
-          class:
-            "group-data-worked:min-h-28 w-folder-card min-w-0 content-start gap-items motion-safe:animate-ns-sec",
-        })}
-        style="--delay: {staggered(index)}"
-        value={one.path}
-      >
-        <span class="flex min-w-0 items-center gap-items">
-          <IconFolder
-            aria-hidden="true"
-            class="size-icon-20 flex-none text-label-orange"
-          />
-          <span class="min-w-0 flex-1 truncate type-label">{one.name}</span>
-          {#if one.last}
-            <span class="flex-none text-tx-2 type-meta num"
-              >{dueText(one.last.at, waitSpan)}</span
+      {/if}
+    </div>
+    <RadioGroup.Root
+      aria-label={words.title(flow.machineName)}
+      class="grid grid-flow-col justify-start gap-items"
+      onValueChange={(path) => flow.pickFolder(path)}
+      value={cloning ? "" : (flow.folder?.path ?? "")}
+    >
+      {#each flow.offered as one, index (one.path)}
+        <RadioGroup.Item
+          class={iconCardVariants({
+            class:
+              "group-data-worked:min-h-28 w-folder-card min-w-0 content-start gap-items motion-safe:animate-ns-sec",
+          })}
+          style="--delay: {staggered(index)}"
+          value={one.path}
+        >
+          <span class="flex min-w-0 items-center gap-items">
+            <IconFolder
+              aria-hidden="true"
+              class="size-icon-20 flex-none text-label-orange"
+            />
+            <span class="min-w-0 flex-1 truncate type-label">{one.name}</span>
+            {#if one.last}
+              <span class="flex-none text-tx-2 type-meta num"
+                >{dueText(one.last.at, waitSpan)}</span
+              >
+            {/if}
+          </span>
+          <!-- Where it is, its own name aside: the line over says that. -->
+          <span class="min-w-0 truncate text-tx-2 type-code"
+            >{underHome(parentOf(one.path), flow.home)}</span
+          >
+          {#if lineOf(one)}
+            <span class="mt-auto flex min-w-0 items-start gap-inside text-tx-2"
+              >{#if one.last}<HarnessLogo
+                  harness={one.last.harness}
+                />{/if}<span class="line-clamp-2 min-w-0 text-pretty"
+                >{lineOf(one)}</span
+              ></span
             >
           {/if}
-        </span>
-        <!-- Where it is, its own name aside: the line over says that. -->
-        <span class="min-w-0 truncate text-tx-2 type-code"
-          >{underHome(parentOf(one.path), flow.home)}</span
-        >
-        {#if lineOf(one)}
-          <span class="mt-auto flex min-w-0 items-start gap-inside text-tx-2"
-            >{#if one.last}<HarnessLogo harness={one.last.harness} />{/if}<span
-              class="line-clamp-2 min-w-0 text-pretty">{lineOf(one)}</span
-            ></span
-          >
-        {/if}
-      </RadioGroup.Item>
-    {/each}
-    <OtherFolder {flow} />
-  </RadioGroup.Root>
+        </RadioGroup.Item>
+      {/each}
+      <OtherFolder {flow} />
+    </RadioGroup.Root>
+  </div>
 </div>

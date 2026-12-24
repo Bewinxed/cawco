@@ -349,6 +349,7 @@
                 </p>
                 <div class="flex gap-items">
                   <Button
+                    failed={refused !== ""}
                     label={words.machine.admit}
                     onclick={() => answer(true)}
                     pending={admitting}
@@ -447,26 +448,32 @@
                   {words.ask.ownSignIn(flow.agent.name)}
                 </p>
               {/if}
-              {#if flow.agentless}
+              <!-- What ends on the act is never its own (an install, a wait): it draws no check. -->
+              <div
+                class="flex flex-none items-center gap-items max-desk:flex-col max-desk:items-stretch"
+              >
+                {#if flow.agentless}
+                  <Button
+                    class="flex-none"
+                    label={words.ask.otherAgent}
+                    onclick={() => flow.otherAgent()}
+                    size="lg"
+                    variant="neutral"
+                  />
+                {/if}
                 <Button
+                  aria-describedby={flow.asksItsOwn ? `${uid}-own` : undefined}
                   class="flex-none"
-                  label={words.ask.otherAgent}
-                  onclick={() => flow.otherAgent()}
+                  disabled={act.off || !act.run}
+                  failed={!act.busy}
+                  label={act.label}
+                  onclick={() => act.run?.()}
+                  pending={act.busy}
+                  pendingLabel={act.label}
+                  {primary}
                   size="lg"
-                  variant="neutral"
                 />
-              {/if}
-              <Button
-                aria-describedby={flow.asksItsOwn ? `${uid}-own` : undefined}
-                class="flex-none"
-                disabled={act.off || !act.run}
-                label={act.label}
-                onclick={() => act.run?.()}
-                pending={act.busy}
-                pendingLabel={act.label}
-                {primary}
-                size="lg"
-              />
+              </div>
             {/if}
           </div>
         </footer>
@@ -496,6 +503,7 @@
               label={words.ask.installerSaid}
               lines={problem.lines}
               rows={Math.min(problem.lines.length, 3)}
+              whole
             />
           </A.AlertDescription>
         {/if}
@@ -529,6 +537,7 @@
         <Button
           class="flex-none"
           disabled={way.code.trim() === ""}
+          failed={way.problem !== null}
           label={words.signIn.act}
           onclick={() => way.done()}
           pending={way.phase === "checking"}
@@ -540,6 +549,7 @@
         <Button
           class="flex-none"
           icon={IconArrowUpRight}
+          failed={way.problem !== null}
           label={words.signIn.open}
           onclick={() => way.open()}
           pending={way.phase === "opening"}
@@ -563,6 +573,7 @@
         <Button
           class="flex-none"
           icon={way.here ? IconArrowUpRight : undefined}
+          failed={way.problem !== null}
           label={way.here ? words.signIn.open : words.signIn.newCode}
           onclick={() => way.start()}
           pending={way.phase === "starting"}
@@ -574,6 +585,7 @@
       <Button
         class="flex-none"
         disabled={signing.key.trim() === ""}
+        failed={signing.problem !== null}
         label={words.signIn.act}
         onclick={() => signing.sendKey()}
         pending={signing.sending}

@@ -3153,13 +3153,12 @@
   /* cawco/first-run/RequestField.svelte: the most the words take before they scroll, and the example's room where it wraps */
   --spacing-first-words-most: 46dvh;
   --spacing-first-example: 3lh;
-  /* cawco/first-run/FolderCards.svelte: a card's width, an even share of the strip (`--count`) between a card that still reads and one that doesn't sprawl; and how far Caw shows over the one picked */
+  /* cawco/first-run/FolderCards.svelte: a card's width, an even share of the strip (`--count`) between a card that still reads and one that doesn't sprawl */
   --spacing-folder-card: clamp(
     calc(var(--spacing) * 48),
     calc((100cqi - (var(--count) - 1) * var(--spacing-items)) / var(--count)),
     calc(var(--spacing) * 120)
   );
-  --spacing-folder-perch: calc(var(--spacing) * 9);
   /* cawco/tasks/TaskFields.svelte */
   --spacing-add-edge: calc((var(--spacing) * 2 + var(--hit-edge)) * -1);
   /* cawco/AskHere.svelte */

@@ -2,7 +2,8 @@
   /**
    * A mono well that never scrolls: it holds a fixed number of lines (the
    * output's last ones, a command, the hub's key), each cut at the well's
-   * edge, so its height is the same whatever it is given. Copy, when it has
+   * edge, so its height is the same whatever it is given; or `whole`, its
+   * lines wrap, for the few that say why something failed. Copy, when it has
    * something to copy, stands inside it at the trailing edge.
    */
   import CopyButton from "#lib/components/ui/copy-button/copy-button.svelte";
@@ -15,6 +16,7 @@
     copyLabel = "Copy",
     label,
     live = false,
+    whole = false,
   }: {
     lines: readonly string[];
     /** How many lines it holds: its height. */
@@ -26,6 +28,8 @@
     label: string;
     /** The output's tail: its last line is said as it changes. */
     live?: boolean;
+    /** Each line whole, wrapped: a reason is read, not guessed from its start. */
+    whole?: boolean;
   } = $props();
 
   const shown = $derived.by(() => {
@@ -50,8 +54,9 @@
     aria-live={live ? "off" : undefined}
   >
     {#each shown as line, index (index)}
-      <span class="block min-h-lh overflow-clip text-ellipsis whitespace-pre"
-        >{line}</span
+      <span
+        class="block min-h-lh overflow-clip text-ellipsis whitespace-pre data-whole:wrap-anywhere data-whole:whitespace-pre-wrap"
+        data-whole={whole || undefined}>{line}</span
       >
     {/each}
   </div>
