@@ -175,9 +175,10 @@ export function startPageState(deps: PageStateDeps): PageState {
   /** Fields whose last write the hub's bounds refused, so a later good one clears the host's word. */
   const refusedFields = new Set<string>();
 
-  trackFields((key, holds, el) => {
+  const keptBefore = (key: string) => artifact.state()[key];
+  trackFields(keptBefore, (key, holds, el) => {
     if (onlyShown || !keepsFields()) {
-      return;
+      return false;
     }
     let problem = artifact.write({
       choice: key,
@@ -187,7 +188,7 @@ export function startPageState(deps: PageStateDeps): PageState {
     if (problem === NOT_PRESSED) {
       if (!witness.acted()) {
         // A script of the page's changed it with nobody here: nothing to say.
-        return;
+        return false;
       }
       problem = pageWritesWords.notKept;
     }
@@ -205,6 +206,7 @@ export function startPageState(deps: PageStateDeps): PageState {
     } else if (refusedFields.delete(key)) {
       resolved("field");
     }
+    return !problem;
   });
 
   const on = ((

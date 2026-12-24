@@ -14,8 +14,10 @@
  *   never which options are picked, except that words of his own clear them;
  * - `options`, a key pressed on an option (Space, a digit, an arrow): which
  *   options are picked too;
- * - `held`, a change of theirs to a radio, a checkbox or a select: the
- *   options it holds then, and no others;
+ * - `held`, a change of theirs to a radio or a select: the options it holds
+ *   then, and no others;
+ * - `box`, a change of theirs to a checkbox: that one ticked or let go, the
+ *   others of its name as they were kept ({@link boxed});
  * - `option`, a click or tap on one option, or its digit pressed on its
  *   choice's Other: that option taken, let go or toggled, and nothing else;
  * - `value`, the text a field holds as he typed it, or the place the
@@ -60,17 +62,48 @@ export const SEND = "\u0000send";
 /** A card's own fields: its note, and Other's line. */
 export type TypedField = "note" | "words";
 
+/** A checkbox the person ticked or let go. */
+export interface Box {
+  /** The other boxes of its name ticked now that the page itself came with ticked. */
+  given: string[];
+  /** Whether it, or another of its value, is ticked. */
+  on: boolean;
+  option: string;
+  /** The values of the boxes of its name, itself among them, in the page's order. */
+  values: string[];
+}
+
+/**
+ * What the boxes of one name keep once the person's change of `box` is in,
+ * over what they kept `before`: theirs as they left it, and every other as
+ * kept. One a script ticked or let go beside it is not in it: with nothing
+ * kept yet, only those the page came with ticked are.
+ */
+export const boxed = (
+  before: readonly string[] | undefined,
+  { given, on, option, values }: Box
+): string[] => {
+  const kept = before ?? given;
+  return [...new Set(values)].filter((one) =>
+    one === option ? on : kept.includes(one)
+  );
+};
+
 /** What one press lets the page write of one key. */
 type Credit =
   | { kind: "free" }
   | { kind: "options" }
   | { kind: "held"; options: string[] }
+  | ({ kind: "box" } & Box)
   | { kind: "option" | "press"; multiple: boolean; option: string }
   | { kind: "typed"; field: TypedField; over: string; text: string }
   | { kind: "value"; value: unknown };
 
 /** One press the witness saw, as it tells the worker: each key it stands in, and what it lets of each. */
 export type Press = { credit: Credit; key: string }[];
+
+const texts = (said: unknown): said is string[] =>
+  Array.isArray(said) && said.every((one) => typeof one === "string");
 
 /** One credit as the witness wrote it, read; null for anything else. */
 const creditOf = (said: unknown): Credit | null => {
@@ -83,10 +116,25 @@ const creditOf = (said: unknown): Credit | null => {
     case "options":
       return { kind: "options" };
     case "held":
-      return "options" in said &&
-        Array.isArray(said.options) &&
-        said.options.every((one) => typeof one === "string")
+      return "options" in said && texts(said.options)
         ? { kind: "held", options: said.options }
+        : null;
+    case "box":
+      return "option" in said &&
+        typeof said.option === "string" &&
+        "on" in said &&
+        typeof said.on === "boolean" &&
+        "values" in said &&
+        texts(said.values) &&
+        "given" in said &&
+        texts(said.given)
+        ? {
+            kind: "box",
+            given: said.given,
+            on: said.on,
+            option: said.option,
+            values: said.values,
+          }
         : null;
     case "option":
     case "press":
@@ -240,6 +288,13 @@ const toggled = (
   );
 };
 
+/** The options a radio, a select or a checkbox of theirs keeps, over `before`. */
+const heldBy = (
+  one: Extract<Credit, { kind: "box" | "held" }>,
+  before: ChoiceEntry | undefined
+): string[] =>
+  one.kind === "held" ? one.options : boxed(before?.options, one);
+
 /** Whether one press's `credit` lets `before` become `after`. */
 const lets = (
   one: Credit,
@@ -265,7 +320,8 @@ const lets = (
     case "options":
       return true;
     case "held":
-      return !(note || value) && sameJson(after.options, one.options);
+    case "box":
+      return !(note || value) && sameJson(after.options, heldBy(one, before));
     case "free":
       return (
         !options || (after.ownWords === true && after.options.length === 0)
