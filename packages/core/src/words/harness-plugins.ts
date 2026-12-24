@@ -117,8 +117,10 @@ export const PI_WORDS = {
 
 /**
  * Codex's. CawCo answers each ask Codex raises for a command or an edit
- * (agent harnesses/codex.ts `CODEX_MODES`); Codex's own sandbox stays off
- * in a workspace, whose boundary holds every command.
+ * (agent harnesses/codex-session.ts `CODEX_MODES`); Codex's own sandbox
+ * stays off in a workspace, whose boundary holds every command. In Bypass
+ * its own check of a dangerous command, and a rule of yours that says
+ * `prompt`, still ask, which Full Send approves too.
  */
 export const CODEX_WORDS = {
   name: "Codex",
@@ -126,17 +128,18 @@ export const CODEX_WORDS = {
     default: "Every command and edit asks.",
     plan: "Read-only: nothing is written.",
     acceptEdits: "File edits run without asking; commands ask.",
-    bypassPermissions: "Commands and edits run unasked.",
-    fullSend: "Bypass, and fleet changes are approved too.",
+    bypassPermissions:
+      "Commands and edits run unasked; safety checks still ask.",
+    fullSend: "Everything is approved; only questions ask.",
   },
   fullSend: {
     confirm: [
-      "Approves without asking, fleet changes like memory, skills, hooks and MCP servers included.",
+      "Approves without asking: safety checks, your ask rules, and fleet changes like memory, skills, hooks and MCP servers.",
       STILL_ASKS,
     ],
     restarts: RESTARTS,
     warning:
-      "Fleet changes run without asking you. Pick Bypass to have them ask again.",
+      "Safety checks, your ask rules and fleet changes run without asking you. Pick Bypass to have them ask again.",
   },
   noReply: STEPS_ON_AFTER_THE_CALL,
   usageName: "Codex",
