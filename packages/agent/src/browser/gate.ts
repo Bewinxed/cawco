@@ -39,7 +39,11 @@
  * launches this one, holding a copy of this one's sign-ins, removed with
  * the copy as the trace ends or its connection does. The agent's calls on
  * the page reach its twin there unchanged ({@link Link}), and the page goes
- * on here where the twin left off. Every page a
+ * on here where the twin left off. A sign-in that can't be copied is said on
+ * the twin's console, and a trace that doesn't start leaves nothing behind
+ * it: the page its tool had blanked for it is back where it was. A page's
+ * window is its session's to size, and a size the page didn't take is
+ * refused. Every page a
  * session owns carries its owner in every document it loads (core
  * `GATED_PAGE_MARK`, defined on the page by the gate's watch as the page
  * becomes the session's, before it first loads anything), and the
@@ -68,8 +72,13 @@ import { join } from "node:path";
 import { readWithin } from "@cawco/core/bounded";
 import type { BrowserKey } from "@cawco/core/browser";
 import { gatedPageScript } from "@cawco/core/browser-gate";
-import { boundedWhileLive, Gone } from "@cawco/core/effect/bounded";
+import {
+  boundedRead,
+  boundedWhileLive,
+  Gone,
+} from "@cawco/core/effect/bounded";
 import { makeJoin } from "@cawco/core/effect/join";
+import { lookUntil } from "@cawco/core/effect/poll";
 import { browserGatePort } from "@cawco/core/env-ports";
 import { makeFolder } from "@cawco/core/folders";
 import { makeKeyedLock, makeLock } from "@cawco/core/keyed-lock";
@@ -92,7 +101,8 @@ import { runFork, runPromise } from "../daemon-runtime";
 import { withFeedbackLine } from "../feedback-line";
 import { CdpCalls, DevtoolsVersion } from "./cdp-calls";
 import { isDashboardOrigin } from "./dashboard-door";
-import { browserDir, type TraceBrowser } from "./state";
+import type { Uncarried } from "./sign-ins";
+import { browserDir, type SignedInTraceBrowser } from "./state";
 
 /** What a refusal says, one sentence each. */
 const GATE_WORDS = {
@@ -122,6 +132,18 @@ const TRACE_WORDS = {
     `The trace stopped: another session of the project came to its browser, so the trace moved to a browser of its own, and that browser did not start: ${why}`,
   stopped: "The trace's own browser stopped.",
   noPage: "the page the trace was asked on is not known",
+  /** On the console of each page the trace's browser opens. */
+  uncarried: (stores: readonly Uncarried[]) =>
+    `CawCo: this trace runs in a browser of its own, which holds a copy of the project's sign-ins without ${stores.map((one) => `${one.what} (${one.why})`).join(", ")}. A page that needs one of these may be signed out in this trace.`,
+} as const;
+
+/** What a refused window size says. */
+const SIZE_WORDS = {
+  emulated:
+    "This page's viewport is emulated, and a window's size does not change it: call emulate with the viewport you want, or with none to clear it and size the window then.",
+  stayed: (asked: string, at: string) =>
+    `The page is ${at} after its window was asked for ${asked}: a window does not take every size. Call emulate with that viewport instead.`,
+  unread: "its size unknown (it did not answer)",
 } as const;
 
 /** The close code of a connection the shield cuts. */
@@ -192,6 +214,12 @@ const GATE_IDS = 2_000_000_000;
 /** The page a new target opens on, before the gate takes it to the one asked for. */
 const BLANK = "about:blank";
 
+/** The calls that read or act on a page's document as it stands: a page blanked for a trace gets none before the trace starts. */
+const USES = /^Runtime\.(?:evaluate|callFunctionOn)$/u;
+
+/** How long a page has to take its window's new size: Chromium sizes it a frame or two later, and the container's window manager later still (own-size.ts). */
+const SIZED_MS = 1000;
+
 /** The addresses a closed page opens again on: a site's, never the browser's own or a blank one. */
 const REOPENS = /^https?:\/\//iu;
 
@@ -259,6 +287,17 @@ const HistoryEntries = z.array(
 
 const text = (value: unknown): string | undefined =>
   typeof value === "string" ? value : undefined;
+
+/** A target's window, as `Browser.getWindowForTarget` answers it. */
+const TargetWindow = z.object({
+  windowId: z.number(),
+  bounds: z.object({ height: z.number(), width: z.number() }),
+});
+
+/** A page's viewport as a script on it answers: `[innerWidth, innerHeight]`. */
+const Viewport = z.object({
+  result: z.object({ value: z.tuple([z.number(), z.number()]) }),
+});
 
 /** Whether `url` opens one of the browser's own pages or a file of the machine. */
 const ownPage = (url: unknown): boolean =>
@@ -450,7 +489,7 @@ export interface GateDeps {
    * launched as this one is and holding a copy of its sign-ins: a trace
    * records every page of the browser it runs in.
    */
-  traceBrowser: () => Promise<TraceBrowser>;
+  traceBrowser: () => Promise<SignedInTraceBrowser>;
   /** Called as the first connection opens (`true`) and the last closes (`false`). */
   used: (held: boolean) => void;
 }
@@ -874,7 +913,7 @@ export class Gate {
   }
 
   /** A browser of its own for one trace of a page here ({@link GateDeps.traceBrowser}). */
-  traceBrowser(): Promise<TraceBrowser> {
+  traceBrowser(): Promise<SignedInTraceBrowser> {
     return this.#deps.traceBrowser();
   }
 
@@ -1498,6 +1537,64 @@ interface StateCall {
 const handleOf = (result: Json): string | undefined =>
   text(result.identifier) ?? text(result.breakpointId);
 
+/** The call that emulates a page's viewport. */
+const DEVICE_METRICS = "Emulation.setDeviceMetricsOverride";
+
+/** Target `targetId`'s window in the browser `wire` speaks to. */
+const windowOf = async (wire: CdpCalls, targetId: string | undefined) =>
+  TargetWindow.parse(
+    await wire.call("Browser.getWindowForTarget", { targetId })
+  );
+
+/** A page's viewport as last read, none when it did not answer, and whether it is the size asked for. */
+interface Sized {
+  size?: [number, number];
+  stands: boolean;
+}
+
+/**
+ * The viewport of the page on `session`, read until it stands at the
+ * `width` and `height` `asked` names or {@link SIZED_MS} pass.
+ */
+const viewportAt = (
+  wire: CdpCalls,
+  session: string,
+  asked: Json
+): Promise<Sized> =>
+  runPromise(
+    lookUntil(
+      { deadlineMs: SIZED_MS, until: (at: Sized) => at.stands },
+      boundedRead(
+        SIZED_MS,
+        wire.request(
+          "Runtime.evaluate",
+          { expression: "[innerWidth, innerHeight]", returnByValue: true },
+          session
+        )
+      ).pipe(
+        Effect.map((answer): Sized => {
+          const read = Viewport.safeParse(answer);
+          if (!read.success) {
+            return { stands: false };
+          }
+          const size = read.data.result.value;
+          const [width, height] = size;
+          return {
+            size,
+            stands:
+              width === (asked.width ?? width) &&
+              height === (asked.height ?? height),
+          };
+        }),
+        Effect.catch(() => Effect.succeed<Sized>({ stands: false }))
+      )
+    ).pipe(
+      Effect.map((looked) =>
+        looked.kind === "found" ? looked.value : looked.last
+      )
+    )
+  );
+
 /** A remove's params with each handle it names as `handles` has it in the other browser. */
 const handlesIn = (params: Json, handles: ReadonlyMap<string, string>): Json =>
   Object.fromEntries(
@@ -1531,7 +1628,7 @@ const swapped = (data: string, pairs: Iterable<readonly [string, string]>) => {
 interface Twin {
   /** Each twin session's agent session. */
   readonly agents: Map<string, string>;
-  browser?: TraceBrowser;
+  browser?: SignedInTraceBrowser;
   /** Each session of the twin's own frames and workers, and the session it was attached under. */
   readonly children: Map<string, string>;
   /** The agent's IO.close of the trace's stream: once answered, the trace is done. */
@@ -1602,6 +1699,15 @@ class Link {
   readonly #states = new Map<string, Map<string, StateCall>>();
   /** The agent's adds sent here, by call id: the handle each answer names is kept with it. */
   readonly #stateAsked = new Map<number, StateCall>();
+  /**
+   * Each page the agent last took to {@link BLANK}, and the address it left,
+   * until it goes elsewhere or is used ({@link USES}): chrome-devtools-mcp
+   * blanks a page right before it starts a trace that reloads it, and leaves
+   * it blank when the trace doesn't start ({@link #startFailed}).
+   */
+  readonly #blanked = new Map<string, string>();
+  /** The agent's `Tracing.start` calls sent on here, by call: the session each was on. */
+  readonly #starts = new Map<number, string>();
   /** The sessions the agent traces on in place, and the params it started each with. */
   readonly #tracing = new Map<string, Json>();
   /** Sessions whose trace in place the gate ended as another workspace came: what this browser recorded is dropped unread. */
@@ -1720,7 +1826,12 @@ class Link {
       await runPromise(Deferred.await(twin.ready));
       twin = sessionId ? this.#routed.get(sessionId) : undefined;
     }
-    if (twin) {
+    if (sessionId && (await this.#sized(message, twin))) {
+      return;
+    }
+    // The page's window is the one here, its twin's a stand-in: the calls
+    // that name a window by its id carry no session, and reach this browser.
+    if (twin && message.method !== "Browser.getWindowForTarget") {
       await this.#throughTwin(twin, message, kept);
       return;
     }
@@ -1740,11 +1851,144 @@ class Link {
       this.#refuse(message, MARK_WAIT_WORDS);
       return;
     }
+    this.#sendOn(message);
+  }
+
+  /** `message` sent on to this browser: the page it leaves or drives kept, and a window's answer read. */
+  #sendOn(message: Cdp): void {
+    this.#leaves(message);
+    if (message.method === "Browser.getWindowForTarget") {
+      this.#asked.set(message.id ?? 0, message);
+    }
     this.#up?.send(JSON.stringify(message));
     const driven = this.#drives(message);
     if (driven) {
       this.#gate.drove(this.workspace, driven);
     }
+  }
+
+  /** Keeps {@link #blanked} as `message` leaves it: the page it blanks, or the one it takes elsewhere or uses. */
+  #leaves(message: Cdp): void {
+    const { method = "", sessionId = "" } = message;
+    const navigates = method === "Page.navigate";
+    if (!(navigates || USES.test(method))) {
+      return;
+    }
+    const page = this.#pageOf(sessionId);
+    if (!page) {
+      return;
+    }
+    const from = this.#gate.info(page)?.url ?? "";
+    if (navigates && message.params?.url === BLANK && REOPENS.test(from)) {
+      this.#blanked.set(page, from);
+    } else {
+      this.#blanked.delete(page);
+    }
+  }
+
+  /**
+   * A trace asked for on `session` did not start: nothing of it is kept, and
+   * the page its tool blanked for it is taken back to the address it left.
+   */
+  async #startFailed(session: string): Promise<void> {
+    this.#tracing.delete(session);
+    const page = this.#pageOf(session);
+    const url = page ? this.#blanked.get(page) : undefined;
+    if (!(page && url)) {
+      return;
+    }
+    this.#blanked.delete(page);
+    await this.#wire
+      ?.call("Page.navigate", { url }, session)
+      .catch((error: unknown) =>
+        console.info(
+          `[browser] ${this.#gate.key}: a page of workspace ${this.workspace} did not go back to ${url} after a trace that did not start: ${String(error)}`
+        )
+      );
+  }
+
+  /**
+   * The agent sizes its page's window (`Browser.setContentsSize` on a session
+   * of the page): Chromium answers before the window has the size, and
+   * answers the same when the page never takes it (its viewport is emulated,
+   * or the window manager keeps the window as it is), so the page is read
+   * until it stands at the size, and refused with why when it does not. Its
+   * window comes to the front first: a page another window hides keeps the
+   * size it had, whatever its window's (measured, Chromium 159). Its twin's
+   * window is sized with it. True when it was answered here.
+   */
+  async #sized(message: Cdp, twin: Twin | undefined): Promise<boolean> {
+    const session = message.sessionId ?? "";
+    const page =
+      message.method === "Browser.setContentsSize"
+        ? this.#pageOf(session)
+        : undefined;
+    if (!page) {
+      return false;
+    }
+    if (this.#emulates(page)) {
+      this.#refuse(message, SIZE_WORDS.emulated);
+      return true;
+    }
+    const params = message.params ?? {};
+    let at: Sized;
+    try {
+      const { on, wire } = await this.#sizeWindow(page, session, params, twin);
+      at = await viewportAt(wire, on, params);
+    } catch (error) {
+      this.#refuse(
+        message,
+        error instanceof Error ? error.message : String(error)
+      );
+      return true;
+    }
+    if (at.stands) {
+      this.#send({ id: message.id, result: {}, sessionId: session });
+    } else {
+      this.#refuse(
+        message,
+        withFeedbackLine(
+          SIZE_WORDS.stayed(
+            `${params.width ?? "any"} x ${params.height ?? "any"}`,
+            at.size ? at.size.join(" x ") : SIZE_WORDS.unread
+          )
+        )
+      );
+    }
+    return true;
+  }
+
+  /** The window of page `page`, and its twin's, asked for the size `params` names: where the page's own size is read. */
+  async #sizeWindow(
+    page: string,
+    session: string,
+    params: Json,
+    twin: Twin | undefined
+  ): Promise<{ on: string; wire: CdpCalls }> {
+    const here = this.#wire;
+    if (!here) {
+      throw new Error(GATE_WORDS.stopped);
+    }
+    await here.call("Target.activateTarget", { targetId: page });
+    await here.call("Browser.setContentsSize", params, session);
+    const on = twin?.sessions.get(session);
+    const wire = twin?.wire;
+    if (!(wire && on)) {
+      return { on: session, wire: here };
+    }
+    const { windowId } = await windowOf(wire, twin.twin);
+    await wire.call("Browser.setContentsSize", { ...params, windowId }, on);
+    return { on, wire };
+  }
+
+  /** Whether a session of the agent's emulates page `page`'s viewport now. */
+  #emulates(page: string): boolean {
+    const key = stateKey(DEVICE_METRICS, {});
+    return [...this.#sessionTargets].some(
+      ([session, target]) =>
+        target === page &&
+        this.#states.get(session)?.get(key)?.method === DEVICE_METRICS
+    );
   }
 
   /** The page `message` drives ({@link DRIVES}), when it drives one. */
@@ -1830,12 +2074,14 @@ class Link {
       this.#lost.delete(session);
       if (!this.#gate.shared(this.workspace)) {
         this.#tracing.set(session, message.params ?? {});
+        this.#starts.set(message.id ?? 0, session);
         return false;
       }
       const page = this.#pageOf(session);
       const why = page ? await this.#twinUp(page) : TRACE_WORDS.noPage;
       const twin = page ? this.#twins.get(page) : undefined;
       if (why || !twin) {
+        await this.#startFailed(session);
         this.#refuse(
           message,
           withFeedbackLine(TRACE_WORDS.notStarted(why ?? TRACE_WORDS.stopped))
@@ -1983,6 +2229,19 @@ class Link {
       { source: gatedPageScript(this.workspace), runImmediately: true },
       own
     );
+    if (browser.uncarried.length > 0) {
+      const words = JSON.stringify(TRACE_WORDS.uncarried(browser.uncarried));
+      await wire.call(
+        "Page.addScriptToEvaluateOnNewDocument",
+        { source: `if (window === top) console.warn(${words});` },
+        own
+      );
+    }
+    await this.#twinWindow(wire, twin.page, twin.twin).catch((error: unknown) =>
+      console.info(
+        `[browser] ${this.#gate.key}: a trace's window keeps its own size: ${String(error)}`
+      )
+    );
     for (const session of sessions) {
       await this.#twinSession(twin, session);
     }
@@ -2005,6 +2264,22 @@ class Link {
     const tracing = restart && twin.sessions.get(restart.session);
     if (restart && tracing) {
       await wire.call("Tracing.start", restart.params, tracing);
+    }
+  }
+
+  /** The twin's window at the size of its page's here, which the agent may have sized. */
+  async #twinWindow(wire: CdpCalls, page: string, twin: string): Promise<void> {
+    if (!this.#wire) {
+      return;
+    }
+    const { bounds } = await windowOf(this.#wire, page);
+    const there = await windowOf(wire, twin);
+    const { height, width } = bounds;
+    if (there.bounds.width !== width || there.bounds.height !== height) {
+      await wire.call("Browser.setWindowBounds", {
+        windowId: there.windowId,
+        bounds: { height, width },
+      });
     }
   }
 
@@ -2241,7 +2516,8 @@ class Link {
    * The twin gone: its browser and its copy of the sign-ins removed, the
    * agent told its frames and workers there are gone and its calls there
    * unanswered failed, and the page's sessions here again, the page loaded
-   * on the address the twin was on, so it goes on where the twin left off.
+   * on the address the twin was on, so it goes on where the twin left off:
+   * its own again when the twin ended blank, or before it said where it was.
    */
   async #twinDown(twin: Twin): Promise<void> {
     if (twin.ended) {
@@ -2251,13 +2527,7 @@ class Link {
     if (this.#twins.get(twin.page) === twin) {
       this.#twins.delete(twin.page);
     }
-    const info =
-      twin.live && twin.twin
-        ? await twin.wire
-            ?.call("Target.getTargetInfo", { targetId: twin.twin })
-            .catch((): Json => ({}))
-        : undefined;
-    const url = isInfo(info?.targetInfo) ? info.targetInfo.url : undefined;
+    const url = twin.live ? await this.#leftAt(twin) : undefined;
     for (const [child, parent] of twin.children) {
       this.#send({
         method: "Target.detachedFromTarget",
@@ -2293,7 +2563,8 @@ class Link {
     const back = [...twin.sessions.keys()].find((session) =>
       this.#sessions.has(session)
     );
-    if (twin.live && url && back && this.#socket) {
+    if (url && back && this.#socket) {
+      this.#blanked.delete(twin.page);
       await this.#wire
         ?.call("Page.navigate", { url }, back)
         .catch((error: unknown) =>
@@ -2305,6 +2576,18 @@ class Link {
     console.info(
       `[browser] ${this.#gate.key}: workspace ${this.workspace}'s trace of page ${twin.page} is done, its browser removed`
     );
+  }
+
+  /** Where the page goes on once `twin` is gone: the address the twin is on, else, when it is blank or doesn't say, the page's own. */
+  async #leftAt(twin: Twin): Promise<string | undefined> {
+    const answer = await twin.wire
+      ?.call("Target.getTargetInfo", { targetId: twin.twin })
+      .catch((): Json => ({}));
+    const info = answer?.targetInfo;
+    const left = isInfo(info) ? info.url : undefined;
+    return left && left !== BLANK
+      ? left
+      : (this.#blanked.get(twin.page) ?? this.#gate.info(twin.page)?.url);
   }
 
   /** Every twin of this connection gone: the connection is. */
@@ -2347,7 +2630,10 @@ class Link {
       return GATE_WORDS.wide;
     }
     if (method === "Page.navigate" || method === "Target.createTarget") {
-      return this.#closedAddress(params.url) ?? this.#named(method, params);
+      return (
+        this.#closedAddress(params.url) ??
+        this.#named(method, params, sessionId)
+      );
     }
     if (method === "Page.navigateToHistoryEntry" && this.#wire) {
       const history = await this.#wire
@@ -2361,7 +2647,7 @@ class Link {
         return closed;
       }
     }
-    return this.#named(method, params);
+    return this.#named(method, params, sessionId);
   }
 
   /**
@@ -2397,7 +2683,11 @@ class Link {
   }
 
   /** Why the gate refuses a call naming a target, session, context or window not the agent's. */
-  #named(method: string, params: Json): string | undefined {
+  #named(
+    method: string,
+    params: Json,
+    sessionId: string | undefined
+  ): string | undefined {
     if (
       method === "Target.createBrowserContext" &&
       (params.proxyServer !== undefined || params.proxyBypassList !== undefined)
@@ -2413,7 +2703,9 @@ class Link {
         return GATE_WORDS.others;
       }
     }
-    if (method === "Browser.getWindowForTarget" && !target) {
+    // On a session it names no target: the window asked for is the session's
+    // own page's (Chromium browser_handler.cc `GetWindowForTarget`).
+    if (method === "Browser.getWindowForTarget" && !(target || sessionId)) {
       return GATE_WORDS.others;
     }
     const session = text(params.sessionId);
@@ -2520,6 +2812,15 @@ class Link {
       return;
     }
     if (typeof message.id === "number") {
+      const started = this.#starts.get(message.id);
+      this.#starts.delete(message.id);
+      if (started && message.error) {
+        // Refused by Chromium itself: said once the page is back.
+        this.#startFailed(started)
+          .catch(() => undefined)
+          .finally(() => this.#send(data));
+        return;
+      }
       const kept = this.#stateAsked.get(message.id);
       this.#stateAsked.delete(message.id);
       if (kept && message.result) {

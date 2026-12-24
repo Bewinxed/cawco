@@ -73,6 +73,7 @@ import {
   missingSignIns,
   readSignIns,
   type SignIns,
+  type Uncarried,
   writeSignIns,
 } from "./sign-ins";
 import {
@@ -89,8 +90,8 @@ import {
   portsTaken,
   readBrowser,
   recordFor,
+  type SignedInTraceBrowser,
   slotted,
-  type TraceBrowser,
   withBrowser,
   writeBrowser,
 } from "./state";
@@ -386,10 +387,13 @@ export const viewerSession = async (
  * by the host that runs `key`'s, as that host launches it, and given a copy
  * of its sign-ins, read from it and written into the new one by the carry a
  * move into a container makes (sign-ins.ts): its cookies, and the
- * localStorage and IndexedDB of every origin they name. Its close removes it
- * and the copy with it.
+ * localStorage and IndexedDB of every origin they name. A store that does
+ * not carry is named with it, and the trace goes on without. Its close
+ * removes it and the copy with it.
  */
-const traceBrowserOf = async (key: BrowserKey): Promise<TraceBrowser> => {
+const traceBrowserOf = async (
+  key: BrowserKey
+): Promise<SignedInTraceBrowser> => {
   const record = await readBrowser(key);
   const host = record?.state === "live" ? await hostOf(record) : undefined;
   if (!(record && host && (await host.running(record)))) {
@@ -404,20 +408,24 @@ const traceBrowserOf = async (key: BrowserKey): Promise<TraceBrowser> => {
   }
   const trace = launched.value;
   let signIns: SignIns;
+  let uncarried: Uncarried[];
   try {
     if (read.status === "rejected") {
       throw read.reason;
     }
     signIns = read.value;
-    await writeSignIns(trace.devtools, signIns);
+    uncarried = [
+      ...signIns.uncarried,
+      ...(await writeSignIns(trace.devtools, signIns)),
+    ];
   } catch (error) {
     await trace.close();
     throw error;
   }
   console.info(
-    `[browser] ${key}: a trace's browser of its own launched on the ${host.kind} host, ${signIns.cookies.length} cookie(s), ${signIns.storage.length} origin(s)' localStorage and ${signIns.databases.length} origin(s)' IndexedDB copied into it`
+    `[browser] ${key}: a trace's browser of its own launched on the ${host.kind} host, ${signIns.cookies.length} cookie(s), ${signIns.storage.length} origin(s)' localStorage and ${signIns.databases.length} origin(s)' IndexedDB read for it, ${uncarried.length} store(s) not carried`
   );
-  return trace;
+  return { ...trace, uncarried };
 };
 
 /** Serves `record`'s gate behind the machine's one gate port, when this process serves gates. */
@@ -1133,6 +1141,14 @@ const moveIntoContainer = (
         from = await local.start(from, { progress: () => undefined });
       }
       const signIns = await readSignIns(local.devtoolsUrl(from));
+      // The local profile goes once the move is done, so a store that can't
+      // be read keeps the browser here.
+      const unread = signIns.uncarried.filter((one) => !one.tooLarge);
+      if (unread.length > 0) {
+        throw new Error(
+          `${namedAndMore(unread.map((one) => `${one.what} (${one.why})`))} could not be read`
+        );
+      }
       await local.stop(from);
       goOn(abort.signal);
       const placed = await slotted(from, await container.heldSlots());
