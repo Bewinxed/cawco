@@ -23,6 +23,7 @@ import {
   type SessionMessage,
   STREAM_SO_FAR,
 } from "@cawco/core/session-messages";
+import { isMoment, isRecordAt } from "@cawco/core/transcript-place";
 import {
   applyBranchEvent,
   applyToolResult,
@@ -603,13 +604,52 @@ export class TranscriptBuilder {
    * names a block not read yet.
    */
   /**
-   * How many blocks the newest page takes to reach `through` and `limit`
-   * more before it (a reader's place, and the page above it): undefined
-   * while `through` is not held.
+   * How many blocks the page ending before `before` (the newest when absent)
+   * takes to reach the place `through` and `limit` more before it: undefined
+   * while the place is not held. A place on a newer page takes `limit`.
    */
-  spanThrough(through: string, limit: number): number | undefined {
-    const at = this.indexOf(through);
-    return at < 0 ? undefined : this.placed.length - at + limit;
+  spanThrough(
+    through: string,
+    limit: number,
+    before?: string
+  ): number | undefined {
+    const at = this.placeOf(through);
+    const end =
+      before === undefined ? this.placed.length : this.indexOf(before);
+    return at < 0 ? undefined : Math.max(0, end - at) + limit;
+  }
+
+  /**
+   * Where the place `at` stands (core transcript-place.ts), or -1 while it is
+   * not held: a record's block, by any id it goes by, or the call whose
+   * branch holds it; for a time, the last block stored before it, or the
+   * first of a conversation that starts after it.
+   */
+  private placeOf(at: string): number {
+    if (isMoment(at)) {
+      const moment = Date.parse(at);
+      const before = this.placed.findLastIndex(
+        ({ timestamp }) =>
+          timestamp !== undefined && Date.parse(timestamp) < moment
+      );
+      return before < 0 && this.complete ? 0 : before;
+    }
+    const held = this.indexOf(at);
+    if (held >= 0) {
+      return held;
+    }
+    const block = this.placed.findLastIndex((one) => isRecordAt(one, at));
+    if (block >= 0) {
+      return block;
+    }
+    const branch = [...this.branches.values()].find(({ blocks }) =>
+      blocks.some((one) => isRecordAt(one, at))
+    );
+    return branch
+      ? this.placed.findLastIndex(
+          ({ metadata }) => metadata?.toolId === branch.toolUseId
+        )
+      : -1;
   }
 
   holds(limit: number, before?: string): boolean {

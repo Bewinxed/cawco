@@ -152,9 +152,11 @@ export const instanceEditRoutes = (
       // session's facts and the stream position it is consistent with, so a
       // reader subscribes with `afterSeq: seq` and applies what follows. An
       // older page is everything before `before`, a block id a newer page
-      // named as its cursor. The newest page with `through` reaches back
-      // through that block and a page before it: a reader's place, which a
-      // reload draws at once. Addressed by id alone: the hub's row names a
+      // named as its cursor. A page with `through` reaches back through that
+      // place (a record by any id it goes by, or a time) and a page before
+      // it, in one read, and says whether the conversation holds it
+      // (`reach`): a reader's place, which a reload draws at once, or a
+      // record opened at. Addressed by id alone: the hub's row names a
       // session it holds, and any other id is a stored key, located; one
       // only a machine that is away keeps (its last catalog) is that
       // machine away, 503, never a 404.

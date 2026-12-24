@@ -71809,6 +71809,10 @@
               "$ref": "#/components/schemas/TranscriptBlock"
             }
           },
+          "reach": {
+            "$ref": "#/components/schemas/TranscriptPageReach",
+            "description": "A page asked to reach back through a place (`through`): whether the\nconversation holds it (`held`, and it is on this page or a newer one) or,\nread to its start, does not (`lacks`). Absent where that was not asked,\nor not settled: the conversation was read again under the read."
+          },
           "removed": {
             "description": "Newest page only: the blocks this transcript took out on purpose since\nthe hub built it (a rewind's cut, one of the hub's lines taken back), by\nid. A row a client holds stays where it is until its `block.remove`\nreaches it or this lists it: a read that lacks a row is no word that it\nwent.",
             "type": "array",
@@ -71855,6 +71859,13 @@
               "blocks"
             ]
           }
+        ]
+      },
+      "TranscriptPageReach": {
+        "type": "string",
+        "enum": [
+          "held",
+          "lacks"
         ]
       },
       "TranscriptStreamFrame": {

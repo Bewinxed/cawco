@@ -10,7 +10,6 @@ import { tick, untrack } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { track } from "#lib/platform/track.js";
 import { type SessionState, sessionsStore } from "../stores/sessions.svelte";
-import { readOlderPage } from "../stores/transcript-reads.svelte";
 import { afterPaint } from "../workspace/warm.svelte";
 import { compactionMarkComing } from "./compaction-mark";
 import { LANDING_HOLD_MS, type Landing } from "./kept-place.svelte";
@@ -28,6 +27,7 @@ export interface ListLandingHost {
     readonly holdPlace: () => void;
     holdUntil: number;
     keptPlace: { block: string; into: number } | null;
+    readonly reachBack: (own: SessionState) => "failed" | "lacks" | "reading";
     readonly restore: () => boolean;
     resume: Landing | null;
   };
@@ -61,7 +61,10 @@ export interface ListLandingHost {
     readonly renderedRows: Row[];
   };
   readonly seek: {
-    readonly arrived: (docId: string) => void;
+    readonly arrived: (
+      docId: string,
+      index: number | "gone" | "unread"
+    ) => void;
     readonly asked: number;
   };
   readonly session: SessionState;
@@ -128,6 +131,18 @@ export class ListLanding {
     this.#landDue = false;
   }
 
+  /** Where the record sought is drawn, or why it is not (KeptPlace `reachBack`). */
+  #soughtAt(): number | "gone" | "unread" {
+    const index = this.#host.keeper.anchorIndex();
+    if (index >= 0) {
+      return index;
+    }
+    const own = this.#host.older.paged();
+    return own && untrack(() => this.#host.keeper.reachBack(own)) === "lacks"
+      ? "gone"
+      : "unread";
+  }
+
   /**
    * The list drawn where its landing put it. A record asked for is said to
    * be reached (`arrived`); a place read back to stays the place while the
@@ -139,6 +154,7 @@ export class ListLanding {
       this.#host.keeper.resume && "at" in this.#host.keeper.resume
         ? this.#host.keeper.resume.at
         : null;
+    const index = sought === null ? -1 : this.#soughtAt();
     const kept =
       this.#host.keeper.resume &&
       !this.#host.keeper.resume.tail &&
@@ -151,7 +167,7 @@ export class ListLanding {
     this.#host.keeper.resume = null;
     this.#host.shown = true;
     if (sought !== null) {
-      this.#host.seek.arrived(sought);
+      this.#host.seek.arrived(sought, index);
     }
     if (kept) {
       this.#host.keeper.keptPlace = kept;
@@ -270,15 +286,7 @@ export class ListLanding {
       ) {
         return true;
       }
-      if (own?.cursor && !own.olderFault) {
-        if (!own.hydrating) {
-          detach(
-            untrack(() => readOlderPage(own.instanceId)),
-            "untrack"
-          );
-        }
-        return true;
-      }
+      return this.#host.keeper.reachBack(own) === "reading";
     }
     return false;
   }
@@ -337,13 +345,11 @@ export class ListLanding {
       }
       // THE READER'S PLACE IS READ BACK TO. A place kept at a row older than
       // the rows held (a reload far up: the first rows are the newest page) is
-      // not given up for the tail: the pages before them are read, one at a
-      // time, until one holds that row or the conversation's start is in hand,
-      // and the list is drawn there. A page that cannot be read ends the
-      // search: the list is drawn with what it holds, the failure said at its
-      // top. Each page is asked for once the last one is in the rows searched:
-      // a pane off screen builds its rows on its scheduler turn, and asking on
-      // the page's landing alone read on past the place before it was looked for.
+      // not given up for the tail: the rows back through it are read in one
+      // read (KeptPlace `reachBack`), and the list is drawn there. A read that
+      // fails ends the search: the list is drawn with what it holds, the
+      // failure said at its top. The place is looked for again only once those
+      // rows are built: a pane off screen builds them on its scheduler turn.
       const own = this.#host.older.paged();
       if (this.waitsForPlace(store, own)) {
         return;

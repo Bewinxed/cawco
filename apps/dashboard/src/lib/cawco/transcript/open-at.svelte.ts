@@ -18,6 +18,7 @@
  * takes it (`Transcript`): one that has not landed yet reads back to it as
  * it would to a kept place, one already drawn seeks to it in place.
  */
+import { isMoment, isRecordAt } from "@cawco/core/transcript-place";
 import { SvelteMap } from "svelte/reactivity";
 import { browser } from "$app/env";
 import type { Message } from "../types";
@@ -55,16 +56,6 @@ export function carryOpenAt(from: string, to: string): void {
   }
 }
 
-/**
- * Whether `message` is the record `docId`: its id, the stored entry's (a
- * send's row carries the hub's id), or, for a call, the record its result
- * came in (`resultRecord`): where an index finds the words of its output.
- */
-const isRecord = (message: Message, docId: string): boolean =>
-  message.id === docId ||
-  message.sdkUuid === docId ||
-  message.metadata?.resultRecord === docId;
-
 /** The messages a row draws, the records it is the place of. */
 function recordsOf(row: Row): Message[] {
   switch (row.kind) {
@@ -96,8 +87,33 @@ function recordsOf(row: Row): Message[] {
 /** Where among `rows` the record `docId` is drawn, or -1. */
 export const rowHolding = (rows: readonly Row[], docId: string): number =>
   rows.findIndex((row) =>
-    recordsOf(row).some((message) => isRecord(message, docId))
+    recordsOf(row).some((message) => isRecordAt(message, docId))
   );
+
+/**
+ * The row the record `at` is told by where none draws it (a record the
+ * transcript shows nothing for): the nearest one before it among `messages`
+ * that is drawn, else the first after it. -1 where `messages` lack it.
+ */
+export function rowNear(
+  rows: readonly Row[],
+  messages: readonly Message[],
+  at: string
+): number {
+  const held = messages.findIndex((message) => isRecordAt(message, at));
+  if (held < 0) {
+    return -1;
+  }
+  const drawn = (message: Message) => rowHolding(rows, message.id);
+  for (let i = held; i >= 0; i -= 1) {
+    const row = drawn(messages[i]);
+    if (row >= 0) {
+      return row;
+    }
+  }
+  const after = messages.slice(held).find((message) => drawn(message) >= 0);
+  return after ? drawn(after) : -1;
+}
 
 /** Whether `message`'s words (what it said, thought, or its call answered) hold any of `terms`, case aside. */
 function holds(message: Message, terms: readonly string[]): boolean {
@@ -124,15 +140,9 @@ export function recordIn(
   at: string,
   terms: readonly string[] = []
 ): Message | undefined {
-  const named = recordsOf(row).filter((message) => isRecord(message, at));
+  const named = recordsOf(row).filter((message) => isRecordAt(message, at));
   return named.find((message) => holds(message, terms)) ?? named[0];
 }
-
-/** A date and time by its shape, as no record id is. */
-const MOMENT = /^\d{4}-\d{2}-\d{2}T/u;
-
-/** Whether `at` asks for a time rather than a record. */
-const isMoment = (at: string): boolean => MOMENT.test(at);
 
 /** When `row` was stored: its first record's `timestamp`, in ms, or none. */
 function storedAt(row: Row): number | undefined {

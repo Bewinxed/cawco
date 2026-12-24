@@ -267,6 +267,7 @@ typeOverrides:
     TranscriptBlockState: OpenEnums.TranscriptBlockState
     TranscriptBranchStatus: OpenEnums.TranscriptBranchStatus
     TranscriptEventOpenBlock: OpenEnums.TranscriptEventOpenBlock
+    TranscriptPageReach: OpenEnums.TranscriptPageReach
     TriggerHold: OpenEnums.TriggerHold
     TriggerSourced.From: OpenEnums.TriggerSourced.From
     TriggerSourced.From_1: OpenEnums.TriggerSourced.From_1

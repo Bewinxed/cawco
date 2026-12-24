@@ -3,6 +3,14 @@
  * an edit's controls, the send. The dashboard renders them from here.
  */
 export const transcriptWords = {
+  /** A record opened at (a find's match, a link to a moment) that is taking a while to be read back to. */
+  seeking: "Going back to that moment…",
+  /** The same, once the hub has read the conversation to its start and it is not there. */
+  momentGone: "That moment isn't in this session any more.",
+  /** The same, when the hub or its machine didn't answer, beside Try again: `why` is the read's own sentence. */
+  momentUnread: (why: string) => `That moment couldn't be reached. ${why}.`,
+  /** The same, held and drawn by nothing here. */
+  momentNotShown: "That moment can't be shown here.",
   /** The note on an answer recorded from the person's words: `session` names the session that recorded it. */
   recordedBy: (session: string) => `Recorded by ${session}`,
   /** The toast when a stored composer draft was dropped to keep the stored drafts under their size cap: `what` names the draft by its first words. */
