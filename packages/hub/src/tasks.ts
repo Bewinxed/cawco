@@ -70,6 +70,7 @@ import type {
   ExternalRef,
   TaskLinkSummary,
 } from "@cawco/core/external-items";
+import { fileExtension } from "@cawco/core/file-kinds";
 import { PERMISSION_MODES } from "@cawco/core/harness/modes";
 import type { HeldSends } from "@cawco/core/held-sends";
 import { LANDS_MODES, type LandsMode } from "@cawco/core/injected";
@@ -138,7 +139,6 @@ import {
   type FolderAuthor,
   type FolderListing,
   type FolderWriteOptions,
-  fileExtension,
   folderFileNames,
   folderFileRaw,
   folderFileTimes,

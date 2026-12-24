@@ -23,13 +23,13 @@
 
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { cawcoCommand } from "@cawco/core/cawco-command";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { makeFolder } from "@cawco/core/folders";
 import { cawcoDataDir } from "@cawco/core/paths/roots";
 import { SAFE_GIT_ENV, safeGitArgv } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { writeStateFile } from "@cawco/core/state-file";
-import { cawcoCommand } from "./cawco-command";
 
 /** The hub's HTTP origin, from the socket address this agent is connected on. */
 const hubOrigin = (): string | undefined => {

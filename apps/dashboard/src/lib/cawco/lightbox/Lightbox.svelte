@@ -1,9 +1,12 @@
 <script lang="ts">
+  import { fileExtension, fileKind } from "@cawco/core/file-kinds";
+  import { fileCardWords } from "@cawco/core/words/file-viewer";
   import { Dialog as DialogPrimitive } from "bits-ui";
   import type PhotoSwipe from "photoswipe";
   import { onDestroy, tick, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
   import { on } from "svelte/events";
+  import { fileName } from "#lib/components/features/diff-language.js";
   import OutputBlock from "#lib/components/features/tool-cards/OutputBlock.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { CopyButton } from "#lib/components/ui/copy-button/index.js";
@@ -26,11 +29,12 @@
    * becomes) and the sheet shrinks back into the thumb as it fades on close
    * (`closeInto`), with the scrim fading under both. Markdown reads as a
    * turn does, JSON pretty-printed, anything else in the transcript's code
-   * well.
+   * well. A file opens in the same sheet, drawn by the file viewer
+   * (files/viewer/FileBody), with its Download.
    */
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { topLayer } from "#lib/components/ui/top-layer.js";
-  import { IconClose } from "#lib/icons.js";
+  import { IconClose, IconDownload } from "#lib/icons.js";
   import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import {
     cameBack,
@@ -39,7 +43,6 @@
   } from "#lib/platform/motion/share.svelte.js";
   import { styleRan } from "#lib/platform/motion/style-ran.js";
   import { hold } from "#lib/platform/page-marks.js";
-  import { extensionOf } from "./extension";
   import { type LightboxView, lightbox } from "./lightbox-state.svelte";
   import { describeShots, loadPhotoSwipe, slideOf } from "./photoswipe";
 
@@ -91,7 +94,9 @@
   // ── Documents ───────────────────────────────────────────────────────────
 
   const doc = $derived(
-    lightbox.current?.kind === "text" ? lightbox.current : null
+    lightbox.current && lightbox.current.kind !== "image"
+      ? lightbox.current
+      : null
   );
   let sheet = $state<HTMLElement>();
   let leaving = $state(false);
@@ -218,7 +223,8 @@
 
 {#snippet docView()}
   {#if doc}
-    {const extension = $derived(extensionOf(doc.name))}
+    {const name = $derived(doc.kind === "file" ? fileName(doc.path) : doc.name)}
+    {const extension = $derived(fileExtension(name))}
     <!-- The kit dialog's recess tray holding its raised body (DESIGN.md,
          Dialog: concentric 18px and 12px corners), the tray the box the
          thumb grows into and shrinks back to. -->
@@ -245,14 +251,27 @@
           class="flex items-center gap-inside -me-items -mt-items"
         >
           <DialogPrimitive.Title class="min-w-0 flex-1 truncate type-label"
-            >{doc.name}</DialogPrimitive.Title
+            >{name}</DialogPrimitive.Title
           >
-          <CopyButton
-            aria-label={`Copy ${doc.name}`}
-            class="hitbox pointer-coarse:hitbox:touch-area"
-            size="icon"
-            text={doc.content}
-          />
+          {#if doc.kind === "file"}
+            <Button
+              aria-label={fileCardWords.download}
+              class="hitbox pointer-coarse:hitbox:touch-area"
+              download={name}
+              href={doc.source.file.href}
+              icon={IconDownload}
+              size="icon"
+              title={fileCardWords.download}
+              variant="ghost"
+            />
+          {:else}
+            <CopyButton
+              aria-label={`Copy ${name}`}
+              class="hitbox pointer-coarse:hitbox:touch-area"
+              size="icon"
+              text={doc.content}
+            />
+          {/if}
           <Tip keys="Esc" label="Close document">
             {#snippet children(tip)}
               <Button
@@ -268,23 +287,44 @@
             {/snippet}
           </Tip>
         </header>
-        <div data-slot="doc-body" class="min-h-0 overflow-auto fold-room-0">
-          {#if extension === "md" || extension === "markdown"}
-            <!-- The markdown loads when a document needs it: an artifact's own
-               tab mounts the lightbox and seldom opens a document. -->
+        {#if doc.kind === "file"}
+          <!-- As tall as the sheet goes: a page, a grid and a slide take the
+               room they are given. -->
+          <div
+            class="flex h-dvh min-h-0 flex-col overflow-hidden rounded-sm fold-flat"
+            data-slot="doc-file"
+          >
             <svelte:boundary>
               {const Body = $derived(
-                (await import("../MessageBody.svelte")).default
+                (await import("../files/viewer/FileBody.svelte")).default
               )}
-              <Body source={doc.content} />
+              <Body
+                kind={fileKind(doc.path)}
+                path={doc.path}
+                source={doc.source}
+              />
               {#snippet pending()}{/snippet}
             </svelte:boundary>
-          {:else if extension === "json"}
-            <OutputBlock language="json" text={pretty(doc.content)} />
-          {:else}
-            <OutputBlock language={extension} text={doc.content} />
-          {/if}
-        </div>
+          </div>
+        {:else}
+          <div data-slot="doc-body" class="min-h-0 overflow-auto fold-room-0">
+            {#if extension === "md" || extension === "markdown"}
+              <!-- The markdown loads when a document needs it: an artifact's own
+               tab mounts the lightbox and seldom opens a document. -->
+              <svelte:boundary>
+                {const Body = $derived(
+                  (await import("../MessageBody.svelte")).default
+                )}
+                <Body source={doc.content} />
+                {#snippet pending()}{/snippet}
+              </svelte:boundary>
+            {:else if extension === "json"}
+              <OutputBlock language="json" text={pretty(doc.content)} />
+            {:else}
+              <OutputBlock language={extension} text={doc.content} />
+            {/if}
+          </div>
+        {/if}
       </div>
     </div>
   {/if}

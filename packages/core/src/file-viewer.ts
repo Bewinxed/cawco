@@ -41,6 +41,7 @@ import {
   SPOT_ATTR,
   SPOT_LINE_ATTR,
 } from "./file-spot-marks";
+import { readsAsText, TEXT_MOST, wordsOf } from "./file-text";
 import { embeddedFile, standalone } from "./runtime";
 import { themeVariablesCss } from "./theme-css";
 import { fileViewerWords as words } from "./words/file-viewer";
@@ -51,11 +52,6 @@ export const FILE_VIEWER_ASSETS = "/__cawco/file/";
 const PDFJS_ASSETS = `pdfjs-${pdfjsPackage.version}/`;
 /** The faces' sheet the decision host serves on every preview origin (decision-host.ts). */
 const FACES_SHEET = "/__cawco/decision/faces.css";
-
-/** The most of a text file the viewer draws, bytes. Our call: a long log reads, and the page stays a few MB. */
-const TEXT_MOST = 2 * 1024 * 1024;
-/** How much of a file of no known type is read to tell text from bytes. */
-const SNIFF_BYTES = 8192;
 
 /** What the viewer draws of one file: a PDF, an image, text (its words, `cut` when the file holds more), or nothing it can draw. */
 export type FileView =
@@ -142,21 +138,6 @@ async function headOf(
   return { bytes: bytes.subarray(0, Math.min(length, most)), more };
 }
 
-/** Whether `bytes` read as UTF-8 words: no NUL, and no byte UTF-8 refuses (a sequence cut at the end aside). */
-function readsAsText(bytes: Uint8Array): boolean {
-  if (bytes.includes(0)) {
-    return false;
-  }
-  // A character the read cut in half at its end is no refusal.
-  const whole = bytes.subarray(0, Math.max(0, bytes.length - 3));
-  try {
-    new TextDecoder("utf-8", { fatal: true }).decode(whole);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** How `body`, answered as `type`, is drawn: PDF.js for a PDF, the image for one a browser draws, text for words, else what it is. Reads as much of it as that takes. */
 export async function fileViewOf(
   type: string | null,
@@ -173,17 +154,10 @@ export async function fileViewOf(
   }
   const named = TEXT_TYPES.test(media);
   const { bytes, more } = await headOf(body, TEXT_MOST);
-  if (!(named || readsAsText(bytes.subarray(0, SNIFF_BYTES)))) {
+  if (!(named || readsAsText(bytes))) {
     return { kind: "other" };
   }
-  const decoded = new TextDecoder("utf-8").decode(bytes);
-  // A file past the most is cut at its last whole line.
-  const end = more ? decoded.lastIndexOf("\n") : -1;
-  return {
-    kind: "text",
-    text: end > 0 ? decoded.slice(0, end) : decoded,
-    cut: more,
-  };
+  return { kind: "text", text: wordsOf(bytes, more), cut: more };
 }
 
 const esc = (text: string): string => Bun.escapeHTML(text);
@@ -345,6 +319,17 @@ export async function fileViewerAssets(
     ).flat(),
   ];
 }
+
+/**
+ * One of PDF.js's data files at this build's version: `dir` one of the
+ * folders a PDF asks into (character maps, standard fonts, image decoders,
+ * colour profiles), `name` the file in it. What the hub serves the
+ * dashboard's file card (`/api/pdfjs/:dir/:name`); null when there is none.
+ */
+export const pdfjsFile = (
+  dir: string,
+  name: string
+): Promise<Response | null> => fileViewerFile(`${PDFJS_ASSETS}${dir}/${name}`);
 
 const TYPES: Record<string, string> = {
   css: "text/css; charset=utf-8",

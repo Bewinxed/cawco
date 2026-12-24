@@ -10,7 +10,12 @@
   import { madeWords } from "@cawco/core/words/made";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconNeedsYou } from "#lib/icons.js";
-  import { outputFile, stageLabel, type TaskSummary } from "../project-tasks";
+  import {
+    outputFile,
+    outputHref,
+    stageLabel,
+    type TaskSummary,
+  } from "../project-tasks";
   import TaskOutput from "../tasks/TaskOutput.svelte";
 
   let {
@@ -90,6 +95,7 @@
         {#each task.outputs as path (path)}
           <TaskOutput
             compact
+            page={outputHref(projectId, task.id, path)}
             {path}
             {projectId}
             source={outputFile(projectId, task.id, path)}

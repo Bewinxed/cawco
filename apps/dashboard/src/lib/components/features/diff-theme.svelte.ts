@@ -105,6 +105,52 @@ export function houseDiff(
   return diff;
 }
 
+/** Gives `view` its options again each time `options` says something else, for as long as the calling effect lives. */
+function followOptions(
+  view: CodeView<undefined, undefined>,
+  options: () => CodeViewOptions<undefined, undefined>
+): void {
+  let first = true;
+  $effect(() => {
+    const next = options();
+    if (first) {
+      first = false;
+      return;
+    }
+    untrack(() => {
+      view.setOptions(next);
+      view.render();
+    });
+  });
+}
+
+/**
+ * One file's lines, numbered, in a scroll of their own (the library's
+ * CodeView, which draws the lines near the view alone, so a file of any
+ * length opens at once), on the house theme, in the scheme of the box that
+ * scrolls them (`host`), told again on every switch of the app's theme. Call
+ * it inside an effect (an attachment). `padding`: the room over its first
+ * line and under its last, px.
+ */
+export function houseFile(
+  host: HTMLElement,
+  padding: { bottom: number; top: number }
+): CodeView<undefined, undefined> {
+  const dressed = (): CodeViewOptions<undefined, undefined> => ({
+    ...houseLook(host),
+    disableFileHeader: true,
+    layout: { gap: 0, paddingBottom: padding.bottom, paddingTop: padding.top },
+    themeType: schemeOf(host, theme.resolved),
+  });
+  const view = new CodeView<undefined, undefined>(
+    untrack(dressed),
+    undefined,
+    true
+  );
+  followOptions(view, dressed);
+  return view;
+}
+
 /** What a caller says of a {@link houseReview}: all but the house's look and its heads. */
 export type ReviewOptions = Omit<
   CodeViewOptions<undefined, undefined>,
@@ -160,17 +206,6 @@ export function houseReview(
     hasHeaderRenderers: true,
     onSnapshotChange: (snapshot) => heads(snapshot?.items ?? []),
   });
-  let first = true;
-  $effect(() => {
-    const next = dressed();
-    if (first) {
-      first = false;
-      return;
-    }
-    untrack(() => {
-      view.setOptions(next);
-      view.render();
-    });
-  });
+  followOptions(view, dressed);
   return view;
 }

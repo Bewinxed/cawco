@@ -11,6 +11,7 @@ import { homedir, platform, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, sep } from "node:path";
 import type { PolicySettingsOrigin } from "@anthropic-ai/claude-agent-sdk";
 import { type Bounded, QUIET_MS } from "@cawco/core/bounded";
+import { cawcoCommand } from "@cawco/core/cawco-command";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import { boundedWhileLive, Unanswered } from "@cawco/core/effect/bounded";
 import { makeJoin } from "@cawco/core/effect/join";
@@ -55,7 +56,6 @@ import {
   listedIn,
   saysFailed,
 } from "./bun-global";
-import { cawcoCommand } from "./cawco-command";
 import { type SettingsRead, SettingsReadSchema } from "./claude-settings";
 import { codexNative, type NativeBinary, nativeEnv } from "./codex-native";
 import { runPromise } from "./daemon-runtime";

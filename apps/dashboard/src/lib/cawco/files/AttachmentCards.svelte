@@ -9,8 +9,8 @@
    * the hub serves them (attachment-head.ts); with none, or a picture that
    * didn't load, its kind's glyph. Its name, its tail and extension always
    * in view (doc-face `nameParts`), and its age; its kind and who sent it
-   * are its tooltip's and a reader's. A picture or a text opens in the
-   * lightbox (`onopen`); a file downloads from its link. Show in
+   * are its tooltip's and a reader's. Pressed, it opens in the lightbox as
+   * what it is (`onopen`). Show in
    * conversation stands on the preview's corner, shown on the card's hover
    * and focus and always under a finger. Drawn with the cards it is given,
    * so its skeleton is captured from it (/dev/bones,
@@ -35,7 +35,7 @@
     files: AttachmentRow[];
     /** Thumbnails, a card each, or one row each. */
     view?: FilesLook;
-    /** An image or a text pressed: it opens from its card. */
+    /** A file pressed: it opens from its card. */
     onopen: (file: AttachmentRow, from: HTMLElement) => void;
     /** Show in conversation pressed: the transcript goes to the message. */
     onshow: (file: AttachmentRow) => void;
@@ -66,13 +66,9 @@
       : null;
   };
 
-  /** The control a card is: a picture or a text opens, a file the hub serves downloads, any other stands. */
-  const controlOf = (file: AttachmentRow): "a" | "span" | "button" => {
-    if (file.open.kind !== "file") {
-      return "button";
-    }
-    return file.open.href ? "a" : "span";
-  };
+  /** The control a card is: one that opens, or, for a file the hub holds no copy of, none. */
+  const controlOf = (file: AttachmentRow): "span" | "button" =>
+    file.open.kind === "file" && !file.open.href ? "span" : "button";
   /** What its preview shows: its picture, its lines, or its glyph. */
   const thumbOf = (picture: string | null, lines: string | null) => {
     if (picture) {
@@ -118,12 +114,8 @@
         as={controlOf(file)}
         corner={show}
         data-files-thumb={thumbOf(picture, lines)}
-        download={file.open.kind === "file" ? file.name : undefined}
         facts={[file.kind, file.who]}
         glyph={Glyph}
-        href={file.open.kind === "file"
-          ? (file.open.href ?? undefined)
-          : undefined}
         label="{file.name}, {factsOf(file)}"
         name={file.name}
         nameHead={parts.head}

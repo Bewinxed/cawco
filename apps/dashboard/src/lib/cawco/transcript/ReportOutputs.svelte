@@ -11,7 +11,7 @@
    */
   import { deliverableKind } from "@cawco/core/deliverables";
   import FolderFiles from "../project/FolderFiles.svelte";
-  import { folderRawFile } from "../project-tasks";
+  import { folderFileHref, folderRawFile } from "../project-tasks";
   import TaskOutput from "../tasks/TaskOutput.svelte";
   import Shot from "./Shot.svelte";
 
@@ -59,7 +59,12 @@
 {/if}
 {#each drawn.played as path (path)}
   <div class="mt-items">
-    <TaskOutput {path} {projectId} source={folderRawFile(projectId, path)} />
+    <TaskOutput
+      page={folderFileHref(projectId, path)}
+      {path}
+      {projectId}
+      source={folderRawFile(projectId, path)}
+    />
   </div>
 {/each}
 {#if drawn.chips.length > 0}

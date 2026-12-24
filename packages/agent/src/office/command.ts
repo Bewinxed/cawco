@@ -2,7 +2,7 @@
  * `cawco office`: what an agent runs to work on a Word, Excel or PowerPoint
  * file (the office-files skill, packages/hub/skills/office-files/), and
  * what the daemon runs to calculate a workbook in a process of its own
- * (calculated-copy.ts).
+ * (hub office-copy.ts).
  *
  *   cawco office python [args…]           the Office tools' Python, refused
  *                                          unless every Paper doctor passed

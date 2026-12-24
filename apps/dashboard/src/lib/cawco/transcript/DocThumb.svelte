@@ -10,11 +10,12 @@
    * back into it (motion/share.svelte.ts). Any other file (`size`) says its
    * size: while it uploads, a ring in place of its glyph fills as it goes;
    * if the upload failed, "Couldn't upload", and a press tries again; once
-   * the hub has it (`href`), a press downloads it.
+   * the hub has it (`href`), a press opens it in the lightbox as what it is.
    */
   import { humanSize } from "@cawco/core/attachments";
   import { Button } from "#lib/components/ui/button/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
+  import { attachedFile } from "../files/attached-file";
   import { lightbox } from "../lightbox/lightbox-state.svelte";
   import { glyphOf, nameParts, sizeLine } from "./doc-face";
   import UploadRing from "./UploadRing.svelte";
@@ -24,7 +25,7 @@
     | {
         name: string;
         size: number;
-        /** Where the hub serves it; a press downloads it. */
+        /** Where the hub keeps it (`/api/files/<sha256>`); a press opens it. */
         href?: string;
         /** How far its upload has gone, 0 to 1, while it uploads. */
         progress?: number;
@@ -40,6 +41,13 @@
   const uid = $props.id();
   /** What the lightbox flies out of and back into (motion/share.svelte.ts). */
   const share = `doc:${uid}`;
+  const openFile = (ref: string) =>
+    lightbox.open({
+      kind: "file",
+      path: name,
+      share,
+      source: attachedFile(ref, name),
+    });
   const Glyph = $derived(glyphOf(name));
   const parts = $derived(nameParts(name));
   const meta = $derived(
@@ -108,9 +116,9 @@
   <Button
     look="doc"
     data-slot="doc"
-    aria-label={`Download ${name}`}
-    download={name}
-    href={file.href}
+    aria-label={`Open ${name}`}
+    data-share={share}
+    onclick={() => file?.href && openFile(file.href)}
     title={name}
   >
     {@render face()}

@@ -1,5 +1,6 @@
 /* The house look of the libraries CawCo draws with, on its tokens
-   (theme.css): Highlights' code and Pele's diagrams and charts. Plain CSS,
+   (theme.css): Highlights' code, Pele's diagrams and charts,
+   @silurus/ooxml's Office viewers and PDF.js's pages (the file viewer). Plain CSS,
    so one sheet serves the dashboard and the decision host (design.css
    imports it) and a design folder's page (the choosing-preview-libraries
    skill's kit/house.css, hub bundled-skills.ts). */
@@ -106,4 +107,98 @@
       fill: var(--color-tx-2);
     }
   }
+
+  /* A PDF page's words over its picture (PDF.js's TextLayer, files/viewer/
+     PdfView), unseen and selectable where they are drawn: the parts of the
+     library's own sheet (pdfjs-dist web/pdf_viewer.css `.textLayer`) that
+     place them, by the variables it writes on each. */
+  .pdf-text {
+    --min-font-size: 1;
+    --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+    position: absolute;
+    inset: 0;
+    overflow: clip;
+    line-height: 1;
+    text-align: initial;
+    letter-spacing: normal;
+    transform-origin: 0 0;
+    & :is(span, br) {
+      position: absolute;
+      color: transparent;
+      white-space: pre;
+      cursor: text;
+      transform-origin: 0 0;
+    }
+    & .markedContent {
+      display: contents;
+    }
+    & > :not(.markedContent),
+    & .markedContent span:not(.markedContent) {
+      --font-height: 0;
+      --scale-x: 1;
+      --rotate: 0deg;
+      font-size: calc(var(--text-scale-factor) * var(--font-height));
+      transform: rotate(var(--rotate)) scaleX(var(--scale-x))
+        scale(calc(1 / var(--min-font-size)));
+    }
+  }
+
+  /* @silurus/ooxml's Office viewers in the file viewer (files/viewer/): a
+     workbook's chrome (its row and column heads, the selection), on the
+     roles. The chrome is drawn on canvas from its variables as computed, so
+     each is registered as a colour below: computed, a token's light-dark()
+     is the colour of the scheme in force, which a canvas can paint. A
+     document's comments are never the library's cards: the viewer lists
+     them (ReviewPane). */
+  .ooxml-house {
+    --ooxml-xlsx-chrome-background: var(--ground-down);
+    --ooxml-xlsx-chrome-surface: var(--ground);
+    --ooxml-xlsx-chrome-surface-muted: var(--ground-down);
+    --ooxml-xlsx-chrome-text: var(--color-tx);
+    --ooxml-xlsx-chrome-text-muted: var(--color-tx-2);
+    --ooxml-xlsx-chrome-border: var(--color-ui);
+    --ooxml-xlsx-chrome-selection-background: var(--color-ui);
+    --ooxml-xlsx-chrome-accent: var(--color-accent);
+  }
+}
+
+@property --ooxml-xlsx-chrome-background {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ooxml-xlsx-chrome-surface {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ooxml-xlsx-chrome-surface-muted {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ooxml-xlsx-chrome-text {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ooxml-xlsx-chrome-text-muted {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ooxml-xlsx-chrome-border {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ooxml-xlsx-chrome-selection-background {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --ooxml-xlsx-chrome-accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
 }

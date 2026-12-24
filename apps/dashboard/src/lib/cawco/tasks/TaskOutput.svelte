@@ -13,20 +13,18 @@
    * A file a delegate handed in, read from `source`: a task's output as its
    * attempt handed it in (`outputFile`, ViewMade) or any file of the
    * project's folder as its bytes (`folderRawFile`: a report's video or
-   * audio, the file card's picture). Drawn as what it is (@cawco/core
+   * audio). Drawn as what it is (@cawco/core
    * deliverables):
    * - a post (`*.post.json`): the post card (PostCard);
    * - markdown: the file drawn as a turn's words are (MessageBody);
    * - an image: the image, which opens in the house Lightbox;
    * - video or audio: CawCo's one player (MediaPlayer);
-   * - anything else: its file row, and Open shows the file itself (the
-   *   output's own route, in a tab of its own).
+   * - anything else: its file row, and Open shows it in the file viewer on
+   *   the project's page (`page`).
    * Its file row heads it, so every output is one press from the task. A
    * file the hub does not hold yet says so in the hub's words, a picture,
    * video or audio too (its element's error asks the hub why).
-   * `compact` draws it small, for the project's Made list. `bare` leaves the
-   * file row out where the surface already heads it with the path (the file
-   * card, FolderFile); a plain file keeps its row, Open being all it has.
+   * `compact` draws it small, for the project's Made list.
    */
   import { Button } from "#lib/components/ui/button/index.js";
   import tasksOutputMarkdownBones from "#lib/components/ui/skeleton/bones/tasks-output-markdown.bones.json";
@@ -35,7 +33,7 @@
   import tasksOutputPostCompactBones from "#lib/components/ui/skeleton/bones/tasks-output-post-compact.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { wellVariants } from "#lib/components/ui/well/index.js";
-  import { IconArrowUpRight, IconDocument } from "#lib/icons.js";
+  import { IconDocument } from "#lib/icons.js";
   import { reveal } from "#lib/platform/arrives.js";
   import type { HubFile } from "#lib/platform/hub-file.js";
   import { track } from "#lib/platform/track.js";
@@ -52,7 +50,7 @@
     source,
     version = 0,
     compact = false,
-    bare = false,
+    page,
   }: {
     projectId: string;
     /** Its path, as the task's `outputs` or the folder names it. */
@@ -62,8 +60,8 @@
     /** Changes when the task was written again: the file is read again. */
     version?: number;
     compact?: boolean;
-    /** No file row: the surface it sits in is headed with its path already. */
-    bare?: boolean;
+    /** Its page in the dashboard, where Open shows a file not drawn here. */
+    page: string;
   } = $props();
 
   /** Its address: a source made again for the same file is the same file. */
@@ -179,34 +177,23 @@
   data-kind={kind}
   data-compact={compact || undefined}
 >
-  {#if !bare || kind === "file"}
-    <figcaption
-      data-slot="row"
-      data-with-body={kind !== "file" || undefined}
-      class="flex items-center gap-items min-h-control-sm ps-inset pe-inside text-tx-2 data-with-body:border-b data-with-body:border-b-ui-2 mark-line"
+  <figcaption
+    data-slot="row"
+    data-with-body={kind !== "file" || undefined}
+    class="flex items-center gap-items min-h-control-sm ps-inset pe-inside text-tx-2 data-with-body:border-b data-with-body:border-b-ui-2 mark-line"
+  >
+    <IconDocument class="flex-none size-icon-16" />
+    <bdi
+      data-slot="path"
+      class="flex-auto min-w-0 overflow-clip type-meta text-ellipsis whitespace-nowrap"
+      title={path}>{compact ? name : path}</bdi
     >
-      <IconDocument class="flex-none size-icon-16" />
-      <bdi
-        data-slot="path"
-        class="flex-auto min-w-0 overflow-clip type-meta text-ellipsis whitespace-nowrap"
-        title={path}>{compact ? name : path}</bdi
-      >
-      {#if kind === "file"}
-        <Button
-          class="flex-none"
-          data-box
-          {href}
-          rel="noopener"
-          size="xs"
-          target="_blank"
-          variant="ghost"
-        >
-          <span>{madeWords.open}</span>
-          <IconArrowUpRight data-icon="inline-end" />
-        </Button>
-      {/if}
-    </figcaption>
-  {/if}
+    {#if kind === "file"}
+      <Button class="flex-none" data-box href={page} size="xs" variant="ghost">
+        <span>{madeWords.open}</span>
+      </Button>
+    {/if}
+  </figcaption>
   {#if kind !== "file"}
     <!-- mark-line: the body stacks the output itself; no mark sits beside words in it -->
     <div

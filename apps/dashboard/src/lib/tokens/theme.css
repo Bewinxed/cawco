@@ -3406,6 +3406,8 @@
   );
   /* cawco/plan/PlanTree.svelte */
   --spacing-plan-tree-band-start: var(--band-start);
+  /* cawco/files/viewer/DeckView.svelte, PdfView.svelte: a slide's or a page's drawn width */
+  --spacing-file-page: var(--file-page-width, 100%);
   /* cawco/decides/MemberSetup.svelte, components/ui/popover/popover-content.svelte */
   --spacing-pop-max-h: var(--pop-max-h);
   /* components/ui/popover/popover-content.svelte */

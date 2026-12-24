@@ -4,15 +4,18 @@
  * glyph, the same size line and the same kept tail of its name.
  */
 import { humanSize } from "@cawco/core/attachments";
+import { fileExtension } from "@cawco/core/file-kinds";
 import type { Component } from "svelte";
 import {
+  IconAudio,
   IconDocument,
   IconFileCode,
   IconFileLog,
   IconFileMarkdown,
   IconFileTable,
+  IconImage,
+  IconVideo,
 } from "#lib/icons.js";
-import { extensionOf } from "../lightbox/extension";
 
 /** "12 lines · 2.3 KB": what a text says under its name. */
 export function sizeLine(content: string): string {
@@ -41,10 +44,28 @@ const GLYPHS: Record<string, Component> = {
   markdown: IconFileMarkdown,
   json: IconFileCode,
   csv: IconFileTable,
+  tsv: IconFileTable,
+  xlsx: IconFileTable,
+  xlsm: IconFileTable,
+  xls: IconFileTable,
+  ods: IconFileTable,
+  numbers: IconFileTable,
   log: IconFileLog,
+  png: IconImage,
+  jpg: IconImage,
+  jpeg: IconImage,
+  gif: IconImage,
+  webp: IconImage,
+  svg: IconImage,
+  mp4: IconVideo,
+  mov: IconVideo,
+  webm: IconVideo,
+  mp3: IconAudio,
+  wav: IconAudio,
+  m4a: IconAudio,
 };
 
 /** The kind's glyph, by the file's extension; a document for any other. */
 export function glyphOf(name: string): Component {
-  return GLYPHS[extensionOf(name)] ?? IconDocument;
+  return GLYPHS[fileExtension(name)] ?? IconDocument;
 }

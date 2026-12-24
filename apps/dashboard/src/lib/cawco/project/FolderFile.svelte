@@ -1,36 +1,29 @@
 <script lang="ts">
-  import { deliverableKind } from "@cawco/core/deliverables";
-  import { filesWords } from "@cawco/core/words/files";
-  import { waitWords } from "@cawco/core/words/waits";
-  import { fileName } from "#lib/components/features/diff-language.js";
-  import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
   /**
    * A file of the project's folder on the hub, at its address on the
-   * project page (`?file=<path>`, folderFileHref), drawn as what it is
-   * (@cawco/core deliverables): a picture as itself, opening in the
-   * lightbox, video and audio in the platform's player (TaskOutput, from
-   * the folder's bytes, folderRawFile); markdown drawn, anything else as
-   * text. A Caw reply's chips, a report's file chips, Configure's project
-   * delegate types and a task's attached files link to it. It opens
-   * in the page (The Open Page Rule): the card beside the view on a desk
-   * (SideSurface, in the page's Split), its own page with Back under 900px
-   * (PageSurface). Either bar names it by the file's name, its path the
-   * body's first line (DESIGN.md, The Title Bars Follow Liquid Glass Rule: "a path is
-   * never printed in a bar"; "Back and Close are symbols, named by where
-   * they go").
-   * A path the hub refuses (not in the folder, outside it) says so in the
-   * hub's words; only the hub reads the folder.
+   * project page (`?file=<path>`, folderFileHref), opened in the file viewer
+   * (files/viewer/FileViewer) as what it is. A Caw reply's chips, a report's
+   * file chips, Configure's project delegate types, a task's outputs and its
+   * attached files link to it. It opens in the page (The Open Page Rule):
+   * the card beside the view on a desk, its own page with Back under 900px.
+   *
+   * The viewer reads nothing itself; this reads the folder for it, which
+   * only the hub reads: the file's bytes, as it stands or as an older copy
+   * left them, its copies (each a commit in the folder's git), a copy
+   * brought back, and an Office edit, made on the hub and committed as the
+   * person's. A file someone else changes meanwhile is read again where the
+   * person stands in it, once nothing they typed waits to be saved.
    */
-  import projectsFolderFileMarkdownBones from "#lib/components/ui/skeleton/bones/projects-folder-file-markdown.bones.json";
-  import projectsFolderFileTextBones from "#lib/components/ui/skeleton/bones/projects-folder-file-text.bones.json";
-  import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
+  import type { OfficeEdit } from "@cawco/core/office-edit";
+  import { fileCardWords } from "@cawco/core/words/file-viewer";
+  import { untrack } from "svelte";
   import { hub } from "#lib/platform/hub.js";
-  import { failureWords, hubData, hubRefusal } from "#lib/platform/hub-read.js";
-  import { folderRawFile } from "../project-tasks";
-  import PageSurface from "../side/PageSurface.svelte";
-  import SideSurface from "../side/SideSurface.svelte";
-  import TaskOutput from "../tasks/TaskOutput.svelte";
-  import FolderFileText from "./FolderFileText.svelte";
+  import { failureWords, hubData } from "#lib/platform/hub-read.js";
+  import { track } from "#lib/platform/track.js";
+  import FileViewer from "../files/viewer/FileViewer.svelte";
+  import type { FileCopies, FilePlace } from "../files/viewer/file-viewer";
+  import { folderFileSource } from "../project-tasks";
+  import { tickersStore } from "../stores/tickers.svelte";
 
   let {
     projectId,
@@ -46,114 +39,99 @@
     page?: { backTo: string };
   } = $props();
 
-  const kind = $derived(deliverableKind(path));
-  /** A picture, a video or a sound: drawn from its bytes, never read as text. */
-  const media = $derived(
-    kind === "image" || kind === "video" || kind === "audio"
-  );
-  let content = $state<string | null>(null);
-  let problem = $state<string | null>(null);
+  /** The folder's author name for the person (hub project-folder.ts `YOU`). */
+  const PERSON = "you";
 
-  $effect(() => {
-    const pid = projectId;
-    const at = path;
-    content = null;
-    problem = null;
-    if (media) {
-      return;
+  let copies = $state.raw<FileCopies>({ state: "reading" });
+  /** The older copy on show; null: the file as it stands. */
+  let older = $state<string | null>(null);
+  let place = $state<FilePlace>({});
+  /** The newest copy the file was read as: another one, and it is read again. */
+  let readAs = $state<string | null>(null);
+  let version = $state(0);
+
+  const folder = $derived(hub.api.projects({ id: projectId }).folder);
+  const source = $derived(folderFileSource(projectId, path, older));
+
+  /** The file's copies as the folder's git holds them, newest first. */
+  const readCopies = async (): Promise<FileCopies> => {
+    try {
+      const history = await hubData(folder.history.get({ query: { path } }));
+      return {
+        state: "read",
+        copies: history.commits.map((one) => ({
+          sha: one.sha,
+          at: one.date,
+          by: one.author === PERSON ? fileCardWords.you : one.author,
+          subject: one.message,
+        })),
+        more: history.more,
+      };
+    } catch (error) {
+      return { state: "unread", why: failureWords(error) };
     }
-    hubData(
-      hub.api.projects({ id: pid }).folder.file.get({ query: { path: at } }),
-      (refused) => hubRefusal(refused, filesWords.notReadThen(at))
-    )
-      .then((read) => read.content)
-      .then(
-        (text) => {
-          if (at === path) {
-            content = text;
-          }
-        },
-        (error: unknown) => {
-          if (at === path) {
-            problem = failureWords(error);
-          }
-        }
-      );
+  };
+
+  // Read as it opens, and again each time the hub says the project changed.
+  $effect(() => {
+    track(tickersStore.tasksChangedOf(projectId));
+    track(path);
+    let live = true;
+    readCopies().then((read) => {
+      if (live) {
+        copies = read;
+      }
+    });
+    return () => {
+      live = false;
+    };
   });
 
-  const markdown = $derived(path.endsWith(".md"));
-  /** This file's skeleton slot, each character a slot key cannot hold as `_`. */
-  const fileSlot = $derived(
-    `projects:folder-file:${projectId}:${path}`.replace(/[^\w:./-]/gu, "_")
-  );
+  // A copy newer than the one on show: the file is read again, once nothing
+  // typed waits to be saved in it.
+  $effect(() => {
+    const newest =
+      copies.state === "read" ? (copies.copies[0]?.sha ?? null) : null;
+    if (newest === null || newest === readAs || (place.typing ?? 0) > 0) {
+      return;
+    }
+    untrack(() => {
+      if (readAs !== null) {
+        version += 1;
+      }
+      readAs = newest;
+    });
+  });
+
+  const restore = async (sha: string) => {
+    await hubData(folder.restore.post({ path, sha }));
+    older = null;
+    copies = await readCopies();
+  };
+
+  /** The words an edit can change, as the hub reads them. */
+  const readText = () =>
+    hubData(folder["office-text"].get({ query: { path } }));
+
+  const edit = async (asked: OfficeEdit, read: string) => {
+    await hubData(folder["office-edit"].post({ path, read, edit: asked }));
+    copies = await readCopies();
+  };
 </script>
 
-<!-- The file runs to its surface's top beneath the head floating over it:
-     its scroller pads its top by the head's room (`--side-room`, the side
-     card's or the page's) and is the timeline its scroll edge effect plays
-     on (HeadFade). -->
-{#snippet body()}
-  <div
-    class="flex min-h-0 flex-1 flex-col overflow-y-auto fold-room-0 pt-side-room head-fade-scroller"
-    data-folder-file={path}
-  >
-    <div class="flex flex-col gap-items p-inset">
-      <!-- Its path, which the bar names by the file alone: words to read
-           and copy, wrapping where it runs long. -->
-      <bdi data-slot="page-path" class="type-code wrap-anywhere text-tx-2"
-        >{path}</bdi
-      >
-      {#if media}
-        <TaskOutput
-          bare
-          {path}
-          {projectId}
-          source={folderRawFile(projectId, path)}
-        />
-      {:else if problem}
-        <!-- Plain, not alarmed (DESIGN.md, Voice: no alarm inflation): the path
-           asked for is not there to show, and the hub says why. -->
-        <Alert data-folder-file-refused>
-          <AlertDescription>{problem}</AlertDescription>
-        </Alert>
-      {:else}
-        <!-- The words as they are read stand as their captured skeleton. -->
-        <SkeletonOf
-          label={waitWords.file}
-          loading={content === null}
-          bones={markdown
-            ? projectsFolderFileMarkdownBones
-            : projectsFolderFileTextBones}
-          place={fileSlot}
-        >
-          {#if content !== null}
-            <FolderFileText {content} {markdown} />
-          {/if}
-        </SkeletonOf>
-      {/if}
-    </div>
-  </div>
-{/snippet}
-
-{#if page}
-  <!-- Its own page under 900px: Back to the view, the file's name its
-       title, its path the body's first line. -->
-  <PageSurface
-    backTo={page.backTo}
-    data-file-page
-    label={path}
-    {onclose}
-    title={fileName(path)}
-  >
-    {@render body()}
-  </PageSurface>
-{:else}
-  <SideSurface
-    of="file"
-    label="A file of the project's folder"
-    {onclose}
-    title={fileName(path)}
-  >
-    {@render body()}
-  </SideSurface>
-{/if}
+<FileViewer
+  {copies}
+  {older}
+  {onclose}
+  onEdit={edit}
+  onolder={(sha) => {
+    older = sha;
+  }}
+  onrestore={restore}
+  {page}
+  {path}
+  {readText}
+  {source}
+  {version}
+  bind:place
+/>

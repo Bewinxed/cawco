@@ -58,7 +58,8 @@ export const isThingKind = (kind: ReferenceKind): kind is ThingKind =>
 
 /**
  * Where a press opens a thing: a page of the app, a session's plan (at a
- * step), or the machines' list. A task's and a to-do's page names the task
+ * step), the machines' list, or a file, by the tree it is in and its path
+ * there. A task's and a to-do's page names the task
  * too (`task`), which a press in a conversation stands beside it instead
  * (tasks/beside.svelte.ts).
  */
@@ -66,7 +67,8 @@ type ThingPlace =
   | { href: string; task?: Beside }
   | { plan: string; step?: string }
   | { machines: string }
-  | { artifact: string };
+  | { artifact: string }
+  | { file: { path: string; tree: string } };
 
 /** A thing as its chip reads it. */
 export interface Thing {
@@ -378,7 +380,13 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
   },
   file: (id) => {
     const at = fileReference(id);
-    return at ? inPlace(at.place) : null;
+    const held = at && inPlace(at.place);
+    if (!(at && held)) {
+      return held;
+    }
+    // A place names its tree by its work item's id or by its own.
+    const tree = answeredItems.get(`item:${at.place}`)?.workspaceId ?? at.place;
+    return { ...held, place: { file: { path: at.path, tree } } };
   },
   routine: (id) => {
     const routine = askOnce(answeredRoutines, `routine:${id}`, () =>

@@ -14,7 +14,11 @@
       text: {
         label: "type-label",
       },
-      height: { tall: "min-h-80" },
+      height: {
+        tall: "min-h-80",
+        /** A paragraph of its own, one line until it has more (the file viewer). */
+        line: "min-h-control-md",
+      },
       /** An editor's field the reader may also stretch by its corner (a
           rule, a hook's command, a sample to test against), on top of
           growing a line at a time. */

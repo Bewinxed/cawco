@@ -36,6 +36,7 @@ import {
   hubDone,
   refusedOrUnreached,
 } from "#lib/platform/hub-read.js";
+import type { FileSource } from "./files/viewer/file-viewer";
 
 export type {
   Stage,
@@ -449,6 +450,21 @@ export const retryTask = (
 export const folderRawFile = (projectId: string, path: string): HubFile =>
   hubFile(hub.api.projects({ id: projectId }).folder.raw, { path });
 
+/** A file of the project's folder as the file viewer reads it: as it stands, or as commit `sha` left it. */
+export const folderFileSource = (
+  projectId: string,
+  path: string,
+  sha: string | null
+): FileSource => {
+  const { copy, raw, view } = hub.api.projects({ id: projectId }).folder;
+  return sha === null
+    ? { file: hubFile(raw, { path }), view: hubFile(view, { path }) }
+    : {
+        file: hubFile(copy, { path, sha }),
+        view: hubFile(view, { path, sha }),
+      };
+};
+
 /**
  * A file of the project's folder as the project page shows it (`?file=`,
  * FolderFile): its address in the dashboard, which any surface links to and
@@ -557,6 +573,13 @@ export const outputFile = (
   hubFile(hub.api.projects({ id: projectId }).tasks({ taskId }).outputs.file, {
     name,
   });
+
+/** The page of an output an attempt handed in: the file viewer on the copy the hub keeps in the project's folder (hub workspaces.ts `outputsFolder`). */
+export const outputHref = (
+  projectId: string,
+  taskId: string,
+  name: string
+): string => folderFileHref(projectId, `assets/${taskId}/${name}`);
 
 /**
  * An output's words, whole, as the hub serves `file` (a task's

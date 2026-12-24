@@ -21,7 +21,7 @@
  * Its two uses run it in a process of their own (office/command.ts), since
  * a large workbook holds the thread for seconds and hundreds of MB: `cawco
  * office calculate` in place, behind the write gate (package-gate.ts), and
- * the daemon's calculated copy (calculated-copy.ts).
+ * the hub's calculated copy (hub office-copy.ts).
  */
 import {
   initWasm,
