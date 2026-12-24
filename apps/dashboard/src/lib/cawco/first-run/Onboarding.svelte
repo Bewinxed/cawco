@@ -329,7 +329,7 @@
     {#if !sent}
       <!-- Its words end on the margin the cards and the act end on. -->
       <button
-        class="hitbox pointer-coarse:hitbox:touch-area relative rounded-xs text-tx-2 type-body hover:text-tx"
+        class="hitbox pointer-coarse:hitbox:touch-area pressable relative rounded-xs text-tx-2 type-body transition-colors hover:text-tx"
         onclick={() => flow.skip()}
         type="button">{words.skip}</button
       >
