@@ -11,6 +11,7 @@
  * `entryTo`).
  */
 
+import { detach } from "@cawco/core/detach";
 import {
   type ArtifactAddress,
   markedPlace,
@@ -20,10 +21,61 @@ import {
 import { decisionsWords } from "@cawco/core/words/decisions";
 import { previewWords } from "@cawco/core/words/preview";
 import { hub } from "#lib/platform/hub.js";
-import { type HubAsked, hubAsk, hubRefusal } from "#lib/platform/hub-read.js";
+import {
+  type HubAsked,
+  hubAsk,
+  hubFailure,
+  hubRefusal,
+} from "#lib/platform/hub-read.js";
 import { heldFetch } from "#lib/platform/leaving.js";
 import { framesStandAlone } from "#lib/platform/lone-frame.svelte.js";
 import { addressAhead } from "./tab-ahead";
+
+/** Why no address came. `full`: every preview port is in use, so one opens it once it is free ({@link untilOpen}). */
+export interface Unopened {
+  full?: true;
+  problem: string;
+}
+
+/** How often a frame with no preview port free for it asks again, ms. Our call. */
+const PORT_ASKS_MS = 3000;
+
+/**
+ * Asks where a frame loads, each answer told `heard`. While every preview
+ * port is in use it asks again by itself until one is free, and only while
+ * `seen`: a frame nobody looks at takes no port from one somebody does.
+ * What it returns stops it.
+ */
+export const untilOpen = <T extends object>(
+  ask: () => Promise<T | Unopened>,
+  heard: (found: T | Unopened) => void,
+  seen = (): boolean => true
+): (() => void) => {
+  let live = true;
+  let next: ReturnType<typeof setTimeout> | undefined;
+  const again = async (): Promise<void> => {
+    if (document.visibilityState === "visible" && seen()) {
+      await asks();
+    } else {
+      next = setTimeout(again, PORT_ASKS_MS);
+    }
+  };
+  const asks = async (): Promise<void> => {
+    const found = await ask();
+    if (!live) {
+      return;
+    }
+    heard(found);
+    if ("full" in found && found.full) {
+      next = setTimeout(again, PORT_ASKS_MS);
+    }
+  };
+  detach(asks(), "preview address");
+  return () => {
+    live = false;
+    clearTimeout(next);
+  };
+};
 
 /** The origin asked for: the one that serves a page, by the page (`artifact`); a session's. */
 export type PageOrigin = { artifact: string } | { instance: string };
@@ -36,9 +88,7 @@ export type PageOrigin = { artifact: string } | { instance: string };
 export async function pageSource(
   origin: PageOrigin,
   wanted: string
-): Promise<
-  { origin: string; byHost: boolean; src: string } | { problem: string }
-> {
+): Promise<{ origin: string; byHost: boolean; src: string } | Unopened> {
   const asked = await originAddress(origin);
   if ("problem" in asked) {
     return asked;
@@ -81,20 +131,24 @@ const readied = async (address: ArtifactAddress): Promise<ArtifactAddress> => {
  */
 async function addressAt(
   call: Promise<HubAsked<ArtifactAddress>>
-): Promise<{ address: ArtifactAddress } | { problem: string }> {
+): Promise<{ address: ArtifactAddress } | Unopened> {
   const asked = await call.catch(() => null);
   if (!asked) {
     return { problem: previewWords.notOpenedLine };
   }
-  return asked.ok
-    ? { address: await readied(asked.value) }
-    : { problem: hubRefusal(asked.refused).message };
+  if (asked.ok) {
+    return { address: await readied(asked.value) };
+  }
+  const problem = hubRefusal(asked.refused).message;
+  return hubFailure(asked.refused).code === "preview-ports-taken"
+    ? { full: true, problem }
+    : { problem };
 }
 
 /** Where `origin` (a project's, a session's) is served now, its listener started when it has none; or the hub's refusal. A page's is asked for a frame that stands alone (LoneFrame, platform/lone-frame.svelte.ts). */
 export const originAddress = (
   origin: PageOrigin
-): Promise<{ address: ArtifactAddress } | { problem: string }> =>
+): Promise<{ address: ArtifactAddress } | Unopened> =>
   "artifact" in origin
     ? addressAt(
         hubAsk(
@@ -119,7 +173,7 @@ export const originAddress = (
 export const artifactAddress = async (
   id: string,
   { alone }: { alone: boolean }
-): Promise<{ address: ArtifactAddress } | { problem: string }> => {
+): Promise<{ address: ArtifactAddress } | Unopened> => {
   // Its own tab's head asked already (tab-ahead.ts).
   const ahead = await addressAhead(id);
   return ahead

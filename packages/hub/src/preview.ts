@@ -174,9 +174,6 @@ export function previewFrame(
 /** How long the machine's listener has to answer the hub's ping. Our call: under the pane's own 10 s for the whole probe. */
 const PING_RELAY_MS = 5000;
 
-/** How many ports an origin's address tries before it says none opens: each one another program held moves it on. Our call. */
-const READY_TRIES = 3;
-
 /**
  * A preview no panel shows, loaded once through its machine's listener `at`
  * as a pane's load is (a sleeping stage or served server wakes for it): null
@@ -478,12 +475,11 @@ export function createPreviewListeners(
      * just taken is a row the preview server binds as it hears the hub
      * (`stand`), and a browser sent there before that met a closed port
      * (an artifact's own tab, sent on the moment its address is named). A
-     * port another program held is moved off and taken again
-     * ({@link READY_TRIES} at most); the refusal of `address`, or of a
-     * server that never stood it.
+     * port another program held is passed over (preview-ports.ts `refused`)
+     * and the next taken, until one stands or `address` refuses.
      */
     async ready(key: string) {
-      for (let tries = 0; tries < READY_TRIES; tries += 1) {
+      for (;;) {
         const stands = db.ports().some((row) => row.key === key);
         const answer = stands ? null : server.stood();
         const named = address(key);
@@ -497,10 +493,6 @@ export function createPreviewListeners(
           return named;
         }
       }
-      return problem(503, {
-        code: "preview-port-unopened",
-        detail: `No preview port would open for ${key}: each one tried was held by another program. Free a port of ${PREVIEW_PORTS_TEXT}, then try again.`,
-      });
     },
 
     /** Origin `key`'s address while it keeps a port, none taken for it; null when it has none. */

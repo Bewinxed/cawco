@@ -48,6 +48,7 @@
   import FrameDown from "../../preview/FrameDown.svelte";
   import { type Down, hearDown } from "../../preview/frame-down";
   import LoneFrame from "../../preview/LoneFrame.svelte";
+  import { untilOpen } from "../../preview/page-source";
   import { enterBeside, turnedAwayWords } from "../../preview/pass";
   import { blockActsHere } from "../../transcript/block-acts.svelte";
   import BlockDesign from "./BlockDesign.svelte";
@@ -175,20 +176,17 @@
     if (!(shown && pages) || stands) {
       return;
     }
-    let live = true;
-    pages.frame(shown).then((answer) => {
-      if (!live) {
-        return;
+    return untilOpen(
+      () => pages.frame(shown),
+      (answer) => {
+        if ("problem" in answer) {
+          ({ problem } = answer);
+        } else {
+          problem = null;
+          served = answer;
+        }
       }
-      if ("problem" in answer) {
-        ({ problem } = answer);
-      } else {
-        served = answer;
-      }
-    });
-    return () => {
-      live = false;
-    };
+    );
   });
 
   /** Greets the page as every host does, in the dashboard's theme. */

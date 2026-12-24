@@ -724,11 +724,12 @@ export const previewControlRoutes = (
         return { current: true };
       }
     )
-    .post(`${OPEN_PATH}:key`, hidden, ({ params, request, server }) => {
+    .post(`${OPEN_PATH}:key`, hidden, async ({ params, request, server }) => {
       if (!requestFromServer(request, server)) {
         return notServer();
       }
-      const address = deps.listeners.address(params.key);
+      // Once its listener stands: a page sent to a port another program holds draws nothing.
+      const address = await deps.listeners.ready(params.key);
       return address instanceof ElysiaStatus ? address : { port: address.port };
     })
     .post(

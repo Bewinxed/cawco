@@ -22,7 +22,7 @@ import { readJson, writeJson } from "#lib/platform/storage.js";
 import { track } from "#lib/platform/track.js";
 import { pageVisible } from "../page-visible.svelte";
 import { hubReach } from "./hub-reach";
-import { artifactAddress } from "./page-source";
+import { artifactAddress, untilOpen } from "./page-source";
 import type { PaneSubject } from "./pane-subject.svelte";
 
 /**
@@ -82,7 +82,8 @@ export class PreviewReach {
    * or a frame naming no origin (the hub opened none for it as it told the
    * frame: every preview port was in use): the address it opened then, or
    * its refusal in its own words (page-source.ts `artifactAddress`), said
-   * over the well with Try again, never a cover that waits for nothing.
+   * over the well with Try again, and gone by itself once a port is free
+   * ({@link untilOpen}).
    */
   hubSaid = $state<
     | { id: string; address: ArtifactAddress }
@@ -320,17 +321,15 @@ export class PreviewReach {
       if (!this.#seen) {
         return;
       }
-      let live = true;
       this.addressAsking = true;
-      artifactAddress(id, { alone: framesStandAlone() }).then((found) => {
-        if (live) {
+      return untilOpen(
+        () => artifactAddress(id, { alone: framesStandAlone() }),
+        (found) => {
           this.hubSaid = { id, ...found };
           this.addressAsking = false;
-        }
-      });
-      return () => {
-        live = false;
-      };
+        },
+        this.#deps.onScreen
+      );
     });
     $effect(() => {
       const origin = this.paneOrigin;

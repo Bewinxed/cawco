@@ -669,7 +669,7 @@ import {
   previewControlRoutes,
 } from "./preview-control";
 import { parsePattern } from "./preview-hosts";
-import { hasOwnOrigin, isFolderRow, servedByMachine } from "./preview-machine";
+import { hasOwnOrigin, loadsAlone, servedByMachine } from "./preview-machine";
 import { previewRoutes } from "./preview-routes";
 import { createPreviewService } from "./preview-service";
 import { createPreviewUnavailable } from "./preview-unavailable";
@@ -6219,11 +6219,7 @@ export const createServer = (
       if (!(hasOwnOrigin(row) || row.kind === "page")) {
         return;
       }
-      const key = artifactOrigin(row.origin);
-      const opened = previewListeners.address(key);
-      return opened instanceof ElysiaStatus
-        ? { unopened: opened.response.detail }
-        : { key };
+      return { key: artifactOrigin(row.origin) };
     },
     originOf: originKeyOf,
     unavailable: (row) => previewUnavailable(row),
@@ -8283,7 +8279,7 @@ export const createServer = (
     if (!(row && owner)) {
       return;
     }
-    if (row.kind === "page" || isFolderRow(row)) {
+    if (loadsAlone(row)) {
       return await loadAddress(row);
     }
     const target = { artifact: shownArtifact(row), revision: "", show: "" };
@@ -8304,6 +8300,7 @@ export const createServer = (
   const artifactSessions = createArtifactSessions({
     shown: (instanceId, artifactId) => {
       const target = tabTarget(artifactId);
+      const row = db.artifacts.get(artifactId);
       const key = target ? browserKeyOf(target) : null;
       // The session's open browser ask for that browser: by its artifact or its key.
       const asked = key
@@ -8333,7 +8330,11 @@ export const createServer = (
                   (one) => one.key === key && one.machineId === machineId
                 ) ?? null)
             : null,
-        preview: target ? shownFrame(instanceId, target, true) : null,
+        // A port opened for one its tab never loads from is taken from the page on its way.
+        preview:
+          target && row
+            ? shownFrame(instanceId, target, !loadsAlone(row))
+            : null,
         questions: questionsOn(artifactId),
       };
     },
