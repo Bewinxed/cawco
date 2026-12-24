@@ -658,6 +658,8 @@ const gated: Gated[] = [
   bun("scripts/words-swift.ts", "--check"),
   // Every body a shell script sends the hub, against the hub's own routes.
   bun("scripts/shell-bodies-check.ts"),
+  // A variable's name in shell text that macOS's sh would read on past.
+  bun("scripts/shell-names-check.ts"),
   {
     ...bun("scripts/typecheck-coverage.ts"),
     // Which files there are, and the projects that hold them.
