@@ -64,8 +64,8 @@
  * On a plain http address ({@link vouchesNone}) a browser sends no Fetch
  * Metadata and keeps no opener policy, so the dashboard keeps the page's
  * window itself, and says so. Every frame it loads a page that takes answers
- * in stands alone (dashboard lone-frame.svelte.ts), as it does on every
- * address: in a closed shadow root, so no window lists it, under a name no
+ * in stands alone (dashboard lone-frame.svelte.ts, held to it by the lint rule
+ * house/lone-frame), as it does on every address: in a closed shadow root, so no window lists it, under a name no
  * other can guess, a new element for each load, so what an earlier page of
  * it opened holds a dead window. The mark it asks the hub for says the load
  * stands so (`alone`), and on plain http a load is ticketed by such a mark
