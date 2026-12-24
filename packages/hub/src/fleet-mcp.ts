@@ -180,8 +180,22 @@ const EXPIRY_MARGIN_MS = 5000;
  * a refresh per request would spend refresh tokens as fast as calls come.
  */
 const FRESH_TOKEN_MS = 10_000;
-/** The token endpoint's errors that end a sign-in (RFC 6749 §5.2, RFC 6750 §3.1). */
-const ENDING = new Set(["invalid_grant", "invalid_token"]);
+/**
+ * The token endpoint's errors that end a sign-in, those no later try gets
+ * past (RFC 6749 §5.2, RFC 6750 §3.1): its refresh token is no good, or the
+ * client that token is bound to (§6) is one the server doesn't know
+ * (`invalid_client`: it forgot the hub's registration) or lets renew nothing
+ * (`unauthorized_client`). A new sign-in registers a new client. A server
+ * that is ill says so with other errors or doesn't answer, and one that
+ * couldn't load the shared client's document for now answers 503
+ * (draft-ietf-oauth-client-id-metadata-document-03 §6.1).
+ */
+const ENDING = new Set([
+  "invalid_client",
+  "invalid_grant",
+  "invalid_token",
+  "unauthorized_client",
+]);
 type OAuthRow = NonNullable<ReturnType<DbShape["getMcpOauth"]>>;
 type McpServerRow = NonNullable<ReturnType<DbShape["getMcpServer"]>>;
 
@@ -1165,10 +1179,10 @@ export class FleetMcp {
 
   /**
    * Renews the sign-in with its refresh token. No answer (the network, a 5xx,
-   * a 429, the deadline) and any refusal but the two that end a sign-in are
+   * a 429, the deadline) and any refusal but those that end a sign-in are
    * tried again ({@link RENEW_TRIES}), the sign-in kept whatever
-   * comes back. Only `invalid_grant` or `invalid_token` from the token
-   * endpoint ends it ({@link #end}), in the provider's words.
+   * comes back. Only one of {@link ENDING} from the token endpoint ends it
+   * ({@link #end}), in the provider's words.
    */
   #renew(
     name: string,
