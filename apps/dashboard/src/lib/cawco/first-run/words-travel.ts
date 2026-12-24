@@ -98,9 +98,18 @@ export async function travel(
       [{ opacity: 1 }, { opacity: 1, offset: HAND_OVER }, { opacity: 0 }],
       timing
     ),
+    // The message's words come in whole under these, never faded: WebKit draws a
+    // frame with no words in it as a fade over them ends, and theirs have a fade
+    // of their own (sending, then sent) it starts again from this one's 0 (27.3
+    // Simulator, 2026-12-25).
     // CSS can't: the message is the transcript's, which knows nothing of this page.
     into.animate(
-      [{ opacity: 0 }, { opacity: 0, offset: HAND_OVER }, { opacity: 1 }],
+      [
+        { visibility: "hidden" },
+        { visibility: "hidden", offset: HAND_OVER },
+        { visibility: "visible", offset: HAND_OVER },
+        { visibility: "visible" },
+      ],
       timing
     ),
   ];
