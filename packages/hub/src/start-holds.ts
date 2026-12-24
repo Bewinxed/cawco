@@ -1,3 +1,4 @@
+import { timerMs } from "@cawco/core/clock";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import { updatesWords } from "@cawco/core/words/updates";
@@ -182,7 +183,7 @@ export const createStartHolds = (
    * woke, load around 143; one launch at a time keeps a boot's handful of
    * cut turns from landing on the machine at once.
    */
-  const SPAWN_PACE_MS = 1500;
+  const SPAWN_PACE_MS = timerMs(1500);
   const pacings = new Map<string, Pacing>();
   const pacingOf = (machineId: string): Pacing => {
     const known = pacings.get(machineId);

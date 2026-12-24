@@ -3,8 +3,9 @@
  * trial window a build has to answer in, the hold that confirms it, a failed
  * attempt's retry delay, how long a retiring keeper (or a keeper job no
  * keeper runs from) must sit empty before it goes, how long a drain waits on
- * the work in flight, and how often the agent reads its Claude accounts'
- * sign-ins again. Each is written beside its timer and passed through
+ * the work in flight, how far apart the hub sends the starts it kept for a
+ * machine while that installed, and how often the agent reads its Claude
+ * accounts' sign-ins again. Each is written beside its timer and passed through
  * {@link timerMs}.
  *
  * In this build every length is the one written. The end-to-end test's
