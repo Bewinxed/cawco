@@ -779,7 +779,11 @@ export const TOOL_CATALOG: ToolSpec[] = [
     homepage: "https://antigravity.google",
     bin: "agy",
     versionCommand: "agy --disable-telemetry --version",
-    // The oldest release whose `force_ask` asks about every tool, agy's
+    // At least 1.5.26, the first to load an MCP server's tools through
+    // `call_mcp_tool`: an older one dropped those of its session's servers
+    // that didn't fit one shared budget, so a server with large tools had
+    // none (agent harnesses/agy-runtime.ts `APPEND`). And the oldest
+    // release whose `force_ask` asks about every tool, agy's
     // changelog under 1.5.27: "Fixed `PreToolUse` hooks in `hooks.json`
     // returning `ask`, `force_ask`, … being silently allowed on tools
     // without static permission resources". On 1.5.18 to 1.5.26 such a call

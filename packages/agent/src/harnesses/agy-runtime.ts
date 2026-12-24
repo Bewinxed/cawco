@@ -266,15 +266,16 @@ interface Turn {
 /**
  * CawCo's words appended to agy's own system prompt, as few as there can be
  * (Google limits requests carrying another harness's tool names on consumer
- * sign-in, issue #1701), naming no tool. agy 1.5.18 declares a server's MCP
- * tools smallest first until a budget it shares across every server and its
- * skills runs out, drops the rest, offers no `call_mcp_tool` for them, and
- * declares none the sooner for `_meta` `"antigravity/alwaysLoad"` on a
- * server it takes in `session/new` (the project's `assets/410ca753/REPORT.md`:
- * 39 of 90 CawCo tools declared with no mark, with the marks the hub sends
- * and with every tool marked; finish_item, handoff and delegate never). So
- * the words say where the rest are: the session's shell, whose `cawco tool`
- * acts as this session (command-env.ts `commandEnv`). A call of agy's own
+ * sign-in, issue #1701), naming no tool. From 1.5.26 agy gives the model
+ * the tools a server marks (`_meta` `"antigravity/alwaysLoad"`, which the
+ * hub sets on the few a session loads upfront) and loads every other server
+ * tool through its `call_mcp_tool` (its changelog under 1.5.26). Before, it
+ * declared tools smallest first until a budget shared by every server ran
+ * out and dropped the rest, a server with large tools whole, with no way to
+ * call them (the project's `assets/410ca753/REPORT.md`, on 1.5.18), which
+ * is why no older agy runs here (core tools.ts `minVersion`). The words
+ * name the other way to a CawCo tool: the session's shell, whose `cawco
+ * tool` acts as this session (command-env.ts `commandEnv`). A call of agy's own
  * question, subagent or browser tool is denied in words naming CawCo's
  * (agy-judge.ts `CLASS_DENIED`).
  */
@@ -435,17 +436,25 @@ class AgySession {
     return {
       denied,
       useInstead,
+    const servers = this.#start.mcpServers.map(({ name }) =>
+      join(home, AGY_APP_DATA, "mcp", name)
+    );
       get mode() {
         return session.#mode;
       },
       // Where agy saves this conversation's outputs and background
       // commands' logs (`<app-data>/brain/<id>/`, the project's
       // `assets/3c6f6f4e/ppersist.summary.txt`), named from the
-      // conversation agy opened, never from a call.
-      get ownOutputs() {
-        return session.sessionId
-          ? join(home, AGY_APP_DATA, "brain", session.sessionId)
-          : undefined;
+      // conversation agy opened, and the schemas of its MCP servers' tools
+      // (`<app-data>/mcp/<server>/`), named from the servers it was handed:
+      // never from a call.
+      get ownReads() {
+        return [
+          ...servers,
+          ...(session.sessionId
+            ? [join(home, AGY_APP_DATA, "brain", session.sessionId)]
+            : []),
+        ];
       },
       workspace: workspace
         ? { exec: workspace.exec, policy: () => readPolicy(workspace.policy) }

@@ -136,9 +136,10 @@ one-time wake-up fires.
 **Saved outputs.** A harness that saves an output too large for its model
 keeps it where its session alone reads it: a spill folder of the
 workspace's (descriptor `spills`, `Harness.spill`), or a dir its judge names
-for that session (core `workspace-judge.ts` `Call.ownOutputs`: Antigravity's
+for that session (core `workspace-judge.ts` `Call.ownReads`: Antigravity's
 conversation dir, `brain/<id>` in its home, which its host names once agy
-opens the conversation).
+opens the conversation, and its MCP servers' dirs, `mcp/<server>`, where agy
+writes the schemas its model is told to read).
 
 **CawCo MCP and fleet MCP.** The session reaches CawCo's tools with its own
 credential (`HarnessContext.sessionCredential`), kept off argv. Every
@@ -160,10 +161,10 @@ left out. How its calls
 name a server is descriptor `callNaming` (Antigravity's:
 `mcp_<server>_<tool>`). The few CawCo tools a session loads upfront carry
 every harness's always-load `_meta` key in `tools/list` (descriptor
-`mcpAlwaysLoadKey`, hub `delegation-mcp.ts` `listedFor`). agy 1.5.18
-declares MCP tools smallest first within a budget it shares across servers,
-drops the rest, and ignores its key on servers taken in `session/new`; so
-its appended words send the model to the shell for a CawCo tool it lacks
+`mcpAlwaysLoadKey`, hub `delegation-mcp.ts` `listedFor`). agy loads every
+other tool of a server through its `call_mcp_tool`, from 1.5.26; before, it
+dropped the tools of its servers that did not fit one shared budget. Its
+appended words name the shell as another way to a CawCo tool
 (`agy-runtime.ts` `APPEND`), where `cawco tool` acts as the session because
 a harness's own commands carry the session's identity (agent
 `harnesses/command-env.ts` `commandEnv`).

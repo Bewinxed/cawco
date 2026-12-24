@@ -118,13 +118,16 @@ export interface Call {
   readonly harness: HarnessKind;
   readonly input: unknown;
   /**
-   * agy: its conversation's own dir in its home (`<app-data>/brain/<id>`),
-   * where it saves a command's output too large for the model and each
-   * background command's log, and tells the model to read them there. Named
-   * by the session's host from the conversation agy opened for it, never by
-   * the model.
+   * agy: the dirs of its home it tells the model to read, which are this
+   * session's: its conversation's (`<app-data>/brain/<id>`), where it saves a
+   * command's output too large for the model and each background command's
+   * log; and each of its MCP servers' (`<app-data>/mcp/<server>`), where it
+   * writes the schema of every tool it doesn't declare ("Read the tool's
+   * schema file", its `call_mcp_tool`). Named by the session's host from the
+   * conversation agy opened and the servers it handed agy, never by the
+   * model.
    */
-  readonly ownOutputs?: string;
+  readonly ownReads?: readonly string[];
   readonly tool: string;
   /**
    * OpenCode: the dir its server saves a truncated tool output to
@@ -383,17 +386,17 @@ const opencodeSession = (policy: Policy, call: Call): Policy => ({
 
 /**
  * The policy an agy session judges by: the workspace's, with its own
- * conversation's dir in its home readable ({@link Call.ownOutputs}), and
- * nothing else of the home: no other conversation's, and not its settings,
- * sign-in or hook.
+ * conversation's dir and its MCP servers' in its home readable
+ * ({@link Call.ownReads}), and nothing else of the home: no other
+ * conversation's, and not its settings, sign-in or hook.
  */
-const agySession = (policy: Policy, call: Call): Policy =>
-  call.ownOutputs && isAbsolute(call.ownOutputs)
-    ? {
-        ...policy,
-        allowRead: [...policy.allowRead, resolveReal(call.ownOutputs)],
-      }
-    : policy;
+const agySession = (policy: Policy, call: Call): Policy => ({
+  ...policy,
+  allowRead: [
+    ...policy.allowRead,
+    ...(call.ownReads ?? []).filter(isAbsolute).map(resolveReal),
+  ],
+});
 
 /** What each harness adds to the policy for its own sessions; see {@link sessionPolicy}. */
 const SESSION_POLICY: Record<

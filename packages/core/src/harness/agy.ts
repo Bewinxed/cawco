@@ -264,9 +264,8 @@ export const AGY = {
   mcpPerFolder: false,
   // agy's changelog: "mark a tool as always loaded by setting `_meta:
   // {"antigravity/alwaysLoad": true}` on it in their `tools/list`
-  // response". agy 1.5.18 declared no marked tool the sooner for it on a
-  // server CawCo hands it in `session/new`, so its sessions reach the tools
-  // it drops through the shell (agent agy-runtime.ts `APPEND`).
+  // response"; on a server CawCo hands it in `session/new`, from 1.5.26,
+  // where every other tool loads through `call_mcp_tool`.
   mcpAlwaysLoadKey: "antigravity/alwaysLoad",
   // No machine sign-in moves in: CawCo never reads a Google token, the
   // owner's `~/.gemini` included (tsk-340: "CawCo never reads or holds a
@@ -314,7 +313,7 @@ export const AGY = {
   // command's log, in its home's `brain/<conversation>/`, whose name it
   // gives only once the conversation opens: a workspace session's own is
   // read by its file tools through its judge (core workspace-judge.ts
-  // `Call.ownOutputs`), never by a spill folder of the workspace's.
+  // `Call.ownReads`), never by a spill folder of the workspace's.
   spills: false,
   storeOAuthProviders: {},
 
