@@ -1,5 +1,6 @@
 import { nullBodyStatus } from "@cawco/core/null-body";
 import { hubFailureWords } from "@cawco/core/words/hub-failure";
+import { toolWords } from "@cawco/core/words/tools";
 import { streamResponse } from "@elysia/eden/treaty2";
 import { z } from "zod";
 /**
@@ -22,6 +23,8 @@ export interface HubFailure {
   harness?: string;
   /** The machine a refused or waiting read names, as the problem's `machineId` member. */
   machine?: string;
+  /** What a tool's own screen said, where the refusal quotes it (core words/tools `signinScreen`): the reason a sign-in gives in its own words. */
+  quoted?: string;
   status: number;
 }
 
@@ -119,12 +122,17 @@ export function awayOf(refused: Refused): MachineAwayError | null {
 export function hubFailure(refused: Refused): HubFailure {
   const { status } = refused.response;
   const problem = problemOf(refused.error.value);
+  const [said, quoted] = (problem?.detail ?? problem?.title ?? "").split(
+    `${toolWords.signinScreen}\n`,
+    2
+  );
   return {
     status,
     detail:
       problem?.code === PARSE_PROBLEM
         ? hubFailureWords.unreadRequest
-        : (sentenceOf(problem?.detail ?? problem?.title) ?? noAnswer(status)),
+        : (sentenceOf(said) ?? noAnswer(status)),
+    ...(quoted?.trim() ? { quoted: quoted.trim() } : {}),
     ...(problem?.code ? { code: problem.code } : {}),
     ...(problem?.machineId ? { machine: problem.machineId } : {}),
     ...(problem?.harness ? { harness: problem.harness } : {}),
@@ -550,9 +558,9 @@ export function couldNot(attempt: string, refused: Refused): Error {
 export const refusalClause = ({ detail, status }: HubFailure): string =>
   detail === noAnswer(status) ? detail : `${detail} (${status})`;
 
-/** {@link refusalClause} as a sentence with its stop. */
+/** {@link refusalClause} as a sentence with its stop, then the screen it quotes, as lines (signin-screen.ts `quotedScreen` reads them apart). */
 export const failureSentence = (failure: HubFailure): string =>
-  `${refusalClause(failure)}.`;
+  `${refusalClause(failure)}.${failure.quoted ? ` ${toolWords.signinScreen}\n${failure.quoted}` : ""}`;
 
 /**
  * The problem code the hub's framework writes when a request's body does not

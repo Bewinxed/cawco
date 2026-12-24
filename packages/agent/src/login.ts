@@ -101,6 +101,8 @@ interface SignIn extends TerminalRun {
   output: string;
   /** What the sign-in holds, its terminal and its CLI: closing it ends both. */
   readonly scope: Scope.Closeable;
+  /** Where its output stood once its link was shown: what it says after is of how it went. */
+  shownAt: number;
   readonly terminal: Bun.Terminal;
 }
 
@@ -451,7 +453,7 @@ const beginSignIn = async (
       }
     }
   );
-  signIn = { child, terminal, scope, output: "" };
+  signIn = { child, terminal, scope, output: "", shownAt: 0 };
   inFlight.set(account, signIn);
   const current = signIn;
   const { pid } = current.child;
@@ -489,6 +491,7 @@ const beginSignIn = async (
     throw new Error(failure ?? noLink(current, "ended"));
   }
   const here = await hereLink(account);
+  current.shownAt = current.output.length;
   return { url, ...(here ? { here } : {}) };
 };
 
@@ -693,7 +696,7 @@ export const completeAccountLogin = async (
     signedInBy(
       account,
       signIn,
-      `Open the sign-in link again. Its screen said:\n${lastLines(signIn)}`
+      `Open the sign-in link again. Its screen said:\n${lastLines(signIn, signIn.shownAt)}`
     ).then(() => signedInAs(account, expected))
   );
 };
