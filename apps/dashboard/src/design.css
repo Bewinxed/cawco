@@ -6256,19 +6256,6 @@
     line-height: var(--leading-lg);
   }
 }
-/* An empty field not yet touched, as a phone leaves the request: a caret
-   stands before its example, which is no answer but where to write one. */
-@utility rest-caret {
-  &:has(textarea:placeholder-shown:not(:focus))::before {
-    position: absolute;
-    inset-block-start: calc((1lh - 1em) / 2);
-    inset-inline-start: calc(var(--spacing) * -1);
-    inline-size: calc(var(--spacing) * 0.5);
-    block-size: 1em;
-    background-color: var(--color-accent);
-    content: "";
-  }
-}
 /* A field that sets no type of its own: its box's. */
 @utility type-inherit {
   --tw-sort: vertical-align;

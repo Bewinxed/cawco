@@ -29,7 +29,7 @@
     /** The folders are read, so the example is the one that stays. */
     settled: boolean;
     labelledby: string;
-    /** It is what the screen asks for: empty and untouched, it shows where the words go. */
+    /** It is what the screen asks for: empty, it shows its edge, where the words go. */
     asked: boolean;
     /** It is on its way: the words stand and take no key. */
     busy: boolean;
@@ -50,6 +50,11 @@
     return length <= MIDDLE ? "middle" : "title";
   });
 
+  /** What the empty field shows: one plain request, once the folder it names is known. */
+  const example = $derived(
+    settled ? firstRunWords.ask.placeholder(folder) : ""
+  );
+
   function onkeydown(event: KeyboardEvent) {
     if (event.key !== "Enter" || event.isComposing || event.shiftKey) {
       return;
@@ -62,28 +67,40 @@
   }
 </script>
 
-<!-- A narrow screen wraps the example onto a second line or a third, which
-     a field as tall as its own words would cut. -->
 <!-- After the question it answers, whose words are still standing up. -->
 <div
   class="flex min-w-0 flex-col gap-items motion-safe:animate-ns-sec"
   style:--delay={staggered(4)}
 >
   <div
-    class={["relative first-words min-w-0", asked && "rest-caret"]}
+    class={[
+      // Empty, it shows the field's own edge under the example, as a code's
+      // or a key's does, a step darker with the caret; typed, the words stand alone.
+      "first-words grid min-w-0 border-b border-transparent pb-items transition-colors duration-(--duration-base) ease-out",
+      asked &&
+        "has-placeholder-shown:border-ui-3 has-focus:has-placeholder-shown:border-tx-2",
+    ]}
     data-size={size}
   >
+    {#if draft.text === ""}
+      <!-- A narrow screen wraps the example, which a field as tall as its own
+           words would cut: it holds the field's room. -->
+      <span
+        aria-hidden="true"
+        class="invisible col-start-1 row-start-1 wrap-anywhere">{example}</span
+      >
+    {/if}
     <textarea
       aria-labelledby={labelledby}
       autocapitalize="sentences"
-      class="type-inherit block max-h-first-words-most w-full resize-none overflow-y-auto fold-flat border-0 bg-transparent p-0 text-tx caret-accent outline-none placeholder:text-tx-2 wrap-anywhere max-desk:placeholder-shown:min-h-first-example"
+      class="type-inherit col-start-1 row-start-1 block max-h-first-words-most w-full resize-none overflow-y-auto fold-flat border-0 bg-transparent p-0 text-tx caret-accent outline-none placeholder:text-tx-2 wrap-anywhere placeholder-shown:min-h-full"
       enterkeyhint="enter"
       onpaste={(event) => {
         if (draft.paste(event.clipboardData)) {
           event.preventDefault();
         }
       }}
-      placeholder={settled ? firstRunWords.ask.placeholder(folder) : ""}
+      placeholder={example}
       readonly={busy || waits}
       rows={1}
       spellcheck="true"

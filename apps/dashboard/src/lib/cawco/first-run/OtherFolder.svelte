@@ -69,7 +69,7 @@
   tall
   triggerClass={iconCardVariants({
     class:
-      "group-data-worked:min-h-28 w-folder-card min-w-0 gap-items motion-safe:animate-ns-sec",
+      "group-data-worked:min-h-28 w-folder-card row-span-full grid min-w-0 grid-rows-subgrid gap-items motion-safe:animate-ns-sec",
   })}
   triggerData={cloning ? { "data-chosen": true } : {}}
   width="calc(var(--spacing) * 100)"
@@ -91,7 +91,7 @@
         >{cloning ? repoPath(cloning) : words.other}</span
       >
     </span>
-    <span class="text-pretty text-tx-2"
+    <span class="row-start-2 -row-end-1 text-pretty text-tx-2"
       >{cloning
         ? words.clonedInto(underHome(flow.draft.cwd, home))
         : words.otherLine}</span

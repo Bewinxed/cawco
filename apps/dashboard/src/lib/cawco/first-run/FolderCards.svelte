@@ -45,6 +45,10 @@
   /** What the card says under its path: the last thing asked there, or that it is new. */
   const lineOf = (one: FoundFolder): string =>
     one.fresh ? words.fresh : (one.last?.title ?? "");
+  /** The strip's rows, which every card stands on: name, path, and that line where any has one. */
+  const rows = $derived(
+    flow.offered.some(lineOf) ? "auto auto 1fr" : "auto 1fr"
+  );
 </script>
 
 <!-- The cards share one width, the strip's own share, so Caw's place is a
@@ -74,15 +78,16 @@
     </div>
     <RadioGroup.Root
       aria-label={words.title(flow.machineName)}
-      class="grid grid-flow-col justify-start gap-items"
+      class="grid grid-flow-col grid-rows-(--rows) justify-start gap-items"
       onValueChange={(path) => flow.pickFolder(path)}
+      style="--rows: {rows}"
       value={cloning ? "" : (flow.folder?.path ?? "")}
     >
       {#each flow.offered as one, index (one.path)}
         <RadioGroup.Item
           class={iconCardVariants({
             class:
-              "group-data-worked:min-h-28 w-folder-card min-w-0 content-start gap-items motion-safe:animate-ns-sec",
+              "group-data-worked:min-h-28 w-folder-card row-span-full grid min-w-0 grid-rows-subgrid gap-items motion-safe:animate-ns-sec",
           })}
           style="--delay: {staggered(index)}"
           value={one.path}
@@ -104,7 +109,7 @@
             >{underHome(parentOf(one.path), flow.home)}</span
           >
           {#if lineOf(one)}
-            <span class="mt-auto flex min-w-0 items-start gap-inside text-tx-2"
+            <span class="flex min-w-0 items-start gap-inside text-tx-2"
               >{#if one.last}<HarnessLogo
                   harness={one.last.harness}
                 />{/if}<span class="line-clamp-2 min-w-0 text-pretty"
