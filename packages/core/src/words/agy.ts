@@ -86,6 +86,13 @@ export const agyWords = {
    */
   instructionsHeld: (tool: string, path: string) =>
     `cawco: ${tool} did not run because ${path} is read-only in this session. Leave it unchanged and report any needed changes in your reply.`,
+  /**
+   * The model's words for where a workspace's commands find its skills' files
+   * (`dir`): agy names each skill in the session's own dir, beside its
+   * account's sign-in, which no workspace opens to its commands.
+   */
+  skillsInCommands: (dir: string) =>
+    `# Skills in commands\n\nIn a shell command, a skill's files are at ${dir}/<skill name>/.`,
   /** A fork, which agy's ACP has no method for. */
   noFork: "Antigravity can't fork a session. Start a new one.",
   /** A fleet hook's `UserPromptSubmit` block, its reason in the hook's words. This line and the next as Gemini 4 Neon decided them (the project's `assets/5f081fab/neon-answer.md`). */

@@ -64,6 +64,7 @@ import { gatedCawco, throughMcpGate } from "../mcp-gate";
 import { procIdFor } from "../proc-id";
 import type { SessiondClient } from "../sessiond-client";
 import { agyHookHeld } from "./agy-canary";
+import { AGY_SKILLS } from "./agy-fleet";
 import { agyDeniedTools, agyInstead } from "./agy-judge";
 import {
   type AgySessionPlace,
@@ -525,7 +526,7 @@ const memoryOf = async (spec: SpawnPayload, cwd: string): Promise<string> =>
 /**
  * The dir session `spec` runs in on its account, and the fleet that dir
  * takes: its starting set's skills (every skill with none) and its own
- * memory. A conversation runs in the dir it ran in before, as CawCo's note
+ * memory, which in a workspace says where its commands find those skills. A conversation runs in the dir it ran in before, as CawCo's note
  * of it names (agy-notes.ts), so one conversation keeps one dir and its
  * delete removes it; a new one in a dir named by the session's id.
  */
@@ -539,7 +540,12 @@ const placeOf = async (
     name: noted && AGY_SESSION_DIR_NAME.test(noted) ? noted : ctx.instanceId,
     fleet: {
       skills: spec.startingSet?.skills,
-      memory: await memoryOf(spec, ctx.cwd),
+      memory: [
+        await memoryOf(spec, ctx.cwd),
+        ...(ctx.boundary ? [agyWords.skillsInCommands(AGY_SKILLS)] : []),
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
     },
   };
 };

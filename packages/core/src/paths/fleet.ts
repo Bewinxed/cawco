@@ -2,13 +2,19 @@
 
 import { join } from "node:path";
 import { FLEET_MEMORY_DIR } from "../claude-dirs";
+import type { HarnessKind } from "../harness/kinds";
 import {
   fleetClaudeRoot,
   fleetPluginsDir,
   USER_LAYER_FILES,
   userLayerPath,
 } from "./claude";
-import { harnessRecordsDir, piFleetRoot } from "./harnesses";
+import {
+  agyFleetRoot,
+  codexFleetRoot,
+  harnessRecordsDir,
+  piFleetRoot,
+} from "./harnesses";
 import { cawcoDataDir } from "./roots";
 
 /**
@@ -150,27 +156,42 @@ export const fleetMemoriesDir = (): string =>
   join(fleetMemoryDir(), "memories");
 
 /**
+ * The dir of CawCo's own each harness loads the fleet's skills from, with
+ * the tree store beside them that their links land in. Every harness names
+ * one, so a new one does not type until its workspaces read its skills:
+ * agy's and Codex's were once left out of {@link fleetLoadedDirs}, and their
+ * workspace sessions were refused every skill they were given.
+ */
+const FLEET_SKILL_ROOTS: Readonly<Record<HarnessKind, () => string>> = {
+  claude: fleetClaudeRoot,
+  // OpenCode loads the skills written for Claude Code (its launch config's `skills`).
+  opencode: fleetClaudeRoot,
+  pi: piFleetRoot,
+  codex: codexFleetRoot,
+  agy: agyFleetRoot,
+};
+
+/**
  * The dirs of CawCo's own a harness loads the fleet from, each made before
  * any workspace's boundary starts (agent boundary/plan.ts `planFor`), since a
  * dir bind shows what the dir holds as it changes only when the dir stood as
  * the boundary started.
  */
 export const fleetLoadedDirs = (): string[] => [
-  fleetClaudeRoot(),
-  piFleetRoot(),
+  ...new Set(Object.values(FLEET_SKILL_ROOTS).map((root) => root())),
   fleetPluginsDir(),
   fleetMemoryDir(),
 ];
 
 /**
  * What the fleet sync writes on this machine that a harness in a workspace
- * loads, read only there ({@link fleetLoadedDirs}): the fleet's skills and
- * subagents for Claude Code and pi's skills, each with the tree store its
- * links land in, the fleet's plugins, which Claude Code runs from where
- * they lie (without them every hook of such a plugin failed, `python3:
- * can't open file '…/plugins/axiom/hooks/…'`), the fleet's memory, the
- * user layer's files ({@link USER_LAYER_FILES}: the person's own
- * `CLAUDE.md` and `settings.json`, which the CLI reads), the fleet's
+ * loads, read only there ({@link fleetLoadedDirs}): the fleet's skills for
+ * every harness ({@link FLEET_SKILL_ROOTS}), each with the tree store its
+ * links land in, its subagents for Claude Code, the fleet's plugins, which
+ * Claude Code runs from where they lie (without them every hook of such a
+ * plugin failed, `python3: can't open file '…/plugins/axiom/hooks/…'`), the
+ * fleet's memory, the user layer's files ({@link USER_LAYER_FILES}: the
+ * person's own `CLAUDE.md` and `settings.json`, which the CLI reads), the fleet's
  * installed MCP servers ({@link fleetMcpInstallsDir}), which a session in a
  * workspace launches, and the fleet's hook scripts ({@link fleetHooksDir}),
  * which a workspace session's harness runs inside its boundary. A Linux
