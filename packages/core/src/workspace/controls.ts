@@ -342,6 +342,8 @@ export interface WorkspaceChanges {
   changed: ChangedPath[];
   conflicts: WorkspaceConflict[];
   folder: string;
+  /** What the delegate changed that no landing carries: each reaches, by another name (a link, another case), a place its sandbox refuses it, a login among them. */
+  refused?: string[];
 }
 
 /**
@@ -360,10 +362,11 @@ export const CONTROL_WORKSPACE_CHANGES = "workspaceChanges";
  */
 export const CONTROL_WORKSPACE_APPLY = "workspaceApply";
 
-/** What {@link CONTROL_WORKSPACE_APPLY} answers: how many paths it wrote, or the conflicts that refused the whole set. */
+/** What {@link CONTROL_WORKSPACE_APPLY} answers: how many paths it wrote, or the conflicts that refused the whole set; and what it left ({@link WorkspaceChanges} `refused`). */
 export interface WorkspaceApplied {
   applied: number;
   conflicts: WorkspaceConflict[];
+  refused?: string[];
 }
 
 /** A workspace as the machine that holds it is told about it. */

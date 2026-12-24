@@ -79,6 +79,7 @@ import {
   readdir,
   readFile,
   readlink,
+  realpath,
   rename,
   rm,
   stat,
@@ -111,6 +112,7 @@ import { PolicySchema, WorkspaceKindSchema } from "@cawco/core/stored-shapes";
 import type {
   ChangedPath,
   ChangeVersion,
+  WorkspaceApplied,
   WorkspaceChanges,
   WorkspaceConflict,
   WorkspaceKind,
@@ -1803,9 +1805,17 @@ const isOpaque = (path: string): boolean => {
   });
 };
 
+/** What a change set leaves out ({@link leftOutOf}). */
+interface LeftOut {
+  denied: string[];
+  places: string[];
+}
+
 /**
- * Every path of F, by its path from F, that workspace `id`'s change set
- * never carries, written or deleted ({@link notCarried}, {@link sparing}):
+ * What workspace `id`'s change set never carries: `denied`, each by its path
+ * from F, and `places`, the full paths among them the boundary refuses,
+ * which no landing writes by any other name either ({@link refuser}). A path
+ * is left out, written or deleted ({@link notCarried}, {@link sparing}):
  * - each one its boundary denies the delegate writing, read from the one
  *   list the boundary is built from: its policy's write denies (core
  *   workspace-policy.ts `workspacePolicy`), as the boundary last ran with
@@ -1826,7 +1836,7 @@ const isOpaque = (path: string): boolean => {
  * A copy's (macOS) clone-side paths are read at the copy, F's at F. `""`
  * when F itself lies in one.
  */
-const leftOutOf = async (id: string, layer: Layer): Promise<string[]> => {
+const leftOutOf = async (id: string, layer: Layer): Promise<LeftOut> => {
   const [then, now] = await Promise.all([
     readRecord(workspacePolicyFile(id), PolicySchema),
     workspacePolicy({ id, path: layer.path }),
@@ -1853,14 +1863,24 @@ const leftOutOf = async (id: string, layer: Layer): Promise<string[]> => {
       left.add(relative(layer.folder, path));
     }
   }
-  return [...left];
+  return { denied: [...left], places: paths };
 };
 
-/** Whether `rel` lies at or under one of `denied` ({@link leftOutOf}). */
-const atOrUnder = (rel: string, denied: readonly string[]): boolean =>
-  denied.some(
-    (path) => path === "" || rel === path || rel.startsWith(`${path}/`)
-  );
+/**
+ * `rel` as every spelling of it that names one entry of the disk reads: on
+ * macOS a name's case and how its accents are composed tell no two apart
+ * (APFS, "case-insensitive" and "normalization-insensitive"), so a write at
+ * `.AWS/credentials` in the copy is one at the person's `~/.aws/credentials`.
+ * By way of the upper case, which has one letter for the two of `s` and
+ * `\u{17f}`. What a path is on the disk is {@link refuser}'s to say.
+ */
+const spelled = (rel: string): string =>
+  process.platform === "darwin"
+    ? rel.normalize("NFD").toUpperCase().toLowerCase().normalize("NFD")
+    : rel;
+
+/** A path by its own name alone. */
+const asWritten = (rel: string): string => rel;
 
 /**
  * The paths the change set never carries, written or deleted, at or under
@@ -1868,15 +1888,23 @@ const atOrUnder = (rel: string, denied: readonly string[]): boolean =>
  * harness writes for itself ({@link leftOutOf}: whatever is there in the
  * upper or the copy is the sandbox's own mount point, a stand-in, its
  * removal, or the harness's own, never the delegate's work), and the linked
- * tree.
+ * tree; however each is {@link spelled}, or as `read` has it.
  */
-const notCarried =
-  (denied: readonly string[]): ((rel: string) => boolean) =>
-  (rel) =>
-    rel === LINKED_MODULES ||
-    rel.startsWith(`${LINKED_MODULES}/`) ||
-    rel.startsWith(`.${LINKED_MODULES}.cawco-`) ||
-    atOrUnder(rel, denied);
+const notCarried = (
+  denied: readonly string[],
+  read: (rel: string) => string = spelled
+): ((rel: string) => boolean) => {
+  const left = [LINKED_MODULES, ...denied].map(read);
+  return (rel) => {
+    const at = read(rel);
+    return (
+      at.startsWith(`.${LINKED_MODULES}.cawco-`) ||
+      left.some(
+        (path) => path === "" || at === path || at.startsWith(`${path}/`)
+      )
+    );
+  };
+};
 
 /**
  * Whether F holds its `rel` at its own path: it is there, and each folder
@@ -1919,7 +1947,7 @@ const sparing = async (
     }
   }
   const holds = (rel: string): boolean =>
-    held.some((path) => path.startsWith(`${rel}/`));
+    held.some((path) => spelled(path).startsWith(`${spelled(rel)}/`));
   const around = async (dir: string): Promise<ChangedPath[]> => {
     const out: ChangedPath[] = [];
     for (const name of await readdir(join(folder, dir)).catch(() => [])) {
@@ -1983,12 +2011,21 @@ interface Walk {
   skip: (rel: string) => boolean;
 }
 
-/** F's entries of the lower dir `lower` that an opaque upper dir holding `names` hides: each deleted. */
-const opaqueDeletes = async (
+/** What of F the upper dir `upper`, holding `names`, takes from F at `lower`: a file or link the dir took the place of, or what an opaque one hides of the dir F has there. */
+const lowerDeletes = async (
   walk: Walk,
   lower: string,
+  upper: string,
   names: readonly string[]
 ): Promise<void> => {
+  const there = await lstat(lower).catch(() => undefined);
+  if (there && !there.isDirectory()) {
+    walk.changes.push({ path: relative(walk.folder, lower), change: "delete" });
+    return;
+  }
+  if (!(there && isOpaque(upper))) {
+    return;
+  }
   for (const name of await readdir(lower).catch(() => [])) {
     const rel = relative(walk.folder, join(lower, name));
     if (!(names.includes(name) || walk.skip(rel))) {
@@ -2000,8 +2037,8 @@ const opaqueDeletes = async (
 /**
  * The upper dir `upper` of a view's overlay at `at`, as changes to F's
  * paths: each file and link it holds is written, each whiteout (a character
- * device 0:0) deleted, and an opaque dir's F entries that it does not hold
- * deleted too.
+ * device 0:0) deleted, an opaque dir's F entries that it does not hold
+ * deleted too, and a file or link of F's that a dir took the place of.
  */
 const upperChanges = async (
   folder: string,
@@ -2012,8 +2049,8 @@ const upperChanges = async (
   const walk: Walk = { changes: [], folder, skip };
   const down = async (dir: string): Promise<void> => {
     const names = await readdir(join(upper, dir)).catch(() => []);
-    if (dir && isOpaque(join(upper, dir))) {
-      await opaqueDeletes(walk, join(at, dir), names);
+    if (dir) {
+      await lowerDeletes(walk, join(at, dir), join(upper, dir), names);
     }
     for (const name of names) {
       const inner = join(dir, name);
@@ -2229,24 +2266,117 @@ export const readSince = async (
   }
 };
 
+/** What a path of F is on the disk now, asked just before it is written: whether that is no delegate's to write. */
+type Refuses = (rel: string) => Promise<boolean>;
+
+/**
+ * Whether a write or a delete at a path of the folder `folder` would reach
+ * one of `places`, each a path the boundary refuses the delegate (a login,
+ * CawCo's own), by another name than its own: by what the path is on the
+ * disk, and not by how it is spelled. The entry there, the folders down to
+ * it as the system follows them, a link's target among them, and those above
+ * that are held to `places` by device and inode. So a folder of F's that is
+ * a link to `~/.aws` is `~/.aws`, and so is `.AWS` on APFS; one that is not
+ * there yet is told by its name ({@link spelled}). `known` holds each folder
+ * looked at, for as long as nothing is written.
+ */
+const refuser = async (
+  folder: string,
+  { denied, places }: LeftOut,
+  known: Map<string, boolean> | undefined
+): Promise<Refuses> => {
+  const named = notCarried(denied);
+  const out = new Set<string>();
+  const above = new Set<string>();
+  const all = new Set(places.flatMap((path) => [path, resolveDenied(path)]));
+  for (const path of all) {
+    const found = await lstat(path, { bigint: true }).catch(() => undefined);
+    if (found) {
+      out.add(entryId(found));
+      for (let at = dirname(path); at !== dirname(at); at = dirname(at)) {
+        above.add(entryId(await stat(at, { bigint: true })));
+      }
+    }
+  }
+  /** Whether the folder at the real path `at`, or one above it, is one of them. */
+  const isIn = async (at: string): Promise<boolean> => {
+    const held = known?.get(at);
+    if (held !== undefined) {
+      return held;
+    }
+    const found = await lstat(at, { bigint: true });
+    const inOne =
+      out.has(entryId(found)) ||
+      (dirname(at) !== at && (await isIn(dirname(at))));
+    known?.set(at, inOne);
+    return inOne;
+  };
+  return async (rel) => {
+    if (named(rel)) {
+      return true;
+    }
+    const target = join(folder, rel);
+    const there = await lstat(target, { bigint: true }).catch(() => undefined);
+    if (there && (out.has(entryId(there)) || above.has(entryId(there)))) {
+      return true;
+    }
+    // The deepest folder above it that is there, every link on the way followed.
+    let real: string | undefined;
+    for (let at = dirname(target); !real; at = dirname(at)) {
+      real = await realpath(at).catch(() => undefined);
+    }
+    return await isIn(real);
+  };
+};
+
+/** A workspace's change set, and what the delegate changed that no landing carries, as it would reach a place the boundary refuses by another name ({@link refuser}). */
+interface ChangeSet {
+  changed: ChangedPath[];
+  refused: string[];
+}
+
+/** `candidates` as they may land in `folder`: a file or link that a folder took the place of stays when anything in that folder is refused. */
+const parted = async (
+  candidates: readonly ChangedPath[],
+  refuses: Refuses
+): Promise<ChangeSet> => {
+  const refused = new Set<string>();
+  for (const { path } of candidates) {
+    if (await refuses(path)) {
+      refused.add(path);
+    }
+  }
+  const above = new Set(
+    [...refused].flatMap((path) => {
+      const parts = path.split("/");
+      return parts.slice(1).map((_, at) => parts.slice(0, at + 1).join("/"));
+    })
+  );
+  for (const { path } of candidates) {
+    if (above.has(path)) {
+      refused.add(path);
+    }
+  }
+  return {
+    changed: candidates.filter(({ path }) => !refused.has(path)),
+    refused: [...refused].sort(),
+  };
+};
+
 /**
  * Workspace `id`'s change set: every path of F the delegate wrote or
  * deleted, read on the host from its upper dirs (Linux) or its copy against
  * the base (macOS), or for a stage clone's or pin's copy of F what it wrote
  * against F itself, with nothing at, under or holding a path its boundary
  * denies the delegate writing or a harness writes for itself
- * ({@link leftOutOf}, {@link notCarried}, {@link sparing}). Every
- * reader of what a folder workspace holds reads it here: its landing
- * ({@link applyChanges}), its changes as shown ({@link readChanges}), and
- * its carry and holding as it closes (workspace.ts `carryChanged`,
- * `holding`).
+ * ({@link leftOutOf}, {@link notCarried}, {@link sparing}). What reaches
+ * such a path by another name is `refused`, and said: it is the delegate's
+ * own doing, where what stands at the path itself is the sandbox's.
  */
-export const changesOf = async (
-  id: string,
-  layer: Layer
-): Promise<ChangedPath[]> => {
-  const denied = await leftOutOf(id, layer);
-  const skip = notCarried(denied);
+const changeSetOf = async (id: string, layer: Layer): Promise<ChangeSet> => {
+  const left = await leftOutOf(id, layer);
+  const { denied } = left;
+  const skip = notCarried(denied, asWritten);
   let candidates: ChangedPath[];
   if (layer.form === "overlay") {
     const all = await Promise.all(
@@ -2274,17 +2404,38 @@ export const changesOf = async (
       `${layer.path} is a repository's clone, which lands by git, with no base to read changes against`
     );
   }
-  const spared = await sparing(layer.folder, candidates, denied, skip);
+  const spared = await sparing(
+    layer.folder,
+    candidates,
+    denied,
+    notCarried(denied)
+  );
   const differ = await Promise.all(
     spared.map((change) => differsFromFolder(layer, change))
   );
-  return spared.filter((_, at) => differ[at]);
+  return await parted(
+    spared.filter((_, at) => differ[at]),
+    await refuser(layer.folder, left, new Map())
+  );
 };
+
+/**
+ * What of workspace `id`'s change set lands ({@link changeSetOf}). Every
+ * reader of what a folder workspace holds reads it here: its landing
+ * ({@link applyChanges}), its changes as shown ({@link readChanges}), and
+ * its carry and holding as it closes (workspace.ts `carryChanged`,
+ * `holding`).
+ */
+export const changesOf = async (
+  id: string,
+  layer: Layer
+): Promise<ChangedPath[]> => (await changeSetOf(id, layer)).changed;
 
 /**
  * Whether the delegate's `change` is not yet so in F: a written path whose
  * F entry is missing or another kind, size, link target or content; a
- * deleted one F still has. A change set landed ({@link applyChanges}) is so
+ * deleted one F still has, or has no folder in place of yet where the
+ * delegate has one. A change set landed ({@link applyChanges}) is so
  * in F, and holds nothing more until the delegate writes again.
  */
 const differsFromFolder = async (
@@ -2293,11 +2444,11 @@ const differsFromFolder = async (
 ): Promise<boolean> => {
   const target = join(layer.folder, change.path);
   const there = await lstat(target).catch(() => undefined);
-  if (change.change === "delete") {
-    return there !== undefined;
-  }
   const from = delegateFile(layer, change.path);
   const mine = from ? await lstat(from).catch(() => undefined) : undefined;
+  if (change.change === "delete") {
+    return there !== undefined && !(there.isDirectory() && mine?.isDirectory());
+  }
   if (!(there && mine && from)) {
     return true;
   }
@@ -2444,10 +2595,10 @@ export const readChanges = async (
   id: string,
   layer: Layer
 ): Promise<WorkspaceChanges> => {
-  const changed = await changesOf(id, layer);
+  const { changed, refused } = await changeSetOf(id, layer);
   const conflicts = await conflictsOf(layer, changed);
   await noteSeen(id, layer, conflicts);
-  return { folder: layer.folder, changed, conflicts };
+  return { folder: layer.folder, changed, conflicts, refused };
 };
 
 // ------------------------------------------------------------- the landing
@@ -2498,36 +2649,72 @@ const putOne = async (layer: Layer, rel: string): Promise<void> => {
 /**
  * Lands workspace `id`'s change set in F, by the agent on its machine,
  * outside every wall: the conflict scan first, against F as it is now (any
- * conflict refuses the whole set, nothing written); then every written path
- * ({@link putOne}), then the deletions, deepest first. Answers how many paths
- * it changed. A run cut short is safe to run again: each step is whole.
+ * conflict refuses the whole set, nothing written); then each file or link a
+ * folder takes the place of goes, every written path is put
+ * ({@link putOne}), and the deletions follow, deepest first. What each path
+ * is on the disk is asked again just before it is touched
+ * ({@link refuser}), and one that is not the delegate's to write is left and
+ * answered (`refused`). Answers how many paths it changed. A run cut short
+ * is safe to run again: each step is whole.
  */
 export const applyChanges = async (
   id: string,
   layer: Layer
-): Promise<{ applied: number; conflicts: WorkspaceConflict[] }> => {
-  const changed = await changesOf(id, layer);
+): Promise<WorkspaceApplied> => {
+  const { changed, refused } = await changeSetOf(id, layer);
   const conflicts = await conflictsOf(layer, changed);
   if (conflicts.length > 0) {
     await noteSeen(id, layer, conflicts);
-    return { applied: 0, conflicts };
+    return { applied: 0, conflicts, refused };
   }
   const landedAt = Date.now();
+  const refuses = await refuser(
+    layer.folder,
+    await leftOutOf(id, layer),
+    undefined
+  );
+  const landed: ChangedPath[] = [];
+  const land = async (
+    change: ChangedPath,
+    act: () => Promise<void>
+  ): Promise<void> => {
+    if (await refuses(change.path)) {
+      refused.push(change.path);
+      return;
+    }
+    await act();
+    landed.push(change);
+  };
+  const isReplaced = await Promise.all(
+    changed.map(async ({ change, path }) => {
+      const from = change === "delete" ? delegateFile(layer, path) : undefined;
+      const mine = from ? await lstat(from).catch(() => undefined) : undefined;
+      return mine?.isDirectory() ?? false;
+    })
+  );
+  const replaced = changed.filter((_, at) => isReplaced[at]);
   const writes = changed.filter((each) => each.change === "write");
   const deletes = changed
-    .filter((each) => each.change === "delete")
+    .filter((each, at) => each.change === "delete" && !isReplaced[at])
     .sort((a, b) => b.path.split("/").length - a.path.split("/").length);
+  // Before what is in the folder in its place, which a link would lead elsewhere.
+  for (const each of replaced) {
+    await land(each, async () => {
+      await rm(join(layer.folder, each.path), { force: true });
+      await makeFolder(join(layer.folder, each.path));
+    });
+  }
   for (const each of writes) {
-    await putOne(layer, each.path);
+    await land(each, () => putOne(layer, each.path));
   }
   for (const each of deletes) {
-    await removeTree(join(layer.folder, each.path));
+    await land(each, () => removeTree(join(layer.folder, each.path)));
   }
-  await landedInBase(layer, changed);
+  await landedInBase(layer, landed);
   // F's paths it just wrote are past the old start: the next conflict scan
   // reads from this landing on.
   await writeLayer(id, { ...layer, started: landedAt });
-  return { applied: changed.length, conflicts: [] };
+  return { applied: landed.length, conflicts: [], refused };
 };
 
 /**
