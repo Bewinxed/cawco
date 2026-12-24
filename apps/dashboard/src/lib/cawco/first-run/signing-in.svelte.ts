@@ -198,10 +198,13 @@ export class SigningIn {
     return this.sending || this.flow?.live === true;
   }
 
-  /** Who it signed in as, where the sign-in or its account says. */
+  /** Who it signed in as, where the sign-in or its account says; nobody for a key, whose account is named by its last letters. */
   get who(): string | null {
+    if (!this.flow) {
+      return null;
+    }
     return (
-      this.flow?.email ??
+      this.flow.email ??
       accountsStore.accounts?.accounts.find((one) => one.id === this.#id)
         ?.email ??
       null
