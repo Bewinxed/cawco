@@ -93,6 +93,15 @@ export const signedOutOn = (
   );
 };
 
+/**
+ * Whether `model` runs on `harness` with nobody signed in to it: a harness
+ * that lists models of a provider of its own name has a keyless tier there
+ * (OpenCode's `opencode/…`; hub server.ts `cawFreeWay` holds the same of a
+ * project's Caw).
+ */
+export const runsKeyless = (harness: HarnessKind, model: string): boolean =>
+  model.startsWith(`${harness}/`);
+
 /** What a form that starts on `machine` reads of its harnesses. */
 export interface MachineHarnesses {
   installed: HarnessKind[];

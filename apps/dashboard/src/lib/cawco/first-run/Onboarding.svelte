@@ -57,10 +57,9 @@
 
   /**
    * A sign-in stands over the request it is for: the same screen, its line
-   * changed and the words where they were typed. The list of accounts to
-   * choose from takes a screen of its own.
+   * changed and the words where they were typed.
    */
-  const asksSignIn = $derived(step === "sign-in" && !flow.choosing);
+  const asksSignIn = $derived(step === "sign-in");
   const screen = $derived(asksSignIn ? "ask" : step);
   /** The request waits on its sign-in, or on what follows it: nothing else is asked meanwhile. */
   const waits = $derived(flow.goesOn && !empty);
@@ -167,7 +166,7 @@
       if (agent?.state === "failed") {
         return {
           title: words.ask.notInstalled(agent.name, flow.machineName),
-          lines: (agent.said ?? "").split("\n").filter((line) => line.trim()),
+          lines: (agent.said ?? "").split("\n").filter((one) => one.trim()),
         };
       }
       if (agent?.said) {
@@ -294,7 +293,9 @@
               {waits}
               bind:ref={field}
             />
-            {#if asksSignIn && signing}
+            {#if asksSignIn && flow.choosing}
+              <SignInWays {flow} />
+            {:else if asksSignIn && signing}
               <SignInStep labelledby={titleId} {signing} {waits} />
             {:else if goes}
               <div class={RESTS} data-gone={flow.leaves || undefined}>
@@ -333,8 +334,6 @@
             {/if}
           {:else if step === "agent"}
             <AgentInstall {flow} />
-          {:else if step === "sign-in"}
-            <SignInWays {flow} />
           {:else if step === "machine"}
             <div class="flex max-w-136 flex-col items-start gap-groups">
               {#if flow.waiting}

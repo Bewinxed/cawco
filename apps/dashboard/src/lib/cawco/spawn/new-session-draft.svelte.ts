@@ -22,7 +22,12 @@ import { hubData } from "#lib/platform/hub-read.js";
 import { EFFORT_OPTIONS } from "../effort-levels";
 import { fleetCommands, refreshFleetCommands } from "../fleet-commands.svelte";
 import { harnessBlockOf } from "../harness-block.svelte";
-import { harnessesAt, harnessOff, harnessOffer } from "../harness-offer.svelte";
+import {
+  harnessesAt,
+  harnessOff,
+  harnessOffer,
+  runsKeyless,
+} from "../harness-offer.svelte";
 import { connectionStore } from "../hub/socket.svelte";
 
 import { ASK_SETTLE_MS, identity, KeyedRead } from "../keyed-read.svelte";
@@ -610,10 +615,13 @@ export class NewSessionDraft {
       },
     };
   });
-  /** Why the harness chosen can't start on the machine the model list is of, which says it in the list's place with the way on (ModelSection); a fork's is its source's, whose list says nothing of it. */
-  readonly harnessHold = $derived.by(() =>
-    this.fork ? null : harnessOff(this.harness, this.runsOn)
-  );
+  /** Why the harness chosen can't start on the machine the model list is of, which says it in the list's place with the way on (ModelSection); a fork's is its source's, whose list says nothing of it. Signed out holds no model that runs without a sign-in. */
+  readonly harnessHold = $derived.by(() => {
+    const off = this.fork ? null : harnessOff(this.harness, this.runsOn);
+    return off?.kind === "signed-out" && runsKeyless(this.harness, this.model)
+      ? null
+      : off;
+  });
   /** The hub's refusal is of that same harness there: the list says it. */
   get refusedInList(): boolean {
     return (

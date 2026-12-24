@@ -208,12 +208,17 @@ export class Onboarding {
       }
       if (refusal && !(refusal.fix === "accounts" || this.signedOut)) {
         this.#kept.value.goesOn = false;
-        return;
       }
-      const late = setTimeout(() => {
-        this.#kept.value.goesOn = false;
-      }, READY_MS);
-      return () => clearTimeout(late);
+    });
+    // However it is held, it waits so long and no longer.
+    const waits = $derived(this.goesOn && this.step === "ask");
+    $effect(() => {
+      if (waits) {
+        const late = setTimeout(() => {
+          this.#kept.value.goesOn = false;
+        }, READY_MS);
+        return () => clearTimeout(late);
+      }
     });
     // It started: its conversation opens, the words travelling into it.
     $effect(() => {
