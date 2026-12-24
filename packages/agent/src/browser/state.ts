@@ -47,6 +47,7 @@ import {
 import { Effect } from "effect";
 import { runPromise } from "../daemon-runtime";
 import { BrowserRecordSchema } from "../stored-shapes";
+import type { Uncarried } from "./sign-ins";
 
 /**
  * The machine's network as pasta copies it when a container starts: whether
@@ -214,6 +215,11 @@ export interface TraceBrowser {
   close: () => Promise<void>;
   /** Its DevTools address on this machine, `http://127.0.0.1:<port>`. */
   devtools: string;
+}
+
+/** A trace's browser once it holds a copy of its project's sign-ins, but for what did not carry (sign-ins.ts). */
+export interface SignedInTraceBrowser extends TraceBrowser {
+  uncarried: Uncarried[];
 }
 
 /** A start's word while it pulls or builds the image. */

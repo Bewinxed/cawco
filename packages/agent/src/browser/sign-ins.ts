@@ -27,7 +27,15 @@
  * page the IndexedDB API itself reads every database of the origin and makes
  * it again on the other side (sign-ins-page.ts), each database checked by
  * reading it back. An origin whose databases encode past
- * {@link IDB_CAP_CHARS} is not carried, and the log names it and its size.
+ * {@link IDB_CAP_CHARS} is not carried.
+ *
+ * One store that can't be read or written costs only itself: Chromium keeps
+ * each origin's databases in a LevelDB folder of its own and answers
+ * "Internal error opening backing store for indexedDB.open" for one it can't
+ * open (reproduced: its manifest gone, its files unreadable, its lock held),
+ * at every read until that folder is mended. Each is named
+ * ({@link Uncarried}), and the rest carry; whoever carries decides whether
+ * it can do without it.
  */
 
 import { lookUntil } from "@cawco/core/effect/poll";
@@ -53,12 +61,29 @@ type Json = Record<string, unknown>;
 /** One cookie as `Storage.setCookies` takes it. */
 type CookieParam = Json & { name: string; value: string };
 
-/** What carries: the cookies, each origin's localStorage items, and each origin's IndexedDB as one snapshot (sign-ins-page.ts). */
+/** A store that did not carry. */
+export interface Uncarried {
+  /** Its databases encode past {@link IDB_CAP_CHARS}: left out by rule, not by a failure. */
+  tooLarge: boolean;
+  /** Whose, and which: `https://example.com's IndexedDB`. */
+  what: string;
+  why: string;
+}
+
+/** What carries: the cookies, each origin's localStorage items, and each origin's IndexedDB as one snapshot (sign-ins-page.ts); and what couldn't be read. */
 export interface SignIns {
   cookies: CookieParam[];
   databases: { origin: string; snapshot: string }[];
   storage: { items: [string, string][]; origin: string }[];
+  uncarried: Uncarried[];
 }
+
+/** `what` did not carry because of `error`: said in the log, and named. */
+const failed = (what: string, error: unknown): Uncarried => {
+  const why = error instanceof Error ? error.message : String(error);
+  console.warn(`[browser] ${what} was not carried: ${why}`);
+  return { what, why, tooLarge: false };
+};
 
 /** A `Network.Cookie` as `Storage.getCookies` answers it. */
 interface Cookie {
@@ -236,13 +261,14 @@ const evaluate = async (
 
 /**
  * The page's origin's IndexedDB as one snapshot: undefined when it has no
- * database, or when they encode past {@link IDB_CAP_CHARS}, which is said.
+ * database, and what did not carry when they encode past
+ * {@link IDB_CAP_CHARS}.
  */
 const readDatabases = async (
   link: CdpLink,
   session: string,
   origin: string
-): Promise<string | undefined> => {
+): Promise<string | Uncarried | undefined> => {
   const answer = String(
     await evaluate(link, session, idbRead(IDB_CAP_CHARS), IDB_MS)
   );
@@ -253,10 +279,9 @@ const readDatabases = async (
     })
     .parse(JSON.parse(answer));
   if (read.over !== undefined) {
-    console.info(
-      `[browser] ${origin}'s IndexedDB was not carried: it encodes past ${read.over} characters, over the ${IDB_CAP_CHARS}-character cap`
-    );
-    return;
+    const why = `it encodes past ${read.over} characters, over the ${IDB_CAP_CHARS}-character cap`;
+    console.info(`[browser] ${origin}'s IndexedDB was not carried: ${why}`);
+    return { what: `${origin}'s IndexedDB`, why, tooLarge: true };
   }
   return read.databases?.length ? answer : undefined;
 };
@@ -279,9 +304,17 @@ export const readSignIns = async (devtools: string): Promise<SignIns> => {
     const page = await blankPage(link);
     const storage: SignIns["storage"] = [];
     const databases: SignIns["databases"] = [];
+    const uncarried: Uncarried[] = [];
     try {
       for (const origin of originsOf(cookies)) {
-        await page.open(origin);
+        try {
+          await page.open(origin);
+        } catch (error) {
+          uncarried.push(
+            failed(`${origin}'s localStorage and IndexedDB`, error)
+          );
+          continue;
+        }
         // An origin the page did not land on (Chromium upgraded its http
         // to https) has no frame holding its storage key: said, and passed.
         const read = await link
@@ -305,9 +338,13 @@ export const readSignIns = async (devtools: string): Promise<SignIns> => {
         if (items.length > 0) {
           storage.push({ origin, items });
         }
-        const snapshot = await readDatabases(link, page.session, origin);
-        if (snapshot) {
-          databases.push({ origin, snapshot });
+        const found = await readDatabases(link, page.session, origin).catch(
+          (error: unknown) => failed(`${origin}'s IndexedDB`, error)
+        );
+        if (typeof found === "string") {
+          databases.push({ origin, snapshot: found });
+        } else if (found) {
+          uncarried.push(found);
         }
       }
     } finally {
@@ -319,44 +356,83 @@ export const readSignIns = async (devtools: string): Promise<SignIns> => {
         .map(paramOf),
       databases,
       storage,
+      uncarried,
     };
   } finally {
     link.close();
   }
 };
 
-/** Writes `signIns` into the Chromium whose DevTools answer at `devtools`. */
+/**
+ * `cookies` set on `link`, all at once; Chromium refuses the whole call for
+ * one it won't take, so then each on its own: the ones refused.
+ */
+const setCookies = async (
+  link: CdpLink,
+  cookies: CookieParam[]
+): Promise<Uncarried[]> => {
+  const set = (some: CookieParam[]) =>
+    link.call("Storage.setCookies", { cookies: some });
+  try {
+    await set(cookies);
+    return [];
+  } catch {
+    const refused: Uncarried[] = [];
+    for (const cookie of cookies) {
+      await set([cookie]).catch((error: unknown) =>
+        refused.push(
+          failed(`the cookie ${cookie.name} (${cookieKey(cookie)})`, error)
+        )
+      );
+    }
+    return refused;
+  }
+};
+
+/** Writes `signIns` into the Chromium whose DevTools answer at `devtools`: answers each store it did not take. */
 export const writeSignIns = async (
   devtools: string,
   signIns: SignIns
-): Promise<void> => {
+): Promise<Uncarried[]> => {
   const link = await CdpLink.open(devtools);
+  const uncarried: Uncarried[] = [];
   try {
     if (signIns.cookies.length > 0) {
-      await link.call("Storage.setCookies", { cookies: signIns.cookies });
+      uncarried.push(...(await setCookies(link, signIns.cookies)));
     }
     if (signIns.storage.length === 0 && signIns.databases.length === 0) {
-      return;
+      return uncarried;
     }
     const page = await blankPage(link);
     try {
       for (const { origin, snapshot } of signIns.databases) {
-        await page.open(origin);
-        await evaluate(link, page.session, idbWrite(snapshot), IDB_MS);
+        try {
+          await page.open(origin);
+          await evaluate(link, page.session, idbWrite(snapshot), IDB_MS);
+        } catch (error) {
+          uncarried.push(failed(`${origin}'s IndexedDB`, error));
+        }
       }
       for (const { origin, items } of signIns.storage) {
-        await page.open(origin);
-        for (const [key, value] of items) {
-          await link.call(
-            "DOMStorage.setDOMStorageItem",
-            { storageId: storageId(origin), key, value },
-            page.session
-          );
+        try {
+          await page.open(origin);
+          for (const [key, value] of items) {
+            await link.call(
+              "DOMStorage.setDOMStorageItem",
+              { storageId: storageId(origin), key, value },
+              page.session
+            );
+          }
+        } catch (error) {
+          uncarried.push(failed(`${origin}'s localStorage`, error));
         }
       }
     } finally {
+      // A browser that ended fails this too, so its end is never read as
+      // stores that did not carry.
       await page.close();
     }
+    return uncarried;
   } finally {
     link.close();
   }
