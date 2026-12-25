@@ -1488,8 +1488,9 @@ function startAgain(stage: Stage, why: string): void {
   stage.ready = begin(stage, (life) => starting(stage, life));
 }
 
-/** {@link startAgain}'s message for a stage whose lockfile moved. */
-const REINSTALLING = "its lockfile changed: installing, then starting it again";
+/** {@link startAgain}'s message for a stage whose lockfile, package.json or dependency patches moved. */
+const REINSTALLING =
+  "its dependencies changed: installing, then starting it again";
 
 /**
  * The stages whose executor is among `executors`, each a server of a

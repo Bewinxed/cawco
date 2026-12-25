@@ -1,6 +1,13 @@
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
+import { installRoot, patchFiles } from "@cawco/core/dependency-patches";
 
 /**
  * Package `name`'s real folder, found from `from` up as Node finds it, when
@@ -44,11 +51,18 @@ const forcedFolders = (
 
 /**
  * The files of `folders` as they stand, in a few characters: each file's
- * path, size and last write, its own `node_modules` aside. A write that
- * leaves a file as it was changes it too, and only bundles it again.
+ * path, size and last write, its own `node_modules` aside (a write that
+ * leaves a file as it was changes it too, and only bundles it again); and
+ * `patches`, each by its content.
  */
-const filesDigest = (folders: readonly string[]): string => {
+const filesDigest = (
+  folders: readonly string[],
+  patches: readonly string[]
+): string => {
   const hash = createHash("sha256");
+  for (const patch of patches) {
+    hash.update(`${patch}\0`).update(readFileSync(patch));
+  }
   for (const dir of [...folders].sort()) {
     const files = readdirSync(dir, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())
@@ -129,7 +143,12 @@ const SETTLE_MS = 300;
  */
 export const linkedRebundle = () => {
   /**
-   * The forced packages' files, named. The watcher below hears only what
+   * The forced packages' files and the project's dependency patches, named:
+   * a patch changes what an installed package holds and leaves the lockfile
+   * as it was, which Vite's key reads (from Vite 8 the patch's last write
+   * too). The install that applies it is its package manager's, and a
+   * stage's own look at its install starts it again (agent
+   * stage-install.ts). The watcher below hears only what
    * changes while the server runs: a package changed while it was down (a
    * stage asleep, a server restarted) kept the bundle made before, and a
    * page asked it for an export it lacked ("does not provide an export
@@ -146,8 +165,10 @@ export const linkedRebundle = () => {
   const plugin = {
     name: NAME,
     configResolved(config: RebundledConfig) {
+      const installed = installRoot(config.root);
       fingerprint.name = `${NAME}:files:${filesDigest(
-        forcedFolders(config.root, config.optimizeDeps.include)
+        forcedFolders(config.root, config.optimizeDeps.include),
+        installed ? patchFiles(installed) : []
       )}`;
     },
     configureServer(server: RebundledServer) {

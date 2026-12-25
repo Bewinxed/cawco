@@ -13,8 +13,8 @@
  * - the project a stage's folder installs as ({@link installOf}) is found
  *   from it up: the `packageManager` a package.json names (Corepack's
  *   field), else the lockfile a folder holds;
- * - what it installs from (its manager's frozen install, its package.json
- *   and lockfiles) is hashed at each install and kept with the workspace
+ * - what it installs from (its manager's frozen install, its package.json,
+ *   lockfiles and dependency patches) is hashed at each install and kept with the workspace
  *   ({@link RECORD}); a start or wake whose hash differs, or whose folder
  *   has no `node_modules`, installs first ({@link installProject}), and a
  *   live stage whose hash moves is installed and started again
@@ -32,6 +32,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, rm, stat } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
+import { patchFiles } from "@cawco/core/dependency-patches";
 import {
   LOCKFILES,
   PACKAGE_MANAGERS,
@@ -76,8 +77,13 @@ const LAST_LINES = 5;
 /** What an install leaves in its folder: `node_modules`, or Yarn Plug'n'Play's loader in its place. */
 const INSTALLED = ["node_modules", ".pnp.cjs"];
 
-/** The files an install reads: a change to one installs it again. */
+/** The files an install reads in its folder: a change to one installs it again. */
 const INPUTS = ["package.json", ...LOCKFILES];
+/** {@link INPUTS} and each dependency patch it applies, whose content no lockfile holds, from its folder `dir`. */
+const inputsIn = (dir: string): string[] => [
+  ...INPUTS,
+  ...patchFiles(dir).map((file) => relative(dir, file)),
+];
 
 /** The project a folder installs as: its folder, its manager and what named it. */
 interface Install {
@@ -215,18 +221,19 @@ const plainInstall = (install: Install): string => {
 /** Each folder's last hash, by the size and change time of its inputs then: a live stage's look stats them, and hashes only when one moved. */
 const hashed = new Map<string, { hash: string; stamp: string }>();
 
-/** What the install at `dir` installs from, hashed: its command, package.json and lockfiles. */
+/** What the install at `dir` installs from, hashed: its command, package.json, lockfiles and dependency patches. */
 const inputsOf = async (dir: string, command: string): Promise<string> => {
+  const names = inputsIn(dir);
   const stats = await Promise.all(
-    INPUTS.map((name) => stat(join(dir, name)).catch(() => undefined))
+    names.map((name) => stat(join(dir, name)).catch(() => undefined))
   );
-  const stamp = `${command}\0${stats.map((one) => (one ? `${one.size}:${one.mtimeMs}` : "-")).join(" ")}`;
+  const stamp = `${command}\0${stats.map((one, at) => `${names[at]} ${one ? `${one.size}:${one.mtimeMs}` : "-"}`).join(" ")}`;
   const last = hashed.get(dir);
   if (last?.stamp === stamp) {
     return last.hash;
   }
   const hash = createHash("sha256").update(command);
-  for (const name of INPUTS) {
+  for (const name of names) {
     const bytes = await readFile(join(dir, name)).catch(() => undefined);
     hash.update(`\0${name}\0`);
     if (bytes) {
@@ -268,7 +275,7 @@ const lookAt = async (at: ProjectAt) => {
 
 /**
  * Whether the project at `at` no longer stands installed from what it
- * installs from: its lockfile or package.json moved since its install, or
+ * installs from: its lockfile, package.json or a dependency patch moved since its install, or
  * its `node_modules` went. False for a folder no manager names.
  */
 export const installMoved = async (at: ProjectAt): Promise<boolean> => {
