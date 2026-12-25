@@ -3166,6 +3166,8 @@ export function bootStage(
     }
     // The pointer off the page, so the start mounts unhovered and a hover moves onto it.
     await realUser.away();
+    // The keyboard in the drawing's window, as in the app's own: a key pressed on what takes no focus (a heading, the page) reaches the component's window listeners, where it went to the page round the drawing.
+    viewOf(drawing).focus();
     await open(played.start);
     if (fault) {
       return { refused: fault.textContent ?? "" };
