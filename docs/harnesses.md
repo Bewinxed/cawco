@@ -120,6 +120,17 @@ thread (agent `harnesses/codex-home.ts` `prepareHome`). Antigravity's
 `codeium.yml` it searches upward for as a read-only `version: v1`; its
 `credentialPlaces` is the person's `~/.gemini`.
 
+**Commands when a boundary changes.** A boundary can stop under a running
+session: its access narrowed, or it crashed (agent `boundary/ensure.ts`
+`replaceNarrowed`, `restartUnasked`). A harness that starts each command
+through the executor needs nothing: the executor waits for the next boundary
+and shows the workspace's notice. One that keeps a server of its own in the
+boundary has to move to the next one and tell its model: Codex's exec-server,
+which Codex never starts twice, has spare environments for that (agent
+`harnesses/codex-place.ts`). An interrupt ends what the session's commands
+left running, never what they run through (`boundary/work.ts`
+`execServers`).
+
 **Instruction files and their includes.** What a harness reads as
 instructions from a clone, and each file it includes, is judged as a read of
 the session's own at every launch and before every send (core

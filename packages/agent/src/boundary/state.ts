@@ -5,8 +5,10 @@
  * them.
  */
 
-import { lstat, readdir, readFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { lstat, readdir, readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { isGone } from "@cawco/core/absent";
 import type { KeeperName } from "@cawco/core/keepers";
 import { machineEndpoint } from "@cawco/core/keepers";
 import {
@@ -162,6 +164,26 @@ export const grantedPolicy = (
  * (ensure.ts `replaceNarrowed`). In the state dir, which nothing inside writes.
  */
 export const noticeOf = (id: string): string => join(stateDir(id), "notice");
+
+/**
+ * Workspace `id`'s notice ({@link noticeOf}), taken as an executor takes it,
+ * once: for a session whose commands no executor starts one by one (Codex's,
+ * codex-place.ts). None when nothing was said.
+ */
+export const takeNotice = async (id: string): Promise<string | undefined> => {
+  const taken = `${noticeOf(id)}.${randomUUID()}`;
+  try {
+    await rename(noticeOf(id), taken);
+  } catch (error) {
+    if (isGone(error)) {
+      return;
+    }
+    throw error;
+  }
+  const words = await readFile(taken, "utf8");
+  await rm(taken, { force: true });
+  return words.trim() || undefined;
+};
 
 /** The runner's FIFO, in the part of the state dir a command reads. */
 export const fifoOf = (id: string, gen: string): string =>

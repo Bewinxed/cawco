@@ -45,6 +45,7 @@ import { writeStateFile } from "@cawco/core/state-file";
 import type { ToolSpec } from "@cawco/core/tools";
 import { toolSpec } from "@cawco/core/tools";
 import { Deferred, Effect, Exit, Schedule } from "effect";
+import { EXEC_SERVER } from "../boundary/processes";
 import { type NativeBinary, nativeEnv } from "../codex-native";
 import { runFork, runPromise } from "../daemon-runtime";
 import { isSignInRefused, markSignInRefused } from "../refused-signins";
@@ -128,27 +129,47 @@ export interface CodexEnvironment {
   readonly program: string;
 }
 
-/** The id of workspace `workspace`'s execution environment. */
-export const environmentId = (workspace: string): string =>
-  `cawco-${workspace}`;
+/**
+ * How many execution environments a workspace's sessions have: the one each
+ * starts in and its spares (codex-place.ts), one used up each time the
+ * boundary they run in ends. One nobody uses is a few lines of a file; a
+ * session that has used them all is started again, on all of them.
+ */
+const ENVIRONMENTS = 16;
+
+/** The ids of workspace `workspace`'s execution environments, in the order a session uses them. */
+export const environmentIds = (workspace: string): string[] =>
+  Array.from({ length: ENVIRONMENTS }, (_, at) =>
+    at === 0 ? `cawco-${workspace}` : `cawco-${workspace}-${at + 1}`
+  );
 
 /**
- * Workspace `workspace`'s execution environment: its executor (`exec
- * --claude`, which hands its stdin to the command, as a Claude session's
- * stdio MCP servers get theirs: boundary/exec.ts `execScript`) running
- * `codex exec-server --listen stdio` inside the boundary. Every shell
- * command, file edit and picture read of a thread in it runs there, and a
- * subagent's too (C-a2, C-j, C-v).
+ * How long Codex waits for an environment's first answer, in seconds. Its
+ * own 10 give up on one whose executor waits for a boundary being replaced,
+ * for good. The executor gives up by itself on a boundary that doesn't come
+ * (boundary/exec.ts `restartWait`), so this only has to outlast a start.
  */
-export const workspaceEnvironment = (
+const ENVIRONMENT_START_SEC = 600;
+
+/**
+ * Workspace `workspace`'s execution environments, all alike: its executor
+ * (`exec --claude`, which hands its stdin to the command, as a Claude
+ * session's stdio MCP servers get theirs: boundary/exec.ts `execScript`)
+ * running `codex exec-server --listen stdio` inside the boundary. Every shell
+ * command, file edit and picture read of a thread in it runs there, and a
+ * subagent's too (C-a2, C-j, C-v). Codex starts one as a turn first uses it,
+ * and never twice.
+ */
+export const workspaceEnvironments = (
   workspace: string,
   exec: string,
   codex: string
-): CodexEnvironment => ({
-  id: environmentId(workspace),
-  program: exec,
-  args: ["--claude", `${shellQuote(codex)} exec-server --listen stdio`],
-});
+): CodexEnvironment[] =>
+  environmentIds(workspace).map((id) => ({
+    id,
+    program: exec,
+    args: ["--claude", `${shellQuote(codex)} ${EXEC_SERVER}`],
+  }));
 
 /** Per home, the writes in flight, so two starts never interleave one file's read and write. */
 const writing = makeKeyedLock<string>();
@@ -367,6 +388,7 @@ const writeEnvironments = async (
         id: one.id,
         program: one.program,
         args: [...one.args],
+        initialize_timeout_sec: ENVIRONMENT_START_SEC,
       })),
     }),
     { mode: 0o600 }

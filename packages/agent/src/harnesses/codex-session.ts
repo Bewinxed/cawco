@@ -138,10 +138,9 @@ import {
   codexEnv,
   codexSignedInAccounts,
   codexToStart,
-  environmentId,
   prepareHome,
   refuseCodexSignIn,
-  workspaceEnvironment,
+  workspaceEnvironments,
 } from "./codex-home";
 import {
   type CodexHeld,
@@ -157,6 +156,7 @@ import {
   toolResultOf,
   toolUseOf,
 } from "./codex-items";
+import { type CodexPlace, codexPlace } from "./codex-place";
 import type { JsonValue } from "./codex-protocol/json.gen";
 import type { ReasoningEffort } from "./codex-protocol/root.gen";
 import type * as V2 from "./codex-protocol/v2.gen";
@@ -641,9 +641,15 @@ class CodexSession implements HarnessSession {
   #seq = 0;
   /** Set while the session is taken back. */
   #recall: Recall | undefined;
-  /** Where the session stands: installed by the supervisor yet, its app-server ended or stopped. */
-  readonly #state: { exited: boolean; ready: boolean } = {
+  /**
+   * Where the session stands: installed by the supervisor yet, its app-server
+   * ended or stopped, nothing left to run its commands in (then it is started
+   * again at rest, {@link #askRelaunch}, and no turn runs on, {@link
+   * #startAgain}).
+   */
+  readonly #state: { exited: boolean; placeless: boolean; ready: boolean } = {
     exited: false,
+    placeless: false,
     ready: false,
   };
   /** Frames said before the supervisor installed this session, in order. */
@@ -706,6 +712,10 @@ class CodexSession implements HarnessSession {
   readonly #owesEnd: boolean;
   /** Its hook, answered here (codex-hook.ts); none for a session taken back that a build before the hook started, which is relaunched at rest onto one ({@link askRelaunch}). */
   readonly #hook: CodexHook | undefined;
+  /** Where its commands run (codex-place.ts); none for a session with no boundary. */
+  readonly #place: CodexPlace | undefined;
+  /** Why this agent ended its app-server in its turn, for the hub to start it again ({@link #startAgain}). */
+  #startsAgain: Error | undefined;
   /** The line Codex's ask came in on, for the seq its frame is said under. */
   #lineSeq = 0;
 
@@ -753,6 +763,20 @@ class CodexSession implements HarnessSession {
       request: (message) => this.#asked(message),
       earlier: (answer) => this.#answeredEarlier(answer),
     });
+    this.#place =
+      ctx.boundary && ctx.workspace
+        ? codexPlace({
+            cwd: ctx.cwd,
+            instanceId: ctx.instanceId,
+            lost: () => this.#lostPlace(),
+            peer: this.#peer,
+            running: () => this.#runningCommands(),
+            tell: (words) => this.#tell(words),
+            thread: () => this.thread,
+            turn: () => this.#turn,
+            workspace: ctx.workspace,
+          })
+        : undefined;
   }
 
   /** One line the app-server wrote, once. */
@@ -779,7 +803,9 @@ class CodexSession implements HarnessSession {
             const why = new Error(
               `Codex's app-server ended (${code ?? signal})${stderr ? `: ${stderr.trim()}` : ""}`
             );
-            if (signal) {
+            if (this.#startsAgain) {
+              ctx.died?.(undefined, this.#startsAgain);
+            } else if (signal) {
               ctx.died?.(signal, why);
             } else {
               ctx.failed(why);
@@ -787,6 +813,7 @@ class CodexSession implements HarnessSession {
           }
           this.#state.exited = true;
           this.#peer.close(new Error("Codex's app-server ended"));
+          this.#place?.close();
           this.#unread.clear();
           const thread = this.sessionId;
           if (thread && runningCalls.get(thread) === this.#calls) {
@@ -854,19 +881,26 @@ class CodexSession implements HarnessSession {
       this.#say(seq, message);
     }
     this.#askRelaunch();
+    if (this.#state.placeless && this.#turn !== undefined) {
+      this.#startAgain();
+    }
   }
 
   /**
    * Asks the hub to relaunch the session onto this agent's MCP gateway
    * (core `GATEWAY_RELAUNCH`) when its thread's config names another port,
    * other fleet servers than the fleet has now, or no hook of CawCo's: Codex
-   * fixes a thread's MCP servers and hooks as it starts. At the attach when no turn runs and as each turn
-   * ends, as a Claude Code session asks; the hub relaunches it only while it
-   * is idle.
+   * fixes a thread's MCP servers and hooks as it starts; or when nothing is
+   * left to run its commands in ({@link #lostPlace}). At the attach when no
+   * turn runs and as each turn ends, as a Claude Code session asks; the hub
+   * relaunches it only while it is idle.
    */
   #askRelaunch(): void {
     if (
-      (this.#movedFrom !== undefined || this.#mcp.stale || !this.#hook) &&
+      (this.#movedFrom !== undefined ||
+        this.#mcp.stale ||
+        !this.#hook ||
+        this.#state.placeless) &&
       this.#resting &&
       this.#state.ready &&
       !this.#state.exited
@@ -875,17 +909,63 @@ class CodexSession implements HarnessSession {
     }
   }
 
-  /**
-   * The execution environment a workspace session's every turn names: its
-   * boundary's (C-a3). Named on each turn as well as at the start, so a
-   * thread resumed or forked, which takes no environment as it opens, runs
-   * its first turn in it too. None for a session with no boundary.
-   */
-  #environments(): V2.TurnEnvironmentParams[] | undefined {
-    const ctx = this.#ctx;
-    return ctx.boundary && ctx.workspace
-      ? [{ environmentId: environmentId(ctx.workspace), cwd: ctx.cwd }]
-      : undefined;
+  /** Nothing is left to run its commands in (codex-place.ts): a turn that runs is not left to run on, and at rest it asks for its relaunch. One not attached yet does either as it is ({@link attached}). */
+  #lostPlace(): void {
+    this.#state.placeless = true;
+    if (this.#turn !== undefined && this.#state.ready) {
+      this.#startAgain();
+    } else {
+      this.#askRelaunch();
+    }
+  }
+
+  /** Ends its app-server in its turn: the hub starts the session again on its conversation, with the turn this cut and what it never read. */
+  #startAgain(): void {
+    if (this.#startsAgain || this.#state.exited) {
+      return;
+    }
+    this.#startsAgain = new Error(codexWords.noBoundary);
+    this.#client
+      .signal(this.#procId, "SIGKILL")
+      .catch((error: unknown) =>
+        console.warn(
+          `[codex] ${this.#ctx.instanceId}: its app-server, with nothing to run its commands in, was not ended: ${error instanceof Error ? error.message : String(error)}`
+        )
+      );
+  }
+
+  /** The commands that run now, its subagents' and those past their turn among them. */
+  #runningCommands(): string[] {
+    const running = new Map(this.#terminals);
+    for (const { item } of this.#calls.values()) {
+      if (item.type === "commandExecution") {
+        running.set(item.id, item.command);
+      }
+    }
+    return [...running.values()];
+  }
+
+  /** CawCo's words for its model: steered into the turn that runs, else for its next to read. */
+  async #tell(words: string): Promise<void> {
+    const thread = this.sessionId;
+    if (!thread) {
+      return;
+    }
+    const turn = this.#turn;
+    if (turn !== undefined) {
+      const read = await this.#steerWords(
+        { threadId: thread, turnId: turn },
+        words
+      ).then(
+        () => true,
+        // It ended meanwhile, or is one that takes no words (a compaction).
+        () => false
+      );
+      if (read) {
+        return;
+      }
+    }
+    await this.#inject(thread, reminderOf(words));
   }
 
   /** The handshake, then the thread: started, resumed, or forked off a stored one. */
@@ -893,7 +973,9 @@ class CodexSession implements HarnessSession {
     await this.#peer.handshake();
     const model = codexModelOf(launch.model);
     const ctx = this.#ctx;
-    const environments = this.#environments();
+    // Named on each turn as well as here: a thread resumed or forked takes no
+    // environment as it opens, and its first turn runs in its boundary too.
+    const environments = this.#place?.environments();
     const settings = {
       cwd: ctx.cwd,
       approvalPolicy: CODEX_MODES[this.#mode].approval,
@@ -1086,6 +1168,7 @@ class CodexSession implements HarnessSession {
         { threadId: thread.id },
         { inOrder: (held) => this.#caughtUp(held, recall, gap) }
       );
+      await this.#place?.takenBack();
       return;
     }
     await this.#peer.request(
@@ -1103,6 +1186,7 @@ class CodexSession implements HarnessSession {
       },
       { inOrder: (resumed) => this.#caughtUp(resumed, recall, gap) }
     );
+    await this.#place?.takenBack();
   }
 
   /**
@@ -1264,13 +1348,36 @@ class CodexSession implements HarnessSession {
       this.#erred(message.params);
     } else if (message.method === "serverRequest/resolved") {
       this.#resolvedElsewhere(message.params.requestId);
+    } else if (message.method === "thread/environment/disconnected") {
+      this.#lostEnvironment(message.params);
+    }
+  }
+
+  /** The environment its commands ran in ended, its boundary's end or its own. */
+  #lostEnvironment({
+    environmentId,
+    threadId,
+  }: V2.EnvironmentConnectionNotification): void {
+    if (threadId !== this.sessionId) {
+      return;
+    }
+    if (this.#recall) {
+      this.#place?.wasDisconnected();
+    } else {
+      this.#place?.disconnected(environmentId);
     }
   }
 
   #turnStarted(threadId: string, turn: string): void {
-    if (threadId !== this.sessionId) {
-      return;
+    if (threadId === this.sessionId) {
+      this.#ownTurnStarted(turn);
     }
+    if (!this.#recall) {
+      this.#place?.turnStarted(threadId, turn);
+    }
+  }
+
+  #ownTurnStarted(turn: string): void {
     this.#turn = turn;
     this.#resting = false;
     this.#turnStartTokens = this.#tokens?.total;
@@ -1910,13 +2017,16 @@ class CodexSession implements HarnessSession {
   }
 
   /** CawCo's words steered into the turn an ask came from, as a reminder a transcript folds; nothing for an ask tied to no turn. */
-  async #steerWords(ask: ParkedAsk, words: string): Promise<void> {
-    if (ask.turnId === null) {
+  async #steerWords(
+    { threadId, turnId }: Pick<ParkedAsk, "threadId" | "turnId">,
+    words: string
+  ): Promise<void> {
+    if (turnId === null) {
       return;
     }
     await this.#peer.request("turn/steer", {
-      threadId: ask.threadId,
-      expectedTurnId: ask.turnId,
+      threadId,
+      expectedTurnId: turnId,
       input: [{ type: "text", text: reminderOf(words), text_elements: [] }],
     });
   }
@@ -2054,7 +2164,13 @@ class CodexSession implements HarnessSession {
       { type: "text", text: words, text_elements: [] },
       ...preloads,
     ];
+    if (this.#place && !(await this.#place.ready())) {
+      // Left unread, so it goes to the process that comes after this one.
+      this.#startAgain();
+      return;
+    }
     const turn = this.#turn;
+    const environments = this.#place?.environments();
     const send = { as: "turn", uuid } as const;
     const sent = turn
       ? this.#peer.request(
@@ -2079,9 +2195,7 @@ class CodexSession implements HarnessSession {
               ? { model: codexModelOf(this.#model)?.id }
               : {}),
             ...(this.#effort ? { effort: this.#effort } : {}),
-            ...(this.#environments()
-              ? { environments: this.#environments() }
-              : {}),
+            ...(environments ? { environments } : {}),
           },
           { send }
         );
@@ -2147,6 +2261,7 @@ class CodexSession implements HarnessSession {
     await this.interrupt().catch(() => undefined);
     this.#state.exited = true;
     this.#peer.close(new Error("the session was stopped"));
+    this.#place?.close();
     this.#letHookGo();
     await this.#client.stdinEnd(this.#procId);
   }
@@ -2602,9 +2717,11 @@ export const spawnCodex = async (
     ...(ctx.boundary && ctx.workspace
       ? {
           untrust: [ctx.cwd],
-          environments: [
-            workspaceEnvironment(ctx.workspace, ctx.boundary.exec, codex.bin),
-          ],
+          environments: workspaceEnvironments(
+            ctx.workspace,
+            ctx.boundary.exec,
+            codex.bin
+          ),
         }
       : {}),
   });

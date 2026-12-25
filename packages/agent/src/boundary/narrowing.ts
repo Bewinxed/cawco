@@ -14,7 +14,13 @@ import type { NarrowCause } from "./decisions";
 import { walls } from "./outer";
 import { type Seen, snapshot } from "./place-guard";
 import { pathsOf } from "./plan";
-import { commandsIn, inTree, type Work, workProcesses } from "./processes";
+import {
+  commandsIn,
+  commandsOfWork,
+  inTree,
+  type Work,
+  workProcesses,
+} from "./processes";
 import { listeners, type RunningSandbox } from "./sandboxes";
 import { serversIn } from "./servers";
 import {
@@ -317,7 +323,8 @@ const nsPids = async (pid: number): Promise<number[]> =>
 /**
  * What the work of workspace `id`'s generation `boundary` runs now, as
  * processes.ts `busyOld` counts it: the processes the rest descend from (the work's
- * roots), as its commands saw them. Linux: each pid in the sandbox's own pid
+ * roots), a command's own rather than what runs it (processes.ts
+ * `commandsOfWork`), as its commands saw them. Linux: each pid in the sandbox's own pid
  * namespace; macOS: the processes that answer to that generation's name,
  * its runner aside ({@link answering}).
  */
@@ -335,6 +342,7 @@ export const workIn = async (
   return await Promise.all(
     work
       .filter((one) => !pids.has(one.ppid))
+      .flatMap((one) => commandsOfWork(work, one))
       .map(async (one) => ({
         pid: level > 0 ? ((await nsPids(one.pid))[level] ?? one.pid) : one.pid,
         command: cutShort(one.command, COMMAND_SAID),

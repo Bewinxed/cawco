@@ -194,7 +194,8 @@ export const COMPACT_RELAUNCH = "compact_relaunch";
  * handed agy its MCP servers off the session's gate, with their own headers
  * (core harness/agy-host-state.ts `gated`); or a session whose harness fixes
  * its servers as it starts, once the fleet's changed (agent
- * started-mcp.ts). Said at the attach when no turn is running,
+ * started-mcp.ts); or a Codex session with nothing left to run its commands
+ * in (agent codex-place.ts). Said at the attach when no turn is running,
  * and at each of its turns' ends; the hub relaunches it onto its
  * conversation between turns, as for {@link BOUNDARY_RELAUNCH}, and the new
  * process names the gateway's port. It never reaches a screen.

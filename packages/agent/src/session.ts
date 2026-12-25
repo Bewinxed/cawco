@@ -3962,14 +3962,11 @@ export class SessionSupervisor {
           this.#endedHere(instanceId, error);
           return;
         }
-        // The process this runs now, killed by nothing of this daemon's: the
-        // hub starts it again with its turn. One killed before it was this
+        // The process this runs now, one an earlier agent started and this one
+        // took back among them, killed by nothing of this daemon's: the hub
+        // starts it again with its turn. One killed before it was this
         // daemon's to run died as a failure does.
-        if (
-          recovery ||
-          !session ||
-          this.#live.sessions.get(instanceId) !== session
-        ) {
+        if (!session || this.#live.sessions.get(instanceId) !== session) {
           if (recovery) {
             this.#failures.set(instanceId, String(error));
           } else {

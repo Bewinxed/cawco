@@ -36,7 +36,7 @@ import {
 
 /**
  * What a Codex session runs its commands through in a boundary, as its
- * command line ends (harnesses/codex-home.ts `workspaceEnvironment`): one
+ * command line ends (harnesses/codex-home.ts `workspaceEnvironments`): one
  * server, started through the executor, as long as the session's process
  * lives. Its commands run below it, each in a group of its own.
  */
@@ -45,6 +45,26 @@ export const EXEC_SERVER = "exec-server --listen stdio";
 /** Whether `command` is a {@link EXEC_SERVER}, or the executor that runs it. */
 export const isExecServer = (command: string): boolean =>
   command.endsWith(` ${EXEC_SERVER}`);
+
+/** The shells between the runner and a command: its request's subshell, and the one that runs it (runner.ts `runnerText`). */
+const RUNS_COMMAND =
+  /--norc --noprofile -c (?:fifo=\$1\b|set -- "\$1" "\$CAWCO_SEARCHABLE_PATH")/u;
+/** What copies a command's streams there, by its command line. */
+const COPIES_STREAM = /^cat(?: \S+\/\.run\.[^/\s]+\/in)?$/u;
+
+/**
+ * The commands `one` stands for: itself, or, where it only runs commands (the
+ * runner's shells for one, a {@link EXEC_SERVER}), those below it in `seen`.
+ */
+export const commandsOfWork = (seen: readonly Seen[], one: Seen): Seen[] =>
+  RUNS_COMMAND.test(one.command) || isExecServer(one.command)
+    ? seen
+        .filter(
+          (child) =>
+            child.ppid === one.pid && !COPIES_STREAM.test(child.command)
+        )
+        .flatMap((child) => commandsOfWork(seen, child))
+    : [one];
 
 /**
  * Linux: `inner`, the sandbox's init, and every process that descends from
