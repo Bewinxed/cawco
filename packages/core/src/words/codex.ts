@@ -1,9 +1,25 @@
+import { leakWords } from "./leaks";
+
 /** What a person or a session's model reads of a Codex session, beside the words every harness shares. */
 export const codexWords = {
   /** The boundary the session's commands run in stopped and another runs: the commands that went with it. */
   boundaryBack: (commands: readonly string[]) => {
     const it = commands.length === 1 ? "it" : "them";
     return `cawco: this workspace's boundary stopped and another was started, so what ran in it was cut off: ${commands.map((command) => `\`${command}\``).join(", ")}. Start ${it} again if you still need ${it}.`;
+  },
+  /**
+   * How a command that has to last is run, in a session's instructions. Codex
+   * ends what a command leaves behind it (openai/codex#70729, #10860), and
+   * without a terminal a command it keeps can be lost while the model looks
+   * at a picture (openai/codex#46702).
+   */
+  longCommands: `# Commands that keep running
+
+Codex ends what a command leaves running behind it, so a job started with \`&\`, \`nohup\` or \`disown\` dies soon after its command returns. Run a dev server, a watcher, or a long build or test run as the \`exec_command\` itself, with \`tty: true\`. It returns a \`session_id\` and keeps running, past the end of your turn too, until it ends or this session does. Read it with \`write_stdin\`. If it ends while you are idle, that starts your next turn, with its output.`,
+  /** A command of the session's left processes running behind it: what {@link leakWords.left} says, and what lasts in Codex instead. */
+  leftBehind: (count: number, named: string, more: number, where: string) => {
+    const it = count === 1 ? "it" : "them";
+    return `${leakWords.leftStill(count, named, more, where)} Codex doesn't keep ${it}: most of what a command leaves behind it ends within 80 seconds, and it never lists the rest. If you need ${it}, run ${count === 1 ? "that command" : "each command"} again as the \`exec_command\` itself, with \`tty: true\` and no \`&\`, \`nohup\` or \`disown\`: it returns a \`session_id\`, keeps running after your turn, and \`write_stdin\` reads it. If not, end ${it}.`;
   },
   /** Why a session's process was ended and started again: its next one runs commands. */
   noBoundary:

@@ -129,9 +129,14 @@ const CHILDREN_GROUPS = ["/children", "/children/workspaces"];
 const NS_PID = /^NSpid:\s*(.+)$/mu;
 const BLANKS = /\s+/u;
 
+/** What a session is told of what its commands left running. */
+type LeftWords = typeof leakWords.left;
+
 /** Who a keeper child's leaks are told to, and where its processes run. */
 interface LeakTarget {
   instanceIds: string[];
+  /** What each of them is told of a leftover, where its harness has words of its own (`Harness.leftBehind`). */
+  leftWords: ReadonlyMap<string, LeftWords>;
   /** The workspace whose boundary the child is, when it is one. */
   workspace?: string;
 }
@@ -299,7 +304,8 @@ interface Told {
   id: string;
   /** The processes it names, each by {@link keyOf}. */
   keys: string[];
-  words: string;
+  /** The words session `instanceId` reads. */
+  words: (instanceId?: string) => string;
 }
 
 /**
@@ -336,19 +342,20 @@ const climbed = async (
     shownPid(row.pid),
     whereOf(target, row.pid),
   ]);
+  const words = leakWords.memory(
+    command,
+    pid,
+    where,
+    gib(resident),
+    gib(first),
+    LOOK_MS / 1000,
+    gib(limit)
+  );
   return {
     id: `leak-memory-${key}-${height}`,
     found: { kind: "memory", command, resident: gib(resident) },
     keys: [key],
-    words: leakWords.memory(
-      command,
-      pid,
-      where,
-      gib(resident),
-      gib(first),
-      LOOK_MS / 1000,
-      gib(limit)
-    ),
+    words: () => words,
   };
 };
 
@@ -543,16 +550,18 @@ const leftovers = async (
       return `\`${command}\` (pid ${pid}, started ${minutes} min ago)`;
     })
   );
+  const where = await whereOf(target, root.pid);
   return {
     id: `leak-left-${due.map(keyOf).join(",")}`,
     found: { kind: "left", count: due.length },
     keys: due.map(keyOf),
-    words: leakWords.left(
-      due.length,
-      named.join(", "),
-      due.length - named.length,
-      await whereOf(target, root.pid)
-    ),
+    words: (instanceId = "") =>
+      (target.leftWords.get(instanceId) ?? leakWords.left)(
+        due.length,
+        named.join(", "),
+        due.length - named.length,
+        where
+      ),
   };
 };
 
@@ -588,7 +597,7 @@ interface LeakOptions {
   ) => Promise<Sandbox | undefined>;
   targetOf: (procId: string, pid: number) => LeakTarget;
   tell: (
-    instanceIds: string[],
+    instanceId: string,
     id: string,
     words: string,
     found: LeakFound
@@ -684,14 +693,16 @@ const lookAtChild = async (
   for (const found of [...memory, left]) {
     if (found) {
       console.warn(
-        `[leaks] ${child.procId}: ${found.words} (told ${child.target.instanceIds.join(", ")})`
+        `[leaks] ${child.procId}: ${found.words()} (told ${child.target.instanceIds.join(", ")})`
       );
-      options.tell(
-        child.target.instanceIds,
-        found.id,
-        found.words,
-        found.found
-      );
+      for (const instanceId of child.target.instanceIds) {
+        options.tell(
+          instanceId,
+          found.id,
+          found.words(instanceId),
+          found.found
+        );
+      }
       watching.open.set(found.id, {
         instanceIds: child.target.instanceIds,
         keys: found.keys,

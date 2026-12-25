@@ -683,6 +683,12 @@ class CodexSession implements HarnessSession {
   >();
   /** The commands it left running past its last turn, by item id ({@link #readTerminals}). */
   readonly #terminals = new Map<string, string>();
+  /** The commands CawCo ends itself, by item id: their ends begin no turn ({@link #tellEnded}). */
+  readonly #ending = new Set<string>();
+  /** Of {@link #ending}, those said ended as Codex ended them ({@link #endCommands}): an end Codex still says is not said twice. */
+  readonly #endSaid = new Set<string>();
+  /** What it is told of commands that ended while it was taken back, until it is attached. */
+  readonly #endedAway: string[] = [];
   /** {@link #terminals} as the hub last heard them ({@link #sayTerminals}); undefined until this agent said them. */
   #saidTerminals: string | undefined;
   /** Sends handed to Codex it has not taken up yet, by uuid, each with its words as Codex has them; none for one an agent before this one handed. */
@@ -890,6 +896,7 @@ class CodexSession implements HarnessSession {
     for (const { seq, message } of this.#early.splice(0)) {
       this.#say(seq, message);
     }
+    this.#tellEndedAway();
     this.#askRelaunch();
     if (this.#state.placeless && this.#turn !== undefined) {
       this.#startAgain();
@@ -959,6 +966,13 @@ class CodexSession implements HarnessSession {
       );
   }
 
+  /** Its own commands that run now, by item id: the end of each starts a turn once none runs ({@link #tellEnded}). */
+  #ownCommands(): string[] {
+    return [...this.#calls.values()].flatMap(({ item, parent }) =>
+      item.type === "commandExecution" && parent === null ? [item.id] : []
+    );
+  }
+
   /** The commands that run now, its subagents' and those past their turn among them. */
   #runningCommands(): string[] {
     const running = new Map(this.#terminals);
@@ -990,7 +1004,7 @@ class CodexSession implements HarnessSession {
         return;
       }
     }
-    await this.#inject(thread, reminderOf(words));
+    await this.#inject(thread, () => Promise.resolve(reminderOf(words)));
   }
 
   /** The handshake, then the thread: started, resumed, or forked off a stored one. */
@@ -1516,7 +1530,7 @@ class CodexSession implements HarnessSession {
 
   #itemCompleted(item: V2.ThreadItem, threadId: string): void {
     const parent = this.#parent(threadId);
-    if (parent === undefined) {
+    if (parent === undefined || this.#endSaid.delete(item.id)) {
       return;
     }
     const timestamp =
@@ -1571,6 +1585,7 @@ class CodexSession implements HarnessSession {
 
   /** A command of its own ended; one that ran on past its turn (`background`, or ended at rest) is its transcript's row too, the one a stored read gives it (codex-items.ts `backgroundEnd`). */
   #commandEnded(item: CommandItem, background: boolean): void {
+    const ending = this.#ending.delete(item.id);
     if (!(background || this.#resting)) {
       return;
     }
@@ -1580,7 +1595,7 @@ class CodexSession implements HarnessSession {
     });
     this.#sayTerminals();
     if (!this.#heard()) {
-      this.#tellEnded(item);
+      this.#tellEnded(item, ending);
     }
   }
 
@@ -1604,27 +1619,92 @@ class CodexSession implements HarnessSession {
   }
 
   /**
-   * A command that ran on past its turn has ended with none running: put
-   * into the thread's history for its next turn. Codex keeps what the
+   * A command that ran on past its turn has ended with none running: a turn
+   * begins on what it printed, as Claude Code begins one, so a session that
+   * waits on a build or a test run goes on with it. Codex keeps what the
    * command printed for a poll of its terminal and never tells the model it
    * ended (core `unified_exec/async_watcher.rs`: its end is an event for the
-   * client alone).
+   * client alone). One CawCo ended (`ending`, {@link #ending}) is put into
+   * the thread's history for its next turn instead.
    */
-  #tellEnded(item: CommandItem): void {
+  #tellEnded(item: CommandItem, ending: boolean): void {
     const thread = this.sessionId;
     if (!(thread && this.#resting) || this.#state.exited) {
       return;
     }
-    const code = item.exitCode === null ? "" : `Exit code ${item.exitCode}\n`;
-    const ended = workWords.commandEnded(
+    // A command Codex ended has no code of its own: none, or -1.
+    const code =
+      item.exitCode === null || item.exitCode < 0
+        ? ""
+        : `Exit code ${item.exitCode}\n`;
+    const words = workWords.commandEnded(
       item.command,
       `${code}${outputTail(item.aggregatedOutput ?? "")}`
     );
-    this.#inject(thread, () => Promise.resolve(ended)).catch((error: unknown) =>
+    if (this.#recall) {
+      this.#endedAway.push(words);
+      return;
+    }
+    this.#saying(
+      ending
+        ? this.#inject(thread, () => Promise.resolve(words))
+        : this.#beginTurn(thread, words),
+      `command ${item.id} ended`
+    );
+  }
+
+  /** What ended while it was taken back, said now that the hub hears its turns. */
+  #tellEndedAway(): void {
+    const thread = this.sessionId;
+    const words = this.#endedAway.splice(0).join("\n\n");
+    if (thread && words) {
+      this.#saying(this.#beginTurn(thread, words), "its commands ended");
+    }
+  }
+
+  /** `said`, what its model is told of `what`; a failure is said in the log. */
+  #saying(said: Promise<unknown>, what: string): void {
+    said.catch((error: unknown) =>
       console.warn(
-        `[codex] ${this.#ctx.instanceId}: its next turn isn't told that command ${item.id} ended: ${error instanceof Error ? error.message : String(error)}`
+        `[codex] ${this.#ctx.instanceId}: its model isn't told that ${what}: ${error instanceof Error ? error.message : String(error)}`
       )
     );
+  }
+
+  /** A turn of its own begun on CawCo's `words`, behind the sends before them; for its next turn to read where one runs or is about to, or where it can run no command. */
+  async #beginTurn(thread: string, words: string): Promise<void> {
+    const begun = await this.#handed.run(async () => {
+      const free =
+        this.#turn === undefined &&
+        this.#unread.size === 0 &&
+        ((await this.#place?.ready()) ?? true);
+      if (free) {
+        await this.#peer.request(
+          "turn/start",
+          this.#turnParams(thread, [
+            { type: "text", text: reminderOf(words), text_elements: [] },
+          ])
+        );
+      }
+      return free;
+    });
+    if (!begun) {
+      await this.#inject(thread, () => Promise.resolve(words));
+    }
+  }
+
+  /** What a turn begun with `input` runs under. */
+  #turnParams(thread: string, input: V2.UserInput[]) {
+    const model = codexModelOf(this.#model)?.id;
+    return {
+      threadId: thread,
+      input,
+      approvalPolicy: CODEX_MODES[this.#mode].approval,
+      approvalsReviewer: REVIEWER,
+      ...(model ? { model } : {}),
+      ...(this.#effort ? { effort: this.#effort } : {}),
+      environments: this.#environments(),
+    };
   }
 
   /** An answer, or its thinking, written whole. */
@@ -1707,7 +1787,11 @@ class CodexSession implements HarnessSession {
       ...(failed && info && codexFault(info) ? { providerFault: true } : {}),
       ...(last ? { contextTokens: last.inputTokens } : {}),
       ...(turn.status === "interrupted" ? { stop_reason: "interrupted" } : {}),
-      wakes: { background: 0 },
+      // An interrupt ends what it runs ({@link interrupt}).
+      wakes: {
+        background:
+          turn.status === "interrupted" ? 0 : this.#ownCommands().length,
+      },
       ...(this.sessionId ? { session_id: this.sessionId } : {}),
     });
   }
@@ -2206,18 +2290,7 @@ class CodexSession implements HarnessSession {
         )
       : this.#peer.request(
           "turn/start",
-          {
-            threadId: thread,
-            input,
-            clientUserMessageId: uuid,
-            approvalPolicy: CODEX_MODES[this.#mode].approval,
-            approvalsReviewer: REVIEWER,
-            ...(codexModelOf(this.#model)
-              ? { model: codexModelOf(this.#model)?.id }
-              : {}),
-            ...(this.#effort ? { effort: this.#effort } : {}),
-            environments: this.#environments(),
-          },
+          { ...this.#turnParams(thread, input), clientUserMessageId: uuid },
           { send }
         );
     sent.catch((error: unknown) => this.#refusedSend(uuid, error));
@@ -2272,10 +2345,60 @@ class CodexSession implements HarnessSession {
     if (!threadId) {
       return;
     }
-    if (turnId) {
-      await this.#peer.request("turn/interrupt", { threadId, turnId });
+    await this.#endCommands(threadId, async () => {
+      if (turnId) {
+        await this.#peer.request("turn/interrupt", { threadId, turnId });
+      }
+    });
+  }
+
+  /**
+   * Every command it runs ended, once `first` is done, and none of their ends
+   * begins a turn. Codex ends a terminal it cleans and says no more of it
+   * (0.180.0: no `item/completed`), so the end of each it no longer lists is
+   * said here: held as running, it kept the session from sleeping for good.
+   */
+  async #endCommands(
+    threadId: string,
+    first: () => Promise<void> = () => Promise.resolve()
+  ): Promise<void> {
+    for (const id of this.#ownCommands()) {
+      this.#ending.add(id);
     }
+    await first();
     await this.#peer.request("thread/backgroundTerminals/clean", { threadId });
+    const { data } = await this.#peer.request(
+      "thread/backgroundTerminals/list",
+      { threadId }
+    );
+    const listed = new Set(data.map(({ itemId }) => itemId));
+    for (const id of this.#ownCommands()) {
+      const item = this.#calls.get(id)?.item;
+      if (
+        item?.type === "commandExecution" &&
+        this.#ending.has(id) &&
+        !listed.has(id)
+      ) {
+        this.#itemCompleted(
+          {
+            ...item,
+            completedAtMs: Date.now(),
+            exitCode: null,
+            status: "failed",
+          },
+          threadId
+        );
+        this.#endSaid.add(id);
+      }
+    }
+    this.#listedTerminals({ data, nextCursor: null });
+  }
+
+  /** {@link HarnessSession.endBackground}. */
+  async endBackground(): Promise<void> {
+    if (this.sessionId && !this.#state.exited) {
+      await this.#endCommands(this.sessionId);
+    }
   }
 
   async stop(): Promise<void> {
@@ -2365,10 +2488,16 @@ class CodexSession implements HarnessSession {
     if (!threadId) {
       return;
     }
-    const { data } = await this.#peer.request(
+    // Read in the output's order, so an end said behind the answer is of a
+    // command it lists.
+    await this.#peer.request(
       "thread/backgroundTerminals/list",
-      { threadId }
+      { threadId },
+      { inOrder: (listed) => this.#listedTerminals(listed) }
     );
+  }
+
+  #listedTerminals({ data }: V2.ThreadBackgroundTerminalsListResponse): void {
     // A turn since then ends with a reading of its own.
     if (this.#turn === undefined) {
       this.#terminals.clear();
@@ -2571,21 +2700,21 @@ class CodexSession implements HarnessSession {
  * A session's developer instructions (thread/start `developerInstructions`,
  * C-g): the fleet's memory, the memory placed at its folder, and the hub's
  * documents for it, each headed by its path, as pi's loader takes them
- * (pi-runtime.ts `loaderSources`). A clean session takes none: with no
- * project AGENTS.md and no skills in its prompt either, Codex starts it
- * clean (C-o).
+ * (pi-runtime.ts `loaderSources`), then how a command that has to last is
+ * run in Codex, for a session that has its shell. That one alone for a clean
+ * session: with no project AGENTS.md and no skills in its prompt either,
+ * Codex starts it clean (C-o).
  */
 const instructionsOf = async (
   spec: SpawnPayload,
   cwd: string
 ): Promise<string | undefined> => {
-  if (spec.clean === true) {
-    return;
-  }
-  const parts = await sessionMemory(spec, cwd);
-  return parts.length > 0
-    ? parts.map(({ path, content }) => `# ${path}\n\n${content}`).join("\n\n")
-    : undefined;
+  const memory = spec.clean === true ? [] : await sessionMemory(spec, cwd);
+  const parts = [
+    ...memory.map(({ path, content }) => `# ${path}\n\n${content}`),
+    ...(codexDenials(spec).shell ? [] : [codexWords.longCommands]),
+  ];
+  return parts.length > 0 ? parts.join("\n\n") : undefined;
 };
 
 /**

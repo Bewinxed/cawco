@@ -1006,10 +1006,22 @@ export class SessionSupervisor {
     onCatalogMoved((moved) => this.#catalogMoved(moved));
     keeperLimits.on("limit", (message) => this.#limitReached(message));
     watchLeaks({
-      targetOf: (procId, pid) => this.#touched(procId, pid),
+      targetOf: (procId, pid) => {
+        const touched = this.#touched(procId, pid);
+        return {
+          ...touched,
+          leftWords: new Map(
+            touched.instanceIds.flatMap((instanceId) => {
+              const harness = this.#placed.get(instanceId)?.harness;
+              const words = harness && this.#harnesses.of(harness)?.leftBehind;
+              return words ? [[instanceId, words] as const] : [];
+            })
+          ),
+        };
+      },
       sandboxOf,
-      tell: (instanceIds, id, content, found) =>
-        this.#leakFound(instanceIds, id, content, found),
+      tell: (instanceId, id, content, found) =>
+        this.#leakFound(instanceId, id, content, found),
       ended: (instanceIds, id) => this.#leakEnded(instanceIds, id),
     });
     every(
@@ -4590,18 +4602,16 @@ export class SessionSupervisor {
    * hub, and on the next connection when this one is down.
    */
   #leakFound(
-    instanceIds: string[],
+    instanceId: string,
     id: string,
     content: string,
     found: LeakFound
   ): void {
-    for (const instanceId of instanceIds) {
-      this.#sayToSession(
-        instanceId,
-        { subtype: LEAK_FOUND, uuid: id, content, leak: found },
-        this.#placed.get(instanceId)?.harness
-      );
-    }
+    this.#sayToSession(
+      instanceId,
+      { subtype: LEAK_FOUND, uuid: id, content, leak: found },
+      this.#placed.get(instanceId)?.harness
+    );
   }
 
   /**
@@ -5534,6 +5544,9 @@ export class SessionSupervisor {
         instanceId,
         why === "interrupted" ? "tasks" : undefined
       );
+      if (why === "finished") {
+        await this.#live.sessions.get(instanceId)?.endBackground?.();
+      }
       const { ended, left } = await endSessionWork(
         [instanceId, ...this.#kept.formerOf(instanceId)],
         workspace,
