@@ -566,7 +566,7 @@ const SCHEMAS = {
   cloneHolding: tuple([named]),
   placePush: tuple([absolute, named, maybe(boolean())]),
   workspaceChanges: tuple([WorkspaceRef]),
-  workspaceLand: tuple([WorkspaceRef, texts]),
+  workspaceLand: tuple([WorkspaceRef, texts, maybe(text)]),
   workspaceBoundary: tuple([WorkspaceRef]),
   workspaceArchive: tuple([WorkspaceArchive]),
   workspaceDiscard: tuple([WorkspaceArchive]),

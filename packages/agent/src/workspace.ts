@@ -3359,19 +3359,36 @@ export const workspaceChanges = async (
 ): Promise<WorkspaceChanges> =>
   await readChanges(workspace.id, await folderLayer(workspace));
 
+/** One landing at a time per workspace: a hub that started again asks for one the hub before it had under way, and is answered once that has ended, with what it did. */
+const landing = makeKeyedLock<string>();
+
 /**
  * {@link CONTROL_WORKSPACE_LAND}: a folder workspace's change set landed in
  * its folder by this agent, outside every wall (folder-landing.ts
  * `landChanges`). Its boundary and its session run on, as a repository's do
  * while the hub pushes its commits: the item has finished, and its delegate
- * waits on this landing's answer.
+ * waits on this landing's answer. `heard` is the last such answer the hub
+ * has; a hub from before it was asked says none, and is taken to have it.
  */
-export const workspaceLand = async (
+export const workspaceLand = (
   workspace: WorkspaceRef,
-  replace: readonly string[]
+  replace: readonly string[],
+  heard?: string | null
+): Promise<WorkspaceLanded> =>
+  landing.run(workspace.id, () => landNow(workspace, replace, heard));
+
+const landNow = async (
+  workspace: WorkspaceRef,
+  replace: readonly string[],
+  heard: string | null | undefined
 ): Promise<WorkspaceLanded> => {
   const layer = await folderLayer(workspace);
-  const result = await landChanges(workspace.id, layer, replace);
+  const result = await landChanges(
+    workspace.id,
+    layer,
+    replace,
+    heard === undefined ? (layer.said?.id ?? null) : heard
+  );
   const { changed, conflicts, kept, left, refused } = result;
   console.info(
     `[workspace] ${workspace.id}: ${changed.length} path(s) of its change set landed in ${layer.folder}${[

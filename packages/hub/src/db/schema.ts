@@ -1920,6 +1920,12 @@ export const workspaces = sqliteTable(
     tmp: text("tmp"),
     createdByInstanceId: sessionColumn("created_by_instance_id").notNull(),
     /**
+     * The last answer of its machine to a landing of its folder that the hub
+     * has: stored in its item's report, or sent back to its session (core
+     * `WorkspaceLanded.answer`). Null: none yet.
+     */
+    landingHeard: text("landing_heard"),
+    /**
      * The workspace whose landing gate step this one ran on another machine
      * (the iOS build on a Mac), cut by a hub before 2026-11-17. Read only by
      * the closer that lets those clones go as their machine registers

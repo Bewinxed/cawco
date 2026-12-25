@@ -69741,6 +69741,11 @@
             "description": "What the session is for, one line — a delegate's brief headline. Display\nonly.",
             "type": "string"
           },
+          "turnOpen": {
+            "description": "With {@link ingested}: the hub never heard the session's turn end (stream.ts `RegisterAckPayload.turnsOpen`).",
+            "const": true,
+            "type": "boolean"
+          },
           "useInstead": {
             "type": "object",
             "description": "The tool to use instead of one of {@link denyTools}, by that denied name\n(its type's `useInstead`): what a harness that refuses the call at call\ntime names in its refusal."
@@ -246713,6 +246718,9 @@
           },
           "kind": {
             "$ref": "#/components/schemas/WorkspaceKind"
+          },
+          "landingHeard": {
+            "type": "string"
           },
           "machineId": {
             "type": "string"

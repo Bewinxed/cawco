@@ -376,8 +376,10 @@ export const CONTROL_WORKSPACE_CHANGES = "workspaceChanges";
  * writes there or by `replace`, the paths where its own version takes the
  * folder's place; what is replaced is saved in a carry first. A control of
  * its own, so an agent from before it, which kept nothing of what it
- * replaced, lands nothing. Args `[WorkspaceRef, replace]`; answers
- * {@link WorkspaceLanded}.
+ * replaced, lands nothing. Args `[WorkspaceRef, replace, heard]`, `heard` the
+ * last answer to it the hub has stored what it says of, null for none:
+ * whatever landed since is said again, so an answer lost with the hub or the
+ * agent is not lost. Answers {@link WorkspaceLanded}.
  */
 export const CONTROL_WORKSPACE_LAND = "workspaceLand";
 
@@ -396,12 +398,14 @@ export interface ReplacedKept {
 
 /** What {@link CONTROL_WORKSPACE_LAND} answers. */
 export interface WorkspaceLanded {
-  /** What landed: nothing when a conflict stood as it began. */
+  /** This answer's id: what the hub says it has, at the next landing. None from an agent before it was asked. */
+  answer?: string;
+  /** What landed: with a finished landing, all since the last finished one the hub has; with a conflict, since the last answer it has. */
   changed: ChangedPath[];
   /** What holds the rest off: every open conflict, or the one met on the way. */
   conflicts: WorkspaceConflict[];
   folder: string;
-  /** What the landings since the last finished one replaced, this one among them; not said while a conflict stood as it began. */
+  /** What the landings since the last finished one the hub has replaced, this one among them. */
   kept?: ReplacedKept[];
   /** What stays of the folders the delegate deleted: someone put or changed it there since the delegate began. */
   left?: string[];

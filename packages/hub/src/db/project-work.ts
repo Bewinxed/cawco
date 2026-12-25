@@ -552,6 +552,7 @@ export interface WorkRowsDb {
         | "cutFromLanded"
         | "cutFromWorkspace"
         | "headBranch"
+        | "landingHeard"
         | "headCarry"
         | "headCommit"
         | "headUnread"

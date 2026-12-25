@@ -7,6 +7,7 @@
 import { fenced } from "../fence";
 import { unhandled } from "../unhandled";
 import type {
+  ChangedPath,
   ChangeVersion,
   ReplacedKept,
   WorkspaceConflict,
@@ -67,6 +68,24 @@ export const folderConflictWords = {
       "Each is below as the folder has it now and as you left it; there is no common version to merge from. Settle each, then call finish_item again. Where the folder's version should stand, or both merged, write that at its path. Where yours should take the folder's place, a deletion too, name the path in finish_item's `replace`. Handing in the same version again settles nothing. What you replace is saved in a carry first.",
       folderConflictWords.versions(conflicts, folder),
     ].join("\n\n"),
+  /** What landed, counted: a landing can be thousands of paths, and the ones that need someone are named after it. */
+  landed: (
+    changed: readonly ChangedPath[],
+    folder: string,
+    machine: string
+  ): string => {
+    const deleted = changed.filter((one) => one.change === "delete").length;
+    const written = changed.length - deleted;
+    return `Landed: ${changed.length} ${changed.length === 1 ? "path" : "paths"} of this workspace's changes ${changed.length === 1 ? "is" : "are"} in ${folder} on ${machine}, ${[
+      ...(written > 0 ? [`${written} written`] : []),
+      ...(deleted > 0 ? [`${deleted} deleted`] : []),
+    ].join(" and ")}.`;
+  },
+  /** What a landing left out: nothing when nothing was. */
+  refused: (paths: readonly string[] | undefined, folder: string): string =>
+    paths?.length
+      ? `\nNot written to ${folder}: each of these is another name for a place your sandbox keeps you from, such as the person's logins, by a link or by another spelling.${listed(paths)}`
+      : "",
   /** What stays of the folders a landing deleted: nothing when nothing does. */
   left: (paths: readonly string[] | undefined, folder: string): string =>
     paths?.length
