@@ -123,7 +123,7 @@ export interface ViewsDeps {
   readonly db: Pick<DbShape, "ingress" | "projectSpendByType" | "routines">;
   /** A project's name, or undefined when the hub keeps no such project. */
   readonly projectName: (projectId: string) => string | undefined;
-  readonly tasks: Pick<Tasks, "list" | "stages">;
+  readonly tasks: Pick<Tasks, "list" | "stages" | "standings">;
   /**
    * Tells a draft's session that it closed, as every proposal's is told
    * (server.ts `tellProposer`); false when that session can never act again.
@@ -264,17 +264,16 @@ export const createViews = ({
     if (name instanceof ElysiaStatus) {
       return name;
     }
-    const [list, view] = await Promise.all([
-      tasks.list(projectId),
+    const [rows, view] = await Promise.all([
+      tasks.standings(projectId),
       tasks.stages(projectId),
     ]);
-    if (list instanceof ElysiaStatus) {
-      return list;
+    if (rows instanceof ElysiaStatus) {
+      return rows;
     }
     if (view instanceof ElysiaStatus) {
       return view;
     }
-    const { tasks: rows } = list;
     const { stages } = view;
     const byKind: Record<StageKind, number> = {
       todo: 0,
@@ -309,15 +308,12 @@ export const createViews = ({
    * before it has read a project's stages.
    */
   const standingIn = async (projectId: string) => {
-    const list = await tasks.list(projectId);
+    const list = await tasks.standings(projectId);
     if (list instanceof ElysiaStatus) {
       return (row: RoutineRow): RoutineRow => row;
     }
     const listed = new Map(
-      list.tasks.map((task) => [
-        task.id,
-        { kind: task.kind, stage: task.stage },
-      ])
+      list.map((task) => [task.id, { kind: task.kind, stage: task.stage }])
     );
     return (row: RoutineRow): RoutineRow =>
       standingOf(row, (row.taskId && listed.get(row.taskId)) || "gone");

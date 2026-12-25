@@ -836,12 +836,8 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
         for (const project of ctx.db.listProjects()) {
           if (
             ctx.db
-              .taskIndex(project.id)
-              .some((row) =>
-                row.waitsOn.some(
-                  (target) => waitArtifact(target) === artifactId
-                )
-              )
+              .taskWaitTargets(project.id)
+              .some((target) => waitArtifact(target) === artifactId)
           ) {
             ctx.lifetime.fork(
               "task waits moved",

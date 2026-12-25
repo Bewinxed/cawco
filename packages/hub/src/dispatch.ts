@@ -135,12 +135,7 @@ import {
   todoLink,
 } from "@cawco/core/references";
 import { shortId, shortSha } from "@cawco/core/short-id";
-import type {
-  AttemptStart,
-  Stage,
-  TaskSummary,
-  WaitWitness,
-} from "@cawco/core/task-views";
+import type { AttemptStart, Stage, WaitWitness } from "@cawco/core/task-views";
 import { firstLine } from "@cawco/core/tool-presentation";
 import {
   isHubParent,
@@ -186,8 +181,10 @@ import {
   onFrontier,
   type TaskActor,
   type TaskEvent,
+  type TaskStands,
   type Tasks,
   type TaskView,
+  type TaskWords,
   unreadLineOf,
 } from "./tasks";
 import { isLive, type Parent, routineParent } from "./work-item-state";
@@ -238,7 +235,6 @@ export interface DispatchDeps {
     | "queueTaskStart"
     | "markAttemptUnmet"
     | "setProjectDispatch"
-    | "taskIndex"
     | "triggers"
     | "workItemByPrUrl"
     | "workItemTexts"
@@ -596,7 +592,7 @@ const briefOf = ({
   retry,
   asked,
 }: {
-  all: TaskSummary[];
+  all: TaskStands[];
   /** The brief of the `delegate` call that named the task, above the task file. */
   asked?: string;
   comments: TaskComment[];
@@ -1249,17 +1245,18 @@ export const createDispatcher = ({
       const state = byId.get(id)?.fields[TRIAGE_FIELD];
       return !state || state === "ready-for-agent";
     });
-    const read = await Promise.all(
-      triaged.map((id) => tasks.get(project.id, id))
-    );
-    const views: TaskView[] = [];
-    for (const task of read) {
+    const read = await tasks.words(project.id, triaged);
+    if (read instanceof ElysiaStatus) {
+      return read;
+    }
+    const views: TaskWords[] = [];
+    for (const task of read.values()) {
       if (task instanceof ElysiaStatus) {
         return task;
       }
       views.push(task);
     }
-    const isReady = (task: TaskView): boolean =>
+    const isReady = (task: TaskWords): boolean =>
       project.eventsOn
         ? byId.get(task.id)?.fields[READY_FIELD]?.trim().toLowerCase() === "yes"
         : task.checks.length > 0;
@@ -1288,11 +1285,10 @@ export const createDispatcher = ({
     lands: LandsMode,
     { asked, previous }: { asked?: string; previous?: WorkItemRow }
   ) => {
-    const list = await tasks.list(project.id);
-    if (list instanceof ElysiaStatus) {
-      return list;
+    const all = await tasks.standings(project.id);
+    if (all instanceof ElysiaStatus) {
+      return all;
     }
-    const all = list.tasks;
     const retry = previous
       ? {
           workItemId: previous.id,
@@ -1304,9 +1300,7 @@ export const createDispatcher = ({
         }
       : undefined;
     // The comments left since the task's newest attempt started.
-    const [last] = db
-      .projectAttempts(project.id)
-      .filter((item) => item.taskId === task.id);
+    const [last] = db.projectAttempts(project.id, task.id);
     const comments = last
       ? task.comments.filter(
           (comment) => comment.at >= last.createdAt.getTime()
@@ -1877,9 +1871,7 @@ export const createDispatcher = ({
 
   /** The attempt a retry follows: the task's newest, which failed or was cancelled; refused otherwise. */
   const retryable = (projectId: string, task: TaskView) => {
-    const [previous] = db
-      .projectAttempts(projectId)
-      .filter((item) => item.taskId === task.id);
+    const [previous] = db.projectAttempts(projectId, task.id);
     if (!previous) {
       return problem(409, {
         code: "dispatch-retry-unattempted",
@@ -2655,9 +2647,7 @@ export const createDispatcher = ({
       return;
     }
     // Only the task's newest attempt moves it.
-    const newest = db
-      .projectAttempts(projectId)
-      .find((each) => each.taskId === taskId);
+    const [newest] = db.projectAttempts(projectId, taskId);
     if (newest?.id !== item.id) {
       return;
     }
@@ -2787,14 +2777,15 @@ export const createDispatcher = ({
     item: WorkItemRow,
     stages: { stages: readonly Stage[] }
   ) => {
-    const list = await tasks.list(projectId);
-    if (list instanceof ElysiaStatus) {
-      return list;
+    const parts = await tasks.words(projectId, task.parts);
+    if (parts instanceof ElysiaStatus) {
+      return parts;
     }
-    const closed = task.parts.every((id) => {
-      const kind = list.tasks.find((each) => each.id === id)?.kind;
-      return kind === "done" || kind === "dropped";
-    });
+    const closed = [...parts.values()].every(
+      (part) =>
+        !(part instanceof ElysiaStatus) &&
+        (part.kind === "done" || part.kind === "dropped")
+    );
     // A coordinator that finished with parts open leaves the whole where it is.
     if (!closed && item.state === "done") {
       return;
@@ -3041,9 +3032,7 @@ export const createDispatcher = ({
     if (actor.mover === "hub") {
       return;
     }
-    const [newest] = db
-      .projectAttempts(projectId)
-      .filter((item) => item.taskId === id);
+    const [newest] = db.projectAttempts(projectId, id);
     if (newest?.state !== "done" || newest.error || newest.unmetAt) {
       return;
     }

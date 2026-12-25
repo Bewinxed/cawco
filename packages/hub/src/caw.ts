@@ -461,6 +461,7 @@ export interface CawDeps {
     | "setCawMode"
     | "setProjectCaw"
     | "spendOnCap"
+    | "taskHeads"
     | "taskIndex"
     | "updateWorkItem"
     | "workItem"
@@ -1085,7 +1086,7 @@ export const createCaw = ({
     const ids = new Set(listed.map((session) => session.id));
     const titles = new Map(
       listed.length > 0
-        ? db.taskIndex(project.id).map((indexed) => [indexed.id, indexed.title])
+        ? db.taskHeads(project.id).map((indexed) => [indexed.id, indexed.title])
         : []
     );
     return listed.map((session): CawRunning => {

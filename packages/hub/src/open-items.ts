@@ -491,12 +491,12 @@ export interface OpenItemsDeps {
   projectAsks: (row: InstanceRow) => OpenAsk[];
   /** Every question a session's delegation tree put to the person (artifacts/service.ts `questions`), or the refusal of a session the hub does not have. */
   questions: Artifacts["questions"];
-  tasks: Pick<Tasks, "get" | "list">;
+  tasks: Pick<Tasks, "list" | "words">;
   /** What the session's work waits on beside its project's questions (open-asks.ts `waits`). */
   waits: (row: InstanceRow) => WorkWait[];
 }
 
-/** The open tasks `instanceId` filed in `projectId`, each read whole; the first refused read. */
+/** The open tasks `instanceId` filed in `projectId`, each as its file says it; the first refused read. */
 const filedTasks = async (
   deps: OpenItemsDeps,
   projectId: string,
@@ -516,11 +516,15 @@ const filedTasks = async (
       task.kind !== "dropped" &&
       task.archivedAt === null
   );
-  const reads = await Promise.all(
-    open.map((task) => deps.tasks.get(projectId, task.id))
+  const reads = await deps.tasks.words(
+    projectId,
+    open.map((task) => task.id)
   );
+  if (reads instanceof ElysiaStatus) {
+    return reads;
+  }
   const filed: OpenItemRows["tasks"] = [];
-  for (const read of reads) {
+  for (const read of reads.values()) {
     if (read instanceof ElysiaStatus) {
       return read;
     }

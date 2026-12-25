@@ -38,7 +38,7 @@ export interface PlaceQuestionDeps {
     | "project"
     | "queuedTaskStarts"
     | "routines"
-    | "taskIndex"
+    | "taskHeads"
     | "triggers"
   >;
   /** A project's folders moved, or what it asks of them: everything that waits for one is looked at again (server.ts). */
@@ -83,7 +83,7 @@ export const createPlaceQuestion = ({
         : [];
     };
     const titles = new Map(
-      db.taskIndex(project.id).map((task) => [task.id, task.title] as const)
+      db.taskHeads(project.id).map((task) => [task.id, task.title] as const)
     );
     const starts = db
       .queuedTaskStarts(project.id)

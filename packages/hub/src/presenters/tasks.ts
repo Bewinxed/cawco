@@ -64,13 +64,13 @@ type TaskLine = TaskList["tasks"][number];
 export interface LinkScope {
   project: string | null;
   session: string | null;
-  /** The titles of the tasks an answer's edges name, by id: each edge reads as its link. */
+  /** The titles of the tasks an answer's edges name: each edge reads as its link. */
   titles?: TaskTitles;
 }
 const NO_LINKS: LinkScope = { project: null, session: null };
 
-/** Tasks' titles by id, what an answer names other tasks by (task-tools.ts reads them with the answer). */
-export type TaskTitles = Readonly<Record<string, string>>;
+/** A task's title by its id, what an answer names other tasks by; undefined for one it does not know (tasks.ts `titles`). */
+export type TaskTitles = (id: string) => string | undefined;
 
 /** A task by its link in the project, labelled by its title; with no project (discovery), its id and its words in quotes. */
 const taskName = (links: LinkScope, id: string, title: string): string =>
@@ -80,7 +80,7 @@ const taskName = (links: LinkScope, id: string, title: string): string =>
 
 /** A task an edge names, by its link when its title is known; else its id, the one name there is. */
 const edgeName = (links: LinkScope, id: string): string => {
-  const title = links.titles?.[id];
+  const title = links.titles?.(id);
   return title === undefined ? id : taskName(links, id, title);
 };
 
@@ -301,7 +301,7 @@ export interface TaskBoard extends TaskPage {
   /** Its tasks, this page's alone. */
   list: TaskList;
   stages: StagesView;
-  /** The titles the page's edges name, by id; none in the detailed form. */
+  /** The titles the page's edges name; none in the detailed form. */
   titles?: TaskTitles;
 }
 
@@ -476,9 +476,7 @@ export type TaskAnswer = TaskView & {
 
 /** The links a task's answer writes: the caller's, with the titles its edges name. */
 const scopeOf = (task: TaskAnswer, links: LinkScope): LinkScope =>
-  task.titles
-    ? { ...links, titles: { ...links.titles, ...task.titles } }
-    : links;
+  task.titles ? { ...links, titles: task.titles } : links;
 
 /** Where a task stands, after its link on its answer's first line. */
 const standsWords = (task: TaskView): string =>

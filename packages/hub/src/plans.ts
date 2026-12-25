@@ -79,11 +79,11 @@ import type { PlanChangeRow } from "./db/session-plans";
 import { overTurns } from "./next-turn";
 import { recordsProjectOf } from "./records-project";
 import {
-  type PlannedTask,
   sessionActor,
   type TaskActor,
   type TaskEvent,
   type Tasks,
+  type TaskWords,
   YOU_ACTOR,
 } from "./tasks";
 
@@ -113,7 +113,7 @@ export interface PlansDeps {
    * Called before its followers hear the plan.
    */
   stepsWritten: (instanceId: string) => void;
-  tasks: Pick<Tasks, "planned" | "todos" | "update">;
+  tasks: Pick<Tasks, "words" | "todos" | "update">;
   /** A session's steps were written whole, or one was done or opened again elsewhere: step-waits.ts reads their waits again. */
   waitsWritten: (instanceId: string) => void;
 }
@@ -291,14 +291,14 @@ const keepOutcomes = (
 };
 
 /** A task as a plan reads it, or null once it is gone from the board. */
-type TaskRead = PlannedTask | null;
+type TaskRead = TaskWords | null;
 
 /**
  * The tasks `handles` name in `projectId`, each read once: null for one the
  * board has no more; the refusal of a read that failed otherwise.
  */
 const readTasks = async (
-  tasks: Pick<Tasks, "planned">,
+  tasks: Pick<Tasks, "words">,
   projectId: string,
   handles: readonly string[]
 ) => {
@@ -309,7 +309,7 @@ const readTasks = async (
   if (named.length === 0) {
     return read;
   }
-  const found = await tasks.planned(projectId, named);
+  const found = await tasks.words(projectId, named);
   if (found instanceof ElysiaStatus && found.status !== 404) {
     return found;
   }
@@ -367,7 +367,7 @@ const readStep = (
 
 /** A plan's kept steps read whole from their records ({@link readStep}), or the refusal of a read. */
 const readSteps = async (
-  tasks: Pick<Tasks, "planned">,
+  tasks: Pick<Tasks, "words">,
   projectId: string,
   steps: readonly KeptStep[]
 ) => {
@@ -948,7 +948,7 @@ export const createPlans = (deps: PlansDeps) => {
       return {};
     }
     const { projectId, taskId } = item;
-    const read = await deps.tasks.planned(projectId, [taskId]);
+    const read = await deps.tasks.words(projectId, [taskId]);
     const task = read instanceof ElysiaStatus ? read : read.get(taskId);
     return task instanceof ElysiaStatus ? task : { taskId, todos: task?.todos };
   };
@@ -1096,7 +1096,7 @@ export const createPlans = (deps: PlansDeps) => {
     projectId: string,
     before: readonly KeptStep[],
     asked: readonly AskedStep[],
-    tasks: ReadonlyMap<string, PlannedTask>,
+    tasks: ReadonlyMap<string, TaskWords>,
     actor: TaskActor
   ) => {
     const handles = new Map<number, string>();
@@ -1105,8 +1105,8 @@ export const createPlans = (deps: PlansDeps) => {
     /** Gives each step of `wanting` the first to-do of `task` that has its words, passes `fits` and stands under no other step; the steps left without one. */
     const give = (
       wanting: readonly { index: number; words: string }[],
-      task: PlannedTask,
-      fits: (todo: PlannedTask["todos"][number], handle: string) => boolean
+      task: TaskWords,
+      fits: (todo: TaskWords["todos"][number], handle: string) => boolean
     ) =>
       wanting.filter(({ index, words }) => {
         const handle = task.todos
@@ -1559,7 +1559,7 @@ export const createPlans = (deps: PlansDeps) => {
      * The hub started: the plan of every session not over is read, so each
      * step a tick or a move reached while the hub was down stands as its
      * record does ({@link readHeld}). All are asked for at once, so they share
-     * one catch-up of each board (tasks.ts `planned`); their reads begin over
+     * one catch-up of each board (tasks.ts `words`); their reads begin over
      * the loop's turns ({@link readTurn}).
      */
     readEvery: Effect.suspend(() =>

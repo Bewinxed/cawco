@@ -153,11 +153,11 @@ export const createDesignOffers = (deps: DesignOffersDeps) => {
 
   /** The open task that builds the system already: filed by Build, or by Caw when the person asked him ({@link fileBuild}). */
   const building = async (projectId: string) => {
-    const list = await tasks.list(projectId);
+    const list = await tasks.standings(projectId);
     if (list instanceof ElysiaStatus) {
       return list;
     }
-    return list.tasks.find(
+    return list.find(
       (task) =>
         task.kind !== "done" &&
         task.kind !== "dropped" &&

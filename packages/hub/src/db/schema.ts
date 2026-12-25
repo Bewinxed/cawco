@@ -966,6 +966,8 @@ export const projectTasks = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.projectId, table.path] }),
     index("project_tasks_id").on(table.projectId, table.id),
+    // A task's parts.
+    index("project_tasks_part_of").on(table.projectId, table.partOf),
   ]
 );
 
