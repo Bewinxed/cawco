@@ -1228,11 +1228,18 @@ function valueSpot(
   return {
     kind: "beside",
     at: whole.end + important.length,
-    bang: important || IMPORTANT_TAIL.test(whole.text) ? " !important" : "",
+    bang: bangOf(found, important),
     longhands: declarationsFor(offered),
     text: value.trim(),
   };
 }
+
+/** The `!important` a declaration written in `found`'s place, or beside it, carries to win as it does; `important` as the value's span leaves it out. */
+const bangOf = (
+  found: { value: { text: string } },
+  important: string
+): string =>
+  important || IMPORTANT_TAIL.test(found.value.text) ? " !important" : "";
 
 /** Where a plan writes at `spot` in `text`: into the value's component, the step in its place; or beside the declaration at `start`. */
 const spotWrite = (
@@ -1331,8 +1338,7 @@ function typedAs(
   if (setter.link.variable) {
     return `${variants}[${setter.link.variable}:{value}]`;
   }
-  const bang = base.startsWith("!") || base.endsWith("!") ? "!" : "";
-  return `${variants}${own ? `${own}-[{value}]` : "{class}"}${bang}`;
+  return `${variants}${asImportant(base, own ? `${own}-[{value}]` : "{class}")}`;
 }
 
 /** The utility root of a class replaced whole that gives its own value to the part though it isn't the property's root for those sides (`space-y`, its children's margins); null for any other. */
@@ -1421,11 +1427,20 @@ function typedBeside(part: Part, plan: TunePlan): TuneGives[] {
 const lineStyleOf = (part: Part): [string, string][] =>
   part.styled ? [["border-style", "solid"]] : [];
 
-/** A class of utility `root` with the step's key, the variants given: null where Tailwind makes none that reads the step. */
+/** A class of `base`'s importance, as `base` writes it: before its utility (`!p-4`) or after it (`p-4!`). */
+const asImportant = (base: string, made: string): string => {
+  const lead = base.startsWith("!") ? "!" : "";
+  return `${lead}${made}${!lead && base.endsWith("!") ? "!" : ""}`;
+};
+
+/** The class a setter's own is written over by, its base: none for another setter's. */
+const baseOfSetter = (setter: Setter): string =>
+  setter.kind === "class" ? baseOf(setter.token).base : "";
+
+/** A class of utility `root` with the step's key, the variants given, as important as class `over`'s base: null where Tailwind makes none that reads the step. */
 function rootClass(
   tw: Tailwind,
-  root: string,
-  variants: string,
+  { over, root, variants }: { over: string; root: string; variants: string },
   token: string,
   property: TuneProperty,
   sides: TuneSide[]
@@ -1437,7 +1452,7 @@ function rootClass(
   } else if (property === "box-shadow") {
     sample = "[0_1px_2px_#000]";
   }
-  const seed = `${variants}${root}-${sample}`;
+  const seed = `${variants}${asImportant(over, `${root}-${sample}`)}`;
   return stepClass(tw, seed, token, longhand, property !== "font-size");
 }
 
@@ -3421,8 +3436,7 @@ function hitKeys(
       ? classKeys(steps, (step) =>
           rootClass(
             tw,
-            root,
-            variants,
+            { over: baseOfSetter(setter), root, variants },
             step.token,
             winner.property,
             winner.sides
@@ -3697,16 +3711,18 @@ const prefixed = (
  * style rule's own block (an `@utility`'s body, a group rule nested in a
  * rule), nested in that block after it, whose selector it has already.
  * Written as the file writes its rules: its indent, its own step in, set
- * apart by a blank line where its rules are.
+ * apart by a blank line where its rules are; `bang` the declaration's
+ * `!important`, without which it loses to the one it stands after.
  */
 function bandedRule(
   found: Found,
   condition: string,
-  names: string[]
+  names: string[],
+  bang: string
 ): { at: number; write: string } {
   const { apart, indent, inner, nests } = found;
   const declared = (at: string) =>
-    names.map((one) => `${at}${one}: {step};`).join("\n");
+    names.map((one) => `${at}${one}: {step}${bang};`).join("\n");
   if (nests) {
     const here = `${indent}${inner}`;
     return {
@@ -3832,13 +3848,15 @@ function ruleSource(
     // A rule of its own under the band, after this one: the rule as written keeps every other width.
     const condition =
       band.kind === "up" ? `(width >= ${band.px}px)` : `(width < ${band.px}px)`;
-    // What it covers is its condition as written; a wider class of the element's stops it only from a layer Tailwind orders under its utilities, or from a utility's own body, which its wider variants stand after.
+    const bang = bangOf(found, important);
+    // What it covers is its condition as written; a wider class of the element's stops it only from a layer Tailwind orders under its utilities, or from a utility's own body, which its wider variants stand after; never an important one.
     const covers: TuneCovers =
       band.kind === "up"
         ? { from: band.px, to: null }
         : { from: null, to: band.px };
     const beaten =
       band.kind === "up" &&
+      !bang &&
       (underUtilities(found.conditions) ||
         (found.conditions[0]?.startsWith("@utility") ?? false))
         ? widerClass(ctx, setter.owner, winner, band.px, PLAIN)
@@ -3850,7 +3868,7 @@ function ruleSource(
     const drawn = variable
       ? [variable]
       : winner.sides.map((side) => longhandOf(winner.property, side));
-    const place = bandedRule(found, condition, names);
+    const place = bandedRule(found, condition, names, bang);
     const plan: TunePlan = {
       css: true,
       typed: "",
@@ -4226,8 +4244,11 @@ function lineKeys(part: Part, band: Band): Record<string, string> {
     return root
       ? rootClass(
           tw,
-          root,
-          setterStates(tw, setter),
+          {
+            over: baseOfSetter(setter),
+            root,
+            variants: setterStates(tw, setter),
+          },
           step.token,
           winner.property,
           winner.sides
@@ -4784,7 +4805,7 @@ function lineMade(part: Part): string {
   const variable = lineVariable(part);
   return variable && setter.link.set.kind === "rule"
     ? `${states}[${variable}:{value}]`
-    : `${states}{class}`;
+    : `${states}${asImportant(baseOfSetter(setter), "{class}")}`;
 }
 
 /** The class standing on the element that one of a line's classes is written before, so it loses to it: the setter's own, where it stands there (one on an ancestor only hands its value down), or the one whose line style hides a width; null where every one is written after. */
