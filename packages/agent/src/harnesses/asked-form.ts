@@ -1,25 +1,40 @@
 /**
- * An MCP server's form (an elicitation) that Codex puts to its client, as
+ * A form an MCP server or a plugin puts to its client (an elicitation), as
  * the question card every harness's form is asked on (core
  * session-messages.ts `UserQuestion`): one question a field, and the
- * person's answers back as the server's fields take them.
+ * person's answers back as the server's fields take them. An answer that
+ * fits its field is sent; one that doesn't is asked for again, saying what
+ * the field needs ({@link answeredForm}).
  *
- * A form's schema is an object of flat fields: text, a number, yes or no,
- * one choice or several (modelcontextprotocol.io/specification/2025-11-25/
- * client/elicitation, "Requested Schema"). One that asks for anything else
- * has no card ({@link formOf}).
+ * Codex hands over the server's own schema, an object of flat fields: text,
+ * a number, yes or no, one choice or several (modelcontextprotocol.io/
+ * specification/2025-11-25/client/elicitation, "Requested Schema"). One that
+ * asks for anything else has no card ({@link formOf}). OpenCode hands over
+ * fields of its own, which are the same kinds ({@link askedForm}).
  */
 
 import { isRecord } from "@cawco/core/is-record";
 import type { UserAnswers, UserQuestion } from "@cawco/core/session-messages";
-import { codexWords } from "@cawco/core/words/codex";
+import { formWords as WORDS } from "@cawco/core/words/form";
 import { z } from "zod";
 import type { JsonValue } from "./codex-protocol/json.gen";
 
-const WORDS = codexWords.form;
+/** Between an ask's id and what tells its next asking from it: a form whose answers didn't fit is asked again under an id of its own, as the hub keeps an answered ask by its id. */
+const AGAIN = "-again-";
+
+/** The id a form asked under `id` is asked again under. */
+export const askedAgainAs = (id: string): string =>
+  `${id.split(AGAIN)[0]}${AGAIN}${crypto.randomUUID()}`;
+
+/** The id the form asked under `id` goes by at the hub, whose open asks are `held`: the one it was last asked again under, if it was. */
+export const heldAs = (
+  id: string,
+  held: readonly string[] | undefined
+): string => held?.findLast((one) => one.startsWith(`${id}${AGAIN}`)) ?? id;
 
 /** A choice of a field: what the person reads, and the value the server takes. */
 interface Choice {
+  readonly description?: string | null | undefined;
   readonly label: string;
   readonly value: boolean | string;
 }
@@ -33,18 +48,30 @@ interface Field {
   /** What it takes, for an answer that isn't it. */
   readonly needs: string;
   readonly question: UserQuestion;
+  /** Whether it must be answered, where it is asked at all ({@link Field.when}). */
+  readonly required: boolean;
+  /** What the other fields must say for this one to count; its answer goes nowhere otherwise. */
+  readonly when: readonly Condition[];
+}
+
+/** That field `key` says `value`, or (`neq`) that it doesn't. */
+interface Condition {
+  readonly key: string;
+  readonly op: "eq" | "neq";
+  readonly value: boolean | number | string;
 }
 
 /** A form as its card asks it, and what its answers are held to. */
-export interface CodexForm {
+export interface AskedForm {
   readonly fields: readonly Field[];
-  /** The server's own words. */
-  readonly message: string;
   readonly schema: z.ZodType;
-  readonly server: string;
 }
 
-const Titled = z.object({ const: z.string(), title: z.string() });
+const Titled = z.object({
+  const: z.string(),
+  description: z.string().nullish(),
+  title: z.string(),
+});
 const FieldSchema = z.object({
   default: z
     .union([z.string(), z.number(), z.boolean(), z.array(z.string())])
@@ -69,7 +96,7 @@ const FieldSchema = z.object({
   title: z.string().nullish(),
   type: z.enum(["array", "boolean", "integer", "number", "string"]),
 });
-type FieldSchema = z.infer<typeof FieldSchema>;
+export type FieldSchema = z.infer<typeof FieldSchema>;
 const FormSchema = z.object({
   type: z.literal("object"),
   properties: z.record(z.string(), FieldSchema),
@@ -77,7 +104,11 @@ const FormSchema = z.object({
 });
 
 const titled = (choices: readonly z.infer<typeof Titled>[]): Choice[] =>
-  choices.map((one) => ({ label: one.title, value: one.const }));
+  choices.map((one) => ({
+    description: one.description,
+    label: one.title,
+    value: one.const,
+  }));
 
 /** The choices a field offers; none for one the person writes in. */
 const choicesOf = (field: FieldSchema): Choice[] => {
@@ -167,9 +198,11 @@ const optionsOf = (
     filled.some((one) => one === value) ? WORDS.suggested : "";
   return [
     ...(choices.length > 0
-      ? choices.map(({ label, value }) => ({
+      ? choices.map(({ description, label, value }) => ({
           label,
-          description: suggested(value),
+          description: [suggested(value), description]
+            .filter(Boolean)
+            .join(". "),
         }))
       : filled.map((value) => ({
           label: String(value),
@@ -177,6 +210,51 @@ const optionsOf = (
         }))),
     ...(required ? [] : [{ label: WORDS.leaveOut, description: "" }]),
   ];
+};
+
+/** A field as {@link askedForm} takes it: its schema, and whether and when it must be answered. */
+export interface FormField {
+  readonly key: string;
+  readonly required: boolean;
+  readonly schema: FieldSchema;
+  readonly when?: readonly Condition[] | undefined;
+}
+
+/** `fields` as a card asks them, their answers held to `schema`; `context` is said over the first. */
+export const askedForm = (
+  fields: readonly FormField[],
+  schema: z.ZodType,
+  context?: string
+): AskedForm => {
+  // A card's answers come back by their question's words, so no two say the same.
+  const asked = new Set<string>();
+  return {
+    schema,
+    fields: fields.map(({ key, required, schema: field, when }, at): Field => {
+      const choices = choicesOf(field);
+      const kind = kindOf(field, choices);
+      const name = field.title ?? key;
+      const words = field.description ?? name;
+      const question = asked.has(words) ? `${words} (${key})` : words;
+      asked.add(question);
+      return {
+        choices,
+        key,
+        kind,
+        name,
+        needs: needsOf(field, kind),
+        question: {
+          ...(at === 0 && context ? { context } : {}),
+          header: name,
+          multiSelect: kind === "many",
+          options: optionsOf(field, choices, required && !when?.length),
+          question,
+        },
+        required,
+        when: when ?? [],
+      };
+    }),
+  };
 };
 
 /**
@@ -187,7 +265,7 @@ export const formOf = (
   server: string,
   message: string,
   requested: unknown
-): { readonly form: CodexForm } | { readonly unshown: string } => {
+): { readonly form: AskedForm } | { readonly unshown: string } => {
   const read = FormSchema.safeParse(requested);
   if (!read.success) {
     return { unshown: WORDS.unread };
@@ -199,36 +277,22 @@ export const formOf = (
   } catch {
     return { unshown: WORDS.unread };
   }
-  // A card's answers come back by their question's words, so no two say the same.
-  const asked = new Set<string>();
-  const fields = Object.entries(properties).map(([key, field], at): Field => {
-    const choices = choicesOf(field);
-    const kind = kindOf(field, choices);
-    const name = field.title ?? key;
-    const words = field.description ?? name;
-    const question = asked.has(words) ? `${words} (${key})` : words;
-    asked.add(question);
-    return {
-      choices,
-      key,
-      kind,
-      name,
-      needs: needsOf(field, kind),
-      question: {
-        ...(at === 0 ? { context: WORDS.asks(server, message) } : {}),
-        header: name,
-        multiSelect: kind === "many",
-        options: optionsOf(field, choices, required?.includes(key) ?? false),
-        question,
-      },
-    };
-  });
-  return { form: { fields, message, schema, server } };
+  return {
+    form: askedForm(
+      Object.entries(properties).map(([key, field]) => ({
+        key,
+        required: required?.includes(key) ?? false,
+        schema: field,
+      })),
+      schema,
+      WORDS.asks(server, message)
+    ),
+  };
 };
 
 /** What the person answered `field`, as the server takes it; undefined for one left out. A choice written in their own words goes as written, for the server's own rules to judge. */
 const taken = (
-  { choices, kind }: Field,
+  { choices, kind }: Pick<Field, "choices" | "kind">,
   answer: string | string[] | undefined
 ): JsonValue | undefined => {
   const said = [answer ?? []].flat().filter((one) => one !== WORDS.leaveOut);
@@ -261,22 +325,39 @@ const taken = (
  * the call.
  */
 export const answeredForm = (
-  form: CodexForm,
+  form: AskedForm,
   answers: UserAnswers
 ):
   | { readonly content: Record<string, JsonValue> }
   | { readonly again: UserQuestion[] } => {
+  const said = new Map(
+    form.fields.map(({ key, ...field }) => [
+      key,
+      taken(field, answers[field.question.question]),
+    ])
+  );
+  // One whose condition the other answers don't meet is no part of the form.
+  const counted = form.fields.filter(({ when }) =>
+    when.every(
+      ({ key, op, value }) => (said.get(key) === value) === (op === "eq")
+    )
+  );
   const content = Object.fromEntries(
-    form.fields.flatMap((field): [string, JsonValue][] => {
-      const value = taken(field, answers[field.question.question]);
-      return value === undefined ? [] : [[field.key, value]];
+    counted.flatMap(({ key }): [string, JsonValue][] => {
+      const value = said.get(key);
+      return value === undefined ? [] : [[key, value]];
     })
   );
   const held = form.schema.safeParse(content);
-  if (held.success) {
+  const at = new Set<PropertyKey | undefined>([
+    ...(held.error?.issues.map(({ path }) => path[0]) ?? []),
+    ...counted
+      .filter(({ key, required }) => required && said.get(key) === undefined)
+      .map(({ key }) => key),
+  ]);
+  if (at.size === 0) {
     return { content };
   }
-  const at = new Set(held.error.issues.map(({ path }) => path[0]));
   const why = form.fields
     .filter(({ key }) => at.has(key))
     .map(({ name, needs, question }) =>
@@ -291,7 +372,7 @@ export const answeredForm = (
       nth === 0
         ? {
             ...question,
-            context: [question.context, ...why].join("\n\n"),
+            context: [question.context, ...why].filter(Boolean).join("\n\n"),
           }
         : question
     ),
