@@ -6,8 +6,16 @@
  * A step names its record; its words are read from that record (plans.ts).
  */
 
-import type { KeptStep, OrphanedComments, PlanComment } from "@cawco/core/plan";
+import {
+  isNoteStep,
+  type KeptStep,
+  type OrphanedComments,
+  type PlanComment,
+  stepHandle,
+  stepRecord,
+} from "@cawco/core/plan";
 import { OVER_STATUSES } from "@cawco/core/protocol";
+import { taskTarget } from "@cawco/core/wait-targets";
 import {
   and,
   asc,
@@ -328,6 +336,77 @@ const writeSteps = (
       .run();
   }
   syncPlanLinks(tx, instanceId);
+};
+
+/** A step's handle with its task by its number in `taskIds`; undefined when that task is not among them. A note step names no task. */
+const stepNow = (
+  handle: string,
+  taskIds: ReadonlyMap<string, string>
+): string | undefined => {
+  if (isNoteStep(handle)) {
+    return handle;
+  }
+  const { task, todo } = stepRecord(handle);
+  const now = taskIds.get(task);
+  return now && stepHandle(todo ? { task: now, todo } : { task: now });
+};
+
+/**
+ * The plans of `sessions`, whose project folded into another (db/projects.ts
+ * `foldProject`): each step, wait and change names its task by its number
+ * there (`taskIds`). A step whose task did not come goes, the person's
+ * comments on it kept among the plan's orphaned ones; a wait on one ends at
+ * its deadline alone.
+ */
+export const foldPlans = (
+  tx: Tx,
+  sessions: readonly string[],
+  taskIds: ReadonlyMap<string, string>
+): void => {
+  const waitNow = ({ waitsOn, ...step }: KeptStep): KeptStep => {
+    const now =
+      waitsOn && taskTarget(waitsOn) === waitsOn
+        ? (taskIds.get(waitsOn) ?? step.waitsUntil)
+        : waitsOn;
+    return now ? { ...step, waitsOn: now } : step;
+  };
+  for (const instanceId of sessions) {
+    for (const change of tx
+      .select({ id: planChanges.id, step: planChanges.step })
+      .from(planChanges)
+      .where(eq(planChanges.instanceId, instanceId))
+      .all()) {
+      const step = stepNow(change.step, taskIds);
+      if (step && step !== change.step) {
+        tx.update(planChanges)
+          .set({ step })
+          .where(eq(planChanges.id, change.id))
+          .run();
+      }
+    }
+    const steps = stepsOf(tx, instanceId);
+    const orphans = orphansOf(tx, instanceId);
+    if (steps.length + orphans.length === 0) {
+      continue;
+    }
+    writeSteps(
+      tx,
+      instanceId,
+      steps.flatMap((step) => {
+        const id = stepNow(step.id, taskIds);
+        return id ? [waitNow({ ...step, id })] : [];
+      }),
+      [
+        ...orphans.map(({ comments, step }) => ({
+          comments,
+          step: stepNow(step, taskIds) ?? step,
+        })),
+        ...steps.flatMap(({ comments, id }) =>
+          comments && !stepNow(id, taskIds) ? [{ comments, step: id }] : []
+        ),
+      ]
+    );
+  }
 };
 
 export const sessionPlansDb = (core: DbCore): SessionPlansDb => {

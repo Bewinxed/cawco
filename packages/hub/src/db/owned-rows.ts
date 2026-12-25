@@ -63,6 +63,7 @@ import {
   planWakes,
   presenceClients,
   presenceDevices,
+  projectFoldsOwed,
   projectLinks,
   projectNotes,
   projectOffers,
@@ -106,8 +107,8 @@ export interface OwnedRow {
   readonly drop?: "delete" | "null" | "custom";
   /** foldInto: `move` a former's rows onto the survivor, `once` keeps the survivor's own row, `drop` leaves its state of the moment behind, or `custom`. */
   readonly fold?: "move" | "once" | "drop" | "custom";
-  /** foldProject: `move` the duplicate's rows onto the kept project, or `custom`. */
-  readonly foldProject?: "move" | "custom";
+  /** foldProject: `move` the duplicate's rows onto the kept project; `once`: a key of the table's names the project, so a row the kept project has under it stands and the duplicate's goes; or `custom`. */
+  readonly foldProject?: "move" | "once" | "custom";
   /** deleteMachine: the rows go with the machine. */
   readonly goesWithMachine?: true;
   /** rekeyMachine: `move` onto the new id; `keyed`: the machine is in the row's key, so a row the new id holds keeps its place and the old one goes; or `custom`. */
@@ -266,7 +267,8 @@ export const OWNED_ROWS = [
   { column: rules.scopeProjectId, foldProject: "move" },
   { column: taskTriggers.projectId, foldProject: "custom" },
   { column: eventRoutes.projectId, foldProject: "move" },
-  { column: inboundEvents.projectId, foldProject: "move" },
+  // Both take in the events of a repository both watch, under one key.
+  { column: inboundEvents.projectId, foldProject: "once" },
   { column: actions.projectId, foldProject: "custom" },
   { column: relays.projectId, foldProject: "move" },
   { column: moves.projectId, foldProject: "move" },
@@ -286,6 +288,8 @@ export const OWNED_ROWS = [
   },
   { column: queuedTaskStarts.projectId, foldProject: "custom" },
   { column: queuedWorkItems.projectId, foldProject: "custom" },
+  // An earlier fold into it, not through yet: its mock files go on with it.
+  { column: projectFoldsOwed.intoId, foldProject: "move" },
 ] as const satisfies readonly OwnedRow[];
 
 type Owned = (typeof OWNED_ROWS)[number];
@@ -506,6 +510,11 @@ export const KNOWN_UNOWNED: readonly {
     column: presenceDevices.machineId,
     reason:
       "A machine the person opted in to presence: the opt-in outlives a removed machine.",
+  },
+  {
+    column: projectFoldsOwed.fromId,
+    reason:
+      "A project folded into another, whose row is gone: the row is what is owed for it, and goes once that is done (project-merge.ts).",
   },
   {
     column: purgedSessions.machineId,

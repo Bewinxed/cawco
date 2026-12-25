@@ -63,7 +63,7 @@ import { TOOL_ANSWER_CHARS } from "@cawco/core/prompt-budget";
 import { runLive } from "@cawco/core/run-captured";
 import { SAFE_GIT_ENV, SAFE_GIT_FLAGS } from "@cawco/core/safe-git";
 import { shortSha } from "@cawco/core/short-id";
-import { writeStateFile } from "@cawco/core/state-file";
+import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
 import { fileHistoryWords } from "@cawco/core/words/file-history";
@@ -77,6 +77,7 @@ import { systemProgram } from "@cawco/core/workspace-needs";
 import { Effect, Result, Schedule } from "effect";
 import { Elysia, ElysiaStatus, problem, t, type UnwrapSchema } from "elysia";
 import { fileTypeFromBlob } from "file-type";
+import { z } from "zod";
 import {
   isModelPicture,
   type ModelPicture,
@@ -791,6 +792,86 @@ const commitPaths = async (
   return committed;
 };
 
+// --- files that come in together -------------------------------------------
+
+/** Where the files a change places together stand named until they are committed ({@link FolderWriteOptions.together}). */
+const PLACING = "cawco-placing.json";
+
+const PlacingSchema = z.array(
+  z.object({ rel: z.string(), sha256: z.string() })
+);
+
+/** `work`, which places `writes` and commits them, with their names kept beside the history while it runs. */
+const placingTogether = async <T>(
+  root: string,
+  writes: readonly { bytes: Uint8Array; rel: string }[],
+  work: () => Promise<T>
+) => {
+  const kept = join(root, ".git", PLACING);
+  await writeStateFile(
+    kept,
+    JSON.stringify(
+      writes.map(({ bytes, rel }) => ({ rel, sha256: sha256Of(bytes) }))
+    )
+  );
+  try {
+    return await work();
+  } finally {
+    await rm(kept, { force: true });
+  }
+};
+
+/**
+ * Takes out what a hub that died left of files it was placing together
+ * ({@link placingTogether}): each one HEAD does not hold, while it is still
+ * as it was placed. Files a commit took stay, and so does one written over
+ * since.
+ */
+const undoPlacing = async (root: string) => {
+  const kept = join(root, ".git", PLACING);
+  const placing = await readRecord(kept, PlacingSchema);
+  if (!placing) {
+    return;
+  }
+  const listed = await git(root, [
+    "ls-tree",
+    "-r",
+    "-z",
+    "--name-only",
+    "HEAD",
+  ]);
+  if (listed instanceof ElysiaStatus) {
+    return listed;
+  }
+  const committed = new Set(listed.split("\0"));
+  const undone: string[] = [];
+  for (const { rel, sha256 } of placing) {
+    if (committed.has(rel)) {
+      continue;
+    }
+    const abs = join(root, rel);
+    const bytes = await readFile(abs).catch((error: unknown) => {
+      if (isMissing(error)) {
+        return;
+      }
+      throw error;
+    });
+    if (bytes && sha256Of(bytes) === sha256) {
+      await unlink(abs);
+      await pruneEmpty(root, dirname(abs));
+      undone.push(rel);
+    }
+  }
+  if (undone.length > 0) {
+    // The index had them already when the hub died between it and HEAD.
+    await unstage(root, undone);
+    console.warn(
+      `[folder] ${root}: the hub stopped before it committed ${undone.length} file(s) it was placing together; they are taken out again, to be placed whole.`
+    );
+  }
+  await rm(kept, { force: true });
+};
+
 // --- one project at a time ---------------------------------------------------
 
 /**
@@ -822,7 +903,8 @@ const exists = async (path: string): Promise<boolean> =>
 /**
  * Makes the folder on first use: `git init`, then one commit holding the
  * AGENTS.md stub. Idempotent, and finishes a start an earlier run left half
- * done (a repository with no commit yet). Runs inside the project's turn.
+ * done (a repository with no commit yet), and takes out files it left half
+ * placed ({@link undoPlacing}). Runs inside the project's turn.
  */
 const prepare = async (projectId: string, root: string) => {
   if (ready.has(projectId)) {
@@ -881,6 +963,10 @@ const prepare = async (projectId: string, root: string) => {
     if (first instanceof ElysiaStatus) {
       return first;
     }
+  }
+  const undone = await undoPlacing(root);
+  if (undone instanceof ElysiaStatus) {
+    return undone;
   }
   ready.add(projectId);
 };
@@ -1821,6 +1907,13 @@ export interface FolderWriteOptions {
    * changed since is never written over ({@link FILE_CHANGED}).
    */
   read?: string | null;
+  /**
+   * With `exclusive`: the files are the folder's all together or not at all,
+   * a hub that dies as it places them included. What it left placed and
+   * never committed is taken out before the folder is next used
+   * ({@link undoPlacing}), so nothing reads half of them as files of its own.
+   */
+  together?: boolean;
 }
 
 /** A write refused because the file changed since its writer read it ({@link FolderWriteOptions.read}): the writer reads it again. */
@@ -2646,15 +2739,19 @@ export const changeFolderFiles = async (
   if (root instanceof ElysiaStatus) {
     return root;
   }
-  const commits = await inFolderTurn(projectId, root, (was) =>
-    changeCommitted(
-      root,
-      was,
-      checked,
-      options.author ?? YOU,
-      options.exclusive
-    )
-  );
+  const commits = await inFolderTurn(projectId, root, (was) => {
+    const landed = () =>
+      changeCommitted(
+        root,
+        was,
+        checked,
+        options.author ?? YOU,
+        options.exclusive
+      );
+    return options.together
+      ? placingTogether(root, checked.writes, landed)
+      : landed();
+  });
   if (commits instanceof ElysiaStatus) {
     return commits;
   }
