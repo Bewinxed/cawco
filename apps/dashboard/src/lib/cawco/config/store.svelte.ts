@@ -8,7 +8,7 @@ import type { RuleRow } from "@cawco/core/rules";
 import type { ToolPolicy, ToolSpec } from "@cawco/core/tools";
 import { getContext, setContext } from "svelte";
 import { hub } from "#lib/platform/hub.js";
-import { failureWords, hubData } from "#lib/platform/hub-read.js";
+import { failureClause, hubData } from "#lib/platform/hub-read.js";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
 import type { ProjectDelegateType, ProjectTypes } from "../delegate-types";
 import type {
@@ -44,7 +44,7 @@ class Slot<T> {
       this.value = await this.#read();
       this.error = null;
     } catch (caught) {
-      const said = failureWords(caught);
+      const said = failureClause(caught);
       this.error = `Could not read ${this.#what}: ${said}.`;
     } finally {
       this.loading = false;
