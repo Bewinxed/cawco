@@ -2976,6 +2976,8 @@ const attach = (
         sweepBrowserDoors(ack);
         // And the containers of sessions that ended while no agent was here.
         supervisor.sweepContainers(ack);
+        // And the processes the keepers hold of sessions nobody has.
+        supervisor.sweepUnanswered(ack);
         return true;
       }
       if (envelope.verb !== "spawn") {

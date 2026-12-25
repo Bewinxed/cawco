@@ -7,6 +7,7 @@
 import { lstat, readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, relative, sep } from "node:path";
+import { errnoCode } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import {
@@ -169,6 +170,31 @@ export const workspaceRefs = async (): Promise<WorkspaceRef[]> =>
  * reading that must know every workspace is whole only with none unread.
  */
 export const workspaceRecords = (): Promise<Scan> => scan();
+
+/**
+ * Whether `path` was inside a clone this agent cut in `~/.worktrees` and has
+ * removed since, which it does only on the hub's word that the workspace is
+ * closed: that folder is not there, the folder it was in is, and no record
+ * here names it. A record that can't be read, a disk that isn't mounted, any
+ * other failure to look, and any other folder are never one removed.
+ */
+export const cloneRemoved = async (path: string): Promise<boolean> => {
+  const root = join(homedir(), ".worktrees");
+  const [name] = relative(root, path).split(sep);
+  if (!name || name === ".." || !path.startsWith(`${root}${sep}`)) {
+    return false;
+  }
+  const clone = join(root, name);
+  const there = await lstat(clone).then(
+    () => true,
+    (error: unknown) => errnoCode(error) !== "ENOENT"
+  );
+  if (there || !(await readdir(root).catch(() => undefined))) {
+    return false;
+  }
+  const { refs, unread } = await scan();
+  return unread.length === 0 && !refs.some((ref) => ref.path === clone);
+};
 
 /** `path` at its real path, links followed; as given when it does not exist. */
 const realOf = (path: string): Promise<string> =>
