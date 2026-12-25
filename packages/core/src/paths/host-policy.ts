@@ -7,7 +7,7 @@ import { HARNESS_PLUGINS } from "../harness/kinds";
 import { hostEnvironment } from "../session-env";
 import { unhandled } from "../unhandled";
 import { systemProgram } from "../workspace-needs";
-import { redactionStoreDir, sessionIdentityDir } from "./cawco";
+import { redactionStoreDir, sessionIdentityDirs } from "./cawco";
 import { accountsRoot, claudeConfigDirs, claudeHomeJson } from "./claude";
 import { harnessStoresDir, piAgentDir } from "./harnesses";
 import { hubDbPath } from "./hub";
@@ -322,8 +322,9 @@ export const credentialStores = (): string[] => {
     // Each account's Claude Code dir (its `.credentials.json`, its
     // `.claude.json`) and each provider account's `credential.json`.
     accountsRoot(),
-    // Session credentials, OpenCode's bridge credentials, the host key.
-    sessionIdentityDir(),
+    // Session credentials, OpenCode's bridge credentials, the host key, what
+    // a launch is started with.
+    ...sessionIdentityDirs(),
     // The harness stores CawCo keeps (each account's OpenCode server's data
     // home, its database and credential in it): denied in their own right,
     // as the session credentials are, not only as a part of the data dir.

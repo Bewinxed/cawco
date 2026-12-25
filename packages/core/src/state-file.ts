@@ -122,6 +122,12 @@ const syncDirSync = (dir: string): void => {
   }
 };
 
+/** `error` with the path it is about, which the system's refusal of a write to an open file (ENOSPC) leaves out. */
+const named = (error: unknown, path: string): unknown =>
+  error instanceof Error && !("path" in error)
+    ? Object.assign(error, { path })
+    : error;
+
 /**
  * Writes `data` to `path` whole or not at all, and durably (module doc),
  * its folder made first when it is not there.
@@ -154,7 +160,7 @@ export const writeStateFile = async (
     }
   } catch (error) {
     await unlink(temporary).catch(() => undefined);
-    throw error;
+    throw named(error, path);
   }
   await syncDir(dirname(path));
 };
@@ -212,7 +218,7 @@ export const writeStateFileSync = (
     } catch {
       // Already gone, or never made.
     }
-    throw error;
+    throw named(error, path);
   }
   syncDirSync(dirname(path));
 };

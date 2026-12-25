@@ -72,6 +72,12 @@ export const spawnWords = {
     quota
       ? `Your quota on the disk at ${disk} is used up, so the session's folder ${path} couldn't be ${act}. Free up space there, then try again.`
       : `The disk at ${disk} is full, so the session's folder ${path} couldn't be ${act}: it has ${free} free${need ? `, and this needs ${need}` : ""}. Free up space there, then try again.`,
+  /** A start that failed because the `disk` a file of it goes on is full, or the person's `quota` there is used up; nothing of the session is at fault, and what it was sent waits for its next start. */
+  startNoRoom: (disk: string, quota: boolean) =>
+    `${quota ? `Your quota on the disk at ${disk} is used up` : `The disk at ${disk} is full`}, so the session didn't start. What it was sent is kept. Free up space there, then send it a message to start it.`,
+  /** A start that failed because CawCo's own `folder` takes no write from it, with the system's `code`. */
+  startNotWritable: (folder: string, code: string) =>
+    `CawCo can't write to its folder ${folder} (${code}), so the session didn't start. What it was sent is kept. Make that folder writable again, then send it a message to start it.`,
   /**
    * A start refused because its project's starting-set file does not read
    * (hub server.ts `startingSetOf`), to the agent or person who asked: it

@@ -13,7 +13,7 @@
  */
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { makeFolder } from "@cawco/core/folders";
+import { makeSocketFolder } from "@cawco/core/folders";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { darwinSocketRoot } from "@cawco/core/paths/roots";
 import {
@@ -50,7 +50,7 @@ export const socketPlace = async (
   ) {
     ownSocketRoot();
   }
-  await makeFolder(dirname(path), { mode: 0o700 });
+  await makeSocketFolder(dirname(path));
 };
 
 /** Bun's server option that lifts the idle limit; bun-types 1.4.2 declares `idleTimeout` for host:port servers alone, so a unix server takes it from an untyped object. */

@@ -6,11 +6,11 @@
  * writeLaunchSettings}): one argument of a command line holds 131,072 bytes
  * on Linux (MAX_ARG_STRLEN), settings hold what a machine and a project give
  * them, and a hook's command among them may name a secret. Each launch
- * writes its own, whole before the process starts, owner-only, and in {@link
- * sessionIdentityDir}, which no workspace reads or writes. Claude Code reads
- * it once, as it starts; the file stays while the process runs, for the
- * agent that takes the process back (boundary/launched-hook.ts) and the
- * prune that keeps what it names (core live-processes.ts).
+ * writes its own, whole before the process starts, owner-only, and where no
+ * workspace reads or writes (private-files.ts). Claude Code reads it once,
+ * as it starts; the file stays while the process runs, for the agent that
+ * takes the process back (boundary/launched-hook.ts) and the prune that
+ * keeps what it names (core live-processes.ts).
  *
  * CawCo's MCP server carries the session's bearer (`headers.Authorization`),
  * and anything on argv is `/proc/<pid>/cmdline` and `ps` to every local user.
@@ -26,43 +26,34 @@
  * removeLaunchFile}, {@link removeLaunchFilesOf}) or at an agent's first look
  * at sessiond once it is gone ({@link sweepLaunchFiles}).
  */
-import { readdirSync, rmSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
-import { makeFolderSync } from "@cawco/core/folders";
-import { sessionIdentityDir } from "@cawco/core/paths/cawco";
-import {
-  stateTemporaryTarget,
-  writeStateFileSync,
-} from "@cawco/core/state-file";
+import { stateTemporaryTarget } from "@cawco/core/state-file";
+import { dropPrivate, privatePlaces, writePrivate } from "./private-files";
 
+/** The folder launches' settings are in, in each place a private file may be. */
 const SETTINGS_DIR = "claude-settings";
 
-const settingsDir = (): string => join(sessionIdentityDir(), SETTINGS_DIR);
-
-/** `--settings` naming a file of {@link settingsDir}'s, the two in one argument or in two. */
+/** `--settings` naming a file in a {@link SETTINGS_DIR}, the two in one argument or in two. */
 const LAUNCH_SETTINGS = new RegExp(
   String.raw`(?:^| )--settings[= ](/.*?/${SETTINGS_DIR}/[^/ ]+\.json)(?: |$)`,
   "u"
 );
 
 /** Where launches' files are kept: their settings, and the MCP configs of earlier builds' launches. */
-const launchFileDirs = (): string[] => [
-  settingsDir(),
-  join(sessionIdentityDir(), "claude-mcp"),
-];
+const launchFileDirs = (): string[] =>
+  [SETTINGS_DIR, "claude-mcp"].flatMap(privatePlaces);
 
 /** Writes the `settings` instance `instanceId` is launched with now, and answers the file `--settings` names. */
 export const writeLaunchSettings = (
   instanceId: string,
   settings: Record<string, unknown>
-): string => {
-  const dir = settingsDir();
-  makeFolderSync(dir, { mode: 0o700 });
-  const file = join(dir, `${instanceId}.${crypto.randomUUID()}.json`);
-  writeStateFileSync(file, JSON.stringify(settings), { mode: 0o600 });
-  return file;
-};
+): string =>
+  writePrivate(
+    join(SETTINGS_DIR, `${instanceId}.${crypto.randomUUID()}.json`),
+    JSON.stringify(settings)
+  );
 
 /** The settings file {@link writeLaunchSettings} wrote that `commandLine` names, as Linux's words joined by spaces or macOS's `ps` gives it. */
 export const launchSettingsIn = (commandLine: string): string | undefined =>
@@ -92,15 +83,7 @@ export const refuseCredentialOnArgv = (
 };
 
 /** Removes one launch's file; a file already gone is the end asked for. */
-export const removeLaunchFile = (file: string): void => {
-  try {
-    rmSync(file, { force: true });
-  } catch (error) {
-    console.warn(
-      `[claude] could not remove the launch file ${file}: ${error instanceof Error ? error.message : String(error)}`
-    );
-  }
-};
+export const removeLaunchFile = (file: string): void => dropPrivate(file);
 
 /** The files of `dir`; none for one never made. */
 const filesIn = (dir: string): string[] => {

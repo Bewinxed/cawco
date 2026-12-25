@@ -59,6 +59,7 @@ import {
   readdirSync,
   statSync,
 } from "node:fs";
+import { access } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { errnoCode } from "./absent";
 import {
@@ -95,8 +96,8 @@ const KEPT_DEPTH = 2;
  *  - the config dir (`~/.config/cawco`): the CLI's config, the machine key,
  *    the release env file;
  *  - the hub's data dir on macOS (`~/Library/Application Support/cawco`);
- *  - the socket dirs: `$XDG_RUNTIME_DIR/cawco`, `cawco-ws` and `cawco-ssh`
- *    on Linux, this agent's own under `/private/tmp` on macOS
+ *  - the socket dirs: `$XDG_RUNTIME_DIR/cawco`, `cawco-ws`, `cawco-ssh` and
+ *    `cawco-srt` on Linux, this agent's own under `/private/tmp` on macOS
  *    (paths/roots.ts `darwinSocketRoot`).
  */
 const ownRoots = (): string[] => {
@@ -108,26 +109,32 @@ const ownRoots = (): string[] => {
       cawcoConfigDir(),
       hubDataDir(),
       ...(process.platform === "linux" && runtime
-        ? ["cawco", "cawco-ws", "cawco-ssh"].map((name) => join(runtime, name))
+        ? ["cawco", "cawco-ws", "cawco-ssh", "cawco-srt"].map((name) =>
+            join(runtime, name)
+          )
         : []),
       ...(process.platform === "darwin" ? [darwinSocketRoot()] : []),
     ]),
   ].map((root) => resolve(root));
 };
 
+/** Whether `path` is one of {@link ownRoots} or lies in one. */
+export const isOwnPath = (path: string): boolean => {
+  const at = resolve(path);
+  return ownRoots().some((root) => at === root || at.startsWith(`${root}/`));
+};
+
 /**
  * The mode CawCo gives a folder at `path`: {@link WORKING} for a scratch dir,
- * {@link PRIVATE} for anything else in one of {@link ownRoots}, none for a
- * folder that is not CawCo's own.
+ * {@link PRIVATE} for anything else that is CawCo's own ({@link isOwnPath}),
+ * none for a folder that is not.
  */
 const folderMode = (path: string): number | undefined => {
   const at = resolve(path);
   if (dirname(at) === resolve(workspaceScratchRoot())) {
     return WORKING;
   }
-  return ownRoots().some((root) => at === root || at.startsWith(`${root}/`))
-    ? PRIVATE
-    : undefined;
+  return isOwnPath(at) ? PRIVATE : undefined;
 };
 
 export interface FolderOptions {
@@ -231,6 +238,16 @@ export const makeFolder = async (
   path: string,
   options: FolderOptions = {}
 ): Promise<void> => makeFolderSync(path, options);
+
+/**
+ * Folder `path`, made when it is not there ({@link makeFolder}), for a socket
+ * about to be made in it: one that takes no new entry fails here, with its
+ * path and the system's code, which a socket's own refusal leaves out.
+ */
+export const makeSocketFolder = async (path: string): Promise<void> => {
+  await makeFolder(path, { mode: PRIVATE });
+  await access(path, constants.W_OK + constants.X_OK);
+};
 
 /**
  * Brings each of CawCo's own folders this user owns to its mode

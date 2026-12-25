@@ -3,18 +3,22 @@
  * disk is full, said in those words. git does not always say it: a checkout
  * whose write fails ends in "unable to write file <path>" with no reason
  * (entry.c `write_entry`), and takes what it had written away again, so the
- * room is there once more when anybody looks.
+ * room is there once more when anybody looks. And a start that failed
+ * because a file of CawCo's own could not be written ({@link startUnwritten}).
  */
-import { realpath } from "node:fs/promises";
+import { access, constants, realpath } from "node:fs/promises";
 import { dirname } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
+import { isOwnPath } from "@cawco/core/folders";
 import { freeBytes } from "@cawco/core/free-bytes";
 import { lastOutput } from "@cawco/core/output-tail";
+import { KindedError } from "@cawco/core/relaunch";
 import { spawnWords } from "@cawco/core/words/spawn";
 import { sizeWords } from "@cawco/core/words/workspace-holding";
 import { Schema } from "effect";
 import { bytesOf, statAt } from "./byte-names";
 import { mountTable } from "./folder-use";
+import { takesNoWrite } from "./private-files";
 import { within } from "./remove-folder";
 import { errorText, warn } from "./session-log";
 
@@ -144,4 +148,66 @@ export const roomSaid = async <T>(
   } catch (error) {
     throw (await fullDisk(error, said)) ?? error;
   }
+};
+
+/** The part of `error` the system gave: itself, or what caused it, with its code. */
+const systemPart = (error: unknown): unknown => {
+  let at = error;
+  while (errnoCode(at) === undefined && at instanceof Error && at.cause) {
+    at = at.cause;
+  }
+  return at;
+};
+
+/** The path a system's error is about, when it says one. */
+const pathOf = (error: unknown): string | undefined =>
+  error instanceof Error && "path" in error && typeof error.path === "string"
+    ? error.path
+    : undefined;
+
+/** The folder that keeps `path` from being written, the deepest at or above it that stands; none when that takes a write, or is a file. */
+const shutFolder = async (path: string): Promise<string | undefined> => {
+  // One below a folder nothing may look into is not told from one that is gone.
+  const at = await standingAbove(path).catch(() => dirname(path));
+  const isFile = (await statAt(bytesOf(at)).catch(() => undefined))?.isFile();
+  const takes = await access(at, constants.W_OK + constants.X_OK).then(
+    () => true,
+    () => false
+  );
+  return isFile || takes ? undefined : at;
+};
+
+/**
+ * `error`, which ended a session's start, as a file that could not be
+ * written, in the words a person is told: which disk is full, or which of
+ * CawCo's own folders takes no write. Undefined when it was for something
+ * else. Its kind keeps all the session was sent for its next start (core
+ * relaunch.ts `not-written`).
+ */
+export const startUnwritten = async (
+  error: unknown
+): Promise<KindedError | undefined> => {
+  if (error instanceof DiskFull) {
+    return new KindedError("not-written", error.message);
+  }
+  const system = systemPart(error);
+  const path = pathOf(system);
+  if (path === undefined || !takesNoWrite(system)) {
+    return;
+  }
+  if (saysNoRoom(system)) {
+    // A look that fails too takes nothing from the failure it is about.
+    const full = await fullest([path]).catch(() => undefined);
+    return new KindedError(
+      "not-written",
+      spawnWords.startNoRoom(full?.disk ?? dirname(path), saysNoQuota(system))
+    );
+  }
+  const folder = isOwnPath(path) ? await shutFolder(path) : undefined;
+  return folder === undefined
+    ? undefined
+    : new KindedError(
+        "not-written",
+        spawnWords.startNotWritable(folder, errnoCode(system) ?? "")
+      );
 };

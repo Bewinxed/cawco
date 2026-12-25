@@ -4504,7 +4504,7 @@ export class OpencodeSession implements HarnessSession {
   async #installCredential(
     credential: string
   ): Promise<SessionCredentialInstall> {
-    await storeOpencodeCredential(this.#opencodeSessionId(), {
+    storeOpencodeCredential(this.#opencodeSessionId(), {
       containerEnv: this.#ctx.containerEnv ?? {},
       credential,
       instanceId: this.instanceId,
@@ -4521,9 +4521,8 @@ export class OpencodeSession implements HarnessSession {
 
   /** A session an earlier agent launched still holds its credential in the store the plugin reads. */
   async #verifyCredential(): Promise<{ credential: string }> {
-    const credential = (await readOpencodeCredentials())[
-      this.#opencodeSessionId()
-    ]?.credential;
+    const credential =
+      readOpencodeCredentials()[this.#opencodeSessionId()]?.credential;
     if (!credential) {
       throw new Error("This OpenCode session holds no session credential.");
     }
@@ -4647,12 +4646,13 @@ export class OpencodeSession implements HarnessSession {
       // biome-ignore lint/suspicious/noEmptyBlockStatements: stop() is tearing down regardless; the interrupt's own failure is not actionable
       .catch(() => {});
     // Stopped, it holds its credential no longer; its next start installs one.
-    await forgetOpencodeCredential(this.#opencodeSessionId()).catch(
-      (error: unknown) =>
-        console.warn(
-          `[opencode] ${this.instanceId}: its stored credential was not let go: ${errorText(error)}`
-        )
-    );
+    try {
+      forgetOpencodeCredential(this.#opencodeSessionId());
+    } catch (error) {
+      console.warn(
+        `[opencode] ${this.instanceId}: its stored credential was not let go: ${errorText(error)}`
+      );
+    }
   }
 
   // biome-ignore lint/suspicious/useAwait: implements Harness.dispose's Promise<void> contract; this teardown is synchronous

@@ -35,10 +35,10 @@ import {
   OPEN_ITEMS_TOOL,
 } from "../delegation";
 import { readJsonOrLeave, writeJson } from "../json-file";
-import { hostKeyFile } from "../mcp-host";
+import { hostKeyFiles } from "../mcp-host";
 import { MCP_CONNECT_MS } from "../mcp-status";
 import { CAWCO_PLUGIN_ID, SEND_NOW_METADATA } from "./opencode-client";
-import { opencodeCredentialFile } from "./opencode-credentials";
+import { opencodeCredentialFiles } from "./opencode-credentials";
 import type { PluginSettings } from "./opencode-plugin-module";
 
 /**
@@ -88,13 +88,13 @@ export const OPENCODE_FLEET_MCP = opencodeRecordFile("fleet-mcp.json");
 /** What the module takes of this agent that is not a type ({@link PluginSettings}). */
 const pluginSettings = (): PluginSettings => ({
   chromeDevtools: CHROME_DEVTOOLS,
-  credentialsFile: opencodeCredentialFile(),
+  credentialsFiles: opencodeCredentialFiles(),
   fleetHarnessSet: fleetHarnessSetFile(),
   fleetMcp: fleetMcpSetFile(),
   fleetServers: OPENCODE_FLEET_MCP,
   fleetPlaces: fleetPlacesDir(),
   gatePrefix: GATE_PREFIX,
-  hostKeyFile: hostKeyFile(),
+  hostKeyFiles: hostKeyFiles(),
   hubBase: harnessMcpUrl(""),
   judgeScript: JUDGE_SCRIPT,
   machineData: machineDataHome(),
