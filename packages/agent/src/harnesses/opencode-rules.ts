@@ -56,6 +56,11 @@ export const CAWCO_DENIES: readonly OpencodeRule[] = [
   ...CROSS_SESSION_TOOLS,
 ].map((action) => ({ action, resource: "*", effect: "deny" }));
 
+/** No edit in Plan mode, its own plan files included: OpenCode leaves the edit tools out there. */
+export const PLAN_EDITS: readonly OpencodeRule[] = OPENCODE.tools.edit.map(
+  (action) => ({ action, resource: "*", effect: "deny" })
+);
+
 /**
  * What the plugin puts on an ask that a rule of the configs makes, so no mode
  * answers it for the person: CawCo's own asks, and OpenCode's defaults

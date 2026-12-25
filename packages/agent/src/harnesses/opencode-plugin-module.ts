@@ -108,6 +108,7 @@ import {
 import { SESSION_CAWCO_ENV } from "@cawco/core/session-env";
 import { shortId } from "@cawco/core/short-id";
 import { signalGroup, spawnedPid } from "@cawco/core/signal";
+import { planModeWords } from "@cawco/core/words/plan-mode";
 import { refusedCallWords } from "@cawco/core/words/refused-calls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import type * as Judge from "@cawco/core/workspace-judge";
@@ -1998,6 +1999,9 @@ const hookTools = async (
 const DEFAULT_RULES = Agent.Info.default(Agent.ID.make("build")).permissions
   .length;
 
+/** OpenCode's `plan` agent: its Plan mode. */
+const PLAN_AGENT = "plan";
+
 // The person's own permission rules, kept in force beside CawCo's ask for
 // every command and edit (the agent's opencode-own-rules.ts).
 const keepOwnRules = async (ctx: Context): Promise<void> => {
@@ -2033,6 +2037,16 @@ const keepOwnRules = async (ctx: Context): Promise<void> => {
     } else if (own && event.effect === "ask") {
       // One an "Always allow" settled is allowed by now, as OpenCode has it.
       event.message = ASKED_BY_RULE;
+    }
+  });
+  // OpenCode's own words send a plan the person asks for to a file; a session
+  // here has no edit tool in Plan mode (the agent's opencode-rules.ts
+  // `PLAN_EDITS`).
+  await ctx.agent.transform((editor) => {
+    if (editor.get(PLAN_AGENT)) {
+      editor.update(PLAN_AGENT, (agent) => {
+        agent.instructions = planModeWords.instructions;
+      });
     }
   });
   // A denial OpenCode decided itself names the action alone: its rule is

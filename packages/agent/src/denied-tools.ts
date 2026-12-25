@@ -363,19 +363,6 @@ export const sessionFleetInstead = async (): Promise<
   Readonly<Record<string, string>>
 > => (await resolvedFleetDenials()).deniedInstead;
 
-/**
- * Whether sessions use CawCo's delegates and plan list or their agent's own,
- * as this machine last heard the fleet's switches (core own-tools.ts): what
- * a harness reads that sets them per server rather than per session
- * (OpenCode's plan agent). CawCo's own way on both while it has heard none
- * or cannot read them; a spawn then refuses on its own
- * ({@link sessionFleetDenials}).
- */
-export const fleetOwnTools = async (): Promise<OwnTools> => {
-  const read = await readFleetDenials();
-  return read.kind === "known" ? read.denials.ownTools : OWN_TOOLS_DEFAULT;
-};
-
 const isNameList = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((tool) => typeof tool === "string");
 
