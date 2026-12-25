@@ -175,7 +175,7 @@ export function takePreview(frame: FrameOf<"preview">): void {
     drawn.state === "open" &&
     (previous?.state !== "open" || !sameRevision)
   ) {
-    revealPreview(frame.instanceId);
+    bringForward(frame.instanceId);
   }
 }
 
@@ -216,13 +216,32 @@ export function takePreviewSettings(frame: BoardFrame): void {
  * Asks the session's preview to be brought into view: a phone's sheet comes
  * back to its middle snap from wherever the reader left it, Caw's panel comes
  * to Preview. Said for a show heard after the page's first read, and for a
- * card of it pressed; never for what was open as the page came.
+ * card of it pressed ({@link revealPreview}); never for what was open as the
+ * page came.
  */
-export function revealPreview(instanceId: string): void {
+function bringForward(instanceId: string): void {
   previewsState.previewRequests[instanceId] =
     (previewsState.previewRequests[instanceId] ?? 0) + 1;
   paneAsks.set(instanceId, "preview");
 }
+
+/** {@link bringForward}, for the person's own press: their preview stands over a card on the composer, where an agent's show waits under it. */
+export function revealPreview(instanceId: string): void {
+  notePress(instanceId);
+  bringForward(instanceId);
+}
+
+/** The sessions whose side the person opened by a press their sheet has not taken yet (SideSheet). */
+const presses = new Set<string>();
+
+/** Notes the person's press that opens something beside session `instanceId`. */
+export const notePress = (instanceId: string): void => {
+  presses.add(instanceId);
+};
+
+/** Whether the person's press asked for what stands beside session `instanceId`, said once. */
+export const takePress = (instanceId: string): boolean =>
+  presses.delete(instanceId);
 
 /** The tab of its pane each session was last asked for, until the pane comes forward on it. */
 const paneAsks = new SvelteMap<string, PaneAsk>();

@@ -56,6 +56,7 @@
     closePreview,
     previewsStore,
     takePaneAsk,
+    takePress,
   } from "../stores/previews.svelte";
   import { besideAsked, putAway } from "../tasks/beside.svelte";
   import { type SideExpand, setSideExpand } from "./expand";
@@ -198,12 +199,21 @@
     sheetAsked = true;
   }
 
+  /** A press answered by the split is spent: no sheet of a pane made narrow later opens over a card for it (SideSheet). */
+  function dropPress(): void {
+    if (phone === false) {
+      takePress(viewId);
+    }
+  }
   // An agent showing a preview brings it to the front; so does a task stood
   // beside it, each time one is, before this pane was built too.
   $effect(() => {
     const asked = takePaneAsk(viewId, tabs);
     if (asked) {
-      untrack(() => openOn(asked));
+      untrack(() => {
+        openOn(asked);
+        dropPress();
+      });
     }
   });
   let previewWas = untrack(() => data.preview);
@@ -219,7 +229,10 @@
     const now = besideAsked(viewId);
     if (now !== besideWas) {
       besideWas = now;
-      untrack(() => openOn("task"));
+      untrack(() => {
+        openOn("task");
+        dropPress();
+      });
     }
   });
 
