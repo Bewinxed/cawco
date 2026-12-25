@@ -4003,11 +4003,22 @@ const HEAVIEST = 3;
 /** How far a weight's `via` goes down from an import. Ours: past it, the import to cut is named. */
 const VIA_DEPTH = 6;
 
+/** What `mod` imports, by address: Vite's own set stands in the order its imports happened to resolve, another on each run. */
+const importedInOrder = (mod: ModuleNode): ModuleNode[] =>
+  [...mod.importedModules].sort((a, b) => {
+    if (a.url === b.url) {
+      return 0;
+    }
+    return a.url < b.url ? -1 : 1;
+  });
+
 /**
  * What sheet `file` loads, walked breadth first through Vite's module graph
  * from its story file's node (spec: Vite's own graph, no scanner of ours):
- * each module a page has asked for, counted once, under the story file's
- * import that reached it first, and a private module ({@link ownSet}) once
+ * each module a page has asked for, counted once, under the import fewest
+ * steps from it, the first by address among equals
+ * ({@link importedInOrder}), so the same files give the same split on every
+ * run; and a private module ({@link ownSet}) once
  * more for each story whose runner evaluates it. Null until a page has
  * loaded the sheet.
  */
@@ -4038,7 +4049,7 @@ async function weightOf(file: string): Promise<SheetWeight | null> {
       }
     })
   );
-  // Each module under the story's import that reached it first, and the module that did.
+  // Each module under the story's import it is credited to, and the module that reached it.
   const under = new Map<ModuleNode, ModuleNode>([[story, story]]);
   /** A module reached, with the top import it is under and the module that reached it. */
   interface Reached {
@@ -4053,12 +4064,12 @@ async function weightOf(file: string): Promise<SheetWeight | null> {
       queue.push({ mod, by, from });
     }
   };
-  for (const top of story.importedModules) {
+  for (const top of importedInOrder(story)) {
     reach(top, top, story);
   }
   // Breadth first: an array's iterator reaches what is pushed while it runs.
   for (const { mod, by } of queue) {
-    for (const next of mod.importedModules) {
+    for (const next of importedInOrder(mod)) {
       reach(next, by, mod);
     }
   }
