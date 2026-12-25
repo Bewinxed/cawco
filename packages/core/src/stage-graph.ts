@@ -1475,16 +1475,15 @@ export function dialsWritten(
   return values;
 }
 
-/** What a dial takes beyond its kind ({@link dialTakes}): its bounds and its options. */
+/** What a dial takes beyond its kind ({@link dialTakes}): its options. */
 interface DialBounds {
-  max?: number | undefined;
-  min?: number | undefined;
   options?: readonly string[] | undefined;
 }
 
 /**
- * Whether `dial`, as it stands now, takes `value`: a number a finite figure
- * within its bounds, an action its count or its state, a toggle a boolean, a select one
+ * Whether `dial`, as it stands now, takes `value`: a number any
+ * finite figure (its min and max are how far a drag or a step goes, and a
+ * figure typed past them is drawn as typed), an action its count or its state, a toggle a boolean, a select one
  * of its options, a colour or text words. A value kept from a dial of the
  * same name that has since changed (a px slider turned into a select of
  * tokens) is one it does not take.
@@ -1494,12 +1493,7 @@ function dialTakes(dial: DialTarget & DialBounds, value: unknown): boolean {
     case "action":
       return typeof value === "number" || typeof value === "boolean";
     case "number":
-      return (
-        typeof value === "number" &&
-        Number.isFinite(value) &&
-        (dial.min === undefined || value >= dial.min) &&
-        (dial.max === undefined || value <= dial.max)
-      );
+      return typeof value === "number" && Number.isFinite(value);
     case "toggle":
       return typeof value === "boolean";
     case "select":
