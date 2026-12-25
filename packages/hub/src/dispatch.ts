@@ -239,6 +239,7 @@ export interface DispatchDeps {
     | "markAttemptUnmet"
     | "setProjectDispatch"
     | "taskIndex"
+    | "triggers"
     | "workItemByPrUrl"
     | "workItemTexts"
     | "workspacesNamed"
@@ -1251,7 +1252,8 @@ export const createDispatcher = ({
    * The attempt's brief as its clone gives it its design section
    * ({@link briefOf}): the task as it stands, with the comments left since
    * its newest attempt started, a retry's last attempt, and the brief of
-   * the `delegate` naming it (`asked`).
+   * the `delegate` naming it (`asked`); and which comments it says, each by
+   * when it was written.
    */
   const briefFor = async (
     project: ProjectRow,
@@ -1287,18 +1289,21 @@ export const createDispatcher = ({
     if (typeof known !== "string") {
       return known;
     }
-    return (design: string) =>
-      briefOf({
-        project,
-        task,
-        all,
-        lands,
-        comments,
-        context: known,
-        design,
-        retry,
-        ...(asked ? { asked } : {}),
-      });
+    return {
+      said: new Set(comments.map((comment) => comment.at)),
+      words: (design: string) =>
+        briefOf({
+          project,
+          task,
+          all,
+          lands,
+          comments,
+          context: known,
+          design,
+          retry,
+          ...(asked ? { asked } : {}),
+        }),
+    };
   };
 
   /**
@@ -1393,16 +1398,26 @@ export const createDispatcher = ({
     if (brief instanceof ElysiaStatus) {
       return brief;
     }
+    const { said, words } = brief;
+    const waited = [
+      ...db.triggers.heldComments(project.id, task.id).keys(),
+    ].some((written) => said.has(written));
     const request: WorkItemRequest = {
       parentInstanceId: parent.id,
-      prompt: brief(""),
+      prompt: words(""),
+      // What the project holds of them for the task's next session: this one
+      // reads them in its brief, and is not told them again as it runs
+      // (triggers.ts `statusMoved`).
+      ...(waited
+        ? { briefed: () => db.triggers.letGoSaid(project.id, task.id, said) }
+        : {}),
       // The project's design system, as the attempt's clone holds it, for
       // a task that needs it (spec §5.7, "Use").
       ...(needsDesignSystem(project.template ?? null, task)
         ? {
             briefFromClone: async (clone: CloneRef) => {
               const section = await designSection(clone);
-              return section instanceof ElysiaStatus ? section : brief(section);
+              return section instanceof ElysiaStatus ? section : words(section);
             },
           }
         : {}),
@@ -1427,11 +1442,14 @@ export const createDispatcher = ({
     if (guide) {
       return problem(409, { code: "dispatch-guidance-first", detail: guide });
     }
-    if (isHubParent(parent.id)) {
-      const { parentInstanceId: _parent, ...own } = request;
-      return await atStep("start", () => startForHub(own, parent));
+    const { parentInstanceId: _parent, ...own } = request;
+    const started = await atStep("start", () =>
+      isHubParent(parent.id) ? startForHub(own, parent) : start(request)
+    );
+    if (waited) {
+      tasks.heldMoved(project.id, task.id);
     }
-    return await atStep("start", () => start(request));
+    return started;
   };
 
   /**
