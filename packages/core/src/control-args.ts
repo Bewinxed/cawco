@@ -101,11 +101,6 @@ const pageUrl = pipe(
 /** An absolute path on the machine. */
 const absolute = pipe(text, startsWith("/", controlWords.notAbsolute));
 const WorkspaceRef = object({ id: text, path: absolute });
-const UiMocksTree = object({
-  id: named,
-  path: absolute,
-  projectId: nullable(named),
-});
 const AccountIdentity = object({
   email: text,
   organization: text,
@@ -182,8 +177,8 @@ const WorkspaceArchive = object({
   id: named,
   knowing: optional(literal(true)),
   landed: optional(texts),
+  mocks: optional(boolean()),
   path: optional(text),
-  projectId: optional(text),
   skip: optional(texts),
   unlanded: picklist(WORKSPACE_UNLANDED),
 });
@@ -627,15 +622,6 @@ const SCHEMAS = {
     nullable(text),
   ]),
   workspaceSave: tuple([WorkspaceRef, text, text]),
-
-  // A project's mock files (ui-mocks.ts).
-  uiMocksSave: tuple([UiMocksTree]),
-  uiMocksMerge: tuple([
-    UiMocksTree,
-    object({ branch: named, onto: commit, place: boolean() }),
-  ]),
-  uiMocksStep: tuple([object({ path: absolute, projectId: named })]),
-  uiMocksTake: tuple([UiMocksTree, object({ branch: named, from: named })]),
 
   // A project's move between machines.
   moveInspect: tuple([text]),

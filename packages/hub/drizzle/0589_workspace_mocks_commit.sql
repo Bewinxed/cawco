@@ -1,0 +1,1 @@
+ALTER TABLE `workspaces` ADD `mocks_commit` text;

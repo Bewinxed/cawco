@@ -1029,10 +1029,6 @@ import type {
   TranscriptWindowOutput,
   TuneKeepOutput,
   TurnImageOutput,
-  UiMocksMergedOutput,
-  UiMocksReadyOutput,
-  UiMocksSavedOutput,
-  UiMocksSteppedOutput,
   UnmanagedReasonOutput,
   UpdateReportOutput,
   UsageTokensOutput,
@@ -1089,12 +1085,6 @@ import type {
   TrackerSyncState as TrackerSyncStateType,
 } from "./trackers";
 import type { TranscriptWindow as TranscriptWindowType } from "./transcript-types";
-import type {
-  UiMocksMerged as UiMocksMergedType,
-  UiMocksReady as UiMocksReadyType,
-  UiMocksSaved as UiMocksSavedType,
-  UiMocksStepped as UiMocksSteppedType,
-} from "./ui-mocks";
 import type {
   LimitWindow as LimitWindowType,
   OpenCodeGoLimits as OpenCodeGoLimitsType,
@@ -1660,10 +1650,6 @@ prove<
     Same<TranscriptTurnOutput, TranscriptTurnType>,
     Same<TranscriptTurnsOutput, TranscriptTurnsType>,
     Same<TranscriptWindowOutput, TranscriptWindowType>,
-    Same<UiMocksReadyOutput, UiMocksReadyType>,
-    Same<UiMocksMergedOutput, UiMocksMergedType>,
-    Same<UiMocksSavedOutput, UiMocksSavedType>,
-    Same<UiMocksSteppedOutput, UiMocksSteppedType>,
     Same<UpdateReportOutput, UpdateReportType>,
     Same<StatusOptionOutput, StatusOptionType>,
     Same<GithubProjectOutput, GithubProjectType>,

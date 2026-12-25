@@ -184,16 +184,13 @@ export const readyPool = (
  * nothing a workspace wrote. A branch gone from the remote loses its ref here
  * (a branch `a` left behind would refuse a new `a/b`), and its objects stay.
  * `run` is git in the pool, with the remote's credential and
- * {@link poolGitEnv}. `from`, a repository to fetch from in place of its
- * origin: the hub's of the same project's mock files (ui-mocks.ts), each ref
- * under a name of its own. Answers whether the pool is there: one that is
- * not is not made, and nothing is fetched.
+ * {@link poolGitEnv}. Answers whether the pool is there: one that is not is
+ * not made, and nothing is fetched.
  */
 export const fetchIntoPool = (
   pool: string,
   refspecs: readonly string[],
-  run: Git,
-  from = "origin"
+  run: Git
 ): Promise<boolean> =>
   withPool(pool, async () => {
     if (!(await lstat(pool).catch(() => undefined))) {
@@ -206,7 +203,7 @@ export const fetchIntoPool = (
       "--no-tags",
       "--prune",
       "--no-write-fetch-head",
-      from,
+      "origin",
       ...refspecs
     );
     await repackWhenMany(pool, run);
@@ -347,20 +344,10 @@ const seedPool = async (pool: string, repo: string, run: Git) => {
 const packsIn = async (dir: string): Promise<string[]> =>
   (await readdir(dir).catch(() => [])).filter((name) => name.endsWith(".pack"));
 
-const GIT_VERSION = /(\d+)\.(\d+)/u;
-
-/** This host's git as `[major, minor]`, as `run` finds it from the folder `dir`. */
-export const hostGitVersion = async (
-  run: Git,
-  dir: string
-): Promise<[number, number]> => {
-  const [, major = "0", minor = "0"] =
-    GIT_VERSION.exec(await run(dir, "version")) ?? [];
-  return [Number(major), Number(minor)];
-};
-
-/** {@link hostGitVersion}, asked once for {@link geometric}. */
+/** git's version as `[major, minor]`, asked once. */
 let gitVersion: Promise<[number, number]> | undefined;
+
+const GIT_VERSION = /(\d+)\.(\d+)/u;
 
 /**
  * Whether this host's git repacks geometrically (`--geometric`, git 2.32):
@@ -368,7 +355,10 @@ let gitVersion: Promise<[number, number]> | undefined;
  * in them kept (`pack-objects --stdin-packs`), the rest left as they are.
  */
 const geometric = async (run: Git): Promise<boolean> => {
-  gitVersion ??= hostGitVersion(run, objectPoolsDir());
+  gitVersion ??= run(objectPoolsDir(), "version").then((out) => {
+    const [, major = "0", minor = "0"] = GIT_VERSION.exec(out) ?? [];
+    return [Number(major), Number(minor)];
+  });
   const [major, minor] = await gitVersion;
   return major > 2 || (major === 2 && minor >= 32);
 };

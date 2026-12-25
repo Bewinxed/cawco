@@ -143,8 +143,6 @@ export interface ProjectDeleteDeps {
     instanceId: string,
     intent: "delete" | "delete-transcript"
   ) => void;
-  /** The project's mock files gone from the hub (ui-mocks.ts `forget`). */
-  forgetUiMocks: (projectId: string) => Promise<void>;
   machineName: (machineId: string) => string;
   online: (machineId: string) => boolean;
   /** A browser removed on its machine, its profile with it, or its refusal (browsers.ts `remove`). */
@@ -419,7 +417,6 @@ export const projectDelete = (deps: ProjectDeleteDeps) => {
       return folder;
     }
     const trash = await purgeTrash(id);
-    await deps.forgetUiMocks(id);
     return { folder, rows, trash };
   };
 

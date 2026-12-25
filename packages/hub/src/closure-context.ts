@@ -129,6 +129,7 @@ import type { createBrowserAsks } from "./browser-tools";
 import type { createBrowsers } from "./browsers";
 import type { Caw, createCaw } from "./caw";
 import type { CawRunsOnOf } from "./caw-runs-on";
+import type { CheckoutMocks } from "./checkout-mocks";
 import type { createConnectAsks } from "./connect-asks";
 import type { createConnections } from "./connections";
 import type { DbShape } from "./db";
@@ -253,7 +254,6 @@ import type { Triggers } from "./triggers";
 import type { turnState } from "./turn-state";
 import type { turnUsageOf } from "./turn-usage";
 import type { TypeProposals } from "./type-proposals";
-import type { UiMocksMoments } from "./ui-mocks-moments";
 import type { UsabilityFeedback } from "./usability-feedback";
 import type { UsageCounter } from "./usage-count";
 import type { WelcomeConverge } from "./welcome-converge";
@@ -452,6 +452,8 @@ export interface ClosureContext {
     row: SentMessageRow,
     change: Parameters<DbShape["updateSend"]>[1]
   ) => SentMessageRow;
+  /** Story files in the checkouts sessions work in (checkout-mocks.ts). */
+  checkoutMocks: CheckoutMocks;
   checkRefused: (accountId: string) => Promise<RefusalVerdict>;
   checkSources: () => Promise<void>;
   /** New Session's check of a start: its press's checks run alone (server.ts `checkStarts`). */
@@ -1537,8 +1539,6 @@ export interface ClosureContext {
   typeSettingsOf: (
     row: Pick<InstanceRow, "delegateType" | "delegateTypeProject">
   ) => Pick<SpawnPayload, "delegateType" | "denyTools" | "useInstead">;
-  /** When mock files pass between their trees and the hub (ui-mocks-moments.ts). */
-  uiMocksMoments: UiMocksMoments;
   unansweredError: (
     machineId: string,
     answer: Unanswered,

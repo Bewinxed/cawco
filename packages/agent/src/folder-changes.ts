@@ -12,8 +12,8 @@
  * workspace's clone inside its boundary, whose config and hooks are the
  * workspace's to write; in a person's own folder on the host.
  *
- * A project's mock files, which its git ignores, are among the change
- * (ui-mocks.ts), each against the commit of theirs it was made from.
+ * A project's story files, which its git ignores, are among the change
+ * (ui-mocks.ts), each against what the tree was given.
  */
 
 import { readFile } from "node:fs/promises";
@@ -30,17 +30,13 @@ import type {
 } from "@cawco/core/session/controls";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
+import type { MockChange } from "@cawco/core/ui-mocks-record";
 import { Effect } from "effect";
 import { runPromise } from "./daemon-runtime";
 import { folderWorkOf } from "./folder-work";
 import { OutputOverflow, runHubCommand } from "./hub-command";
 import { fromPromise } from "./rejected";
-import {
-  type UiMocksHere,
-  uiMocksAdded,
-  uiMocksChanged,
-  uiMocksHere,
-} from "./ui-mocks";
+import { mocksShown } from "./ui-mocks";
 import { cloneHolding } from "./workspace-records";
 
 /** git's own exit code for "not a git repository". */
@@ -195,7 +191,7 @@ const changeCommand = (
   root: string,
   base: string,
   repos: readonly string[],
-  mocks: UiMocksHere | undefined
+  mocks: readonly MockChange[]
 ): string => {
   const paths = [".", ...repos.map((path) => `:(exclude,literal)${path}`)].map(
     shellQuote
@@ -208,24 +204,38 @@ const changeCommand = (
     'export GIT_INDEX_FILE="$index"',
     `git add --intent-to-add --ignore-errors -- ${paths.join(" ")} >/dev/null 2>&1`,
     `base=${shellQuote(base)}`,
-    ...(mocks ? withMocks(mocks) : []),
+    ...(mocks.length > 0 ? withMocks(mocks) : []),
     `git diff --raw --numstat --patch -z --find-renames --full-index --no-abbrev --unified=3 --inter-hunk-context=0 --no-color --no-ext-diff --no-textconv --no-relative --submodule=short --src-prefix=a/ --dst-prefix=b/ "$base" --`,
   ].join("\n");
 };
 
-/** {@link changeCommand}'s lines for a folder with mock files: they are told to the index, and `$base` is made a tree of both histories, written in a store that goes with the command. */
-const withMocks = (mocks: UiMocksHere): string[] => [
-  "objects=$(git rev-parse --path-format=absolute --git-path objects) || exit",
-  `store=$(mktemp -d "\${TMPDIR:-/tmp}/cawco-store.XXXXXX") || exit`,
-  'trap \'rm -rf "$index" "$store"\' EXIT',
-  'export GIT_OBJECT_DIRECTORY="$store" GIT_ALTERNATE_OBJECT_DIRECTORIES="$objects"',
-  uiMocksAdded(mocks),
-  ...(mocks.base
-    ? [
-        `base=$(export GIT_INDEX_FILE="$store/base"; git read-tree "$base" && git ls-tree -r -z ${mocks.base} | git update-index -z --index-info && git write-tree) || exit`,
-      ]
-    : []),
-];
+/**
+ * {@link changeCommand}'s lines for the story files changed: those there are
+ * told to the index though git ignores them, and `$base` is made a tree that
+ * holds each as the tree was given it, where git still has that (hub
+ * ui-mocks.ts `placing` kept it), written in a store that goes with the
+ * command. One it has no longer reads as new.
+ */
+const withMocks = (mocks: readonly MockChange[]): string[] => {
+  const there = mocks.flatMap(({ now, path }) => (now ? shellQuote(path) : []));
+  const given = mocks.flatMap(({ path, was }) =>
+    was
+      ? `if git cat-file -e ${was} 2>/dev/null; then printf '100644 %s\\t%s\\0' ${was} ${shellQuote(path)}; fi`
+      : []
+  );
+  return [
+    ...(there.length > 0
+      ? [
+          `git --literal-pathspecs add --intent-to-add --force --ignore-errors -- ${there.join(" ")} >/dev/null 2>&1`,
+        ]
+      : []),
+    "objects=$(git rev-parse --path-format=absolute --git-path objects) || exit",
+    `store=$(mktemp -d "\${TMPDIR:-/tmp}/cawco-store.XXXXXX") || exit`,
+    'trap \'rm -rf "$index" "$store"\' EXIT',
+    'export GIT_OBJECT_DIRECTORY="$store" GIT_ALTERNATE_OBJECT_DIRECTORIES="$objects"',
+    `base=$(export GIT_INDEX_FILE="$store/base"; git read-tree "$base" && { ${[...given, ":"].join("; ")}; } | git update-index -z --index-info && git write-tree) || exit`,
+  ];
+};
 
 /** One entry of `git diff --raw -z`: the file's mode and object now, what happened to it, and its paths. */
 const RAW = /^:\d{6} (\d{6}) [0-9a-f]+ ([0-9a-f]+) ([A-Z])\d*$/u;
@@ -342,7 +352,7 @@ export async function folderPatch(dir: string): Promise<FolderPatch> {
   let out: string;
   try {
     const read = await shell(
-      changeCommand(root, base, inner.repos, await uiMocksHere(root)),
+      changeCommand(root, base, inner.repos, await mocksShown(shell)),
       PATCH_LIMIT
     );
     if (read.exitCode !== 0) {
@@ -384,8 +394,7 @@ export async function folderChanged(dir: string): Promise<boolean | null> {
     return null;
   }
   return (
-    untracked.length > 0 ||
-    (await uiMocksChanged(range.root, await shellIn(dir))).length > 0
+    untracked.length > 0 || (await mocksShown(await shellIn(dir))).length > 0
   );
 }
 
@@ -414,7 +423,7 @@ export async function folderFiles(dir: string): Promise<FolderFiles> {
     files: [
       ...fields(tracked.stdout),
       ...untracked,
-      ...(await uiMocksChanged(range.root, await shellIn(dir))),
+      ...(await mocksShown(await shellIn(dir))).map((one) => one.path),
     ],
   };
 }
@@ -447,9 +456,9 @@ export const folderWork = (
           }
           const { against, root } = range;
           const asked = new Set(files);
-          const mocks = (await uiMocksChanged(root, await shellIn(dir))).filter(
-            (file) => asked.size === 0 || asked.has(file)
-          );
+          const mocks = (await mocksShown(await shellIn(dir)))
+            .map(({ path }) => path)
+            .filter((file) => asked.size === 0 || asked.has(file));
           const work = await folderWorkOf(
             async (args) => {
               const ran = await git(args.map(shellQuote).join(" "));
@@ -482,11 +491,15 @@ export async function folderFileSides(
     );
   }
   const root = gitPathOf(top.stdout);
-  // A mock file's other side is in the history of theirs.
-  const at = path.includes(`${UI_MOCKS_DIR}/`)
-    ? ((await uiMocksHere(root))?.base ?? base)
-    : base;
-  const shown = await git(`show ${shellQuote(`${at}:${from ?? path}`)}`);
+  // A story file's other side is what the tree was given, in no commit.
+  const given = path.includes(`${UI_MOCKS_DIR}/`)
+    ? (await mocksShown(await shellIn(dir))).find((one) => one.path === path)
+    : undefined;
+  const shown = await git(
+    given?.was
+      ? `cat-file blob ${given.was}`
+      : `show ${shellQuote(`${base}:${from ?? path}`)}`
+  );
   const before = shown.exitCode === 0 ? shown.stdout : "";
   const after = await bytesAt(join(root, path));
   if (after && isBinary(after)) {

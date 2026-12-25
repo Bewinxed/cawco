@@ -52,8 +52,8 @@ async function writtenAt(
 
 /**
  * The work of the repository at `root`, `files` of it alone where named.
- * `mocks`: the mock files it changed, which git ignores (ui-mocks.ts
- * `uiMocksChanged`): no commit of the code has them, so each is uncommitted
+ * `mocks`: the story files it changed, which git ignores (ui-mocks.ts
+ * `mocksChanged`): no commit of the code has them, so each is uncommitted
  * until its landing.
  * `against`: the branch it will land on, as its clone holds it
  * (`origin/main`); null where it stands on none, so none of its commits can

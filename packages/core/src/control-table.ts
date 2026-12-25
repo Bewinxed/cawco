@@ -188,15 +188,6 @@ import type {
 import type { ToolStatus } from "./tools";
 import type { TranscriptWindow } from "./transcript-types";
 import type {
-  UiMocksMerge,
-  UiMocksMerged,
-  UiMocksSaved,
-  UiMocksStep,
-  UiMocksStepped,
-  UiMocksTake,
-  UiMocksTree,
-} from "./ui-mocks";
-import type {
   FolderLook,
   FolderLookAsk,
   FolderRemake,
@@ -615,10 +606,6 @@ interface ControlTable {
     TranscriptPlaces
   >;
   transcriptTurns: Entry<[query: TranscriptTurnsQuery], TranscriptTurns | null>;
-  uiMocksMerge: Entry<[tree: UiMocksTree, asked: UiMocksMerge], UiMocksMerged>;
-  uiMocksSave: Entry<[tree: UiMocksTree], UiMocksSaved>;
-  uiMocksStep: Entry<[asked: UiMocksStep], UiMocksStepped>;
-  uiMocksTake: Unread<[tree: UiMocksTree, asked: UiMocksTake]>;
   /** The machine's login keychain unlocked (macOS): answers the machine's word on Claude. */
   unlockKeychain: Entry<[password: string], AuthState | null>;
   updateCawco: Entry<[ask?: UpdateAsk | null], UpdateReport>;

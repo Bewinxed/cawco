@@ -89,7 +89,6 @@ import {
   snapshotTree,
   type TreeSnapshot,
 } from "./tree-snapshot";
-import type { UiMocksMoments } from "./ui-mocks-moments";
 import { isLive, type Parent, verifierParent } from "./work-item-state";
 import type {
   DesignHoldProblem,
@@ -151,14 +150,13 @@ export interface DesignVerifyDeps {
   /** Runs a command, inside the named workspace's boundary (design-system.ts `Run`). */
   readonly run: Run;
   readonly tasks: Pick<Tasks, "comment" | "get">;
-  /** The mock files of the work it judges, which no commit and no patch has (ui-mocks-moments.ts). */
-  readonly uiMocks: Pick<UiMocksMoments, "changeWords" | "handOn">;
   readonly workItems: {
     finishItem: (
       instanceId: string,
       request: WorkItemSubmission
     ) => ReturnType<WorkItems["finishItem"]>;
     holdWords: (itemId: string, words: string | null) => void;
+    judgedMocks: WorkItems["judgedMocks"];
     startForHub: (
       request: Omit<
         WorkItemRequest,
@@ -269,7 +267,7 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
   /** The builder's tree, with design/manifest.json as the tree has it, when it has one. */
   const snapshot = async (workspace: CloneAt): Promise<Snapshot> => {
     const at = await snapshotTree(deps.run, workspace, PATCH, {
-      mocks: deps.uiMocks.changeWords,
+      mocks: deps.workItems.judgedMocks,
       after:
         "if [ -f design/manifest.json ]; then cat design/manifest.json; fi",
     });
@@ -314,7 +312,7 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
       : `Your clone is checked out at it, detached. Read the changes with \`git diff origin/${base}...${at.head}\`.`;
     return [
       `${VERIFIER_BRIEF} for project “${project}”. A builder session handed in ${task.id} “${task.title}”. Before the person sees it, you judge it against the project's design system. You never edit or fix the work: you judge, and the builder fixes.`,
-      `## The work\n\nThe builder's work sits on commit ${at.head}, on top of origin/${base}; its objects are in your clone. ${setUp}${at.mocks && ` ${at.mocks}`}\n\nThe task:\n\n${task.description.trim() || "(no description)"}\n\nThe builder's hand-in:\n\n${result?.summary.trim() || "(none)"}\n\nWhat it shows:\n\n${madeOf(item.made, deps.artifact)}`,
+      `## The work\n\nThe builder's work sits on commit ${at.head}, on top of origin/${base}; its objects are in your clone. ${setUp}${at.mocks}\n\nThe task:\n\n${task.description.trim() || "(no description)"}\n\nThe builder's hand-in:\n\n${result?.summary.trim() || "(none)"}\n\nWhat it shows:\n\n${madeOf(item.made, deps.artifact)}`,
       systemSection(at),
       `## How\n\nRender what the work changed in your own workspace: a component or screen with artifact_create kind component on your stage, read with artifact_read (what was drawn, a state's computed-style delta with state, the moves' animations; render: true draws it in the machine's browser when no panel has); a page with artifact_create kind page. Read the computed styles of the elements it touched. ${judgedAgainst(at)}`,
       "## Your answer\n\nCall design_verdict once. Each finding is a must-fix tied to one element: its file and line, its CSS selector, what is wrong and what the system says instead. No findings is a pass. When the result offers variants, name the one that holds to the system best in `pick`, and why. design_verdict puts your clone back as it was cut (the uncommitted part reversed, your own branch checked out again) and finishes your item: then end your turn.",
@@ -332,7 +330,7 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
       : "Your clone is checked out at it, detached.";
     return [
       `${VERIFIER_BRIEF}. A session asked you, in a chat, to judge its ${artifact.kind} “${artifact.name}” against the project's design system. You never edit or fix the work: you judge, and the session fixes.`,
-      `## The work\n\nIt sits on commit ${at.head}${base ? `, on top of origin/${base}` : ""}; its objects are in your clone. ${setUp}${at.mocks && ` ${at.mocks}`} Its states files: ${artifact.files.map((file) => `\`${file}\``).join(", ") || "(none named)"}.`,
+      `## The work\n\nIt sits on commit ${at.head}${base ? `, on top of origin/${base}` : ""}; its objects are in your clone. ${setUp}${at.mocks} Its states files: ${artifact.files.map((file) => `\`${file}\``).join(", ") || "(none named)"}.`,
       systemSection(at),
       `## How\n\nOpen its states files with artifact_create kind component on your own stage, then read what was drawn with artifact_read: each frame, each forced state's computed-style delta with state, the moves' animations; render: true draws it in the machine's browser. ${judgedAgainst(at)}`,
       "## Your answer\n\nCall design_verdict once. Each finding is a must-fix tied to one element: its file and line, its CSS selector, what is wrong and what the system says instead. No findings is a pass. design_verdict puts your clone back as it was cut (the uncommitted part reversed, your own branch checked out again) and finishes your item: then end your turn.",

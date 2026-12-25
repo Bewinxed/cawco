@@ -1,0 +1,141 @@
+/**
+ * What a tree says of its mock files (ui-mocks.ts), which its git ignores:
+ * the record of what it was given, and what stands there now, read by one
+ * command wherever a tree's files may be read ({@link UI_MOCKS_LOOK}: the
+ * hub's in a workspace or a checkout, the agent's for a session's changes
+ * and a closing clone, a check's in its own). What differs is what the tree
+ * changed ({@link mockChanges}): nothing else keeps it.
+ */
+import { z } from "zod";
+import { UI_MOCKS_DIR } from "./ui-mocks";
+
+/** The record, from the tree's top. */
+export const UI_MOCKS_RECORD = ".cawco/ui-mocks.json";
+
+const RecordSchema = z.object({
+  /** The commit of its project's folder on the hub it was given its files from. */
+  commit: z.string(),
+  /** Each file it was given, from its top, by git's name for its content (`git hash-object`). */
+  files: z.record(z.string(), z.string()),
+});
+export type UiMocksRecord = z.infer<typeof RecordSchema>;
+
+/** A tree's mock files as {@link UI_MOCKS_LOOK} found them. */
+export interface UiMocksLook {
+  /** Each file there now, from its top, by git's name for its content. */
+  files: ReadonlyMap<string, string>;
+  /** Its `origin`, as its config has it; empty for none. */
+  origin: string;
+  /** Null for a tree none were given to, or whose record does not read. */
+  record: UiMocksRecord | null;
+  /** Its toolchain roots, from its top, that itself empty. */
+  roots: readonly string[];
+  top: string;
+}
+
+/** The configs a toolchain root is known by (agent stage.ts `toolchainAt`). */
+const CONFIGS = ["vite", "astro", "nuxt"]
+  .map((tool) => `':(top,glob)**/${tool}.config.*'`)
+  .join(" ");
+
+/**
+ * The shell that prints a tree's mock files, read by {@link readLook}; it
+ * prints nothing outside a repository. Git lists what it does not track with
+ * a folder it tracks nothing of as one line, so no installed package is
+ * walked; of a mock folder it is asked for every file, a file the project's
+ * git tracks being the code's. One that can't be read fails it whole: a
+ * tree nobody could read is never one with no mock files.
+ */
+export const UI_MOCKS_LOOK = [
+  "(top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0",
+  'cd "$top" || exit',
+  "others=$(git -c core.quotePath=false ls-files --others --directory) || exit",
+  `printf '%s\\0' "$top" "$(git config --get remote.origin.url)"`,
+  `if [ -f ${UI_MOCKS_RECORD} ]; then cat ${UI_MOCKS_RECORD} || exit; fi; printf '\\0'`,
+  `git ls-files -z -- ${CONFIGS} || exit; printf '\\0'`,
+  "set -f; set --; IFS='\n'",
+  `for dir in $(printf '%s\\n' "$others" | sed -n 's|^\\(\\(.*/\\)\\{0,1\\}\\)\\.cawco/.*|\\1${UI_MOCKS_DIR}|p' | sort -u); do if [ -d "$dir" ] && [ ! -L "$dir" ]; then set -- "$@" "$dir"; fi; done`,
+  "[ $# -gt 0 ] || { printf '\\0'; exit 0; }",
+  // A link or a socket has no content of its own to name, and a dead link none at all.
+  'odd=$(find "$@" ! -type f ! -type d | head -n 1); if [ -n "$odd" ]; then echo "$odd is no plain file: write the file itself there, or take it out" >&2; exit 1; fi',
+  "git --literal-pathspecs ls-files -z --others -- \"$@\" || exit; printf '\\0'",
+  'git --literal-pathspecs ls-files --others -- "$@" | git hash-object --no-filters --stdin-paths)',
+].join("\n");
+
+const recordOf = (text: string): UiMocksRecord | null => {
+  try {
+    return RecordSchema.parse(JSON.parse(text));
+  } catch {
+    // Someone's own words, or half a file: what stands there is then all new.
+    return null;
+  }
+};
+
+/** What {@link UI_MOCKS_LOOK} printed; undefined for a folder in no repository. */
+export const readLook = (printed: string): UiMocksLook | undefined => {
+  if (!printed) {
+    return;
+  }
+  const [top = "", origin = "", record = "", ...rest] = printed.split("\0");
+  const configs = rest.slice(0, rest.indexOf(""));
+  const listed = rest.slice(configs.length + 1);
+  const names = listed.slice(0, listed.indexOf(""));
+  const hashes = (listed[names.length + 1] ?? "").split("\n").filter(Boolean);
+  if (hashes.length !== names.length) {
+    throw new Error(
+      `git named ${names.length} mock files in ${top} and read ${hashes.length}`
+    );
+  }
+  return {
+    files: new Map(names.map((name, at) => [name, hashes[at] ?? ""])),
+    origin,
+    record: recordOf(record),
+    roots: [
+      ...new Set(
+        configs.map((path) => path.slice(0, Math.max(path.lastIndexOf("/"), 0)))
+      ),
+    ],
+    top,
+  };
+};
+
+/** One mock file a tree changed: git's name for what it was given there and for what stands there now, null for none. */
+export interface MockChange {
+  now: string | null;
+  path: string;
+  was: string | null;
+}
+
+/** The toolchain root's folder of them that mock file `path` is in. */
+const folderOf = (path: string): string =>
+  path.slice(0, path.indexOf(`${UI_MOCKS_DIR}/`));
+
+/**
+ * What the tree changed of its mock files since it was given them, in order.
+ * A folder of them gone whole is one a clean took, `git clean -fdx`'s, and
+ * no word that each file in it should go: the tree is given it again.
+ */
+export const mockChanges = ({
+  files,
+  record,
+}: Pick<UiMocksLook, "files" | "record">): MockChange[] => {
+  const given = record?.files ?? {};
+  const standing = new Set([...files.keys()].map(folderOf));
+  const changed = [...files].flatMap(([path, now]): MockChange[] => {
+    const was = given[path] ?? null;
+    return was === now ? [] : [{ now, path, was }];
+  });
+  const gone = Object.entries(given).flatMap(([path, was]): MockChange[] =>
+    files.has(path) || !standing.has(folderOf(path))
+      ? []
+      : [{ now: null, path, was }]
+  );
+  return [...changed, ...gone].sort((a, b) => (a.path < b.path ? -1 : 1));
+};
+
+/** Changes as a list names them, a letter before each as git's `--name-status` has it. */
+export const mockChangeLines = (changes: readonly MockChange[]): string[] =>
+  changes.map(({ now, path, was }) => {
+    const changed = now === null ? "D" : "M";
+    return `${was === null ? "A" : changed} ${path}`;
+  });

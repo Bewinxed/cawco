@@ -166,7 +166,8 @@ import {
   StageErrorSchema,
 } from "@cawco/core/stored-shapes";
 import { secondsOf } from "@cawco/core/time";
-import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
+import { otherStatesName, UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
+import { UI_MOCKS_RECORD } from "@cawco/core/ui-mocks-record";
 import { unhandled } from "@cawco/core/unhandled";
 import {
   cutShort,
@@ -177,6 +178,7 @@ import {
 } from "@cawco/core/words/helpers";
 import { sheetWords } from "@cawco/core/words/sheet";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
+import { uiMocksWords } from "@cawco/core/words/ui-mocks";
 import type {
   WorkspaceArchive,
   WorkspaceRef,
@@ -272,7 +274,6 @@ import {
   type ViteServer,
 } from "./stage-render";
 import { userBun } from "./user-bun";
-import type { Mirrors } from "./workspace";
 import { keepPlace, workspaceRefs } from "./workspace-records";
 
 /** The package each framework a sheet mounts is installed as, in the order a project's are read. */
@@ -645,7 +646,7 @@ const stageIn = (id: string): Stage | undefined =>
  */
 export const closingStages = <T>(
   request: WorkspaceArchive,
-  close: (request: WorkspaceArchive, mirrors?: Mirrors) => Promise<T>
+  close: (request: WorkspaceArchive, ofCheckout?: boolean) => Promise<T>
 ): Promise<T> => {
   const { id } = request;
   if (!isStageClone(id)) {
@@ -659,12 +660,12 @@ export const closingStages = <T>(
         `Workspace ${id} was not archived: ${stageWords(running)} runs in it (${running.status}), so nothing was deleted.`
       );
     }
-    const { lacked, same } = request.path
+    const { mocks, same } = request.path
       ? await sameAsCheckout(id, request.path)
-      : { lacked: [], same: [] };
+      : { mocks: false, same: [] };
     return close(
-      { ...request, skip: [...(request.skip ?? []), ...same] },
-      { lacked }
+      { ...request, mocks, skip: [...(request.skip ?? []), ...same] },
+      true
     );
   });
 };
@@ -860,8 +861,21 @@ const canvasFile = (tree: Tree, file: string): string => {
   return abs;
 };
 
-/** A canvas opened on nothing is refused: each of `stories` (absolute) must be written first. */
+/** A canvas opened on nothing is refused: each of `stories` (absolute) must be written first, and, in a tree the hub gave story files, at one of its two places alone (core ui-mocks.ts). */
 const writtenFirst = (tree: Tree, stories: string[]): void => {
+  const given = existsSync(join(tree.folder, UI_MOCKS_RECORD));
+  for (const story of given ? stories : []) {
+    const root = upFrom(dirname(story), tree.folder).find(toolchainAt);
+    const other = root && join(root, otherStatesName(relative(root, story)));
+    if (other && existsSync(story) && existsSync(other)) {
+      throw new StageRefusal(
+        uiMocksWords.bothPlaces(
+          relative(tree.folder, story),
+          relative(tree.folder, other)
+        )
+      );
+    }
+  }
   const unwritten = stories.find((story) => !existsSync(standsAt(tree, story)));
   if (unwritten) {
     throw new StageRefusal(

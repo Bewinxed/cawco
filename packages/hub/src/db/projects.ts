@@ -1507,7 +1507,7 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
             .onConflictDoNothing()
             .run();
         }
-        // What is not a row is owed from here: its folder, its mock files.
+        // What is not a row is owed from here: its folder.
         tx.insert(projectFoldsOwed)
           .values({ fromId: dupId, fromName: folded.name, intoId: keepId })
           .run();

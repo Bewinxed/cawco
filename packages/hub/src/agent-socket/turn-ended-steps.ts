@@ -17,6 +17,7 @@ export type TurnEndedContext = Pick<
   | "artifactLane"
   | "artifacts"
   | "atLimit"
+  | "checkoutMocks"
   | "compactionTurnEnded"
   | "db"
   | "fileAtThreshold"
@@ -35,7 +36,6 @@ export type TurnEndedContext = Pick<
   | "stepWaits"
   | "tellPersonAsked"
   | "turnInFlight"
-  | "uiMocksMoments"
   | "watch"
   | "workItems"
 >;
@@ -221,9 +221,9 @@ export const turnEndedStepsOf = (ctx: TurnEndedContext) => {
     }
   };
 
-  const mocksSaved = ({ turnId }: TurnEnd): void => {
-    // The mock files it wrote are in no commit: the hub has them from here.
-    ctx.uiMocksMoments.save(turnId);
+  const mocksTaken = ({ turnId }: TurnEnd): void => {
+    // Its checkout's story files go once their code is on its base branch.
+    ctx.checkoutMocks.turnEnded(turnId);
   };
 
   const designsBuilt = ({ turnId }: TurnEnd): void => {
@@ -435,7 +435,7 @@ export const turnEndedStepsOf = (ctx: TurnEndedContext) => {
     turnClosed,
     rowNoted,
     workItemCounted,
-    mocksSaved,
+    mocksTaken,
     designsBuilt,
     watchCounted,
     turnAnswered,

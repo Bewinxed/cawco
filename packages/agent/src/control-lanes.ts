@@ -157,7 +157,4 @@ export const workspaceLane: ControlLane<
   | "workspaceWorkEnd"
   | "workspaceBundle"
   | "workspaceAt"
-  | "uiMocksMerge"
-  | "uiMocksSave"
-  | "uiMocksTake"
 > = (control) => `workspace:${control.args[0].id}`;

@@ -1150,9 +1150,9 @@ export const projectMergeTasks = sqliteTable(
 /**
  * A project folded into another whose rows moved and whose own row went,
  * with what is not a row still to follow (project-merge.ts `settleFolded`):
- * its folder to the trash, its mock files, its connections' pollers. Written
- * in the fold's own transaction and gone once all of it is done, so a hub
- * that stops between the two finishes it as it starts.
+ * its folder to the trash, its connections' pollers. Written in the fold's
+ * own transaction and gone once all of it is done, so a hub that stops
+ * between the two finishes it as it starts.
  */
 export const projectFoldsOwed = sqliteTable(
   "project_folds_owed",
@@ -2118,6 +2118,12 @@ export const workspaces = sqliteTable(
      * which is never cut again.
      */
     carry: text("carry"),
+    /**
+     * The commit of its project's folder its clone's story files are from
+     * (ui-mocks.ts), as its record there names it: one that retires with
+     * none changed is cut again with those. Null for one given none.
+     */
+    mocksCommit: text("mocks_commit"),
     /**
      * The workspace a `delegate` call's `from` cut this one from
      * (workspaces.ts `cutFrom`): its takers are found by it. Null, with
