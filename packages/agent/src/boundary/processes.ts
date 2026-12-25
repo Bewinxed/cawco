@@ -35,6 +35,18 @@ import {
 } from "./state";
 
 /**
+ * What a Codex session runs its commands through in a boundary, as its
+ * command line ends (harnesses/codex-home.ts `workspaceEnvironment`): one
+ * server, started through the executor, as long as the session's process
+ * lives. Its commands run below it, each in a group of its own.
+ */
+export const EXEC_SERVER = "exec-server --listen stdio";
+
+/** Whether `command` is a {@link EXEC_SERVER}, or the executor that runs it. */
+export const isExecServer = (command: string): boolean =>
+  command.endsWith(` ${EXEC_SERVER}`);
+
+/**
  * Linux: `inner`, the sandbox's init, and every process that descends from
  * it, by each one's parent. Nothing started in the sandbox leaves that tree:
  * every command is the runner's, inside, and an orphan (a `setsid -f`, a

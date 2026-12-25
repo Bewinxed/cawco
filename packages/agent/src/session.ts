@@ -5540,7 +5540,7 @@ export class SessionSupervisor {
       const { ended, left } = await endSessionWork(
         [instanceId, ...this.#kept.formerOf(instanceId)],
         workspace,
-        why === "finished"
+        why
       );
       if (ended.length > 0) {
         console.info(
