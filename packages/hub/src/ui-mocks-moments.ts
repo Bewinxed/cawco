@@ -157,22 +157,28 @@ export const createUiMocksMoments = ({
     return { base, code };
   };
 
-  /** Each merged pull request's mock files of project `projectId` joined to its branch: one whose machine is away waits for it. */
+  /** The mock files of item `itemId`'s merged pull request joined to its branch; one whose machine is away waits for it. */
+  const joinOne = async (projectId: string, itemId: string): Promise<void> => {
+    const item = db.workItem(itemId);
+    const on = item && (await forgeTip(item));
+    if (!(item && on)) {
+      return;
+    }
+    const met = await uiMocks.joinMerged(projectId, itemId, on.base, on.code);
+    const [row] = db.getInstancesByIds([item.instanceId]);
+    if (met && row) {
+      report(
+        row,
+        `${uiMocksWords.conflictMerged(item.prUrl ?? landingBranch(item), met.files)}${reportLine(item)}`
+      );
+    }
+  };
+  /** {@link joinOne} for each that project `projectId` owes, on its own: one that fails is tried again, and holds back no other. */
   const joinOwed = async (projectId: string): Promise<void> => {
     for (const itemId of await uiMocks.owed(projectId)) {
-      const item = db.workItem(itemId);
-      const on = item && (await forgeTip(item));
-      if (!(item && on)) {
-        continue;
-      }
-      const met = await uiMocks.joinMerged(projectId, itemId, on.base, on.code);
-      const [row] = db.getInstancesByIds([item.instanceId]);
-      if (met && row) {
-        report(
-          row,
-          `${uiMocksWords.conflictMerged(item.prUrl ?? landingBranch(item), met.files)}${reportLine(item)}`
-        );
-      }
+      aside(`joining the mock files of work item ${itemId}`, () =>
+        joinOne(projectId, itemId)
+      );
     }
   };
 
