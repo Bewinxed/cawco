@@ -2048,7 +2048,13 @@ export class OpencodeSession implements HarnessSession {
             ? { limitResetsAt: refusal.resetsAt }
             : {}),
           ...(providerFault(refusal) ? { providerFault: true } : {}),
-          ...(credentialRefused(refusal) ? { credentialRefused: true } : {}),
+          // One with no status is a sign-in OpenCode could make no request
+          // with at all: its token had run out, and nothing refreshed it.
+          ...(credentialRefused(refusal) ||
+          (event.data.error.type === "provider.auth" &&
+            refusal.status === undefined)
+            ? { credentialRefused: true }
+            : {}),
         });
         break;
       }

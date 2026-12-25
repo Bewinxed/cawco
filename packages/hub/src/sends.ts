@@ -1661,7 +1661,7 @@ export const createSends = (ctx: SendsContext) => {
     );
   };
 
-  /** What refused a session's turn when its account's key was: the account, signed out on its machine by that refusal (agent-socket/turn-flow.ts `noteKeyRefused`); none for any other credential. */
+  /** What refused a session's turn when its account's key was: the account, signed out on its machine by that refusal (agent-socket/turn-flow.ts `noteRefused`); none for any other credential. */
   const signedOutOf = (instanceId: string): StoredSendRefusal | undefined => {
     const [row] = ctx.db.getInstancesByIds([instanceId]);
     const out = ctx.db.accounts

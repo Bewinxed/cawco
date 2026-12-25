@@ -372,6 +372,7 @@ const usageOf = (
 ): UsageReport => {
   const accounts = fields.items("accounts", ProviderAccountReadingSchema);
   const buckets = fields.items("buckets", ReportedUsageBucketSchema);
+  const signins = fields.items("signins", AccountReportSchema);
   // `null` is a machine's word that it reads no Go plan.
   const openCodeGo =
     said.openCodeGo === null
@@ -381,6 +382,7 @@ const usageOf = (
     ...(accounts ? { accounts } : {}),
     ...(buckets ? { buckets } : {}),
     ...(openCodeGo === undefined ? {} : { openCodeGo }),
+    ...(signins ? { signins } : {}),
   };
 };
 

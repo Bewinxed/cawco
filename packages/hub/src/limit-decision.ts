@@ -3,6 +3,7 @@ import {
   type AccountBench,
   type AccountMove,
   type AccountReading,
+  type AccountSignin,
   accountNameAmong,
   type MovePrice,
   type RebalanceNotice,
@@ -403,6 +404,10 @@ export interface AtLimitPorts {
    * a person or its parent that took up its stale hold starts that turn.
    */
   resume: (row: LimitRow, stopped: "limit" | "signin", quiet: boolean) => void;
+  /** The sign-ins a session in `harness` runs on (account-signin.ts `signinsFor`): a Codex session's are Codex's own. */
+  signinsFor: (harness: string) => AccountSignin[];
+  /** Whether the machine has said its sign-ins for `harness` yet (account-signin.ts `signinsHeard`). */
+  signinsHeard: (harness: string, machineId: string) => boolean;
   /**
    * `row`'s hold went stale (at-limit.ts `goneStale`): the person is told in Needs
    * you, in these words, until they act on it (fleet-watch.ts `tellYou`).

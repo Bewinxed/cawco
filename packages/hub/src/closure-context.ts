@@ -1325,6 +1325,8 @@ export interface ClosureContext {
    * `harnessSignins`).
    */
   signinsFor: (harness: string) => AccountSignin[];
+  /** Whether a machine has said its sign-ins for a harness yet (account-signin.ts `signinsHeard`). */
+  signinsHeard: (harness: string, machineId: string) => boolean;
   /** Signs Codex alone out of an account on a machine, its Codex sessions there first (limit-moves.ts `signOutCodex`). */
   signOutCodex: (
     account: Account,

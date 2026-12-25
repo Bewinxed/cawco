@@ -42,7 +42,7 @@ import {
   pruneHeldCalls,
 } from "./mcp-resume";
 import { answerHeaders, namedDown } from "./mcp-server-down";
-import { freshen as freshenAccount } from "./provider-accounts";
+import { freshen as freshenAccount, signInOver } from "./provider-accounts";
 import { fromPromise } from "./rejected";
 import {
   fenced,
@@ -600,7 +600,8 @@ const freshRoute = async (
     return new Response(
       error instanceof Error ? error.message : String(error),
       {
-        status: 502,
+        // 401: the sign-in is over, and asking again won't change it.
+        status: signInOver(error) ? 401 : 502,
       }
     );
   }

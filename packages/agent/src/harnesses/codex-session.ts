@@ -18,7 +18,7 @@
 
 import { stat } from "node:fs/promises";
 import { isGone } from "@cawco/core/absent";
-import { providerFault } from "@cawco/core/accounts";
+import { credentialRefused, providerFault } from "@cawco/core/accounts";
 import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
 import { FULL_SEND_ANSWER } from "@cawco/core/asks";
 import type { RestartHold } from "@cawco/core/binary-updates";
@@ -127,6 +127,7 @@ import {
   codexToStart,
   environmentId,
   prepareHome,
+  refuseCodexSignIn,
   workspaceEnvironment,
 } from "./codex-home";
 import {
@@ -451,6 +452,22 @@ const CODEX_LOST = [
   "responseTooManyFailedAttempts",
 ] as const;
 
+/** The HTTP status of a request that lost its provider ({@link CODEX_LOST}), null when it got none; undefined for any other error. */
+const lostStatus = (info: V2.CodexErrorInfo): number | null | undefined => {
+  if (typeof info === "string") {
+    return;
+  }
+  const said: Record<string, unknown> = info;
+  for (const sort of CODEX_LOST) {
+    const lost = said[sort];
+    if (isRecord(lost)) {
+      return typeof lost.httpStatusCode === "number"
+        ? lost.httpStatusCode
+        : null;
+    }
+  }
+};
+
 /**
  * Whether a turn's error is the provider's own fault (core `providerFault`):
  * one of its sorts, a request lost with no status that says otherwise, or a
@@ -461,20 +478,14 @@ const codexFault = (info: V2.CodexErrorInfo): boolean => {
   if (typeof info === "string") {
     return CODEX_FAULTS.has(info);
   }
-  const said: Record<string, unknown> = info;
-  return CODEX_LOST.some((sort) => {
-    const lost = said[sort];
-    if (!isRecord(lost)) {
-      return false;
-    }
-    const { httpStatusCode: status } = lost;
-    return (
-      typeof status !== "number" ||
+  const status = lostStatus(info);
+  return (
+    status !== undefined &&
+    (status === null ||
       status < 400 ||
       status === 429 ||
-      providerFault({ status })
-    );
-  });
+      providerFault({ status }))
+  );
 };
 
 /**
@@ -555,7 +566,14 @@ const refusalOf = (
   if (info === "modelNotFound") {
     return { modelRefused: true };
   }
-  if (info === "unauthorized") {
+  // Its sort names only a sign-in Codex could not refresh; a credential the
+  // provider refused with that tried, or a key, which has nothing to
+  // refresh, is a request lost to a 401.
+  const status = info ? lostStatus(info) : undefined;
+  if (
+    info === "unauthorized" ||
+    (typeof status === "number" && credentialRefused({ status }))
+  ) {
     return { credentialRefused: true };
   }
   if (CODEX_SPENT.has(info)) {
@@ -590,6 +608,8 @@ const goneThread = (error: unknown): never => {
 class CodexSession implements HarnessSession {
   readonly harness = "codex" as const;
   sessionId: string | null = null;
+  /** The account whose Codex home it runs in. */
+  readonly #account: string | undefined;
   readonly #ctx: HarnessContext;
   readonly #client: SessiondClient;
   readonly #pid: number;
@@ -673,7 +693,9 @@ class CodexSession implements HarnessSession {
     client: SessiondClient,
     ctx: HarnessContext,
     proc: { epoch: string; pid: number },
-    launch: Pick<CodexLaunch, "mode" | "model">,
+    launch: Pick<CodexLaunch, "mode" | "model"> & {
+      accountId: string | undefined;
+    },
     mcp: StartedMcp,
     hook: CodexHook | undefined,
     taken: {
@@ -692,6 +714,7 @@ class CodexSession implements HarnessSession {
     this.#pid = proc.pid;
     this.#epoch = procEpoch(proc.epoch, proc.pid);
     this.#procId = procIdFor("codex", ctx.instanceId);
+    this.#account = launch.accountId;
     this.#mode = launch.mode;
     this.#model = launch.model;
     this.#heardTo = taken.heardTo;
@@ -1431,6 +1454,10 @@ class CodexSession implements HarnessSession {
     const turnUsage = this.#turnUsage();
     const last = this.#tokens?.last;
     const info = error?.codexErrorInfo;
+    const refusal = failed && error ? refusalOf(error, this.#windows) : {};
+    if (refusal.credentialRefused && this.#account && !this.#heard()) {
+      refuseCodexSignIn(this.#account);
+    }
     this.#emit({
       type: "result",
       uuid: `${turn.id}:result`,
@@ -1443,7 +1470,7 @@ class CodexSession implements HarnessSession {
         0
       ),
       ...(failed && error ? { errors: [error.message] } : {}),
-      ...(failed && error ? refusalOf(error, this.#windows) : {}),
+      ...refusal,
       ...(failed && info && codexFault(info) ? { providerFault: true } : {}),
       ...(last ? { contextTokens: last.inputTokens } : {}),
       ...(turn.status === "interrupted" ? { stop_reason: "interrupted" } : {}),
@@ -2582,7 +2609,11 @@ export const adoptCodex = async (
     held.client,
     ctx,
     held,
-    { mode: codexModeOf(spec), model: spec.model },
+    {
+      accountId: spec.accountDir?.accountId,
+      mode: codexModeOf(spec),
+      model: spec.model,
+    },
     mcp,
     hook,
     {
