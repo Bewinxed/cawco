@@ -25,6 +25,7 @@ import type {
   Items,
   MirroredRef,
   MirrorState,
+  PullDetails,
   ReviewDecision,
   SourceEvent,
 } from "../provider";
@@ -724,6 +725,17 @@ const followChecks = Effect.fnUntraced(function* (
   return { checks: ended, checksEtag: found.etag, events: raised };
 });
 
+/** A request's review decision as GitHub says it now; undefined when its answer says none the hub knows. */
+const readDecision = (at: ReadAt) =>
+  ask(at, (signal) =>
+    at.octokit.graphql<unknown>(REVIEW_QUERY, {
+      owner: at.owner,
+      name: at.repo,
+      number: Number(at.item.key),
+      request: { signal },
+    })
+  ).pipe(Effect.map(reviewDecisionOf));
+
 /**
  * An open request's review decision, read again where a review could have
  * moved it: when the request read whole (a review submitted moves its
@@ -737,15 +749,8 @@ const followReview = (
   wholeRead: boolean
 ): Effect.Effect<ReviewDecision | null> =>
   wholeRead || mark.review === null
-    ? ask(at, (signal) =>
-        at.octokit.graphql<unknown>(REVIEW_QUERY, {
-          owner: at.owner,
-          name: at.repo,
-          number: Number(at.item.key),
-          request: { signal },
-        })
-      ).pipe(
-        Effect.map((answer) => reviewDecisionOf(answer) ?? mark.review),
+    ? readDecision(at).pipe(
+        Effect.map((read) => read ?? mark.review),
         Effect.orElseSucceed(() => mark.review)
       )
     : Effect.succeed(mark.review);
@@ -807,6 +812,42 @@ const followPull = Effect.fnUntraced(function* (
   };
   return followed;
 });
+
+/**
+ * A pull request's checks and review decision, read at once with no mark to
+ * read from ({@link PullDetails}): the request for its head, then both.
+ */
+export const githubPullDetails: (
+  octokit: Octokit,
+  item: MirroredRef,
+  requestMs: number
+) => Effect.Effect<PullDetails, ProviderFailure> = Effect.fnUntraced(
+  function* (octokit, item, requestMs) {
+    const [owner = "", repo = ""] = item.container.split("/");
+    const at: ReadAt = { etag: null, item, octokit, owner, repo, requestMs };
+    const { data } = yield* ask(at, (signal) =>
+      octokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
+        owner,
+        repo,
+        pull_number: Number(item.key),
+        request: { signal },
+      })
+    );
+    const [checks, review] = yield* Effect.all(
+      [
+        readChecks(at, data.head.sha, null),
+        // Its refusal leaves the checks standing.
+        readDecision(at).pipe(Effect.orElseSucceed(() => undefined)),
+      ],
+      { concurrency: "unbounded" }
+    );
+    const details: PullDetails = {
+      checks: checks.kind === "read" ? checks.checks.state : null,
+      review: review ?? null,
+    };
+    return details;
+  }
+);
 
 /**
  * An issue a session owns or a task links, followed: read with its ETag, a 304 costing no

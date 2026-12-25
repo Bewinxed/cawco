@@ -36,7 +36,6 @@ import {
 import { ACTION_DEFINITIONS, ACTION_TOOLS, type Actions } from "./actions";
 import type { AdminCalls } from "./admin-calls";
 import { adminTools, answeredWithoutAsking } from "./admin-tools";
-import type { Artifacts } from "./artifacts/service";
 import { ASK_TOOLS, type Asks } from "./asks";
 import {
   BROWSER_DEFINITIONS,
@@ -591,8 +590,6 @@ export function createDelegationMcp(options: {
   projectFromSession?: (
     actor: InstanceRow
   ) => ReturnType<ProjectOffers["accept"]>;
-  /** The whole id of the artifact a session names by its name, handle or id (artifacts/service.ts `named`), or its refusal. */
-  artifactNamed?: Artifacts["named"];
   /** `todo_write`'s session scope: the caller's own steps, each a task or a to-do (plans.ts). */
   writePlan?: TaskToolContext["writePlan"];
   /** `delegate_list`: the calling session's own delegation tree (delegation-tree.ts). */
@@ -1114,9 +1111,6 @@ export function createDelegationMcp(options: {
         designBuild: options.designBuild,
         projectRunsOn: options.projectRunsOn,
         startAttempt: attemptCut(options.startAttempt, started),
-        artifactNamed: options.artifactNamed
-          ? (asked) => options.artifactNamed?.(actor.id, asked) ?? asked
-          : undefined,
         retryAttempt: attemptCut(options.retryAttempt, started),
         tasks: options.tasks,
         ...(options.routines

@@ -5,12 +5,12 @@
    * stage scrolls.
    * 1. The result: the session (its mark and title, and Open ↗, which opens
    *    it with this task beside it), its words at most three lines with
-   *    More, the `Check:` line, and what it attached (files and links), one
-   *    wrapping row. A session that failed or was stopped says so, in the
+   *    More, the `Check:` line, and what else its work made (files, links
+   *    and further artifacts), one wrapping row. A session that failed or was stopped says so, in the
    *    hub's words.
-   * 2. The stage: the artifact the session presented (`task_result`'s
-   *    primary artifact), drawn whole by the artifact panel's own renderer
-   *    (PreviewPane, inset). Nothing presented: its words whole, with what to
+   * 2. The stage: the first artifact its work made (its `finish_item`'s,
+   *    stores/made.svelte.ts), drawn whole by the artifact panel's own
+   *    renderer (PreviewPane, inset). None: its words whole, with what to
    *    check as a list. The app never draws a file's format here.
    * 3. The decision, pinned: the note field ("What should change"), always
    *    there, then Approve → the next stage the moves allow you, Comment,
@@ -28,7 +28,6 @@
    * Two columns once the review is wide enough (the pane expanded, the
    * task's own page): the words beside the stage, unclamped.
    */
-  import { artifactName, type ResultArtifact } from "@cawco/core/deliverables";
   import { commonWords } from "@cawco/core/words/common";
   import { taskReviewWords as words } from "@cawco/core/words/task-review";
   import { Badge } from "#lib/components/ui/badge/index.js";
@@ -54,7 +53,6 @@
     addComment,
     approveTarget,
     decisionWait,
-    folderFileHref,
     landedOf,
     outputHref,
     readTask,
@@ -70,8 +68,9 @@
   import { sessionHarness, sessionTitle } from "../session-names.svelte";
   import { sessionStatus } from "../session-status";
   import { boardStore } from "../stores/board.svelte";
+  import { madeOf } from "../stores/made.svelte";
   import { openBeside } from "./beside.svelte";
-  import Presented, { isPresented } from "./stage/Presented.svelte";
+  import ArtifactStage from "./stage/ArtifactStage.svelte";
 
   const primary = claimPrimary();
 
@@ -91,7 +90,23 @@
     onchanged: (task: TaskView) => void;
   } = $props();
 
-  // --- the session and what it handed in ----------------------------------------
+  // --- the session and what its work made ----------------------------------------
+
+  /** One thing its work made, as its chip in the result band says and opens it. */
+  interface Attached {
+    glyph: typeof IconLink;
+    href: string;
+    name: string;
+    title: string;
+  }
+
+  const host = (url: string) => {
+    try {
+      return new URL(url).host;
+    } catch {
+      return url;
+    }
+  };
 
   const newest = $derived(
     task.attempts.find((attempt) => attempt.by === "attempt") ?? null
@@ -106,14 +121,37 @@
   /** The session the review is from: the one that ended, else the newest that handed in. */
   const from = $derived(ended ? newest : (review?.attempt ?? newest));
   const result = $derived(ended ? (newest?.result ?? null) : review?.result);
-  const artifacts = $derived(result?.artifacts ?? []);
-  /** What it presented: its primary artifact a stage draws, else its first. */
-  const presented = $derived.by(() => {
-    const shown = artifacts.filter(isPresented);
-    return shown.find((one) => one.primary) ?? shown[0] ?? null;
-  });
-  /** What it attached: everything else it handed in. */
-  const attached = $derived(artifacts.filter((one) => one !== presented));
+  /** What its work item made; undefined until the hub has said. */
+  const made = $derived(from ? madeOf(from.workItemId) : null);
+  /** What it presents: the first artifact it made. */
+  const presented = $derived(made?.artifacts[0] ?? null);
+  /** What else it made: its other artifacts, what it made outside CawCo, and the task's outputs. Its landed commit is what the task's words say landed. */
+  const attached = $derived<Attached[]>([
+    ...(made?.artifacts.slice(1) ?? []).map((id) => ({
+      glyph: IconArtifactPage,
+      href: previewTabHref(id),
+      name: artifactNamed(id)?.title ?? "Its page",
+      title: artifactNamed(id)?.title ?? "Its page",
+    })),
+    ...(made?.links ?? []).flatMap((link) =>
+      link.kind === "commit" || !link.url
+        ? []
+        : [
+            {
+              glyph: IconLink,
+              href: link.url,
+              name: `${link.title} on ${host(link.url)}`,
+              title: link.url,
+            },
+          ]
+    ),
+    ...(ended ? [] : task.outputs).map((path) => ({
+      glyph: IconDocument,
+      href: outputHref(projectId, task.id, path),
+      name: path.split("/").at(-1) ?? path,
+      title: path,
+    })),
+  ]);
   /** No session handed in a result: the task's own words say what is under review. */
   const unreported = $derived(!(ended || result));
   /** The commits its words say landed. */
@@ -132,7 +170,9 @@
   /**
    * Nothing presented: a session's words are the stage. A task's own words stay in the result band, as a summary does.
    */
-  const wordsStage = $derived(!(presented || unreported) && whole.length > 0);
+  const wordsStage = $derived(
+    made !== undefined && !(presented || unreported) && whole.length > 0
+  );
 
   const row = $derived(
     from ? boardStore.instanceIndex.byId.get(from.instanceId) : undefined
@@ -252,59 +292,6 @@
       onchanged(await readTask(projectId, task.id));
     });
 
-  // --- what it attached ------------------------------------------------------------
-
-  const host = (url: string) => {
-    try {
-      return new URL(url).host;
-    } catch {
-      return url;
-    }
-  };
-  const hrefOf = (one: ResultArtifact): string => {
-    switch (one.kind) {
-      case "link":
-        return one.url;
-      case "artifact":
-        return previewTabHref(one.artifactId);
-      case "file":
-      case "post":
-        break;
-    }
-    // One of the task's outputs is where the hub copied it; either opens in
-    // the file viewer on the project's page (`?file=`).
-    return task.outputs.includes(one.path)
-      ? outputHref(projectId, task.id, one.path)
-      : folderFileHref(projectId, one.path);
-  };
-  /** An artifact handed in with no name of its own is named by its title, never its id. */
-  const nameOf = (one: ResultArtifact): string => {
-    if (one.kind === "link") {
-      return `${artifactName(one)} on ${host(one.url)}`;
-    }
-    if (one.kind === "artifact" && !one.name) {
-      return artifactNamed(one.artifactId)?.title ?? "Its page";
-    }
-    return artifactName(one);
-  };
-  const titleOf = (one: ResultArtifact): string => {
-    switch (one.kind) {
-      case "link":
-        return one.url;
-      case "artifact":
-        return nameOf(one);
-      case "file":
-      case "post":
-        break;
-    }
-    return one.path;
-  };
-  const GLYPH = {
-    link: IconLink,
-    artifact: IconArtifactPage,
-    file: IconDocument,
-    post: IconDocument,
-  } as const;
   /** The words line: its summary, unless the stage carries its words. */
   const wordsLine = $derived(summary.length > 0 && !wordsStage);
   /** The result band has something to say. */
@@ -317,22 +304,21 @@
   );
 </script>
 
-{#snippet attachment(one: ResultArtifact)}
-  {const Icon = $derived(GLYPH[one.kind])}
+{#snippet attachment(one: Attached)}
   <Button
     data-slot="attachment"
-    href={hrefOf(one)}
+    href={one.href}
     rel="noopener"
     size="xs"
     target="_blank"
-    title={titleOf(one)}
+    title={one.title}
     tone="quiet"
     variant="ghost"
     width="shrink"
   >
-    <Icon class="flex-none size-icon-16" />
+    <one.glyph class="flex-none size-icon-16" />
     <span class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap"
-      >{nameOf(one)}</span
+      >{one.name}</span
     >
   </Button>
 {/snippet}
@@ -522,13 +508,13 @@
     id="stage-{task.id}"
   >
     {#if presented}
-      <Presented {presented} />
+      <ArtifactStage artifactId={presented} />
     {:else if wordsStage}
       <div class="flex flex-col gap-items">
         <MessageBody source={whole} />
         {@render checkList()}
       </div>
-    {:else}
+    {:else if made !== undefined}
       <p class="m-0 type-body text-tx-2">
         {#if attached.length > 0}
           Nothing presented, only its files.

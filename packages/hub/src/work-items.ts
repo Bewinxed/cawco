@@ -74,6 +74,7 @@ import {
   withLandingLine,
   withWorkspaceLine,
 } from "@cawco/core/injected";
+import type { Made, NamedLink } from "@cawco/core/linked";
 import type { MachinePath } from "@cawco/core/machine-path";
 import type {
   InstanceRow,
@@ -143,6 +144,7 @@ import {
 import { Effect } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { AnswerWait } from "./answer-waits";
+import type { Artifacts } from "./artifacts/service";
 import type { HandedReceiver } from "./artifacts/shapes";
 import { briefingFor } from "./briefings";
 import type { DbShape } from "./db";
@@ -201,6 +203,7 @@ import {
   thrownAgain,
 } from "./machine-answers";
 import { machineName } from "./machine-name";
+import { madeRefusal } from "./made-refusal";
 import { signedInOn } from "./placement";
 import type { Plans } from "./plans";
 import { folderPath } from "./project-folder";
@@ -703,6 +706,15 @@ interface WorkItemDeps extends Pick<
    * item rests on them ({@link onAnswer}).
    */
   readonly answerWait: (instanceId: string) => AnswerWait | undefined;
+  /**
+   * The whole id of the artifact session `instanceId` names by its handle,
+   * id, link or name (artifacts/service.ts `named`), or its refusal: what
+   * a `finish_item`'s `artifacts` are read by.
+   */
+  readonly artifactNamed: (
+    instanceId: string,
+    asked: string
+  ) => ReturnType<Artifacts["named"]>;
   /**
    * Whether session `instanceId` is at work now: in a turn, or its
    * subagents are. One stopped on a prompt it put, or inside a call that
@@ -1504,6 +1516,7 @@ const FOLLOW_HOLDS = [
 ] as const satisfies readonly ItemHold[];
 
 export const createWorkItems = ({
+  artifactNamed,
   projectReached,
   awaitsSend,
   browserDashboard,
@@ -1791,6 +1804,102 @@ export const createWorkItems = ({
     }
     return item;
   };
+  /**
+   * What `finish_item` named it made, read: each artifact by the whole id
+   * its handle names for the item's session, and each link as written, with
+   * what it made in earlier rounds before it, each once. Undefined when it
+   * names nothing; a sentence when an artifact names none the session can
+   * name, or a link's address or state does not read.
+   */
+  const madeOf = (
+    item: WorkItemRow,
+    request: WorkItemSubmission
+  ): Made | string | undefined => {
+    const artifacts = madeArtifacts(item, request.artifacts ?? []);
+    if (typeof artifacts === "string") {
+      return artifacts;
+    }
+    const links = madeLinks(item, request.links ?? []);
+    if (typeof links === "string") {
+      return links;
+    }
+    return artifacts.length > 0 || links.length > 0
+      ? { artifacts, links }
+      : undefined;
+  };
+
+  /** The artifacts it made before and the ones `asked` names now, each by its whole id once; the refusal of one that names none. */
+  const madeArtifacts = (
+    item: WorkItemRow,
+    asked: readonly string[]
+  ): string[] | string => {
+    const artifacts: string[] = [...(item.made?.artifacts ?? [])];
+    for (const one of asked) {
+      const id = artifactNamed(item.instanceId, one.trim());
+      if (id instanceof ElysiaStatus) {
+        return madeRefusal.artifact(one, id.response.detail);
+      }
+      if (!artifacts.includes(id)) {
+        artifacts.push(id);
+      }
+    }
+    return artifacts;
+  };
+
+  /** The links it made before and the ones `named` now, each address once, as it was named last (a draft since sent); the refusal of one that does not read. */
+  const madeLinks = (
+    item: WorkItemRow,
+    named: readonly NamedLink[]
+  ): NamedLink[] | string => {
+    const links = new Map(
+      (item.made?.links ?? []).map((link) => [link.url, link])
+    );
+    for (const link of named) {
+      const said = madeRefusal.link(link);
+      if (said) {
+        return said;
+      }
+      const url = link.url.trim();
+      links.set(url, { ...link, url });
+    }
+    return [...links.values()];
+  };
+
+  /**
+   * What `finish_item` named it made, kept on the item before it is
+   * checked and lands: the checks and the landing's report read it
+   * (landing-run.ts `reportLanding`, which hands back a report that names
+   * nothing and lands nothing). The sentence that refuses it when one of
+   * them does not read.
+   */
+  const keepMade = (
+    item: WorkItemRow,
+    request: WorkItemSubmission
+  ): string | undefined => {
+    const made = madeOf(item, request);
+    if (typeof made === "string") {
+      return made;
+    }
+    if (made) {
+      update(item.id, { made });
+    }
+    return undefined;
+  };
+
+  /**
+   * The sentence that sends a `finish_item` back unread: the parent reads
+   * the report alone, so one that points at the chat for its result hands in
+   * nothing, blocked or not (report-pointer.ts), and what it names it made
+   * must be there ({@link keepMade}).
+   */
+  const reportUnread = (
+    item: WorkItemRow,
+    asked: WorkItemSubmission
+  ): string | undefined => {
+    const pointer = chatPointer(asked.headline) ?? chatPointer(asked.summary);
+    return pointer ? chatPointerRefusal(pointer) : keepMade(item, asked);
+  };
+
   const update = (
     id: string,
     asked: Parameters<DbShape["updateWorkItem"]>[1]
@@ -6700,13 +6809,13 @@ export const createWorkItems = ({
       if (typeof open === "string" || open instanceof ElysiaStatus) {
         return open;
       }
-      const { row, item } = open;
-      // The parent reads the report alone: one that points at the chat for
-      // its result hands in nothing, blocked or not (report-pointer.ts).
-      const pointer = chatPointer(asked.headline) ?? chatPointer(asked.summary);
-      if (pointer) {
-        return chatPointerRefusal(pointer);
+      const { row, item: opened } = open;
+      const unread = reportUnread(opened, asked);
+      if (unread) {
+        return unread;
       }
+      // Read again: what it made is on the row now, for the design check.
+      const item = db.workItem(opened.id) ?? opened;
       keepHandedIn(item, asked);
       const held = await finishHeld(item, asked);
       if (held !== undefined) {
@@ -6733,7 +6842,7 @@ export const createWorkItems = ({
           (db.workItemTexts(item.id).handedIn ?? []).slice(0, -1),
           asked
         );
-        const body = `${request.summary}\n\n${error}${acceptanceBlock(request.acceptance)}${findingsBlock(request.findings)}${earlier}`;
+        const body = `${request.summary}\n\n${error}${acceptanceBlock(request.acceptance)}${findingsBlock(request.findings)}${forLandings.madeLines(item)}${earlier}`;
         const ended = finish(item, {
           state: "failed",
           error,

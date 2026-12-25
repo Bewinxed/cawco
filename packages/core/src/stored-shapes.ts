@@ -4,7 +4,7 @@
  * output is proved to be its type exactly in stored-shapes.proof.ts beside it.
  */
 import { HOOK_SCHEMES } from "@cawco/providers/connection/descriptor";
-import { LINK_KINDS, PROVIDER_IDS } from "@cawco/providers/provider";
+import { FORGE_IDS, LINK_KINDS, PROVIDER_IDS } from "@cawco/providers/provider";
 import { z } from "zod";
 import type {
   AccountKind as AccountKindType,
@@ -46,6 +46,7 @@ import { IMAGE_FORMATS, IMAGE_PROVIDERS } from "./image-generation";
 import { LANDS_MODES } from "./injected";
 import { COMMAND_STEPS, INSTALL_CHECKS, SSH_STEPS } from "./install";
 import { EDGE_KINDS } from "./layout-guides";
+import { NAMED_KINDS } from "./linked";
 import type { MachinePath as MachinePathType } from "./machine-path";
 import { isMachinePath } from "./machine-path";
 import { MOVE_JOB_STEPS } from "./move";
@@ -656,40 +657,9 @@ export const MayStartShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type MayStartOutput = z.output<typeof MayStartShape>;
 
-const ArtifactBaseShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({ name: z.string().optional(), primary: z.boolean().optional() }),
-    "ArtifactBase",
-    "packages/core/src/deliverables.ts"
-  )
-);
-
-const ResultArtifactShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.union([
-      ArtifactBaseShape.unwrap().extend({
-        kind: z.enum(["file", "post"]),
-        path: z.string(),
-      }),
-      ArtifactBaseShape.unwrap().extend({
-        kind: z.literal("link"),
-        url: z.string(),
-      }),
-      ArtifactBaseShape.unwrap().extend({
-        kind: z.literal("artifact"),
-        artifactId: z.string(),
-      }),
-    ]),
-    "ResultArtifact",
-    "packages/core/src/deliverables.ts"
-  )
-);
-export type ResultArtifactOutput = z.output<typeof ResultArtifactShape>;
-
 const AttemptResultShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
-      artifacts: z.array(ResultArtifactShape.unwrap()),
       at: z.number(),
       check: z.array(z.string()),
       summary: z.string(),
@@ -3531,6 +3501,99 @@ const ForgeAskShape = /* @__PURE__ */ builtOnUse(() =>
 export const ForgeAskSchema = ForgeAskShape;
 export type ForgeAskOutput = z.output<typeof ForgeAskShape>;
 
+const ForgeIdShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.enum(FORGE_IDS), "ForgeId", "packages/providers/src/provider.ts")
+);
+export type ForgeIdOutput = z.output<typeof ForgeIdShape>;
+
+const ChecksStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["pending", "green", "red"]),
+    "ChecksState",
+    "packages/providers/src/provider.ts"
+  )
+);
+export type ChecksStateOutput = z.output<typeof ChecksStateShape>;
+
+const ReviewDecisionShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["none", "required", "changes", "approved"]),
+    "ReviewDecision",
+    "packages/providers/src/provider.ts"
+  )
+);
+export type ReviewDecisionOutput = z.output<typeof ReviewDecisionShape>;
+
+const PullDetailsShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      checks: ChecksStateShape.unwrap().nullable(),
+      review: ReviewDecisionShape.unwrap().nullable(),
+    }),
+    "PullDetails",
+    "packages/providers/src/provider.ts"
+  )
+);
+export type PullDetailsOutput = z.output<typeof PullDetailsShape>;
+
+export const ExternalStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["open", "draft", "merged", "closed", "canceled"]),
+    "ExternalState",
+    "packages/providers/src/provider.ts"
+  )
+);
+export type ExternalStateOutput = z.output<typeof ExternalStateShape>;
+
+const MirrorStateShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      ExternalStateShape.unwrap(),
+      z.literal("running"),
+      z.literal("green"),
+      z.literal("red"),
+    ]),
+    "MirrorState",
+    "packages/providers/src/provider.ts"
+  )
+);
+export type MirrorStateOutput = z.output<typeof MirrorStateShape>;
+
+const ForgeItemSaidShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      author: z.string().nullable(),
+      changedAt: z.number().nullable(),
+      pull: PullDetailsShape.unwrap().nullable(),
+      ref: z.string(),
+      state: MirrorStateShape.unwrap().nullable(),
+      stateName: z.string(),
+      title: z.string(),
+    }),
+    "ForgeItemSaid",
+    "packages/core/src/forge-read.ts"
+  )
+);
+export type ForgeItemSaidOutput = z.output<typeof ForgeItemSaidShape>;
+
+const ForgeReadVerdictShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        forge: ForgeIdShape.unwrap(),
+        host: z.string(),
+        item: ForgeItemSaidShape.unwrap().nullable(),
+        kind: z.literal("read"),
+      }),
+      z.object({ kind: z.literal("refused"), why: z.string() }),
+    ]),
+    "ForgeReadVerdict",
+    "packages/core/src/forge-read.ts"
+  )
+);
+export const ForgeReadVerdictSchema = ForgeReadVerdictShape;
+export type ForgeReadVerdictOutput = z.output<typeof ForgeReadVerdictShape>;
+
 const MadeCommentShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({ at: z.number(), id: z.string(), url: z.string() }),
@@ -4206,15 +4269,6 @@ export const InstanceStatusSchema: z.ZodLazy<z.ZodType<InstanceStatusType>> =
   InstanceStatusShape;
 export type InstanceStatusOutput = z.output<typeof InstanceStatusShape>;
 
-export const ExternalStateShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.enum(["open", "draft", "merged", "closed", "canceled"]),
-    "ExternalState",
-    "packages/providers/src/provider.ts"
-  )
-);
-export type ExternalStateOutput = z.output<typeof ExternalStateShape>;
-
 const HarnessToolShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.enum(HARNESS_TOOLS),
@@ -4568,6 +4622,39 @@ export const MachineProviderListsSchema = MachineProviderListsShape;
 export type MachineProviderListsOutput = z.output<
   typeof MachineProviderListsShape
 >;
+
+const NamedKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.enum(NAMED_KINDS), "NamedKind", "packages/core/src/linked.ts")
+);
+export type NamedKindOutput = z.output<typeof NamedKindShape>;
+
+export const NamedLinkShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      kind: NamedKindShape.unwrap(),
+      state: z.string().optional(),
+      title: z.string().optional(),
+      undo: z.boolean().optional(),
+      url: z.string(),
+    }),
+    "NamedLink",
+    "packages/core/src/linked.ts"
+  )
+);
+export type NamedLinkOutput = z.output<typeof NamedLinkShape>;
+
+const MadeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      artifacts: z.array(z.string()),
+      links: z.array(NamedLinkShape.unwrap()),
+    }),
+    "Made",
+    "packages/core/src/linked.ts"
+  )
+);
+export const MadeSchema = MadeShape;
+export type MadeOutput = z.output<typeof MadeShape>;
 
 export const MoveLfsResultShape = /* @__PURE__ */ builtOnUse(() =>
   declared(

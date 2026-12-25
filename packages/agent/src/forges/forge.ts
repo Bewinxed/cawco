@@ -8,10 +8,17 @@
  * sign-in (GitHub's Octokit, GitLab's @gitbeaker/rest, Gitea's gitea-mcp)
  * and runs its provider's `writes.run`: the same writes the hub makes with
  * a connection. It answers what the write made, which the door records.
+ * {@link forgeRead} reads an item with the same sign-in, for what finished
+ * work made that no connection reads.
  *
  * The credential is read on the host, used here, and never sent anywhere but
  * its forge.
  */
+import type {
+  ForgeItemSaid,
+  ForgeReadAsk,
+  ForgeReadVerdict,
+} from "@cawco/core/forge-read";
 import {
   type ForgeAsk,
   type ForgeVerdict,
@@ -19,18 +26,28 @@ import {
 } from "@cawco/core/git-post";
 import { externalItemWords } from "@cawco/core/words/external-items";
 import { mayBeMadeWords } from "@cawco/core/words/forge";
+import { giteaItems } from "@cawco/providers/gitea/items";
 import { giteaWrites } from "@cawco/providers/gitea/writes";
 import { githubTokenClient } from "@cawco/providers/github/client";
+import { githubItems, githubPullDetails } from "@cawco/providers/github/items";
 import { githubWrites } from "@cawco/providers/github/writes";
 import { gitlabClient } from "@cawco/providers/gitlab/client";
+import { gitlabPullDetails } from "@cawco/providers/gitlab/details";
+import { gitlabItems } from "@cawco/providers/gitlab/items";
 import { gitlabWrites } from "@cawco/providers/gitlab/writes";
-import type { ForgeId, WriteMade } from "@cawco/providers/provider";
+import type {
+  ForgeId,
+  ItemRead,
+  MirroredRef,
+  PullDetails,
+  WriteMade,
+} from "@cawco/providers/provider";
 import {
   failureWords,
   type ProviderFailure,
   ProviderUnanswered,
 } from "@cawco/providers/read-stop";
-import { repoAt } from "@cawco/providers/registry";
+import { itemOfUrlOn, repoAt } from "@cawco/providers/registry";
 import { Effect, Result } from "effect";
 import { runPromise } from "../daemon-runtime";
 import type { ForgeLogin, ForgeSignIn } from "./forge-adapter";
@@ -99,6 +116,19 @@ const forgeOn = async (
     : only.signIn;
 };
 
+/** GitHub's client from the host's sign-in. */
+const githubOn = (signIn: ForgeSignIn) =>
+  githubTokenClient({
+    api: signIn.api,
+    token: signIn.token,
+    userAgent: "CawCo",
+    ...(signIn.socket ? { socket: signIn.socket } : {}),
+  });
+
+/** GitLab's client from the host's sign-in. */
+const gitlabOn = (signIn: ForgeSignIn) =>
+  gitlabClient({ api: signIn.api, token: signIn.token });
+
 /** One write through the forge's provider, its client made from the host's sign-in. */
 const written = (
   forge: ForgeId,
@@ -108,22 +138,9 @@ const written = (
 ): Effect.Effect<WriteMade, ProviderFailure> => {
   switch (forge) {
     case "github":
-      return githubWrites.run(
-        githubTokenClient({
-          api: signIn.api,
-          token: signIn.token,
-          userAgent: "CawCo",
-          ...(signIn.socket ? { socket: signIn.socket } : {}),
-        }),
-        path,
-        op
-      );
+      return githubWrites.run(githubOn(signIn), path, op);
     case "gitlab":
-      return gitlabWrites.run(
-        gitlabClient({ api: signIn.api, token: signIn.token }),
-        path,
-        op
-      );
+      return gitlabWrites.run(gitlabOn(signIn), path, op);
     case "gitea":
       return giteaWrites.run({ call: giteaCaller(signIn) }, path, op);
   }
@@ -195,4 +212,122 @@ export const gitPost = async (ask: ForgeAsk): Promise<ForgeVerdict> => {
     container: at.path.toLowerCase(),
     made: madeOf(outcome.success),
   };
+};
+
+/** One item read through the forge's provider, its client made from the host's sign-in. */
+const itemRead = (
+  forge: ForgeId,
+  signIn: ForgeSignIn,
+  item: MirroredRef
+): Effect.Effect<ItemRead, ProviderFailure> => {
+  switch (forge) {
+    case "github":
+      return githubItems.read(githubOn(signIn), item, null, CALL_MS);
+    case "gitlab":
+      return gitlabItems.read(gitlabOn(signIn), item, null, CALL_MS);
+    case "gitea":
+      return giteaItems.read(
+        { call: giteaCaller(signIn) },
+        item,
+        null,
+        CALL_MS
+      );
+  }
+};
+
+const DIGITS = /^\d+$/u;
+
+/** A revision's version as the time the forge last changed it: its updated-at in ms, as GitHub, GitLab and Gitea give it. */
+const changedAtOf = (version: string): number | null =>
+  DIGITS.test(version) ? Number(version) : null;
+
+/** A pull or merge request's checks and review decision through the forge's provider; none where the forge has no such read (Gitea, through gitea-mcp). */
+const pullRead = (
+  forge: ForgeId,
+  signIn: ForgeSignIn,
+  item: MirroredRef
+): Effect.Effect<PullDetails | null, ProviderFailure> => {
+  switch (forge) {
+    case "github":
+      return githubPullDetails(githubOn(signIn), item, CALL_MS);
+    case "gitlab":
+      return gitlabPullDetails(gitlabOn(signIn), item, CALL_MS);
+    case "gitea":
+      return Effect.succeed(null);
+  }
+};
+
+/**
+ * A read the hub asked of what finished work made (core linked.ts): the
+ * forge the address's host is on, found by the host's sign-in as a write finds it
+ * ({@link forgeOn}), and, when the address names a pull or merge request or
+ * an issue there, that item as the forge says it now, read once with that
+ * sign-in within {@link CALL_MS}. A repository's address answers its
+ * forge alone.
+ */
+export const forgeRead = async (
+  ask: ForgeReadAsk
+): Promise<ForgeReadVerdict> => {
+  const at = repoAt(ask.url);
+  if (!at) {
+    return {
+      kind: "refused",
+      why: `${ask.url} names nothing on a forge.`,
+    };
+  }
+  const found = await forgeOn(at.host);
+  if (typeof found === "string") {
+    return { kind: "refused", why: found };
+  }
+  const { forge, signIn } = found;
+  const item = itemOfUrlOn(forge, ask.url);
+  if (!item || item.kind === "run") {
+    return { kind: "read", forge, host: signIn.host, item: null };
+  }
+  const what = `${externalItemWords.source[forge]} on ${signIn.host}`;
+  const outcome = await runPromise(
+    Effect.result(
+      Effect.all(
+        [
+          itemRead(forge, signIn, item),
+          // Its checks and review: a refusal of them leaves the item's own
+          // read standing.
+          item.kind === "pr"
+            ? pullRead(forge, signIn, item).pipe(
+                Effect.catch(() => Effect.succeed(null))
+              )
+            : Effect.succeed(null),
+        ],
+        { concurrency: "unbounded" }
+      ).pipe(
+        Effect.timeoutOrElse({
+          duration: CALL_MS,
+          orElse: () =>
+            Effect.fail(
+              new ProviderUnanswered({ service: what, after: CALL_MS })
+            ),
+        })
+      )
+    )
+  );
+  if (Result.isFailure(outcome)) {
+    return {
+      kind: "refused",
+      why: `${what} failed: ${failureWords(outcome.failure)}`,
+    };
+  }
+  const [read, pull] = outcome.success;
+  const said: ForgeItemSaid | null =
+    read.kind === "read"
+      ? {
+          title: read.revision.snapshot.title,
+          state: read.revision.snapshot.state,
+          stateName: read.revision.snapshot.stateName,
+          author: read.revision.snapshot.author?.login ?? null,
+          changedAt: changedAtOf(read.revision.version),
+          ref: item.ref,
+          pull,
+        }
+      : null;
+  return { kind: "read", forge, host: signIn.host, item: said };
 };

@@ -60,6 +60,8 @@ export interface RegistryShape {
   /** Returns the machine the socket was registered as, if it was an agent. */
   readonly dropAgent: (socketId: string) => string | undefined;
   readonly dropDashboard: (socket: ClientSocket) => void;
+  /** Whether any dashboard or app socket is connected. */
+  readonly hasDashboards: () => boolean;
   readonly machineIds: () => string[];
   /**
    * Remembers the origin a dashboard just connected from, if it is one worth
@@ -236,6 +238,7 @@ const make = (): RegistryShape => {
         }
       }
     },
+    hasDashboards: () => dashboards.size > 0,
     broadcast: (envelope) => {
       for (const socket of dashboards.values()) {
         sendToClient(socket, envelope);

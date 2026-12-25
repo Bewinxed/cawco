@@ -120,6 +120,8 @@ export interface AcceptanceCheckDeps {
   >;
   /** The member the project's Decision rules name for marking tasks done (dispatch.ts `placement.acceptanceBy`). */
   readonly decider: (projectId: string) => Promise<Member>;
+  /** What an item made, named by each thing's link (linked.ts `reportLines`); empty when it made none. */
+  readonly madeLines: (item: WorkItemRow) => string;
   /** Whether `member` can run a check for the project now, and on what. */
   readonly reach: (member: Member, projectId: string) => CheckReach;
   /** Runs a command, inside the named workspace's boundary (design-system.ts `Run`). */
@@ -308,12 +310,12 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
     return { projectId, taskId, task, criteria, workspace };
   };
 
-  /** The worker's evidence as a reviewer reads it: what it handed in now, then what it handed in before that this does not repeat (landing-run.ts `earlierBlock`). */
+  /** The worker's evidence as a reviewer reads it: what it handed in now and what it named it made, then what it handed in before that this does not repeat (landing-run.ts `earlierBlock`). */
   const evidenceOf = (
     item: WorkItemRow,
     submission: WorkItemSubmission
   ): string =>
-    `${submission.summary.trim() || "(no summary)"}\n\n${statedLines(submission.acceptance)}${earlierBlock((db.workItemTexts(item.id).handedIn ?? []).slice(0, -1), submission)}`;
+    `${submission.summary.trim() || "(no summary)"}\n\n${statedLines(submission.acceptance)}${deps.madeLines(item)}${earlierBlock((db.workItemTexts(item.id).handedIn ?? []).slice(0, -1), submission)}`;
 
   /** The reviewer's first brief: the task, what the worker was asked, the change, how to judge, how to answer, then the worker's evidence. */
   const briefOf = (
@@ -694,13 +696,15 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
     return { kind: "stay" };
   };
 
-  /** Whether two hand-ins say the same to a reviewer: the summary and each criterion's statement, what {@link roundText} hands it. */
+  /** Whether two hand-ins say the same to a reviewer: the summary, each criterion's statement and what each named it made, what {@link roundText} hands it. */
   const sameEvidence = (
     before: WorkItemSubmission | null,
     now: WorkItemSubmission
   ): boolean =>
     before?.summary === now.summary &&
-    Bun.deepEquals(before.acceptance, now.acceptance);
+    Bun.deepEquals(before.acceptance, now.acceptance) &&
+    Bun.deepEquals(before.artifacts, now.artifacts) &&
+    Bun.deepEquals(before.links, now.links);
 
   /**
    * The next round on the worker's tree as it stands: none when a pass

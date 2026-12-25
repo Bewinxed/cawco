@@ -1772,35 +1772,8 @@ const PickedPlaceShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type PickedPlaceOutput = z.output<typeof PickedPlaceShape>;
 
-const ArtifactBaseShape = /* @__PURE__ */ builtOnUse(() =>
-  z.object({ name: z.string().optional(), primary: z.boolean().optional() })
-);
-
-const ResultArtifactShape = /* @__PURE__ */ builtOnUse(() =>
-  z.union([
-    ArtifactBaseShape.unwrap().extend({
-      kind: z.enum(["file", "post"]),
-      path: z.string(),
-    }),
-    ArtifactBaseShape.unwrap().extend({
-      kind: z.literal("link"),
-      url: z.string(),
-    }),
-    ArtifactBaseShape.unwrap().extend({
-      kind: z.literal("artifact"),
-      artifactId: z.string(),
-    }),
-  ])
-);
-export type ResultArtifactOutput = z.output<typeof ResultArtifactShape>;
-
 const AttemptResultShape = /* @__PURE__ */ builtOnUse(() =>
-  z.object({
-    artifacts: z.array(ResultArtifactShape.unwrap()),
-    at: z.number(),
-    check: z.array(z.string()),
-    summary: z.string(),
-  })
+  z.object({ at: z.number(), check: z.array(z.string()), summary: z.string() })
 );
 export type AttemptResultOutput = z.output<typeof AttemptResultShape>;
 

@@ -2,6 +2,7 @@
  * Work items: starting, waiting on, finishing and reading them.
  */
 
+import { NAMED_KINDS } from "@cawco/core/linked";
 import { Elysia, ElysiaStatus, problem, t, ValidationError } from "elysia";
 import { hidden } from "../hidden";
 import type { HubContext } from "../hub-context";
@@ -23,6 +24,7 @@ export const workItemRoutes = (
     | "discardAsked"
     | "discarded"
     | "identities"
+    | "linked"
     | "placeWhere"
     | "sessionName"
     | "places"
@@ -147,6 +149,18 @@ export const workItemRoutes = (
             blocked: t.Optional(
               t.Object({ command: t.String(), error: t.String() })
             ),
+            artifacts: t.Optional(t.Array(t.String({ minLength: 1 }))),
+            links: t.Optional(
+              t.Array(
+                t.Object({
+                  kind: t.UnionEnum(NAMED_KINDS),
+                  url: t.String({ minLength: 1 }),
+                  title: t.Optional(t.String()),
+                  state: t.Optional(t.String()),
+                  undo: t.Optional(t.Boolean()),
+                })
+              )
+            ),
           }),
         },
         async ({ body, request, server }) => {
@@ -239,6 +253,29 @@ export const workItemRoutes = (
               detail: `no work item ${params.id}`,
             });
       })
+      // What the item made, read now (linked.ts): the artifacts its report
+      // named, whether its landing has a diff to draw, and each linked result
+      // with its live state.
+      .get(
+        "/api/work-items/:id/made",
+        async ({ params }) =>
+          (await ctx.linked.made(params.id)) ??
+          problem(404, {
+            code: "no-work-item",
+            detail: `no work item ${params.id}`,
+          })
+      )
+      // The diff the item's landing put on origin (linked.ts `diff`), or why
+      // it could not be read.
+      .get(
+        "/api/work-items/:id/diff",
+        async ({ params }) =>
+          (await ctx.linked.diff(params.id)) ??
+          problem(404, {
+            code: "no-landed-diff",
+            detail: `work item ${params.id} landed no commit`,
+          })
+      )
       // What the item's workspace holds on no remote now (workspaces.ts
       // `unlandedOf`), or why it could not be read: what `stop_delegate`
       // answers its caller about the hold its stop leaves.

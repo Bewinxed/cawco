@@ -41,6 +41,12 @@
           ]
         }
       },
+      "artifacts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
       "blocked": {
         "type": "object",
         "properties": {
@@ -76,6 +82,39 @@
       },
       "headline": {
         "type": "string"
+      },
+      "links": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "change-request",
+                "issue",
+                "message",
+                "release"
+              ]
+            },
+            "state": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "undo": {
+              "type": "boolean"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "url"
+          ]
+        }
       },
       "replace": {
         "type": "array",
@@ -6206,6 +6245,12 @@
           ]
         }
       },
+      "artifacts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
       "blocked": {
         "type": "object",
         "properties": {
@@ -6241,6 +6286,39 @@
       },
       "headline": {
         "type": "string"
+      },
+      "links": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "change-request",
+                "issue",
+                "message",
+                "release"
+              ]
+            },
+            "state": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "undo": {
+              "type": "boolean"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "url"
+          ]
+        }
       },
       "replace": {
         "type": "array",
@@ -16797,6 +16875,12 @@
             ]
           }
         },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "blocked": {
           "type": "object",
           "properties": {
@@ -16832,6 +16916,39 @@
         },
         "headline": {
           "type": "string"
+        },
+        "links": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "change-request",
+                  "issue",
+                  "message",
+                  "release"
+                ]
+              },
+              "state": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "undo": {
+                "type": "boolean"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "url"
+            ]
+          }
         },
         "replace": {
           "type": "array",
@@ -16911,6 +17028,54 @@
       "branch",
       "pr",
       "none"
+    ]
+  },
+  "work_items.made": {
+    "type": "object",
+    "properties": {
+      "artifacts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "links": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "change-request",
+                "issue",
+                "message",
+                "release"
+              ]
+            },
+            "state": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "undo": {
+              "type": "boolean"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "url"
+          ]
+        }
+      }
+    },
+    "required": [
+      "artifacts",
+      "links"
     ]
   },
   "work_items.origin": {
@@ -17083,6 +17248,12 @@
           ]
         }
       },
+      "artifacts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
       "blocked": {
         "type": "object",
         "properties": {
@@ -17119,6 +17290,39 @@
       "headline": {
         "type": "string"
       },
+      "links": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "change-request",
+                "issue",
+                "message",
+                "release"
+              ]
+            },
+            "state": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "undo": {
+              "type": "boolean"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "url"
+          ]
+        }
+      },
       "replace": {
         "type": "array",
         "items": {
@@ -17137,82 +17341,6 @@
   "work_items.task_result": {
     "type": "object",
     "properties": {
-      "artifacts": {
-        "type": "array",
-        "items": {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string"
-                },
-                "primary": {
-                  "type": "boolean"
-                },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "file",
-                    "post"
-                  ]
-                },
-                "path": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "path"
-              ]
-            },
-            {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string"
-                },
-                "primary": {
-                  "type": "boolean"
-                },
-                "kind": {
-                  "type": "string",
-                  "const": "link"
-                },
-                "url": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "url"
-              ]
-            },
-            {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string"
-                },
-                "primary": {
-                  "type": "boolean"
-                },
-                "kind": {
-                  "type": "string",
-                  "const": "artifact"
-                },
-                "artifactId": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "kind",
-                "artifactId"
-              ]
-            }
-          ]
-        }
-      },
       "at": {
         "type": "number"
       },
@@ -17227,7 +17355,6 @@
       }
     },
     "required": [
-      "artifacts",
       "at",
       "check",
       "summary"
