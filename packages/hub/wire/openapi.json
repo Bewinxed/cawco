@@ -53293,7 +53293,7 @@
             "type": "string"
           },
           "notBack": {
-            "description": "Why it was not cleared: it could not be made again from what a carry\nwould hold (its repository is gone, git can't read it). Set on the\nanswer to a clearing asked for only if it can ({@link OwnFolderRetire}\n`ifBack`), with nothing deleted.",
+            "description": "Why it would not come back as it is once it is cleared: it could not be\nmade again from what a carry would hold (its repository is gone, git\ncan't read it), or files are missing from it already, and the carry that\nhas them is gone. It is cleared only by one who asks again once told\n({@link WorkspaceArchive} `knowing`, {@link OwnFolderRetire} `ifBack`).",
             "type": "string"
           },
           "path": {
@@ -76252,7 +76252,7 @@
             }
           },
           "notBack": {
-            "description": "Why it was not cleared: it could not be made again from what a carry\nwould hold (its repository is gone, git can't read it). Set on the\nanswer to a clearing asked for only if it can ({@link OwnFolderRetire}\n`ifBack`), with nothing deleted.",
+            "description": "Why it would not come back as it is once it is cleared: it could not be\nmade again from what a carry would hold (its repository is gone, git\ncan't read it), or files are missing from it already, and the carry that\nhas them is gone. It is cleared only by one who asks again once told\n({@link WorkspaceArchive} `knowing`, {@link OwnFolderRetire} `ifBack`).",
             "type": "string"
           },
           "refused": {

@@ -1033,6 +1033,8 @@ export interface PutAway {
   holding: WorkspaceHolding;
   /** Its machine found neither it nor a whole carry of it. */
   lost?: true;
+  /** Why it was cleared knowing that not all of it was there (core `WorkspaceHolding.notBack`). */
+  notBack?: string;
   /** With `lost` or `short`, the other carries that may have some of it. */
   others?: string[];
   /** What is left of it, in words, when that is less: in `carry`, or, with none, where it stands. */

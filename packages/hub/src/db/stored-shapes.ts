@@ -1096,6 +1096,7 @@ const PutAwayShape = /* @__PURE__ */ builtOnUse(() =>
       carry: z.string().optional(),
       holding: WorkspaceHoldingSchema.unwrap(),
       lost: z.literal(true).optional(),
+      notBack: z.string().optional(),
       others: z.array(z.string()).optional(),
       short: z.string().optional(),
     }),

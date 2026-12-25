@@ -3519,7 +3519,7 @@ const closeCloneNow = async (
       const placed = await placedSecrets(workspace.id);
       await takeAllAgain(workspace.id, workspace.path, placed ?? {});
     }
-    const answered = access && (await closedBefore(workspace, access));
+    const answered = access && (await closedBefore(workspace, access, request));
     if (answered) {
       return answered;
     }
@@ -3542,11 +3542,13 @@ const closeCloneNow = async (
  * (cut-short.ts): that one's answer, the removal finished, when nothing in
  * the view is newer than the carry it named; held, with why, when that carry
  * can't be read or what is missing can't be put back; nothing for a view that
- * is whole, or is again, which is read as any.
+ * is whole, or is again, or whose asker knows that it isn't (`knowing`), which
+ * is read as any.
  */
 const closedBefore = async (
   workspace: WorkspaceRef,
-  access: CopyAccess
+  access: CopyAccess,
+  { knowing }: WorkspaceArchive
 ): Promise<WorkspaceArchived | undefined> => {
   const { layer } = access;
   const cut = await cutShortOf(workspace.id, layer);
@@ -3564,7 +3566,7 @@ const closedBefore = async (
   const failed =
     unread === undefined ? await wholeForArchive(workspace.id, layer, cut) : [];
   const carry = answer.carry ?? "";
-  if (unread === undefined && failed.length === 0) {
+  if (knowing || (unread === undefined && failed.length === 0)) {
     return;
   }
   const changed = await changesOf(workspace.id, layer);
@@ -3572,12 +3574,12 @@ const closedBefore = async (
     carry: null,
     held: await keepHeld(workspace, access, {
       ...NOTHING_HELD,
-      also: [
+      also: [carryWords.cutShortMissing],
+      dirty: changed.length,
+      notBack:
         unread === undefined
           ? carryWords.cutShortFailed(carry, failed)
           : carryWords.cutShortUnread(carry, unread),
-      ],
-      dirty: changed.length,
     }),
   };
 };
