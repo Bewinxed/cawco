@@ -188,6 +188,7 @@ import {
 } from "./trees";
 import { startTune } from "./tune";
 import { witness } from "./witness";
+import { onWriting, watchWriting } from "./writing";
 
 /** A page hash: sha256, hex. */
 const PAGE_HASH = /^[0-9a-f]{64}$/u;
@@ -876,6 +877,8 @@ function failed(
 }
 
 /** What of the page's state its document shows and its script reads and writes (page-state.ts). */
+onWriting(artifact.writing);
+watchWriting(window);
 const state = startPageState({
   ask: askHost,
   failed,

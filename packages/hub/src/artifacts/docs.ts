@@ -162,7 +162,7 @@ export interface ArtifactClient {
   /**
    * A page's main view: the id its overlay joined with (the socket's
    * `placer` query), and whether its page is shown now (Page Visibility, as
-   * its awareness state says: sync.ts `readShown`). One shown view writes
+   * its awareness state says: sync.ts `readPresence`). One shown view writes
    * where the marks stand (core `DocMeta.placer`).
    */
   placer?: MainView;
@@ -181,6 +181,8 @@ export interface ArtifactClient {
   /** A canvas's host page, which can convert the agent's writes (the socket's `screen` query). */
   screen: boolean;
   send: (update: Uint8Array) => void;
+  /** The person is writing in a field of its page now, as its awareness state says (sync.ts `readPresence`). */
+  writing?: boolean;
 }
 
 /** A page's main view among an artifact's clients ({@link ArtifactClient.placer}). */
@@ -354,6 +356,10 @@ export interface ArtifactDocs {
   viewed: () => string[];
   /** How many views (a page's overlay, a pane, a canvas's host) are joined to the artifact now. */
   viewers: (id: string) => number;
+  /** Whether the person is writing in a field of the artifact's page now, wherever it is open ({@link ArtifactClient.writing}). */
+  writing: (id: string) => boolean;
+  /** `client`'s page says whether the person writes in it now. */
+  wrote: (id: string, client: ArtifactClient, writing: boolean) => void;
 }
 
 /** The joined client an update came from; none for the hub's own. */
@@ -410,8 +416,12 @@ export const createArtifactDocs = (deps: {
   lifetime: HubLifetimeShape;
   /** Any update the doc took, from anyone, and whose it was: what waits on the person in it may have moved (Needs you). */
   updated?: (id: string, by: CanvasAuthor) => void;
+  /** The person writes in no field of the artifact's page any more ({@link ArtifactDocs.writing}). */
+  wroteLast: (id: string) => void;
 }): ArtifactDocs => {
   const loaded = new Map<string, Loaded>();
+  const isWriting = (id: string): boolean =>
+    [...(loaded.get(id)?.clients ?? [])].some((client) => client.writing);
   /** Each doc's facts stamp ({@link ArtifactDocs.factsStamp}), kept while it is unloaded. */
   const stamps = new Map<string, number>();
   let stamped = 0;
@@ -764,9 +774,22 @@ export const createArtifactDocs = (deps: {
       [...loaded].flatMap(([id, entry]) =>
         entry.clients.size > 0 ? [id] : []
       ),
+    writing: isWriting,
+    wrote: (id, client, writing) => {
+      if ((client.writing ?? false) === writing) {
+        return;
+      }
+      client.writing = writing;
+      if (!(writing || isWriting(id))) {
+        deps.wroteLast(id);
+      }
+    },
     leave: (id, client) => {
       const entry = loaded.get(id);
       if (entry?.clients.delete(client)) {
+        if (client.writing && !isWriting(id)) {
+          deps.wroteLast(id);
+        }
         // Nobody joined writes: the gate's copy of the doc goes with them.
         if (entry.clients.size === 0) {
           letGate(entry);

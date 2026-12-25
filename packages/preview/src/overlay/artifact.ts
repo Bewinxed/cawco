@@ -494,6 +494,8 @@ const started = (): boolean => {
   const shown = () =>
     tell({ type: "shown", visible: document.visibilityState === "visible" });
   document.addEventListener("visibilitychange", shown);
+  // A frame taken out of its page goes with no change of visibility.
+  addEventListener("pagehide", () => tell({ type: "shown", visible: false }));
   shown();
   // A replica that asked before the page had a doc to keep.
   if (replicas.size > 0) {
@@ -744,6 +746,13 @@ export const artifact = {
   typing: (change: ChoiceChange): void => {
     if (status === "joined") {
       tell({ type: "typing", change });
+    }
+  },
+
+  /** Whether the person is writing in a field here. */
+  writing: (writing: boolean): void => {
+    if (status === "joined") {
+      tell({ type: "writing", writing });
     }
   },
 

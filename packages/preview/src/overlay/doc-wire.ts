@@ -92,6 +92,8 @@ export type ToWorker =
   | { ops: WriteOp[]; seq: number; type: "write" }
   /** A field as it is typed in, not written until typing rests: kept on the device meanwhile (core typed-words.ts). */
   | { change: ChoiceChange; type: "typing" }
+  /** Whether the person is writing in a field of the page's (writing.ts): the hub holds the page's own Send meanwhile. */
+  | { type: "writing"; writing: boolean }
   /** The fields the page has now, each by its key: what it is called there. */
   | { fields: Record<string, string>; type: "fields" }
   /** The socket closed and opened again now (the host's Try again). */

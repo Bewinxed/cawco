@@ -288,7 +288,7 @@ export interface Bridge {
   send: (text?: string, control?: "page-send" | "page-key") => Promise<void>;
   set: (key: string, value: unknown) => Promise<void>;
   /** What the person is typing under `key`, not `set` until they rest: kept on their device meanwhile (core typed-words.ts). */
-  typing?: (key: string, value: unknown) => void;
+  typing?: (key: string, typed: { note: string } | { value: unknown }) => void;
   /** His answer to card `choice` in his own words, with no pick (its Other line). */
   words: (choice: string, text: string) => Promise<void>;
 }

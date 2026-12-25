@@ -4181,9 +4181,14 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * the project's Caw). That one is told only of answers not read yet
    * ({@link unheardAnswers}; a read by any of them counts, `readsForOwner`);
    * with none, the page settles and nothing goes to it. Decided either way.
-   * One no session took is tried again ({@link answersUntaken}).
+   * One no session took is tried again ({@link answersUntaken}). Held while
+   * he is writing on the page, a note begun after the last pick: it goes once
+   * he has left the field or been still in it ({@link wroteLast}).
    */
   const sendAnswered = async (id: string): Promise<void> => {
+    if (docs.writing(id)) {
+      return;
+    }
     const row = db.get(id);
     if (!(row && sendsItself(row))) {
       tryNoMore(id);
@@ -4227,6 +4232,14 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         id,
         error instanceof Error ? error.message : String(error)
       );
+    }
+  };
+
+  /** The person writes on page `id` no more: what it held back goes once quiet ({@link sendAnswered}). */
+  const wroteLast = (id: string): void => {
+    const row = db.get(id);
+    if (row && sendsItself(row)) {
+      personMarked(id);
     }
   };
 
@@ -8376,6 +8389,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
     /** The person changed artifact `id`'s doc: what of it the session hasn't heard goes once quiet ({@link personMarked}). */
     personMarked,
+    wroteLast,
 
     /** Every question session `instanceId`'s delegation tree put to the person, open or answered ({@link askedBy}). */
     questions: (instanceId: string) => {

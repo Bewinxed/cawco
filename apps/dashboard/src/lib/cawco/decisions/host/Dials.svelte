@@ -82,7 +82,7 @@
   const keep = () => {
     clearTimeout(keeping);
     const now = { ...keptAll, [name]: { ...read.written, ...values } };
-    host.bridge()?.typing?.("dials", $state.snapshot(now));
+    host.bridge()?.typing?.("dials", { value: $state.snapshot(now) });
     keeping = setTimeout(() => {
       refused = null;
       keeps("dials", host.bridge()?.set?.("dials", now), (reason) => {
