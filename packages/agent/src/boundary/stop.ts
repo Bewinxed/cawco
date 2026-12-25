@@ -75,7 +75,7 @@ export const settleGonePlace = async (ref: WorkspaceRef): Promise<boolean> => {
   const procs = (await procsHeld()).filter((proc) => proc.alive);
   if (
     procs.some((proc) => isBoundaryOf(proc.procId, ref.id)) ||
-    attachedIn(ref.id, ref.path, procs, await commandsNow())
+    attachedIn(ref.id, ref.path, procs, await commandsNow(procs))
   ) {
     return false;
   }
@@ -219,8 +219,8 @@ export const endUsers = async (
     return { ended: [], left: [] };
   }
   const users = async () => {
-    const commands = await commandsNow();
     const procs = (await procsHeld()).filter((proc) => proc.alive);
+    const commands = await commandsNow(procs);
     const clis = attachedProcs(ref.id, ref.path, procs, commands);
     const execs = executors(commands.lines, ref.id);
     return {

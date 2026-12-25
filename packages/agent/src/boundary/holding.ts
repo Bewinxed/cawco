@@ -4,12 +4,14 @@
  */
 
 import { join } from "node:path";
+import { isGone } from "@cawco/core/absent";
 import { QUIET_MS } from "@cawco/core/bounded";
 import { commandLines } from "@cawco/core/process-identity";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import type { HeldProc } from "../keepers";
 import { inView, overlaySync, ownFolderSync } from "../layer";
 import { sessionOfProc } from "../proc-id";
+import { launchedHook } from "./launched-hook";
 import { executors } from "./processes";
 import {
   closeUnderWay,
@@ -87,9 +89,11 @@ export const liveWorkItems = (ids: readonly string[]): void => {
   hubLive = new Set(ids);
 };
 
-/** Every process's command line, as one list and by pid: read once for every workspace a look covers. */
+/** What the processes here show, read once for every workspace a look covers. */
 export interface Commands {
-  readonly byPid: ReadonlyMap<number, string>;
+  /** The scripts of the boundary hook each held session's process was launched with, by its pid ({@link launchedHook}). */
+  readonly hooks: ReadonlyMap<number, readonly string[]>;
+  /** Every process's command line. */
   readonly lines: readonly { command: string; pid: number }[];
 }
 
@@ -98,7 +102,7 @@ export interface LiveFacts {
   /**
    * Every process's command line, read once for the look and only once a
    * workspace's use turns on it: a command on its way in, or a session in a
-   * place (a person's own folder), known by its hook in its command line. A
+   * place (a person's own folder), known by the hook it was launched with. A
    * look whose every workspace has a session attached, a live work item or
    * a preview reads no process.
    */
@@ -110,16 +114,39 @@ export interface LiveFacts {
   readonly sessions: ReadonlySet<string>;
 }
 
-/** What {@link attachedIn} reads of the command lines for a workspace that is no place: nothing. */
-const NO_COMMANDS: Commands = { byPid: new Map(), lines: [] };
+/** What {@link attachedIn} reads of the processes for a workspace that is no place: nothing. */
+const NO_COMMANDS: Commands = { hooks: new Map(), lines: [] };
 
-/** {@link Commands} as they stand now. */
-export const commandsNow = async (): Promise<Commands> => {
-  const lines = await commandLines();
-  return {
-    byPid: new Map(lines.map((line) => [line.pid, line.command])),
-    lines,
-  };
+/** Whether `proc` is a live session's own process. */
+const isSession = (proc: HeldProc): boolean =>
+  proc.alive && sessionOfProc(proc.procId) !== undefined;
+
+/** The scripts of the hook process `pid` was launched with; none for one that has ended, or whose hook can't be read. */
+const hooksOf = async (pid: number): Promise<readonly string[]> => {
+  try {
+    const hook = await launchedHook(pid);
+    return typeof hook === "object" ? hook.names : [];
+  } catch (error) {
+    if (isGone(error)) {
+      return [];
+    }
+    throw error;
+  }
+};
+
+/** {@link Commands} as they stand now, `procs` being what the keepers hold. */
+export const commandsNow = async (
+  procs: readonly HeldProc[]
+): Promise<Commands> => {
+  const [lines, hooks] = await Promise.all([
+    commandLines(),
+    Promise.all(
+      procs
+        .filter(isSession)
+        .map(async ({ pid }) => [pid, await hooksOf(pid)] as const)
+    ),
+  ]);
+  return { hooks: new Map(hooks), lines };
 };
 
 /**
@@ -146,14 +173,14 @@ export const attachedProcs = (
   procs: readonly HeldProc[],
   commands: Commands
 ): HeldProc[] => {
-  const hook = `'${join(stateDir(id), "hook")}'`;
+  const hook = join(stateDir(id), "hook");
   return procs.filter((proc) => {
-    if (!(proc.alive && sessionOfProc(proc.procId))) {
+    if (!isSession(proc)) {
       return false;
     }
     switch (workspaceIdKindOf(id)) {
       case "place":
-        return commands.byPid.get(proc.pid)?.includes(hook) ?? false;
+        return commands.hooks.get(proc.pid)?.includes(hook) ?? false;
       // No session runs in a design folder: its stage alone does.
       case "design":
       case undefined:

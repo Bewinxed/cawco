@@ -231,7 +231,7 @@ export const runsIn = async (
   if (procs.some((proc) => isBoundaryOf(proc.procId, ref.id))) {
     return "a boundary of it runs";
   }
-  const commands = await commandsNow();
+  const commands = await commandsNow(procs);
   if (attachedIn(ref.id, ref.path, procs, commands)) {
     return "a session's process runs in it";
   }

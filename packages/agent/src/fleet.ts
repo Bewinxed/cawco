@@ -122,7 +122,7 @@ import {
   syncedHarnessSet,
   writeFleetHarnessSet,
 } from "./fleet-harness-set";
-import { HOOK_GUARD_SOURCE, hookGuardFile } from "./fleet-hook-guard";
+import { hookUrlFile, placeHookGuard } from "./fleet-hook-guard";
 import { apartSignedOut, readFleetMcpSet } from "./fleet-mcp-set";
 import { FLEET_PARTS, type FleetPart } from "./fleet-parts";
 import {
@@ -2614,7 +2614,7 @@ type HookCommand = z.infer<typeof HookCommandSchema>;
 /**
  * What one registered handler is known by: a shell-form command's line, an
  * exec-form one's words (CawCo's guard runs every fleet HTTP hook as `perl
- * <guard> --http <url>`, so the program alone names none of them apart), and
+ * <guard> --http <file>`, so the program alone names none of them apart), and
  * any other handler's own JSON.
  */
 const entryKey = (hook: {
@@ -3004,6 +3004,20 @@ const handlerFor = (
  * remembers registering it as ({@link entryKey}). */
 const identityOf = (handler: HookHandler): string => entryKey(handler);
 
+const HttpIdentitySchema = z.object({
+  type: z.literal("http"),
+  url: z.string(),
+});
+
+/** The URL a managed HTTP hook posts to, as its record's identity names it ({@link identityOf}); none for any other hook. */
+const hookUrlOf = (record: ManagedHook): string[] => {
+  if (!record.command.startsWith("{")) {
+    return [];
+  }
+  const named = HttpIdentitySchema.safeParse(JSON.parse(record.command));
+  return named.success ? [named.data.url] : [];
+};
+
 /** What {@link syncHooks} answers: what cawco now manages, the fleet's hooks for the harness set, and each place's for its file, by its folder. */
 interface SyncedHooks {
   placed: Record<string, Record<string, SetHook>>;
@@ -3080,9 +3094,7 @@ const settleHooks = async (
   await makeFolder(HOOKS_DIR);
   // The guard every fleet hook Claude Code runs goes through
   // (fleet-hook-guard.ts), written before anything names it.
-  if ((await fileHashAt(hookGuardFile())) !== hashText(HOOK_GUARD_SOURCE)) {
-    await writeStateFile(hookGuardFile(), HOOK_GUARD_SOURCE);
-  }
+  await placeHookGuard([]);
   // A hook this pass cannot settle: reported failed, and the version
   // installed before it, if any, kept running ({@link SettledHooks.kept}).
   const kept: Record<string, ManagedHook> = {};
@@ -3346,8 +3358,20 @@ const syncHooks = async (
       report[id] = { state: "removed" };
     }
   }
-  // Each script is its own file: all removed at once.
-  await Promise.all(gone.map((script) => rm(script, { force: true })));
+  // An HTTP hook's URL is kept in a file of its own for the guard, which goes
+  // with the last hook that posts there.
+  const urls = new Set(Object.values(written).flatMap(hookUrlOf));
+  for (const [id, record] of Object.entries(managed)) {
+    if (!written[id]) {
+      gone.push(
+        ...hookUrlOf(record)
+          .filter((url) => !urls.has(url))
+          .map(hookUrlFile)
+      );
+    }
+  }
+  // Each is its own file: all removed at once.
+  await Promise.all(gone.map((file) => rm(file, { force: true })));
 
   return { records: written, set, placed };
 };
