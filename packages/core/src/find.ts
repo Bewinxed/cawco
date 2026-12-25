@@ -784,7 +784,7 @@ export interface WaitingItem {
   /** When it began waiting, ms epoch: made, revised, reported, moved to its stage. */
   since: number;
   title: string;
-  /** Why it waits, in a few words: an artifact's Needs-you line ("3 of 9 picked · 2 unsent") or its notice's, "unread", the stage. */
+  /** Why it waits, in a few words: an artifact's Needs-you line ("3 of 9 answered") or its notice's ("2 changed since you looked, 1 new answer"), "unread", the stage. */
   why: string;
 }
 
