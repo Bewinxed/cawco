@@ -14,6 +14,7 @@
 import { fnv1a } from "./fnv1a";
 import type { ParkedDirection } from "./parked";
 import {
+  answersOf,
   canvasOf,
   directionKey,
   distinctDirections,
@@ -25,14 +26,31 @@ import type { MediaBuild } from "./stage-build";
 export interface DesignDrawings {
   /** One drawing alone, or each direction side by side with the graph's own pick. */
   alone: boolean;
+  /** What the one drawing is picked between by using it: the design's directions that are its live story's answers; none for any other drawing. */
+  answered?: ParkedDirection[];
   drawings: ParkedDirection[];
 }
+
+/** The one live story `direction` is an answer of, as a drawing of its own, called `title`: what a pick answered in it draws. */
+export const liveStoryOf = (
+  { file, size, story }: ParkedDirection,
+  title: string
+): ParkedDirection => ({
+  file,
+  key: file,
+  line: "",
+  name: title,
+  story,
+  ...(size ? { size } : {}),
+});
 
 /**
  * The drawings a block's Preview of the design at stage address `stage`,
  * titled `title`, shows:
  * - `frame` names one direction, by its name or its file, or one story, by
  *   its export: that one alone;
+ * - directions that are one live story's answers and no `frame`: that story
+ *   alone, and what it answers;
  * - two or more directions and no `frame`: each side by side;
  * - else its one direction, or its first file's first named story.
  */
@@ -50,6 +68,7 @@ export const designDrawings = (
       name: one.name,
       line: one.line,
       story: named[one.file]?.[0] ?? null,
+      ...(one.answer === undefined ? {} : { answer: one.answer }),
       ...(one.args ? { args: one.args } : {}),
       ...(one.recommended ? { recommended: true } : {}),
     })
@@ -72,10 +91,17 @@ export const designDrawings = (
       drawings: [{ file, key: file, name: title, line: "", story: frame }],
     };
   }
+  const [first] = directions;
+  if (first && answersOf(directions).length > 0) {
+    return {
+      alone: true,
+      answered: directions,
+      drawings: [liveStoryOf(first, title)],
+    };
+  }
   if (directions.length >= 2) {
     return { alone: false, drawings: directions };
   }
-  const [first] = directions;
   if (first) {
     return { alone: true, drawings: [first] };
   }

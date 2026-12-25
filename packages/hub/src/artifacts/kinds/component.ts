@@ -233,10 +233,11 @@ const pickPlaced = (
     : { pick, hint: READ_HINT };
 };
 
-/** A direction as a read says it (each of the design's, and the one he picked): its name, its states file, and the args it sets there where it sets any. */
+/** A direction as a read says it (each of the design's, and the one he picked): its name, its states file, and the answer that picks it or the args it sets there, where it has any. */
 const directionSaid = (direction: CanvasDirection) => ({
   name: direction.name,
   file: direction.file,
+  ...(direction.answer === undefined ? {} : { answer: direction.answer }),
   ...(direction.args ? { args: direction.args } : {}),
   ...(direction.recommended ? { recommended: true } : {}),
 });

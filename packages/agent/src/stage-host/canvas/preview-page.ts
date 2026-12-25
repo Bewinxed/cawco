@@ -34,6 +34,7 @@ import {
 import { drawingAsked } from "@cawco/core/stage-build";
 import { graphWords } from "@cawco/core/words/graph";
 import { quote } from "@cawco/providers/quote";
+import { answerArg } from "./answer";
 import { holdAway } from "./away";
 import {
   type BodyGround,
@@ -327,6 +328,7 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
           story: ref,
           width: asked.width,
           args: asked.args,
+          ...answerArg(asked.answers ?? []),
           scheme,
           failed: (error) => fail(whyNot(ref, error)),
           holding: { measured: () => told(), rested },

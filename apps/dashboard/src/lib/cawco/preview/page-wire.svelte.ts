@@ -5,11 +5,14 @@
  */
 
 import { previewMode } from "@cawco/core/comments/model";
+import { detach } from "@cawco/core/detach";
 import { ASK_MESSAGES } from "@cawco/core/element-asks";
+import { pageSaid } from "@cawco/core/page-wire";
 import {
   PAGE_TOUCHED_MESSAGE,
   PREVIEW_LOCKED_MESSAGE,
 } from "@cawco/core/preview/routes";
+import { answersOf, STORY_ANSWER } from "@cawco/core/stage";
 import {
   STAGE_DIALS_WRITTEN,
   STAGE_DIFFERENCES,
@@ -35,9 +38,11 @@ import {
   TUNE_SELECTED,
 } from "@cawco/core/stage-tune";
 import { graphWords } from "@cawco/core/words/graph";
+import { parkedWords } from "@cawco/core/words/parked";
 import { sheetWords } from "@cawco/core/words/sheet";
 import { lastInput } from "#lib/components/ui/fluid-tabs/last-input.js";
 import { framePressed } from "#lib/components/ui/frame-press.svelte.js";
+import { pressedIn } from "#lib/platform/frame-press.js";
 import type { TuneSession } from "../graph/tune/tune-session.svelte";
 import { heardInput } from "../reload.svelte";
 import { runShellShortcut } from "../shell-shortcut";
@@ -170,6 +175,34 @@ export class PageWire {
       case "cawco:comment-placed":
         pinComposer.heardPlace(message);
         break;
+    }
+  };
+
+  /**
+   * The design's live story answered its pick (core `STORY_ANSWER`): kept
+   * as the head's Pick keeps a direction, once the browser says the person
+   * pressed in the page (platform/frame-press.ts), and only while the panel
+   * still holds that design and its directions name the value.
+   */
+  readonly #answered = async (event: MessageEvent) => {
+    const { paneDoc, paneNotice, paneSheet, previewFrame } = this.#deps;
+    const said = pageSaid(event.data);
+    const design = paneSheet.graph?.artifactId;
+    const pressed = await pressedIn(previewFrame.iframe, event);
+    const now = paneSheet.graph;
+    if (
+      said?.type !== STORY_ANSWER ||
+      now?.artifactId !== design ||
+      !answersOf(now?.spec.directions).includes(said.value) ||
+      paneSheet.keptPick === said.value
+    ) {
+      return;
+    }
+    const refused = pressed
+      ? paneDoc.doc?.keep("picked", said.value)
+      : parkedWords.notKept(parkedWords.pressUnseen);
+    if (refused) {
+      paneNotice.say({ message: refused, again: null });
     }
   };
 
@@ -438,6 +471,9 @@ export class PageWire {
         }
         break;
       }
+      case STORY_ANSWER:
+        detach(this.#answered(event), "hear a story's answer");
+        break;
       case STAGE_FAULT: {
         // The component threw as it mounted: the page says so in the stage.
         this.#sayLeftOut(message);

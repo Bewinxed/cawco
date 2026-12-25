@@ -51,6 +51,8 @@ export interface BuiltLoads {
 
 /** A story asked of a build. */
 interface StoryAsk {
+  /** The function a story that answers its design's pick is handed as its `answer` (answer.ts); none for any other. */
+  answer?: ((value: unknown) => void) | undefined;
   /** The args a direction sets, over the story's own. */
   args?: Readonly<Record<string, unknown>> | undefined;
   /** The page draws other things beside it: no layer it opens grows its frame. */
@@ -65,6 +67,12 @@ interface StoryAsk {
   /** The width its body is laid out at, px: the one its design graph lays it out at (core `BuiltWidths`), or the one the view names. */
   width: number;
 }
+
+/** The args `ask` sets over its story's own: a direction's, and what it answers its design's pick with. */
+const askedArgs = ({ answer, args }: StoryAsk): Record<string, unknown> => ({
+  ...args,
+  ...(answer ? { answer } : {}),
+});
 
 /** A story standing in the element it was asked into. */
 export interface MountedStory {
@@ -169,7 +177,7 @@ export function storyMounter(loads: BuiltLoads): MountStory {
     };
     try {
       await preparer.tidied();
-      const args = { ...writtenArgs(mod, name), ...ask.args };
+      const args = { ...writtenArgs(mod, name), ...askedArgs(ask) };
       const spec = storySpec(file, mod, name, args, stands);
       await preparer.prepare(mod, name, spec, {}, given);
       bodies ??= bodyGroundIn([

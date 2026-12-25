@@ -19,8 +19,14 @@
   larger than what was remembered, and follows them from then on. Its
   address names its stories' keys: one built anew loads beside
   the drawing that stands, which stays until the new one has drawn.
+
+  A story that answers its design's pick (core `STORY_ANSWER`) is heard
+  where the view takes answers (`onanswer`), from the frame that stands drawn
+  at the newest address alone, with whether the browser says the person
+  pressed in it (platform/frame-press.ts): its code is the agent's.
 -->
 <script lang="ts">
+  import { detach } from "@cawco/core/detach";
   import {
     type FrameSays,
     framePlaceName,
@@ -33,6 +39,7 @@
     type EmbedShape,
     type EmbedStands,
     type Scheme,
+    STORY_ANSWER,
     screenHeight,
   } from "@cawco/core/stage";
   import { decisionsWords } from "@cawco/core/words/decisions";
@@ -41,10 +48,12 @@
   import embedBones from "#lib/components/ui/skeleton/bones/decisions-embed.bones.json";
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { reveal, revealOn } from "#lib/platform/arrives.js";
+  import { pressedIn } from "#lib/platform/frame-press.js";
   import { track } from "#lib/platform/track.js";
   import { downIn } from "../../preview/frame-down";
   import EmbedFault from "./EmbedFault.svelte";
   import { DRAW_MS, EmbedBoot, UNSHOWN } from "./embed-boot.svelte.js";
+  import type { AnswerHeard } from "./page.svelte.js";
 
   let {
     address,
@@ -53,6 +62,7 @@
     least,
     name,
     onacross,
+    onanswer,
     onrest,
     scheme,
     width,
@@ -69,6 +79,8 @@
     name: string;
     /** Hears its picture's width, px; null until any is known. */
     onacross: (across: number | null) => void;
+    /** Hears its story answer its design's pick, and whether the person pressed there; none where the view takes no answer. */
+    onanswer?: AnswerHeard | undefined;
     /** Hears its stories' shape at rest. */
     onrest: (shape: EmbedShape) => void;
     /** The scheme the view draws in: its stories' too. */
@@ -151,6 +163,22 @@
         };
   };
 
+  /** Its story answered `value` in frame `from`, heard where it stands drawn as the design's newest: told on once the press is known, while it still does. */
+  const answered = async (
+    value: string,
+    event: MessageEvent,
+    from: number,
+    el: HTMLIFrameElement
+  ) => {
+    if (!(onanswer && from === boot.boot && from === drawn?.boot)) {
+      return;
+    }
+    const pressed = await pressedIn(el, event);
+    if (from === boot.boot && elements.get(from) === el) {
+      onanswer?.(value, pressed);
+    }
+  };
+
   /** The page's words from frame `from`. */
   const heard = (event: MessageEvent, from: number, el: HTMLIFrameElement) => {
     const newest = from === boot.boot;
@@ -205,7 +233,12 @@
     const hear = (event: MessageEvent) => {
       for (const [from, el] of elements) {
         if (event.source === el.contentWindow) {
-          heard(event, from, el);
+          const said = pageSaid(event.data);
+          if (said?.type === STORY_ANSWER) {
+            detach(answered(said.value, event, from, el), "hear an answer");
+          } else {
+            heard(event, from, el);
+          }
           return;
         }
       }

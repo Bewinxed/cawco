@@ -81,6 +81,8 @@ const titleField = t.String({ minLength: 1 });
 
 /** A direction's name, its one line on what it tries, and whether the agent recommends it. */
 const directionWords = {
+  /** The value the design's one live story answers its pick with for this direction (core `CanvasDirection`). */
+  answer: t.Optional(t.String({ minLength: 1 })),
   /** The args the direction sets over every story of the design's one states file (core `CanvasDirection`). */
   args: t.Optional(t.Record(t.String(), t.Unknown())),
   name: t.String({ minLength: 1 }),

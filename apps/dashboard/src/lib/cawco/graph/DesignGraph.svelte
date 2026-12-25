@@ -54,6 +54,7 @@
   import { detach } from "@cawco/core/detach";
   import type { ViewScreen } from "@cawco/core/page-wire";
   import {
+    answersOf,
     type CanvasSpec,
     deviceNearest,
     directionKey,
@@ -287,7 +288,9 @@
       files.includes(one.file)
     )
   );
-  const directed = $derived(directions.length > 1);
+  /** They are the answers of its one live story, which picks one as he presses in it: no switch between them, and none in front. */
+  const answered = $derived(answersOf(directions).length > 0);
+  const directed = $derived(directions.length > 1 && !answered);
   const directionOf = (key: string | null) =>
     directions.find((one) => directionKey(one) === key);
   /**
@@ -763,7 +766,7 @@
   // that direction in front, once the graph knows it.
   $effect(() => {
     const key = artifactId ? directionsAsked.get(artifactId) : undefined;
-    if (!(artifactId && key && directionOf(key))) {
+    if (!(artifactId && key && directed && directionOf(key))) {
       return;
     }
     untrack(() => {
@@ -776,10 +779,18 @@
   });
   /** The direction he picked (its key), while it is one of the design's. */
   const pickedKey = $derived(picked && directionOf(picked) ? picked : null);
-  /** Pick on the direction in front; on the one picked, the pick taken back. */
+  /** The direction the head's Pick acts on: the one in front; the one picked, where the live story is what picks. */
+  const pickKey = $derived.by(() => {
+    if (answered) {
+      return pickedKey;
+    }
+    return directed ? frontKey : null;
+  });
+  const pickName = $derived(directionOf(pickKey)?.name ?? "");
+  /** Pick on it; on the one picked, the pick taken back. */
   const pickFront = () => {
-    if (frontKey && directed) {
-      onpick?.(pickedKey === frontKey ? null : frontKey);
+    if (pickKey) {
+      onpick?.(pickedKey === pickKey ? null : pickKey);
     }
   };
   /** Pick's words: Pick this; Pick this instead, another being picked; Picked, on the one picked. */
@@ -787,7 +798,7 @@
     if (pickedKey === null) {
       return words.pickThis;
     }
-    return pickedKey === frontKey ? words.picked : words.pickInstead;
+    return pickedKey === pickKey ? words.picked : words.pickInstead;
   });
   // A new ask (the agent showed the canvas again, or changed its ask)
   // opens on the state it names: what he kept under the last ask goes.
@@ -1609,7 +1620,7 @@
             menu: directionsMenu,
           }
         : null,
-      pick: directed ? { bar: pickBar, menu: pickMenu } : null,
+      pick: pickKey === null ? null : { bar: pickBar, menu: pickMenu },
     };
   });
   $effect(() => () => {
@@ -1967,12 +1978,11 @@
 
 <!-- Pick as a menu's entry: on the picked direction, the pick taken back. -->
 {#snippet pickEntry()}
-  {const name = $derived(frontDirection?.name ?? "")}
   <DropdownMenu.Item onSelect={pickFront}>
     <span
-      >{pickedKey === frontKey
-        ? words.unpick(name)
-        : words.pickNamed(name)}</span
+      >{pickedKey === pickKey
+        ? words.unpick(pickName)
+        : words.pickNamed(pickName)}</span
     >
   </DropdownMenu.Item>
 {/snippet}
@@ -2014,17 +2024,19 @@
 
 <!-- Pick, the head's one prominent action (HIG, Toolbars: one prominent
      action trailing), on the direction in front: Pick this, Pick this
-     instead, or Picked, whose press takes the pick back. -->
+     instead, or Picked, whose press takes the pick back. A design picked by
+     pressing in its live story has Picked alone, once one is. -->
 {#snippet pickBar()}
-  {const name = $derived(frontDirection?.name ?? "")}
   <Button
-    aria-pressed={pickedKey === frontKey}
+    aria-pressed={pickedKey === pickKey}
     data-slot="pick"
     label={pickWords}
     onclick={pickFront}
     shape="capsule"
-    title={pickedKey === frontKey ? words.unpick(name) : words.pickNamed(name)}
-    primary={pickedKey === frontKey ? undefined : primary}
+    title={pickedKey === pickKey
+      ? words.unpick(pickName)
+      : words.pickNamed(pickName)}
+    primary={pickedKey === pickKey ? undefined : primary}
   />
 {/snippet}
 {#snippet pickMenu()}

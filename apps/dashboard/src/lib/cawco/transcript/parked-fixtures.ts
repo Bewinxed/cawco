@@ -11,7 +11,7 @@ import type { Message } from "../types";
 
 const SESSION = "s-parked-orchestrator";
 
-/** The grey of each direction at night, by its states file: the value the stand-in drawing takes (the product's is the stage page's). */
+/** The grey of each direction at night, by its states file, or by the answer that picks it: the value the stand-in drawing takes (the product's is the stage page's). */
 export const DIRECTION_GREYS: Record<string, string> = {
   "apps/dashboard/src/lib/tokens/HoverOneStep.stories.ts":
     "light-dark(var(--color-ui), var(--color-ui))",
@@ -19,6 +19,8 @@ export const DIRECTION_GREYS: Record<string, string> = {
     "light-dark(var(--color-ui), var(--color-ui-2))",
   "apps/dashboard/src/lib/tokens/HoverWarm.stories.ts":
     "light-dark(var(--color-ui), oklch(30.5% 0.018 62))",
+  "one-step": "light-dark(var(--color-ui), var(--color-ui))",
+  "two-steps": "light-dark(var(--color-ui), var(--color-ui-2))",
 };
 
 const GREYS: ParkedPick = {
@@ -73,6 +75,25 @@ export const THREE_DIRECTIONS: ParkedPick = {
       story: "Live",
     },
   ],
+};
+
+/** The same two greys as one live drawing, which the person switches between and picks in. */
+export const ONE_DRAWING: ParkedPick = {
+  ...GREYS,
+  artifact: {
+    id: "b27d9e14-5c80-4a3f-b6d2-90e1f7c4a853",
+    name: "dark-hover-grey-tried",
+    title: "Hover grey, tried on",
+  },
+  directions: GREYS.directions.map((one, at) => {
+    const answer = at === 0 ? "one-step" : "two-steps";
+    return {
+      ...one,
+      answer,
+      file: "apps/dashboard/src/lib/tokens/HoverGrey.stories.ts",
+      key: answer,
+    };
+  }),
 };
 
 /** A decision card of the composer's page. */

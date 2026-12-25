@@ -22,6 +22,7 @@
   import { track } from "#lib/platform/track.js";
   import { theme } from "#lib/theme.svelte.js";
   import {
+    type AnswerHeard,
     type MediaArtifact,
     PREVIEW_SOURCE,
     type PreviewSource,
@@ -38,6 +39,7 @@
     size,
     fills = false,
     follow,
+    onanswer,
     tell,
     children,
   }: {
@@ -51,6 +53,8 @@
     fills?: boolean | undefined;
     /** Follows its media: `heard` hears them as they stand and as they move; returns its stop. */
     follow: (heard: (drawn: PieceDrawn) => void) => () => void;
+    /** Its story answered its design's pick, and whether the browser says the person pressed there; none where the pick takes no answer here. */
+    onanswer?: AnswerHeard | undefined;
     /** The shape its frame said at rest, kept for the next view of it. */
     tell: (told: ToldShape) => void;
     /** Draws it, from its media. */
@@ -120,6 +124,9 @@
   });
 
   const source: PreviewSource = {
+    get answered() {
+      return onanswer;
+    },
     media: (id) =>
       drawn && "media" in drawn && id === artifact ? drawn.media : undefined,
     picture: () => undefined,

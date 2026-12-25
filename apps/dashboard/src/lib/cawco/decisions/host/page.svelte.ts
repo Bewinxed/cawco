@@ -155,6 +155,9 @@ export interface ServedPicture {
   src: string;
 }
 
+/** Hears a design's story answer its pick (core `STORY_ANSWER`): the value, and whether the browser says the person pressed there. */
+export type AnswerHeard = (value: string, pressed: boolean) => void;
+
 /**
  * Where a Preview, a Canvas and an Image find what they draw, and a Preview
  * tells the shape it heard: on a decision page, the page's media and
@@ -165,6 +168,8 @@ export interface ServedPicture {
  * sizing for every view that shows one.
  */
 export interface PreviewSource {
+  /** A design's story answered its pick with `value`, and whether the browser says the person pressed there; none where the view takes no answer. */
+  answered?: AnswerHeard | undefined;
   /** Artifact `id` as the view has it: undefined while it isn't known, null when it is gone. */
   media: (id: string) => MediaArtifact | undefined;
   /** Where the picture an Image names as `file` is served, and its size; undefined where the view holds none. */

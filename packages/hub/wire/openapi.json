@@ -14241,6 +14241,10 @@
                     "items": {
                       "type": "object",
                       "properties": {
+                        "answer": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
                         "args": {
                           "type": "object",
                           "patternProperties": {
@@ -43377,9 +43381,13 @@
         ]
       },
       "CanvasDirection": {
-        "description": "One direction of a design (the design graph's directions): its name as\nthe person reads it, the agent's one line on what it tries, and what\ndraws it. A direction is a state of the design's one states file set\nanother way: its `args`, set over every story of `file`, so the live\ninstance takes them in place and a flip is a re-render. Directions that\ndiffer in code are each a states file of their own, with no `args`. A\ncanvas with two or more opens them as one design, a switch between them\nin the panel's head.",
+        "description": "One direction of a design (the design graph's directions): its name as\nthe person reads it, the agent's one line on what it tries, and what\ndraws it. A direction is a state of the design's one states file set\nanother way: its `args`, set over every story of `file`, so the live\ninstance takes them in place and a flip is a re-render. Directions that\ndiffer in code are each a states file of their own, with no `args`. A\ncanvas with two or more opens them as one design, a switch between them\nin the panel's head. Directions that stand inside one live story are each\nan `answer` it gives ({@link answersOf}): the story is drawn once, and the\nperson's press in it picks one.",
         "type": "object",
         "properties": {
+          "answer": {
+            "description": "The value the design's one story calls its `answer` with to pick it; none for a direction drawn of its own.",
+            "type": "string"
+          },
           "args": {
             "type": "object",
             "description": "The args it sets over every story of its states file; none for a direction that is a states file of its own."
@@ -61070,6 +61078,10 @@
         "description": "One direction of a design graph, as its graph's head lists it (core stage.ts `CanvasDirection`).",
         "type": "object",
         "properties": {
+          "answer": {
+            "description": "The value the design's one live story answers with to pick it (core stage.ts `CanvasDirection`): such a pick draws that story once, for all of them.",
+            "type": "string"
+          },
           "args": {
             "type": "object",
             "description": "The args it sets over every story of its states file, where the design's directions are arg values (core stage.ts `CanvasDirection`)."
@@ -75489,7 +75501,7 @@
             "type": "string"
           },
           "why": {
-            "description": "Why it waits, in a few words: an artifact's Needs-you line (\"3 of 9 picked · 2 unsent\") or its notice's, \"unread\", the stage.",
+            "description": "Why it waits, in a few words: an artifact's Needs-you line (\"3 of 9 answered\") or its notice's (\"2 changed since you looked, 1 new answer\"), \"unread\", the stage.",
             "type": "string"
           }
         },

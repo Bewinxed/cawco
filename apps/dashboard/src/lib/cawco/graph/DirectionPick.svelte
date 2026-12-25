@@ -28,11 +28,22 @@
    * line, and Open to decide (`ondecide`), which opens the design's graph
    * at full size, where he picks.
    *
+   * Directions that are the answers of one live story (their `answer`): the
+   * story is drawn once, under the question, and the pick is made inside it,
+   * by the person pressing its own controls (core `STORY_ANSWER`). Its answer
+   * picks as a press on a direction does; one the browser can't say was the
+   * person's press, or that names no direction, picks nothing. Once picked,
+   * the card says which by name, since the story draws its own state afresh
+   * each time it loads.
+   *
    * `acts={false}`: its host keeps Open to decide in a foot of its own (the
    * composer's parked pick, whose answers stay in view as it scrolls).
    */
+  import { liveStoryOf } from "@cawco/core/block-stills";
   import type { ParkedArtifact, ParkedDirection } from "@cawco/core/parked";
   import { commonWords } from "@cawco/core/words/common";
+  import { elementAskWords } from "@cawco/core/words/element-asks";
+  import { parkedWords } from "@cawco/core/words/parked";
   import { getContext, type Snippet, setContext } from "svelte";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import {
@@ -43,6 +54,7 @@
   } from "#lib/components/ui/option-group/index.js";
 
   import {
+    type AnswerHeard,
     hearWidths,
     MEDIA_WIDTHS,
     type MediaWidths,
@@ -61,6 +73,7 @@
     drawing,
     foot,
     onpick,
+    onunpicked,
     onopen,
     enlarged = false,
     acts = true,
@@ -74,12 +87,14 @@
     still?: boolean;
     /** What the pick asks, heading its card. */
     question: string;
-    /** One direction, drawn: live where it is answered, a still where it is not. */
-    drawing: Snippet<[ParkedDirection]>;
+    /** One direction, drawn: live where it is answered, a still where it is not; where it is the one story that answers, what hears it. */
+    drawing: Snippet<[ParkedDirection, AnswerHeard | undefined]>;
     /** What stands under the directions inside the card: why a pick wasn't kept. */
     foot?: Snippet;
     /** A direction picked, by its key. */
     onpick?: (key: string) => void;
+    /** Why an answer given inside the drawing was not taken for the person's, said where their pick would be. */
+    onunpicked?: (why: string) => void;
     /** A direction's drawing opened large: its design in the panel, on that direction; none where it opens nowhere. */
     onopen?: (direction: ParkedDirection) => void;
     /** Whole screens, named and not drawn: the pick is made on the graph, opened by `ondecide`. */
@@ -96,6 +111,29 @@
   const drawn = hearWidths(getContext<MediaWidths | undefined>(MEDIA_WIDTHS));
   setContext(MEDIA_WIDTHS, drawn.hear);
   const first = $derived(directions[0]);
+  /** The one live story the directions are answers of, as it is drawn; null where each is drawn of its own. */
+  const answering = $derived(
+    first?.answer === undefined ? null : liveStoryOf(first, artifact.title)
+  );
+  const pickedName = $derived(
+    directions.find((one) => one.key === picked)?.name ?? null
+  );
+  /** The story answered `value`: that direction is picked, once the browser says the person pressed there. */
+  const heard = (value: string, pressed: boolean) => {
+    const direction = directions.find((one) => one.answer === value);
+    if (!direction || direction.key === picked) {
+      return;
+    }
+    if (pressed) {
+      onpick?.(direction.key);
+    } else {
+      onunpicked?.(parkedWords.pressUnseen);
+    }
+  };
+  /** The pick opened at full size, whichever way its host opens it. */
+  const openWhole = $derived(
+    ondecide ?? (onopen && first ? () => onopen(first) : undefined)
+  );
 </script>
 
 {#if enlarged}
@@ -116,6 +154,19 @@
         >
       </OptionGroupItem>
     {/each}
+  </OptionCard>
+{:else if answering}
+  <OptionCard
+    data-slot="direction-pick"
+    foot={pickedName !== null || foot ? pickedFoot : undefined}
+    open={openWhole && !still
+      ? { label: commonWords.openNamed(artifact.title), open: openWhole }
+      : undefined}
+    {question}
+  >
+    {#snippet within()}
+      {@render drawing(answering, onpick && !still ? heard : undefined)}
+    {/snippet}
   </OptionCard>
 {:else}
   <OptionCard
@@ -151,7 +202,7 @@
           : undefined}
         value={direction.key}
       >
-        {#snippet picture()}{@render drawing(direction)}{/snippet}
+        {#snippet picture()}{@render drawing(direction, undefined)}{/snippet}
         <OptionName name={direction.name} recommended={direction.recommended} />
         <span
           class="text-pretty wrap-anywhere text-tx-2 type-meta empty:hidden"
@@ -161,6 +212,16 @@
     {/each}
   </OptionCard>
 {/if}
+
+<!-- What a pick made inside its drawing came to, then what its own foot says. -->
+{#snippet pickedFoot()}
+  {#if pickedName !== null}
+    <p class="m-0 type-meta text-tx-2 wrap-anywhere" role="status">
+      {elementAskWords.picked(pickedName)}
+    </p>
+  {/if}
+  {@render foot?.()}
+{/snippet}
 
 <!-- An enlarged card's foot: Open to decide, then what its own foot says. -->
 {#snippet decideFoot()}

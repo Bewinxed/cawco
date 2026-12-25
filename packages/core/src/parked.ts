@@ -29,6 +29,8 @@ export interface ParkedArtifact {
 
 /** One direction of a design graph, as its graph's head lists it (core stage.ts `CanvasDirection`). */
 export interface ParkedDirection {
+  /** The value the design's one live story answers with to pick it (core stage.ts `CanvasDirection`): such a pick draws that story once, for all of them. */
+  answer?: string;
   /** The args it sets over every story of its states file, where the design's directions are arg values (core stage.ts `CanvasDirection`). */
   args?: Record<string, unknown>;
   /** Its states file (or a design folder's page), as the canvas names it. */

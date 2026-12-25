@@ -1,12 +1,3 @@
-<script lang="ts" module>
-  /** What an option's picture opens into, large: named for what opens. */
-  export interface OptionOpen {
-    /** Its name, for the screen reader and in its tooltip ("Open 24px"). */
-    label: string;
-    open: () => void;
-  }
-</script>
-
 <script lang="ts">
   /**
    * An option that shows its answer (a reply's Pick between designs, a
@@ -36,10 +27,8 @@
    * opens and never picks.
    */
   import type { Snippet } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import Tip from "#lib/components/ui/tooltip/tip.svelte";
-  import { IconMaximize } from "#lib/icons.js";
   import OptionGroupItem from "./option-group-item.svelte";
+  import OptionOpenButton, { type OptionOpen } from "./option-open.svelte";
 
   let {
     value,
@@ -100,23 +89,7 @@
       style:--hit-gap-x="initial"
       style:--hit-gap-y="initial"
     >
-      <Tip label={open.label}>
-        {#snippet children(tip)}
-          <Button
-            {...tip}
-            aria-label={open.label}
-            onclick={(event) => {
-              event.stopPropagation();
-              open.open();
-            }}
-            size="icon-xs"
-            tone="quiet"
-            variant="ghost"
-          >
-            <IconMaximize aria-hidden="true" />
-          </Button>
-        {/snippet}
-      </Tip>
+      <OptionOpenButton {...open} />
     </div>
   {/if}
 </div>

@@ -21,6 +21,8 @@ export const parkedWords = {
   other: "Other",
   /** A write the artifact's doc did not keep, in the error formula. */
   notKept: (why: string) => `Your pick wasn't kept: ${why} Pick again.`,
+  /** Why an answer given inside a design's own drawing wasn't kept: the browser couldn't say the press was the person's (dashboard platform/frame-press.ts). */
+  pressUnseen: "your browser couldn't confirm the press.",
   /** An answer in his own words its doc did not keep, in the same formula. */
   wordsNotKept: (why: string) => `Your answer wasn't kept: ${why} Try again.`,
   /** Its dials' values its doc did not keep, in the same formula. */

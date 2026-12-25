@@ -184,6 +184,28 @@ export function namedReport(
 const DIRECTIONS_EXAMPLE =
   'directions: [{ file: "src/lib/TrayFamily.stories.ts:Live", name: "Family tray", line: "One thing per tray, replaced in place" }, { file: "src/lib/TrayCard.stories.ts:Live", name: "Status card", line: "One card whose words change" }]';
 
+/** An example of a design whose directions are the answers of its one live story, quoted by their refusals. */
+const ANSWERS_EXAMPLE =
+  'file: "src/lib/DensityPick.stories.ts:Live", directions: [{ answer: "compact", name: "Compact", line: "Rows 28px tall" }, { answer: "roomy", name: "Roomy", line: "Rows 40px tall" }]';
+
+/** Why directions that name an `answer` can't be taken; null when they can, or none names one. */
+function answersProblem(directions: readonly CanvasDirection[]): string | null {
+  const answering = directions.filter((one) => one.answer !== undefined);
+  if (answering.length === 0) {
+    return null;
+  }
+  if (
+    answering.length < directions.length ||
+    directions.some((one) => one.args) ||
+    new Set(directions.map((one) => one.file)).size > 1
+  ) {
+    return `A design whose choice stands inside one live story names an answer on every direction, each of that one story, with no args. Example: ${ANSWERS_EXAMPLE}.`;
+  }
+  return new Set(answering.map((one) => one.answer)).size < answering.length
+    ? `Two directions name the same answer: each is a value of its own. Example: ${ANSWERS_EXAMPLE}.`
+    : null;
+}
+
 /** Why more than one of `directions` can't be recommended, naming them; null while one at most is. */
 function recommendedTwice(
   directions: readonly Pick<CanvasDirection, "name" | "recommended">[]
@@ -210,8 +232,13 @@ function directionsProblem(
   if (twice) {
     return twice;
   }
+  const answers = answersProblem(directions);
+  if (answers) {
+    return answers;
+  }
   const shared = directions.filter(
     (one) =>
+      one.answer === undefined &&
       !one.args &&
       directions.some((other) => other !== one && other.file === one.file)
   );
@@ -374,11 +401,12 @@ export function argDialsProblem(
 
 /**
  * One direction of a design as a create names it: the args it sets over
- * the design's one states file, or a states file of its own (a live
- * story's design); or its page (a design folder's): `html`, or `dir`, a
+ * the design's one states file, the value its one live story answers with,
+ * or a states file of its own (a live story's design); or its page (a design folder's): `html`, or `dir`, a
  * folder on the session's machine holding index.html and what it loads.
  */
 export interface DirectionInput {
+  answer?: string | undefined;
   args?: Record<string, unknown> | undefined;
   dir?: string | undefined;
   file?: string | undefined;
@@ -514,7 +542,7 @@ export const designPageAt = (place: string): string =>
 
 /**
  * A live story's design's directions as its canvas takes them, each
- * naming its states file: one that sets args and names none takes the
+ * naming its states file: one that sets args or an answer and names none takes the
  * design's one states file (`file`, the create's own); or why one names
  * none.
  */
@@ -529,17 +557,20 @@ export function storyDirectionsOf(
   const sheets = [...new Set(asked.map((one) => statesEntryOf(one).file))];
   const taken: CanvasDirection[] = [];
   for (const one of directions) {
-    const own = one.file ?? (one.args ? sheets[0] : undefined);
+    const own =
+      one.file ??
+      (one.args || one.answer !== undefined ? sheets[0] : undefined);
     if (own === undefined) {
       return `Each direction of a design sets args over its one states file: { name, line, args }, with file naming that states file. Example: ${ONE_FILE_EXAMPLE}.`;
     }
     if (one.file === undefined && sheets.length > 1) {
-      return `A direction that sets args and names no file takes the design's one states file, and file names ${sheets.length}: ${sheets.join(", ")}. Name each direction's file. Example: ${ONE_FILE_EXAMPLE}.`;
+      return `A direction that sets args or an answer and names no file takes the design's one states file, and file names ${sheets.length}: ${sheets.join(", ")}. Name each direction's file. Example: ${ONE_FILE_EXAMPLE}.`;
     }
     taken.push({
       file: own,
       name: one.name,
       line: one.line,
+      ...(one.answer === undefined ? {} : { answer: one.answer }),
       ...(one.args ? { args: one.args } : {}),
       ...(one.recommended ? { recommended: true } : {}),
     });

@@ -13,7 +13,10 @@
   import { drawnStory } from "@cawco/core/block-stills";
   import { canvasOf, canvasPath, type EmbedShape } from "@cawco/core/stage";
   import Preview from "../decisions/host/Preview.svelte";
-  import type { ToldShape } from "../decisions/host/page.svelte.js";
+  import type {
+    AnswerHeard,
+    ToldShape,
+  } from "../decisions/host/page.svelte.js";
   import type { DesignDrawn } from "./design-drawing";
   import FollowedDrawing from "./FollowedDrawing.svelte";
 
@@ -26,6 +29,7 @@
     story = null,
     size,
     follow,
+    onanswer,
     tell,
   }: {
     /** The design's artifact id. */
@@ -44,6 +48,8 @@
     size?: EmbedShape | undefined;
     /** Follows the design: `heard` hears its media as they stand and as they move; returns its stop. */
     follow: (heard: (drawn: DesignDrawn) => void) => () => void;
+    /** Its story answered the design's pick, and whether the browser says the person pressed there; none where the pick takes no answer here. */
+    onanswer?: AnswerHeard | undefined;
     /** The shape its frame said at rest, kept for the next view of it. */
     tell: (told: ToldShape) => void;
   } = $props();
@@ -68,6 +74,7 @@
       );
     })}
   {name}
+  {onanswer}
   {size}
   {tell}
 >

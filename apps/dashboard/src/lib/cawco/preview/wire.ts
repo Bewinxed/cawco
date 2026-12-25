@@ -26,6 +26,7 @@ import {
   type PropMeta,
   type SheetOnPage,
   STAGE_ERROR_KINDS,
+  STORY_ANSWER,
   STORY_NAME,
   type Story,
   storyCropOf,
@@ -571,6 +572,8 @@ const DECLARED_MESSAGES = [
   STAGE_DIFFERENCES,
   STAGE_TIME,
   STAGE_DIALS_WRITTEN,
+  // Its live story answering the design's pick (core stage.ts).
+  STORY_ANSWER,
 ] as const satisfies readonly PageSays["type"][];
 
 /** The `type` of every message the pane answers by kind (PreviewPane `receive`). */
