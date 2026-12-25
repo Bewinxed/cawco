@@ -1515,7 +1515,7 @@ const artifactsWaiting = (
       ...named(notice.artifactId, notice.instanceId, notice.title),
       artifactKind: notice.artifactKind,
       since: notice.at,
-      why: notice.parts.map((part) => partWhy(part, notice.title)).join(" · "),
+      why: notice.parts.map((part) => partWhy(part, notice.title)).join(", "),
     })),
   ];
 };
