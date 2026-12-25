@@ -48,6 +48,7 @@
 
 import { constants } from "node:fs";
 import {
+  chmod,
   copyFile,
   mkdir,
   open,
@@ -74,6 +75,7 @@ import {
   nulList,
   onDisk,
   pathIn,
+  permissionsOf,
   statAt,
   textOf,
 } from "./byte-names";
@@ -125,6 +127,13 @@ interface RepositoryGone {
  * its target and its path, to be made again. An entry gone since it was listed (ENOENT as it is read or
  * copied) is not carried and is no error: nothing of anyone's is there to
  * lose. Any other error fails the copy.
+ *
+ * Each folder of the copy, and each a file or a listed link of it is in, has
+ * the permissions the original has, but that its owner may always read and
+ * write it: `cp -R` makes it with them again (carry-back.ts), a setgid bit
+ * apart, which `cp` leaves out. They are set once all of it is there. The
+ * new folder `folder` itself is its owner's alone from the start, so nobody
+ * else reaches what is in it.
  */
 export const copyStrays = async (
   from: string,
@@ -134,11 +143,22 @@ export const copyStrays = async (
 ): Promise<string[]> => {
   const left: string[] = [];
   const top = bytesOf(from);
+  const into = bytesOf(folder);
+  /** Each folder the copy has, from `folder`. */
+  const folders = new Set<Bytes>();
+  const makeCopied = async (entry: Bytes): Promise<void> => {
+    await madeWhole(pathIn(into, entry));
+    for (let at = entry; at; at = folderOf(at)) {
+      folders.add(at);
+    }
+  };
   const linked = async (entry: Bytes): Promise<void> => {
     const to = await readlink(onDisk(pathIn(top, entry)), {
       encoding: "buffer",
     }).catch(unlessGone(undefined));
     if (to && links) {
+      // The folder the link is made in again may hold nothing else.
+      await makeCopied(folderOf(entry));
       links.push(to.toString("latin1"), entry);
     } else if (to) {
       left.push(`${named(entry)}: a link to ${pathWords(textName(to))}`);
@@ -146,7 +166,7 @@ export const copyStrays = async (
   };
   const copy = async (entry: Bytes): Promise<void> => {
     const source = pathIn(top, entry);
-    const target = pathIn(bytesOf(folder), entry);
+    const target = pathIn(into, entry);
     const found = await statAt(source);
     if (!found) {
       return;
@@ -156,12 +176,12 @@ export const copyStrays = async (
       if (!names) {
         return;
       }
-      await madeWhole(target);
+      await makeCopied(entry);
       for (const each of names) {
         await copy(pathIn(entry, each));
       }
     } else if (found.isFile()) {
-      await madeWhole(target.slice(0, target.lastIndexOf("/")));
+      await makeCopied(folderOf(entry));
       await copyFile(
         onDisk(source),
         onDisk(target),
@@ -182,8 +202,22 @@ export const copyStrays = async (
   for (const entry of entries) {
     await copy(entry.replace(TRAILING_SLASH, ""));
   }
+  for (const entry of folders) {
+    const had = await statAt(pathIn(top, entry));
+    if (had?.isDirectory()) {
+      await chmod(onDisk(pathIn(into, entry)), openToOwn(permissionsOf(had)));
+    }
+  }
   return left;
 };
+
+/** The folder `entry` is in; none for one at the top. */
+const folderOf = (entry: Bytes): Bytes =>
+  entry.slice(0, Math.max(0, entry.lastIndexOf("/")));
+
+/** The permissions `mode` with all of its owner's. */
+const openToOwn = (mode: number): number =>
+  mode + (0o7 - (Math.floor(mode / 0o100) % 0o10)) * 0o100;
 
 /** `entry` as the README and the notices name it. */
 const named = (entry: Bytes): string => pathWords(textOf(entry));
