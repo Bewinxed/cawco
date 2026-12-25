@@ -941,6 +941,35 @@ export interface FleetConfig {
    * {@link FleetProjectRows.skills}.
    */
   skills: FleetSkillPayload[];
+  /** The rows that are on and whose sealed value the hub's key doesn't open: none is in {@link harnessConfig} or {@link mcp}. */
+  unopened: UnopenedFleetRow[];
+}
+
+/** A row the hub keeps and can't open: what it says beside its sealed value. */
+export interface UnopenedFleetRow extends FleetPlacement {
+  /** The key its fleet item goes by. */
+  key: string;
+  kind: "harnessConfig" | "mcp";
+  /** It didn't open already as the hub first started on a build that says so (hub db/unopened-rows.ts). */
+  lost?: true;
+  /** A server's platforms, as {@link FleetMcpServer.platforms}. */
+  platforms?: McpPlatform[];
+  platformsUnread?: true;
+}
+
+/**
+ * What a machine is told of the rows the hub can't open, in the `policy`
+ * item. Such a row is not one that was taken away: the machine goes on with
+ * the item it holds, and where it never held one it says so.
+ */
+export interface FleetUnopened {
+  items: {
+    id: string;
+    /** No machine holds it any more: it is said, and nothing waits for it ({@link UnopenedFleetRow.lost}). */
+    lost?: true;
+  }[];
+  /** The hub's key file, when the key is what is wrong and not the rows. */
+  keyFile?: string;
 }
 
 /**
@@ -981,15 +1010,20 @@ export interface FleetProjectRows {
 }
 
 /** What the hub sends one machine to converge on: the fleet's state, and the rows of each project it holds. */
-export interface MachineFleetConfig extends Omit<FleetConfig, "placedMemory"> {
+export interface MachineFleetConfig extends Omit<
+  FleetConfig,
+  "placedMemory" | "unopened"
+> {
   /**
    * The rows of each project this machine holds, by project id: every
    * project with a checkout here, and every one with a work item here
    * (a workspace of it was cut here, whatever checkout it has), when it
-   * has any rows. Never in {@link mcp}, {@link skills}, {@link hooks} or
+   * has any rows, one the hub can't open among them. Never in {@link mcp}, {@link skills}, {@link hooks} or
    * {@link harnessConfig}, so no user-scope path takes them.
    */
   projects: Record<string, FleetProjectRows>;
+  /** The rows of this machine's the hub can't open; absent for none. */
+  unopened?: FleetUnopened;
   /**
    * Whether usability feedback is on (core usability-feedback.ts): the
    * person allowed it and a machine of the fleet signs in to GitHub. Sent

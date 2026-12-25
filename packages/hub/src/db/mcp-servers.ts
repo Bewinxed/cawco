@@ -168,7 +168,7 @@ export const mcpServersDb = (core: DbCore): McpServersDb => {
         .where(eq(mcpServers.name, name))
         .get();
       if (!row?.config) {
-        // A config the hub's key does not open is no server until it is saved again.
+        // One whose config the hub's key does not open is among `unopened` (fleet-catalog.ts `fleetConfig`).
         return;
       }
       const { everyPlatform, platformsUnread, ...rest } = row;
@@ -333,6 +333,7 @@ export const mcpServersDb = (core: DbCore): McpServersDb => {
               enabled: enabled ?? true,
               ...runs,
               shared: one,
+              unopenedBefore: false,
               ...placement,
               ...(changed ? unsettled : {}),
             },

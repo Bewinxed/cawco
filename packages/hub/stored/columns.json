@@ -6457,6 +6457,13 @@
           "timeout": {
             "type": "number"
           },
+          "onFailure": {
+            "type": "string",
+            "enum": [
+              "block",
+              "continue"
+            ]
+          },
           "server": {
             "type": "string"
           },
@@ -6615,6 +6622,13 @@
           },
           "timeout": {
             "type": "number"
+          },
+          "onFailure": {
+            "type": "string",
+            "enum": [
+              "block",
+              "continue"
+            ]
           },
           "server": {
             "type": "string"

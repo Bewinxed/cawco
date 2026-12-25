@@ -2781,11 +2781,15 @@ export class SessionSupervisor {
    * its machine (fleet-converger.ts `rules`): it never starts without the
    * fleet's hooks and denied tools. While the hub has yet to send them, the
    * session's transcript says once why it waits, as for the machine's room
-   * ({@link #roomForStart}), and a stop ends the wait the same way.
+   * ({@link #roomForStart}), and a stop ends the wait the same way. Then for
+   * each row that reaches it in `cwd` and the hub can't open, where this
+   * machine has no copy of it (fleet-unopened.ts): once it is settled and in
+   * force here, the start goes on.
    */
   async #rulesForStart(
     instanceId: string,
-    harness: HarnessKind
+    harness: HarnessKind,
+    cwd: string | undefined
   ): Promise<void> {
     const { owed, whole } = this.#fleet.rules();
     if (owed) {
@@ -2804,6 +2808,24 @@ export class SessionSupervisor {
         Effect.raceFirst(
           fromPromise(() => whole),
           asked
+        )
+      )
+    );
+    const why = cwd && (await this.#fleet.rowsOwed(harness, cwd));
+    if (!(cwd && why)) {
+      return;
+    }
+    console.info(`[session] ${instanceId}: ${why}`);
+    this.#sayWaiting(instanceId, harness, fleetRulesWords.startWaits(why));
+    await runPromise(
+      cuttable(
+        this.#roomWaits,
+        instanceId,
+        fromPromise(() => this.#fleet.rowsOwed(harness, cwd)).pipe(
+          Effect.repeat({
+            schedule: Schedule.spaced(ROOM_POLL_MS),
+            until: (still) => still === undefined && !this.#fleet.converging(),
+          })
         )
       )
     );
@@ -3280,7 +3302,12 @@ export class SessionSupervisor {
       // A launch waits for the machine's memory before anything of it
       // starts, its grant included; a reattach starts nothing.
       if (!payload.reattachOnly) {
-        await this.#rulesForStart(instanceId, kind);
+        await this.#rulesForStart(
+          instanceId,
+          kind,
+          // A fenced session takes none of the fleet's settings.
+          payload.fence ? undefined : workdir
+        );
         await this.#roomForStart(instanceId, kind);
       }
       // A launch runs on what the hub grants it now, as its process starts,

@@ -267,6 +267,16 @@ const projectKey = () =>
     .references(() => projects.id, { onDelete: "cascade" });
 
 /**
+ * Whether the hub's key already didn't open the row's sealed value as this
+ * hub first started on a build that keeps such a row on the machines
+ * (db/unopened-rows.ts). No machine has held the row since, so it holds no
+ * start: it is said alone. Set at that start and at no other; gone for good
+ * once the value opens or is written again.
+ */
+const unopenedBefore = () =>
+  integer("unopened_before", { mode: "boolean" }).notNull().default(false);
+
+/**
  * A fleet row's area (core `FleetPlacement.areaId`): bound to every project
  * in it as read now, in place of one project; the row goes with its area.
  */
@@ -2847,6 +2857,7 @@ export const mcpServers = sqliteTable("mcp_servers", {
    * started at its first call, rather than one per session at its start.
    */
   shared: integer("shared", { mode: "boolean" }).notNull().default(false),
+  unopenedBefore: unopenedBefore(),
   createdAt: stampedNow("created_at"),
 });
 
@@ -4539,8 +4550,21 @@ export const fleetHarnessConfig = sqliteTable("fleet_harness_config", {
   projectId: fleetRowProject(),
   /** Bound to every project in one area instead (`fleetRowArea`). */
   areaId: fleetRowArea(),
+  unopenedBefore: unopenedBefore(),
   createdAt: stampedNow("created_at"),
   updatedAt: stampedNow("updated_at"),
+});
+
+/**
+ * The key every sealed row of the fleet last opened under, one row: its name
+ * (hub secret-box.ts `name`), never the key. With it a start knows a key that
+ * was replaced from a row that was damaged (db/unopened-rows.ts).
+ */
+export const sealedUnder = sqliteTable("sealed_under", {
+  /** Always `'fleet'`. */
+  id: text("id").primaryKey(),
+  keyName: text("key_name").notNull(),
+  at: timestamp("at").notNull(),
 });
 
 /**

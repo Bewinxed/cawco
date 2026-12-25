@@ -132,6 +132,7 @@ class AgyHarness implements Harness<"agy"> {
   readonly relaunchesOnManualCompact = false;
   /** agy's MCP client makes its session with a restarted hub again by itself. */
   readonly healsFleetMcp = false;
+  readonly takesSettingsRows = false;
   readonly catalogFromServer = false;
   readonly signInFaults: SignInFault[] = [];
   readonly subagentChange = neutralSubagentChange;

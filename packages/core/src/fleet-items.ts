@@ -17,6 +17,7 @@ import type {
   FleetMemory,
   FleetMemoryDoc,
   FleetProjectRows,
+  FleetUnopened,
   MachineFleetConfig,
 } from "./fleet";
 import type { FleetHarnessConfig } from "./harness-config";
@@ -63,6 +64,22 @@ export type FleetItemKind = (typeof FLEET_ITEM_KINDS)[number];
 
 /** One item: its id (`<kind>:<key>`, or the kind alone for a singular one) and its value. */
 export type FleetItems = Map<string, unknown>;
+
+/** The `policy` item's word on the rows the hub can't open ({@link FleetUnopened}). */
+export const FleetUnopenedShape = z.object({
+  items: z.array(
+    z.object({ id: z.string(), lost: z.literal(true).optional() })
+  ),
+  keyFile: z.string().optional(),
+}) satisfies z.ZodType<FleetUnopened>;
+
+/** The ids of `items` the hub can't open, so that none reads as taken away. */
+export const unopenedIn = (items: FleetItems): ReadonlySet<string> => {
+  const policy = z
+    .object({ unopened: FleetUnopenedShape })
+    .safeParse(items.get("policy"));
+  return new Set(policy.data?.unopened.items.map(({ id }) => id));
+};
 
 /** What follows `project:<id>/` in a project item's id, by the kind it names. */
 const PROJECT_KINDS = {
@@ -123,6 +140,16 @@ export const noProjectRows = (): FleetProjectRows => ({
   skills: [],
 });
 
+/** The item id of a row by its kind's key: the fleet's own, or `projectId`'s. */
+export const rowItemId = (
+  kind: "harnessConfig" | "mcp",
+  key: string,
+  projectId?: string
+): string =>
+  projectId === undefined
+    ? `${kind}:${key}`
+    : projectItem(projectId, kind, key);
+
 /** The item ids and values of a machine's config, in a stable order. */
 export const fleetItemsOf = (config: MachineFleetConfig): FleetItems => {
   const items: FleetItems = new Map();
@@ -131,6 +158,8 @@ export const fleetItemsOf = (config: MachineFleetConfig): FleetItems => {
     deniedInstead: config.deniedInstead,
     ownTools: config.ownTools,
     usabilityFeedback: config.usabilityFeedback,
+    // Named only while there is one, so a policy that has none is as it was.
+    ...(config.unopened ? { unopened: config.unopened } : {}),
   });
   for (const row of config.mcp) {
     items.set(`mcp:${row.name}`, row);
@@ -280,6 +309,7 @@ const ITEMS = {
     deniedInstead: z.record(z.string(), z.string()).default({}),
     ownTools: OwnToolsSchema.default(OWN_TOOLS_DEFAULT),
     usabilityFeedback: z.boolean().default(false),
+    unopened: FleetUnopenedShape.optional(),
   }),
   mcp: FleetMcpServerSchema,
   skill: FleetSkillPayloadSchema,
@@ -342,6 +372,7 @@ export const fleetConfigOf = (items: FleetItems): MachineFleetConfig => {
         config.ownTools = ITEMS.policy.parse(value).ownTools;
         config.deniedInstead = ITEMS.policy.parse(value).deniedInstead;
         config.usabilityFeedback = ITEMS.policy.parse(value).usabilityFeedback;
+        config.unopened = ITEMS.policy.parse(value).unopened;
         break;
       case "mcp":
         config.mcp.push(itemAs(id, ITEMS.mcp, value));

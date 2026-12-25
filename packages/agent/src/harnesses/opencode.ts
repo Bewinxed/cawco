@@ -2196,6 +2196,7 @@ class OpencodeHarness implements Harness<"opencode"> {
   readonly detectStartsNothing = false;
   /** No heal control reaches its sessions: their fleet MCP servers are its plugin's, mended by the fleet sync ({@link #mendFleetMcp}). */
   readonly healsFleetMcp = false;
+  readonly takesSettingsRows = false;
   /** Its `/compact` runs in its account's server, which holds no epoch to replay. */
   readonly relaunchesOnManualCompact = false;
   readonly capabilities = OPENCODE_CAPABILITIES;

@@ -14,7 +14,7 @@ import { ElysiaStatus, problem } from "elysia";
 import type { Static, TSchema } from "typebox";
 import Value from "typebox/value";
 import type { Areas } from "./areas";
-import { settingsNotes } from "./claude-settings-notes";
+import { keyNote, settingsNotes } from "./claude-settings-notes";
 import {
   connectionCalls,
   createConnectionBody,
@@ -217,6 +217,13 @@ export const adminCalls = (deps: AdminCallsDeps, extra: AdminCallsExtra) => {
             );
       },
       remove: mcp.remove,
+      /** The servers the hub can't open, and what is said of its key when that is why. */
+      unopened: () => ({
+        key: keyNote(deps.db.keyFault()),
+        names: deps.db
+          .fleetConfig()
+          .unopened.flatMap((row) => (row.kind === "mcp" ? [row.key] : [])),
+      }),
     },
     rules: {
       list: rules.list,
@@ -249,7 +256,12 @@ export const adminCalls = (deps: AdminCallsDeps, extra: AdminCallsExtra) => {
     harnessConfigs: {
       list: deps.harnessConfigList,
       /** What is said of the Claude Code settings rows beside them. */
-      notes: () => settingsNotes(deps.harnessConfigList("claudeSettings").rows),
+      notes: () =>
+        settingsNotes(
+          deps.harnessConfigList("claudeSettings").rows,
+          deps.db.fleetConfig().unopened,
+          deps.db.keyFault()
+        ),
       put: (
         kind: Parameters<AdminCallsDeps["harnessConfigPut"]>[0],
         name: string,

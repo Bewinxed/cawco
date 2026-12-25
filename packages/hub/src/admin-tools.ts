@@ -973,7 +973,7 @@ export function adminTools() {
       ) => {
         if (action === "list") {
           const { config: fleet } = await on.fleet();
-          return { mcp: fleet.mcp };
+          return { mcp: fleet.mcp, unopened: on.mcp.unopened() };
         }
         if (!name) {
           throw new Error("name is required for put and remove");

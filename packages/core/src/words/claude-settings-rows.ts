@@ -22,6 +22,11 @@ const inForce = ({ by, over, why }: SettingsConflict): string => {
   }
 };
 
+const LEFT_OUT = "Claude Code can't read `";
+
+/** Whether `said` is what a machine says of values it left out of a row ({@link claudeSettingsRowsWords.leftOut}): shown whole. */
+export const saysLeftOut = (said: string): boolean => said.startsWith(LEFT_OUT);
+
 export const claudeSettingsRowsWords = {
   /** Under more than one row. */
   joined:

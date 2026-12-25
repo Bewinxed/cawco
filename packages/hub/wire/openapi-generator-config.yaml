@@ -124,6 +124,7 @@ typeOverrides:
     HomeStore: OpenEnums.HomeStore
     HookCommandHandlerShell: OpenEnums.HookCommandHandlerShell
     HookEvent: OpenEnums.HookEvent
+    HookMcpToolHandlerOnFailure: OpenEnums.HookMcpToolHandlerOnFailure
     HubAuthMode: OpenEnums.HubAuthMode
     HubDown: OpenEnums.HubDown
     HubListens: OpenEnums.HubListens

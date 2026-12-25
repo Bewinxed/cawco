@@ -419,6 +419,7 @@ for (const kind of HARNESSES) {
     catalogFromServer: false,
     detectStartsNothing: true,
     healsFleetMcp: false,
+    takesSettingsRows: false,
     relaunchesOnManualCompact: false,
     cli: {
       find: () => Promise.resolve(undefined),

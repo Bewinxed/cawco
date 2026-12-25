@@ -730,6 +730,7 @@ export type HookHttpHandlerOutput = z.output<typeof HookHttpHandlerShape>;
 
 const HookMcpToolHandlerShape = /* @__PURE__ */ builtOnUse(() =>
   HookHandlerBaseShape.unwrap().extend({
+    onFailure: z.enum(["block", "continue"]).optional(),
     server: z.string(),
     tool: z.string(),
     type: z.literal("mcp_tool"),

@@ -49923,6 +49923,11 @@
           "settings": {
             "type": "object",
             "description": "Claude Code settings, as its settings files hold them."
+          },
+          "unopened": {
+            "description": "The hub's key doesn't open its settings: it carries none, and is still a row. No machine is sent it so.",
+            "const": true,
+            "type": "boolean"
           }
         },
         "required": [
@@ -53741,6 +53746,10 @@
             "description": "A single permission rule narrowing when this runs, like `Bash(git *)`.\nOnly consulted on tool events; on any other event a handler carrying one\nnever runs at all, which is why {@link hookProblem} refuses the pairing\nrather than letting it be saved as a hook that silently does nothing.",
             "type": "string"
           },
+          "onFailure": {
+            "$ref": "#/components/schemas/HookMcpToolHandlerOnFailure",
+            "description": "Whether what it ran for goes ahead when it fails (Claude Code's `onFailure`, 2.1.328 on)."
+          },
           "server": {
             "type": "string"
           },
@@ -53766,6 +53775,13 @@
           "server",
           "tool",
           "type"
+        ]
+      },
+      "HookMcpToolHandlerOnFailure": {
+        "type": "string",
+        "enum": [
+          "block",
+          "continue"
         ]
       },
       "HookPromptHandler": {

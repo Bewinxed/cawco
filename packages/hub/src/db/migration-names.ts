@@ -44,3 +44,5 @@ export const ARTIFACT_LOGS_SWEPT = "artifact_logs_swept";
 export const HELD_SENDS_SAID = "held_sends_said";
 /** tasks.ts `settleOffered`, once a project: this, `:`, the project's id. One made since is marked as it is made (project-joining.ts). */
 export const OFFERED_TODOS_SETTLED = "offered_todos_settled";
+/** db/migrate.ts's `opened` step, unopened-rows.ts `settleUnopened`. */
+export const UNOPENED_BEFORE = "unopened_rows_before";

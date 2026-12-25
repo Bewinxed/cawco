@@ -33,6 +33,7 @@ import {
   memoryReadHead,
 } from "@cawco/core/tool-presentation";
 import { rulesWords } from "@cawco/core/words/rules";
+import { unopenedRowsWords } from "@cawco/core/words/unopened-rows";
 import type { SettingsNotes } from "../claude-settings-notes";
 import type { Presented } from "../mcp-tool";
 import { delegateTypesWords } from "./sessions";
@@ -273,17 +274,30 @@ const mcpLine = (server: FleetMcpServerView): string => {
 
 /** admin_mcp_servers: each server, or the one written. */
 export const mcpSettingsWords = (
-  answer: Deleted | { mcp: FleetMcpServerView[] } | FleetMcpServerView,
+  answer:
+    | Deleted
+    | {
+        mcp: FleetMcpServerView[];
+        unopened: { key: string[]; names: string[] };
+      }
+    | FleetMcpServerView,
   asked: Asked
 ): Presented => {
   if (isDeleted(answer)) {
     return `${removedWords(`MCP server ${asked.name}`, answer)} Running sessions let it go within seconds.`;
   }
   if ("mcp" in answer) {
-    const { mcp } = answer;
-    return mcp.length === 0
+    const { mcp, unopened } = answer;
+    return mcp.length + unopened.names.length === 0
       ? "No fleet MCP servers."
-      : lines(`${count(mcp.length, "MCP server")}:`, mcp.map(mcpLine));
+      : lines(
+          unopened.key,
+          `${count(mcp.length + unopened.names.length, "MCP server")}:`,
+          mcp.map(mcpLine),
+          unopened.names.map(
+            (name) => `- ${name}: ${unopenedRowsWords.listedServer}`
+          )
+        );
   }
   return `Saved MCP server ${asked.name}: ${valueExcerpt(answer, 600)}\nRunning sessions connect to it within seconds; no new session is needed.`;
 };
@@ -493,7 +507,9 @@ const HARNESS_CONFIG_NOUN: Record<HarnessConfigKind, [string, string]> = {
 
 const harnessConfigLine = (row: FleetHarnessConfig): string => {
   let what = `module, ${count(row.module?.split("\n").length ?? 0, "line")}`;
-  if (row.settings) {
+  if (row.unopened) {
+    what = "can't be opened";
+  } else if (row.settings) {
     what = `sets ${listed(Object.keys(row.settings)) || "nothing"}`;
   } else if (row.package) {
     what = `package ${row.package}`;
@@ -534,6 +550,7 @@ export const harnessConfigSettingsWords =
       return rows.length === 0
         ? `No ${many}.`
         : lines(
+            notes?.key,
             `${count(rows.length, one, many)}; put and remove take the name:`,
             rows.flatMap(noted),
             notes?.together
@@ -542,6 +559,7 @@ export const harnessConfigSettingsWords =
     return lines(
       "Saved:",
       noted(answer),
+      notes?.key,
       HARNESS_CONFIG_TAKEN[kind],
       notes?.together
     );

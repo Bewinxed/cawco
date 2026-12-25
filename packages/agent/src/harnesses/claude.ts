@@ -132,7 +132,7 @@ import {
   type PermissionMode,
   permissionModeNamed,
 } from "@cawco/core/harness/modes";
-import type { ClaudeHookHandler } from "@cawco/core/hooks";
+import type { ClaudeHookHandler, HookEvent } from "@cawco/core/hooks";
 import { isRecord } from "@cawco/core/is-record";
 import { makeLock } from "@cawco/core/keyed-lock";
 import { stdoutFiles } from "@cawco/core/live-processes";
@@ -273,7 +273,11 @@ import {
 } from "../claude-version";
 import { letGo, runPromise } from "../daemon-runtime";
 import { delegationMcp, MCP_SERVER_NAME, openItemsText } from "../delegation";
-import { fleetDeniedTools, ownToolDenials } from "../denied-tools";
+import {
+  fleetDeniedTools,
+  ownToolDenials,
+  serversUnopened,
+} from "../denied-tools";
 import { claudeLaunchSpill } from "../first-session";
 import {
   fleetHoldings,
@@ -2209,6 +2213,49 @@ interface SessionRules {
   readonly unknown: readonly string[];
 }
 
+/** The events whose hook decides whether what raised them goes ahead. */
+const DECIDING: ReadonlySet<string> = new Set<HookEvent>([
+  "PermissionRequest",
+  "PreToolUse",
+  "UserPromptSubmit",
+]);
+
+/**
+ * `hooks` as a session in `cwd` runs them: one that asks an MCP server the
+ * hub can't open, where this machine has no copy that answers, refuses what
+ * it would have judged (Claude Code's `onFailure`: "an `mcp_tool` hook's
+ * server isn't connected", code.claude.com/docs/en/hooks). Not one that says
+ * itself what its failure does, nor one whose server is only down.
+ */
+const hooksOverUnopened = async (
+  hooks: readonly SetHook[],
+  cwd: string
+): Promise<readonly SetHook[]> => {
+  const unopened = await serversUnopened();
+  if (unopened.length === 0) {
+    return hooks;
+  }
+  const servers = await loadedMcpAt(cwd);
+  // One the hub forwards has no copy here: the hub itself is asked for it.
+  const answers = (name: string): boolean => {
+    const config = servers[name];
+    return (
+      config !== undefined &&
+      !("url" in config && config.url === proxiedFleetMcpUrl(name))
+    );
+  };
+  return hooks.map((hook) => {
+    const { event, handler } = hook;
+    return handler.type === "mcp_tool" &&
+      DECIDING.has(event) &&
+      handler.onFailure === undefined &&
+      unopened.includes(handler.server) &&
+      !answers(handler.server)
+      ? { ...hook, handler: { ...handler, onFailure: "block" as const } }
+      : hook;
+  });
+};
+
 /** {@link SessionRules} for a session in `cwd` as they are now. A fenced one takes the fleet's own hooks alone, and a clean one the project's alone. */
 const sessionRules = async (
   cwd: string,
@@ -2219,7 +2266,10 @@ const sessionRules = async (
   const place = fence ? undefined : await placeSetAt(cwd);
   return {
     denied: await fleetDeniedTools(),
-    hooks: clean ? Object.values(place?.hooks ?? {}) : hooksAt(set, place),
+    hooks: await hooksOverUnopened(
+      clean ? Object.values(place?.hooks ?? {}) : hooksAt(set, place),
+      cwd
+    ),
     ...(await joinedRows(
       fence ? { ...set, config: {} } : set,
       place,
@@ -6156,6 +6206,7 @@ class ClaudeHarness implements Harness<"claude"> {
   readonly folderCarry = claudeFolderCarry;
   readonly detectStartsNothing = true;
   readonly healsFleetMcp = true;
+  readonly takesSettingsRows = true;
   readonly relaunchesOnManualCompact = true;
   /** Its stored conversations are each account dir's files, read from disk. */
   readonly catalogFromServer = false;

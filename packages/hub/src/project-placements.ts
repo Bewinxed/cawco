@@ -83,7 +83,9 @@ export const projectRowsFor = (
   places: readonly PlacementPlace[],
   machineId: string,
   /** The area a project sits in now; null: none. */
-  areaOf: (projectId: string) => string | null
+  areaOf: (projectId: string) => string | null,
+  /** The projects a row the hub can't open is bound to: each keeps its checkouts, where the machine's copy of that row is placed. */
+  unopened: ReadonlySet<string>
 ): Record<string, FleetProjectRows> => {
   const projects: Record<string, FleetProjectRows> = {};
   for (const projectId of held) {
@@ -111,7 +113,8 @@ export const projectRowsFor = (
         rows.memory.length +
         rows.hooks.length +
         rows.harnessConfig.length ===
-      0
+        0 &&
+      !unopened.has(projectId)
     ) {
       continue;
     }

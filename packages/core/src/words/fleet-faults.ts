@@ -18,7 +18,7 @@ const notAnswering = (server: string, status: number): string =>
   `${server} isn't answering (HTTP ${status})`;
 
 /** Why, after the colon: a status code or a word for the cause; the machine's own plain words where it said no more. */
-const because = (reason: FaultReason): string => {
+const because = (reason: Exclude<FaultReason, { said: string }>): string => {
   if ("status" in reason) {
     return isServerDown(reason.status)
       ? notAnswering("its server", reason.status)
@@ -56,6 +56,9 @@ export const fleetFaultWords = {
     harnesses: readonly HarnessKind[],
     reason: FaultReason | undefined
   ): string => {
+    if (reason && "said" in reason) {
+      return `${what}: ${reason.said}`;
+    }
     const on =
       harnesses.length > 0
         ? ` on ${andList(harnesses.map((harness) => harnessName(harness)))}`
