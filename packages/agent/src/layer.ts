@@ -98,6 +98,7 @@ import {
 } from "node:fs/promises";
 import { constants, homedir, release } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
+import { unlessGone } from "@cawco/core/absent";
 import { cloneDenies } from "@cawco/core/clone-denies";
 import { makeJoin } from "@cawco/core/effect/join";
 import { lookUntil } from "@cawco/core/effect/poll";
@@ -116,7 +117,11 @@ import { commandLine } from "@cawco/core/process-identity";
 import { hostEnvironment } from "@cawco/core/session-env";
 import { shortId } from "@cawco/core/short-id";
 import { listedPid, signal as signalPid } from "@cawco/core/signal";
-import { readRecord, writeStateFile } from "@cawco/core/state-file";
+import {
+  placeStreamedFile,
+  readRecord,
+  writeStateFile,
+} from "@cawco/core/state-file";
 import { PolicySchema, WorkspaceKindSchema } from "@cawco/core/stored-shapes";
 import { UI_MOCKS } from "@cawco/core/ui-mocks";
 import { cutShort } from "@cawco/core/words/helpers";
@@ -263,6 +268,10 @@ export const layerDir = (id: string): string =>
 const layerFile = (id: string): string =>
   join(workspacesDir(), id, "layer.json");
 
+/** A layer's record from the moment its copy starts to go until all of it is gone ({@link removeLayer}). */
+const goingFile = (id: string): string =>
+  join(workspacesDir(), id, "layer-going.json");
+
 /** The record of the view's holder: `<pid> <mount namespace> <user namespace>`. */
 const viewFile = (id: string): string => join(layerDir(id), "view");
 
@@ -296,6 +305,25 @@ export const folderLayerOf = async (
     : undefined;
 };
 
+/**
+ * Whether the copy that `layer` records is there: a made view's upper of F,
+ * or a copy's folder. An agent of 0.1.19 or before deletes them ahead of the
+ * record, so one ended in between leaves a record of a copy that is gone.
+ */
+const copyStands = async (layer: Layer): Promise<boolean> => {
+  const at = layer.form === "overlay" ? layer.mounts?.[0]?.upper : layer.path;
+  return (
+    !(layer.made && at) ||
+    (await lstat(at).catch(unlessGone(undefined))) !== undefined
+  );
+};
+
+/** Where workspace `id`'s copy was, when its removal began and never finished: its archive finishes it (workspace.ts `closeCloneNow`). A record beside the mark is of a copy made since. */
+export const removalBegun = async (id: string): Promise<string | undefined> =>
+  (await readLayer(id))
+    ? undefined
+    : (await readRecord(goingFile(id), LayerSchema))?.path;
+
 /** Writes workspace `id`'s layer record. */
 export const writeLayer = (id: string, layer: Layer): Promise<void> =>
   writeStateFile(layerFile(id), `${JSON.stringify(layer, null, 2)}\n`);
@@ -311,7 +339,8 @@ export const writeLayer = (id: string, layer: Layer): Promise<void> =>
  * copy of a folder in no repository (core object-pool.ts `copiedFolderSync`),
  * a folder that holds no repository, with that folder as its origin. Every
  * other clone held a repository; one whose `.git` was deleted since is read
- * as a husk (stand-ins.ts `straysIn`).
+ * as a husk (stand-ins.ts `straysIn`). None for a copy that is gone, or whose
+ * removal began ({@link removalBegun}): what is left of it is no workspace.
  */
 export const layerOf = async (
   id: string,
@@ -319,9 +348,9 @@ export const layerOf = async (
 ): Promise<Layer | undefined> => {
   const layer = await readLayer(id);
   if (layer) {
-    return layer;
+    return (await copyStands(layer)) ? layer : undefined;
   }
-  if (!clonePath(id, path)) {
+  if (!clonePath(id, path) || (await removalBegun(id))) {
     return;
   }
   const there = await lstat(path).catch(() => undefined);
@@ -1988,6 +2017,12 @@ export const markMade = async (id: string): Promise<void> => {
  * dir gone (Linux; F is never touched), or the clone and its base (macOS,
  * and a repository's clone). Throws, nothing removed, when a process of
  * the view will not end.
+ *
+ * It begins with one rename, before anything is deleted: the layer's record
+ * to its mark ({@link goingFile}), or a clone, which has no record, from its
+ * path. An agent that ends before it leaves the workspace whole, and one that
+ * ends after it leaves what no reader takes for the workspace
+ * ({@link layerOf}) and {@link finishRemoval} takes away.
  */
 export const removeLayer = async (id: string, layer: Layer): Promise<void> => {
   // Every Linux workspace's view, a clone's too: its layer dir holds the
@@ -1998,18 +2033,42 @@ export const removeLayer = async (id: string, layer: Layer): Promise<void> => {
       `workspace ${id}'s view still holds pid ${left.join(", ")} after SIGKILL, so its layer was not removed`
     );
   }
-  if (layer.form !== "overlay" && layer.path !== layer.folder) {
-    const removing = `${layer.path}.cawco-removing`;
-    await removeTree(removing);
-    await rename(layer.path, removing).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") {
-        throw error;
-      }
-    });
-    await removeTree(removing);
+  await placeStreamedFile(layerFile(id), goingFile(id)).catch(
+    unlessGone(undefined)
+  );
+  await takeAway(id, layer);
+};
+
+/** What {@link removeLayer} has left to do of workspace `id`, whose copy was at `path`, when its agent ended in it. */
+export const finishRemoval = async (
+  id: string,
+  path: string
+): Promise<void> => {
+  const going = await readRecord(goingFile(id), LayerSchema);
+  if (going) {
+    await takeAway(id, going);
+    return;
+  }
+  if (clonePath(id, path)) {
+    await removeTree(removingOf(path));
   }
   await removeTree(layerDir(id));
   await rm(layerFile(id), { force: true });
+};
+
+/** Where a copy or clone at `path` is deleted: beside it, on its disk. */
+const removingOf = (path: string): string => `${path}.cawco-removing`;
+
+/** The files of workspace `id`'s `layer` deleted, then its mark. */
+const takeAway = async (id: string, layer: Layer): Promise<void> => {
+  if (layer.form !== "overlay" && layer.path !== layer.folder) {
+    const removing = removingOf(layer.path);
+    await removeTree(removing);
+    await rename(layer.path, removing).catch(unlessGone(undefined));
+    await removeTree(removing);
+  }
+  await removeTree(layerDir(id));
+  await rm(goingFile(id), { force: true });
 };
 
 // ----------------------------------------------------------- the change set

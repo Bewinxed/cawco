@@ -218,6 +218,7 @@ import {
   changesOf,
   endView,
   ensureView,
+  finishRemoval,
   keepSince,
   type Layer,
   type LayerForm,
@@ -227,6 +228,7 @@ import {
   markMade,
   ownFolderSync,
   readLayer,
+  removalBegun,
   removeLayer,
   viewArgv,
   viewPath,
@@ -637,11 +639,31 @@ const sweepUnfinished = async (): Promise<void> => {
   );
 };
 
-/** Each workspace's unfinished create cleared ({@link clearUnfinished}); never throws. */
+/** Workspace `id`'s removal finished, when an agent's end cut it short (layer.ts `removalBegun`); its archive's answer stays for the hub that asks again ({@link answerFile}). Answers whether one was. */
+const finishBegun = async (id: string): Promise<boolean> => {
+  const path = await removalBegun(id).catch(() => undefined);
+  if (path === undefined) {
+    return false;
+  }
+  await archiveWorkspace({
+    id,
+    path,
+    unlanded: "keep",
+  } satisfies WorkspaceArchive);
+  console.info(
+    `[workspace] ${id}: its copy at ${path} was being deleted when this machine's agent ended, and the rest of it is gone now`
+  );
+  return true;
+};
+
+/** Each workspace's unfinished create or removal cleared ({@link clearUnfinished}); never throws. */
 const clearEachUnfinished = async (): Promise<void> => {
   const ids = await readdir(workspacesDir()).catch(() => []);
   for (const id of ids) {
     try {
+      if (await finishBegun(id)) {
+        continue;
+      }
       const layer = await readLayer(id).catch(() => undefined);
       if (layer && !layer.made) {
         await archiveWorkspace({
@@ -1009,16 +1031,21 @@ export const createWorkspace = async (
     projectId: projectId || undefined,
   };
   await unfinishedCleared;
+  await finishBegun(id);
+  // A hub that never heard where it comes back from names nowhere.
+  const cut =
+    at ??
+    cutOfAnswer(await readRecord(answerFile(id), WorkspaceArchivedSchema));
   const found = await kindAt(dir);
   if (found.kind === "folder") {
-    return await makeFolderLayer(id, found.folder, at ?? undefined, asked);
+    return await makeFolderLayer(id, found.folder, cut, asked);
   }
-  if (at && !("commit" in at)) {
+  if (cut && !("commit" in cut)) {
     throw new Error(
-      workWords.notMadeAgain(shortId(id), found.folder, at.carry)
+      workWords.notMadeAgain(shortId(id), found.folder, cut.carry)
     );
   }
-  return await cutClone(id, found.folder, at ?? undefined, asked);
+  return await cutClone(id, found.folder, cut, asked);
 };
 
 /** The mock files of a clone just cut: `cut` again, as it last had them. */
@@ -3101,6 +3128,17 @@ const closeClone = async (
 const answerFile = (id: string): string =>
   join(workspaceCarriesDir(), `${id}.json`);
 
+/** Where the workspace whose archive answered `answered` is made again: a clone at its HEAD, a folder's of the folder, each with its carry. */
+const cutOfAnswer = (
+  answered: WorkspaceArchived | undefined
+): WorkspaceCut | FolderRemake | undefined => {
+  const carry = answered?.carry ?? undefined;
+  if (answered?.head) {
+    return { ...answered.head, ...(carry ? { carry } : {}) };
+  }
+  return carry ? { carry } : undefined;
+};
+
 /** What an archive that finds no copy answers: what the one that removed it did ({@link answerFile}), when it said. A create never finished, or a project deleted for good, has nothing to come back to. */
 const answeredBefore = async ({
   id,
@@ -3151,10 +3189,12 @@ const closeCloneNow = async (
     }
   );
   if (!layer) {
-    // No layer there (a create cut short before it made one, or a clone
-    // already gone from its path): nothing of the folder is the workspace's,
-    // and what it has here by its id goes as for any close
+    // No layer there (a create cut short before it made one, a clone already
+    // gone from its path, or a copy this agent's last process was deleting):
+    // nothing of the folder is the workspace's, and what is left of its copy
+    // and what it has here by its id go as for any close
     // (boundary/stop.ts `removeWorkspaceDirs`).
+    await finishRemoval(workspace.id, path);
     await closeBoundary(workspace);
     console.info(
       `[workspace] ${request.id}: archived; it had no copy at ${path}, and its state, scratch dir and module folder are gone`
