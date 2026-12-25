@@ -288,7 +288,7 @@ import {
 } from "./keepers";
 import { endsOutright, KeptJobs, leftAsEnded } from "./kept-jobs";
 import { forgetLaunchSkills, skillsRead } from "./launch-skills";
-import { freshenView } from "./layer";
+import { freshenView, ViewRefused } from "./layer";
 import { endsWithSession, watchLeaks } from "./leak-watch";
 import { createLeftRunning } from "./left-running";
 import { LiveSessions } from "./live-sessions";
@@ -303,7 +303,7 @@ import { OwnFolders } from "./own-folders";
 import { startPreview, stopPreview } from "./preview";
 import { parseProcId, sessionOfProc } from "./proc-id";
 import { forgetRevoked, rememberCredential } from "./redaction";
-import { fromPromise } from "./rejected";
+import { fromPromise, Rejected } from "./rejected";
 import { removeTree } from "./remove-tree";
 import { arrive, holdNamed, keepAnswer, nameHeld } from "./request-record";
 import { fenced, throughFence } from "./restart";
@@ -517,23 +517,24 @@ const heldBy = (
 };
 
 /**
- * `wait` as one a stop can cut, held in `cuts` under `instanceId` while it
- * runs ({@link SessionSupervisor.dispatch}): the cut interrupts it and fails
- * it with the cut's words. A later wait under the same id takes the place;
- * each lets go only of its own.
+ * `work`, handed the cut a stop makes of it, held in `cuts` under
+ * `instanceId` while it runs ({@link SessionSupervisor.dispatch}): the cut
+ * fails with its words once it is made, and `work` waits on it where it can
+ * be cut. A later one under the same id takes the place; each lets go only
+ * of its own.
  */
-const cuttable = <A, E>(
+const cuttableWhere = <A, E>(
   cuts: Map<string, Deferred.Deferred<never, Error>>,
   instanceId: string,
-  wait: Effect.Effect<A, E>
-): Effect.Effect<A, E | Error> =>
+  work: (cut: Effect.Effect<never, Error>) => Effect.Effect<A, E>
+): Effect.Effect<A, E> =>
   Effect.acquireUseRelease(
     Effect.sync(() => {
       const cutBy = Deferred.makeUnsafe<never, Error>();
       cuts.set(instanceId, cutBy);
       return cutBy;
     }),
-    (cutBy) => Effect.raceFirst(wait, Deferred.await(cutBy)),
+    (cutBy) => work(Deferred.await(cutBy)),
     (cutBy) =>
       Effect.sync(() => {
         if (cuts.get(instanceId) === cutBy) {
@@ -541,6 +542,14 @@ const cuttable = <A, E>(
         }
       })
   );
+
+/** `wait` as one a stop can cut ({@link cuttableWhere}): the cut interrupts it and fails it with the cut's words. */
+const cuttable = <A, E>(
+  cuts: Map<string, Deferred.Deferred<never, Error>>,
+  instanceId: string,
+  wait: Effect.Effect<A, E>
+): Effect.Effect<A, E | Error> =>
+  cuttableWhere(cuts, instanceId, (cut) => Effect.raceFirst(wait, cut));
 
 /** Cuts the wait `cutBy` holds ({@link cuttable}), with `why`. */
 const cutWait = (
@@ -1766,7 +1775,7 @@ export class SessionSupervisor {
         ?.abort(new Error("The session was stopped before it was attached."));
       cutWait(
         this.#roomWaits.get(stopping),
-        "The session was stopped while it waited for its machine's memory."
+        "The session was stopped while its start waited."
       );
       cutWait(
         this.#relaunchWaits.get(stopping),
@@ -2884,6 +2893,53 @@ export class SessionSupervisor {
   }
 
   /**
+   * A launch's boundary, waited for while its workspace's view can't be
+   * mounted for something that passes (layer.ts {@link ViewRefused}): the
+   * view it had last is still closing, or its machine is short of memory for
+   * a moment. Its first ask tries for some seconds itself. After that the
+   * session's transcript says once why it waits, as for the machine's room
+   * ({@link #roomForStart}), what it was sent stays its own, and a stop ends
+   * the wait between two asks, never an ask under way. A view that can't be mounted for good fails the
+   * start, said once.
+   */
+  async #boundaryForStart(
+    instanceId: string,
+    harness: HarnessKind,
+    bounded: () => Promise<Boundary | undefined>
+  ): Promise<Boundary | undefined> {
+    const passes = (error: Error): error is Rejected =>
+      error instanceof Rejected &&
+      error.cause instanceof ViewRefused &&
+      error.cause.passes;
+    let said = false;
+    const sayOnce = (why: string) =>
+      Effect.sync(() => {
+        if (said) {
+          return;
+        }
+        said = true;
+        console.info(`[session] ${instanceId}: start waits: ${why}`);
+        this.#sayWaiting(instanceId, harness, folderViewWords.startWaits(why));
+      });
+    return await runPromise(
+      cuttableWhere(this.#roomWaits, instanceId, (cut) =>
+        fromPromise(bounded).pipe(
+          Effect.tapError((error) =>
+            passes(error)
+              ? sayOnce(error.message).pipe(
+                  Effect.andThen(
+                    Effect.raceFirst(Effect.sleep(ROOM_POLL_MS), cut)
+                  )
+                )
+              : Effect.void
+          ),
+          Effect.retry({ while: passes })
+        )
+      )
+    );
+  }
+
+  /**
    * What a launch runs on, asked of the hub as its process is about to start
    * ({@link launchGrant}): its credential, minted now, and its account. A
    * launch held on its way (custody, an update, its queue) so never runs on
@@ -3607,15 +3663,19 @@ export class SessionSupervisor {
   ): Promise<{ boundary: Boundary | undefined; ctx: HarnessContext }> {
     // A work item's spawn names its workspace and its project, the
     // workspace's: its boundary reads that project's folder.
-    const boundary = await boundaryFor(
-      place,
-      traitsOf(spec.harness).accountDir
-        ? (spec.accountDir?.accountId ?? spec.homeLoginMove?.accountId)
-        : undefined,
-      spec.workspace ? spec.projectId : undefined,
-      spill,
-      adapter.kind
-    );
+    const bounded = () =>
+      boundaryFor(
+        place,
+        traitsOf(spec.harness).accountDir
+          ? (spec.accountDir?.accountId ?? spec.homeLoginMove?.accountId)
+          : undefined,
+        spec.workspace ? spec.projectId : undefined,
+        spill,
+        adapter.kind
+      );
+    const boundary = await (recovery
+      ? bounded()
+      : this.#boundaryForStart(spec.instanceId, adapter.kind, bounded));
     // Its doors to the machine's container runtimes (session-containers.ts),
     // so what its work starts stops with it. A workspace's boundary reaches
     // no runtime at all: a bounded session gets none. Doors that did not

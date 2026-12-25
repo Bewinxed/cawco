@@ -9,6 +9,9 @@ export const folderViewWords = {
   /** In a workspace that has no view of a folder: a clone, or a copy. */
   nothing:
     "Nothing to refresh: your files are your own copy, and nothing changes them but you.",
+  /** A start that waits for the workspace's view, which can't be mounted for something that passes: what happens, then why. */
+  startWaits: (why: string) =>
+    `This session starts once its folder can be opened again, and starts by itself then. Why it can't be yet: ${why}`,
   failed: (why: string) =>
     `The folder could not be read again, so a file that changed there may still show as you last looked it up: ${why}`,
 } as const;

@@ -105,6 +105,7 @@ import { cloneDenies } from "@cawco/core/clone-denies";
 import { makeJoin } from "@cawco/core/effect/join";
 import { lookUntil } from "@cawco/core/effect/poll";
 import { makeFolder } from "@cawco/core/folders";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { copiedFolderSync } from "@cawco/core/object-pool";
 import { claudeHome } from "@cawco/core/paths/claude";
 import { piAgentDir } from "@cawco/core/paths/harnesses";
@@ -121,6 +122,7 @@ import { listedPid, signal as signalPid } from "@cawco/core/signal";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { PolicySchema, WorkspaceKindSchema } from "@cawco/core/stored-shapes";
 import { UI_MOCKS } from "@cawco/core/ui-mocks";
+import { cutShort } from "@cawco/core/words/helpers";
 import type {
   ChangedPath,
   WorkspaceKind,
@@ -133,7 +135,7 @@ import {
   type StoreMount,
 } from "@cawco/core/workspace-stores";
 import { namedAndMore } from "@cawco/providers/names";
-import { Clock, Effect, Schema } from "effect";
+import { Clock, Duration, Effect, Schedule, Schema } from "effect";
 import { z } from "zod";
 import { runPromise } from "./daemon-runtime";
 import {
@@ -144,6 +146,7 @@ import {
   writeStores,
 } from "./host-stores";
 import { entryId, keptOut, spelled } from "./kept-out";
+import { mountPointsOf } from "./mount-table";
 import { fromPromise, type Rejected } from "./rejected";
 import { removeTree } from "./remove-tree";
 import { withCloner } from "./tree-clone";
@@ -900,16 +903,11 @@ const membersOf = (mnt: string): number[] =>
 const viewMarked = (id: string, pids: readonly number[]): boolean => {
   const mark = layerDir(id);
   for (const pid of pids) {
-    let table: string;
-    try {
-      table = readFileSync(`/proc/${pid}/mountinfo`, "utf8");
-    } catch {
-      // Gone since it was listed: the next one answers.
-      continue;
+    // None: gone since it was listed, and the next one answers.
+    const points = mountPointsOf(pid);
+    if (points) {
+      return points.has(mark);
     }
-    return table
-      .split("\n")
-      .some((line) => unescapeMount(line.split(" ")[4] ?? "") === mark);
   }
   return false;
 };
@@ -918,6 +916,40 @@ const viewMarked = (id: string, pids: readonly number[]): boolean => {
 const viewMembers = (id: string, record: ViewRecord): number[] => {
   const members = membersOf(record.mnt);
   return viewMarked(id, members) ? members : [];
+};
+
+/**
+ * Every live process that holds workspace `id`'s view: each one in a mount
+ * namespace its mark is mounted in ({@link viewMarked}), the view's own or
+ * one made from it (a sandbox its boundary starts there, whose copy of the
+ * view's mounts keeps its overlays as the view does). Read off the mark
+ * alone, whatever the record says, and never the agent's own namespace.
+ */
+const viewHolders = (id: string): number[] => {
+  const mark = layerDir(id);
+  const marked = new Map<string, boolean>();
+  const own = nsOf(process.pid, "mnt");
+  if (own) {
+    marked.set(own, false);
+  }
+  return readdirSync("/proc")
+    .filter((name) => NUMERIC.test(name))
+    .map(Number)
+    .filter((pid) => {
+      const space = nsOf(pid, "mnt");
+      if (!space) {
+        return false;
+      }
+      const known = marked.get(space);
+      if (known !== undefined) {
+        return known;
+      }
+      const points = mountPointsOf(pid);
+      if (points) {
+        marked.set(space, points.has(mark));
+      }
+      return points?.has(mark) === true;
+    });
 };
 
 /**
@@ -942,12 +974,13 @@ export const viewMember = (
 
 /**
  * Whether workspace `id`'s view runs nothing but its holder: no boundary,
- * session or command of the workspace is in it, so it may be ended and
- * mounted again with nothing lost. True when it is not running.
+ * sandbox, session or command of the workspace holds it
+ * ({@link viewHolders}), so it may be ended and mounted again with nothing
+ * lost. True when it is not running.
  */
 export const viewIdle = (id: string): boolean => {
   const record = readViewRecord(id);
-  return !record || viewMembers(id, record).every((pid) => pid === record.pid);
+  return viewHolders(id).every((pid) => pid === record?.pid);
 };
 
 /**
@@ -969,6 +1002,9 @@ export const inView = (id: string, pid: number): boolean => {
 /** Each workspace's view starting: whatever ensures it meanwhile shares the one start. */
 const viewing = makeJoin<string, number, ViewRefused | Rejected>();
 
+/** Each workspace's view starting or ending, one at a time: a start waits for the end under way, and never answers a member that end is killing. */
+const viewTurns = makeKeyedLock();
+
 /** How long a view's holder has to name its namespace. */
 const VIEW_START_MS = 10_000;
 
@@ -976,26 +1012,68 @@ const VIEW_START_MS = 10_000;
 const VIEW_LOOK_MS = 20;
 
 /** A view that could not be started: its words name the workspace, its folder and why. */
-class ViewRefused extends Schema.TaggedError<ViewRefused>()("ViewRefused", {
-  message: Schema.String,
-}) {}
+export class ViewRefused extends Schema.TaggedError<ViewRefused>()(
+  "ViewRefused",
+  {
+    message: Schema.String,
+    /** Whether what refused it passes by itself ({@link PASSING}), so a start tried again may go. */
+    passes: Schema.Boolean,
+  }
+) {}
+
+/**
+ * How long one ask for a view tries again while what refuses it passes
+ * ({@link PASSING}) before it is refused so. A session's start asks again
+ * for as long as it passes (session.ts `#boundaryForStart`).
+ */
+const VIEW_PASSES_MS = VIEW_START_MS;
+
+/** The longest wait between two tries at a view, each twice the one before from {@link VIEW_LOOK_MS} on. */
+const VIEW_AGAIN_MS = 500;
 
 /**
  * Workspace `id`'s view, running: a live member's pid. With none, the
  * holder starts it, detached from the agent, and the mounter
- * ({@link mountView}) mounts it there once, only when no process holds an
- * earlier mount of the same upper. Every Linux workspace has one: it lays
- * an overlay over each host store the workspace reaches (host-stores.ts),
- * and, for a folder's view (`layer`), over the folder itself.
+ * ({@link mountView}) mounts it there once, only when the kernel holds no
+ * earlier mount of the same uppers ({@link MOUNTER}): the last process of a
+ * view that ended is gone before its overlays are. Every Linux workspace has
+ * one: it lays an overlay over each host store the workspace reaches
+ * (host-stores.ts), and, for a folder's view (`layer`), over the folder
+ * itself. A start that something passing refused is tried again
+ * ({@link VIEW_PASSES_MS}); a {@link ViewRefused} says which it was.
  */
 export const ensureView = (id: string, layer?: Layer): Promise<number> => {
-  const member = viewMember(id);
+  const member = viewTurns.isBusy(id) ? undefined : viewMember(id);
   if (member) {
     return Promise.resolve(member.pid);
   }
   // The promise edge of the view's start, shared by every caller while it runs.
-  return runPromise(viewing.run(id, startView(id, layer)));
+  return runPromise(
+    viewing.run(id, viewTurns.withLock(id, openView(id, layer)))
+  );
 };
+
+/** {@link ensureView}, in its workspace's turn ({@link viewTurns}): the member an earlier turn left, or a start. */
+const openView = Effect.fnUntraced(function* (
+  id: string,
+  layer: Layer | undefined
+): Effect.fn.Return<number, ViewRefused | Rejected> {
+  const member = viewMember(id);
+  if (member) {
+    return member.pid;
+  }
+  return yield* startView(id, layer).pipe(
+    Effect.retry({
+      schedule: Schedule.exponential(VIEW_LOOK_MS).pipe(
+        Schedule.modifyDelay(({ duration }) =>
+          Effect.succeed(Duration.min(duration, Duration.millis(VIEW_AGAIN_MS)))
+        ),
+        Schedule.upTo({ duration: VIEW_PASSES_MS })
+      ),
+      while: (error) => error._tag === "ViewRefused" && error.passes,
+    })
+  );
+});
 
 /** What the holder has done so far, as {@link startView} looks: named its namespace, or exited. */
 type HolderLook =
@@ -1057,7 +1135,7 @@ const startView = Effect.fnUntraced(function* (
     { env, stdin: "pipe", stdout: "ignore", stderr: "pipe", detached: true }
   );
   holder.unref();
-  const refuse = (why: string) =>
+  const refuse = (why: string, passes = false) =>
     fromPromise(async () => {
       // The holder reads the end of its stdin and leaves; bwrap, if it never
       // got as far, is killed.
@@ -1068,6 +1146,7 @@ const startView = Effect.fnUntraced(function* (
       Effect.andThen(
         new ViewRefused({
           message: `${viewWhat(id, layer)} ${why}`,
+          passes,
         })
       )
     );
@@ -1085,7 +1164,8 @@ const startView = Effect.fnUntraced(function* (
   );
   if (looked.kind === "deadline") {
     return yield* refuse(
-      `did not name its namespace within ${VIEW_START_MS / 1000} s`
+      `did not name its namespace within ${VIEW_START_MS / 1000} s`,
+      true
     );
   }
   const seen = looked.value;
@@ -1098,14 +1178,17 @@ const startView = Effect.fnUntraced(function* (
     );
   }
   const { record } = seen;
-  const said = yield* mountView(
+  const refused = yield* mountView(
     record,
     viewPlan(id, layer, standIns, stores.mounts),
     env,
     perl
   );
-  if (said !== undefined) {
-    return yield* refuse(`was not mounted: ${said}`);
+  if (refused?.held) {
+    return yield* refuse(yield* heldWords(id, refused.said), true);
+  }
+  if (refused) {
+    return yield* refuse(`was not mounted: ${refused.said}`, refused.passes);
   }
   yield* fromPromise(async () => {
     // What each store held as the view laid over it, then the record that
@@ -1117,6 +1200,20 @@ const startView = Effect.fnUntraced(function* (
     await openWorkDirs([...(layer?.mounts ?? []), ...stores.mounts]);
   });
   return record.pid;
+});
+
+/** What still holds an earlier view of workspace `id`, whose overlay the kernel says is in use (`said`): each process by its pid and command, or the kernel alone. */
+const heldWords = Effect.fnUntraced(function* (id: string, said: string) {
+  const holders = viewHolders(id);
+  const named = yield* fromPromise(() =>
+    Promise.all(
+      holders.map(
+        async (pid) =>
+          `pid ${pid} (${cutShort((await commandLine(pid)) ?? "unknown", 200)})`
+      )
+    )
+  );
+  return `was not mounted: its last one is still closing${named.length > 0 ? `, held by ${namedAndMore(named)}` : ""}: ${said}`;
 });
 
 /**
@@ -1150,7 +1247,21 @@ const SYSCALLS: Readonly<
  * `overlay AT STAND-INS UPPER WORK N` and its N stand-ins as `KIND MODE
  * PATH TEXT` each ({@link StandIn}, MODE in octal, PATH in the layer),
  * `bind PATH`, or `fresh PATH`, the mount there remounted as it is
- * ({@link freshenView}). First each overlay's stand-ins layer is made: a tmpfs
+ * ({@link freshenView}). First each overlay's UPPER is asked of the kernel:
+ * whether an overlay still has it. An overlay goes only once nothing holds
+ * it, some time after the last process of its view has: the kernel marks its
+ * upper and work dirs in use when it is mounted and lets them go when it is
+ * freed (fs/overlayfs/super.c `ovl_get_upper`, `ovl_inuse_trylock`;
+ * `ovl_free_fs`, the work dir before the upper). A second overlay over one
+ * in use is refused with EBUSY where overlayfs keeps an index
+ * (CONFIG_OVERLAY_FS_INDEX, Arch's kernel), and elsewhere mounted with a
+ * warning, "accessing files from both mounts will result in undefined
+ * behavior" (`ovl_report_in_use`, Debian's). So the ask is a mount with
+ * `index=on`, which answers EBUSY on both, and its work dir the upper
+ * itself, which every kernel refuses with EINVAL right after that check
+ * (`ovl_get_workdir`, "workdir and upperdir must be separate subtrees"): it
+ * mounts nothing and writes nothing. One in use is answered as `held`.
+ * Then each overlay's stand-ins layer is made: a tmpfs
  * mounted at STAND-INS in the view and filled ({@link standInsOf}). Then
  * every source is opened
  * (`O_PATH`) in the view before the first mount and named by its
@@ -1183,6 +1294,19 @@ for my $ns (@join) {
   defined $fd or die "/proc/$pid/ns/$ns could not be opened: $!\n";
   syscall($setns, $fd, $flag{$ns}) == 0 or die "joining the view's $ns namespace failed: $!\n";
 }
+my $source = sub {
+  my $fd = POSIX::open($_[0], $O_PATH | $O_CLOEXEC);
+  defined $fd or die "$_[0] could not be opened in the view: $!\n";
+  "/proc/self/fd/$fd";
+};
+for my $p (grep { $_->[0] eq "overlay" } @plan) {
+  my ($at, $upper) = ($p->[1], $source->($p->[3]));
+  my @asked = ("overlay", $at, "overlay", 0, "lowerdir=$upper,upperdir=$upper,workdir=$upper,index=on,userxattr");
+  if (syscall($mount, @asked) != 0 && $! == POSIX::EBUSY) {
+    print $! + 0, " held $at\n";
+    exit 1;
+  }
+}
 for my $p (grep { $_->[0] eq "overlay" } @plan) {
   my ($under, $made) = @$p[2, 5];
   my @tmpfs = ("tmpfs", $under, "tmpfs", 0, "mode=0700");
@@ -1204,11 +1328,6 @@ for my $p (grep { $_->[0] eq "overlay" } @plan) {
     chmod oct($s->[1]), "$under/$s->[2]" or die "the stand-in $under/$s->[2] could not be given its mode in the view: $!\n";
   }
 }
-my $source = sub {
-  my $fd = POSIX::open($_[0], $O_PATH | $O_CLOEXEC);
-  defined $fd or die "$_[0] could not be opened in the view: $!\n";
-  "/proc/self/fd/$fd";
-};
 my @call = map {
   my ($kind, $at, $under, $upper, $work) = @$_;
   $kind eq "fresh"
@@ -1235,10 +1354,10 @@ const kernelBelowFloor = (): boolean => {
 };
 
 /** The mounter's one line for a refused mount ({@link MOUNTER}). */
-const REFUSED = /^(\d+) (overlay|bind|tmpfs|fresh) (.+)$/u;
+const REFUSED = /^(\d+) (overlay|bind|tmpfs|fresh|held) (.+)$/su;
 
 /** What the mounter mounts, as {@link REFUSED} names it. */
-const MountKindSchema = z.enum(["overlay", "bind", "tmpfs", "fresh"]);
+const MountKindSchema = z.enum(["overlay", "bind", "tmpfs", "fresh", "held"]);
 type MountKind = z.infer<typeof MountKindSchema>;
 
 const MOUNT_WORDS: Readonly<Record<MountKind, string>> = {
@@ -1246,7 +1365,27 @@ const MOUNT_WORDS: Readonly<Record<MountKind, string>> = {
   bind: "a bind",
   tmpfs: "a tmpfs",
   fresh: "the overlay as it is, again,",
+  held: "an overlay",
 };
+
+/**
+ * The errnos of a mount that pass by themselves: an earlier overlay not let
+ * go yet ({@link MOUNTER}), and a kernel short of memory for a moment. Any
+ * other says something of the machine or the folder that stays so.
+ */
+const PASSING: ReadonlySet<number> = new Set([
+  constants.errno.EBUSY,
+  constants.errno.ENOMEM,
+  constants.errno.EAGAIN,
+  constants.errno.EINTR,
+]);
+
+/** Why the mounter did not mount: its words, whether that passes by itself ({@link PASSING}), and whether an earlier overlay is why. */
+interface MountRefused {
+  held: boolean;
+  passes: boolean;
+  said: string;
+}
 
 /** A file's text, or "" where it cannot be read: an unread file names no fact. */
 const textOf = (path: string): string => {
@@ -1349,20 +1488,28 @@ const mountWords = (mount: ViewMount): string[] => {
  * `mounts` made in the view `record` names, by the mounter
  * ({@link MOUNTER}) joined to its holder: the process inside the view that
  * wrote the record, never bwrap's own, which stays in the host's
- * namespaces. Its refusal's words when it refused, none when all are made.
+ * namespaces. Why it refused when it did ({@link MountRefused}), nothing
+ * when all are made.
  */
 const mountView = Effect.fnUntraced(function* (
   record: ViewRecord,
   mounts: readonly ViewMount[],
   env: Record<string, string>,
   perl: string
-) {
+): Effect.fn.Return<MountRefused | undefined> {
+  const stays = (why: string): MountRefused => ({
+    held: false,
+    passes: false,
+    said: why,
+  });
   const numbers =
     process.arch === "x64" || process.arch === "arm64"
       ? SYSCALLS[process.arch]
       : undefined;
   if (!numbers) {
-    return `CawCo mounts a view on x86_64 and aarch64 only, and this machine is ${process.arch}`;
+    return stays(
+      `CawCo mounts a view on x86_64 and aarch64 only, and this machine is ${process.arch}`
+    );
   }
   const words = mounts.flatMap(mountWords);
   // Killed if the start is let go before it exits.
@@ -1405,12 +1552,17 @@ const mountView = Effect.fnUntraced(function* (
   if (code === 0) {
     return;
   }
-  const refused = REFUSED.exec(said.trim());
+  const refused = REFUSED.exec(said.slice(0, -1));
   if (refused) {
-    const [, errno = "0", kind, at = ""] = refused;
-    return refusal(at, Number(errno), MountKindSchema.parse(kind));
+    const [, errno = "0", named, at = ""] = refused;
+    const kind = MountKindSchema.parse(named);
+    return {
+      held: kind === "held",
+      passes: PASSING.has(Number(errno)),
+      said: refusal(at, Number(errno), kind),
+    };
   }
-  return failed.trim() || `the mounter exited ${code}`;
+  return stays(failed.trim() || `the mounter exited ${code}`);
 });
 
 /** How long {@link freshenView} waits for its remounts: a file system that answers none holds up no message. */
@@ -1434,7 +1586,7 @@ export const freshenView = async (id: string): Promise<boolean> => {
     return false;
   }
   // The promise edge of the remounts.
-  const said = await runPromise(
+  const refused = await runPromise(
     mountView(
       view,
       (layer.mounts ?? []).map(({ at }) => ({ fresh: at })),
@@ -1443,12 +1595,13 @@ export const freshenView = async (id: string): Promise<boolean> => {
     ).pipe(
       Effect.timeoutOrElse({
         duration: FRESHEN_MS,
-        orElse: () => Effect.succeed(`no answer within ${FRESHEN_MS / 1000} s`),
+        orElse: () =>
+          Effect.succeed({ said: `no answer within ${FRESHEN_MS / 1000} s` }),
       })
     )
   );
-  if (said !== undefined) {
-    throw new Error(said);
+  if (refused) {
+    throw new Error(refused.said);
   }
   return true;
 };
@@ -1525,9 +1678,11 @@ export interface ViewProcess {
 }
 
 /**
- * Ends workspace `id`'s view: every process in its mount namespace (the
- * holder, its sessions, its boundary, anything they left), SIGKILLed until
- * none is left. Answers the processes it ended besides the holder, each
+ * Ends workspace `id`'s view: every process that holds it (the holder, its
+ * sessions, its boundary and the sandboxes that made, anything they left:
+ * {@link viewHolders}), SIGKILLed until none is left. Its overlays go some
+ * time after, and the next start waits for that ({@link ensureView}).
+ * Answers the processes it ended besides the holder, each
  * with its command line as it was read before its kill, and those that
  * would not go.
  */
@@ -1535,7 +1690,7 @@ export const endView = (
   id: string
 ): Promise<{ ended: ViewProcess[]; left: number[] }> =>
   // The promise edge of the view's end (workspace.ts's archive).
-  runPromise(endViewNow(id));
+  runPromise(viewTurns.withLock(id, endViewNow(id)));
 
 /** How long {@link endViewNow} gives what it killed before it reads the view's members again. */
 const VIEW_KILL_SETTLE_MS = 50;
@@ -1544,9 +1699,6 @@ const endViewNow = Effect.fnUntraced(function* (
   id: string
 ): Effect.fn.Return<{ ended: ViewProcess[]; left: number[] }, Rejected> {
   const record = readViewRecord(id);
-  if (!record) {
-    return { ended: [], left: [] };
-  }
   const started = yield* Clock.currentTimeMillis;
   const ended = new Map<number, string>();
   // Read again each round, mark and all: once its last process is gone, the
@@ -1566,9 +1718,9 @@ const endViewNow = Effect.fnUntraced(function* (
       signalPid(listedPid(pid), "SIGKILL");
     }
     yield* Effect.sleep(VIEW_KILL_SETTLE_MS);
-    return viewMembers(id, record);
+    return viewHolders(id);
   });
-  const first = viewMembers(id, record);
+  const first = viewHolders(id);
   const left =
     first.length === 0
       ? first
@@ -1591,7 +1743,7 @@ const endViewNow = Effect.fnUntraced(function* (
   }
   return {
     ended: [...ended]
-      .filter(([pid]) => pid !== record.pid && !left.includes(pid))
+      .filter(([pid]) => pid !== record?.pid && !left.includes(pid))
       .map(([pid, command]) => ({ pid, command })),
     left,
   };
