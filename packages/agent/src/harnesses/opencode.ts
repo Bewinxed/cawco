@@ -368,7 +368,9 @@ const USER_LAYER_WRITES = {
  * default since 2.6.0). A server holds every session of the machine on one
  * account, so a workspace's session would act through one no boundary holds,
  * and a session started so is none of CawCo's. Work goes to CawCo's
- * delegates, and a message to another session through its `handoff`.
+ * delegates, and a message to another session through its `handoff`. Its
+ * `move` and `rename` act on the session itself, and CawCo's plugin refuses
+ * them another (opencode-plugin-module.ts `ownSessionOnly`).
  */
 const CROSS_SESSION_TOOLS = [
   "opencode_session_create",
