@@ -454,6 +454,8 @@ export interface Hit {
   /** A class object's key: its whole property, which goes with its last class. */
   entry?: { end: number; start: number };
   file: string;
+  /** Those of them every element the literal applies on carries: no merge drops one for a class given with it. */
+  lasting: string[];
   /** The literal holding it: its span, for finding it again and for its other classes. */
   literal: { end: number; start: number };
   /** Reached through a component's prop, at its call site in another file. */
