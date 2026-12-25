@@ -15,6 +15,7 @@
 
 import { constants } from "node:fs";
 import {
+  chmod,
   lstat,
   open,
   readdir,
@@ -180,7 +181,12 @@ import { runPromise } from "./daemon-runtime";
 import { firstSessionOf, firstSpill } from "./first-session";
 import { placedAsMade } from "./fleet";
 import { dropPlaceSet } from "./fleet-place-set";
-import { executable, foldersAbove, isRemade } from "./folder-inventory";
+import {
+  executable,
+  folderModeAt,
+  foldersAbove,
+  isRemade,
+} from "./folder-inventory";
 import { landChanges, readChanges } from "./folder-landing";
 import { type Marks, marksOf, putMarks } from "./folder-marks";
 import { folderWorkOf } from "./folder-work";
@@ -673,7 +679,9 @@ const sweepUnfinished = async (): Promise<void> => {
 
 /** Workspace `id`'s removal finished, when an agent's end cut it short (layer.ts `removalBegun`); its archive's answer stays for the hub that asks again ({@link answerFile}). Answers whether one was. */
 const finishBegun = async (id: string): Promise<boolean> => {
-  const path = await removalBegun(id).catch(() => undefined);
+  const path = await removalBegun(id, await createdAt(id)).catch(
+    () => undefined
+  );
   if (path === undefined) {
     return false;
   }
@@ -1237,6 +1245,10 @@ const cutClone = async (
       gitLive(poolGitEnv(remoteEnv)),
       known
     );
+    if (carried) {
+      // Until each file in it has the permissions its delegate gave it.
+      await chmod(path, 0o700);
+    }
     // The host's bun store filled from the default branch's lockfile the
     // pool just fetched, so this workspace and the next link what it holds:
     // in the background, as an install may download.
@@ -1389,11 +1401,10 @@ const allPutBack = async (
     return { left: [], said: {} };
   }
   const isKept = (await ignoredRecord(carried.folder)) !== undefined;
+  const last = await putLast(workspace, repoRoot, carried, placed);
+  await chmod(workspace.path, await folderModeAt(workspace.path));
   return {
-    left: [
-      ...back.left,
-      ...(await putLast(workspace, repoRoot, carried, placed)),
-    ],
+    left: [...back.left, ...last],
     said: {
       ...(back.restored ? { restored: back.restored } : {}),
       ...(isKept ? { ignoredBack: true } : {}),

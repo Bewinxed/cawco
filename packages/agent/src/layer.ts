@@ -330,11 +330,30 @@ const copyStands = async (layer: Layer): Promise<boolean> => {
   );
 };
 
-/** Where workspace `id`'s copy was, when its removal began and never finished: its archive finishes it (workspace.ts `closeCloneNow`). A record beside the mark is of a copy made since. */
-export const removalBegun = async (id: string): Promise<string | undefined> =>
-  (await readLayer(id))
-    ? undefined
-    : (await readRecord(goingFile(id), LayerSchema))?.path;
+/**
+ * Where workspace `id`'s copy was, when its removal began and never finished:
+ * its archive finishes it (workspace.ts `closeCloneNow`). A record beside the
+ * mark is of a copy made since. A clone, which has no record, left its path
+ * (`cut`, where it was cut) and stands where it is deleted.
+ */
+export const removalBegun = async (
+  id: string,
+  cut?: string
+): Promise<string | undefined> => {
+  if (await readLayer(id)) {
+    return;
+  }
+  const going = await readRecord(goingFile(id), LayerSchema);
+  if (going || !(cut && clonePath(id, cut))) {
+    return going?.path;
+  }
+  const [stands, removing] = await Promise.all(
+    [cut, removingOf(cut)].map((path) =>
+      lstat(path).catch(unlessGone(undefined))
+    )
+  );
+  return removing && !stands ? cut : undefined;
+};
 
 /** Writes workspace `id`'s layer record. */
 export const writeLayer = (id: string, layer: Layer): Promise<void> =>
