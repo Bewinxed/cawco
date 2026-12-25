@@ -331,8 +331,9 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
    kit part there takes the glass's contour, a capsule concentric with the
    capsule it stands in (The Concentric Rule), not its own fixed corner.
    What opens from the glass in its markup (a card, a menu, a list, a
-   dialog) stands outside it. */
-@custom-variant glass-item (&:where([data-glass] *):not(:where([data-glass] :is([data-kit-layer], [role="menu"], [role="listbox"], [role="dialog"], [data-popover]) *)));
+   dialog) stands outside it, and a glass in that holds its own items:
+   the nearest of them says which (theme.css \`--in-glass\`). */
+@custom-variant glass-item (@container style(--in-glass: yes));
 
 /* A window too short for the Files lists' full floors, and one tall enough:
    560px of height. */
