@@ -2,12 +2,14 @@
   /**
    * The app's markdown: the kit's (components/ui/markdown) with what it
    * draws of CawCo in the words: each mention a session's reference, each
-   * skill the session has its chip, a fence the console's code well, and a
-   * `cawco:` link its kind's element.
+   * skill the session has its chip, a fence the console's code well, a
+   * `cawco:` link its kind's element, and a link to a file's path the file's
+   * chip.
    */
   import { inlineBlockName } from "@cawco/core/inline-blocks";
   import { renameFences } from "@cawco/core/markdown-code";
   import { outsideCode } from "@cawco/core/outside-code";
+  import { referenceHref } from "@cawco/core/references";
   import { skillWords } from "@cawco/core/skill-words";
   import type { ComponentProps } from "svelte";
   import type {
@@ -24,7 +26,9 @@
     markdownFleetHere,
     plainReferenceOf,
   } from "./markdown-fleet";
+  import { sessionHere } from "./session-here";
   import { markSkills, skillNamed, skillsHere } from "./skill-chips";
+  import { writtenPath } from "./written-path";
 
   let {
     said = false,
@@ -70,6 +74,20 @@
    * that is. Where none does, a code span is code.
    */
   const chips = markdownFleetAbove() !== undefined;
+
+  /** The session these words stand in, whose files a written path names. */
+  const here = sessionHere();
+  /**
+   * The reference a link's destination is: a `cawco:` one as written, and a
+   * file's path (written-path.ts) as the file of the session it stands in,
+   * or, in no session, nothing to open.
+   */
+  function referenceIn(href: string): string {
+    const path = writtenPath(href);
+    return path === null
+      ? href
+      : referenceHref("file", `${here?.() ?? ""}/${path}`);
+  }
 
   /**
    * Words as drawn, outside their code: each mention its kind's reference
@@ -158,10 +176,12 @@
 
 <!-- A `cawco:` reference is drawn as its kind's element (a session as its
      chip), or as its label alone when the dashboard knows no such kind or
-     id (references.ts). Every other link is markdown's own anchor. -->
+     id (references.ts). A file's path is that file's chip, or the label
+     alone where neither the session nor its project has the file. Every
+     other link is markdown's own anchor. -->
 {#snippet link({ href, html, text }: MarkdownLink)}
   {const drawn = $derived(
-    (fleet()?.referenceOf ?? plainReferenceOf)(href ?? "")
+    (fleet()?.referenceOf ?? plainReferenceOf)(referenceIn(href ?? ""))
   )}
   {#if drawn.draw === "element"}
     <drawn.element id={drawn.id} kind={drawn.kind} label={text} />
@@ -178,6 +198,7 @@
   marks={marked}
   when={{
     inlineCode: () => chips,
-    link: (found) => !!found.href?.startsWith("cawco:"),
+    link: ({ href }) =>
+      !!href && (href.startsWith("cawco:") || writtenPath(href) !== null),
   }}
 />
