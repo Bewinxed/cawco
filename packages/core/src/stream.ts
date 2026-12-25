@@ -949,6 +949,12 @@ export interface RegisterAckPayload {
    */
   delivered?: Record<string, DeliveryMark>;
   /**
+   * Of those, each whose end was asked (a stop, a discard) and confirmed by
+   * its machine: what it left running there ends. A hub from before this
+   * names none.
+   */
+  ended?: string[];
+  /**
    * Every origin the hub's git remote answers at (`http://<name>:<port>`, a
    * name for each of its hostnames, tailnet names and addresses): a clone
    * whose `origin` is under any of them, `/git/`, is a repository of this

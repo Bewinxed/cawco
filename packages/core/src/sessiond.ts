@@ -159,6 +159,17 @@ interface SessiondRelease {
   type: "release";
 }
 
+/**
+ * How long a keeper is given to stop, in seconds, as its unit says it
+ * (`TimeoutStopSec=`, launchd's `ExitTimeOut`): its drain gives what it holds
+ * a grace inside it (sessiond server.ts `DRAIN_TIMEOUT_MS`). Said by the
+ * unit, never left to the machine: systemd's default is 90 s but the
+ * person's to set (`DefaultTimeoutStopSec=`; Omarchy sets 2 s, and a keeper
+ * stopped there was killed with everything it held after two), and
+ * launchd's is 20 s.
+ */
+export const KEEPER_STOP_SEC = 90;
+
 /** A keeper that speaks `keep` ({@link SessiondKeep}) says so in its welcome's capabilities beside {@link SESSIOND_V1}. */
 export const SESSIOND_KEEP = "sessiond.keep";
 
@@ -167,14 +178,9 @@ export interface KeptJob {
   pid: number;
   /** The id it is held and listed under from then on. */
   procId: string;
-  /** Its start, as the process table says it, its columns a space apart: with the pid, what names this process and no later one. */
+  /** Its start, as core process-identity.ts `ProcessLineage.since` names it: with the pid, this process and no later one. */
   started: string;
 }
-
-/** A process's start as {@link KeptJob.started} says it, whichever reading of the table it is from. */
-export const startOf = (started: string): string =>
-  started.split(BLANKS).join(" ");
-const BLANKS = /\s+/u;
 
 /**
  * agent → sessiond: `jobs`, processes the child `procId` started, are held
@@ -212,7 +218,7 @@ export const keptJobsOf = (value: unknown): KeptJob[] | undefined => {
       typeof procId === "string" &&
       procId !== "" &&
       typeof started === "string"
-      ? [{ pid, procId, started: startOf(started) }]
+      ? [{ pid, procId, started }]
       : [];
   });
   return jobs.length === value.length ? jobs : undefined;

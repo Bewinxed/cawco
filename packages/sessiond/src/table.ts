@@ -30,8 +30,6 @@ import type { TreeRow } from "@cawco/core/child-tree";
 import { standalone } from "@cawco/core/runtime";
 import type { TableAnswer, TableAsk } from "./table-worker";
 
-const SPACES = /\s+/u;
-
 /** Where the worker is: the binary's own entry when compiled, the source beside this file otherwise. */
 const WORKER_URL = new URL(
   standalone ? "./scripts/binary/process-table-worker.js" : "./table-worker.ts",
@@ -67,14 +65,7 @@ const tableWorker = (): Worker => {
       waiting?.reject(new Error(answer.error));
       return;
     }
-    waiting?.resolve(
-      answer.rows.map(({ started: at, ...row }) => ({
-        ...row,
-        // As this daemon always held it: the columns split on runs of spaces
-        // and joined by one (`Thu Oct 1 20:26:18 2026`).
-        started: at.split(SPACES).join(" "),
-      }))
-    );
+    waiting?.resolve(answer.rows);
   };
   started.onerror = (event) => {
     lost(

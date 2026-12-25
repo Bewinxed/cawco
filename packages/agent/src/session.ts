@@ -92,7 +92,7 @@ import {
   PREVIEW_STOP,
   PreviewStartDown,
 } from "@cawco/core/preview/protocol";
-import { commandLine, processArgs } from "@cawco/core/process-identity";
+import { processArgs } from "@cawco/core/process-identity";
 import type {
   FsPayload,
   HeartbeatAckPayload,
@@ -277,7 +277,7 @@ import {
   type KeeperReading,
   withKeepers,
 } from "./keepers";
-import { endsOutright, KeptJobs } from "./kept-jobs";
+import { endsOutright, KeptJobs, leftAsEnded } from "./kept-jobs";
 import { forgetLaunchSkills, skillsRead } from "./launch-skills";
 import { endsWithSession, watchLeaks } from "./leak-watch";
 import { createLeftRunning } from "./left-running";
@@ -2337,13 +2337,13 @@ export class SessionSupervisor {
     how: "continued" | "moved" | "restarted",
     to = instanceId
   ): Promise<void> {
-    await this.#kept.keep(instanceId, takes, {
+    const goesOn = await this.#kept.keep(instanceId, takes, {
       how,
       to,
       workspace: this.#placed.get(instanceId)?.workspace,
     });
     // Nor does its harness process's end end it here (left-running.ts).
-    this.#leftRunning.goesOn(instanceId, takes.goesOn);
+    this.#leftRunning.goesOn(instanceId, goesOn);
   }
 
   /**
@@ -2447,18 +2447,11 @@ export class SessionSupervisor {
     const held = session.heldForLater().flatMap((hold) => hold.ids);
     const tasks =
       held.length > 0 ? (await session.endedForMove(held)).tasks : [];
-    const { goesOn } = await this.#kept.takes(instanceId, session);
-    const behind = await Promise.all(
-      goesOn
-        .filter((one) => !("taskId" in one))
-        .map(async ({ pid }) => ({
-          description:
-            (await commandLine(pid)) ?? "its command could not be read",
-          taskId: `pid ${pid}`,
-          type: "process",
-        }))
+    const { endsLeft, goesOn } = await this.#kept.takes(instanceId, session);
+    const behind = await leftAsEnded(
+      goesOn.filter((one) => !("taskId" in one))
     );
-    return [...tasks, ...behind];
+    return [...tasks, ...endsLeft, ...behind];
   }
 
   /**
@@ -4508,6 +4501,29 @@ export class SessionSupervisor {
    * Its conversation stays where its harness stores it.
    */
   sweepUnanswered(welcome: RegisterAckPayload): void {
+    this.#kept
+      .endStopped(
+        (welcome.ended ?? []).filter(
+          (id) =>
+            !(
+              this.#live.sessions.has(id) ||
+              this.#adopting.has(id) ||
+              this.#queues.isBusy(id)
+            )
+        )
+      )
+      .then((left) => {
+        for (const id of left) {
+          console.info(
+            `[agent] ${id} was stopped while an agent that didn't know what it left running ran here: that is ended now`
+          );
+        }
+      })
+      .catch((error: unknown) =>
+        warn(
+          `what stopped sessions left running could not be ended as the hub welcomed this agent: ${errorText(error)}`
+        )
+      );
     const known = new Set(welcome.instances);
     this.#keepers
       .held()
@@ -5366,7 +5382,7 @@ export class SessionSupervisor {
     try {
       const takes = session
         ? await this.#kept.takes(instanceId, session)
-        : { endsTasks: [], goesOn: [] };
+        : { endsLeft: [], endsTasks: [], goesOn: [] };
       await this.#keep(instanceId, takes, "continued", to);
       return endsOutright(takes);
     } catch (error) {

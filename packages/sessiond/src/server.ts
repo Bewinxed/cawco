@@ -51,6 +51,7 @@ import { serverEnvironment, sessionEnvironment } from "@cawco/core/session-env";
 // The protocol lives behind its own subpath: `sessiond.ts` reaches for `node:os`
 // to derive the endpoint, and the core barrel is imported by the browser bundle.
 import {
+  KEEPER_STOP_SEC,
   type KeptJob,
   keptJobsOf,
   type ProcSpec,
@@ -125,16 +126,8 @@ const STDERR_TAIL_BYTES = 4096;
 /** What every welcome says this keeper speaks: the protocol, `release` and `keep`. */
 const CAPABILITIES = [SESSIOND_V1, SESSIOND_RELEASE, SESSIOND_KEEP];
 
-/**
- * How long the service manager gives this keeper to stop before it
- * SIGKILLs the whole unit: no CawCo unit sets a stop timeout, so it is the
- * manager's default, 90 s ("DefaultTimeoutStopSec= ... default to 90 s in
- * the system manager and 90 s in the user manager",
- * https://www.freedesktop.org/software/systemd/man/latest/systemd-system.conf.html;
- * core run-captured.ts quotes it).
- */
-// @limit external: systemd's DefaultTimeoutStopSec, 90 s in the user manager (https://www.freedesktop.org/software/systemd/man/latest/systemd-system.conf.html)
-const STOP_TIMEOUT_MS = 90_000;
+/** How long the service manager gives this keeper to stop before it SIGKILLs the whole unit, as its unit says ({@link KEEPER_STOP_SEC}). */
+const STOP_TIMEOUT_MS = KEEPER_STOP_SEC * 1000;
 
 /**
  * What a drain needs after its grace, inside the stop timeout: the process
@@ -237,7 +230,7 @@ interface Proc {
   /** The spec's `cwd`, kept so a reattaching agent learns where this child runs. */
   cwd?: string;
   exitCode: number | null;
-  /** The jobs of its tree held for themselves since (`#keep`): out of its tree, whatever becomes of it. */
+  /** The jobs of its tree held for themselves since (`#keep`): out of its tree, whatever becomes of it. Of a job, that child's others. */
   gave: Proc[];
   /**
    * Its own cgroup's directory, when the keeper made it one ({@link
@@ -251,8 +244,9 @@ interface Proc {
    * Its tree mark: a value of its own in its environment
    * (`CAWCO_SESSIOND_TREE`), which everything it starts inherits and keeps
    * wherever it goes, a new session or process group and a new parent
-   * included (`survey`). A kept job has none: what it runs carries the
-   * mark of the child it left.
+   * included (`survey`). A kept job has none of its own: what it runs
+   * carries the mark of the child it left, which its jobs have once that
+   * child is over, and which counts for the last of them ({@link heldMark}).
    */
   mark: string | undefined;
   /** The command lines of its tree's processes that carry its mark, by pid, as the last marked reading that found any read them: what its sweep names. */
@@ -273,6 +267,8 @@ interface Proc {
   stderr: Buffer;
   /** How many bytes of its stderr came before {@link Proc.stderr}'s and were cut. */
   stderrCut: number;
+  /** A job told to end (`#signal`): what the mark still finds of it ends too. */
+  told: boolean;
   /**
    * Every process this child was seen to have started, by pid, with its start
    * time: read when the child is asked to end or signalled, while it is still
@@ -945,7 +941,10 @@ export class SessiondServer {
    * With cgroups each gets one of its own, and what the child's holds is
    * its tree as before; without, the child's tree is read less its jobs'
    * ({@link survey}). All of them or none: a job that is not `procId`'s, or
-   * can't be moved, refuses the whole, and nothing was taken out.
+   * can't be moved, refuses the whole, and nothing was taken out. One that
+   * ended on the way here is no refusal, which would end the others with the
+   * child: it is held as they are, with what of its process group still
+   * runs, and told ended at the next look ({@link #lookAtJobs}).
    */
   async #keep(
     commandId: string,
@@ -964,12 +963,16 @@ export class SessiondServer {
     }
     const table = await processTable(true);
     await survey(proc, table);
+    // Read after the tree: one that ended between the two is in neither.
+    const running = jobs.every((job) => proc.tree.get(job.pid) === job.started)
+      ? undefined
+      : new Set((await processTable()).map((row) => row.pid));
     const held: Proc[] = [];
     for (const job of jobs) {
       if (
         this.#procs.has(job.procId) ||
         job.pid === proc.pid ||
-        proc.tree.get(job.pid) !== job.started
+        (proc.tree.get(job.pid) !== job.started && running?.has(job.pid))
       ) {
         return ack(
           commandId,
@@ -985,8 +988,14 @@ export class SessiondServer {
       });
     }
     try {
+      // Every job's own process first: what it starts from then on starts in
+      // its group, a daemon it lets go of among them, which no later reading
+      // could tell for its own.
       for (const one of held) {
-        await this.#ownGroupFor(one);
+        await this.#openGroupFor(one);
+      }
+      for (const one of held) {
+        await this.#gatherTree(one, proc.cgroup);
       }
     } catch (error) {
       await Promise.all(held.map((one) => putBack(one, proc)));
@@ -1009,13 +1018,8 @@ export class SessiondServer {
     return ack(commandId, "applied");
   }
 
-  /**
-   * A kept job in a cgroup of its own, where this keeper makes them: every
-   * process of its tree moved, read again until a reading finds none that
-   * was not, as one may fork between the reading and its move. What put
-   * itself in a cgroup elsewhere stays there (core child-tree.ts `treeOf`).
-   */
-  async #ownGroupFor(job: Proc): Promise<void> {
+  /** A cgroup of its own for a kept job, where this keeper makes them, with the job's own process in it. */
+  async #openGroupFor(job: Proc): Promise<void> {
     if (!this.#children) {
       return;
     }
@@ -1029,6 +1033,25 @@ export class SessiondServer {
     );
     const from = job.cgroup;
     job.group = group.path;
+    job.cgroup = group.cgroup;
+    this.#watchGroup(group, job);
+    if (within(await cgroupOf(job.pid), from)) {
+      await joinGroup(group.path, job.pid);
+    }
+  }
+
+  /**
+   * What a kept job started, moved from its session's cgroup (`from`) to the
+   * job's own: every process of its tree, read again until a reading finds
+   * none that was not moved, as one may fork between the reading and its
+   * move. What put itself in a cgroup elsewhere stays there (core
+   * child-tree.ts `treeOf`).
+   */
+  async #gatherTree(job: Proc, from: string | undefined): Promise<void> {
+    const { group } = job;
+    if (!group) {
+      return;
+    }
     const moved = new Set<string>();
     for (;;) {
       const tree = await treeOf(
@@ -1038,12 +1061,9 @@ export class SessiondServer {
       job.tree = tree;
       const left: number[] = [];
       for (const [pid, started] of tree) {
-        const at = await cgroupOf(pid);
         if (
           !moved.has(`${pid}@${started}`) &&
-          from !== undefined &&
-          at !== undefined &&
-          (at === from || at.startsWith(`${from}/`))
+          within(await cgroupOf(pid), from)
         ) {
           moved.add(`${pid}@${started}`);
           left.push(pid);
@@ -1053,11 +1073,24 @@ export class SessiondServer {
         break;
       }
       for (const pid of left) {
-        await joinGroup(group.path, pid);
+        await joinGroup(group, pid);
       }
     }
-    job.cgroup = group.cgroup;
-    this.#watchGroup(group, job);
+  }
+
+  /** One look at a kept job: over once nothing of it runs; what is left of one told to end, and only its mark still finds, is killed. */
+  async #lookAt(job: Proc, table: TreeRow[]): Promise<void> {
+    if ((await survey(job, table)).length > 0) {
+      return;
+    }
+    const left = await unseen(job);
+    if (left.length === 0) {
+      this.#reap(job, null, null);
+    } else if (job.told && !job.group) {
+      for (const pid of left) {
+        signalPid(listedPid(pid), "SIGKILL");
+      }
+    }
   }
 
   /**
@@ -1075,12 +1108,7 @@ export class SessiondServer {
       (async () => {
         const table = await processTable();
         for (const job of running()) {
-          if (
-            (await survey(job, table)).length === 0 &&
-            (job.group ? await cgroupMembers(job.group) : []).length === 0
-          ) {
-            this.#reap(job, null, null);
-          }
+          await this.#lookAt(job, table);
         }
       })()
         .catch((error: unknown) => {
@@ -1140,6 +1168,7 @@ export class SessiondServer {
     if (!proc?.alive) {
       return ack(commandId, "failed", notAliveReason("signal", procId));
     }
+    proc.told ||= sig === "SIGTERM" || sig === "SIGKILL";
     return (sig === "SIGKILL" ? killTree(proc) : signalTree(proc, sig)).then(
       () => ack(commandId, "applied")
     );
@@ -1190,7 +1219,23 @@ export class SessiondServer {
    */
   async #sweep(proc: Proc): Promise<void> {
     const left = await treePids(proc);
+    // With no cgroup, its mark is all that finds a daemon one of its jobs
+    // starts from now on: it is theirs once what it left has ended, and
+    // that is known from this reading, by pid.
+    const mark = proc.child && !proc.group ? proc.mark : undefined;
+    const pass = (): void => {
+      for (const job of proc.gave) {
+        job.mark = mark;
+        job.gave = proc.gave.filter((other) => other !== job);
+      }
+    };
+    if (mark !== undefined && proc.gave.length > 0) {
+      proc.mark = undefined;
+    }
     if (left.length === 0) {
+      if (mark !== undefined) {
+        pass();
+      }
       return;
     }
     for (const pid of left) {
@@ -1208,11 +1253,17 @@ export class SessiondServer {
     );
     const timer = setTimeout(() => {
       this.#sweeps.delete(timer);
-      killTree(proc).catch((error: unknown) => {
-        console.error(
-          `[sessiond] ${proc.procId}: what it started could not be read for the kill: ${reasonOf(error)}`
-        );
-      });
+      killTree(proc)
+        .catch((error: unknown) => {
+          console.error(
+            `[sessiond] ${proc.procId}: what it started could not be read for the kill: ${reasonOf(error)}`
+          );
+        })
+        .finally(() => {
+          if (mark !== undefined) {
+            pass();
+          }
+        });
     }, SWEEP_GRACE_MS);
     this.#sweeps.add(timer);
   }
@@ -1590,7 +1641,7 @@ function send(conn: Conn, message: SessiondServerMessage): void {
 async function survey(proc: Proc, table: TreeRow[]): Promise<Pid[]> {
   // The jobs taken out of its tree, read first: what they run now is theirs.
   const apart = new Set<number>();
-  for (const job of proc.gave) {
+  for (const job of proc.child ? proc.gave : []) {
     if (job.alive) {
       for (const pid of await survey(job, table)) {
         apart.add(pid);
@@ -1600,6 +1651,7 @@ async function survey(proc: Proc, table: TreeRow[]): Promise<Pid[]> {
   proc.tree = await treeOf(
     {
       ...proc,
+      mark: heldMark(proc),
       // A kept job's own process is known by its start, as all of its tree
       // is: this keeper reaps no pid of it, so the number may be another's.
       alive: proc.alive && proc.child !== undefined,
@@ -1609,7 +1661,7 @@ async function survey(proc: Proc, table: TreeRow[]): Promise<Pid[]> {
     table
   );
   const named = table.flatMap((row) =>
-    row.command !== undefined && row.tree === proc.mark
+    row.command !== undefined && row.tree === heldMark(proc)
       ? [[row.pid, row.command] as const]
       : []
   );
@@ -1630,6 +1682,7 @@ const heldProc = (
   pid,
   mark,
   gave: [],
+  told: false,
   named: new Map(),
   tree: new Map(),
   ring: new SessionRing<string>(SESSIOND_RING_LINES),
@@ -1643,6 +1696,30 @@ const heldProc = (
   stderrCut: 0,
   ...(cwd === undefined ? {} : { cwd }),
 });
+
+/**
+ * The tree mark that counts for `proc`: a child's own, or for a kept job the
+ * one of the child it left, once no other job of that child runs. What
+ * carries it and hangs from none of them (a daemon one let go of) can't be
+ * told for the one's or the other's, so it stands until the last is over and
+ * ends with that one.
+ */
+const heldMark = (proc: Proc): string | undefined =>
+  proc.child || !proc.gave.some((job) => job.alive) ? proc.mark : undefined;
+
+/** What is still `job`'s that a reading without marks did not find: in its cgroup, or, with none, by the mark it holds. */
+const unseen = (job: Proc): Promise<number[]> => {
+  if (job.group) {
+    return cgroupMembers(job.group);
+  }
+  return heldMark(job) === undefined ? Promise.resolve([]) : readTree(job);
+};
+
+/** Whether a process at cgroup `at` is in `group` or below it. */
+const within = (at: string | undefined, group: string | undefined): boolean =>
+  at !== undefined &&
+  group !== undefined &&
+  (at === group || at.startsWith(`${group}/`));
 
 /** What `job` moved to a cgroup of its own, back in `from`'s: its keep was refused. */
 const putBack = async (job: Proc, from: Proc): Promise<void> => {

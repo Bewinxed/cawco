@@ -207,6 +207,8 @@ export interface ServiceSpec {
    * names in `Sockets=` ({@link SocketSpec}).
    */
   readonly sockets?: readonly SocketSpec[];
+  /** How long its stop may take before it is killed, in seconds: systemd `TimeoutStopSec=`, launchd `ExitTimeOut`. Absent, the machine's own default. */
+  readonly stopSec?: number;
   readonly wants: readonly string[];
   readonly workingDirectory: string;
 }
@@ -315,6 +317,12 @@ ${spec.sockets.map(plistSocket).join("\n")}
 `
     : ""
 }${
+  spec.stopSec === undefined
+    ? ""
+    : `  <key>ExitTimeOut</key>
+  <integer>${spec.stopSec}</integer>
+`
+}${
   spec.processType
     ? `  <key>ProcessType</key>
   <string>${spec.processType}</string>
@@ -382,7 +390,7 @@ ${
 Restart=${spec.restartOnSuccess ? "always" : "on-failure"}
 RestartSec=${spec.restartSec}${spec.oomContinue ? "\nOOMPolicy=continue" : ""}${
   spec.cpuWeight === undefined ? "" : `\nCPUWeight=${spec.cpuWeight}`
-}${
+}${spec.stopSec === undefined ? "" : `\nTimeoutStopSec=${spec.stopSec}`}${
   spec.delegate
     ? `\nDelegate=${spec.delegate.controllers}\nDelegateSubgroup=${spec.delegate.subgroup}`
     : ""

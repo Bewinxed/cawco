@@ -72,7 +72,7 @@ import {
   mcpGatewayPort,
 } from "@cawco/core/ports";
 import { runtimeVersion, standalone } from "@cawco/core/runtime";
-import { sessiondEndpointPath } from "@cawco/core/sessiond";
+import { KEEPER_STOP_SEC, sessiondEndpointPath } from "@cawco/core/sessiond";
 import { unhandled } from "@cawco/core/unhandled";
 import { serviceStatusWords } from "@cawco/core/words/service-status";
 import {
@@ -1001,6 +1001,7 @@ const servicesFor = (layout: Layout): Record<ServiceId, ServiceSpec> => {
       // unit is killed by the OOM killer, this is logged but the unit
       // continues running."
       oomContinue: true,
+      stopSec: KEEPER_STOP_SEC,
       // The keeper's children count against the unit's task limit, and a Bun
       // process that cannot create a thread aborts, taking every child with
       // it. With the pids controller delegated, the keeper keeps its children

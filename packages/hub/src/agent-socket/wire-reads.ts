@@ -41,6 +41,7 @@ export const registerAck = (
   unknownAccounts: string[] | undefined,
   sessions: CarrySessionRequest[],
   instances: string[],
+  ended: string[],
   machineCredential: string,
   sessionLimits: SessionLimits,
   hostsHub: boolean,
@@ -74,6 +75,7 @@ export const registerAck = (
     ...(unknownAccounts ? { unknownAccounts } : {}),
     sessions,
     instances,
+    ended,
     revokedCredentials,
   },
 });
