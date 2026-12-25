@@ -575,17 +575,20 @@ export const utilitySetter = Effect.fnUntraced(function* (
   );
 });
 
-/** Each stylesheet's bodies read, by its parse (kept while its modified time holds) and the design system that prints its `@apply`ed classes. */
-const sheetBodies = new WeakMap<CssNode, WeakMap<Tailwind, Candidate[]>>();
+/** Every declaration a stylesheet's style rules give, by the selector each one's rules make together. */
+type SheetBodies = ReadonlyMap<string, readonly Candidate[]>;
 
-/** Every declaration a stylesheet's style rules give, `@apply`ed classes as Tailwind prints them, each with its rules and group rules but its layer (a condition the page doesn't name); read once per version of the sheet. */
+/** Each stylesheet's bodies read, by its parse (kept while its modified time holds) and the design system that prints its `@apply`ed classes. */
+const sheetBodies = new WeakMap<CssNode, WeakMap<Tailwind, SheetBodies>>();
+
+/** What a stylesheet's style rules give, `@apply`ed classes as Tailwind prints them, each with its rules and group rules but its layer (a condition the page doesn't name); read once per version of the sheet, by selector: a pick asks of every side of every property it reads. */
 function sheetCandidates(
   tw: Tailwind,
   parse: CssParse,
   file: string
-): Candidate[] {
+): SheetBodies {
   const { root, text } = sheetAt(parse, file);
-  const byTw = sheetBodies.get(root) ?? new WeakMap<Tailwind, Candidate[]>();
+  const byTw = sheetBodies.get(root) ?? new WeakMap<Tailwind, SheetBodies>();
   sheetBodies.set(root, byTw);
   const kept = byTw.get(tw);
   if (kept) {
@@ -600,10 +603,13 @@ function sheetCandidates(
     { chain: [], groups: [], written: [] },
     candidates
   );
-  const read = candidates.map((one) => ({
-    ...one,
-    groups: one.groups.filter((group) => !LAYER.test(group)),
-  }));
+  const read = Map.groupBy(
+    candidates.map((one) => ({
+      ...one,
+      groups: one.groups.filter((group) => !LAYER.test(group)),
+    })),
+    ({ chain }) => wholeSelector(chain)
+  );
   byTw.set(tw, read);
   return read;
 }
@@ -624,14 +630,15 @@ export const ruleBodySetter = Effect.fnUntraced(function* (
   const { parse, tw, entry, longhand } = ask;
   const place = winnerPlaced(ask.winner);
   const utilities = yield* Effect.sync(() => utilitiesOf(parse, entry));
-  const there: { file: string; one: Candidate }[] = [];
+  const selector = wholeSelector(place.chain);
+  const there: { body: readonly Candidate[]; file: string; one: Candidate }[] =
+    [];
   for (const file of sheetOrder(entry)) {
-    const candidates = yield* Effect.sync(() =>
-      sheetCandidates(tw, parse, file)
-    );
-    for (const one of candidates) {
-      if (sameRules(one, place) && reaches(one.property, longhand)) {
-        there.push({ file, one });
+    const bodies = yield* Effect.sync(() => sheetCandidates(tw, parse, file));
+    const body = bodies.get(selector) ?? [];
+    for (const one of body) {
+      if (reaches(one.property, longhand) && sameRules(one, place)) {
+        there.push({ body, file, one });
       }
     }
   }
@@ -646,7 +653,7 @@ export const ruleBodySetter = Effect.fnUntraced(function* (
     last.one,
     // At its place as the file nests it, which the page's build may have taken out.
     { ...place, chain: last.one.chain, groups: last.one.groups },
-    sheetCandidates(tw, parse, last.file),
+    last.body,
     last.file,
     [],
     0
