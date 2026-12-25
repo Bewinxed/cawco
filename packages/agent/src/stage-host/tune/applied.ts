@@ -23,7 +23,7 @@ import {
   sheetOrder,
 } from "./css-source";
 import type { StyleBlock } from "./source";
-import { reaches, type Tailwind, writtenBy } from "./tailwind";
+import { reaches, type Tailwind, writtenPlainly } from "./tailwind";
 import { sourceText } from "./text";
 
 const STYLED = /\.(?:svelte|vue|astro|css|pcss|postcss|scss|less)$/u;
@@ -152,7 +152,7 @@ function beneathOf(
   if (
     tw &&
     others.some((each) =>
-      (writtenBy(tw, each) ?? []).some(({ property }) =>
+      writtenPlainly(tw, each).some(({ property }) =>
         setsOne(property, longhands)
       )
     )
