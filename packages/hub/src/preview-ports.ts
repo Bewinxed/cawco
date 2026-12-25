@@ -17,7 +17,7 @@ import {
 } from "@cawco/core/words/preview-ports";
 import { problem } from "elysia";
 import { FLEET_PORTS, PREVIEW_PORTS, PREVIEW_PORTS_TEXT } from "./config";
-import { isLoadOrigin, type PreviewsDb } from "./db/previews";
+import { isLoadOrigin, originOfKey, type PreviewsDb } from "./db/previews";
 import { SESSION_PASS_MS } from "./preview-access";
 import { HOP } from "./preview-origin";
 
@@ -59,9 +59,9 @@ export function createPreviewPorts({
 }: PreviewPortsEnv) {
   /** Ports the preview server found another program holding, and when it last did. */
   const elsewhere = new Map<number, number>();
-  /** Each load's own origin whose page hasn't arrived ({@link ARRIVES_MS}), by when it took its port. */
+  /** Each artifact's origin, one load's own or a Preview's in a page, whose page hasn't arrived ({@link ARRIVES_MS}), by when it took its port. */
   const coming = new Map<string, number>();
-  /** Origin `key` just took its port: where it is one load's own, its page is on its way. */
+  /** Origin `key` just took its port: an artifact's, its page is on its way. One a project's or a session's pages share is only where they keep their files, which they do without. */
   const comes = (key: string): void => {
     const now = Date.now();
     for (const [one, since] of coming) {
@@ -69,7 +69,7 @@ export function createPreviewPorts({
         coming.delete(one);
       }
     }
-    if (isLoadOrigin(key)) {
+    if (originOfKey(key) !== null) {
       coming.set(key, now);
     }
   };
@@ -200,9 +200,11 @@ export function createPreviewPorts({
   /**
    * The one way an origin gets its port, at the hub's start and on demand:
    * a move is saved and said in one line, and the preview server stands
-   * its listener on it.
+   * its listener on it. `loads`: a page is about to load there, so the port
+   * is its own until it comes ({@link onItsWay}); one only told to a screen
+   * holds none back.
    */
-  const open = (key: string) => {
+  const open = (key: string, loads = false) => {
     if (!listens) {
       return problem(503, {
         code: "preview-no-listener",
@@ -245,7 +247,9 @@ export function createPreviewPorts({
     }
     // Its next bind says whether another program still holds it.
     elsewhere.delete(port);
-    comes(key);
+    if (loads) {
+      comes(key);
+    }
     moved();
     return port;
   };

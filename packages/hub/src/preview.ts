@@ -377,8 +377,8 @@ export function createPreviewListeners(
   });
 
   /** Origin `key`'s address: its port, taken when it has none; refused as preview-ports.ts `open` refuses. */
-  const address = (key: string) => {
-    const port = ports.open(key);
+  const address = (key: string, loads = false) => {
+    const port = ports.open(key, loads);
     if (port instanceof ElysiaStatus) {
       return port;
     }
@@ -468,7 +468,7 @@ export function createPreviewListeners(
       }
     },
 
-    address,
+    address: (key: string) => address(key),
 
     /**
      * Origin `key`'s address once its listener stands on its port: a port
@@ -482,7 +482,7 @@ export function createPreviewListeners(
       for (;;) {
         const stands = db.ports().some((row) => row.key === key);
         const answer = stands ? null : server.stood();
-        const named = address(key);
+        const named = address(key, true);
         if (named instanceof ElysiaStatus || answer === null) {
           return named;
         }
