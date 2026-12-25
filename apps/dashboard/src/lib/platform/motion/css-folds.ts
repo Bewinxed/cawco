@@ -10,8 +10,8 @@
  */
 const HEIGHTS = new Set(["grid-template-rows", "margin-top"]);
 
-/** Each element a track is moving, and its runs. */
-const running = new Map<HTMLElement, CSSTransition[]>();
+/** Each element a track is moving, and its runs: weakly, since one taken off the page with its fold still running says its end to no one here. */
+const running = new WeakMap<HTMLElement, CSSTransition[]>();
 
 interface Hearer {
   /** It moves no more, or turned back: what it set out from is where it stands. */

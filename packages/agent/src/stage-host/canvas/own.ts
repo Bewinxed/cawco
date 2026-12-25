@@ -48,6 +48,7 @@ import type {
   ModuleRunnerTransportHandlers,
 } from "vite/module-runner";
 import { askedPlace } from "./asked-place";
+import { copyStands, RUNNER_CODE } from "./left-behind";
 
 /** The Vite module the stage serves as `cawco:stage/module-runner.js`. */
 export type RunnerModule = typeof import("vite/module-runner");
@@ -65,6 +66,8 @@ interface OwnLoads {
   pageModule: PageModule;
   /** Vite's runner, loaded the first time a section needs one. */
   runnerModule: () => Promise<RunnerModule>;
+  /** The width's window its stories draw in. */
+  win: Window & typeof globalThis;
 }
 
 /** The page's one instance of a module, by its address on the stage (page.ts `FrameEntry`). */
@@ -79,7 +82,8 @@ export interface OwnModules {
    * the release this answers, called once that mount is down: each module's
    * `import.meta.hot.dispose` is run, as Vite runs it for a module it
    * replaces, so what a module started (the hub's socket, its timers) ends
-   * with the story, and the runner is closed. Evaluated for each mount
+   * with the story, and the runner is closed; what they left on the window
+   * goes too (left-behind.ts). Evaluated for each mount
    * alone: a press may have written any of them, and a `beforeEach` writes
    * only some.
    */
@@ -88,8 +92,6 @@ export interface OwnModules {
   modules: Map<string, Record<string, unknown>>;
 }
 
-/** Where a runner's code names itself ({@link ownPlace}): served by nothing, read back by the page. */
-const RUNNER_CODE = "/@cawco/runner/";
 /**
  * Vite's HMR stamp on an address, and its `?import` (what its import
  * analysis adds to an `import()` of an expression, `__vite__injectQuery`):
@@ -414,7 +416,7 @@ function runnerOf(
 export async function ownModulesOf(
   file: string,
   stories: readonly string[],
-  { answer: asked, pageModule, runnerModule }: OwnLoads
+  { answer: asked, pageModule, runnerModule, win }: OwnLoads
 ): Promise<OwnModules | null> {
   const [answer] = await Promise.all([
     asked,
@@ -440,25 +442,31 @@ export async function ownModulesOf(
       ];
     })
   );
-  /** Every runner that stands, each a mount's. */
-  const runners = new Set<ModuleRunner>();
+  /** Every runner that stands, each a mount's, and what says it no longer does. */
+  const runners = new Map<ModuleRunner, () => void>();
   const modules = new Map<string, Record<string, unknown>>();
   const end = async (runner: ModuleRunner) => {
-    if (!runners.delete(runner)) {
+    const gone = runners.get(runner);
+    if (!gone) {
       return;
     }
+    runners.delete(runner);
     const { hmrClient } = runner;
-    for (const [path, dispose] of hmrClient?.disposeMap ?? []) {
-      await dispose(hmrClient?.dataMap.get(path) ?? {});
+    try {
+      for (const [path, dispose] of hmrClient?.disposeMap ?? []) {
+        await dispose(hmrClient?.dataMap.get(path) ?? {});
+      }
+      await runner.close();
+    } finally {
+      gone();
     }
-    await runner.close();
   };
   const close = async () => {
-    await Promise.all([...runners].map(end));
+    await Promise.all([...runners.keys()].map(end));
   };
   const fresh = async (story: string) => {
     const runner = runnerOf(vite, codes, prefix, pageModule);
-    runners.add(runner);
+    runners.set(runner, copyStands(win));
     try {
       const module = await runner.import(entry);
       modules.set(story, module);
