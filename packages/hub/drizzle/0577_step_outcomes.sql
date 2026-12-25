@@ -1,0 +1,1 @@
+ALTER TABLE `session_plan_steps` ADD `outcome` text;

@@ -168,6 +168,7 @@ const stepsOf = (tx: Reader, instanceId: string): KeptStep[] => {
         ...(row.waitsOn === null ? {} : { waitsOn: row.waitsOn }),
         ...(row.waitsUntil === null ? {} : { waitsUntil: row.waitsUntil }),
         ...(row.words === null ? {} : { words: row.words }),
+        ...(row.outcome === null ? {} : { outcome: row.outcome }),
         ...(on ? { comments: on } : {}),
       };
     });
@@ -301,6 +302,7 @@ const writeSteps = (
           waitsOn: step.waitsOn ?? null,
           waitsUntil: step.waitsUntil ?? null,
           words: step.words ?? null,
+          outcome: step.outcome ?? null,
         }))
       )
       .run();

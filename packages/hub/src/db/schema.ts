@@ -6052,6 +6052,8 @@ export const sessionPlanSteps = sqliteTable(
     waitsUntil: text("waits_until"),
     /** A note step's own words (core plan.ts `isNoteStep`); null on a step that names a task or a to-do. */
     words: text("words"),
+    /** What came of it, in the session's words (core plan.ts `KeptStep.outcome`); null: it said none. */
+    outcome: text("outcome"),
   },
   (table) => [
     primaryKey({ columns: [table.instanceId, table.position] }),

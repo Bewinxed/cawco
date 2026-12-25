@@ -102,6 +102,14 @@ export interface KeptStep {
   depth: number;
   /** The record it names, by handle: unique in its plan. */
   id: string;
+  /**
+   * What came of it, in the session's words (`todo_write`'s `outcome`),
+   * written with `completed`. A step done without the session's word (the
+   * person's tick, a task's stage, a to-do ticked elsewhere) has none. Read
+   * it with {@link PlanStep.status}: a record not done yet, or opened again,
+   * leaves the step open with its outcome still on it.
+   */
+  outcome?: string;
   priority?: PlanStepPriority;
   /** As the session wrote it; a done record reads `completed` whatever it says. */
   status: PlanStepStatus;

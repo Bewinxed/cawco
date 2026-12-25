@@ -23,6 +23,8 @@
  * it no more ({@link Plans.needsMoved}).
  * The person's comments stay on the step naming the same record, wherever
  * it stands, else on the plan as orphaned comments ({@link keepComments}).
+ * What the session said came of a step stays on it through its later writes
+ * while the step stays done ({@link keepOutcomes}).
  * A step's wait is a task's wait (wait-targets.ts), read by the hub's one
  * resolver (task-waits.ts `settled`); its end (settled, flagged, or its
  * deadline passed) wakes the session and takes it off the step, which is
@@ -148,6 +150,52 @@ const keepComments = (
     steps,
     orphaned: [...byRecord].map(([step, comments]) => ({ step, comments })),
   };
+};
+
+/**
+ * Whether a step the session had completed (`old`) is still done as it
+ * writes its steps again: a to-do by its tick, whatever the write says (one
+ * written open unticks nothing); a note by its own status, before and now; a
+ * task by its stage or the session's word, since its stage may move later.
+ */
+const stillDone = (
+  old: KeptStep,
+  written: WrittenStep,
+  read: PlanStep
+): boolean => {
+  if (read.todo) {
+    return read.status === "completed";
+  }
+  if (isNoteStep(old.id)) {
+    return old.status === "completed" && written.status === "completed";
+  }
+  return read.status === "completed" || written.status === "completed";
+};
+
+/**
+ * What came of each step, through a write that leaves it out: the outcome
+ * the step naming the same record had, while it is done still
+ * ({@link stillDone}). One opened again since is new work, so its old
+ * outcome goes. `read`: the written steps as their records stand before the
+ * write ticks any.
+ */
+const keepOutcomes = (
+  before: readonly KeptStep[],
+  written: readonly WrittenStep[],
+  read: readonly PlanStep[]
+): WrittenStep[] => {
+  const had = new Map(before.map((step) => [step.id, step]));
+  const now = new Map(read.map((step) => [step.id, step]));
+  return written.map((step) => {
+    const old = had.get(step.id);
+    const stands = now.get(step.id);
+    return !step.outcome &&
+      old?.outcome &&
+      stands &&
+      stillDone(old, step, stands)
+      ? { ...step, outcome: old.outcome }
+      : step;
+  });
 };
 
 /** A task as a plan reads it: its view, or null once it is gone from the board. */
@@ -1044,6 +1092,8 @@ export const createPlans = (deps: PlansDeps) => {
      * none on its board is refused, naming it. A to-do whose step it
      * completes is ticked, as the session. The person's comments stay on the
      * step naming the same record, else on the plan ({@link keepComments});
+     * an outcome the write leaves out stays on its step while that is done
+     * ({@link keepOutcomes});
      * an artifact asked at work on the plan stays held by its ask (needs.ts
      * `planHolds`), whatever the steps become. A write that would undo a
      * change the person made since the session last wrote its steps is
@@ -1079,7 +1129,11 @@ export const createPlans = (deps: PlansDeps) => {
       if (ticked) {
         return ticked;
       }
-      const kept = keepComments(before, plan?.orphanedComments ?? [], steps);
+      const kept = keepComments(
+        before,
+        plan?.orphanedComments ?? [],
+        keepOutcomes(before, steps, read)
+      );
       db.putSessionSteps(row.id, kept.steps, kept.orphaned);
       deps.waitsWritten(row.id);
       const settled = await settle(row.id);

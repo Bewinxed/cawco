@@ -63293,6 +63293,10 @@
             "description": "The record it names, by handle: unique in its plan.",
             "type": "string"
           },
+          "outcome": {
+            "description": "What came of it, in the session's words (`todo_write`'s `outcome`),\nwritten with `completed`. A step done without the session's word (the\nperson's tick, a task's stage, a to-do ticked elsewhere) has none. Read\nit with {@link PlanStep.status}: a record not done yet, or opened again,\nleaves the step open with its outcome still on it.",
+            "type": "string"
+          },
           "priority": {
             "$ref": "#/components/schemas/PlanStepPriority"
           },
