@@ -1,24 +1,3 @@
-<script lang="ts" module>
-  import type { ArtifactKind } from "@cawco/core/artifact-kinds";
-  import type { Component } from "svelte";
-  import {
-    IconArtifactCanvas,
-    IconArtifactPage,
-    IconArtifactSheet,
-    IconGlobe,
-    IconWindow,
-  } from "#lib/icons.js";
-
-  // ArtifactMenu's GLYPHS.
-  const GLYPHS: Record<ArtifactKind, Component> = {
-    page: IconArtifactPage,
-    canvas: IconArtifactCanvas,
-    preview: IconWindow,
-    component: IconArtifactSheet,
-    browser: IconGlobe,
-  };
-</script>
-
 <script lang="ts">
   import { reasonShort } from "@cawco/core/artifact-needs";
   import { shortSha } from "@cawco/core/short-id";
@@ -42,6 +21,7 @@
   import { theme } from "#lib/theme.svelte.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   import { thumbnailUrl } from "../artifact-api";
+  import { ARTIFACT_GLYPH } from "../artifact-glyph";
   import { sessionLabel } from "../session-name";
   import type { ArtifactCard } from "./files.svelte";
 
@@ -64,7 +44,7 @@
   } = $props();
 
   const artifact = $derived(card.artifact);
-  const Glyph = $derived(GLYPHS[artifact.kind]);
+  const Glyph = $derived(ARTIFACT_GLYPH[artifact.kind]);
   const age = $derived(formatAgeShort(Date.parse(artifact.createdAt)));
   /** Its picture didn't load: the card is its glyph in the well. */
   let broken = $state(false);
