@@ -499,6 +499,12 @@ export interface DamagedRecordReport {
   /** The session it is a record of (its wake-ups), when it is one session's. */
   instanceId?: string;
   reason: string;
+  /**
+   * It is one of the fleet's rules files, and what is in force on the machine
+   * meanwhile: the rules it held, written again (`kept`), or none, and starts
+   * wait for the hub to send them (`hub`).
+   */
+  rules?: "hub" | "kept";
   /** The workspace it is a record of (`create.json`, `accounts.json`, `boundary.json`), when it is one workspace's. */
   workspaceId?: string;
 }
@@ -937,6 +943,8 @@ export interface MachineStatus {
    * connected or once it is offline.
    */
   reconnectingUntil?: number | null;
+  /** Its file of the fleet's rules was damaged, and what is in force there since ({@link DamagedRecordReport.rules}); absent while none was. */
+  rulesDamaged?: "hub" | "kept";
   /** `online` while the hub holds the machine's socket and it answered its welcome. */
   status: string;
 }

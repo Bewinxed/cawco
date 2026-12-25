@@ -19,6 +19,9 @@ const make = (machineName: (machineId: string) => string) => {
   /** Each connected machine's binary update state, as its daemon last said. */
   const binaryUpdateStates = new WatchedMap<string, BinaryUpdateState>();
 
+  /** What is in force on each machine whose rules files were damaged (damaged-rows.ts `rulesInForce`). */
+  const damagedRules = new WatchedMap<string, "hub" | "kept">();
+
   /**
    * Each connected machine's agent's hub ↔ agent contract, as its last
    * register said ({@link BuildInfo.protocol}); none for one that said none.
@@ -63,6 +66,7 @@ const make = (machineName: (machineId: string) => string) => {
   /** Forgets a machine a joining machine replaced: its update phase, what it speaks, its custody report. */
   const forget = (machineId: string): void => {
     binaryUpdateStates.delete(machineId);
+    damagedRules.delete(machineId);
     droppedPhases.delete(machineId);
     agentProtocols.delete(machineId);
     machineCustody.delete(machineId);
@@ -73,6 +77,7 @@ const make = (machineName: (machineId: string) => string) => {
     heardBinaryUpdate,
     machineCustody,
     binaryUpdateStates,
+    damagedRules,
     agentProtocols,
   };
 };

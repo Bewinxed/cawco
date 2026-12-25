@@ -6427,6 +6427,44 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/MachineStatusRulesDamaged`.
+    public enum MachineStatusRulesDamaged: OpenEnum {
+        case hub
+        case kept
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "hub": self = .hub
+            case "kept": self = .kept
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .hub: "hub"
+            case .kept: "kept"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.hub, .kept]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/MediaScheme`.
     public enum MediaScheme: OpenEnum {
         case dark

@@ -175,6 +175,7 @@ import { deriveTitleFromFirstMessage } from "@cawco/core/title";
 import { INSTALL_TOOL, LIST_TOOLS, type ToolStatus } from "@cawco/core/tools";
 import { saidIn } from "@cawco/core/transcript-rules";
 import { unhandled } from "@cawco/core/unhandled";
+import { fleetRulesWords } from "@cawco/core/words/fleet-rules";
 import { harnessWords } from "@cawco/core/words/harness";
 import {
   limitSentence,
@@ -201,6 +202,7 @@ import {
   Effect,
   Exit,
   Layer,
+  Schedule,
   Schema,
   Semaphore,
 } from "effect";
@@ -2578,6 +2580,7 @@ export class SessionSupervisor {
    */
   async #sweepIdle(): Promise<void> {
     const carried = [...this.#live.sessions];
+    detach(this.#fleet.lookAtRules(), "lookAtRules");
     if (this.#custodyState === "ready") {
       await dropStartedWith((instanceId) =>
         this.#live.sessions.has(instanceId)
@@ -2751,6 +2754,54 @@ export class SessionSupervisor {
   }
 
   /**
+   * A launch waits here until every file of the fleet's rules reads whole on
+   * its machine (fleet-converger.ts `rules`): it never starts without the
+   * fleet's hooks and denied tools. While the hub has yet to send them, the
+   * session's transcript says once why it waits, as for the machine's room
+   * ({@link #roomForStart}), and a stop ends the wait the same way.
+   */
+  async #rulesForStart(
+    instanceId: string,
+    harness: HarnessKind
+  ): Promise<void> {
+    const { owed, whole } = this.#fleet.rules();
+    if (owed) {
+      console.info(
+        `[session] ${instanceId}: start waits for the fleet's rules`
+      );
+      this.#sayWaiting(instanceId, harness, fleetRulesWords.startWaits(owed));
+    }
+    const asked = Effect.sync(() => this.#fleet.rules()).pipe(
+      Effect.repeat(Schedule.spaced(ROOM_POLL_MS))
+    );
+    await runPromise(
+      cuttable(
+        this.#roomWaits,
+        instanceId,
+        Effect.raceFirst(
+          fromPromise(() => whole),
+          asked
+        )
+      )
+    );
+  }
+
+  /** Why `instanceId`'s start waits, in its transcript ({@link ROOM_HELD}). */
+  #sayWaiting(instanceId: string, harness: HarnessKind, content: string): void {
+    this.sink({
+      kind: "frame",
+      instanceId,
+      harness,
+      message: noticeMessage({
+        subtype: ROOM_HELD,
+        uuid: `room-${crypto.randomUUID()}`,
+        timestamp: new Date().toISOString(),
+        content,
+      }),
+    });
+  }
+
+  /**
    * A launch waits here while its machine's room on memory fails (agent
    * machine-room.ts `measureMemoryRoom`: Linux's memory available and the
    * room under the memory limit above the cgroup the current keeper starts
@@ -2774,17 +2825,7 @@ export class SessionSupervisor {
     }
     const began = Date.now();
     console.info(`[session] ${instanceId}: start waits: ${room.words}`);
-    this.sink({
-      kind: "frame",
-      instanceId,
-      harness,
-      message: noticeMessage({
-        subtype: ROOM_HELD,
-        uuid: `room-${crypto.randomUUID()}`,
-        timestamp: new Date().toISOString(),
-        content: roomHeldSentence(room.words),
-      }),
-    });
+    this.#sayWaiting(instanceId, harness, roomHeldSentence(room.words));
     // Measured every ROOM_POLL_MS after the last measure ended, until there
     // is room; a stop cuts it, and the start fails with the stop's words.
     const roomMade = Effect.sleep(ROOM_POLL_MS).pipe(
@@ -3200,6 +3241,7 @@ export class SessionSupervisor {
       // A launch waits for the machine's memory before anything of it
       // starts, its grant included; a reattach starts nothing.
       if (!payload.reattachOnly) {
+        await this.#rulesForStart(instanceId, kind);
         await this.#roomForStart(instanceId, kind);
       }
       // A launch runs on what the hub grants it now, as its process starts,

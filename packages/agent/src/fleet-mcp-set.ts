@@ -18,8 +18,8 @@ import {
   MCP_NEEDS_SIGN_IN,
 } from "@cawco/core/fleet";
 import { fleetMcpSetFile } from "@cawco/core/paths/fleet";
-import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { placeSetAt } from "./fleet-place-set";
+import { readRules, rulesWhole, writeRules } from "./fleet-rules-file";
 import { FleetMcpSetShape } from "./stored-shapes";
 
 export interface FleetMcpSet {
@@ -37,17 +37,20 @@ export interface FleetMcpSet {
 
 const EMPTY: FleetMcpSet = { servers: {}, signedOut: [] };
 
-/** The set the last sync wrote; none before the first, or when it cannot be read (said on the log). */
+/** The set's file read: a throw for one that can't be (fleet-rules-file.ts). */
+export const mcpSetStored = () =>
+  readRules(fleetMcpSetFile(), FleetMcpSetShape.unwrap().partial(), "lost");
+
+/** The set the last sync wrote; none before the first, or while one that can't be read is written again (fleet-rules-file.ts). */
 export const readFleetMcpSet = async (): Promise<FleetMcpSet> => {
   try {
-    const stored = await readRecord(
-      fleetMcpSetFile(),
-      FleetMcpSetShape.unwrap().partial()
-    );
-    return { ...EMPTY, ...stored };
+    return {
+      ...EMPTY,
+      ...(await mcpSetStored()),
+    };
   } catch (error) {
     console.warn(
-      `[fleet] ${fleetMcpSetFile()} was not read, so sessions load no fleet MCP server: ${error instanceof Error ? error.message : String(error)}`
+      `[fleet] sessions load no fleet MCP server: ${error instanceof Error ? error.message : String(error)}`
     );
     return EMPTY;
   }
@@ -61,7 +64,7 @@ export const signedOutOf = (rows: readonly FleetMcpServer[]): string[] =>
 
 /** The set, written whole. */
 export const writeFleetMcpSet = (set: FleetMcpSet): Promise<void> =>
-  writeStateFile(fleetMcpSetFile(), JSON.stringify(set, null, 2));
+  writeRules(fleetMcpSetFile(), set);
 
 /**
  * `names` apart by the set's sign-in marks: the ones a harness reads, and
@@ -95,10 +98,13 @@ export const within = (cwd: string, folder: string): boolean =>
  */
 export const fleetMcpAt = async (
   cwd: string
-): Promise<Record<string, FleetMcpConfig>> => ({
-  ...(await readFleetMcpSet()).servers,
-  ...(await placeSetAt(cwd))?.mcp,
-});
+): Promise<Record<string, FleetMcpConfig>> => {
+  await rulesWhole();
+  return {
+    ...(await readFleetMcpSet()).servers,
+    ...(await placeSetAt(cwd))?.mcp,
+  };
+};
 
 /**
  * {@link fleetMcpAt} as a harness that takes a server in place loads it:
@@ -112,6 +118,7 @@ export const fleetMcpAt = async (
 export const loadedMcpAt = async (
   cwd: string
 ): Promise<Record<string, FleetMcpConfig>> => {
+  await rulesWhole();
   const { servers, signedOut } = await readFleetMcpSet();
   const place = await placeSetAt(cwd);
   const placed = place?.mcp ?? {};

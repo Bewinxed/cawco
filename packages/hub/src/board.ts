@@ -72,7 +72,7 @@ interface BoardDeps {
   machinePresence: HandoverState["Service"]["machinePresence"];
   machines: Pick<
     MachineRuntime["Service"],
-    "agentProtocols" | "binaryUpdateStates" | "machineCustody"
+    "agentProtocols" | "binaryUpdateStates" | "damagedRules" | "machineCustody"
   >;
   registry: RegistryShape;
 }
@@ -166,7 +166,12 @@ const make = ({
   laws,
   lifetime,
   machinePresence,
-  machines: { agentProtocols, binaryUpdateStates, machineCustody },
+  machines: {
+    agentProtocols,
+    binaryUpdateStates,
+    damagedRules,
+    machineCustody,
+  },
   registry,
 }: BoardDeps): BoardShape => {
   /* ---- what each entry is laid from ---- */
@@ -534,6 +539,12 @@ const make = ({
 
   /* ---- machines ---- */
 
+  /** What its status says of a damaged rules file. */
+  const rulesOf = (machineId: string): Pick<MachineStatus, "rulesDamaged"> => {
+    const rulesDamaged = damagedRules.get(machineId);
+    return rulesDamaged ? { rulesDamaged } : {};
+  };
+
   /** A machine's live status ({@link MachineStatus}); undefined when the hub knows none. */
   const statusOf = (machineId: string): MachineStatus | undefined => {
     const lastSeenAt = db.machineSeen(machineId);
@@ -572,6 +583,7 @@ const make = ({
       status: online ? "online" : "offline",
       lostAt: keepersNow().machines.lostAt(machineId),
       ...(update ? { binaryUpdate: update } : {}),
+      ...rulesOf(machineId),
       ...(kept
         ? { lastBinaryUpdate: { seenAt: kept.lastSeenAt, state: kept.state } }
         : {}),
@@ -1077,6 +1089,7 @@ const make = ({
     heldSessions.hear((id) => sessionsMoved([id]));
     machineCustody.hear(machineStatusMoved);
     binaryUpdateStates.hear(machineStatusMoved);
+    damagedRules.hear(machineStatusMoved);
     agentProtocols.hear(machineStatusMoved);
     previewTargets.hear(() => listMoved("previews"));
   };

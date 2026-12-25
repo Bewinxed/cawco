@@ -60,7 +60,7 @@ import { writeStateFile } from "@cawco/core/state-file";
 import { Effect, Schema } from "effect";
 import { runPromise } from "../daemon-runtime";
 import { heldSkills, memoryState, syncMemory, syncSkillFiles } from "../fleet";
-import { hookStatesInSet, readFleetHarnessSet } from "../fleet-harness-set";
+import { hookStatesInSet, syncedHarnessSet } from "../fleet-harness-set";
 import { readFleetMemory } from "../fleet-memory";
 import type { FleetPart } from "../fleet-parts";
 import { placeSets } from "../fleet-place-set";
@@ -270,7 +270,7 @@ export const agyFleetHoldings = async (): Promise<FleetHoldings> => {
 /** Each fleet hook as CawCo runs it on Antigravity: from the harness set and the places' files, as last written; what it cannot run, unsupported. */
 export const agyFleetHooks = async (): Promise<
   Record<string, FleetItemState>
-> => hookStatesInSet("agy", await readFleetHarnessSet(), await placeSets());
+> => hookStatesInSet("agy", await syncedHarnessSet(), await placeSets());
 
 /** What Antigravity has of what CawCo last put on it, unchanged. */
 export const agyFleetStatus = async (): Promise<FleetSyncReport> => {

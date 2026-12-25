@@ -982,7 +982,7 @@ interface MachineException {
  * What is wrong with a machine, in a word or two; `null` when nothing is.
  * Read in this order, the first that says something: unreachable; its sync
  * (until one lands it knows no fleet denials and starts nothing, whatever
- * its harnesses say); its harness CLIs refused; its sign-ins; its build
+ * its harnesses say); its rules file damaged; its harness CLIs refused; its sign-ins; its build
  * behind the hub's; the fleet rows it could not apply. All but its status
  * and build are its verdict ({@link machineVerdict}): the served board's until the
  * socket's first snapshot, made from its own row after.
@@ -1002,6 +1002,7 @@ function exceptionOf(
     machineVerdict(machine, Date.now(), dueValue(syncWordsOver(machine)));
   return (
     verdict.sync ??
+    verdict.rules ??
     verdict.blocked ??
     verdict.signIn ??
     (buildConvergence(machine.build, boardStore.hubBuild) === "behind"

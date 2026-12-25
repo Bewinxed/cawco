@@ -167,7 +167,7 @@ import {
 import { harnessMcpUrl } from "../delegation";
 import { fleetOwnTools, sessionFleetDenials } from "../denied-tools";
 import { memoryState, syncMemory } from "../fleet";
-import { hookStatesInSet, readFleetHarnessSet } from "../fleet-harness-set";
+import { hookStatesInSet, syncedHarnessSet } from "../fleet-harness-set";
 import { apartSignedOut, readFleetMcpSet, signedOutOf } from "../fleet-mcp-set";
 import type { FleetPart } from "../fleet-parts";
 import { placeSets } from "../fleet-place-set";
@@ -7378,7 +7378,7 @@ class OpencodeHarness implements Harness<"opencode"> {
   async fleetHooks(): Promise<Record<string, FleetItemState>> {
     return hookStatesInSet(
       "opencode",
-      await readFleetHarnessSet(),
+      await syncedHarnessSet(),
       await placeSets()
     );
   }
