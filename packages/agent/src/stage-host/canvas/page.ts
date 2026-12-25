@@ -39,7 +39,8 @@ import type { StageMeasuring } from "@cawco/core/stage-measure";
 import { shellWords } from "@cawco/core/words/shell";
 import { onPaneAway, paneAway } from "./away";
 import type { StoryBody } from "./body";
-import type { deltaOf } from "./measure";
+import { stageScroll } from "./held-scroll";
+import { type deltaOf, keyframeEffectOf } from "./measure";
 import type { OwnModules, RunnerModule } from "./own";
 import type { PageStyle } from "./page-style";
 import type { PseudoState, Rewrite } from "./pseudo";
@@ -519,22 +520,56 @@ function heldAtEnd(run: Animation): () => void {
   };
 }
 
+/** Each element of `root` that is scrolled, in its open shadow roots too, and how far. */
+function scrolledIn(
+  root: Document | ShadowRoot
+): { el: Element; left: number; top: number }[] {
+  return [...root.querySelectorAll("*")].flatMap((el) => {
+    const { scrollLeft: left, scrollTop: top } = el;
+    return [
+      ...(left === 0 && top === 0 ? [] : [{ el, left, top }]),
+      ...(el.shadowRoot ? scrolledIn(el.shadowRoot) : []),
+    ];
+  });
+}
+
 /**
  * What `read` answers with each of `runs` at its end, read in this task and
  * put back where it stood before the browser draws or says anything of it:
- * where a motion takes what it moves, known from its first frame.
+ * where a motion takes what it moves, known from its first frame. Every
+ * scroller stands where it stood too: laid out at the end of a motion that
+ * shortens what it holds, or that gives it more room, the browser moves it
+ * up to the end of what is left, and leaves it there.
  */
 export function atEnd<Read>(
   runs: readonly Animation[],
   read: () => Read
 ): Read {
-  const back = runs.map(heldAtEnd);
-  try {
+  if (runs.length === 0) {
     return read();
+  }
+  const docs = new Set(
+    runs.flatMap((run) => keyframeEffectOf(run)?.target?.ownerDocument ?? [])
+  );
+  const scrolled = [...docs].flatMap(scrolledIn);
+  const back = runs.map(heldAtEnd);
+  let moved: typeof scrolled = [];
+  try {
+    const answer = read();
+    moved = scrolled.filter(
+      ({ el, left, top }) => el.scrollTop !== top || el.scrollLeft !== left
+    );
+    return answer;
   } finally {
     for (const put of back) {
       put();
     }
+    // Once the motion is back, so each has the length it stood in.
+    stageScroll(() => {
+      for (const { el, left, top } of moved) {
+        el.scrollTo({ behavior: "instant", left, top });
+      }
+    });
   }
 }
 
