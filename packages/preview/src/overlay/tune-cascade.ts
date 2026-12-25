@@ -293,6 +293,14 @@ interface Part {
   text: string;
 }
 
+/** The marks standing on an element, shared by every read under way that needs them: they come off with the last. */
+export interface Marks {
+  names: string[];
+  /** How many need them now. */
+  needs: number;
+  value: string;
+}
+
 /** A probe sheet in place. */
 export interface Installed {
   /** Whether its sheets are adopted: Chromium and Firefox take them away as Tune turns off, and adopt them again as it turns on where they still stand for the page's sheets. */
@@ -302,8 +310,10 @@ export interface Installed {
   dead: CSSStyleSheet[];
   /** An element whose non-inherited values are the initial ones: a span in a closed shadow root of its own, which no page rule reaches. */
   initial: Element;
+  /** The marks standing on each element some read has marked ({@link keepMarks}). */
+  marks: Map<Element, Marks>;
   /** Each size or named container a pick crossed, with the marks it keeps until a rebuild or disarm. */
-  pinned: Map<Element, { names: string[]; value: string }>;
+  pinned: Map<Element, Marks>;
   root: Root;
   sheets: CSSStyleSheet[];
   /** Set by a read whose live check failed (a rule edited in place through the CSSOM): stale whatever the version says. */
@@ -2856,6 +2866,7 @@ export class Cascade {
       built,
       dead,
       initial: this.initialOf(doc),
+      marks: new Map(),
       pinned: new Map(),
       root,
       sheets,
@@ -2958,12 +2969,7 @@ export class Cascade {
       }
     }
     for (const [el, installed, flow] of due) {
-      const { generation, keys } = installed.built;
-      const names = keysOn(el, keys).map((key) => markOf(key, generation));
-      for (const name of names) {
-        el.setAttribute(name, flow);
-      }
-      installed.pinned.set(el, { names, value: flow });
+      installed.pinned.set(el, keepMarks(installed, el, flow));
     }
     return due.length > 0;
   }
@@ -2998,12 +3004,53 @@ export class Cascade {
   }
 }
 
+/**
+ * `el` marked with each of `installed`'s keys it carries, `value` the marks'
+ * value, for one more that needs them: those that stand already stay, as
+ * another read's, brought to `value`. Given back with {@link letMarks}. A
+ * read that ended took its marks off an element a gate had marked since:
+ * the gate read it unmarked, as set by nothing, and drew it so.
+ */
+export function keepMarks(
+  installed: Installed,
+  el: Element,
+  value: string
+): Marks {
+  const { generation, keys } = installed.built;
+  const marks = installed.marks.get(el) ?? { names: [], needs: 0, value };
+  const names = keysOn(el, keys).map((key) => markOf(key, generation));
+  for (const name of new Set([...marks.names, ...names])) {
+    if (marks.value !== value || !marks.names.includes(name)) {
+      el.setAttribute(name, value);
+    }
+  }
+  marks.names = [...new Set([...marks.names, ...names])];
+  marks.needs += 1;
+  marks.value = value;
+  installed.marks.set(el, marks);
+  return marks;
+}
+
+/** One need of `el`'s `marks` ({@link keepMarks}) over: they come off with the last. */
+export function letMarks(
+  installed: Installed,
+  el: Element,
+  marks: Marks
+): void {
+  marks.needs -= 1;
+  if (marks.needs > 0) {
+    return;
+  }
+  installed.marks.delete(el);
+  for (const name of marks.names) {
+    el.removeAttribute(name);
+  }
+}
+
 /** Every container an install pinned let go. */
 function unpin(installed: Installed): void {
-  for (const [el, { names }] of installed.pinned) {
-    for (const name of names) {
-      el.removeAttribute(name);
-    }
+  for (const [el, marks] of installed.pinned) {
+    letMarks(installed, el, marks);
   }
   installed.pinned.clear();
 }
