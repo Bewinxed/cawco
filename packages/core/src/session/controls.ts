@@ -589,6 +589,14 @@ export type FolderFiles =
     };
 
 /**
+ * What each of a machine's folders holds of some files (core folder-work.ts `FolderWork`,
+ * those files alone): args `[dirs, files]`, the files by their paths from
+ * their repository's root; answers a `FolderWorkRead` per folder, in
+ * their order. Machine-scoped.
+ */
+export const CONTROL_FOLDER_WORK = "folderWork";
+
+/**
  * What a session's Changes reads off the hub in one answer: its folder's
  * whole change, and what the person has viewed of it.
  */

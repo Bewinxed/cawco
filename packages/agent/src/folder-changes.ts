@@ -3,9 +3,11 @@
  * session's own pane (its Changes): `folderPatch` reads the whole change,
  * each file with its own patch, `folderFileSides` one file's whole text on
  * either side, for the lines the patch leaves out, `folderFiles` its files'
- * names alone, and `folderChanged` only whether there is any (core
+ * names alone, `folderWork` what each of several folders holds of the files
+ * asked, and `folderChanged` only whether there is any (core
  * session/controls.ts `CONTROL_FOLDER_PATCH`, `CONTROL_FOLDER_FILE_SIDES`,
- * `CONTROL_FOLDER_FILES`, `CONTROL_FOLDER_CHANGED`). Git in the folder,
+ * `CONTROL_FOLDER_FILES`, `CONTROL_FOLDER_WORK`, `CONTROL_FOLDER_CHANGED`).
+ * Git in the folder,
  * which writes nothing there, as `gitChanges` runs it (session.ts): in a
  * workspace's clone inside its boundary, whose config and hooks are the
  * workspace's to write; in a person's own folder on the host.
@@ -13,6 +15,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
+import type { FolderWork, FolderWorkRead } from "@cawco/core/folder-work";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import type {
   FolderChangedFile,
@@ -21,7 +24,11 @@ import type {
   FolderPatch,
 } from "@cawco/core/session/controls";
 import { shellQuote } from "@cawco/core/shell-quote";
+import { Effect } from "effect";
+import { runPromise } from "./daemon-runtime";
+import { folderWorkOf } from "./folder-work";
 import { OutputOverflow, runHubCommand } from "./hub-command";
+import { fromPromise } from "./rejected";
 import { cloneHolding } from "./workspace-records";
 
 /** git's own exit code for "not a git repository". */
@@ -363,7 +370,8 @@ export async function folderFiles(dir: string): Promise<FolderFiles> {
   if (tracked.exitCode !== 0 || exitCode !== 0) {
     return { repo: "unread", exitCode: tracked.exitCode || exitCode };
   }
-  const origin = await git("remote get-url origin");
+  // As it is written: a workspace's git rewrites the address it fetches from, so its clone would read as another repository than a checkout of the same one.
+  const origin = await git("config --get remote.origin.url");
   return {
     repo: true,
     root: range.root,
@@ -371,6 +379,50 @@ export async function folderFiles(dir: string): Promise<FolderFiles> {
     files: [...fields(tracked.stdout), ...untracked],
   };
 }
+
+/** How many folders are read at once: each is a few short runs of git. Ours. */
+const FOLDERS_AT_ONCE = 6;
+
+/** A folder in no repository holds no work a branch could land. */
+const NO_WORK: FolderWork = {
+  commits: [],
+  dirty: { at: null, files: [] },
+  origin: null,
+};
+
+/** `CONTROL_FOLDER_WORK`: what each of `dirs` holds of `files` that its base does not. */
+export const folderWork = (
+  dirs: readonly string[],
+  files: readonly string[]
+): Promise<FolderWorkRead[]> =>
+  runPromise(
+    Effect.forEach(
+      dirs,
+      (dir) =>
+        fromPromise(async (): Promise<FolderWorkRead> => {
+          const git = await gitIn(dir);
+          const range = await rangeOf(git);
+          if (!range.ok) {
+            const none = range.exitCode === GIT_NOT_A_REPO;
+            return { dir, work: none ? NO_WORK : null };
+          }
+          const { against, root } = range;
+          const work = await folderWorkOf(
+            async (args) => {
+              const ran = await git(args.map(shellQuote).join(" "));
+              if (ran.exitCode !== 0) {
+                throw new Error(`git ${args[0]} exited ${ran.exitCode}`);
+              }
+              return ran.stdout;
+            },
+            { against, files, root }
+          );
+          return { dir, work };
+          // A folder that is gone, or that git can't read: said as unread.
+        }).pipe(Effect.orElseSucceed(() => ({ dir, work: null }))),
+      { concurrency: FOLDERS_AT_ONCE }
+    )
+  );
 
 /** `CONTROL_FOLDER_FILE_SIDES`: file `path`'s text at `base` (as `from` where it was renamed) and in the working tree. */
 export async function folderFileSides(

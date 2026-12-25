@@ -51356,6 +51356,60 @@
           "wasm"
         ]
       },
+      "FolderWork": {
+        "description": "What a repository's folder holds that its base branch does not, by file:\neach commit of its own (one whose change the base already carries, landed\nfrom here by another commit, left out) and what is uncommitted, untracked\nfiles included. Paths are from the repository's root.",
+        "type": "object",
+        "properties": {
+          "commits": {
+            "description": "Newest first, each with when it was committed and the files it changed.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string"
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "at",
+                "files"
+              ]
+            }
+          },
+          "dirty": {
+            "description": "`at`: when the newest of them was last written; null with none, or none left to read it from.",
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": "string"
+              },
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "files"
+            ]
+          },
+          "origin": {
+            "description": "The repository's `origin` url; null for one with none.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "commits",
+          "dirty"
+        ]
+      },
       "ForgePollView": {
         "description": "A GitLab's or Gitea's poll of a project's repositories there, as GitHub's is said ({@link IngressView.github}).",
         "type": "object",
@@ -53198,6 +53252,10 @@
           "strays": {
             "description": "Set when the clone's folder is there and its `.git` is no repository\ngit can read: how many entries down its tree are not CawCo's (agent\nstand-ins.ts `straysIn`, which names each by its path relative to the\nfolder). CawCo's are a deny path's stand-in exactly as made, a mount\npoint a sandbox left on a deny path, a `.git/config` holding only\ngit-lfs's `[lfs] repositoryformatversion = 0` marker, a project skill\nexactly as CawCo placed it (agent fleet.ts `placedAsMade`), and a\ndir (`.git`, `.claude`) holding only those. None is a husk, a deleted\nclone a sandbox refilled, which holds nothing; any keeps the folder.",
             "type": "number"
+          },
+          "work": {
+            "$ref": "#/components/schemas/FolderWork",
+            "description": "A repository's clone: its commits and uncommitted changes by file, for a session about to change one of them. Absent for a folder's, a clone git was not run in, and one held by a machine from before this was read."
           },
           "workspaceId": {
             "type": "string"
@@ -76084,6 +76142,10 @@
           "strays": {
             "description": "Set when the clone's folder is there and its `.git` is no repository\ngit can read: how many entries down its tree are not CawCo's (agent\nstand-ins.ts `straysIn`, which names each by its path relative to the\nfolder). CawCo's are a deny path's stand-in exactly as made, a mount\npoint a sandbox left on a deny path, a `.git/config` holding only\ngit-lfs's `[lfs] repositoryformatversion = 0` marker, a project skill\nexactly as CawCo placed it (agent fleet.ts `placedAsMade`), and a\ndir (`.git`, `.claude`) holding only those. None is a husk, a deleted\nclone a sandbox refilled, which holds nothing; any keeps the folder.",
             "type": "number"
+          },
+          "work": {
+            "$ref": "#/components/schemas/FolderWork",
+            "description": "A repository's clone: its commits and uncommitted changes by file, for a session about to change one of them. Absent for a folder's, a clone git was not run in, and one held by a machine from before this was read."
           }
         },
         "required": [

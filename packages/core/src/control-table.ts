@@ -8,6 +8,7 @@
  * control-args.ts). What the hub reads of each answer is parsed against its
  * reply's schema (control-replies.ts), which the table's `result` holds to.
  */
+
 import type {
   AccountCheck,
   AccountIdentity,
@@ -88,6 +89,7 @@ import type {
   FolderMoveRenamed,
   PausedForMove,
 } from "./folder-move";
+import type { FolderWorkRead } from "./folder-work";
 import type { ForgeAsk, ForgeVerdict } from "./git-post";
 import type { AgentBusyReport, SessionCredentialInstall } from "./harness";
 import type { AgyAccountRecord } from "./harness/agy-account";
@@ -371,6 +373,7 @@ interface ControlTable {
   folderSessionsCarry: Entry<[ask: FolderCarryAsk], FolderCarried>;
   folderState: Entry<[path: string], FolderState>;
   foldersStand: Entry<[paths: string[]], boolean[]>;
+  folderWork: Entry<[dirs: string[], files: string[]], FolderWorkRead[]>;
   forgetAccount: Unread<[account: string, into?: string | null]>;
   forgetCodexLogin: Unread<[account: string]>;
   forgetCredentials: Entry<[ids: string[]], { forgotten: number }>;

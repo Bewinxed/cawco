@@ -42,6 +42,7 @@ import type {
   Created,
   DecisionAnswer,
   DesignChanged,
+  DesignMapSaid,
   Opened,
   PageBroken,
   Promoted,
@@ -52,6 +53,7 @@ import type {
   Shown,
 } from "../artifacts/shapes";
 import type { Picture, Presented } from "../mcp-tool";
+import type { UnlandedOn } from "../unlanded-work";
 import {
   ago,
   ahead,
@@ -957,8 +959,29 @@ export const artifactAskedWords = (asked: { words: string }): string =>
 export const commentResolvedWords = (resolved: CommentResolved): string =>
   `Resolved ${resolved.link}. The person can reopen it.`;
 
+/** The unlanded work on a component, a line per folder that holds some, and what could not be read for it; nothing where no one has any. */
+const unlandedLines = ({ unread, work }: UnlandedOn): string[] => {
+  const now = Date.now();
+  return [
+    ...work.map(
+      ({ changedAt, commits, held, session, uncommitted }) =>
+        `  Unlanded work: ${session} has ${[
+          commits > 0 ? count(commits, "commit") : "",
+          uncommitted ? "uncommitted changes" : "",
+        ]
+          .filter(Boolean)
+          .join(
+            " and "
+          )} on it${changedAt ? `, last changed ${ago(changedAt, now)}` : ""}${held ? "; its work ended and is held" : ""}.`
+    ),
+    ...(unread.length > 0
+      ? [`  Unlanded work not read: ${listed(unread)}.`]
+      : []),
+  ];
+};
+
 /** `design_map`: the library as an index by folder, each component's card when detailed, one component's with its props. */
-export const designMapWords = (map: DesignMap): string => {
+export const designMapWords = (map: DesignMapSaid): string => {
   type Card = DesignMap["components"][number];
   const linkWords = (links: Card["madeOf"]) =>
     typeof links === "number"
@@ -1012,7 +1035,7 @@ export const designMapWords = (map: DesignMap): string => {
   return lines(
     head,
     ...(detailed
-      ? cards
+      ? [...cards, ...(map.unlanded ? unlandedLines(map.unlanded) : [])]
       : [...byFolder].map(
           ([folder, names]) => `- ${folder}: ${names.join(", ")}`
         )),

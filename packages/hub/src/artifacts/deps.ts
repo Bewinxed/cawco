@@ -53,6 +53,7 @@ import type {
 } from "../settling-answers";
 import type { createSetupPicksApply, SentPage } from "../setup";
 import type { BuildStanding, BuildView } from "../stage-builds";
+import type { UnlandedOnFiles } from "../unlanded-work";
 import type { StateAsk } from "./component";
 import type { MachineFiles } from "./design-files";
 import type { ArtifactDocs } from "./docs";
@@ -719,6 +720,8 @@ export interface ArtifactServiceDeps {
   under: (instance: InstanceRow) => Set<string>;
   /** `then` once the last dashboard (or app) following the session's stream lets it go; the returned call stops listening. */
   unfollowed: (instanceId: string, then: () => void) => () => void;
+  /** Who else holds unlanded work on some files of a place (unlanded-work.ts). */
+  unlandedOn: UnlandedOnFiles;
   /**
    * A design graph drawn by its workspace's daemon in the machine's own
    * Chromium (agent stage.ts `renderStage`): the stage's report once every
