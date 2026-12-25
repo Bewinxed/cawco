@@ -960,9 +960,7 @@ export const createLandingRun = ({
     const now = db.workItem(item.id) ?? item;
     const sharing =
       now.projectId && now.taskId
-        ? db
-            .projectAttempts(now.projectId)
-            .filter((attempt) => attempt.taskId === now.taskId)
+        ? db.projectAttempts(now.projectId, now.taskId)
         : [now];
     let last: { at: number; sha: string } | undefined;
     for (const attempt of sharing) {

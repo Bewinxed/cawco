@@ -493,10 +493,13 @@ export interface WorkRowsDb {
   /** The step of its parent's plan a queued delegate stands on (work-items.ts `placeOnSteps`). */
   readonly placeQueued: (id: string, step: string | null) => void;
   /**
-   * Every work item that is an attempt at one of the project's tasks, newest
-   * first (dispatch.ts).
+   * Every work item that is an attempt at one of the project's tasks, or at
+   * task `taskId` alone (an indexed lookup), newest first (dispatch.ts).
    */
-  readonly projectAttempts: (projectId: string) => WorkItemAttempt[];
+  readonly projectAttempts: (
+    projectId: string,
+    taskId?: string
+  ) => WorkItemAttempt[];
   /** Every work item of the project, newest first (handed-inputs.ts names one by its handle). */
   readonly projectWorkItems: (projectId: string) => WorkItemRow[];
   /** Every hook start waiting for a slot in the project, oldest first (dispatch.ts). */
@@ -643,7 +646,13 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
           .where(and(eq(instances.id, from), eq(instances.workItemId, itemId)))
           .run();
       }),
-    projectAttempts: (projectId) => {
+    projectAttempts: (projectId, taskId) => {
+      const ofTasks = and(
+        eq(workItems.projectId, projectId),
+        taskId === undefined
+          ? isNotNull(workItems.taskId)
+          : eq(workItems.taskId, taskId)
+      );
       // A routine's runs are read from its ledger, capped (routines.ts):
       // their work items stay out of the project's attempts. A check's
       // verifier (core triggers.ts `verifierParentId`) is no attempt: it
@@ -658,8 +667,7 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
         .innerJoin(workspaces, eq(workspaces.id, workItems.workspaceId))
         .where(
           and(
-            eq(workItems.projectId, projectId),
-            isNotNull(workItems.taskId),
+            ofTasks,
             sql`coalesce(${workItems.parentInstanceId}, '') NOT LIKE 'routine:%'`,
             ...Object.values(VERIFIER_PARENTS).map(
               (prefix) =>
@@ -678,9 +686,7 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
         })
         .from(workItemWaits)
         .innerJoin(workItems, eq(workItems.id, workItemWaits.itemId))
-        .where(
-          and(eq(workItems.projectId, projectId), isNotNull(workItems.taskId))
-        )
+        .where(ofTasks)
         .orderBy(sql`${workItemWaits}.rowid`)
         .all()) {
         witnesses.set(itemId, [

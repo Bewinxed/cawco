@@ -598,9 +598,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
     if (!(projectId && taskId)) {
       return { accounts: null };
     }
-    const indexed = ctx.db
-      .taskIndex(projectId)
-      .find((row) => row.id === taskId);
+    const indexed = ctx.db.taskStanding(projectId, taskId);
     if (!indexed) {
       return { accounts: null };
     }

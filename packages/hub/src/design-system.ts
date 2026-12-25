@@ -1936,9 +1936,7 @@ export const createDesignSystem = (deps: {
 
   /** What the builder's workspace holds of design/ that no commit has, said as the hold on an approval; nothing when it all is, or there is no workspace to read. */
   const workspaceHold = async (projectId: string, taskId: string) => {
-    const [attempt] = deps.db
-      .projectAttempts(projectId)
-      .filter((item) => item.taskId === taskId);
+    const [attempt] = deps.db.projectAttempts(projectId, taskId);
     const [workspace] = attempt
       ? deps.db.workspacesNamed(attempt.workspaceId)
       : [];

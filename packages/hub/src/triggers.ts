@@ -464,8 +464,8 @@ export const createTriggers = (deps: TriggersDeps) => {
   /** A task's running attempts. */
   const attemptsOf = (project: ProjectRow, taskId: string): InstanceRow[] =>
     db
-      .projectAttempts(project.id)
-      .filter((one) => one.taskId === taskId && isLive(one.state))
+      .projectAttempts(project.id, taskId)
+      .filter((one) => isLive(one.state))
       .flatMap((one) => row(one.instanceId) ?? []);
 
   /** A task's owners for `event`: its running attempt; for a move the person approved with none, its filer. */

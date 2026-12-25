@@ -31,7 +31,6 @@ import { CLOSED_STAGE_KINDS } from "@cawco/core/views";
 import { waitTarget } from "@cawco/core/wait-targets";
 import { taskLinkWords } from "@cawco/core/words/task-links";
 import { ElysiaStatus } from "elysia";
-import type { TaskIndexRow } from "./db/task-index";
 import type { TaskWaitFlagsDb, TaskWaitKey } from "./db/task-wait-flags";
 import type { HubLifetimeShape } from "./lifetime";
 import { createProjectLooks } from "./project-looks";
@@ -45,13 +44,11 @@ const SETTLE_MS = 1000;
 const GITHUB_KINDS: ReadonlySet<string> = new Set(["pr", "run"]);
 
 export interface WaitFlagsDeps {
-  /** The project's task index as kept (db `taskIndex`): read first, so a project waiting on no GitHub is not listed. */
-  readonly index: (projectId: string) => TaskIndexRow[];
   /** The waits told, kept. */
   readonly kept: TaskWaitFlagsDb;
   readonly lifetime: HubLifetimeShape;
   readonly push: Pick<Push, "waitFlagged">;
-  readonly tasks: Pick<Tasks, "comment" | "list">;
+  readonly tasks: Pick<Tasks, "comment" | "list" | "waitHandles">;
 }
 
 const keyOf = ({ taskId, target }: TaskWaitKey): string =>
@@ -64,7 +61,6 @@ const onGitHub = (handle: string): boolean => {
 };
 
 export const createWaitFlags = ({
-  index,
   kept,
   lifetime,
   push,
@@ -141,9 +137,8 @@ export const createWaitFlags = ({
   /** Tells each wait newly flagged, and lets go of each kept one that reads well again or is gone; the list's refusal. */
   const lookAt = async (projectId: string) => {
     const told = kept.of(projectId);
-    const waitsOnGitHub = index(projectId).some((row) =>
-      row.waitsOn.some(onGitHub)
-    );
+    // Asked first, so a project waiting on no GitHub is not listed.
+    const waitsOnGitHub = tasks.waitHandles(projectId).some(onGitHub);
     if (!waitsOnGitHub && told.length === 0) {
       return;
     }

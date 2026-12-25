@@ -135,7 +135,7 @@ import type {
 } from "./db/routine-findings";
 import type { Tracker } from "./db/schema";
 import type { WorkBudget } from "./db/stored-types";
-import type { TaskHead, TaskIndexRow } from "./db/task-index";
+import type { TaskHead, TaskIndexRow, TaskStanding } from "./db/task-index";
 import type { TaskInputDb, Written } from "./db/task-input";
 import { boardTitle } from "./labels";
 import type { HubLifetimeShape } from "./lifetime";
@@ -148,6 +148,7 @@ import {
   eachFile,
   type FolderAuthor,
   type FolderFileChange,
+  type FolderFileTimes,
   type FolderListing,
   type FolderTimes,
   type FolderWriteOptions,
@@ -372,12 +373,29 @@ export type TaskEvent =
       projectId: string;
     };
 
-/** Tasks read for plans begun in one turn of the loop: a follow of every conversation reads thousands. */
+/** Task files read many at once begun in one turn of the loop: a follow of every conversation reads thousands. */
 // @limit measured: with plans.ts `PLANS_A_TURN`, whose figures it has
-const PLANNED_A_TURN = 8;
+const WORDS_A_TURN = 8;
 
-/** A task as a plan's step says it (plans.ts): its words, whether it is done, and its to-dos. */
-export type PlannedTask = Pick<TaskView, "id" | "kind" | "title" | "todos">;
+/**
+ * What a task's own file says, with the kind of its stage: enough for a
+ * plan's step (plans.ts), a frontier's order (dispatch.ts) and a session's
+ * open items (open-items.ts), which read many at once.
+ */
+export type TaskWords = Pick<
+  TaskView,
+  | "checks"
+  | "description"
+  | "id"
+  | "kind"
+  | "number"
+  | "stage"
+  | "title"
+  | "todos"
+>;
+
+/** Where one task of a board stands: what a count of a board, or a name for one of its tasks, takes. */
+export type TaskStands = Pick<TaskView, "id" | "kind" | "stage" | "title">;
 
 /** What the service needs of the hub's database. */
 export interface TaskStore {
@@ -404,9 +422,10 @@ export interface TaskStore {
   ) => Promise<string | undefined>;
   /** A work item's own words for what it did (db `workItemTexts`'s `summary`); null for none. */
   readonly attemptSummary: (workItemId: string) => string | null;
-  /** Every work item at one of the project's tasks, newest first. */
+  /** Every work item at one of the project's tasks, or at task `taskId` alone, newest first. */
   readonly attempts: (
-    projectId: string
+    projectId: string,
+    taskId?: string
   ) => Pick<
     WorkItemAttempt,
     | "createdAt"
@@ -469,8 +488,6 @@ export interface TaskStore {
   /** The files of the project's tasks that hold a front matter field (db `taskPathsHolding`). */
   readonly holding: (projectId: string, key: string) => ReadonlySet<string>;
   readonly index: (projectId: string) => TaskIndexRow[];
-  /** The content hash a task file is indexed at (db `taskHash`); undefined for one with no row. */
-  readonly indexedHash: (projectId: string, path: string) => string | undefined;
   /** Keeps what the person writes on a task until a session has it (task-input.ts). */
   readonly input: Pick<TaskInputDb, "landed" | "letGo" | "writing">;
   /** The hub's lifetime: work a task change lets go is forked on it. */
@@ -490,6 +507,8 @@ export interface TaskStore {
     projectId: string;
     taskId: string;
   }) => void;
+  /** A whole's parts, by number (db `taskParts`). */
+  readonly parts: (projectId: string, id: string) => string[];
   readonly project: (id: string) =>
     | {
         /** Its events reach its conversation, which takes the reports of attempts nobody asked for. */
@@ -542,8 +561,18 @@ export interface TaskStore {
     | undefined;
   /** Keeps an attempt's result, replacing the one it had. */
   readonly saveResult: (workItemId: string, result: AttemptResult) => void;
+  /** A task file as the index last saw it (db `taskSeen`); undefined for one with no row. */
+  readonly seen: (
+    projectId: string,
+    path: string
+  ) => Pick<TaskIndexRow, "hash" | "updatedAt"> | undefined;
   /** Records the template a project's stages came from: its starter skills follow it. */
   readonly setTemplate: (id: string, template: StagesTemplate) => void;
+  /** A task as others' edges see it (db `taskStanding`); undefined for one off the board. */
+  readonly standing: (
+    projectId: string,
+    id: string
+  ) => TaskStanding | undefined;
   /** Why the hub last could not start an attempt at a task, while that stands (dispatch.ts). */
   readonly startProblem?: (
     projectId: string,
@@ -558,6 +587,8 @@ export interface TaskStore {
   ) => { id: string; path: string }[];
   /** How a wait the actor writes reads in the project (task-waits.ts `readWait`): the pages, sessions and GitHub it may name. */
   readonly waitReader: (projectId: string, actor: TaskActor) => WaitReader;
+  /** Every target the project's tasks wait on, each once (db `taskWaitTargets`). */
+  readonly waitTargets: (projectId: string) => string[];
   /** What the resolver reads of the hub past the project's tasks: cards, pins, pull requests and runs, sessions, routines' conditions. */
   readonly waitWorld: (
     projectId: string
@@ -2068,28 +2099,6 @@ export const createTasks = (store: TaskStore) => {
       : problem(400, { code: "task-runs-on-unknown", detail: checked.problem });
   };
 
-  /** The project's attempts, by task, newest first. */
-  const attemptsByTask = (
-    made: ProjectAttempts
-  ): Map<string, TaskAttempt[]> => {
-    const byTask = new Map<string, TaskAttempt[]>();
-    for (const item of made) {
-      if (item.taskId) {
-        const held = byTask.get(item.taskId);
-        if (held) {
-          held.push(attemptOf(item));
-        } else {
-          byTask.set(item.taskId, [attemptOf(item)]);
-        }
-      }
-    }
-    return byTask;
-  };
-
-  /** The project's attempts the hub sent back unmet (work_items `unmetAt`), by id. */
-  const unmetIn = (made: ProjectAttempts): Set<string> =>
-    new Set(made.filter((item) => item.unmetAt).map((item) => item.id));
-
   /**
    * The project's attempts whose witnesses were kept as not read (work_items
    * `waitsUnread`, migration 0427), by id: each card or pin their task waits
@@ -2101,89 +2110,115 @@ export const createTasks = (store: TaskStore) => {
       made.filter((item) => item.waitsUnread !== null).map((item) => item.id)
     );
 
-  /** The tasks whose hook start waits for a slot. */
-  const queuedIn = (projectId: string): Set<string> =>
-    new Set(store.queuedStarts?.(projectId) ?? []);
+  /**
+   * A project's board as one read looks things up in it, each by a task's
+   * id. A list holds the whole board already ({@link boardIn}); a page asks
+   * the index for the few tasks its own edges reach ({@link boardAt}), so it
+   * costs the same on a board of any size.
+   */
+  interface Board {
+    /** A task's attempts, newest first. */
+    attempts: (id: string) => ProjectAttempts;
+    /** A task's parts, by number. */
+    parts: (id: string) => string[];
+    /** Whether a task's hook start waits for a slot. */
+    queued: (id: string) => boolean;
+    /** A task on the board; undefined for one that is not. */
+    task: (id: string) => TaskStanding | undefined;
+    /** The tasks that wait on a task, by number. */
+    waiters: (id: string) => string[];
+  }
+
+  /** The tasks whose hook start waits for a slot, read at the first ask. */
+  const queuedIn = (projectId: string): Board["queued"] => {
+    let queued: Set<string> | undefined;
+    return (id) => {
+      queued ??= new Set(store.queuedStarts?.(projectId) ?? []);
+      return queued.has(id);
+    };
+  };
+
+  /** The board as the index's `rows` hold it, whole: what a list of it reads. */
+  const boardIn = (projectId: string, rows: TaskIndexRow[]): Board => {
+    const byId = rowsById(rows);
+    const parts = Map.groupBy(rows, (row) => row.partOf);
+    const waiters = new Map<string, string[]>();
+    for (const row of rows) {
+      for (const target of row.waitsOn) {
+        waiters.set(target, [...(waiters.get(target) ?? []), row.id]);
+      }
+    }
+    const made = Map.groupBy(store.attempts(projectId), (item) => item.taskId);
+    return {
+      attempts: (id) => made.get(id) ?? [],
+      parts: (id) => (parts.get(id) ?? []).map((row) => row.id),
+      queued: queuedIn(projectId),
+      task: (id) => byId.get(id),
+      waiters: (id) => waiters.get(id) ?? [],
+    };
+  };
+
+  /** `read` asked once for each id, however often it is wanted. */
+  const onceEach = <T>(read: (id: string) => T): ((id: string) => T) => {
+    const known = new Map<string, { value: T }>();
+    return (id) => {
+      const held = known.get(id) ?? { value: read(id) };
+      known.set(id, held);
+      return held.value;
+    };
+  };
+
+  /** The board looked up task by task, each once per read: what a read of a few tasks takes. */
+  const boardAt = (projectId: string): Board => ({
+    attempts: onceEach((id) => store.attempts(projectId, id)),
+    parts: onceEach((id) => store.parts(projectId, id)),
+    queued: queuedIn(projectId),
+    task: onceEach((id) => store.standing(projectId, id)),
+    waiters: onceEach((id) =>
+      store.waiters(projectId, id).map((waiter) => waiter.id)
+    ),
+  });
 
   /**
-   * What every task's flags are read against: the project's tasks as
-   * indexed, their attempts, and the resolver's world (task-waits.ts), each
-   * target settled once per read.
+   * What every task's flags are read against: the project's board, and the
+   * resolver's world (task-waits.ts), each target settled once per read.
    */
   interface FlagContext {
-    attempts: Map<string, TaskAttempt[]>;
-    byId: Map<string, TaskIndexRow>;
-    /** Those attempts as the store holds them, newest first: read once per context. */
-    made: ProjectAttempts;
-    /** Each task's parts, by id. */
-    partsOf: Map<string, string[]>;
-    /** The tasks whose hook start waits for a slot. */
-    queued: Set<string>;
+    board: Board;
     /** Each target settled once per read, by its handle. */
     settled: Map<string, WaitState>;
     stages: Stages | undefined;
-    /** The attempts the hub sent back unmet: each counts as failed ({@link unmetIn}). */
-    unmet: Set<string>;
-    /** The tasks that wait on each task, by id. */
-    waitersOf: Map<string, string[]>;
-    /** The attempts whose witnesses do not read ({@link waitsUnreadIn}). */
-    waitsUnread: Set<string>;
     world: WaitWorld;
   }
 
-  /** The context a read's flags take, from the project's index as it is. */
+  /** The context a read's flags take, over `board`. */
   const contextOf = (
     projectId: string,
-    rows: TaskIndexRow[],
+    board: Board,
     stages: Stages | undefined,
     gone: ReadonlySet<string>
-  ): FlagContext => {
-    const byId = rowsById(rows);
-    const partsOf = new Map<string, string[]>();
-    const waitersOf = new Map<string, string[]>();
-    const add = (map: Map<string, string[]>, key: string, id: string) =>
-      map.set(key, [...(map.get(key) ?? []), id]);
-    for (const row of rows) {
-      if (row.partOf) {
-        add(partsOf, row.partOf, row.id);
-      }
-      for (const target of row.waitsOn) {
-        if (taskTarget(target) === target) {
-          add(waitersOf, target, row.id);
-        }
-      }
-    }
-    const made = store.attempts(projectId);
-    return {
-      made,
-      attempts: attemptsByTask(made),
-      unmet: unmetIn(made),
-      waitsUnread: waitsUnreadIn(made),
-      byId,
-      partsOf,
-      waitersOf,
-      queued: queuedIn(projectId),
-      settled: new Map(),
-      stages,
-      world: {
-        projectId,
-        ...store.waitWorld(projectId),
-        now: Date.now(),
-        gone: (id) => gone.has(id),
-        task: (id) => {
-          const row = byId.get(id);
-          return row
-            ? {
-                title: row.title,
-                stage: row.stage,
-                kind: kindIn(stages, row.stage),
-                duplicateOf: row.duplicateOf,
-              }
-            : undefined;
-        },
+  ): FlagContext => ({
+    board,
+    settled: new Map(),
+    stages,
+    world: {
+      projectId,
+      ...store.waitWorld(projectId),
+      now: Date.now(),
+      gone: (id) => gone.has(id),
+      task: (id) => {
+        const row = board.task(id);
+        return row
+          ? {
+              title: row.title,
+              stage: row.stage,
+              kind: kindIn(stages, row.stage),
+              duplicateOf: row.duplicateOf,
+            }
+          : undefined;
       },
-    };
-  };
+    },
+  });
 
   /** A target settled, once per read. */
   const settleIn = (context: FlagContext, handle: string): WaitState => {
@@ -2207,7 +2242,7 @@ export const createTasks = (store: TaskStore) => {
     while (at && !seen.has(at)) {
       chain.push(at);
       seen.add(at);
-      at = context.byId.get(at)?.partOf ?? null;
+      at = context.board.task(at)?.partOf ?? null;
     }
     return chain;
   };
@@ -2229,7 +2264,7 @@ export const createTasks = (store: TaskStore) => {
     };
     take(task.waitsOn, null);
     for (const ancestor of chainOf(context, task)) {
-      take(context.byId.get(ancestor)?.waitsOn ?? [], ancestor);
+      take(context.board.task(ancestor)?.waitsOn ?? [], ancestor);
     }
     return unsettledFirst(waits);
   };
@@ -2260,12 +2295,13 @@ export const createTasks = (store: TaskStore) => {
    */
   const builtOnOf = (
     context: FlagContext,
-    attempt: TaskAttempt | undefined,
+    made: ProjectAttempts[number] | undefined,
     waits: readonly TaskWait[]
   ): BuiltOn[] => {
-    if (!attempt) {
+    if (!made) {
       return [];
     }
+    const attempt = attemptOf(made);
     const moved = attempt.waitedOn.flatMap((witness): BuiltOn[] => {
       const now = settleIn(context, witness.target);
       if (now.value === witness.value || conditionGone(now)) {
@@ -2283,7 +2319,7 @@ export const createTasks = (store: TaskStore) => {
         },
       ];
     });
-    if (!context.waitsUnread.has(attempt.workItemId)) {
+    if (made.waitsUnread === null) {
       return moved;
     }
     return [
@@ -2312,20 +2348,19 @@ export const createTasks = (store: TaskStore) => {
     },
     context: FlagContext
   ): TaskFlags => {
-    const attempts = context.attempts.get(task.id) ?? [];
-    const [last] = attempts;
+    const { board } = context;
+    const made = board.attempts(task.id);
+    const [last] = made;
     const kind = kindIn(context.stages, task.stage);
     const open = kind !== "done" && kind !== "dropped";
     const waits = waitsIn(context, task);
-    const liveAttempt = attempts.some((attempt) => isLive(attempt.state));
+    const liveAttempt = made.some((item) => isLive(item.state));
     const heldBy =
       chainOf(context, task).find((ancestor) =>
-        (context.attempts.get(ancestor) ?? []).some((attempt) =>
-          isLive(attempt.state)
-        )
+        board.attempts(ancestor).some((item) => isLive(item.state))
       ) ?? null;
     return {
-      attempts,
+      attempts: made.map((item) => attemptOf(item)),
       liveAttempt,
       waits,
       heldBy,
@@ -2334,24 +2369,21 @@ export const createTasks = (store: TaskStore) => {
         waits.every((wait) => wait.settled) &&
         !liveAttempt &&
         heldBy === null,
-      parts: context.partsOf.get(task.id) ?? [],
-      unblocks: context.waitersOf.get(task.id) ?? [],
+      parts: board.parts(task.id),
+      unblocks: board.waiters(task.id),
       builtOn:
         kind === "done"
           ? builtOnOf(
               context,
-              attempts.find((attempt) => attempt.state === "done"),
+              made.find((item) => item.state === "done"),
               waits
             )
           : [],
       // An attempt sent back unmet counts as failed: dispatch leaves the
       // task to its starter, who retries it or moves on.
-      lastAttemptFailed:
-        (last?.state === "failed" ||
-          (last !== undefined && context.unmet.has(last.workItemId))) &&
-        open,
+      lastAttemptFailed: (last?.state === "failed" || !!last?.unmetAt) && open,
       lastAttemptStopped: last?.state === "cancelled" && open,
-      queuedStart: context.queued.has(task.id),
+      queuedStart: board.queued(task.id),
       // A budget or outputs line that does not read holds every start
       // (dispatch.ts `startable`), so it is why the task does not start
       // until it reads.
@@ -2374,12 +2406,16 @@ export const createTasks = (store: TaskStore) => {
    * task-history.ts), and the index's time for an edit the file holds past
    * its last commit. Only a row the index saw change after that commit can
    * hold one, so git is asked about the working copy only then, once per
-   * commit and change. Also answers the tasks the history shows taken out of
-   * tasks/. `times` holds each row's in the order of `rows`.
+   * commit and change; a row read with its file's `text`, as it is shown, is
+   * held to the blob that commit left ({@link isBlob}) and asks git nothing.
+   * Also answers the tasks the history shows taken out of tasks/, and that
+   * history. `times` holds each row's in the order of `rows`.
    */
   const timesOf = async (
     projectId: string,
-    rows: Pick<TaskIndexRow, "path" | "stage" | "updatedAt">[],
+    rows: (Pick<TaskIndexRow, "path" | "stage" | "updatedAt"> & {
+      text?: string;
+    })[],
     stages: Stages | undefined
   ) => {
     const folder = await folderFileTimes(projectId, "tasks");
@@ -2395,7 +2431,11 @@ export const createTasks = (store: TaskStore) => {
     };
     const later = rows.filter((row) => {
       const committed = times.get(row.path);
-      return committed && row.updatedAt.getTime() > committed.updated;
+      return (
+        row.text === undefined &&
+        committed &&
+        row.updatedAt.getTime() > committed.updated
+      );
     });
     if (later.some((row) => !seen(row.path, row.updatedAt.getTime()))) {
       const uncommitted = await folderUncommitted(projectId, "tasks");
@@ -2423,7 +2463,11 @@ export const createTasks = (store: TaskStore) => {
         };
       }
       const events = historyOf(committed);
-      const uncommitted = seen(row.path, observed)?.uncommitted === true;
+      const uncommitted =
+        row.text === undefined
+          ? seen(row.path, observed)?.uncommitted === true
+          : observed > committed.updated &&
+            !isBlob(row.text, committed.changes.at(-1)?.blob ?? "");
       return {
         createdAt: committed.created,
         createdBy: events[0]?.actor ?? null,
@@ -2434,8 +2478,13 @@ export const createTasks = (store: TaskStore) => {
         ...lifeOf(events, stages, kindIn(stages, row.stage)),
       };
     };
-    const read: { gone: ReadonlySet<string>; times: TaskTimes[] } = {
+    const read: {
+      gone: ReadonlySet<string>;
+      history: typeof times;
+      times: TaskTimes[];
+    } = {
       gone: goneTasks(folder),
+      history: times,
       times: rows.map(recordOf),
     };
     return read;
@@ -2452,32 +2501,42 @@ export const createTasks = (store: TaskStore) => {
 
   /** Whether an attempt at the task is starting or running. */
   const liveAt = (projectId: string, id: string): boolean =>
-    store
-      .attempts(projectId)
-      .some((item) => item.taskId === id && isLive(item.state));
+    store.attempts(projectId, id).some((item) => isLive(item.state));
 
-  /** What can work on task `id`, its file at `path`, once it is in an active stage, and where its last attempt worked (stages.ts `Workers`). */
-  const workersOn = async (
+  /** What can work on a task, its attempts `made` and its file's history `entry`, once it is in an active stage, and where its last attempt worked (stages.ts `Workers`). */
+  const workersOn = (
+    projectId: string,
+    made: ProjectAttempts,
+    entry: FolderFileTimes | undefined,
+    stages: Stages
+  ): Workers => {
+    const workers = {
+      live: made.some((item) => isLive(item.state)),
+      dispatches: dispatches(projectId),
+    };
+    const [last] = made;
+    if (!last) {
+      return workers;
+    }
+    const workedIn =
+      entry &&
+      stageWorkedIn(historyOf(entry), stages, last.endedAt?.getTime() ?? null);
+    return workedIn === undefined ? workers : { ...workers, workedIn };
+  };
+
+  /** {@link workersOn} for a move: the task's attempts and its file's history read for it alone. */
+  const workersNow = async (
     projectId: string,
     id: string,
     path: string,
     stages: Stages
   ): Promise<Workers> => {
-    const workers = {
-      live: liveAt(projectId, id),
-      dispatches: dispatches(projectId),
-    };
-    const last = store.attempts(projectId).find((item) => item.taskId === id);
-    if (!last) {
-      return workers;
-    }
-    const folder = await folderFileTimes(projectId, "tasks");
+    const made = store.attempts(projectId, id);
+    const folder =
+      made.length > 0 ? await folderFileTimes(projectId, "tasks") : undefined;
     const entry =
-      folder instanceof ElysiaStatus ? undefined : folder.times.get(path);
-    const workedIn =
-      entry &&
-      stageWorkedIn(historyOf(entry), stages, last.endedAt?.getTime() ?? null);
-    return workedIn === undefined ? workers : { ...workers, workedIn };
+      folder instanceof ElysiaStatus ? undefined : folder?.times.get(path);
+    return workersOn(projectId, made, entry, stages);
   };
 
   /** The project's tracker; refused for a project the hub does not keep. */
@@ -2691,7 +2750,7 @@ export const createTasks = (store: TaskStore) => {
    */
   const fixFor = async (projectId: string, path: string, content: string) => {
     const hash = hashOf(content);
-    if (inArchive(path) || store.indexedHash(projectId, path) === hash) {
+    if (inArchive(path) || store.seen(projectId, path)?.hash === hash) {
       return;
     }
     const row = store.heads(projectId).find((each) => each.path === path);
@@ -3035,7 +3094,7 @@ export const createTasks = (store: TaskStore) => {
     stagesNow: () => ReturnType<typeof currentStages>
   ) => {
     const fix = await unsettledOf(projectId, file, head, stagesNow);
-    if (!fix && store.indexedHash(projectId, file.path) === head?.hash) {
+    if (!fix && store.seen(projectId, file.path)?.hash === head?.hash) {
       store.put([indexRow(projectId, number, file)]);
     }
     return fix;
@@ -3884,20 +3943,20 @@ export const createTasks = (store: TaskStore) => {
     const doc = new TaskDoc(path, content);
     const parsed = doc.read();
     const hash = hashOf(content);
-    const rows = store.index(projectId);
-    const observed =
-      rows.find((row) => row.path === path)?.updatedAt ?? new Date();
+    const id = taskId(number);
+    const observed = store.seen(projectId, path)?.updatedAt ?? new Date();
     const stage = parsed.fields.stage ?? "";
     const read = await timesOf(
       projectId,
-      [{ path, stage, updatedAt: observed }],
+      [{ path, stage, text: content, updatedAt: observed }],
       stages
     );
     if (read instanceof ElysiaStatus) {
       return read;
     }
-    const { gone, times } = read;
-    const context = contextOf(projectId, rows, stages, gone);
+    const { gone, history, times } = read;
+    const board = boardAt(projectId);
+    const context = contextOf(projectId, board, stages, gone);
     const foundAt = parsed.fields.foundIn
       ? settleIn(context, parsed.fields.foundIn)
       : null;
@@ -3934,15 +3993,17 @@ export const createTasks = (store: TaskStore) => {
             sendBackOf(
               stages,
               stage,
-              await workersOn(projectId, taskId(number), path, stages)
+              workersOn(
+                projectId,
+                board.attempts(id),
+                history.get(path),
+                stages
+              )
             )) ??
           null,
       },
       times[0],
-      resultOf(
-        context.made.filter((item) => item.taskId === taskId(number)),
-        store.attemptSummary
-      ),
+      resultOf(board.attempts(id), store.attemptSummary),
       store.links(projectId, taskId(number)),
       store.carried(projectId, taskId(number)),
       store.heldComments(projectId, taskId(number)),
@@ -4737,16 +4798,18 @@ export const createTasks = (store: TaskStore) => {
     survivor: string,
     actor: TaskActor
   ) => {
-    const byId = rowsById(store.index(projectId));
+    const board = boardAt(projectId);
+    const seen = new Set<string>();
     for (
-      let at: string | null = survivor, seen = 0;
-      at && seen < byId.size;
-      at = byId.get(at)?.duplicateOf ?? null, seen += 1
+      let at: string | null = survivor;
+      at && !seen.has(at);
+      at = board.task(at)?.duplicateOf ?? null
     ) {
+      seen.add(at);
       if (at === id) {
         return problem(409, {
           code: "task-duplicate-cycle",
-          detail: `${taskLink(projectId, survivor, byId.get(survivor)?.title ?? survivor)} is already a duplicate of this task, so this task cannot be a duplicate of it. Nothing changed.`,
+          detail: `${taskLink(projectId, survivor, board.task(survivor)?.title ?? survivor)} is already a duplicate of this task, so this task cannot be a duplicate of it. Nothing changed.`,
         });
       }
     }
@@ -4797,8 +4860,8 @@ export const createTasks = (store: TaskStore) => {
     why: string
   ) => {
     const waiters = store
-      .index(projectId)
-      .filter((row) => row.waitsOn.includes(from) && row.id !== from);
+      .waiters(projectId, from)
+      .filter((waiter) => waiter.id !== from);
     const moved: string[] = [];
     for (const waiter of waiters) {
       const amended = await amend(
@@ -4842,11 +4905,7 @@ export const createTasks = (store: TaskStore) => {
     }
     const { path, number } = place;
     const id = taskId(number);
-    if (
-      attemptsByTask(store.attempts(projectId))
-        .get(id)
-        ?.some((attempt) => isLive(attempt.state))
-    ) {
+    if (liveAt(projectId, id)) {
       return problem(409, {
         code: "task-attempt-live",
         detail: `An attempt at ${id} is live; stop it before archiving the task.`,
@@ -4892,15 +4951,15 @@ export const createTasks = (store: TaskStore) => {
       return asked;
     }
     const { id, number } = asked;
-    const synced = await sync(projectId);
-    if (synced instanceof ElysiaStatus) {
-      return synced;
+    const caught = await headsNow(projectId);
+    if (caught instanceof ElysiaStatus) {
+      return caught;
     }
-    const board = synced.rows.find((row) => row.number === number);
+    const [board] = store.claims(projectId, id);
     if (board) {
       return problem(409, {
         code: "task-on-board",
-        detail: `It is on the board (${board.path}), not archived.`,
+        detail: `It is on the board (${board}), not archived.`,
       });
     }
     const from = await archivedFile(projectId, number);
@@ -5022,17 +5081,17 @@ export const createTasks = (store: TaskStore) => {
       : await viewNow(projectId, path, number, content);
   };
 
-  /** Every plan's reads, given out over the loop's turns ({@link PLANNED_A_TURN}). */
-  const plannedTurn = overTurns(PLANNED_A_TURN);
+  /** Reads of many task files, given out over the loop's turns ({@link WORDS_A_TURN}). */
+  const wordsTurn = overTurns(WORDS_A_TURN);
 
   /**
-   * The tasks `refs` name as a plan's steps say them ({@link PlannedTask}),
-   * by ref, each its refusal when it does not read: the index caught up once
+   * What the files of the tasks `refs` name say ({@link TaskWords}), by ref,
+   * each its refusal when it does not read: the index caught up once
    * for them all, then each task's own file. Nothing of the rest of the board
    * is read, nor a task's attempts, waits or times: a screen that follows
    * every conversation reads hundreds of plans at once.
    */
-  const planned = async (projectId: string, refs: readonly string[]) => {
+  const wordsOf = async (projectId: string, refs: readonly string[]) => {
     const tracker = known(projectId);
     if (tracker instanceof ElysiaStatus) {
       return tracker;
@@ -5041,7 +5100,7 @@ export const createTasks = (store: TaskStore) => {
     if (caught instanceof ElysiaStatus) {
       return caught;
     }
-    await plannedTurn();
+    await wordsTurn();
     const written = await unruledStages(projectId);
     if (written instanceof ElysiaStatus) {
       return written;
@@ -5050,7 +5109,7 @@ export const createTasks = (store: TaskStore) => {
     const stages = reading.ok ? reading.stages : undefined;
     const asked = [...new Set(refs)];
     const read = await eachFile(asked, async (ref) => {
-      await plannedTurn();
+      await wordsTurn();
       const place = await locate(projectId, ref);
       if (place instanceof ElysiaStatus) {
         return place;
@@ -5061,12 +5120,17 @@ export const createTasks = (store: TaskStore) => {
         return content;
       }
       const doc = new TaskDoc(path, content);
-      const { fields, todos } = doc.read();
-      const task: PlannedTask = {
+      const parsed = doc.read();
+      const stage = parsed.fields.stage ?? "";
+      const task: TaskWords = {
+        checks: parsed.fields.checks,
+        description: parsed.description,
         id: taskId(number),
-        kind: kindIn(stages, fields.stage ?? ""),
-        title: doc.title(),
-        todos,
+        kind: kindIn(stages, stage),
+        number,
+        stage,
+        title: parsed.title ?? doc.title(),
+        todos: parsed.todos,
       };
       return task;
     });
@@ -5207,6 +5271,26 @@ export const createTasks = (store: TaskStore) => {
         )
       );
 
+  /** Where every task of a project stands, from the index caught up with the files first: its rows alone, and nothing its lists, waits or attempts say. */
+  const standsOf = async (projectId: string) => {
+    const caught = await headsNow(projectId);
+    if (caught instanceof ElysiaStatus) {
+      return caught;
+    }
+    const read = await unruledStages(projectId);
+    if (read instanceof ElysiaStatus) {
+      return read;
+    }
+    const { reading } = read;
+    const stages = reading.ok ? reading.stages : undefined;
+    return caught.heads.map((head): TaskStands => ({
+      id: head.id,
+      kind: kindIn(stages, head.stage),
+      stage: head.stage,
+      title: head.title,
+    }));
+  };
+
   /**
    * The project's tasks `asks` holds of, from the index caught up with the
    * files first, each with what its row in Needs you says and when it last
@@ -5302,7 +5386,12 @@ export const createTasks = (store: TaskStore) => {
       return timed;
     }
     const { gone, times } = timed;
-    const context = contextOf(projectId, board, stages, gone);
+    const context = contextOf(
+      projectId,
+      boardIn(projectId, board),
+      stages,
+      gone
+    );
     const routines = routinesIn(projectId, rows, stages);
     const kept = rows
       .map((row, index) =>
@@ -5521,7 +5610,7 @@ export const createTasks = (store: TaskStore) => {
     }
     const moved = moveTo(projectId, doc, id, stages, to, actor, {
       ...(why ? { reason: why } : {}),
-      workers: await workersOn(projectId, id, doc.path, stages),
+      workers: await workersNow(projectId, id, doc.path, stages),
     });
     if (moved instanceof ElysiaStatus) {
       return moved;
@@ -7132,8 +7221,29 @@ export const createTasks = (store: TaskStore) => {
     /** One task, its file read and parsed; the index catches up if the file moved. */
     get: readTask,
 
-    /** Tasks as a plan's steps say them, many at once ({@link PlannedTask}). */
-    planned,
+    /** What many tasks' files say, read at once ({@link TaskWords}). */
+    words: wordsOf,
+
+    /** Every task's id, title, stage and its kind, from the index caught up with the files first ({@link TaskStands}). */
+    standings: standsOf,
+
+    /**
+     * What names the project's tasks by their titles: each looked up as it
+     * is asked. One of `wholes`, which stays the whole of its parts once
+     * archived, off the board: the archive's titles too.
+     */
+    async titles(projectId: string, wholes: readonly (string | null)[]) {
+      const board = boardAt(projectId);
+      const archived = wholes.some((id) => id !== null && !board.task(id))
+        ? await archivedRows(projectId)
+        : { rows: [] };
+      if (archived instanceof ElysiaStatus) {
+        return archived;
+      }
+      const put = new Map(archived.rows.map((row) => [row.id, row.title]));
+      return (id: string): string | undefined =>
+        board.task(id)?.title ?? put.get(id);
+    },
 
     /**
      * A new task filed in the project's turn as `draft` asks
@@ -7384,7 +7494,7 @@ export const createTasks = (store: TaskStore) => {
         }
         const context = contextOf(
           projectId,
-          store.index(projectId),
+          boardAt(projectId),
           stages,
           new Set()
         );
@@ -7690,15 +7800,12 @@ export const createTasks = (store: TaskStore) => {
 
     /** Every wait the project's tasks name in their own `waits_on`, each once, as a file keeps it: what waits.ts asks of a date passing. */
     waitHandles(projectId: string): string[] {
-      return [...new Set(store.index(projectId).flatMap((row) => row.waitsOn))];
+      return store.waitTargets(projectId);
     },
 
     /** The tasks whose own `waits_on` names `handle` (as a file keeps it), by id: what a condition's view and its delete name. */
     waitersOf(projectId: string, handle: string): string[] {
-      return store
-        .index(projectId)
-        .filter((row) => row.waitsOn.includes(handle))
-        .map((row) => row.id);
+      return store.waiters(projectId, handle).map((waiter) => waiter.id);
     },
 
     /**
@@ -7707,30 +7814,23 @@ export const createTasks = (store: TaskStore) => {
      * condition checks only while one does, or a plan step (routines.ts).
      */
     async openWaiter(projectId: string, handle: string) {
-      const rows = store.index(projectId);
       const stages = await currentStages(projectId);
       if (stages instanceof ElysiaStatus) {
         return stages;
       }
-      const byId = rowsById(rows);
-      const waitsOnIt = (row: TaskIndexRow): boolean => {
-        const seen = new Set<string>();
-        for (
-          let at: TaskIndexRow | undefined = row;
-          at && !seen.has(at.id);
-          at = at.partOf ? byId.get(at.partOf) : undefined
-        ) {
-          if (at.waitsOn.includes(handle)) {
-            return true;
-          }
-          seen.add(at.id);
+      const board = boardAt(projectId);
+      // Down from the tasks that name it: a whole's wait is its parts' too.
+      const reached = new Set(board.waiters(handle));
+      for (const id of reached) {
+        const kind = kindIn(stages, board.task(id)?.stage ?? "");
+        if (kind !== "done" && kind !== "dropped") {
+          return true;
         }
-        return false;
-      };
-      return rows.some((row) => {
-        const kind = kindIn(stages, row.stage);
-        return kind !== "done" && kind !== "dropped" && waitsOnIt(row);
-      });
+        for (const part of board.parts(id)) {
+          reached.add(part);
+        }
+      }
+      return false;
     },
 
     /**
@@ -7745,7 +7845,6 @@ export const createTasks = (store: TaskStore) => {
       if (handles.length === 0) {
         return [];
       }
-      const rows = projectId ? store.index(projectId) : [];
       const readsTasks = handles.some(
         (handle) => waitTarget(handle)?.kind === "task"
       );
@@ -7754,7 +7853,12 @@ export const createTasks = (store: TaskStore) => {
       if (stages instanceof ElysiaStatus) {
         return stages;
       }
-      const context = contextOf(projectId ?? "", rows, stages, new Set());
+      const context = contextOf(
+        projectId ?? "",
+        boardAt(projectId ?? ""),
+        stages,
+        new Set()
+      );
       return handles.map((handle) => settleIn(context, handle));
     },
 

@@ -3,7 +3,7 @@
 import type { TaskLinkSummary } from "@cawco/core/external-items";
 import type { OfferedMode } from "@cawco/core/harness/modes";
 import type { RoutineTarget } from "@cawco/core/routine-kinds";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { DbCore } from "./core";
 import {
   projects,
@@ -80,6 +80,12 @@ export type TaskHead = Pick<
   "hash" | "id" | "path" | "stage" | "title" | "updatedAt"
 >;
 
+/** A task as another task's edges see it: what it is called, where it stands, and its own edges. */
+export type TaskStanding = Pick<
+  TaskIndexRow,
+  "duplicateOf" | "id" | "partOf" | "path" | "stage" | "title" | "waitsOn"
+>;
+
 export interface TaskIndexDb {
   /** Forgets the index rows of task files that are gone. */
   readonly dropTaskIndex: (projectId: string, paths: string[]) => void;
@@ -87,22 +93,34 @@ export interface TaskIndexDb {
   readonly putTaskIndex: (rows: TaskIndexRow[]) => void;
   /** The files that claim task `id` (`tsk-12`), by path: one, unless two carry its number. An indexed lookup. */
   readonly taskClaims: (projectId: string, id: string) => string[];
-  /** The content hash the task file at `path` is indexed at; undefined for one with no row. */
-  readonly taskHash: (projectId: string, path: string) => string | undefined;
   /** Every task of a project's index as its row alone says it, in no order: no list, field or link is read. */
   readonly taskHeads: (projectId: string) => TaskHead[];
   /** Every row of a project's task index, in id order. */
   readonly taskIndex: (projectId: string) => TaskIndexRow[];
+  /** The parts of whole `id` (`part_of:`), by number: an indexed lookup. */
+  readonly taskParts: (projectId: string, id: string) => string[];
   /** The files of the project's tasks that hold front matter field `key`: an indexed lookup. */
   readonly taskPathsHolding: (
     projectId: string,
     key: string
   ) => ReadonlySet<string>;
+  /** The task file at `path` as the index last saw it, its content's hash and when; undefined for one with no row. */
+  readonly taskSeen: (
+    projectId: string,
+    path: string
+  ) => Pick<TaskIndexRow, "hash" | "updatedAt"> | undefined;
+  /** Task `id` as others' edges see it, by indexed lookups; undefined for one off the board. Of two files that claim it, the last by path. */
+  readonly taskStanding: (
+    projectId: string,
+    id: string
+  ) => TaskStanding | undefined;
   /** The indexed tasks that wait on `target` (`waits_on:`, a task as `tsk-12`), by number: an indexed lookup. */
   readonly taskWaiters: (
     projectId: string,
     taskId: string
   ) => { id: string; path: string }[];
+  /** Every target the project's tasks wait on in their own `waits_on:`, each once. */
+  readonly taskWaitTargets: (projectId: string) => string[];
 }
 
 /**
@@ -211,8 +229,8 @@ export const taskIndexDb = (core: DbCore): TaskIndexDb => {
     .from(projectTasks)
     .where(eq(projectTasks.projectId, ofProject))
     .prepare();
-  const hashAt = db
-    .select({ hash: projectTasks.hash })
+  const seenAt = db
+    .select({ hash: projectTasks.hash, updatedAt: projectTasks.updatedAt })
     .from(projectTasks)
     .where(
       and(
@@ -232,6 +250,58 @@ export const taskIndexDb = (core: DbCore): TaskIndexDb => {
     )
     .orderBy(asc(projectTasks.path))
     .prepare();
+  const standingOf = db
+    .select({
+      duplicateOf: projectTasks.duplicateOf,
+      id: projectTasks.id,
+      partOf: projectTasks.partOf,
+      path: projectTasks.path,
+      stage: projectTasks.stage,
+      title: projectTasks.title,
+    })
+    .from(projectTasks)
+    .where(
+      and(
+        eq(projectTasks.projectId, ofProject),
+        eq(projectTasks.id, sql.placeholder("id"))
+      )
+    )
+    .orderBy(desc(projectTasks.path))
+    .limit(1)
+    .prepare();
+  const waitsOf = db
+    .select({ otherId: projectTaskEdges.otherId })
+    .from(projectTaskEdges)
+    .where(
+      and(
+        eq(projectTaskEdges.projectId, ofProject),
+        eq(projectTaskEdges.path, sql.placeholder("path")),
+        eq(projectTaskEdges.kind, "waits_on")
+      )
+    )
+    .orderBy(sql`rowid`)
+    .prepare();
+  const partsOf = db
+    .select({ id: projectTasks.id })
+    .from(projectTasks)
+    .where(
+      and(
+        eq(projectTasks.projectId, ofProject),
+        eq(projectTasks.partOf, sql.placeholder("id"))
+      )
+    )
+    .orderBy(asc(projectTasks.number), asc(projectTasks.path))
+    .prepare();
+  const targetsOf = db
+    .selectDistinct({ otherId: projectTaskEdges.otherId })
+    .from(projectTaskEdges)
+    .where(
+      and(
+        eq(projectTaskEdges.projectId, ofProject),
+        eq(projectTaskEdges.kind, "waits_on")
+      )
+    )
+    .prepare();
   const holdingOf = db
     .select({ path: projectTaskFields.path })
     .from(projectTaskFields)
@@ -244,7 +314,22 @@ export const taskIndexDb = (core: DbCore): TaskIndexDb => {
     .prepare();
 
   return {
-    taskHash: (projectId, path) => hashAt.get({ projectId, path })?.hash,
+    taskSeen: (projectId, path) => seenAt.get({ projectId, path }),
+    taskStanding: (projectId, id) => {
+      const row = standingOf.get({ projectId, id });
+      return (
+        row && {
+          ...row,
+          waitsOn: waitsOf
+            .all({ projectId, path: row.path })
+            .map((edge) => edge.otherId),
+        }
+      );
+    },
+    taskParts: (projectId, id) =>
+      partsOf.all({ projectId, id }).map((row) => row.id),
+    taskWaitTargets: (projectId) =>
+      targetsOf.all({ projectId }).map((edge) => edge.otherId),
     taskClaims: (projectId, id) =>
       claimsOf.all({ projectId, id }).map((row) => row.path),
     taskHeads: (projectId) => headsOf.all({ projectId }),

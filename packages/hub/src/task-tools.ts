@@ -911,28 +911,6 @@ export function taskTools(
     session: context?.actor.id ?? null,
   });
 
-  /** The board's titles by id, and the archive's too when one of `wholes`, which stays the whole of its parts once archived, is not on the board. */
-  const titlesWith = async (
-    projectId: string,
-    tasks: Tasks,
-    wholes: readonly (string | null)[]
-  ) => {
-    const titles: Record<string, string> = {};
-    for (const archived of [false, true]) {
-      const read = await tasks.list(projectId, { archived });
-      if (read instanceof ElysiaStatus) {
-        return read;
-      }
-      for (const one of read.tasks) {
-        titles[one.id] ??= one.title;
-      }
-      if (wholes.every((id) => id === null || id in titles)) {
-        break;
-      }
-    }
-    return titles satisfies TaskTitles;
-  };
-
   /** A page of the board as `task_read` lists it (task-pages.ts): the concise one with the titles its lines name tasks by. */
   const boardRead = async (
     projectId: string,
@@ -970,14 +948,13 @@ export function taskTools(
     if (format === "detailed") {
       return board((task) => JSON.stringify(task).length + 1);
     }
-    let titles: TaskTitles = Object.fromEntries(
-      list.tasks.map((task) => [task.id, task.title])
-    );
+    const listed = new Map(list.tasks.map((task) => [task.id, task.title]));
+    let titles: TaskTitles = (id) => listed.get(id);
     const wholes = list.tasks
       .map((task) => task.partOf)
-      .filter((whole) => whole !== null && !(whole in titles));
+      .filter((whole) => whole !== null && !listed.has(whole));
     if (wholes.length > 0) {
-      const all = await titlesWith(projectId, tasks, wholes);
+      const all = await tasks.titles(projectId, wholes);
       if (all instanceof ElysiaStatus) {
         return all;
       }
@@ -1006,7 +983,7 @@ export function taskTools(
     ) {
       return plain;
     }
-    const titles = await titlesWith(projectId, context.tasks, [task.partOf]);
+    const titles = await context.tasks.titles(projectId, [task.partOf]);
     return titles instanceof ElysiaStatus ? titles : { ...task, titles };
   };
 

@@ -9662,7 +9662,7 @@ export const createServer = (
       sessionUrl: (instanceId) =>
         `${dashboardUrl(registry)}/session/${instanceId}`,
       taskTitle: (projectId, taskId) =>
-        db.taskIndex(projectId).find((row) => row.id === taskId)?.title,
+        db.taskStanding(projectId, taskId)?.title,
       // Both copies a landing kept go to the person as tasks (kept-both-tasks.ts).
       keptBoth: (item, kept) => {
         const { projectId } = item;
@@ -10021,7 +10021,10 @@ export const createServer = (
     index: db.taskIndex,
     claims: db.taskClaims,
     heads: db.taskHeads,
-    indexedHash: db.taskHash,
+    seen: db.taskSeen,
+    standing: db.taskStanding,
+    parts: db.taskParts,
+    waitTargets: db.taskWaitTargets,
     dataMigrated: db.dataMigrated,
     markDataMigrated: db.markDataMigrated,
     holding: db.taskPathsHolding,
@@ -11553,7 +11556,6 @@ export const createServer = (
   tasks.listen(waits.taskChanged);
   // A task's wait on a pull request closed unmerged or a run gone red is told to the person once (wait-flags.ts).
   const waitFlags = createWaitFlags({
-    index: db.taskIndex,
     kept: db.taskWaitFlags,
     lifetime,
     push,

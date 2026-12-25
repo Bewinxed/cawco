@@ -1970,9 +1970,7 @@ export const createPush = ({
           }
           const alert = alertOf(view.title, projectName(projectId));
           // The newest attempt's session, still on the hub: Reply writes to it.
-          const attempt = db
-            .projectAttempts(projectId)
-            .find((item) => item.taskId === id);
+          const [attempt] = db.projectAttempts(projectId, id);
           const [row] = attempt
             ? db.getInstancesByIds([attempt.instanceId])
             : [];

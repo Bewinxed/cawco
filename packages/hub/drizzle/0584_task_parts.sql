@@ -1,0 +1,1 @@
+CREATE INDEX `project_tasks_part_of` ON `project_tasks` (`project_id`,`part_of`);
