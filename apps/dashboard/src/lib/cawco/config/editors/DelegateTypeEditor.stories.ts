@@ -68,6 +68,20 @@ export const StartingSet = {
 /** No starting set: its sessions start with everything installed. */
 export const NoSet = { args: {} };
 
+/** A review type, whose sessions always start fresh. */
+export const AlwaysFresh = {
+  args: {
+    type: {
+      ...build,
+      name: "review",
+      description:
+        "Reads a finished change against its brief, blind to how it was made, and reports what is wrong with it.",
+      freshContext: true,
+      mayStart: undefined,
+    },
+  },
+};
+
 /** Two skills typed without a comma between them, and a blank server between two commas: neither saves. */
 export const RunTogether = {
   args: {
