@@ -96,6 +96,9 @@ export const stageRenderWords = {
   /** A state read that names a width, scheme or direction the last draw does not hold: each the story is drawn at ({@link stageRenderWords.drawnAt}), and the read that draws the one asked. */
   placeUndrawn: (story: string, drawn: readonly string[]) =>
     `This read answers from the last draw, which has ${story} at ${drawn.join(", ")}. Send the same state with render: true to draw it as asked.`,
+  /** A state its story's play did not bring: what stopped it. */
+  playFailed: (story: string, message: string) =>
+    `${story} has no picture: its play stopped before its end. ${message}`,
   /** A posed state whose fonts or animations were still going as its page went quiet (agent frame-picture.ts `poseState`). */
   unsettled: (state: string) =>
     `State ${state} did not settle: its fonts or animations are still going.`,

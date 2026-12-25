@@ -250,7 +250,8 @@ export async function measureMove(
     const scan = await repeat(page, key, move, "scan", 0, rate);
     const { length } = scan;
     const settledWait = length + MOVE_QUIET_MS;
-    const tracedPlay = () => repeat(page, key, move, "traced", settledWait, rate);
+    const tracedPlay = () =>
+      repeat(page, key, move, "traced", settledWait, rate);
     // Chrome writes a compositor verdict only for an animation that begins inside the recording.
     const trace = await recorded(browser, page, TRACE_CATEGORIES, async () => {
       for (let at = 0; at < TRACED; at += 1) {
@@ -291,14 +292,7 @@ export async function measureMove(
     const memoryWait = Math.round(length / MEMORY_RATE);
     /** One repeat and its counted point: a collection, then the counters. */
     const counted = async (): Promise<Counters> => {
-      const run = await repeat(
-        page,
-        key,
-        move,
-        "repeat",
-        memoryWait,
-        rate
-      );
+      const run = await repeat(page, key, move, "repeat", memoryWait, rate);
       if (run.edits !== scan.edits) {
         throw new Refused({ message: words.changed });
       }

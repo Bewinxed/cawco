@@ -58,7 +58,9 @@ interface PageCanvas extends Partial<StageMeasuring> {
   layout?: (key: string) => LayoutRead | null;
   parts?: (key: string) => PartRead[] | null;
   picture?: (key: string) => FramePictureRead | null;
-  pose?: (key: string) => Promise<{ h: number; w: number } | null>;
+  pose?: (
+    key: string
+  ) => Promise<{ h: number; w: number } | { refused: string } | null>;
   /** Each of `files` read again for the report (canvas rig.ts). */
   readAgain?: (files: string[]) => void;
   reports: number;
@@ -237,7 +239,7 @@ export const stateNamedNow = ([name, interaction, direction]: readonly [
     direction ?? undefined
   ) ?? null;
 
-/** The stage posed at state `key`: the room the window lacks for it, or null. */
+/** The stage posed at state `key`: the room the window lacks for it, why it can't be posed there, or null. */
 export const poseNow = async (key: string) =>
   (await window.__cawcoCanvas?.pose?.(key)) ?? null;
 

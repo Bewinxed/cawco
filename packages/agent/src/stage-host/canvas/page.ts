@@ -685,9 +685,11 @@ export interface CanvasState extends Partial<StageMeasuring> {
   /**
    * The stage brought to state `key` for its picture: mounted afresh at
    * rest, its interaction forced on the drawing; answers the room the
-   * window still lacks for it (`lacks`).
+   * window still lacks for it (`lacks`), or why its play did not bring it.
    */
-  pose?: (key: string) => Promise<{ h: number; w: number } | null>;
+  pose?: (
+    key: string
+  ) => Promise<{ h: number; w: number } | { refused: string } | null>;
   /** Each of `files` read again for the report, on the stage's own page (rig.ts); none on any other page. */
   readAgain?: (files: readonly string[]) => void;
   report: PageReport | null;
