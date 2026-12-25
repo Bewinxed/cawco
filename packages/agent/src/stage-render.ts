@@ -598,6 +598,24 @@ export function closeReaders(key: string): void {
   );
 }
 
+/**
+ * Each kept reader of stage `key` closed as its Vite server starts again
+ * (stage.ts `heard`): the page is reloaded by Vite's client once the server
+ * answers, and a second restart right behind the first cuts that load,
+ * which leaves the browser's own error page, with nothing on it to load
+ * again, read for good as a stage that draws no state. Its listener stays:
+ * a read the restart cut is made again ({@link acrossRestarts}) on a page
+ * it opens then.
+ */
+export function dropReaders(key: string): void {
+  const pages = stagePages.get(key);
+  for (const [files, kept] of [...(pages?.readers ?? [])]) {
+    if (pages) {
+      closeReader(pages, files, kept);
+    }
+  }
+}
+
 /** A context just opened on `pages`, closed again when they were let go of while it opened: no page is left on a listener that has stopped. */
 async function stillOpen(
   pages: StagePages,

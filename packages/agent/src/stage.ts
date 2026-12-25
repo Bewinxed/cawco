@@ -252,6 +252,7 @@ import { StageRefusal, WorkspaceNotHere } from "./stage-refusal";
 import {
   acrossRestarts,
   closeReaders,
+  dropReaders,
   idleReaders,
   listenerFor,
   measureBuilt,
@@ -1617,6 +1618,7 @@ const heard = (stage: Stage, word: HostWord): boolean => {
   if (word.cawco === "restarting") {
     stage.vite.begun += 1;
     stage.vite.serving.closeUnsafe();
+    dropReaders(stage.key);
   }
   if (word.cawco === "restarted") {
     stage.vite.serving.openUnsafe();
@@ -3199,6 +3201,24 @@ export async function sourceEnded(source: PreviewSource): Promise<boolean> {
     }
   }
   return stage.status !== "live";
+}
+
+/**
+ * `ask`, a preview's request to its server that is safe to send again, over
+ * the restarts of a stage's Vite server: sent once it serves, and again
+ * where one cut it ({@link acrossRestarts}), so a page its own client
+ * reloaded between two restarts loads, where the browser drew its error
+ * page and stayed on it. Sent as it is to a server no stage's Vite is.
+ */
+export function askedAcrossRestarts<T>(
+  source: PreviewSource,
+  ask: () => Promise<T>
+): Promise<T> {
+  const key = keyOf(source);
+  const stage = key ? stages.get(key) : undefined;
+  return stage
+    ? runPromise(acrossRestarts(stage.vite, fromPromise(ask)))
+    : ask();
 }
 
 /** A viewer opened a socket through a preview of a stage: it stays awake until the answer's release. */

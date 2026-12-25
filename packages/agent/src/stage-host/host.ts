@@ -253,6 +253,10 @@ interface DevServer {
         url: string,
         ...rest: unknown[]
       ) => Promise<Transformed | null>;
+      /** Its start: Vite's optimizer reads the project's dependencies, once the server that was is closed. */
+      listen: (server: unknown) => Promise<void>;
+      /** Its end; a server that failed to start is closed unlistened. */
+      close: () => Promise<void>;
       moduleGraph: {
         getModuleById: (id: string) => ModuleNode | undefined;
         getModuleByUrl: (url: string) => Promise<ModuleNode | undefined>;
@@ -644,11 +648,20 @@ function gatheredSaid(error: unknown): void {
  * gathers others ({@link gatheredSaid}) says them as its own first. A
  * transform that succeeds lets go of the errors of modules no page asks
  * for any more ({@link letGoUnasked}).
+ *
+ * None is made before the server listens ({@link startedOf}).
  */
 function nameFailedModules(dev: DevServer): void {
   const env = dev.environments.client;
+  const started = startedOf(env);
   const transform = env.transformRequest.bind(env);
+  const warm = env.warmupRequest.bind(env);
+  env.warmupRequest = async (url) => {
+    await started;
+    await warm(url);
+  };
   env.transformRequest = async (url, ...rest) => {
+    await started;
     try {
       const result = await transform(url, ...rest);
       // Its imports are in the graph now: an import it dropped may leave a failed module no page asks for.
@@ -667,6 +680,30 @@ function nameFailedModules(dev: DevServer): void {
       throw error;
     }
   };
+}
+
+/**
+ * Settles once `env` listens, or is closed without. Until then Vite's
+ * optimizer knows no dependency, so a module transformed imports a
+ * pre-bundled package's source, and that transform is served for as long as
+ * the server runs: the dashboard's icons came one module each, 1,400 of
+ * them, and its graph drew nothing until another write started Vite again.
+ * No page can ask so early; the stage does, its walks of what a sheet draws
+ * asking {@link server}, which a restart makes the new one as its plugins
+ * are configured, while the old one still answers.
+ */
+function startedOf(
+  env: Pick<DevServer["environments"]["client"], "close" | "listen">
+): Promise<void> {
+  const started = Promise.withResolvers<void>();
+  const listen = env.listen.bind(env);
+  const close = env.close.bind(env);
+  env.listen = (on) => listen(on).finally(started.resolve);
+  env.close = () => {
+    started.resolve();
+    return close();
+  };
+  return started.promise;
 }
 
 /** The project's dev server, once it stands: what resolves a story's imports and sends its pages HMR words. */
@@ -3100,7 +3137,10 @@ const ownFetch = globalThis.fetch;
  * closes every connection it holds before the new one listens on its port
  * (Vite 8.4 `restartServer`: `_closeServer`, then `listen`), so what the
  * daemon asks between the two is refused by a stage that is well. Asked
- * again while one runs, Vite joins it.
+ * again while one runs, Vite joins it. A request the old server was
+ * answering as it closed is thrown an error that names no module ("The
+ * server is being restarted or closed", "socket hang up"), kept as a page's
+ * compile error with nothing to mend it: it goes as the restart ends.
  *
  * The new server's plugins find the process's own `fetch`: SvelteKit's
  * wraps the global one each time a dev server starts and never puts it back
@@ -3117,6 +3157,7 @@ function sayRestarts(dev: DevServer): void {
       say("restarting");
       const ended = () => {
         restarting = false;
+        letGo([root]);
         say("restarted");
       };
       run.then(ended, ended);
@@ -4298,8 +4339,10 @@ function toldMoved(dev: DevServer, asked: URLSearchParams): void {
   }
 }
 
+/** Vite's code for what it was asked as its server closed. */
+const CLOSED_SERVER = "ERR_CLOSED_SERVER";
 /** Vite's codes for a transform it gave up as the server moved on: no fault of the page's. */
-const MOVED_ON = new Set(["ERR_OUTDATED_OPTIMIZED_DEP", "ERR_CLOSED_SERVER"]);
+const MOVED_ON = new Set(["ERR_OUTDATED_OPTIMIZED_DEP", CLOSED_SERVER]);
 
 /**
  * A design's pages `files` (from the root) compiled as a browser loading
@@ -5359,7 +5402,14 @@ function cawcoStage() {
       });
       // Here, not in a returned post hook: before Vite's own middlewares and SvelteKit's handler.
       dev.middlewares.use((req, res, next) => {
-        serveStage(dev, req, res, next).catch(next);
+        serveStage(dev, req, res, next).catch((error: unknown) => {
+          // Asked as the server closed: cut, as every request it still holds is, so its asker asks the one that comes up. Answered, a page's load stood on Vite's error page, which nothing loads again.
+          if (fieldOf(error, "code") === CLOSED_SERVER) {
+            res.destroy();
+            return;
+          }
+          next(error);
+        });
       });
     },
   };
