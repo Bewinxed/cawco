@@ -1511,10 +1511,9 @@ export const HEALTH_PATH = "/__cawco/health";
 /** The daemon's control method that starts a workspace's stage or wakes it, and answers a sheet's stories. */
 export const STAGE_ENSURE = "stageEnsure";
 
-/** What {@link STAGE_ENSURE} is asked of a stage: its first states file, or (`{ file, files }`) every states file whose report it reads, `opening` as the canvas is made, and then `kept`, whether the hub has a repository for the tree's mock files (ui-mocks.ts), which a session in no project has none of. */
+/** What {@link STAGE_ENSURE} is asked of a stage: its first states file, or (`{ file, files }`) every states file whose report it reads, `opening` as the canvas is made. */
 export type StageEnsure =
-  | string
-  | { file?: string; files?: string[]; kept?: boolean; opening?: boolean };
+  string | { file?: string; files?: string[]; opening?: boolean };
 
 /**
  * The daemon's control method that starts a design folder's stage or wakes

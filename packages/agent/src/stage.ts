@@ -218,7 +218,6 @@ import {
   stagePids,
 } from "./preview-room";
 import { fromPromise } from "./rejected";
-import { repoTop } from "./repo-top";
 import { serverRequest } from "./server-dial";
 import {
   buildFolderOf,
@@ -262,7 +261,6 @@ import {
   renderCanvas,
   type ViteServer,
 } from "./stage-render";
-import { misplacedStates, statesGo } from "./states-place";
 import { userBun } from "./user-bun";
 import type { Mirrors } from "./workspace";
 import { keepPlace, workspaceRefs } from "./workspace-records";
@@ -828,7 +826,7 @@ const storyPath = (tree: Tree, file: string): string => {
   const abs = inTree(tree, file, "a sheet is a story file in it.");
   if (!STORY_FILE.test(abs)) {
     throw new StageRefusal(
-      `${file} is no story file: a sheet is a CSF 3 file named for its component, like Card.stories.ts.`
+      `${file} is no story file: a sheet is a CSF 3 file named like Card.stories.ts beside its component.`
     );
   }
   return abs;
@@ -851,62 +849,13 @@ const canvasFile = (tree: Tree, file: string): string => {
   return abs;
 };
 
-/** Why a canvas is not opened on `file` (absolute), which is not written. */
-const unwritten = (tree: Tree, file: string): StageRefusal =>
-  new StageRefusal(
-    `${relative(tree.folder, file)} does not exist in ${tree.ref.path}. Write it, then call again.`
-  );
-
-/** A design folder opened on nothing is refused: each of `pages` (absolute) must be written first. */
-const writtenFirst = (tree: Tree, pages: string[]): void => {
-  const missing = pages.find((page) => !existsSync(page));
-  if (missing) {
-    throw unwritten(tree, missing);
-  }
-};
-
-/**
- * A canvas is opened only on states files that are written, each where its
- * toolchain root keeps them (states-place.ts), refused with the right path
- * otherwise. `kept`: whether the hub has a place for the tree's mock files.
- */
-const placedFirst = async (
-  tree: Tree,
-  stories: string[],
-  kept: boolean
-): Promise<void> => {
-  const nearest = (dir: string) => upFrom(dir, tree.folder).find(toolchainAt);
-  // The checkout's own git knows what the hub gave it; a stage's clone of it does not.
-  const top = (await repoTop(tree.ref.path)) ?? tree.ref.path;
-  for (const story of new Set(stories)) {
-    const root = nearest(dirname(story));
-    if (!root) {
-      if (existsSync(story)) {
-        continue;
-      }
-      throw unwritten(tree, story);
-    }
-    const asked = {
-      file: relative(root, story),
-      root: join(tree.ref.path, relative(tree.folder, root)),
-    };
-    const inCheckout = (dir: string) => {
-      const found = nearest(join(tree.folder, relative(tree.ref.path, dir)));
-      return found && join(tree.ref.path, relative(tree.folder, found));
-    };
-    const misplaced = await misplacedStates(asked, {
-      from: tree.ref.path,
-      kept,
-      nearest: inCheckout,
-      top,
-    });
-    if (misplaced) {
-      throw new StageRefusal(misplaced);
-    }
-    if (!existsSync(standsAt(tree, story))) {
-      const file = kept ? await statesGo(asked, top, inCheckout) : asked.file;
-      throw unwritten(tree, join(root, file));
-    }
+/** A canvas opened on nothing is refused: each of `stories` (absolute) must be written first. */
+const writtenFirst = (tree: Tree, stories: string[]): void => {
+  const unwritten = stories.find((story) => !existsSync(standsAt(tree, story)));
+  if (unwritten) {
+    throw new StageRefusal(
+      `${relative(tree.folder, unwritten)} does not exist in ${tree.ref.path}. Write it, then call again.`
+    );
   }
 };
 
@@ -1051,7 +1000,7 @@ function stageFor(tree: Tree, story: string, rootOnly = false): StagePlace {
     served.every((one) => relative(one, story).startsWith(".."))
   ) {
     throw new StageRefusal(
-      `SvelteKit serves only ${dir}/src, so a sheet stands for a component there, beside it or in ${join(dir, UI_MOCKS_DIR, "src")}; ${relative(top, story)} is in neither.`
+      `SvelteKit serves only ${dir}/src, so a sheet sits beside its component there; ${relative(top, story)} is outside it.`
     );
   }
   const key = sheetKey(tree.ref.id, dir);
@@ -2162,8 +2111,7 @@ async function storyStage(
  * args and props) and what it loads ({@link sheetWeight}). An agent's use:
  * its idle time starts again.
  * Refused with why, when the sheet cannot run; and, as a canvas is
- * `opening`, when a states file it names isn't written, or stands where its
- * project keeps none ({@link placedFirst}).
+ * `opening`, when a states file it names isn't written.
  */
 export async function ensureStage(
   ports: StagePorts,
@@ -2171,14 +2119,13 @@ export async function ensureStage(
   file: string,
   /** Every states file of the canvas (from the clone's root), whose report is read; omitted, `file` alone. */
   files: string[] = [file],
-  /** As its canvas is made: `kept`, whether the hub has a repository for the tree's mock files. */
-  opening?: { kept: boolean }
+  opening = false
 ): Promise<StageOpened> {
   const tree = await treeOf(workspace, ports);
   const story = storyPath(tree, file);
   const stories = files.map((one) => storyPath(tree, one));
   if (opening) {
-    await placedFirst(tree, [story, ...stories], opening.kept);
+    writtenFirst(tree, [story, ...stories]);
   }
   const stage = await storyStage(tree, story, "a sheet's read");
   const rel = relative(stage.root, story);
