@@ -475,7 +475,6 @@ function storyOf(value: unknown): Story | null {
     from: nameText(raw.from),
     play: raw.play === true,
     display: text(raw.display, SHEET_BOUNDS.text),
-    records: nameText(raw.records),
     tags: list(raw.tags, SHEET_BOUNDS.tags, "tags").flatMap(
       (one) => nameText(one) ?? []
     ),

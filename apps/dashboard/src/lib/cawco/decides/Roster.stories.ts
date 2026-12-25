@@ -76,7 +76,7 @@ export const OpenManyMembers = {
 /** Many members on the grid, one unreachable and one that can't run. */
 export const ManyMembersDesk = {
   args: { members: added, facts: addedFacts },
-  parameters: { viewport: 1440, records: "members" },
+  parameters: { viewport: 1440 },
 };
 
 /** The hub writing Approach's hand-over: its glyph breathes. */

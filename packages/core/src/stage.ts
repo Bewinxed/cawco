@@ -1857,8 +1857,6 @@ export interface Story {
    * shared code a pin changes. Its words are core words/story-read.ts.
    */
   readOnly: { read: boolean; reason: string } | null;
-  /** The list arg its record sets are cut from (`parameters.records`); null when it names none. */
-  records: string | null;
   /** Its CSF `tags`, as the file writes them (`failure`: an error state). */
   tags: string[];
 }

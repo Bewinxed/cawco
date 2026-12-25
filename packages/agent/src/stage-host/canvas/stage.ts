@@ -94,8 +94,6 @@ import {
   type ComparedStill,
   clipEnd,
   clipKindOf,
-  cutOf,
-  cutRecords,
   type DifferenceRead,
   type DrawingBox,
   dialsWritten,
@@ -490,15 +488,7 @@ function resolveState(page: Page, ref: StateRef): Target | { refused: string } {
     return { refused: `${ref.file} has no story ${drawn}.` };
   }
   // A direction set by its args draws every story with them over its own.
-  let args = { ...page.argsOf(section, drawn), ...ref.args };
-  if (ref.variant && "records" in ref.variant) {
-    const arg = sheet.stories.find((one) => one.name === ref.story)?.records;
-    const list = arg ? args[arg] : undefined;
-    if (arg && Array.isArray(list)) {
-      const cut = cutOf(ref.variant.records, list.length);
-      args = { ...args, [arg]: cutRecords(list, cut) };
-    }
-  }
+  const args = { ...page.argsOf(section, drawn), ...ref.args };
   return { section, story, args, ref };
 }
 

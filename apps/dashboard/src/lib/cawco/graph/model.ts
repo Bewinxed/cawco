@@ -16,10 +16,8 @@
  * - a story the spec groups under another story at another width is that
  *   state at that width (`widths`): the view's width choice draws it, never
  *   a variant of its own;
- * - a **variant** is a story grouped under another at the same width, or,
- *   for a story whose `parameters.records` names a list arg, that list in
- *   three sizes (one, many, the longest names), cut on the page; the state
- *   as written is no variant, it is the state with none picked;
+ * - a **variant** is a story grouped under another at the same width; the
+ *   state as written is no variant, it is the state with none picked;
  * - a **move** is a story's `from` or one of the spec's `edges`;
  * - a **phone twin** (core stage-graph.ts `twinOf`: `FailedSavePhone`
  *   beside `FailedSave`) the spec groups under no story is held under its
@@ -37,16 +35,9 @@ import {
   type Story,
   sectionName,
 } from "@cawco/core/stage";
-import {
-  MANY_RECORDS,
-  RECORD_SETS,
-  type StateRef,
-  shownName,
-  twinOf,
-} from "@cawco/core/stage-graph";
-import { type Figure, graphWords as words } from "@cawco/core/words/graph";
+import { type StateRef, shownName, twinOf } from "@cawco/core/stage-graph";
 
-/** A way a state is drawn other than as written: a story grouped under it at its width, or a record set. */
+/** A way a state is drawn other than as written: a story grouped under it at its width. */
 interface Variant {
   id: string;
   name: string;
@@ -74,7 +65,7 @@ interface GraphState {
   note: string | null;
   /** Its story has a `play`: the move into it is acted, not only drawn. */
   play: boolean;
-  /** The stories under it at its width, then its record sets. */
+  /** The stories under it at its width. */
   variants: Variant[];
   width: number | null;
   /** The state drawn at other widths, by its stories at those widths. */
@@ -123,47 +114,6 @@ const ownName = (file: string, said: string): string | null => {
   const cut = said.lastIndexOf(":");
   return said.slice(0, cut) === file ? said.slice(cut + 1) : null;
 };
-
-/** The list a story's record sets cut, as the sheet reads it: its length when the states file writes it out, unread when it builds it in code; null when it names none or the list is empty. */
-function listOf(
-  sheet: SheetOnPage,
-  story: Story
-): { length: number | null } | null {
-  const arg = story.records;
-  if (!arg) {
-    return null;
-  }
-  const written = story.args[arg] ?? sheet.meta.args[arg];
-  if (Array.isArray(written)) {
-    return written.length > 0 ? { length: written.length } : null;
-  }
-  return arg in story.code || arg in sheet.meta.code ? { length: null } : null;
-}
-
-/** A list state's three record sets, each cut on the page from its list. */
-function recordSets(
-  state: GraphState,
-  list: { length: number | null },
-  figure: (n: number) => Figure
-): Variant[] {
-  const set = (key: keyof typeof RECORD_SETS, name: string): Variant => ({
-    id: `${state.id}:${key}`,
-    name,
-    note: null,
-    width: state.width,
-    variant: { records: RECORD_SETS[key] },
-  });
-  return [
-    set("one", words.recordsOne),
-    set(
-      "many",
-      list.length === null
-        ? words.recordsSome
-        : words.recordsMany(figure(Math.min(MANY_RECORDS, list.length)))
-    ),
-    set("longest", words.recordsLongest),
-  ];
-}
 
 /** A state from its story, as written. */
 function stateOf(
@@ -277,12 +227,8 @@ function holdUnder(
   }
 }
 
-/** The review of one states file, as its page said its sheet; its words' figures written by `figure`. */
-export function reviewOf(
-  sheet: SheetOnPage,
-  spec: CanvasSpec,
-  figure: (n: number) => Figure
-): Review {
+/** The review of one states file, as its page said its sheet. */
+export function reviewOf(sheet: SheetOnPage, spec: CanvasSpec): Review {
   const group = groupOf(sheet.file, spec);
   const names = new Set(sheet.stories.map((one) => one.name));
   const name = sectionName(sheet.meta.title, null, sheet.file);
@@ -311,13 +257,6 @@ export function reviewOf(
   }
   const order = Object.keys(states);
   holdUnder(sheet, states, parentOf);
-  for (const story of sheet.stories) {
-    const state = states[story.name];
-    const list = state ? listOf(sheet, story) : null;
-    if (state && list) {
-      state.variants.push(...recordSets(state, list, figure));
-    }
-  }
 
   return {
     name,

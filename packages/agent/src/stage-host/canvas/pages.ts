@@ -98,7 +98,6 @@ const sheetOf = (file: string): SheetOnPage => {
     name: PAGE_STORY,
     play: false,
     readOnly: null,
-    records: null,
     tags: [],
   };
   return {

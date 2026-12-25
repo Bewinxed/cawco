@@ -44663,7 +44663,7 @@
         ]
       },
       "ComponentDoc": {
-        "description": "A component's props as the stage read them. `types` says how: `checked`\nby the TypeScript checker or a docgen of its own, `jsdoc` from JSDoc\nand PropTypes alone (the project has no TypeScript), `unknown` when\nnothing could read them, with `note` saying why.",
+        "description": "A component's props as the stage read them. `types` says how: `checked`\nby the TypeScript checker or a docgen of its own, `unknown` when nothing\ncould read them, with `note` saying why. `jsdoc`, from JSDoc and PropTypes\nalone, is an older machine's, whose stages had only the project's compiler.",
         "type": "object",
         "properties": {
           "file": {
@@ -70776,10 +70776,6 @@
               "read",
               "reason"
             ]
-          },
-          "records": {
-            "description": "The list arg its record sets are cut from (`parameters.records`); null when it names none.",
-            "type": "string"
           },
           "tags": {
             "description": "Its CSF `tags`, as the file writes them (`failure`: an error state).",

@@ -260,7 +260,7 @@
         failed: sheet?.failed ? words.sectionFailed[sheet.failed](name) : null,
         file,
         name,
-        review: sheet && !never ? reviewOf(sheet, spec, figure) : null,
+        review: sheet && !never ? reviewOf(sheet, spec) : null,
       };
     })
   );
@@ -608,13 +608,20 @@
   );
   /** The kept state of each component, by its states file. */
   let keptOf = $state<Record<string, Pick>>({});
-  /** The state he kept on the component in front, while its states file still has it; else where the component opens. */
+  /** The state he kept on the component in front, while its states file still has it; else where the component opens. A variant of it the file has no more is the state as written. */
   const kept = $derived.by<Pick | null>(() => {
     if (!review) {
       return null;
     }
     const pick = keptOf[review.file];
-    return pick && review.states[pick.state] ? pick : first(review);
+    const state = pick && review.states[pick.state];
+    if (!state) {
+      return first(review);
+    }
+    return pick.variant === null ||
+      state.variants.some((one) => one.id === pick.variant)
+      ? pick
+      : { state: pick.state, variant: null };
   });
   /** Compare is on: a switch that stays on until he turns it off. */
   let comparing = $state(false);
@@ -911,7 +918,7 @@
     }
   });
 
-  /** The state the stage stands at, as the page names it: a variant's own story or record set; at a width he picked that one of its stories is written for (its phone story at 390), that story; in a direction set by its args, with them. */
+  /** The state the stage stands at, as the page names it: a variant's own story; at a width he picked that one of its stories is written for (its phone story at 390), that story; in a direction set by its args, with them. */
   const refOf = (
     on: Review,
     pick: Pick,
@@ -939,7 +946,7 @@
       ...inDirection,
     };
   };
-  /** A state kept (a record set too); kept while it is the one compared with, Compare turns to the state before it. */
+  /** A state kept; kept while it is the one compared with, Compare turns to the state before it. */
   const keep = (state: string, variant: string | null) => {
     if (review) {
       keptOf = { ...keptOf, [review.file]: { state, variant } };

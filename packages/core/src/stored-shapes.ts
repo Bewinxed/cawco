@@ -6693,7 +6693,6 @@ const StoryShape = /* @__PURE__ */ builtOnUse(() =>
       name: z.string(),
       play: z.boolean(),
       readOnly: z.object({ read: z.boolean(), reason: z.string() }).nullable(),
-      records: z.string().nullable(),
       tags: z.array(z.string()),
     }),
     "Story",
