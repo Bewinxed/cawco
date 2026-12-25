@@ -150,6 +150,15 @@ function layoutOf(
  */
 const endOf = (text: string, at: number): number =>
   text[at - 1] === "}" ? at : Math.min(at + 1, text.length);
+/** The span in `text` of the block `node` stands in, its head and braces with it; `offset`, where the sheet it was parsed from starts there. */
+export const blockRound = (
+  text: string,
+  { parent }: CssNode,
+  offset = 0
+): { end: number; start: number } => ({
+  start: (parent?.source?.start?.offset ?? 0) + offset,
+  end: endOf(text, (parent?.source?.end?.offset ?? 0) + offset),
+});
 const ONE_SPACE = /\s/u;
 
 /** A declaration where a stylesheet writes it: its rule's selectors, outermost first, and its group rules, as compared. */
@@ -510,9 +519,7 @@ export function foundAt(
   const valueStart =
     start + (decl.prop?.length ?? 0) + (decl.raws.between?.length ?? 0);
   const valueText = decl.raws.value?.raw ?? decl.value ?? "";
-  const rule = decl.parent;
-  const ruleStart = (rule?.source?.start?.offset ?? 0) + offset;
-  const ruleEnd = endOf(fileText, (rule?.source?.end?.offset ?? 0) + offset);
+  const rule = blockRound(fileText, decl, offset);
   return {
     file,
     text: fileText,
@@ -527,13 +534,12 @@ export function foundAt(
       end: valueStart + valueText.length,
     },
     rule: {
-      start: ruleStart,
-      end: Math.min(ruleEnd, fileText.length),
-      selector: selectorAt(rule) ?? asked.selector,
+      ...rule,
+      selector: selectorAt(decl.parent) ?? asked.selector,
     },
     nests: nestsAt(fileText, offset, decl),
     conditions,
-    ...layoutOf(fileText, { start: ruleStart, end: ruleEnd }, start),
+    ...layoutOf(fileText, rule, start),
   };
 }
 

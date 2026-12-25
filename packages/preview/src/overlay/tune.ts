@@ -6777,7 +6777,7 @@ export function startTune(deps: TuneDeps) {
       : null;
   };
 
-  /** A step's written class, and the one it takes the place of; none for a write of a CSS value. */
+  /** A step's written class, and the one it takes the place of, where its write takes that one out (a class for wider widths goes in beside it); none for a write of a CSS value. */
   const writtenClasses = (
     source: TuneSource,
     step: string
@@ -6786,9 +6786,12 @@ export function startTune(deps: TuneDeps) {
     const text =
       plan && !planWritesCssValue(plan) ? plannedText(plan, step) : null;
     const { replaces } = source.preview;
-    return text === null
+    return plan === null || text === null
       ? null
-      : { added: classesIn(text), removed: replaces ? [replaces] : [] };
+      : {
+          added: classesIn(text),
+          removed: classesIn(plan.text).filter((name) => name === replaces),
+        };
   };
 
   /** A deletion's class, and the classes of the sides that stay put in its place (core `spanAfter`); none for a deletion of a declaration. */

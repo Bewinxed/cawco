@@ -297,9 +297,12 @@ type Setter =
   | ({
       kind: "class";
       link: TuneLink;
+      /** What the class stands among: the element that carries it, or the body whose `@apply` lists it ({@link heldIn}), its classes the ones that compete with it. */
       owner: Owner;
-      /** The class, as the element carries it. */
+      /** The class, as the element carries it, or the `@apply` lists it. */
       token: string;
+      /** The group rules round the `@apply` that lists it, in its body, outermost first; none for a class on an element. */
+      within?: readonly string[];
     } & Served)
   | {
       /** Where the page's sheet names no file (a bundler's chunk), the other rules of the project's written the same (rule-search.ts): places the person picks among. */
@@ -324,9 +327,12 @@ const QUERY = /\?.*$/u;
 const LEADING_SLASH = /^\//u;
 /** A file's extension, which a library's component name (`Button.js`) leaves off. */
 const EXTENSION = /\.[^.]+$/u;
-/** A width condition's lower bound, px: `width >= 900px`, `min-width: 900px`. */
-const MIN_WIDTH =
-  /width\s*>=?\s*(\d+(?:\.\d+)?)px|min-width:\s*(\d+(?:\.\d+)?)px/u;
+/** A width condition's lower bound and its unit: `width >= 900px`, `min-width: 48rem`. */
+const MIN_WIDTH = /(?:width\s*>=?|min-width:)\s*(\d+(?:\.\d+)?)(px|r?em)/u;
+/** A font-relative length in a media query is of the browser's own type size, whatever the page sets. */
+const MEDIA_EM_PX = 16;
+/** A media condition turned over: what it bounds is the other side. */
+const NEGATED = /\bnot\b/u;
 const IMPORTANT_TAIL = /\s*!important\s*$/u;
 const IMPORTANT_HEAD = /^\s*!\s*important/iu;
 const SPACES = /\s+/u;
@@ -419,8 +425,10 @@ interface Band {
   px: number;
 }
 
+const EVERY_WIDTH: TuneCovers = { from: null, to: null };
+
 const NO_BAND: Band = {
-  covers: { from: null, to: null },
+  covers: EVERY_WIDTH,
   kind: "none",
   name: "",
   px: 0,
@@ -510,34 +518,55 @@ function bandAt(ctx: Ctx, owner: Owner, winner: TuneWinner): Band {
   };
 }
 
-/** The band a written width condition already covers (`desk:` on a class, from its breakpoint up to where a wider class of the element's sets the property; `@media (width >= 900px)` round a rule); null where none does. */
+/** The width what stands in group rules `conditions` holds from, px: the widest of their lower bounds; null where none has one (`not all and (min-width: 900px)`, which `(width < 900px)` is compared as, is an upper one). */
+const widthFrom = (conditions: readonly string[]): number | null => {
+  const bounds = conditions.flatMap((one) => {
+    const width = NEGATED.test(one) ? null : one.match(MIN_WIDTH);
+    const scale = width?.[2] === "px" ? 1 : MEDIA_EM_PX;
+    return width ? [Number(width[1]) * scale] : [];
+  });
+  return bounds.length > 0 ? Math.max(...bounds) : null;
+};
+
+/** The band a written width condition already covers (`desk:` on a class, from its breakpoint up to where a wider class beside it sets the property; `@media (width >= 900px)` round a rule or an `@apply`); null where none does. */
 function bandWritten(
   ctx: Ctx,
   setter: Setter,
   winner: TuneWinner
 ): TuneCovers | null {
-  const points = ctx.tw?.breakpoints ?? [];
-  if (setter.kind === "class" && ctx.tw) {
-    const variants = variantsOf(ctx.tw, setter.token);
-    const [name] = variants?.widths ?? [];
-    const at = points.find((one) => one.name === name);
-    return at && variants
-      ? {
-          from: at.px,
-          to:
-            widerClass(ctx, setter.owner, winner, at.px, variants.rest)?.from ??
-            null,
-        }
-      : null;
-  }
   if (setter.kind === "rule") {
-    const width = setter.found.conditions
-      .map((one) => one.match(MIN_WIDTH))
-      .find(Boolean);
-    const px = Number(width?.[1] ?? width?.[2]);
-    return Number.isFinite(px) && width ? { from: px, to: null } : null;
+    const from = widthFrom(setter.found.conditions);
+    return from === null ? null : { from, to: null };
   }
-  return null;
+  const variants =
+    setter.kind === "class" && ctx.tw ? variantsOf(ctx.tw, setter.token) : null;
+  if (!(setter.kind === "class" && variants)) {
+    return null;
+  }
+  const [name] = variants.widths;
+  const own = ctx.tw?.breakpoints.find((one) => one.name === name)?.px ?? null;
+  const round = widthFrom(setter.within ?? []);
+  const from =
+    own === null || round === null ? (own ?? round) : Math.max(own, round);
+  return from === null
+    ? null
+    : {
+        from,
+        to:
+          widerClass(ctx, setter.owner, winner, from, variants.rest)?.from ??
+          null,
+      };
+}
+
+/** The widths a change of `setter` is written for: those it covers already ({@link bandWritten}), written over as it stands, else the band at the asked width ({@link bandAt}). */
+function bandFor(
+  ctx: Ctx,
+  setter: Setter,
+  winner: TuneWinner
+): Pick<Part, "band" | "covers"> {
+  const written = bandWritten(ctx, setter, winner);
+  const band = written ? NO_BAND : bandAt(ctx, setter.owner, winner);
+  return { band, covers: written ?? band.covers };
 }
 
 /* --- Where a link is set ---------------------------------------------- */
@@ -1593,26 +1622,33 @@ function previewCss(
  * it, and its own where nothing does; each theme token it reads given its
  * value in place. Steps no write places a class for keep the theme's value.
  */
-function standingSteps(part: Part, scopes: Scoped[]): Step[] {
+function standingSteps(
+  part: Part,
+  scopes: (readonly [as: Part, traced: Scoped])[]
+): Step[] {
   const { ctx, winner, steps } = part;
   const { tw } = ctx;
   if (!tw) {
     return steps;
   }
   const declared = new Set(ctx.ask.declared);
-  const plan = scopes
-    .flatMap((one) => (one.writable ? one.sources : []))
-    .map((one) => planOf(one.plan))
-    .find((one) => one !== null);
+  const first = scopes
+    .flatMap(([as, one]) =>
+      one.writable ? one.sources.map(({ plan }) => ({ as, plan })) : []
+    )
+    .map(({ as, plan }) => ({ as, plan: planOf(plan) }))
+    .find(({ plan }) => plan !== null);
   const longhand = longhandOf(winner.property, winner.sides[0] ?? "all");
   return steps.map((step) => {
     if (step.value === undefined && declared.has(step.token)) {
       return step;
     }
-    const written = plan ? writtenWith(part, plan, step.token) : null;
+    const written = first?.plan
+      ? writtenWith(first.as, first.plan, step.token)
+      : null;
     // The page judges where a rule of the class holds; a step's value here is the class's own rule's alone.
     const standing = written
-      ? standingOf(part, written.made, written.beside)
+      ? standingOf(first?.as ?? part, written.made, written.beside)
           .filter((one) => one.when === null && reaches(one.property, longhand))
           .at(-1)?.value
       : undefined;
@@ -1772,7 +1808,6 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
       link: fallbackLink,
       owner: ownerOf(ctx, null),
     };
-    const fallbackBand = bandAt(ctx, fallbackSetter.owner, winner);
     const shown =
       winner.chain[0]?.set.kind === "rule" ? winner.chain[0].set.selector : "";
     const fallbackPart: Part = {
@@ -1781,15 +1816,14 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
       winner,
       setter: fallbackSetter,
       steps,
-      band: fallbackBand,
-      covers: fallbackBand.covers,
+      ...bandFor(ctx, fallbackSetter, winner),
       token: winner.chain[0]?.token ?? null,
       from: shown,
     };
     const line = await scoped(() => lineScope(fallbackPart, refused));
     return {
       named: standingSteps(fallbackPart, []),
-      steps: standingSteps(fallbackPart, [line]),
+      steps: standingSteps(fallbackPart, [[fallbackPart, line]]),
       traced: {
         link: 0,
         set: shown,
@@ -1806,9 +1840,6 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
   const { setter, token } = placedSetter;
   const steps = stepsOf(ctx.host.root, scale, token, ctx.tw, ctx.ask.declared);
   const onStep = token !== null && steps.some((one) => one.token === token);
-  const written = bandWritten(ctx, setter, winner);
-  const band = written ? NO_BAND : bandAt(ctx, setter.owner, winner);
-  const covers = written ?? band.covers;
   const shown = shownSet(setter);
   const off =
     onStep || setter.kind === "default" ? null : offOf(setter, winner);
@@ -1818,16 +1849,19 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
     winner,
     setter,
     steps,
-    band,
-    covers,
+    ...bandFor(ctx, setter, winner),
     token,
     from: shown,
   };
-  const every = await scoped(() => everyScope(part));
+  const held = heldPart(part);
+  const every = await scoped(() => everyScope(held));
   const line = await scoped(() => lineScope(shownPart(part), every));
   return {
     named: standingSteps(part, []),
-    steps: standingSteps(part, [line, every]),
+    steps: standingSteps(part, [
+      [part, line],
+      [held, every],
+    ]),
     traced: {
       link: placedSetter.link,
       set: shown,
@@ -2184,6 +2218,7 @@ function offersOf(
 /* --- The class path: a setter answer (setter/setters.ts) as sources ------------ */
 
 type ClassSetter = Extract<Setter, { kind: "class" }>;
+type RuleSetter = Extract<Setter, { kind: "rule" }>;
 
 /** A list's element as a choice's branch point: an index read off a list (setter/walk.ts `arrayMember`), or a list's item (`pickValues`: `items.map`, `{#each}`, `v-for`). */
 const LIST_POINT = /^(?:index|item):/u;
@@ -2291,17 +2326,17 @@ function hitOf(part: Part, span: LiteralSpan): Hit {
   };
 }
 
+/** A class an `@apply` lists, in a project utility's body or a rule's. */
+type AppliedSetter = Extract<UtilitySetter, { kind: "applied" }>;
+
 /** The class an `@apply` in a project utility's or a rule's body lists, as the trace's hit: the `@apply` its literal, with every class it lists. */
-function appliedHit(
-  ctx: Ctx,
-  setter: Extract<UtilitySetter, { kind: "applied" }>
-): Hit {
+function appliedHit(ctx: Ctx, setter: AppliedSetter): Hit {
   const { text } = ctx.reader.read(setter.file);
   const start = text.lastIndexOf(APPLY, setter.applied.start);
   const ends = text.slice(setter.applied.end).search(APPLY_END);
   const end = ends === -1 ? text.length : setter.applied.end + ends;
   return {
-    applied: true,
+    applied: setter.block,
     classes: text
       .slice(start + APPLY.length, end)
       .split(SPACES)
@@ -2320,18 +2355,19 @@ function appliedHit(
 
 /** The class setter for another class of the element's than the one placed: what Tailwind writes for it. */
 function classNamed(
-  part: Part,
+  { tw }: Ctx,
+  winner: TuneWinner,
   setter: ClassSetter,
   token: string
 ): ClassSetter {
-  if (token === setter.token || !part.ctx.tw) {
+  if (token === setter.token || !tw) {
     return setter;
   }
-  const set = part.winner.chain[0]?.set;
+  const set = winner.chain[0]?.set;
   const served = servedOf(
-    part.ctx.tw,
+    tw,
     token,
-    longhandOf(part.winner.property, part.winner.sides[0] ?? "all"),
+    longhandOf(winner.property, winner.sides[0] ?? "all"),
     set?.kind === "rule" ? set.text : null
   );
   return served && served !== UNSERVED
@@ -2396,10 +2432,7 @@ const ruleReach = (part: Part, found: Found): TuneReachRule => {
 };
 
 /** The reach of a write in an `@apply`: the body of the last utility it was reached through, or, reached through none, the rule the page names (`body { @apply text-tx; }`). */
-const applierReach = (
-  part: Part,
-  found: Extract<UtilitySetter, { kind: "applied" }>
-): TuneReachRule => {
+const applierReach = (part: Part, found: AppliedSetter): TuneReachRule => {
   const utility = found.through.at(-1);
   const { set } = part.setter.link;
   return bodyReach(
@@ -2411,10 +2444,7 @@ const applierReach = (
 };
 
 /** A project utility's setter as the rule the trace edits in place. */
-const utilityRule = (
-  setter: ClassSetter,
-  found: Found
-): Extract<Setter, { kind: "rule" }> => ({
+const utilityRule = (setter: ClassSetter, found: Found): RuleSetter => ({
   kind: "rule",
   built: null,
   found,
@@ -2422,6 +2452,42 @@ const utilityRule = (
   owner: setter.owner,
   scoped: false,
 });
+
+/**
+ * What a change at every use is written over: the setter as the place it is
+ * written in holds it. A value set in a project rule's body is that body's,
+ * whatever carries the rule: the utility a class names on the element has
+ * variants that wrap the body whole, and the classes beside it there compete
+ * with the utility's rule, none with what stands in it. So a declaration is
+ * the body's rule, and a class its `@apply` lists stands among the classes
+ * the body gives with it, under its own widths and its `@apply`'s.
+ */
+function heldIn(
+  { answer, ctx, winner }: Part,
+  setter: ClassSetter
+): ClassSetter | RuleSetter {
+  if (answer?.kind !== "utility") {
+    return setter;
+  }
+  const { setter: found } = answer;
+  if (found.kind === "declaration") {
+    return utilityRule(setter, found.found);
+  }
+  return {
+    ...classNamed(ctx, winner, setter, found.applied.name),
+    owner: { ...setter.owner, classes: found.beside },
+    within: found.within,
+  };
+}
+
+/** A part as a change at every use writes it: over the setter as its place holds it ({@link heldIn}), for the widths that covers. */
+const heldPart = (part: Part): Part => {
+  if (part.setter.kind !== "class") {
+    return part;
+  }
+  const setter = heldIn(part, part.setter);
+  return { ...part, setter, ...bandFor(part.ctx, setter, part.winner) };
+};
 
 /** Where the walk stopped, in one line: what the class comes from where the file says (Astro's props), the code it couldn't follow, or, where it stopped at no code of the file's (a Vue root's fallthrough), why. */
 function openSaid(
@@ -2528,15 +2594,20 @@ async function classEvery(
     return [
       await hitSource(
         part,
-        classNamed(part, setter, span.token.name),
+        classNamed(part.ctx, part.winner, setter, span.token.name),
         hitOf(part, span),
         span.stands === "tag",
         "every"
       ),
     ];
   }
-  if (answer?.kind === "utility") {
-    return [await utilitySource(part, setter, answer.setter)];
+  if (answer?.kind === "utility" && answer.setter.kind === "applied") {
+    return [
+      await appliedSource(part, setter, {
+        setter: answer.setter,
+        token: answer.token,
+      }),
+    ];
   }
   if (
     answer?.kind === "not-proven" &&
@@ -2548,7 +2619,7 @@ async function classEvery(
       sources.push(
         await hitSource(
           part,
-          classNamed(part, setter, span.token.name),
+          classNamed(part.ctx, part.winner, setter, span.token.name),
           hitOf(part, span),
           span.stands === "tag",
           "every"
@@ -2574,7 +2645,7 @@ async function unprovenPlaces(
     try {
       const { note } = await hitSource(
         part,
-        classNamed(part, setter, span.token.name),
+        classNamed(part.ctx, part.winner, setter, span.token.name),
         hitOf(part, span),
         span.stands === "tag",
         "every"
@@ -2603,38 +2674,62 @@ const conditionsOf = (notes: readonly string[]): string[] => [
   ),
 ];
 
-/** A project utility's setter as a source: its declaration edited in place, or the class its `@apply` lists replaced; every element the utility's rule wins on moves. */
-async function utilitySource(
+/** The class an `@apply` lists as a source ({@link heldIn} is what it is written over): every element the rule it stands in wins on moves. */
+async function appliedSource(
   part: Part,
   setter: ClassSetter,
-  found: UtilitySetter
+  answer: { setter: AppliedSetter; token: string }
 ): Promise<TuneSource> {
-  if (found.kind === "declaration") {
-    return ruleSource(part, utilityRule(setter, found.found), "every");
-  }
+  const { ctx } = part;
+  const { setter: found } = answer;
   const source = await hitSource(
     part,
-    classNamed(part, setter, found.applied.name),
-    appliedHit(part.ctx, found),
+    setter,
+    appliedHit(ctx, found),
     false,
     "every"
   );
   return {
     ...source,
+    beaten: carrierBeats(part, setter, answer, source.covers.from),
     reach: applierReach(part, found),
-    files: [fromRoot(part.ctx.host.root, found.file)],
+    files: [fromRoot(ctx.host.root, found.file)],
   };
 }
 
-/** Where Remove deletes a class setter: its literal's token, a utility's declaration, or the class its `@apply` lists. */
+/**
+ * The wider class of the element's that stops what is written from `from` px
+ * up in the body of a rule it carries: Tailwind orders one after every
+ * utility, and after every rule in a layer under them, but one in a state
+ * neither beats nor is beaten by it at every width.
+ */
+function carrierBeats(
+  { ctx, winner }: Part,
+  setter: ClassSetter,
+  { setter: found, token }: { setter: AppliedSetter; token: string },
+  from: number | null
+): TuneBeaten | null {
+  const { bearer, holder, set } = setter.link;
+  const under =
+    found.through.length > 0 ||
+    (set.kind === "rule" && underUtilities(set.conditions));
+  const plain = [token, setter.token].every(
+    (one) => ctx.tw && variantsOf(ctx.tw, one)?.rest === PLAIN
+  );
+  return from !== null && under && plain
+    ? widerClass(ctx, ownerOf(ctx, bearer ?? holder), winner, from, PLAIN)
+    : null;
+}
+
+/** Where Remove deletes a class setter, as its place holds it ({@link heldIn}): its literal's token, a utility's declaration, or the class its `@apply` lists. */
 async function classPlace(
   part: Part,
-  setter: ClassSetter,
+  setter: ClassSetter | RuleSetter,
   answer: Extract<SetterAnswer, { kind: "literal" | "utility" }>
 ): Promise<RemovePlace> {
   const { ctx, winner } = part;
-  if (answer.kind === "utility" && answer.setter.kind === "declaration") {
-    return rulePlace(part, utilityRule(setter, answer.setter.found));
+  if (setter.kind === "rule") {
+    return rulePlace(part, setter);
   }
   const applied =
     answer.kind === "utility" && answer.setter.kind === "applied"
@@ -2643,11 +2738,14 @@ async function classPlace(
   const hit = applied
     ? appliedHit(ctx, applied)
     : hitOf(part, answer.setter as LiteralSpan);
-  const named = classNamed(
-    part,
-    setter,
-    applied ? applied.applied.name : (answer.setter as LiteralSpan).token.name
-  );
+  const named = applied
+    ? setter
+    : classNamed(
+        ctx,
+        winner,
+        setter,
+        (answer.setter as LiteralSpan).token.name
+      );
   const { text } = ctx.reader.read(hit.file);
   const reached = applied
     ? {
@@ -2779,7 +2877,8 @@ async function classRemovals(
       line: { removable: false, refusal },
     };
   }
-  const place = await classPlace(part, setter, answer);
+  const held = heldIn(part, setter);
+  const place = await classPlace(part, held, answer);
   const candidates = [
     candidateOf({ at: place.at, note: null, set: answer.token }),
   ];
@@ -2801,7 +2900,8 @@ async function classRemovals(
         words.bringsBack(answer.token, back.name, back.at)
       );
     }
-    const deletes = removeTraced(part, scope, [place]);
+    const covers = bandWritten(part.ctx, held, part.winner) ?? EVERY_WIDTH;
+    const deletes = removeTraced({ ...part, covers }, scope, [place]);
     if (!deletes.removable) {
       return deletes;
     }
@@ -3574,7 +3674,7 @@ function bandedRule(
  */
 const readFrom = (
   part: Part,
-  setter: Extract<Setter, { kind: "rule" }>
+  setter: RuleSetter
 ): { band: Band; covers: TuneCovers; rebuild: TuneRebuild | null } =>
   setter.built
     ? {
@@ -3621,10 +3721,7 @@ function rebuiltReach(ctx: Ctx, found: Found, rebuilt: Rebuilt): TuneReachRule {
 }
 
 /** The reach of a write in rule `found`'s body, or, where it stands in the source a generated file copies, in every copy too ({@link rebuiltReach}). */
-const sourceReach = (
-  part: Part,
-  setter: Extract<Setter, { kind: "rule" }>
-): TuneReachRule =>
+const sourceReach = (part: Part, setter: RuleSetter): TuneReachRule =>
   setter.built
     ? rebuiltReach(part.ctx, setter.found, setter.built)
     : ruleReach(part, setter.found);
@@ -3632,7 +3729,7 @@ const sourceReach = (
 /** A rule written in a file: its declaration's value, or the part of it the sides take, replaced by the step's CSS ({@link stepCss}); under a band, a rule of its own after it. */
 function ruleSource(
   part: Part,
-  setter: Extract<Setter, { kind: "rule" }>,
+  setter: RuleSetter,
   scope: TuneScope
 ): TuneSource {
   const { ctx, winner, steps } = part;
@@ -4872,6 +4969,8 @@ function classSpan(
   const literal = text.slice(hit.literal.start, hit.literal.end);
   const start = hit.directive ? hit.literal.start : hit.start;
   const end = hit.directive ? hit.literal.end : hit.end;
+  // An `@apply`'s whole block, as a declaration's: whether what goes leaves an `@utility` empty is read from it (core `emptiedUtility`).
+  const anchor = hit.applied ?? hit.literal;
   for (const goes of ctx.tw ? partialSets(covered) : []) {
     const stay = keptClasses(
       ctx.tw as Tailwind,
@@ -4895,7 +4994,7 @@ function classSpan(
     start,
     end,
     text: text.slice(start, end),
-    anchor: { ...hit.literal, text: literal },
+    anchor: { ...anchor, text: text.slice(anchor.start, anchor.end) },
     sides: covered,
     keeps,
     wipe: wipeOfClass(text, hit, start, end, ctx.reader.read(hit.file)),
@@ -5311,10 +5410,7 @@ function inlinePlace(
 }
 
 /** The rule a removal deletes from: its declaration, or its box shorthand split into the longhands of the sides that stay. */
-function rulePlace(
-  part: Part,
-  setter: Extract<Setter, { kind: "rule" }>
-): RemovePlace {
+function rulePlace(part: Part, setter: RuleSetter): RemovePlace {
   const { ctx } = part;
   const { found } = setter;
   const at = placeOf(
@@ -5517,7 +5613,7 @@ async function removals(
       ctx.ask.declared
     ),
     band: NO_BAND,
-    covers: bandWritten(ctx, setter, winner) ?? { from: null, to: null },
+    covers: bandWritten(ctx, setter, winner) ?? EVERY_WIDTH,
     token: null,
     from: shownSet(setter),
   };

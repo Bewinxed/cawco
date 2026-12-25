@@ -26,7 +26,13 @@ import {
 } from "@cawco/core/css-compare";
 import { utilityName } from "@cawco/core/tailwind-class";
 import { Effect } from "effect";
-import { type CssParse, type Found, foundAt, sheetOrder } from "../css-source";
+import {
+  blockRound,
+  type CssParse,
+  type Found,
+  foundAt,
+  sheetOrder,
+} from "../css-source";
 import { cssOfMany, reaches, type Tailwind } from "../tailwind";
 
 type CssNode = ReturnType<CssParse>;
@@ -66,8 +72,13 @@ type Candidate = Placed &
     | {
         /** The class the `@apply` lists, and its span in the stylesheet. */
         applied: { end: number; name: string; start: number };
-        /** Where the `@apply` stands in the body: its style rules and group rules. */
-        at: { chain: string[]; groups: string[] };
+        /** Where the `@apply` stands in the body: its style rules and group rules, the span of the block that holds it, and its start in the stylesheet, by which one `@apply` is told from the next. */
+        at: {
+          apply: number;
+          block: { end: number; start: number };
+          chain: string[];
+          groups: string[];
+        };
         kind: "applied";
       }
   );
@@ -84,9 +95,15 @@ export type UtilitySetter =
   | {
       /** The class's span in the `@apply` list. */
       applied: { end: number; name: string; start: number };
+      /** The classes the body gives at that place that compete with it, itself among them ({@link heldBeside}). */
+      beside: string[];
+      /** The span of the block its `@apply` stands in, the `@utility`'s own where it stands in no rule of its body. */
+      block: { end: number; start: number };
       file: string;
       kind: "applied";
       through: string[];
+      /** The group rules round its `@apply` in the body, outermost first. */
+      within: string[];
     };
 
 /** Why a value set in a project utility could not be placed. */
@@ -400,7 +417,12 @@ function appliedCandidates(
         ...one,
         kind: "applied",
         applied,
-        at: { chain: at.chain, groups: at.groups },
+        at: {
+          apply: node.source?.start?.offset ?? 0,
+          block: blockRound(text, node),
+          chain: at.chain,
+          groups: at.groups,
+        },
       })
     )
   );
@@ -611,11 +633,33 @@ export const ruleBodySetter = Effect.fnUntraced(function* (
     last.one,
     // At its place as the file nests it, which the page's build may have taken out.
     { ...place, chain: last.one.chain, groups: last.one.groups },
+    sheetCandidates(tw, parse, last.file),
     last.file,
     [],
     0
   );
 });
+
+type Applied = Extract<Candidate, { kind: "applied" }>;
+
+/**
+ * The classes a body gives where it applies `one`, itself among them: those
+ * its `@apply` lists, which Tailwind orders as it does an element's, and
+ * those a later `@apply` at the same place lists, which stand after it. One
+ * before it is written over whatever it sets.
+ */
+const heldBeside = (body: readonly Candidate[], one: Applied): string[] => [
+  ...new Set(
+    body.flatMap((each) =>
+      each.kind === "applied" &&
+      each.at.apply >= one.at.apply &&
+      wholeSelector(each.at.chain) === wholeSelector(one.at.chain) &&
+      each.at.groups.join("\0") === one.at.groups.join("\0")
+        ? [each.applied.name]
+        : []
+    )
+  ),
+];
 
 /** The start of a candidate's text in its stylesheet: an `@apply`ed class's, or a declaration's. */
 const startOf = (one: Candidate): number =>
@@ -678,24 +722,42 @@ function inBody(
     };
   }
   if (one.kind === "applied") {
-    return appliedSetter(ask, utilities, one, target, own.file, through, depth);
+    return appliedSetter(
+      ask,
+      utilities,
+      one,
+      target,
+      candidates,
+      own.file,
+      through,
+      depth
+    );
   }
   return declarationSetter(own.file, own.text, utility, one, through);
 }
 
-/** An `@apply`ed class: the setter, unless it is itself a project utility, whose own body is read in turn. */
+/** A class `body` applies: the setter, unless it is itself a project utility, whose own body is read in turn. */
 function appliedSetter(
   ask: Ask,
   utilities: Utilities,
-  one: Extract<Candidate, { kind: "applied" }>,
+  one: Applied,
   target: Placed,
+  body: readonly Candidate[],
   file: string,
   through: string[],
   depth: number
 ): UtilitySetter | UtilityRefusal {
   const name = utilityName(one.applied.name);
   if (!utilities.exact.has(name)) {
-    return { kind: "applied", applied: one.applied, file, through };
+    return {
+      kind: "applied",
+      applied: one.applied,
+      beside: heldBeside(body, one),
+      block: one.at.block,
+      file,
+      through,
+      within: one.at.groups,
+    };
   }
   if (one.applied.name !== name) {
     return {
