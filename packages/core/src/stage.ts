@@ -420,7 +420,7 @@ export interface RenderAsk {
   measure?: MeasureAsk;
   /** `state`'s parts as Compare matches them (stage-graph.ts `PartRead`), read off it as it stands posed. */
   parts?: boolean;
-  /** A picture: of `state` when it names one, else the stage in view. */
+  /** A picture: of `state` when it names one, else of every story at rest on one sheet. */
   png?: boolean;
   state?: RenderState;
 }

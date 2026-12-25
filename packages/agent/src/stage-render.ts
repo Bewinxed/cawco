@@ -934,6 +934,62 @@ async function partsOf(page: Page, key: string, story: string) {
   return parts;
 }
 
+/** The space round each picture on a sheet, px, and between two. */
+const SHEET_GAP = 24;
+
+/**
+ * Every story of `report` at rest on one sheet: each posed and pictured as
+ * a state is (frame-picture.ts), cut to what it draws, and laid by its name
+ * after the one before it, as many across as `window` holds. One that can't
+ * be pictured says why in its place. As far as it got once `asker` lets the
+ * read go; the page as it stands where no story is drawn (its states files'
+ * faults, on their cards).
+ */
+async function sheetPicture(
+  page: Page,
+  report: RenderReport,
+  window: { height: number; width: number },
+  asker: AbortSignal
+): Promise<Buffer> {
+  const figures: string[] = [];
+  for (const { file, frames } of report.sections) {
+    for (const { direction, interaction, label, state, story } of frames) {
+      if (interaction !== "rest" || state === "unseen" || asker.aborted) {
+        continue;
+      }
+      // The window one before it grew for its picture, put back.
+      await page.setViewportSize(window);
+      const shown = await (async () => {
+        const key = await findState(
+          page,
+          fileStoryRef(file, story),
+          "rest",
+          direction ?? null
+        );
+        await posedLive(page, key, asker);
+        const { clip, png } = await statePicture(page, key);
+        return `<img width="${clip.w}" height="${clip.h}" src="data:image/png;base64,${png.toString("base64")}">`;
+      })().catch(
+        (error: unknown) =>
+          `<p>${Bun.escapeHTML(error instanceof Error ? error.message : String(error))}</p>`
+      );
+      const name = [label ?? story, direction].filter(Boolean).join(", ");
+      figures.push(
+        `<figure><figcaption>${Bun.escapeHTML(name)}</figcaption>${shown}</figure>`
+      );
+    }
+  }
+  if (figures.length === 0) {
+    return await page.screenshot();
+  }
+  const sheet = await page.context().newPage();
+  await sheet.setViewportSize(window);
+  await sheet.setContent(
+    `<!doctype html><style>body { margin: 0; padding: ${SHEET_GAP}px; box-sizing: border-box; inline-size: 100vw; min-inline-size: min-content; display: flex; flex-wrap: wrap; align-items: start; gap: ${SHEET_GAP}px; font: 13px/18px system-ui, sans-serif; background: #fff; color: #000 } figure { margin: 0; display: grid; gap: 8px } img { outline: 1px solid #0002 } p { margin: 0; max-inline-size: 60ch }</style>${figures.join("")}`
+  );
+  return await sheet.locator("body").screenshot();
+}
+
 async function drawAsked(
   pages: StagePages,
   ask: RenderAsk,
@@ -1002,12 +1058,8 @@ async function drawAsked(
       };
     }
     if (!state) {
-      return {
-        report,
-        undrawn,
-        ...unread,
-        png: (await page.screenshot()).toString("base64"),
-      };
+      const png = await sheetPicture(page, report, opened.viewport, asker);
+      return { report, undrawn, ...unread, png: png.toString("base64") };
     }
     const key = await findState(
       page,
