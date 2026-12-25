@@ -184,8 +184,8 @@ export class FleetConverger {
    * what of the fleet it reads that moved: with `mcp`, every fleet server
    * it holds broken: failed, or connected with none of the tools the hub's
    * proxy lists (claude.ts `healFleetMcp`); with `settings`,
-   * the fleet's hooks and Claude Code settings placed at its folder
-   * (claude.ts `#takeFleetSettings`), so one placed while it runs reaches its
+   * the fleet's hooks, Claude Code settings and denied tools as its folder
+   * has them (claude.ts `#follow`), so a change reaches its
    * next tool call, as OpenCode's and pi's read the set at each call. At an
    * attach, which every session meets at an agent restart, both, so sessions
    * a past burst left without a server's tools heal with no new sign-in;
@@ -347,6 +347,13 @@ export class FleetConverger {
       (cleanup) => {
         this.#ledger.policyWritten();
         if (moved) {
+          this.healFleetMcp(
+            [...this.#host.sessions.keys()].map((instanceId) => ({
+              instanceId,
+              mcp: false,
+              settings: true,
+            }))
+          );
           this.#converging(generation, [
             { id: "policy", hash, state: "ok", ms: Date.now() - started },
           ]);

@@ -1196,6 +1196,39 @@ const placedCtxOf = (ctx: Context, here: Here): Context => ({
   },
 });
 
+// What a fleet plugin may register hooks on.
+const HOOKED = ["aisdk", "permission", "session", "shell", "tool"] as const;
+
+// `ctx` for the fleet's plugin `standing` speaks of: each hook it registers
+// runs while the plugin stands in the fleet's set, read at each call as the
+// fleet's hooks are, so one taken away decides nothing from then on, though
+// its location keeps what it loaded.
+const whileStanding = (ctx: Context, standing: () => boolean): Context => {
+  const held = { ...ctx };
+  for (const name of HOOKED) {
+    const domain: unknown = ctx[name];
+    if (isRecord(domain) && typeof domain.hook === "function") {
+      const { hook } = domain;
+      Object.assign(held, {
+        [name]: {
+          ...domain,
+          hook: (on: unknown, fn: unknown, ...rest: unknown[]): unknown =>
+            hook.call(
+              domain,
+              on,
+              (...event: unknown[]): unknown =>
+                standing() && typeof fn === "function"
+                  ? fn(...event)
+                  : undefined,
+              ...rest
+            ),
+        },
+      });
+    }
+  }
+  return held;
+};
+
 const setUpFleetPlugins = async (ctx: Context, here: Here): Promise<void> => {
   if (realOf(here.directory) === realOf(settings.quietDir)) {
     return;
@@ -1209,7 +1242,11 @@ const setUpFleetPlugins = async (ctx: Context, here: Here): Promise<void> => {
       if (!(isRecord(plugin) && typeof plugin.setup === "function")) {
         throw new Error("its module exports no { setup }");
       }
-      await plugin.setup(placed);
+      await plugin.setup(
+        whileStanding(placed, () =>
+          fleetPlugins(here.directory).some(({ name }) => name === row.name)
+        )
+      );
     } catch (error) {
       console.error(
         `cawco: the fleet's OpenCode plugin ${row.name} (${row.entry}) did not load: ${said(error)}`

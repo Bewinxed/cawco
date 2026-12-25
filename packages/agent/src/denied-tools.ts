@@ -297,11 +297,19 @@ const resolvedFleetDenials = async (): Promise<FleetDenials> => {
  * `ask`). The spawn's own `denyTools` union on top, in each adapter, so a
  * delegate type that denies the subagents keeps them denied either way.
  */
-export const sessionFleetDenials = async (): Promise<string[]> => {
-  const { deniedTools, ownTools } = await resolvedFleetDenials();
+export const sessionFleetDenials = async (): Promise<string[]> => [
+  ...new Set([...(await fleetDeniedTools()), ...(await ownToolDenials())]),
+];
+
+/** The fleet's own list of {@link sessionFleetDenials}, which a running session follows as it changes. */
+export const fleetDeniedTools = async (): Promise<readonly string[]> =>
+  (await resolvedFleetDenials()).deniedTools;
+
+/** The rest of {@link sessionFleetDenials}, which a session keeps for its process's life. */
+export const ownToolDenials = async (): Promise<string[]> => {
+  const { ownTools } = await resolvedFleetDenials();
   return [
     ...new Set([
-      ...deniedTools,
       ...(ownTools.stepLists === "cawco" ? OWN_LIST_DENIED : []),
       ...(ownTools.helpers === "delegates" ? SUBAGENTS_DENIED : []),
       ...QUESTION_TOOL_DENIED,
