@@ -695,10 +695,10 @@ export function pageError(
   }
   return { message, file: null, line: null, column: null };
 }
-/** Whether a module's address on the stage is a library's or Vite's own: none of the project's code. The stage's Vite prebundles the project's dependencies under its own folder (`.cawco/stage/cache/deps/`). */
+/** Whether a module's address on the stage is a library's or Vite's own: none of the project's code. The stage's Vite prebundles the project's dependencies under its own folder (`.cawco/stage/cache/deps/`); the project's mock files stand beside it (core ui-mocks.ts), and are its code. */
 export const notProjects = (path: string): boolean =>
   path.includes("/node_modules/") ||
-  path.includes("/.cawco/") ||
+  path.includes("/.cawco/stage/") ||
   path.includes("/@id/") ||
   path.includes("/@vite/");
 

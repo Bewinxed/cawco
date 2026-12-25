@@ -285,7 +285,8 @@ const layerSync = (id: string): Layer | undefined => {
  * (stage-clone.ts `copyCut`) leaves out, by name at any depth, and never
  * counts as its own: what the project's install or its toolchain makes again
  * in the copy (stage-install.ts), and CawCo's own (`.cawco`, a stage's host:
- * stage.ts `writeHost`). Never the author's own work. The copy leaves out
+ * stage.ts `writeHost`; the mock files beside it, core ui-mocks.ts, are
+ * mirrored by name, stage-clone.ts `filesIn`). Never the author's own work. The copy leaves out
  * any repository's store inside the folder too (stage-clone.ts `LEFT_OUT`).
  */
 export const REMADE_IN_COPY: ReadonlySet<string> = new Set([

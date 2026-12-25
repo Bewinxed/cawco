@@ -27,8 +27,9 @@
  *   path), where its bun links from the host's bun store (boundary/package-managers.ts
  *   `writeBunConfig`);
  * - kept in step with the checkout ({@link step}): a new HEAD fetched and
- *   checked out, then every path the checkout's `git status` names, and
- *   every one it named the time before, made in the clone as it is in the
+ *   checked out, then every path the checkout's `git status` names, its mock
+ *   files where git ignores them (core ui-mocks.ts), and every one named the
+ *   time before, made in the clone as it is in the
  *   checkout. Before each use of the stage, and while it serves on each
  *   change a watch of the checkout hears ({@link followCheckout}), so the
  *   session's edits reach an open sheet through its HMR, as a delegate's own
@@ -100,6 +101,7 @@ import { hostEnvironment } from "@cawco/core/session-env";
 import { shortId, shortSha } from "@cawco/core/short-id";
 import { STAGE_CLONE_GIT_MS, STAGE_COPY_LIMIT } from "@cawco/core/stage";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
+import { UI_MOCKS } from "@cawco/core/ui-mocks";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { stageCloneId } from "@cawco/core/workspace-policy";
 import { type FSWatcher, watch } from "chokidar";
@@ -126,9 +128,13 @@ import { cloneHolding } from "./workspace-records";
 /**
  * What a copy of a folder leaves out, and what a stage clone's mirror and
  * watch never read: what an install and the toolchain make again (layer.ts
- * `REMADE_IN_COPY`), and any repository's store (`.git`).
+ * `REMADE_IN_COPY`), and any repository's store (`.git`). Of CawCo's own
+ * folder ({@link OWN}) they read the project's mock files alone.
  */
 const LEFT_OUT: ReadonlySet<string> = new Set([...REMADE_IN_COPY, ".git"]);
+
+/** CawCo's own folder in a toolchain root: the stage's, and the project's mock files (core ui-mocks.ts), which are its author's work. */
+const OWN = ".cawco";
 
 /** Where a place's stage runs: its clone's boundary, and the place's folder as it stands in the clone. */
 export interface StageClone {
@@ -486,9 +492,10 @@ const lendingPool = async (repo: string): Promise<Lending | undefined> => {
 
 /**
  * Every file and link in the folder at `root`, from its root, down every
- * folder but what a copy leaves out ({@link LEFT_OUT}), links never
- * followed, in order: what a copy's mirror names where a checkout's status
- * names its changes. A folder this host can't read is passed over.
+ * folder but what a copy leaves out ({@link LEFT_OUT}), the mock files in
+ * it, links never followed, in order: what a copy's mirror names where a
+ * checkout's status names its changes. A folder this host can't read is
+ * passed over.
  */
 const filesIn = async (root: string): Promise<string[]> => {
   const found: string[] = [];
@@ -497,10 +504,13 @@ const filesIn = async (root: string): Promise<string[]> => {
       withFileTypes: true,
     }).catch(() => []);
     for (const entry of entries) {
+      const path = dir ? `${dir}/${entry.name}` : entry.name;
+      if (entry.name === OWN) {
+        await down(`${path}/${UI_MOCKS}`);
+      }
       if (LEFT_OUT.has(entry.name)) {
         continue;
       }
-      const path = dir ? `${dir}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
         await down(path);
       } else if (entry.isFile() || entry.isSymbolicLink()) {
@@ -512,10 +522,51 @@ const filesIn = async (root: string): Promise<string[]> => {
   return found.sort();
 };
 
+/** Every folder git ignores whole in checkout `repo`, from its root (`ls-files --directory`). */
+const ignoredFolders = async (repo: string): Promise<string[]> => {
+  const out = await gitRaw(repo, [
+    "ls-files",
+    "-z",
+    "--others",
+    "--ignored",
+    "--exclude-standard",
+    "--directory",
+  ]);
+  return out
+    .split("\0")
+    .filter((path) => path.endsWith("/"))
+    .map((path) => path.slice(0, -1));
+};
+
+/** The mock files' folder an ignored folder `path` is, or holds as CawCo's own; undefined for any other. */
+const mocksFolderAt = (path: string): string | undefined => {
+  if (basename(path) === OWN) {
+    return `${path}/${UI_MOCKS}`;
+  }
+  return basename(path) === UI_MOCKS && basename(dirname(path)) === OWN
+    ? path
+    : undefined;
+};
+
+/** Every mock file of checkout `repo` whose folder git ignores, from its root: its status names none of them. */
+const ignoredMocks = async (repo: string): Promise<string[]> => {
+  // Git names a folder it ignores whole, and one in it a line of its own names.
+  const folders = new Set(
+    (await ignoredFolders(repo)).flatMap((path) => mocksFolderAt(path) ?? [])
+  );
+  const files = await Promise.all(
+    [...folders].map(async (folder) =>
+      (await filesIn(join(repo, folder))).map((file) => `${folder}/${file}`)
+    )
+  );
+  return files.flat();
+};
+
 /**
  * What a mirror of the clone makes as its source is, and the record as it
  * stands after: a checkout's HEAD fetched and checked out when it moved, and
- * every path its status names now; a copied folder's every file and link
+ * every path its status names now, with its mock files ({@link ignoredMocks});
+ * a copied folder's every file and link
  * ({@link filesIn}). Every CawCo-held path of a clone's boundary is left
  * out ({@link mirrorable}); a copy's boundary holds none.
  */
@@ -531,7 +582,11 @@ const toMirror = async (
       now: { ...kept, mirrored: paths },
     };
   }
-  const { head, paths } = await statusOf(kept.repo);
+  const [{ head, paths: changed }, mocks] = await Promise.all([
+    statusOf(kept.repo),
+    ignoredMocks(kept.repo),
+  ]);
+  const paths = [...changed, ...mocks];
   if (head !== kept.head) {
     await atHead(boundary);
     // The checkout moved every tracked file in the clone: none is as copied.
@@ -854,11 +909,18 @@ const copyCut = async (
     },
     async () => {
       await copyTree(from, boundary.path, LEFT_OUT);
+      const mirrored = await filesIn(from);
+      // The copy left CawCo's own folder out whole, the mock files in it.
+      for (const path of mirrored.filter((one) =>
+        one.split("/").includes(OWN)
+      )) {
+        await mirrorOne(from, boundary.path, path, new Map());
+      }
       const record: Kept = {
         kind: "copy",
         form: FORM,
         folder: from,
-        mirrored: await filesIn(from),
+        mirrored,
       };
       return {
         kept: record,
@@ -1113,26 +1175,26 @@ const following = new Map<string, Following>();
 
 /**
  * What a watch of `kept`'s source passes over, besides {@link LEFT_OUT}: for
- * a checkout every folder git ignores whole (`ls-files --directory`), whose
- * files no status names; nothing for a copy, which copies all but
+ * a checkout every folder git ignores whole ({@link ignoredFolders}), whose
+ * files no status names, but one with mock files in it, which are read
+ * ({@link passedOver} leaves the rest of CawCo's own out); nothing for a copy, which copies all but
  * {@link LEFT_OUT}.
  */
 const ignoredBy = async (kept: Kept): Promise<string[]> => {
   if (kept.kind === "copy") {
     return [];
   }
-  const out = await gitRaw(kept.repo, [
-    "ls-files",
-    "-z",
-    "--others",
-    "--ignored",
-    "--exclude-standard",
-    "--directory",
-  ]);
-  return out
-    .split("\0")
-    .filter((path) => path.endsWith("/"))
-    .map((path) => join(kept.repo, path.slice(0, -1)));
+  return (await ignoredFolders(kept.repo))
+    .filter((path) => mocksFolderAt(path) === undefined)
+    .map((path) => join(kept.repo, path));
+};
+
+/** Whether a watch passes over `path` by its name: {@link LEFT_OUT}, and in CawCo's own folder everything but the mock files. */
+const passedOver = (path: string): boolean => {
+  const name = basename(path);
+  return basename(dirname(path)) === OWN
+    ? name !== UI_MOCKS
+    : name !== OWN && LEFT_OUT.has(name);
 };
 
 /**
@@ -1269,7 +1331,7 @@ const watchSource = Effect.fnUntraced(function* (
       Effect.sync(() => {
         const watcher = watch(source, {
           ignored: [
-            (path: string) => path !== source && LEFT_OUT.has(basename(path)),
+            (path: string) => path !== source && passedOver(path),
             ...ignored.map((path) => ({ path, recursive: true })),
           ],
           ignoreInitial: true,

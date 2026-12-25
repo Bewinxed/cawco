@@ -10,6 +10,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { TuneStamp } from "@cawco/core/stage-tune";
+import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
 import {
   attributesOf,
   type Code,
@@ -23,7 +24,7 @@ import {
   textOf,
 } from "./source";
 
-/** The folders no source is read from: installs, builds, tools' own. */
+/** The folders no source is read from: installs, builds, tools' own; in CawCo's, the project's mock files are read ({@link walkSources}). */
 const SKIPPED = new Set([
   "node_modules",
   ".git",
@@ -64,6 +65,9 @@ function walkSources(dir: string, into: string[] = []): string[] {
   try {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const { name } = entry;
+      if (name === ".cawco") {
+        walkSources(join(dir, UI_MOCKS_DIR), into);
+      }
       if (SKIPPED.has(name)) {
         continue;
       }

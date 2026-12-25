@@ -142,6 +142,7 @@ import {
   PostedReportSchema,
   SheetWriteSchema,
 } from "@cawco/core/stored-shapes";
+import { otherStatesName } from "@cawco/core/ui-mocks";
 import { lastLines } from "@cawco/core/words/helpers";
 import { sheetWords } from "@cawco/core/words/sheet";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
@@ -192,6 +193,7 @@ import {
   tuneWarmCss,
 } from "./tune/host-trace";
 import { tuneWritten } from "./tune/write";
+import { statesFileAt, statesNamesOf, uiMocks } from "./ui-mocks";
 
 /** What the stage uses of a module node in Vite's graph. */
 interface ModuleNode {
@@ -383,6 +385,8 @@ const PAGES_STAGE = __PAGES_STAGE__;
 const CANVAS_TOKENS = __CANVAS_TOKENS__;
 const CANVAS_FACES = __CANVAS_FACES__;
 const root = process.cwd();
+/** Where states file `file` (from the root) stands: at the name given, else at its other one (core ui-mocks.ts). Every section is kept and answered under the name it was asked by. */
+const storyAt = (file: string): string => statesFileAt(root, file);
 const port = Number(process.env.CAWCO_STAGE_PORT);
 const kit = process.env.CAWCO_STAGE_KIT === "1";
 /**
@@ -699,7 +703,7 @@ async function sheetOf(
   mounted: Map<string, string>;
   sheet: Omit<SheetRead, "components">;
 }> {
-  const abs = resolve(root, file);
+  const abs = storyAt(file);
   const read = readStoryFile(abs, text ?? readFileSync(abs, "utf8"));
   // Each name a story or the meta mounts, resolved once however many name it.
   const named = [
@@ -887,10 +891,13 @@ interface Drawn {
   reloads: Set<string>;
 }
 
-/** What states file `abs` (its text `text`) is drawn from ({@link Drawn}). */
-async function drawnFrom(abs: string, text: string): Promise<Drawn> {
+/** What states file `file` (from the root) is drawn from ({@link Drawn}). */
+async function drawnFrom(file: string): Promise<Drawn> {
+  const abs = storyAt(file);
   const files = new Set<string>([abs]);
-  let level = await mountedFiles(abs, text).catch(() => []);
+  let level = await mountedFiles(abs, readFileSync(abs, "utf8")).catch(
+    () => []
+  );
   while (level.length > 0) {
     const fresh = [
       ...new Set(
@@ -904,7 +911,6 @@ async function drawnFrom(abs: string, text: string): Promise<Drawn> {
     }
     level = (await Promise.all(fresh.map(importedFiles))).flat();
   }
-  const file = relative(root, abs);
   const own = await ownSetOf(file).catch(() => null);
   const held = (ownHolders.get(file) ?? 0) > 0;
   return {
@@ -987,12 +993,13 @@ function forgetUnheldSheet(
   file: string,
   timestamp: number
 ): void {
-  const edited = relative(root, file);
-  const unheld = heldSections.has(edited)
-    ? undefined
-    : graph.getModuleById(sectionIdOf(edited));
-  if (unheld) {
-    graph.invalidateModule(unheld, new Set(), timestamp, true);
+  for (const edited of statesNamesOf(root, file)) {
+    const unheld = heldSections.has(edited)
+      ? undefined
+      : graph.getModuleById(sectionIdOf(edited));
+    if (unheld) {
+      graph.invalidateModule(unheld, new Set(), timestamp, true);
+    }
   }
 }
 
@@ -1038,11 +1045,7 @@ const drawnKept = runSync(
   Cache.makeWith(
     (sheet: string) =>
       fromPromise(async () => {
-        const abs = resolve(root, sheet);
-        const { files, reloads } = await drawnFrom(
-          abs,
-          readFileSync(abs, "utf8")
-        );
+        const { files, reloads } = await drawnFrom(sheet);
         return { files: new Set(files), reloads };
       }),
     { capacity: Number.POSITIVE_INFINITY, timeToLive: keptOnceRead }
@@ -1136,7 +1139,7 @@ async function heldReached(
   await Promise.all(
     [...heldSections.keys()].map(async (sheet) => {
       const mod = graph.getModuleById(sectionIdOf(sheet));
-      if (!(mod && existsSync(resolve(root, sheet)))) {
+      if (!(mod && existsSync(storyAt(sheet)))) {
         return;
       }
       const { files, reloads } = await drawnSet(sheet);
@@ -1218,10 +1221,9 @@ async function contentHash(file: string): Promise<string> {
 async function contentOf(
   file: string
 ): Promise<{ changedAt: number; hash: string }> {
-  const abs = resolve(root, file);
   const { files } = heldSections.has(file)
     ? await drawnSet(file)
-    : await drawnFrom(abs, readFileSync(abs, "utf8"));
+    : await drawnFrom(file);
   const hash = createHash("sha256");
   let changedAt = 0;
   for (const one of files) {
@@ -1691,7 +1693,7 @@ ${
  * ahead of the page's ask for them.
  */
 async function sectionModule(file: string): Promise<string> {
-  const abs = resolve(root, file);
+  const abs = storyAt(file);
   const sheet: SectionSheet = { ...(await sheetOf(file)).sheet, file };
   // The page asks for it once its section has loaded (OWN_PATH); a walk that fails says so then.
   // Ahead of the ask only where one is likely, by the file's own words: the walk reads every module it reaches.
@@ -2017,7 +2019,7 @@ async function reportOf(
     errors: PageError[];
   } | null = null;
   for (const file of files) {
-    const abs = resolve(root, file);
+    const abs = storyAt(file);
     // Not written: nothing to draw; its problem is kept beside (`keepMissing`).
     if (!existsSync(abs)) {
       sections.push({
@@ -2464,7 +2466,7 @@ async function storySection(
     ...(await sheetOf(file, undefined, resolveImport)).sheet,
     file,
   };
-  const cut = `${resolve(root, file)}?${STORY_QUERY}=${encodeURIComponent(story)}`;
+  const cut = `${storyAt(file)}?${STORY_QUERY}=${encodeURIComponent(story)}`;
   return `import * as module from ${JSON.stringify(cut)};
 export const SHEET = ${JSON.stringify(sheet)};
 export { module };
@@ -2653,7 +2655,7 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
   mkdirSync(source, { recursive: true });
   // A states file that doesn't read fails the build here, so the last one stands: built with none of its stories, it took the place of one that drew them.
   const read = files.map((file) => {
-    const path = resolve(root, file);
+    const path = storyAt(file);
     const text = readFileSync(path, "utf8");
     return { file, seeds: SEEDS.test(text), ...readStoryFile(path, text) };
   });
@@ -2702,6 +2704,7 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
     publicDir: false,
     plugins: [
       ...own,
+      uiMocks(root),
       ...(framework === "svelte" ? [svelteKept()] : []),
       cawcoStandIns(),
       builtPlugin(ask, "page.html", out),
@@ -3566,7 +3569,7 @@ const SETS_UP = /\bbeforeEach\b/u;
 
 /** States file `file`'s {@link SectionPlan} (from the toolchain root), read from the file as it stands, no transform; throws, in its parser's words, where it doesn't read. */
 function planRead(file: string): SectionPlan {
-  const abs = resolve(root, file);
+  const abs = storyAt(file);
   const text = readFileSync(abs, "utf8");
   const { meta, stories } = readStoryFile(abs, text);
   return {
@@ -3751,7 +3754,7 @@ function writeTarget(asked: StoryWrite): { file: string; write: FileWrite } {
     return { file: only, write: withStory(asked, story, only) };
   }
   const stories = files.map((file) => {
-    const abs = resolve(root, file);
+    const abs = storyAt(file);
     return {
       file,
       names: existsSync(abs) ? storyNames(file, readFileSync(abs, "utf8")) : [],
@@ -3792,7 +3795,7 @@ async function written(asked: SheetWrite): Promise<StageWritten> {
     return await tuneWritten(root, asked.tune);
   }
   const { file, write } = writeTarget(asked);
-  const abs = resolve(root, file);
+  const abs = storyAt(file);
   for (let tries = 0; tries < WRITE_TRIES; tries += 1) {
     const text = readFileSync(abs, "utf8");
     const { by, out } = await rewritten(file, abs, write, text);
@@ -4023,7 +4026,7 @@ const importedInOrder = (mod: ModuleNode): ModuleNode[] =>
  */
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one walk of Vite's graph gives the totals, each import's share, its via, and what it brings
 async function weightOf(file: string): Promise<SheetWeight | null> {
-  const abs = resolve(root, file);
+  const abs = storyAt(file);
   const dev = server;
   const story = [
     ...(dev?.environments.client.moduleGraph.getModulesByFile(abs) ?? []),
@@ -4552,7 +4555,7 @@ async function serveStage(
     );
     return;
   }
-  const onDisk = existsSync(resolve(root, file));
+  const onDisk = existsSync(storyAt(file));
   if (path === WEIGHT_PATH) {
     await (onDisk ? weightOf(file) : Promise.resolve(null)).then(
       (weight) => json(res, 200, { weight }),
@@ -4623,7 +4626,7 @@ function keepMissing(files: string[]): void {
   for (const file of files) {
     const abs = resolve(root, file);
     const kept = stageErrors.get(abs);
-    if (existsSync(abs)) {
+    if (existsSync(storyAt(file))) {
       if (kept?.kind === "missing") {
         stageErrors.delete(abs);
         server?.environments.client.hot.send(SECTION_WRITTEN, { file });
@@ -4652,8 +4655,12 @@ function keepUnloaded(unloaded: SectionUnloaded[], drawn: PageSection[]): void {
   let changed = false;
   for (const one of unloaded) {
     const file = storyFile(one.file);
-    const kept = file ? stageErrors.get(resolve(root, file)) : undefined;
-    if (!file || (kept && kept.kind !== "page")) {
+    if (!file) {
+      continue;
+    }
+    const kept = stageErrors.get(resolve(root, file));
+    const own = [kept, stageErrors.get(storyAt(file))];
+    if (own.some((each) => each && each.kind !== "page")) {
       continue;
     }
     const next = pageProblem(file, one.error);
@@ -4748,7 +4755,7 @@ function pageProblem(file: string, said: PageError): StageError {
  * code tells a file that isn't there from one that won't compile.
  */
 function sectionLoad(file: string): Promise<string> {
-  const abs = resolve(root, file);
+  const abs = storyAt(file);
   // Nuxt's watcher passes states files by: the stage's own sees this one written.
   if (
     toolchain === "nuxt" &&
@@ -4794,7 +4801,7 @@ function placedAt(error: unknown, file: string): unknown {
   if (typeof line !== "number") {
     return error;
   }
-  const abs = resolve(root, file);
+  const abs = storyAt(file);
   const column =
     typeof loc === "object" && loc !== null && "column" in loc
       ? loc.column
@@ -4851,7 +4858,7 @@ const missingWords = (named: string): string =>
 function sectionProblem(named: string): string | null {
   return (
     notStatesFile(named) ??
-    (existsSync(resolve(root, named)) ? null : missingWords(named))
+    (existsSync(storyAt(named)) ? null : missingWords(named))
   );
 }
 
@@ -4870,11 +4877,17 @@ function sectionOfId(id: string): string | null {
     : null;
 }
 
-/** The key a module's problem is kept under: a section module's, its states file's (absolute); any other's, its own file. */
+/** The key a module's problem is kept under: a section module's, its states file's where it stands (absolute); any other's, its own file. */
 function errorKeyOf(id: string): string {
   const section = sectionOfId(id);
-  return section === null ? pathOfId(id) : resolve(root, section);
+  return section === null ? pathOfId(id) : storyAt(section);
 }
+
+/** Every key a problem of file `file` (absolute) may be kept under: its own, and for a states file each of its two names', which its section's own problems (missing, a page's) are kept under. */
+const problemKeysOf = (file: string): string[] =>
+  STORY_FILE.test(file)
+    ? [file, resolve(root, otherStatesName(relative(root, file)))]
+    : [file];
 
 /** The folders whose story files the stage watches itself, and each story file's pending change. */
 const watchedDirs = new Set<string>();
@@ -4958,7 +4971,9 @@ const sheetsOf = (file: string): string[] => {
     }
     seen.add(mod);
     if (mod.file && STORY_FILE.test(mod.file)) {
-      found.add(relative(root, mod.file));
+      for (const name of statesNamesOf(root, mod.file)) {
+        found.add(name);
+      }
     }
     if (mod.id?.startsWith(`\0${VIRTUAL}`)) {
       found.add(
@@ -5028,7 +5043,7 @@ const keepSent = (err: ErrorPayload["err"]): StageError | null => {
   const file = relative(root, at);
   const sheets = notStatesFile(file)
     ? sheetsOf(at)
-    : [...new Set([file, ...sheetsOf(at)])];
+    : [...new Set([...statesNamesOf(root, at), ...sheetsOf(at)])];
   const kept: StageError = {
     kind: "compile",
     file,
@@ -5104,10 +5119,11 @@ function letGoUnasked(): void {
  * answered with what is true now.
  */
 function letGoDeleted(file: string): void {
-  const prefix = threwKey(file, "");
+  const keys = problemKeysOf(file);
   letGo(
     [...stageErrors].flatMap(([key, error]) =>
-      (key === file || key.startsWith(prefix)) && error.kind !== "missing"
+      keys.some((one) => key === one || key.startsWith(threwKey(one, ""))) &&
+      error.kind !== "missing"
         ? [key]
         : []
     )
@@ -5238,7 +5254,7 @@ function cawcoStage() {
       order: "post" as const,
       handler(code: string, id: string) {
         tuneWarmCss(root, id);
-        letGo([errorKeyOf(id)]);
+        letGo(problemKeysOf(errorKeyOf(id)));
         return hearsFailure(code, id);
       },
     },
@@ -5291,11 +5307,27 @@ function cawcoStage() {
         }
       });
       hot.on("vite:client:disconnect", (_data, client) => releasePage(client));
-      // A states file written lets its missing problem go; one a loaded section draws from, taken away, is missing.
+      // A states file written lets its missing problem go; one a loaded section draws from, taken away, is missing, or drawn from its other place.
       const nowWritten = (abs: string) => {
-        if (stageErrors.get(abs)?.kind === "missing") {
-          keepMissing([relative(root, abs)]);
+        for (const key of problemKeysOf(abs)) {
+          if (stageErrors.get(key)?.kind === "missing") {
+            keepMissing([relative(root, key)]);
+          }
         }
+      };
+      /** The section of states file `file` loaded again by every page that holds it, off the place it stands at now; false where none is loaded. */
+      const placedAnew = (file: string): boolean => {
+        // Its section module's transform is kept: the next page's load must ask `sectionLoad` again, which refuses one that is gone.
+        const graph = dev.environments.client.moduleGraph;
+        const mod = graph.getModuleById(sectionIdOf(file));
+        if (!mod) {
+          return false;
+        }
+        graph.invalidateModule(mod);
+        if (existsSync(storyAt(file))) {
+          hot.send(SECTION_WRITTEN, { file });
+        }
+        return true;
       };
       // A server Vite (re)started (its config, a file the config imports or an env file changed: its own restart) serves at new addresses, and so does one that let go of a module.
       rekey();
@@ -5311,15 +5343,19 @@ function cawcoStage() {
       dev.watcher.on("add", nowWritten);
       dev.watcher.on("change", nowWritten);
       dev.watcher.on("unlink", (abs: string) => {
-        const file = relative(root, abs);
-        // Its section module's transform is kept: the next page's load must ask `sectionLoad` again, which refuses it.
-        const graph = dev.environments.client.moduleGraph;
-        const mod = graph.getModuleById(sectionIdOf(file));
-        if (!mod) {
-          return;
+        for (const key of problemKeysOf(abs)) {
+          const file = relative(root, key);
+          if (placedAnew(file)) {
+            keepMissing([file]);
+          }
         }
-        graph.invalidateModule(mod);
-        keepMissing([file]);
+      });
+      // One written at the name a section was asked by, drawn from its other place until now.
+      dev.watcher.on("add", (abs: string) => {
+        const [file, other] = problemKeysOf(abs);
+        if (file && other && existsSync(other)) {
+          placedAnew(relative(root, file));
+        }
       });
       // Here, not in a returned post hook: before Vite's own middlewares and SvelteKit's handler.
       dev.middlewares.use((req, res, next) => {
@@ -5618,7 +5654,7 @@ function importersIn(
  * CSS holds no module state.
  */
 async function ownSet(file: string): Promise<OwnSet> {
-  const abs = resolve(root, file);
+  const abs = storyAt(file);
   const top = addressOf(abs);
   const dev = server;
   if (!dev) {
@@ -5960,6 +5996,7 @@ async function appListening(): Promise<number> {
     clearScreen: false,
     logLevel: "warn",
     plugins: [
+      uiMocks(root),
       ...(framework === "svelte" ? [svelteKept()] : []),
       cawcoStandIns(),
       {
@@ -5994,6 +6031,7 @@ const CONFIGS = ["ts", "mts", "js", "mjs", "cts", "cjs"].map(
 /** The stage's plugins for the Vite inside any toolchain: a Svelte element carries its place already; the stand-ins serve SvelteKit's client modules and each story's own. */
 const plugins = () => [
   readStamps(),
+  uiMocks(root),
   cawcoStage(),
   stageHot(),
   linkedRebundle(),
