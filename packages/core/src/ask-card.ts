@@ -88,7 +88,7 @@ export const CARD_WAITS = z.object({
 export type CardWaits = z.infer<typeof CARD_WAITS>;
 
 /**
- * What sort of choice a question is: a Who decides kind (core decides.ts),
+ * What sort of choice a question is: a decision rules kind (core decides.ts),
  * a fact only the person knows, or a go-ahead. A `look` question shows
  * every option as a picture ({@link lookRefusal}).
  */

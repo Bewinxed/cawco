@@ -64,7 +64,7 @@ const QUESTION = z.object({
   kind: z
     .enum(QUESTION_KINDS)
     .describe(
-      'What sort of choice it is. "look" is how something looks, moves or sounds, and is judged by seeing it, so every option carries `shows`; "fact" is what only they know; "go-ahead" is a yes to go on; the rest are Who decides\' kinds.'
+      'What sort of choice it is. "look" is how something looks, moves or sounds, and is judged by seeing it, so every option carries `shows`; "fact" is what only they know; "go-ahead" is a yes to go on; the rest are the kinds the decision rules route.'
     ),
   shows: SHOWN.optional().describe(
     "What every option is judged against, shown once above them: a still { image, alt }, a clip { video, alt } for timing or motion (each a file's absolute path on your machine, or a path in the project's folder), a design { artifact, frame } at one story, a small Mermaid { diagram }, or { code }, a command or a diff exactly as it runs or applies."
