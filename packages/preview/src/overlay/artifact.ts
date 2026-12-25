@@ -166,6 +166,13 @@ export interface ArtifactHold {
   sync: string | null;
 }
 
+/** Hears doc `generation`'s whole state, then each change to it, as the worker says them (doc-wire.ts `replica`). */
+type Replica = (
+  generation: number,
+  update: Uint8Array,
+  taken?: Uint8Array
+) => void;
+
 /**
  * What a canvas's host page takes from the overlay: the doc's hold now and
  * every one after, and the doc itself as Yjs updates (the host page runs
@@ -175,10 +182,8 @@ export interface ArtifactHold {
 export interface ArtifactGlobal {
   /** The doc's mirror: its maps as the overlay reads them. */
   readonly doc: MapDoc;
-  /** Doc `generation`'s whole state, then each change to it, as Yjs updates; until the returned stop. */
-  replicate: (
-    heard: (generation: number, update: Uint8Array) => void
-  ) => () => boolean;
+  /** The doc as Yjs updates, to `heard`; until the returned stop. */
+  replicate: (heard: Replica) => () => boolean;
   /** A change the host page made to doc `generation`, as a Yjs update. */
   send: (generation: number, update: Uint8Array) => void;
   subscribe: (holder: (hold: ArtifactHold) => void) => () => boolean;
@@ -218,7 +223,7 @@ let seeded: string | null = null;
 let seededKind: ArtifactRef["kind"] | null = null;
 let syncPath: string | null = null;
 const holders = new Set<(hold: ArtifactHold) => void>();
-const replicas = new Set<(generation: number, update: Uint8Array) => void>();
+const replicas = new Set<Replica>();
 let link: Link = { state: "connecting", error: null, silent: false };
 /** The doc has synced with the hub since it was joined. */
 let everSynced = false;
@@ -289,7 +294,7 @@ const artifactGlobal: ArtifactGlobal = Object.freeze({
   get doc() {
     return mirror;
   },
-  replicate: (replica: (generation: number, update: Uint8Array) => void) => {
+  replicate: (replica: Replica) => {
     replicas.add(replica);
     tell({ type: "replicate" });
     return () => replicas.delete(replica);
@@ -470,7 +475,7 @@ const heard = (message: FromWorker) => {
       return;
     case "replica":
       for (const replica of replicas) {
-        replica(message.generation, message.update);
+        replica(message.generation, message.update, message.taken);
       }
       return;
     default:

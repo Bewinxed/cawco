@@ -13,6 +13,12 @@
  * whole state, merged in after, adds what came since.
  */
 
+import {
+  carryOver,
+  clearOfRetired,
+  readRetired,
+  retire,
+} from "@cawco/core/doc-swap";
 import type {
   ArtifactGlobal,
   ArtifactHold,
@@ -26,6 +32,8 @@ export interface CanvasHold extends ArtifactHold {
 
 /** The origin of what the overlay hands the replica: never sent back. */
 const OVERLAY = Symbol("overlay");
+/** The origin of what this page wrote on a replaced doc, written onto the next. */
+const CARRIED = Symbol("carried");
 
 declare global {
   interface Window {
@@ -87,15 +95,37 @@ const docFor = (at: number): boolean => {
   return true;
 };
 
-shared.replicate((at, update) => {
+/**
+ * What this page wrote on the replaced doc `stale` past `taken`, all the
+ * overlay had of it, written onto the one that took its place: before
+ * anything binds that one, so it is written once, and again for what the
+ * binding still on `stale` writes until it is made anew (scene.ts).
+ */
+const carryFrom = (stale: Doc, taken: Uint8Array) => {
+  let record = readRetired(taken);
+  clearOfRetired(doc, record);
+  const carry = () => {
+    carryOver(stale, doc, record, CARRIED);
+    record = readRetired(retire(stale, record.founder, null));
+  };
+  carry();
+  stale.on("update", carry);
+};
+
+shared.replicate((at, update, taken) => {
   if (at < generation) {
     return;
   }
+  const stale = doc;
   const fresh = docFor(at);
   applyUpdate(doc, update, OVERLAY);
-  if (fresh) {
-    hand();
+  if (!fresh) {
+    return;
   }
+  if (taken) {
+    carryFrom(stale, taken);
+  }
+  hand();
 });
 shared.subscribe((hold) => {
   last = hold;
