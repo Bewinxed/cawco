@@ -6947,7 +6947,8 @@ export const taskTriggerChecks = sqliteTable(
 /**
  * Each task a `tasks` routine filed, under the key of the finding it is for
  * (routine-findings.ts, tasks.ts `fileFound`): what makes one finding one
- * task while that task is open, whatever its title is changed to. A row is
+ * task while that task is open, or the one it was closed as a duplicate of
+ * is, whatever its title is changed to. A row is
  * written before its task's file and its `filed_at` once the file is
  * committed; one a stopped hub left without is settled at the routine's next
  * filing, by whether the folder holds the file as `blob`. The newest filed
