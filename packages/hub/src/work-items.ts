@@ -176,7 +176,7 @@ import {
 } from "./handed-inputs";
 import { byId } from "./handles";
 import type { ReportingSession } from "./hub-shapes";
-import { holdsBut, type ItemHold, itemHold } from "./item-holds";
+import { HOLD_ORDER, type ItemHold, itemHold } from "./item-holds";
 import { type CacheState, opensTurn } from "./keep-alive";
 import { boardTitle, leafOf, sessionLabel } from "./labels";
 import { failedWith, statusCommand } from "./landing";
@@ -1488,9 +1488,6 @@ const FOLLOW_HOLDS = [
   "completing",
 ] as const satisfies readonly ItemHold[];
 
-/** What leaves a live item's session asleep with nothing done: every hold but a verifier's. */
-const ASLEEP_HOLDS = holdsBut("verifying");
-
 export const createWorkItems = ({
   projectReached,
   awaitsSend,
@@ -2509,20 +2506,23 @@ export const createWorkItems = ({
    * (here, or left by a hub before this one); a session that has moved on to
    * another item; a machine that is not connected (it settles its sessions
    * when it registers); a session waiting for an account, at its limit or
-   * for its sign-in; a send on its way to the session, which is its next
+   * for its sign-in; a check of its result, or of the work it checks, under
+   * way: the reviewer's word, or the worker's next hand-in, is its next
+   * turn; a send on its way to the session, which is its next
    * turn (a cut turn's hand-back included); a session resting on an answer
    * ({@link onAnswer}), or whose own delegates are at work ({@link
    * othersAtWork}): the answer or the report is its next turn.
    */
   const leftAsleep = (item: WorkItemRow, row: InstanceRow): boolean =>
     !(row.status === "sleeping" || GONE.has(row.status)) ||
-    itemHold(item, ASLEEP_HOLDS, {
+    itemHold(item, HOLD_ORDER, {
       custody: () => custodyPending(row.machineId, row.id),
       paused: () => pausedWorkspace(item.workspaceId) !== undefined,
       finishing: () => landingRun.landingRuns(item.id),
       movedOn: () => row.workItemId !== item.id,
       offline: () => !online(row.machineId),
       waiting: () => db.planWaitsOpen(row.id) > 0,
+      verifying: () => checkHeld(item.id),
       accountHeld: () => stalled(row.id) !== undefined,
       sendComing: () => awaitsSend(row.id),
       onAnswer: () => onAnswer(row.id),
