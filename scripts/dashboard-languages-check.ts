@@ -23,6 +23,7 @@
  * every one right. Prints each file; exits 1 on any.
  */
 import { extname, join } from "node:path";
+import { repoFiles } from "./lib/repo-files";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
 export const checkReads = ["apps/dashboard/"];
@@ -220,24 +221,13 @@ if (misread.length > 0 || plantedVerdict.length !== PLANTED_FAILS) {
 }
 
 /* The tree. */
-const listed = await Bun.$`git ls-files -co --exclude-standard -- ${DASHBOARD}`
-  .cwd(ROOT)
-  .quiet()
-  .nothrow();
-if (listed.exitCode !== 0) {
-  console.error(`git ls-files failed: ${listed.stderr.toString().trim()}`);
-  process.exit(2);
-}
 const files = new Map<string, string>();
-for (const path of listed.stdout.toString().split("\n").filter(Boolean)) {
-  const file = Bun.file(join(ROOT, path));
-  if (await file.exists()) {
-    // Only the head of a file it may refuse by its first line, and the text of a page.
-    const extension = extname(path).toLowerCase();
-    const reads =
-      extension === "" || extension === ".svelte" || extension === ".html";
-    files.set(path, reads ? await file.text() : "");
-  }
+for (const path of repoFiles([DASHBOARD])) {
+  // Only the head of a file it may refuse by its first line, and the text of a page.
+  const extension = extname(path).toLowerCase();
+  const reads =
+    extension === "" || extension === ".svelte" || extension === ".html";
+  files.set(path, reads ? await Bun.file(join(ROOT, path)).text() : "");
 }
 const allowedFile = Bun.file(join(ROOT, ALLOWED));
 const found = judge(

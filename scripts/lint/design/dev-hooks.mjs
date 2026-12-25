@@ -23,6 +23,7 @@
  * finding's own text, each with why.
  */
 import path from "node:path";
+import { isMockFile } from "../../lib/ui-mocks.ts";
 import { isTooling } from "./feature-code.mjs";
 
 const ALLOWED = [
@@ -296,7 +297,8 @@ export function devHooks(model, { file }) {
     walk(root, (node, parent) => {
       const source = specifierOf(node);
       const target = source && importedPath(file, source.value);
-      if (target && isTooling(plantedAs(target))) {
+      // A mock file's import is house/no-mock-import's to refuse.
+      if (target && !isMockFile(target) && isTooling(plantedAs(target))) {
         add(source, MESSAGE_TOOLING);
       }
       const message = findingOf(node, parent, devNames);

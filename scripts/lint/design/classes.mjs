@@ -19,6 +19,7 @@
 // hands its `class` prop to one of those (a wrapper).
 import fs from "node:fs";
 import path from "node:path";
+import { mockFilesOf } from "../../lib/ui-mocks.ts";
 import {
   bindingAt,
   eachNode,
@@ -1510,7 +1511,7 @@ function looseSites(model, sites) {
 
 const SPECIFIER = /\bfrom\s*["']([^"']+)["']/gu;
 let sourceFiles;
-/** Every script and component of the dashboard's source, with its text. */
+/** Every script and component of the dashboard's source, its mock files' among them. */
 function dashboardSources() {
   if (!sourceFiles) {
     sourceFiles = [];
@@ -1529,6 +1530,11 @@ function dashboardSources() {
     };
     walk(path.join(SRC_LIB, ".."));
     walk(FIXTURES);
+    sourceFiles.push(
+      ...mockFilesOf(["apps/dashboard/src/**/*"])
+        .filter((file) => SOURCE_FILE.test(file) && !file.endsWith(".d.ts"))
+        .map((file) => path.join(SRC_LIB, "../../../..", file))
+    );
   }
   return sourceFiles;
 }

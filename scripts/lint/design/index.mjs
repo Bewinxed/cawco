@@ -32,7 +32,7 @@ import { iconSizes } from "./icon-size.mjs";
 import { keyedPositions } from "./keyed-position.mjs";
 import { framesByHand } from "./lone-frame.mjs";
 import { MEASURED } from "./measured.mjs";
-import { DASHBOARD, ignored, modelOf, reportAt } from "./model.mjs";
+import { DASHBOARD, ignored, listedAs, modelOf, reportAt } from "./model.mjs";
 import { monoInCodeRole } from "./mono-face.mjs";
 import { chipsByHand } from "./one-chip.mjs";
 import { onePrimary } from "./one-primary.mjs";
@@ -326,7 +326,7 @@ function handRolledOptions(rule, file) {
  * (Svelte's `style:pointer-events`) replaces it (floating-presence.ts
  * `pressable`).
  */
-function optionsFor(rule, file) {
+function optionsFor(rule, file, feature) {
   const inKit = file.startsWith(KIT);
   switch (rule) {
     case "design/no-restyle":
@@ -365,23 +365,18 @@ function optionsFor(rule, file) {
     case "house/no-hand-ground":
     case "house/no-hand-control-layer":
     case "house/no-recipe-outside-kit":
-    case "house/lone-frame":
     case "house/one-chip":
       return { file };
+    case "house/lone-frame":
+      return { feature, file };
     case "house/no-svg-image":
       // The product's own drawings: a fixture's picture stands for one a
       // person or a site gave.
-      return file.startsWith(LINT_FIXTURES) ||
-        isFeatureCode(`apps/dashboard/${file}`)
-        ? {}
-        : null;
+      return file.startsWith(LINT_FIXTURES) || feature ? {} : null;
     case "house/one-primary":
       // The product's surfaces, and the planted mistakes; a states file's
       // frames and the board's specimens draw a primary each on purpose.
-      return file.startsWith(LINT_FIXTURES) ||
-        isFeatureCode(`apps/dashboard/${file}`)
-        ? {}
-        : null;
+      return file.startsWith(LINT_FIXTURES) || feature ? {} : null;
     case "house/no-raw-duration-read":
       return file === "src/lib/platform/motion/curves.svelte.ts" ? null : {};
     case "house/no-raw-motion":
@@ -475,15 +470,16 @@ const FIND = {
   "design/no-raw-svg-colors": rawSvgColors,
 };
 
-/** A file's path as the options name it: from apps/dashboard. */
-const named = (fileName) => path.relative(DASHBOARD, fileName);
+/** Whether a file is the product's own code (feature-code.mjs), read where it stands. */
+const isFeature = (fileName) =>
+  isFeatureCode(path.relative(path.join(DASHBOARD, "../.."), fileName));
 
 export const designRules = Object.entries(FIND).map(([name, find]) =>
   defineRule({
     name,
     setup(context) {
       const file = context.sourceFile.fileName;
-      const options = optionsFor(name, named(file));
+      const options = optionsFor(name, listedAs(file), isFeature(file));
       if (!options) {
         return;
       }

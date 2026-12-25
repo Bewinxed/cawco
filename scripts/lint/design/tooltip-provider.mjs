@@ -22,7 +22,7 @@
 //   mounted there has no provider above it. A new tree's root joins ROOTS
 //   and wraps itself in the provider.
 import path from "node:path";
-import { DASHBOARD, eachNode } from "./model.mjs";
+import { DASHBOARD, eachNode, listedAs } from "./model.mjs";
 
 /** The kit, whose tooltip parts define the provider. */
 const KIT = "src/lib/components/ui/";
@@ -53,16 +53,13 @@ const BARE =
 const UNROOTED =
   "This mounts a Svelte tree whose root is not on the root list, so no tooltip provider stands above it: wrap the component in the kit's TooltipProvider and add it to ROOTS (scripts/lint/design/tooltip-provider.mjs).";
 
-/** `file` from apps/dashboard. */
-const named = (file) => path.relative(DASHBOARD, file);
-
 /** Where an import's source points, from apps/dashboard, or null for a package's. */
 function importedFile(model, source) {
   if (source.startsWith("#lib/")) {
-    return named(path.join(DASHBOARD, "src/lib", source.slice(5)));
+    return listedAs(path.join(DASHBOARD, "src/lib", source.slice(5)));
   }
   if (source.startsWith(".")) {
-    return named(path.resolve(path.dirname(model.file), source));
+    return listedAs(path.resolve(path.dirname(model.file), source));
   }
   return null;
 }
@@ -131,7 +128,7 @@ export function tooltipProviderAtRoot(model) {
   if (model.kind === "ts") {
     return unrootedMounts(model);
   }
-  const file = named(model.file);
+  const file = listedAs(model.file);
   const providers = providersOf(model);
   if (ROOTS.has(file)) {
     return providers.length === 0 ? [{ start: 0, end: 1, message: BARE }] : [];

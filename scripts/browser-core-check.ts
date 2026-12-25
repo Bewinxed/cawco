@@ -20,6 +20,7 @@ import ts from "typescript";
 import { importGraph } from "./lib/import-graph";
 import { parsed } from "./lib/parse-source";
 import { ROOT, repoFiles } from "./lib/repo-files";
+import { besideOf } from "./lib/ui-mocks";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
 export const checkReads = ["apps/dashboard/src/", "packages/"];
@@ -40,11 +41,14 @@ const SERVER_GLOBALS: ReadonlySet<string> = new Set([
   "global",
 ]);
 
+/** Whether `file` is the dashboard's, a mock file's among them. */
+const inDashboard = (file: string): boolean =>
+  besideOf(file).startsWith(DASHBOARD);
+
 const present = repoFiles();
 const graph = importGraph(
   present.filter(
-    (file) =>
-      CODE.test(file) && (file.startsWith(DASHBOARD) || PACKAGES.test(file))
+    (file) => CODE.test(file) && (inDashboard(file) || PACKAGES.test(file))
   ),
   new Set(present)
 );
@@ -162,7 +166,7 @@ const toServer = (file: string): string[] | null => {
 
 const refused: string[] = [];
 for (const [file, edges] of graph) {
-  if (!file.startsWith(DASHBOARD) || SERVER_FILE.test(file)) {
+  if (!inDashboard(file) || SERVER_FILE.test(file)) {
     continue;
   }
   for (const { specifier, file: target, typeOnly } of edges) {

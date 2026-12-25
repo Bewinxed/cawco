@@ -26,6 +26,7 @@ import { importsOf } from "./import-graph";
 import { INSTALL_READS } from "./installed";
 import { parsed } from "./parse-source";
 import { ROOT } from "./repo-files";
+import { besideOf } from "./ui-mocks";
 
 const CODE = /\.(?:[cm]?[jt]sx?|svelte)$/u;
 const BUILTIN = new Set(builtinModules);
@@ -119,7 +120,7 @@ export const inputsOf = (
   return inputs;
 };
 
-/** The repository's `files` that `inputs` names: its modules, what its reads match, and what the install read for {@link INSTALLED}. */
+/** The repository's `files` that `inputs` names: its modules, what its reads match (a mock file by either place), and what the install read for {@link INSTALLED}. */
 export const filesOf = (inputs: Inputs, files: readonly string[]): string[] => {
   if (inputs.declared.includes("./")) {
     return [...files];
@@ -134,11 +135,11 @@ export const filesOf = (inputs: Inputs, files: readonly string[]): string[] => {
   const folders = reads.filter(
     (path) => path.endsWith("/") && !path.includes("*")
   );
+  const read = (path: string): boolean =>
+    named.has(path) ||
+    folders.some((folder) => path.startsWith(folder)) ||
+    globs.some((glob) => glob.match(path));
   return files.filter(
-    (path) =>
-      inputs.modules.has(path) ||
-      named.has(path) ||
-      folders.some((folder) => path.startsWith(folder)) ||
-      globs.some((glob) => glob.match(path))
+    (path) => inputs.modules.has(path) || read(path) || read(besideOf(path))
   );
 };

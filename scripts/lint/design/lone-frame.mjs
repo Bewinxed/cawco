@@ -12,7 +12,6 @@
 // What the rule reads, in feature code: an `<iframe>` in markup, and
 // `createElement("iframe")`. A frame that brings no page the person answers
 // is one of FRAMES below, each with why.
-import { isFeatureCode } from "./feature-code.mjs";
 import { eachNode } from "./model.mjs";
 
 /** The files that make a frame of their own, and why each may. */
@@ -46,12 +45,12 @@ const makesFrame = (node) =>
   node.callee.property.name === "createElement" &&
   node.arguments[0]?.value === "iframe";
 
-export function framesByHand(model, { file = "" } = {}) {
+export function framesByHand(model, { feature = true, file = "" } = {}) {
   // The product's frames, and the planted ones; a states file's page is a fixture nobody answers.
-  const read =
-    file.includes("scripts/lint/fixtures/") ||
-    isFeatureCode(`apps/dashboard/${file}`);
-  if (!read || FRAMES.has(file)) {
+  if (
+    !(file.includes("scripts/lint/fixtures/") || feature) ||
+    FRAMES.has(file)
+  ) {
     return [];
   }
   const findings = [];

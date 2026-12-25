@@ -7,6 +7,6 @@ language js
 // phone let go (core let-go.ts). Abort with a reason made once: `LET_GO`
 // from @cawco/core/let-go, or one of the caller's own.
 or { `$controller.abort()`, `$controller?.abort()` } as $hit where {
-  $filename <: includes "apps/dashboard/src/",
+  $filename <: r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*",
   register_diagnostic(span=$hit, message="Abort with a reason made once (LET_GO from @cawco/core/let-go): abort() with none makes a DOMException that keeps the stack it was called on, and every closure and receiver on it, for as long as the signal is kept.")
 }

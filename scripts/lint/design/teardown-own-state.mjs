@@ -1,31 +1,4 @@
-// house/teardown-own-state: a teardown never writes a `$state` from its own
-// old value.
-//
-// Svelte reads state in a teardown as it stood before the change that tears
-// it down: "When the teardown function runs, the state change that _caused_
-// the effect to re-run is momentarily reverted" (svelte.dev/docs/svelte/$effect,
-// Understanding lifecycle; svelte's runtime.js `teardown_view`). That the
-// write back from it then wins over the newer value is
-// https://github.com/sveltejs/svelte/issues/19360, open since 5.58.1. So
-// `list = list.filter((one) => one !== mine)` in a teardown filters the old
-// list, and writes away whatever joined since: a project's page lost Caw's
-// seat so, the one just come thrown out with the one leaving, and a press on
-// him opened nothing. It shows only where the one leaving outlives the
-// arrival (an outro) or the arrival takes it out, so nothing says so in a
-// plain swap.
-//
-// What each holder adds is an entry of its own in a `SvelteSet` or a
-// `SvelteMap` (svelte/reactivity), which the teardown takes out by key: its
-// `delete` works on the collection as it is. A count is that set's `size`.
-//
-// A teardown, here: what `onDestroy` is given, and a function of no
-// parameters another function returns (an effect's, an attachment's, a
-// registry's `add`). What it calls at once inside `untrack` is read with it;
-// what it puts off (a timer, a frame, a microtask) runs after it and reads
-// the state as it is, as does `$state.eager(…)`. The state is a `$state` of
-// the file: a variable's or a class field's, written whole or at a key.
-import path from "node:path";
-import { bindingAt, DASHBOARD, eachNode, parentOf } from "./model.mjs";
+import { bindingAt, eachNode, listedAs, parentOf } from "./model.mjs";
 
 /** Files whose write still waits for its fix, from apps/dashboard, each with whose it is: the fix takes its line out. */
 const WAITING = new Map([]);
@@ -179,7 +152,7 @@ function reads(model, node, state) {
 /** The findings of house/teardown-own-state in a file. */
 export function teardownOwnState(model) {
   const findings = [];
-  if (WAITING.has(path.relative(DASHBOARD, model.file))) {
+  if (WAITING.has(listedAs(model.file))) {
     return findings;
   }
   eachNode(model, (node) => {

@@ -38,6 +38,7 @@ import { join, relative, resolve } from "node:path";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import { compile, preprocess } from "svelte/compiler";
 import { ROOT, repoFiles } from "../../../scripts/lib/repo-files";
+import { besideOf } from "../../../scripts/lib/ui-mocks";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
 export const checkReads = ["apps/dashboard/", "**/*.svelte"];
@@ -119,7 +120,7 @@ async function check(path: string): Promise<void> {
       }
     }
     ignored.push(...silenced(source, file));
-    if (path.startsWith(`${SRC}/`) && css?.code.includes(UNUSED)) {
+    if (besideOf(path).startsWith(`${SRC}/`) && css?.code.includes(UNUSED)) {
       pruned.push(...prunedRules(source, css.code, file));
     }
   } catch (error) {

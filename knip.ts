@@ -7,6 +7,7 @@
  * knip.dev/features/compilers, "Since compilers are functions, the Knip
  * configuration file must be a dynamic `.js` or `.ts` file."
  */
+import { execFileSync } from "node:child_process";
 import type { KnipConfig } from "knip";
 
 /*
@@ -99,7 +100,46 @@ const svelte = (text: string): string => {
   return [...imports, ...dynamicImports, ...members].join(";\n");
 };
 
-export default {
+/** What Knip reads of a workspace that names no `project` of its own (node_modules/knip/dist/ConfigurationChief.js:29). */
+const EVERY_FILE = "**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}";
+
+/**
+ * What git ignores, but the mock files (core ui-mocks.ts), which are read as
+ * the project's own: Knip follows an import into no ignored file, so it runs
+ * with `--no-gitignore` (package.json `knip`, scripts/check.ts), and each
+ * workspace leaves out what is ignored in it by name. By workspace, each from
+ * its folder.
+ */
+const ignoredIn = (): Map<string, string[]> => {
+  const found = new Map<string, string[]>();
+  const listed = execFileSync(
+    "git",
+    [
+      "ls-files",
+      "--others",
+      "--ignored",
+      "--exclude-standard",
+      "--directory",
+      "-z",
+    ],
+    { cwd: import.meta.dirname, encoding: "utf8" }
+  );
+  for (const path of listed.split("\0").filter(Boolean)) {
+    const member = MEMBER_PATH.exec(path);
+    if (member && !path.includes("node_modules/")) {
+      const [, workspace = "", rest = ""] = member;
+      const left = rest.endsWith(".cawco/") ? `${rest}stage/` : rest;
+      found.set(workspace, [
+        ...(found.get(workspace) ?? []),
+        left.endsWith("/") ? `!${left}**` : `!${left}`,
+      ]);
+    }
+  }
+  return found;
+};
+const MEMBER_PATH = /^((?:apps|packages)\/[^/]+|site)\/(.+)$/u;
+
+const config = {
   // knip.dev/reference/configuration: "Exit with non-zero code (1) if there are any configuration hints".
   treatConfigHintsAsErrors: true,
   // The `.svelte` compiler above, in place of Knip's own.
@@ -120,6 +160,8 @@ export default {
         "scripts/case-clash-check.ts",
         // Run by hand; theme-prune.ts also by a branch written with the old token names after it rebases.
         "scripts/codemods/theme-prune.ts",
+        // Run by hand, once: the story files' move, and by each workspace that was open when it landed.
+        "scripts/codemods/story-files-out.ts",
         "scripts/codemods/flexoki-roles.ts",
         "scripts/codemods/fields-to-control.ts",
         "scripts/codemods/ink-roles.ts",
@@ -252,12 +294,13 @@ export default {
       // sibling index.mjs. Knip resolves that import to the .mjs itself
       // (node_modules/knip/dist/util/resolve.js:8 tries .mjs first), so it
       // never sees the declaration read; no entry or plugin names it. The
-      // same for measured.mjs's and house-classes.mjs's, which the codemods
-      // import.
+      // same for measured.mjs's, house-classes.mjs's and feature-code.mjs's,
+      // which the codemods import.
       ignoreFiles: [
         "scripts/lint/design/index.d.mts",
         "scripts/lint/design/measured.d.mts",
         "scripts/lint/design/house-classes.d.mts",
+        "scripts/lint/design/feature-code.d.mts",
       ],
       // Declared at the root only so the type declarations of installed
       // packages that import them undeclared resolve to the checkout's copy,
@@ -296,8 +339,8 @@ export default {
         "src/lib/components/ui/button/primary-claim.planted.ts",
         // The skeleton pieces' fixtures, each drawn by /dev/bones through import.meta.glob, which Knip does not follow: src/routes/dev/bones/+page.svelte.
         "src/routes/dev/bones/fixtures/*.svelte",
-        // Every states file under src/, found by its name by the component canvas's stage host: packages/agent/src/stage-host/host.ts (core stage.ts STORY_FILE).
-        "src/**/*.stories.{ts,js,tsx,jsx}",
+        // Every states file, beside its component or in the mock files' folder (core ui-mocks.ts), found by its name by the component canvas's stage host: packages/agent/src/stage-host/host.ts (core stage.ts STORY_FILE).
+        "{src,.cawco/ui-mocks/src}/**/*.stories.{ts,js,tsx,jsx}",
         // The states files' preview file, read by the stage host by its name: packages/agent/src/stage-host/host.ts `previewFile`.
         ".storybook/preview.ts",
         // The first paint's script, a Bun.build entrypoint by its path: apps/dashboard/scripts/first-measure.ts.
@@ -467,3 +510,17 @@ export default {
     },
   },
 } satisfies KnipConfig;
+
+const workspaces: Record<
+  string,
+  { [setting: string]: unknown; project?: string[] }
+> = config.workspaces;
+for (const [workspace, ignored] of ignoredIn()) {
+  const own = workspaces[workspace];
+  workspaces[workspace] = {
+    ...own,
+    project: [...(own?.project ?? [EVERY_FILE]), ...ignored],
+  };
+}
+
+export default config;

@@ -15,7 +15,7 @@ language css
 // stands. The markup half is Golar's house/one-corner-system
 // (scripts/lint/design/house-classes.mjs).
 CssGenericProperty() as $hit where {
-  $filename <: or { includes "apps/dashboard/src/", includes "packages/hub/skills/decision-page/kit/" },
+  $filename <: or { r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*", includes "packages/hub/skills/decision-page/kit/" },
   $hit <: r"(?is)^--radius-[\w-]+\s*:.*(?:var\(\s*--radius-[\w-]+\s*\)\s*-\s|var\(\s*--[a-z]+\s*\)).*$",
   register_diagnostic(span=$hit, message="A radius worked out by hand: a nested corner is tailwind-super-corners'. The container says its corner and pad (`rounded-*`, `p-*`), and what it holds takes `sc-concentric` (`sc-concentric-<radius>` where nothing round it says one); delete the token.")
 }

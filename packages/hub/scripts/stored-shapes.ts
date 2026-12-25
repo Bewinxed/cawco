@@ -27,6 +27,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
 import ts from "typescript";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
@@ -137,13 +138,20 @@ const SDK_TYPES = ["shared/auth.js", "client/auth.js"].map((path) =>
 /* ---------------------------------------------------------- the roots */
 
 const SCANNED = DASHBOARD ? /\.(?:ts|svelte)$/u : /\.ts$/u;
+const ls = (...args: string[]): string[] =>
+  Bun.spawnSync(["git", "ls-files", ...args], { env: process.env, cwd: ROOT })
+    .stdout.toString()
+    .split("\n");
 // A tracked file deleted in the tree is still listed until the deletion is staged.
-const listed = Bun.spawnSync(
-  ["git", "ls-files", DASHBOARD ? "apps/dashboard/src" : "packages"],
-  { env: process.env, cwd: ROOT }
+const listed = (
+  DASHBOARD
+    ? [
+        ...ls("apps/dashboard/src"),
+        // Its mock files (core ui-mocks.ts), which git ignores.
+        ...ls("--others", "--", `apps/dashboard/${UI_MOCKS_DIR}`),
+      ]
+    : ls("packages")
 )
-  .stdout.toString()
-  .split("\n")
   .filter((path) => SCANNED.test(path) && !TEST_FILE.test(path))
   .map((path) => join(ROOT, path))
   .filter(

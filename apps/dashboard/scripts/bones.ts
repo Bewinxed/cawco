@@ -43,9 +43,9 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
-import { Glob } from "bun";
 import { chromium, type Page } from "playwright-core";
 import { createServer } from "vite";
+import { repoFiles } from "../../../scripts/lib/repo-files";
 import type {
   CaptureSet,
   PieceBones,
@@ -104,8 +104,11 @@ function writeBones(bones: PieceBones): void {
 /** Each piece's bones the source imports, by name: an import at a line's start. */
 const BONES_IMPORT =
   /^\s*import\s+\w+\s+from\s+["'][^"']*\/bones\/([\w.-]+)\.bones\.json["']/gmu;
+const COMPONENT_OR_SCRIPT = /\.(?:svelte|ts)$/u;
 mkdirSync(out, { recursive: true });
-for await (const file of new Glob("src/**/*.{svelte,ts}").scan(root)) {
+for (const file of repoFiles(["src"], root).filter((path) =>
+  COMPONENT_OR_SCRIPT.test(path)
+)) {
   const text = await Bun.file(`${root}${file}`).text();
   for (const [, name] of text.matchAll(BONES_IMPORT)) {
     if (name && !existsSync(`${out}${name}.bones.json`)) {

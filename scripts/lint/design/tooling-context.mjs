@@ -29,6 +29,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { mockFilesOf } from "../../lib/ui-mocks.ts";
 import { isFeatureCode } from "./feature-code.mjs";
 import { modelOf, walk } from "./model.mjs";
 
@@ -79,9 +80,14 @@ function listInto(dir, out) {
   return out;
 }
 
-/** Every source file under {@link SEARCHED}, from the root, listed once a run. */
+/** Every source file under {@link SEARCHED} and every mock file, from the root, listed once a run. */
 const sources = () => {
-  listed ??= SEARCHED.flatMap((dir) => listInto(dir, []));
+  listed ??= [
+    ...SEARCHED.flatMap((dir) => listInto(dir, [])),
+    ...mockFilesOf(["apps/dashboard/src/**/*"]).filter((file) =>
+      SOURCE.test(file)
+    ),
+  ];
   return listed;
 };
 

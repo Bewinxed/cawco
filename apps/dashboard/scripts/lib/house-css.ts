@@ -29,6 +29,7 @@ import postcss, { AtRule, Rule } from "postcss";
 import selectorParser from "postcss-selector-parser";
 import { compile as compileSvelte } from "svelte/compiler";
 import { repoFiles } from "../../../../scripts/lib/repo-files";
+import { besideOf, withMocks } from "../../../../scripts/lib/ui-mocks";
 
 const DASHBOARD = join(import.meta.dir, "../..");
 const ROOT = join(DASHBOARD, "../..");
@@ -218,7 +219,7 @@ export interface CompiledEntry {
  * The Tailwind entry at `path` compiled, and its sources scanned, as
  * `@tailwindcss/vite` does where a build or a dev server reads it: its
  * `source()` (or its folder, for an entry that names none) and its
- * `@source`s.
+ * `@source`s, each with the mock files that stand for it ({@link withMocks}).
  */
 export async function tailwindEntry(path: string): Promise<CompiledEntry> {
   const text = readFileSync(path, "utf8");
@@ -238,7 +239,7 @@ export async function tailwindEntry(path: string): Promise<CompiledEntry> {
       : []),
     ...compiler.sources,
   ];
-  const scanner = new ScannerClass({ sources });
+  const scanner = new ScannerClass({ sources: withMocks(sources) });
   return { base, candidates: scanner.scan(), compiler, deps, scanner, text };
 }
 
@@ -368,7 +369,10 @@ export async function readHouseCss(): Promise<HouseCss> {
 
   // The house's other stylesheets, across apps/ and packages/, read as written.
   for (const sheet of repoFiles(["apps", "packages"], ROOT)) {
-    if (!sheet.endsWith(".css") || sheet.startsWith("apps/dashboard/src/")) {
+    if (
+      !sheet.endsWith(".css") ||
+      besideOf(sheet).startsWith("apps/dashboard/src/")
+    ) {
       continue;
     }
     const path = join(ROOT, sheet);

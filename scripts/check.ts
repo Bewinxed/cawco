@@ -4,7 +4,9 @@
  *
  *   bun run check                 what changed since the branch left
  *                                 origin/main (committed, staged, unstaged
- *                                 and untracked), and every file that
+ *                                 and untracked; a mock file against the
+ *                                 commit of theirs it was made from,
+ *                                 lib/mocks-changed.ts), and every file that
  *                                 imports it
  *   bun run check --base <ref>    the same against another base
  *   bun run check --all           the whole tree
@@ -80,7 +82,9 @@ import { filesOf, inputsOf } from "./lib/check-inputs";
 import { type Check, runChecks } from "./lib/checks";
 import { diskRoomOrExit } from "./lib/disk-room";
 import { INSTALL_READS, installedOrExit } from "./lib/installed";
+import { mocksChanged } from "./lib/mocks-changed";
 import { repoFiles } from "./lib/repo-files";
+import { besideOf, isMockFile } from "./lib/ui-mocks";
 import { depth, holds, targetOf } from "./lib/workspace-imports";
 
 diskRoomOrExit("bun run check");
@@ -170,6 +174,8 @@ const EVERYTHING = [
   /^scripts\/check\.ts$/u,
   /^scripts\/lib\/checks\.ts$/u,
   /^scripts\/lib\/repo-files\.ts$/u,
+  /^scripts\/lib\/ui-mocks\.ts$/u,
+  /^scripts\/lib\/mocks-changed\.ts$/u,
   /^scripts\/lib\/workspace-imports\.ts$/u,
   /^scripts\/lint\//u,
 ];
@@ -201,8 +207,9 @@ const projects: Project[] = files
   }));
 const svelteProject = projects.find((p) => p.config === SVELTE_PROJECT);
 
-/** The project whose folder holds `path` most closely. */
-const ownersOf = (path: string): Project[] => {
+/** The project whose folder holds `file` most closely, a mock file by its place beside its component. */
+const ownersOf = (file: string): Project[] => {
+  const path = besideOf(file);
   let closest = -1;
   let owners: Project[] =
     svelteProject && DASHBOARD_TOP.test(path) ? [svelteProject] : [];
@@ -272,6 +279,7 @@ const changed = ALL
             : undefined
         ),
         ...lines(await git("ls-files", "--others", "--exclude-standard")),
+        ...(await mocksChanged()),
       ]),
     ];
 const everything =
@@ -411,7 +419,7 @@ const GOLAR_LINT = "scripts/lint/golar-lint.ts";
 // golar.config.ts keeps only those its globs name of the list it is handed.
 const LINTED =
   /^(?:(?:packages\/|apps\/(?!apple\/)).*\.(?:ts|tsx|svelte)|scripts\/.*\.ts|site\/src\/.*\.ts)$/u;
-/** The files the design rules read (golar.config.ts `designed`). */
+/** The files the design rules read (golar.config.ts `designed`), a mock file by its place beside its component. */
 const DESIGNED = /^apps\/dashboard\/src\/.*\.(?:ts|svelte)$/u;
 /** The dashboard's stylesheets, whose classes and tokens the design rules judge by. */
 const DASHBOARD_CSS = /^apps\/dashboard\/src\/.*\.css$/u;
@@ -419,12 +427,12 @@ const DASHBOARD_CSS = /^apps\/dashboard\/src\/.*\.css$/u;
 // its `@utility`s, its class selectors): a change to one re-judges every
 // file they read, or a token taken away leaves its classes drawing nothing
 // unseen.
-const restyled = changed.some((p) => DASHBOARD_CSS.test(p));
+const restyled = changed.some((p) => DASHBOARD_CSS.test(besideOf(p)));
 const linted = files.filter(
   (p) =>
-    LINTED.test(p) &&
+    LINTED.test(besideOf(p)) &&
     present.has(p) &&
-    (reached.has(p) || (restyled && DESIGNED.test(p)))
+    (reached.has(p) || (restyled && DESIGNED.test(besideOf(p))))
 );
 {
   const key = await keyOf(
@@ -455,31 +463,46 @@ const BIOME_READS =
 const biomed = [...reached].filter(
   (p) => BIOME_READS.test(p) && present.has(p)
 );
-{
+/** Biome over `paths`, unless they passed as they are: a stamp of its own, by `name`. */
+const biome = async (
+  name: string,
+  paths: string[],
+  argv: string[]
+): Promise<void> => {
   // "workspace modules": a pass from before a workspace's node_modules was a
   // folder of its own is none of this one's.
-  const key = await keyOf(biomed, everything ? "all" : "", "workspace modules");
-  if (biomed.length === 0 && !everything) {
-    skipped.push("biome check (no file it reads changed)");
-  } else if (await passed("biome", key)) {
-    skipped.push(`biome check (${biomed.length} files, as they passed)`);
+  const key = await keyOf(paths, everything ? "all" : "", "workspace modules");
+  const stamp = stampFile(name);
+  if (paths.length === 0 && !everything) {
+    skipped.push(`${name} check (no file it reads changed)`);
+  } else if (await passed(name, key)) {
+    skipped.push(`${name} check (${paths.length} files, as they passed)`);
   } else {
     checks.push({
       name: everything
-        ? "biome check (every file)"
-        : `biome check (${biomed.length} files)`,
+        ? `${name} check (every file)`
+        : `${name} check (${paths.length} files)`,
       dir: ROOT,
-      argv: [
-        join(ROOT, "node_modules/.bin/biome"),
-        "check",
-        "--no-errors-on-unmatched",
-        "--files-ignore-unknown=true",
-        ...(everything ? [] : biomed),
-      ],
-      stamp: { file: stampFile("biome"), key },
+      argv: [...argv, ...(everything ? [] : paths)],
+      stamp: { file: stamp, key },
     });
   }
-}
+};
+await biome(
+  "biome",
+  biomed.filter((p) => !isMockFile(p)),
+  [
+    join(ROOT, "node_modules/.bin/biome"),
+    "check",
+    "--no-errors-on-unmatched",
+    "--files-ignore-unknown=true",
+  ]
+);
+// The mock files apart: git ignores them, so Biome does unless told not to.
+await biome("biome mocks", biomed.filter(isMockFile), [
+  BUN,
+  "scripts/lint/biome-mocks.ts",
+]);
 
 /* The house and artifact checks, each keyed by what its script reads. */
 interface Gated {
@@ -688,7 +711,7 @@ const gated: Gated[] = [
     // Dead files, exports, types and dependencies (knip.ts), over every
     // workspace at once; after the sync, for the dashboard's `$app/tsconfig`.
     name: "knip",
-    argv: [join(ROOT, "node_modules/.bin/knip")],
+    argv: [join(ROOT, "node_modules/.bin/knip"), "--no-gitignore"],
     entries: [],
     // What it reads: the code, every manifest and tsconfig, its config, and
     // the installed packages (itself among them).

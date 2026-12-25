@@ -15,11 +15,15 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { besideOf } from "../../lib/ui-mocks.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../../..");
 export const DASHBOARD = path.join(ROOT, "apps/dashboard");
 export const SRC_LIB = path.join(DASHBOARD, "src/lib");
+
+/** `file` (absolute) from apps/dashboard, as the rules' lists name it: a mock file by its place beside its component. */
+export const listedAs = (file) => besideOf(path.relative(DASHBOARD, file));
 
 /** A module the dashboard depends on, resolved from it (svelte, tailwind). */
 const fromDashboard = createRequire(path.join(DASHBOARD, "package.json"));

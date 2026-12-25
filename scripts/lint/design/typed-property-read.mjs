@@ -28,7 +28,13 @@
 // are scripts/lint/fixtures/design/planted-typed-read.ts.
 import fs from "node:fs";
 import path from "node:path";
-import { bindingAt, DASHBOARD, eachNode, parentOf } from "./model.mjs";
+import {
+  bindingAt,
+  DASHBOARD,
+  eachNode,
+  listedAs,
+  parentOf,
+} from "./model.mjs";
 
 const APP_CSS = path.join(DASHBOARD, "src/app.css");
 /** The syntaxes whose computed value is one plain number, in px for a length. */
@@ -368,7 +374,7 @@ function parameterNames(model, fn, name, depth) {
       (r) =>
         r.name === named.name &&
         r.index === index &&
-        model.file === path.join(DASHBOARD, r.file)
+        listedAs(model.file) === r.file
     );
     return reader ? [] : null;
   }
@@ -380,7 +386,7 @@ function parameterNames(model, fn, name, depth) {
     (u) =>
       u.name === named?.name &&
       u.index === index &&
-      model.file === path.join(DASHBOARD, u.file)
+      listedAs(model.file) === u.file
   );
   const names = [];
   for (const call of calls) {
@@ -484,9 +490,7 @@ export function typedPropertyReads(model) {
       }
     }
   };
-  const readers = READERS.filter(
-    (r) => model.file !== path.join(DASHBOARD, r.file)
-  );
+  const readers = READERS.filter((r) => listedAs(model.file) !== r.file);
   eachNode(model, (node) => {
     if (node.type !== "CallExpression") {
       return;
@@ -514,7 +518,7 @@ export function typedPropertyReads(model) {
       (r) =>
         r.name === binding.imported &&
         from !== null &&
-        path.join(DASHBOARD, r.file).replace(SCRIPT_EXTENSION, "") === from
+        r.file.replace(SCRIPT_EXTENSION, "") === listedAs(from)
     );
     if (reader && node.arguments[reader.index]) {
       check(node, node.arguments[reader.index]);

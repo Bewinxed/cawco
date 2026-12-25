@@ -32,6 +32,7 @@ import { createRequire } from "node:module";
 import { dirname, extname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { repoFiles } from "./lib/repo-files";
+import { besideOf, withMocks } from "./lib/ui-mocks";
 
 /** The dashboard's classes and its stylesheets, read whole (lib/check-inputs.ts), and the installed Tailwind that judges them, loaded by path. */
 export const checkReads = ["apps/dashboard/", "design/", "node_modules/"];
@@ -205,7 +206,7 @@ for (const entry of entries) {
       : []),
     ...compiler.sources,
   ];
-  const scanner = new ScannerClass({ sources });
+  const scanner = new ScannerClass({ sources: withMocks(sources) });
   const blank = scanner
     .scan()
     .filter(
@@ -231,7 +232,7 @@ for (const entry of entries) {
     })) {
       if (
         !wanted.has(candidate) ||
-        notAClass(relative(ROOT, source), candidate)
+        notAClass(besideOf(relative(ROOT, source)), candidate)
       ) {
         continue;
       }

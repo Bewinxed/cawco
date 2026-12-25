@@ -9,7 +9,7 @@ language css
 // `fold-room-*` (design.css). The class half is Golar's house/fold-room
 // (scripts/lint/design/house-classes.mjs).
 CssDeclaration() as $hit where {
-  $filename <: includes "apps/dashboard/src/",
+  $filename <: r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*",
   $hit <: r"(?is)^overflow-clip-margin\s*:.*",
   register_diagnostic(span=$hit, message="overflow-clip-margin: Chrome computes one with calc() to 0px and Safari has none. Give the clip padding and pull it back by a negative margin as far, or fold-room-* at its foot.")
 }
