@@ -38,6 +38,7 @@ import type { HubLifetimeShape } from "../lifetime";
 import type { AwayProblem, SilentProblem } from "../machine-answers";
 import type { PageBuilt, PageFolderProblem } from "../page-problems";
 import type { Places } from "../places";
+import type { Plans } from "../plans";
 import type {
   ListenerProblem,
   OpenPassed,
@@ -138,8 +139,6 @@ export interface ArtifactServiceDeps {
    * its own.
    */
   artifactsTo: (maker: InstanceRow) => InstanceRow | undefined;
-  /** The step of the session's plan an ask of the artifact is made at: the open one naming it, else the one in progress; null when it is at work on none (plans.ts `askedAt`). */
-  askedAt: (instanceId: string, artifactId: string) => string | null;
   /**
    * Where session `instance`'s own browser opens artifact `row`, which it
    * may read (`artifact_browse`, preview-browse.ts `browseAt`): its address, behind
@@ -694,6 +693,8 @@ export interface ArtifactServiceDeps {
     at: StageAt,
     write: SheetWrite
   ) => Promise<StageWritten | StageRefused>;
+  /** The step of a session's plan an artifact it made, or put to the person, stands on (plans.ts `stepAt`), `kept` the one it stands on now. */
+  stepAt: Plans["stepAt"];
   /** The session's plan's steps: an open one naming a card or pin of an artifact holds its ask (needs.ts `planHolds`). */
   steps: (instanceId: string) => readonly KeptStep[];
   /**

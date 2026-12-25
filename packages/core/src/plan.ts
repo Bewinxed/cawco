@@ -29,7 +29,8 @@
  * client holding anything else sends {@link PlanResync} for a snapshot.
  */
 import { type ArtifactNeed, unparked } from "./artifact-needs";
-import { waitArtifact } from "./wait-targets";
+import { shortId } from "./short-id";
+import { waitTarget } from "./wait-targets";
 
 export const PLAN_STEP_STATUSES = [
   "pending",
@@ -59,7 +60,8 @@ export interface StepRecord {
  * record of the board, its words its own ({@link KeptStep.words}): what
  * `todo_write`'s `add` files for a session that has no task to put a to-do
  * on, so a session with no task can still say what it waits on (hub
- * step-waits.ts).
+ * step-waits.ts). Later writes keep it, by this handle or by the same words
+ * (hub plans.ts `standingNotes`): what stands on it stays.
  */
 const NOTE = /^note-[0-9a-f]{8}$/u;
 
@@ -141,21 +143,135 @@ export interface PlanStep extends KeptStep, StepRecord {
   gone?: true;
 }
 
-/** Whether an open step's `waitsOn` names artifact `artifactId`: a card or pin of it. */
-export const stepNamesArtifact = (
+/** What stands on a step of a plan ({@link stepAt}), by what a step may name it by; empty for an ask, which no step names. */
+export interface StepThing {
+  /** An artifact of the session's, by its whole id. */
+  artifact?: string;
+  /**
+   * It is over: a delegate that ended, an artifact already made. It stays on
+   * its step while the plan has that step, and the work now at hand never
+   * takes it.
+   */
+  over?: boolean;
+  /** A delegate, by its session's whole id. */
+  session?: string;
+  /** The task a delegate is an attempt at (`tsk-12`), on the plan's own board. */
+  task?: string;
+}
+
+/** Whether an open step's `waitsOn` names `thing`: a card or pin of the artifact, the delegate's session, or its task. */
+export const stepWaitsFor = (
   step: Pick<KeptStep, "status" | "waitsOn">,
-  artifactId: string
+  { artifact, session, task }: StepThing
+): boolean => {
+  const target =
+    step.status !== "completed" && step.waitsOn !== undefined
+      ? waitTarget(step.waitsOn)
+      : undefined;
+  switch (target?.kind) {
+    case "card":
+    case "pin":
+      return target.artifactId === artifact;
+    case "session":
+      return target.instanceId === session;
+    case "task":
+      return target.id === task;
+    case "pr":
+    case "run":
+    case "time":
+    case undefined:
+      return false;
+  }
+};
+
+/** A step as {@link stepAt} reads it: its record's words and state, never what the session last wrote of them. */
+type StepRead = Pick<
+  PlanStep,
+  "content" | "depth" | "id" | "status" | "waitsOn"
+>;
+
+/** Whether a step's words name `thing`: a session by its handle or link (`cockpit#5a167bde`), an artifact by its link. */
+const wordsName = (
+  { content }: StepRead,
+  { artifact, session }: StepThing
 ): boolean =>
-  step.status !== "completed" &&
-  step.waitsOn !== undefined &&
-  waitArtifact(step.waitsOn) === artifactId;
+  (session !== undefined &&
+    (content.includes(`#${shortId(session)}`) || content.includes(session))) ||
+  (artifact !== undefined && content.includes(artifact));
+
+/** The step of `steps` that names `thing`: by its wait, else as its task's, else in its words; of several, `kept`, else the first open one. */
+const stepNaming = (
+  steps: readonly StepRead[],
+  thing: StepThing,
+  kept: string | undefined
+): string | undefined => {
+  for (const names of [
+    (step: StepRead) => stepWaitsFor(step, thing),
+    (step: StepRead) =>
+      thing.task !== undefined && stepRecord(step.id).task === thing.task,
+    (step: StepRead) => wordsName(step, thing),
+  ]) {
+    const naming = steps.filter(names);
+    const step =
+      naming.find((one) => one.id === kept) ??
+      naming.find((one) => one.status !== "completed") ??
+      naming[0];
+    if (step) {
+      return step.id;
+    }
+  }
+};
+
+/**
+ * The step a session is at work on: the first in progress with none in
+ * progress under it. One that waits on something is someone else's to move,
+ * so it counts only when every step in progress waits.
+ */
+const stepAtWork = (steps: readonly StepRead[]): string | undefined => {
+  const doing = steps.filter((step) => step.status === "in_progress");
+  const moving = doing.filter((step) => step.waitsOn === undefined);
+  const among = moving.length > 0 ? moving : doing;
+  return among.find((step) => {
+    const at = steps.indexOf(step);
+    const next = steps.findIndex(
+      (one, index) => index > at && one.depth <= step.depth
+    );
+    return !steps
+      .slice(at + 1, next === -1 ? undefined : next)
+      .some((one) => among.includes(one));
+  })?.id;
+};
+
+/**
+ * THE step of a session's plan `thing` stands on: what a delegate, an
+ * artifact and an ask are stamped with as they happen, and what a plan
+ * written later moves them to (hub plans.ts `stepAt`). In order: the step
+ * that names it ({@link stepNaming}); the one it stands on (`kept`), while
+ * the plan has it; the one the session is at work on ({@link stepAtWork}).
+ * For a thing that is over ({@link StepThing.over}), the one it stands on
+ * comes first, and the work at hand never takes it.
+ *
+ * A session often has several steps in progress, and names a delegate on its
+ * step only in the plan it writes next, with the id `delegate` answered: the
+ * step at work is a first guess, and a step that names the thing settles it.
+ */
+export const stepAt = (
+  steps: readonly StepRead[],
+  thing: StepThing,
+  kept?: string
+): string | undefined => {
+  const stands = steps.some((step) => step.id === kept) ? kept : undefined;
+  return thing.over
+    ? (stands ?? stepNaming(steps, thing, kept))
+    : (stepNaming(steps, thing, kept) ?? stands ?? stepAtWork(steps));
+};
 
 /**
  * The plan's own needs: what of a session waits on the person, exactly its
  * items in Needs you (artifact-needs.ts `unparked`, which the hub's
  * artifacts/needs.ts reads from questions.ts: an open card or design
  * graph's pick), in its order, that no open step's
- * `waitsOn` names a card or pin of ({@link stepNamesArtifact}), by artifact
+ * `waitsOn` names a card or pin of ({@link stepWaitsFor}), by artifact
  * id. One a step names shows on that step. Derived on every read, never
  * stored: a page whose every question is answered, taken or withdrawn, or
  * deleted, is never named. The plan panel and Needs you say one thing.
@@ -169,7 +285,7 @@ export const planNeedsOf = (
     .filter(
       (need) =>
         need.instanceId === session &&
-        !steps.some((one) => stepNamesArtifact(one, need.artifactId))
+        !steps.some((one) => stepWaitsFor(one, { artifact: need.artifactId }))
     )
     .map((need) => need.artifactId);
 

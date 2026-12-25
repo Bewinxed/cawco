@@ -135,7 +135,8 @@ const askedOf = (
   asked: AskKept["asked"]
 ): AskRecord["asked"] | undefined => {
   if ("questions" in asked) {
-    return kind === "question" ? { kind, ...asked } : undefined;
+    const { step: _step, ...question } = asked;
+    return kind === "question" ? { kind, ...question } : undefined;
   }
   if ("carry" in asked) {
     return kind === "approve" ? { kind, ...asked } : undefined;
@@ -234,6 +235,10 @@ const withdrawnOf = (
   };
 };
 
+/** The step an ask was asked at: kept beside what was asked, or, on a question from before every kind had one, among its fields. */
+const stepOf = ({ asked, step }: AskKept): string | undefined =>
+  step ?? ("questions" in asked ? asked.step : undefined);
+
 /**
  * A row as an ask: its columns and its kept record put together. Undefined
  * when it does not read as one: its record was kept unread (migration
@@ -248,7 +253,11 @@ const recordOf = (row: AskRow): AskRecord | undefined => {
   const { kept, kind } = row;
   return kept === null || kind === null
     ? undefined
-    : withParts(row, kept, askedOf(kind, kept.asked));
+    : withParts(
+        row,
+        { ...kept, step: stepOf(kept) },
+        askedOf(kind, kept.asked)
+      );
 };
 
 /** A connect or browser ask's kept record; undefined for any other row, one whose record did not read as it became columns among them. */
@@ -289,6 +298,7 @@ const withParts = (
     raisedAt: row.raisedAt,
     state: row.state,
     asked,
+    ...(kept.step === undefined ? {} : { step: kept.step }),
     ...(kept.toolUseId === undefined ? {} : { toolUseId: kept.toolUseId }),
     ...(row.routedToParent ? { routedTo: "parent" as const } : {}),
     ...(answer.value ? { answer: answer.value } : {}),
@@ -313,6 +323,7 @@ const resultKept = (
 
 /** What an ask keeps as JSON beside what was asked: what its columns do not hold. */
 const partsOf = (ask: AskRecord): Omit<AskKept, "asked"> => ({
+  ...(ask.step === undefined ? {} : { step: ask.step }),
   ...(ask.toolUseId === undefined ? {} : { toolUseId: ask.toolUseId }),
   ...(ask.answer
     ? {

@@ -73,6 +73,8 @@ interface ParkedBase {
   /** Its key on its artifact, as `question_close` names it: `judge`, `card:<id>`. */
   key: string;
   state: ParkedState;
+  /** The step of {@link askedBy}'s plan it was asked at, by id (core plan.ts `stepAt`); absent when it stands on none. */
+  step?: string;
   /** Answered in his own words with no pick (its Other line): when, and those words; null while it is not. */
   words: { at: string; words: string } | null;
 }

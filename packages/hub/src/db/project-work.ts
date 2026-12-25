@@ -285,6 +285,7 @@ export type WorkItemChange = Partial<
       | "providerAgainAt"
       | "providerDeadline"
       | "providerSaid"
+      | "step"
       | "waitedMs"
       | "waitingSince"
     >
@@ -360,7 +361,7 @@ export type QueuedCall = QueuedRequest & QueuedPlace;
  */
 export type QueuedWorkItemRow = Pick<
   typeof queuedWorkItems.$inferSelect,
-  "id" | "parentInstanceId" | "queuedAt" | "title"
+  "id" | "parentInstanceId" | "queuedAt" | "step" | "title"
 > &
   (
     | { request: QueuedCall; requestUnread: null }
@@ -477,6 +478,8 @@ export interface WorkRowsDb {
     globs: string[];
     item: WorkItemRow;
   }[];
+  /** The step of its parent's plan a queued delegate stands on (work-items.ts `placeOnSteps`). */
+  readonly placeQueued: (id: string, step: string | null) => void;
   /**
    * Every work item that is an attempt at one of the project's tasks, newest
    * first (dispatch.ts).
@@ -513,6 +516,7 @@ export interface WorkRowsDb {
     id: string;
     parentInstanceId: string;
     request: QueuedCall;
+    step: string | null;
     title: string;
   }) => QueuedWorkItemRow;
   readonly runningDelegateCounts: () => Map<string, number>;
@@ -1101,6 +1105,7 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
           id: queued.id,
           parentInstanceId: queued.parentInstanceId,
           title: queued.title,
+          step: queued.step,
           queuedAt: queued.queuedAt,
           request,
           requestUnread: null,
@@ -1109,6 +1114,12 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
     heldToldQueued: (id, at) => {
       db.update(queuedWorkItems)
         .set({ heldToldAt: at })
+        .where(eq(queuedWorkItems.id, id))
+        .run();
+    },
+    placeQueued: (id, step) => {
+      db.update(queuedWorkItems)
+        .set({ step })
         .where(eq(queuedWorkItems.id, id))
         .run();
     },

@@ -1212,7 +1212,25 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       promoted: getMeta(docs.doc(row.id), "promoted") ?? null,
       thumbnail: thumbnailOf(row),
       ...stageOf(row),
+      ...stoodOn(
+        row,
+        row.madeBy ?? row.instanceId,
+        getMeta(docs.doc(row.id), "step")
+      ),
     };
+  };
+
+  /** The step of `session`'s plan `kept` still stands on, as an answer carries it: what `row` was stamped with as it was made or asked, while the plan has it. */
+  const stoodOn = (
+    row: ArtifactRow,
+    session: string | null,
+    kept: string | undefined
+  ): { step?: string } => {
+    const step =
+      session === null || kept === undefined
+        ? undefined
+        : deps.stepAt(session, { artifact: row.id, over: true }, kept);
+    return step === undefined ? {} : { step };
   };
 
   /**
@@ -4015,8 +4033,9 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * `writer`'s create, revision or show of artifact `id`: its ask stands
    * again from now, and when it asks a pick or a judgement made while the
    * writer is at work on its plan, the step it was asked at is kept in its
-   * ask (plans.ts `askedAt`): its plan holds it until it is answered or
-   * deleted (needs.ts `planHolds`, rule 2).
+   * ask (plans.ts `stepAt`): its plan holds it until it is answered or
+   * deleted (needs.ts `planHolds`, rule 2). Its maker's write also keeps the
+   * step it was made at (`meta.step`), once, while the plan has that step.
    */
   const askedNow = (writer: InstanceRow, id: string): void => {
     const row = db.get(id);
@@ -4028,18 +4047,79 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     ) {
       return;
     }
-    const step =
-      row.does === "pick" || row.does === "judge"
-        ? deps.askedAt(writer.id, row.id)
-        : null;
+    const step = asksPick(row)
+      ? deps.stepAt(writer.id, { artifact: row.id })
+      : undefined;
     const asked: ArtifactAsked = {
       by: writer.id,
       at: new Date().toISOString(),
       ...(step ? { step } : {}),
     };
-    docs.transact(row.id, "hub", (doc) => setMeta(doc, "asked", asked));
+    const kept = getMeta(docs.doc(row.id), "step");
+    const made =
+      (row.madeBy ?? row.instanceId) === writer.id
+        ? (deps.stepAt(writer.id, { artifact: row.id, over: true }, kept) ??
+          deps.stepAt(writer.id, { artifact: row.id }))
+        : undefined;
+    docs.transact(row.id, "hub", (doc) => {
+      setMeta(doc, "asked", asked);
+      if (made !== undefined && made !== kept) {
+        setMeta(doc, "step", made);
+      }
+    });
     deps.needsMoved();
   };
+
+  /** Moves artifact `row` of `writer`'s to the step its plan now says it was asked at, and made at ({@link placeOnSteps}); whether either moved. */
+  const placeOnStep = (writer: InstanceRow, row: ArtifactRow): boolean => {
+    const doc = docs.doc(row.id);
+    const asked = getMeta(doc, "asked");
+    const kept = getMeta(doc, "step");
+    const at =
+      asked?.by === writer.id && asksPick(row)
+        ? deps.stepAt(writer.id, { artifact: row.id }, asked.step)
+        : undefined;
+    const made =
+      (row.madeBy ?? row.instanceId) === writer.id
+        ? deps.stepAt(writer.id, { artifact: row.id, over: true }, kept)
+        : undefined;
+    const asks = asked && at !== undefined && at !== asked.step;
+    const makes = made !== undefined && made !== kept;
+    if (!(asks || makes)) {
+      return false;
+    }
+    docs.transact(row.id, "hub", (written) => {
+      if (asks) {
+        setMeta(written, "asked", { ...asked, step: at });
+      }
+      if (makes) {
+        setMeta(written, "step", made);
+      }
+    });
+    return true;
+  };
+
+  /**
+   * Session `writer` wrote its plan: what it put to the person moves to the
+   * open step that waits on it, and what it made while its plan had no step
+   * for it goes to the step that names it (plans.ts `stepAt`).
+   */
+  const placeOnSteps = (writer: InstanceRow): void => {
+    const moved = [...db.ofInstance(writer.id), ...db.ofMaker(writer.id)]
+      // Read off the plan alone: only one a step names has its doc opened.
+      .filter(
+        (row) =>
+          deps.stepAt(writer.id, { artifact: row.id, over: true }) !== undefined
+      )
+      .filter((row) => placeOnStep(writer, row));
+    if (moved.length > 0) {
+      deps.needsMoved();
+    }
+  };
+
+  /** Whether `row` asks the person a pick or a judgement: what its asker's plan waits on. */
+  const asksPick = (row: ArtifactRow): boolean =>
+    row.does === "pick" || row.does === "judge";
 
   /**
    * Session `writer` wrote artifact `id` (a create of its kind and name, an
@@ -5089,6 +5169,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       artifact: { id: row.id, name: row.name, title: row.title },
       askedAt: row.createdAt.toISOString(),
       askedBy: asker,
+      step: stoodOn(row, asker, getMeta(doc, "asked")?.step),
       stateOf: (key: string): ParkedState =>
         asked.find((question) => question.key === key)?.state ?? "open",
     };
@@ -5116,6 +5197,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     askedAt: string;
     askedBy: string;
     stateOf: (key: string) => ParkedState;
+    step: Pick<ParkedItem, "step">;
   }
 
   /** His dismissal of a pick, as `entry` keeps it (core choices.ts `ChoiceEntry.dismissed`); null while it is none. */
@@ -5202,6 +5284,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       }),
       picked,
       pickedAt: picked && kept ? kept.at : null,
+      ...on.step,
       // Open until a direction is picked or he answers in his own words: a note or a value alone answers his judgement, not the pick.
       state:
         picked === null && words === null && judged === "answered"
@@ -5275,6 +5358,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       card,
       pick: row.pick === "quick" ? "quick" : "enlarged",
       ...drawn,
+      ...on.step,
       answer:
         entry &&
         !entry.dismissed &&
@@ -5744,6 +5828,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
     /** Whether a create is making a preview from workspace `id` now, its row not yet written ({@link makingIn}). */
     makingFrom: (id: string): boolean => makingIn.has(id),
+
+    placeOnSteps,
 
     /**
      * Of `served` (the artifacts a workspace serves: workspaces.ts

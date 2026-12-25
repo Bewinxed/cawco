@@ -410,6 +410,8 @@ export interface PermissionRequestFrame {
   routedTo?: "parent";
   /** Where an install the ask proposes fetches from (hub source-facts.ts). */
   sourceFacts?: SourceFacts;
+  /** The step of the asking session's plan it was asked at, by id (core plan.ts `stepAt`), stamped by the hub; absent when it was at work on none. */
+  step?: string;
   /**
    * The harness's own updates that save {@link grants} (Claude's
    * `PermissionUpdate[]`), held as the provider's: passed through whole and

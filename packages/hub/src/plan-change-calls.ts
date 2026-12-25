@@ -1,6 +1,6 @@
 import type { SessionPlan } from "@cawco/core/plan";
 import type { InstanceRow } from "@cawco/core/protocol";
-import type { Plans, WrittenStep } from "./plans";
+import type { AskedStep, Plans } from "./plans";
 import type { ProblemsOf } from "./refusal";
 
 /**
@@ -29,7 +29,7 @@ export interface PlanChangeCalls {
    */
   written: (
     row: InstanceRow,
-    steps: WrittenStep[]
+    steps: AskedStep[]
   ) => Promise<
     | (SessionPlan & { personChanged?: string })
     | ProblemsOf<ReturnType<Plans["write"]>>

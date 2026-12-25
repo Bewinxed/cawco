@@ -2227,6 +2227,12 @@ export const workItems = sqliteTable(
      */
     outputsUnread: text("outputs_unread"),
     /**
+     * The step of its parent's plan it stands on, by the step's handle (core
+     * plan.ts `stepAt`): stamped as it is filed, and placed again as its
+     * parent writes its plan (work-items.ts `placeOnSteps`). Null: on none.
+     */
+    step: text("step"),
+    /**
      * What an attempt at a task was dispatched on, as it was stored, when it
      * was there and did not read whole as it became {@link workItemWaits}
      * rows (migration 0427): what of it read is placed, and each card or pin
@@ -2555,6 +2561,8 @@ export const queuedWorkItems = sqliteTable(
     taskId: text("task_id"),
     /** The session id it stands under while it waits (`queuedAs.instanceId`): minted, no row yet. */
     queuedInstanceId: sessionColumn("queued_instance_id").notNull(),
+    /** The step of its parent's plan it stands on, as {@link workItems} `step`: its item starts from it. */
+    step: text("step"),
     title: text("title").notNull(),
     queuedAt: stampedNow("queued_at"),
   },

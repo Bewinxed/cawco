@@ -179,7 +179,7 @@ export const createAskCloses = (deps: AskClosesDeps) => {
     ask: AskRecord,
     asker: InstanceRow
   ): string | undefined => {
-    const step = ask.asked.kind === "question" ? ask.asked.step : undefined;
+    const { step } = ask;
     if (step === undefined) {
       return "It was asked at no step of its asker's plan.";
     }

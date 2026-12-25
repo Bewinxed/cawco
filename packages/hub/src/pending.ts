@@ -138,6 +138,7 @@ export const askEnvelope = (
     askId: ask.id,
     raisedAt: ask.raisedAt,
     ...(ask.routedTo ? { routedTo: ask.routedTo } : {}),
+    ...(ask.step ? { step: ask.step } : {}),
     ...(ask.toolUseId ? { toolUseId: ask.toolUseId } : {}),
   };
   const { asked } = ask;

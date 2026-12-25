@@ -234,8 +234,9 @@ export interface AsksDeps {
   /** Whether the session has read the send `uuid` (its record `read`). */
   readonly answerRead: (uuid: string) => boolean;
   /**
-   * What a question of `asker`'s is stamped with as it asks: the task of its
-   * own attempt, and the record its plan's step at work now names.
+   * What an ask of `asker`'s is stamped with as it asks: the step of its
+   * plan it is at work on (plans.ts `stepAt`), and, a question, the task of
+   * its own attempt.
    */
   readonly askedAt: (asker: InstanceRow) => { step?: string; task?: string };
   readonly asks: DbShape["asks"];
@@ -570,6 +571,12 @@ export const createAsks = (deps: AsksDeps) => {
   const inFullSend = (instanceId: string): boolean =>
     deps.instance(instanceId)?.permissionMode === FULL_SEND;
 
+  /** The step of its plan `actor` asks at, as its ask keeps it. */
+  const stepNow = (actor: InstanceRow): Pick<AskRecord, "step"> => {
+    const { step } = deps.askedAt(actor);
+    return step ? { step } : {};
+  };
+
   /**
    * Records `name(input)` from `actor` as the person's ask, with its
    * source's facts, and answers the words its session reads.
@@ -593,6 +600,7 @@ export const createAsks = (deps: AsksDeps) => {
         carry: { by: "hub", tool: name },
         ...(source ? { source } : {}),
       },
+      ...stepNow(actor),
       ...(toolUseId ? { toolUseId } : {}),
     };
     deps.asks.add(ask);
@@ -675,7 +683,6 @@ export const createAsks = (deps: AsksDeps) => {
       ...asked,
       questions,
       ...(asked.task === undefined && at.task ? { task: at.task } : {}),
-      ...(at.step ? { step: at.step } : {}),
     };
     // A question on an artifact's screen is the person's alone: it is
     // drawn on the screen it asks about, and only his press answers it.
@@ -686,6 +693,7 @@ export const createAsks = (deps: AsksDeps) => {
       state: "open",
       raisedAt: Date.now(),
       asked: stamped,
+      ...(at.step ? { step: at.step } : {}),
       ...(parent ? { routedTo: "parent" as const } : {}),
       ...(toolUseId ? { toolUseId } : {}),
     };
@@ -930,6 +938,7 @@ export const createAsks = (deps: AsksDeps) => {
         state: "open",
         raisedAt: Date.now(),
         asked,
+        ...stepNow(actor),
         ...(toolUseId ? { toolUseId } : {}),
       };
       deps.asks.add(ask);
@@ -1021,7 +1030,7 @@ export const createAsks = (deps: AsksDeps) => {
      * process's.
      */
     keep(prompt: ArrivingAsk, asker: InstanceRow): boolean {
-      const { raisedAt, routedTo, toolUseId } = prompt.payload;
+      const { raisedAt, routedTo, step, toolUseId } = prompt.payload;
       const asked = keptAsk(prompt);
       if (!asked) {
         return false;
@@ -1033,6 +1042,7 @@ export const createAsks = (deps: AsksDeps) => {
         raisedAt: raisedAt ?? Date.now(),
         asked,
         ...(routedTo === "parent" ? { routedTo } : {}),
+        ...(step ? { step } : {}),
         ...(toolUseId ? { toolUseId } : {}),
       };
       deps.asks.add(ask);
