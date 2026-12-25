@@ -46,10 +46,18 @@ const ClaudeReadsSchema = z.object({
 });
 export type ClaudeReads = z.infer<typeof ClaudeReadsSchema>;
 
-/** The limits `settings`, a launch's settings file, holds; none in one with none. */
-export const launchedReads = (settings: string): ClaudeReads | undefined =>
-  z.object({ permissions: ClaudeReadsSchema }).safeParse(JSON.parse(settings))
-    .data?.permissions;
+/** The limits `settings`, a launch's settings file, holds; none in one with none. Its other refusals are left out of them, as far as they name no path. */
+export const launchedReads = (settings: string): ClaudeReads | undefined => {
+  const reads = z
+    .object({ permissions: ClaudeReadsSchema })
+    .safeParse(JSON.parse(settings)).data?.permissions;
+  return (
+    reads && {
+      ...reads,
+      deny: reads.deny.filter((rule) => rule.startsWith("Read(//")),
+    }
+  );
+};
 
 /** Every path beside `dirs`, from the root down to them. */
 const entriesBeside = (dirs: readonly string[], from = "/"): string[] =>
@@ -66,13 +74,27 @@ const entriesBeside = (dirs: readonly string[], from = "/"): string[] =>
 const PATTERN_SYNTAX = /[\\*?[\]!#()]|\s(?=\s*$)/gu;
 
 /**
- * The rule that refuses reads of `path` and all below it: "`//path`, absolute
+ * `tool`'s rule on `path` and all below it: "`//path`, absolute
  * path from filesystem root" (code.claude.com/docs/en/permissions). A
  * character of {@link PATTERN_SYNTAX} is written `?`, any one character,
  * which names each of them.
  */
-const readRule = (path: string): string =>
-  `Read(/${path.replace(PATTERN_SYNTAX, "?")})`;
+export const pathRule = (tool: "Edit" | "Read", path: string): string =>
+  `${tool}(/${path.replace(PATTERN_SYNTAX, "?")})`;
+
+const readRule = (path: string): string => pathRule("Read", path);
+
+/** `path`, or, with something of `open` in it, all that lies beside that; nothing of one that lies in `open`. */
+export const pathsBeside = (
+  path: string,
+  open: readonly string[]
+): string[] => {
+  if (open.some((one) => path === one || inside(path, one))) {
+    return [];
+  }
+  const within = open.filter((one) => inside(one, path));
+  return within.length > 0 ? entriesBeside(within, path) : [path];
+};
 
 /** A path Claude Code ignores in a list: "white space at either end" (sdk.d.ts 0.3.337). */
 const unlisted = (path: string): boolean => path !== path.trim();
@@ -154,18 +176,12 @@ export const readsSince = (
   { clone }: Policy
 ): ClaudeReads => {
   const read = [clone, ...now.blockReadsExemptPaths];
-  const takenBack = launched.blockReadsExemptPaths.filter(
-    (path) => !read.some((one) => path === one || inside(path, one))
-  );
   return {
     ...now,
     deny: [
       ...now.deny,
-      ...takenBack
-        .flatMap((path) => {
-          const kept = read.filter((one) => inside(one, path));
-          return kept.length > 0 ? entriesBeside(kept, path) : [path];
-        })
+      ...launched.blockReadsExemptPaths
+        .flatMap((path) => pathsBeside(path, read))
         .map(readRule),
     ],
   };

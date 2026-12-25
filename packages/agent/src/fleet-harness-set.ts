@@ -5,11 +5,11 @@
  * it; each project's placed copies are in their place's file
  * (fleet-place-set.ts). Written whole by each fleet
  * sync (fleet.ts `converge`) into a file of CawCo's own
- * ({@link fleetHarnessSetFile}), and read by every CawCo session as it
- * starts: Claude Code's through the SDK's flag settings (claude.ts
- * `sessionSettingsOptions`), OpenCode's through CawCo's plugin
- * (opencode-plugin.ts), pi's through CawCo's inline extension
- * (pi-runtime.ts). No config file the person's own `claude`, `opencode` or
+ * ({@link fleetHarnessSetFile}), and followed by every CawCo session as it
+ * runs: Claude Code's is handed each change (claude-rules.ts), OpenCode's
+ * reads it at each call through CawCo's plugin (opencode-plugin.ts), as pi's
+ * does through CawCo's inline extension (pi-runtime.ts), whose own
+ * extensions are read as it starts (started-with.ts). No config file the person's own `claude`, `opencode` or
  * `pi` reads holds one of them, and nothing is written into a checkout.
  */
 import type { FleetItemState } from "@cawco/core/fleet";

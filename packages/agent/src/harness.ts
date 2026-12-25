@@ -361,6 +361,8 @@ export interface HarnessSession {
   holding: (forMove?: boolean) => string | undefined;
   /** Interrupt the current turn. */
   interrupt: () => Promise<void>;
+  /** Its process loaded pi's extensions as it started, and keeps them (started-with.ts). */
+  readonly loadsExtensions?: true;
   /**
    * The supervisor stopped this session for failing the same way again and
    * again ({@link import("@cawco/core/session-messages").REPEATED_FAILURE}), in `words`: kept
@@ -372,7 +374,8 @@ export interface HarnessSession {
   /**
    * This process runs a version of its harness other than the machine's
    * (Claude: its initialize reply's `claude_code_version` against the
-   * machine's `claude --version`): `words` say so once on its row, under
+   * machine's `claude --version`), or holds rules that were taken away since
+   * it started (claude-rules.ts `keptOf`): `words` say so once on its row, under
    * `uuid`, and the supervisor puts it to sleep as soon as it is at rest, so
    * its next start runs the machine's. Nothing while it runs the machine's,
    * while either version is not read yet, or while the machine's is below the
@@ -424,6 +427,8 @@ export interface HarnessSession {
    * ({@link import("./memory").memoryLine}).
    */
   tables: () => Record<string, number>;
+  /** Its process is handed the fleet's denied tools as they change (Claude Code); every other reads them as it starts (started-with.ts). */
+  readonly takesDenials?: true;
   /**
    * Take back a parked permission (WITHDRAW_PERMISSION): the hub could show
    * it to nobody, or it waits on the person, who is not on this session's

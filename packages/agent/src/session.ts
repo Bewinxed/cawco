@@ -314,6 +314,12 @@ import {
   procEpoch,
 } from "./sessiond-client";
 import { SpinOffs } from "./spin-offs";
+import {
+  dropStartedWith,
+  keepStartedWith,
+  startedOtherwise,
+  startsWith,
+} from "./started-with";
 import { StreamsSoFar } from "./stream-so-far";
 import { forgetTaken, hasTaken, hasTakenAny, noteTaken } from "./taken-sends";
 import { installTool, probeTools } from "./tools";
@@ -2579,13 +2585,29 @@ export class SessionSupervisor {
    */
   async #sweepIdle(): Promise<void> {
     const carried = [...this.#live.sessions];
+    if (this.#custodyState === "ready") {
+      await dropStartedWith((instanceId) =>
+        this.#live.sessions.has(instanceId)
+      );
+    }
     if (carried.length === 0) {
       return;
     }
     const serverBusy = await serverBusyInstances(this.#harnesses);
     const now = Date.now();
     for (const [instanceId, session] of carried) {
-      const outdated = await session.outdated();
+      const outdated =
+        (await session.outdated()) ??
+        (session.takesDenials
+          ? undefined
+          : await startedOtherwise(
+              instanceId,
+              session.loadsExtensions === true
+            ).catch((error: unknown) =>
+              warn(
+                `what ${instanceId} was started with was not read: ${errorText(error)}`
+              )
+            ));
       if (outdated) {
         this.#retire(instanceId, session, outdated);
         continue;
@@ -3249,6 +3271,7 @@ export class SessionSupervisor {
         holdInstructions(this.#placed.get(instanceId), "this launch");
       }
       launching = !spec.reattachOnly;
+      const started = launching ? await startsWith(workdir) : undefined;
       const session = spec.reattachOnly
         ? await adapter.reattach(spec, ctx)
         : await adapter.spawn(spill?.spec ?? spec, ctx);
@@ -3275,6 +3298,9 @@ export class SessionSupervisor {
         throw refused;
       }
       this.#live.carry(instanceId, session);
+      if (started && !session.takesDenials) {
+        await keepStartedWith(instanceId, started);
+      }
       if (boundary && this.#failOpen.delete(instanceId)) {
         console.info(
           `boundary: relaunched ${instanceId} onto the fail-closed hook`

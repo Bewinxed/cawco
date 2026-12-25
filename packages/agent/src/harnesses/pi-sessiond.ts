@@ -129,6 +129,7 @@ class PiRemoteSession
   }
 
   readonly harness = "pi" as const;
+  readonly loadsExtensions = true;
   /** The gate form the host reports it started on ({@link PiHostState.gateForm}). */
   #hostForm: string | undefined;
   /** The MCP gateway port the host reaches CawCo's tools on ({@link hostGateway}). */
