@@ -311,17 +311,17 @@ const CLASS_ATTRIBUTE = /\b(?:class|className)\s*=/gu;
 const CLASS_BREAKS = /[\s"'`{}]+/u;
 const SPACES = /\s+/u;
 
-/** The class names a write's text puts in a class attribute: each word of a literal it writes in, or of a `class="…"` it adds; a `class:` directive's name. */
+/** A `class:` directive's class, by its place among a tag's attributes. */
+const DIRECTIVE_CLASS = /(?:^|\s)class:([^\s=]+)/gu;
+
+/** The class names a write's text puts in a class attribute: each word of a literal it writes in, or of a `class="…"` it adds; or those of its `class:` directives, whose values are code. */
 const classesIn = (text: string): string[] =>
-  text
-    .replace(CLASS_ATTRIBUTE, " ")
-    .split(CLASS_BREAKS)
-    .flatMap((word) => {
-      const name = word.startsWith("class:")
-        ? (word.slice("class:".length).split("=")[0] ?? "")
-        : word;
-      return name !== "" && !name.includes("=") ? [name] : [];
-    });
+  text.startsWith("class:")
+    ? [...text.matchAll(DIRECTIVE_CLASS)].map(([, name = ""]) => name)
+    : text
+        .replace(CLASS_ATTRIBUTE, " ")
+        .split(CLASS_BREAKS)
+        .filter((name) => name !== "" && !name.includes("="));
 
 /** The classes one change puts on (`added`) and takes off (`removed`) each element it lands on (`carries`). */
 interface Classes {

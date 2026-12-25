@@ -68,6 +68,7 @@ import { stepCheck } from "./step-check";
 import {
   reaches,
   rootSwapped,
+  scopedSelector,
   type Tailwind,
   tailwindAt,
   type Written,
@@ -193,13 +194,15 @@ interface Checked {
   edits: Edit[];
   /** The classes its first edit writes into a class list, where its plan writes classes; null for a CSS value or a removal. */
   listed: ClassList | null;
-  /** The design system its plan's classes are of; null for a removal or a project with none. */
+  /** The design system its plans' classes are of; null for removals alone or a project with none. */
   tw: Tailwind | null;
 }
 
 /** One change of the keep a write answers for. */
 interface Change {
   index: number;
+  /** What its own plan puts in the file, as it was drawn and proven: the text a write that joins several is held to ({@link sameGiven}). */
+  made: string;
   pin: (said: string) => string;
   told: Told;
 }
@@ -349,6 +352,7 @@ async function checkedStep(
       changes: [
         {
           index,
+          made: edits.map(({ made }) => made).join(" "),
           pin,
           told: {
             property: plan.property,
@@ -534,6 +538,7 @@ function removalEdit(place: Removing, steps: Checked[]): Refusal[] | Removed {
     changes: [
       ...place.takes.map((take) => ({
         index: take.index,
+        made: stays,
         pin,
         told: {
           property,
@@ -573,7 +578,7 @@ function withRemovals(
       .filter((place) => place.takes.length > 0);
   }
   let writes: Checked[] = [];
-  for (const { changes, edit } of done) {
+  for (const { absorbed, changes, edit } of done) {
     const mine = new Set(changes.map(({ index }) => index));
     const sharing = writes.filter((one) =>
       one.changes.some(({ index }) => mine.has(index))
@@ -584,14 +589,14 @@ function withRemovals(
         changes: [...sharing.flatMap((one) => one.changes), ...changes],
         edits: [...sharing.flatMap((one) => one.edits), edit],
         listed: null,
-        tw: null,
+        tw: [...sharing, ...absorbed].find((one) => one.tw)?.tw ?? null,
       },
     ];
   }
-  const absorbed = new Set(done.flatMap((one) => one.absorbed));
+  const taken = new Set(done.flatMap((one) => one.absorbed));
   return {
     refusals: [...refusals.values()],
-    writes: [...steps.filter((one) => !absorbed.has(one)), ...writes],
+    writes: [...steps.filter((one) => !taken.has(one)), ...writes],
   };
 }
 
@@ -1007,6 +1012,41 @@ function withWrite(writes: Checked[], one: Checked): Checked[] {
   return writes.map((each) => (each === beside ? joined : each));
 }
 
+/** What parts the classes in a text a write makes: white space, and the quotes and braces round them. */
+const CLASS_BOUNDS = /[\s"'`{}]+/u;
+
+/** What the classes in `text` give, at every width and in every state: each longhand they set, its value, and the rules and group rules it stands in. */
+const givenIn = (tw: Tailwind, text: string): Set<string> =>
+  new Set(
+    text
+      .split(CLASS_BOUNDS)
+      .flatMap((name) =>
+        (writtenBy(tw, name) ?? []).flatMap(
+          ({ conditions, property, selector, value }) =>
+            longhandsOf(property).map((longhand) =>
+              [
+                scopedSelector(selector ?? "", name),
+                ...conditions,
+                longhand,
+                value,
+              ].join("\0")
+            )
+        )
+      )
+  );
+
+/** Whether a write's classes give what each of its changes was drawn with, and nothing else, whatever the width: the page shows a keep at one width, where a class that lost its variant (`py-8` for `md:py-8`) gives the same. */
+function sameGiven({ changes, edits, tw }: Checked): boolean {
+  if (!tw) {
+    return true;
+  }
+  const written = givenIn(tw, edits.map(({ made }) => made).join(" "));
+  const drawn = givenIn(tw, changes.map(({ made }) => made).join(" "));
+  return (
+    written.size === drawn.size && [...written].every((one) => drawn.has(one))
+  );
+}
+
 /** A keep's changes read and checked, each file's writes with every one that can't be made refused: what a keep writes, before it writes. */
 async function checkedWrites(
   root: string,
@@ -1039,7 +1079,15 @@ async function checkedWrites(
       removing.filter((one) => one.abs === abs)
     );
     refusals.push(...apart);
-    byFile.set(abs, writes);
+    const other = writes.filter((one) => !sameGiven(one));
+    for (const one of other) {
+      const made = one.edits.map((edit) => edit.made.trim()).join(" ");
+      refusals.push(...refusedAll(one, "gives-other", words.givesOther(made)));
+    }
+    byFile.set(
+      abs,
+      writes.filter((one) => !other.includes(one))
+    );
   }
   return { byFile, refusals };
 }
