@@ -187,6 +187,7 @@ import {
 import { makeDirs, ownInodes } from "./package-managers";
 import { type Seen, snapshot } from "./place-guard";
 import { formMoveWords, formOf, planOf } from "./plan";
+import { policyWritten } from "./policy-news";
 import { commandsEnded, drainable, ownWork, type Work } from "./processes";
 import { HOST_FILES, HOST_GONE_STATUS } from "./protocol";
 import { srtTmpOf } from "./runner";
@@ -767,6 +768,7 @@ const armHookNow = async (
     )}\n`,
     0o644
   );
+  policyWritten(policy);
   const { procId, socket } = await judgeFor(id, held, hook, policy);
   await watchJudge(id, procId);
   const judge = { socket, address: await socketAddress(id, socket) };

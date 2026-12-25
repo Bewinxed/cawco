@@ -1,12 +1,14 @@
 /**
- * Which claude sessions were launched with the workspace's hook, as their
- * command lines and settings show.
+ * Which claude sessions were launched with the workspace's hook, as the
+ * settings their command lines name show.
  */
 
 import { accessSync, constants } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { commandLine as commandLineOf } from "@cawco/core/process-identity";
 import { z } from "zod";
+import { launchSettingsIn } from "../claude-launch-files";
+import { type ClaudeReads, launchedReads } from "../harnesses/claude-reads";
 import { HOOK_TIMEOUT_S, perl } from "./hook-judge";
 import type { Boundary } from "./state";
 
@@ -34,7 +36,7 @@ const HOOK_ARGS = ["-T"];
 /**
  * The compactions the hook runs before (`PreCompact`'s matcher, its
  * `trigger`): the person's `/compact` and the CLI's own. Named, rather than
- * left to match every one, so the hook's entry is known on a command line
+ * left to match every one, so the hook's entry is known in a launch's settings
  * ({@link LAUNCHED_COMPACT_HOOK}).
  */
 const COMPACT_TRIGGERS = "manual|auto";
@@ -177,15 +179,22 @@ export interface LaunchedHook {
    * is relaunched as its turn ends ({@link hookFailsOpen}).
    */
   readonly prefixed: boolean;
+  /**
+   * The limits on what it reads by itself that it was launched with
+   * (claude-reads.ts). One launched before they went in its settings file
+   * has none that can be told or changed as it runs, and is relaunched at
+   * rest (harnesses/claude.ts `askRelaunch`).
+   */
+  readonly reads?: ClaudeReads;
 }
 
-/** Whether `commandLine` runs the hook `command` with `args` before each compaction too ({@link LAUNCHED_COMPACT_HOOK}). */
+/** Whether `settings` run the hook `command` with `args` before each compaction too ({@link LAUNCHED_COMPACT_HOOK}). */
 const compactionHooked = (
-  commandLine: string,
+  settings: string,
   command: string,
   args: readonly string[]
 ): boolean =>
-  [...commandLine.matchAll(LAUNCHED_COMPACT_HOOK)].some(
+  [...settings.matchAll(LAUNCHED_COMPACT_HOOK)].some(
     ([, quoted, quotedArgs]) =>
       quoted !== undefined &&
       quotedArgs !== undefined &&
@@ -194,19 +203,28 @@ const compactionHooked = (
   );
 
 /**
- * The boundary hook the claude CLI `pid` was launched with, read off its
- * command line (the `--settings` JSON {@link claudeBoundaryOptions} wrote);
- * nothing for a CLI launched without one, and `unknown` for one whose hook
- * is in no form cawco has written.
+ * The boundary hook the claude CLI `pid` was launched with, read off the
+ * settings {@link claudeBoundaryOptions} wrote: in the file its command line
+ * names (claude-launch-files.ts), or on the command line itself, where
+ * earlier builds put them. Nothing for a CLI launched without one,
+ * `unread` for one whose settings file is gone, and `unknown` for one whose
+ * hook is in no form cawco has written.
  */
 export const launchedHook = async (
   pid: number
-): Promise<LaunchedHook | "unknown" | undefined> => {
+): Promise<LaunchedHook | "unknown" | "unread" | undefined> => {
   const commandLine =
     process.platform === "linux"
       ? (await readFile(`/proc/${pid}/cmdline`, "utf8")).replaceAll("\0", " ")
       : ((await commandLineOf(pid)) ?? "");
-  const [, matcher, quoted, quotedArgs] = LAUNCHED_HOOK.exec(commandLine) ?? [];
+  const file = launchSettingsIn(commandLine);
+  const settings = file
+    ? await readFile(file, "utf8").catch(() => undefined)
+    : commandLine;
+  if (settings === undefined) {
+    return "unread";
+  }
+  const [, matcher, quoted, quotedArgs] = LAUNCHED_HOOK.exec(settings) ?? [];
   if (!quoted) {
     return;
   }
@@ -226,11 +244,12 @@ export const launchedHook = async (
     }
     return {
       events,
-      gatesCompaction: compactionHooked(commandLine, command, args),
+      gatesCompaction: compactionHooked(settings, command, args),
       gatesFiles,
       names: [hook],
       needs: [],
       prefixed: true,
+      reads: file ? launchedReads(settings) : undefined,
     };
   }
   const hook = HOOK_COMMAND.exec(command)?.[1];
@@ -274,7 +293,8 @@ export const launchedHook = async (
 
 /** The hook a session launched with a workspace boundary runs: its script, which needs nothing, beside the workspace's shell prefix. */
 export const workspaceHook = (
-  boundary: Boundary | undefined
+  boundary: Boundary | undefined,
+  reads?: ClaudeReads
 ): LaunchedHook | undefined =>
   boundary
     ? {
@@ -284,6 +304,7 @@ export const workspaceHook = (
         names: [boundary.hook],
         needs: [],
         prefixed: true,
+        reads,
       }
     : undefined;
 
@@ -302,6 +323,20 @@ export const hookFailsOpen = (hook: LaunchedHook): boolean =>
   !hook.gatesFiles ||
   !hook.gatesCompaction ||
   !hook.prefixed;
+
+/** Why the hook a CLI was launched with ({@link launchedHook}) cannot be trusted to hold, if so. */
+export const hookLost = (
+  launched: Awaited<ReturnType<typeof launchedHook>>
+): string | undefined => {
+  if (launched === "unknown") {
+    return "its boundary hook is in no form cawco writes";
+  }
+  if (launched === "unread") {
+    return "the settings it was started with, which name the hook, are gone";
+  }
+  const missing = launched && hookMissing(launched);
+  return missing && `${missing} is gone`;
+};
 
 /** The first thing `hook` needs that is no longer there to run, if any. */
 export const hookMissing = (hook: LaunchedHook): string | undefined =>
