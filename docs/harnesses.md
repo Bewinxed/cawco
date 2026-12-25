@@ -243,6 +243,11 @@ them, in Bypass too (Full Send approves it). Each harness's own rules are read:
 - pi has no rules; an extension of the person's that blocks a call runs in its
   sessions.
 
+**Plan mode.** A session there reads, and changes nothing the person didn't allow,
+on every harness that has the mode, whatever the fleet's step lists are. On OpenCode it is OpenCode's own
+`plan` agent, whose edits the launch config denies (`opencode-rules.ts`
+`PLAN_EDITS`), so it has no edit tool; each command asks.
+
 **Always allow.** The card offers it only where the harness remembers this
 very call, and says everything it saves (`grants`, core `standing-grants.ts`,
 worded in `words/permission-lines.ts`). The rule is the harness's own, and the
