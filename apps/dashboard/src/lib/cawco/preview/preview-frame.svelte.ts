@@ -44,6 +44,8 @@ const frameError = (message: string | null) =>
  */
 const CAPTURE_AFTER_MS = 1000;
 export interface PreviewFrameDeps {
+  /** What stands in for the page draws first (LastDrawing `ahead`): no frame loads until it has. */
+  readonly held: () => boolean;
   readonly inset: () => boolean;
   readonly instanceId: () => string;
   readonly onScreen: () => boolean;
@@ -136,9 +138,11 @@ export class PreviewFrame {
       `${this.#deps.previewReach.paneOrigin}${markedPlace(this.#deps.previewReach.paneOrigin, this.#deps.previewReach.framePlace, this.#deps.previewReach.mark)}`
   );
 
-  /** The frame's load (its key) and its address; none while it waits to be shown. */
+  /** The frame's load (its key) and its address; none while it waits to be shown, or on what stands in for it. */
   readonly frame = $derived.by((): { key: string; src: string } | null =>
-    this.unloaded ? null : { key: this.frameKey, src: this.src }
+    this.unloaded || this.#deps.held()
+      ? null
+      : { key: this.frameKey, src: this.src }
   );
 
   /** The load the frame last navigated for, and the address it went to: a new load at the same address navigates it again ({@link frame}). */

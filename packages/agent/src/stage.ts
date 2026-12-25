@@ -126,6 +126,7 @@ import {
   type StageToolchain,
   type StageWarm,
   type StageWritten,
+  stageErrorReason,
   storyWindow,
   WEIGHT_PATH,
   WRITE_PATH,
@@ -717,7 +718,7 @@ const sendState = (stage: Stage) => {
 /** A change of the stage: logged, one line each, and told to the hub. */
 const tell = (stage: Stage) => {
   console.info(
-    `[stage] ${shortId(stage.workspace.id)} ${stage.runs.kind === "sheet" ? stage.dir : `port ${stage.port}`}: ${stage.status}${stage.message ? ` (${stage.message})` : ""}${stage.errors.length ? `, ${stage.errors.length} error(s)` : ""}`
+    `[stage] ${shortId(stage.workspace.id)} ${stage.runs.kind === "sheet" ? stage.dir : `port ${stage.port}`}: ${stage.status}${stage.message ? ` (${stage.message})` : ""}${stage.errors.length ? `, ${stage.errors.length} error(s): ${stage.errors[0].file || "no module named"}, ${stageErrorReason(stage.errors[0].message)}` : ""}`
   );
   sendState(stage);
 };

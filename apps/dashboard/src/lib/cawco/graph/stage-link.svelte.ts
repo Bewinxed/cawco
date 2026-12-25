@@ -75,6 +75,22 @@ export class StageLink {
   reached = $state<StageReached | null>(null);
   /** The component threw as it mounted (`cawco:stage-fault`); null again with the next reach. */
   fault = $state<StageFault | null>(null);
+  /** A states file's load failed on this page, which says so where the drawing would stand. */
+  #failed = $state(false);
+  /**
+   * The page shows something of the design: its drawing laid out, or what
+   * went wrong where it would stand. Its ready is not that: the page says
+   * ready with none of the design's code asked for yet, and a component's
+   * modules take seconds to come, or never do.
+   */
+  readonly drawn = $derived(
+    (this.laid !== null && this.laid.tall > 0) ||
+      (this.reached !== null &&
+        !this.reached.superseded &&
+        !this.reached.failed) ||
+      this.fault !== null ||
+      this.#failed
+  );
   /** Each page that said it is ready: a new one holds no drawing, so the graph reaches its state again. */
   loads = $state(0);
   /** The drawing's page last scrolled down by the person's hand (`cawco:stage-scrolled`): the tools over its foot step aside; a scroll up, a tap or a new page brings them back. */
@@ -368,6 +384,7 @@ export class StageLink {
     this.laid = null;
     this.reached = null;
     this.fault = null;
+    this.#failed = false;
     // The new page compares with nothing until the graph asks it again.
     this.comparing = null;
     this.#drawing?.abort(LET_GO);
@@ -381,6 +398,7 @@ export class StageLink {
   heardSheet(sheet: SheetOnPage): void {
     const was = this.sheets[sheet.file];
     this.sheets = { ...this.sheets, [sheet.file]: sheet };
+    this.#failed ||= !!sheet.failed;
     // The states file compared from said again after it first was: an edit, so its picture is drawn again.
     if (
       was &&

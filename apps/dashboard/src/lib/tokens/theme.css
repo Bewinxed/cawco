@@ -3459,6 +3459,9 @@
   /* A clip's room at a side where a ringed piece sits flush: the focus
      ring's width and its offset (house/fold-room) */
   --spacing-ring-room: calc(var(--focus-ring-w) + var(--focus-ring-offset));
+  /* How tall the cover's line last stood (cawco/preview/PreviewPane.svelte,
+     measured): the room a design's last build starts under. */
+  --spacing-cover-line: var(--cover-line, 0px);
   /* cawco/preview/ThreadSheet.svelte */
   --spacing-safe-foot: calc(var(--inset) + env(safe-area-inset-bottom, 0px));
   /* cawco/UsageMeter.svelte, cawco/address/TrayBody.svelte, cawco/spawn/NewSessionForm.svelte */

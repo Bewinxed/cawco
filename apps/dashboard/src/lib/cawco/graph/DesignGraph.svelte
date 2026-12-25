@@ -126,6 +126,7 @@
   import type { DialValue, DialValues, GraphDial } from "./dials";
   import { directionsAsked } from "./directions-asked.svelte";
   import { figureOf, pageLang } from "./figures";
+  import { namedIn } from "./front";
   import type { GraphHead } from "./graph-head";
   import { keepUnder, keptUnder } from "./kept";
   import MoveFace, { type MoveState } from "./MoveFace.svelte";
@@ -271,9 +272,6 @@
   /** What a menu says of a component with no states to list: that it failed, else that it is on its way. */
   const unreadWords = (one: { failed: string | null; name: string }) =>
     one.failed ?? words.mounting(one.name);
-  /** Whether the ask names `words` (a component's or a state's name), as a person writes it. */
-  const asks = (named: string) =>
-    named.length > 0 && ask.toLowerCase().includes(named.toLowerCase());
   /**
    * The directions of one design (the spec's `directions`), listed from the
    * spec before any of them has loaded: arg values over its one states
@@ -301,25 +299,10 @@
    */
   const askedKey = $derived.by(() => {
     if (directed) {
-      let named = directions[0] ? directionKey(directions[0]) : null;
-      let longest = 0;
-      for (const one of directions) {
-        if (asks(one.name) && one.name.length > longest) {
-          named = directionKey(one);
-          longest = one.name.length;
-        }
-      }
-      return named;
+      const named = namedIn(ask, directions) ?? directions[0];
+      return named ? directionKey(named) : null;
     }
-    let best = files[0] ?? null;
-    let longest = 0;
-    for (const one of reviews) {
-      if (asks(one.name) && one.name.length > longest) {
-        best = one.file;
-        longest = one.name.length;
-      }
-    }
-    return best;
+    return namedIn(ask, reviews)?.file ?? files[0] ?? null;
   });
   /** What he brought in front: a direction by its key on a design with directions, else a states file; null while he has picked none. */
   let brought = $state<string | null>(null);
@@ -357,24 +340,24 @@
   }
   /** Where a component opens: the state the ask names (a variant of it too; its longest name the ask holds), else its first. */
   const first = (one: Review): Pick => {
-    const said = one.file === askedFile;
-    let best: Pick = { state: pathOf(one)[0] ?? "", variant: null };
-    let longest = 0;
-    const consider = (named: string, pick: Pick) => {
-      if (said && asks(named) && named.length > longest) {
-        best = pick;
-        longest = named.length;
-      }
-    };
-    for (const id of one.order) {
+    const named = one.order.flatMap((id) => {
       const state = one.states[id];
-      consider(state?.name ?? id, { state: id, variant: null });
-      consider(id, { state: id, variant: null });
-      for (const variant of state?.variants ?? []) {
-        consider(variant.name, { state: id, variant: variant.id });
+      const pick: Pick = { state: id, variant: null };
+      return [
+        { name: state?.name ?? id, pick },
+        { name: id, pick },
+        ...(state?.variants ?? []).map((variant) => ({
+          name: variant.name,
+          pick: { state: id, variant: variant.id },
+        })),
+      ];
+    });
+    return (
+      (one.file === askedFile ? namedIn(ask, named)?.pick : undefined) ?? {
+        state: pathOf(one)[0] ?? "",
+        variant: null,
       }
-    }
-    return best;
+    );
   };
   /**
    * The agent's dials (its canvas spec's `dials`), each once the page has

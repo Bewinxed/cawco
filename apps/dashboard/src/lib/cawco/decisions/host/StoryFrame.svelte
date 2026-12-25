@@ -58,11 +58,13 @@
   let {
     address,
     artifact,
+    bare = false,
     known,
     least,
     name,
     onacross,
     onanswer,
+    ondrawn,
     onrest,
     scheme,
     width,
@@ -71,6 +73,8 @@
     address: string;
     /** The design's artifact id. */
     artifact: string;
+    /** No edge is drawn round it. */
+    bare?: boolean | undefined;
     /** The shape it reserves until it says its own at rest (core `reservedShape`); null where none was ever drawn. */
     known: ReservedShape | null;
     /** The width the view names, px: its picture is no narrower. */
@@ -81,6 +85,8 @@
     onacross: (across: number | null) => void;
     /** Hears its story answer its design's pick, and whether the person pressed there; none where the view takes no answer. */
     onanswer?: AnswerHeard | undefined;
+    /** Hears whether its stories stand drawn. */
+    ondrawn?: ((drawn: boolean) => void) | undefined;
     /** Hears its stories' shape at rest. */
     onrest: (shape: EmbedShape) => void;
     /** The scheme the view draws in: its stories' too. */
@@ -268,6 +274,10 @@
   $effect(() => {
     onacross(across);
   });
+  const isDrawn = $derived(drawn !== null);
+  $effect(() => {
+    ondrawn?.(isDrawn);
+  });
 </script>
 
 {#snippet bones(place: string, size?: { h: string; w?: string })}
@@ -289,7 +299,7 @@
     "relative overflow-clip fold-flat",
     across === null ? "w-full" : "flex-none",
     tall === null && "aspect-16/10",
-    drawn && "edge-over",
+    drawn && !bare && "edge-over",
   ]}
   data-cawco-embed-place={artifact}
   style:block-size={tall}

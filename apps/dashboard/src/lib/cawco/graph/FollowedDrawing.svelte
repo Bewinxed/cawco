@@ -35,16 +35,20 @@
 
   let {
     artifact,
+    bare,
     name,
     size,
     fills = false,
     follow,
     onanswer,
+    onstood,
     tell,
     children,
   }: {
     /** The id the piece names its artifact by. */
     artifact: string;
+    /** It stands with no edge drawn round it (page.svelte.ts `PreviewSource`). */
+    bare?: boolean | undefined;
     /** What it is called: its well is read by it. */
     name: string;
     /** The size it draws at, as the hub knows it: its well stands at it from the first paint, until its media are heard. */
@@ -55,6 +59,8 @@
     follow: (heard: (drawn: PieceDrawn) => void) => () => void;
     /** Its story answered its design's pick, and whether the browser says the person pressed there; none where the pick takes no answer here. */
     onanswer?: AnswerHeard | undefined;
+    /** Hears whether it stands drawn. */
+    onstood?: ((drawn: boolean) => void) | undefined;
     /** The shape its frame said at rest, kept for the next view of it. */
     tell: (told: ToldShape) => void;
     /** Draws it, from its media. */
@@ -124,6 +130,9 @@
   });
 
   const source: PreviewSource = {
+    get bare() {
+      return bare;
+    },
     get answered() {
       return onanswer;
     },
@@ -131,6 +140,9 @@
       drawn && "media" in drawn && id === artifact ? drawn.media : undefined,
     picture: () => undefined,
     scheme: () => theme.resolved,
+    get stood() {
+      return onstood;
+    },
     tellShape: (_id, told) => tell(told),
   };
   setContext(PREVIEW_SOURCE, source);

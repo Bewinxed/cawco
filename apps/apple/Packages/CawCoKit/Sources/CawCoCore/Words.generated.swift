@@ -2949,8 +2949,28 @@ public enum Words {
         /// The cover's line while a sleeping stage starts again.
         public static let waking = "Waking…"
 
-        /// The cover's line while the stage serves and the page has not said it is ready.
+        /// The cover's line while the stage serves and nothing of the design is drawn yet.
         public static let compiling = "Compiling…"
+
+        /// The pane's line while a design's live page is on its way: over its last build, or its cover where it has none.
+        public static let liveLoading = "Loading the live design…"
+
+        /// Beside it, how long that usually takes where its stage starts or wakes first.
+        public static let usualStart = "Under a minute"
+
+        /// Beside it, how long that usually takes once its stage serves.
+        public static let usualDraw = "Under 20 s"
+
+        /// In their place once the wait has outlasted that, beside Try again.
+        public static let late = "Taking longer than usual"
+
+        /// The panel's line over a design's last build, standing because the live one didn't load, beside Try again.
+        public static let lastBuild = "This is the last build"
+
+        /// That line where Try again can't bring the live one back: `why`, a title with no full stop.
+        public static func lastBuildFor(why: String) -> String {
+            "\(why). This is the last build."
+        }
 
         /// The app's compile error card's title (SheetStage.swift), before the error's `file:line:column`. The web's frame says its own failures (stage-host canvas).
         public static let errorTitle = "Doesn't compile:"
