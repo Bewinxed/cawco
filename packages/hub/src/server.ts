@@ -1981,6 +1981,7 @@ export const createServer = (
     losePending,
     noteInterrupt,
     stoppedByPerson,
+    stoppedInTurn,
     notesOnly,
     observeTurn,
     personsMessage,
@@ -10471,19 +10472,31 @@ export const createServer = (
   /**
    * A machine's pause cuts the session's turn, and sends it word to carry
    * on, which the pause keeps at the hub until it ends: a finish
-   * (hub-words.ts), which starts its turn then, asleep or cold.
+   * (hub-words.ts), which starts its turn then, asleep or cold. Only a turn
+   * the pause itself cut is carried on: one stopped or interrupted before is
+   * over, and what stops it later ends that word (sends.ts `stopGiven`,
+   * `noteInterrupt`).
    */
   const cutForPause = (
     instanceId: string,
     machineId: string,
     until: Date
   ): void => {
+    const [row] = db.getInstancesByIds([instanceId]);
+    if (!row || OVER_STATUSES.has(row.status) || stoppedInTurn(instanceId)) {
+      return;
+    }
+    // Stopped with its delegates, it runs until they have ended.
+    const stopped = treeStops.awaited(instanceId);
     interruptTurn(
       instanceId,
       false,
       "by the hub: its machine was paused",
       turnCutWords.pause(machineName(machineId), pauseClock(until.getTime()))
     );
+    if (stopped) {
+      return;
+    }
     const sent = deliverSend({
       verb: "send",
       machineId,

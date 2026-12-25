@@ -209,6 +209,18 @@ export const CARRY_ON_ORIGINS: readonly string[] = [
   KEEPALIVE_ORIGIN,
 ];
 
+/**
+ * The hub's words that hand a session a turn the hub, or a limit, cut: "carry
+ * on from where you stopped". A stop of the session ends them with the turn
+ * they carry on (sends.ts `stopGiven`): kept for it at rest, one would ride
+ * with whatever starts it next and set it back to the work it was stopped in.
+ */
+export const CUT_TURN_ORIGINS: readonly string[] = [
+  LIMIT_ORIGIN,
+  RESTORE_ORIGIN,
+  PAUSE_ORIGIN,
+];
+
 /** Origins named by a prefix and what follows it, by that prefix. */
 const PREFIXED: readonly (readonly [string, HubWord])[] = [
   // A routine's run or report, to the session the router gives it.

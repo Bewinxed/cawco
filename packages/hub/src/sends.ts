@@ -71,13 +71,16 @@ import type { TurnChoice } from "./decide";
 import { folderMoveHold } from "./folder-move-holds";
 import type { Unstored } from "./hub-shapes";
 import {
+  CUT_TURN_ORIGINS,
   FORK_ORIGIN,
   MOVE_ENDED_ORIGIN,
+  RESTORE_ORIGIN,
   UNDELIVERED_ORIGIN,
 } from "./hub-words";
 import { isKeepAlive } from "./keep-alive";
 import { sessionLabel } from "./labels";
 import type { CallAnswer, ControlAnswer, Unanswered } from "./machine-answers";
+import { PAUSE_ORIGIN } from "./machine-pause";
 import { externalizeImages, mediaNameOf } from "./media";
 import { OWED_NOTICE_DAYS, owedNoticeEnd, unsentLine } from "./owed-ends";
 import { talksWithPerson } from "./roles";
@@ -704,9 +707,12 @@ export const createSends = (ctx: SendsContext) => {
    * it is the cut, not a failure of what it had read. `hold`: the
    * interrupt holds its delegated work until its parent, its conversation or the
    * reader writes to it (work-items.ts `interrupted`); a pause's own cut
-   * does not (`pauseBegan`).
+   * does not (`pauseBegan`). What was to carry on a turn CawCo cut before,
+   * by a pause or a restart, is over with it: it was stopped since. A
+   * carry-on past its account's limit is the at-limit controller's to end.
    */
   const noteInterrupt = (instanceId: string, hold = true): void => {
+    withdrawWords(instanceId, [PAUSE_ORIGIN, RESTORE_ORIGIN]);
     // A compaction after a move ends at an interrupt of either of its turns.
     ctx.stopCompaction(instanceId);
     unanswered.delete(instanceId);
@@ -720,6 +726,37 @@ export const createSends = (ctx: SendsContext) => {
     // A turn its owner stopped is not one that waits on them: no push.
     ctx.push.interrupted(instanceId);
   };
+
+  /** The hub's own words owed to the session under any of `names` (hub-words.ts). */
+  const owedWords = (
+    instanceId: string,
+    names: readonly string[]
+  ): SentMessageRow[] =>
+    ctx.db
+      .owedSends({ instanceId })
+      .filter(
+        ({ body: { origin } }) =>
+          origin?.kind === "system" && names.includes(origin.name ?? "")
+      );
+
+  /** {@link owedWords} taken back: the session never hears them. */
+  const withdrawWords = (
+    instanceId: string,
+    names: readonly string[]
+  ): void => {
+    for (const send of owedWords(instanceId, names)) {
+      withdrawOwed(send);
+    }
+  };
+
+  /**
+   * Whether the session's turn in flight was stopped by anything but its
+   * machine's pause: an interrupt of the person's, its parent's or the hub's.
+   * A pause that is moved finds the turn it cut itself, its own word owed.
+   */
+  const stoppedInTurn = (instanceId: string): boolean =>
+    interruptedTurns.has(instanceId) &&
+    owedWords(instanceId, [PAUSE_ORIGIN]).length === 0;
 
   /**
    * The person stopped the session, by a Stop or an interrupt: its turn is
@@ -1169,31 +1206,38 @@ export const createSends = (ctx: SendsContext) => {
    * and fails now. What its machine has is decided once its process is gone,
    * as the stop may cut its turn into reading it ({@link stopOver}). A stop
    * is given once: asked of its machine again, or later, once the session's
-   * delegates have ended (tree-stops.ts), it marks nothing more.
+   * delegates have ended (tree-stops.ts), it marks nothing more. The hub's
+   * words that were to carry on a turn it had cut end with it too
+   * ({@link CUT_TURN_ORIGINS}), kept at rest or not: withdrawn, as nobody sent
+   * them.
    */
   const stopGiven = (
     instanceIds: readonly string[],
     store: () => void
   ): void => {
-    const kept: SentMessageRow[] = [];
-    for (const instanceId of instanceIds) {
-      // Stopped as it was continued in another session, which what it is owed
-      // goes to ({@link moveOwedSend}).
-      const goesOn = !!ctx.db.getInstancesByIds([instanceId])[0]?.continuedInto;
-      for (const send of ctx.db.sendsIn(instanceId, ["pending"])) {
-        if ((goesOn && send.owedHeld) || keptAtRest(send)) {
-          continue;
-        }
-        const marked = ctx.db.updateSend(send.uuid, { endedByStop: true });
-        if (marked?.owedHeld) {
-          kept.push(marked);
-        }
-      }
-    }
+    const kept = instanceIds.flatMap(endedNow);
     store();
     for (const send of kept) {
       failSend(send, UNREAD.stopped);
     }
+  };
+
+  /** A session's part of {@link stopGiven}: its sends marked. Those the hub itself holds, to fail once the stop is filed. */
+  const endedNow = (instanceId: string): SentMessageRow[] => {
+    const [row] = ctx.db.getInstancesByIds([instanceId]);
+    // Stopped as it was continued in another session, which what it is owed
+    // goes to ({@link moveOwedSend}).
+    const goesOn = !!row?.continuedInto;
+    if (!goesOn) {
+      withdrawWords(instanceId, CUT_TURN_ORIGINS);
+    }
+    return ctx.db.sendsIn(instanceId, ["pending"]).flatMap((send) => {
+      if ((goesOn && send.owedHeld) || keptAtRest(send)) {
+        return [];
+      }
+      const marked = ctx.db.updateSend(send.uuid, { endedByStop: true });
+      return marked?.owedHeld ? [marked] : [];
+    });
   };
 
   /**
@@ -3719,6 +3763,7 @@ export const createSends = (ctx: SendsContext) => {
     interruptedTurns,
     noteInterrupt,
     stoppedByPerson,
+    stoppedInTurn,
     turnsWritten,
     turnUnderWay,
     notesOnly,
