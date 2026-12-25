@@ -1,7 +1,8 @@
 <!--
-  A transcript that is catching up says so above the composer, from the
-  switch until the catch-up has appended: the transcript the reader left is
-  on screen already, and this says the rest is on its way.
+  A transcript that is catching up says so above the composer, once it has
+  taken longer than a wait's grace (Transcript `catchingUp`) and until the
+  catch-up has appended: the transcript the reader left is on screen
+  already, and this says the rest is on its way.
 
   It floats in the dock over the foot of the list (see `Transcript`), in the
   flow at no height. Drawn as a line under the last row it made the list

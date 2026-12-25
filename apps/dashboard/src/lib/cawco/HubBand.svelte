@@ -67,6 +67,7 @@
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { browser } from "$app/env";
   import {
+    connectionCount,
     connectionStore,
     hubSocketUrl,
     reconnectNow,
@@ -81,13 +82,15 @@
     conversation: boolean;
   } = $props();
 
-  /** Whether this tab has ever had the hub: a drop retries, a first miss is a wrong address. */
-  let everConnected = $state(false);
-  $effect(() => {
-    if (connectionStore.status === "connected") {
-      everConnected = true;
-    }
-  });
+  /**
+   * Whether this page has ever had the hub, by the socket's own count
+   * (`connectionCount`, which moves as the status does): a drop retries, a
+   * first miss is a wrong address. Noted here instead, a band drawn while
+   * the hub was away took the drop for an address never reached.
+   */
+  const everConnected = $derived(
+    connectionStore.status === "connected" || connectionCount() > 0
+  );
 
   /**
    * How long a page's first connection may be under way before the band

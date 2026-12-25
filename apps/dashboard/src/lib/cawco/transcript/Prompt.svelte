@@ -97,8 +97,6 @@
   import Markdown from "../Markdown.svelte";
   import MessageBody from "../MessageBody.svelte";
   import OriginText from "../OriginText.svelte";
-  import PaneSaidOver from "../PaneSaidOver.svelte";
-  import { paneSaid } from "../pane-said.svelte";
   import { putAway } from "../question/put-away.svelte";
   import { openArtifactIn } from "../reference-open.svelte";
   import { sessionAgentMark } from "../session-status";
@@ -106,10 +104,7 @@
   import { boardStore, isStale } from "../stores/board.svelte";
   import { takeOverBrowser } from "../stores/browsers.svelte";
   import { commandRecord } from "../stores/ledger.svelte";
-  import {
-    type PendingPermission,
-    sessionsStore,
-  } from "../stores/sessions.svelte";
+  import type { PendingPermission } from "../stores/sessions.svelte";
   import AskDivider from "./AskDivider.svelte";
   import AskSubject from "./AskSubject.svelte";
   import { askNeeds } from "./ask-needs.svelte";
@@ -133,7 +128,7 @@
     ontaken,
     seated = null,
   }: {
-    /** The conversation whose composer it grew in: what it says of its connection stands in the title (pane-said.svelte.ts). */
+    /** The conversation whose composer it grew in: its project is the one the card names. */
     pane?: string;
     /**
      * The card stands under the reply that asks it, in a pin's thread
@@ -662,7 +657,7 @@
   /**
    * The wait line under the answer stands (`wait`): a refusal. An answer
    * that cannot reach the machine yet waits with its buttons, the
-   * connection said in the title (pane-said.svelte.ts).
+   * connection said in the composer's own row (pane-said.svelte.ts).
    */
   const waiting = $derived((takeRefused ?? refused) !== null);
 
@@ -835,14 +830,13 @@
         >{text}</span
       >
     {/snippet}
-    <!-- What the conversation says of its connection stands in the ask's
-         title, where the reader acts (pane-said.svelte.ts). -->
+    <!-- What the conversation says of its connection stands in the
+         composer's own row under the card (Composer `saidRow`), never over
+         what asks. -->
     <span class="min-w-0 shrink-100" data-box>
-      <PaneSaidOver said={paneSaid(sessionsStore.session(pane) ?? undefined)}>
-        <span class="flex min-w-0 items-center mark-inside">
-          {@render head()}
-        </span>
-      </PaneSaidOver>
+      <span class="flex min-w-0 items-center mark-inside">
+        {@render head()}
+      </span>
     </span>
     {#if place && place.of > 1}
       <Badge

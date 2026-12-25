@@ -13,6 +13,7 @@
   import { Virtualizer } from "virtua/svelte";
   import { describeTool } from "#lib/components/features/tool-cards/descriptors.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -20,6 +21,7 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { crossIn, rise } from "#lib/platform/arrives.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
+  import { graceWhile } from "#lib/platform/grace-while.svelte.js";
   import { whenIdle } from "#lib/platform/idle-build.svelte.js";
   import ServedRoot from "#lib/platform/served-root/ServedRoot.svelte";
   import {
@@ -40,6 +42,7 @@
     readOlderPage,
     readTranscript,
     reconnectingNow,
+    waitsForHub,
   } from "../stores/transcript-reads.svelte";
   import { provideTurnSession } from "../stores/turns.svelte";
   import { provideBlockSources } from "../views/openui/block-media";
@@ -427,6 +430,12 @@
       dockRoom = value;
     }
   );
+  /**
+   * The catch-up is said once it has lasted past the wait's grace: most land
+   * a frame or two behind the switch, and the line drawn for those rose and
+   * went before it could be read.
+   */
+  const catchingUp = graceWhile(() => rowBuild.catching);
   const rowDraw = new RowPresentation(host);
 
   const rails = new RowRails(host);
@@ -1042,12 +1051,17 @@
       <!-- The line over the pills, as on iOS: a phone gives it the whole width.
            A machine away is said by the connection wave and the slot over
            the composer (pane-said.svelte.ts); a read that failed is said here. -->
-      {#if region.behind && region.behind.reason !== "offline"}
-        <Behind
-          fault={region.behind}
-          floating
-          onretry={() => readTranscript(session.instanceId, "retry")}
-        />
+      {#if region.behind && region.behind.reason !== "offline" && !waitsForHub(region.behind, session.loading)}
+        <!-- It unfolds up off the composer and folds back down onto it, so
+             the room the foot keeps for it, and the rows at the tail over
+             it, go with it frame by frame. -->
+        <Unfold class="max-w-full"
+          ><Behind
+            fault={region.behind}
+            floating
+            onretry={() => readTranscript(session.instanceId, "retry")}
+          /></Unfold
+        >
       {/if}
       <!-- The record sought: still being read back to, not here, or not
            answered for, with Try again, until the reader moves on. Heard once
@@ -1074,9 +1088,9 @@
         </p>
       {/if}
     </div>
-    {#if rowBuild.catching || finder.showLatest || finder.showBack}
+    {#if catchingUp.current || finder.showLatest || finder.showBack}
       <div class="flex justify-center items-box-end gap-items mt-items">
-        {#if rowBuild.catching}
+        {#if catchingUp.current}
           <CatchUp />
         {/if}
         {#if finder.showBack}

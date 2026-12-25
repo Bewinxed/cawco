@@ -418,7 +418,7 @@
   const fieldHint = new FieldHint({
     label: () => label,
     placeholder: () =>
-      said?.lost || waits ? paneSaidWords.waits : placeholder,
+      said?.waits || waits ? paneSaidWords.waits : placeholder,
   });
   /** The suggestion row, for Tab and Shift+Tab. */
   let chips = $state<ReturnType<ComposerFleet["SuggestionChips"]>>();
@@ -1207,7 +1207,11 @@
    * (a task's, a project's) leaves it to the connection band (HubBand).
    */
   const saidRow = $derived(fleet && stacks.length > 0 ? said : null);
-  /** The row's last state, held while it folds away. */
+  /**
+   * The row's last state, held until it has folded away: the pill keeps its
+   * rows (`data-lead`) for as long, or the row folding shares the field's
+   * line and the pill drops to one line at once.
+   */
   let saidHeld = $state<PaneSaid | null>(null);
   $effect.pre(() => {
     if (saidRow) {
@@ -1754,7 +1758,7 @@
           findDock.finding ||
           findDock.leaving === "fade" ||
           askedBar ||
-          !!saidRow ||
+          !!saidHeld ||
           undefined}
         data-recalling={!!recalling.recall || undefined}
         data-settling={(!!recalling.recall && !recalling.wheeling) || undefined}
@@ -1767,7 +1771,7 @@
           // Its border goes clear by `border-color` alone (design.css
           // `border-clear`), never by a `border-*` colour's corner variable.
           class:
-            "group/cin relative z-2 p-inset flex items-end gap-items data-lead:flex-wrap data-recalling:bg-transparent data-recalling:border-clear data-recalling:shadow-none data-recalling:backdrop-filter-none grown:bg-transparent grown:border-clear grown:shadow-none grown:backdrop-filter-none not-focus-within:touch-none not-focus-within:touch-callout-none",
+            "group/cin relative z-2 p-inset flex items-end gap-items data-lead:flex-wrap folds-line-items data-recalling:bg-transparent data-recalling:border-clear data-recalling:shadow-none data-recalling:backdrop-filter-none grown:bg-transparent grown:border-clear grown:shadow-none grown:backdrop-filter-none not-focus-within:touch-none not-focus-within:touch-callout-none",
         })}
         onclickcapture={press.onholdclick}
         oncontextmenu={press.onholdnative}
@@ -1883,7 +1887,11 @@
                hub is back; with less motion it fades in place, and the
                glyph holds its rest frame. A live region, so the state is
                heard. -->
-          <Unfold class="basis-full"
+          <Unfold
+            class="basis-full"
+            onoutroend={() => {
+              saidHeld = null;
+            }}
             ><div data-slot="connection" class="flex min-w-0">
               <p
                 class="m-0 flex min-h-row-compact w-full min-w-0 items-center mark-inside type-label text-tx-2"

@@ -286,6 +286,24 @@ export function reconnectingNow(fault: ReadFault | null | undefined): boolean {
   );
 }
 
+/**
+ * Whether a view's read waits for the hub: it failed with the hub away, and
+ * the hub is away still, or was reached again and the read is out. Never a
+ * read that failed: the connection says what is wrong, in its own place
+ * (pane-said.svelte.ts; HubBand.svelte on a page that never had the hub),
+ * and the view stands as it stood.
+ */
+export function waitsForHub(
+  fault: ReadFault | null | undefined,
+  reading: boolean
+): boolean {
+  return (
+    fault?.reason === "failed" &&
+    fault.hubAway === true &&
+    (reading || connectionState.status !== "connected")
+  );
+}
+
 /** What a read fault says now: a machine on its way back, or the fault's own sentence. */
 export function faultMessage(fault: ReadFault): string {
   return fault.reason === "offline" && reconnectingNow(fault)
@@ -593,9 +611,13 @@ async function readBackToMeet(
  */
 function readFailed(
   target: SessionState,
-  fault: ReadFault,
+  failed: ReadFault,
   again = true
 ): void {
+  const fault: ReadFault =
+    failed.reason === "failed" && connectionState.status !== "connected"
+      ? { ...failed, hubAway: true }
+      : failed;
   if (target.blocks.length > 0) {
     target.behind = fault;
   } else {

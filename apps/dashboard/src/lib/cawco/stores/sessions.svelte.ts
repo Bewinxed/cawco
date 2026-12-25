@@ -131,7 +131,12 @@ export type ReadFault =
        */
       reconnectingUntil?: number;
     }
-  | { message: string; reason: "failed" }
+  | {
+      /** The hub was away as the read failed: what failed is the connection, which says so itself, and the read goes again as the hub is reached (transcript-reads.svelte.ts `waitsForHub`). */
+      hubAway?: true;
+      message: string;
+      reason: "failed";
+    }
   /**
    * The session's machine refuses the harness CLI its conversation is read
    * through (the hub's `harness-refused`), or an install of that CLI runs

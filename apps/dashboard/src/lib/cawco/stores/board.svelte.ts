@@ -22,6 +22,7 @@ import { isLive } from "../landing";
 import type { BoardRow, InstanceIndex } from "../links";
 import type { ProjectRow } from "../projects";
 import type { Area, MachineVerdict, ServedBoard } from "../served-board";
+import { ahead } from "./clock.svelte";
 import { keepsLast, patchRows, reconcileRows } from "./same";
 
 /** A machine from the hub registry (`GET /api/agents`, and `instances` frames). */
@@ -438,11 +439,57 @@ export function takePulse(instanceId: string, pulse: SessionPulse): void {
   }
 }
 
+/** When each machine away was seen to go (epoch ms, this clock): the page was there, the hub reached, as the board said it. Not in it: online, or away since before the page could see. */
+const wentAt = new Map<string, number>();
+
+/**
+ * How long a machine seen to go is away before a conversation says so: an
+ * agent that restarts (an update, a dropped link) is back within it, as a
+ * hub is within its own (hub/socket.svelte.ts `OUTAGE_GRACE`).
+ */
+const MACHINE_GRACE = 4000;
+
+/**
+ * Whether a session's machine is away, and how: on its way back, inside the
+ * window its hub waits for it in, or offline after it. The hub's word off
+ * its board, laid again as the window ends, never this page's reading of
+ * the window against its own clock. Null while it is online, for the first
+ * {@link MACHINE_GRACE} after the page saw it go, and for a machine the
+ * board does not list.
+ */
+export function machineGone(
+  machineId: string
+): "offline" | "reconnecting" | null {
+  const machine = boardState.machines.find(
+    (one) => one.machineId === machineId
+  );
+  if (!machine || machine.status === "online") {
+    return null;
+  }
+  const went = wentAt.get(machineId);
+  if (went !== undefined && ahead(went + MACHINE_GRACE)) {
+    return null;
+  }
+  return (machine.reconnectingUntil ?? null) === null
+    ? "offline"
+    : "reconnecting";
+}
+
 /**
  * The hub's machines as `incoming` has them, each one equal to the one held
- * kept as it was. Whether any moved.
+ * kept as it was. Whether any moved. `watched`: a change on a socket already
+ * open, so a machine that goes in it goes now; the board a socket opens with
+ * says only that it is away.
  */
-export function holdMachines(incoming: Machine[]): boolean {
+export function holdMachines(incoming: Machine[], watched = false): boolean {
+  for (const { machineId, status } of incoming) {
+    const held = boardState.machines.find((one) => one.machineId === machineId);
+    if (status === "online") {
+      wentAt.delete(machineId);
+    } else if (watched && held?.status === "online") {
+      wentAt.set(machineId, Date.now());
+    }
+  }
   const next = reconcileRows(
     boardState.machines,
     incoming,

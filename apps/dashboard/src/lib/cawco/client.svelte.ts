@@ -272,9 +272,9 @@ function readFleet(tries = new Backoff(FLEET_READS)): void {
   );
 }
 
-/** The hub's word on the machines, pushed with every `instances` frame. */
-function adoptMachines(incoming: Machine[]): void {
-  if (!holdMachines(incoming)) {
+/** The hub's word on the machines, pushed with every `instances` frame; `watched`, as a change on the open socket ({@link holdMachines}). */
+function adoptMachines(incoming: Machine[], watched: boolean): void {
+  if (!holdMachines(incoming, watched)) {
     return;
   }
   const next = boardState.machines;
@@ -367,7 +367,7 @@ function takeBoardMachines(frame: BoardFrame): void {
   const status = takeKeyed(machineParts.status, frame.machineStatus);
   const inventory = takeKeyed(machineParts.inventory, frame.inventories);
   if (whole || facts || status || inventory) {
-    adoptMachines(machinesHeld());
+    adoptMachines(machinesHeld(), frame.kind === "board");
   }
 }
 

@@ -103,7 +103,10 @@ function followHeld(ids: string[], cause: "follow" | "reconnect"): void {
     // stream is followed now, as `readFailed` follows one on an open socket
     // (stream.ts `followUnread`): a send the hub refuses meanwhile reaches
     // its row. A 404's cursor still reads, and is left.
-    if (first && !pageReads.has(id) && (held?.readFault || held?.behind)) {
+    // One that failed for the hub being away waits on nothing now it is here.
+    const fault = held?.readFault ?? held?.behind;
+    const hubWasAway = fault?.reason === "failed" && fault.hubAway === true;
+    if (first && !pageReads.has(id) && fault && !hubWasAway) {
       if (streamState.cursors[id] && !following(streamState, id)) {
         followUnread(streamState, streamHost, id, true);
       }

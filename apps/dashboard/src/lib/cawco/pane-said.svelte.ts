@@ -27,10 +27,9 @@ import { paneSaidWords } from "@cawco/core/words/pane-said";
 import { createSubscriber } from "svelte/reactivity";
 import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
-import { connectionStore } from "./hub/socket.svelte";
-import { machineName } from "./stores/board.svelte";
+import { connectionCount, connectionStore } from "./hub/socket.svelte";
+import { machineGone, machineName } from "./stores/board.svelte";
 import type { SessionState } from "./stores/sessions.svelte";
-import { reconnectingNow } from "./stores/transcript-reads.svelte";
 
 /** What a conversation says of its connection, and its glyph. */
 export interface PaneSaid {
@@ -38,7 +37,9 @@ export interface PaneSaid {
   lost: boolean;
   /** The glyph beside them (LiveDot), the words carrying its meaning. */
   status: GlyphStatus;
-  /** The words, a few: they stand in one line or a field's hint. */
+  /** What is sent now is kept and goes by itself once the way is back: the field's hint says so. A machine offline keeps nothing: a send to it is refused on its row. */
+  waits: boolean;
+  /** The words, a few: they stand in one line. */
   words: string;
 }
 
@@ -57,31 +58,52 @@ let backTimer: ReturnType<typeof setTimeout> | undefined;
  * or it is still out of reach at the outage's deadline. A connection lost
  * (a socket the hub answered on, ended: hub/socket.svelte.ts `socketClosed`)
  * failed nothing: the page reaches the hub again behind it, and only a hub
- * still away by the deadline is said lost.
+ * still away by the deadline is said lost. A page that never had the hub lost
+ * nothing: the connection band says where it looks for it (HubBand.svelte).
  */
 const hubDown = (): boolean =>
   connectionStore.status !== "connected" &&
+  connectionCount() > 0 &&
   (connectionStore.connectFailed || connectionStore.hub === "unreachable");
 
-/** The hub as a conversation says it: down, updating, or just back. */
+/** The hub as a conversation says it while it is away: down, or updating. */
 function hubSaid(): PaneSaid | null {
   const { restart } = connectionStore;
-  const connected = connectionStore.status === "connected";
   if (restart) {
-    return { words: paneSaidWords.updating, status: "loading", lost: true };
+    return {
+      words: paneSaidWords.updating,
+      status: "loading",
+      lost: true,
+      waits: true,
+    };
   }
   if (hubDown()) {
     return {
       words: paneSaidWords.reconnecting,
       status: "connecting",
       lost: true,
+      waits: true,
     };
   }
+  return null;
+}
+
+/**
+ * The hub just back, said for a beat: over a conversation that is as the hub
+ * has it now. One whose read failed says that instead, on a line of its own
+ * (transcript/Behind.svelte), which takes the room this row gives up.
+ */
+function hubBack(session: SessionState | undefined): PaneSaid | null {
+  if (session?.behind) {
+    return null;
+  }
+  const connected = connectionStore.status === "connected";
   if (connected && backShown) {
     return {
       words: backUpdated ? paneSaidWords.updated : paneSaidWords.connected,
       status: "done",
       lost: false,
+      waits: false,
     };
   }
   return null;
@@ -123,8 +145,12 @@ const watchHub = createSubscriber(() => {
 });
 
 /**
- * What the conversation says of its connection now: the hub first (no turn
- * can come while it is away), then its machine. Nothing while all is well.
+ * What the conversation says of its connection now: the hub away first (no
+ * turn can come while it is), then its machine, by the board's word on it
+ * (`machineGone`), then the hub just back. The machine before the hub's
+ * return: a hub back from its restart ahead of its machines leaves the
+ * conversation as cut off as it was, and "Updated" said over it brought the
+ * wave back only to send it out again. Nothing while all is well.
  */
 export function paneSaid(session: SessionState | undefined): PaneSaid | null {
   watchHub();
@@ -132,20 +158,23 @@ export function paneSaid(session: SessionState | undefined): PaneSaid | null {
   if (hub) {
     return hub;
   }
-  const fault = session?.behind ?? null;
-  if (fault?.reason !== "offline") {
-    return null;
-  }
-  const machine = machineName(fault.machineId);
-  return reconnectingNow(fault)
-    ? {
-        words: paneSaidWords.machineBack(machine),
+  const machineId = session?.machineId ?? "";
+  switch (machineGone(machineId)) {
+    case "reconnecting":
+      return {
+        words: paneSaidWords.machineBack(machineName(machineId)),
         status: "connecting",
         lost: true,
-      }
-    : {
-        words: paneSaidWords.machineOffline(machine),
+        waits: true,
+      };
+    case "offline":
+      return {
+        words: paneSaidWords.machineOffline(machineName(machineId)),
         status: "away",
         lost: true,
+        waits: false,
       };
+    case null:
+      return hubBack(session);
+  }
 }

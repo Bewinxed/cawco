@@ -7,14 +7,19 @@
    * The gap `node` brings to the column it stands in, handed to the fold,
    * which gives it back while it is shut: no stylesheet reads its parent's.
    * A flex column's alone, which a margin takes back; a grid's stands
-   * between its tracks whatever its items' margins.
+   * between its tracks whatever its items' margins, and so does a wrapping
+   * row's between its lines, no line being shorter than nothing: that row
+   * gives it back itself (design.css `folds-line-*`).
    */
   function handGap(node: HTMLElement): void {
     const column = node.parentElement;
     let gap = 0;
     if (column && column.childElementCount > 1) {
-      const { display, rowGap } = getComputedStyle(column);
-      gap = display.includes("flex") ? Number.parseFloat(rowGap) || 0 : 0;
+      const { display, flexDirection, rowGap } = getComputedStyle(column);
+      gap =
+        display.includes("flex") && flexDirection.startsWith("column")
+          ? Number.parseFloat(rowGap) || 0
+          : 0;
     }
     node.style.setProperty("--fold-gap", `${gap}px`);
   }

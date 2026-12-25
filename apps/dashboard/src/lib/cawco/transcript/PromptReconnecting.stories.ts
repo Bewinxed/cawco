@@ -18,5 +18,5 @@ export default {
   },
 };
 
-/** The hub away: Caw's ask held, its buttons dimmed, Reconnecting under them. */
+/** The hub away: Caw's ask held, its buttons dimmed. */
 export const Reconnecting = {};
