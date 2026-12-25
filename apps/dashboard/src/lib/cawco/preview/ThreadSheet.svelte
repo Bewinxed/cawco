@@ -70,8 +70,9 @@
      */
     tall?: boolean;
     /**
-     * What it holds draws its own inline inset (a pin's thread, PinCard),
-     * so what scrolls in it pads inside its own clip: the sheet pads none.
+     * What it holds draws its own inline inset (a pin's thread, PinCard; the
+     * list, CommentRail), so what scrolls in it pads inside its own clip:
+     * the sheet pads none.
      */
     flush?: boolean;
     children: Snippet;

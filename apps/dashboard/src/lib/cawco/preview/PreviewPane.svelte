@@ -1876,9 +1876,7 @@
         }
       }}
       onmoved={() => pageCover.sayCovered?.()}
-      flush={pinThread.threadPushed &&
-        !!pinThread.cardPin &&
-        !!commentKit.replyDraft}
+      flush
       open={pinThread.railSheetOpen}
       short={pinThread.railShort}
       tall={sheet && !pinThread.railShort}
