@@ -34,6 +34,31 @@ export interface DraftPlace {
   target: ComposeTarget;
 }
 
+/** A draft as a store opens it: `from` and `mine` are kept-drafts.ts `openAtOnce`'s. */
+export interface OpenedDraft<C> {
+  content: C;
+  from?: string;
+  mine: Promise<boolean>;
+  /** This tab's own, never another's. */
+  own: boolean;
+  place?: DraftPlace | null;
+}
+
+/** Where one kind of draft is kept, a box at a time. */
+export interface DraftStore<C> {
+  /** A draft of nothing: saved, it ends the box's. */
+  empty: C;
+  /** The draft the box was opened on goes back to its tab, open after all. */
+  giveBack: (box: string) => Promise<void>;
+  /** The draft the box opens on, or null; `wanted` says until when a gone tab's is taken, `was` the key this tab kept its own under before. */
+  open: (
+    box: string,
+    wanted: () => boolean,
+    was?: string | null
+  ) => Promise<OpenedDraft<C> | null>;
+  save: (box: string, content: C, place?: DraftPlace | null) => Promise<void>;
+}
+
 /** A file as a stored draft keeps it: the hub's reference, or its bytes to upload again. */
 export type StoredFile = Pick<
   PendingFile,
@@ -141,27 +166,17 @@ async function contentOf(record: DraftRecord): Promise<DraftContent> {
   };
 }
 
-/** A draft as it is opened: `from` and `mine` are {@link KeptDrafts.openAtOnce}'s. */
-interface OpenedDraft {
-  content: DraftContent;
-  from?: string;
-  mine: Promise<boolean>;
-  /** This tab's own, never another's. */
-  own: boolean;
-  place?: DraftPlace | null;
-}
-
 /**
  * The draft `box` opens on, or null: this tab's, else at once the newest a
- * gone tab left there, `from` naming that tab ({@link giveDraftBack}).
+ * gone tab left there, `from` naming that tab (`giveBack`).
  * `wanted` says until when one is taken. `was` is the key this tab kept its
  * draft under before each tab kept its own in one box.
  */
-export async function openDraft(
+async function openDraft(
   box: string,
   wanted: () => boolean = () => true,
   was?: string | null
-): Promise<OpenedDraft | null> {
+): Promise<OpenedDraft<DraftContent> | null> {
   const [before] = was ? await drafts.all(was) : [];
   if (was && before) {
     await drafts.write([[box, before]]);
@@ -179,10 +194,6 @@ export async function openDraft(
 /** The words of {@link openDraft} alone. */
 export const loadDraft = async (box: string): Promise<DraftContent | null> =>
   (await openDraft(box))?.content ?? null;
-
-/** The draft `box` was opened on goes back to its tab, open after all. */
-export const giveDraftBack = (box: string): Promise<void> =>
-  drafts.giveBack(box);
 
 /** Every tab's draft in `box` ends, with what it was for. */
 export const endDraft = (box: string): Promise<void> => drafts.end(box);
@@ -237,3 +248,11 @@ export function saveDraft(
   };
   return drafts.write([[box, record]]);
 }
+
+/** Every composer's store, as what keeps its draft reads and writes it. */
+export const composerDrafts: DraftStore<DraftContent> = {
+  empty: { text: "", images: [], texts: [], files: [], canvas: null },
+  giveBack: (box) => drafts.giveBack(box),
+  open: openDraft,
+  save: saveDraft,
+};

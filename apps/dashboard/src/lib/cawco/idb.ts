@@ -40,6 +40,22 @@ export function database(): Promise<IDBDatabase> {
   return opening;
 }
 
+/** Opens a database of one store, keyed by `keyPath`: what keeps its records apart from `cawco`, whose version no new store then raises. */
+export function openOneStore(
+  name: string,
+  store: string,
+  keyPath: string
+): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(name, 1);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore(store, { keyPath });
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
 export function done(transaction: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve();

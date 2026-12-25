@@ -1,7 +1,7 @@
 /**
  * The one way this browser keeps unsent words, whichever box they are in:
- * the composer's and New Session's (draft-store.ts) and Configure's editors'
- * (config/drafts.svelte.ts).
+ * the composer's and New Session's (draft-store.ts), Configure's editors'
+ * (config/drafts.svelte.ts) and an ask's card's (ask-drafts.svelte.ts).
  *
  * Each tab keeps its own. A record is one tab's words in one box, under a key
  * naming both, so two tabs in one box never write over each other, and what
@@ -58,7 +58,8 @@ export interface Shelf<R extends KeptRecord> {
 
 /** After every tab's name, so a range up to it is a box's every record. */
 const LAST = "\uffff";
-const keyFor = (box: string, of: string): string => `${box}\n${of}`;
+/** The key of tab `of`'s record in `box`. */
+export const keyFor = (box: string, of: string): string => `${box}\n${of}`;
 
 /** A read-write transaction on the shelf, and the promise of its commit. */
 const writing = (
@@ -278,6 +279,16 @@ export class KeptDrafts<R extends KeptRecord> {
         dropped(old);
       }
     }
+  }
+
+  /** `records` put back whole, each under its own key, whichever tab's: what a tab wrote as it went and the browser never stored. */
+  async putBack(records: readonly R[]): Promise<void> {
+    const { open, store } = this.#shelf;
+    const { all, committed } = writing(await open(), store);
+    for (const record of records) {
+      all.put(record);
+    }
+    await committed;
   }
 
   #put(all: IDBObjectStore, box: string, record: R | null): void {

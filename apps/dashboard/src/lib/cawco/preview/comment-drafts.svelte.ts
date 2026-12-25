@@ -21,13 +21,17 @@
  */
 
 import { DraftKeeping } from "../draft-keeping";
-import { ComposerDraft } from "../transcript/composer-draft.svelte";
+import { composerDrafts } from "../draft-store";
+import {
+  ComposerDraft,
+  type DraftContent,
+} from "../transcript/composer-draft.svelte";
 
 /** A box's draft in this tab, and those who hold it, each with what it does when the words leave for the tab they were taken from. */
 interface Kept {
   draft: ComposerDraft;
   holders: Set<() => void>;
-  keeping: DraftKeeping;
+  keeping: DraftKeeping<DraftContent>;
 }
 
 const boxes = new Map<string, Kept>();
@@ -35,7 +39,7 @@ const boxes = new Map<string, Kept>();
 /** One holder's hold on a box's draft. */
 export interface HeldDraft {
   readonly draft: ComposerDraft;
-  readonly keeping: DraftKeeping;
+  readonly keeping: DraftKeeping<DraftContent>;
   /** The holder goes: the last one to writes what waits, and the keeping ends. */
   release: () => void;
 }
@@ -51,7 +55,7 @@ export function holdDraft(
   if (!kept) {
     const draft = new ComposerDraft({ byReference: true });
     const holders = new Set<() => void>();
-    const keeping = new DraftKeeping(draft, box, {
+    const keeping = new DraftKeeping(composerDrafts, draft, box, {
       onback: () => {
         for (const back of holders) {
           back();
@@ -118,7 +122,8 @@ export function commentDrafts(
       return draft;
     },
     /** What keeps the draft for `key`; null while no artifact is known. */
-    keeping: (key: string): DraftKeeping | null => of(key)?.keeping ?? null,
+    keeping: (key: string): DraftKeeping<DraftContent> | null =>
+      of(key)?.keeping ?? null,
     /** The draft for `key` changed: written soon. */
     changed: (key: string) => of(key)?.keeping.changed(),
     /** The draft for `key` is said (or its pin is gone): its stored copy goes now. */

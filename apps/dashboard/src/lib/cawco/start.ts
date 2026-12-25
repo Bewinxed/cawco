@@ -18,6 +18,7 @@
  */
 import { startFlows } from "./accounts/flows.svelte";
 import { startSwitch } from "./accounts/switch.svelte";
+import { startAskDrafts } from "./ask-drafts.svelte";
 import { startClient } from "./client.svelte";
 import { drafts } from "./config/drafts.svelte";
 import { startContinue } from "./continue.svelte";
@@ -41,6 +42,8 @@ export function startApp(): () => void {
   const stops = [
     // This tab named and the others asked for, before any draft is read.
     startTabs(),
+    // What is picked and typed on an ask, kept from the first card drawn.
+    startAskDrafts(),
     // The person's hand on the page, heard for the idle reload.
     startReload(),
     // The minute caps and ages turn on.

@@ -49,7 +49,6 @@
   import { questionsOf } from "@cawco/core/question";
   import type {
     PermissionResult,
-    UserAnswers,
     UserQuestion,
   } from "@cawco/core/session-messages";
   import { askWords } from "@cawco/core/words/asks";
@@ -97,6 +96,8 @@
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { dur, staggered } from "#lib/platform/motion/curves.svelte.js";
   import { plays } from "#lib/platform/motion/style-ran.js";
+  import { track } from "#lib/platform/track.js";
+  import { keepAskDraft, questionDrafts } from "../ask-drafts.svelte";
   import { sessionProjectName } from "../home/home-state.svelte";
   import Markdown from "../Markdown.svelte";
   import MessageBody from "../MessageBody.svelte";
@@ -319,8 +320,16 @@
     request.grants?.length ? standingGrantLine(request.grants) : null
   );
 
+  const requestId = $derived(request.requestId);
+  /**
+   * What the reader has picked and written so far, the question they are at
+   * and the field they left open: the ask's own, whichever card draws it, and
+   * kept until the ask is over (ask-drafts.svelte.ts).
+   */
+  const draft = $derived(questionDrafts.of(requestId));
+  keepAskDraft(() => (asked ? draft : null));
   // The reader's selections, keyed by question text — the shape the tool reads.
-  let answers = $state<UserAnswers>({});
+  const answers = $derived(draft.value.answers);
 
   const isAnswered = (q: UserQuestion): boolean => {
     const value = answers[q.question];
@@ -341,7 +350,7 @@
   );
 
   /** The question being answered, the one the card shows: several in one ask are answered one at a time. */
-  let current = $state(0);
+  const current = $derived(draft.value.current);
   const last = $derived(current >= (questions?.length ?? 1) - 1);
 
   /**
@@ -416,9 +425,10 @@
     }, dur("--duration-slow"));
   });
 
-  /** When the question on the card came up: as the card stood, as its conversation came in front with it, or as it turned to it. */
+  /** When the question on the card came up: as the card stood, as its conversation came in front with it, or as it turned to it, by a press or by the draft read back. */
   let cameUpAt = 0;
   $effect(() => {
+    track(current);
     if (shown && seen) {
       cameUpAt = performance.now();
     }
@@ -447,10 +457,9 @@
     }
     const keys = !!card?.contains(document.activeElement);
     turns += 1;
-    cameUpAt = performance.now();
     body?.scrollTo({ top: 0 });
-    current = index;
-    otherAt = q.options.length > 0 && otherPicked(q) ? index : null;
+    draft.value.current = index;
+    draft.value.otherAt = q.options.length > 0 && otherPicked(q) ? index : null;
     if (keys) {
       focusQuestion();
     }
@@ -489,10 +498,10 @@
     if (!(q && answerable && label)) {
       return;
     }
-    answers = { ...answers, [q.question]: label };
+    draft.value.answers = { ...answers, [q.question]: label };
     // A picked option is the answer: the field's own goes back to waiting.
     if (otherAt === index) {
-      otherAt = null;
+      draft.value.otherAt = null;
     }
     // Seated, one question with one pick: the press is the answer.
     if (pressAnswers) {
@@ -511,7 +520,7 @@
       return;
     }
     const own = otherPicked(q) ? [others[q.question].trim()] : [];
-    answers = {
+    draft.value.answers = {
       ...answers,
       [q.question]: [...labels.filter((l) => l !== OTHER), ...own],
     };
@@ -533,8 +542,8 @@
    * choices. It answers the question it was opened for (`otherAt`); what was written
    * for each question is kept, so going back to it finds it there.
    */
-  let otherAt = $state<number | null>(null);
-  let others = $state<Record<string, string>>({});
+  const otherAt = $derived(draft.value.otherAt);
+  const others = $derived(draft.value.others);
   let otherField = $state<HTMLInputElement | null>(null);
 
   /** Whether a question's answer is the reader's own words. */
@@ -550,13 +559,16 @@
     }
     const was = others[q.question]?.trim() ?? "";
     const own = text.trim();
-    others = { ...others, [q.question]: text };
+    draft.value.others = { ...others, [q.question]: text };
     if (!q.multiSelect) {
-      answers = { ...answers, [q.question]: own };
+      draft.value.answers = { ...answers, [q.question]: own };
       return;
     }
     const list = asList(answers[q.question]).filter((l) => l !== was);
-    answers = { ...answers, [q.question]: own ? [...list, own] : list };
+    draft.value.answers = {
+      ...answers,
+      [q.question]: own ? [...list, own] : list,
+    };
   }
 
   /** "Other": the field's line opens for this question's own answer. */
@@ -565,7 +577,7 @@
     if (!(q && answerable)) {
       return;
     }
-    otherAt = index;
+    draft.value.otherAt = index;
     // Back to words already written: they are the answer again.
     writeOther(q, others[q.question] ?? "");
     await tick();
@@ -583,7 +595,7 @@
       event.preventDefault();
       event.stopPropagation();
       focusQuestion();
-      otherAt = null;
+      draft.value.otherAt = null;
       return;
     }
     ownEnter(event);
@@ -897,6 +909,7 @@
   style:--ask-read-share={size.read ?? undefined}
   data-state={shown ? "open" : "closed"}
   data-floor-of="ask"
+  data-keeps-draft
   onclickcapture={straySecondTap}
   bind:this={card}
 >

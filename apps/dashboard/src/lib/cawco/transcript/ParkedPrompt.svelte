@@ -37,11 +37,12 @@
    */
   import type { ChoiceEntry } from "@cawco/core/choices";
   import type { CanvasPiece, PreviewPiece } from "@cawco/core/option-pieces";
-  import type {
-    ParkedCard,
-    ParkedDirection,
-    ParkedItem,
-    ParkedPick,
+  import {
+    type ParkedCard,
+    type ParkedDirection,
+    type ParkedItem,
+    type ParkedPick,
+    parkedId,
   } from "@cawco/core/parked";
   import { askWords } from "@cawco/core/words/asks";
   import { commonWords } from "@cawco/core/words/common";
@@ -58,6 +59,7 @@
   import { IconCheck, IconChevronDown } from "#lib/icons.js";
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
   import { track } from "#lib/platform/track.js";
+  import { keepAskDraft, pickDrafts } from "../ask-drafts.svelte";
   import {
     DECISION_HOST,
     type DecisionHost,
@@ -163,8 +165,14 @@
       : item.picked;
   });
 
+  const itemId = $derived(parkedId(item));
+  const askedBy = $derived(item.askedBy);
+  /** What is typed on it and not sent, kept until the pick is over (ask-drafts.svelte.ts). */
+  const draft = $derived(pickDrafts.of(itemId, askedBy));
+  keepAskDraft(() => draft);
+
   function pick(key: string) {
-    otherOpen = false;
+    draft.value.otherOpen = false;
     writing = "pick";
     refused = onpick(key);
     if (refused === null) {
@@ -177,9 +185,9 @@
   /** The Other chip's value: no option of the pick's. */
   const OTHER = "\u0000other";
   /** The line for his own words stands open (Other pressed). */
-  let otherOpen = $state(false);
+  const otherOpen = $derived(draft.value.otherOpen);
   /** What is written on it, kept while it is closed: opened again, it is there. */
-  let own = $state("");
+  const own = $derived(draft.value.own);
   let otherField = $state<HTMLInputElement | null>(null);
   /** What the pick asks, as the line's name says it. */
   const asked = $derived(
@@ -191,7 +199,7 @@
   /** Other: the line opens for his own words, the keys on it. */
   async function openOther(event: MouseEvent) {
     event.preventDefault();
-    otherOpen = true;
+    draft.value.otherOpen = true;
     await tick();
     otherField?.focus();
   }
@@ -210,7 +218,7 @@
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      otherOpen = false;
+      draft.value.otherOpen = false;
       card
         ?.querySelector<HTMLElement>('[data-slot="other"] [data-slot="option"]')
         ?.focus();
@@ -264,7 +272,7 @@
       press: openOther,
       text: () => own,
       write: (text) => {
-        own = text;
+        draft.value.own = text;
       },
       keys: otherKey,
       field: (field) => {
@@ -286,7 +294,7 @@
     }),
     pick: (choice, options) => {
       // A pick is the answer: the line's words go back to waiting, unsent.
-      otherOpen = false;
+      draft.value.otherOpen = false;
       writing = "pick";
       refused = onchoose(choice, { options });
       if (refused !== null) {
@@ -431,6 +439,7 @@
   style:--stack-h={hold?.height}
   style:--ask-read-share={size.read ?? undefined}
   data-floor-of="ask"
+  data-keeps-draft
   data-needs-through
   bind:this={card}
 >
@@ -603,7 +612,7 @@
                 class="flex-1"
                 data-other
                 oninput={(event) => {
-                  own = event.currentTarget.value;
+                  draft.value.own = event.currentTarget.value;
                 }}
                 onkeydown={otherKey}
                 placeholder={askWords.yourAnswer}

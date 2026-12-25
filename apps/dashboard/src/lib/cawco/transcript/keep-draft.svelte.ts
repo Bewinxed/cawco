@@ -8,7 +8,8 @@
 import { untrack } from "svelte";
 import { track } from "#lib/platform/track.js";
 import { DraftKeeping } from "../draft-keeping";
-import type { ComposerDraft } from "./composer-draft.svelte";
+import { composerDrafts } from "../draft-store";
+import type { ComposerDraft, DraftContent } from "./composer-draft.svelte";
 
 export function keepDraft(
   draft: ComposerDraft,
@@ -29,7 +30,7 @@ export function keepDraft(
   /** The draft is done with (sent, or dismissed): its stored copy goes now. */
   discard: () => void;
 } {
-  let keeping: DraftKeeping | null = null;
+  let keeping: DraftKeeping<DraftContent> | null = null;
 
   $effect(() => {
     const box = key();
@@ -37,7 +38,10 @@ export function keepDraft(
       return;
     }
     return untrack(() => {
-      const mine = new DraftKeeping(draft, box, { offers, was: was() });
+      const mine = new DraftKeeping(composerDrafts, draft, box, {
+        offers,
+        was: was(),
+      });
       keeping = mine;
       mine.opened.then(() => {
         if (keeping === mine && !draft.hasContent) {
