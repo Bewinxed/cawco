@@ -35,6 +35,7 @@
   > = { group: "rowgroup", column: "col" };
   type TableHeadEdge = VariantProps<typeof tableHeadVariants>["edge"];
   type TableHeadFold = VariantProps<typeof tableHeadVariants>["fold"];
+  type TableHeadHolds = VariantProps<typeof tableHeadVariants>["holds"];
   type TableHeadSize = VariantProps<typeof tableHeadVariants>["size"];
   type TableHeadRule = VariantProps<typeof tableHeadVariants>["rule"];
 </script>
@@ -51,6 +52,7 @@
     fold,
     size,
     rule,
+    holds,
     children,
     ...restProps
   }: WithElementRef<HTMLThAttributes> & {
@@ -59,11 +61,15 @@
     fold?: TableHeadFold;
     size?: TableHeadSize;
     rule?: TableHeadRule;
+    holds?: TableHeadHolds;
   } = $props();
 </script>
 
 <th
-  class={cn(tableHeadVariants({ variant, edge, fold, size, rule }), className)}
+  class={cn(
+    tableHeadVariants({ variant, edge, fold, size, rule, holds }),
+    className
+  )}
   data-slot="table-head"
   scope={SCOPE[variant ?? "band"]}
   bind:this={ref}

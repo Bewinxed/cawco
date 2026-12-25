@@ -236,6 +236,7 @@
               ]}
               data-task-table-col={column.id}
               fold={FOLD[column.id]}
+              holds={column.id === "pick" ? "box" : undefined}
               scope="col"
               variant="band"
             >
@@ -307,6 +308,7 @@
               ]}
               data-task-table-col={cell.column.id}
               fold={FOLD[cell.column.id]}
+              holds={cell.column.id === "pick" ? "box" : undefined}
               variant="ledger-picks-stacks"
             >
               {#if cell.column.id === "pick"}

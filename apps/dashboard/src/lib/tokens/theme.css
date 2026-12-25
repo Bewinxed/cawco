@@ -3717,9 +3717,9 @@
     var(--spacing-groups) + var(--spacing-row-compact) / 2 -
       var(--spacing-inside) / 2
   );
-  /* cawco/tasks/TaskTable.svelte: the pick column, a box and `items` either side */
+  /* cawco/tasks/TaskTable.svelte: the pick column: a box at its largest (24px, under a finger) and 16px, which holds the cell's start padding and leaves the box clear of the next column */
   --spacing-task-pick-col: calc(
-    var(--spacing-icon-16) + 2 * var(--spacing-items)
+    var(--spacing-icon-24) + 2 * var(--spacing-items)
   );
   /* cawco/transcript/QuestionCard.svelte, ParkedRecord.svelte: the card's content on the glyph column, inside its edge */
   --spacing-hitl-start: calc(var(--x-glyph) - var(--x-rail) - var(--border-w));
