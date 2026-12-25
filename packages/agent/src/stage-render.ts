@@ -48,6 +48,7 @@ import { relative, resolve } from "node:path";
 import { type Bounded, Gone, readWhileLive } from "@cawco/core/bounded";
 import { lookUntil } from "@cawco/core/effect/poll";
 import type { LayoutBox } from "@cawco/core/layout-guides";
+import type { SectionPlan } from "@cawco/core/section-plan";
 import {
   CANVAS_EMBED_FAILED,
   CANVAS_EMBED_SIZE,
@@ -66,7 +67,6 @@ import {
   type RenderAsk,
   type RenderReport,
   readerOwed,
-  type SectionPlan,
   type SectionUndrawn,
   type StageRendered,
   type StripRead,

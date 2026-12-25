@@ -129,7 +129,6 @@ const contentHash = async (file: string): Promise<string | undefined> => {
       .digest("hex");
   } catch {
     // Gone, or no file: nothing to compare.
-    
   }
 };
 
@@ -220,7 +219,13 @@ export async function keepReads(
       // One the clone alone holds was made there, never edited here.
       return there === undefined || here === undefined
         ? []
-        : [{ hash: stamp === MOVED || here !== there ? "" : there, name, stamp }];
+        : [
+            {
+              hash: stamp === MOVED || here !== there ? "" : there,
+              name,
+              stamp,
+            },
+          ];
     })
   );
   const kept = read.flat();

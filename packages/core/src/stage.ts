@@ -25,6 +25,7 @@ import type {
   PreviewUnavailable,
 } from "./preview/protocol";
 import { FRAMED_PARAM } from "./preview/routes";
+import type { SectionPlan } from "./section-plan";
 import type { MediaBuild } from "./stage-build";
 import type { PartRead } from "./stage-graph";
 import type { MeasureAsk, MeasureRead } from "./stage-measure";
@@ -66,21 +67,6 @@ export const unkeyedPath = (path: string): string => {
   const cut = path.indexOf("/", MODULES_PATH.length);
   return cut === -1 ? path : path.slice(cut);
 };
-
-/**
- * A section as the canvas page has it before its module loads (the stage
- * reads it from the states file itself, no transform): its name in plain
- * words and its stories, so the page names the section and stands each
- * story's frame in its place while it draws.
- */
-export interface SectionPlan {
-  /** The states file's `title`, else its component's name, else its file's. */
-  name: string;
-  /** Whether it sets a story up (`beforeEach`), which may hold modules of its own ({@link OWN_PATH}): the page asks for them as it opens. */
-  seeds: boolean;
-  /** Each story with the window it is laid out in ({@link storyWindow}). */
-  stories: { label: string | null; name: string; width: number }[];
-}
 
 /** A states file's `.stories.<ext>`. */
 const STORIES_EXT = /\.stories\.[cm]?[jt]sx?$/u;

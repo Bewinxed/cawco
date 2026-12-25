@@ -126,7 +126,10 @@ const graphs = new Map<
 >();
 
 /** The key of the build that draws design `id`'s graph of states files `files`, as {@link graphHeld} finds it; null where none does. */
-export function graphKeyOf(id: string, files: readonly string[]): string | null {
+export function graphKeyOf(
+  id: string,
+  files: readonly string[]
+): string | null {
   const kept = statSync(heldPath(id), { throwIfNoEntry: false });
   if (!kept) {
     graphs.delete(id);
@@ -151,8 +154,7 @@ export function graphKeyOf(id: string, files: readonly string[]): string | null 
 
 /** Where each design no build is asked of any more is kept, a file each, by its artifact. */
 const UNBUILDABLE = join(BUILDS, "unbuildable");
-const unbuildablePath = (id: string): string =>
-  join(UNBUILDABLE, `${id}.json`);
+const unbuildablePath = (id: string): string => join(UNBUILDABLE, `${id}.json`);
 
 /** Why no build of a design is asked any more: its code or its version, in the words its view says it by; none where its toolchain makes no build (`routeless`), and its live stage draws it. */
 export type Unbuildable = { why: string } | { routeless: true };

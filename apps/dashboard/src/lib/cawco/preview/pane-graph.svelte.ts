@@ -73,7 +73,10 @@ export class PaneGraph {
       }
       if (now.editedAt > was.editedAt) {
         untrack(this.goLive);
-      } else if (now.build !== was.build && untrack(() => this.#live) !== "live") {
+      } else if (
+        now.build !== was.build &&
+        untrack(() => this.#live) !== "live"
+      ) {
         this.#deps.post({ type: STAGE_SOURCE, from: "build" });
       }
     });
