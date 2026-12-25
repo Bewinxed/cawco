@@ -29,7 +29,7 @@
   import { track } from "#lib/platform/track.js";
   import { closePeeks } from "../HoverPanel.svelte";
   import { lightbox } from "../lightbox/lightbox-state.svelte";
-  import { previewsStore } from "../stores/previews.svelte";
+  import { previewsStore, takePress } from "../stores/previews.svelte";
   import { besideAsked } from "../tasks/beside.svelte";
   import { composerStackOf } from "../transcript/composer-stack.svelte";
 
@@ -91,7 +91,10 @@
    * reader's to answer, and the sheet standing over it hid it: while it is
    * up the sheet folds to its tab on the ask card's top, and
    * opens again to the height it had once the ask is gone. Opened from the
-   * tab meanwhile, it stands above the card.
+   * tab, or by a press on what the card itself names (a page in a question, a
+   * chip in the away note), it stands over the card whole: what the person
+   * opened last is in front, and closing it, or pulling it down to its tab,
+   * uncovers the card as it was.
    */
   const TAB = 44;
   const DRAWN = { opacityProperty: true, visibilityProperty: true };
@@ -138,15 +141,17 @@
    * - `full`: the whole host, its floor the screen's foot.
    * - `tab`, while an ask is up (TAB, below).
    *
-   * While an ask is up every stop stands on the ask's card, clipped as
-   * `lower` is.
+   * While an ask is up the tab stands on the ask's card, clipped as
+   * `lower` is, and `open` and `full` stand over the card and the composer,
+   * in a desk's narrow pane too: over a tall card no room was left, and the
+   * preview pressed in it opened behind it.
    */
   type Stop = "tab" | "lower" | "open" | "full";
   /**
    * The sheet covers the composer on a phone only (DESIGN.md's phone
    * breakpoint, 640px): in a desk's pane under the phone breakpoint a mouse writes in the
    * composer at any moment, and every stop stands on it there, opening on
-   * `lower`.
+   * `lower`, but for what is opened from a card on the composer.
    */
   const covers = new MediaQuery(PHONE_QUERY);
   /** The stop asked for, by the sheet's holder or a hand. */
@@ -211,6 +216,17 @@
       pillFixed = { abovePill, pillRoom, viewportHeight, width: innerWidth };
     }
   }
+  /** A card stands on the composer's stack (ComposerStack `asking`): the sheet is folded to its tab on it, or was opened over it since. */
+  let asking = $state(false);
+  /** The asks among the cards standing there, by id. */
+  let asks = $state.raw<readonly string[]>([]);
+  /**
+   * How high the card stood that the sheet was opened over, px over the
+   * host's foot: the sheet opens as high as that card at least, so nothing
+   * of it shows past the sheet, and keeps the height when the card changes
+   * or goes under it.
+   */
+  let cardRoom = $state(0);
   /** How much of the sheet shows at each stop, px over its host's foot. */
   const shown = $derived.by((): Record<Stop, number> => {
     const middle = Math.min(viewportHeight * 0.6, aboveComposer);
@@ -219,7 +235,10 @@
     return {
       tab: Math.round(composerRoom + TAB),
       lower: Math.min(Math.round(composerRoom + middle), hostHeight),
-      open: Math.min(Math.round(over), hostHeight),
+      open: Math.min(
+        Math.round(Math.max(over, asked === "tab" ? composerRoom : cardRoom)),
+        hostHeight
+      ),
       full: hostHeight,
     };
   });
@@ -248,15 +267,21 @@
       window.removeEventListener("blur", focused);
     };
   });
-  /** The stop the sheet rests at: over the composer on a phone, else on it. */
-  const restStop = (): Stop => (covers.current && !asking ? "open" : "lower");
-  /** A card stands on the composer's stack (ComposerStack `asking`): the sheet is folded to its tab on it. */
-  let asking = $state(false);
+  /** The stop the sheet opens at: over the composer on a phone and over a card standing on it, else on the composer. */
+  const restStop = (): Stop => (covers.current || asking ? "open" : "lower");
+  /** The person takes the sheet to `to`: up from its tab, or as it is opened, it covers the card standing then. */
+  function ask(to: Stop): void {
+    if (asking && to !== "tab") {
+      cardRoom =
+        asked === "tab" ? composerRoom : Math.max(cardRoom, composerRoom);
+    }
+    asked = to;
+  }
   /** The stops the sheet has now, lowest first. `open` is the whole host where the room allows no more. */
   const names = $derived.by((): Stop[] => {
     let all: Stop[] = ["lower", "full"];
     if (asking) {
-      all = ["tab", "lower", "full"];
+      all = ["tab", "open", "full"];
     } else if (covers.current) {
       all = ["open", "full"];
     }
@@ -277,7 +302,7 @@
   const stops: Stops = {
     at: () => names.indexOf(stop),
     choose: (next) => {
-      asked = names[next];
+      ask(names[next]);
     },
     heights: () => names.map((name) => shown[name]),
     room: () => hostHeight,
@@ -298,7 +323,9 @@
    */
   const resting = $derived(away || settled || (atTab && folded));
   /** The floor stands on the composer: the composer's room is clipped off the host. */
-  const onComposer = $derived(asking || !covers.current || stop === "lower");
+  const onComposer = $derived(
+    asking ? atTab : !covers.current || stop === "lower"
+  );
   /** How much the floor clips off the host's foot. */
   const clipped = $derived(onComposer ? composerRoom : 0);
   /**
@@ -390,22 +417,46 @@
   let placed = false;
   /** Where the sheet stood as the ask came up. */
   let beforeAsk: Stop | null = null;
+  /** `asking` and `asks`, as last seen. */
+  let wasAsking = false;
+  let knownAsks: readonly string[] = [];
+  /** The asks raised in front of the sheet since it was folded: once none of them stands it goes back, a note left under them or not. */
+  let raisedAsks: readonly string[] = [];
   // By its stop, not its pixels: the ask's card has already moved the
   // heights by the time this runs. Before the sheet is placed, so it sets
   // out from where it stands.
   $effect.pre(() => {
     const up = asking;
+    const standing = asks;
     untrack(() => {
+      const rose = up && !wasAsking;
+      const left = !up && wasAsking;
+      // One more ask on a card the sheet was opened over is raised as the first is: it stands in front until it is answered.
+      const news = standing.filter((id) => !knownAsks.includes(id));
+      const answered =
+        raisedAsks.length > 0 &&
+        !raisedAsks.concat(news).some((id) => standing.includes(id));
+      raisedAsks = answered ? [] : raisedAsks.concat(news);
+      wasAsking = up;
+      knownAsks = standing;
       if (!placed) {
         return;
       }
-      if (up) {
-        beforeAsk = asked;
-        asked = "tab";
-      } else if (beforeAsk !== null) {
-        asked = beforeAsk;
-        beforeAsk = null;
+      if (rose || news.length > 0) {
+        if (asked !== "tab") {
+          beforeAsk = asked;
+          asked = "tab";
+        }
+        return;
       }
+      if (!(left || (answered && beforeAsk !== null))) {
+        return;
+      }
+      // Opened over the card meanwhile, it stays where the person has it.
+      if (asked === "tab") {
+        asked = beforeAsk ?? restStop();
+      }
+      beforeAsk = null;
     });
   });
   /**
@@ -506,7 +557,8 @@
     stop: Stop;
     host: number;
     room: number;
-    asking: boolean;
+    /** The cards it stood on: whether any, and the asks among them. */
+    cards: string;
   } | null = null;
   /**
    * The sheet goes to its stop: sliding where the stop is another (a tap on
@@ -515,7 +567,12 @@
    * or a window has taken it, and with the ask's card where that moved it.
    */
   $effect(() => {
-    const now = { stop, host: hostHeight, room: composerRoom, asking };
+    const now = {
+      stop,
+      host: hostHeight,
+      room: composerRoom,
+      cards: `${asking} ${asks.join(" ")}`,
+    };
     const height = shown[stop];
     const sheet = drawer;
     const floor = clipped;
@@ -532,7 +589,7 @@
         was &&
         open &&
         was.stop !== now.stop &&
-        was.asking !== now.asking &&
+        was.cards !== now.cards &&
         motionOk.current &&
         stackClock()
       ) {
@@ -562,6 +619,7 @@
         was?.host === now.host &&
         was.room !== now.room &&
         asking &&
+        atTab &&
         motionOk.current
       ) {
         placeOnAsk(sheet);
@@ -577,13 +635,15 @@
    * On a phone the open sheet covers the composer, and the composer under
    * it is inert: no finger, key or screen reader reaches it behind the
    * page (the owner: "the preview and drawer should cover the composer").
-   * An ask raised on the composer is the reader's to answer, so while one
-   * is up (the sheet folded to its tab on the ask's card) the composer is
-   * live; so it is once the sheet closes, its draft as it was.
+   * An ask raised on the composer is the reader's to answer, so while the
+   * sheet is folded to its tab on the ask's card the composer is live; so
+   * it is once the sheet closes, its draft as it was. Opened over the card,
+   * at any width, the sheet covers it as it does the composer.
    */
+  const coversComposer = $derived(asking ? !atTab : covers.current);
   $effect(() => {
     const node = composerNode;
-    if (!(node && open && covers.current && !asking)) {
+    if (!(node && open && coversComposer)) {
       return;
     }
     node.inert = true;
@@ -593,21 +653,27 @@
   });
   // The sheet mounts at its open stop, which is known once the composer and
   // the screen's foot have been measured: over the composer on a phone, on
-  // it in a desk's narrow pane.
+  // it in a desk's narrow pane. With a card up it opens over it where the
+  // person's press asked for it, and else waits on it at its tab.
   $effect.pre(() => {
     if (!placed && hostHeight) {
       placed = true;
-      asked = untrack(restStop);
+      untrack(() => {
+        ask(takePress(instanceId) || !asking ? restStop() : "tab");
+      });
     }
   });
   // A preview shown again, or a task stood beside, brings a folded or
-  // pulled-down sheet back to where it rests.
+  // pulled-down sheet back to where it rests; under a card on the composer,
+  // the person's own press alone does, an agent's show waiting at the tab.
   $effect(() => {
     const request = previewsStore.previewRequests[instanceId];
     const beside = besideAsked(instanceId);
     if ((request !== undefined || beside > 0) && placed) {
       untrack(() => {
-        asked = restStop();
+        if (takePress(instanceId) || !asking) {
+          ask(restStop());
+        }
       });
     }
   });
@@ -646,6 +712,7 @@
       const paneFoot = covers.current ? safeFoot : offset;
       const drawn = composer ? drawnTop(composer) : box.bottom - paneFoot;
       asking = composerStackOf(composer)?.asking ?? false;
+      asks = composerStackOf(composer)?.asks ?? [];
       // The window is the layout viewport, which a keyboard resizes where
       // the viewport says `interactive-widget=resizes-content` (app.html).
       // Resized, it reports its new height a frame before the page is laid
@@ -705,7 +772,7 @@
     // out two to five frames late, on a clock of its own.
     $effect(() => {
       const stack = composerStackOf(composer);
-      track(stack?.asking, stack?.reach);
+      track(stack?.asking, stack?.asks, stack?.reach);
       untrack(measure);
     });
     observer.observe(node);
@@ -854,7 +921,7 @@
           onpointerdown={endRide}
           onpress={() => {
             const rest = restStop();
-            asked = stop === rest ? "full" : rest;
+            ask(stop === rest ? "full" : rest);
           }}
         />
         <div

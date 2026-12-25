@@ -18,6 +18,7 @@ import { BesideSchema } from "#lib/cawco/stored-shapes.js";
 import { readJson, writeJson } from "#lib/platform/storage.js";
 import { goto } from "$app/navigation";
 import { rowHref } from "../links";
+import { notePress } from "../stores/previews.svelte";
 
 export interface Beside {
   projectId: string;
@@ -47,6 +48,7 @@ export const besideAsked = (instanceId: string): number =>
 /** Stands task `taskId` beside session `instanceId`, in place of any that stood there, and brings it to the front. */
 export function standBeside(instanceId: string, beside: Beside): void {
   // A write, never a read: an effect that stands a task beside does not run again for it.
+  notePress(instanceId);
   untrack(() => {
     held = { ...held, [instanceId]: beside };
     asks = { ...asks, [instanceId]: besideAsked(instanceId) + 1 };

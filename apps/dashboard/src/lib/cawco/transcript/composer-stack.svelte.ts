@@ -1219,6 +1219,11 @@ export class StackPile {
   /** A card stands placed in it (in the pill, while ducked): what stands on the pill steps aside, and a preview sheet folds to its tab on it. */
   readonly standing = $derived(this.order.length > 0 || !!this.holding);
 
+  /** The asks standing placed in it, by id: one more is a question raised on whoever reads over the pile. */
+  readonly asks = $derived(
+    this.order.filter((id) => this.cards.get(id)?.kind === "ask")
+  );
+
   /** The room the front card has: the stack's, less the rows behind it. */
   readonly frontRoom = $derived.by(() =>
     Math.max(
@@ -2715,6 +2720,9 @@ export class ComposerStack {
 
   /** A card of the pile shown is placed (in the pill, while ducked): what stands on the pill steps aside for it, and a preview sheet folds to its tab on it. */
   readonly asking = $derived(this.showing?.standing ?? false);
+
+  /** The asks standing on the pile shown (StackPile `asks`). */
+  readonly asks = $derived(this.showing?.asks ?? []);
 
   /** Something is queued on the pile shown, from its build until the last fold has landed: what stands on the pill steps aside. */
   readonly queued = $derived(this.showing?.queued ?? false);
