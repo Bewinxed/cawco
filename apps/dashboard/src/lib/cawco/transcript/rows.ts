@@ -486,7 +486,7 @@ const DECISION_IN_PROGRAM = /\bDecision\(/u;
 
 /**
  * A call that put a pick to the person outside itself (core parked.ts): a
- * design graph opened with two or more directions, or a page whose program
+ * design graph opened with two or more directions to pick between, or a page whose program
  * holds a decision card. The pick parks in the composer; its record stands
  * at this call once answered.
  */
@@ -499,7 +499,9 @@ const isParkedCall = (m: Message): boolean => {
   }
   const input = m.metadata?.toolInput ?? {};
   return (
-    (Array.isArray(input.directions) && input.directions.length >= 2) ||
+    (Array.isArray(input.directions) &&
+      input.directions.length >= 2 &&
+      input.pick !== "none") ||
     (input.kind === "page" &&
       typeof input.program === "string" &&
       DECISION_IN_PROGRAM.test(input.program))

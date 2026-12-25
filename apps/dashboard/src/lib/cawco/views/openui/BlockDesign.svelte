@@ -28,6 +28,7 @@
   import type { ChoiceEntry } from "@cawco/core/choices";
   import type { ParkedArtifact, ParkedDirection } from "@cawco/core/parked";
   import type { ArtifactSummary } from "@cawco/core/protocol";
+  import { canvasOf } from "@cawco/core/stage";
   import { parkedWords } from "@cawco/core/words/parked";
   import { transcriptWords } from "@cawco/core/words/transcript";
   import type { AnswerHeard } from "../../decisions/host/page.svelte.js";
@@ -59,6 +60,8 @@
     shown.alone && !shown.answered ? (shown.drawings[0] ?? null) : null
   );
   const directions = $derived(shown.answered ?? shown.drawings);
+  /** Its directions are there to compare: they stand side by side, and no press picks one. */
+  const compared = $derived(canvasOf(stage).spec.pick === "none");
 
   /** Its doc's picks, as they stand now: the graph's `picked` among them. */
   let choices = $state<Record<string, ChoiceEntry>>({});
@@ -87,6 +90,7 @@
   const picked = $derived.by(() => {
     const value = choices.picked?.value;
     return typeof value === "string" &&
+      !compared &&
       directions.some((one) => one.key === value)
       ? value
       : null;
@@ -144,7 +148,7 @@
     {directions}
     {drawing}
     onopen={media.pages && !media.still ? openInPanel : undefined}
-    onpick={media.pages && !media.still ? pick : undefined}
+    onpick={media.pages && !(media.still || compared) ? pick : undefined}
     onunpicked={(why) => {
       refused = why;
     }}

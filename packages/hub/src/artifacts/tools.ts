@@ -8,7 +8,7 @@
 import {
   ARTIFACT_DOES,
   ARTIFACT_NAME,
-  ARTIFACT_PICKS,
+  ARTIFACT_PICKS_ASKED,
   MADE_ARTIFACT_KINDS,
 } from "@cawco/core/artifact-kinds";
 import { PICTURE_LIMITS } from "@cawco/core/artifact-picture";
@@ -100,8 +100,8 @@ const ask = z
     'The line that heads the panel until they act: the act and its object in their words, like "Pick the head for the phone project page".'
   );
 
-/** Where the person makes the pick an artifact opens (core `ARTIFACT_PICKS`), judged by its agent as `pickJudged` says. */
-const pick = z.enum(ARTIFACT_PICKS).optional();
+/** Where the person makes the pick an artifact opens, or none (core `ARTIFACT_PICKS_ASKED`), judged by its agent as `pickJudged` and `pickCompared` say. */
+const pick = z.enum(ARTIFACT_PICKS_ASKED).optional();
 
 /** What names it to the person on every surface; a create without one is told how to write it. */
 const title = z
@@ -250,7 +250,7 @@ export const artifactCreate = {
       "Two or more directions of one design: each the `args` it sets over the one states file in `file`, so the graph flips between them in place; an `answer` each where the difference lives inside one UI, which they pick by using it; a states file each only where they differ in code; a page each for a design folder. Their pick is artifact_read's `picked`."
     ),
     pick: pick.describe(
-      `For directions or a decision page's cards; default enlarged. ${artifactToolWords.pickJudged}`
+      `For directions or a decision page's cards; default enlarged. ${artifactToolWords.pickJudged} ${artifactToolWords.pickCompared}`
     ),
     // @limit external: Linux PATH_MAX, 4,096 bytes (limits.h)
     dir: z

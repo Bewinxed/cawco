@@ -254,6 +254,38 @@ const picklessOf = (
     : {};
 };
 
+/**
+ * A design's directions as a read says them, and what came of the pick
+ * between them, from its `picked` entry: the direction he picked, by its
+ * key, null while none is or once he took it back, or his answer that is no
+ * pick ({@link picklessOf}). Directions there to compare say so in its
+ * place; nothing for a design with none.
+ */
+const directionsRead = (
+  spec: CanvasSpec | undefined,
+  picked: ArtifactRead["state"][string] | undefined
+): Pick<
+  ComponentRead,
+  "directions" | "dismissed" | "pick" | "picked" | "words"
+> => {
+  if (!spec?.directions?.length) {
+    return {};
+  }
+  const directions = spec.directions.map(directionSaid);
+  if (spec.pick === "none") {
+    return { directions, pick: spec.pick };
+  }
+  const direction = directionOf(
+    spec,
+    typeof picked?.value === "string" ? picked.value : undefined
+  );
+  return {
+    directions,
+    picked: direction ? directionSaid(direction) : null,
+    ...picklessOf(picked),
+  };
+};
+
 /** A design graph: a states file's stories drawn live on its machine's stage, the draws the hub keeps of them beside the doc and the sheet in it, and a read that waits for what a browser drew. */
 export const createComponentKind = (ctx: ComponentKindContext) => {
   const {
@@ -1321,7 +1353,14 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     row: ArtifactRow,
     input: Pick<
       ArtifactInput,
-      "content" | "dials" | "dir" | "directions" | "edges" | "group" | "html"
+      | "content"
+      | "dials"
+      | "dir"
+      | "directions"
+      | "edges"
+      | "group"
+      | "html"
+      | "pick"
     >
   ) => {
     const design = designOf(row);
@@ -1343,6 +1382,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
         group: input.group ?? design.spec.group,
         dials: input.dials ?? design.spec.dials,
         directions,
+        pick: input.pick ?? design.spec.pick,
       }),
       // A mark stands until one is sent again: "screen" takes it off.
       ...withoutUndefined({
@@ -1656,13 +1696,6 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       Object.hasOwn(base.state, "dials") ? dials.value : undefined,
       spec?.dials ?? []
     );
-    // His pick among the design's directions, by its key: the direction it names, or none taken back.
-    const pickedDirection = Object.hasOwn(base.state, "picked")
-      ? directionOf(
-          spec,
-          typeof picked.value === "string" ? picked.value : undefined
-        )
-      : undefined;
     const sheets = sheet && opened ? await sheetsRead(sheet, opened) : [];
     if (sheets instanceof ElysiaStatus) {
       return sheets;
@@ -1695,13 +1728,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       ...(opened ? { weight: opened.weight } : {}),
       ...(Object.keys(turned).length > 0 ? { dials: turned } : {}),
       ...(Object.hasOwn(base.state, "tuned") ? { tuned: tuned.value } : {}),
-      ...(spec?.directions?.length
-        ? {
-            directions: spec.directions.map(directionSaid),
-            picked: pickedDirection ? directionSaid(pickedDirection) : null,
-            ...picklessOf(picked),
-          }
-        : {}),
+      ...directionsRead(spec, picked),
       ...(story && ask.detail === "story"
         ? {
             story: {
@@ -1761,12 +1788,6 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       layout: _layout,
       ...picks
     } = base.state;
-    const pickedDirection = Object.hasOwn(base.state, "picked")
-      ? directionOf(
-          design?.spec,
-          typeof picked.value === "string" ? picked.value : undefined
-        )
-      : undefined;
     const read: ComponentRead = {
       ...base,
       state: picks,
@@ -1774,13 +1795,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       ...(unreached ? { unreached } : {}),
       errors: errorsSaid(state?.errors ?? []),
       ...(Object.hasOwn(base.state, "tuned") ? { tuned: tuned.value } : {}),
-      ...(design?.spec.directions?.length
-        ? {
-            directions: design.spec.directions.map(directionSaid),
-            picked: pickedDirection ? directionSaid(pickedDirection) : null,
-            ...picklessOf(picked),
-          }
-        : {}),
+      ...directionsRead(design?.spec, picked),
       hint: designHint(design?.spec.content),
     };
     return read;

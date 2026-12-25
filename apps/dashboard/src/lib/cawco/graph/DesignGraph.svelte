@@ -784,14 +784,18 @@
       flip(key);
     });
   });
-  /** The direction he picked (its key), while it is one of the design's. */
-  const pickedKey = $derived(picked && directionOf(picked) ? picked : null);
+  /** The directions are there to compare: the switch between them stands, and nothing picks one (core `CanvasSpec` `pick`). */
+  const compared = $derived(spec.pick === "none");
+  /** The direction he picked (its key), while it is one of the design's and they are a pick. */
+  const pickedKey = $derived(
+    picked && !compared && directionOf(picked) ? picked : null
+  );
   /** The direction the head's Pick acts on: the one in front; the one picked, where the live story is what picks. */
   const pickKey = $derived.by(() => {
     if (answered) {
       return pickedKey;
     }
-    return directed ? frontKey : null;
+    return directed && !compared ? frontKey : null;
   });
   const pickName = $derived(directionOf(pickKey)?.name ?? "");
   /** Pick on it; on the one picked, the pick taken back. */
@@ -1996,7 +2000,7 @@
 
 <!-- Where the head has no room for the names (a phone, a narrow panel):
      one button named for the direction in front, opening the directions,
-     Pick at the menu's foot. -->
+     Pick at the menu's foot where they are a pick. -->
 {#snippet directionsCompact()}
   {const name = $derived(frontDirection?.name ?? "")}
   <DropdownMenu.Root>
@@ -2019,8 +2023,10 @@
     </DropdownMenu.Trigger>
     <DropdownMenu.Content aria-label={words.directions} width="titles">
       {@render directionsList()}
-      <DropdownMenu.Separator />
-      {@render pickEntry()}
+      {#if pickKey !== null}
+        <DropdownMenu.Separator />
+        {@render pickEntry()}
+      {/if}
     </DropdownMenu.Content>
   </DropdownMenu.Root>
 {/snippet}

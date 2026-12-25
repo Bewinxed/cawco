@@ -1312,6 +1312,8 @@ export interface CanvasSpec {
    * does.
    */
   named?: Record<string, string[]>;
+  /** Its directions are there to compare: none of them is put to the person to pick ({@link directionsPut}). None where they are a pick. */
+  pick?: "none";
   /** A design folder's title ({@link designOf}): the name its one page shows by on the graph, where no direction names it. */
   title?: string;
 }
@@ -1392,9 +1394,16 @@ export const canvasSpecOf = (value: unknown): CanvasSpec => {
         )
       : undefined,
     name: textOf(value.name),
+    pick: value.pick === "none" ? value.pick : undefined,
     title: textOf(value.title),
   });
 };
+
+/** The directions of `spec` the person picks between; none for a design whose directions are there to compare ({@link CanvasSpec} `pick`). */
+export const directionsPut = (
+  spec: Pick<CanvasSpec, "directions" | "pick">
+): readonly CanvasDirection[] =>
+  spec.pick === "none" ? [] : (spec.directions ?? []);
 
 /**
  * The stories of a states file a graph loads, in the file's order: with

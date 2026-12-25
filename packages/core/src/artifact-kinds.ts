@@ -51,6 +51,14 @@ export type ArtifactDoes = (typeof ARTIFACT_DOES)[number];
  */
 export const ARTIFACT_PICKS = ["quick", "enlarged"] as const;
 export type ArtifactPick = (typeof ARTIFACT_PICKS)[number];
+/**
+ * What an agent may name as an artifact's pick: where it is made, or `none`
+ * for a design whose directions are there to compare, like Before and New:
+ * nothing is asked between them. That one is the design's own (core
+ * stage.ts `CanvasSpec` `pick`), read by every view of its directions.
+ */
+export const ARTIFACT_PICKS_ASKED = [...ARTIFACT_PICKS, "none"] as const;
+export type ArtifactPickAsked = (typeof ARTIFACT_PICKS_ASKED)[number];
 /** Words the owner banned from anything that reaches him. */
 export const ASK_BANNED = /\b(tap|poke)(s|ped|ping)?\b/iu;
 /** A path or a file in the ask: the person's words carry neither. */

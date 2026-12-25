@@ -1,4 +1,4 @@
-import type { ArtifactPick } from "@cawco/core/artifact-kinds";
+import type { ArtifactPickAsked } from "@cawco/core/artifact-kinds";
 import { AWAY_NOTE_TOOL } from "@cawco/core/away-note";
 import { DECIDES_RULE, type Kind } from "@cawco/core/decides";
 import {
@@ -467,13 +467,25 @@ export const listDelegateTypesTool = catalogTool(
   delegateTypesWords
 );
 
+/** Where an update's `pick` goes: in the head's own write, or, `none` sent with directions, in the change that writes them, so the two are taken or refused together. */
+const pickParted = <Change extends { directions?: unknown }>(
+  pick: ArtifactPickAsked | undefined,
+  change: Change
+): {
+  change: Change & { pick?: ArtifactPickAsked };
+  head: ArtifactPickAsked | undefined;
+} =>
+  pick === "none" && change.directions !== undefined
+    ? { change: { ...change, pick }, head: undefined }
+    : { change, head: pick };
+
 /** `artifact_update`'s `ask`, `title` then `pick`, each through its own route; undefined when it names none. */
 const headWritten = async (
   actions: HandoffActions,
   id: string,
   head: {
     ask: string | undefined;
-    pick: ArtifactPick | undefined;
+    pick: ArtifactPickAsked | undefined;
     title: string | undefined;
   }
 ) => {
@@ -1325,7 +1337,12 @@ export function handoffTools(view: ToolView) {
           );
         }
         // A new ask, title and pick are checked and written first, so a refused one changes nothing, and a change that opens a pick finds it named.
-        const head = await headWritten(bound.actions, id, { ask, title, pick });
+        const { head: named, change: moved } = pickParted(pick, change);
+        const head = await headWritten(bound.actions, id, {
+          ask,
+          title,
+          pick: named,
+        });
         if (head instanceof ElysiaStatus) {
           return head;
         }
@@ -1345,7 +1362,7 @@ export function handoffTools(view: ToolView) {
         if (component) {
           const answer = await bound.actions.artifacts.updateComponent(
             id,
-            change
+            moved
           );
           return answer instanceof ElysiaStatus
             ? answer

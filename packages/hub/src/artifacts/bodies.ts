@@ -8,7 +8,7 @@
 import {
   ARTIFACT_DOES,
   ARTIFACT_NAME,
-  ARTIFACT_PICKS,
+  ARTIFACT_PICKS_ASKED,
   MADE_ARTIFACT_KINDS,
 } from "@cawco/core/artifact-kinds";
 import { SKELETON_TYPES } from "@cawco/core/canvas";
@@ -75,8 +75,8 @@ const storyRef = t.String({ minLength: 1 });
 /** What the person does on an artifact, and its one line in the panel's head. */
 const doesField = t.UnionEnum(ARTIFACT_DOES);
 const askField = t.String({ minLength: 1 });
-/** Where the person makes the pick it opens (core `ARTIFACT_PICKS`). */
-const pickField = t.UnionEnum(ARTIFACT_PICKS);
+/** Where the person makes the pick it opens, or none (core `ARTIFACT_PICKS_ASKED`). */
+const pickField = t.UnionEnum(ARTIFACT_PICKS_ASKED);
 const titleField = t.String({ minLength: 1 });
 
 /** A direction's name, its one line on what it tries, and whether the agent recommends it. */
@@ -170,7 +170,7 @@ const canvasFields = {
 export const SHAPES = {
   create: CREATE_SHAPE,
   update:
-    "artifact_update takes id and one change: html or patch (a page); elements, delete or mermaid (a canvas); dir (a folder preview, its files read again); args { story, values, unset? } or story { add, args? } | { duplicate, as } | { remove } | { move, before } (a design graph's states file); or edges, group, dials, directions (the canvas itself); or ask or title (any kind's head), and pick (where a design graph's or decision page's pick is made). Example: { id, args: { story: \"Waiting\", values: { status: \"waiting\" } } }.",
+    "artifact_update takes id and one change: html or patch (a page); elements, delete or mermaid (a canvas); dir (a folder preview, its files read again); args { story, values, unset? } or story { add, args? } | { duplicate, as } | { remove } | { move, before } (a design graph's states file); or edges, group, dials, directions (the canvas itself); or ask or title (any kind's head), and pick (where a design graph's or decision page's pick is made: quick or enlarged; none, for a design's directions only to compare). Example: { id, args: { story: \"Waiting\", values: { status: \"waiting\" } } }.",
   read: 'artifact_read takes id?, since?, png?, width?, save?: a .png path, detail ("summary" | "story"), story, state: a component\'s { story: "Story" or, where two states files export it, "file:Story" (the file by as much of its path\'s end as names one), interaction?: "rest" | "hover" | "focus" | "pressed", part?: a component\'s name or a CSS selector ("LiveDot", ".row#2" for the second) or { x, y }, strip?: percents of its motion\'s run ([0, 50, 100]), reducedMotion?: true, scheme?: "light" | "dark", width?, direction?: a direction\'s name where the design\'s directions set args } or a preview\'s or page\'s "?query" or "#hash", render, layout (a component frame\'s alignment guides; needs state), measure (one move on a component\'s state.story: { play: true }, or { press: "click" | "hover" | "type" | "key", on: { role, name? } | { text } | { testId } | { selector }, text?, key? }, with repeats?: 7 to 40 and speed?: "slowed" | "machine"). Example: { id, state: { story: "Waiting", interaction: "hover" } }; { id, state: "?__state=pairing:asking", save: "$TMPDIR/outputs/asking.png" }; { id, state: { story: "Approved" }, measure: { play: true } }.',
   map: `design_map takes dir?, query?, component?, limit? (a page's size; all when left out), cursor?, response_format? ("concise" | "detailed"). Example: { dir: "apps/web/src/lib", query: "card" }; { component: "apps/web/src/lib/Card.svelte" }.`,
 };
@@ -252,6 +252,8 @@ export const componentBody = t.Object({
   html: t.Optional(htmlField),
   dir: t.Optional(placedFolderField),
   content: designMark,
+  // With directions alone, so the two are taken or refused together; on its own it goes by the pick's route.
+  pick: t.Optional(t.Literal("none")),
 });
 
 /** Any kind's head line. */
