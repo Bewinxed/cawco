@@ -60,6 +60,18 @@ export interface TriggersDb {
   readonly hold: (projectId: string, held: HeldTrigger) => void;
   /** Lets go of held triggers by id: in the transaction that records who has them, or once their thing is gone. */
   readonly letGo: (ids: readonly string[]) => void;
+  /**
+   * Lets go of what project `projectId` holds of the person's comments on
+   * task `taskId` that a new attempt's brief says, `said` when each was
+   * written, ms: in the transaction that records that brief. One held with a
+   * comment the brief doesn't say, or with pictures or files, which a brief
+   * has no place for, stays for the attempt to hear.
+   */
+  readonly letGoSaid: (
+    projectId: string,
+    taskId: string,
+    said: ReadonlySet<number>
+  ) => void;
   /** The project's own setting for each kind; unset fields null. */
   readonly projectSettings: (
     projectId: string
@@ -205,5 +217,27 @@ export const triggersDb = (db: BunSQLiteDatabase): TriggersDb => ({
     db.delete(heldTriggers)
       .where(inArray(heldTriggers.id, [...ids]))
       .run();
+  },
+  letGoSaid: (projectId, taskId, said) => {
+    const ids = db
+      .select()
+      .from(heldTriggers)
+      .where(
+        and(
+          eq(heldTriggers.projectId, projectId),
+          eq(heldTriggers.thingKind, "task"),
+          eq(heldTriggers.thingId, taskId)
+        )
+      )
+      .all()
+      .filter(
+        ({ carried, comments }) =>
+          !carried &&
+          comments !== null &&
+          comments.length > 0 &&
+          comments.every((written) => said.has(written))
+      )
+      .map((one) => one.id);
+    db.delete(heldTriggers).where(inArray(heldTriggers.id, ids)).run();
   },
 });
