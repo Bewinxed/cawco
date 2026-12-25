@@ -38,6 +38,7 @@ import {
   storyWindow,
   viewDrawnKey,
 } from "@cawco/core/stage";
+import { MOTION_MS, PLAY_MS } from "@cawco/core/stage-measure";
 import { queriesIn, userEventIn } from "@cawco/core/stage-play";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { firstNames } from "@cawco/providers/names";
@@ -91,10 +92,6 @@ const DECIDES: Record<Exclude<Interaction, "rest">, PseudoState[]> = {
 };
 const FOCUSABLE =
   'a[href],button,input,select,textarea,summary,[tabindex],[contenteditable="true"]';
-/** How long a move may play before it is read as stuck. Ours. */
-const PLAY_LIMIT_MS = 6000;
-/** How long a move's animations are waited on after its play ends. Ours. */
-const SETTLE_LIMIT_MS = 3000;
 /** The quiet after the last change before a report is posted. Ours. */
 const REPORT_QUIET_MS = 200;
 /** A story's probe's key among its section's: the story, in the direction it was drawn in where it was. */
@@ -399,7 +396,7 @@ export function readerOf(page: Page): Reader {
     requestAnimationFrame(watch);
     let current = { ...args };
     try {
-      const played = await readWithin(PLAY_LIMIT_MS, async () =>
+      const played = await readWithin(PLAY_MS, async () =>
         play({
           args: current,
           canvasElement: body,
@@ -415,14 +412,14 @@ export function readerOf(page: Page): Reader {
         })
       );
       if (played.kind === "unanswered") {
-        throw new Error(`${to}'s play ran past ${PLAY_LIMIT_MS / 1000} s.`);
+        throw new Error(`${to}'s play ran past ${PLAY_MS / 1000} s.`);
       }
       // The motion it started, played out (or the wait's end): each run's
       // end awaited, never a frame polled, so a page no frame comes to
       // waits once to the end and does not spin; a run one of them starts
       // as it ends is seen on the frame after.
       look();
-      const end = performance.now() + SETTLE_LIMIT_MS;
+      const end = performance.now() + MOTION_MS;
       // A loop is the state's own (page.ts `statesOwn`): it never ends, and nothing waits on it.
       const stillRuns = () =>
         [...seen].filter(
