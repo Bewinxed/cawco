@@ -6217,6 +6217,66 @@ export const createTasks = (store: TaskStore) => {
   };
 
   /**
+   * Whether a finding's task still stands for it: it is open, or it was
+   * closed as a duplicate of one that is, followed to the end of the chain,
+   * through a task archived since. One done or dropped otherwise is done
+   * with, and so is a chain that ends in a task off the board, or comes
+   * back on itself. The folder's refusal when its archive does not list.
+   */
+  const standingFor = async (
+    projectId: string,
+    rows: TaskIndexRow[],
+    stages: Stages
+  ) => {
+    const names = await archivedNames(projectId);
+    if (names instanceof ElysiaStatus) {
+      return names;
+    }
+    const board = rowsById(rows);
+    const archived = new Map(
+      names.map(({ name, number }) => [taskId(number), name])
+    );
+    /** The task `id` was closed as a duplicate of, when it is archived; null for none, or a file that does not read. */
+    const archivedAs = async (id: string): Promise<string | null> => {
+      const name = archived.get(id);
+      const path = `${ARCHIVE_DIR}/${name}`;
+      const content = name ? await taskText(projectId, path) : undefined;
+      if (typeof content !== "string") {
+        return null;
+      }
+      const { duplicateOf, stage } = new TaskDoc(path, content).fields();
+      return kindIn(stages, stage ?? "") === "dropped" ? duplicateOf : null;
+    };
+    /** Whether `id` is open on the board; else the task it was closed as a duplicate of, null for none. */
+    const read = async (
+      id: string
+    ): Promise<{ next: string | null; open: boolean }> => {
+      const row = board.get(id);
+      if (!row) {
+        return { next: await archivedAs(id), open: false };
+      }
+      const kind = kindIn(stages, row.stage);
+      return {
+        next: kind === "dropped" ? row.duplicateOf : null,
+        open: !(kind && CLOSED_KINDS.has(kind)),
+      };
+    };
+    return async (task: string): Promise<boolean> => {
+      const seen = new Set<string>();
+      let at: string | null = task;
+      while (at && !seen.has(at)) {
+        seen.add(at);
+        const { next, open }: Awaited<ReturnType<typeof read>> = await read(at);
+        if (open) {
+          return true;
+        }
+        at = next;
+      }
+      return false;
+    };
+  };
+
+  /**
    * Of `findings`, what no open task of the routine's stands for, each key
    * once, in the order found: read whole before any is filed, inside the
    * project's turn, over the index caught up with the files.
@@ -6242,17 +6302,15 @@ export const createTasks = (store: TaskStore) => {
     if (synced instanceof ElysiaStatus) {
       return synced;
     }
-    const byId = rowsById(synced.rows);
     const filed = store.findings.newest(by.routineId, projectId);
-    /** Whether a task filed under `key` is open: one off the board (archived, deleted) is done with, as one closed is. */
-    const isOpen = (key: string): boolean => {
-      const row = byId.get(filed.get(key) ?? "");
-      const kind = row && kindIn(stages, row.stage);
-      return row !== undefined && !(kind && CLOSED_KINDS.has(kind));
-    };
+    const stillStands = await standingFor(projectId, synced.rows, stages);
+    if (stillStands instanceof ElysiaStatus) {
+      return stillStands;
+    }
     const fresh = new Map<string, FoundTask>();
     for (const one of findings) {
-      if (!(fresh.has(one.key) || isOpen(one.key))) {
+      const task = filed.get(one.key);
+      if (!(fresh.has(one.key) || (task && (await stillStands(task))))) {
         fresh.set(one.key, one);
       }
     }
