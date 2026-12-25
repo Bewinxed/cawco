@@ -59,6 +59,7 @@ import type {
 } from "@cawco/core/session-messages";
 import type { StandingGrant } from "@cawco/core/standing-grants";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
+import type { leakWords } from "@cawco/core/words/leaks";
 import { Schema } from "effect";
 import type { FleetPart } from "./fleet-parts";
 import type { TreeTop } from "./folder-tree";
@@ -341,6 +342,12 @@ export interface HarnessSession {
   readonly controls: SomeControls;
   /** Hard teardown, used on drain/shutdown. */
   dispose: () => Promise<void>;
+  /**
+   * Ends the commands it runs in the background, as its work item has ended,
+   * so that the end of none starts a turn. On a harness whose adapter starts
+   * that turn; one whose own CLI does is not asked.
+   */
+  readonly endBackground?: () => Promise<void>;
   /**
    * What a move's stop is about to end with this process: of the background
    * tasks {@link heldForLater} counts, those `ids` names, each with the last
@@ -839,6 +846,8 @@ export interface Harness<K extends HarnessKind = HarnessKind> {
    */
   hubRestarted: () => Promise<void>;
   readonly kind: K;
+  /** What a session is told of processes its commands left running, where the harness ends them itself (leak-watch.ts); core `leakWords.left` where it leaves them be. */
+  readonly leftBehind?: typeof leakWords.left;
   /** The stored sessions this harness can resume. */
   listSessions: (dir?: string) => Promise<NeutralSessionInfo[]>;
   /** The machine-scoped controls this harness owns, each under its own name. */

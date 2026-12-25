@@ -32,6 +32,7 @@ import type {
 } from "@cawco/core/session-messages";
 import { resumeCursor } from "@cawco/core/stream";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
+import { codexWords } from "@cawco/core/words/codex";
 import { toolVersion } from "../capabilities";
 import { sessionFleetDenials, sessionFleetInstead } from "../denied-tools";
 import { heldSkills, syncSkillFiles } from "../fleet";
@@ -168,6 +169,7 @@ class CodexHarness implements Harness<"codex"> {
   readonly healsFleetMcp = false;
   readonly takesSettingsRows = false;
   /** Its `/compact` runs in its session's own app-server (`thread/compact/start`, C-c). */
+  readonly leftBehind = codexWords.leftBehind;
   readonly relaunchesOnManualCompact = false;
   readonly signInFaults: SignInFault[] = [];
 

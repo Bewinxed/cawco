@@ -435,9 +435,10 @@ const stillRunning = async (ones: readonly Worker[]): Promise<Worker[]> => {
  * there, what it started meanwhile included, is killed. Answers what was
  * ended and what was still running {@link KILL_WAIT_MS} after the kill.
  *
- * `interrupted`: the session goes on, so what its harness runs its commands
- * through stays ({@link execServers}): a Codex session whose exec-server
- * went with its commands ran none again.
+ * `interrupted` and `finished`: the session goes on, or a handoff has it go
+ * on, so what its harness runs its commands through stays ({@link
+ * execServers}): a Codex session whose exec-server went with its commands
+ * ran none again.
  *
  * `finished`: the session's work item has ended (the hub's settle of its
  * workspace, session.ts `endFinishedWork`), and on Linux what it left
@@ -451,7 +452,7 @@ export const endSessionWork = (
   workspace: string | undefined,
   why: "finished" | "interrupted" | "moved" | "stopped"
 ): Promise<{ ended: number[]; left: number[] }> => {
-  const goesOn = why === "interrupted";
+  const goesOn = why === "interrupted" || why === "finished";
   // The promise edge of the session's work ended (session.ts).
   if (process.platform !== "darwin") {
     return runPromise(
