@@ -275,8 +275,8 @@
       file={source.file}
       kind={media}
       name={fileName(path)}
-      onfail={(why) => {
-        read = { state: "failed", why };
+      onfail={(why, unread) => {
+        read = { state: "failed", unread, why };
       }}
     />
   {:else if read.state === "read"}
