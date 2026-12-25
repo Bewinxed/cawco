@@ -102,7 +102,7 @@ const FIXED = [
 ];
 
 const table = (rows: string[]) => `root = Column([prior])
-prior = Table(["Product", "Decision rules", "Where it shows", "Status"], [${rows.join(", ")}])`;
+prior = Table(["Product", "Decided by", "Where it shows", "Status"], [${rows.join(", ")}])`;
 
 export default {
   title: "Transcript/Inline block",

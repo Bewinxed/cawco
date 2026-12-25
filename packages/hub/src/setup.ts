@@ -67,7 +67,7 @@ const OWN_SHAPE = "own";
 const BESIDE_CARDS: Record<keyof typeof setupWords.alsoAsks, string> = {
   account:
     'Sets the account the project\'s sessions start on (its conversation, its routines\' runs, its delegates, unless one names its own) to the account id kept under "account", one of Accounts above; "routing" leaves them to the fleet\'s routing. Its connectors are the ones those sessions get.',
-  area: `Puts the project in the area whose id is kept under "area", one of Areas above, or in none with "${NO_AREA}": it takes that area's account, budget, Decision rules, delegate types and connections wherever it sets none of its own.`,
+  area: `Puts the project in the area whose id is kept under "area", one of Areas above, or in none with "${NO_AREA}": it takes that area's account, budget, decision rules, delegate types and connections wherever it sets none of its own.`,
   routines: "Nothing: you make each routine kept.",
   "what-moves": "Nothing: you move each task to the stage picked for it.",
 };

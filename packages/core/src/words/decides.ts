@@ -360,7 +360,7 @@ export const decidesWords = {
   cawNow: (status: string) => `Now: ${status}`,
   /** Caw's Runs on, on the fleet's page. */
   cawRunsFleet:
-    "His harness and model are each project's: change them on its decision rules.",
+    "His harness and model are each project's: change them in its decision rules.",
   harnessLabel: "Harness",
   modelLabel: "Model",
   effortLabel: "Effort",
