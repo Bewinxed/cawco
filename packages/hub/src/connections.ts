@@ -3250,33 +3250,17 @@ export const connectionRoutes = (connections: Connections) => {
       )
       // A Linear app's client id and secret. Answered as the view, which
       // names the app and never holds its secret. A GitHub App is registered
-      // by its sign-in instead: the GitHub App body TestFlight ios 20261018
-      // sends (installable until 2027-01-16) stays declared so that build
-      // reads the refusal in words; it goes once that build expires (bash
-      // apps/apple/scripts/testflight.sh --expire 20261018).
+      // by its sign-in instead.
       .put(
         "/api/connections/:name/app",
         {
-          body: t.Union([
-            t.Object({
-              appId: t.String({ minLength: 1 }),
-              installationId: t.String({ minLength: 1 }),
-              privateKey: t.String({ minLength: 1 }),
-            }),
-            t.Object({
-              clientId: t.String({ minLength: 1 }),
-              clientSecret: t.String({ minLength: 1 }),
-            }),
-          ]),
+          body: t.Object({
+            clientId: t.String({ minLength: 1 }),
+            clientSecret: t.String({ minLength: 1 }),
+          }),
         },
         async ({ params, body }) => {
           try {
-            if (!("clientId" in body)) {
-              return problem(400, {
-                code: "github-app-registers",
-                detail: connectionsWords.githubAppRegisters(params.name),
-              });
-            }
             return await connections.setApp(params.name, body);
           } catch (error) {
             return refused(error);

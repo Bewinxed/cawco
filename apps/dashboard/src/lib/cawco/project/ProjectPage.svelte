@@ -3,8 +3,8 @@
   import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
   import {
     BLOCK_PAGE_TITLES,
-    type ShownBlockPage as BlockPageId,
-    SHOWN_BLOCK_PAGES,
+    BLOCK_PAGES,
+    type BlockPage as BlockPageId,
     viewOfBlock,
   } from "@cawco/core/blocks";
   import { detach } from "@cawco/core/detach";
@@ -934,7 +934,7 @@
   const REASON_STOP = /\.$/u;
   const ViewActSchema = z.discriminatedUnion("act", [
     z.object({ act: z.enum(["keep", "discard"]) }),
-    z.object({ act: z.literal("place"), on: z.enum(SHOWN_BLOCK_PAGES) }),
+    z.object({ act: z.literal("place"), on: z.enum(BLOCK_PAGES) }),
   ]);
   type ViewAct = z.output<typeof ViewActSchema>;
   /** Where a view's refused act is said: kept through a reload (refusals.svelte.ts). */
@@ -1908,7 +1908,7 @@
                           <span>{blocksWords.placeOnPage}</span>
                         </DropdownMenu.SubTrigger>
                         <DropdownMenu.SubContent class="w-auto" min="compact">
-                          {#each SHOWN_BLOCK_PAGES as target (target)}
+                          {#each BLOCK_PAGES as target (target)}
                             <DropdownMenu.Item
                               onSelect={() => placeView(view.name, target)}
                               >{BLOCK_PAGE_TITLES[target]}</DropdownMenu.Item

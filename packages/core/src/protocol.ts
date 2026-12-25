@@ -186,10 +186,11 @@ export interface SpawnPayload {
   fence?: true;
   /**
    * Which harness runs the session. Every start names it: the hub refuses one
-   * that does not (`enforceRowSessionKey`), and the agent starts none without
-   * it. Optional on the wire only until TestFlight 20261015, 20261015.3,
-   * 20261017 and 20261018 are expired (the app they hold declares it
-   * optional); then it is required here.
+   * that does not, in words (hub spawns.ts `namedSpawn`), and the agent starts
+   * none without it. Optional here because a start is kept as its machine was
+   * handed it (hub db/schema.ts `SpawnEnvelopeSchema`, the keepers' host
+   * states) and one kept earlier may name none; {@link NamedSpawn} is a start
+   * that does.
    */
   harness?: import("./harness/kinds").HarnessKind;
   /**
@@ -712,14 +713,9 @@ export type NamedSpawn = SpawnPayload & {
   harness: import("./harness/kinds").HarnessKind;
 };
 
-/** A stop that names its row's harness: what the hub sends a machine. */
-export type NamedStop = StopPayload & {
-  harness: import("./harness/kinds").HarnessKind;
-};
-
 /**
  * A `stop` a dashboard or a fleet session asks the hub for: the hub sends the
- * machine the {@link NamedStop} the session's row names.
+ * machine the {@link StopPayload} the session's row names.
  */
 export type StopRequest = Pick<
   StopPayload,
@@ -753,13 +749,9 @@ export interface StopPayload {
   goesOnAs?: string;
   /**
    * The row's harness, which ends its process and its server custody without
-   * adoption. The hub names it on every stop it sends a machine, and the
-   * agent ends nothing without it; a dashboard's or an app's ask is a
-   * {@link StopRequest}. Optional on the wire only until TestFlight 20261015,
-   * 20261015.3, 20261017 and 20261018 are expired (the app they hold sends
-   * this type); then it is required here.
+   * adoption. A dashboard's ask, which names none, is a {@link StopRequest}.
    */
-  harness?: import("./harness/kinds").HarnessKind;
+  harness: import("./harness/kinds").HarnessKind;
   instanceId: string;
   /** The row's launch identity, including a held process not yet attached. */
   processGeneration?: string;
@@ -1172,13 +1164,6 @@ export const OVER_STATUSES: ReadonlySet<InstanceStatus> = new Set([
 export interface ContinuationJob {
   error?: string;
   id: string;
-  /**
-   * Never sent: no job goes on in place now. Declared only because the
-   * TestFlight builds 20261015 and 20261015.3 read it, which the hub's wire
-   * check holds to (packages/hub/scripts/openapi.ts); it goes in the change
-   * that expires them.
-   */
-  inPlace?: true;
   sourceInstanceId: string;
   /**
    * `waiting`: the source's process holds work in flight that can't go on

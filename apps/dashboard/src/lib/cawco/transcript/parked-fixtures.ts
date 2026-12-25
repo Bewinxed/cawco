@@ -6,7 +6,6 @@
  * decision card of its page; and the `artifact_create` calls that put them,
  * as the transcript holds them. The states ParkedPrompt.stories.ts draws.
  */
-import { decisionOption } from "@cawco/core/decisions";
 import type { ParkedCard, ParkedPick } from "@cawco/core/parked";
 import type { Message } from "../types";
 
@@ -140,7 +139,7 @@ export const DECISION_CARD: ParkedCard = {
         next: "Only the count goes up; the list opens it. One more press to see what it asks.",
         recommended: false,
       },
-    ].map(decisionOption),
+    ],
   },
 };
 

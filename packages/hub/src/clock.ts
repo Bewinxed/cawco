@@ -959,17 +959,14 @@ export const createClock = ({
       reading.length > 0
         ? reading.join(", ")
         : (store.followedBy(projectId) ?? null);
-    const named = repos.join(", ");
     const state = pollState(GITHUB, repos, linked, connection);
     const polledAt = latest(followed, "polledAt");
     const resumeAt = latest(followed, "resumeAt");
     const seen: IngressView["github"] = {
       repos,
-      repo: repos.length > 0 ? named : null,
       connection,
       polled: linked.length > 0,
       state,
-      resources: {},
       polledAt: polledAt === 0 ? null : polledAt,
       resumeAt: resumeAt === 0 ? null : resumeAt,
     };

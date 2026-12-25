@@ -127,9 +127,9 @@ export const CLAUDE_READING_CURRENT_MS = HOUR_MS;
  */
 export interface ClaudeLimits {
   /**
-   * Why there are no windows, in words. Kept beside {@link errorKind} for the
-   * shipped app, which compares it to "not signed in"; a reader decides on
-   * `errorKind`.
+   * Why there are no windows, in words: what the Usage list's note of a
+   * provider with nothing to draw reads (dashboard usage/limits.svelte.ts
+   * `noteOf`). {@link errorKind} says it typed.
    */
   error: string | null;
   /**

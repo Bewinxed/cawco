@@ -63,11 +63,7 @@
    * Hidden blocks wait at the page's end, each shown again from there; a
    * refused write is said there in the hub's words.
    */
-  import type {
-    BlockPlace,
-    BlockWidth,
-    ShownBlockPage,
-  } from "@cawco/core/blocks";
+  import type { BlockPage, BlockPlace, BlockWidth } from "@cawco/core/blocks";
   import { detach } from "@cawco/core/detach";
   import { blocksWords as words } from "@cawco/core/words/blocks";
   import { untrack } from "svelte";
@@ -86,7 +82,7 @@
     blocks,
     items,
   }: {
-    page: ShownBlockPage;
+    page: BlockPage;
     blocks: ProjectBlocks;
     /** Every block this page can draw, by id: its own, and the views placed on it. */
     items: Record<string, BlockItem>;

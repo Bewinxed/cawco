@@ -691,12 +691,20 @@ import type { TailnetServing } from "./tailnet-https";
  * 143: a follow-up, a retry or a `from` is refused as `workspace-copy-broken`
  *    when what stands in its workspace is no copy of it any more. A page
  *    built for 142 reads those refusals closed, so it reloads first.
+ * 144: the fields and routes kept for an app build nobody can run are gone:
+ *    a plan's `source`, a decisions list's `graph`, an option's `line` and
+ *    `cost`, a project's `remote`, `appleGate` and its places' `held`, a
+ *    cap's `inherited`, a compaction policy's `beforeMove`, a rebalance's
+ *    `running` and `continued`, a `continued` line's `preparedAtPct`, a work
+ *    item's `byPerson`, an ingress's `github.repo` and `github.resources`,
+ *    the `pipeline` block page, and `/api/machines/ssh`. A page built for 143
+ *    may read one, so it reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 143;
+export const WIRE_PROTOCOL = 144;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

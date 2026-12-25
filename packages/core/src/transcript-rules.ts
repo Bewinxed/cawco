@@ -1553,7 +1553,7 @@ function userBody(
   harnessNote?: HarnessNote
 ): Pick<TranscriptBlock, "type" | "content" | "metadata"> {
   // The harness's notice, typed: its note, and its words as `content` beside
-  // it, which the shipped app still reads.
+  // it, which the transcript's rows read (dashboard rows.ts `parseHarnessNote`).
   if (harnessNote) {
     return {
       type: "ui.system_note",

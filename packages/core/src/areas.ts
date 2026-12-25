@@ -144,12 +144,6 @@ export type CapPeriod = "day" | "month";
 export interface ProjectCap {
   /** Where its amount and period came from: the project's own or its area's (core areas.ts). */
   from: Exclude<SettingSource, "fleet">;
-  /**
-   * `onCap` is not the project's own (`onCapFrom` is its area or the fleet).
-   * Read by the shipped apps and dashboard tabs on an older wire; `onCapFrom`
-   * says where it came from.
-   */
-  inherited: boolean;
   /** What reaching it does: the project's own, else its area's, else the fleet's. */
   onCap: OnCap;
   /** Where `onCap` came from. */

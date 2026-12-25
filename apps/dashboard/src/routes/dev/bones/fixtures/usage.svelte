@@ -41,7 +41,6 @@
     budget: { minutes: 30, turns: 40, usd: 2 },
     cap: {
       from: "project",
-      inherited: false,
       onCap: "pause",
       onCapFrom: "fleet",
       period: "month",

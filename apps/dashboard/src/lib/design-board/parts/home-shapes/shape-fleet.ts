@@ -15,7 +15,6 @@
  * `waiting` sets how many of the seven stand.
  */
 
-import { decisionOption } from "@cawco/core/decisions";
 import type { ParkedCard, ParkedPick } from "@cawco/core/parked";
 import { presentPermission } from "@cawco/core/permission-presentation";
 import { MINUTE_MS } from "@cawco/core/time";
@@ -245,7 +244,7 @@ const ROLLOUT: ParkedCard = {
         next: "Each machine restarts its daemon the moment a build lands. Running sessions pause for about 20 seconds while it restarts.",
         recommended: false,
       },
-    ].map(decisionOption),
+    ],
   },
 };
 

@@ -32,8 +32,9 @@ const TESTFLIGHT_DAYS = 90;
  *   when the multi-step run engine went (the owner's "The delegation tree
  *   is the run"); until updated they show no runs.
  *
- * The newest TestFlight build is never listed here: it is the app on the
- * owner's phone, and the hub serves it until a newer one ships.
+ * ios 20261018, the newest, expired on 2026-10-26 and its tag is gone from
+ * origin, so the hub is held to no app's wire until a build ships again. That
+ * one is not listed here: it is the app in use, served until a newer one ships.
  */
 const UNSERVED_TESTFLIGHT = new Set([
   "ios 20261015",

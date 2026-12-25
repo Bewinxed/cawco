@@ -1,8 +1,4 @@
-import type {
-  AccountCatalogFault,
-  ProviderChoice,
-  ProviderRouting,
-} from "@cawco/core/accounts";
+import type { AccountCatalogFault, ProviderChoice } from "@cawco/core/accounts";
 import {
   ACCOUNT_SETUP_STEPS,
   accountNameAmong,
@@ -92,7 +88,7 @@ export const accountsListed = (
             ...accounts.map((account) => account.provider),
           ]),
         ]
-    ).map((one) => wireRouting(db.accounts.routing(one))),
+    ).map((one) => db.accounts.routing(one)),
     readings: mine(db.accounts.readings()),
     bench: mine(db.accounts.bench()),
     // Accounts a provider refused for want of credit, by the model
@@ -112,24 +108,6 @@ export const accountsListed = (
     ),
   };
 };
-
-/**
- * A routing as the wire sends it: its compaction with `beforeMove`, which
- * nothing reads any more (a warm cache moving ahead of a limit is priced,
- * hub decide.ts), sent only because the shipped apps require it, which the
- * hub's wire check holds to (packages/hub/scripts/openapi.ts). It goes in
- * the change that expires those apps.
- */
-export const wireRouting = (routing: ProviderRouting) => ({
-  ...routing,
-  atLimit: {
-    ...routing.atLimit,
-    compaction: {
-      ...routing.atLimit.compaction,
-      beforeMove: "whole" as const,
-    },
-  },
-});
 
 export const accountRoutes = ({
   accountKindRefusal,

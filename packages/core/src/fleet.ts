@@ -1368,12 +1368,6 @@ export interface FleetSyncReport {
    */
   memoryDocs?: Record<string, FleetItemState>;
   /**
-   * Never sent. The retired model-memory hook's row, kept in the wire schema
-   * only while an installable TestFlight build reads it (hub scripts
-   * wire-compat.ts); it goes with the last of them (20261018).
-   */
-  memoryHook?: FleetItemState;
-  /**
    * Each project row's state at each of its places on the machine
    * ({@link FleetPlacedStates}): its checkouts and its workspaces' clones,
    * which only the machine knows. The hub keeps one state per row, the

@@ -979,7 +979,6 @@ export const createPlans = (deps: PlansDeps) => {
     const changes = db.planChangesOf(row.id, CHANGES_SHOWN).map(changeOf);
     const needs = planNeedsOf(row.id, steps, deps.needs());
     const plan: SessionPlan = {
-      source: "cawco",
       steps,
       ...(needs.length > 0 ? { needs } : {}),
       ...(own?.orphanedComments.length

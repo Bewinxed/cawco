@@ -76,6 +76,16 @@ interface Rewrite {
 
 const REWRITES: readonly Rewrite[] = [
   {
+    column: "project_blocks.page",
+    migration: "0587_shipped_app_fields",
+    why: "the rows of the page `pipeline`, which no project has, are deleted: a view placed there is its own tab, as the dashboard already showed it",
+  },
+  {
+    column: "view_proposals.page",
+    migration: "0587_shipped_app_fields",
+    why: "the proposals on the page `pipeline`, which no project has, are deleted: the draft each named is a tab",
+  },
+  {
     column: "session_lines.kind",
     migration: "0534_away_notes",
     why: "the recaps the hub built from its own records, kept as transcript lines of kind `recap`, are deleted: the card on the person's return is the note its session wrote (away_notes)",

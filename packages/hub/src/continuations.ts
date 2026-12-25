@@ -1453,7 +1453,6 @@ export const createContinuations = (ctx: ContinuationsContext) => {
         : { by: askerLine(by), asked: true as const }),
       ...(asks ? { asks: true as const } : {}),
       tokens: job.prepared.liveContextTokens,
-      preparedAtPct: null,
     });
   };
 

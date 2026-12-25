@@ -51,7 +51,6 @@ import type {
 } from "@cawco/core/trackers";
 import type { WorkspaceHolding } from "@cawco/core/workspace/controls";
 import type { HookScheme } from "@cawco/providers/connection/descriptor";
-import type { GitHubStream } from "@cawco/providers/github/ingest";
 import type { ProviderId, WatchSyncMode } from "@cawco/providers/provider";
 
 /** The session being continued, as the header names it. */
@@ -838,9 +837,6 @@ export type SessionLineKind =
   | "context"
   | "unsent"
   | "concluded";
-
-/** The resources a project's repository is polled for: issue events are where its labels come from. */
-export type GitHubResource = GitHubStream;
 
 /**
  * Whose item a mirror row is (schema `external_items.provider`): a

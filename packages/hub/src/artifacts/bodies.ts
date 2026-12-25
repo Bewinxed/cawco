@@ -196,9 +196,8 @@ const sheetChange = {
 
 /** A create's body: a kind, its words and what it is made of. */
 export const createBody = t.Object({
-  // "sheet" is no kind since migration 0255: shipped apps' generated client still lists it (the wire guard), refused with the new shape.
-  kind: t.UnionEnum([...MADE_ARTIFACT_KINDS, "sheet"]),
-  // Every create names all three but the person's own composer canvas (draft), which shipped apps make without them: refused with the tool's shape when missing (service.ts `askedOf`).
+  kind: t.UnionEnum(MADE_ARTIFACT_KINDS),
+  // Every create names all three but the person's own composer canvas (draft), made without them (dashboard artifact-api.ts `createDraftCanvas`): refused with the tool's shape when missing (service.ts `askedOf`).
   does: t.Optional(doesField),
   ask: t.Optional(askField),
   title: t.Optional(titleField),

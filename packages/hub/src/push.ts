@@ -1521,8 +1521,8 @@ export const createPush = ({
   /**
    * The turn's push when it left an artifact waiting on the person: the
    * artifact's ask as its sealed body, under the artifact's own collapse id
-   * so a revision's push replaces it, Open only (`CAWCO_TASK_OPEN`, the
-   * Open-only category every installed app registers). About no session for the
+   * so a revision's push replaces it, Open only (`CAWCO_TASK_OPEN`,
+   * the Open-only category). About no session for the
    * gate: a look at the artifact clears it (`still`), never a look at its
    * session, and its own work running does not hold it, since the artifact
    * waits on the person whatever else runs.
@@ -1550,7 +1550,6 @@ export const createPush = ({
             project,
             firstLine(left.ask) ?? NEEDS_YOU
           ),
-          // Open only, the category every installed app registers so.
           category: PUSH_CATEGORIES.taskOpenOnly,
           collapseId: artifactCollapseId(left.artifactId),
           group: row.projectId ?? row.id,

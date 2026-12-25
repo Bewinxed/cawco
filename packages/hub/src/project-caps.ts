@@ -96,7 +96,6 @@ export const createCaps = ({ db, freed, lifetime, publish }: CapsDeps) => {
       reached: spentUsd >= cap.value.usd,
       onCap: onCap.value,
       onCapFrom: onCap.from,
-      inherited: onCap.from !== "project",
     };
   };
 

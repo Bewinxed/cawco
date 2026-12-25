@@ -1586,7 +1586,6 @@ public enum OpenEnums {
     /// `#/components/schemas/BlockPage`.
     public enum BlockPage: OpenEnum {
         case board
-        case pipeline
         case routines
         case table
         /// A value this app does not know: a newer hub's.
@@ -1595,7 +1594,6 @@ public enum OpenEnums {
         public init(rawValue: String) {
             switch rawValue {
             case "board": self = .board
-            case "pipeline": self = .pipeline
             case "routines": self = .routines
             case "table": self = .table
             default: self = .unrecognized(rawValue)
@@ -1605,7 +1603,6 @@ public enum OpenEnums {
         public var rawValue: String {
             switch self {
             case .board: "board"
-            case .pipeline: "pipeline"
             case .routines: "routines"
             case .table: "table"
             case let .unrecognized(rawValue): rawValue
@@ -1616,7 +1613,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.board, .pipeline, .routines, .table]
+        public static let allCases: [Self] = [.board, .routines, .table]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
@@ -10588,50 +10585,6 @@ public enum OpenEnums {
         }
 
         public static let allCases: [Self] = [.both, .pause, .quiet]
-
-        public init(from decoder: any Decoder) throws {
-            self = try Self.decodeOpen(from: decoder)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-            try encodeOpen(to: encoder)
-        }
-    }
-
-    /// `#/components/schemas/SshJoinJobState`.
-    public enum SshJoinJobState: OpenEnum {
-        case done
-        case failed
-        case running
-        case stopped
-        /// A value this app does not know: a newer hub's.
-        case unrecognized(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "done": self = .done
-            case "failed": self = .failed
-            case "running": self = .running
-            case "stopped": self = .stopped
-            default: self = .unrecognized(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .done: "done"
-            case .failed: "failed"
-            case .running: "running"
-            case .stopped: "stopped"
-            case let .unrecognized(rawValue): rawValue
-            }
-        }
-
-        public var isUnrecognized: Bool {
-            if case .unrecognized = self { true } else { false }
-        }
-
-        public static let allCases: [Self] = [.done, .failed, .running, .stopped]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

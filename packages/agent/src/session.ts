@@ -5653,11 +5653,6 @@ export class SessionSupervisor {
       if (session) {
         this.#live.stopsHere(session);
       }
-      if (!harness) {
-        throw new Error(
-          "A stop names its session's harness; this one named none."
-        );
-      }
       const kind = harness;
       let ended: Extract<FramePayload, { kind: "stopped" }>["ended"];
       let sharedConversation = false;
@@ -5827,8 +5822,8 @@ export class SessionSupervisor {
         kind: "control_result",
         requestId,
         ok: false,
-        // Kept as said beside the refusal: the shipped app reads its
-        // `ENOENT:` prefix.
+        // Its `ENOENT:` prefix is what New session's folder field reads a
+        // folder that isn't there by (dashboard LocationSection.svelte).
         error: message,
         refusal: {
           kind: isGone(error) ? "missing" : "unknown",

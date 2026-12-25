@@ -30,7 +30,6 @@ import {
   updateBody,
 } from "./bodies";
 import type { StateAsk } from "./component";
-import { COMPONENT_EXAMPLE } from "./component";
 import type { Artifacts } from "./service";
 import type {
   CanvasChange,
@@ -228,12 +227,6 @@ export const createArtifact = async (
   body: Static<typeof createBody>
 ) => {
   const { kind } = body;
-  if (kind === "sheet") {
-    return problem(400, {
-      code: "artifact-kind-sheet",
-      detail: `A sheet is a design graph now: kind "component", with does and ask, its file the live story the person operates and the states the judgement needs, its dials tuning values and replay. Example: ${COMPONENT_EXAMPLE}.`,
-    });
-  }
   if (body.draft && kind !== "canvas") {
     return problem(400, {
       code: "artifact-draft-not-canvas",

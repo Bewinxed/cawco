@@ -21,7 +21,7 @@ import {
 } from "../forecast";
 import type { HubContext } from "../hub-context";
 
-import { accountProvider, wireRouting } from "../routes/accounts";
+import { accountProvider } from "../routes/accounts";
 import { harnessSchema } from "../routes/harness-schema";
 
 const strategyChoice = t.Object({
@@ -32,27 +32,21 @@ const strategyChoice = t.Object({
 const compactMethod = t.UnionEnum(COMPACT_METHODS);
 
 /**
- * The compaction policy a routing save asks for: what it sent, the room and
- * the cold move saved before when it sent none (a tab from before either),
- * or the policy saved before when it sent none at all (the shipped apps).
+ * The compaction policy a routing save asks for: what it sent, and the room
+ * and the cold move saved before when it sent none (a tab from before either).
  */
 const compactionAsked = (
-  sent:
-    | (Omit<Compaction, "coldMove" | "fileRoom"> & {
-        coldMove?: Compaction["coldMove"];
-        fileRoom?: number;
-      })
-    | undefined,
+  sent: Omit<Compaction, "coldMove" | "fileRoom"> & {
+    coldMove?: Compaction["coldMove"];
+    fileRoom?: number;
+  },
   saved: Compaction
-): Compaction =>
-  sent
-    ? {
-        atLimit: sent.atLimit,
-        summarizer: sent.summarizer,
-        coldMove: sent.coldMove ?? saved.coldMove,
-        fileRoom: sent.fileRoom ?? saved.fileRoom,
-      }
-    : saved;
+): Compaction => ({
+  atLimit: sent.atLimit,
+  summarizer: sent.summarizer,
+  coldMove: sent.coldMove ?? saved.coldMove,
+  fileRoom: sent.fileRoom ?? saved.fileRoom,
+});
 
 export const accountPlacementRoutes = ({
   db,
@@ -125,22 +119,18 @@ export const accountPlacementRoutes = ({
               move: t.Boolean(),
               waitMinutes: t.Integer({ minimum: 0 }),
               moveWholeUnderK: t.Integer({ minimum: 0 }),
-              // Shipped apps send no cutoff: they keep the one saved.
-              staleAfterHours: t.Optional(t.Integer({ minimum: 1 })),
-              // Shipped apps send none: they keep the one saved.
-              compaction: t.Optional(
-                t.Object({
-                  // A tab from before it sends none: it keeps the one saved.
-                  coldMove: t.Optional(t.UnionEnum(COLD_MOVES)),
-                  atLimit: compactMethod,
-                  // A tab from before it sends none: it keeps the one saved.
-                  fileRoom: t.Optional(t.Integer({ minimum: 0 })),
-                  summarizer: t.Object({
-                    harness: harnessSchema,
-                    model: t.String({ minLength: 1 }),
-                  }),
-                })
-              ),
+              staleAfterHours: t.Integer({ minimum: 1 }),
+              compaction: t.Object({
+                // A tab from before it sends none: it keeps the one saved.
+                coldMove: t.Optional(t.UnionEnum(COLD_MOVES)),
+                atLimit: compactMethod,
+                // A tab from before it sends none: it keeps the one saved.
+                fileRoom: t.Optional(t.Integer({ minimum: 0 })),
+                summarizer: t.Object({
+                  harness: harnessSchema,
+                  model: t.String({ minLength: 1 }),
+                }),
+              }),
             }),
           }),
         },
@@ -157,8 +147,6 @@ export const accountPlacementRoutes = ({
             ...body,
             atLimit: {
               ...body.atLimit,
-              staleAfterHours:
-                body.atLimit.staleAfterHours ?? saved.staleAfterHours,
               compaction: compactionAsked(
                 body.atLimit.compaction,
                 saved.compaction
@@ -166,7 +154,7 @@ export const accountPlacementRoutes = ({
             },
           };
           db.accounts.setRouting(routing);
-          return wireRouting(routing);
+          return routing;
         }
       )
       // Each account's windows with their pace and run-out, and which account

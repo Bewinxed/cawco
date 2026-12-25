@@ -1601,7 +1601,6 @@ const SessionPlanShape = /* @__PURE__ */ builtOnUse(() =>
     changes: z.array(PlanChangeShape.unwrap()).optional(),
     needs: z.array(z.string()).optional(),
     orphanedComments: z.array(OrphanedCommentsShape.unwrap()).optional(),
-    source: z.literal("cawco"),
     steps: z.array(PlanStepShape.unwrap()),
     taskId: z.string().optional(),
     todos: z.array(TaskTodoShape.unwrap()).optional(),

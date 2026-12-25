@@ -8,7 +8,6 @@ import { HOUR_MS } from "@cawco/core/time";
 
 export const reachedCap = (): ProjectCap => ({
   from: "project",
-  inherited: false,
   onCap: "quiet",
   onCapFrom: "project",
   period: "day",

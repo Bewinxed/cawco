@@ -52,12 +52,6 @@ export interface ToolInstallMethod {
   /** Names the method in status and errors: 'curl script', 'npm', 'winget'. */
   label: string;
   /**
-   * Set on no method. Declared only because installable TestFlight builds'
-   * schema has it (hub `openapi:check`); it goes in the change a TestFlight
-   * build is made from, with `ToolSpec.dependencyOnly` and `requires`.
-   */
-  native?: string;
-  /**
    * A binary that must already run on the machine for this method to be
    * eligible — 'npm', 'brew', 'winget': on the PATH, and its
    * {@link needProbe} neither failing to start nor exiting other than 0 (one
@@ -158,17 +152,9 @@ export const switchOn = (value: unknown): boolean =>
  */
 export type ToolLauncher = "openai-codex";
 
-/** The shape of {@link ToolSpec.requires}, which no tool sets. */
-interface ToolRequirement {
-  id: string;
-  min?: string;
-}
-
 export interface ToolSpec {
   /** The executable whose presence means installed. */
   bin: string;
-  /** Set on no tool; declared for installable apps only, as {@link ToolInstallMethod.native} is. */
-  dependencyOnly?: boolean;
   /**
    * The one version this fleet runs, for a tool CawCo's own code is built
    * against: every install puts exactly this one on the machine, whatever the
@@ -213,8 +199,6 @@ export interface ToolSpec {
    * row.
    */
   release?: string;
-  /** Set on no tool; declared for installable apps only, as {@link ToolInstallMethod.native} is. */
-  requires?: ToolRequirement[];
   /**
    * Variables set on every run of the tool CawCo starts: its version read
    * here, and each session or run its harness starts (agent

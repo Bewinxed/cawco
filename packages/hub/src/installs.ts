@@ -54,8 +54,6 @@ import {
   INSTALL_JOINED,
   INSTALL_STEP_PREFIX,
   JOIN_WAIT_STEP,
-  type SshJoinJob,
-  type SshJoinProblem,
 } from "@cawco/core/join";
 import { LineSplitter } from "@cawco/core/lines";
 import { RELEASE_PUBLIC_KEY } from "@cawco/core/release-key";
@@ -164,15 +162,7 @@ interface Kept {
   /** Lines let go from the front of `lines` past {@link MAX_LINES}. */
   dropped: number;
   exitCode: number | null;
-  /** The SSH add's hub address as the machine reaches it, for the legacy read. */
-  hubUrl: string;
   install: Install;
-  /**
-   * The step the shipped apps read an SSH add as having failed on, in the
-   * hub's own words (`SshJoinProblem` `step`), where those words are not the
-   * last step line: what the machine's sshd would not do, the key's hand-over.
-   */
-  legacyStep?: string;
   lines: string[];
   run: Run | null;
 }
@@ -330,66 +320,6 @@ const problemOf = (
   return { kind: "step", said: last ?? `it exited with ${exitCode}` };
 };
 
-/** The step an add fails on when `ssh` ended before the remote command said anything. */
-const SIGN_IN_STEP = "signing in over SSH";
-
-/** The last step line in `lines`, without its prefix. */
-const lastStep = (lines: readonly string[]): string | undefined =>
-  lines
-    .findLast((line) => line.startsWith(INSTALL_STEP_PREFIX))
-    ?.slice(INSTALL_STEP_PREFIX.length);
-
-/**
- * Why the hub's own connection did not come up, as the shipped apps read
- * it: the step in the hub's words, each naming the sshd setting and its fix
- * (https://man.openbsd.org/sshd_config.5), else the sign-in.
- */
-const legacyRefusal = (
-  outcome: Extract<TunnelOutcome, { kind: "ended" }>
-): string => {
-  const { refusal } = outcome;
-  switch (refusal?.kind) {
-    case "forwarding":
-      return "forwarding a port on the machine to this hub, which its SSH server refuses: set AllowTcpForwarding yes (or remote) in its sshd_config and restart sshd";
-    case "exposed":
-      return `forwarding a port on the machine to this hub, which its SSH server would open on ${refusal.bound.join(", ")}, not only its loopback: set GatewayPorts no in its sshd_config and restart sshd`;
-    case "held":
-      return `forwarding port ${refusal.port} on the machine to this hub, which another program there holds: stop it, then Retry`;
-    case "failed":
-      return `${refusal.step} (${refusal.said})`;
-    case undefined:
-      return lastStep(outcome.lines) ?? SIGN_IN_STEP;
-    default:
-      unhandled("refusal", refusal);
-  }
-};
-
-/**
- * An SSH add's failure as the shipped apps read it (`SshJoinProblem`), off
- * its exit and its lines as the hub always said it: the download, by curl's
- * exit status; a machine that exited 0 and never came online; else the last
- * step it said, or the sign-in when it said none.
- */
-const legacyProblem = (entry: {
-  exitCode: number | null;
-  install: Install;
-  lines: readonly string[];
-}): SshJoinProblem => {
-  const last = lastStep(entry.lines);
-  const curled = entry.lines.findLast((line) => line.startsWith(CURL_EXIT));
-  if (
-    last?.startsWith(DOWNLOAD_STEP) &&
-    curled !== undefined &&
-    UNREACHED.has(Number(curled.slice(CURL_EXIT.length)))
-  ) {
-    return { kind: "download" };
-  }
-  if (entry.exitCode === 0 && entry.install.machineId) {
-    return { kind: "unregistered" };
-  }
-  return { kind: "step", step: last ?? SIGN_IN_STEP };
-};
-
 export const createInstalls = (deps: InstallsDeps) => {
   const path = joinPath(dirname(deps.dbPath), "installs.json");
   const kept = new Map<string, Kept>();
@@ -502,7 +432,6 @@ export const createInstalls = (deps: InstallsDeps) => {
         lines: [...install.tail],
         dropped: 0,
         exitCode: null,
-        hubUrl: "",
         run: null,
       });
     }
@@ -875,7 +804,6 @@ export const createInstalls = (deps: InstallsDeps) => {
     const said = deps.heard(record);
     if (said !== undefined) {
       take(entry, `${HUB_SAID}${said}`);
-      entry.legacyStep = JOIN_WAIT_STEP;
       end(entry, "failed", {
         kind: "never-online",
         mac: false,
@@ -949,13 +877,11 @@ export const createInstalls = (deps: InstallsDeps) => {
         deps.tunnels.abandon(tunnel.id);
       }
       entry.exitCode = outcome.code;
-      entry.legacyStep = legacyRefusal(outcome);
       end(entry, "failed", tunnelProblem(outcome));
       return;
     }
     install.signedIn = true;
     mark(entry, "path");
-    entry.hubUrl = `http://127.0.0.1:${outcome.port}`;
     take(entry, `${INSTALL_STEP_PREFIX}${CARRY_STEP}${outcome.port}`);
     mark(entry, "key");
     // The build the add leaves the machine on, known before anything is
@@ -967,7 +893,6 @@ export const createInstalls = (deps: InstallsDeps) => {
       if (tunnel.fresh) {
         deps.tunnels.abandon(tunnel.id);
       }
-      entry.legacyStep = OFFER_STEP;
       end(entry, "failed", { kind: "offer", said: offer.refused });
       return;
     }
@@ -978,13 +903,16 @@ export const createInstalls = (deps: InstallsDeps) => {
       if (tunnel.fresh) {
         deps.tunnels.abandon(tunnel.id);
       }
-      entry.legacyStep = KEY_STEP;
       end(entry, "failed", { kind: "key", said: unkept });
       return;
     }
     install.keys.machine = true;
     changed();
-    entry.exitCode = yield* session(entry, null, installCommand(entry.hubUrl));
+    entry.exitCode = yield* session(
+      entry,
+      null,
+      installCommand(`http://127.0.0.1:${outcome.port}`)
+    );
     // A machine already joined over this connection installs nothing new and
     // says no `joined as`: it is the machine the connection was held for.
     install.machineId ??= tunnel.machineId;
@@ -1097,7 +1025,7 @@ export const createInstalls = (deps: InstallsDeps) => {
   /**
    * A start made from the draft the window shows (its `stamp`): the draft
    * is used up, and that page's edits stamped before the start are passed
-   * over. Any other start (a retry, a shipped app's add) leaves the
+   * over. Any other start (a retry) leaves the
    * person's draft as it is.
    */
   const useDraft = (stamp: DraftStamp | undefined): void => {
@@ -1170,7 +1098,6 @@ export const createInstalls = (deps: InstallsDeps) => {
       lines: [],
       dropped: 0,
       exitCode: null,
-      hubUrl: "",
       run: null,
     };
     kept.set(install.id, entry);
@@ -1219,7 +1146,6 @@ export const createInstalls = (deps: InstallsDeps) => {
       lines: [],
       dropped: 0,
       exitCode: null,
-      hubUrl: "",
       run: null,
     };
     kept.set(install.id, entry);
@@ -1391,8 +1317,6 @@ export const createInstalls = (deps: InstallsDeps) => {
     entry.lines = [];
     entry.dropped = 0;
     entry.exitCode = null;
-    entry.hubUrl = "";
-    entry.legacyStep = undefined;
     console.log(`[installs] ${id}: retried`);
     launchSsh(entry, trust);
     changed();
@@ -1418,61 +1342,13 @@ export const createInstalls = (deps: InstallsDeps) => {
     return true;
   };
 
-  /** Projected as the shipped apps read an SSH add (`GET /api/machines/ssh/:id`). */
-  const job = (id: string): SshJoinJob | undefined => {
-    const entry = kept.get(id);
-    if (entry?.install.route !== "ssh") {
-      return;
-    }
-    const { install } = entry;
-    const problem = ((): SshJoinProblem | null => {
-      const { problem: said } = install;
-      // The kinds the shipped apps know by name; every other is a step, in the hub's words.
-      if (!said) {
-        return null;
-      }
-      if (said.kind === "unreachable") {
-        return { kind: "unreachable", detail: said.detail };
-      }
-      if (said.kind === "host-key" || said.kind === "download") {
-        return { kind: said.kind };
-      }
-      return entry.legacyStep
-        ? { kind: "step", step: entry.legacyStep }
-        : legacyProblem(entry);
-    })();
-    return {
-      id: install.id,
-      target: install.target,
-      port: install.port,
-      hubUrl: entry.hubUrl,
-      lines: entry.lines,
-      exitCode: entry.exitCode,
-      machineId: install.machineId,
-      problem,
-      state: (
-        {
-          running: "running",
-          failed: "failed",
-          lost: "failed",
-          stopped: "stopped",
-          joined: "done",
-        } as const
-      )[install.state],
-    };
-  };
-
   return {
     read,
-    job,
     startSsh,
     startCommand,
     stop,
     retry,
     remove,
-    /** The SSH add of `target` on `port` that runs now: the shipped apps' refusal names it. */
-    runningFor: (target: string, port: number | null) =>
-      runningFor(target, port)?.install,
     output: (id: string): InstallOutput | undefined => {
       const entry = kept.get(id);
       return entry

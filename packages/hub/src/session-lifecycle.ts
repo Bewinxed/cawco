@@ -4,9 +4,9 @@ import { traitsOf } from "@cawco/core/harness/traits";
 import {
   deletesSession,
   type InstanceRow,
-  type NamedStop,
   type SessionCustody,
   type SessionEndIntent,
+  type StopPayload,
 } from "@cawco/core/protocol";
 import type { DbShape } from "./db";
 
@@ -31,7 +31,7 @@ const DELETE_TOLD_AFTER = 4;
 
 export const createSessionLifecycle = (ports: {
   db: DbShape;
-  send: (machineId: string, payload: NamedStop) => boolean;
+  send: (machineId: string, payload: StopPayload) => boolean;
   restore: (row: InstanceRow) => void;
   deleteTranscript: (row: InstanceRow) => Promise<boolean>;
   /**
@@ -113,7 +113,7 @@ export const createSessionLifecycle = (ports: {
   const claimedBeside = (
     row: OwnedRow,
     rows: readonly OwnedRow[]
-  ): Pick<NamedStop, "claimedSessionIds"> => {
+  ): Pick<StopPayload, "claimedSessionIds"> => {
     if (traitsOf(row.harness).custody !== "server") {
       return {};
     }

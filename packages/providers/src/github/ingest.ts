@@ -109,7 +109,7 @@ const GITHUB_STREAMS = [
   "issueEvents",
   "discussions",
 ] as const;
-export type GitHubStream = (typeof GITHUB_STREAMS)[number];
+type GitHubStream = (typeof GITHUB_STREAMS)[number];
 
 /** Where one stream's read stands: its ETag and its mark. */
 export interface GitHubStreamCursor {

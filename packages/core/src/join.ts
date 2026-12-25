@@ -10,13 +10,6 @@
 export const INSTALL_STEP_PREFIX = "cawco-install: ";
 
 /**
- * The header a refused SSH add's answer (409) names the add already running
- * for that target in: its id, which `GET /api/machines/ssh/:id` reads, so the
- * dialog shows that add's progress rather than starting another.
- */
-export const SSH_ADD_RUNNING_HEADER = "x-cawco-ssh-add";
-
-/**
  * The step the install says as its agent is up and it waits for the hub to
  * list the machine (cli await-joined.ts): the last step of every join, so a
  * join that never comes online is named by it.
@@ -47,67 +40,4 @@ export interface JoinInfo {
   hubHostname: string;
   /** The public key the hub's SSH adds sign in with, or null when it has none. */
   sshPublicKey: string | null;
-}
-
-/**
- * Why an SSH add failed. The wording is the dashboard's; the hub only says
- * which case it is, decided by what it measured (a TCP connect's errno, the
- * host keys compared, the remote command's own step lines), never by ssh's
- * words. A sign-in ssh refused is the `step` it stopped on, ssh's words
- * shown below it: ssh exits 255 for every failure of its own.
- */
-export type SshJoinProblem =
-  /** The machine's host key is not one the hub knows it by (ssh-keyscan against ssh-keygen -F). */
-  | { kind: "host-key" }
-  /**
-   * The hub's TCP connect to that address and port failed, or the name did
-   * not resolve: `detail` says which, by its errno.
-   */
-  | { kind: "unreachable"; detail: string }
-  /** SSH got in, but the machine's `curl` of the script through the hub's connection failed. */
-  | { kind: "download" }
-  /** A step of the install script or `cawco join` failed. */
-  | { kind: "step"; step: string }
-  /** Everything ran, but the hub never saw the machine come online. */
-  | { kind: "unregistered" };
-
-/** A password add's refusal as the shipped apps read it (TestFlight 20261018): the hub no longer sends one. */
-interface SshPasswordProblem {
-  asked: boolean;
-}
-
-/** `GET /api/machines/ssh/:id`: one SSH add, as the hub holds it in memory. */
-export interface SshJoinJob {
-  exitCode: number | null;
-  /**
-   * The hub as the machine reaches it, `http://127.0.0.1:<port>`: the port on
-   * its loopback the hub's connection carries to the hub. Empty until that
-   * connection is up.
-   */
-  hubUrl: string;
-  id: string;
-  /**
-   * Everything the SSH session printed, stdout and stderr in arrival order.
-   * A step line ({@link INSTALL_STEP_PREFIX}) means it has signed in: the
-   * remote command prints one before anything else it does.
-   */
-  lines: string[];
-  /** From the `joined as` line, once it has been printed. */
-  machineId: string | null;
-  /**
-   * Never sent: declared while an installable app reads it (TestFlight
-   * 20261018), as the wire check (hub scripts/openapi.ts) counts a property
-   * gone from the schema as gone from what that app receives. A password ssh
-   * refused is the sign-in `step` now, in ssh's words. It goes once no
-   * installable app reads it.
-   */
-  passwordProblem?: SshPasswordProblem;
-  port: number | null;
-  problem: SshJoinProblem | null;
-  /**
-   * `done` means the script exited 0 and the hub has the machine online;
-   * `stopped`, that the person stopped it and its `ssh` is gone.
-   */
-  state: "running" | "failed" | "done" | "stopped";
-  target: string;
 }

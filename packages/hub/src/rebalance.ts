@@ -650,7 +650,6 @@ export const createRebalancer = (deps: RebalancerDeps) => {
       const group = groups.get(from.id) ?? {
         from: namedAccount(from, db.accounts.list()),
         moved: [],
-        continued: 0,
         waiting: [],
       };
       const context = tokens.get(row.id) ?? row.contextTokens;
@@ -686,7 +685,6 @@ export const createRebalancer = (deps: RebalancerDeps) => {
       at,
       came: named,
       machine: ports.machineName(cameOn.machineId),
-      running: [],
       held,
     });
   };

@@ -112,8 +112,8 @@ export interface BlockMetadata {
   handoffKind?: "handoff" | "start" | "delegate";
   /**
    * A `ui.system_note` that is a notice of the harness's in the user's role,
-   * typed where its normaliser read it: what a reader draws it from, never
-   * its `content`, which keeps its words for the shipped app.
+   * typed where its normaliser read it. Its `content` keeps its words, which
+   * the transcript's rows read (dashboard rows.ts `parseHarnessNote`).
    */
   harnessNote?: import("./session-messages").HarnessNote;
   hookName?: string;
