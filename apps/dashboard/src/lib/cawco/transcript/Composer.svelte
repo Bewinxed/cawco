@@ -386,11 +386,9 @@
   );
 
   /**
-   * Send is off: nothing to send and nothing to stop. Written as it changes
-   * (`written`); drawn by the server as it stands when the composer is
-   * made, so the page's first write changes nothing: written only once the
-   * page ran, Send stood lifted in the first paint and its lift faded as
-   * the page hydrated.
+   * Send is off: nothing to send and nothing to stop. In the template, so
+   * the server draws it as it stands and it is never lifted in the first
+   * paint, its lift fading as the page hydrates.
    */
   const sendOff = (): boolean =>
     !(busy || sender.pending || (draft.hasContent && !draft.unready));
@@ -523,13 +521,6 @@
     sendError: () => sendError,
     sending: () => sending,
   });
-  /** Send as the composer is first drawn, kept: what the server draws it at and the page hydrates (`sendOff`). */
-  let sendOffDrawn: boolean | undefined;
-  const sendOffFirst = (): boolean => {
-    sendOffDrawn ??= sendOff();
-    return sendOffDrawn;
-  };
-
   /**
    * Tab adds the most likely suggestion chip, Shift+Tab all of them — only
    * while chips are shown and nothing is selected, so Tab keeps moving focus
@@ -2242,8 +2233,7 @@
                 "group/stop select-none hitbox pointer-coarse:hitbox:touch-area",
             })}
             title={action}
-            disabled={sendOffFirst()}
-            {@attach written("disabled", sendOff)}
+            disabled={sendOff()}
             onclick={whileIdle(() => sender.pending, onaction)}
             type="button"
           >
