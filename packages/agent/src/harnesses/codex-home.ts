@@ -2,8 +2,9 @@
  * The Codex homes CawCo keeps: one per account (`CODEX_HOME`, core
  * `codexAccountHome`), each signed in by Codex itself, and the one thread
  * store every home on the machine shares (core `codexStoreDir`). What goes
- * in each home is CawCo's own config: no file of the person's `~/.codex` is
- * read or written.
+ * in each home is CawCo's own config, and what the person's own Codex rules
+ * forbid or ask about ({@link keepOwnRules}): nothing else of their
+ * `~/.codex` is read, and nothing there is written.
  *
  * Codex's own sign-in (the owner's pick, 2026-11-17): a ChatGPT account
  * signs in with Codex's device code (`account/login/start
@@ -23,6 +24,7 @@
  */
 import { existsSync, readdirSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import type {
   ProviderSigninChallenge,
@@ -181,6 +183,68 @@ const linkSkills = (home: string): Promise<void> =>
 export const linkFleetSkills = (home: string): Promise<void> =>
   serial(home, () => linkSkills(home));
 
+/** What names each file {@link keepOwnRules} writes, before the name of the person's own. */
+const OWN_RULES = "yours-";
+
+/**
+ * A rules file of the person's (`text`) as a CawCo session runs under it:
+ * each command and address it forbids or asks about, and none it allows, as
+ * what they let their own `codex` run unasked is no word on a CawCo mode.
+ * Codex reads the file itself, as the body of a Starlark function whose rule
+ * calls pass through one that leaves an `allow` out: the decision is each
+ * rule's by name, or `prefix_rule`'s second argument and `network_rule`'s
+ * third (codex 0.180.0).
+ */
+const heldRules = (
+  text: string
+): string => `def _yours(prefix_rule, network_rule):
+    pass
+${text.replaceAll(/^(?=.*\S)/gmu, "    ")}
+
+def _held(rule, decides):
+    def held(*args, **named):
+        said = args[decides] if len(args) > decides else "allow"
+        if named.get("decision", said) != "allow":
+            rule(*args, **named)
+    return held
+
+_yours(_held(prefix_rule, 1), _held(network_rule, 2))
+`;
+
+/**
+ * The person's own Codex rules (`rules/*.rules` in their Codex home), kept in
+ * force in `home`, which Codex reads in place of theirs: a command they
+ * forbade is refused in every mode, and one they ask about reaches them, in
+ * Bypass too (codex-session.ts `HELD_BACK_ONLY`). Written again at each
+ * launch, one file for each of theirs, and gone with theirs.
+ */
+const keepOwnRules = async (home: string): Promise<void> => {
+  const own = join(
+    process.env.CODEX_HOME ?? join(homedir(), ".codex"),
+    "rules"
+  );
+  const rules = join(home, "rules");
+  const theirs = existsSync(own)
+    ? readdirSync(own).filter((name) => name.endsWith(".rules"))
+    : [];
+  const kept = new Set(theirs.map((name) => `${OWN_RULES}${name}`));
+  const stale = existsSync(rules)
+    ? readdirSync(rules).filter(
+        (name) => name.startsWith(OWN_RULES) && !kept.has(name)
+      )
+    : [];
+  await Promise.all([
+    ...stale.map((name) => rm(join(rules, name), { force: true })),
+    ...theirs.map(async (name) =>
+      writeStateFile(
+        join(rules, `${OWN_RULES}${name}`),
+        heldRules(await readFile(join(own, name), "utf8")),
+        { mode: 0o600 }
+      )
+    ),
+  ]);
+};
+
 /**
  * CawCo's settings in a home's `config.toml`, over what Codex itself wrote
  * there (its trust of each folder, its hooks' trust): analytics and the
@@ -221,8 +285,9 @@ export interface HomeLaunch {
 
 /**
  * Account `accountId`'s Codex home, ready for an app-server to start in:
- * made, linked to the shared thread store and the fleet's skills and rules,
- * its `config.toml` and `environments.toml` written. Returns the home.
+ * made, linked to the shared thread store and the fleet's skills, the
+ * person's own rules kept in it, its `config.toml` and `environments.toml`
+ * written. Returns the home.
  */
 export const prepareHome = (
   accountId: string,
@@ -235,6 +300,7 @@ export const prepareHome = (
     await makeFolder(join(store, "db"));
     await linkTo(join(home, "sessions"), join(store, "sessions"));
     await linkSkills(home);
+    await keepOwnRules(home);
     const configPath = join(home, "config.toml");
     const held = await readToml(configPath);
     const config = { ...held, ...CAWCO_CONFIG };

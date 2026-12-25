@@ -272,6 +272,7 @@ import {
   retireV1Plugins,
   writePlugin,
 } from "./opencode-plugin";
+import { CAWCO_ASKS, CAWCO_DENIES, type OpencodeRule } from "./opencode-rules";
 import {
   isV1,
   launchOf,
@@ -287,7 +288,6 @@ import {
   forgetBackground,
   NO_SESSION,
   NO_WORKFLOW_SKILLS,
-  type OpencodeRule,
   OpencodeSession,
   opencodeCatalog,
   opencodeDenyRules,
@@ -374,30 +374,13 @@ const USER_LAYER_WRITES = {
 };
 
 /**
- * OpenCode's own tools that start, steer, stop or read another session of
- * its server (`opencode.session.*`; create, prompt and interrupt on by
- * default since 2.6.0). A server holds every session of the machine on one
- * account, so a workspace's session would act through one no boundary holds,
- * and a session started so is none of CawCo's. Work goes to CawCo's
- * delegates, and a message to another session through its `handoff`. Its
- * `move` and `rename` act on the session itself, and CawCo's plugin refuses
- * them another (opencode-plugin-module.ts `ownSessionOnly`).
- */
-const CROSS_SESSION_TOOLS = [
-  "opencode_session_create",
-  "opencode_session_prompt",
-  "opencode_session_interrupt",
-  "opencode_session_search",
-  "opencode_session_read",
-] as const;
-
-/**
  * The static policy every server is launched with
  * (`OPENCODE_CONFIG_CONTENT`), in 2.0's native shape: ask before a shell
- * command or an edit (`write` and `patch` ask as `edit`), never run a `wf-*`
+ * command or an edit (`write` and `patch` ask as `edit`), beside which the
+ * person's own rules keep their force (opencode-rules.ts), never run a `wf-*`
  * skill, no built-in web fetch or search: fleet policy is the Firecrawl
  * and Exa MCP servers, and none of the tools that reach other sessions
- * ({@link CROSS_SESSION_TOOLS}). 2.0 starts from allowing everything and the
+ * ({@link CAWCO_DENIES}). 2.0 starts from allowing everything and the
  * last rule that matches decides (opencode.ai/v2/docs/permissions).
  *
  * Its automations are off (`automations`, on by default since 2.4.0): a
@@ -410,18 +393,7 @@ const CROSS_SESSION_TOOLS = [
  */
 const STATIC_POLICY = {
   automations: false,
-  permissions: [
-    ...OPENCODE.tools.shell.map(
-      (action) => ({ action, resource: "*", effect: "ask" }) as const
-    ),
-    { action: "edit", resource: "*", effect: "ask" },
-    NO_WORKFLOW_SKILLS,
-    ...[
-      ...OPENCODE.tools.fetch,
-      ...OPENCODE.tools.search,
-      ...CROSS_SESSION_TOOLS,
-    ].map((action) => ({ action, resource: "*", effect: "deny" }) as const),
-  ],
+  permissions: [...CAWCO_ASKS, NO_WORKFLOW_SKILLS, ...CAWCO_DENIES],
 } as const;
 
 /** The launch flag naming the plugin version a server loads. */
