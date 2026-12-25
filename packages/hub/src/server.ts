@@ -683,6 +683,7 @@ import { createProjectEdits } from "./project-edit";
 import {
   changeFolderFiles,
   YOU as FOLDER_YOU,
+  filesThere,
   folderFileNames,
   folderFilePaths,
   folderHistory,
@@ -5998,17 +5999,14 @@ export const createServer = (
     for (const name of names) {
       detach(
         (async () => {
-          const left = await Promise.all(
-            pageSourcePaths(name).map((path) => folderText(projectId, path))
-          );
-          const refused = left.find((text) => text instanceof ElysiaStatus);
-          if (refused instanceof ElysiaStatus) {
+          const left = await filesThere(projectId, pageSourcePaths(name));
+          if (left instanceof ElysiaStatus) {
             console.warn(
-              `[a project page whose source left its folder] failed: ${refused.response.detail}`
+              `[a project page whose source left its folder] failed: ${left.response.detail}`
             );
             return;
           }
-          if (left.every((text) => text === undefined)) {
+          if (left.length === 0) {
             artifacts.sourceGone(projectId, name);
             decisionsChanged(projectId);
           }

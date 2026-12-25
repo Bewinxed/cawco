@@ -56,6 +56,7 @@ import {
 } from "@cawco/core/house-faces";
 import { CARDS_HOST } from "@cawco/core/house-root";
 import { blockFile, programLibraryOf } from "@cawco/core/inline-blocks";
+import { nulIn } from "@cawco/core/nul";
 import { listWithin, TOOL_ANSWER_CHARS } from "@cawco/core/prompt-budget";
 import { type PageLinks, programReferences } from "@cawco/core/reference-faces";
 import { unhandled } from "@cawco/core/unhandled";
@@ -719,6 +720,12 @@ const checkProgram = (
       block
         ? transcriptWords.blockTooLarge(kib, PROGRAM_MAX / 1024)
         : `The program is ${kib} KiB; a decision page's is ${PROGRAM_MAX / 1024} KiB at most. Split the page.`,
+    ]);
+  }
+  const nul = nulIn(program);
+  if (nul) {
+    return programRefusal("program-nul", [
+      `The program holds a NUL character at ${nul}, which no page can show. Take it out.`,
     ]);
   }
   if (program.includes(CLOUD_MARKER)) {
