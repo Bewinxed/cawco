@@ -38,10 +38,11 @@
  * - **The wake** is the hub's word under {@link STEP_WAIT_ORIGIN}, an
  *   own-work word (hub-words.ts): it runs while the session waits on its own
  *   work (an open step wait sets `wakesItself` as its turn ends), cold or
- *   not, and waits as a note once the person has stopped it. A session over
- *   its token cap goes on from a summary first, the wake riding its
- *   continuation's opening, as a trigger does (triggers.ts `liveOwner`). A
- *   wake reaching a session mid-turn is folded into that turn on every
+ *   not, and waits as a note once the person has stopped it. However full
+ *   its context, the session itself takes it and its harness compacts it at
+ *   its own limit: the token cap is a standing session's, woken by a thing
+ *   it hears of (triggers.ts `liveOwner`), never its own work's. A wake
+ *   reaching a session mid-turn is folded into that turn on every
  *   harness (pi and Codex steer it in, OpenCode's inbox delivers it).
  * - **Ended with the work.** A work item's session's waits end with the
  *   item and wake nothing ({@link StepWaits.endWith}): `finish_item` names
@@ -70,11 +71,6 @@ import { sessionWord } from "./session-word";
 import type { TaskEvent, Tasks } from "./tasks";
 
 export interface StepWaitsDeps {
-  /** A session over its token cap goes on from a summary, `text` riding its opening: why it could not, or nothing (server.ts `continueOwner`). */
-  readonly continueWith: (
-    row: InstanceRow,
-    said: { name: string; note: string; text: string }
-  ) => Promise<string | undefined>;
   readonly db: Pick<
     DbShape,
     | "artifacts"
@@ -88,8 +84,6 @@ export interface StepWaitsDeps {
   /** The one send path (sends.ts `deliverSend`), which follows a continued session to the one its work goes on in. */
   readonly deliver: (envelope: ReturnType<typeof sessionWord>) => unknown;
   readonly lifetime: Pick<HubLifetimeShape, "fork">;
-  /** Why a session is over its token cap, or nothing (server.ts `sessionOverCap`). */
-  readonly overCap: (row: InstanceRow) => Promise<string | undefined>;
   /** A session's plan was changed here: its followers are told (plans.ts `changed`). */
   readonly planChanged: (instanceId: string) => void;
   /** A session's steps now, each in its record's words (plans.ts `stepsNow`). */
@@ -265,29 +259,12 @@ export const createStepWaits = (deps: StepWaitsDeps) => {
     };
   };
 
-  /** Hands one owed wake to the send path, once; a session over goes unwoken, one over its cap goes on from a summary first. */
-  const sendWake = Effect.fnUntraced(function* (wake: PlanWakeRow) {
+  /** Hands one owed wake to the send path, once; a session over goes unwoken. */
+  const sendWake = (wake: PlanWakeRow): void => {
     const [row] = db.getInstancesByIds([wake.instanceId]);
     if (!row || OVER_STATUSES.has(row.status)) {
       db.planWakeSent(wake.id);
       return;
-    }
-    const over = yield* Effect.promise(() => deps.overCap(row));
-    if (over) {
-      const refused = yield* Effect.promise(() =>
-        deps.continueWith(row, {
-          name: `plan waits ${shortId(wake.id)}`,
-          note: noticeWords.planWaitsEnded(wake.ends),
-          text: wake.words,
-        })
-      );
-      if (refused === undefined) {
-        db.planWakeSent(wake.id);
-        return;
-      }
-      console.info(
-        `[step-waits] ${shortId(row.id)} is over its cap and could not go on from a summary (${refused}): its wake goes to it as it is`
-      );
     }
     const envelope = sessionWord(row, wake.words, {
       kind: "system",
@@ -297,7 +274,7 @@ export const createStepWaits = (deps: StepWaitsDeps) => {
     envelope.payload.message.uuid = wake.id;
     deps.deliver(envelope);
     db.planWakeSent(wake.id);
-  });
+  };
 
   /** Every owed wake, oldest first, one after another. */
   const sendOwed = (): void => {
@@ -307,7 +284,11 @@ export const createStepWaits = (deps: StepWaitsDeps) => {
     }
     deps.lifetime.fork(
       "step waits sent",
-      Effect.forEach(owed, sendWake, { discard: true })
+      Effect.sync(() => {
+        for (const wake of owed) {
+          sendWake(wake);
+        }
+      })
     );
   };
 
