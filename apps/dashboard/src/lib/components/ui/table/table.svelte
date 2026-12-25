@@ -95,6 +95,12 @@
     /** A column on its end edge: a figure's, and a row's trailing action. */
     edge: { end: "text-end" },
     /**
+     * What a column holds in place of words: a `box` to tick, whose ring and
+     * shadow stand past its own edge, so its cells never clip as a ledger's
+     * words do.
+     */
+    holds: { box: "in-data-[layout=ledger]:overflow-visible" },
+    /**
      * Where a cell's content stands in a row taller than its own: on the
      * row's first line, for a ledger whose cells can wrap under their
      * first line (a refusal under a row's state), so every cell's first

@@ -78,6 +78,7 @@
   type TableCellFold = VariantProps<typeof tableCellVariants>["fold"];
   type TableCellSettle = VariantProps<typeof tableCellVariants>["settle"];
   type TableCellSize = VariantProps<typeof tableCellVariants>["size"];
+  type TableCellHolds = VariantProps<typeof tableCellVariants>["holds"];
   type TableCellCard = VariantProps<typeof tableCellVariants>["card"];
 </script>
 
@@ -95,6 +96,7 @@
     fold,
     settle,
     size,
+    holds,
     inCard,
     children,
     ...restProps
@@ -105,6 +107,7 @@
     fold?: TableCellFold;
     settle?: TableCellSettle;
     size?: TableCellSize;
+    holds?: TableCellHolds;
     /** What it is in the phone card (`tableColumn.card`). */
     inCard?: TableCellCard;
   } = $props();
@@ -120,7 +123,7 @@
      blocks. -->
 <td
   class={cn(
-    tableCellVariants({ variant, rule, edge, settle, size }),
+    tableCellVariants({ variant, rule, edge, settle, size, holds }),
     card,
     fold && tableColumn.fold[fold],
     inCard && tableColumn.card[inCard],
