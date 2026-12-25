@@ -15,7 +15,8 @@
    * host's Setup), so both read and write the same picks. It holds no
    * state of its own and reaches no store: each change goes to `onaim` and
    * `onstages`, which keep it on the setup page (`aim`, `stages`, hub
-   * setup.ts).
+   * setup.ts). An aim left empty is not drawn; one emptied to be written
+   * afresh is, while the person is in it.
    *
    * Each column carries `data-share="stage:<name>"`, so on Set up the
    * board's column of the same stage lands from it (motion/share): one
@@ -68,6 +69,23 @@
   /** Every row past a phone: one height, at least a whole stage's (88px = 22 * 4px). */
   const ROWS = "minmax(calc(var(--spacing) * 22), 1fr)";
   let grid = $state<HTMLElement>();
+  let aimField = $state<HTMLTextAreaElement | null>(null);
+  /** The person is in the aim's field. */
+  let inAim = $state(false);
+  /** A pointer is down: what it pressed keeps its place until its click. */
+  let pressing = false;
+
+  /** The person may have left the aim: not where the window alone lost the focus, which gives it back to the field. */
+  function leaveAim() {
+    // After the click of the press that took the focus.
+    setTimeout(() => {
+      // The setup page draws this in a shadow root, whose host is all the document names.
+      const root = aimField?.getRootNode();
+      inAim &&=
+        (root instanceof ShadowRoot || root instanceof Document) &&
+        root.activeElement === aimField;
+    });
+  }
 
   /** A new stage stands before the first closed one (done, dropped): in view, its name taking the caret. */
   async function add() {
@@ -93,7 +111,21 @@
   }
 </script>
 
-{#if aim}
+<svelte:window
+  onpointercancel={() => {
+    pressing = false;
+    leaveAim();
+  }}
+  onpointerdowncapture={() => {
+    pressing = true;
+  }}
+  onpointerup={() => {
+    pressing = false;
+    leaveAim();
+  }}
+/>
+
+{#if aim || inAim}
   <!-- What it is for, named over it in the meta role: the label says it is
        a field of its own to change, and its box stands on the column's
        edges with the stages. -->
@@ -105,7 +137,16 @@
       id="{uid}-aim"
       look="prose"
       measure="column"
+      onblur={() => {
+        if (!pressing) {
+          leaveAim();
+        }
+      }}
+      onfocus={() => {
+        inAim = true;
+      }}
       oninput={(event) => onaim(event.currentTarget.value)}
+      bind:ref={aimField}
       value={aim}
     />
   </div>
