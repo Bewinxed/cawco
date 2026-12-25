@@ -1,4 +1,4 @@
-/** The hub's words on the sessions started during an update's trial that was rolled back (hub db/undone-trial.ts). */
+/** The hub's words on what went on during an update's trial that was rolled back (hub db/undone-trial.ts). */
 
 const sessions = (count: number): string =>
   count === 1 ? "1 session" : `${count} sessions`;
@@ -15,6 +15,24 @@ export const trialWords = {
     { ended, kept }: { ended: number; kept: number }
   ) =>
     `the update to ${version} was undone: ${sessions(kept)} started during it kept, ${sessions(ended)} stopped`,
+  /** What the sessions that were there before it did in it, in rows. */
+  workTaken: (
+    version: string,
+    {
+      added,
+      changed,
+      gone,
+      left,
+    }: { added: number; changed: number; gone: number; left: number }
+  ) =>
+    `what sessions did during the update to ${version} was kept: ${added} rows added, ${changed} changed, ${gone} taken away${left > 0 ? `, and ${left} this version can't read left as they were` : ""}`,
+  /** Why what they did, or their credentials, could not be kept. */
+  notTaken: {
+    credentials: (version: string, why: string) =>
+      `the credentials sessions were given during the update to ${version} were not kept, so each started again in it stops, and goes on at its next message: ${why}`,
+    work: (version: string, why: string) =>
+      `what sessions did during the update to ${version} was not kept: ${why}`,
+  },
   lost: (file: string, ids: readonly string[]) =>
     `${sessions(ids.length)} started during it couldn't be read at all, and may run on: ${ids.join(", ")}. Their rows are in ${file}`,
   failed: (why: string) =>
