@@ -12,6 +12,7 @@
  * value the generated file copies from it is written there instead.
  */
 
+import { isUtf8 } from "node:buffer";
 import { readFileSync } from "node:fs";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 import { tuneWords as words } from "@cawco/core/words/tune";
@@ -115,16 +116,24 @@ export type Place =
   | {
       abs?: undefined;
       built: Built | null;
-      code: "built" | "outside";
+      code: "built" | "encoding" | "outside";
       said: string;
     };
+
+/**
+ * Whether file `abs`, read as `text`, holds bytes that are no UTF-8, which
+ * Tune reads and writes every file in. Each reads as U+FFFD, and a write of
+ * the whole text would put that in place of the letter it was.
+ */
+export const isOtherwiseEncoded = (abs: string, text: string): boolean =>
+  text.includes("\uFFFD") && !isUtf8(readFileSync(abs));
 
 /**
  * Where a write into `file` (from the toolchain root `root`, or absolute)
  * would go, read with `read` (null where it can't be): the project's own
  * file, or why it is none: generated ({@link builtOf}), whose next build
  * undoes the write, wherever it stands; outside the project, a package's
- * or missing. The one rule the trace offers a write by and the keep writes
+ * or missing; or in another encoding ({@link isOtherwiseEncoded}). The one rule the trace offers a write by and the keep writes
  * by, so a place the keep refuses is never offered.
  */
 export function placeIn(
@@ -138,10 +147,15 @@ export function placeIn(
   if (built) {
     return { built, code: "built", said: builtWords(root, abs, built) };
   }
-  return text === null ||
+  if (
+    text === null ||
     relative(root, abs).startsWith("..") ||
     abs.includes(NODE_MODULES)
-    ? { built: null, code: "outside", said: words.outside(file) }
+  ) {
+    return { built: null, code: "outside", said: words.outside(file) };
+  }
+  return isOtherwiseEncoded(abs, text)
+    ? { built: null, code: "encoding", said: words.encoding(file) }
     : { abs };
 }
 
