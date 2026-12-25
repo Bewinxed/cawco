@@ -366,7 +366,7 @@ const ereLiteral = (text: string): string =>
  * expression over the whole command, its group 1 the file: ` && pwd -P >|
  * <CLAUDE_CODE_TMPDIR>/claude-<id>-cwd`, the file the CLI reads the
  * session's next working directory from once the command succeeded. The CLI
- * quotes the file only when it needs it (2.1.302: `&& pwd -P >|
+ * quotes the file only when it needs it (2.1.302 to 2.1.358: `&& pwd -P >|
  * /…/claude-6a33-cwd`), so both forms are taken; its id is four hex digits,
  * a Bash call's with a tag after it (`${Yt}-${Dn}`). The temp root is the
  * workspace's own (state.ts `Boundary.claudeTmp`), read only inside, so the

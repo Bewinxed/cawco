@@ -9,7 +9,7 @@
  * session into a new session file", sdk.d.ts 0.3.337), and the fork is from
  * then on a stored conversation its CLI resumes, as OpenCode's, pi's and
  * Codex's are. The model is asked with the same messages either way
- * (compared on 2.1.345: a fork at the end and at an earlier message, its
+ * (compared on 2.1.358: a fork at the end and at an earlier message, its
  * origin at rest and mid-turn).
  *
  * Run on the agent's stores thread (stores/ops.ts): the origin's transcript

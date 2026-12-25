@@ -17,7 +17,8 @@
  * byte (hub tool-call-keys.ts), so the call runs once and its one answer
  * reaches the session.
  *
- * Measured against Claude Code 2.1.345 and an HTTP MCP server (2026-12-17):
+ * Measured against Claude Code 2.1.345 and an HTTP MCP server (2026-12-17),
+ * the 503 and the primed stream again on 2.1.358:
  * a 503 with `Retry-After` and a connection dropped before the answer each
  * fail the call at once; a stream primed this way and dropped is asked for
  * again after `retry` ms and answered, a reconnect waited on for 20 s
