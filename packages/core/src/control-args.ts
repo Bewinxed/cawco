@@ -833,6 +833,7 @@ const SCHEMAS = {
       object({
         file: optional(text),
         files: optional(texts),
+        kept: optional(boolean()),
         opening: optional(boolean()),
       }),
     ]),

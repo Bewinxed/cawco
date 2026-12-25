@@ -5655,7 +5655,7 @@ export const createServer = (
       await uiMocksMoments.beforeStage(at);
       const staged = await onStage(at, STAGE_ENSURE, (ref) => [
         ref,
-        files ? { file, files, opening } : file,
+        files ? { file, files, kept: uiMocksMoments.kept(at), opening } : file,
       ]);
       if (staged instanceof ElysiaStatus) {
         return staged;

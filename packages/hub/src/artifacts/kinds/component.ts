@@ -834,7 +834,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     if (asked.length === 0) {
       return problem(400, {
         code: "artifact-sheet-file-none",
-        detail: `A design graph takes file: on the person's graph each story they judge, path:Story in the .stories.ts beside its component (a list, in the order they step through them); on your reading (reading: true), whole states files. Example: ${COMPONENT_EXAMPLE}.`,
+        detail: `A design graph takes file: on the person's graph each story they judge, path:Story in a .stories.ts (a list, in the order they step through them); on your reading (reading: true), whole states files. Example: ${COMPONENT_EXAMPLE}.`,
       });
     }
     const misfit = canvasProblem(

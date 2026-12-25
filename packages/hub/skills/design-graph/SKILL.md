@@ -5,7 +5,7 @@ description: "Builds a design on CawCo's design graph, the panel artifact kind \
 
 # Design graph
 
-The **design graph** is the project's real component or screen, mounted live by the project's own toolchain (its **stage**) and opened by `artifact_create` with `kind: "component"`. Each story of a **states file** (`<Component>.stories.ts`, CSF 3, beside the component) is a frame, drawn again in every interaction state its CSS has a rule for (hover, focus, pressed). The panel's faces are States, Map, Animation and Dials; its View sets width, colour scheme and reduced motion. Every tool answers from the stage's **report** of what it drew.
+The **design graph** is the project's real component or screen, mounted live by the project's own toolchain (its **stage**) and opened by `artifact_create` with `kind: "component"`. Each story of a **states file** (`<Component>.stories.ts`, CSF 3, where the project keeps them: beside the component when its git tracks states files, else in `.cawco/ui-mocks`, `references/stack.md`) is a frame, drawn again in every interaction state its CSS has a rule for (hover, focus, pressed). The panel's faces are States, Map, Animation and Dials; its View sets width, colour scheme and reduced motion. Every tool answers from the stage's **report** of what it drew.
 
 The `show` skill comes first: its step 1 names the ask, and its three parts (directions, states, dials) are what this skill builds. Which stack has a stage is `references/stack.md`. A design folder (no project behind it, a stack with no stage, a throwaway idea) follows `references/html.md` in place of the steps below, and `references/page-store.md` when its page keeps state or reads files.
 
