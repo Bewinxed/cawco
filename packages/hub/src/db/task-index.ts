@@ -85,6 +85,8 @@ export interface TaskIndexDb {
   readonly dropTaskIndex: (projectId: string, paths: string[]) => void;
   /** Files or refreshes rows of a project's task index, each by its file's path, its lists with it. */
   readonly putTaskIndex: (rows: TaskIndexRow[]) => void;
+  /** The files that claim task `id` (`tsk-12`), by path: one, unless two carry its number. An indexed lookup. */
+  readonly taskClaims: (projectId: string, id: string) => string[];
   /** The content hash the task file at `path` is indexed at; undefined for one with no row. */
   readonly taskHash: (projectId: string, path: string) => string | undefined;
   /** Every task of a project's index as its row alone says it, in no order: no list, field or link is read. */
@@ -219,6 +221,17 @@ export const taskIndexDb = (core: DbCore): TaskIndexDb => {
       )
     )
     .prepare();
+  const claimsOf = db
+    .select({ path: projectTasks.path })
+    .from(projectTasks)
+    .where(
+      and(
+        eq(projectTasks.projectId, ofProject),
+        eq(projectTasks.id, sql.placeholder("id"))
+      )
+    )
+    .orderBy(asc(projectTasks.path))
+    .prepare();
   const holdingOf = db
     .select({ path: projectTaskFields.path })
     .from(projectTaskFields)
@@ -232,6 +245,8 @@ export const taskIndexDb = (core: DbCore): TaskIndexDb => {
 
   return {
     taskHash: (projectId, path) => hashAt.get({ projectId, path })?.hash,
+    taskClaims: (projectId, id) =>
+      claimsOf.all({ projectId, id }).map((row) => row.path),
     taskHeads: (projectId) => headsOf.all({ projectId }),
     taskPathsHolding: (projectId, key) =>
       new Set(holdingOf.all({ projectId, key }).map((row) => row.path)),
