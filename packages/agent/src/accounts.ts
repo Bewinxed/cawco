@@ -48,6 +48,7 @@ import type { Subprocess } from "bun";
 import { Effect, Schema, type Scope } from "effect";
 import { z } from "zod";
 import { idle } from "./auth";
+import { removeLaunchFile, writeLaunchSettings } from "./claude-launch-files";
 import { retireConfigDir } from "./claude-sessions";
 import { ClaudeRefused, claudeToStart } from "./claude-version";
 import { runPromise } from "./daemon-runtime";
@@ -915,6 +916,15 @@ const commandsOfFolder = Effect.fn("commandsOfFolder")(function* (
     yield* startable(account, "read for its commands");
   }
   const executable = yield* fromPromise(claudeToStart);
+  const settings = yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      writeLaunchSettings(`commands-${crypto.randomUUID()}`, {
+        ...launch.settings,
+        disableAllHooks: true,
+      })
+    ),
+    (file) => Effect.sync(() => removeLaunchFile(file))
+  );
   const handle = yield* heldQuery({
     prompt: idle,
     options: {
@@ -922,7 +932,7 @@ const commandsOfFolder = Effect.fn("commandsOfFolder")(function* (
       pathToClaudeCodeExecutable: executable,
       env: account ? envFor(account) : bareEnv(),
       ...launch,
-      settings: { ...launch.settings, disableAllHooks: true },
+      settings,
       strictMcpConfig: true,
       mcpServers: {},
       persistSession: false,

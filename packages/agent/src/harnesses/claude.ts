@@ -11,7 +11,7 @@
  */
 
 import type { UUID } from "node:crypto";
-import { type Dirent, statSync } from "node:fs";
+import type { Dirent } from "node:fs";
 import {
   access,
   appendFile,
@@ -238,18 +238,22 @@ import { CLAUDE_NOT_INSTALLED, claudeExecutable } from "../auth";
 import {
   claudeBoundaryOptions,
   hookFailsOpen,
+  hookLost,
   hookMissing,
   type LaunchedHook,
   launchedHook,
   workspaceHook,
 } from "../boundary/launched-hook";
+import { onPolicyWritten } from "../boundary/policy-news";
 import { indexedListing, listingRead, watchCatalogDir } from "../catalog-index";
 import { CLAUDE_QUIET_ENV } from "../claude-env";
 import {
   refuseCredentialOnArgv,
-  removeMcpConfigsOf,
-  sweepMcpConfigs,
-} from "../claude-mcp-config";
+  removeLaunchFile,
+  removeLaunchFilesOf,
+  sweepLaunchFiles,
+  writeLaunchSettings,
+} from "../claude-launch-files";
 import { carryRefusal, carrySessions, transcriptIn } from "../claude-sessions";
 import {
   claudeHostVersion,
@@ -351,7 +355,12 @@ import { FULL_CAPABILITIES } from "./capabilities";
 import { claudeFolderCarry } from "./claude-folder";
 import { claudeOffer } from "./claude-grants";
 import { claudeCapabilities } from "./claude-modes";
-import { claudeReads, handedText } from "./claude-reads";
+import {
+  type ClaudeReads,
+  claudeReads,
+  handedText,
+  readsSince,
+} from "./claude-reads";
 import { claudeStoredRun, homeLoginAccount } from "./claude-stored-run";
 import {
   CLAUDE_PROMPT_TYPES,
@@ -1308,25 +1317,40 @@ class InputStream implements AsyncIterable<SDKUserMessage> {
     return this.#endedValue;
   }
   #closedValue = false;
-  get #closed(): boolean {
+  /** Whether it takes no more turns ({@link close}). */
+  get closed(): boolean {
     return this.#closedValue;
+  }
+  /** How many {@link hold}s stand. */
+  #holds = 0;
+
+  /** Keeps every turn from the SDK until the answered call. */
+  hold(): () => void {
+    this.#holds += 1;
+    return () => {
+      this.#holds -= 1;
+      this.#next();
+    };
+  }
+
+  /** The turn next in line to the SDK's waiting pull, when nothing holds it. */
+  #next(): void {
+    const waiting = this.#waiting;
+    const value =
+      this.#holds === 0 && waiting ? this.#queue.shift() : undefined;
+    if (waiting && value) {
+      this.#waiting = null;
+      Deferred.doneUnsafe(waiting, Exit.succeed({ done: false, value }));
+    }
   }
 
   /** Hands one turn to the SDK, or keeps it for the SDK's next pull; none once {@link close}d. */
   push(message: SDKUserMessage): void {
-    if (this.#closed) {
-      return;
-    }
-    const waiting = this.#waiting;
-    if (waiting) {
-      this.#waiting = null;
-      Deferred.doneUnsafe(
-        waiting,
-        Exit.succeed({ done: false, value: message })
-      );
+    if (this.closed) {
       return;
     }
     this.#queue.push(message);
+    this.#next();
   }
 
   /**
@@ -1363,7 +1387,7 @@ class InputStream implements AsyncIterable<SDKUserMessage> {
   [Symbol.asyncIterator](): AsyncIterator<SDKUserMessage> {
     return {
       next: () => {
-        const queued = this.#queue.shift();
+        const queued = this.#holds === 0 ? this.#queue.shift() : undefined;
         if (queued) {
           return Promise.resolve({ done: false, value: queued });
         }
@@ -2090,16 +2114,15 @@ const placedHookEntries = (
   return byEvent;
 };
 
-/** The fleet's `permissions` settings with a workspace's own limits on what its CLI reads over them ({@link claudeReads}); none for a session with neither. */
+/** The fleet's `permissions` settings with a workspace's own limits on what its CLI reads (`reads`) over them; none for a session with neither. */
 const sessionPermissions = (
-  boundary: HarnessContext["boundary"],
+  reads: ClaudeReads | undefined,
   fleet: unknown
 ): Record<string, unknown> | undefined => {
   const asked = isRecord(fleet) ? fleet : undefined;
-  if (!boundary) {
+  if (!reads) {
     return asked;
   }
-  const reads = claudeReads(readPolicy(boundary.policy));
   return {
     ...asked,
     ...reads,
@@ -2113,7 +2136,8 @@ const sessionPermissions = (
  * over {@link SESSION_DEFAULTS}, the
  * project's hooks placed at the session's folder (`placed`,
  * fleet-harness-set.ts) joined to the boundary's, and a fenced session's
- * {@link FENCE_SETTINGS} over them. The boundary's `PreToolUse` entry comes last of that event's. The
+ * {@link FENCE_SETTINGS} over them, with what the CLI may read by itself in
+ * a workspace (`reads`). The boundary's `PreToolUse` entry comes last of that event's. The
  * order decides no verdict: "When an event fires, Claude Code runs the
  * matching hooks in parallel", and "For `PreToolUse` permission decisions,
  * the most restrictive answer applies" (code.claude.com/docs/en/hooks-guide),
@@ -2127,7 +2151,8 @@ const sessionSettingsOptions = (
   fence: boolean,
   placed: readonly SetHook[],
   fleetSettings: Record<string, unknown>,
-  set: StartingSet | undefined
+  set: StartingSet | undefined,
+  reads: ClaudeReads | undefined
 ) => {
   const bounded = claudeBoundaryOptions(boundary);
   // A boundary's settings carry its `hooks`; no boundary, none.
@@ -2135,7 +2160,7 @@ const sessionSettingsOptions = (
     ...("settings" in bounded ? bounded.settings : {}),
   };
   const own = boundarySettings.hooks ?? {};
-  const permissions = sessionPermissions(boundary, fleetSettings.permissions);
+  const permissions = sessionPermissions(reads, fleetSettings.permissions);
   const hooks: FlagHooks = placedHookEntries(placed, boundary !== undefined);
   for (const [event, entries] of Object.entries(own)) {
     hooks[event] = [...(hooks[event] ?? []), ...entries];
@@ -2559,12 +2584,18 @@ const launchFleet = async (
 /**
  * The settings options a session's `query()` takes ({@link
  * sessionSettingsOptions}), from what only a launch has (its folder's placed
- * hooks and the fleet's settings), and the flag settings its CLI is handed:
- * none known at an attach, which starts nothing and keeps whatever its CLI
- * was handed.
+ * hooks and the fleet's settings), and the flag settings its CLI is handed.
+ * They go in a file (claude-launch-files.ts), a `sandbox` the launch sets
+ * among them: "Cannot use both a settings file path and the sandbox option.
+ * Include the sandbox configuration in your settings file instead" (sdk.mjs
+ * 0.3.337). An attach starts nothing: it writes no file, and what its CLI
+ * was handed is not known.
  */
 const launchSettings = (
+  instanceId: string,
   ctx: HarnessContext,
+  sandbox: ClaudeCallerOptions["sandbox"],
+  reads: ClaudeReads | undefined,
   fence: boolean,
   set: StartingSet | undefined,
   launch: {
@@ -2578,11 +2609,22 @@ const launchSettings = (
     fence,
     launch.placedHooks ?? [],
     launch.fleetSettings ?? {},
-    set
+    set,
+    reads
   );
+  if (!launch.fleetMcp) {
+    return {
+      options: { ...options, sandbox: undefined, settings: undefined },
+    };
+  }
+  const file = writeLaunchSettings(instanceId, {
+    ...options.settings,
+    ...(sandbox ? { sandbox } : {}),
+  });
   return {
-    options,
-    handed: launch.fleetMcp ? options.settings : undefined,
+    file,
+    handed: options.settings,
+    options: { ...options, sandbox: undefined, settings: file },
   };
 };
 
@@ -2690,8 +2732,8 @@ const sessionExtraArgs = (
  * they go in the initialize request (`mcpServersDelivery`), because CawCo's
  * carries the session's bearer and argv is every local user's to read; a
  * command line that would carry that bearer anyway is refused ({@link
- * refuseCredentialOnArgv}). An attach launches nothing; the config file a
- * child launched before that change was given goes when that child ends.
+ * refuseCredentialOnArgv}). An attach launches nothing. The files a child
+ * was launched with go when it ends (claude-launch-files.ts).
  */
 const launchUnderSessiond = (
   instanceId: string,
@@ -2702,6 +2744,8 @@ const launchUnderSessiond = (
     attach?: BridgeRing["attach"];
   },
   seqs: Map<string, number>,
+  /** Its settings' file; none at an attach ({@link launchSettings}). */
+  settingsFile: string | undefined,
   spawnOptions: import("@anthropic-ai/claude-agent-sdk").SpawnOptions,
   /** How the child ended, as sessiond reaped it; told before the SDK says anything of it. */
   exited: (exit: ProcessExit | undefined) => void
@@ -2719,8 +2763,10 @@ const launchUnderSessiond = (
     (refusal) => ctx.keeperRefused(refusal),
     (exit) => {
       exited(exit);
-      if (sessiond.attach) {
-        removeMcpConfigsOf(instanceId, attachedAt);
+      if (settingsFile) {
+        removeLaunchFile(settingsFile);
+      } else {
+        removeLaunchFilesOf(instanceId, attachedAt);
       }
     }
   );
@@ -2733,8 +2779,10 @@ class ClaudeSession implements HarnessSession {
   /** The supplied header is ACKable only when this handle launched the child. */
   readonly #launchCredential: string | undefined;
   readonly #input: InputStream;
-  /** When the policy the CLI was last handed its read limits by was written ({@link ClaudeSession.#followPolicy}); undefined before its first send. */
-  #policyWritten: number | undefined;
+  /** What the CLI may read by itself, as it was launched with it or last handed it ({@link #handLimits}); not known of one taken back until it is handed it. */
+  #limits: ClaudeReads | undefined;
+  /** Whether the CLI is gone, told before the SDK says anything of it. */
+  readonly #process: { gone: boolean } = { gone: false };
   /** Each send not yet taken in by the CLI, by uuid: done once it is (or withdrawn, or the process ends). */
   readonly #delivery = new Map<string, Deferred.Deferred<void>>();
   readonly #turn: Turn;
@@ -2975,7 +3023,12 @@ class ClaudeSession implements HarnessSession {
     this.#mode = new SessionMode(permissionMode);
     const cliMode = this.#mode.cli;
     this.#launchCredential = ctx.sessionCredential;
-    this.#boundaryHook = workspaceHook(ctx.boundary);
+    const reads =
+      ctx.boundary && !sessiond.attach
+        ? claudeReads(readPolicy(ctx.boundary.policy))
+        : undefined;
+    this.#limits = reads;
+    this.#boundaryHook = workspaceHook(ctx.boundary, reads);
     const mcpServers = sessionMcpServers(
       instanceId,
       ctx,
@@ -3002,8 +3055,20 @@ class ClaudeSession implements HarnessSession {
     this.#turn = turn;
     const extraArgs = sessionExtraArgs(options, fence, startingSet);
 
-    const { options: launchedOptions, handed } = launchSettings(
+    const {
+      file: settingsFile,
+      handed,
+      options: launchedOptions,
+    } = launchSettings(
+      instanceId,
       ctx,
+      // Bypass mode must also let the model run commands outside the sandbox
+      // via `dangerouslyDisableSandbox` — otherwise the CLI auto-denies such
+      // Bash calls (`sandboxOverride`) without ever reaching `canUseTool`.
+      cliMode === "bypassPermissions"
+        ? { ...options.sandbox, allowUnsandboxedCommands: true }
+        : options.sandbox,
+      reads,
       fence,
       startingSet,
       launch
@@ -3075,15 +3140,6 @@ class ClaudeSession implements HarnessSession {
         // select it. As root the CLI takes it under IS_SANDBOX ({@link
         // CLAUDE_ROOT_SANDBOX}).
         allowDangerouslySkipPermissions: true,
-        ...(cliMode === "bypassPermissions" && {
-          // Bypass mode must also let the model run commands outside the sandbox
-          // via `dangerouslyDisableSandbox` — otherwise the SDK auto-denies such
-          // Bash calls (`sandboxOverride`) without ever reaching `canUseTool`.
-          sandbox: {
-            ...(options.sandbox ?? {}),
-            allowUnsandboxedCommands: true,
-          },
-        }),
         cwd: workdir,
         includePartialMessages: true,
         // A work item's session runs every shell command inside its
@@ -3111,9 +3167,11 @@ class ClaudeSession implements HarnessSession {
             ctx,
             sessiond,
             seqs,
+            settingsFile,
             spawnOptions,
             (exit) => {
               this.#exit = exit;
+              this.#process.gone = true;
             }
           ),
         canUseTool: (toolName, toolInput, asked) =>
@@ -3193,6 +3251,12 @@ class ClaudeSession implements HarnessSession {
       : launchedWith(instanceId, skills);
 
     this.#pump = this.#pumpMessages(ctx, handle, turn);
+    if (ctx.boundary) {
+      const unhear = onPolicyWritten(ctx.boundary.policy, () =>
+        this.#handLimits()
+      );
+      detach(this.#pump.finally(unhear), "onPolicyWritten");
+    }
     detach(this.#readEffort(), "readEffort");
     detach(this.#readCompactsAt(), "readCompactsAt");
     detach(this.#readAccount(), "readAccount");
@@ -4024,8 +4088,10 @@ class ClaudeSession implements HarnessSession {
    * Asks the hub to relaunch the session onto the workspace's hook script
    * ({@link BOUNDARY_RELAUNCH}) when its CLI runs a hook that fails open
    * (`hookFailsOpen`): one that runs what can go missing, or one launched on
-   * shell tools alone, which leaves file tools and MCP calls unjudged. Else
-   * onto this agent's MCP gateway ({@link GATEWAY_RELAUNCH}) when its CawCo
+   * shell tools alone, which leaves file tools and MCP calls unjudged. So is
+   * one launched with no limits on what it reads by itself that hold as it
+   * runs (`LaunchedHook.reads`), once nothing it runs in the background
+   * would be cut off. Else onto this agent's MCP gateway ({@link GATEWAY_RELAUNCH}) when its CawCo
    * slot names another port ({@link #movedFrom}); either relaunch mends
    * both. Called at the attach when no turn is running, and as each turn
    * ends. The hub does so only while the session is idle; until then the
@@ -4036,23 +4102,47 @@ class ClaudeSession implements HarnessSession {
     if (this.#hookRefusal) {
       return;
     }
-    if (this.#boundaryHook && hookFailsOpen(this.#boundaryHook)) {
+    const hook = this.#boundaryHook;
+    if (
+      hook &&
+      (hookFailsOpen(hook) || !(hook.reads || this.#background.size))
+    ) {
       this.#ctx.frame({ type: "system", subtype: BOUNDARY_RELAUNCH });
     } else if (this.#movedFrom !== undefined) {
       this.#ctx.frame({ type: "system", subtype: GATEWAY_RELAUNCH });
     }
   }
 
-  /** Installed by the supervisor: an attach that met no running turn asks for its relaunch now ({@link askRelaunch}). */
+  /**
+   * Installed by the supervisor: an attach that met no running turn asks for
+   * its relaunch ({@link askRelaunch}), once the CLI has said what it runs
+   * in the background: to a host that attaches it says so with its answer to
+   * initialize, so ahead of its answer to any read after that.
+   */
   attached(): void {
-    if (!this.#turn.busy) {
-      this.askRelaunch();
-    }
+    detach(
+      this.#handle
+        .initializationResult()
+        .then(() => this.#readEffort())
+        .then(
+          () => {
+            if (!this.#turn.busy) {
+              this.askRelaunch();
+            }
+          },
+          (error: unknown) =>
+            console.warn(
+              `[claude] ${this.instanceId}: it ended before it said what it runs: ${error instanceof Error ? error.message : String(error)}`
+            )
+        ),
+      "attached"
+    );
   }
 
   /** An adopted CLI's boundary hook, read off its command line ({@link launchedHook}). */
   boundedBy(hook: LaunchedHook): void {
     this.#boundaryHook = hook;
+    this.#handLimits();
     if (!hook.events) {
       detach(
         this.#watchTranscript().catch((error: unknown) =>
@@ -4315,7 +4405,7 @@ class ClaudeSession implements HarnessSession {
     // is exactly that append: the supervisor hands it over at rest, and it is
     // stored now, read with the next turn, and starts none.
     const note = isQuietNote(message);
-    this.#followPolicy();
+    this.#handLimits();
     // Into a running turn, the person's words reach the model now when every
     // call it runs moves aside for them ({@link SEND_NOW}); anything else
     // is read at those calls' own end, never by cutting the turn.
@@ -4363,19 +4453,81 @@ class ClaudeSession implements HarnessSession {
     this.#input.push(outgoing);
   }
 
-  /** Its workspace's policy, written again since the CLI was last handed what it reads by it, handed again ({@link sessionPermissions}). */
-  #followPolicy(): void {
+  /**
+   * What its workspace lets the CLI read by itself ({@link claudeReads}),
+   * handed to it when it is not what it has: as its process is taken back,
+   * as the policy is written again, and as each message goes, since the
+   * folders it names entries of change too. No message reaches the CLI ahead
+   * of it. A CLI that does not take it is stopped, and what it was sent
+   * waits for the session's next start ({@link #refuse}).
+   */
+  #handLimits(): void {
     const { boundary } = this.#ctx;
-    if (!boundary) {
+    const launched = this.#boundaryHook?.reads;
+    if (!(boundary && launched) || this.#hookRefusal || this.#input.closed) {
       return;
     }
-    const written = statSync(boundary.policy, {
-      throwIfNoEntry: false,
-    })?.mtimeMs;
-    if (written !== undefined && written !== this.#policyWritten) {
-      this.#policyWritten = written;
-      detach(this.#takeFleetSettings(), "takeFleetSettings");
+    try {
+      const policy = readPolicy(boundary.policy);
+      const reads = readsSince(launched, claudeReads(policy), policy);
+      if (Bun.deepEquals(reads, this.#limits)) {
+        return;
+      }
+      this.#limits = reads;
+      const release = this.#input.hold();
+      detach(
+        this.#takeLimits().then(release, (error: unknown) =>
+          this.#limitsRefused(error)
+        ),
+        "takeLimits"
+      );
+    } catch (error) {
+      this.#limitsRefused(error);
     }
+  }
+
+  /**
+   * {@link #limits} taken by the CLI. Its start is waited for as any
+   * message's is, however long; from then on its answer is, while it shows
+   * life ({@link #whileLive}). Read as they go out, so of two changes on
+   * their way at once the later one stands.
+   */
+  async #takeLimits(): Promise<void> {
+    await this.#handle.initializationResult();
+    const fleet = this.#fence
+      ? {}
+      : launchedSettings(
+          await readFleetHarnessSet(),
+          await placeSetAt(this.#workdir)
+        );
+    const permissions = sessionPermissions(this.#limits, fleet.permissions);
+    const taken = await this.#whileLive(() =>
+      this.#handle.applyFlagSettings({
+        permissions,
+      } as Parameters<Query["applyFlagSettings"]>[0])
+    );
+    if (taken.kind === "unanswered") {
+      this.#process.gone ||= taken.reason === "dead";
+      throw new Error(
+        `it gave no answer and did nothing for ${Math.round(taken.after / 1000)} s`
+      );
+    }
+    if (this.#flagSettings) {
+      this.#flagSettings = { ...this.#flagSettings, permissions };
+    }
+  }
+
+  /** The CLI took no word of what it may read ({@link #handLimits}); one that is gone or being stopped has its own end said. */
+  #limitsRefused(error: unknown): void {
+    if (this.#process.gone || this.#input.closed) {
+      return;
+    }
+    this.#refuse(
+      new HeldProcessRefused(
+        `Claude Code did not take the list of what this session's workspace lets it read, so it was stopped before it read your message: ${error instanceof Error ? error.message : String(error)}. Start the session again: what you sent is kept and goes to the new process.`,
+        { cause: error }
+      )
+    );
   }
 
   /** The launch skills a child taken back was never handed: its first message still carries them ({@link #loadSkills}). */
@@ -4813,7 +4965,8 @@ class ClaudeSession implements HarnessSession {
       this.#fence,
       hooksAt(set, place),
       this.#fence ? {} : launchedSettings(set, place),
-      this.#startingSet
+      this.#startingSet,
+      this.#limits
     ).settings;
     const before = this.#flagSettings;
     const patch: Record<string, unknown> = Object.fromEntries(
@@ -5688,25 +5841,24 @@ class ClaudeHarness implements Harness<"claude"> {
    */
   async sessiond(): Promise<SessiondClient> {
     const client = await this.#keepers.current();
-    this.#swept ??= this.#sweepMcpConfigs();
+    this.#swept ??= this.#sweepLaunchFiles();
     await this.#swept;
     return client;
   }
 
-  /** This agent's one removal of the MCP configs of children that are gone. */
+  /** This agent's one removal of the launch files of children that are gone. */
   #swept: Promise<void> | undefined;
 
   /**
-   * The MCP config files Claude children were launched with before their
-   * servers went in the initialize request, of children that no longer
-   * exist on any keeper: an agent that stopped before its child did
+   * The files Claude children were launched with (claude-launch-files.ts),
+   * of children that no longer exist on any keeper: an agent that stopped before its child did
    * never saw that child end. Done on the first connection; a failure is
    * said and left to the next agent's start.
    */
-  async #sweepMcpConfigs(): Promise<void> {
+  async #sweepLaunchFiles(): Promise<void> {
     try {
       const procs = await this.#keepers.held();
-      sweepMcpConfigs(
+      sweepLaunchFiles(
         new Set(
           procs.flatMap((proc) => {
             const id = parseProcId(proc.procId);
@@ -5716,7 +5868,7 @@ class ClaudeHarness implements Harness<"claude"> {
       );
     } catch (error) {
       console.warn(
-        `[claude] removing the MCP configs of ended children failed: ${error instanceof Error ? error.message : String(error)}`
+        `[claude] removing the launch files of ended children failed: ${error instanceof Error ? error.message : String(error)}`
       );
     }
   }
@@ -5968,14 +6120,11 @@ class ClaudeHarness implements Harness<"claude"> {
     // live process names), and checked again as each turn starts. A hook in
     // no form cawco wrote is never trusted.
     const launched = await launchedHook(child.pid);
-    const gone =
-      launched === "unknown"
-        ? "its boundary hook is in no form cawco writes"
-        : launched && hookMissing(launched);
+    const gone = hookLost(launched);
     if (gone) {
       await endProc(client, procId);
       throw new HeldProcessRefused(
-        `This session's Claude Code runs a workspace boundary hook that cannot hold (${launched === "unknown" ? gone : `${gone} is gone`}), and a failing hook lets its commands run outside the boundary. It was stopped; resuming it starts it again with a hook that refuses instead.`
+        `This session's Claude Code runs a workspace boundary hook that cannot hold (${gone}), and a failing hook lets its commands run outside the boundary. It was stopped; resuming it starts it again with a hook that refuses instead.`
       );
     }
     const asks = new Map<string, string>();
@@ -6067,7 +6216,7 @@ class ClaudeHarness implements Harness<"claude"> {
     );
     session.sessionId = sessionId;
     session.owes(owedSkills(instanceId, handed));
-    if (launched && launched !== "unknown") {
+    if (typeof launched === "object") {
       session.boundedBy(launched);
     }
     if (turnRunning) {
