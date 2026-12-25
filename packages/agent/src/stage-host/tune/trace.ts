@@ -4255,21 +4255,19 @@ function hiddenPart(part: Part): Part | null {
 /** Where a class goes in a class list, how it is written there (`{step}` for the class), and whether the list merges it with the setter (null: not known). */
 interface Spot {
   at: number;
-  /** Where the span the write replaces ends; absent, the write goes in at `at`. */
-  end?: number;
   merges: boolean | null;
+  /** What opens round an expression the class is added after, and where. */
+  opens?: { at: number; write: string };
   write: string;
 }
 
-/** A class added beside an expression read whole (`class={OPTION}`, `class={size}`): joined with the step where it is read. Svelte joins a class array; JSX a template. */
-const joinSpot = (code: Code, expression: Node): Spot => ({
-  at: expression.start,
-  end: expression.end,
-  merges: false,
-  write: code.file.endsWith(".svelte")
-    ? `[${textOf(code, expression)}, "{step}"]`
-    : `\`\${${textOf(code, expression)}} {step}\``,
-});
+/** A class added beside an expression read whole (`class={OPTION}`, `class={size}`): joined with the step where it is read, the expression left as it is written, for what else is written in it. Svelte joins a class array; JSX a template. */
+const joinSpot = (code: Code, { end, start }: Node): Spot => {
+  const [opens, write] = code.file.endsWith(".svelte")
+    ? ["[", ', "{step}"]']
+    : ["`${", "} {step}`"];
+  return { at: end, merges: false, opens: { at: start, write: opens }, write };
+};
 
 /** Where a class goes as a recipe's own class: a `class` key on its props, which the recipe merges over its own. */
 function classKeySpot(part: Part, code: Code, call: Node): Spot {
@@ -4658,16 +4656,23 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
   if (passes === null) {
     linePasses(part, line);
   }
-  const end = spot.end ?? spot.at;
   const anchorEnd = Math.min(tag.end, tag.start + 4000);
+  const { opens } = spot;
   const plan: TunePlan = {
+    ...(opens
+      ? {
+          also: [
+            { start: opens.at, end: opens.at, text: "", write: opens.write },
+          ],
+        }
+      : {}),
     css: false,
     typed: lineTyped(part),
     tailwind: twEntry(ctx),
     file: fromRoot(ctx.host.root, code.file),
     start: spot.at,
-    end,
-    text: code.text.slice(spot.at, end),
+    end: spot.at,
+    text: "",
     anchor: {
       start: tag.start,
       end: anchorEnd,
@@ -5045,30 +5050,45 @@ function classSpan(
     anchor: { ...anchor, text: text.slice(anchor.start, anchor.end) },
     sides: covered,
     keeps,
-    wipe: wipeOfClass(text, hit, start, end, ctx.reader.read(hit.file)),
+    ...(hit.directive
+      ? { wipe: wipeOf(text, start, end, { start: 0, end: text.length }) }
+      : {
+          list: {
+            ...listOf(text, hit),
+            wipe: wipeOfList(text, hit, ctx.reader.read(hit.file)),
+          },
+          wipe: { start, end, text: text.slice(start, end) },
+        }),
   };
 }
 
+const QUOTED = /^(["'`])[\s\S]*\1$/u;
+
+/** Where the classes of a literal stand: what an `@apply` lists, a string inside its quotes, a template's or an attribute's text whole. */
+function listOf(text: string, hit: Hit): { end: number; start: number } {
+  const { end, start } = hit.literal;
+  if (hit.applied) {
+    return { start: start + APPLY.length, end };
+  }
+  return QUOTED.test(text.slice(start, end))
+    ? { start: start + 1, end: end - 1 }
+    : { start, end };
+}
+
 /**
- * What goes with a class when every side it sets goes: a `class:`
- * directive whole; an `@apply` whole where the class is all it lists; a class object's property whole where the class is its
- * key's last (`{ "p-4": on }` left as `{ "": on }` is a key Solid 1's
- * `classList` throws on, and an identifier key left empty no parser reads);
- * a class attribute whole where the class is all it holds; else the class
- * with the space that parts it from the literal's others.
+ * What goes with a literal's last class: an `@apply` whole; a class
+ * object's property whole (`{ "p-4": on }` left as `{ "": on }` is a key
+ * Solid 1's `classList` throws on, and an identifier key left empty no
+ * parser reads); a class attribute whole, where the literal is all it
+ * holds. Null where the literal stands empty.
  */
-function wipeOfClass(
+function wipeOfList(
   text: string,
   hit: Hit,
-  start: number,
-  end: number,
   code: Code
-): TuneRemoveSpan["wipe"] {
-  if (hit.directive) {
-    return wipeOf(text, start, end, { start: 0, end: text.length });
-  }
-  if (hit.applied && hit.classes.length === 1) {
-    // The one class its `@apply` lists: an `@apply` of nothing stops the stylesheet's build, so it goes whole, with its line.
+): TuneRemoveSpan["wipe"] | null {
+  if (hit.applied) {
+    // An `@apply` of nothing stops the stylesheet's build, so it goes whole, with its line.
     const lineStart = text.lastIndexOf("\n", hit.literal.start - 1) + 1;
     return declarationWipe(
       text,
@@ -5077,15 +5097,12 @@ function wipeOfClass(
       text.slice(lineStart, hit.literal.start).trim() === "" ? lineStart : null
     );
   }
-  if (hit.entry && hit.classes.length === 1) {
+  if (hit.entry) {
     return entryWipe(text, hit.entry);
   }
-  // A class attribute written as this class alone (`class="px-4"`): the attribute goes, with the space that parts it from the tag's others.
-  const attribute =
-    hit.classes.length === 1 ? attributeAt(code, hit.literal) : null;
-  return attribute
-    ? attributeWipe(text, attribute)
-    : wipeOf(text, start, end, hit.literal);
+  // A class attribute written as classes alone (`class="px-4 py-2"`): the attribute goes, with the space that parts it from the tag's others.
+  const attribute = attributeAt(code, hit.literal);
+  return attribute ? attributeWipe(text, attribute) : null;
 }
 
 /** The attribute whose whole value is the literal at `literal`: a template's text (`class="…"` in Svelte and Vue), a JSX or Astro string; null where it is none. */
