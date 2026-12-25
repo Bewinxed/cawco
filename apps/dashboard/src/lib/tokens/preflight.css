@@ -43,7 +43,7 @@
 )::before,
 :where(:is(.control))::before,
 :where(:is(.ec-now-indicator))::before,
-:where(:is(.hint-fit)[data-mention-field-empty][data-placeholder-full])::before,
+:where(:is(.hint-fit)[data-placeholder-full])::before,
 :where(
   :is(.prose)
     :where(blockquote p:first-of-type):not(
@@ -163,6 +163,7 @@
 :where(.before\:bottom-full)::before,
 :where(.before\:content-\[\'\'\])::before,
 :where(.before\:content-data-n)::before,
+:where(.before\:content-placeholder)::before,
 :where(.before\:duration-\(--duration-base\))::before,
 :where(.before\:duration-\(--duration-fast\))::before,
 :where(.before\:duration-\(--duration-slow\))::before,
@@ -197,13 +198,16 @@
 :where(.before\:size-1\.5)::before,
 :where(.before\:start-plan-tree-band-start)::before,
 :where(.before\:surface)::before,
+:where(.before\:text-tx-2)::before,
 :where(.before\:to-ground-here)::before,
 :where(.before\:top-0)::before,
 :where(.before\:top-1\/2)::before,
+:where(.before\:tracking-tight)::before,
 :where(.before\:transition-\[opacity\])::before,
 :where(.before\:transition-opacity)::before,
 :where(.before\:w-1)::before,
 :where(.before\:w-9)::before,
+:where(.before\:whitespace-nowrap)::before,
 :where(.before\:will-change-opacity)::before,
 :where(.contrast-more\:before\:backdrop-filter-none)::before,
 :where(.contrast-more\:before\:edge-ink-tx-2)::before,
@@ -265,24 +269,6 @@
 :where(.data-marked\:before\:inset-y-0[data-marked])::before,
 :where(.data-marked\:before\:pointer-events-none[data-marked])::before,
 :where(.data-marked\:before\:rounded-sm[data-marked])::before,
-:where(
-  .data-mention-field-empty\:before\:absolute[data-mention-field-empty]
-)::before,
-:where(
-  .data-mention-field-empty\:before\:content-placeholder[data-mention-field-empty]
-)::before,
-:where(
-  .data-mention-field-empty\:before\:pointer-events-none[data-mention-field-empty]
-)::before,
-:where(
-  .data-mention-field-empty\:before\:text-tx-2[data-mention-field-empty]
-)::before,
-:where(
-  .data-mention-field-empty\:before\:tracking-tight[data-mention-field-empty]
-)::before,
-:where(
-  .data-mention-field-empty\:before\:whitespace-nowrap[data-mention-field-empty]
-)::before,
 :where(.data-runs-on\:before\:edge-open-bottom[data-runs-on])::before,
 :where(.data-runs-on\:before\:rounded-ee-none[data-runs-on])::before,
 :where(.data-runs-on\:before\:rounded-es-none[data-runs-on])::before,
@@ -344,6 +330,11 @@
   .not-active-keyboard\:not-active-pointer\:hover\:before\:bg-ui-2:not(
       [data-active="keyboard"]
     ):not([data-active="pointer"]):hover
+)::before,
+:where(
+  .not-data-mention-field-empty\:before\:invisible:not(
+    [data-mention-field-empty]
+  )
 )::before,
 :where(.not-first\:before\:absolute:not(:first-child))::before,
 :where(.not-first\:before\:bg-ui-2:not(:first-child))::before,

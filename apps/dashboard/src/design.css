@@ -2415,7 +2415,7 @@
 @utility hint-fit {
   container-type: inline-size;
   @container (width >= --theme(--container-hint-full)) {
-    &[data-mention-field-empty][data-placeholder-full]::before {
+    &[data-placeholder-full]::before {
       --tw-content: attr(data-placeholder-full);
       content: var(--tw-content);
     }

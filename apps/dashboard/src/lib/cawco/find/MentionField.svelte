@@ -989,6 +989,10 @@
   </div>
 {/if}
 
+<!-- The hint's box (`before:`) stands for the field's whole life, unseen once
+     there are words. Taken away as the first letter lands, WebKit put a
+     second letter inserted before the next frame, with no key event of its
+     own, ahead of the first, though its caret said it stood after it. -->
 <div
   data-slot="editor"
   data-mention-field-empty={empty || undefined}
@@ -997,7 +1001,7 @@
   bind:this={editor}
   data-phone={phone || undefined}
   class={cn(
-    "type-body coarse:text-input-floor wrap-anywhere no-scrollbar relative max-h-50 min-h-control-md overflow-x-hidden fold-flat overflow-y-auto whitespace-pre-wrap py-items text-tx caret-accent data-mention-field-empty:before:pointer-events-none data-mention-field-empty:before:absolute data-mention-field-empty:before:text-tx-2 data-mention-field-empty:before:content-placeholder",
+    "type-body coarse:text-input-floor wrap-anywhere no-scrollbar relative max-h-50 min-h-control-md overflow-x-hidden fold-flat overflow-y-auto whitespace-pre-wrap py-items text-tx caret-accent before:pointer-events-none before:absolute before:text-tx-2 before:content-placeholder not-data-mention-field-empty:before:invisible",
     className
   )}
   aria-activedescendant={mention.open && mention.active
