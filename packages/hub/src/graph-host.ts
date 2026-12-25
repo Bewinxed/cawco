@@ -176,10 +176,6 @@ export async function graphPage(
   const base = builtFilesBase(id);
   const [front = ""] = files;
   const ahead = preloads(base, firstLoads(canvas, front));
-  if (query.has(WIDTH_DOCUMENT_PARAM)) {
-    return canvas.document.replace(HEAD_END, () => `${ahead}${HEAD_END}`);
-  }
-  const script = `${GRAPH_ASSETS}${await graphKey()}/${SCRIPT}`;
   const said = {
     root: canvas.root,
     built: {
@@ -191,6 +187,13 @@ export async function graphPage(
       ),
     },
   };
+  if (query.has(WIDTH_DOCUMENT_PARAM)) {
+    return canvas.document.replace(
+      HEAD_END,
+      () => `${ahead}${scriptJson("cawco-built", said)}${HEAD_END}`
+    );
+  }
+  const script = `${GRAPH_ASSETS}${await graphKey()}/${SCRIPT}`;
   return `<!doctype html>
 <html lang="en">
 <head>

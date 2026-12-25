@@ -115,6 +115,8 @@ import {
   STAGE_REVEAL,
   STAGE_ROOM,
   STAGE_SCROLLED,
+  STAGE_SOURCE,
+  STAGE_SOURCED,
   STAGE_TIME,
   type StageCompare,
   type StageLaid,
@@ -130,6 +132,7 @@ import {
   stageReachOf,
   stageRevealOf,
   stageRoomOf,
+  stageSourceOf,
   storyOf,
 } from "@cawco/core/stage-graph";
 import {
@@ -3103,6 +3106,18 @@ export function bootStage(
       compare(asking);
     }
   });
+  window.addEventListener(STAGE_SOURCE, (event) => {
+    const asking = stageSourceOf(event.detail);
+    if (asking) {
+      page.sourced(asking.from).then(
+        () => tell(STAGE_SOURCED, asking),
+        (error: unknown) => {
+          console.warn(`[cawco] the design didn't come from its ${asking.from}:`, error);
+          tell(STAGE_SOURCED, { ...asking, failed: true });
+        }
+      );
+    }
+  });
   window.addEventListener(STAGE_GUIDES, (event) => {
     const asking = stageGuidesOf(event.detail);
     if (asking) {
@@ -3960,6 +3975,13 @@ export function bootStage(
         }
       }
       standFirst(section);
+    },
+    sourced: async () => {
+      const now = live;
+      const target = now ? resolved(now.ref) : null;
+      if (target && !("refused" in target)) {
+        await queue(() => open(target, false));
+      }
     },
     // Swapped in place by its framework: the drawing stays mounted; the stage's own page reads it again for the report in the rig's page.
     swapped: () => {

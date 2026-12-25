@@ -829,6 +829,8 @@ export interface Mode {
   swapped: (section: Section) => void;
   /** A story drawn in `body` threw after it mounted (an edit its framework applied in place, an effect): it says why in its own place until it is drawn again. */
   threw: (body: HTMLElement) => void;
+  /** What the page draws from moved ({@link Page.sourced}): the state on show is mounted again from it, in its new document. */
+  sourced: () => Promise<void>;
   /** Vite sent an update (any page's, this page's or not): what the mode lays out is laid out again. */
   updated: () => void;
 }
@@ -927,6 +929,8 @@ export interface Page {
   sizeBody: (body: HTMLElement, width: BodyWidth, fills?: boolean) => void;
   /** Its width's document's viewport set: `width` px or the canvas page's own window across, `height` px or its window's room down. */
   sizeFrame: (width: number | "window", height: number | "window") => void;
+  /** The page draws from its design's live stage or its newest build from here on (core `STAGE_SOURCE`), what stands standing until that is up; rejected where it doesn't come. */
+  sourced: (from: "build" | "live") => Promise<void>;
   readonly spec: CanvasSpec;
   readonly state: CanvasState;
   /** The page's own sheet: a mode's rules, its duration tokens. */

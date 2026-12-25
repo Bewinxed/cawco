@@ -34,6 +34,8 @@ import type {
   STAGE_ROOM,
   STAGE_SCROLLED,
   STAGE_SEEK,
+  STAGE_SOURCE,
+  STAGE_SOURCED,
   STAGE_TIME,
 } from "@cawco/core/stage-graph";
 
@@ -52,6 +54,7 @@ type StageAsk =
   | typeof STAGE_RING
   | typeof STAGE_ROOM
   | typeof STAGE_SEEK
+  | typeof STAGE_SOURCE
   | "cawco:story-args"
   | "cawco:story-select";
 
@@ -63,6 +66,7 @@ export type StageAnswer =
   | typeof STAGE_LAID
   | typeof STAGE_REACHED
   | typeof STAGE_SCROLLED
+  | typeof STAGE_SOURCED
   | typeof STAGE_TIME;
 
 declare global {

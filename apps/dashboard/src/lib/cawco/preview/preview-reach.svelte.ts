@@ -23,7 +23,6 @@ import { track } from "#lib/platform/track.js";
 import { pageVisible } from "../page-visible.svelte";
 import { hubReach } from "./hub-reach";
 import { artifactAddress, untilOpen } from "./page-source";
-import type { PaneGraph } from "./pane-graph.svelte";
 import type { PaneSubject } from "./pane-subject.svelte";
 
 /**
@@ -72,8 +71,6 @@ export interface PreviewReachDeps {
   readonly arrived: () => boolean;
   readonly instanceId: () => string;
   readonly onScreen: () => boolean;
-  /** Which page of a design graph the pane frames; made after this. */
-  readonly paneGraph: () => PaneGraph;
   readonly paneSubject: PaneSubject;
 }
 export class PreviewReach {
@@ -248,13 +245,11 @@ export class PreviewReach {
     ) {
       return projectPagePlace(this.#deps.paneSubject.preview.artifact.id);
     }
-    const place =
+    return (
       (this.#deps.paneSubject.source && "path" in this.#deps.paneSubject.source
         ? this.#deps.paneSubject.source.path
-        : undefined) ?? "/";
-    return this.#deps.paneSubject.isSheet
-      ? this.#deps.paneGraph().at(place)
-      : place;
+        : undefined) ?? "/"
+    );
   });
 
   /**

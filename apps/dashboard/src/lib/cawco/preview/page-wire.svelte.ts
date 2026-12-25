@@ -20,6 +20,7 @@ import {
   STAGE_LAID,
   STAGE_REACHED,
   STAGE_SCROLLED,
+  STAGE_SOURCED,
   STAGE_TIME,
   stageDialsWrittenOf,
   stageDifferencesOf,
@@ -28,6 +29,7 @@ import {
   stageLeftOut,
   stageReachedOf,
   stageScrolledOf,
+  stageSourcedOf,
   stageTimeOf,
 } from "@cawco/core/stage-graph";
 import {
@@ -51,6 +53,7 @@ import type { CommentKit } from "./comment-kit.svelte";
 import { downIn } from "./frame-down";
 import { FrameLinks } from "./frame-links.svelte";
 import type { PaneDoc } from "./pane-doc.svelte";
+import type { PaneGraph } from "./pane-graph.svelte";
 import type { PaneKeys } from "./pane-keys.svelte";
 import type { PaneMode } from "./pane-mode.svelte";
 import type { PaneNotice } from "./pane-notice.svelte";
@@ -106,6 +109,8 @@ export interface PageWireDeps {
   readonly pinHover: PinHover;
   readonly pinThread: PinThread;
   readonly previewFrame: PreviewFrame;
+  /** What a design graph's page draws from. */
+  readonly paneGraph: PaneGraph;
   readonly previewReach: PreviewReach;
   /** Tune on the page: the element chosen, drawn, kept and checked. */
   readonly tune: TuneSession;
@@ -297,6 +302,7 @@ export class PageWire {
           previewFrame.ready(event.origin);
           // A new page holds no drawing: the design graph reaches its state again.
           paneSheet.link?.loaded();
+          this.#deps.paneGraph.loaded();
           // Nor anything Tune chose on the last one.
           this.#deps.tune.loaded();
           previewFrame.letIn();
@@ -472,6 +478,14 @@ export class PageWire {
         const said = stageScrolledOf(message);
         if (said && paneSheet.link) {
           paneSheet.link.scrolledDown = said.down;
+        }
+        break;
+      }
+      case STAGE_SOURCED: {
+        // The design graph's page draws from its live stage now, or it didn't come.
+        const said = stageSourcedOf(message);
+        if (said) {
+          this.#deps.paneGraph.heard(said);
         }
         break;
       }

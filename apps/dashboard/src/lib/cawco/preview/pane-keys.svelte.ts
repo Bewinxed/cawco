@@ -4,12 +4,12 @@
 
 import type { PaneKey } from "@cawco/core/shell-shortcuts";
 import { landKey } from "#lib/platform/motion/keyed.svelte.js";
-import type { TuneSession } from "../graph/tune/tune-session.svelte";
 import type CommentRail from "./CommentRail.svelte";
 import type { PaneDoc } from "./pane-doc.svelte";
 import type { PaneLayout } from "./pane-layout.svelte";
 import type { PaneMode } from "./pane-mode.svelte";
 import type { PaneSubject } from "./pane-subject.svelte";
+import type { PaneTune } from "./pane-tune.svelte";
 import type { PinComposer } from "./pin-composer.svelte";
 import type { PinThread } from "./pin-thread.svelte";
 import type { PreviewFrame } from "./preview-frame.svelte";
@@ -30,7 +30,7 @@ export interface PaneKeysDeps {
   readonly previewFrame: PreviewFrame;
   readonly rail: () => ReturnType<typeof CommentRail> | undefined;
   /** Tune, where the page can be tuned (a design graph's stage, a served preview). */
-  readonly tune: { readonly can: () => boolean; readonly session: TuneSession };
+  readonly tune: PaneTune;
 }
 export class PaneKeys {
   readonly #deps: PaneKeysDeps;
@@ -51,11 +51,11 @@ export class PaneKeys {
       (name === "v" || name === "c" || name === "d") &&
       !this.#deps.paneSubject.isCanvas
     ) {
-      this.#deps.tune.session.setOn(false);
+      this.#deps.tune.setOn(false);
       this.#deps.paneMode.setMode(MODE_KEYS[name]);
     } else if (name === "t" && this.#deps.tune.can()) {
       this.#deps.paneMode.setMode("interact");
-      this.#deps.tune.session.setOn(!this.#deps.tune.session.on);
+      this.#deps.tune.toggle();
     } else if (name === "C" && !this.#deps.paneSubject.isCanvas) {
       this.#deps.paneMode.showPins(!this.#deps.paneMode.pinsShown);
     } else if (name === "j") {
@@ -89,8 +89,8 @@ export class PaneKeys {
       pinThread.closeCard();
     } else if (pinThread.threadHung || pinThread.railSheetOpen) {
       paneMode.showList(false);
-    } else if (this.#deps.tune.session.on) {
-      this.#deps.tune.session.setOn(false);
+    } else if (this.#deps.tune.on) {
+      this.#deps.tune.setOn(false);
     } else {
       paneMode.setMode("interact");
     }
@@ -174,7 +174,7 @@ export class PaneKeys {
     if (
       this.#deps.pinComposer.composing ||
       this.#deps.pinThread.openPin ||
-      this.#deps.tune.session.on ||
+      this.#deps.tune.on ||
       this.#deps.paneMode.mode !== "interact"
     ) {
       this.pressKey("Escape");

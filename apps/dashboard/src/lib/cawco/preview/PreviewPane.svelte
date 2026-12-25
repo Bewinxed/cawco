@@ -100,6 +100,7 @@
   import { PaneSend } from "./pane-send.svelte";
   import { PaneSheet } from "./pane-sheet.svelte";
   import { PaneSubject } from "./pane-subject.svelte";
+  import { PaneTune } from "./pane-tune.svelte";
   import { PinComposer } from "./pin-composer.svelte";
   import { PinHover } from "./pin-hover.svelte";
   import type { Room } from "./pin-place.svelte";
@@ -184,12 +185,12 @@
     arrived: () => previewFrame.arrived,
     instanceId: () => instanceId,
     onScreen: () => onScreen,
-    paneGraph: () => paneGraph,
     paneSubject,
   });
   const paneGraph = new PaneGraph({
     graph: () => paneDoc.view?.graph ?? null,
     paneSubject,
+    post: (message) => previewFrame.post(message),
   });
   const paneCanvas = new PaneCanvas({
     composing: () => !!pinComposer.composing,
@@ -213,7 +214,6 @@
     previewReach,
     paneCanvas,
     held: () => lastDrawing.ahead,
-    paneGraph: () => paneGraph,
   });
   const paneDoc = new PaneDoc({
     instanceId: () => instanceId,
@@ -339,25 +339,21 @@
     !(paneSubject.isCanvas || paneSubject.isBrowser) &&
       (paneSheet.inGraph || paneSubject.served !== null)
   );
-  /** Tune on over a served preview: the face floats over the page rather than in a design graph. */
-  const tuneOver = $derived(tune.on && canTune && !paneSheet.inGraph);
-  $effect(() => {
-    // A page Tune can't reach turns it off.
-    if (!canTune && tune.on) {
-      untrack(() => tune.setOn(false));
-    }
+  const paneTune = new PaneTune({
+    can: () => canTune,
+    inGraph: () => paneSheet.inGraph,
+    paneGraph,
+    session: tune,
   });
-  /** Tune turned on or off from its segment, a menu or the face's own close. */
-  const setTune = (on: boolean) => {
-    if (on) {
-      // It reads and writes the source, which a build has none of.
-      paneGraph.goLive();
-      paneMode.setMode("interact");
-    }
-    tune.setOn(on);
+  /** Tune on over a served preview: the face floats over the page rather than in a design graph. */
+  const tuneOver = $derived(paneTune.on && canTune && !paneSheet.inGraph);
+  /** Tune turned on from its segment or a menu. */
+  const startTune = () => {
+    paneMode.setMode("interact");
+    paneTune.setOn(true);
   };
   const paneKeys = new PaneKeys({
-    tune: { can: () => canTune, session: tune },
+    tune: paneTune,
     rail: () => rail,
     paneSubject,
     paneLayout,
@@ -455,6 +451,7 @@
     pinHover,
     changeTour,
     pinThread,
+    paneGraph,
     paneKeys,
     tune,
   });
@@ -1142,12 +1139,12 @@
 
 {#snippet modeBar()}
   <ModeSwitch
-    mode={tune.on ? "tune" : paneMode.mode}
+    mode={paneTune.on ? "tune" : paneMode.mode}
     onchange={(next) => {
-      tune.setOn(false);
+      paneTune.setOn(false);
       paneMode.setMode(next);
     }}
-    ontune={() => setTune(true)}
+    ontune={startTune}
     tunes={canTune}
   />
 {/snippet}
@@ -1157,13 +1154,13 @@
     <DropdownMenu.RadioGroup
       onValueChange={(next) => {
         if (next === "tune") {
-          setTune(true);
+          startTune();
           return;
         }
-        tune.setOn(false);
+        paneTune.setOn(false);
         paneMode.setMode(previewMode(next) ?? "interact");
       }}
-      value={tune.on ? "tune" : paneMode.mode}
+      value={paneTune.on ? "tune" : paneMode.mode}
     >
       <DropdownMenu.RadioItem value="interact"
         ><IconInteract /><span>{previewWords.modes.interact}</span
@@ -1196,10 +1193,10 @@
      three. -->
 {#snippet modeCompact()}
   <ModeButton
-    glyph={tune.on ? IconTuneLinear : MODE_GLYPHS[paneMode.mode]}
+    glyph={paneTune.on ? IconTuneLinear : MODE_GLYPHS[paneMode.mode]}
     keys={canTune ? "V, C, D, T" : "V, C, D"}
     menu={modeMenu}
-    word={tune.on ? previewWords.modes.tune : MODE_WORDS[paneMode.mode]}
+    word={paneTune.on ? previewWords.modes.tune : MODE_WORDS[paneMode.mode]}
   />
 {/snippet}
 
@@ -1545,7 +1542,11 @@
   {const TuneFace = $derived(
     (await import("../graph/tune/TuneFace.svelte")).default
   )}
-  <TuneFace session={tune} />
+  <TuneFace
+    onretry={paneGraph.goLive}
+    session={tune}
+    starting={paneTune.starting}
+  />
 {/snippet}
 
 <!-- The page runs to the card's top under the floating head, every page
@@ -1744,11 +1745,11 @@
             spec={paneSheet.graph.spec}
             stale={paneDoc.linkDown !== null}
             tune={tuneFace}
-            tuning={tune.on}
+            tuning={paneTune.on}
             ontune={(on) => {
               // The face closed from its own glyph turns Tune off.
-              if (!on && tune.on) {
-                tune.setOn(false);
+              if (!on && paneTune.on) {
+                paneTune.setOn(false);
               }
             }}
           />
