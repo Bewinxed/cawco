@@ -5,6 +5,7 @@
  * states file in `lib/cawco`). States are written once in their stories file
  * so the board and the design graph draw the same thing.
  */
+import { type NamedStory, shownName } from "@cawco/core/stage-graph";
 import type { Component } from "svelte";
 
 /**
@@ -21,6 +22,8 @@ interface Story {
   args?: Record<string, unknown>;
   component?: Component<Record<string, unknown>>;
   decorators?: Decorator[];
+  /** The name its file gives it, over its export's. */
+  name?: string;
 }
 
 /** An export of a states file as the story it is. */
@@ -91,15 +94,6 @@ export interface Frame {
   name: string;
 }
 
-const WORD_BREAK =
-  /(?<=[a-z])(?=[A-Z0-9])|(?<=[0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/gu;
-
-/** A story's export name as words: `IconOnly` reads "Icon only". */
-function wordsOf(name: string): string {
-  const words = name.replace(WORD_BREAK, " ").toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
 function statesOf(family: Family): { module: StatesFile; source: string } {
   const module = MODULES[`${ROOT}${family.file}`];
   if (!module) {
@@ -113,6 +107,9 @@ export function framesOf(family: Family): Frame[] {
   const { module, source } = statesOf(family);
   const meta = module.default;
   const at = (name: string) => source.indexOf(`export const ${name} `);
+  const named: NamedStory[] = Object.entries(module)
+    .filter(([name]) => name !== "default")
+    .map(([name, value]) => ({ name, display: storyOf(value).name ?? null }));
   return Object.entries(module)
     .filter(([name]) => name !== "default")
     .filter(([name]) => !family.pick || family.pick.includes(name))
@@ -121,7 +118,7 @@ export function framesOf(family: Family): Frame[] {
       const story = storyOf(value);
       return {
         name,
-        label: wordsOf(name),
+        label: shownName({ name, display: story.name ?? null }, named),
         component: story.component ?? meta.component,
         args: { ...meta.args, ...story.args },
         // The meta's wrap the story's, as the stage nests them.

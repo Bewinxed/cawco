@@ -52,6 +52,7 @@
    */
   import type { MadeView } from "@cawco/core/comments/made-view";
   import { detach } from "@cawco/core/detach";
+  import { nameWords } from "@cawco/core/name-words";
   import type { ViewScreen } from "@cawco/core/page-wire";
   import {
     answersOf,
@@ -70,7 +71,6 @@
     type StoryDials,
     storyKey,
     storyOf,
-    storyWords,
   } from "@cawco/core/stage-graph";
   import type { TunedRecord } from "@cawco/core/tuned";
   import { decisionsWords } from "@cawco/core/words/decisions";
@@ -239,7 +239,7 @@
   const figure = (n: number) => figureOf(n, lang);
   /** A states file's name before the stage has said it: its file's own, in words. */
   const loadingName = (file: string) =>
-    storyWords((file.split("/").at(-1) ?? file).replace(STORY_FILE, ""));
+    nameWords((file.split("/").at(-1) ?? file).replace(STORY_FILE, ""));
   /**
    * Each states file of the canvas, in its order, from the start: its
    * review once the page has said its sheet, else none yet. A file whose
