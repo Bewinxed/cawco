@@ -1010,6 +1010,24 @@
   margin-inline: 0
     max(0px, calc((1lh - var(--mark-size, var(--spacing-icon-16))) / 2));
 }
+/* Whether what stands here is held by a bar's glass (BarGlass, a player's
+   row), said by the nearest surface round it: a glass holds its items, and
+   what opens from one of them in its markup (a card, a menu, a list, a
+   dialog) holds its own, until a glass stands in it in turn (the Comments
+   card's bar). Read by the `glass-item` variant (variants.css), the focus
+   ring (design.css) and `control-toggle`. */
+@layer theme {
+  [data-kit-layer],
+  [role="menu"],
+  [role="listbox"],
+  [role="dialog"],
+  [data-popover] {
+    --in-glass: no;
+  }
+  [data-glass] {
+    --in-glass: yes;
+  }
+}
 /* A mark and its words as one element: `inside` apart, the mark that leads
    them keeping its line's room (`mark-room`). A mark sent to the row's end
    (`ms-auto`: a tick, a submenu's chevron) leads nothing: after bare words,
@@ -1905,21 +1923,9 @@
   /* Compact: it shrinks under a press (`control`), unless it stands in a
      bar's glass, where it is grouped and tints as a bar item does. */
   --control-press-scale: var(--press-scale);
-  /* The glass-item variant's elements, written out: theme.css stands
+  /* The glass-item variant's condition, written out: theme.css stands
      alone wherever it is read (the board reads it without variants.css). */
-  &:where([data-glass] *):not(
-      :where(
-        [data-glass]
-          :is(
-            [data-kit-layer],
-            [role="menu"],
-            [role="listbox"],
-            [role="dialog"],
-            [data-popover]
-          )
-          *
-      )
-    ) {
+  @container style(--in-glass: yes) {
     --control-press-scale: none;
   }
   --control-on-edge: var(
