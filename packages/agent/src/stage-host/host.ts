@@ -163,7 +163,11 @@ import { APP_CHILD, answerApp, appEnded, relayToApp } from "./app-server";
 import { builtSheets, noSheets, sheetReader } from "./build-sheets";
 import { compiledOnce, type ResolvedConfig } from "./compiled-once";
 import { answerDocgen, DOCGEN_CHILD, holdCheckers, propsOf } from "./docgen";
-import { type ImportLiteral, importLiterals } from "./import-literals";
+import {
+  type ImportLiteral,
+  importLiterals,
+  unanalysed,
+} from "./import-literals";
 import {
   type GraphModule,
   generationIn,
@@ -186,6 +190,7 @@ import {
   writeArgs,
   writeStoryOp,
 } from "./story-file";
+import { syncPipes } from "./sync-pipes";
 import {
   preloadTune,
   tuneMoved,
@@ -5903,9 +5908,6 @@ async function ownAnswer(dev: DevServer, file: string): Promise<OwnAnswer> {
   return { code: `${OWN_CODE_PATH}${last.name}`, urls };
 }
 
-/** An `import()` of anything but a literal: Vite's import analysis warns of each that says no `@vite-ignore`. */
-const VARIABLE_IMPORT = /\bimport\((?!\s*["'`]|\s*\/\*)/gu;
-
 /** Where the Vite serving the page keeps its `vite/module-runner` ({@link moduleRunnerModule}), once read. */
 let runnerFile: string | undefined;
 
@@ -5938,10 +5940,7 @@ async function moduleRunnerModule(dev: DevServer): Promise<string> {
       if (entry) {
         runnerFile = join(dir, entry);
         // Its evaluator's `import(filepath)` is the page's own import of a module the runner hands it: said so, Vite's analysis passes it by quietly.
-        return readFileSync(runnerFile, "utf8").replace(
-          VARIABLE_IMPORT,
-          "import(/* @vite-ignore */ "
-        );
+        return unanalysed(readFileSync(runnerFile, "utf8"));
       }
     }
     if (dirname(dir) === dir) {
@@ -6312,6 +6311,8 @@ const STARTS: Record<StageToolchain, () => Promise<Started>> = {
   nuxt: startNuxt,
 };
 
+// Before any of the project's own code runs, in the stage and each child of it.
+syncPipes();
 if (process.env[BUILD_CHILD] === "1") {
   answerBuild();
 } else if (process.env[DOCGEN_CHILD] === "1") {

@@ -2001,9 +2001,9 @@ export const fileSets = (
 
 /**
  * A component's props as the stage read them. `types` says how: `checked`
- * by the TypeScript checker or a docgen of its own, `jsdoc` from JSDoc
- * and PropTypes alone (the project has no TypeScript), `unknown` when
- * nothing could read them, with `note` saying why.
+ * by the TypeScript checker or a docgen of its own, `unknown` when nothing
+ * could read them, with `note` saying why. `jsdoc`, from JSDoc and PropTypes
+ * alone, is an older machine's, whose stages had only the project's compiler.
  */
 export interface ComponentDoc {
   /** From the toolchain root. */

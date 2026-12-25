@@ -7,9 +7,9 @@
  * Babel and all (5.8 MB, the spike's measure); its MIT notice heads the file.
  */
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { readFile, rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { binaryAssets } from "@cawco/core/binary-assets";
 import { refuseSchemeLowering } from "@cawco/core/bundle-css-guard";
 import { bundled } from "@cawco/core/bundled";
@@ -17,6 +17,7 @@ import { makeFolder } from "@cawco/core/folders";
 import { houseFaceSheet } from "@cawco/core/house-faces";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
 import { themeVariablesCss } from "@cawco/core/theme-css";
+import { COMPILER } from "./compiler";
 
 const HOST = new URL("./host.ts", import.meta.url).pathname;
 
@@ -106,12 +107,30 @@ const noClient: Bun.BunPlugin = {
 };
 
 /**
- * The docgen tools' peers (docgen.ts), the project's own: left out of the
- * bundle, so each tool's `require` of them is the project's copy, resolved
+ * The docgen tools' peer (docgen.ts), the project's own: left out of the
+ * bundle, so each tool's `require` of it is the project's copy, resolved
  * from where the host is written (the toolchain root's `.cawco/stage/`) as Node
  * resolves it, and only when a file of that framework is read.
  */
-const PEERS = ["typescript", "svelte/compiler"];
+const PEERS = ["svelte/compiler"];
+
+/** Each bundled tool's `typescript` is the one the props' readers run on (compiler.ts), chosen as the first of them loads it. */
+const oneCompiler: Bun.BunPlugin = {
+  name: "one-compiler",
+  setup(build) {
+    const namespace = "one-compiler";
+    build.onResolve({ filter: TYPESCRIPT }, ({ path }) => ({
+      path,
+      namespace,
+    }));
+    build.onLoad({ filter: TYPESCRIPT, namespace }, () => ({
+      contents: `module.exports = require(${JSON.stringify(COMPILER_CHOICE)}).compiler();`,
+      loader: "js",
+    }));
+  },
+};
+const TYPESCRIPT = /^typescript$/u;
+const COMPILER_CHOICE = new URL("./compiler.ts", import.meta.url).pathname;
 
 /** svelte2tsx's shims for the code it writes, which the checker reads beside it; the bundle has no files beside it. */
 const svelteShims = async (): Promise<string> =>
@@ -210,7 +229,7 @@ export async function buildStageHost(): Promise<string> {
     format: "esm",
     minify: true,
     banner: await notice(),
-    plugins: [noClient],
+    plugins: [noClient, oneCompiler],
     external: [...PEERS, `${LINKER_BINDING}*`],
     define: {
       __SVELTE_SHIMS__: JSON.stringify(await svelteShims()),
@@ -293,13 +312,39 @@ export function linkerBinding(
   });
 }
 
-/** What stands beside the host for it to load: its linker's native half, the binary's own copy or the checkout's. */
+/** What the readers' compiler reads of TypeScript's package: itself, the library's types beside it, and its licences. */
+const COMPILER_FILE =
+  /^(?:package\.json|LICENSE\.txt|ThirdPartyNoticeText\.txt|lib\/(?:typescript\.js|lib\.(?:.+\.)?d\.ts))$/u;
+
+/**
+ * TypeScript 6 as `from` has it, which the props of a project whose own has
+ * no JavaScript API are read with (compiler.ts): each file by its place
+ * under the host's folder. The package this repository installs as
+ * `typescript` is Microsoft's name for it beside TypeScript 7, one line that
+ * requires the compiler's own (`@typescript/old`).
+ */
+export function compilerFiles(from: string): [name: string, file: string][] {
+  const folder = dirname(
+    Bun.resolveSync(
+      "@typescript/old/package.json",
+      Bun.resolveSync("typescript", from)
+    )
+  );
+  return readdirSync(folder, { recursive: true, encoding: "utf8" })
+    .filter((file) => COMPILER_FILE.test(file))
+    .map((file) => [`${PACKAGES}/${COMPILER}/${file}`, join(folder, file)]);
+}
+
+/** What stands beside the host for it to load: its linker's native half and its readers' compiler, the binary's own copies or the checkout's. */
 const besideHost = (): [name: string, file: string][] =>
   standalone
     ? Object.keys(binaryAssets)
         .filter((name) => name.startsWith(`stage/${PACKAGES}/`))
         .map((name) => [name.slice("stage/".length), embeddedFile(name)])
-    : linkerBinding(`${process.platform}-${process.arch}`, HOST);
+    : [
+        ...linkerBinding(`${process.platform}-${process.arch}`, HOST),
+        ...compilerFiles(HOST),
+      ];
 
 /** `bytes` at `path`, whole or not at all: a stage that runs keeps the file it opened. */
 async function place(path: string, bytes: Uint8Array | string): Promise<void> {
@@ -308,6 +353,9 @@ async function place(path: string, bytes: Uint8Array | string): Promise<void> {
   await rename(part, path);
 }
 
+/** A package's manifest, by the end of its name. */
+const MANIFEST = "package.json";
+
 /** The host written into `folder` as `file`, with what it loads from beside it; each file only where it isn't there already. */
 export async function writeStageHost(
   folder: string,
@@ -315,19 +363,25 @@ export async function writeStageHost(
 ): Promise<void> {
   await makeFolder(folder);
   const files = besideHost();
-  const manifestOf = (name: string) => join(name, "..", "package.json");
   // A package's manifest, which names its version, is written after its other files: one that stands as this build's says they do too.
   for (const [name, source] of files) {
-    const manifest = files.find(([one]) => one === manifestOf(name))?.[1];
-    const stands =
-      manifest !== undefined &&
-      (await readFile(join(folder, manifestOf(name)), "utf8").catch(
-        () => null
-      )) === (await Bun.file(manifest).text());
-    if (!stands) {
-      const path = join(folder, name);
-      await makeFolder(join(path, ".."));
-      await place(path, await Bun.file(source).bytes());
+    if (!name.endsWith(MANIFEST)) {
+      continue;
+    }
+    const manifest = await Bun.file(source).text();
+    const stands = await readFile(join(folder, name), "utf8").catch(() => null);
+    if (stands !== manifest) {
+      const inPackage = name.slice(0, -MANIFEST.length);
+      await Promise.all(
+        files
+          .filter(([one]) => one !== name && one.startsWith(inPackage))
+          .map(async ([one, from]) => {
+            const path = join(folder, one);
+            await makeFolder(dirname(path));
+            await place(path, await Bun.file(from).bytes());
+          })
+      );
+      await place(join(folder, name), manifest);
     }
   }
   const text = await stageHost();
