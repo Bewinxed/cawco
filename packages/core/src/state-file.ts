@@ -67,6 +67,14 @@ export interface StateWriteOptions {
 
 const DEFAULT_MODE = 0o666;
 
+/**
+ * The bytes a temporary file's name holds past its target's own
+ * ({@link temporaryFor}), at the longest process id: a name made to be
+ * written by this module leaves them of a file name's 255.
+ */
+// @limit external: a process id is at most 4194304 on Linux (PID_MAX_LIMIT, proc_sys_kernel(5)), 99998 on macOS
+export const TEMPORARY_ROOM = "..cawco-4194304-01234567.tmp".length;
+
 const temporaryFor = (path: string, scratchDir?: string): string =>
   join(
     scratchDir ?? dirname(path),

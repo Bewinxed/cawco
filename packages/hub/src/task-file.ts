@@ -98,6 +98,7 @@ import {
   taskReference,
 } from "@cawco/core/references";
 import { ROUTINE_TARGETS, type RoutineTarget } from "@cawco/core/routine-kinds";
+import { TEMPORARY_ROOM } from "@cawco/core/state-file";
 import { TASK_EDGES } from "@cawco/core/task-edges";
 import { TASK_MOVERS, type TaskMover } from "@cawco/core/views";
 import { waitHandle, waitTarget } from "@cawco/core/wait-targets";
@@ -342,9 +343,10 @@ const ID_PREFIX = /^tsk-\d+-?/u;
 /** A dollar sign a cap may open with. */
 const DOLLAR = /^\$/u;
 
-/** The slug's room in a file name: what `tsk-<number>-<slug>.md` leaves of a file name's 255 bytes after the longest id (9 digits, as {@link FILE_NAME} reads) and the extension. */
-// @limit external: a file name holds 255 bytes on Linux (NAME_MAX, limits.h); this part is what the name's id and extension leave
-const SLUG_LIMIT = 255 - "tsk-".length - 9 - "-".length - ".md".length;
+/** The slug's room in a file name: what `tsk-<number>-<slug>.md` leaves of a file name's 255 bytes after the longest id (9 digits, as {@link FILE_NAME} reads), the extension, and what the temporary file it is written through adds to its name. */
+// @limit external: a file name holds 255 bytes on Linux (NAME_MAX, limits.h); this part is what the name's id and extension, and its temporary file's name, leave
+const SLUG_LIMIT =
+  255 - "tsk-".length - 9 - "-".length - ".md".length - TEMPORARY_ROOM;
 
 // --- ids --------------------------------------------------------------------
 
