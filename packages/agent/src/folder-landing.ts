@@ -70,6 +70,7 @@ import {
   basedOn,
   type ChangeSet,
   calledIn,
+  caughtUp,
   changedInFolder,
   changeSetOf,
   delegateFile,
@@ -77,8 +78,10 @@ import {
   differsFromFolder,
   entryIn,
   type FolderMode,
+  type FolderWork,
   fileStands,
   foldersAnew,
+  foldersAs,
   heldAt,
   isFolderNow,
   isWhiteout,
@@ -96,6 +99,7 @@ import {
   type Taken,
   takenWith,
   versionStamp,
+  workOf,
   writeLayer,
 } from "./layer";
 import {
@@ -350,9 +354,16 @@ const namedIn = (
  */
 export const changesNow = async (
   id: string
-): Promise<Pick<WorkspaceChanges, "changed" | "conflicts">> => {
+): Promise<
+  Pick<WorkspaceChanges, "conflicts"> & Pick<FolderWork, "changed" | "folders">
+> => {
   const layer = await readLayer(id);
-  return layer ? await readChanges(id, layer) : { changed: [], conflicts: [] };
+  if (!layer) {
+    return { changed: [], conflicts: [], folders: [] };
+  }
+  const { anew, changed, folders } = await workOf(id, layer);
+  const { conflicts } = await readChanges(id, layer);
+  return { changed: [...anew, ...changed], conflicts, folders };
 };
 
 /** Workspace `id`'s change set and its conflicts with F as it is now. Read only: what a landing asks of them it asks all the same. */
@@ -360,7 +371,8 @@ export const readChanges = async (
   id: string,
   layer: Layer
 ): Promise<WorkspaceChanges> => {
-  const { changed, folders, refused, respelled } = await changeSetOf(id, layer);
+  const set = await changeSetOf(id, layer);
+  const { changed, refused, respelled } = set;
   const scan = scanOf(layer, respelled);
   const anew = await foldersAnew(layer, respelled);
   const conflicts = await Promise.all([
@@ -371,17 +383,11 @@ export const readChanges = async (
   ]);
   return {
     folder: layer.folder,
-    changed: [...anew, ...changed, ...folders.map(writtenAs)],
+    changed: [...anew, ...changed, ...foldersAs(set)],
     conflicts: conflicts.flat().map(shownAs),
     refused,
   };
 };
-
-/** A folder's permissions as a change is told: its path is written. */
-const writtenAs = ({ path }: FolderMode): ChangedPath => ({
-  change: "write",
-  path,
-});
 
 /** Every file and folder in F's `rel`, whatever put it there: what goes when the delegate's file takes that folder's place and that is settled. */
 const allOf = async (folder: string, rel: string): Promise<Taken> => {
@@ -544,15 +550,19 @@ const opened = async (
   return modes;
 };
 
-/** The folders `steps` write into that F lacks, each noted as it is made ({@link MADE_MODE}): one a landing cut short left so is the landing's own to open. */
+/** The folders `steps` write into that F lacks, and those of `made`, each noted as it is made ({@link MADE_MODE}): one a landing cut short left so is the landing's own to open. */
 const toMake = async (
   folder: string,
-  steps: readonly Step[]
+  steps: readonly Step[],
+  made: readonly string[]
 ): Promise<Record<string, number>> => {
   const modes: Record<string, number> = {};
-  for (const { change } of steps) {
+  const into = steps.flatMap(({ change }) =>
+    change.change === "write" ? [folderOf(change.path)] : []
+  );
+  for (const inner of [...into, ...made]) {
     for (
-      let over = change.change === "write" ? folderOf(change.path) : "";
+      let over = inner;
       over && !(over in modes) && !(await entryIn(folder, over));
       over = folderOf(over)
     ) {
@@ -887,10 +897,11 @@ const answered = async (
  */
 export const landChanges = async (
   id: string,
-  before: Layer,
+  found: Layer,
   replace: readonly string[],
   heard: string | null
 ): Promise<WorkspaceLanded> => {
+  const before = await caughtUp(id, found);
   const { folder } = before;
   const set = await changeSetOf(id, before);
   const layer = cutShort(
@@ -903,13 +914,13 @@ export const landChanges = async (
   const scan = scanOf(layer, set.respelled);
   const refuses = await refuser(folder, await leftOutOf(id, layer), undefined);
   const { anew, named } = await toCall(scan, set.respelled, refuses);
-  const found = await Promise.all(
+  const read = await Promise.all(
     set.changed.map(async (change) => {
       const step = await stepOf(scan, change);
       return { conflicts: await conflictsOf(scan, step), step };
     })
   );
-  const conflicts = found.flatMap((one) => one.conflicts);
+  const conflicts = read.flatMap((one) => one.conflicts);
   const replaces = namedIn(folder, replace);
   const open = [...named, ...conflicts].filter(
     (one) => !settled(layer, one, replaces)
@@ -919,7 +930,7 @@ export const landChanges = async (
   }
   // A settled folder of F's goes whole for the delegate's file.
   const steps = await Promise.all(
-    found.map(async ({ conflicts: its, step }) =>
+    read.map(async ({ conflicts: its, step }) =>
       step.taken && its.length > 0
         ? { ...step, taken: await allOf(folder, step.change.path) }
         : step
@@ -933,7 +944,7 @@ export const landChanges = async (
       modes: {
         ...layer.modes,
         ...set.modes,
-        ...(await toMake(folder, steps)),
+        ...(await toMake(folder, steps, set.made)),
       },
       places: { ...layer.places, ...set.places, ...scan.places },
     },
@@ -953,12 +964,14 @@ export const landChanges = async (
   };
   const { changed, landed, left, refused, wrote } = landing;
   const { landings = NOTHING_DONE } = saved;
-  /** The folders of F's whose names or permissions it changed: no file of a copy's base ({@link landedInBase}). */
+  /** The folders it made, and F's whose names or permissions it changed: no file of a copy's base ({@link landedInBase}). */
   const folders: ChangedPath[] = [];
   let modes = saved.modes ?? {};
+  let behind: string[] = [];
   /** The layer as the steps so far left it. */
   const now = (): Layer => ({
     ...saved,
+    behind: behind.length > 0 ? behind : undefined,
     modes,
     going: undefined,
     landed,
@@ -973,8 +986,11 @@ export const landChanges = async (
   try {
     met = await landSteps(landing, steps, anew);
     if (met === undefined) {
+      for (const path of set.made) {
+        await makeUnder(landing, path);
+      }
       modes = { ...modes, ...(await opened(folder, set.folders)) };
-      folders.push(...set.folders.map(writtenAs));
+      folders.push(...foldersAs(set));
     }
   } finally {
     modes = { ...modes, ...(await opened(folder, landing.made)) };
@@ -982,11 +998,15 @@ export const landChanges = async (
     // Whatever stopped it: what it wrote is no one else's change.
     await writeLayer(id, now());
     const landedNow = new Set([...folders, ...changed].map(({ path }) => path));
-    await landedInBase(
+    behind = await landedInBase(
       layer,
       changed,
+      folders,
       set.respelled.filter(({ path }) => landedNow.has(path))
     );
+    if (behind.length > 0) {
+      await writeLayer(id, now());
+    }
   }
   return await answered(
     id,
@@ -1052,8 +1072,9 @@ const withSaved = async (
 const landedInBase = async (
   layer: Layer,
   changed: readonly ChangedPath[],
+  folders: readonly ChangedPath[],
   respelled: readonly Respelled[]
-): Promise<void> => {
+): Promise<string[]> => {
   const { base } = layer;
   if (layer.form === "copy" && base) {
     for (const { path, was } of respelled) {
@@ -1065,12 +1086,14 @@ const landedInBase = async (
         );
       }
     }
-    await basedOn(
+    return await basedOn(
       base,
       layer.path,
       ["delete", "write"].flatMap((change) =>
         changed.flatMap((each) => (each.change === change ? [each.path] : []))
-      )
+      ),
+      folders.map(({ path }) => path)
     );
   }
+  return [];
 };

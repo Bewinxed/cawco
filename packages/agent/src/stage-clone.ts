@@ -53,7 +53,7 @@
  * named where a checkout's status names its changes ({@link filesIn}), or
  * while it serves only the paths its watch heard change; what ran in it
  * holds it on retirement as it wrote what the folder lacks (layer.ts
- * `changesOf`).
+ * `workOf`).
  *
  * The checkout is only read: its status without optional locks (git writes
  * no index there), its HEAD fetched from it. Only the story file a person's
@@ -1436,7 +1436,7 @@ const sameEntry = async (a: string, b: string): Promise<boolean> => {
  * that never reached it) still counts as held; a mock file made in
  * it that the checkout lacks, which git ignores, is named too (`lacked`). None for a clone with
  * no record, nor for a copy of a folder, which is read against the folder
- * itself (layer.ts `changesOf`).
+ * itself (layer.ts `workOf`).
  */
 export const sameAsCheckout = async (
   id: string,

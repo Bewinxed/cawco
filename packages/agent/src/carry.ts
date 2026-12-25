@@ -56,6 +56,7 @@ import {
   readFile,
   readlink,
   stat,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
@@ -79,6 +80,7 @@ import {
   onDisk,
   pathIn,
   permissionsOf,
+  type Stat,
   statAt,
   textOf,
 } from "./byte-names";
@@ -191,7 +193,10 @@ export const copyStrays = async (
         onDisk(target),
         // biome-ignore lint/suspicious/noBitwiseOperators: copyfile's flags
         constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE
-      ).then(() => readBack(source, target), unlessGone(undefined));
+      ).then(async () => {
+        await readBack(source, target);
+        await timed(target, found);
+      }, unlessGone(undefined));
     } else if (found.isSymbolicLink()) {
       await linked(entry);
     } else {
@@ -215,12 +220,16 @@ export const copyStrays = async (
   return left;
 };
 
+/** The times of `found` given to the file at `path`. */
+export const timed = (path: Bytes, { atimeNs, mtimeNs }: Stat): Promise<void> =>
+  utimes(onDisk(path), Number(atimeNs) / 1e9, Number(mtimeNs) / 1e9);
+
 /** The folder `entry` is in; none for one at the top. */
 const folderOf = (entry: Bytes): Bytes =>
   entry.slice(0, Math.max(0, entry.lastIndexOf("/")));
 
 /** The permissions `mode` with all of its owner's. */
-const openToOwn = (mode: number): number =>
+export const openToOwn = (mode: number): number =>
   mode + (0o7 - (Math.floor(mode / 0o100) % 0o10)) * 0o100;
 
 /** `entry` as the README and the notices name it. */
@@ -262,7 +271,11 @@ export const deletedLines = (carry: string): string =>
   join(carry, "deleted.txt");
 
 /** Every path a folder workspace deleted, each whole, from its folder, one that is no UTF-8 as text-names.ts `textName` has it. */
-const DeletedSchema = z.object({ deleted: z.array(z.string()) });
+const DeletedSchema = z.object({
+  deleted: z.array(z.string()),
+  /** The folders it made and left empty, which `changes/` has too, or gave other permissions, which `marks.json` says; none in a carry of a build before those were kept. */
+  folders: z.array(z.string()).optional(),
+});
 export type Deleted = z.infer<typeof DeletedSchema>;
 
 /** How many files a carry's README says its workspace held changed (core `carryWords.folderReadme`). */
@@ -299,6 +312,12 @@ export const deletedIn = async (
     ? { deleted, unsure: [] }
     : { deleted: [], unsure: listed };
 };
+
+/** The folders that the carry `carry` of a folder workspace says are its work by themselves ({@link DeletedSchema}). */
+export const foldersIn = async (carry: string): Promise<Bytes[]> =>
+  ((await readRecord(deletedFile(carry), DeletedSchema))?.folders ?? [])
+    .map(bytesOf)
+    .filter(isFromFolder);
 
 /** The break that ends a list's last line. */
 const LAST_BREAK = /\n$/u;

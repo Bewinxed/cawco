@@ -181,11 +181,13 @@ const isTheirsOnMac = (name: string): boolean => {
     : APPLE_THEIRS.has(bare);
 };
 
-/** Whether attribute `name` is a person's to set. */
+/** Whether attribute `name` is a person's to set. Not what overlayfs notes of an entry of a view's own layer (`user.overlay.`). */
 const isTheirs = (name: string): boolean =>
   process.platform === "darwin"
     ? isTheirsOnMac(name)
-    : name.startsWith("user.") || isLinuxList(name);
+    : (name.startsWith("user.") && !name.startsWith(OVERLAY_MARKS)) ||
+      isLinuxList(name);
+const OVERLAY_MARKS = "user.overlay.";
 
 /** Whether attribute `name` is Linux's access list of a file, or the one a folder gives what is made in it. */
 const isLinuxList = (name: string): boolean =>
