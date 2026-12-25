@@ -78,6 +78,8 @@ class MirrorMap<T> implements DocMap<T> {
 /** The changes report the worker sends. */
 type Changes = Extract<FromWorker, { type: "changes" }>;
 
+type Replaced = Extract<FromWorker, { type: "replaced" }>;
+
 /** Whether two plain values hold the same data. */
 const same = (a: unknown, b: unknown): boolean =>
   a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -206,6 +208,26 @@ export class Mirror implements MapDoc {
     this.#tell(changed, {
       local: LOCAL[changes.origin],
       origin: changes.origin,
+    });
+  }
+
+  /** The doc this mirrors was replaced by another, `generation`, whose maps are `set`: what differs changes, and a write the worker hasn't heard yet stands. */
+  replaced({ generation, seq, set }: Omit<Replaced, "type">): void {
+    this.generation = generation;
+    const deleted: Record<string, string[]> = {};
+    for (const [name, map] of this.#maps) {
+      const now = set[name] ?? {};
+      deleted[name] = [...map.held.keys()].filter(
+        (key) => !Object.hasOwn(now, key)
+      );
+    }
+    this.heard({
+      type: "changes",
+      generation,
+      origin: "remote",
+      seq,
+      set,
+      deleted,
     });
   }
 

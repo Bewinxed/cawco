@@ -50,7 +50,7 @@ import {
   unkeyedDocName,
   watchSilence,
 } from "@cawco/core/doc-link";
-import { MIRRORED_MAPS } from "@cawco/core/doc-maps";
+import { MIRRORED_MAPS, mapsOf } from "@cawco/core/doc-maps";
 import { getMeta } from "@cawco/core/doc-meta";
 import {
   carryOver,
@@ -66,6 +66,7 @@ import {
   WRITE_KEY_HEADER,
   WRITE_KEY_PARAM,
 } from "@cawco/core/page-writes";
+import { sameSaid } from "@cawco/core/typed-words";
 import { cutShort } from "@cawco/core/words/helpers";
 import { pageWritesWords } from "@cawco/core/words/page-writes";
 import { hmac } from "@noble/hashes/hmac.js";
@@ -455,29 +456,37 @@ const keepOnDeviceNow = () => {
   keepOnDevice().catch(() => post({ type: "stored" }));
 };
 
-/**
- * A fresh doc numbered `next` in place of the one held; the device keeps
- * the old one's no longer. A doc the hub replaced stands for its carry
- * ({@link replacedBy}), and the fresh client is none of its record's
- * (`retired`).
- */
-const replaceDoc = (next: number, retired: Retired | null = null) => {
+/** The doc's socket let go, and what watched it. */
+const letLink = () => {
   quiet?.stop();
   quiet = null;
   clearInterval(resync);
   provider?.destroy();
   provider = null;
-  kept = null;
-  // Its device copy lets go with it (y-indexeddb destroys on the doc's destroy).
-  if (replacing?.stale !== doc) {
-    doc.destroy();
-  }
-  doc = new Doc();
-  clearOfRetired(doc, retired);
-  hubHolds = new Map();
-  generation = next;
-  watch(doc, generation);
+};
+
+/** The worker goes on in `on`, numbered `at`. */
+const standOn = (on: Doc, at: number) => {
+  doc = on;
+  generation = at;
   handReplica();
+};
+
+/** The doc that takes the held one's place once it holds the hub's ({@link replacedBy}), with the record of what the hub let go; null while the held one is the hub's own. */
+let next: { doc: Doc; retired: Retired } | null = null;
+
+/** An empty doc numbered `at` in place of the one held; the device keeps the old one's no longer. */
+const replaceDoc = (at: number) => {
+  letLink();
+  kept = null;
+  next?.doc.destroy();
+  next = null;
+  // Its device copy lets go with it (y-indexeddb destroys on the doc's destroy).
+  doc.destroy();
+  hubHolds = new Map();
+  const fresh = new Doc();
+  watch(fresh, at);
+  standOn(fresh, at);
 };
 
 const closedBecause = (
@@ -543,7 +552,8 @@ let asks: {
 /** Asks the hub for its state, once more: what is written here by now is its own once it answers. */
 const askHub = () => {
   const socket = provider?.wsconnected ? provider.ws : null;
-  if (!socket) {
+  // While a replaced doc's next one comes, nothing written here is on the socket yet.
+  if (!socket || next) {
     return;
   }
   const encoder = createEncoder();
@@ -569,7 +579,7 @@ const connect = () => {
   const { params, room, url } = joined;
   const { host } = new URL(url);
   const key = keyFor(joined);
-  const own = new WebsocketProvider(url, room, doc, {
+  const own = new WebsocketProvider(url, room, next?.doc ?? doc, {
     disableBc: true,
     params: key === null ? params : { ...params, [WRITE_KEY_PARAM]: key },
   });
@@ -621,13 +631,7 @@ const connect = () => {
   });
   own.on("sync", (isSynced: boolean) => {
     if (isSynced && own === provider) {
-      // The hub's new doc is in: what the person wrote that it never took is written onto it.
-      if (replacing) {
-        const { stale, retired } = replacing;
-        replacing = null;
-        carryOver(stale, doc, retired, CARRIED);
-        stale.destroy();
-      }
+      takeNext();
       post({ type: "synced" });
       keeping.synced();
       // What was written while the link was down went up as it opened.
@@ -702,30 +706,61 @@ const refused = (reason: string) => {
     });
 };
 
-/** The doc the hub replaced and its record, until the fresh doc has the hub's (core `carryOver`). */
-let replacing: { stale: Doc; retired: Retired } | null = null;
-
 /**
- * The hub replaced the doc (core doc-swap.ts): the old one is kept until
- * the fresh one has the hub's, to carry what the person wrote on it
- * across, and the worker goes on in a fresh doc on a socket of its own,
- * the device's copy of the old one cleared first, as after a refusal.
+ * The hub replaced the doc (core doc-swap.ts): a fresh one is filled from the
+ * hub on a socket of its own, the device's copy of the old one cleared first,
+ * as after a refusal. The page goes on in the one it holds meanwhile, so
+ * nothing it shows, or the person writes, stands on a doc not whole yet; what
+ * they write there is carried across with the rest ({@link takeNext}).
+ * Replaced again before that one came, it waits for the newer.
  */
 const replacedBy = (retired: Retired) => {
   const oldCopy = kept;
-  replacing?.stale.destroy();
-  replacing = { stale: doc, retired };
-  keeping.replaced();
-  replaceDoc(generation + 1, retired);
-  post({ type: "replaced", generation });
+  letLink();
+  kept = null;
+  next?.doc.destroy();
+  const fresh = new Doc();
+  clearOfRetired(fresh, retired);
+  watch(fresh, generation + 1);
+  const mine = { doc: fresh, retired };
+  next = mine;
   (oldCopy?.clearData() ?? Promise.resolve())
     .catch(() => undefined)
     .then(() => {
-      if (provider === null) {
-        keepOnDeviceNow();
+      if (next === mine && provider === null) {
         connect();
       }
     });
+};
+
+/**
+ * The doc that takes the replaced one's place holds the hub's: every write
+ * the hub never took goes onto it by value (core `carryOver`), and the page
+ * is handed it whole, once.
+ */
+const takeNext = () => {
+  if (!next) {
+    return;
+  }
+  const stale = doc;
+  const { doc: fresh, retired } = next;
+  next = null;
+  keeping.replaced();
+  standOn(fresh, generation + 1);
+  hubHolds = decodeStateVector(encodeStateVector(fresh));
+  for (const [key, entry] of fresh.getMap<ChoiceEntry>("state")) {
+    stands(credits, key, entry);
+    keeping.stands(key, entry, true);
+  }
+  carryOver(stale, fresh, retired, CARRIED);
+  stale.destroy();
+  post({
+    type: "replaced",
+    generation,
+    seq,
+    set: mapsOf(fresh),
+  });
+  keepOnDeviceNow();
 };
 
 /**
@@ -736,7 +771,19 @@ const replacedBy = (retired: Retired) => {
  * pick the page shows.
  */
 const unheardWrites = (): Uint8Array =>
-  encodeStateAsUpdate(doc, encodeStateVector(hubHolds));
+  // The hub takes nothing of a doc it replaced: it is carried onto the next one first ({@link takeNext}).
+  next
+    ? encodeStateAsUpdate(next.doc)
+    : encodeStateAsUpdate(doc, encodeStateVector(hubHolds));
+
+/** Whether the page's write `op` to `state` says what the doc already holds: the worker's own keeping of what the person typed ({@link writeTyped}) came first, and there is nothing to keep, or to refuse. */
+const saidAlready = (op: WriteOp): boolean =>
+  op.map === "state" &&
+  !("deleted" in op) &&
+  sameSaid(
+    op.value as ChoiceEntry,
+    doc.getMap<ChoiceEntry>("state").get(op.key) ?? null
+  );
 
 /** Whether the page's write `op` to `state` is one no press the witness told of lets, at `at`. */
 const unpressed = (op: WriteOp, at: number): boolean =>
@@ -768,7 +815,8 @@ const putBack = (ops: WriteOp[]) => {
 
 /**
  * The page's writes, in one transaction, as plain values: each to `state`
- * only where a press the witness told of lets it, and each of the person's
+ * only where a press the witness told of lets it, or where it says what
+ * already stands ({@link saidAlready}), and each of the person's
  * words on a pin only where an act of theirs made it (credit.ts). One
  * nothing of theirs made is not written: the page's mirror is put back as
  * the doc stands, and the page told why ({@link putBack}). In the Apple
@@ -780,8 +828,10 @@ const write = (ops: WriteOp[]) => {
   const words = trust?.said.app
     ? []
     : unsaid(vouches() && at - rubbedAt < CREDIT_MS, ops, doc);
-  const picks = ops.filter((op) => unpressed(op, at));
-  const unkept = new Set([...words, ...picks]);
+  const unlet = ops.filter((op) => unpressed(op, at));
+  const picks = unlet.filter((op) => !saidAlready(op));
+  const refusals = new Set([...words, ...picks]);
+  const unkept = new Set([...refusals, ...unlet]);
   doc.transact(() => {
     for (const op of ops) {
       if (unkept.has(op)) {
@@ -800,6 +850,8 @@ const write = (ops: WriteOp[]) => {
   }
   if (unkept.size > 0) {
     putBack([...unkept]);
+  }
+  if (refusals.size > 0) {
     post({
       type: "unkept",
       keys: picks.map((op) => op.key),
