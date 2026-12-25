@@ -688,12 +688,15 @@ import type { TailnetServing } from "./tailnet-https";
  *    `AttemptResult`) has no `artifacts`: what an attempt made is its work
  *    item's (`GET /api/work-items/:id/made`, core linked.ts). A page built
  *    for 141 requires them, so it reloads first.
+ * 143: a follow-up, a retry or a `from` is refused as `workspace-copy-broken`
+ *    when what stands in its workspace is no copy of it any more. A page
+ *    built for 142 reads those refusals closed, so it reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 142;
+export const WIRE_PROTOCOL = 143;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

@@ -260,6 +260,17 @@ interface CloseHow {
   skip: string[];
 }
 
+/** The refusal of work going on in a workspace whose folder is no copy of its own any more. */
+type CopyBroken = ReturnType<
+  typeof problem<409, { code: "workspace-copy-broken"; detail: string }>
+>;
+
+/** How long a workspace seen to stand is taken to: while a message kept for that look goes on to its session. */
+const SEEN_STANDING_MS = 10_000;
+
+/** The stop of a sentence said inside another. */
+const FULL_STOP = /\.$/u;
+
 /** How long the look at what a machine has of a workspace may take. */
 const PUT_AWAY_LOOK_MS = 30_000;
 
@@ -625,6 +636,8 @@ export interface WorkspacesDeps extends WorkspacesHub {
         >
       >
     | undefined;
+  /** Whether `machineId`'s agent is connected now. */
+  readonly online: (machineId: string) => boolean;
   readonly report: (
     row: InstanceRow,
     body: string,
@@ -648,6 +661,7 @@ export const createWorkspaces = ({
   makingFrom,
   mayReopen,
   notPaused,
+  online,
   reading,
   report,
   sendWakes,
@@ -1429,35 +1443,86 @@ export const createWorkspaces = ({
     ).flatMap(({ folder }) => (folder === carry ? [] : [folder]));
     return { others, short };
   };
+  /** Whether `workspace`'s copy is on its machine to go on in. */
+  const standsThere = async (workspace: WorkspaceRow): Promise<boolean> =>
+    (await lookAt(workspace)).stands;
+  /** When each workspace was last seen to stand ({@link asItStands}). */
+  const seenStanding = new Map<string, number>();
+  /**
+   * Whether what the hub believes of `workspace` is to be checked against
+   * what stands on its machine before work goes on there: its last close had
+   * no answer, or nothing runs in it, so nothing there would have said that
+   * its copy is gone. Not while its machine is away: what goes on waits for
+   * that machine, and is checked then.
+   */
+  const unseen = (workspace: WorkspaceRow): boolean => {
+    const { id, machineId, state } = workspace;
+    const { kind } = workspaceOf(workspace);
+    if (
+      state === "archived" ||
+      !(kind === "clone" || kind === "folderOverlay") ||
+      !online(machineId)
+    ) {
+      return false;
+    }
+    const items = db.workItemsIn(id);
+    if (items.some((item) => LIVE.has(item.state))) {
+      return false;
+    }
+    if (workspace.closingAt !== null) {
+      return true;
+    }
+    return (
+      Date.now() - (seenStanding.get(id) ?? 0) > SEEN_STANDING_MS &&
+      !db
+        .getInstancesByIds(items.map((item) => item.instanceId))
+        .some((row) => ATTACHED.has(row.status))
+    );
+  };
   /**
    * Workspace `id` as it stands, in its turn, before work goes on there. One
-   * whose machine was asked to put it away and never answered may be half
-   * gone: it is asked again first, and what it says is filed, so the
-   * workspace is made again from that where it went. A machine that answers
-   * by refusing leaves it as its row has it; one that still does not answer
-   * is thrown, and nothing goes on.
+   * that is {@link unseen} is looked at first. When its copy is not there, or
+   * its machine was asked to put it away and never answered, so that it may
+   * be half gone, the machine is asked what became of it, and what it says is
+   * filed: the workspace is made again from that where it can be, and what is
+   * missing is told. Refused when what stands there is no workspace any more
+   * and still holds something. A machine that answers by refusing leaves it
+   * as its row has it; one that does not answer is thrown, and nothing goes
+   * on. Looked at rather than started and refused: nothing runs in it, so its
+   * boundary is started next, which takes many times as long.
    */
-  const asItStands = async (id: string): Promise<WorkspaceRow | undefined> => {
+  const asItStands = async (
+    id: string
+  ): Promise<WorkspaceRow | CopyBroken | undefined> => {
     const [now] = db.workspacesNamed(id);
-    if (
-      !now ||
-      now.closingAt === null ||
-      db.workItemsIn(id).some((item) => LIVE.has(item.state))
-    ) {
+    if (!(now && unseen(now))) {
+      return now;
+    }
+    const { stands } = await lookAt(now);
+    if (stands && now.closingAt === null) {
+      seenStanding.set(id, Date.now());
       return now;
     }
     console.log(
-      `[workspaces] ${id} on ${machineName(db, now.machineId)}: asked again what became of it, its last close having had no answer, before work goes on there`
+      `[workspaces] ${id} on ${machineName(db, now.machineId)}: ${stands ? "its last close had no answer" : `its copy at ${now.path} is not there`}, so its machine is asked what became of it before work goes on there`
     );
     try {
-      const { workspace } = await filedAway(now, "keep", {
+      const { held, workspace } = await filedAway(now, "keep", {
         goesOn: true,
         ifBack: true,
         skip: handedOver(now),
       });
+      if (held && !stands) {
+        return problem(409, {
+          code: "workspace-copy-broken",
+          detail: workWords.copyBroken(shortId(id), now.path, held.holds),
+        });
+      }
+      seenStanding.set(id, Date.now());
       return workspace;
     } catch (error) {
       if (machineRefused(error)) {
+        seenStanding.set(id, Date.now());
         return db.updateWorkspace(id, { closingAt: null });
       }
       throw error;
@@ -2847,6 +2912,16 @@ export const createWorkspaces = ({
    */
   const turnMayRetire = (id: string): boolean =>
     workspaceTurns.isBusy(id) && !goingOn.has(id);
+  /** Workspace `id` made ready for work to go on in it, in its turn: as it stands ({@link asItStands}), or made again when it is retired ({@link recut}), and whether it was; undefined when there is no such row. */
+  const readyIn = async (id: string) => {
+    const now = await asItStands(id);
+    if (now instanceof ElysiaStatus) {
+      return now;
+    }
+    const cut = now !== undefined && recuttable(now);
+    const workspace = now && cut ? await recut(now) : now;
+    return workspace instanceof ElysiaStatus ? workspace : { cut, workspace };
+  };
   /**
    * Session `instanceId`'s workspace `workspaceId` cut again in its turn,
    * after whatever runs there, if it is retired by then ({@link recut}):
@@ -2859,9 +2934,8 @@ export const createWorkspaces = ({
     }
     recutWaits.add(instanceId);
     return inWorkspaceTurn(workspaceId, async () => {
-      const now = await asItStands(workspaceId);
-      const cut = now && recuttable(now) ? await recut(now) : undefined;
-      return cut instanceof ElysiaStatus ? cut : undefined;
+      const ready = await readyIn(workspaceId);
+      return ready instanceof ElysiaStatus ? ready : undefined;
     }).finally(() => recutWaits.delete(instanceId));
   };
   /**
@@ -3831,12 +3905,11 @@ export const createWorkspaces = ({
     work: (workspace: WorkspaceRow | undefined, cut: boolean) => Promise<T>
   ) =>
     inWorkspaceTurn(id, async () => {
-      const now = await asItStands(id);
-      const cut = now !== undefined && recuttable(now);
-      const workspace = now && cut ? await recut(now) : now;
-      if (workspace instanceof ElysiaStatus) {
-        return workspace;
+      const ready = await readyIn(id);
+      if (ready instanceof ElysiaStatus) {
+        return ready;
       }
+      const { cut, workspace } = ready;
       goingOn.add(id);
       try {
         return await work(workspace, cut);
@@ -3851,8 +3924,14 @@ export const createWorkspaces = ({
    * alone is on its row), or retired with no head the hub can place (one before heads were
    * kept, or one kept unread).
    */
-  const goneWhyOf = (workspace: WorkspaceRow): GoneWhy =>
-    workspace.carry ? { kind: "discarded" } : { kind: "unrecorded" };
+  const goneWhyOf = (workspace: WorkspaceRow): GoneWhy => {
+    const missing =
+      workspace.putAway?.lost && missingOf(workspace, workspace.putAway);
+    if (missing) {
+      return { kind: "failed", why: missing.replace(FULL_STOP, "") };
+    }
+    return workspace.carry ? { kind: "discarded" } : { kind: "unrecorded" };
+  };
   /**
    * The workspace what `workspace` served is opened in now: itself, or, when
    * it retired with no head because its work went on in a workspace cut
@@ -3916,6 +3995,31 @@ export const createWorkspaces = ({
       why: error instanceof Error ? error.message : String(error),
     };
   };
+  /** Retired `now` cut again for a design being opened from it, in its turn ({@link revive}). */
+  const cutForDesign = async (
+    now: WorkspaceRow,
+    moved: { moved?: true }
+  ): Promise<Revived> => {
+    goingOn.add(now.id);
+    try {
+      const cut = await recut(now);
+      if (cut instanceof ElysiaStatus) {
+        return {
+          kind: "gone",
+          why: { kind: "failed", why: cut.response.detail },
+        };
+      }
+      revivedAt.set(cut.id, Date.now());
+      console.log(
+        `[workspaces] ${cut.id}: cut again for a design being opened from it`
+      );
+      return { kind: "here", workspace: cut, ...moved };
+    } catch (error) {
+      return { kind: "gone", why: cutFailed(now, error) };
+    } finally {
+      goingOn.delete(now.id);
+    }
+  };
   /**
    * THE ONE WAY A DESIGN WHOSE WORKSPACE WENT COMES BACK: the person opened
    * something workspace `id` serves (a design graph's stage, a served
@@ -3944,11 +4048,17 @@ export const createWorkspaces = ({
     const target = openedIn(named);
     const moved = target.id === named.id ? {} : { moved: true as const };
     return await inWorkspaceTurn(target.id, async (): Promise<Revived> => {
-      let now: WorkspaceRow | undefined;
+      let now: Awaited<ReturnType<typeof asItStands>>;
       try {
         now = await asItStands(target.id);
       } catch (error) {
         return { kind: "gone", why: cutFailed(target, error) };
+      }
+      if (now instanceof ElysiaStatus) {
+        return {
+          kind: "gone",
+          why: { kind: "failed", why: now.response.detail },
+        };
       }
       if (!now) {
         return { kind: "gone", why: { kind: "unrecorded" } };
@@ -3959,32 +4069,12 @@ export const createWorkspaces = ({
       if (!recuttable(now)) {
         return { kind: "gone", why: goneWhyOf(now) };
       }
-      goingOn.add(now.id);
-      try {
-        const cut = await recut(now);
-        if (cut instanceof ElysiaStatus) {
-          return {
-            kind: "gone",
-            why: { kind: "failed", why: cut.response.detail },
-          };
-        }
-        revivedAt.set(cut.id, Date.now());
-        console.log(
-          `[workspaces] ${cut.id}: cut again for a design being opened from it`
-        );
-        return { kind: "here", workspace: cut, ...moved };
-      } catch (error) {
-        return { kind: "gone", why: cutFailed(now, error) };
-      } finally {
-        goingOn.delete(now.id);
-      }
+      return await cutForDesign(now, moved);
     });
   };
-  /** Whether `workspace` is made again before a send reaches its session: it is retired, a turn may be retiring it, or its last close had no answer ({@link asItStands}). */
+  /** Whether `workspace` is made again before a send reaches its session: it is retired, a turn may be retiring it, or what stands of it is checked first ({@link unseen}). */
   const goneOrGoing = (workspace: WorkspaceRow): boolean =>
-    recuttable(workspace) ||
-    turnMayRetire(workspace.id) ||
-    workspace.closingAt !== null;
+    recuttable(workspace) || turnMayRetire(workspace.id) || unseen(workspace);
   /**
    * Whether a send from `origin` to session `instanceId` reopens a finished
    * item whose workspace retired ({@link recuttable}), or is in a turn that
@@ -4385,16 +4475,17 @@ export const createWorkspaces = ({
   const bundleOf = (id: string, ask: WorkspaceBundleAsk) =>
     inWorkspaceTurn(id, async () => {
       // As it stands in its turn: a settle before it may have closed it.
-      const stands = await asItStands(id);
-      const source =
-        stands && recuttable(stands) ? await recut(stands) : stands;
-      if (source instanceof ElysiaStatus) {
-        return source;
+      const ready = await readyIn(id);
+      if (ready instanceof ElysiaStatus) {
+        return ready;
       }
+      const { cut, workspace: source } = ready;
       if (!source || source.state === "archived") {
         return problem(409, {
           code: "workspace-from-archived",
-          detail: `Workspace ${id} was archived before its branch could be read: its clone is gone.`,
+          detail: source
+            ? `Its branch could not be read: ${archivedWords(source)}`
+            : `The hub has no workspace ${id}.`,
         });
       }
       try {
@@ -4405,7 +4496,7 @@ export const createWorkspaces = ({
         ]);
       } finally {
         await closeRead(id);
-        if (stands?.state === "archived") {
+        if (cut) {
           settleSoon(id);
         }
       }
@@ -4580,6 +4671,7 @@ export const createWorkspaces = ({
     retiredFor,
     goneOrGoing,
     asItStands,
+    standsThere,
     recutInTurn,
     holdForContinuation,
     inWorkspaceTurn,

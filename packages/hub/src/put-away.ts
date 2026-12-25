@@ -44,7 +44,8 @@ const momentOf = (name: string): number => {
  * The shell that reads a {@link PutAwayLook} on `workspace`'s machine, on
  * its host. A carry is whole once its README is there, which its machine
  * writes last (agent workspace.ts `carryAway`). A clone stands while its
- * `.git` does; a folder's view or copy, while its record does too. A deleted
+ * `.git` does; a folder's view or copy, while its record does, and for a view
+ * the upper of the folder that names first (agent layer.ts `copyStands`). A deleted
  * session's folder has its last answer under its own name (agent
  * own-folder-records.ts `keepCleared`).
  */
@@ -55,7 +56,7 @@ export const lookCommand = (
   [
     `id=${shellQuote(id)} at=${shellQuote(path)} c="$HOME/.cawco/carries"`,
     folder
-      ? '[ -d "$at" ] && [ -e "$HOME/.cawco/workspaces/$id/layer.json" ] && echo stands'
+      ? 'l="$HOME/.cawco/workspaces/$id/layer.json"; [ -d "$at" ] && [ -e "$l" ] && { up=$(sed -n \'s/^ *"upper": "\\(.*\\)",*$/\\1/p\' "$l" | head -n 1); [ -z "$up" ] || [ -d "$up" ]; } && echo stands'
       : '[ -e "$at/.git" ] && echo stands',
     `[ -e "$c/${session ? '$(basename "$at")' : "$id"}.json" ] && echo closed`,
     'echo "now $(date -u +%Y-%m-%dT%H%M%S)Z"',

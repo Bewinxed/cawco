@@ -3821,8 +3821,8 @@ export const createWorkItems = ({
    * The workspace a retry or a continuation goes on in, with its clone
    * there: a retired one cut again (workspaces.ts `recut`, which files a
    * settled host-scope one active again); one that never retired as it
-   * stands, while its clone is on its machine. Undefined when that clone is
-   * gone.
+   * stands, while its copy is on its machine (workspaces.ts `standsThere`).
+   * Undefined when that is gone.
    */
   const withClone = async (workspace: WorkspaceRow) => {
     // A settled host-scope row is filed active again; nothing is cut.
@@ -3833,14 +3833,17 @@ export const createWorkItems = ({
     if (isHostFolder(workspace)) {
       return workspace;
     }
-    const there = await command(
-      workspace.machineId,
-      "/",
-      `test -d ${shellQuote(`${workspace.path}/.git`)}`,
-      undefined
-    );
-    return there.exitCode === 0 ? workspace : undefined;
+    return (await workspaces.standsThere(workspace)) ? workspace : undefined;
   };
+
+  /** Why no message reaches finished `item`'s session any more, when its `workspace` is archived and not made again (workspaces.ts `recuttable`). */
+  const goneFor = (
+    item: WorkItemRow,
+    workspace: WorkspaceRow
+  ): string | undefined =>
+    workspace.state === "archived" && !workspaces.recuttable(workspace)
+      ? `${item.title} (${shortId(item.id)}) is ${item.state}, and ${workspaces.archivedWords(workspace)}`
+      : undefined;
 
   /** The refusal of a retry whose last attempt's workspace can't be used right now: `why`, in words or as it was thrown. */
   const retryWaits = (
@@ -3892,7 +3895,13 @@ export const createWorkItems = ({
     }
     const workspace = await workspaces
       .inWorkspaceTurn(id, () => workspaces.asItStands(id))
-      .catch((error: unknown) => retryWaits(filed, error));
+      .then(
+        (stands) =>
+          stands instanceof ElysiaStatus
+            ? retryWaits(filed, stands.response.detail)
+            : stands,
+        (error: unknown) => retryWaits(filed, error)
+      );
     if (!workspace || workspace instanceof ElysiaStatus) {
       return workspace ?? { fresh: retryFresh.unrecorded(shortId(id)) };
     }
@@ -5765,6 +5774,7 @@ export const createWorkItems = ({
     lifetime,
     mayReopen,
     notPaused,
+    online,
   });
   const landingRun = createLandingRun({
     ...forLandings,
@@ -6461,11 +6471,8 @@ export const createWorkItems = ({
       if (!(item && workspace && workspaces.goneOrGoing(workspace))) {
         return;
       }
-      /** The cut was not made, for `message`: asked again once its agent is back, or failed. */
-      const notCut = (message: string): void => {
-        // Still not known what became of it: asked again, never given up.
-        const unheard =
-          db.workspacesNamed(workspace.id)[0]?.closingAt instanceof Date;
+      /** The cut was not made, for `message`: asked again once its agent is back, or failed. `unheard`, its machine did not say what stands of it: asked again too. */
+      const notCut = (message: string, unheard = false): void => {
         const wait =
           recutWaitsForAgent(message) ?? (unheard ? "fenced" : undefined);
         if (wait !== undefined) {
@@ -6490,17 +6497,34 @@ export const createWorkItems = ({
         recutFailed?.(instanceId, reason);
       };
       const recut = workspaces.recutInTurn(instanceId, workspace.id);
-      if (recut) {
+      if (recut !== undefined) {
         lifetime.fork(
           "workspace recut",
           Effect.tryPromise(() =>
             recut.then(
-              (stopped) =>
-                stopped
-                  ? notCut(stopped.response.detail)
-                  : recutDone?.(instanceId),
-              (error: unknown) =>
-                notCut(error instanceof Error ? error.message : String(error))
+              (stopped) => {
+                const [now] = db.workspacesNamed(workspace.id);
+                // One that still stands was not cut again: it can't be gone on in.
+                const broken =
+                  now?.state === "archived"
+                    ? undefined
+                    : stopped?.response.detail;
+                const gone = broken ?? (now && goneFor(item, now));
+                if (gone !== undefined) {
+                  recutFailed?.(instanceId, gone);
+                } else if (stopped) {
+                  notCut(stopped.response.detail);
+                } else {
+                  recutDone?.(instanceId);
+                }
+              },
+              (error: unknown) => {
+                const [now] = db.workspacesNamed(workspace.id);
+                notCut(
+                  error instanceof Error ? error.message : String(error),
+                  now !== undefined && now.state !== "archived"
+                );
+              }
             )
           )
         );
@@ -6616,12 +6640,10 @@ export const createWorkItems = ({
         }
         const [workspace] = db.workspacesNamed(item.workspaceId);
         // A retired one is cut again for the send ({@link recutHold}).
-        if (
-          workspace?.state === "archived" &&
-          !workspaces.recuttable(workspace)
-        ) {
+        const gone = workspace && goneFor(item, workspace);
+        if (gone !== undefined) {
           return {
-            reason: `${item.title} (${shortId(item.id)}) is ${item.state}, and ${workspaces.archivedWords(workspace)}`,
+            reason: gone,
             refusal: {
               kind: "workspace-archived",
               itemId: item.id,
@@ -6694,6 +6716,9 @@ export const createWorkItems = ({
       const { workspaceId } = item;
       return await workspaces.inWorkspaceTurn(workspaceId, async () => {
         const workspace = await workspaces.asItStands(workspaceId);
+        if (workspace instanceof ElysiaStatus) {
+          return unplaced(workspace.response.detail);
+        }
         if (!workspace) {
           return unplaced(`work item ${itemId} has no workspace`);
         }
