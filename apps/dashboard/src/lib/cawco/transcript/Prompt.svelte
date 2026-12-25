@@ -100,6 +100,7 @@
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { dur, staggered } from "#lib/platform/motion/curves.svelte.js";
   import { plays } from "#lib/platform/motion/style-ran.js";
+  import { openField } from "#lib/platform/open-field.js";
   import { track } from "#lib/platform/track.js";
   import AskedWords from "../AskedWords.svelte";
   import { keepAskDraft, questionDrafts } from "../ask-drafts.svelte";
@@ -580,16 +581,19 @@
   }
 
   /** "Other": the field's line opens for this question's own answer. */
-  async function openOther(index: number): Promise<void> {
+  function openOther(index: number): void {
     const q = asked?.[index];
     if (!(q && answerable)) {
       return;
     }
-    draft.value.otherAt = index;
-    // Back to words already written: they are the answer again.
-    writeOther(q, others[q.question] ?? "");
-    await tick();
-    otherField?.focus();
+    openField(
+      () => {
+        draft.value.otherAt = index;
+        // Back to words already written: they are the answer again.
+        writeOther(q, others[q.question] ?? "");
+      },
+      () => otherField
+    );
   }
 
   /**

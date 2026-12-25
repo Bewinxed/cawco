@@ -16,7 +16,6 @@
    * Caw comes in once, as the computer is met, onto the folder the work
    * goes to (first-run/FolderCards).
    */
-  import { bringIntoView } from "@cawco/core/bring-into-view";
   import { machineLabel } from "@cawco/core/machine-names";
   import { commonWords } from "@cawco/core/words/common";
   import { firstRunWords } from "@cawco/core/words/onboarding";
@@ -28,7 +27,7 @@
   import { IconArrowUpRight, IconClose, IconTick } from "#lib/icons.js";
   import { appear, crossIn, crossOut, fades } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
-  import { keyboardRoom, softKeyboard } from "#lib/platform/keyboard.svelte.js";
+  import { keyboardRoom } from "#lib/platform/keyboard.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import { DeviceFlow } from "../accounts/device.svelte";
   import { choiceLabel } from "../accounts/model.svelte";
@@ -313,16 +312,6 @@
   let field = $state<HTMLTextAreaElement | null>(null);
   $effect(() => {
     flow.drawn = field;
-  });
-  // A field takes the focus with no scroll of the browser's
-  // (`data-keyboard-rides`), so it is brought into what the keyboard leaves of
-  // the page here: under Safari's bars a 390px phone keeps less than the
-  // question and the request take.
-  $effect(() => {
-    const { focused, up } = softKeyboard;
-    if (up && focused) {
-      bringIntoView(focused);
-    }
   });
   // The caret is in the request as its screen comes, where that raises no
   // keyboard over it: a phone's comes at the person's tap.

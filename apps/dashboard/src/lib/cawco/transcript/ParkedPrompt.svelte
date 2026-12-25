@@ -61,6 +61,7 @@
   } from "#lib/components/ui/option-group/index.js";
   import { IconCheck, IconChevronDown } from "#lib/icons.js";
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
+  import { openField } from "#lib/platform/open-field.js";
   import { track } from "#lib/platform/track.js";
   import { keepAskDraft, pickDrafts } from "../ask-drafts.svelte";
   import { parkedCardReads } from "../decisions/host/card-props";
@@ -202,11 +203,14 @@
   const ownAnswer = $derived(otherOpen && own.trim() !== "");
 
   /** Other: the line opens for his own words, the keys on it. */
-  async function openOther(event: MouseEvent) {
+  function openOther(event: MouseEvent) {
     event.preventDefault();
-    draft.value.otherOpen = true;
-    await tick();
-    otherField?.focus();
+    openField(
+      () => {
+        draft.value.otherOpen = true;
+      },
+      () => otherField
+    );
   }
 
   /** Answered in his own words, the line's: the pick folds away and its session hears it. */
