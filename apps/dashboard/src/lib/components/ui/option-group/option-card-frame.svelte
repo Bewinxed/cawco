@@ -52,7 +52,7 @@
         value={option.name}
       >
         {#snippet picture()}
-          <div class="grid min-w-0 rounded-sm recess p-inset">
+          <div class="grid min-w-0 grid-cols-1 rounded-sm recess p-inset">
             <LiveDotFrame rows={[...ROWS]} sizes={[option.size]} view="rows" />
           </div>
         {/snippet}
