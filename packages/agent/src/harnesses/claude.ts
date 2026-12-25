@@ -149,10 +149,10 @@ import {
 } from "@cawco/core/paths/claude";
 import { fleetMemoriesDir } from "@cawco/core/paths/fleet";
 import { mcpGatewayPort } from "@cawco/core/ports";
-import { processLineage } from "@cawco/core/process-identity";
+import { processLineage, treeCpuTimes } from "@cawco/core/process-identity";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import { conversationGone } from "@cawco/core/relaunch";
-import { watchTreeCpu } from "@cawco/core/run-captured";
+import { watchCpu } from "@cawco/core/run-captured";
 import type {
   EndedTask,
   FleetMcpChange,
@@ -417,6 +417,12 @@ const CAWCO_DIALS: BackoffPolicy = {
       "a session without its CawCo MCP cannot report or be asked; the dial ends when the child does",
   },
 };
+
+/** Why a session is ended whose CLI did not take its rules (`why`: refused, or no answer). */
+const rulesNotTaken = (why: string): HeldProcessRefused =>
+  new HeldProcessRefused(
+    `Claude Code did not take this session's rules as they are now, so it was stopped before it read your message: ${why}. Start the session again: what you sent is kept and goes to the new process.`
+  );
 
 /**
  * A Claude Code process's end told to its session, read off how sessiond
@@ -2855,6 +2861,8 @@ class ClaudeSession implements HarnessSession {
   #boundaryFailure: string | undefined;
   /** Set once the session was stopped because its boundary hook can no longer run ({@link #hookGone}). */
   #hookRefusal: HeldProcessRefused | undefined;
+  /** What a refused session says in its transcript once it was stopped. */
+  #sayStopped: (() => void) | undefined;
   /**
    * The MCP gateway port an attached CLI's CawCo slot names, when it is not
    * the one this agent serves on ({@link #verifyHeldCredential}): it reaches
@@ -3227,10 +3235,7 @@ class ClaudeSession implements HarnessSession {
             seqs,
             launchedOptions.settings,
             spawnOptions,
-            (exit) => {
-              this.#exit = exit;
-              this.#process.gone = true;
-            }
+            (exit) => this.#reaped(exit)
           ),
         canUseTool: (toolName, toolInput, asked) =>
           // The promise edge of the ask: answered here, by the person while
@@ -3466,17 +3471,31 @@ class ClaudeSession implements HarnessSession {
   /**
    * `wait` for as long as the CLI shows life (core bounded.ts
    * `readWhileLive`): each SDK message it sends, and each beat its process
-   * (as its keeper lists it) or anything it started spends CPU time. Its
-   * stream's end, the CLI gone, answers `unanswered` "dead".
+   * (as its keeper lists it) or anything it started spends CPU time. An
+   * answer the CLI alone gives is waited on by its `own` CPU time: a command
+   * it left running says nothing of it. Its stream's end, the CLI gone,
+   * answers `unanswered` "dead".
    */
-  #whileLive<T>(wait: () => Promise<T>): Promise<Bounded<T>> {
+  #whileLive<T>(
+    wait: () => Promise<T>,
+    life: "own" | "tree" = "tree"
+  ): Promise<Bounded<T>> {
     return readWhileLive(async (_signal, alive) => {
       const watching = new AbortController();
       this.#hearers.add(alive);
       try {
         const pid = await this.processId();
         if (pid !== undefined) {
-          watchTreeCpu(pid, alive, watching.signal);
+          watchCpu(
+            async () => {
+              const times = await treeCpuTimes(pid);
+              return life === "tree"
+                ? times
+                : new Map([[pid, times.get(pid) ?? 0]]);
+            },
+            alive,
+            watching.signal
+          );
         }
         // The stream's end, however it ended (its own error is the pump's
         // to say): the CLI is gone.
@@ -3794,14 +3813,17 @@ class ClaudeSession implements HarnessSession {
       }
     } catch (error) {
       ctx.busy(false);
-      await processEnded(
-        ctx,
-        error,
-        this.#exit,
-        this.#conversationKept,
-        this.#rewound,
-        () => this.#cutCommands()
-      );
+      // One refused has its end said already ({@link #reaped}).
+      if (!this.#hookRefusal) {
+        await processEnded(
+          ctx,
+          error,
+          this.#exit,
+          this.#conversationKept,
+          this.#rewound,
+          () => this.#cutCommands()
+        );
+      }
     } finally {
       this.#transcriptWatch?.();
       for (const uuid of [...this.#delivery.keys()]) {
@@ -4122,32 +4144,37 @@ class ClaudeSession implements HarnessSession {
    * log, and its row and work item fail with them ({@link #refuse}).
    */
   #credentialRefused(): void {
-    this.#ctx.frame({
-      type: "system",
-      subtype: SESSION_STOPPED,
-      uuid: `session-stopped-${this.instanceId}-credential`,
-      session_id: this.sessionId ?? "",
-      content: CREDENTIAL_REFUSED_WORDS,
-    });
-    this.#refuse(new HeldProcessRefused(CREDENTIAL_REFUSED_WORDS));
+    this.#refuse(new HeldProcessRefused(CREDENTIAL_REFUSED_WORDS), () =>
+      this.#ctx.frame({
+        type: "system",
+        subtype: SESSION_STOPPED,
+        uuid: `session-stopped-${this.instanceId}-credential`,
+        session_id: this.sessionId ?? "",
+        content: CREDENTIAL_REFUSED_WORDS,
+      })
+    );
   }
 
   /**
-   * Stops the session for good because its boundary hook cannot hold, or the
-   * hub refused its credential ({@link #credentialRefused}), and says why:
-   * its row and work item fail with `refusal`, and every send after it is
-   * refused ({@link #hookGone}).
+   * Stops the session for good because its boundary hook cannot hold, the
+   * hub refused its credential ({@link #credentialRefused}) or its CLI
+   * refused its rules, and says why once it has ended: its row and work item
+   * fail with `refusal` as its keeper reaps it ({@link #reaped}). Every send
+   * from here on is refused ({@link #hookGone}).
    */
-  #refuse(refusal: HeldProcessRefused): HeldProcessRefused {
+  #refuse(
+    refusal: HeldProcessRefused,
+    stopped?: () => void
+  ): HeldProcessRefused {
     if (this.#hookRefusal) {
       return this.#hookRefusal;
     }
     this.#hookRefusal = refusal;
+    this.#sayStopped = stopped;
     console.warn(`[claude] ${this.instanceId}: ${refusal.message}`);
-    this.#ctx.refused?.(refusal);
     const held = this.#sessiond;
     detach(
-      this.stop()
+      this.#cutTurn()
         .then(() => (held ? endProc(held.client, held.procId) : undefined))
         .catch((error: unknown) =>
           console.warn(
@@ -4157,6 +4184,49 @@ class ClaudeSession implements HarnessSession {
       "stop"
     );
     return refusal;
+  }
+
+  /**
+   * Its CLI is gone, told before the SDK says anything of it: a session
+   * refused is failed with why now, ahead of its stream's end, which would
+   * have it filed at rest.
+   */
+  #reaped(exit: ProcessExit | undefined): void {
+    this.#exit = exit;
+    this.#process.gone = true;
+    if (this.#hookRefusal) {
+      this.#sayStopped?.();
+      this.#ctx.refused?.(this.#hookRefusal);
+    }
+  }
+
+  /** Takes no more turns, and has a running one end, asks and all: false for a CLI that did not answer the interrupt. */
+  async #cutTurn(): Promise<boolean> {
+    this.#input.close();
+    for (const held of this.#permissions.values()) {
+      held.resolve({ behavior: "deny", message: "session stopped" });
+    }
+    this.#permissions.clear();
+    const cut = await this.#whileLive(
+      // biome-ignore lint/suspicious/noEmptyBlockStatements: best effort — the child may already be gone
+      () => this.#handle.interrupt().catch(() => {}),
+      "own"
+    );
+    if (cut.kind === "answered") {
+      // The interrupted turn's end, waited on while the CLI shows life.
+      const ended = await this.#whileLive(() => this.#turn.settled());
+      if (ended.kind === "answered") {
+        return true;
+      }
+      console.warn(
+        `[claude] ${this.instanceId}: its turn did not end ${ended.after} ms after the interrupt (${ended.reason === "dead" ? "the CLI exited" : "the CLI went quiet"}); the stop closes it`
+      );
+      return true;
+    }
+    console.warn(
+      `[claude] ${this.instanceId}: it did not answer the interrupt for ${cut.after} ms (${cut.reason === "dead" ? "the CLI exited" : "the CLI went quiet"}); the stop closes it`
+    );
+    return false;
   }
 
   /**
@@ -4754,28 +4824,70 @@ class ClaudeSession implements HarnessSession {
     }
   }
 
-  /** The CLI's answer to `ask`, waited for while it shows life. */
+  /** The CLI's answer to `ask`, waited for while it shows life; one that shows none is ended ({@link #endUnanswering}). */
   async #answered<T>(ask: () => Promise<T>): Promise<T> {
-    const answer = await this.#whileLive(ask);
-    if (answer.kind === "unanswered") {
-      this.#process.gone ||= answer.reason === "dead";
-      throw new Error(
-        `it gave no answer and did nothing for ${Math.round(answer.after / 1000)} s`
-      );
+    const reply = ask();
+    let came = false;
+    const heard = () => {
+      came = true;
+    };
+    reply.then(heard, heard);
+    const answer = await this.#whileLive(() => reply, "own");
+    if (answer.kind === "answered") {
+      return answer.value;
     }
-    return answer.value;
+    const why = `it gave no answer and did nothing for ${Math.round(answer.after / 1000)} s`;
+    if (answer.reason === "dead") {
+      this.#process.gone = true;
+      throw new Error(why);
+    }
+    // What it left running is found before it is ended; one that answers
+    // meanwhile is not.
+    const leave = await this.#ctx.leaves?.();
+    if (came) {
+      return await reply;
+    }
+    await this.#endUnanswering(rulesNotTaken(why), leave);
+    throw new Error(why);
+  }
+
+  /**
+   * Ends a CLI that answers nothing, at once: it is asked nothing more, as
+   * it would answer that no more, and what it left running goes on without
+   * it (`leave`). Its session is failed with `refusal` as its keeper reaps
+   * it and not before ({@link #reaped}), and what it never read waits for
+   * the next start.
+   */
+  async #endUnanswering(
+    refusal: HeldProcessRefused,
+    leave: (() => Promise<void>) | undefined
+  ): Promise<void> {
+    if (this.#hookRefusal) {
+      return;
+    }
+    this.#hookRefusal = refusal;
+    console.warn(`[claude] ${this.instanceId}: ${refusal.message}`);
+    this.#input.close();
+    const pid = await this.processId();
+    await leave?.().catch((error: unknown) =>
+      console.warn(
+        `[claude] ${this.instanceId}: what it left running ends with it: ${String(error)}`
+      )
+    );
+    if (pid !== undefined) {
+      signalPid(listedPid(pid), "SIGKILL");
+    }
+    // biome-ignore lint/suspicious/noEmptyBlockStatements: the end asked for: its stream ends as a killed CLI's does
+    await this.#pump.catch(() => {});
   }
 
   /** The CLI took no word of its rules ({@link #follow}); one that is gone or being stopped has its own end said. */
   #rulesRefused(error: unknown): void {
-    if (this.#process.gone || this.#input.closed) {
+    if (this.#hookRefusal || this.#process.gone || this.#input.closed) {
       return;
     }
     this.#refuse(
-      new HeldProcessRefused(
-        `Claude Code did not take this session's rules as they are now, so it was stopped before it read your message: ${error instanceof Error ? error.message : String(error)}. Start the session again: what you sent is kept and goes to the new process.`,
-        { cause: error }
-      )
+      rulesNotTaken(error instanceof Error ? error.message : String(error))
     );
   }
 
@@ -5717,28 +5829,16 @@ class ClaudeSession implements HarnessSession {
     }
     // No turn starts from here on; the stream ends, and the CLI's stdin with
     // it, only once the effort reads below have landed.
-    this.#input.close();
-    for (const held of this.#permissions.values()) {
-      held.resolve({ behavior: "deny", message: "session stopped" });
-    }
-    this.#permissions.clear();
-    // biome-ignore lint/suspicious/noEmptyBlockStatements: best effort — the child may already be gone
-    await this.#handle.interrupt().catch(() => {});
-    // The interrupted turn's end, waited on while the CLI shows life.
-    const ended = await this.#whileLive(() => this.#turn.settled());
-    if (ended.kind === "unanswered") {
-      console.warn(
-        `[claude] ${this.instanceId}: its turn did not end ${ended.after} ms after the interrupt (${ended.reason === "dead" ? "the CLI exited" : "the CLI went quiet"}); the stop closes it`
-      );
-    }
-    // The interrupted turn's end read the effort: it lands while the query
-    // is open, as does any read of where the session compacts. A CLI that
-    // goes quiet or exits first gets the close, and the read says it failed.
-    const read = await this.#whileLive(() => Promise.all(this.#reads));
-    if (read.kind === "unanswered") {
-      console.warn(
-        `[claude] ${this.instanceId}: a read of it was still unanswered ${read.after} ms into the stop (${read.reason === "dead" ? "the CLI exited" : "the CLI went quiet"}); the stop closes it`
-      );
+    if (await this.#cutTurn()) {
+      // The interrupted turn's end read the effort: it lands while the query
+      // is open, as does any read of where the session compacts. A CLI that
+      // goes quiet or exits first gets the close, and the read says it failed.
+      const read = await this.#whileLive(() => Promise.all(this.#reads));
+      if (read.kind === "unanswered") {
+        console.warn(
+          `[claude] ${this.instanceId}: a read of it was still unanswered ${read.after} ms into the stop (${read.reason === "dead" ? "the CLI exited" : "the CLI went quiet"}); the stop closes it`
+        );
+      }
     }
     this.#input.end();
     this.#handle.close();
@@ -5761,9 +5861,7 @@ class ClaudeSession implements HarnessSession {
     }
     this.#input.close();
     if (this.#turn.busy) {
-      // biome-ignore lint/suspicious/noEmptyBlockStatements: best effort — the child may already be gone
-      await this.#handle.interrupt().catch(() => {});
-      await this.#whileLive(() => this.#turn.settled());
+      await this.#cutTurn();
     }
     signalPid(listedPid(pid), "SIGKILL");
     // biome-ignore lint/suspicious/noEmptyBlockStatements: the end asked for: its stream ends as a killed CLI's does
