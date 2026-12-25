@@ -510,7 +510,7 @@ export const artifactRead = {
       ])
       .optional()
       .describe(
-        "A preview or page drawn in this state (its link's ?query or #hash); a component frame, adding its style delta, drawn as mounted (its play runs only under measure)."
+        "A preview or page drawn in this state (its link's ?query or #hash); a component frame, adding its style delta, read as mounted; its picture and layout stand after its play."
       ),
     render: z.boolean().optional().describe("Draws it now."),
     layout: z

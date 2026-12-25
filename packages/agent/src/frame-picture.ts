@@ -67,10 +67,12 @@ export async function findState(
 
 /**
  * Stands the stage at state `key` for its picture: the stage's `pose`,
- * which mounts it and answers the room the window lacks to hold it whole at
- * its own size; the window grown by that, and the state posed again in the
- * room; then settled, by the stage's own rule (its `settled`). Each wait lasts until it holds or `signal` aborts (its waiter
- * let it go: the page went quiet, or the read's asker left).
+ * which mounts it, plays it where its story has a play, and answers the
+ * room the window lacks to hold it whole at its own size; the window grown
+ * by that, and the state posed again in the room; then settled, by the
+ * stage's own rule (its `settled`). Each wait lasts until it holds or
+ * `signal` aborts (its waiter let it go: the page went quiet, or the read's
+ * asker left).
  */
 export async function poseState(
   page: Page,
@@ -83,6 +85,9 @@ export async function poseState(
     throw new FramePictureRefusal({
       message: `The stage draws no state ${key}.`,
     });
+  }
+  if ("refused" in lacks) {
+    throw new FramePictureRefusal({ message: lacks.refused });
   }
   if (lacks.w > 0 || lacks.h > 0) {
     const view = page.viewportSize() ?? { width: 0, height: 0 };

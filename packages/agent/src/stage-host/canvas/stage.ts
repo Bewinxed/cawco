@@ -2940,8 +2940,38 @@ export function bootStage(
     return "refused" in target ? null : target;
   }
 
-  /** The stage posed at `key` for its picture: mounted afresh at its story, at rest, its interaction forced on the drawing. */
-  async function pose(key: string): Promise<{ h: number; w: number } | null> {
+  /**
+   * `target` stood as its story leaves it: one with a play (CSF's) mounted
+   * at the state its play starts from (its `from`, else itself) and played,
+   * each motion landed as it starts; any other mounted at rest. A play that
+   * fails is thrown: its state never came.
+   */
+  async function openPlayed(target: Target): Promise<void> {
+    const { story } = target.ref;
+    const play = page.csfOf(moduleOf(target.section, story), story)?.play;
+    const from = play ? fromOf(target) : null;
+    const start = from
+      ? resolved({ file: target.section.file, story: from })
+      : target;
+    if ("refused" in start) {
+      throw new Error(start.refused);
+    }
+    await open(start);
+    if (!play || fault) {
+      return;
+    }
+    await act(() => runPlay(play, target), true);
+    if (live) {
+      live = { ...live, ...target };
+    }
+    mark(target);
+    laid();
+  }
+
+  /** The stage posed at `key` for its picture: its story mounted afresh, played where it has a play ({@link openPlayed}), at rest, its interaction forced on the drawing. */
+  async function pose(
+    key: string
+  ): Promise<{ h: number; w: number } | { refused: string } | null> {
     const [file, story, picked, way] = key.split("|");
     const interaction = interactionOf(picked);
     if (file === undefined || story === undefined || !interaction) {
@@ -2952,7 +2982,16 @@ export function bootStage(
       if (!target) {
         return null;
       }
-      await queue(() => open(target));
+      try {
+        await queue(() => openPlayed(target));
+      } catch (error) {
+        return {
+          refused: stageRenderWords.playFailed(
+            story,
+            pageError(error, page.root, page.base).message
+          ),
+        };
+      }
       posed = { at: 0, key, interaction };
     }
     posed.at = performance.now();
@@ -3135,7 +3174,10 @@ export function bootStage(
     try {
       const read = await act(run, false, most);
       const end = performance.now() + MOTION_MS;
-      while (performance.now() - last < MOVE_QUIET_MS && performance.now() < end) {
+      while (
+        performance.now() - last < MOVE_QUIET_MS &&
+        performance.now() < end
+      ) {
         await frameTick();
       }
       return {
@@ -3201,19 +3243,21 @@ export function bootStage(
     });
   }
 
-  /** The story `target`'s own play, and the state it starts from: its `from`. */
+  /** The story `target`'s play starts from: its `from`; null where it names none. */
+  const fromOf = ({ ref: { story }, section }: Target): string | null => {
+    const from =
+      page.csfOf(moduleOf(section, story), story)?.from ??
+      section.mod?.SHEET.stories.find((one) => one.name === story)?.from;
+    return from ? String(from) : null;
+  };
+
+  /** The story `target`'s own play, and the state it starts from. */
   function movePlay(
     target: Target
   ): { run: () => Promise<void>; start: Target } | { refused: string } {
     const { story } = target.ref;
-    const csf = page.csfOf(moduleOf(target.section, story), story);
-    const from = String(
-      csf?.from ??
-        target.section.mod?.SHEET.stories.find((one) => one.name === story)
-          ?.from ??
-        ""
-    );
-    const play = csf?.play;
+    const from = fromOf(target);
+    const play = page.csfOf(moduleOf(target.section, story), story)?.play;
     if (!(from && play)) {
       return { refused: measureWords.noPlay(story) };
     }
