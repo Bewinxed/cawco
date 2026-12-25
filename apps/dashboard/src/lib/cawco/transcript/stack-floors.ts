@@ -99,10 +99,12 @@ const oneColumnFloor = (
 /**
  * What always shows of what is read in one column: a question's context
  * (`data-reads`) whole, the card as tall as the whole ask up to the room
- * (theme.css `--spacing-ask-room-reads`); anything else's first lines.
+ * (theme.css `--spacing-ask-room-reads`), and so a list the answer is about
+ * (`data-list`: what joins or leaves a starting set), since the person
+ * answers for every row of it; anything else's first lines.
  */
 const oneColumnRead = (card: HTMLElement, read: HTMLElement): number =>
-  card.hasAttribute("data-reads")
+  card.hasAttribute("data-reads") || read.hasAttribute("data-list")
     ? read.scrollHeight
     : Math.min(
         read.scrollHeight,

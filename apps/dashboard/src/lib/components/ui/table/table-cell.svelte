@@ -34,6 +34,13 @@
          */
         "ledger-wraps":
           "type-meta num h-control-lg px-inset py-items text-tx-2",
+        /**
+         * A dense ledger's cell, read down a long list and never pressed: a
+         * 24px row, one inset between its columns, its words wrapping whole
+         * in its `rest` column and every cell on the row's first line.
+         */
+        "ledger-compact":
+          "type-meta num h-6 px-0 pe-inset py-0 align-baseline leading-code text-tx-2 first:ps-inset",
         /*
          * Where its table stacks (table.svelte `tableCards`), a ledger
          * cell drops its box in the card: a block of auto size, no padding

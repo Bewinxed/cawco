@@ -298,7 +298,7 @@ export const routinesWords = {
   refusedTrimNotNow: (why: string) => `The suggestion is still here. ${why}`,
 
   // A change to a starting set, on its approval: what joins it and what
-  // leaves it, each a table (core permission-presentation.ts `setTables`).
+  // leaves it, each its skills and its servers (core permission-presentation.ts `setTables`).
   setKinds: (skills: number, servers: number) =>
     `${skills > 0 ? `${skills} ${skills === 1 ? "skill" : "skills"}` : ""}${skills > 0 && servers > 0 ? " and " : ""}${servers > 0 ? `${servers} ${servers === 1 ? "server" : "servers"}` : ""}`,
   unlistSummary: (count: number, set: string) =>
@@ -321,12 +321,11 @@ export const routinesWords = {
   unlistedCaption: "What leaves the set",
   listedCaption: (days: number) =>
     `What joins the set, by the fleet's calls in the last ${days} days`,
-  columnItem: "Skill or server",
   columnLastCall: "Last call",
   columnSessions: "Sessions",
-  kindSkill: "Skill",
-  kindServer: "Server",
-  noCallIn: (days: number) => `None in ${days} days`,
+  groupSkills: "Skills",
+  groupServers: "MCP servers",
+  noCall: "None",
 
   // Configure › Skills: the fleet's switch for the routine.
   fleetTrimLabel: "Find unused skills and servers in every project",

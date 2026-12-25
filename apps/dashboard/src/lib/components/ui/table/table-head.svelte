@@ -14,15 +14,29 @@
          * (DESIGN.md, Density: "a 32px header band"; ledger-header).
          */
         band: "type-label sticky top-0 h-control-sm ground-below text-tx-2 uppercase tracking-caps",
+        /** A group's head in a dense ledger (`ledger-compact`): its rows' kind, once. */
+        group: "align-baseline leading-row-compact",
+        /** A column's head on that line, in the cells' own role. */
+        column:
+          "px-0 pe-inset align-baseline type-meta leading-row-compact text-tx-2",
+      },
+      rule: {
+        /** A hairline over the head: a group after the first. */
+        top: "border-t border-t-ui",
       },
       ...tableColumn,
     },
   });
 
   type TableHeadVariant = VariantProps<typeof tableHeadVariants>["variant"];
+  /** What a head of a dense ledger heads, for a screen reader. */
+  const SCOPE: Partial<
+    Record<NonNullable<TableHeadVariant>, "col" | "rowgroup">
+  > = { group: "rowgroup", column: "col" };
   type TableHeadEdge = VariantProps<typeof tableHeadVariants>["edge"];
   type TableHeadFold = VariantProps<typeof tableHeadVariants>["fold"];
   type TableHeadSize = VariantProps<typeof tableHeadVariants>["size"];
+  type TableHeadRule = VariantProps<typeof tableHeadVariants>["rule"];
 </script>
 
 <script lang="ts">
@@ -36,6 +50,7 @@
     edge,
     fold,
     size,
+    rule,
     children,
     ...restProps
   }: WithElementRef<HTMLThAttributes> & {
@@ -43,12 +58,14 @@
     edge?: TableHeadEdge;
     fold?: TableHeadFold;
     size?: TableHeadSize;
+    rule?: TableHeadRule;
   } = $props();
 </script>
 
 <th
-  class={cn(tableHeadVariants({ variant, edge, fold, size }), className)}
+  class={cn(tableHeadVariants({ variant, edge, fold, size, rule }), className)}
   data-slot="table-head"
+  scope={SCOPE[variant ?? "band"]}
   bind:this={ref}
   {...restProps}
 >

@@ -743,12 +743,19 @@
    * the room, else scrolling in what the answer leaves, never under three
    * lines. It runs to the card's edges and pads back to the inset, so a
    * well's edge and a control's touch area in it stand inside its clip;
-   * seated, nothing is capped.
+   * seated, nothing is capped. A list the answer is about (`lists`) asks
+   * for its whole height (stack-floors.ts `data-list`), and scrolls only
+   * where the room over the pill is less, the line that says what it is
+   * over it.
    */
+  const lists = $derived(!!presentation?.setTables?.length);
   const readScroll = $derived(
     seated
       ? ""
-      : "-mx-inset px-inset flex-initial! min-h-ask-read overflow-y-auto kit-edge-fade-block"
+      : [
+          "-mx-inset px-inset flex-initial! overflow-y-auto kit-edge-fade-block",
+          lists ? "min-h-24" : "min-h-ask-read",
+        ]
   );
   /**
    * A question's context: in one column it stands whole over the question,
@@ -890,7 +897,9 @@
      long ask scrolls between the two. As tall as the room over the pill
      allows, and at most 40% of the composer's column or what its answer
      needs, up to 60%, or as tall as the person sized it by its handle
-     (`stack-held-ask-room`, StackCard). A question with context stands as
+     (`stack-held-ask-room`, StackCard). A list the answer is about stands
+     whole where the room holds it, as a question's context does
+     (`stack-held-ask-room-reads`). A question with context stands as
      tall as the whole ask in one column, and on a desk in two columns: its
      context beside the question and its every answer (`ask-columns`). -->
 <section
@@ -900,7 +909,11 @@
   aria-label={cardLabel}
   class={[
     "group/hitl relative flex flex-col",
-    seated ? "pt-items" : "stack-held-ask-room ask-columns",
+    seated && "pt-items",
+    !seated && [
+      "ask-columns",
+      lists ? "stack-held-ask-room-reads" : "stack-held-ask-room",
+    ],
   ]}
   style:--ask-answer={needs.answer}
   style:--ask-read={needs.read}
@@ -1349,6 +1362,7 @@
       {#if detailed}
         <div
           bind:this={read}
+          data-list={lists || undefined}
           data-needs="read"
           data-slot="read"
           class={[
