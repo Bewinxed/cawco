@@ -46,7 +46,8 @@
   /** The older copy on show; null: the file as it stands. */
   let older = $state<string | null>(null);
   let place = $state<FilePlace>({});
-  /** The newest copy the file was read as: another one, and it is read again. */
+  let historyOpen = $state(false);
+  /** The file as it stood when it was read ({@link standing}): another, and it is read again. */
   let readAs = $state<string | null>(null);
   let version = $state(0);
 
@@ -66,14 +67,19 @@
           subject: one.message,
         })),
         more: history.more,
+        // None: a folder stands at the path now, and no file.
+        stands: history.stands ?? { kind: "gone" },
       };
     } catch (error) {
       return { state: "unread", why: failureWords(error) };
     }
   };
 
-  // Read as it opens, and again each time the hub says the project changed.
+  // Read as it opens, as History does (a session at work on the file writes
+  // it with no word to the hub), and each time the hub says the project
+  // changed.
   $effect(() => {
+    track(historyOpen);
     track(tickersStore.tasksChangedOf(projectId));
     track(path);
     let live = true;
@@ -87,19 +93,29 @@
     };
   });
 
-  // A copy newer than the one on show: the file is read again, once nothing
-  // typed waits to be saved in it.
+  /** Which the file as it stands is: its newest copy, or when it was last written while it is in none. */
+  const standing = $derived.by(() => {
+    if (copies.state !== "read") {
+      return null;
+    }
+    const { stands } = copies;
+    return stands.kind === "unsaved"
+      ? stands.at
+      : (copies.copies[0]?.sha ?? null);
+  });
+
+  // The file changed since it was read: it is read again, once nothing typed
+  // waits to be saved in it.
   $effect(() => {
-    const newest =
-      copies.state === "read" ? (copies.copies[0]?.sha ?? null) : null;
-    if (newest === null || newest === readAs || (place.typing ?? 0) > 0) {
+    const now = standing;
+    if (now === null || now === readAs || (place.typing ?? 0) > 0) {
       return;
     }
     untrack(() => {
       if (readAs !== null) {
         version += 1;
       }
-      readAs = newest;
+      readAs = now;
     });
   });
 
@@ -133,5 +149,6 @@
   {readText}
   {source}
   {version}
+  bind:historyOpen
   bind:place
 />

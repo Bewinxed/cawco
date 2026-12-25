@@ -77,11 +77,15 @@ export const fileCardWords = {
   download: "Download",
   /** Who saved the copy on show, and when, under the head. */
   saved: (when: string, who: string) => `Saved ${when} by ${who}`,
+  /** The file as it stands is in no copy yet, in the title's menu. */
+  changed: (when: string) => `Changed ${when}, not saved as a copy yet`,
+  /** The file as it stands, in its history, while it is in no copy yet. */
+  unsaved: "Not saved as a copy yet",
   /** The person, as a copy's maker. */
   you: YOU,
   /** The history's list, read out. */
   copies: "Copies of this file",
-  /** The newest copy, which is the file as it stands. */
+  /** The file as it stands, in its history. */
   current: "Current",
   /** Brings one copy back as the file's newest. */
   restore: "Restore",

@@ -202,11 +202,20 @@ export const fixtureSource = (
   return { file: served, view: served };
 };
 
-/** A file's copies, as `/folder/history` answers them. */
-export const fixtureCopies = (file: FixtureFile): FileCopies => ({
+/** How long ago the session at work on a file last wrote it. */
+const UNSAVED_MS = 2 * 60 * 1000;
+
+/** A file's copies, as `/folder/history` answers them; `unsaved`, a session is at work on it and has saved no copy of what it wrote. */
+export const fixtureCopies = (
+  file: FixtureFile,
+  unsaved: boolean
+): FileCopies => ({
   state: "read",
   copies: FILES[file].copies,
   more: false,
+  stands: unsaved
+    ? { kind: "unsaved", at: new Date(Date.now() - UNSAVED_MS).toISOString() }
+    : { kind: "saved" },
 });
 
 /** The deck's other copy, kept beside it when two sides changed it. */

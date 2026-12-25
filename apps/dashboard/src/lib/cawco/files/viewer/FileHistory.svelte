@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
    * A file's copies, newest first, as History opens them: each its subject,
-   * who saved it and when. The newest is marked Current; pressing any other
-   * opens it in the viewer to read, and Restore brings it back as the file's
+   * who saved it and when. The file as it stands is marked Current: the
+   * newest copy, or, written since and in no copy yet (a session at work on
+   * it), a row of its own before them, saying so. Pressing any other opens it in the viewer to read, and Restore brings it back as the file's
    * newest copy (the copy it replaces stays among them). The file's path
    * stands at their head, words to read and copy.
    * Until the store answers it claims nothing; a read refused says why in
@@ -16,7 +17,7 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { formatTimestamp } from "#lib/utils/time.js";
-  import type { FileCopies, FileCopyRow } from "./file-viewer";
+  import type { FileCopies } from "./file-viewer";
 
   let {
     copies,
@@ -53,12 +54,27 @@
   }
 </script>
 
-{#snippet facts(copy: FileCopyRow)}
-  <span class="min-w-0 wrap-anywhere type-label text-tx">{copy.subject}</span>
-  <span class="flex min-w-0 flex-wrap gap-x-items type-meta num text-tx-2">
-    <span class="min-w-0 truncate">{copy.by}</span>
-    <time datetime={copy.at}>{formatTimestamp(new Date(copy.at))}</time>
-  </span>
+<!-- A copy's row, pressed to show it: what it is, whose, and when. -->
+{#snippet row(
+  one: { at: string; by?: string; subject: string },
+  here: boolean,
+  open: () => void
+)}
+  <button
+    aria-current={here ? "true" : undefined}
+    data-row-lit={here ? "true" : undefined}
+    class="flex min-w-0 flex-1 flex-col gap-inside rounded-sm p-inside text-start select-none row-fill press-tint focus-inset transition-control"
+    onclick={open}
+    type="button"
+  >
+    <span class="min-w-0 wrap-anywhere type-label text-tx">{one.subject}</span>
+    <span class="flex min-w-0 flex-wrap gap-x-items type-meta num text-tx-2">
+      {#if one.by}
+        <span class="min-w-0 truncate">{one.by}</span>
+      {/if}
+      <time datetime={one.at}>{formatTimestamp(new Date(one.at))}</time>
+    </span>
+  </button>
 {/snippet}
 
 <section
@@ -81,24 +97,30 @@
   {:else if copies.state === "unread"}
     <p class="m-0 type-body text-tx-2">{copies.why}</p>
   {:else}
+    {const stands = $derived(copies.stands)}
     <ol class="m-0 flex list-none flex-col p-0">
+      {#if stands.kind === "unsaved"}
+        <li
+          class="flex min-w-0 items-center gap-items border-t border-ui py-items"
+          data-slot="copy-unsaved"
+        >
+          {@render row(
+            { at: stands.at, subject: fileCardWords.unsaved },
+            shown === null,
+            () => onopen(null)
+          )}
+          <Badge kind="meta">{fileCardWords.current}</Badge>
+        </li>
+      {/if}
       {#each copies.copies as copy, at (copy.sha)}
-        {const current = $derived(at === 0)}
+        {const current = $derived(at === 0 && stands.kind === "saved")}
         {const here = $derived(current ? shown === null : shown === copy.sha)}
         <li
           class="flex flex-col gap-inside border-t border-ui py-items"
           data-copy={copy.sha}
         >
           <div class="flex min-w-0 items-center gap-items">
-            <button
-              aria-current={here ? "true" : undefined}
-              data-row-lit={here ? "true" : undefined}
-              class="flex min-w-0 flex-1 flex-col gap-inside rounded-sm p-inside text-start select-none row-fill press-tint focus-inset transition-control"
-              onclick={() => onopen(current ? null : copy.sha)}
-              type="button"
-            >
-              {@render facts(copy)}
-            </button>
+            {@render row(copy, here, () => onopen(current ? null : copy.sha))}
             {#if current}
               <Badge kind="meta">{fileCardWords.current}</Badge>
             {:else}
@@ -122,7 +144,7 @@
         <li class="border-t border-ui py-items type-meta text-tx-2">
           {fileCardWords.olderCopies}
         </li>
-      {:else if copies.copies.length === 1}
+      {:else if copies.copies.length === (stands.kind === "saved" ? 1 : 0)}
         <li class="border-t border-ui py-items type-meta text-tx-2">
           {fileCardWords.noEarlier}
         </li>

@@ -50914,6 +50914,57 @@
           "path": {
             "description": "The file, or `\"\"` for the whole folder.",
             "type": "string"
+          },
+          "stands": {
+            "description": "How the file on disk stands to `commits`; null for a folder's history.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "gone"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "saved"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "unsaved"
+                    ]
+                  }
+                },
+                "required": [
+                  "at",
+                  "kind"
+                ]
+              }
+            ]
           }
         },
         "required": [

@@ -215,7 +215,18 @@ export interface FolderHistory {
   more: boolean;
   /** The file, or `""` for the whole folder. */
   path: string;
+  /** How the file on disk stands to `commits`; null for a folder's history. */
+  stands: FileStands | null;
 }
+
+/** How a file on disk stands to its newest commit. */
+type FileStands =
+  /** The file holds what its newest commit does. */
+  | { kind: "saved" }
+  /** It holds what no commit does yet, as while a session is at work on it: when it was last written, ISO 8601. */
+  | { at: string; kind: "unsaved" }
+  /** There is no file at the path now. */
+  | { kind: "gone" };
 
 /** An exclusive write refused: a file in its folder already holds its place (FolderWriteOptions.exclusive). */
 const taken = (rel: string, holder: string) =>
@@ -2866,9 +2877,40 @@ const namesOf = async (root: string, rel: string) => {
 };
 
 /**
+ * How the file at `rel` stands to HEAD's copy of it; null for a folder. Its
+ * bytes are hashed as a commit would take them (`--path`: the folder's
+ * attributes), and nothing is written.
+ */
+const standsOf = async (root: string, rel: string) => {
+  const held = await run(root, ["rev-parse", "--verify", "-q", `HEAD:${rel}`]);
+  if (held instanceof ElysiaStatus) {
+    return held;
+  }
+  const there = await lstatIfThere(join(root, rel));
+  if (!there) {
+    const gone: FileStands = { kind: "gone" };
+    return gone;
+  }
+  if (!there.isFile()) {
+    return null;
+  }
+  const now = await git(root, ["hash-object", `--path=${rel}`, "--", rel]);
+  if (now instanceof ElysiaStatus) {
+    return now;
+  }
+  const stands: FileStands =
+    held.code === 0 && held.stdout.trim() === now.trim()
+      ? { kind: "saved" }
+      : { kind: "unsaved", at: there.mtime.toISOString() };
+  return stands;
+};
+
+/**
  * The commits that changed one file, newest first, following it across
  * renames ({@link namesOf}); with no path, the whole folder's. A path that
- * never existed has no commits.
+ * never existed has no commits. How the file on disk stands to them goes with
+ * them ({@link standsOf}): the newest is the file as it stands only while
+ * nobody has written it since.
  */
 export const folderHistory = async (
   projectId: string,
@@ -2887,6 +2929,10 @@ export const folderHistory = async (
   const names = rel ? await namesOf(root, rel) : [undefined];
   if (names instanceof ElysiaStatus) {
     return names;
+  }
+  const stands = rel ? await standsOf(root, rel) : null;
+  if (stands instanceof ElysiaStatus) {
+    return stands;
   }
   const logs: string[] = [];
   for (const name of names) {
@@ -2924,6 +2970,7 @@ export const folderHistory = async (
     path: rel,
     commits: read.slice(0, count),
     more: read.length > count,
+    stands,
   };
   return history;
 };

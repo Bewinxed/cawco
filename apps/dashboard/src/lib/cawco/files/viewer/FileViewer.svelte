@@ -115,12 +115,29 @@
       : undefined
   );
   const count = $derived(copies.state === "read" ? copies.copies.length : 0);
-  /** Who saved the file as it stands, and when: in the title's menu. */
-  const saved = $derived(
-    latest
-      ? fileCardWords.saved(formatDistanceToNow(new Date(latest.at)), latest.by)
-      : undefined
-  );
+  /** Who saved the file as it stands, and when, or that it is in no copy yet: in the title's menu. */
+  const saved = $derived.by(() => {
+    if (copies.state !== "read") {
+      return;
+    }
+    const { stands } = copies;
+    switch (stands.kind) {
+      case "unsaved":
+        return fileCardWords.changed(formatDistanceToNow(new Date(stands.at)));
+      case "saved":
+        return (
+          latest &&
+          fileCardWords.saved(
+            formatDistanceToNow(new Date(latest.at)),
+            latest.by
+          )
+        );
+      case "gone":
+        return;
+      default:
+        return stands satisfies never;
+    }
+  });
 
   /** What a Word document holds to review, as it was last read; null for any other file. */
   let review = $state.raw<DocReview | null>(null);

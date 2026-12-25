@@ -90,6 +90,8 @@
           subject,
         })),
         more: history.more,
+        // The file as it landed is its newest copy.
+        stands: { kind: "saved" },
       };
     } catch (error) {
       return { state: "unread", why: failureWords(error) };

@@ -38,6 +38,7 @@
     clash = false,
     history = false,
     refuse = false,
+    unsaved = false,
   }: {
     /** The file opened. */
     file?: FixtureFile;
@@ -49,6 +50,8 @@
     history?: boolean;
     /** The store refuses every edit. */
     refuse?: boolean;
+    /** A session is at work on the file and has saved no copy of it yet. */
+    unsaved?: boolean;
   } = $props();
 
   /** The store's wait before it answers a restore. */
@@ -62,7 +65,7 @@
   let older = $state<string | null>(null);
   let settled = $state<Partial<Record<FixtureFile, boolean>>>({});
 
-  const copies = $derived(restored[file] ?? fixtureCopies(file));
+  const copies = $derived(restored[file] ?? fixtureCopies(file, unsaved));
   const wait = () => new Promise((done) => setTimeout(done, WAIT_MS));
 
   /** The file's name, as a commit names it. */
@@ -77,6 +80,7 @@
     restored[file] = {
       state: "read",
       more: false,
+      stands: { kind: "saved" },
       copies: [
         {
           sha: `e${version}`.padEnd(40, "0"),
@@ -98,6 +102,7 @@
       restored[file] = {
         state: "read",
         more: false,
+        stands: { kind: "saved" },
         copies: [
           {
             ...back,
