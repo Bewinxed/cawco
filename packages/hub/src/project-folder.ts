@@ -2936,7 +2936,8 @@ const RESTORED_TRAILER = "CawCo-Restored-From";
 /**
  * The copy of `rel` that commit `sha` left: the commit's whole name, the
  * blob it holds and its size. A file renamed since is found under the name
- * it had then, as {@link folderHistory} follows it. Refused when `sha` names
+ * it had then, as {@link folderHistory} follows it, and only that one:
+ * another file may have had today's name before this one took it. Refused when `sha` names
  * no commit, or that commit left no file there.
  */
 const copyIn = async (root: string, rel: string, sha: string) => {
@@ -2980,14 +2981,11 @@ const copyIn = async (root: string, rel: string, sha: string) => {
       ? { blob, sha: commitSha, size: Number(bytes) }
       : undefined;
   };
-  const here = await blobAt(rel);
-  if (here) {
-    return here;
-  }
   const names = await namesOf(root, rel);
   if (names instanceof ElysiaStatus) {
     return names;
   }
+  let then = rel;
   for (const older of names.slice(1)) {
     const reached = await run(root, [
       "merge-base",
@@ -2998,10 +2996,14 @@ const copyIn = async (root: string, rel: string, sha: string) => {
     if (reached instanceof ElysiaStatus) {
       return reached;
     }
-    const then = reached.code === 0 ? await blobAt(older.path) : undefined;
-    if (then) {
-      return then;
+    if (reached.code !== 0) {
+      break;
     }
+    then = older.path;
+  }
+  const copy = await blobAt(then);
+  if (copy) {
+    return copy;
   }
   return problem(404, {
     code: "folder-copy-missing",

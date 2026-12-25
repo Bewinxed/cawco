@@ -100,38 +100,71 @@ const insidePath = (path: string): string | undefined => {
 
 /**
  * The shell that finds the landed branch (origin's HEAD as the checkout
- * last fetched it, else as origin names it) into `$b`, and fetches it into
- * `refs/remotes/origin/$b`, `$f` 1 when the fetch went and 0 when not. Exit
- * 3 with git's words when there is no branch to read.
+ * last fetched it, else as origin names it) into `$b`. Exit 3 with git's
+ * words when there is no branch to read.
  */
-export const LANDED_BRANCH = [
+const LANDED_NAME = [
   "r=$(git symbolic-ref --quiet refs/remotes/origin/HEAD) || r=",
   // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion, for sh to expand, not this string.
   "b=${r#refs/remotes/origin/}",
   `[ -n "$b" ] || b=$(git ls-remote --symref origin HEAD 2>/dev/null | awk '$1 == "ref:" { sub("refs/heads/", "", $2); print $2; exit }')`,
   `[ -n "$b" ] || { echo "origin names no default branch" >&2; exit 3; }`,
+].join("\n");
+
+/**
+ * {@link LANDED_NAME}, then the branch fetched into
+ * `refs/remotes/origin/$b`, `$f` 1 when the fetch went and 0 when not.
+ */
+export const LANDED_BRANCH = [
+  LANDED_NAME,
   `if e=$(git fetch --quiet origin "+refs/heads/$b:refs/remotes/origin/$b" 2>&1); then f=1; else f=0; fi`,
 ].join("\n");
 
 /**
- * Each copy of the file `$p` on commit `$t`, newest first, across its
- * renames: a commit that added the path is asked whether it renamed another
- * to it. `git log --follow` would go on to a file that is only alike, still
- * there under its own name (as project-folder.ts `namesOf`).
+ * `renamed_to_it`: the name the file `$p` on commit `$t` had before it took
+ * this one, into `$o`, and the commit that renamed it into `$a`; `$o` empty
+ * where it never had another. A commit that added the path is asked whether
+ * it renamed another to it: `git log --follow` would go on to a file that is
+ * only alike, still there under its own name (as project-folder.ts `namesOf`).
  */
+const RENAMED_TO_IT = [
+  "renamed_to_it() {",
+  "o=",
+  `for a in $(git log --diff-filter=A --format=%H "$t" -- "$p"); do`,
+  `o=$(git -c core.quotePath=false diff-tree -r -M --no-commit-id --diff-filter=R --name-status "$a" | P=$p awk -F '\t' '$3 == ENVIRON["P"] { print $2; exit }')`,
+  `[ -z "$o" ] || break`,
+  "done",
+  "}",
+].join("\n");
+
+/** Each copy of the file `$p` on commit `$t`, newest first, across its renames ({@link RENAMED_TO_IT}). */
 const copiesAcrossRenames = (log: string): string =>
   [
+    RENAMED_TO_IT,
     "while :; do",
-    "o=",
-    `for a in $(git log --diff-filter=A --format=%H "$t" -- "$p"); do`,
-    `o=$(git -c core.quotePath=false diff-tree -r -M --no-commit-id --diff-filter=R --name-status "$a" | P=$p awk -F '\t' '$3 == ENVIRON["P"] { print $2; exit }')`,
-    `[ -z "$o" ] || break`,
-    "done",
+    "renamed_to_it",
     `if [ -z "$o" ]; then ${log} "$t" -- "$p"; break; fi`,
     `${log} "$t" "^$a^" -- "$p"`,
     "p=$o; t=$a^",
     "done",
   ].join("\n");
+
+/**
+ * `name_then <commit>`: the name the file `$p` on the landed branch had in
+ * that commit, back through the renames {@link copiesAcrossRenames} lists
+ * its copies across. Today's name is no answer by being there: another file
+ * may have had it before this one took it.
+ */
+const NAME_THEN = [
+  RENAMED_TO_IT,
+  "name_then() (",
+  "t=refs/remotes/origin/$b",
+  "while renamed_to_it",
+  `[ -n "$o" ] && git merge-base --is-ancestor "$1" "$a^"`,
+  "do p=$o; t=$a^; done",
+  `printf '%s' "$p"`,
+  ")",
+].join("\n");
 
 /** The read: the branch, whether it was fetched, the checkout's own email, then each copy, one record each. */
 const historyCommand = (path: string, count: number): string =>
@@ -147,17 +180,17 @@ const historyCommand = (path: string, count: number): string =>
   ].join("\n");
 
 /**
- * The restore: the copy's blob at `path` (or at `from`, another path, whose
- * copy takes this one's place) committed on the fetched branch's
- * tip off the working tree, then pushed. Its first line `restored` or
- * `unchanged`, its second the branch, its third the commit. Exit 3: no
- * branch; 4: the fetch failed; 5: no such copy; 7: the push was refused
- * (`rejected` in its words when the branch moved on).
+ * The restore: the copy `sha` left of the file at `path`, under the name it
+ * had then ({@link NAME_THEN}), or the file at `from` as it landed, another
+ * path whose copy takes this one's place. Its blob is committed at `path` on
+ * the fetched branch's tip off the working tree, then pushed. Its first line
+ * `restored` or `unchanged`, its second the branch, its third the commit.
+ * Exit 3: no branch; 4: the fetch failed; 5: no such copy; 7: the push was
+ * refused (`rejected` in its words when the branch moved on).
  */
 const restoreCommand = (
   path: string,
-  sha: string | undefined,
-  from: string,
+  copy: { from: string } | { sha: string },
   subject: string
 ): string =>
   [
@@ -165,9 +198,15 @@ const restoreCommand = (
     LANDED_BRANCH,
     `[ "$f" = 1 ] || { echo "$e" >&2; exit 4; }`,
     `p=${shellQuote(path)}`,
-    `q=${shellQuote(from)}`,
     `tip=$(git rev-parse --verify "refs/remotes/origin/$b^{commit}") || exit 3`,
-    `src=$(git rev-parse --verify --quiet ${sha ? shellQuote(`${sha}^{commit}`) : `"$tip"`}) && [ "$(git cat-file -t "$src:$q" 2>/dev/null)" = blob ] || exit 5`,
+    ...("sha" in copy
+      ? [
+          `src=$(git rev-parse --verify --quiet ${shellQuote(`${copy.sha}^{commit}`)}) || exit 5`,
+          NAME_THEN,
+          `q=$(name_then "$src")`,
+        ]
+      : ["src=$tip", `q=${shellQuote(copy.from)}`]),
+    `[ "$(git cat-file -t "$src:$q" 2>/dev/null)" = blob ] || exit 5`,
     `mode=$(git ls-tree "$src" -- "$q" | awk '{ print $1; exit }')`,
     `d=$(mktemp -d "\${TMPDIR:-/tmp}/cawco-restore.XXXXXX") || exit 1`,
     `trap 'rm -rf "$d"' EXIT`,
@@ -182,19 +221,22 @@ const restoreCommand = (
 const READ_MOST = 5 * 1024 * 1024;
 
 /**
- * The read of one copy's bytes: at `sha`, else on the fetched branch's tip.
+ * The read of one copy's bytes: at `sha`, under the name the file had then
+ * ({@link NAME_THEN}), else on the fetched branch's tip.
  * Exit 3: no branch; 5: no such copy; 6: past {@link READ_MOST}.
  */
 const bytesCommand = (path: string, sha: string | undefined): string =>
   [
     `${SAFE_GIT_SHELL}set -u`,
-    ...(sha
-      ? [`r=${shellQuote(sha)}`]
-      : [LANDED_BRANCH, `r="refs/remotes/origin/$b"`]),
     `p=${shellQuote(path)}`,
-    `o=$(git rev-parse --verify --quiet "$r^{commit}") && [ "$(git cat-file -t "$o:$p" 2>/dev/null)" = blob ] || exit 5`,
-    `[ "$(git cat-file -s "$o:$p")" -le ${READ_MOST} ] || exit 6`,
-    `git cat-file blob "$o:$p" | base64`,
+    ...(sha
+      ? [LANDED_NAME, `r=${shellQuote(sha)}`]
+      : [LANDED_BRANCH, `r="refs/remotes/origin/$b"`]),
+    `src=$(git rev-parse --verify --quiet "$r^{commit}") || exit 5`,
+    ...(sha ? [NAME_THEN, `q=$(name_then "$src")`] : ["q=$p"]),
+    `[ "$(git cat-file -t "$src:$q" 2>/dev/null)" = blob ] || exit 5`,
+    `[ "$(git cat-file -s "$src:$q")" -le ${READ_MOST} ] || exit 6`,
+    `git cat-file blob "$src:$q" | base64`,
   ].join("\n");
 
 /** One read record as its copy, before who made it is looked up. */
@@ -357,14 +399,12 @@ export const createFileHistory = (deps: FileHistoryDeps) => {
       "sha" in copy
         ? restoreCommand(
             path,
-            copy.sha,
-            path,
+            copy,
             fileHistoryWords.restoreSubject(path, shortSha(copy.sha))
           )
         : restoreCommand(
             path,
-            undefined,
-            copy.from,
+            copy,
             fileHistoryWords.replaceSubject(path, copy.from)
           )
     );
