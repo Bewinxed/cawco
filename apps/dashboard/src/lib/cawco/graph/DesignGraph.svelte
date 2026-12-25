@@ -83,7 +83,10 @@
     BarSegments,
   } from "#lib/components/ui/bar-glass/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { sheetHeadVariants } from "#lib/components/ui/drawer/sheet-head.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
+  import { LayerClose } from "#lib/components/ui/layer-close/index.js";
+  import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { floatingSurface } from "#lib/components/ui/popover/popover-content.svelte";
   import {
@@ -569,25 +572,21 @@
   });
   /** The tools' height over the drawing's foot, px: what rises stands above them. */
   let toolsHeight = $state(0);
-  /** Under the phone line, what rises stands as a bottom sheet, drawn until it has slid down. */
-  let sheetDrawn = $state(false);
+  /** Under the phone line, what rises stands as a bottom sheet: what that sheet holds, kept in it until it has slid down. */
+  let risen = $state<typeof rising>(null);
   $effect(() => {
     if (rising && narrow) {
-      sheetDrawn = true;
+      risen = rising;
     }
   });
-  /** What rises, read out: the sheet's name. */
+  /** What rises, by name: the sheet's title. */
   const RISING_NAMES = {
     map: words.wholeSet,
     move: words.moveFace,
     dials: words.dialsFace,
   } as const;
-  const risingName = $derived.by(() => {
-    if (tuneUp && rising === "dials") {
-      return previewWords.modes.tune;
-    }
-    return rising ? RISING_NAMES[rising] : "";
-  });
+  const nameOfRisen = (face: NonNullable<typeof rising>): string =>
+    tuneUp && face === "dials" ? previewWords.modes.tune : RISING_NAMES[face];
   /** Where what rises stands: a step clear of the tools' top. */
   const riseFoot = $derived(
     `calc(${toolsHeight}px + 2 * var(--spacing-items))`
@@ -1752,9 +1751,9 @@
 <!-- What rises over the drawing: the map, the move, or the dials (Tune's
      face on the desk, a phone's sheet; on the desk they hang as a card,
      `dialsCard`). -->
-{#snippet risingBody()}
+{#snippet risingBody(face: typeof rising)}
   {#if review && kept}
-    {#if rising === "map"}
+    {#if face === "map"}
       <WholeSet
         against={againstState && !across ? againstId : null}
         kept={kept.state}
@@ -1763,9 +1762,9 @@
         onpress={press}
         {review}
       />
-    {:else if rising === "move"}
+    {:else if face === "move"}
       {@render moveFace(false)}
-    {:else if rising === "dials"}
+    {:else if face === "dials"}
       {@render dialsBody()}
     {/if}
   {/if}
@@ -2498,36 +2497,59 @@
           in:rise={"--duration-slow"}
           out:rise={"--duration-base"}
         >
-          {@render risingBody()}
+          {@render risingBody(rising)}
         </div>
       {/if}
-      {#if narrow && sheetDrawn && review && kept}
+      {#if narrow && risen && review && kept}
         <!-- Under the phone line what rises is the kit's bottom sheet
              (the owner's pick: "Open as a sheet on phones"): half the
              room as it opens, dragged up to the whole, its grabber and
-             its stops ThreadSheet's. -->
+             its stops ThreadSheet's. Its bar is the kit sheet's, Close
+             leading: at the whole room the stage's own way back is under
+             the sheet. -->
+        {const head = sheetHeadVariants()}
         <ThreadSheet
-          label={risingName}
+          label={nameOfRisen(risen)}
           onclose={() => {
             rising = null;
           }}
           onclosed={() => {
             if (!rising) {
-              sheetDrawn = false;
+              risen = null;
             }
           }}
           open={rising !== null}
         >
-          <!-- The map's list pads its own inline sides inside its scroll
-               (WholeList), so a card's edge draws inside its clip. -->
           <div
-            class={[
-              "flex min-h-0 flex-1 flex-col",
-              rising === "map" && "-mx-inset",
-            ]}
+            class="flex min-h-0 flex-1 flex-col"
             data-slot="graph-rising-sheet"
           >
-            {@render risingBody()}
+            <!-- `pt-inside`: clear of the grabber, as the Comments sheet's bar. -->
+            <div class={head.head({ class: "pt-inside" })}>
+              <div class={head.lead()}>
+                <LayerClose
+                  props={{
+                    onclick: () => {
+                      rising = null;
+                    },
+                  }}
+                />
+              </div>
+              <!-- The sheet is named to a reader by its own title. -->
+              <p aria-hidden="true" class={head.title({ class: "me-auto" })}>
+                <MorphText text={nameOfRisen(risen)} wrap />
+              </p>
+            </div>
+            <!-- The map's list pads its own inline sides inside its scroll
+                 (WholeList), so a card's edge draws inside its clip. -->
+            <div
+              class={[
+                "flex min-h-0 flex-1 flex-col",
+                risen === "map" && "-mx-inset",
+              ]}
+            >
+              {@render risingBody(risen)}
+            </div>
           </div>
         </ThreadSheet>
       {/if}
