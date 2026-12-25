@@ -16,11 +16,7 @@ import { readKeeperVersion } from "@cawco/core/binary-installation";
 import { detach } from "@cawco/core/detach";
 import { MACHINE_ENDPOINT, publishKeeper } from "@cawco/core/keepers";
 import { runtimeVersion } from "@cawco/core/runtime";
-import {
-  sessiondEndpoint,
-  sessiondHomePath,
-  sessiondLinkDir,
-} from "@cawco/core/sessiond";
+import { makeSessiondLink, sessiondEndpoint } from "@cawco/core/sessiond";
 import { placeChildren } from "./cgroup";
 import { SessiondServer } from "./server";
 import { childCapRefusal } from "./tasks";
@@ -31,9 +27,7 @@ const main = async (): Promise<void> => {
   // A unit names the endpoint by its short name on macOS; after a restart
   // cleared `/private/tmp`, the keeper may be the first to start, so it makes
   // the name again before it binds through it.
-  if (sessiondHomePath(endpoint) !== endpoint) {
-    sessiondLinkDir();
-  }
+  makeSessiondLink(endpoint);
   // Linux only: macOS has no cgroups, and limits threads per process, so the
   // children there cannot take the keeper's.
   const placement =
