@@ -25,7 +25,10 @@
    * flush on the screen's foot, its grabber, then the panel. It holds
    * nothing: no scrim, and the page above it stays live, since nothing he
    * asks goes wrong while the reader acts elsewhere (DESIGN.md, The Open
-   * Page Rule). Escape, his seat or a drag down puts it away. Being part of
+   * Page Rule). Escape, his seat or a drag down puts it away. Another page
+   * over the workspace (Settings, the board) takes it off the screen, still
+   * open, and coming back to the project brings it up again; a docked panel
+   * is parked with its page and stays as it stands. Being part of
    * the page, it stands at the page's sheet layer (`--layer-sheet`), under
    * the floating surfaces: a menu opened from the page (the project's ⋯)
    * and his settings sheet stand over it, never under its composer.
@@ -40,6 +43,7 @@
   import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { stopWork } from "../stop-work.svelte";
   import type { PendingPermission } from "../stores/sessions.svelte";
+  import { workspaceOnScreen } from "../workspace/on-screen";
   import type { CawLead } from "./caw-lead.svelte";
   import ProjectConversation from "./ProjectConversation.svelte";
   import type { SetupProgress } from "./setup-progress";
@@ -75,6 +79,7 @@
   const phone = new MediaQuery(PHONE_QUERY);
   const fine = new MediaQuery("(hover: hover) and (pointer: fine)");
   const open = $derived(front && lead.open && lead.anchor !== null);
+  const onScreen = workspaceOnScreen();
   /**
    * The project's stops stand (a forget's or Caw off's tray, or their line
    * parked under the head): on a phone, where his sheet covers the page
@@ -100,9 +105,9 @@
       });
     }
   });
-  // A sheet that closes because its page left the front was not put away.
+  // A sheet that closes because its page left the front, or the screen, was not put away.
   const setOpen = (next: boolean) => {
-    if (!front) {
+    if (!(front && onScreen())) {
       return;
     }
     lead.open = next;
@@ -144,7 +149,7 @@
 </script>
 
 {#if phone.current}
-  <Drawer.Root onOpenChange={setOpen} {open}>
+  <Drawer.Root onOpenChange={setOpen} open={open && onScreen()}>
     <!-- The kit's bottom sheet as its recipe draws it (ui/drawer): full-bleed
          and flush on the screen's foot, its top corners rounded, its hairline
          along the top edge. The panel runs edge to edge inside it, from under
