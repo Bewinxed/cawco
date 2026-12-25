@@ -103,7 +103,7 @@ index 2607344cd8ca29496c13c6f3330db108513e4944..4d1bdfd86ce97ec0f92dab1a5b7d5b7c
          },
          p: () => {
 diff --git a/lib/svelte/Virtualizer.svelte b/lib/svelte/Virtualizer.svelte
-index 4e3e40dcc8e619e6e3dd81b96b151cd8e03908d0..1ab8ce7d6060f1d822854672c7365a5d23132535 100644
+index 205d2efa055367b0f85e17568e4da9a82a307b8f..94b7576e8bec18681def25da7262e2d0ae8bf648 100644
 --- a/lib/svelte/Virtualizer.svelte
 +++ b/lib/svelte/Virtualizer.svelte
 @@ -87,13 +87,22 @@
@@ -112,7 +112,7 @@ index 4e3e40dcc8e619e6e3dd81b96b151cd8e03908d0..1ab8ce7d6060f1d822854672c7365a5d
      // https://github.com/inokawa/virtua/pull/1018
 -    const len = stateVersion && min(data.length, layout.$getLength());
 +    //
-+    // cawco: the range is still the last length's too. Items added or
++    // cawco: until inokawa/virtua#1076 is released. The range is still the last length's too. Items added or
 +    // removed in front (`shift`) stand that many indexes further on in
 +    // `data`: the range is read there, so every item it holds keeps its key,
 +    // and none is taken down and built again for that one pass (a page put
