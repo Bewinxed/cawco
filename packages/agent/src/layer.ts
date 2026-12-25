@@ -939,8 +939,12 @@ const viewMembers = (id: string, record: ViewRecord): number[] => {
  * one made from it (a sandbox its boundary starts there, whose copy of the
  * view's mounts keeps its overlays as the view does). Read off the mark
  * alone, whatever the record says, and never the agent's own namespace.
+ * None but on Linux: a Mac's workspace is a copy, with no view to hold.
  */
 const viewHolders = (id: string): number[] => {
+  if (process.platform !== "linux") {
+    return [];
+  }
   const mark = layerDir(id);
   const marked = new Map<string, boolean>();
   const own = nsOf(process.pid, "mnt");
