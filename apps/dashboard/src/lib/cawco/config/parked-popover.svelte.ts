@@ -69,11 +69,14 @@ export class PopoverSeat<S extends Held> {
   readonly #parked: ParkedPopover<S>;
   readonly #where: () => string;
   surface = $state<HTMLElement | null>(null);
+  /** The page's seats are counted (`mounted`): until then the header's would open for a place still mounting. */
+  #counted = $state(false);
   /** It stands open here: where it was opened, or in the header when that place is gone. */
   readonly open = $derived.by(() => {
     const held = this.#parked.draft.value;
     const where = this.#where();
     return (
+      this.#counted &&
       held.open &&
       (held.at === where ||
         (where === "head" && (this.#parked.mounted[held.at] ?? 0) === 0))
@@ -87,6 +90,7 @@ export class PopoverSeat<S extends Held> {
       const at = where();
       parked.mounted[at] = (parked.mounted[at] ?? 0) + 1;
       const leave = parked.seated();
+      this.#counted = true;
       return () => {
         parked.mounted[at] = (parked.mounted[at] ?? 1) - 1;
         leave();

@@ -18,7 +18,6 @@
  *   {#if root.present}<X.Portal … />{/if}
  */
 import { createContext } from "svelte";
-import { rootOpen } from "./root-open.svelte.js";
 
 const [presence, providePresence] = createContext<{
   readonly present: boolean;
@@ -56,9 +55,9 @@ function rootPresence(shown: () => boolean): (open: boolean) => void {
 
 /**
  * A kit dialog Root wrapper's whole wiring (the dialog's, the alert
- * dialog's, the sheet's): its `open` handed to the Root once the wrapper
- * has mounted (root-open), and its presence provided to its Portal, then
- * `theirs`, the caller's own `onOpenChangeComplete`.
+ * dialog's, the sheet's): its `open` handed to the Root, and its presence
+ * provided to its Portal, then `theirs`, the caller's own
+ * `onOpenChangeComplete`.
  *
  *   const root = overlayRoot(() => open, (value) => { open = value; }, () => onOpenChangeComplete);
  *   <X.Root bind:open={root.get, root.set} onOpenChangeComplete={root.complete} {...restProps} />
@@ -72,11 +71,9 @@ export function overlayRoot(
   get: () => boolean;
   set: (open: boolean) => void;
 } {
-  const root = rootOpen();
-  const shown = $derived(root.ready && open());
-  const complete = rootPresence(() => shown);
+  const complete = rootPresence(open);
   return {
-    get: () => shown,
+    get: open,
     set,
     complete: (value) => {
       complete(value);
