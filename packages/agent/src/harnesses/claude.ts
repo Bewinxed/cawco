@@ -449,7 +449,7 @@ const textOf = (value: unknown): string | undefined =>
  * The calls whose results `message` holds that Claude Code refused with
  * nobody asked, each with the type of its reason: its word beside each
  * result (`tool_result_meta`'s `permission_decision`, which the SDK does not
- * type; read on 2.1.326, the floor, 2.1.337 and 2.1.345). Its `source` is
+ * type; read on 2.1.326, the floor, 2.1.337, 2.1.345 and 2.1.358). Its `source` is
  * `config` for a rule, a mode or a check, `hook` for a hook, whose own words
  * the call's row holds, and `user_reject` for the answer to an ask. The
  * `permission_denied` frame leaves out a file tool's refusal (sdk.d.ts
@@ -1992,6 +1992,12 @@ const compactionHooks = (
 /**
  * Every session's environment, set last, over the caller's:
  *
+ * - No question about whose conversation it is: a session goes on under
+ *   another account when CawCo moves it there. "Changed `claude -p` to stop
+ *   before continuing another account's or API key's session (rolling out).
+ *   `--allow-account-switch` or `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` lets
+ *   it continue" (Claude Code 2.1.341). The variable, as a CLI older than
+ *   that refuses the flag.
  * - No auto memory, so a project's memory is its rules file alone
  *   (AGENTS.md, which CawCo loads at launch). The env var outranks every
  *   settings layer ("Set to `1` to disable auto memory. Set to `0` to force
@@ -2008,6 +2014,7 @@ const compactionHooks = (
  *   delegate-types.ts `SCHEDULES_DENIED`).
  */
 const SESSION_ENV = {
+  CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: "1",
   CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
   CLAUDE_CODE_DISABLE_CRON: "1",
 } as const;
@@ -3028,6 +3035,12 @@ class ClaudeSession implements HarnessSession {
         // so an attach sends its servers nowhere: `'argv'` on a command line
         // that is never run.
         mcpServersDelivery: sessiond.attach ? "argv" : "initialize",
+        // On the command line, said outright because the default is to
+        // become `'initialize'` (sdk.d.ts 0.3.358): the agent that takes a
+        // running CLI back reads the boundary's hook there, and a CLI that
+        // shows none reads as one with no boundary (boundary/launched-hook.ts
+        // `launchedHook`).
+        settingsDelivery: "argv",
         // Set after the caller's options so none of them undoes it.
         ...isolation(fence, clean, startingSet),
         hooks: {

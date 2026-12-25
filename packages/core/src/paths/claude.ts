@@ -1,4 +1,5 @@
-import { type Dirent, existsSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { type Dirent, existsSync, lstatSync, readdirSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -200,16 +201,59 @@ export const USER_LAYER_FILES = [
   "keybindings.json",
 ] as const;
 
-/** The longest slug Claude Code keeps whole (the SDK's `lo`, 0.3.289). */
-// @limit measured: read off Claude Code's SDK 0.3.289, its `lo` caps a project slug at 200 characters; no document states it
+/** The longest slug Claude Code keeps whole (the SDK's `zo`, 0.3.358). */
+// @limit measured: read off Claude Code's SDK 0.3.358, its `zo` caps a project slug at 200 characters; no document states it
 const SLUG_MAX = 200;
+
+/** The longest slug it writes where a file's name is held shorter ({@link heldShort}; the SDK's `hk`, 0.3.358). */
+// @limit external: the longest name an encrypted Linux home (eCryptfs) takes, 143 bytes, which Claude Code's SDK 0.3.358 cuts a slug to there (its `hk`)
+const SHORT_SLUG_MAX = 143;
+
+/**
+ * Whether the filesystem the config dirs are on refuses a name past {@link
+ * SHORT_SLUG_MAX}, as an encrypted Linux home does ("Fixed conversations not
+ * being saved on encrypted Linux home folders when the project path is
+ * long", Claude Code 2.1.339): asked as the SDK asks (its `v1e`, 0.3.358),
+ * by looking for a name one longer. Read once: a filesystem's limit is its
+ * own for as long as it is mounted.
+ */
+let short: boolean | undefined;
+const heldShort = (): boolean => {
+  if (process.platform !== "linux") {
+    return false;
+  }
+  if (short === undefined) {
+    const place = [accountsRoot(), claudeHome()].find((dir) => existsSync(dir));
+    try {
+      lstatSync(join(place ?? homedir(), "x".repeat(SHORT_SLUG_MAX + 1)));
+      short = false;
+    } catch (error) {
+      short =
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "ENAMETOOLONG";
+    }
+  }
+  return short;
+};
 
 /**
  * The folder Claude Code files a project under in `projects/`: the path with
  * every byte other than a letter or digit as `-`, cut at 200 with a hash of
- * the whole path after it. The SDK's own `Tc` and `iS` (sdk.mjs 0.3.289).
+ * the whole path after it, and that cut again with another where names are
+ * {@link heldShort}. The SDK's own `jl` and `la` (sdk.mjs 0.3.358).
  */
 export const projectSlug = (path: string): string => {
+  const slug = longSlug(path);
+  if (slug.length <= SHORT_SLUG_MAX || !heldShort()) {
+    return slug;
+  }
+  const end = `-${createHash("sha256").update(path).digest("hex").slice(0, 16)}`;
+  return `${slug.slice(0, SHORT_SLUG_MAX - end.length)}${end}`;
+};
+
+/** {@link projectSlug} where a name may be as long as Claude Code writes one. */
+const longSlug = (path: string): string => {
   const slug = path.replace(/[^a-zA-Z0-9]/gu, "-");
   if (slug.length <= SLUG_MAX) {
     return slug;

@@ -102,6 +102,8 @@ export interface SDKSessionMessage {
  * returns it.
  */
 interface ChainNode {
+  /** A line Claude Code writes beside what was said: an attachment, a turn's length, a row of its own ({@link writtenBeside}). */
+  beside?: true;
   /** What a forked subagent was told, which no conversation goes on from. */
   briefing?: true;
   byteLength: number;
@@ -117,6 +119,8 @@ interface ChainNode {
   /** An assistant record's `message.id`: records of one message share it. */
   messageId?: string;
   offset: number;
+  /** A tool result that hangs from the record that made its call (`sourceToolAssistantUUID`). */
+  onItsCall?: true;
   /** Its message opens a turn: a window may start here. */
   opens?: true;
   operation?: string;
@@ -125,6 +129,8 @@ interface ChainNode {
   shows?: "user" | "assistant" | "system" | "hook";
   /** The command id its message carries ({@link SDKSessionMessage.sourceUuid}). */
   sourceUuid?: string;
+  /** The conversation moved on with it: a prompt, or an answer the model made ({@link movesOn}). */
+  speaks?: true;
   subtype?: string;
   teamName?: string;
   timestamp?: string;
@@ -296,17 +302,97 @@ function relinkSegment(
   return here ? undefined : segment.anchorUuid;
 }
 
-/** Build a file-order index map for tiebreaking. */
-function buildIndexMap(records: ChainNode[]): Map<string, number> {
-  const m = new Map<string, number>();
-  for (let i = 0; i < records.length; i += 1) {
-    const { uuid } = records[i];
-    if (uuid) {
-      m.set(uuid, i);
+/**
+ * Each tool result written after a compaction that kept nothing, for a call
+ * made before it, hung from the line above it: left on its call it would
+ * lead back behind the compaction (the SDK's `Gc`, 0.3.358). Mutates
+ * `byUuid` in place.
+ */
+function rehangLateResults(byUuid: Map<string, LinkedNode>): void {
+  let compactedAt = "";
+  let above: LinkedNode | undefined;
+  for (const r of byUuid.values()) {
+    if (isCompactBoundary(r) && !keepsRecords(r)) {
+      compactedAt = r.timestamp ?? "";
+    } else if (
+      above &&
+      r.onItsCall &&
+      r.timestamp &&
+      r.timestamp <= compactedAt
+    ) {
+      byUuid.set(r.uuid, { ...r, parentUuid: above.uuid });
+    }
+    above = r;
+  }
+}
+
+/** Whether a compaction's boundary names records it kept. */
+const keepsRecords = ({ compactMetadata }: LinkedNode): boolean =>
+  !!compactMetadata?.preservedMessages?.uuids.length ||
+  !!compactMetadata?.preservedSegment;
+
+/** Where each record stands, for the leaf the conversation goes on from ({@link activeTip}). */
+interface Standing {
+  /** Its place in the file, or its parent's for one written late. */
+  at: Map<string, number>;
+  /** The tool results of a window that only the lines before it can place. */
+  unplaced: Set<string>;
+}
+
+/**
+ * Where each of `records` stands: at its line, except a tool result written
+ * after the conversation had moved on from its call, and what hangs beside
+ * it, which stand where their parent does. So a background job's report on
+ * an old call doesn't take the conversation back to that call ("Fixed
+ * headless, SDK and cloud sessions losing their earlier conversation on
+ * resume, for example after an empty message or a background job's report",
+ * Claude Code 2.1.352; the SDK's `od`, 0.3.358).
+ */
+function standingOf(
+  records: readonly ChainNode[],
+  byUuid: Map<string, LinkedNode>
+): Standing {
+  const at = new Map<string, number>();
+  const unplaced = new Set<string>();
+  const late = new Set<string>();
+  let movedOnAt = "";
+  let speaker: string | undefined;
+  for (const [i, r] of records.entries()) {
+    if (!isLinked(r)) {
+      continue;
+    }
+    const parent = r.parentUuid ?? "";
+    const call = byUuid.get(parent);
+    const result = isToolResultUser(r) && byUuid.get(r.uuid) === r;
+    if (
+      (result && (call?.timestamp ?? "") < movedOnAt) ||
+      (r.beside && late.has(parent))
+    ) {
+      late.add(r.uuid);
+      at.set(r.uuid, at.get(parent) ?? -1);
+      continue;
+    }
+    if (result && !call) {
+      unplaced.add(r.uuid);
+    }
+    at.set(r.uuid, i);
+    if (
+      movesOn(r, speaker) &&
+      r.timestamp !== undefined &&
+      r.timestamp > movedOnAt
+    ) {
+      movedOnAt = r.timestamp;
+      speaker = assistantMessageId(r);
     }
   }
-  return m;
+  return { at, unplaced };
 }
+
+/** Whether the conversation moved on with `r`: a prompt, or the first record of an answer after `speaker`'s. */
+const movesOn = (r: LinkedNode, speaker: string | undefined): boolean =>
+  r.speaks === true &&
+  !(r.isSidechain || r.teamName) &&
+  (r.type === "user" || assistantMessageId(r) !== speaker);
 
 /**
  * The first user or assistant record up from `leaf`, itself included; none
@@ -338,28 +424,32 @@ const goesOn = (r: LinkedNode): boolean =>
   !(r.isSidechain || r.teamName || r.briefing || r.type === "progress");
 
 /**
- * The record the conversation goes on from, as the SDK picks it (its `Jp`,
- * 0.3.337): the user or assistant record behind the leaf written last. By
- * where the leaf stands, not that record: a rewind nothing was said after
- * yet is a line hung from an earlier answer (claude-rewind.ts), written
- * after the turns it leaves. None in an empty read, and in a `windowed` one
- * that ends before the last leaf's: only a longer read can say.
+ * The record the conversation goes on from, as the SDK picks it (its `od`,
+ * 0.3.358): the user or assistant record behind the leaf that stands last
+ * ({@link standingOf}). By where the leaf stands, not that record: a rewind
+ * nothing was said after yet is a line hung from an earlier answer
+ * (claude-rewind.ts), written after the turns it leaves. None in an empty
+ * read, and in a `windowed` one that ends before the last leaf's, or whose
+ * last is a tool result the window can't place: only a longer read can say.
  */
 function activeTip(
   byUuid: Map<string, LinkedNode>,
-  indexMap: Map<string, number>,
+  standing: Standing,
   windowed: boolean
 ): LinkedNode | undefined {
   const nodes = [...byUuid.values()];
   const parents = new Set(
     nodes.flatMap((r) => (r.parentUuid && goesOn(r) ? [r.parentUuid] : []))
   );
-  const at = (r: LinkedNode) => indexMap.get(r.uuid) ?? -1;
+  const at = (r: LinkedNode) => standing.at.get(r.uuid) ?? -1;
   const leaves = nodes
     .filter((r) => goesOn(r) && !parents.has(r.uuid))
     .sort((a, b) => at(b) - at(a));
   for (const leaf of leaves) {
     const { cut, tip } = tipOf(leaf, byUuid);
+    if (windowed && tip && standing.unplaced.has(tip.uuid)) {
+      return;
+    }
     if (tip || (cut && windowed)) {
       return tip;
     }
@@ -386,7 +476,7 @@ function findActiveChain(
   // Walk the chain back from the tip.
   const chain: LinkedNode[] = [];
   const chainSet = new Set<string>();
-  let node = activeTip(byUuid, buildIndexMap(records), windowed);
+  let node = activeTip(byUuid, standingOf(records, byUuid), windowed);
   while (node) {
     if (chainSet.has(node.uuid)) {
       break;
@@ -426,7 +516,7 @@ const isCompactBoundary = (r: { type: string; subtype?: unknown }): boolean =>
 /**
  * Whether a boundary is a rewind to before a compaction, which compacted
  * nothing: the records it keeps hang from itself, where a compaction's hang
- * from its summary (the SDK's `f1`, 0.3.337; claude-rewind.ts writes one).
+ * from its summary (the SDK's `G4`, 0.3.358; claude-rewind.ts writes one).
  */
 const isRewindBoundary = (
   uuid: string,
@@ -682,6 +772,7 @@ function* walkSteps(
   const byUuid = buildUuidMap(records);
   const original = said ? firstWrites(records) : byUuid;
   yield;
+  rehangLateResults(byUuid);
   const skippedAnchors = relinkCompactBoundaries(byUuid);
   yield;
   const found = findActiveChain(byUuid, records, windowed);
@@ -1236,6 +1327,34 @@ export function claudePromptAt(record: TranscriptRecord): number | undefined {
 /** The lines a prompt can be on ({@link claudePromptAt}), before any is parsed. */
 export const CLAUDE_PROMPT_TYPES = typeFilter("user");
 
+/** Whether Claude Code wrote `r` beside the conversation rather than in it ({@link ChainNode.beside}). */
+const writtenBeside = (r: ClaudeLine): boolean =>
+  r.type === "attachment" ||
+  r.subtype === "turn_duration" ||
+  r.subtype === "subagent_file_changes" ||
+  (r.rowSource === "harness" && r.promptSource === undefined);
+
+/** Whether `r` is an answer the model made, or a prompt: not a tool's result, a line beside or a command's hidden text. */
+const saysSomething = (r: ClaudeLine, toolResult: boolean): boolean => {
+  if (r.type === "assistant") {
+    return r.madeBy === "model";
+  }
+  const hidden = !!r.isMeta && r.wakeupText === undefined;
+  return r.type === "user" && !(toolResult || hidden || writtenBeside(r));
+};
+
+/** The fields that place a record among the others ({@link standingOf}, {@link rehangLateResults}). */
+const standingFields = (
+  r: ClaudeLine,
+  toolResult: boolean
+): Partial<ChainNode> => ({
+  ...(writtenBeside(r) ? { beside: true } : {}),
+  ...(r.parentUuid && r.sourceToolAssistantUUID === r.parentUuid
+    ? { onItsCall: true }
+    : {}),
+  ...(saysSomething(r, toolResult) ? { speaks: true } : {}),
+});
+
 /** The fields of a record the chain walk reads ({@link ChainNode}). */
 function chainFields(r: ClaudeLine): Partial<ChainNode> {
   const fields: Partial<ChainNode> = {};
@@ -1277,7 +1396,7 @@ function chainFields(r: ClaudeLine): Partial<ChainNode> {
   ) {
     fields.toolResult = true;
   }
-  return fields;
+  return { ...fields, ...standingFields(r, fields.toolResult === true) };
 }
 
 /** What the message a record makes is, for cutting windows ({@link ChainNode.shows}). */

@@ -923,6 +923,8 @@ const commandsOfFolder = Effect.fn("commandsOfFolder")(function* (
       env: account ? envFor(account) : bareEnv(),
       ...launch,
       settings: { ...launch.settings, disableAllHooks: true },
+      // As a session's go (harnesses/claude.ts), whose menu this reads.
+      settingsDelivery: "argv",
       strictMcpConfig: true,
       mcpServers: {},
       persistSession: false,

@@ -14,7 +14,7 @@
  * `last-prompt` line naming that record, which is how the CLI finds the end
  * it resumes from. Nothing is taken out: the turns left stay in the file, on
  * a branch no reader follows. The model is asked with the same messages as
- * with `resumeSessionAt` (compared on 2.1.345 and on the floor, 2.1.326).
+ * with `resumeSessionAt` (compared on 2.1.358 and on the floor, 2.1.326).
  *
  * Behind a compaction the CLI reads nothing before its last boundary but
  * what that boundary keeps, so there a boundary goes before the record,

@@ -380,8 +380,8 @@ const OPENCODE_VERSION = "2.6.7";
  * dir is signed out after. Raised to 2.1.326, the Claude Code bundled with
  * Agent SDK 0.3.326: CawCo hands a session its MCP servers in the initialize
  * request (agent harnesses/claude.ts, `mcpServersDelivery: "initialize"`),
- * which "Requires the Claude Code bundled with this SDK or newer" (sdk.d.ts
- * 0.3.326); an older one has its session ended by the SDK at start.
+ * which "Requires Claude Code 2.1.326 or newer" (sdk.d.ts 0.3.358); an older
+ * one has its session ended by the SDK at start.
  */
 export const CLAUDE_VERSION_FLOOR = "2.1.326";
 

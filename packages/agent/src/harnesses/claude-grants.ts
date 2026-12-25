@@ -2,8 +2,8 @@
  * What Claude Code would save for an "Always allow", off the suggestions it
  * sends with an ask ("If presenting the user an option 'always allow' or
  * similar, then this full set of suggestions should be returned", sdk.d.ts
- * 0.3.337 `CanUseTool`), and whether that stops the same call asking again.
- * Read in its CLI and run on 2.1.337.
+ * 0.3.358 `CanUseTool`), and whether that stops the same call asking again.
+ * Run on 2.1.337 and 2.1.358.
  */
 import { relative } from "node:path";
 import type {
@@ -55,13 +55,33 @@ type Asked = Parameters<CanUseTool>[2] & {
   readonly decisionReasonType?: unknown;
 };
 
+/** An `mv` and nothing else on its line: no redirection, which is asked about whatever rule names its command. */
+const MOVE_ALONE = /^mv [^<>]+$/u;
+
+/**
+ * Whether the suggestions are a move's own rule beside the folder it writes
+ * in. Accept edits no longer covers `mv` ("Changed the `acceptEdits`
+ * permission mode to no longer cover `mv`", agent SDK 0.3.340), so its ask
+ * brings no mode, and its rule alone stops the next one (run on 2.1.358).
+ */
+const allowsMove = (suggestions: readonly Suggestion[]): boolean =>
+  suggestions.some(
+    (one) =>
+      one.type === "addRules" &&
+      one.rules.some(
+        ({ ruleContent }) =>
+          ruleContent !== undefined && MOVE_ALONE.test(ruleContent)
+      )
+  );
+
 /**
  * Whether the CLI would ask the same call again with its own suggestions
  * saved. A safety check (a write under `.git` or `.claude`) and a person's
  * own `ask` rule come before any allow rule. A folder it adds lets a write
  * through only in Accept edits: the ask for a command that writes
  * (`touch`) brings that mode with it, the one for a redirection does not
- * (`echo x >> notes.txt` in `default`; anthropics/claude-code#119904).
+ * (`echo x >> notes.txt` in `default`; anthropics/claude-code#119904). A
+ * move needs neither ({@link allowsMove}).
  */
 const asksAgain = (
   asked: Asked,
@@ -73,7 +93,8 @@ const asksAgain = (
   asked.decisionReasonType === "safetyCheck" ||
   (suggestions.some((one) => one.type === "addDirectories") &&
     mode !== "acceptEdits" &&
-    !suggestions.some((one) => one.type === "setMode"));
+    !suggestions.some((one) => one.type === "setMode") &&
+    !allowsMove(suggestions));
 
 /** Where a session's CLI runs: a delegate's clone is a checkout of its own, whose settings go with it. */
 interface Ran {
