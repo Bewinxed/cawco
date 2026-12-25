@@ -3468,6 +3468,20 @@ export function bootStage(
     return queue(() => measureTurn(ask));
   }
 
+  /** What a repeat of `ask` makes once its start stands: nothing for a mount's own, its story's `play`, or its press made ready. */
+  async function passReady(
+    user: RealUser,
+    { move, pass, rate }: MeasureRepeatAsk,
+    play: (() => Promise<void>) | null
+  ): Promise<(Pressing & { on: string | null }) | { refused: string }> {
+    if (pass === "mount") {
+      return { run: () => Promise.resolve(), ready: null, on: null };
+    }
+    return play
+      ? { run: play, ready: null, on: null }
+      : await pressReady(user, move, PLAY_MS * rate);
+  }
+
   async function measureTurn(ask: MeasureRepeatAsk): Promise<MeasureRun> {
     if (!realUser) {
       return { refused: measureWords.noInput };
@@ -3493,9 +3507,7 @@ export function bootStage(
     if (fault) {
       return { refused: fault.textContent ?? "" };
     }
-    const ready = played.run
-      ? { run: played.run, ready: null, on: null }
-      : await pressReady(realUser, ask.move, PLAY_MS * ask.rate);
+    const ready = await passReady(realUser, ask, played.run);
     if ("refused" in ready) {
       return ready;
     }

@@ -77,9 +77,10 @@ export type MeasureMove =
  * What a repeat is for: `scan` reads the move's clips and length (the
  * warm-up, the only pass that watches its animations); `traced` is
  * bracketed by {@link MEASURE_MARKS} for the trace; `repeat` feeds the
- * memory counters.
+ * memory counters, and `mount` tells them what a repeat's fresh mount
+ * leaves by itself: its start mounted, and no move made.
  */
-export type MeasurePass = "scan" | "traced" | "repeat";
+export type MeasurePass = "scan" | "traced" | "repeat" | "mount";
 
 /**
  * The user timings of a traced play: the marks it stands between, the

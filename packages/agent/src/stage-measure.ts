@@ -14,7 +14,10 @@
  * three points only, the heap walk being the costly read.
  * Every repeat mounts its start afresh (canvas stage.ts `measure`): a
  * play has no inverse to undo it with, so each starts alike and what one
- * leaves behind shows. Every press, key and word of a move reaches the page
+ * leaves behind shows. A fresh mount loads the story's modules again, and
+ * what they set up for the page's life (a store's listeners on the window)
+ * stays: a few repeats that mount and move nothing say how much, and it is
+ * taken off every repeat's count, so what is left is the move's. Every press, key and word of a move reaches the page
  * as real input (`deliver`, canvas real-input.ts), so the read charges the
  * component and its libraries alone.
  *
@@ -86,6 +89,8 @@ const TRACE_CATEGORIES = [
 ];
 /** Repeats the memory pass makes before its baseline, uncounted: what its first repeat makes once. */
 const MEMORY_WARM = 1;
+/** Repeats that mount the start and make no move, counted from the first: enough that one odd count is not the middle one. */
+const MOUNTS = 4;
 /** Traced repeats: their figures are medians, a drop counts once it repeats in two, so one play the scan left cold moves neither. */
 const TRACED = 3;
 /** Untimed plays after the traced ones (stage-attribution.ts): one the CPU sampler watches, one with Chrome's invalidation tracking on. */
@@ -223,6 +228,32 @@ async function objectsOf(cdp: CDPSession): Promise<number> {
   }
 }
 
+/** What a fresh mount leaves by itself, a repeat: the median growth of each counter over {@link MOUNTS} of them, and of the page's objects, counted before and after. The first makes what it makes once, so the growth is read from it. */
+async function mountsLeave(
+  cdp: CDPSession,
+  mounted: () => Promise<Counters>,
+  signal: AbortSignal
+): Promise<{
+  each: (count: (one: Counters) => number) => number;
+  objects: number;
+}> {
+  const mounts = [await mounted()];
+  const objects = await objectsOf(cdp);
+  while (mounts.length < MOUNTS && !signal.aborted) {
+    mounts.push(await mounted());
+  }
+  return {
+    each: (count) =>
+      median(
+        mounts.slice(1).map((one, at) => count(one) - count(mounts[at] ?? one))
+      ),
+    // Whole objects a mount: what is over is what the first of them made once.
+    objects: Math.floor(
+      ((await objectsOf(cdp)) - objects) / Math.max(1, mounts.length - 1)
+    ),
+  };
+}
+
 /**
  * Measures `task`'s move on `page` (opened by the render to measure), in
  * `browser`: its read, or a {@link Refused} thrown with why it can't be.
@@ -291,15 +322,16 @@ export async function measureMove(
     await cdp.send("Animation.setPlaybackRate", { playbackRate: MEMORY_RATE });
     const memoryWait = Math.round(length / MEMORY_RATE);
     /** One repeat and its counted point: a collection, then the counters. */
-    const counted = async (): Promise<Counters> => {
-      const run = await repeat(page, key, move, "repeat", memoryWait, rate);
+    const counted = async (pass: "mount" | "repeat"): Promise<Counters> => {
+      const run = await repeat(page, key, move, pass, memoryWait, rate);
       if (run.edits !== scan.edits) {
         throw new Refused({ message: words.changed });
       }
       return await countersOf(cdp);
     };
+    const mounts = await mountsLeave(cdp, () => counted("mount"), task.signal);
     // The memory pass's own first repeat makes what it makes once (its code paths at ten times the animations' speed): its count is the baseline.
-    const readings = [await counted()];
+    const readings = [await counted("repeat")];
     const objects: [number, number][] = [[0, await objectsOf(cdp)]];
     // The repeats asked, until the read is let go, with the objects counted halfway and after the last.
     const halfway = Math.floor(asked / 2);
@@ -307,24 +339,34 @@ export async function measureMove(
       if (task.signal.aborted) {
         break;
       }
-      readings.push(await counted());
+      readings.push(await counted("repeat"));
       if (at + 1 === halfway) {
         objects.push([halfway, await objectsOf(cdp)]);
       }
     }
     const ran = readings.length - 1;
+    /** A counter's course over the repeats, what each one's mount leaves taken off. */
+    const course = (count: (one: Counters) => number) => {
+      const mounted = mounts.each(count);
+      return trendOf(readings.map((one, at) => count(one) - at * mounted));
+    };
     const memory =
       ran >= TREND_LEAST
         ? {
             memory: {
-              objects: trendAt([
-                ...objects.filter(([at]) => at < ran),
-                [ran, await objectsOf(cdp)],
-              ]),
-              heap: trendOf(readings.map((one) => one.heap)),
-              nodes: trendOf(readings.map((one) => one.nodes)),
-              listeners: trendOf(readings.map((one) => one.listeners)),
-              documents: trendOf(readings.map((one) => one.documents)),
+              objects: trendAt(
+                [
+                  ...objects.filter(([at]) => at < ran),
+                  [ran, await objectsOf(cdp)] as const,
+                ].map(([at, held]) => [
+                  at,
+                  Math.round(held - at * mounts.objects),
+                ])
+              ),
+              heap: course((one) => one.heap),
+              nodes: course((one) => one.nodes),
+              listeners: course((one) => one.listeners),
+              documents: course((one) => one.documents),
             },
           }
         : {};
