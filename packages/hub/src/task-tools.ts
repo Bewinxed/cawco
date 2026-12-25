@@ -34,13 +34,13 @@ import { CAUSE_FINGERPRINT_FIELD } from "@cawco/core/fleet-watch";
 import { SESSION_CHOSEN_MODES } from "@cawco/core/harness/modes";
 import { LANDS_MODES } from "@cawco/core/injected";
 import {
-  noteHandle,
+  isNoteStep,
   PLAN_STEP_PRIORITIES,
   PLAN_STEP_STATUSES,
   stepHandle,
 } from "@cawco/core/plan";
 import type { InstanceRow } from "@cawco/core/protocol";
-import { taskLink } from "@cawco/core/references";
+import { referenceIn, referenceParts, taskLink } from "@cawco/core/references";
 import {
   MADE_ROUTINE_TARGETS,
   ROUTINE_VERDICTS,
@@ -60,7 +60,7 @@ import { BUILD_TITLE, type DesignOffers } from "./design-offers";
 import type { Dispatcher } from "./dispatch";
 import { tool } from "./mcp-tool";
 import type { PlanChangeCalls } from "./plan-change-calls";
-import type { WrittenStep } from "./plans";
+import type { AskedStep } from "./plans";
 import {
   attemptStartWords,
   type LinkScope,
@@ -77,6 +77,7 @@ import {
   taskResultWords,
   todoWrittenWords,
 } from "./presenters/tasks";
+import { type AnyProblem, isProblem } from "./refusal";
 import type { RoutineInput, RoutinePatch, Routines } from "./routines";
 import { appleSuggestion } from "./runs-on";
 import {
@@ -429,7 +430,7 @@ const stepParameter = () =>
       .min(1)
       .optional()
       .describe(
-        "A to-do of it, by id (td-3) or link: completing the step ticks it."
+        "A to-do of it, by id (td-3) or link: completing the step ticks it. Or a step already on your plan, by its link or its id (note-3f2a1b9c): it keeps its words and all that stands on it."
       ),
     status: z.enum(PLAN_STEP_STATUSES),
     outcome: z
@@ -447,7 +448,7 @@ const stepParameter = () =>
       .min(1)
       .optional()
       .describe(
-        "A new to-do's words, filed on its task (default your work item's) and named here, in place of todo; with no task, the step holds the words itself."
+        "A new to-do's words, filed on its task (default your work item's) and named here, in place of todo; with no task, the step holds the words itself. Beside a note's id in todo, its new words."
       ),
     waitsOn: z
       .string()
@@ -467,15 +468,12 @@ const stepParameter = () =>
 const namesNothing = (index: number) =>
   problem(400, {
     code: "todo-step-names-nothing",
-    detail: `Step ${index + 1} names no task or to-do: a step's words are its task's or its to-do's, never its own content or id. Write a task's step as { "task": "tsk-12", "status": "in_progress" }, a to-do's as { "task": "tsk-12", "todo": "td-3", "status": "pending" }, and one with new words as { "add": "Fix the tray", "status": "pending" }, which files the to-do on its task, or keeps the words on your plan when you have no task. The plan you had stands.`,
+    detail: `Step ${index + 1} names no task or to-do: a step's words are its task's or its to-do's, never its own content or id. Write a task's step as { "task": "tsk-12", "status": "in_progress" }, a to-do's as { "task": "tsk-12", "todo": "td-3", "status": "pending" }, one already on your plan as { "todo": "note-3f2a1b9c", "status": "completed" }, and one with new words as { "add": "Fix the tray", "status": "pending" }, which files the to-do on its task, or keeps the words on your plan when you have no task. The plan you had stands.`,
   });
 
 /** The refusal of an outcome on a step its session has not completed; undefined when no step has one. */
 const outcomeTooSoon = (
-  written: readonly Pick<
-    z.infer<ReturnType<typeof stepParameter>>,
-    "outcome" | "status"
-  >[]
+  written: readonly Pick<StepInput, "outcome" | "status">[]
 ) => {
   const index = written.findIndex(
     (one) => one.outcome && one.status !== "completed"
@@ -490,21 +488,44 @@ const outcomeTooSoon = (
   );
 };
 
+/** A step as `todo_write` was called with it. */
+type StepInput = z.infer<ReturnType<typeof stepParameter>>;
+
+/** Whose plan a call writes, as its steps are read against it. */
+interface PlanOwner {
+  /** Where the task a step's `add` files on is read: the task it names, else the work item's; none for a session with neither, and the refusal of one it may not change. */
+  addsTo: (step: Pick<StepInput, "task">) => string | undefined | AnyProblem;
+  projectId: string;
+  session: string;
+  /** Its work item's task: a to-do named alone is of it. */
+  task: string | null;
+}
+
+/** The step of session `session`'s plan `ref` names as the plan's answer does: by its link (`cawco:step/<session>/<step>`), or a note by its handle; undefined for any other text. */
+const plannedStep = (ref: string, session: string): string | undefined => {
+  const linked = referenceIn(ref);
+  if (linked?.kind !== "step") {
+    const handle = ref.trim();
+    return isNoteStep(handle) ? handle : undefined;
+  }
+  const [of, step] = referenceParts(linked.id, 2) ?? [];
+  return of === session ? step : undefined;
+};
+
 /**
- * The record a written step names, by handle (core `stepHandle`): its task,
- * else `own`, the work item's, for a to-do alone; the refusal of a step
- * that names no task, or a task by no task's id.
+ * The record a written step names, by handle (core `stepHandle`): a step
+ * already on the plan ({@link plannedStep}), its task, else the work item's
+ * for a to-do alone; the refusal of a step that names no task, or a task by
+ * no task's id.
  */
 const handleOf = (
-  step: Pick<z.infer<ReturnType<typeof stepParameter>>, "task" | "todo"> & {
-    note?: string;
-  },
+  step: Pick<StepInput, "task" | "todo">,
   index: number,
-  own: string | null,
-  projectId: string
+  { projectId, session, task: own }: PlanOwner
 ) => {
-  if (step.note) {
-    return step.note;
+  const planned = plannedStep(step.todo ?? step.task ?? "", session);
+  if (planned) {
+    return planned;
   }
   // A to-do's link names its task with it, in either field.
   const linked = linkedTodo(step.todo ?? step.task ?? "");
@@ -530,14 +551,6 @@ const handleOf = (
   return stepHandle({ task, ...(todo ? { todo } : {}) });
 };
 
-/**
- * Steps as written, nested by depth: each one at most one deeper than the
- * one before, each naming a task or a to-do (a to-do alone is of `own`, the
- * work item's task); the refusal of a step that names neither, of a wait
- * that names nothing, of a step too deep, or of a record two steps name (a
- * plan's step is found by its record: db `session_plan_steps`, unique in
- * its plan). Whether each record is on the board is plans.ts `write`'s.
- */
 /** Each step's `within` as ms, in order (undefined: none); the refusal of one that is no duration. */
 const boundsOf = (written: readonly { within?: string }[]) => {
   const bounds: (number | undefined)[] = [];
@@ -593,7 +606,7 @@ const keptWaitOf = (
   target: string | undefined,
   bound: number | undefined,
   now: number
-): Pick<WrittenStep, "waitsOn" | "waitsUntil"> => {
+): Pick<AskedStep, "waitsOn" | "waitsUntil"> => {
   const until = bound === undefined ? undefined : timeHandle(now + bound);
   const waitsOn = target ?? until;
   return {
@@ -602,11 +615,52 @@ const keptWaitOf = (
   };
 };
 
+/**
+ * What step `index` names: a record or a note by its handle, a note with its
+ * new words (`add` beside it), or new words alone (`add`), on the task they
+ * go to when there is one. The refusal of one that names nothing, gives
+ * `add` beside a to-do, or adds to a task that is not the session's.
+ */
+const namedBy = (step: StepInput, index: number, owner: PlanOwner) => {
+  const { add } = step;
+  if (add === undefined) {
+    const id = handleOf(step, index, owner);
+    return id instanceof ElysiaStatus ? id : { id };
+  }
+  const planned = plannedStep(step.todo ?? step.task ?? "", owner.session);
+  if (planned && isNoteStep(planned)) {
+    return { add, id: planned };
+  }
+  if (step.todo) {
+    return problem(400, {
+      code: "todo-step-add-and-todo",
+      detail: stepWaitWords.addAndTodo(index),
+    });
+  }
+  const on = owner.addsTo(step);
+  if (on === undefined) {
+    return { add };
+  }
+  if (isProblem(on)) {
+    return on;
+  }
+  const task = handleOf({ task: on }, index, owner);
+  return task instanceof ElysiaStatus ? task : { add, task };
+};
+
+/**
+ * Steps as written, nested by depth: each one at most one deeper than the
+ * one before, each naming a task, a to-do or a note, or adding its words
+ * ({@link namedBy}); the refusal of a step that does neither, of a wait that
+ * names nothing, of a step too deep, or of a record two steps name (a plan's
+ * step is found by its record: db `session_plan_steps`, unique in its plan).
+ * Whether each record is there, and the filing of what is new, are plans.ts
+ * `write`'s: nothing is filed here, so a refusal leaves nothing behind.
+ */
 const stepsOf = async (
-  written: (z.infer<ReturnType<typeof stepParameter>> & Noted)[],
+  written: readonly StepInput[],
   stepWait: (written: string) => ReturnType<Tasks["keptWait"]>,
-  own: string | null,
-  projectId: string
+  owner: PlanOwner
 ) => {
   const now = Date.now();
   const bounds = boundsOf(written);
@@ -617,44 +671,40 @@ const stepsOf = async (
   if (waits instanceof ElysiaStatus) {
     return waits;
   }
-  const steps: WrittenStep[] = [];
+  const steps: AskedStep[] = [];
   for (const [index, step] of written.entries()) {
     const depth = step.depth ?? 0;
-    const id = handleOf(step, index, own, projectId);
-    if (id instanceof ElysiaStatus) {
-      return id;
+    const names = namedBy(step, index, owner);
+    if (isProblem(names)) {
+      return names;
     }
+    const { add, id } = names;
     const last = steps.at(-1)?.depth ?? -1;
     if (depth > last + 1) {
       return problem(400, {
         code: "todo-step-too-deep",
-        detail: `Step ${index + 1} (${id}) is at depth ${depth}, deeper than one past the step before it.`,
+        detail: `Step ${index + 1} (${id ?? `“${add}”`}) is at depth ${depth}, deeper than one past the step before it.`,
       });
     }
-    const before = steps.findIndex((one) => one.id === id);
+    const before =
+      id === undefined ? -1 : steps.findIndex((one) => one.id === id);
     if (before !== -1) {
       return problem(400, {
         code: "todo-step-id-twice",
-        detail: `Step ${index + 1} names ${id}, as step ${before + 1} does: a plan names each task or to-do once.`,
+        detail: `Step ${index + 1} names ${id}, as step ${before + 1} does: a plan names each step once.`,
       });
     }
     steps.push({
-      id,
+      ...names,
       status: step.status,
       depth,
       ...(step.priority ? { priority: step.priority } : {}),
       ...keptWaitOf(waits[index], bounds[index], now),
-      ...(step.note ? { words: step.add ?? id } : {}),
       ...(step.outcome ? { outcome: step.outcome } : {}),
     });
   }
   return steps;
 };
-
-/** A step `add` made a note of ({@link noted}): its handle. */
-interface Noted {
-  note?: string;
-}
 
 /** What a work item may spend before the hub stops it: `delegate`'s and the task tools' one shape. */
 export const budgetParameter = (
@@ -1078,111 +1128,38 @@ export function taskTools(
   };
 
   /**
-   * Each step's `add` filed: a to-do on its task (`task`, else the work
-   * item's, as todo_write's task scope may change it), named by the step; a
-   * note on the plan itself for a session with no task to file it on, so
-   * every session can say what it waits on in one call (core plan.ts
-   * `isNoteStep`). The refusal of a step that gives `add` and `todo`, or of
-   * a to-do that did not file.
+   * todo_write's session scope: the session's steps, each wait read as a
+   * task's is, written. A step's `add` goes on the task it names, else the
+   * work item's, as todo_write's task scope may change it; a session with
+   * neither keeps the words on its plan, so every session can say what it
+   * waits on in one call (core plan.ts `isNoteStep`).
    */
-  const addedOne = async (
-    step: z.infer<ReturnType<typeof stepParameter>> & { add: string },
-    index: number
-  ) => {
-    const target = step.task ?? context?.workItemTask ?? null;
-    if (!target) {
-      return { ...step, note: noteHandle() };
-    }
-    const scoped = scope(true);
-    if (scoped instanceof ElysiaStatus) {
-      return scoped;
-    }
-    const ref = ownTask("todo_write", target);
-    if (ref instanceof ElysiaStatus) {
-      return ref;
-    }
-    const before = await scoped.tasks.get(scoped.projectId, ref);
-    if (before instanceof ElysiaStatus) {
-      return before;
-    }
-    const done = await scoped.tasks.todos(
-      scoped.projectId,
-      ref,
-      { add: [{ text: step.add }] },
-      scoped.actor
-    );
-    if (done instanceof ElysiaStatus) {
-      return done;
-    }
-    const had = new Set(before.todos.map((one) => one.id));
-    const todo = done.todos.find(
-      (one) => !had.has(one.id) && one.text === step.add
-    );
-    return todo?.id
-      ? { ...step, task: done.id, todo: todo.id }
-      : problem(500, {
-          code: "todo-step-add-unfiled",
-          detail: `Step ${index + 1}'s to-do “${step.add}” was not found on ${ref} after it was filed. Read the task (task_read) and name the to-do with todo.`,
-        });
-  };
-
-  /**
-   * Each step's `add` filed: a to-do on its task (`task`, else the work
-   * item's, as todo_write's task scope may change it), named by the step; a
-   * note on the plan itself for a session with no task to file it on, so
-   * every session can say what it waits on in one call (core plan.ts
-   * `isNoteStep`). The refusal of a step that gives `add` and `todo`, or of
-   * a to-do that did not file.
-   */
-  const added = async (steps: z.infer<ReturnType<typeof stepParameter>>[]) => {
-    const out: (z.infer<ReturnType<typeof stepParameter>> & Noted)[] = [];
-    for (const [index, step] of steps.entries()) {
-      const { add } = step;
-      if (!add) {
-        out.push(step);
-        continue;
-      }
-      if (step.todo) {
-        return problem(400, {
-          code: "todo-step-add-and-todo",
-          detail: stepWaitWords.addAndTodo(index),
-        });
-      }
-      const one = await addedOne({ ...step, add }, index);
-      if (one instanceof ElysiaStatus) {
-        return one;
-      }
-      out.push(one);
-    }
-    return out;
-  };
-
-  /** todo_write's session scope: the session's steps, each naming a task or a to-do (each wait read as a task's is), written. */
-  const ownPlan = async (
-    asked: z.infer<ReturnType<typeof stepParameter>>[]
-  ) => {
+  const ownPlan = async (asked: StepInput[]) => {
     if (!context?.writePlan) {
       return problem(409, {
         code: "task-tools-discovery",
         detail: "Discovery cannot execute tools",
       });
     }
-    // Before any step's `add` files a to-do: a refused write files none.
     const tooSoon = outcomeTooSoon(asked);
     if (tooSoon) {
       return tooSoon;
     }
-    const steps = await added(asked);
-    if (steps instanceof ElysiaStatus) {
-      return steps;
-    }
+    const { recordsProject, workItemTask } = context;
     const written = await stepsOf(
-      steps,
+      asked,
       context.stepWait ?? ((step) => Promise.resolve(step)),
-      context.workItemTask,
-      context.recordsProject
+      {
+        addsTo: ({ task }) => {
+          const on = task ?? workItemTask;
+          return on === null ? undefined : ownTask("todo_write", on);
+        },
+        projectId: recordsProject,
+        session: context.actor.id,
+        task: workItemTask,
+      }
     );
-    if (written instanceof ElysiaStatus) {
+    if (isProblem(written)) {
       return written;
     }
     return await context.writePlan(context.actor, written);

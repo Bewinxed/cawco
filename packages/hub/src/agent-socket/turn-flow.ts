@@ -67,6 +67,7 @@ export type TurnFlowContext = TurnEndedContext &
     | "observeCompaction"
     | "observeTurn"
     | "pending"
+    | "plans"
     | "processFailed"
     | "processGeneration"
     | "providerRetries"
@@ -424,6 +425,13 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
       // `keep`), stay the parent's.
       if (routed) {
         body.routedTo = "parent";
+      }
+      // So is the step of its session's plan it was asked at.
+      const step = alreadyParked
+        ? parkedBefore.payload.step
+        : owner && ctx.plans.stepAt(owner.id);
+      if (step) {
+        body.step = step;
       }
       // Its publish is the fan-out below, which every frame no
       // transcript folds goes out by, after its routing here.

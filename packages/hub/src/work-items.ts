@@ -201,8 +201,10 @@ import {
 } from "./machine-answers";
 import { machineName } from "./machine-name";
 import { signedInOn } from "./placement";
+import type { Plans } from "./plans";
 import { folderPath } from "./project-folder";
 import { PROVIDER_ANSWERED } from "./provider-retries";
+import { recordsProjectOf } from "./records-project";
 import type { ProblemsOf } from "./refusal";
 import { chatPointer, chatPointerRefusal } from "./report-pointer";
 import { fits } from "./runs-on";
@@ -952,6 +954,8 @@ interface WorkItemDeps extends Pick<
    * undefined once it went. A held start goes by itself when the hold ends.
    */
   readonly startHeld: (instanceId: string) => string | undefined;
+  /** The step of a session's plan a delegate stands on (plans.ts `stepAt`), `kept` the one it stands on now. */
+  readonly stepAt: Plans["stepAt"];
   /**
    * Looks at the standing stops (tree-stops.ts `look`): a held item whose
    * stop's end a new start took back is stopped again, so its machine's
@@ -1538,6 +1542,7 @@ export const createWorkItems = ({
   placeHeldMoved,
   providersLook,
   stalled,
+  stepAt,
   stopsLook,
   send,
   spawn,
@@ -1890,6 +1895,7 @@ export const createWorkItems = ({
       ? (pausedWorkspace(item.workspaceId) ?? null)
       : null,
     stalled: LIVE.has(item.state) ? (stalled(item.instanceId) ?? null) : null,
+    step: item.step,
     queued: null,
     createdAt: item.createdAt.getTime(),
     endedAt: item.endedAt?.getTime() ?? null,
@@ -1942,6 +1948,7 @@ export const createWorkItems = ({
       state: endedAt ? "cancelled" : "starting",
       machinePaused: null,
       stalled: null,
+      step: queued.step,
       queued: endedAt
         ? null
         : {
@@ -3408,8 +3415,83 @@ export const createWorkItems = ({
     return forked;
   };
 
+  /** The project whose board session `sessionId`'s plan names its tasks on; undefined for a parent that is no session. */
+  const boardOf = (sessionId: string): string | undefined => {
+    const [row] = db.getInstancesByIds([sessionId]);
+    return row && recordsProjectOf(db, row);
+  };
+
   /**
-   * Files a work item on `machineId`. Its project's first there, where the
+   * The step of its parent's plan a delegate stands on (plans.ts `stepAt`),
+   * null for none: an item, or a queued one under the ids its item takes, as
+   * it is filed or as its parent writes its plan. `board`: its parent's
+   * ({@link boardOf}), the one whose tasks that plan names.
+   */
+  const stepOf = (
+    item: Pick<WorkItemRow, "instanceId" | "parentInstanceId"> &
+      Partial<Pick<WorkItemRow, "projectId" | "state" | "step" | "taskId">>,
+    board: string | undefined
+  ): string | null =>
+    stepAt(
+      item.parentInstanceId,
+      {
+        session: item.instanceId,
+        ...(item.taskId && item.projectId === board
+          ? { task: item.taskId }
+          : {}),
+        over: item.state !== undefined && !LIVE.has(item.state),
+      },
+      item.step
+    ) ?? null;
+
+  /**
+   * Session `parentId` wrote its plan: each of its delegates stands on the
+   * step the plan now says ({@link stepOf}). One a tray no longer holds is
+   * moved without a frame, which would put it back in the apps' trays: its
+   * next read says it.
+   */
+  const placeOnSteps = (parentId: string): void => {
+    const board = boardOf(parentId);
+    const inTray = Date.now() - TRAY_HOLD_MS;
+    for (const item of db.workItemsOfParents([parentId])) {
+      const step = stepOf(item, board);
+      if (step === item.step) {
+        continue;
+      }
+      const moved = db.updateWorkItem(item.id, { step });
+      if (moved && (moved.endedAt?.getTime() ?? Date.now()) >= inTray) {
+        publish(summaryOf(moved));
+      }
+    }
+    for (const queued of db.queuedWorkItems()) {
+      if (queued.parentInstanceId !== parentId || db.workItem(queued.id)) {
+        continue;
+      }
+      const step = stepOf(queuedOnPlan(queued), board);
+      if (step !== queued.step) {
+        db.placeQueued(queued.id, step);
+        publish(queuedSummaryOf({ ...queued, step }));
+      }
+    }
+  };
+
+  /** A queued delegate as {@link stepOf} reads one. */
+  const queuedOnPlan = ({
+    parentInstanceId,
+    request,
+    step,
+  }: Pick<QueuedWorkItemRow, "parentInstanceId" | "request" | "step">) => ({
+    instanceId: request.queuedAs.instanceId,
+    parentInstanceId,
+    projectId: request.task?.projectId ?? null,
+    step,
+    taskId: request.task?.id ?? null,
+  });
+
+  /**
+   * Files a work item on `machineId`, on the step of its parent's plan it
+   * stands on now ({@link stepOf}; a queued one's, else the one it was
+   * queued at). Its project's first there, where the
    * project has no checkout, tells the hub the machine holds that project's
    * rows from now on ({@link WorkItemDeps.projectReached}).
    */
@@ -3426,7 +3508,14 @@ export const createWorkItems = ({
         ?.places.some(
           (place) => place.machineId === machineId && place.kind === "checkout"
         );
-    const item = db.createWorkItem(row);
+    const queued = db.queuedWorkItems().find((one) => one.id === row.id);
+    const item = db.createWorkItem({
+      ...row,
+      step: stepOf(
+        { ...row, step: queued?.step ?? null },
+        boardOf(row.parentInstanceId)
+      ),
+    });
     if (reaches) {
       projectReached(machineId);
     }
@@ -5884,6 +5973,14 @@ export const createWorkItems = ({
         id,
         parentInstanceId: asked.parentInstanceId,
         request,
+        step: stepOf(
+          queuedOnPlan({
+            parentInstanceId: asked.parentInstanceId,
+            request,
+            step: null,
+          }),
+          boardOf(asked.parentInstanceId)
+        ),
         title: asked.title.trim(),
       });
       const held = heldIn(started);
@@ -6969,11 +7066,18 @@ export const createWorkItems = ({
     /** Delegates handed to another session (control.ts): each one's items and queued follow-ups go out again, to its new parent's tray and off the old one's. */
     handedOver(delegates: readonly string[]): void {
       const moved = new Set(delegates);
-      const parents = new Set<string>();
+      const parents = new Set(
+        db
+          .getInstancesByIds([...delegates])
+          .flatMap((row) => itemOf(row)?.parentInstanceId ?? [])
+      );
+      // They stand on the new parent's plan from here.
+      for (const parent of parents) {
+        placeOnSteps(parent);
+      }
       for (const row of db.getInstancesByIds([...delegates])) {
         const item = itemOf(row);
         if (item) {
-          parents.add(item.parentInstanceId);
           publish(summaryOf(item));
         }
       }
@@ -6988,6 +7092,8 @@ export const createWorkItems = ({
         }
       }
     },
+
+    placeOnSteps,
 
     /** One item as its tray reads it (a tray's Retry answers with it). */
     summary(id: string): WorkItemSummary | undefined {

@@ -3035,9 +3035,7 @@ export const createServer = (
     parentFor: (asker) => delegateAskParent(asker),
     askedAt: (asker) => {
       const item = asker.workItemId ? db.workItem(asker.workItemId) : undefined;
-      const step = db
-        .sessionPlan(asker.id)
-        ?.steps.find((one) => one.status === "in_progress")?.id;
+      const step = plans.stepAt(asker.id);
       return {
         ...(item?.taskId ? { task: item.taskId } : {}),
         ...(step ? { step } : {}),
@@ -5551,7 +5549,7 @@ export const createServer = (
     },
     steps: (instanceId) => plans.steps(instanceId),
     setUp: (projectId) => isSetUp(db.project(projectId)),
-    askedAt: (instanceId, artifactId) => plans.askedAt(instanceId, artifactId),
+    stepAt: (instanceId, thing, kept) => plans.stepAt(instanceId, thing, kept),
     stranded,
     itemEnded,
     itemLive,
@@ -9752,6 +9750,7 @@ export const createServer = (
       // hub ran again) has no turn's end left to stop it at.
       sleepFinished(row.id);
     },
+    stepAt: (instanceId, thing, kept) => plans.stepAt(instanceId, thing, kept),
     // To every dashboard, as delegate events go: the parent's tray may be open
     // on any of them.
     publish: (item) => {
@@ -11357,6 +11356,13 @@ export const createServer = (
       // A plan published because Needs you moved (`needsMoved` below) has
       // the steps the lane read, and moves it no more.
       artifactLane.sessionsMoved([instanceId]);
+    },
+    stepsWritten: (instanceId) => {
+      workItems.placeOnSteps(instanceId);
+      const [row] = db.getInstancesByIds([instanceId]);
+      if (row) {
+        artifacts.placeOnSteps(row);
+      }
     },
     waitsWritten: (instanceId) => stepWaitsPort.now()?.written(instanceId),
   });

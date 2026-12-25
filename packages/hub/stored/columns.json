@@ -2632,6 +2632,9 @@
   "asks.kept": {
     "type": "object",
     "properties": {
+      "step": {
+        "type": "string"
+      },
       "toolUseId": {
         "type": "string"
       },
@@ -2995,9 +2998,6 @@
                   "number"
                 ]
               },
-              "step": {
-                "type": "string"
-              },
               "block": {
                 "type": "object",
                 "properties": {
@@ -3098,6 +3098,9 @@
               "form": {
                 "type": "boolean",
                 "const": true
+              },
+              "step": {
+                "type": "string"
               }
             },
             "required": [
@@ -13298,6 +13301,9 @@
             "required": [
               "at"
             ]
+          },
+          "step": {
+            "type": "string"
           },
           "suggestions": {
             "type": "array",

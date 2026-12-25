@@ -40859,6 +40859,10 @@
             "description": "A component's stage page on the origin that serves it (core stage.ts\n`canvasPath`): its states files and its spec, directions among them\n(`canvasOf`), which a block's Preview frames it by. Absent for every\nother kind.",
             "type": "string"
           },
+          "step": {
+            "description": "The step of its maker's plan ({@link madeBy}) it was made at, by id\n(core plan.ts `stepAt`). Absent when it stands on none: its maker keeps\nno plan, was at work on no step, or took the step off.",
+            "type": "string"
+          },
           "thumbnail": {
             "description": "Its latest picture, served at `GET /api/artifacts/:id/thumbnail/:scheme`; null until a screen drew one.",
             "$ref": "#/components/schemas/ArtifactThumbnail"
@@ -61264,6 +61268,10 @@
           "state": {
             "$ref": "#/components/schemas/ParkedState"
           },
+          "step": {
+            "description": "The step of {@link askedBy}'s plan it was asked at, by id (core plan.ts `stepAt`); absent when it stands on none.",
+            "type": "string"
+          },
           "words": {
             "description": "Answered in his own words with no pick (its Other line): when, and those words; null while it is not.",
             "type": "object",
@@ -61420,6 +61428,10 @@
           },
           "state": {
             "$ref": "#/components/schemas/ParkedState"
+          },
+          "step": {
+            "description": "The step of {@link askedBy}'s plan it was asked at, by id (core plan.ts `stepAt`); absent when it stands on none.",
+            "type": "string"
           },
           "words": {
             "description": "Answered in his own words with no pick (its Other line): when, and those words; null while it is not.",
@@ -61669,6 +61681,10 @@
           "sourceFacts": {
             "$ref": "#/components/schemas/SourceFacts",
             "description": "Where an install the ask proposes fetches from (hub source-facts.ts)."
+          },
+          "step": {
+            "description": "The step of the asking session's plan it was asked at, by id (core plan.ts `stepAt`), stamped by the hub; absent when it was at work on none.",
+            "type": "string"
           },
           "suggestions": {
             "description": "The harness's own updates that save {@link grants} (Claude's\n`PermissionUpdate[]`), held as the provider's: passed through whole and\nhanded back with an \"Always allow\". Absent where a word is enough\n(`PermissionResult.remember`).",
@@ -62273,6 +62289,10 @@
           "sourceFacts": {
             "$ref": "#/components/schemas/SourceFacts",
             "description": "Where an install the ask proposes fetches from (hub source-facts.ts)."
+          },
+          "step": {
+            "description": "The step of the asking session's plan it was asked at, by id (core plan.ts `stepAt`), stamped by the hub; absent when it was at work on none.",
+            "type": "string"
           },
           "suggestions": {
             "description": "The harness's own updates that save {@link grants} (Claude's\n`PermissionUpdate[]`), held as the provider's: passed through whole and\nhanded back with an \"Always allow\". Absent where a word is enough\n(`PermissionResult.remember`).",
@@ -76231,6 +76251,10 @@
           },
           "state": {
             "$ref": "#/components/schemas/WorkItemState"
+          },
+          "step": {
+            "description": "The step of its parent's plan it stands on, by id (core plan.ts\n`stepAt`): the one at work as it was delegated, then whichever a later\nwrite of the plan names it on. Null when it stands on none: its parent\nkeeps no plan, was at work on no step, or took the step off.",
+            "type": "string"
           },
           "title": {
             "type": "string"
@@ -130268,6 +130292,9 @@
           "state": {
             "$ref": "#/components/schemas/WorkItemState"
           },
+          "step": {
+            "type": "string"
+          },
           "stoppedBy": {
             "anyOf": [
               {
@@ -131353,6 +131380,9 @@
                   },
                   "state": {
                     "$ref": "#/components/schemas/WorkItemState"
+                  },
+                  "step": {
+                    "type": "string"
                   },
                   "stoppedBy": {
                     "anyOf": [

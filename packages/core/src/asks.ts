@@ -192,8 +192,6 @@ const QUESTION_ASKED = z.object({
   pin: z
     .object({ artifact: z.string(), id: z.string(), number: z.number() })
     .optional(),
-  /** Its asker's plan step it was asked at, by the record the step names. */
-  step: z.string().optional(),
   /**
    * The block it stands in: a Pick an agent drew in its reply (core
    * inline-blocks.ts `pickQuestion`, hub block-picks.ts), by the block's
@@ -289,6 +287,8 @@ export const carries = (kind: AskKind): boolean =>
  * its state and when it was raised.
  */
 const ASK_RECORD = z.object({
+  /** The step of its asker's plan it was asked at, by id (core plan.ts `stepAt`), whatever its kind; none when it was at work on none. */
+  step: z.string().optional(),
   /** The tool call the card is drawn at. */
   toolUseId: z.string().optional(),
   asked: z.discriminatedUnion("kind", [
@@ -350,10 +350,12 @@ const ASK_RECORD = z.object({
  * is read here from the rows of the one build that wrote it here (6850e4b335).
  */
 export const ASK_KEPT = z.object({
+  step: z.string().optional(),
   toolUseId: z.string().optional(),
   asked: z.union([
     APPROVE_ASKED,
-    QUESTION_ASKED,
+    // A question asked before every kind had its step kept its own here.
+    QUESTION_ASKED.extend({ step: z.string().optional() }),
     PERMIT_ASKED,
     CONNECT_ASKED,
     BROWSER_ASKED,

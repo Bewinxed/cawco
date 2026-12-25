@@ -53,13 +53,13 @@ import type { HubLifetimeShape } from "./lifetime";
 import type { createOpenItems } from "./open-items";
 import type { PlanChangeCalls } from "./plan-change-calls";
 import {
+  type AskedStep,
   changeLine,
   type Plans,
   planSessionOf,
   receiverKey,
   receiverOfKey,
   stepLines,
-  type WrittenStep,
 } from "./plans";
 import type { AnyProblem } from "./refusal";
 import type { createSpawns } from "./spawns";
@@ -562,7 +562,7 @@ export const createPlanChanges = (deps: PlanChangesDeps) => {
      * `todo_write`'s session scope (plans.ts `write`), its answer carrying
      * what the session is owed of its plans' changes, those then told.
      */
-    async written(row: InstanceRow, steps: WrittenStep[]) {
+    async written(row: InstanceRow, steps: AskedStep[]) {
       const plan = await plans.write(row, steps);
       if (plan instanceof ElysiaStatus) {
         return plan;

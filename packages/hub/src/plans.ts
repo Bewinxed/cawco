@@ -10,7 +10,10 @@
  * session's project and nothing else ({@link readSteps}): its words and
  * whether it is done are read from that record at every read, never kept.
  * A write that completes a to-do's step ticks the to-do; a task's step is
- * done when its task's stage is.
+ * done when its task's stage is. What stands on a step (a delegate, an
+ * artifact, an ask) keeps the step's handle, by one rule ({@link
+ * Plans.stepAt}), so a write keeps each step's: a note written again by its
+ * words is the same note ({@link standingNotes}).
  *
  * The person changes a plan too ({@link Plans.edit}): each change is applied
  * to the steps here, or to the record a step names (a reword, a tick), and
@@ -44,6 +47,7 @@ import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import {
   isNoteStep,
   type KeptStep,
+  noteHandle,
   type OrphanedComments,
   type PlanChange,
   type PlanComment,
@@ -54,7 +58,9 @@ import {
   type PlanStep,
   planNeedsOf,
   type SessionPlan,
-  stepNamesArtifact,
+  type StepThing,
+  stepAt,
+  stepHandle,
   stepRecord,
 } from "@cawco/core/plan";
 import type { InstanceRow } from "@cawco/core/protocol";
@@ -96,6 +102,11 @@ export interface PlansDeps {
   needs: () => readonly ArtifactNeed[];
   /** Fans a plan frame out to the session's followers (stream.ts). */
   publish: (instanceId: string, message: PlanSnapshot | PlanDelta) => void;
+  /**
+   * A session's steps were written, and read whole: what stands on them
+   * (its delegates, its artifacts) is placed again ({@link Plans.stepAt}).
+   */
+  stepsWritten: (instanceId: string) => void;
   tasks: Pick<Tasks, "get" | "todos" | "update">;
   /** A session's steps were written whole: step-waits.ts reads their waits again. */
   waitsWritten: (instanceId: string) => void;
@@ -114,7 +125,53 @@ const CHANGES_SHOWN = 20;
  * `waitsOn` the whole of what it waits on, none when left out. Comments are
  * the person's: never written.
  */
-export type WrittenStep = Omit<KeptStep, "comments">;
+type WrittenStep = Omit<KeptStep, "comments">;
+
+/**
+ * A step as `todo_write` hands it over: named by its handle (`id`), a note's
+ * with `add` its new words; or `add` alone, new words, a to-do's on `task`,
+ * or a note's own where there is none. {@link Plans.write} gives each its
+ * record.
+ */
+export type AskedStep = Omit<WrittenStep, "id" | "words"> &
+  (
+    | { add?: string; id: string; task?: undefined }
+    | { add: string; id?: undefined; task?: string }
+  );
+
+/** Words as they are compared: one written again on other lines, or spaced otherwise, says the same. */
+const sameWords = (words: string): string => words.trim().replace(/\s+/gu, " ");
+
+/**
+ * The notes of `before` that `asked` writes again by their words alone, by
+ * each step's place in `asked`: a note keeps its handle through a write that
+ * repeats its words, so what stands on it (the person's comments, its
+ * outcome, a delegate) stays. Each note goes to one step, and never to one
+ * that another step names by its handle.
+ */
+const standingNotes = (
+  before: readonly KeptStep[],
+  asked: readonly AskedStep[]
+): Map<number, string> => {
+  const named = new Set(asked.flatMap((step) => step.id ?? []));
+  const free = before.filter(
+    (step) => isNoteStep(step.id) && !named.has(step.id)
+  );
+  const notes = new Map<number, string>();
+  for (const [index, step] of asked.entries()) {
+    if (step.id !== undefined || step.task !== undefined) {
+      continue;
+    }
+    const at = free.findIndex(
+      (one) => sameWords(one.words ?? "") === sameWords(step.add)
+    );
+    const [note] = at === -1 ? [] : free.splice(at, 1);
+    if (note) {
+      notes.set(index, note.id);
+    }
+  }
+  return notes;
+};
 
 /**
  * The person's comments through a write of the session's steps: each old
@@ -326,7 +383,10 @@ const blockOf = (steps: PlanStep[], at: number): [number, number] => {
  * added step gone, a removed one back, an untick ticked again. A reword, a
  * comment or a move is never undone by it.
  */
-const undoes = (steps: WrittenStep[], change: PlanChangeRow): boolean => {
+const undoes = (
+  steps: readonly { id?: string; status: KeptStep["status"] }[],
+  change: PlanChangeRow
+): boolean => {
   const step = steps.find((one) => one.id === change.step);
   switch (change.kind) {
     // A reword is the record's: the session's steps carry no words.
@@ -878,7 +938,10 @@ export const createPlans = (deps: PlansDeps) => {
    * stands, or the refusal of reading it. The changes are settled either
    * way: the session has heard them, so its next write goes through.
    */
-  const undoRefused = async (row: InstanceRow, steps: WrittenStep[]) => {
+  const undoRefused = async (
+    row: InstanceRow,
+    steps: Parameters<typeof undoes>[0]
+  ) => {
     const undone = db
       .unsettledPlanChanges(row.id)
       .filter((change) => undoes(steps, change));
@@ -961,6 +1024,160 @@ export const createPlans = (deps: PlansDeps) => {
     console.info(
       `[plans] ${shortId(row.id)}: its plan completed ${[...ticks.values()].flat().length} to-do(s), ticked`
     );
+  };
+
+  /**
+   * The to-dos `asked` adds, each on its task, one commit a task, as
+   * `actor`: each step's handle, by its place in `asked`; the first refusal.
+   * One whose words an open to-do of its task has already, or one of this
+   * plan's, is that to-do, unless another step names it: a write sent again,
+   * after a refusal or as the plan is rewritten, files nothing twice.
+   */
+  const fileTodos = async (
+    projectId: string,
+    before: readonly KeptStep[],
+    asked: readonly AskedStep[],
+    tasks: ReadonlyMap<string, TaskView>,
+    actor: TaskActor
+  ) => {
+    const handles = new Map<number, string>();
+    const taken = new Set(asked.flatMap((step) => step.id ?? []));
+    const planned = new Set(before.map((step) => step.id));
+    /** Gives each step of `wanting` the first to-do of `task` that has its words, passes `fits` and stands under no other step; the steps left without one. */
+    const give = (
+      wanting: readonly { index: number; words: string }[],
+      task: TaskView,
+      fits: (todo: TaskView["todos"][number], handle: string) => boolean
+    ) =>
+      wanting.filter(({ index, words }) => {
+        const handle = task.todos
+          .flatMap((todo) => {
+            const one = todo.id && stepHandle({ task: task.id, todo: todo.id });
+            return one &&
+              !taken.has(one) &&
+              sameWords(todo.text) === sameWords(words) &&
+              fits(todo, one)
+              ? [one]
+              : [];
+          })
+          .at(0);
+        if (handle === undefined) {
+          return true;
+        }
+        taken.add(handle);
+        handles.set(index, handle);
+        return false;
+      });
+    const adds = Map.groupBy(
+      asked.flatMap((step, index) =>
+        step.id === undefined && step.task !== undefined
+          ? [{ index, task: step.task, words: step.add }]
+          : []
+      ),
+      (one) => one.task
+    );
+    for (const [id, wanted] of adds) {
+      const task = tasks.get(id);
+      const missing = task
+        ? give(
+            wanted,
+            task,
+            (todo, handle) => !todo.done || planned.has(handle)
+          )
+        : wanted;
+      if (missing.length === 0) {
+        continue;
+      }
+      const filed = await deps.tasks.todos(
+        projectId,
+        id,
+        { add: missing.map(({ words }) => ({ text: words })) },
+        actor
+      );
+      if (filed instanceof ElysiaStatus) {
+        return filed;
+      }
+      const [lost] = give(missing, filed, (todo) => !todo.done);
+      if (lost) {
+        return problem(500, {
+          code: "todo-step-add-unfiled",
+          detail: `Step ${lost.index + 1}'s to-do “${lost.words}” was not found on ${id} after it was filed. Read the task (task_read) and name the to-do with todo.`,
+        });
+      }
+    }
+    return handles;
+  };
+
+  /**
+   * The steps a write asks for (`asked`), each with its record: the task,
+   * to-do or note it names, or for one written by its words the note or the
+   * to-do that has them ({@link standingNotes}, {@link fileTodos}), else a
+   * new one. Refused whole, with nothing filed, when a step names what is
+   * neither on the board nor on the plan (`before`), or when the write would
+   * undo the person's change ({@link undoRefused}).
+   */
+  const recordsOf = async (
+    row: InstanceRow,
+    projectId: string,
+    before: readonly KeptStep[],
+    asked: readonly AskedStep[]
+  ) => {
+    const notes = standingNotes(before, asked);
+    const tasks = await readTasks(
+      deps.tasks,
+      projectId,
+      asked.flatMap((step) => step.id ?? step.task ?? [])
+    );
+    if (tasks instanceof ElysiaStatus) {
+      return tasks;
+    }
+    const had = new Map(before.map((step) => [step.id, step]));
+    const unknown = asked.flatMap((step) => {
+      const { id } = step;
+      if (id === undefined) {
+        return step.task !== undefined && !tasks.get(step.task)
+          ? [step.task]
+          : [];
+      }
+      const there = isNoteStep(id)
+        ? had.has(id)
+        : !readStep(tasks, { id, depth: 0, status: "pending" }).gone;
+      return there ? [] : [id];
+    });
+    if (unknown.length > 0) {
+      return problem(400, {
+        code: "todo-step-record-unknown",
+        detail: `${unknown.join(", ")} ${unknown.length === 1 ? "names" : "name"} no task or to-do on your project's board, and no step of your plan. File the task first (task_create), or write new words with add. The plan you had stands.`,
+      });
+    }
+    const undoing = await undoRefused(
+      row,
+      asked.map(({ id, status }, index) => ({
+        id: id ?? notes.get(index),
+        status,
+      }))
+    );
+    if (undoing) {
+      return undoing;
+    }
+    // Every refusal of the write is behind it: only now is a to-do filed.
+    const todos = await fileTodos(
+      projectId,
+      before,
+      asked,
+      new Map([...tasks].flatMap(([id, task]) => (task ? [[id, task]] : []))),
+      sessionActor(row)
+    );
+    if (todos instanceof ElysiaStatus) {
+      return todos;
+    }
+    return asked.map((step, index): WrittenStep => {
+      const { add: said, id: named, task: _task, ...rest } = step;
+      const id = named ?? todos.get(index) ?? notes.get(index) ?? noteHandle();
+      return isNoteStep(id)
+        ? { ...rest, id, words: said ?? had.get(id)?.words ?? id }
+        : { ...rest, id };
+    });
   };
 
   const snapshotOf = (
@@ -1088,9 +1305,12 @@ export const createPlans = (deps: PlansDeps) => {
     /**
      * `todo_write`'s session scope: the session's steps, replaced whole,
      * every step's `waitsOn` with them: exactly what the write names. Each
-     * step names a task or a to-do of the session's project; one that names
-     * none on its board is refused, naming it. A to-do whose step it
-     * completes is ticked, as the session. The person's comments stay on the
+     * step names a task or a to-do of the session's project, or a note of
+     * this plan; one that names none is refused, naming it. A step written
+     * by its words is the note, or the to-do, that has them already
+     * ({@link standingNotes}, {@link fileTodos}), else a new one, filed only
+     * once nothing of the write is refused. A to-do whose step it completes
+     * is ticked, as the session. The person's comments stay on the
      * step naming the same record, else on the plan ({@link keepComments});
      * an outcome the write leaves out stays on its step while that is done
      * ({@link keepOutcomes});
@@ -1100,24 +1320,17 @@ export const createPlans = (deps: PlansDeps) => {
      * refused, naming each and the plan as it stands; the next write goes
      * through, whatever it says: the session has heard them.
      */
-    async write(row: InstanceRow, steps: WrittenStep[]) {
+    async write(row: InstanceRow, asked: AskedStep[]) {
       const projectId = recordsProjectOf(db, row);
+      const plan = db.sessionPlan(row.id);
+      const before = plan?.steps ?? [];
+      const steps = await recordsOf(row, projectId, before, asked);
+      if (steps instanceof ElysiaStatus) {
+        return steps;
+      }
       const read = await readSteps(deps.tasks, projectId, steps);
       if (read instanceof ElysiaStatus) {
         return read;
-      }
-      const unknown = read.filter((step) => step.gone);
-      if (unknown.length > 0) {
-        return problem(400, {
-          code: "todo-step-record-unknown",
-          detail: `${unknown.map((step) => step.id).join(", ")} ${unknown.length === 1 ? "names" : "name"} no task or to-do on your project's board. A step names a task or a to-do: file the task (task_create), or the to-do on its task (todo_write with task and add), first.`,
-        });
-      }
-      const plan = db.sessionPlan(row.id);
-      const before = plan?.steps ?? [];
-      const undoing = await undoRefused(row, steps);
-      if (undoing) {
-        return undoing;
       }
       const ticked = await tickCompleted(
         row,
@@ -1140,6 +1353,7 @@ export const createPlans = (deps: PlansDeps) => {
       if (settled instanceof ElysiaStatus) {
         return settled;
       }
+      deps.stepsWritten(row.id);
       const droppedWaits = droppedOf(before, steps, read);
       return droppedWaits.length > 0
         ? { ...settled.plan, droppedWaits }
@@ -1208,24 +1422,32 @@ export const createPlans = (deps: PlansDeps) => {
       db.putPlanChange(change);
       deps.waitsWritten(row.id);
       const now = await settle(row.id);
-      return now instanceof ElysiaStatus ? now : change;
+      if (now instanceof ElysiaStatus) {
+        return now;
+      }
+      deps.stepsWritten(row.id);
+      return change;
     },
 
     /**
-     * The step of its plan session `instanceId` asks artifact `artifactId`
-     * of the person at (its maker's `artifact_create` or `artifact_update`
-     * with `does: pick` or `judge` returned): the open one whose `waitsOn`
-     * names it, else the first in progress; null when it is at work on none.
-     * The ask keeps it (needs.ts `ArtifactAsked.step`), which holds the ask
-     * until it is answered or deleted (needs.ts `planHolds`); nothing here
-     * is written.
+     * The step of session `instanceId`'s plan that `thing` stands on (core
+     * plan.ts `stepAt`, the one rule), `kept` the one it stands on now: what
+     * a delegate, an artifact and an ask are stamped with. Undefined when it
+     * stands on none. Read from the steps as last read whole; from the steps
+     * as kept while the hub has not read the plan since it started.
      */
-    askedAt(instanceId: string, artifactId: string): string | null {
-      const steps = db.sessionPlan(instanceId)?.steps ?? [];
-      const at =
-        steps.find((step) => stepNamesArtifact(step, artifactId)) ??
-        steps.find((step) => step.status === "in_progress");
-      return at?.id ?? null;
+    stepAt(
+      instanceId: string,
+      thing: StepThing = {},
+      kept?: string | null
+    ): string | undefined {
+      const steps =
+        held.get(instanceId)?.plan.steps ??
+        (db.sessionPlan(instanceId)?.steps ?? []).map((step) => ({
+          ...step,
+          content: step.words ?? "",
+        }));
+      return stepAt(steps, thing, kept ?? undefined);
     },
 
     /** The session's steps as they stand: an open one naming a card or pin of an artifact holds its ask (needs.ts `planHolds`). */

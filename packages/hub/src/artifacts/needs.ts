@@ -66,7 +66,7 @@ import type { CanvasAuthor } from "@cawco/core/canvas";
 import type { ArtifactAsked } from "@cawco/core/doc-meta";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { HeldSends } from "@cawco/core/held-sends";
-import { type KeptStep, stepNamesArtifact } from "@cawco/core/plan";
+import { type KeptStep, stepWaitsFor } from "@cawco/core/plan";
 import { artifactLink } from "@cawco/core/references";
 import { goesOnce } from "@cawco/core/words/held-sends";
 import type { ArtifactChange, ArtifactRow } from "../db/artifacts";
@@ -314,7 +314,7 @@ export const planHolds = (
 ): boolean =>
   steps.some(
     (step) =>
-      stepNamesArtifact(step, id) ||
+      stepWaitsFor(step, { artifact: id }) ||
       (asked?.step !== undefined &&
         step.id === asked.step &&
         step.status !== "completed")

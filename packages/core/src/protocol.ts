@@ -1656,6 +1656,13 @@ export interface WorkItemSummary {
   stalled: string | null;
   // Indexed off the owner: the apps' schema names this field's enum by the hub's `WorkItemState`.
   state: (typeof WORK_ITEM_STATES)[number];
+  /**
+   * The step of its parent's plan it stands on, by id (core plan.ts
+   * `stepAt`): the one at work as it was delegated, then whichever a later
+   * write of the plan names it on. Null when it stands on none: its parent
+   * keeps no plan, was at work on no step, or took the step off.
+   */
+  step?: string | null;
   title: string;
 }
 
@@ -1860,6 +1867,12 @@ export interface ArtifactSummary {
    * other kind.
    */
   stage?: string;
+  /**
+   * The step of its maker's plan ({@link madeBy}) it was made at, by id
+   * (core plan.ts `stepAt`). Absent when it stands on none: its maker keeps
+   * no plan, was at work on no step, or took the step off.
+   */
+  step?: string;
   /** Its latest picture, served at `GET /api/artifacts/:id/thumbnail/:scheme`; null until a screen drew one. */
   thumbnail: ArtifactThumbnail | null;
   /** What every surface names it by to the person, in the agent's plain words. Empty on one made before titles were kept. */

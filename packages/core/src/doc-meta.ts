@@ -220,6 +220,8 @@ export interface DocMeta {
   sourceGone: { at: string; why: string };
   /** A served artifact's stage as it last stood. */
   stage: StageState;
+  /** The step of its maker's plan it was made at, by id (hub artifacts/service.ts `askedNow`). */
+  step: string;
   /** Its title, as the session last named it. */
   title: string;
   /**
@@ -298,6 +300,7 @@ export const META_WRITERS = {
   sheet: "hub",
   sourceGone: "hub",
   stage: "hub",
+  step: "hub",
   title: "hub",
   unbuilt: "hub",
   viewShapes: "hub",

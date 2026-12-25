@@ -33,9 +33,11 @@ import {
   instances,
   planChanges,
   planWakes,
+  queuedWorkItems,
   sessionPlanStepComments,
   sessionPlanSteps,
   sessionPlans,
+  workItems,
 } from "./schema";
 import { planLinkOwner, syncTaskLinks, waitLinks } from "./task-links";
 import type { Tx } from "./tx";
@@ -357,8 +359,8 @@ const stepNow = (
  * The plans of `sessions`, whose project folded into another (db/projects.ts
  * `foldProject`): each step, wait and change names its task by its number
  * there (`taskIds`). A step whose task did not come goes, the person's
- * comments on it kept among the plan's orphaned ones; a wait on one ends at
- * its deadline alone.
+ * comments on it kept among the plan's orphaned ones and its delegates on
+ * no step; a wait on one ends at its deadline alone.
  */
 export const foldPlans = (
   tx: Tx,
@@ -384,6 +386,19 @@ export const foldPlans = (
           .set({ step })
           .where(eq(planChanges.id, change.id))
           .run();
+      }
+    }
+    // The delegates that stand on its steps, started and queued.
+    for (const items of [workItems, queuedWorkItems]) {
+      for (const item of tx
+        .select({ id: items.id, step: items.step })
+        .from(items)
+        .where(eq(items.parentInstanceId, instanceId))
+        .all()) {
+        const step = item.step && (stepNow(item.step, taskIds) ?? null);
+        if (step !== item.step) {
+          tx.update(items).set({ step }).where(eq(items.id, item.id)).run();
+        }
       }
     }
     const steps = stepsOf(tx, instanceId);
