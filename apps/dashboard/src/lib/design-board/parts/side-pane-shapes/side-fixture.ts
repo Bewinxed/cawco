@@ -129,7 +129,6 @@ const step = (
 
 /** Its plan, as the hub's snapshot holds it. */
 export const planOf = (quiet: boolean): SessionPlan => ({
-  source: "cawco",
   steps: quiet
     ? [
         step(

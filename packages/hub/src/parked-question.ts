@@ -95,7 +95,7 @@ const parkedAt = (id: string, asked: AskedQuestion, at: number) => {
  * Question `asked` of ask `id` as the input every screen, push and parent
  * reads it by (pending.ts `askEnvelope`): the card whole (core ask-card.ts),
  * an older row's waits and background read into `waits` and `since`, and
- * each question as today's composer card and the shipped app read one too,
+ * each question as today's composer card reads one too,
  * until the card's own surfaces read the card. A harness's form goes with
  * its questions alone, as its live prompt had.
  */

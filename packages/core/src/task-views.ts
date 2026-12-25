@@ -373,8 +373,7 @@ export interface TaskList {
 
 /**
  * An attempt as it started; or, `queued`, waiting for files a live item owns
- * (its ids null until it starts). Wire-pinned: installable app builds decode
- * these fields from `POST /api/projects/:id/tasks/:taskId/attempts`.
+ * (its ids null until it starts).
  */
 export interface AttemptStart {
   instanceId: string | null;

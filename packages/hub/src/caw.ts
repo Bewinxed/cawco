@@ -1791,7 +1791,6 @@ export const createCaw = ({
       if (refused) {
         startProblems.set(projectId, checkedProblem(refused));
         projectsChanged();
-        // Its own status: the shipped apps read one 409 and one 422 here.
         return problem(412, {
           code: "caw-start-refused",
           detail: refused.words,

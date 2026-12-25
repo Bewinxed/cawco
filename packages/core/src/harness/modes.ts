@@ -42,8 +42,8 @@ export type PermissionMode = (typeof WIRE_PERMISSION_MODES)[number];
  * `auto` runs in Bypass ({@link modeOn}). Claude Code's `dontAsk` is not offered.
  *
  * {@link PermissionMode} stays wider, as the wire names a mode: a CLI may
- * report `dontAsk` as its mode, and the TestFlight builds still installable
- * (20261015 to 20261018) were built to send it (hub scripts/wire-compat.ts).
+ * report `dontAsk` as its mode, and a session's kept mode is read back as it
+ * was reported.
  * The hub refuses a start in one with the machine's own list (hub
  * launches.ts `modeRefusal`), and an agent refuses one that reaches it
  * (core harness.ts `offeredMode`).

@@ -246,7 +246,6 @@ typeOverrides:
     SlashCommandKind: OpenEnums.SlashCommandKind
     Sourced.T: OpenEnums.Sourced.T
     Sourced.T_1: OpenEnums.Sourced.T_1
-    SshJoinJobState: OpenEnums.SshJoinJobState
     StageColor: OpenEnums.StageColor
     StageHooksBy: OpenEnums.StageHooksBy
     StageIcon: OpenEnums.StageIcon

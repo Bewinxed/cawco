@@ -50,7 +50,8 @@ export const memoryDocBody = t.Object({
  * Whether a save would write over a text or a scope that moved since its
  * writer read it. A part the save leaves out, or that says already what the
  * save does, is not written over. A save of a scope that names no
- * `expectedScope` (the iOS app's) has its hash stand for both.
+ * `expectedScope` (the `admin_memory_write` tool's, admin-tools.ts) has its
+ * hash stand for both.
  */
 const docMoved = (
   current: { content: string; hash: string; scope?: MemoryScope },

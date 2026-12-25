@@ -4304,12 +4304,10 @@ public enum Words {
 
             public static let table = "Table"
 
-            public static let pipeline = "Pipeline"
-
             public static let routines = "Routines"
 
             /// Each word by the key it stands under, for a lookup by data value.
-            public static let byKey: [String: String] = ["board": board, "table": table, "pipeline": pipeline, "routines": routines]
+            public static let byKey: [String: String] = ["board": board, "table": table, "routines": routines]
         }
     }
 

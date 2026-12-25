@@ -559,11 +559,6 @@ export interface WorkItemRequest extends DelegateCall {
   briefFromClone?: (
     clone: CloneRef
   ) => Promise<string | ProblemsOf<ReturnType<typeof designSection>>>;
-  /**
-   * A person started it himself (work_items.by_person): set by the
-   * dispatcher for an attempt he started from the dashboard.
-   */
-  byPerson?: boolean;
   /** Pictures and files its first message carries beside the brief (triggers.ts). Set by the hub alone. */
   carried?: Carried;
   /**
@@ -5073,7 +5068,6 @@ export const createWorkItems = ({
     return {
       origin,
       background: backgroundOf(origin, parent),
-      byPerson: request.byPerson ?? false,
       ...(request.task ? { taskId: request.task.id } : {}),
       ...(projectId ? { projectId } : {}),
       ...pickedColumns(request.placeWhy),
@@ -7703,9 +7697,9 @@ export const createWorkItems = ({
      * A session's delegates: the items it delegated, and only those — live
      * work, what ended (done, cancelled or failed) within the tray's hold
      * and, `onPlan`, every ended one that stands on a step of its present
-     * plan — and its delegations still queued for owned files. The shipped
-     * iOS app draws all it is answered as its tray, so it is never answered
-     * the older ended ones unasked. A project's conversation co-parents its
+     * plan — and its delegations still queued for owned files. A tray draws
+     * all it is answered, so it is never answered the older ended ones
+     * unasked. A project's conversation co-parents its
      * project's items (it may reopen them, hand them files, withdraw their
      * queue), but its tray holds what it made: read as the project's, a new
      * Caw conversation opened under "+8 · 101 failed" made by the

@@ -1445,9 +1445,6 @@ export const createDispatcher = ({
       ...runsAs(task, asked),
       ...placed,
       ...(origin ? { origin } : {}),
-      // Only a start a person asked for names `you` here: his dashboard
-      // start or retry, or his own move into a `runs:` stage.
-      byPerson: origin === "you",
       task: { id: task.id, projectId: project.id },
     };
     // A brief a session wrote waits for the guidance it has yet to read,

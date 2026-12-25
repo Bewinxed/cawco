@@ -14,10 +14,7 @@ import { placesChanged } from "../project-placements";
 import { schemaRefusal } from "../refusal";
 import { LANDS } from "../tasks";
 
-/** A create's `conversation`, which no create starts any more: typed as the shipped apps' schema reads it (wire-compat.ts). */
-const noConversation = (): string | undefined => undefined;
-
-/** The projects, each as the app's client types it: the routes answer it, and the admin tools list them directly. */
+/** The projects, each with its cap: the routes answer it, and the admin tools list them directly. */
 export const projectsListed = ({
   caps,
   db,
@@ -27,7 +24,7 @@ export const projectsListed = ({
   return live.map((project) => {
     const row = { ...projectOut(project, live), cap: caps.capOf(project) };
     // Every field the dashboard reads, as core types it (the greeting's
-    // `projects` frame carries it so); the shipped apps' fields ride on.
+    // `projects` frame carries it so).
     return row satisfies ProjectRow;
   });
 };
@@ -112,11 +109,6 @@ export const projectRoutes = ({
           ...projectOut(made.project),
           place: placeOut(made.place),
           placeAdded: made.placeAdded,
-          // Read by nothing and never sent: the conversation a create with
-          // `prompt` started, before his start carried on past the answer.
-          // Kept in the shipped apps' schema (wire-compat.ts); it goes
-          // with the next WIRE_PROTOCOL.
-          conversation: noConversation(),
         };
       }
     )

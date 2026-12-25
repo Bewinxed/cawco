@@ -1999,14 +1999,6 @@ export type AccountMove =
         resetsAt: number | null;
       };
       tokens: number | null;
-      /**
-       * Null on every line written now (no summary is written ahead of a
-       * limit any more), and never shown. Sent only because the TestFlight
-       * builds 20261015 to 20261018 require it, which the hub's wire check
-       * holds to (packages/hub/scripts/openapi.ts); it goes in the change
-       * that expires them.
-       */
-      preparedAtPct: number | null;
     }
   | {
       /**
@@ -2120,9 +2112,9 @@ export type ContinueStep = "prepare" | "summary" | "start";
 
 /**
  * What adding an account (or one coming back from its bench) set moving on
- * one machine, for the Accounts page: the running sessions moved between
- * turns off accounts forecast to run out, and the held sessions re-decided
- * at once. Kept by the hub until acknowledged (`id` is its notice id).
+ * one machine, for the Accounts page: the held sessions re-decided at once.
+ * A running session moves at its own turn's end and writes its own line.
+ * Kept by the hub until acknowledged (`id` is its notice id).
  */
 export interface RebalanceNotice {
   at: number;
@@ -2138,34 +2130,11 @@ export interface RebalanceNotice {
       cacheKept: boolean;
       cost?: { pct: number; window: string };
     }[];
-    /**
-     * Always 0: nothing continues from a summary at a limit now. Sent only
-     * because the TestFlight builds 20261015 and 20261015.3 require it, which
-     * the hub's wire check holds to (packages/hub/scripts/openapi.ts); it
-     * goes in the change that expires them.
-     */
-    continued: number;
     /** Still waiting: each one's context. */
     waiting: (number | null)[];
   }[];
   id: string;
   machine: string;
-  /**
-   * Always empty: a running session moves at its own turn's end, each
-   * writing its own line, never at a look an account's coming starts. Sent
-   * because the shipped apps decode it (the iPhone app's `RebalanceNotice`).
-   */
-  running: {
-    from: NamedAccount;
-    organization: string | null;
-    runsOutAt: number;
-    to: NamedAccount;
-    /** The cache came along (one organization, and a carry there keeps it). */
-    cacheKept: boolean;
-    moved: number;
-    /** Planned and owed to their turn's end: mid-turn, or their process still running, when looked at. */
-    left: number;
-  }[];
 }
 
 /**

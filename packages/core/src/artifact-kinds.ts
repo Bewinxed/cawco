@@ -20,8 +20,8 @@ export const ARTIFACT_KINDS = [
  * real component mounted by the project's own toolchain (core `stage.ts`),
  * and the project's browser, listed for every session of the project (or of
  * the machine, for the machine's browser). A browser's source is its key as
- * a page (`{ page: "project:<id>" }`): the hub holds it, no machine's
- * preview listener serves it, and every installed app reads that shape.
+ * a page (`{ page: "project:<id>" }`): the hub holds it, and no machine's
+ * preview listener serves it.
  */
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
 

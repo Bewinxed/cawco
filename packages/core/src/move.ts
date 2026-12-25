@@ -112,12 +112,6 @@ export interface MoveJob {
    */
   from: { kind: "hub" } | { kind: "outside"; host: string };
   id: string;
-  /**
-   * Never sent: a move installs nothing. Declared for the shipped apps whose
-   * client reads it (TestFlight 20261015.3 to 20261018); it goes once none
-   * is installable.
-   */
-  install?: { argv: string[]; command: string };
   /** What a Cancel left on disk, in words, once cancelled. */
   kept?: string;
   /** The large files: how many, and their bytes; set when `lfs` is a step. */
@@ -195,10 +189,9 @@ export interface MoveRequest {
   /**
    * The checkout it moves, by its place id: the folder New session was
    * opened on (a session's or a folder's), or the one picked in its Move
-   * from choice. Absent from the shipped apps, which name none: their move
-   * takes the project's primary checkout, as their estimate read it.
+   * from choice.
    */
-  from?: string;
+  from: string;
   images?: import("./attachments").TurnImage[];
   /** The target machine. */
   machineId: string;
@@ -222,9 +215,12 @@ export interface MoveRequest {
 
 /**
  * A move the hub took, as its record keeps it: its session's harness named,
- * or none when it starts no session.
+ * or none when it starts no session. One recorded before a move named its
+ * checkout, and one from a saved copy, which has none, names no `from`.
  */
-export type NamedMoveRequest = MoveRequest;
+export type NamedMoveRequest = Omit<MoveRequest, "from"> & {
+  from?: string;
+};
 
 // ── Hub ↔ machine ──────────────────────────────────────────────────────────
 

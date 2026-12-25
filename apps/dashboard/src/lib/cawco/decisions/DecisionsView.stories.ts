@@ -18,7 +18,7 @@ import DecisionsView from "./DecisionsView.svelte";
 import type { ProjectDecisions } from "./decisions.svelte";
 
 const decisions: Pick<ProjectDecisions, "list" | "problem" | "read"> = {
-  list: { graph: false, pages: [], problems: [] },
+  list: { pages: [], problems: [] },
   problem: null,
   read: async () => undefined,
 };

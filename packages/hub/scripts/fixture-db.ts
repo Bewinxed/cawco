@@ -1638,7 +1638,6 @@ const LIMIT_LINES: string[] = [
       by: "Fix the board's scroll after a reconnect",
       asked: true,
       tokens: 90_000,
-      preparedAtPct: null,
     },
     { kind: "stopped", account: WORK, resetsAt: null },
     {

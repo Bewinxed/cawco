@@ -8,7 +8,6 @@
  * conversations on it.
  */
 
-import { decisionOption } from "@cawco/core/decisions";
 import type { ParkedCard, ParkedItem } from "@cawco/core/parked";
 import { presentPermission } from "@cawco/core/permission-presentation";
 import { contactWords } from "@cawco/core/words/contact";
@@ -185,7 +184,7 @@ const BILLING_CARDS: ParkedCard[] = [
         next: "A project's sessions draw from one account wherever they run. You pick an account for each project once.",
         recommended: false,
       },
-    ].map(decisionOption),
+    ],
   }),
   card("out-of-quota", {
     question: "When the quota runs out mid-turn, what happens?",
@@ -207,7 +206,7 @@ const BILLING_CARDS: ParkedCard[] = [
         next: "The turn goes on with your next signed-in account. Spend lands on an account you didn't pick for it.",
         recommended: false,
       },
-    ].map(decisionOption),
+    ],
   }),
 ];
 

@@ -62,7 +62,6 @@ const TASKS: Record<string, { title: string; stage: string }> = {
 };
 
 const PLAN = {
-  source: "cawco",
   steps: [
     {
       id: "tsk-97",

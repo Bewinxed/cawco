@@ -30,18 +30,13 @@ import {
   generateInstallScript,
   type InstallJoin,
 } from "@cawco/core/install-script";
-import {
-  type JoinAddress,
-  type JoinInfo,
-  SSH_ADD_RUNNING_HEADER,
-} from "@cawco/core/join";
+import type { JoinAddress, JoinInfo } from "@cawco/core/join";
 import { reachableLinks } from "@cawco/core/reachable-links";
 import { RELEASE_PUBLIC_KEY } from "@cawco/core/release-key";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { connectWords } from "@cawco/core/words/connect";
 import { systemProgram } from "@cawco/core/workspace-needs";
 import { Elysia, problem, t } from "elysia";
-import { problemResponse } from "elysia/error";
 import { z } from "zod";
 import { HUB_PORT } from "./config";
 import { INSTALL_CODE, type Installs } from "./installs";
@@ -175,9 +170,8 @@ const STAMP = t.Object({
 
 /**
  * The install routes: the installer itself, the hub's addresses and key,
- * the installs (installs.ts) and the draft, the command route's code's end,
- * and the SSH add's routes as the shipped apps call them, projected from the
- * same installs.
+ * the installs (installs.ts) and the draft, and the command route's code's
+ * end.
  */
 export const joinRoutes = ({
   installs,
@@ -366,83 +360,4 @@ export const joinRoutes = ({
               code: "code-no-longer-names",
               detail: "That code no longer names a running install.",
             })
-    )
-    .post(
-      "/api/machines/ssh",
-      {
-        body: t.Object({
-          target: t.String(),
-          // @limit external: a TCP port is 16 bits, 1 to 65,535 (RFC 9293 §3.1)
-          port: t.Optional(t.Integer({ minimum: 1, maximum: 65_535 })),
-          // Unread: the machine reaches the hub through the hub's own
-          // connection. Shipped apps still send the address they picked.
-          hubUrl: t.Optional(t.String()),
-          password: t.Optional(t.String()),
-        }),
-      },
-      ({ body }) => {
-        const password = body.password ?? "";
-        const started = installs.startSsh({
-          target: body.target,
-          port: body.port,
-          signIn: password === "" ? "key" : "password",
-          password,
-        });
-        if ("status" in started) {
-          return problem(started.status, {
-            code: "ssh-add-refused",
-            detail: started.message,
-          });
-        }
-        if (started.existing) {
-          // A plain answer, not a declared status: the route's typed answers
-          // are what the frozen iOS app's generated client switches over.
-          return problemResponse(
-            {
-              status: 409,
-              code: "ssh-add-already-running",
-              detail: `An SSH add of ${started.install.target} is already running (${started.install.id}): it goes on, and a new one can start once it has ended.`,
-            },
-            {
-              [SSH_ADD_RUNNING_HEADER]: started.install.id,
-            }
-          );
-        }
-        // The add just started is one of the hub's installs: its answer is the
-        // job, as it always was, and no status the shipped apps don't know.
-        const job = installs.job(started.install.id);
-        if (!job) {
-          throw new Error(
-            `The SSH add of ${started.install.target} that just started is missing from the hub's installs.`
-          );
-        }
-        return job;
-      }
-    )
-    .get("/api/machines/ssh/:id", ({ params }) => {
-      const job = installs.job(params.id);
-      return (
-        job ??
-        problem(404, {
-          code: "no-ssh-add-id",
-          detail: "No SSH add with that id on this hub.",
-        })
-      );
-    })
-    .post("/api/machines/ssh/:id/stop", async ({ params }) => {
-      const job = installs.job(params.id);
-      if (!job) {
-        return problem(404, {
-          code: "no-ssh-add-id",
-          detail: "No SSH add with that id on this hub.",
-        });
-      }
-      const stopped = await installs.stop(params.id);
-      if (stopped && "message" in stopped) {
-        return problem(409, {
-          code: "ssh-add-has-already",
-          detail: `That SSH add to ${job.target} has already ended, so there is nothing to stop.`,
-        });
-      }
-      return installs.job(params.id) ?? job;
-    });
+    );

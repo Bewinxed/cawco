@@ -203,7 +203,7 @@ export interface NeutralSessionInfo {
   customTitle?: string;
   cwd?: string;
   fileSize?: number;
-  /** The first prompt as its harness listed it, raw: kept for the shipped app; a reader names the session by {@link firstTitle}. */
+  /** The first prompt as its harness listed it, raw: what find searches (hub find-names.ts); a reader names the session by {@link firstTitle}. */
   firstPrompt?: string;
   /**
    * The first prompt as a title, derived once where the listing is answered

@@ -321,11 +321,8 @@ async function until(what: string, ready: () => boolean, ms = 15_000) {
   throw new Error(`Did not happen: ${what}`);
 }
 /**
- * Every message the hub's dashboard socket sends from its start, as the
- * Apple app reads it: on this hub's wire, named as the app names it, no
- * Origin. Written to frames.jsonl; the release reads each against the
- * schema of every TestFlight build still installable (hub scripts
- * wire-frames.ts).
+ * Every message the hub's dashboard socket sends from its start, on this
+ * hub's wire, to a client that names no Origin: what the checks below read.
  */
 const captured: string[] = [];
 function capture() {

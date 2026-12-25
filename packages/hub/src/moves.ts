@@ -567,8 +567,7 @@ export const createMoves = (deps: MovesDeps) => {
 
   /**
    * The checkout a move takes: the one New session names (`from`, a place
-   * id), else the project's primary, as the shipped apps that name none
-   * read it. Refused when `from` names none of the project's checkouts.
+   * id), else the project's primary. Refused when `from` names none of the project's checkouts.
    */
   const sourceOf = (project: ProjectRow, from: string | undefined) => {
     if (from === undefined) {
@@ -1101,13 +1100,13 @@ export const createMoves = (deps: MovesDeps) => {
     }
     const request: NamedMoveRequest = asked;
     const plotted = await plan(projectId, request.machineId, {
-      ...(request.from === undefined ? {} : { from: request.from }),
+      from: asked.from,
       ...(request.path === undefined ? {} : { path: request.path }),
     });
     if (plotted instanceof ElysiaStatus) {
       return plotted;
     }
-    const planned = movable(plotted, request);
+    const planned = movable(plotted, asked);
     if (planned instanceof ElysiaStatus) {
       return planned;
     }

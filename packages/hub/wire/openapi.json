@@ -684,8 +684,10 @@
                       }
                     },
                     "required": [
+                      "compaction",
                       "move",
                       "moveWholeUnderK",
+                      "staleAfterHours",
                       "waitMinutes"
                     ]
                   },
@@ -5754,46 +5756,20 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "appId": {
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "installationId": {
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "privateKey": {
-                        "minLength": 1,
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "appId",
-                      "installationId",
-                      "privateKey"
-                    ]
+                "type": "object",
+                "properties": {
+                  "clientId": {
+                    "minLength": 1,
+                    "type": "string"
                   },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "clientId": {
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "clientSecret": {
-                        "minLength": 1,
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "clientId",
-                      "clientSecret"
-                    ]
+                  "clientSecret": {
+                    "minLength": 1,
+                    "type": "string"
                   }
+                },
+                "required": [
+                  "clientId",
+                  "clientSecret"
                 ]
               }
             }
@@ -14464,8 +14440,7 @@
                       "canvas",
                       "component",
                       "page",
-                      "preview",
-                      "sheet"
+                      "preview"
                     ],
                     "type": "string"
                   },
@@ -19996,166 +19971,6 @@
         }
       }
     },
-    "/api/machines/ssh": {
-      "post": {
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "hubUrl": {
-                    "type": "string"
-                  },
-                  "password": {
-                    "type": "string"
-                  },
-                  "port": {
-                    "minimum": 1,
-                    "maximum": 65535,
-                    "type": "integer"
-                  },
-                  "target": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "target"
-                ]
-              }
-            }
-          }
-        },
-        "operationId": "postApiMachinesSsh",
-        "responses": {
-          "200": {
-            "description": "postApiMachinesSsh 200",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SshJoinJob"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "postApiMachinesSsh 422",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiMachinesSsh422"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/machines/ssh/{id}": {
-      "get": {
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "operationId": "getApiMachinesSshById",
-        "responses": {
-          "200": {
-            "description": "getApiMachinesSshById 200",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SshJoinJob"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "getApiMachinesSshById 404",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/getApiMachinesSshById404"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "getApiMachinesSshById 422",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/getApiMachinesSshById422"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/machines/ssh/{id}/stop": {
-      "post": {
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "operationId": "postApiMachinesSshByIdStop",
-        "responses": {
-          "200": {
-            "description": "postApiMachinesSshByIdStop 200",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SshJoinJob"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "postApiMachinesSshByIdStop 404",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiMachinesSshByIdStop404"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "postApiMachinesSshByIdStop 409",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiMachinesSshByIdStop409"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "postApiMachinesSshByIdStop 422",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/postApiMachinesSshByIdStop422"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/machines/waiting": {
       "get": {
         "operationId": "getApiMachinesWaiting",
@@ -22928,7 +22743,6 @@
             "schema": {
               "enum": [
                 "board",
-                "pipeline",
                 "routines",
                 "table"
               ],
@@ -27467,7 +27281,7 @@
           {
             "name": "from",
             "in": "query",
-            "required": false,
+            "required": true,
             "schema": {
               "minLength": 1,
               "type": "string"
@@ -27691,6 +27505,7 @@
                   }
                 },
                 "required": [
+                  "from",
                   "machineId",
                   "spawn"
                 ]
@@ -33620,7 +33435,6 @@
                   "page": {
                     "enum": [
                       "board",
-                      "pipeline",
                       "routines",
                       "table"
                     ],
@@ -40041,7 +39855,7 @@
         ]
       },
       "ArtifactKind": {
-        "description": "The kinds of artifact: HTML the agent wrote, a drawing, a dev\nserver or folder shown live, a sheet: a story file's stories, each a\nreal component mounted by the project's own toolchain (core `stage.ts`),\nand the project's browser, listed for every session of the project (or of\nthe machine, for the machine's browser). A browser's source is its key as\na page (`{ page: \"project:<id>\" }`): the hub holds it, no machine's\npreview listener serves it, and every installed app reads that shape.",
+        "description": "The kinds of artifact: HTML the agent wrote, a drawing, a dev\nserver or folder shown live, a sheet: a story file's stories, each a\nreal component mounted by the project's own toolchain (core `stage.ts`),\nand the project's browser, listed for every session of the project (or of\nthe machine, for the machine's browser). A browser's source is its key as\na page (`{ page: \"project:<id>\" }`): the hub holds it, and no machine's\npreview listener serves it.",
         "type": "string",
         "enum": [
           "browser",
@@ -40522,7 +40336,7 @@
             "type": "string"
           },
           "pageHash": {
-            "description": "A built page's hash, which each pick records; null for a preview (the hub never built it) and a canvas. Wire-pinned: installable app builds decode it.",
+            "description": "A built page's hash, which each pick records; null for a preview (the hub never built it) and a canvas.",
             "type": "string"
           },
           "pictureAt": {
@@ -41107,6 +40921,35 @@
           "kind"
         ]
       },
+      "AtLimit": {
+        "description": "What a running session does when its account hits its limit: wait for the\nreset, or move to another account that can take it (the hub's\n`decide`). `waitMinutes`: a reset this close is waited for.\n`moveWholeUnderK`: a context under this many thousand tokens moves whole\nand goes on; one of this many or more, moved to another organization\n(whose cache it can't read), is compacted as `compaction` says for the\nmoment it moves at. A live work item's session is answered so whoever\nstarted its refused turn, the hub's own word to it included; every other\nword of the hub's a limit refused is left until a person or the session's\nparent writes.",
+        "type": "object",
+        "properties": {
+          "compaction": {
+            "$ref": "#/components/schemas/Compaction"
+          },
+          "move": {
+            "type": "boolean"
+          },
+          "moveWholeUnderK": {
+            "type": "number"
+          },
+          "staleAfterHours": {
+            "description": "How long past its reset a held session is still carried on by itself\n(a sign-in hold, which has no reset, counts from when it was held).\nOlder, its hold goes stale: nothing sends to it or wakes it until a\nperson or its parent writes to it, and it waits in Needs you and in its\nparent's `delegate_list` (hub at-limit.ts `goneStale`).",
+            "type": "number"
+          },
+          "waitMinutes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "compaction",
+          "move",
+          "moveWholeUnderK",
+          "staleAfterHours",
+          "waitMinutes"
+        ]
+      },
       "AtPlanLimit": {
         "description": "What a session on an account does once the account reaches a plan limit\nwhile its extra usage is on (Claude Code's `overageStatus` allowed): the\nhub prices it (`price`, the default, decided 2026-11-19 move-redesign\n\"extra\"): the session's measured next-turn dollars on credits against the\ncheapest move to an account with plan room that holds (hub decide.ts),\nthe lower taken; or the person forces it, to move to an account with plan\nroom (`move`) or to keep going on this account's extra usage\n(`extra-usage`). With extra usage off or refused, the account is at its\nlimit as any other is, whichever it says. It governs a session that has\nreached the limit: a new session goes to plan room first, and to a\nkeep-going account's extra usage only when no account it may run on has\nplan room, or when Pinned pins that account.",
         "type": "string",
@@ -41141,7 +40984,7 @@
         ]
       },
       "AttemptStart": {
-        "description": "An attempt as it started; or, `queued`, waiting for files a live item owns\n(its ids null until it starts). Wire-pinned: installable app builds decode\nthese fields from `POST /api/projects/:id/tasks/:taskId/attempts`.",
+        "description": "An attempt as it started; or, `queued`, waiting for files a live item owns\n(its ids null until it starts).",
         "type": "object",
         "properties": {
           "instanceId": {
@@ -41608,12 +41451,6 @@
                   "$ref": "#/components/schemas/BlockPlace"
                 }
               },
-              "pipeline": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/BlockPlace"
-                }
-              },
               "routines": {
                 "type": "array",
                 "items": {
@@ -41764,10 +41601,6 @@
                     "required": [
                       "at"
                     ]
-                  },
-                  "preparedAtPct": {
-                    "description": "Null on every line written now (no summary is written ahead of a\nlimit any more), and never shown. Sent only because the TestFlight\nbuilds 20261015 to 20261018 require it, which the hub's wire check\nholds to (packages/hub/scripts/openapi.ts); it goes in the change\nthat expires them.",
-                    "type": "number"
                   },
                   "to": {
                     "$ref": "#/components/schemas/NamedAccount"
@@ -42323,7 +42156,7 @@
           },
           "harnessNote": {
             "$ref": "#/components/schemas/HarnessNote",
-            "description": "A `ui.system_note` that is a notice of the harness's in the user's role,\ntyped where its normaliser read it: what a reader draws it from, never\nits `content`, which keeps its words for the shipped app."
+            "description": "A `ui.system_note` that is a notice of the harness's in the user's role,\ntyped where its normaliser read it. Its `content` keeps its words, which\nthe transcript's rows read (dashboard rows.ts `parseHarnessNote`)."
           },
           "hookName": {
             "type": "string"
@@ -42758,7 +42591,6 @@
         "type": "string",
         "enum": [
           "board",
-          "pipeline",
           "routines",
           "table"
         ]
@@ -43061,38 +42893,6 @@
         "required": [
           "kind",
           "version"
-        ]
-      },
-      "BridgedHeldPlace": {
-        "description": "A project place's `held` as installable apps' documents declare it, which\nthe places list once showed for the person's Continue and Discard: always\nnull now, its shape kept for the wire only. The wire check (openapi.ts\n`--check`) refuses to stop sending it while TestFlight 20261017 or\n20261018 can be installed, though no app reads it; it goes in the change\nthat expires them (bash apps/apple/scripts/testflight.sh --expire 20261018).",
-        "type": "object",
-        "properties": {
-          "heldAt": {
-            "type": "string"
-          },
-          "holds": {
-            "type": "string"
-          },
-          "instanceId": {
-            "type": "string"
-          },
-          "size": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "heldAt",
-          "holds",
-          "instanceId",
-          "size",
-          "title",
-          "workspaceId"
         ]
       },
       "BrowserAskFrame": {
@@ -44371,7 +44171,7 @@
         "type": "object",
         "properties": {
           "error": {
-            "description": "Why there are no windows, in words. Kept beside {@link errorKind} for the\nshipped app, which compares it to \"not signed in\"; a reader decides on\n`errorKind`.",
+            "description": "Why there are no windows, in words: what the Usage list's note of a\nprovider with nothing to draw reads (dashboard usage/limits.svelte.ts\n`noteOf`). {@link errorKind} says it typed.",
             "type": "string"
           },
           "errorKind": {
@@ -44745,6 +44545,46 @@
           "native",
           "summary",
           "whole"
+        ]
+      },
+      "Compaction": {
+        "description": "How a session is made small when it moves, as the one decision (hub\ndecide.ts) offers it. A context under {@link AtLimit.moveWholeUnderK}\nthousand tokens, or one whose cache carries to the account it moves to,\nmoves whole whatever this says. A cold cache moves as {@link coldMove}\nsays. A warm cache moving to another organization is priced: whole, its\nharness's own compaction before the move (only while its account can run\nit) or after it, the cheaper over its next turn; at a limit, as\n{@link atLimit} names it. A session that stays on its organization is\ncompacted by its harness on its own; before that, once a turn ends with\nits context within {@link Compaction.fileRoom} tokens of where that\nharness compacts it, the hub gives it one turn to file its open items\n(hub limit-decision.ts `fileDue`).",
+        "type": "object",
+        "properties": {
+          "atLimit": {
+            "$ref": "#/components/schemas/CompactMethod",
+            "description": "Nothing can run on its account (its limit refused a turn, its sign-in\nwas refused) and its cache is warm: `summary` goes on from a summary on\nthe target; `native` moves it whole and compacts it there; `whole`\nmoves it as it is. A summary that can't be written for a move (its\nsummariser can't fit the conversation, can't be placed, or the\nconversation can't be read) takes `native` for that move, its line\nsaying why."
+          },
+          "coldMove": {
+            "$ref": "#/components/schemas/ColdMove",
+            "description": "A cold cache moves whole, or by the cheapest path ({@link ColdMove})."
+          },
+          "fileRoom": {
+            "description": "The room, in tokens, short of the point where its harness compacts it\non its own (core harness.ts `NeutralResultMessage.compactsAt`), at which\na session files its open items into its records: once per rise, at the\nend of the first turn whose reading is within it, the next compaction\nre-arming it (hub at-limit.ts `fileDue`). 0 files none.",
+            "type": "number"
+          },
+          "summarizer": {
+            "description": "Who writes a summary: its harness and model, placed as any start is.",
+            "type": "object",
+            "properties": {
+              "harness": {
+                "$ref": "#/components/schemas/HarnessKind"
+              },
+              "model": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "harness",
+              "model"
+            ]
+          }
+        },
+        "required": [
+          "atLimit",
+          "coldMove",
+          "fileRoom",
+          "summarizer"
         ]
       },
       "CompactionFailure": {
@@ -45325,11 +45165,6 @@
           },
           "id": {
             "type": "string"
-          },
-          "inPlace": {
-            "description": "Never sent: no job goes on in place now. Declared only because the\nTestFlight builds 20261015 and 20261015.3 read it, which the hub's wire\ncheck holds to (packages/hub/scripts/openapi.ts); it goes in the change\nthat expires them.",
-            "const": true,
-            "type": "boolean"
           },
           "sourceInstanceId": {
             "type": "string"
@@ -46685,14 +46520,6 @@
         "description": "One option of a card, as the page labelled it (core ask-card.ts's option, by a page's words).",
         "type": "object",
         "properties": {
-          "builds": {
-            "description": "What an older reader ({@link DecisionOption.line}) may draw as its builds: never sent.",
-            "type": "string"
-          },
-          "cost": {
-            "description": "What an older reader draws as its cost ({@link DecisionOption.line}): always empty, sent for it alone.",
-            "type": "string"
-          },
           "current": {
             "description": "It is what stood when the card was asked (the Option's `current`); absent on every other.",
             "type": "boolean"
@@ -46711,10 +46538,6 @@
           "label": {
             "type": "string"
           },
-          "line": {
-            "description": "What a reader built before 2026-12-25 (a dashboard tab, the shipped\napp) draws under the label: `next`, sent for it alone\n({@link decisionOption}); nothing here reads it.",
-            "type": "string"
-          },
           "next": {
             "description": "What happens next if it is picked; empty when it says none. A page\nwritten before 2026-12-25 says it in its `line` and its `cost`, read\nhere as one ({@link nextOfOption}); its `builds` is not read.",
             "type": "string"
@@ -46725,11 +46548,9 @@
           }
         },
         "required": [
-          "cost",
           "id",
           "keycap",
           "label",
-          "line",
           "next",
           "recommended"
         ]
@@ -47006,13 +46827,6 @@
       "DecisionsList": {
         "type": "object",
         "properties": {
-          "graph": {
-            "description": "Always false: no client draws the decisions as a graph. Sent only\nbecause TestFlight ios 20261018 requires the field to read the list; it\ngoes once that build is no longer installable, 2027-01-16 (bash\napps/apple/scripts/testflight.sh --expire 20261018).",
-            "type": "boolean",
-            "enum": [
-              false
-            ]
-          },
           "pages": {
             "type": "array",
             "items": {
@@ -47028,7 +46842,6 @@
           }
         },
         "required": [
-          "graph",
           "pages",
           "problems"
         ]
@@ -50892,55 +50705,6 @@
             "type": "object",
             "description": "The linked documents, by the same path the set keyed them under. Absent\nfrom a harness's own report when it converges none; one drifted document\nsays so on its own row, with the main file still `applied` beside it."
           },
-          "memoryHook": {
-            "description": "Never sent. The retired model-memory hook's row, kept in the wire schema\nonly while an installable TestFlight build reads it (hub scripts\nwire-compat.ts); it goes with the last of them (20261018).",
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "detail": {
-                    "type": "string"
-                  },
-                  "state": {
-                    "enum": [
-                      "applied",
-                      "disabled",
-                      "needs-auth",
-                      "pending",
-                      "removed",
-                      "unsupported"
-                    ],
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "state"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "cause": {
-                    "$ref": "#/components/schemas/FleetFaultCause"
-                  },
-                  "detail": {
-                    "description": "What the write or the CLI said — the tail of it.",
-                    "type": "string"
-                  },
-                  "state": {
-                    "type": "string",
-                    "enum": [
-                      "failed"
-                    ]
-                  }
-                },
-                "required": [
-                  "cause",
-                  "state"
-                ]
-              }
-            ]
-          },
           "placed": {
             "type": "object",
             "properties": {
@@ -52580,31 +52344,6 @@
           "machine",
           "machineId",
           "scopes"
-        ]
-      },
-      "GitHubCursor": {
-        "description": "Where one GitHub resource's poll stands: its ETag, its high-water mark, and its counts.",
-        "type": "object",
-        "properties": {
-          "etag": {
-            "type": "string"
-          },
-          "notModified": {
-            "description": "304s answered: polls that cost nothing.",
-            "type": "number"
-          },
-          "polls": {
-            "type": "number"
-          },
-          "since": {
-            "description": "The newest `updated_at` taken in, ms: events at or after it are looked for.",
-            "type": "number"
-          }
-        },
-        "required": [
-          "notModified",
-          "polls",
-          "since"
         ]
       },
       "GithubProject": {
@@ -54410,37 +54149,12 @@
               "polledAt": {
                 "type": "number"
               },
-              "repo": {
-                "description": "Read by nothing here: {@link repos} as one line, for the shipped apps\nthat show it (TestFlight builds before 2026-11-03); it goes once none\nis installable.",
-                "type": "string"
-              },
               "repos": {
                 "description": "The GitHub repositories it polls, `owner/repo`: every one the project links.",
                 "type": "array",
                 "items": {
                   "type": "string"
                 }
-              },
-              "resources": {
-                "type": "object",
-                "properties": {
-                  "comments": {
-                    "$ref": "#/components/schemas/GitHubCursor"
-                  },
-                  "discussions": {
-                    "$ref": "#/components/schemas/GitHubCursor"
-                  },
-                  "issueEvents": {
-                    "$ref": "#/components/schemas/GitHubCursor"
-                  },
-                  "issues": {
-                    "$ref": "#/components/schemas/GitHubCursor"
-                  },
-                  "pulls": {
-                    "$ref": "#/components/schemas/GitHubCursor"
-                  }
-                },
-                "description": "Read by nothing: kept empty for the shipped apps that declare it; it goes with {@link repo}."
               },
               "resumeAt": {
                 "type": "number"
@@ -54453,7 +54167,6 @@
             "required": [
               "polled",
               "repos",
-              "resources",
               "state"
             ]
           },
@@ -57713,25 +57426,6 @@
           "id": {
             "type": "string"
           },
-          "install": {
-            "description": "Never sent: a move installs nothing. Declared for the shipped apps whose\nclient reads it (TestFlight 20261015.3 to 20261018); it goes once none\nis installable.",
-            "type": "object",
-            "properties": {
-              "argv": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "command": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "argv",
-              "command"
-            ]
-          },
           "kept": {
             "description": "What a Cancel left on disk, in words, once cancelled.",
             "type": "string"
@@ -59255,7 +58949,7 @@
             "type": "number"
           },
           "firstPrompt": {
-            "description": "The first prompt as its harness listed it, raw: kept for the shipped app; a reader names the session by {@link firstTitle}.",
+            "description": "The first prompt as its harness listed it, raw: what find searches (hub find-names.ts); a reader names the session by {@link firstTitle}.",
             "type": "string"
           },
           "firstTitle": {
@@ -59766,10 +59460,6 @@
                     "required": [
                       "at"
                     ]
-                  },
-                  "preparedAtPct": {
-                    "description": "Null on every line written now (no summary is written ahead of a\nlimit any more), and never shown. Sent only because the TestFlight\nbuilds 20261015 to 20261018 require it, which the hub's wire check\nholds to (packages/hub/scripts/openapi.ts); it goes in the change\nthat expires them.",
-                    "type": "number"
                   },
                   "to": {
                     "$ref": "#/components/schemas/NamedAccount"
@@ -63763,13 +63453,6 @@
           "rev": {
             "type": "number"
           },
-          "source": {
-            "description": "Always `cawco`: the steps are CawCo's list on every harness. Still sent\nbecause the apps on TestFlight 20261015 through 20261018 decode it as\nrequired (hub openapi.ts's wire check); it goes in the change that\nexpires those builds.",
-            "type": "string",
-            "enum": [
-              "cawco"
-            ]
-          },
           "steps": {
             "description": "CawCo's list: `todo_write`'s session scope, on every harness.",
             "type": "array",
@@ -63798,7 +63481,6 @@
         "required": [
           "instanceId",
           "rev",
-          "source",
           "steps",
           "type"
         ]
@@ -64366,10 +64048,6 @@
             "$ref": "#/components/schemas/Exclude",
             "description": "Where its amount and period came from: the project's own or its area's (core areas.ts)."
           },
-          "inherited": {
-            "description": "`onCap` is not the project's own (`onCapFrom` is its area or the fleet).\nRead by the shipped apps and dashboard tabs on an older wire; `onCapFrom`\nsays where it came from.",
-            "type": "boolean"
-          },
           "onCap": {
             "$ref": "#/components/schemas/OnCap",
             "description": "What reaching it does: the project's own, else its area's, else the fleet's."
@@ -64402,7 +64080,6 @@
         },
         "required": [
           "from",
-          "inherited",
           "onCap",
           "onCapFrom",
           "period",
@@ -65488,6 +65165,35 @@
           "linear"
         ]
       },
+      "ProviderRouting": {
+        "description": "One provider's routing. `yours` places the sessions a person starts;\n`delegates` the ones a session starts.",
+        "type": "object",
+        "properties": {
+          "atLimit": {
+            "$ref": "#/components/schemas/AtLimit"
+          },
+          "atLimitUnread": {
+            "description": "Set while the provider's saved at-limit policy can't be read (hub\nmigration 0399): the policy's fields that don't read, as a short\nreason (\"staleAfterHours, compaction.fileRoom\"), never the stored text.\n`atLimit` is then core `RESTRICTIVE_AT_LIMIT`. A save clears it.",
+            "type": "string"
+          },
+          "delegates": {
+            "$ref": "#/components/schemas/StrategyChoice"
+          },
+          "provider": {
+            "description": "Who bills the account: a provider id. `anthropic` is a Claude subscription\nor Console organization, for Claude Code alone: Anthropic's terms keep its\nOAuth tokens out of every other product. Any other is a provider pi or\nOpenCode speaks, by pi-ai's id for it (`openai-codex` for a ChatGPT\nsubscription, `github-copilot`, `opencode-go`, `zai`…), or OpenCode's own\nid for one pi-ai has no provider for (`zai-coding-plan`, a configured\n`litellm`) — see {@link ProviderInfo}.",
+            "type": "string"
+          },
+          "yours": {
+            "$ref": "#/components/schemas/StrategyChoice"
+          }
+        },
+        "required": [
+          "atLimit",
+          "delegates",
+          "provider",
+          "yours"
+        ]
+      },
       "ProviderSigninChallenge": {
         "description": "A provider sign-in begun: a device code to enter on any device, where, and\nuntil when (`expiresAt` from the provider's own device-code expiry); or,\nfor a provider with no device code, a link to authorise at, after which\nthe person pastes the code or redirect URL it ends on. `here`: the same\nsign-in for a browser on the machine itself, which it finishes in with\nnothing pasted (Claude Code's own listener there).",
         "anyOf": [
@@ -65712,7 +65418,7 @@
         ]
       },
       "RebalanceNotice": {
-        "description": "What adding an account (or one coming back from its bench) set moving on\none machine, for the Accounts page: the running sessions moved between\nturns off accounts forecast to run out, and the held sessions re-decided\nat once. Kept by the hub until acknowledged (`id` is its notice id).",
+        "description": "What adding an account (or one coming back from its bench) set moving on\none machine, for the Accounts page: the held sessions re-decided at once.\nA running session moves at its own turn's end and writes its own line.\nKept by the hub until acknowledged (`id` is its notice id).",
         "type": "object",
         "properties": {
           "at": {
@@ -65743,10 +65449,6 @@
             "items": {
               "type": "object",
               "properties": {
-                "continued": {
-                  "description": "Always 0: nothing continues from a summary at a limit now. Sent only\nbecause the TestFlight builds 20261015 and 20261015.3 require it, which\nthe hub's wire check holds to (packages/hub/scripts/openapi.ts); it\ngoes in the change that expires them.",
-                  "type": "number"
-                },
                 "from": {
                   "$ref": "#/components/schemas/NamedAccount"
                 },
@@ -65799,7 +65501,6 @@
                 }
               },
               "required": [
-                "continued",
                 "from",
                 "moved",
                 "waiting"
@@ -65811,46 +65512,6 @@
           },
           "machine": {
             "type": "string"
-          },
-          "running": {
-            "description": "Always empty: a running session moves at its own turn's end, each\nwriting its own line, never at a look an account's coming starts. Sent\nbecause the shipped apps decode it (the iPhone app's `RebalanceNotice`).",
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "cacheKept": {
-                  "description": "The cache came along (one organization, and a carry there keeps it).",
-                  "type": "boolean"
-                },
-                "from": {
-                  "$ref": "#/components/schemas/NamedAccount"
-                },
-                "left": {
-                  "description": "Planned and owed to their turn's end: mid-turn, or their process still running, when looked at.",
-                  "type": "number"
-                },
-                "moved": {
-                  "type": "number"
-                },
-                "organization": {
-                  "type": "string"
-                },
-                "runsOutAt": {
-                  "type": "number"
-                },
-                "to": {
-                  "$ref": "#/components/schemas/NamedAccount"
-                }
-              },
-              "required": [
-                "cacheKept",
-                "from",
-                "left",
-                "moved",
-                "runsOutAt",
-                "to"
-              ]
-            }
           }
         },
         "required": [
@@ -65858,8 +65519,7 @@
           "came",
           "held",
           "id",
-          "machine",
-          "running"
+          "machine"
         ]
       },
       "RebalanceNoticeHow": {
@@ -68895,13 +68555,6 @@
               "$ref": "#/components/schemas/OrphanedComments"
             }
           },
-          "source": {
-            "description": "Always `cawco`: the steps are CawCo's list on every harness. Still sent\nbecause the apps on TestFlight 20261015 through 20261018 decode it as\nrequired (hub openapi.ts's wire check); it goes in the change that\nexpires those builds.",
-            "type": "string",
-            "enum": [
-              "cawco"
-            ]
-          },
           "steps": {
             "description": "CawCo's list: `todo_write`'s session scope, on every harness.",
             "type": "array",
@@ -68922,7 +68575,6 @@
           }
         },
         "required": [
-          "source",
           "steps"
         ]
       },
@@ -70007,7 +69659,7 @@
             "type": "boolean"
           },
           "harness": {
-            "description": "Which harness runs the session. Every start names it: the hub refuses one\nthat does not (`enforceRowSessionKey`), and the agent starts none without\nit. Optional on the wire only until TestFlight 20261015, 20261015.3,\n20261017 and 20261018 are expired (the app they hold declares it\noptional); then it is required here.",
+            "description": "Which harness runs the session. Every start names it: the hub refuses one\nthat does not, in words (hub spawns.ts `namedSpawn`), and the agent starts\nnone without it. Optional here because a start is kept as its machine was\nhanded it (hub db/schema.ts `SpawnEnvelopeSchema`, the keepers' host\nstates) and one kept earlier may name none; {@link NamedSpawn} is a start\nthat does.",
             "enum": [
               "agy",
               "claude",
@@ -70231,157 +69883,6 @@
         "required": [
           "cwd",
           "instanceId"
-        ]
-      },
-      "SshJoinJob": {
-        "description": "`GET /api/machines/ssh/:id`: one SSH add, as the hub holds it in memory.",
-        "type": "object",
-        "properties": {
-          "exitCode": {
-            "type": "number"
-          },
-          "hubUrl": {
-            "description": "The hub as the machine reaches it, `http://127.0.0.1:<port>`: the port on\nits loopback the hub's connection carries to the hub. Empty until that\nconnection is up.",
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "lines": {
-            "description": "Everything the SSH session printed, stdout and stderr in arrival order.\nA step line ({@link INSTALL_STEP_PREFIX}) means it has signed in: the\nremote command prints one before anything else it does.",
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "machineId": {
-            "description": "From the `joined as` line, once it has been printed.",
-            "type": "string"
-          },
-          "passwordProblem": {
-            "$ref": "#/components/schemas/SshPasswordProblem",
-            "description": "Never sent: declared while an installable app reads it (TestFlight\n20261018), as the wire check (hub scripts/openapi.ts) counts a property\ngone from the schema as gone from what that app receives. A password ssh\nrefused is the sign-in `step` now, in ssh's words. It goes once no\ninstallable app reads it."
-          },
-          "port": {
-            "type": "number"
-          },
-          "problem": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "download"
-                    ]
-                  }
-                },
-                "required": [
-                  "kind"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "host-key"
-                    ]
-                  }
-                },
-                "required": [
-                  "kind"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "step"
-                    ]
-                  },
-                  "step": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "step"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "detail": {
-                    "type": "string"
-                  },
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "unreachable"
-                    ]
-                  }
-                },
-                "required": [
-                  "detail",
-                  "kind"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "unregistered"
-                    ]
-                  }
-                },
-                "required": [
-                  "kind"
-                ]
-              }
-            ]
-          },
-          "state": {
-            "$ref": "#/components/schemas/SshJoinJobState",
-            "description": "`done` means the script exited 0 and the hub has the machine online;\n`stopped`, that the person stopped it and its `ssh` is gone."
-          },
-          "target": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "hubUrl",
-          "id",
-          "lines",
-          "state",
-          "target"
-        ]
-      },
-      "SshJoinJobState": {
-        "type": "string",
-        "enum": [
-          "done",
-          "failed",
-          "running",
-          "stopped"
-        ]
-      },
-      "SshPasswordProblem": {
-        "description": "A password add's refusal as the shipped apps read it (TestFlight 20261018): the hub no longer sends one.",
-        "type": "object",
-        "properties": {
-          "asked": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "asked"
         ]
       },
       "Stage": {
@@ -70998,7 +70499,7 @@
             "type": "string"
           },
           "harness": {
-            "description": "The row's harness, which ends its process and its server custody without\nadoption. The hub names it on every stop it sends a machine, and the\nagent ends nothing without it; a dashboard's or an app's ask is a\n{@link StopRequest}. Optional on the wire only until TestFlight 20261015,\n20261015.3, 20261017 and 20261018 are expired (the app they hold sends\nthis type); then it is required here.",
+            "description": "The row's harness, which ends its process and its server custody without\nadoption. A dashboard's ask, which names none, is a {@link StopRequest}.",
             "enum": [
               "agy",
               "claude",
@@ -71028,6 +70529,7 @@
           }
         },
         "required": [
+          "harness",
           "instanceId"
         ]
       },
@@ -73390,10 +72892,6 @@
             "description": "Names the method in status and errors: 'curl script', 'npm', 'winget'.",
             "type": "string"
           },
-          "native": {
-            "description": "Set on no method. Declared only because installable TestFlight builds'\nschema has it (hub `openapi:check`); it goes in the change a TestFlight\nbuild is made from, with `ToolSpec.dependencyOnly` and `requires`.",
-            "type": "string"
-          },
           "needs": {
             "description": "A binary that must already run on the machine for this method to be\neligible — 'npm', 'brew', 'winget': on the PATH, and its\n{@link needProbe} neither failing to start nor exiting other than 0 (one\nstill running at the agent's bound runs). Absent means always eligible. CawCo\nnever installs it: a machine where it is missing or does not run takes\nthe next method, or is told what is missing and what it said.",
             "type": "string"
@@ -73445,31 +72943,12 @@
           "required"
         ]
       },
-      "ToolRequirement": {
-        "description": "The shape of {@link ToolSpec.requires}, which no tool sets.",
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "min": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id"
-        ]
-      },
       "ToolSpec": {
         "type": "object",
         "properties": {
           "bin": {
             "description": "The executable whose presence means installed.",
             "type": "string"
-          },
-          "dependencyOnly": {
-            "description": "Set on no tool; declared for installable apps only, as {@link ToolInstallMethod.native} is.",
-            "type": "boolean"
           },
           "exactVersion": {
             "description": "The one version this fleet runs, for a tool CawCo's own code is built\nagainst: every install puts exactly this one on the machine, whatever the\npolicy pins, and a probe that finds another reports it failed.",
@@ -73511,13 +72990,6 @@
           "release": {
             "description": "Where the tool's newest release is said, for a tool CawCo keeps at its\nnewest release on every machine that has it (hub tool-releases.ts): a\nURL whose body's first `x.y.z` is that release. The hub reads it and\nsends each machine whose copy is older an install, which runs the\ncopy's own updater ({@link ToolSpec.install}'s first method), so no\npress is needed; an update that leaves the copy older says why on its\nrow.",
             "type": "string"
-          },
-          "requires": {
-            "description": "Set on no tool; declared for installable apps only, as {@link ToolInstallMethod.native} is.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ToolRequirement"
-            }
           },
           "runEnv": {
             "type": "object",
@@ -86411,9 +85883,6 @@
               "type": "string"
             }
           },
-          "appleGate": {
-            "type": "boolean"
-          },
           "areaId": {
             "type": "string"
           },
@@ -86505,9 +85974,6 @@
                 "found": {
                   "type": "boolean"
                 },
-                "held": {
-                  "$ref": "#/components/schemas/BridgedHeldPlace"
-                },
                 "id": {
                   "type": "string"
                 },
@@ -86572,9 +86038,6 @@
           "primaryPlaceId": {
             "type": "string"
           },
-          "remote": {
-            "type": "string"
-          },
           "reviewEffort": {
             "$ref": "#/components/schemas/DelegateTypeEffort"
           },
@@ -86617,7 +86080,6 @@
         },
         "required": [
           "accountAtLimit",
-          "appleGate",
           "attemptsHearComments",
           "cawChangesSettings",
           "cawHarness",
@@ -91825,100 +91287,7 @@
           "routing": {
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "atLimit": {
-                  "type": "object",
-                  "properties": {
-                    "compaction": {
-                      "type": "object",
-                      "properties": {
-                        "atLimit": {
-                          "$ref": "#/components/schemas/CompactMethod",
-                          "description": "Nothing can run on its account (its limit refused a turn, its sign-in\nwas refused) and its cache is warm: `summary` goes on from a summary on\nthe target; `native` moves it whole and compacts it there; `whole`\nmoves it as it is. A summary that can't be written for a move (its\nsummariser can't fit the conversation, can't be placed, or the\nconversation can't be read) takes `native` for that move, its line\nsaying why."
-                        },
-                        "beforeMove": {
-                          "type": "string",
-                          "enum": [
-                            "whole"
-                          ]
-                        },
-                        "coldMove": {
-                          "$ref": "#/components/schemas/ColdMove",
-                          "description": "A cold cache moves whole, or by the cheapest path ({@link ColdMove})."
-                        },
-                        "fileRoom": {
-                          "description": "The room, in tokens, short of the point where its harness compacts it\non its own (core harness.ts `NeutralResultMessage.compactsAt`), at which\na session files its open items into its records: once per rise, at the\nend of the first turn whose reading is within it, the next compaction\nre-arming it (hub at-limit.ts `fileDue`). 0 files none.",
-                          "type": "number"
-                        },
-                        "summarizer": {
-                          "description": "Who writes a summary: its harness and model, placed as any start is.",
-                          "type": "object",
-                          "properties": {
-                            "harness": {
-                              "$ref": "#/components/schemas/HarnessKind"
-                            },
-                            "model": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "harness",
-                            "model"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "atLimit",
-                        "beforeMove",
-                        "coldMove",
-                        "fileRoom",
-                        "summarizer"
-                      ]
-                    },
-                    "move": {
-                      "type": "boolean"
-                    },
-                    "moveWholeUnderK": {
-                      "type": "number"
-                    },
-                    "staleAfterHours": {
-                      "description": "How long past its reset a held session is still carried on by itself\n(a sign-in hold, which has no reset, counts from when it was held).\nOlder, its hold goes stale: nothing sends to it or wakes it until a\nperson or its parent writes to it, and it waits in Needs you and in its\nparent's `delegate_list` (hub at-limit.ts `goneStale`).",
-                      "type": "number"
-                    },
-                    "waitMinutes": {
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "compaction",
-                    "move",
-                    "moveWholeUnderK",
-                    "staleAfterHours",
-                    "waitMinutes"
-                  ]
-                },
-                "atLimitUnread": {
-                  "description": "Set while the provider's saved at-limit policy can't be read (hub\nmigration 0399): the policy's fields that don't read, as a short\nreason (\"staleAfterHours, compaction.fileRoom\"), never the stored text.\n`atLimit` is then core `RESTRICTIVE_AT_LIMIT`. A save clears it.",
-                  "type": "string"
-                },
-                "delegates": {
-                  "$ref": "#/components/schemas/StrategyChoice"
-                },
-                "provider": {
-                  "description": "Who bills the account: a provider id. `anthropic` is a Claude subscription\nor Console organization, for Claude Code alone: Anthropic's terms keep its\nOAuth tokens out of every other product. Any other is a provider pi or\nOpenCode speaks, by pi-ai's id for it (`openai-codex` for a ChatGPT\nsubscription, `github-copilot`, `opencode-go`, `zai`…), or OpenCode's own\nid for one pi-ai has no provider for (`zai-coding-plan`, a configured\n`litellm`) — see {@link ProviderInfo}.",
-                  "type": "string"
-                },
-                "yours": {
-                  "$ref": "#/components/schemas/StrategyChoice"
-                }
-              },
-              "required": [
-                "atLimit",
-                "delegates",
-                "provider",
-                "yours"
-              ]
+              "$ref": "#/components/schemas/ProviderRouting"
             }
           },
           "signins": {
@@ -108831,78 +108200,6 @@
           "type"
         ]
       },
-      "getApiMachinesSshById404": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "no-ssh-add-id"
-            ]
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number",
-            "enum": [
-              404
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "detail",
-          "status",
-          "title",
-          "type"
-        ]
-      },
-      "getApiMachinesSshById422": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "unknown-fields"
-            ]
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number",
-            "enum": [
-              422
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "detail",
-          "status",
-          "title",
-          "type"
-        ]
-      },
       "getApiMachinesWaiting200": {
         "type": "array",
         "items": {
@@ -109913,9 +109210,6 @@
                 "type": "string"
               }
             },
-            "appleGate": {
-              "type": "boolean"
-            },
             "areaId": {
               "type": "string"
             },
@@ -110010,9 +109304,6 @@
                   "found": {
                     "type": "boolean"
                   },
-                  "held": {
-                    "$ref": "#/components/schemas/BridgedHeldPlace"
-                  },
                   "id": {
                     "type": "string"
                   },
@@ -110077,9 +109368,6 @@
             "primaryPlaceId": {
               "type": "string"
             },
-            "remote": {
-              "type": "string"
-            },
             "reviewEffort": {
               "$ref": "#/components/schemas/DelegateTypeEffort"
             },
@@ -110122,7 +109410,6 @@
           },
           "required": [
             "accountAtLimit",
-            "appleGate",
             "attemptsHearComments",
             "cawChangesSettings",
             "cawHarness",
@@ -130512,9 +129799,6 @@
           "budgetUsd": {
             "type": "number"
           },
-          "byPerson": {
-            "type": "boolean"
-          },
           "createdAt": {
             "type": "string"
           },
@@ -130796,7 +130080,6 @@
         },
         "required": [
           "background",
-          "byPerson",
           "createdAt",
           "endedBlocked",
           "harness",
@@ -131664,9 +130947,6 @@
                   "budgetUsd": {
                     "type": "number"
                   },
-                  "byPerson": {
-                    "type": "boolean"
-                  },
                   "createdAt": {
                     "type": "string"
                   },
@@ -131948,7 +131228,6 @@
                 },
                 "required": [
                   "background",
-                  "byPerson",
                   "createdAt",
                   "endedBlocked",
                   "harness",
@@ -137751,9 +137030,6 @@
               "type": "string"
             }
           },
-          "appleGate": {
-            "type": "boolean"
-          },
           "areaId": {
             "type": "string"
           },
@@ -137848,9 +137124,6 @@
                 "found": {
                   "type": "boolean"
                 },
-                "held": {
-                  "$ref": "#/components/schemas/BridgedHeldPlace"
-                },
                 "id": {
                   "type": "string"
                 },
@@ -137915,9 +137188,6 @@
           "primaryPlaceId": {
             "type": "string"
           },
-          "remote": {
-            "type": "string"
-          },
           "reviewEffort": {
             "$ref": "#/components/schemas/DelegateTypeEffort"
           },
@@ -137960,7 +137230,6 @@
         },
         "required": [
           "accountAtLimit",
-          "appleGate",
           "attemptsHearComments",
           "cawChangesSettings",
           "cawHarness",
@@ -160056,42 +159325,6 @@
               "code": {
                 "type": "string",
                 "enum": [
-                  "artifact-kind-sheet"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  400
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
                   "artifact-name-unfit"
                 ]
               },
@@ -180917,250 +180150,6 @@
           "type"
         ]
       },
-      "postApiMachinesSsh422": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "ssh-add-refused"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  422
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "unknown-fields"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  422
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "description": "A route's 422: the exported `ValidationErrorResponse`, spelled out (and\npinned equal in `test/types`) because a consumer's d.ts prints a reference\nto it as an `import()`, which a d.ts reader such as `fromTypes` can't\nfollow. Not exported, so it prints inline. A mapped copy would print\n`detail?: string | undefined`",
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "validation"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "errors": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "additionalProperties": {},
-                  "properties": {
-                    "message": {
-                      "type": "string"
-                    }
-                  }
-                }
-              },
-              "expected": {},
-              "found": {},
-              "on": {
-                "type": "string"
-              },
-              "property": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  422
-                ]
-              },
-              "title": {
-                "type": "string",
-                "enum": [
-                  "Validation Error"
-                ]
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "validation"
-                ]
-              }
-            },
-            "required": [
-              "code",
-              "on",
-              "status",
-              "title",
-              "type"
-            ]
-          }
-        ]
-      },
-      "postApiMachinesSshByIdStop404": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "no-ssh-add-id"
-            ]
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number",
-            "enum": [
-              404
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "detail",
-          "status",
-          "title",
-          "type"
-        ]
-      },
-      "postApiMachinesSshByIdStop409": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "ssh-add-has-already"
-            ]
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number",
-            "enum": [
-              409
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "detail",
-          "status",
-          "title",
-          "type"
-        ]
-      },
-      "postApiMachinesSshByIdStop422": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "unknown-fields"
-            ]
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number",
-            "enum": [
-              422
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "detail",
-          "status",
-          "title",
-          "type"
-        ]
-      },
       "postApiMachinesWaitingByMachineIdAdmit200": {
         "type": "object",
         "properties": {
@@ -183655,9 +182644,6 @@
               "type": "string"
             }
           },
-          "appleGate": {
-            "type": "boolean"
-          },
           "areaId": {
             "type": "string"
           },
@@ -183683,9 +182669,6 @@
             "$ref": "#/components/schemas/TriggerSourced.T_1"
           },
           "cawModel": {
-            "type": "string"
-          },
-          "conversation": {
             "type": "string"
           },
           "conversationInstanceId": {
@@ -183817,9 +182800,6 @@
                 "found": {
                   "type": "boolean"
                 },
-                "held": {
-                  "$ref": "#/components/schemas/BridgedHeldPlace"
-                },
                 "id": {
                   "type": "string"
                 },
@@ -183884,9 +182864,6 @@
           "primaryPlaceId": {
             "type": "string"
           },
-          "remote": {
-            "type": "string"
-          },
           "reviewEffort": {
             "$ref": "#/components/schemas/DelegateTypeEffort"
           },
@@ -183929,7 +182906,6 @@
         },
         "required": [
           "accountAtLimit",
-          "appleGate",
           "attemptsHearComments",
           "cawChangesSettings",
           "cawHarness",
@@ -198925,9 +197901,6 @@
               "type": "string"
             }
           },
-          "appleGate": {
-            "type": "boolean"
-          },
           "areaId": {
             "type": "string"
           },
@@ -199084,9 +198057,6 @@
                 "found": {
                   "type": "boolean"
                 },
-                "held": {
-                  "$ref": "#/components/schemas/BridgedHeldPlace"
-                },
                 "id": {
                   "type": "string"
                 },
@@ -199151,9 +198121,6 @@
           "primaryPlaceId": {
             "type": "string"
           },
-          "remote": {
-            "type": "string"
-          },
           "reviewEffort": {
             "$ref": "#/components/schemas/DelegateTypeEffort"
           },
@@ -199196,7 +198163,6 @@
         },
         "required": [
           "accountAtLimit",
-          "appleGate",
           "attemptsHearComments",
           "cawChangesSettings",
           "cawHarness",
@@ -199598,9 +198564,6 @@
               "type": "string"
             }
           },
-          "appleGate": {
-            "type": "boolean"
-          },
           "areaId": {
             "type": "string"
           },
@@ -199692,9 +198655,6 @@
                 "found": {
                   "type": "boolean"
                 },
-                "held": {
-                  "$ref": "#/components/schemas/BridgedHeldPlace"
-                },
                 "id": {
                   "type": "string"
                 },
@@ -199759,9 +198719,6 @@
           "primaryPlaceId": {
             "type": "string"
           },
-          "remote": {
-            "type": "string"
-          },
           "reviewEffort": {
             "$ref": "#/components/schemas/DelegateTypeEffort"
           },
@@ -199804,7 +198761,6 @@
         },
         "required": [
           "accountAtLimit",
-          "appleGate",
           "attemptsHearComments",
           "cawChangesSettings",
           "cawHarness",
@@ -248189,50 +247145,7 @@
             "type": "object",
             "properties": {
               "compaction": {
-                "type": "object",
-                "properties": {
-                  "atLimit": {
-                    "$ref": "#/components/schemas/CompactMethod",
-                    "description": "Nothing can run on its account (its limit refused a turn, its sign-in\nwas refused) and its cache is warm: `summary` goes on from a summary on\nthe target; `native` moves it whole and compacts it there; `whole`\nmoves it as it is. A summary that can't be written for a move (its\nsummariser can't fit the conversation, can't be placed, or the\nconversation can't be read) takes `native` for that move, its line\nsaying why."
-                  },
-                  "beforeMove": {
-                    "type": "string",
-                    "enum": [
-                      "whole"
-                    ]
-                  },
-                  "coldMove": {
-                    "$ref": "#/components/schemas/ColdMove",
-                    "description": "A cold cache moves whole, or by the cheapest path ({@link ColdMove})."
-                  },
-                  "fileRoom": {
-                    "description": "The room, in tokens, short of the point where its harness compacts it\non its own (core harness.ts `NeutralResultMessage.compactsAt`), at which\na session files its open items into its records: once per rise, at the\nend of the first turn whose reading is within it, the next compaction\nre-arming it (hub at-limit.ts `fileDue`). 0 files none.",
-                    "type": "number"
-                  },
-                  "summarizer": {
-                    "description": "Who writes a summary: its harness and model, placed as any start is.",
-                    "type": "object",
-                    "properties": {
-                      "harness": {
-                        "$ref": "#/components/schemas/HarnessKind"
-                      },
-                      "model": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "harness",
-                      "model"
-                    ]
-                  }
-                },
-                "required": [
-                  "atLimit",
-                  "beforeMove",
-                  "coldMove",
-                  "fileRoom",
-                  "summarizer"
-                ]
+                "$ref": "#/components/schemas/Compaction"
               },
               "move": {
                 "type": "boolean"
@@ -248241,7 +247154,6 @@
                 "type": "number"
               },
               "staleAfterHours": {
-                "description": "How long past its reset a held session is still carried on by itself\n(a sign-in hold, which has no reset, counts from when it was held).\nOlder, its hold goes stale: nothing sends to it or wakes it until a\nperson or its parent writes to it, and it waits in Needs you and in its\nparent's `delegate_list` (hub at-limit.ts `goneStale`).",
                 "type": "number"
               },
               "waitMinutes": {
@@ -248256,19 +247168,36 @@
               "waitMinutes"
             ]
           },
-          "atLimitUnread": {
-            "description": "Set while the provider's saved at-limit policy can't be read (hub\nmigration 0399): the policy's fields that don't read, as a short\nreason (\"staleAfterHours, compaction.fileRoom\"), never the stored text.\n`atLimit` is then core `RESTRICTIVE_AT_LIMIT`. A save clears it.",
-            "type": "string"
-          },
           "delegates": {
-            "$ref": "#/components/schemas/StrategyChoice"
+            "type": "object",
+            "properties": {
+              "pinnedAccountId": {
+                "type": "string"
+              },
+              "strategy": {
+                "$ref": "#/components/schemas/PlacementStrategy"
+              }
+            },
+            "required": [
+              "strategy"
+            ]
           },
           "provider": {
-            "description": "Who bills the account: a provider id. `anthropic` is a Claude subscription\nor Console organization, for Claude Code alone: Anthropic's terms keep its\nOAuth tokens out of every other product. Any other is a provider pi or\nOpenCode speaks, by pi-ai's id for it (`openai-codex` for a ChatGPT\nsubscription, `github-copilot`, `opencode-go`, `zai`…), or OpenCode's own\nid for one pi-ai has no provider for (`zai-coding-plan`, a configured\n`litellm`) — see {@link ProviderInfo}.",
             "type": "string"
           },
           "yours": {
-            "$ref": "#/components/schemas/StrategyChoice"
+            "type": "object",
+            "properties": {
+              "pinnedAccountId": {
+                "type": "string"
+              },
+              "strategy": {
+                "$ref": "#/components/schemas/PlacementStrategy"
+              }
+            },
+            "required": [
+              "strategy"
+            ]
           }
         },
         "required": [
@@ -250082,79 +249011,39 @@
         ]
       },
       "putApiConnectionsByNameApp400": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "connection-problem"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  400
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "connection-problem"
             ]
           },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "github-app-registers"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  400
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              400
             ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
           }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
         ]
       },
       "putApiConnectionsByNameApp422": {
@@ -255778,9 +254667,6 @@
               "type": "string"
             }
           },
-          "appleGate": {
-            "type": "boolean"
-          },
           "areaId": {
             "type": "string"
           },
@@ -255872,9 +254758,6 @@
                 "found": {
                   "type": "boolean"
                 },
-                "held": {
-                  "$ref": "#/components/schemas/BridgedHeldPlace"
-                },
                 "id": {
                   "type": "string"
                 },
@@ -255939,9 +254822,6 @@
           "primaryPlaceId": {
             "type": "string"
           },
-          "remote": {
-            "type": "string"
-          },
           "reviewEffort": {
             "$ref": "#/components/schemas/DelegateTypeEffort"
           },
@@ -255984,7 +254864,6 @@
         },
         "required": [
           "accountAtLimit",
-          "appleGate",
           "attemptsHearComments",
           "cawChangesSettings",
           "cawHarness",

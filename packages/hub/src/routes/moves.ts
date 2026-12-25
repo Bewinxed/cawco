@@ -12,9 +12,8 @@ import { continueBody, permissionModeSchema } from "./session-bodies";
 /** `POST /api/projects/:id/moves`: core `MoveRequest`. */
 const moveBody = t.Object({
   approved: t.Optional(t.String({ minLength: 1 })),
-  // The checkout it moves, by place id; optional on the wire for the shipped
-  // apps, which name none: their move takes the primary (moves.ts `sourceOf`).
-  from: t.Optional(t.String({ minLength: 1 })),
+  // The checkout it moves, by place id.
+  from: t.String({ minLength: 1 }),
   machineId: t.String({ minLength: 1 }),
   path: t.Optional(t.String({ pattern: "^(/|~/)" })),
   spawn: t.Object({
@@ -41,7 +40,7 @@ export const moveRoutes = ({ moves }: Pick<HubContext, "moves">) =>
         query: t.Object({
           machine: t.String({ minLength: 1 }),
           path: t.Optional(t.String({ pattern: "^(/|~/)" })),
-          from: t.Optional(t.String({ minLength: 1 })),
+          from: t.String({ minLength: 1 }),
         }),
       },
       // A machine's cause is thrown as its MachineProblem (a machine away,
@@ -49,7 +48,7 @@ export const moveRoutes = ({ moves }: Pick<HubContext, "moves">) =>
       // Elysia answers both. The move's refusals it returns.
       ({ params, query }) =>
         moves.estimate(params.id, query.machine, {
-          ...(query.from === undefined ? {} : { from: query.from }),
+          from: query.from,
           ...(query.path === undefined ? {} : { path: query.path }),
         })
     )

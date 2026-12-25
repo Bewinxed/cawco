@@ -408,13 +408,6 @@ export interface SessionPlan {
   needs?: string[];
   /** The person's step comments whose step's words are gone from the list, oldest step first. Absent when none. */
   orphanedComments?: OrphanedComments[];
-  /**
-   * Always `cawco`: the steps are CawCo's list on every harness. Still sent
-   * because the apps on TestFlight 20261015 through 20261018 decode it as
-   * required (hub openapi.ts's wire check); it goes in the change that
-   * expires those builds.
-   */
-  source: "cawco";
   /** CawCo's list: `todo_write`'s session scope, on every harness. */
   steps: PlanStep[];
   /** On a task attempt: the task. */

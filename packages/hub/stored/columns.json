@@ -1593,67 +1593,6 @@
           ]
         }
       },
-      "memoryHook": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "cause": {
-                "type": "string",
-                "enum": [
-                  "cli-too-old",
-                  "cli-missing",
-                  "drifted",
-                  "absent",
-                  "unparsable",
-                  "unwritable",
-                  "timed-out",
-                  "no-checkout",
-                  "missing-bytes",
-                  "unsafe-path",
-                  "unknown"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "state": {
-                "type": "string",
-                "const": "failed"
-              }
-            },
-            "required": [
-              "cause",
-              "state"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "cause": {
-                "not": {}
-              },
-              "detail": {
-                "type": "string"
-              },
-              "state": {
-                "type": "string",
-                "enum": [
-                  "applied",
-                  "removed",
-                  "needs-auth",
-                  "disabled",
-                  "unsupported",
-                  "pending"
-                ]
-              }
-            },
-            "required": [
-              "state"
-            ]
-          }
-        ]
-      },
       "placed": {
         "type": "object",
         "propertyNames": {
@@ -5239,12 +5178,6 @@
                   "number",
                   "null"
                 ]
-              },
-              "preparedAtPct": {
-                "type": [
-                  "number",
-                  "null"
-                ]
               }
             },
             "required": [
@@ -5252,8 +5185,7 @@
               "from",
               "to",
               "writtenOn",
-              "tokens",
-              "preparedAtPct"
+              "tokens"
             ]
           },
           {
@@ -9959,20 +9891,13 @@
               "number",
               "null"
             ]
-          },
-          "preparedAtPct": {
-            "type": [
-              "number",
-              "null"
-            ]
           }
         },
         "required": [
           "from",
           "to",
           "writtenOn",
-          "tokens",
-          "preparedAtPct"
+          "tokens"
         ]
       },
       {
@@ -11414,9 +11339,6 @@
           ]
         }
       },
-      "from": {
-        "type": "string"
-      },
       "images": {
         "type": "array",
         "items": {
@@ -11497,6 +11419,9 @@
             "type": "string"
           }
         }
+      },
+      "from": {
+        "type": "string"
       }
     },
     "required": [
@@ -12498,12 +12423,6 @@
               "number",
               "null"
             ]
-          },
-          "preparedAtPct": {
-            "type": [
-              "number",
-              "null"
-            ]
           }
         },
         "required": [
@@ -12511,8 +12430,7 @@
           "from",
           "to",
           "writtenOn",
-          "tokens",
-          "preparedAtPct"
+          "tokens"
         ]
       },
       {
@@ -13605,7 +13523,6 @@
     "enum": [
       "board",
       "table",
-      "pipeline",
       "routines"
     ]
   },
@@ -16573,7 +16490,6 @@
     "enum": [
       "board",
       "table",
-      "pipeline",
       "routines"
     ]
   },

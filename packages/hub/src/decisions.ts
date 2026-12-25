@@ -63,7 +63,6 @@ import {
   type DecisionsList,
   type DecisionWriter,
   decidedOf,
-  decisionOption,
   logOf,
   nextOfOption,
   pickRecord,
@@ -170,7 +169,7 @@ interface OpenOption {
   cost: string;
   label: string;
   line: string;
-  option: Omit<DecisionOption, "builds" | "cost" | "line">;
+  option: DecisionOption;
 }
 
 /**
@@ -198,15 +197,13 @@ const readPage = async (html: string): Promise<ReadPage> => {
   const closeOption = () => {
     if (option && card) {
       option.option.label = shown(option.label) || option.option.id;
-      card.options.push(
-        decisionOption({
-          ...option.option,
-          next: nextOfOption({
-            line: unlabelled(option.line),
-            cost: unlabelled(option.cost),
-          }),
-        })
-      );
+      card.options.push({
+        ...option.option,
+        next: nextOfOption({
+          line: unlabelled(option.line),
+          cost: unlabelled(option.cost),
+        }),
+      });
     }
     option = null;
   };
@@ -1630,7 +1627,7 @@ export const createDecisions = (deps: DecisionsDeps) => {
         };
       });
       pages.sort((a, b) => b.updatedAt - a.updatedAt);
-      const listed: DecisionsList = { pages, graph: false, problems };
+      const listed: DecisionsList = { pages, problems };
       return listed;
     },
 

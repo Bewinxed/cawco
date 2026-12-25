@@ -10,11 +10,7 @@
    * marked to take its frame's height.
    */
   import type { Kind } from "@cawco/core/decides";
-  import {
-    type DecisionPageSummary,
-    decisionOption,
-    type RecordCard,
-  } from "@cawco/core/decisions";
+  import type { DecisionPageSummary, RecordCard } from "@cawco/core/decisions";
   import { HOUR_MS } from "@cawco/core/time";
   import { untrack } from "svelte";
   import { WhoDecides } from "#lib/cawco/decides/decides.svelte.js";
@@ -152,7 +148,7 @@
         next: "The notes stay beside the code. People outside the repository rarely find them.",
         recommended: false,
       },
-    ].map(decisionOption),
+    ],
     why: "People who install the app never open the repository, so the notes go where they already read the docs.",
     note: "",
     dials: [],

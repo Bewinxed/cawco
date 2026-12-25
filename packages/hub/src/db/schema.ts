@@ -887,7 +887,7 @@ export const queuedTaskStarts = sqliteTable(
      * Whose start it is, as it was asked (work_items.origin): `you` for your
      * dashboard start or retry or your own move into the stage, `event` for
      * the dispatcher's or a routine's. It starts as that, so a start of yours
-     * that waited is still yours (work_items.by_person). Null: its parent's.
+     * that waited is still yours. Null: its parent's.
      */
     origin: storedEnum(OriginSchema)("origin"),
     /**
@@ -2228,15 +2228,6 @@ export const workItems = sqliteTable(
      * caw-own.ts).
      */
     origin: storedEnum(WorkOriginSchema)("origin").notNull().default("you"),
-    /**
-     * A person started it himself: an attempt at a task he started or
-     * retried from the dashboard, or that his own move into a `runs:` stage
-     * started (dispatch.ts). Sent with the item (`GET /api/work-items/:id`),
-     * where installed apps require it.
-     */
-    byPerson: integer("by_person", { mode: "boolean" })
-      .notNull()
-      .default(false),
     /**
      * Who stopped it, for an item that ended `cancelled` (core `EndedBy`): a
      * person, a session (its parent's or a conversation's `stop_delegate`), the hub
@@ -8078,7 +8069,7 @@ export const projectBlocks = sqliteTable(
   "project_blocks",
   {
     projectId: projectKey(),
-    /** `board`, `table`, `pipeline` or `routines` (core `BLOCK_PAGES`). */
+    /** `board`, `table` or `routines` (core `BLOCK_PAGES`). */
     page: storedEnum(z.enum(BLOCK_PAGES))("page").notNull(),
     /** A built-in block's word, or `view:<name>`. */
     block: text("block").notNull(),

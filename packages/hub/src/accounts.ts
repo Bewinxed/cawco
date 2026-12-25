@@ -832,7 +832,6 @@ const limitsOf = (
  * account there (its default model's catalog), out of sign-ins already read:
  * the first account signed in there.
  */
-// Also fills the per-machine BRIDGE for TestFlight ios 20261018 (wire-compat.ts, {@link usageLimits}); the bridge's deletion takes that use, not this.
 const speakerAmong = (
   signins: readonly AccountSignin[],
   claude: ReadonlySet<string>,

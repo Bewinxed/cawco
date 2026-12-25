@@ -48,10 +48,6 @@ import { decidedByLine, recordedFromLead } from "./words/decides-lines";
 
 /** One option of a card, as the page labelled it (core ask-card.ts's option, by a page's words). */
 export interface DecisionOption {
-  /** What an older reader ({@link DecisionOption.line}) may draw as its builds: never sent. */
-  builds?: string;
-  /** What an older reader draws as its cost ({@link DecisionOption.line}): always empty, sent for it alone. */
-  cost: string;
   /** It is what stood when the card was asked (the Option's `current`); absent on every other. */
   current?: boolean;
   id: string;
@@ -61,12 +57,6 @@ export interface DecisionOption {
   keycap: number;
   label: string;
   /**
-   * What a reader built before 2026-12-25 (a dashboard tab, the shipped
-   * app) draws under the label: `next`, sent for it alone
-   * ({@link decisionOption}); nothing here reads it.
-   */
-  line: string;
-  /**
    * What happens next if it is picked; empty when it says none. A page
    * written before 2026-12-25 says it in its `line` and its `cost`, read
    * here as one ({@link nextOfOption}); its `builds` is not read.
@@ -75,11 +65,6 @@ export interface DecisionOption {
   /** The writer marked it Recommended. */
   recommended: boolean;
 }
-
-/** An option as every reader takes it: its own parts, and an older reader's `line` and `cost` ({@link DecisionOption}). */
-export const decisionOption = (
-  option: Omit<DecisionOption, "builds" | "cost" | "line">
-): DecisionOption => ({ ...option, line: option.next, cost: "" });
 
 /** A sentence's own ending. */
 const ENDS = /[.!?…]$/u;
@@ -200,13 +185,6 @@ export interface DecisionPageSummary extends DecisionPageFacts {
 }
 
 export interface DecisionsList {
-  /**
-   * Always false: no client draws the decisions as a graph. Sent only
-   * because TestFlight ios 20261018 requires the field to read the list; it
-   * goes once that build is no longer installable, 2027-01-16 (bash
-   * apps/apple/scripts/testflight.sh --expire 20261018).
-   */
-  graph: false;
   pages: DecisionPageSummary[];
   /** What could not be read, one sentence each. */
   problems: string[];
@@ -301,12 +279,10 @@ const RECORD = z.looseObject({
             next: z.string().optional(),
             recommended: z.boolean(),
           })
-          .transform(({ builds: _builds, cost, line, next, ...option }) =>
-            decisionOption({
-              ...option,
-              next: nextOfOption({ cost, line, next }),
-            })
-          )
+          .transform(({ builds: _builds, cost, line, next, ...option }) => ({
+            ...option,
+            next: nextOfOption({ cost, line, next }),
+          }))
       ),
       ownWords: z.literal(true).optional(),
       question: z.string(),
@@ -572,17 +548,15 @@ const cardOf = (
   multiple: props.multiple === true,
   kind: typeof props.kind === "string" && props.kind ? props.kind : null,
   mockup: null,
-  options: elementsOf(props.options).map((option, index) =>
-    decisionOption({
-      id: text(option.props.id),
-      keycap: index + 1,
-      label: text(option.props.label) || text(option.props.id),
-      next: programNext(option.props),
-      ...(option.props.irreversible === true ? { irreversible: true } : {}),
-      recommended: option.props.recommended === true,
-      ...(option.props.current === true ? { current: true } : {}),
-    })
-  ),
+  options: elementsOf(props.options).map((option, index) => ({
+    id: text(option.props.id),
+    keycap: index + 1,
+    label: text(option.props.label) || text(option.props.id),
+    next: programNext(option.props),
+    ...(option.props.irreversible === true ? { irreversible: true } : {}),
+    recommended: option.props.recommended === true,
+    ...(option.props.current === true ? { current: true } : {}),
+  })),
   after: strings(props.after),
   section,
 });

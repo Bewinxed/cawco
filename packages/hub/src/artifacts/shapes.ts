@@ -333,7 +333,7 @@ export interface ArtifactRead {
   name: string;
   /** A canvas, as you read it: one line per element (core `canvasOutline`). */
   outline?: string;
-  /** A built page's hash, which each pick records; null for a preview (the hub never built it) and a canvas. Wire-pinned: installable app builds decode it. */
+  /** A built page's hash, which each pick records; null for a preview (the hub never built it) and a canvas. */
   pageHash: string | null;
   /** When the canvas's latest picture was drawn; null when it has none. */
   pictureAt?: string | null;

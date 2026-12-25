@@ -209,8 +209,8 @@ export const optionLine = (option: {
     .join(" ");
 
 /**
- * A question as a harness's own question tool reads it, and as today's
- * cards do, the dashboard's and the shipped app's (`UserQuestion`): each
+ * A question as a harness's own question tool reads it, and as the
+ * dashboard's composer card does (`UserQuestion`): each
  * option's line its {@link optionLine}, the recommended one marked, and
  * `context`, what is read before the question.
  */

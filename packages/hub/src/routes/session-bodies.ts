@@ -7,8 +7,8 @@ import { harnessSchema } from "./harness-schema";
 
 /**
  * A permission mode as a route takes it: core's `PermissionMode`, the
- * offered `PERMISSION_MODES` and the two the installable TestFlight builds
- * were built to send. `settleMode` refuses a mode the machine does not
+ * offered `PERMISSION_MODES` and `dontAsk`, which a session may report and a
+ * start made from it carries on (dashboard session-start.svelte.ts). `settleMode` refuses a mode the machine does not
  * report, in the machine's own list.
  */
 export const permissionModeSchema = t.UnionEnum(WIRE_PERMISSION_MODES);

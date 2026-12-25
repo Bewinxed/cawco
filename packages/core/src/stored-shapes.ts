@@ -404,7 +404,6 @@ const AccountMoveShape = /* @__PURE__ */ builtOnUse(() =>
           })
           .optional(),
         tokens: z.number().nullable(),
-        preparedAtPct: z.number().nullable(),
       }),
       z.object({
         kind: z.literal("stopped"),
@@ -1613,7 +1612,6 @@ const ContinuationJobShape = /* @__PURE__ */ builtOnUse(() =>
     z.object({
       error: z.string().optional(),
       id: z.string(),
-      inPlace: z.literal(true).optional(),
       sourceInstanceId: z.string(),
       stage: z.enum([
         "waiting",
@@ -3023,7 +3021,6 @@ const FleetSyncReportShape = /* @__PURE__ */ builtOnUse(() =>
         .optional(),
       memory: FleetItemStateShape.unwrap().optional(),
       memoryDocs: z.record(z.string(), FleetItemStateShape.unwrap()).optional(),
-      memoryHook: FleetItemStateShape.unwrap().optional(),
       placed: FleetPlacedStatesShape.unwrap().optional(),
       plugins: z.record(z.string(), FleetItemStateShape.unwrap()),
       skills: z.record(z.string(), FleetItemStateShape.unwrap()).optional(),
@@ -4820,9 +4817,6 @@ export const MoveJobShape = /* @__PURE__ */ builtOnUse(() =>
         z.object({ kind: z.literal("outside"), host: z.string() }),
       ]),
       id: z.string(),
-      install: z
-        .object({ argv: z.array(z.string()), command: z.string() })
-        .optional(),
       kept: z.string().optional(),
       lfs: z.object({ bytes: z.number(), files: z.number() }).optional(),
       lfsFile: z
@@ -4887,7 +4881,7 @@ const MoveRequestShape = /* @__PURE__ */ builtOnUse(() =>
     z.object({
       approved: z.string().optional(),
       attachments: z.array(SendAttachmentShape.unwrap()).optional(),
-      from: z.string().optional(),
+      from: z.string(),
       images: z.array(TurnImageShape.unwrap()).optional(),
       machineId: z.string(),
       path: z.string().optional(),
@@ -4909,7 +4903,9 @@ export type MoveRequestOutput = z.output<typeof MoveRequestShape>;
 
 const NamedMoveRequestShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
-    MoveRequestShape.unwrap(),
+    MoveRequestShape.unwrap()
+      .omit({ from: true })
+      .extend({ from: z.string().optional() }),
     "NamedMoveRequest",
     "packages/core/src/move.ts"
   )
@@ -7567,7 +7563,7 @@ const StopPayloadShape = /* @__PURE__ */ builtOnUse(() =>
       forget: z.literal(true).optional(),
       from: z.string().optional(),
       goesOnAs: z.string().optional(),
-      harness: HarnessKindShape.unwrap().optional(),
+      harness: HarnessKindShape.unwrap(),
       instanceId: z.string(),
       processGeneration: z.string().optional(),
       requestId: z.string().optional(),
