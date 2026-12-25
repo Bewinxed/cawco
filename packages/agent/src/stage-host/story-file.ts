@@ -18,6 +18,7 @@
  */
 
 import { parse } from "@babel/parser";
+import { isRecord } from "@cawco/core/is-record";
 import {
   FORMS,
   type Form,
@@ -755,7 +756,8 @@ type FormRead = { form: Form | null } | { why: string };
 
 /**
  * A story's form from its `parameters.viewport`: a width (`390`), a
- * preset's name (`"phone"`, `"tablet"`, `"desk"`), `{ width }`, or
+ * preset's name (`"phone"`, `"tablet"`, `"desk"`), `{ width }`, with
+ * `only: true` where the story stands at that width alone, or
  * Storybook's `{ defaultViewport }` with its own preset names. `parameters`
  * is followed as a story is (a local const, a spread, a local helper's
  * return), and the viewport through the file's own consts. Null when it
@@ -777,27 +779,28 @@ function formOf(reading: Reading, parameters: Bound | null): FormRead {
   if ("why" in read) {
     return read;
   }
-  const { value } = read;
-  const width = (n: unknown): Form | null =>
-    typeof n === "number" && n > 0 ? presetOf(n) : null;
+  return { form: formNamedBy(read.value) };
+}
+
+/** The form a `viewport`'s value names, by the ways {@link formOf} reads; null for any other. */
+function formNamedBy(value: unknown): Form | null {
+  const width = (n: number): Form | null => (n > 0 ? presetOf(n) : null);
   if (typeof value === "number") {
-    return { form: width(value) };
+    return width(value);
   }
   if (typeof value === "string") {
-    return { form: namedForm(value) };
+    return namedForm(value);
   }
-  if (value && typeof value === "object") {
-    const wide = "width" in value ? value.width : undefined;
-    if (typeof wide === "number") {
-      return { form: width(wide) };
-    }
-    const preset =
-      "defaultViewport" in value ? value.defaultViewport : undefined;
-    if (typeof preset === "string") {
-      return { form: namedForm(preset) };
-    }
+  if (!isRecord(value)) {
+    return null;
   }
-  return { form: null };
+  if (typeof value.width === "number") {
+    const form = width(value.width);
+    return form && value.only === true ? { ...form, only: true } : form;
+  }
+  return typeof value.defaultViewport === "string"
+    ? namedForm(value.defaultViewport)
+    : null;
 }
 
 /** The `viewport` an object literal writes itself after every spread in it: read whatever the spreads hold. */

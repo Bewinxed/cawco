@@ -10,13 +10,16 @@
  *   else its own, at the pane's width: what the product shows on the phone
  *   he holds, at full size.
  * - A drawing that keeps a wide layout in a phone's pane, at the width it
- *   keeps, scaled to its subject.
+ *   keeps, scaled to its subject; and so a story that says it stands at its
+ *   own width alone (core `Form.only`), whose subject the phone never shows.
  */
 import { FORMS } from "@cawco/core/stage";
 import { type NamedStory, PHONE_PANE, twinOf } from "@cawco/core/stage-graph";
 
 /** A state as the choice reads it. */
 export interface StateForms {
+  /** Its own story stands at its width alone. */
+  only?: boolean;
   /** Its own story. */
   story: string;
   /** The width that story is written for, px; null where it names none. */
@@ -44,6 +47,9 @@ export function stateDrawn(
     return { fit: false, story: state.story, width: state.width };
   }
   const phone = state.widths.find((one) => one.width < PHONE_PANE);
+  if (!phone && state.only && state.width !== null && state.width > across) {
+    return { fit: true, story: state.story, width: state.width };
+  }
   return {
     fit: keeps !== null,
     story: phone?.story ?? state.story,

@@ -729,6 +729,8 @@ export const screenHeight = (width: number): number => {
 /** A story's form: a preset's name and width, or a width of its own (`custom`). */
 export interface Form {
   name: FormName | "custom";
+  /** The story stands at this width alone: narrower, what it is about isn't there (a card a mouse opens from a rail no phone shows). */
+  only?: true;
   width: number;
 }
 
