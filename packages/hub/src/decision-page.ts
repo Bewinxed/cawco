@@ -23,6 +23,7 @@
  *
  * A built page stops at {@link PAGE_LIMIT}.
  */
+import { nulIn } from "@cawco/core/nul";
 import { ElysiaStatus } from "elysia";
 import { bundledSkills } from "./bundled-skills";
 import {
@@ -117,11 +118,63 @@ export type BuiltPage = { html: string } | { problem: string };
 const dataUri = (bytes: Uint8Array, mediaType: string): string =>
   `data:${mediaType};base64,${Buffer.from(bytes).toString("base64")}`;
 
+/**
+ * Why a page can't hold what `text`, its file `name`, does: a NUL. HTML has
+ * none (a parser drops it from a page's words and writes U+FFFD for it
+ * anywhere else), so storing the page without it would show something its
+ * writer didn't write, and stored with it the project's folder can't read
+ * it back.
+ */
+const holdsNul = (name: string, text: string): string | undefined => {
+  const nul = nulIn(text);
+  return nul === undefined
+    ? undefined
+    : `${name} holds a NUL character at ${nul}, which HTML can't hold. Take it out; in a script's string, write it \\u0000. A file saved as UTF-16 is full of them: save it as UTF-8.`;
+};
+
+/** The mockups `page` places, by their ids; or why one can't be placed. */
+const mockupsOf = async (
+  page: string,
+  sources: PageSources
+): Promise<
+  { read: Map<string, string> } | { problem: string } | FolderProblem
+> => {
+  const ids = [...new Set([...page.matchAll(MOCKUP)].map((match) => match[1]))];
+  const found = await Promise.all(
+    ids.map(async (id) => [id, await sources.mockup(id)] as const)
+  );
+  const read = new Map<string, string>();
+  const missing: string[] = [];
+  for (const [id, mockup] of found) {
+    if (mockup instanceof ElysiaStatus) {
+      return mockup;
+    }
+    if (mockup === undefined) {
+      missing.push(id);
+      continue;
+    }
+    const nul = holdsNul(`mockups/${id}.html`, mockup);
+    if (nul) {
+      return { problem: nul };
+    }
+    read.set(id, mockup);
+  }
+  return missing.length > 0
+    ? {
+        problem: `page.html places mockups that are not beside it: ${missing.map((id) => `mockups/${id}.html`).join(", ")}.`,
+      }
+    : { read };
+};
+
 /** page.html, with the kit, its mockups and its images inlined. */
 export const buildDecisionPage = async (
   source: string,
   sources: PageSources
 ): Promise<BuiltPage | FolderProblem> => {
+  const nul = holdsNul("page.html", source);
+  if (nul) {
+    return { problem: nul };
+  }
   const unknown = [...source.matchAll(PLACEHOLDER)]
     .map((match) => match[1])
     .filter((name) => !(KNOWN.has(name) || MOCKUP_NAME.test(name)));
@@ -139,28 +192,11 @@ export const buildDecisionPage = async (
     .replaceAll("{{KIT_JS}}", () => kitText("page.js"))
     .replaceAll("{{DIALS}}", () => PAGE_DIALS);
 
-  const ids = [...new Set([...page.matchAll(MOCKUP)].map((match) => match[1]))];
-  const mockupsRead = await Promise.all(
-    ids.map(async (id) => [id, await sources.mockup(id)] as const)
-  );
-  const mockups = new Map<string, string>();
-  const missing: string[] = [];
-  for (const [id, mockup] of mockupsRead) {
-    if (mockup instanceof ElysiaStatus) {
-      return mockup;
-    }
-    if (mockup === undefined) {
-      missing.push(id);
-    } else {
-      mockups.set(id, mockup);
-    }
+  const mockups = await mockupsOf(page, sources);
+  if (mockups instanceof ElysiaStatus || "problem" in mockups) {
+    return mockups;
   }
-  if (missing.length > 0) {
-    return {
-      problem: `page.html places mockups that are not beside it: ${missing.map((id) => `mockups/${id}.html`).join(", ")}.`,
-    };
-  }
-  page = page.replace(MOCKUP, (_, id: string) => mockups.get(id) ?? "");
+  page = page.replace(MOCKUP, (_, id: string) => mockups.read.get(id) ?? "");
 
   const paths = [
     ...new Set(

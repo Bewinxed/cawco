@@ -36,6 +36,7 @@ import { servedByMachine } from "./preview-machine";
 import type { OpenPassed, OpenStop } from "./preview-stops";
 import {
   changeFolderFiles,
+  filesThere,
   IMAGE_TYPES,
   readFolderBytes,
   readFolderFile,
@@ -712,7 +713,8 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
    * `pageSourceKept`): a decision page's program or built page under
    * `decisions/<name>/`, a block's program under `artifacts/<name>/`, its
    * other forms taken out so the folder holds one; one commit by the
-   * session, none when the folder holds it already.
+   * session, none when the folder holds it already. What stands there
+   * goes whether or not it reads.
    */
   const keepPage = async (
     row: InstanceRow,
@@ -725,18 +727,13 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     }
     const { keep, drop } = pageSourceKept(name, page);
     const block = isBlockProgram(page.program);
-    const [kept, ...held] = await Promise.all([
+    const [kept, deletes] = await Promise.all([
       folderText(projectId, keep.path),
-      ...drop.map((path) => folderText(projectId, path)),
+      filesThere(projectId, drop),
     ]);
-    if (kept instanceof ElysiaStatus) {
-      return kept;
+    if (deletes instanceof ElysiaStatus) {
+      return deletes;
     }
-    const refused = held.find((one) => one instanceof ElysiaStatus);
-    if (refused instanceof ElysiaStatus) {
-      return refused;
-    }
-    const deletes = drop.filter((_, at) => held[at] !== undefined);
     if (kept === keep.content && deletes.length === 0) {
       return;
     }
@@ -757,23 +754,18 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
   /**
    * Page `name`'s source taken out of project `projectId`'s folder in one
    * commit by the session (artifacts/service.ts `dropPage`): whichever of
-   * its program and built page the folder holds; none when it holds
-   * neither.
+   * its program and built page the folder holds, whether or not it reads;
+   * none when it holds neither.
    */
   const dropPage = async (
     row: InstanceRow,
     projectId: string,
     name: string
   ): Promise<PageFolderProblem | undefined> => {
-    const paths = pageSourcePaths(name);
-    const held = await Promise.all(
-      paths.map((path) => folderText(projectId, path))
-    );
-    const refused = held.find((one) => one instanceof ElysiaStatus);
-    if (refused instanceof ElysiaStatus) {
-      return refused;
+    const deletes = await filesThere(projectId, pageSourcePaths(name));
+    if (deletes instanceof ElysiaStatus) {
+      return deletes;
     }
-    const deletes = paths.filter((_, at) => held[at] !== undefined);
     if (deletes.length === 0) {
       return;
     }

@@ -52,6 +52,7 @@ import { QUIET_MS } from "@cawco/core/bounded";
 import { makeFolder } from "@cawco/core/folders";
 import { freeBytes } from "@cawco/core/free-bytes";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
+import { nulIn } from "@cawco/core/nul";
 import type {
   OfficeEdit,
   OfficeEdited,
@@ -123,15 +124,23 @@ const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/u;
 
 /**
  * `content` as what a write puts in the file: the words themselves, or the
- * bytes its base64 spells; refused when it is not base64. The write sizes
- * it ({@link FOLDER_FILE_LIMIT}) as any other.
+ * bytes its base64 spells; refused when it is not base64, or is words with
+ * a NUL among them, which no reader of text would take back
+ * ({@link readFolderFile}). The write sizes it ({@link FOLDER_FILE_LIMIT})
+ * as any other.
  */
 export const folderContent = (
   content: string,
   encoding: FolderEncoding = "utf8"
 ) => {
   if (encoding === "utf8") {
-    return content;
+    const nul = nulIn(content);
+    return nul === undefined
+      ? content
+      : problem(422, {
+          code: "folder-write-unfit",
+          detail: `The content holds a NUL character at ${nul}, and a text file with one can't be read back as text. Take it out, or give the file's bytes as base64.`,
+        });
   }
   const compact = content.replace(WHITESPACE, "");
   if (compact.length % 4 !== 0 || !BASE64.test(compact)) {
@@ -1288,6 +1297,30 @@ export const openFolder = (projectId: string): OpenFolder => {
       return real;
     },
   };
+};
+
+/**
+ * Those of `paths` a file stands at in a project's folder, whatever it
+ * holds: for a caller that takes files out or asks whether any is left, to
+ * whom one that doesn't read is there as much as any other.
+ */
+export const filesThere = async (projectId: string, paths: string[]) => {
+  const root = await forReading(projectId);
+  if (root instanceof ElysiaStatus) {
+    return root;
+  }
+  const there: string[] = [];
+  for (const path of paths) {
+    const rel = folderPath(path);
+    if (rel instanceof ElysiaStatus) {
+      return rel;
+    }
+    const info = await lstatIfThere(join(root, rel));
+    if (info && !info.isDirectory()) {
+      there.push(path);
+    }
+  }
+  return there;
 };
 
 /** The words of the file at `rawPath` ({@link readFolderFile}); undefined when there is none. */
