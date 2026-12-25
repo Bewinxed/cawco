@@ -23,6 +23,15 @@
  * so. Each base's shape is the writer and the head's the reader: every
  * difference fails unless a rule in {@link narrowings} proves it wider.
  *
+ * It is held the other way too. A rolled-back update leaves its rows to the
+ * build before, which takes over each it can read (hub db/undone-trial.ts):
+ * so what this build writes is compared with what each build a rollback can
+ * go to reads (shipped.ts `rollbackReaders`). A column such a build can't
+ * read is written with what it needs (db/rollback-keeps.ts), or its loss is
+ * named in {@link LOST}; an entry of either that no such build needs any more
+ * fails, and goes. A column dropped from a table fails when that build can't
+ * put a row in without it: it is part of the key, or not null with no default.
+ *
  * What this does not see, left to migrations:check on real rows:
  * - the code inside a refine, custom type, transform or coerce: the record
  *   marks where one is (`x-code`), and one added fails, but a change inside
@@ -38,7 +47,7 @@ import { join, resolve } from "node:path";
 import { gitShort } from "@cawco/core/git-short";
 import { z } from "zod";
 import { baseRefOf } from "./openapi-inputs";
-import { newestNightly, nightliesAhead } from "./shipped";
+import { newestNightly, nightliesAhead, rollbackReaders } from "./shipped";
 import { storedColumns } from "./stored-rows";
 import {
   extraKinds,
@@ -207,6 +216,24 @@ const REWRITES: readonly Rewrite[] = [
   },
 ];
 
+/**
+ * A column whose newest values the build before can't read, the loss taken: a
+ * rollback leaves out each row an update's trial wrote with one. It goes once
+ * every build a rollback goes to reads them.
+ */
+interface Lost {
+  /** `table.column`, a key of the record. */
+  column: string;
+  why: string;
+}
+
+const LOST: readonly Lost[] = [
+  {
+    column: "sent_messages.hold",
+    why: "0.1.19 knows no hold `stopping` (daab32a4de): a message sent to a session while its stop is owed is lost if the update is rolled back in that moment; being settled by that change's own session (2026-12-26)",
+  },
+];
+
 type Schema = Record<string, unknown>;
 
 /** The zod kinds whose rule is code: the record marks where one is. */
@@ -234,34 +261,46 @@ const marksOf = (schema: Schema): string[] =>
 /** The closed sets of text among the stored columns (`storedEnum`), by `table.column`. */
 const sets: string[] = [];
 
+/** A stored column's schema as JSON Schema. */
+const jsonOf = (schema: z.ZodType): Schema => {
+  const { $schema: _, ...json }: Schema = z.toJSONSchema(schema, {
+    // What a read accepts: a row is anything the base's read took.
+    io: "input",
+    // JSON holds no undefined: a schema of it admits no stored value. Any
+    // other kind JSON Schema cannot say (a custom type, a date) is marked
+    // by its zod kind, a rule that is code.
+    unrepresentable: ({ zodSchema }) =>
+      zodSchema._zod.def.type === "undefined"
+        ? { not: {} }
+        : { "x-code": zodSchema._zod.def.type },
+    override: ({ zodSchema, jsonSchema }) => {
+      const marks = [
+        ...marksOf(jsonSchema),
+        ...codeMarks(zodSchema._zod.def as Parameters<typeof codeMarks>[0]),
+      ];
+      if (marks.length > 0) {
+        jsonSchema["x-code"] = [...new Set(marks)].join(",");
+      }
+    },
+  });
+  return json;
+};
+
+/** What each column with a keep (db/rollback-keeps.ts) writes, by `table.column`. */
+const keeps: Record<string, Schema> = {};
+
 /** Every stored column's shape as JSON Schema, by `table.column`, keys sorted. */
 const columnShapes = async (): Promise<Record<string, Schema>> => {
   const shapes: Record<string, Schema> = {};
   for (const { table, column, shape } of await storedColumns()) {
+    const at = `${table}.${column}`;
     if (shape.text) {
-      sets.push(`${table}.${column}`);
+      sets.push(at);
     }
-    const { $schema: _, ...json }: Schema = z.toJSONSchema(shape.schema, {
-      // What a read accepts: a row is anything the base's read took.
-      io: "input",
-      // JSON holds no undefined: a schema of it admits no stored value. Any
-      // other kind JSON Schema cannot say (a custom type, a date) is marked
-      // by its zod kind, a rule that is code.
-      unrepresentable: ({ zodSchema }) =>
-        zodSchema._zod.def.type === "undefined"
-          ? { not: {} }
-          : { "x-code": zodSchema._zod.def.type },
-      override: ({ zodSchema, jsonSchema }) => {
-        const marks = [
-          ...marksOf(jsonSchema),
-          ...codeMarks(zodSchema._zod.def as Parameters<typeof codeMarks>[0]),
-        ];
-        if (marks.length > 0) {
-          jsonSchema["x-code"] = [...new Set(marks)].join(",");
-        }
-      },
-    });
-    shapes[`${table}.${column}`] = json;
+    if (shape.keep) {
+      keeps[at] = jsonOf(shape.keep.schema);
+    }
+    shapes[at] = jsonOf(shape.schema);
   }
   return Object.fromEntries(
     Object.entries(shapes).sort(([a], [b]) => a.localeCompare(b))
@@ -762,6 +801,103 @@ if (narrowed.length > 0) {
   );
 }
 
+// The other way: what this build writes, read by each build a rollback goes to.
+const TablesSchema = z.object({
+  tables: z.record(
+    z.string(),
+    z.object({
+      columns: z.record(
+        z.string(),
+        z.object({
+          default: z.unknown().optional(),
+          notNull: z.boolean(),
+          primaryKey: z.boolean(),
+        })
+      ),
+      compositePrimaryKeys: z.record(
+        z.string(),
+        z.object({ columns: z.array(z.string()) })
+      ),
+    })
+  ),
+});
+const snapshotAt = (tags: readonly string[]): string =>
+  // @limit external: format: a migration tag's four-digit number, NNNN_name (drizzle's journal)
+  `${SNAPSHOTS}/${tags.at(-1)?.slice(0, 4)}_snapshot.json`;
+const tablesNow = TablesSchema.parse(
+  JSON.parse(readFileSync(join(ROOT, snapshotAt(tagsNow)), "utf8"))
+).tables;
+
+const readers = rollbackReaders(HUB);
+const later = new Set(nightliesAhead(HUB, readers).ahead);
+/** Columns some reader needs as they are kept, or loses: the rest of `keeps` and LOST are done with. */
+const needed = new Set<string>();
+const readBack: string[] = [];
+for (const { commit, label } of readers.filter((one) => !later.has(one))) {
+  readBack.push(label);
+  const reads = z
+    .record(z.string(), z.unknown())
+    .parse(JSON.parse(git("show", `${commit}:${RECORD}`)));
+  const tagsThen = journalTags(git("show", `${commit}:${JOURNAL}`));
+  const added = tagsNow.filter((tag) => !tagsThen.includes(tag));
+  const failed: string[] = [];
+  for (const [key, shape] of Object.entries(reads)) {
+    const column = renamed(key, added);
+    const written = shapes[column];
+    if (!written) {
+      continue;
+    }
+    if (narrowings(written, shape).length > 0) {
+      needed.add(column);
+    }
+    const reasons = narrowings(keeps[column] ?? written, shape);
+    if (reasons.length > 0 && !LOST.some((entry) => entry.column === column)) {
+      failed.push(column, ...reasons.map((reason) => `  ${reason}`));
+    }
+  }
+  const then = TablesSchema.parse(
+    JSON.parse(git("show", `${commit}:${snapshotAt(tagsThen)}`))
+  ).tables;
+  for (const [table, { columns, compositePrimaryKeys }] of Object.entries(
+    then
+  )) {
+    const keys = Object.values(compositePrimaryKeys).flatMap(
+      (one) => one.columns
+    );
+    for (const [name, column] of Object.entries(columns)) {
+      const isKey = column.primaryKey || keys.includes(name);
+      if (
+        tablesNow[table] &&
+        !tablesNow[table].columns[name] &&
+        (isKey || (column.notNull && column.default === undefined))
+      ) {
+        failed.push(
+          `${table}.${name}: dropped, and it puts no row in without it (${isKey ? "it is part of the key" : "not null, with no default"})`
+        );
+      }
+    }
+  }
+  if (failed.length > 0) {
+    problems.push(
+      `stored-compat: ${label} can't read what this build writes, so a rollback to it loses each such row an update's trial wrote:`,
+      ...failed.map((line) => `  ${line}`),
+      `Write the column with what it needs beside its value (packages/hub/src/db/rollback-keeps.ts), keep a dropped column one more release, or name the loss in LOST (${SCRIPT}).`
+    );
+  }
+}
+if (readBack.length > 0) {
+  for (const column of Object.keys(keeps).filter((one) => !needed.has(one))) {
+    problems.push(
+      `stored-compat: ${readBack.join(" and ")} read${readBack.length === 1 ? "s" : ""} ${column} without what is kept for it: take its keep out of packages/hub/src/db/rollback-keeps.ts and schema.ts`
+    );
+  }
+  for (const { column } of LOST.filter((one) => !needed.has(one.column))) {
+    problems.push(
+      `stored-compat: LOST names ${column}, whose every value ${readBack.join(" and ")} read${readBack.length === 1 ? "s" : ""}: remove it (${SCRIPT})`
+    );
+  }
+}
+
 if (problems.length > 0) {
   console.error(problems.join("\n"));
   process.exit(1);
@@ -775,6 +911,9 @@ console.log(
     `stored-compat: ${Object.keys(shapes).length} stored columns${compared.length > 0 ? ` read every row ${compared.join(" and ")} could hold` : ""}`,
     `${sets.length} of them closed sets of text: ${sets.toSorted().join(", ")}`,
     ...unrecorded,
+    readBack.length > 0
+      ? `what they write is read after a rollback by ${readBack.join(" and ")}${LOST.length > 0 ? `, but for ${LOST.map((one) => one.column).join(", ")} (LOST)` : ""}`
+      : "no build out yet takes a rolled-back update's rows, so nothing written here is held to one",
     ...(rewritten.length > 0
       ? [`${rewritten.length} narrowed and rewritten: ${rewritten.join(", ")}`]
       : []),

@@ -23,7 +23,11 @@
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
-import { publishedNightlies, shippedBaselines } from "./shipped";
+import {
+  publishedNightlies,
+  rollbackReaders,
+  shippedBaselines,
+} from "./shipped";
 
 const HUB = resolve(import.meta.dir, "..");
 const REPO = resolve(HUB, "../..");
@@ -61,9 +65,10 @@ export const baseRefOf = (argv: string[]): string => {
 };
 
 /**
- * Every commit the wire is compared against, one `<label> <commit>` each:
- * the base `argv` names (or the merge-base with origin/main), the shipped
- * builds and every published nightly. A verdict holds only for these, so
+ * Every commit the wire and the stored shapes are compared against, one
+ * `<label> <commit>` each: the base `argv` names (or the merge-base with
+ * origin/main), the shipped builds, every published nightly, and the builds a
+ * rollback goes to. A verdict holds only for these, so
  * scripts/check.ts keys the check's pass by them too, beside its files.
  * Throws when origin cannot be reached (shipped.ts).
  */
@@ -72,6 +77,7 @@ export const wireBaselines = (argv: string[]): string[] =>
     { label: "base", commit: baseRefOf(argv) },
     ...shippedBaselines(HUB),
     ...publishedNightlies(HUB),
+    ...rollbackReaders(HUB),
   ].map(
     ({ label, commit }) => `${label} ${git("rev-parse", `${commit}^{commit}`)}`
   );

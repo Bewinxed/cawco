@@ -20,7 +20,9 @@
  * migration is missing: the fix is the migration, never a looser schema.
  * A change that narrows a stored JSON column's shape is now caught before it
  * lands, by `scripts/stored-compat.ts --check` in `bun run check`, unless a
- * migration that rewrites the column is listed in its REWRITES.
+ * migration that rewrites the column is listed in its REWRITES. It also holds
+ * what a column writes to what the build before reads, which a rollback leaves
+ * the rows to ({@link storedJsonKept}).
  *
  * A text column of a closed set of values (a state, a mode, a kind) is held
  * the same way by {@link storedEnum}: the text is the value itself, checked
@@ -387,8 +389,19 @@ const rowOf = (column: unknown, raw: string): string | undefined => {
   }
 };
 
+/**
+ * What a column writes beside its value for the release before this one, which
+ * a rollback has read it (db/rollback-keeps.ts): `write` adds it, and `schema`
+ * is the whole of what is written, checked on every write.
+ */
+export interface StoredKeep<S extends z.ZodType = z.ZodType> {
+  schema: z.ZodType;
+  write: (value: z.output<S>) => unknown;
+}
+
 /** What a stored column is checked against, kept on the column (its custom type's config). */
 export interface StoredShape<S extends z.ZodType = z.ZodType> {
+  keep?: StoredKeep<S>;
   schema: S;
   seal?: StoredSeal;
   /** The column's text is the value itself, one of a closed set ({@link storedEnum}); absent, it is the value's JSON. */
@@ -441,8 +454,17 @@ const storedJsonType = customType<{
   // (sql.js: `chunk.value === null ? null : chunk.encoder.mapToDriverValue(chunk.value)`).
   toDriver(this: unknown, value) {
     const shape = shapeOf(this);
+    const place = placeOf(this);
+    const stored = checkStored(shape, value, place, "write");
     const text = JSON.stringify(
-      checkStored(shape, value, placeOf(this), "write")
+      shape.keep
+        ? checkStored(
+            { schema: shape.keep.schema },
+            shape.keep.write(stored),
+            place,
+            "write"
+          )
+        : stored
     );
     return shape.seal ? shape.seal.close(text) : text;
   },
@@ -517,6 +539,12 @@ export function storedJson<S extends z.ZodType>(schema: S, seal?: StoredSeal) {
   return (name: string) =>
     storedJsonType(name, seal ? { schema, seal } : { schema });
 }
+
+/** {@link storedJson}, written with what the release before this one still requires (db/rollback-keeps.ts), and read without it. */
+export const storedJsonKept =
+  <S extends z.ZodType>(schema: S, keep: StoredKeep<S>) =>
+  (name: string): StoredJsonBuilder<z.output<S>> =>
+    storedJsonType(name, { schema, keep }) as StoredJsonBuilder<z.output<S>>;
 
 /** A schema of text from a closed set: an enum, or a union of enums and literals. `z.string()` is none: every text is its value. */
 type ClosedText<S extends z.ZodType<string>> =
