@@ -3,7 +3,14 @@
  * by the hub and by its preview server (preview-server/serve.ts
  * `builtById`): files under the artifacts root alone, no state of the hub's.
  */
-import { readFileSync, statSync } from "node:fs";
+import {
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { StageBuiltSchema } from "@cawco/core/control-replies";
 import {
@@ -140,4 +147,39 @@ export function graphKeyOf(id: string, files: readonly string[]): string | null 
   return files.length > 0 && files.every((file) => drawn.has(file))
     ? key
     : null;
+}
+
+/** Where each design no build is asked of any more is kept, a file each, by its artifact. */
+const UNBUILDABLE = join(BUILDS, "unbuildable");
+const unbuildablePath = (id: string): string =>
+  join(UNBUILDABLE, `${id}.json`);
+
+/** Why no build of a design is asked any more: its code or its version, in the words its view says it by; none where its toolchain makes no build (`routeless`), and its live stage draws it. */
+export type Unbuildable = { why: string } | { routeless: true };
+
+const UnbuildableSchema: z.ZodType<Unbuildable> = z.union([
+  z.object({ why: z.string() }),
+  z.object({ routeless: z.literal(true) }),
+]);
+
+/** Why no build of design `id` is asked any more (design-backfill.ts); null for one never found so. */
+export function unbuildable(id: string): Unbuildable | null {
+  try {
+    return UnbuildableSchema.parse(
+      JSON.parse(readFileSync(unbuildablePath(id), "utf8"))
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** Why no build of design `id` is asked any more kept, or (null) let go: it has been built since, or is gone. */
+export function keepUnbuildable(id: string, said: Unbuildable | null): void {
+  if (said === null) {
+    rmSync(unbuildablePath(id), { force: true });
+    return;
+  }
+  mkdirSync(UNBUILDABLE, { recursive: true });
+  writeFileSync(`${unbuildablePath(id)}.part`, JSON.stringify(said));
+  renameSync(`${unbuildablePath(id)}.part`, unbuildablePath(id));
 }

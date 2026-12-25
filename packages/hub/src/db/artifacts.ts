@@ -320,6 +320,8 @@ export interface ArtifactsDb {
   readonly ofMaker: (instanceId: string) => ArtifactRow[];
   /** A project's artifacts, any of its sessions', newest first. */
   readonly ofProject: (projectId: string) => ArtifactRow[];
+  /** Every design graph, none a held next version, the newest worked on first. */
+  readonly components: () => ArtifactRow[];
   /** Every decision page (kind `page`), none a held next version: what shows other artifacts as its pieces. Oldest first, by its kind. */
   readonly pages: () => ArtifactRow[];
   /** Of {@link pages}, those that may wait on the person: {@link mayWait}'s, and one to try, which waits by its Send and is not marked. */
@@ -880,6 +882,14 @@ export const artifactsDb = (
             )
           )
         )
+        .all()
+        .map(artifactOf),
+    components: () =>
+      db
+        .select()
+        .from(artifacts)
+        .where(and(eq(artifacts.kind, "component"), isNull(artifacts.heldFor)))
+        .orderBy(desc(artifacts.updatedAt))
         .all()
         .map(artifactOf),
     pages: () =>

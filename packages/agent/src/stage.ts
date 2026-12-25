@@ -65,7 +65,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { totalmem } from "node:os";
+import { availableParallelism, loadavg, totalmem } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { PictureCut } from "@cawco/core/artifact-picture";
 import type { BackoffPolicy } from "@cawco/core/backoff";
@@ -2693,6 +2693,9 @@ async function buildNow(
   workspace: WorkspaceRef,
   ask: StageBuild
 ): Promise<StageBuildAnswer> {
+  if (ask.quiet && (loadavg()[0] ?? 0) > availableParallelism()) {
+    return { busy: true };
+  }
   const { path } = workspace;
   if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
     return treeGone(workspace);
@@ -2735,6 +2738,8 @@ async function buildNow(
     return { built: kept.built };
   }
   const by = `a build of ${ask.artifact}`;
+  const stageNow = () => stages.get(sheetKey(tree.ref.id, relative(tree.folder, root) || "."));
+  const upBefore = stageNow()?.status === "live";
   /** The build as its stage, `stage`, answers it by `schema`, and when it began. */
   const asked = async <T>(stage: Stage, schema: z.ZodType<T>) => {
     const since = Date.now();
@@ -2747,6 +2752,7 @@ async function buildNow(
         files: named.map((file) => relative(root, file)),
         name: ask.artifact,
         base: builtFilesBase(ask.artifact),
+        ...(ask.quiet ? { quiet: true } : {}),
       } satisfies CanvasBuildAsk
     );
     return { ms: Date.now() - since, output, since };
@@ -2789,6 +2795,11 @@ async function buildNow(
     )
   );
   const { built, inputs, since } = made;
+  const stage = stageNow();
+  if (ask.quiet && !upBefore && stage?.status === "live" && !stage.viewers) {
+    // Started for this build alone: nothing keeps it, nor its workspace, standing.
+    sleep(stage);
+  }
   await keepReads(
     { workspace: workspace.id, artifact: ask.artifact },
     { folder: path, tree: tree.folder },

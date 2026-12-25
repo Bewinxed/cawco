@@ -71,7 +71,7 @@ import { storiesUnread } from "@cawco/core/stage-build";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { Effect, Option } from "effect";
-import { sheetOf } from "./artifacts/served";
+import { graphBuildOf, sheetOf } from "./artifacts/served";
 import type { ArtifactRow } from "./db/artifacts";
 import type { HubLifetimeShape } from "./lifetime";
 import {
@@ -85,6 +85,8 @@ import {
   type HeldBuild,
   heldBuild,
   heldPath,
+  keepUnbuildable,
+  unbuildable,
 } from "./stage-builds-kept";
 
 /** A hash the hub names a kept file by: sha256, hex. */
@@ -145,9 +147,11 @@ function keepFile(
 }
 
 /** What one ask of a build came to: why none was made, null where one stands; `routeless` as core `StageBuildAnswer` says it. */
-interface BuildRan {
+export interface BuildRan {
   /** Its machine was away, or its workspace is gone: nothing was asked of its code. */
   away?: true;
+  /** A quiet build its machine had no room for: nothing began. */
+  busy?: true;
   fault: string | null;
   routeless?: true;
 }
@@ -233,7 +237,8 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   /** The design graph artifact `id` is, of states files or of a folder's pages: what the hub has built; null for any other. */
   const graphOf = (id: string) => {
     const row = deps.row(id);
-    return row ? sheetOf(row) : null;
+    const sheet = row ? sheetOf(row) : null;
+    return row && sheet ? { ...sheet, row } : null;
   };
 
   /** The stories artifact `id`'s graph names (core `CanvasSpec.named`), each as `file:Story`; none for one that loads whole files. */
@@ -308,6 +313,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       released.add(hash);
     }
     rmSync(heldPath(id), { force: true });
+    keepUnbuildable(id, null);
     again.delete(id);
     lookedAt.delete(id);
     stoodAt.delete(id);
@@ -539,6 +545,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       return { fault: null };
     }
     const now = keep(id, drawn, at);
+    keepUnbuildable(id, null);
     if (built.canvas || built.pages) {
       deps.graphed(id, built.key, false);
     }
@@ -556,7 +563,11 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   };
 
   /** Artifact `id`'s build asked of its machine now, and what came of it: its session told where its code doesn't build any more, whatever build stands. */
-  const buildNow = async (id: string, why: string): Promise<BuildRan> => {
+  const buildNow = async (
+    id: string,
+    why: string,
+    quiet: boolean
+  ): Promise<BuildRan> => {
     const sheet = graphOf(id);
     const held = heldBuild(id);
     if (!sheet) {
@@ -570,7 +581,12 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       artifact: id,
       files: sheet.files,
       ...(held ? { have: held.built.key } : {}),
+      ...(quiet ? { quiet } : {}),
     });
+    if ("busy" in said) {
+      first.delete(id);
+      return { busy: true, fault: null };
+    }
     if ("refused" in said) {
       // Its machine away or its workspace gone: the build held stands, as the owner picked.
       return { ...settled(id, said.refused, held), away: true };
@@ -581,7 +597,8 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     }
     if ("failed" in said) {
       console.warn(`[stage-builds] ${shortId(id)} (${why}): ${said.failed}`);
-      if (held && !said.routeless) {
+      // One nobody is at work on tells no one: its next view says so.
+      if (held && !(quiet || said.routeless)) {
         deps.failing(id, said.failed);
       }
       return {
@@ -613,13 +630,14 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   const ensure = async (
     id: string,
     why: string,
-    force = false
+    force = false,
+    quiet = false
   ): Promise<BuildRan> => {
     if (!force && Date.now() - (lookedAt.get(id) ?? 0) < LOOK_MS) {
       return { fault: null };
     }
     const ran = await running.runPromise(id, () =>
-      buildNow(id, why).catch((error: unknown): BuildRan => {
+      buildNow(id, why, quiet).catch((error: unknown): BuildRan => {
         const words = error instanceof Error ? error.message : String(error);
         console.warn(`[stage-builds] ${shortId(id)} (${why}): ${words}`);
         failed.set(id, words);
@@ -660,9 +678,10 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     force = false
   ): Promise<void> => {
     const held = heldBuild(id);
-    if (!held) {
-      // One whose code doesn't build is its agent's to mend: no view of it tries again.
-      if (!failed.has(id)) {
+    const files = graphOf(id);
+    if (!held || (files && graphBuildOf(files.row) === null)) {
+      // None its graph is drawn from, so its stage draws it: built beside that. One whose code doesn't build is its agent's to mend: no view of it tries again.
+      if (!failed.has(id) && unbuildable(id) === null) {
         await ensure(id, why, force);
       }
       return;
@@ -826,6 +845,9 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
 
   return {
     changed,
+    /** Artifact `id` built where nobody waits on it (design-backfill.ts). */
+    quietly: (id: string): Promise<BuildRan> =>
+      ensure(id, "it had no build to open on", true, true),
     standing,
     shows,
     /** What the stylesheets of artifact `id`'s build held do to one another's drawings (core `BuiltSheets`): read by the hub alone, as it says which stories a page draws itself. */

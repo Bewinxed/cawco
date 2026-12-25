@@ -219,7 +219,7 @@ import {
   folderPath,
 } from "../project-folder";
 import type { AnyProblem } from "../refusal";
-import { heldBuild } from "../stage-builds-kept";
+import { heldBuild, unbuildable } from "../stage-builds-kept";
 import { artifactNamed, boardOf, createAccess, named } from "./access";
 import { canvasEntries } from "./canvas";
 import { citedSaid, quoteIn } from "./cite";
@@ -277,7 +277,7 @@ import { answersReplaced } from "./overwrite";
 import { createPageStore } from "./page-store";
 import { folderProblem, folderWeight } from "./preview-folder";
 import { CARD_KEY, type Question, stillAsked } from "./questions";
-import { servedOf, serverOf, sheetOf } from "./served";
+import { graphBuildOf, servedOf, serverOf, sheetOf } from "./served";
 import {
   type ArtifactInput,
   type ArtifactList,
@@ -5834,6 +5834,22 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           });
         });
       }
+    },
+    /** Every design the hub holds nothing to draw the graph of, that isn't known not to build (design-backfill.ts): those waiting on the person first, then the newest. */
+    unbuiltDesigns: (): ArtifactRow[] => {
+      const rows = db
+        .components()
+        .filter(
+          (row) =>
+            sheetOf(row) !== null &&
+            graphBuildOf(row) === null &&
+            unbuildable(row.id) === null
+        );
+      const [waiting, rest] = [
+        rows.filter((row) => waitsOnPerson(row)),
+        rows.filter((row) => !waitsOnPerson(row)),
+      ];
+      return [...waiting, ...rest];
     },
     /** Session `id`'s turn ended: each design it made or holds is built as that turn left it (stage-builds.ts), so a person who opens one next finds it so. */
     turnBuilt: (id: string): void => {

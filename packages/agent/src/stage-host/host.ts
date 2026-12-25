@@ -53,6 +53,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import { constants, setPriority } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { json as streamJson } from "node:stream/consumers";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -3159,7 +3160,12 @@ function buildAskOf(body: unknown): CanvasBuildAsk {
         "A build names its states files, its folder and its address (core stage-build.ts `CanvasBuildAsk`).",
     });
   }
-  return { base: ask.base, name: ask.name, files };
+  return {
+    base: ask.base,
+    name: ask.name,
+    files,
+    ...(ask.quiet === true ? { quiet: true } : {}),
+  };
 }
 
 /** What a build's process answers over its IPC channel: what it built, or why not (a refusal is the asker's to fix). */
@@ -3198,6 +3204,9 @@ const buildInChild = (
       env: { ...process.env, [BUILD_CHILD]: "1", NODE_ENV: "development" },
       stdio: ["ignore", 2, 2, "ipc"],
     });
+    if (ask.quiet && child.pid !== undefined) {
+      setPriority(child.pid, constants.priority.PRIORITY_LOW);
+    }
     let answer: BuildAnswer | undefined;
     child.once("message", (said) => {
       answer = said as BuildAnswer;
