@@ -138,6 +138,7 @@ import {
   codexEnv,
   codexSignedInAccounts,
   codexToStart,
+  HOST_ENVIRONMENT,
   prepareHome,
   refuseCodexSignIn,
   workspaceEnvironments,
@@ -909,6 +910,21 @@ class CodexSession implements HarnessSession {
     }
   }
 
+  /**
+   * Where a turn of the session runs its commands: its boundary's
+   * environment in use, or this machine for a session with no boundary. Named
+   * as a thread starts and on its every turn: Codex gives one that names none
+   * nothing to run a command in, and a thread resumed or forked can name none
+   * as it opens (codex-home.ts `writeEnvironments`).
+   */
+  #environments(): V2.TurnEnvironmentParams[] {
+    return (
+      this.#place?.environments() ?? [
+        { environmentId: HOST_ENVIRONMENT, cwd: this.#ctx.cwd },
+      ]
+    );
+  }
+
   /** Nothing is left to run its commands in (codex-place.ts): a turn that runs is not left to run on, and at rest it asks for its relaunch. One not attached yet does either as it is ({@link attached}). */
   #lostPlace(): void {
     this.#state.placeless = true;
@@ -973,9 +989,6 @@ class CodexSession implements HarnessSession {
     await this.#peer.handshake();
     const model = codexModelOf(launch.model);
     const ctx = this.#ctx;
-    // Named on each turn as well as here: a thread resumed or forked takes no
-    // environment as it opens, and its first turn runs in its boundary too.
-    const environments = this.#place?.environments();
     const settings = {
       cwd: ctx.cwd,
       approvalPolicy: CODEX_MODES[this.#mode].approval,
@@ -1010,7 +1023,7 @@ class CodexSession implements HarnessSession {
     } else {
       ({ thread } = await this.#peer.request("thread/start", {
         ...settings,
-        ...(environments ? { environments } : {}),
+        environments: this.#environments(),
       }));
     }
     this.#adopted(thread);
@@ -2170,7 +2183,6 @@ class CodexSession implements HarnessSession {
       return;
     }
     const turn = this.#turn;
-    const environments = this.#place?.environments();
     const send = { as: "turn", uuid } as const;
     const sent = turn
       ? this.#peer.request(
@@ -2195,7 +2207,7 @@ class CodexSession implements HarnessSession {
               ? { model: codexModelOf(this.#model)?.id }
               : {}),
             ...(this.#effort ? { effort: this.#effort } : {}),
-            ...(environments ? { environments } : {}),
+            environments: this.#environments(),
           },
           { send }
         );
