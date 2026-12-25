@@ -29,6 +29,7 @@ import { UNSENT_SCRIPT_PATH } from "@cawco/core/unsent-words";
 import { DOWN_WORDS } from "@cawco/core/words/preview-down";
 import { quote } from "@cawco/providers/quote";
 import type { Server, WebSocketHandler } from "bun";
+import { defaultTreeAdapter, html as markup, parse, type Token } from "parse5";
 import { z } from "zod";
 import { downPage, HTML_ESCAPES } from "./down-page";
 
@@ -46,36 +47,76 @@ const LEAD =
 const ATTRIBUTE_NAME = /^[^\s"'<>/=\0]+$/u;
 /** An attribute that is code: an event handler. */
 const HANDLER = /^on/iu;
+/** Whether a page writes a tag named `html` that says anything of itself, wherever in it: most write one, first, and a page without has nothing of its root to read. */
+const HTML_TAG = /<html[\s/]+[^\s/>]/iu;
+
+/** What {@link rootAttributes} stops its parse with: the root's attributes, once a tag gave it any. */
+class RootSaid extends Error {
+  readonly attributes: Token.Attribute[];
+  constructor(attributes: Token.Attribute[]) {
+    super("The page's root has its attributes.");
+    this.attributes = attributes;
+  }
+}
+
+/** Stops the parse once the root has attributes: its own tag's as it is made, or, when it was made with none, those a later tag gives it. */
+const untilRootSaid: typeof defaultTreeAdapter = {
+  ...defaultTreeAdapter,
+  createElement(name, namespace, attributes) {
+    if (
+      name === "html" &&
+      namespace === markup.NS.HTML &&
+      attributes.length > 0
+    ) {
+      throw new RootSaid(attributes);
+    }
+    return defaultTreeAdapter.createElement(name, namespace, attributes);
+  },
+  adoptAttributes(element, attributes) {
+    if (element.tagName === "html" && attributes.length > 0) {
+      throw new RootSaid(attributes);
+    }
+    defaultTreeAdapter.adoptAttributes(element, attributes);
+  },
+};
+
+/**
+ * The attributes page `page`'s first `<html …>` gives its root, as the
+ * browser reads them: by the HTML standard's own parsing (parse5), so a tag
+ * the parser gives the root nothing from (one in a `<template>`, in an SVG
+ * or in MathML, or in what a script or a `<noscript>` holds as text) is
+ * none. The parse ends at that tag, most pages' first.
+ */
+const rootAttributes = (page: string): Token.Attribute[] => {
+  if (!HTML_TAG.test(page)) {
+    return [];
+  }
+  try {
+    parse(page, { treeAdapter: untilRootSaid });
+  } catch (error) {
+    if (error instanceof RootSaid) {
+      return error.attributes;
+    }
+    throw error;
+  }
+  return [];
+};
 
 /**
  * The page's own `<html …>` written again to stand before the overlay's tag,
- * without its handlers, which run once an event comes; empty when it has no
- * such tag, or none with attributes. The page's own tag still follows, and
- * the parser adds from it only what the root has not got ("in body", a start
- * tag named "html"), so its handlers come after the overlay, and a style or
- * a theme it names is there before the overlay sets one.
+ * without its handlers, which run once an event comes; empty when its root
+ * has no attributes ({@link rootAttributes}). The page's own tag still
+ * follows, and the parser adds from it only what the root has not got ("in
+ * body", a start tag named "html"), so its handlers come after the overlay,
+ * and a style or a theme it names is there before the overlay sets one.
  */
-const rootTag = (html: string): string => {
-  let tag = "";
-  let seen = false;
-  new HTMLRewriter()
-    .on("html", {
-      element(element) {
-        if (seen) {
-          return;
-        }
-        seen = true;
-        const own = [...element.attributes].filter(
-          ([name]) => ATTRIBUTE_NAME.test(name) && !HANDLER.test(name)
-        );
-        if (own.length > 0) {
-          // As the page spells each value, its entities left to the parser.
-          tag = `<html${own.map(([name, value]) => ` ${name}="${value.replaceAll('"', "&quot;")}"`).join("")}>`;
-        }
-      },
-    })
-    .transform(html);
-  return tag;
+const rootTag = (page: string): string => {
+  const own = rootAttributes(page).filter(
+    ({ name }) => ATTRIBUTE_NAME.test(name) && !HANDLER.test(name)
+  );
+  return own.length > 0
+    ? `<html${own.map(({ name, value }) => ` ${name}="${attributeValue(value)}"`).join("")}>`
+    : "";
 };
 
 /**
@@ -607,6 +648,9 @@ const ATTRIBUTE_ESCAPES: Record<string, string> = {
   '"': "&quot;",
   "<": "&lt;",
 };
+/** `value` as it is written in a tag's double-quoted attribute. */
+const attributeValue = (value: string): string =>
+  value.replaceAll(/[&"<]/gu, (char) => ATTRIBUTE_ESCAPES[char] ?? char);
 
 /**
  * Where the overlay's tag goes: before anything of the page's that could
@@ -683,10 +727,7 @@ export function injectOverlay(
   { script = OVERLAY_PATH, ticket, unseen }: InjectedAs = {}
 ): string {
   const extra = Object.entries(ticket ? { ...data, [KEYED_DATA]: "" } : data)
-    .map(
-      ([name, value]) =>
-        ` data-${name}="${value.replaceAll(/[&"<]/gu, (char) => ATTRIBUTE_ESCAPES[char] ?? char)}"`
-    )
+    .map(([name, value]) => ` data-${name}="${attributeValue(value)}"`)
     .join("");
   // The load's key script, right after the overlay, which hands its key to
   // the overlay's witness (core page-writes.ts).
