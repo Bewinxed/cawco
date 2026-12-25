@@ -76,7 +76,12 @@ import {
   storyWindow,
   sweptFiles,
 } from "@cawco/core/stage";
-import { dialSetOf, type StageDials } from "@cawco/core/stage-graph";
+import {
+  dialSetOf,
+  type StageDials,
+  type StoryDials,
+  storyKey,
+} from "@cawco/core/stage-graph";
 import { graphWords } from "@cawco/core/words/graph";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { holdAway } from "./away";
@@ -234,9 +239,9 @@ export function boot(options: BootOptions): void {
 interface Shared {
   readonly base: string;
   readonly by: PageBy;
-  /** The agent's dials as the panel turned them, set on every body. */
-  dialArgs: Record<string, unknown>;
   dials: readonly CanvasDial[];
+  /** The agent's dials as the panel turned them, each story's its own. */
+  dialsSet: StoryDials;
   readonly files: string[];
   readonly heard: (error: unknown) => void;
   readonly later: () => void;
@@ -340,8 +345,8 @@ export function bootPage(
   const shared: Shared = {
     base,
     by,
-    dialArgs: {},
     dials: spec.dials ?? [],
+    dialsSet: {},
     files,
     heard,
     later,
@@ -373,32 +378,43 @@ export function bootPage(
 
   /**
    * The agent's dials as the panel turned them (core `StageDials`), the
-   * whole set each time, each through every body's `update` of its arg; a
-   * dial the set no longer holds goes back to as written (the story's own
-   * arg). The page's dials are its address's spec's until the panel says
+   * whole set each time, each body's story by its own values, through its
+   * `update` of each arg; a dial its story no longer holds goes back to as
+   * written (the story's own arg), and an arg its direction sets stays the
+   * direction's. The page's dials are its address's spec's until the panel says
    * its own with their values, then the panel's: a new revision of the
    * artifact gives the panel a new spec but leaves this page loaded, so the
    * set travels with its values and the address's spec draws only the
    * first paint.
    */
   const applyDials = (turned: StageDials) => {
+    const bodies = served.flatMap(({ mode }) => [...(mode?.bodies() ?? [])]);
+    const was = bodies.map(({ file, story }) =>
+      dialArgsOf(shared, file, story)
+    );
     shared.dials = turned.dials ?? shared.dials;
-    const args = dialSetOf(shared.dials, turned.values);
-    const back = Object.keys(shared.dialArgs).filter((name) => !(name in args));
-    // The set the page draws already: nothing to set.
-    if (JSON.stringify(args) === JSON.stringify(shared.dialArgs)) {
-      return;
-    }
-    shared.dialArgs = args;
-    for (const { mode } of served) {
-      for (const { mounted, written } of mode?.bodies() ?? []) {
-        mounted?.update({
-          ...Object.fromEntries(back.map((name) => [name, written?.[name]])),
-          ...args,
-        });
+    shared.dialsSet = turned.stories;
+    let turnedAny = false;
+    for (const [at, { directed, file, mounted, story, written }] of [
+      ...bodies.entries(),
+    ]) {
+      const before = was[at] ?? {};
+      const args = dialArgsOf(shared, file, story);
+      // The set this body draws already: nothing to set.
+      if (JSON.stringify(args) === JSON.stringify(before)) {
+        continue;
       }
+      turnedAny = true;
+      const back = Object.keys(before).filter((name) => !(name in args));
+      mounted?.update({
+        ...Object.fromEntries(back.map((name) => [name, written[name]])),
+        ...args,
+        ...directed,
+      });
     }
-    later();
+    if (turnedAny) {
+      later();
+    }
   };
 
   window.addEventListener("cawco:story-args", (event) => {
@@ -556,6 +572,14 @@ const readerMode = (reader: Reader): Mode => ({
   threw: () => undefined,
   updated: () => undefined,
 });
+
+/** The args the person's dials set on story `story` of states file `file`. */
+const dialArgsOf = (
+  { dials, dialsSet }: Pick<Shared, "dials" | "dialsSet">,
+  file: string,
+  story: string
+): Record<string, unknown> =>
+  dialSetOf(dials, dialsSet[storyKey(file, story)] ?? {});
 
 /** What {@link bootPage} hands each page it opens. */
 interface Opening {
@@ -903,7 +927,7 @@ function framePage(
   });
   const argsOf = (section: Section, name: string): Record<string, unknown> => ({
     ...ownArgsOf(section, name),
-    ...shared.dialArgs,
+    ...dialArgsOf(shared, section.file, name),
   });
 
   /** What the adapter mounts for story `name` of `section`, with `args`. */

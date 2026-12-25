@@ -16,6 +16,7 @@ import type { FrameSays, ViewScreen } from "@cawco/core/page-wire";
 import type { SheetOnPage } from "@cawco/core/stage";
 import {
   type ComparedStill,
+  type DialSets,
   STAGE_COMPARE,
   STAGE_DIALS,
   STAGE_GUIDES,
@@ -30,7 +31,6 @@ import {
   STAGE_ROOM,
   STAGE_SEEK,
   type StageCompare,
-  type StageDials,
   type StageDifferences,
   type StageFault,
   type StageLaid,
@@ -39,6 +39,7 @@ import {
   type StageReveal,
   type StageTime,
   type StateRef,
+  type StoryDials,
   storyOf,
   type Tuning,
 } from "@cawco/core/stage-graph";
@@ -103,7 +104,7 @@ export class StageLink {
    * the page (`cawco:stage-dials-written`), by name; null until the page
    * has read them. The Dials face stands once it has.
    */
-  dialsWritten = $state<StageDials["values"] | null>(null);
+  dialsWritten = $state<DialSets | null>(null);
   /** The move's clock as the page last said it (`cawco:stage-time`), and when it came on this page's clock; null while no play has been said. */
   time = $state<(StageTime & { heard: number }) | null>(null);
   readonly #post: (message: FrameSays) => void;
@@ -275,9 +276,9 @@ export class StageLink {
     this.#post({ type: STAGE_ROOM, px });
   }
 
-  /** The dials the graph shows (its revision's spec, which the page may not have loaded with) and their values as set on the drawing, the whole set by name. */
-  turn(dials: CanvasDial[], values: StageDials["values"]): void {
-    this.#post({ type: STAGE_DIALS, dials, values });
+  /** The dials the graph shows (its revision's spec, which the page may not have loaded with) and the person's values of them, the whole set by story. */
+  turn(dials: CanvasDial[], stories: StoryDials): void {
+    this.#post({ type: STAGE_DIALS, dials, stories });
   }
 
   /** The move the page last read, played from `from` ms as `tuning` times it (`written`: as the agent wrote it); round again from `loopFrom` on `repeat`. */

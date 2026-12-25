@@ -3351,7 +3351,10 @@ export function bootStage(
         ? [
             {
               body: drawing,
+              directed: live.ref.args ?? {},
+              file: live.section.file,
               mounted: live.mounted,
+              story: live.story.name,
               written: page.ownArgsOf(live.section, live.story.name),
             },
           ]

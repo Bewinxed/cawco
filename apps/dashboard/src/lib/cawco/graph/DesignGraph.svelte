@@ -63,7 +63,14 @@
     STORY_FILE,
     sectionName,
   } from "@cawco/core/stage";
-  import { type StateRef, storyWords } from "@cawco/core/stage-graph";
+  import {
+    keptDialsOf,
+    type StateRef,
+    type StoryDials,
+    storyKey,
+    storyOf,
+    storyWords,
+  } from "@cawco/core/stage-graph";
   import type { TunedRecord } from "@cawco/core/tuned";
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { graphWords as words } from "@cawco/core/words/graph";
@@ -190,10 +197,10 @@
     memory?: string;
     /** How the graph opens (the ask's `face`): on the map, with the move risen, or with the dials risen; the drawing when it names none. */
     startFace?: "map" | "move" | "dials";
-    /** His dial values as the artifact keeps them (its doc's `dials`), by name: they stand again on open. */
-    keptDials?: DialValues;
-    /** His dial values changed: the artifact keeps them (its doc's `dials`, which `artifact_read` answers). */
-    ondials?: (values: DialValues) => void;
+    /** Their dial values as the artifact keeps them (its doc's `dials`), each under its story: they stand again on open. */
+    keptDials?: StoryDials;
+    /** Their dial values changed: the artifact keeps them (its doc's `dials`, which `artifact_read` answers). */
+    ondials?: (values: StoryDials) => void;
     /** His tuning of every move as the artifact keeps it (its doc's `tuned`): put back on each move's first read. */
     keptTuned?: readonly TunedRecord[];
     /** His tuning changed: the artifact keeps it (its doc's `tuned`, which `artifact_read` answers), every move's at once. */
@@ -366,17 +373,29 @@
   /**
    * The agent's dials (its canvas spec's `dials`), each once the page has
    * read its value as written off the drawing: one a new revision added
-   * stands once the page, told it, has read it.
+   * stands once the page, told it, has read it. One whose arg the direction
+   * in front sets is the direction's there, as its props are (`propDials`).
    */
   const dials = $derived.by<GraphDial[]>(() => {
     const written = link.dialsWritten;
+    const theirs = frontDirection?.args ?? {};
     return written
-      ? (spec.dials ?? []).filter((dial) => dial.name in written)
+      ? (spec.dials ?? []).filter(
+          (dial) => dial.name in written && !(dial.target.arg in theirs)
+        )
       : [];
   });
-  /** His values of the controls, by name, on the face and the drawing; the values Reset all took, while nothing has changed since. */
-  let dialValues = $state<DialValues>({});
-  let dialsUndo = $state<DialValues | null>(null);
+  /** Their values of the controls, each under the story it was turned on. */
+  let storyDials = $state<StoryDials>({});
+  /** The story on the stage, as its values are kept under it. */
+  const dialStory = $derived(
+    link.kept ? storyKey(link.kept.file, storyOf(link.kept)) : null
+  );
+  /** That story's values, by name, on the face and the drawing; the values Reset all took of it, while nothing has changed since and it stands. */
+  const dialValues = $derived<DialValues>(
+    (dialStory && storyDials[dialStory]) || {}
+  );
+  let dialsUndo = $state<{ story: string; values: DialValues } | null>(null);
   /** The state's unsaved props Reset all took, and the story they were on, while nothing has changed since. */
   let propsUndo = $state<{
     story: string;
@@ -396,16 +415,25 @@
   // address's list.
   $effect(() => {
     const shown = $state.snapshot(spec.dials ?? []);
-    const set = $state.snapshot(dialValues);
+    const set = $state.snapshot(storyDials);
     const { loads } = link;
     if (loads > 0) {
       untrack(() => link.turn(shown, set));
     }
   });
+  /** The story on the stage's values from now on, and the artifact's: of the dials it has, and no other's. */
+  const setDials = (values: DialValues) => {
+    if (dialStory) {
+      storyDials = keptDialsOf(
+        { ...storyDials, [dialStory]: values },
+        spec.dials ?? []
+      );
+      ondials?.(storyDials);
+    }
+  };
   const turnDial = (name: string, value: DialValue) => {
-    dialValues = { ...dialValues, [name]: value };
     changedSince();
-    ondials?.(dialValues);
+    setDials({ ...dialValues, [name]: value });
   };
   /** A dial's value as its prop takes it: an enum's own option (a figure stays a figure), else the value itself. */
   const argOf = (prop: PropMeta | undefined, value: DialValue): unknown =>
@@ -490,13 +518,14 @@
   const tuneUp = $derived(tune !== undefined && tuning);
   /** Dials back to as written: Reset all (`all`) leaves Undo reset; a row's restore glyph doesn't. */
   const resetDials = (names: string[], all: boolean) => {
-    if (all) {
-      dialsUndo = dialValues;
+    if (all && dialStory) {
+      dialsUndo = { story: dialStory, values: dialValues };
     }
-    dialValues = Object.fromEntries(
-      Object.entries(dialValues).filter(([name]) => !names.includes(name))
+    setDials(
+      Object.fromEntries(
+        Object.entries(dialValues).filter(([name]) => !names.includes(name))
+      )
     );
-    ondials?.(dialValues);
   };
   // His values as the artifact keeps them come with its doc, after the graph
   // stands: taken once they come, while he has turned nothing here.
@@ -508,8 +537,8 @@
     }
     untrack(() => {
       keptTaken = true;
-      if (Object.keys(dialValues).length === 0) {
-        dialValues = { ...kept };
+      if (Object.keys(storyDials).length === 0) {
+        storyDials = { ...kept };
       }
     });
   });
@@ -1758,9 +1787,8 @@
     onchange={turnDial}
     onreset={resetDials}
     onundo={() => {
-      if (dialsUndo) {
-        dialValues = dialsUndo;
-        ondials?.(dialValues);
+      if (dialsUndo && dialsUndo.story === dialStory) {
+        setDials(dialsUndo.values);
       }
       if (propsUndo && propsUndo.story === inspector?.chosen) {
         inspector.change(propsUndo.values);
@@ -1768,7 +1796,7 @@
       changedSince();
     }}
     state={stateProps}
-    undoable={dialsUndo !== null ||
+    undoable={(dialsUndo !== null && dialsUndo.story === dialStory) ||
       (propsUndo !== null && propsUndo.story === inspector?.chosen)}
     values={dialValues}
     written={link.dialsWritten ?? {}}

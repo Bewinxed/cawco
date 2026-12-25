@@ -1537,57 +1537,61 @@
         class="absolute inset-0 transition-[opacity] duration-(--duration-fast) ease-out data-covered:opacity-0"
       >
         <!-- The graph runs to the card's top under the floating head and
-             takes its room on its own page (DesignGraph). -->
-        <DesignGraph
-          bind:head={paneSheet.graphHead}
-          changesTools={changesBar}
-          modeTools={modeBar}
-          {modeCompact}
-          page={paneSheet.graph.page}
-          ask={paneSheet.graph.ask}
-          files={paneSheet.graph.files}
-          frame={frameTags}
-          inspector={paneSheet.inspector}
-          link={paneSheet.graph.link}
-          keptDials={paneSheet.keptDials}
-          artifactId={paneSheet.graph.artifactId}
-          memory={`cawco-graph-kept:${paneSheet.graph.artifactId}`}
-          keptTuned={paneSheet.keptTuned}
-          startFace={paneSheet.startFace}
-          ondials={(values) => {
-            // His dial values are the artifact's: its doc's `dials`, which
-            // the panel's Send counts and artifact_read answers.
-            const refused = paneDoc.doc?.keep("dials", values);
-            if (refused) {
-              paneNotice.say({ message: refused, again: null });
-            }
-          }}
-          picked={paneSheet.keptPick}
-          onpick={(key) => {
-            // His pick among a design's directions is the artifact's: its doc's `picked`, which artifact_read answers.
-            const refused = paneDoc.doc?.keep("picked", key);
-            if (refused) {
-              paneNotice.say({ message: refused, again: null });
-            }
-          }}
-          ontuned={(records) => {
-            // His tuning of every move is the artifact's: its doc's `tuned` map, which artifact_read answers.
-            const refused = paneDoc.doc?.keepTuned(records);
-            if (refused) {
-              paneNotice.say({ message: refused, again: null });
-            }
-          }}
-          spec={paneSheet.graph.spec}
-          stale={paneDoc.linkDown !== null}
-          tune={tuneFace}
-          tuning={tune.on}
-          ontune={(on) => {
-            // The face closed from its own glyph turns Tune off.
-            if (!on && tune.on) {
-              tune.setOn(false);
-            }
-          }}
-        />
+             takes its room on its own page (DesignGraph). What it holds (the
+             person's dial values, their states, what they brought in front)
+             is its artifact's: another artifact's graph starts with none. -->
+        {#key paneSheet.graph.artifactId}
+          <DesignGraph
+            bind:head={paneSheet.graphHead}
+            changesTools={changesBar}
+            modeTools={modeBar}
+            {modeCompact}
+            page={paneSheet.graph.page}
+            ask={paneSheet.graph.ask}
+            files={paneSheet.graph.files}
+            frame={frameTags}
+            inspector={paneSheet.inspector}
+            link={paneSheet.graph.link}
+            keptDials={paneSheet.keptDials}
+            artifactId={paneSheet.graph.artifactId}
+            memory={`cawco-graph-kept:${paneSheet.graph.artifactId}`}
+            keptTuned={paneSheet.keptTuned}
+            startFace={paneSheet.startFace}
+            ondials={(values) => {
+              // His dial values are the artifact's: its doc's `dials`, which
+              // the panel's Send counts and artifact_read answers.
+              const refused = paneDoc.doc?.keep("dials", values);
+              if (refused) {
+                paneNotice.say({ message: refused, again: null });
+              }
+            }}
+            picked={paneSheet.keptPick}
+            onpick={(key) => {
+              // His pick among a design's directions is the artifact's: its doc's `picked`, which artifact_read answers.
+              const refused = paneDoc.doc?.keep("picked", key);
+              if (refused) {
+                paneNotice.say({ message: refused, again: null });
+              }
+            }}
+            ontuned={(records) => {
+              // His tuning of every move is the artifact's: its doc's `tuned` map, which artifact_read answers.
+              const refused = paneDoc.doc?.keepTuned(records);
+              if (refused) {
+                paneNotice.say({ message: refused, again: null });
+              }
+            }}
+            spec={paneSheet.graph.spec}
+            stale={paneDoc.linkDown !== null}
+            tune={tuneFace}
+            tuning={tune.on}
+            ontune={(on) => {
+              // The face closed from its own glyph turns Tune off.
+              if (!on && tune.on) {
+                tune.setOn(false);
+              }
+            }}
+          />
+        {/key}
       </div>
     {:else}
       {@render frameTags()}

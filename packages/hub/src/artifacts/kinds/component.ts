@@ -30,7 +30,7 @@ import {
   storyRefOf,
   viewAskedKey,
 } from "@cawco/core/stage";
-import type { ComparedStill } from "@cawco/core/stage-graph";
+import { type ComparedStill, keptDialsOf } from "@cawco/core/stage-graph";
 import type { MeasureRead } from "@cawco/core/stage-measure";
 import type {
   TuneAsk,
@@ -1633,6 +1633,10 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     const base = ctx.read(row, since, ownersRead);
     const { dials, tuned, picked, layout: _layout, ...picks } = base.state;
     const spec = sheet?.spec;
+    const turned = keptDialsOf(
+      Object.hasOwn(base.state, "dials") ? dials.value : undefined,
+      spec?.dials ?? []
+    );
     // His pick among the design's directions, by its key: the direction it names, or none taken back.
     const pickedDirection = Object.hasOwn(base.state, "picked")
       ? directionOf(
@@ -1670,7 +1674,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
           }
         : {}),
       ...(opened ? { weight: opened.weight } : {}),
-      ...(Object.hasOwn(base.state, "dials") ? { dials: dials.value } : {}),
+      ...(Object.keys(turned).length > 0 ? { dials: turned } : {}),
       ...(Object.hasOwn(base.state, "tuned") ? { tuned: tuned.value } : {}),
       ...(spec?.directions?.length
         ? {
@@ -1728,7 +1732,14 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       }
     }
     const base = ctx.read(row, since, ownersRead);
-    const { dials, tuned, picked, layout: _layout, ...picks } = base.state;
+    // A folder's pages take no dials (component.ts `designDialsProblem`).
+    const {
+      dials: _dials,
+      tuned,
+      picked,
+      layout: _layout,
+      ...picks
+    } = base.state;
     const pickedDirection = Object.hasOwn(base.state, "picked")
       ? directionOf(
           design?.spec,
@@ -1741,7 +1752,6 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       ...(state ? { stage: stageSaid(state) } : {}),
       ...(unreached ? { unreached } : {}),
       errors: errorsSaid(state?.errors ?? []),
-      ...(Object.hasOwn(base.state, "dials") ? { dials: dials.value } : {}),
       ...(Object.hasOwn(base.state, "tuned") ? { tuned: tuned.value } : {}),
       ...(design?.spec.directions?.length
         ? {
