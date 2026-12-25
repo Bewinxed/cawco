@@ -11,7 +11,7 @@
  */
 
 import type { UUID } from "node:crypto";
-import type { Dirent } from "node:fs";
+import { type Dirent, statSync } from "node:fs";
 import {
   access,
   appendFile,
@@ -216,6 +216,7 @@ import {
   type DenyRule,
   refusedCallWords,
 } from "@cawco/core/words/refused-calls";
+import { readPolicy } from "@cawco/core/workspace-judge";
 import {
   completeLines,
   lineRecords,
@@ -350,6 +351,7 @@ import { FULL_CAPABILITIES } from "./capabilities";
 import { claudeFolderCarry } from "./claude-folder";
 import { claudeOffer } from "./claude-grants";
 import { claudeCapabilities } from "./claude-modes";
+import { claudeReads, handedText } from "./claude-reads";
 import { claudeStoredRun, homeLoginAccount } from "./claude-stored-run";
 import {
   CLAUDE_PROMPT_TYPES,
@@ -1227,11 +1229,6 @@ const wireMessage = (message: SentMessage): ClaudeWireUserMessage => {
   };
 };
 
-/**
- * A turn's images and pasted text folded into the message the SDK iterates.
- * Images lead, so the model has seen them by the time it reads what was said
- * about them, and each paste is tagged.
- */
 /** A send's pictures as Claude Code takes them: Anthropic's four types, any other refused in words. */
 const claudeImages = (
   images: readonly TurnImage[]
@@ -1249,23 +1246,49 @@ const claudeImages = (
     return { data, mediaType };
   });
 
+/**
+ * `sent` as the message the SDK iterates, its images and pasted text folded
+ * in: images lead, so the model has seen them by the time it reads what was
+ * said about them, and each paste is tagged. Claude Code acts on the person's
+ * own typed words alone (claude-reads.ts {@link handedText}).
+ */
 function withExtras(
-  message: ClaudeWireUserMessage,
+  sent: SentMessage,
+  wire: ClaudeWireUserMessage,
   attachments: TurnExtras["attachments"],
   images: readonly { data: string; mediaType: ClaudeImageMediaType }[]
 ): ClaudeWireUserMessage {
-  if (!(attachments?.length || images.length)) {
-    return message;
+  const { content } = wire.message;
+  const pasted = withPastedText("", attachments ?? []);
+  if (typeof content !== "string") {
+    const words = content
+      .flatMap((block) => (block.type === "text" ? [block.text] : []))
+      .join("\n");
+    const { beside, composed } = handedText(sent, words, pasted);
+    return {
+      ...wire,
+      ...(composed || beside !== undefined ? AS_WRITTEN : {}),
+      message: {
+        ...wire.message,
+        content: [
+          ...images.map(imageBlockOf),
+          ...content,
+          ...(pasted ? [{ type: "text" as const, text: pasted.trim() }] : []),
+        ],
+      },
+    };
   }
-
-  const typed =
-    typeof message.message.content === "string" ? message.message.content : "";
-  const content: ContentBlock[] = [
+  const { beside, composed, text } = handedText(sent, content, pasted);
+  const blocks: ContentBlock[] = [
     ...images.map(imageBlockOf),
-    { type: "text" as const, text: withPastedText(typed, attachments ?? []) },
+    ...(beside === undefined ? [] : [{ type: "text" as const, text: beside }]),
+    { type: "text" as const, text },
   ];
-
-  return { ...message, message: { ...message.message, content } };
+  return {
+    ...wire,
+    ...(composed ? AS_WRITTEN : {}),
+    message: { ...wire.message, content: blocks.length > 1 ? blocks : text },
+  };
 }
 
 /**
@@ -1371,6 +1394,9 @@ class InputStream implements AsyncIterable<SDKUserMessage> {
  * follows when it ends (Claude Code 2.1.309).
  */
 const SEND_NOW = { priority: "now", origin: { kind: "human" } } as const;
+
+/** A message whose text Claude Code hands its model as written (claude-reads.ts). */
+const AS_WRITTEN = { client_composed: true } as const;
 
 /** Whether the CLI's skill list `next` names just the skills `known` holds. */
 const sameNames = (
@@ -2064,6 +2090,23 @@ const placedHookEntries = (
   return byEvent;
 };
 
+/** The fleet's `permissions` settings with a workspace's own limits on what its CLI reads over them ({@link claudeReads}); none for a session with neither. */
+const sessionPermissions = (
+  boundary: HarnessContext["boundary"],
+  fleet: unknown
+): Record<string, unknown> | undefined => {
+  const asked = isRecord(fleet) ? fleet : undefined;
+  if (!boundary) {
+    return asked;
+  }
+  const reads = claudeReads(readPolicy(boundary.policy));
+  return {
+    ...asked,
+    ...reads,
+    deny: [...(Array.isArray(asked?.deny) ? asked.deny : []), ...reads.deny],
+  };
+};
+
 /**
  * {@link claudeBoundaryOptions} with {@link SESSION_SETTINGS} in its
  * `settings` over the fleet's Claude Code settings (`fleetSettings`), those
@@ -2092,6 +2135,7 @@ const sessionSettingsOptions = (
     ...("settings" in bounded ? bounded.settings : {}),
   };
   const own = boundarySettings.hooks ?? {};
+  const permissions = sessionPermissions(boundary, fleetSettings.permissions);
   const hooks: FlagHooks = placedHookEntries(placed, boundary !== undefined);
   for (const [event, entries] of Object.entries(own)) {
     hooks[event] = [...(hooks[event] ?? []), ...entries];
@@ -2106,6 +2150,7 @@ const sessionSettingsOptions = (
       ...fleetSettings,
       ...SESSION_SETTINGS,
       ...("settings" in bounded ? bounded.settings : {}),
+      ...(permissions ? { permissions } : {}),
       ...(Object.keys(hooks).length > 0 ? { hooks } : {}),
       ...startingSetSettings(set),
       ...(fence ? FENCE_SETTINGS : {}),
@@ -2688,6 +2733,8 @@ class ClaudeSession implements HarnessSession {
   /** The supplied header is ACKable only when this handle launched the child. */
   readonly #launchCredential: string | undefined;
   readonly #input: InputStream;
+  /** When the policy the CLI was last handed its read limits by was written ({@link ClaudeSession.#followPolicy}); undefined before its first send. */
+  #policyWritten: number | undefined;
   /** Each send not yet taken in by the CLI, by uuid: done once it is (or withdrawn, or the process ends). */
   readonly #delivery = new Map<string, Deferred.Deferred<void>>();
   readonly #turn: Turn;
@@ -4268,6 +4315,7 @@ class ClaudeSession implements HarnessSession {
     // is exactly that append: the supervisor hands it over at rest, and it is
     // stored now, read with the next turn, and starts none.
     const note = isQuietNote(message);
+    this.#followPolicy();
     // Into a running turn, the person's words reach the model now when every
     // call it runs moves aside for them ({@link SEND_NOW}); anything else
     // is read at those calls' own end, never by cutting the turn.
@@ -4280,7 +4328,7 @@ class ClaudeSession implements HarnessSession {
     let wire: ClaudeWireUserMessage;
     let images: { data: string; mediaType: ClaudeImageMediaType }[];
     try {
-      wire = this.#marked(wireMessage(message));
+      wire = wireMessage(message);
       images = claudeImages(extras.images ?? []);
     } catch (error) {
       this.#ctx.rejected(
@@ -4289,14 +4337,17 @@ class ClaudeSession implements HarnessSession {
       );
       return;
     }
-    const outgoing = withExtras(
-      {
-        ...wire,
-        shouldQuery: note ? false : undefined,
-        ...(note || waits ? {} : SEND_NOW),
-      },
-      extras.attachments,
-      images
+    const outgoing = this.#marked(
+      withExtras(
+        message,
+        {
+          ...wire,
+          shouldQuery: note ? false : undefined,
+          ...(note || waits ? {} : SEND_NOW),
+        },
+        extras.attachments,
+        images
+      )
     );
     this.#delivery.set(message.uuid, Deferred.makeUnsafe<void>());
     if (note) {
@@ -4310,6 +4361,21 @@ class ClaudeSession implements HarnessSession {
     this.#turn.start();
     this.#loadSkills(message.uuid);
     this.#input.push(outgoing);
+  }
+
+  /** Its workspace's policy, written again since the CLI was last handed what it reads by it, handed again ({@link sessionPermissions}). */
+  #followPolicy(): void {
+    const { boundary } = this.#ctx;
+    if (!boundary) {
+      return;
+    }
+    const written = statSync(boundary.policy, {
+      throwIfNoEntry: false,
+    })?.mtimeMs;
+    if (written !== undefined && written !== this.#policyWritten) {
+      this.#policyWritten = written;
+      detach(this.#takeFleetSettings(), "takeFleetSettings");
+    }
   }
 
   /** The launch skills a child taken back was never handed: its first message still carries them ({@link #loadSkills}). */

@@ -605,7 +605,7 @@ const outermost = (paths: readonly string[]): string[] => {
  * at a time, so the files that crowd one dir become that dir, until they fit;
  * at worst `root` itself.
  */
-const collapsed = (
+export const collapsed = (
   paths: readonly string[],
   root: string,
   max: number
