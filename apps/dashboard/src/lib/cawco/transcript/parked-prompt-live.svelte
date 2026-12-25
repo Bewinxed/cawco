@@ -246,7 +246,7 @@
       request: gate ?? {
         heard: 0,
         instanceId: SESSION,
-        requestId: "r-question",
+        requestId: `r-question-${frame}`,
         toolName: "AskUserQuestion",
         input: { questions },
         presentation: {
