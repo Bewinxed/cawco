@@ -22,7 +22,6 @@
  * element was chosen.
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import {
   isColorProperty,
@@ -75,6 +74,7 @@ import {
   writtenAfter,
   writtenBy,
 } from "./tailwind";
+import { sourceText, writeSource } from "./text";
 
 /** How much text either side of a write its undo finds it again by. Ours: a class list's line, past any line a write sits in. */
 const UNDO_ROOM = 160;
@@ -734,7 +734,7 @@ async function writtenFile(
   const broke: Refusal[] = [];
   let writes = asked;
   for (let tries = 0; tries < WRITE_TRIES; tries += 1) {
-    const text = readFileSync(abs, "utf8");
+    const text = sourceText(abs);
     const breaks = await breaking(root, abs, file, text, writes);
     for (const [one, said] of breaks) {
       broke.push(...refusedAll(one, "breaks", words.breaks(file, said)));
@@ -743,13 +743,10 @@ async function writtenFile(
     const { clash, out, stale, wrote } = spliced(file, text, writes);
     const lineOf = ({ edits: [edit] }: Checked): string =>
       `${file}:${text.slice(0, edit?.spot.start ?? 0).split("\n").length}`;
-    if (readFileSync(abs, "utf8") !== text) {
-      continue;
-    }
     // Before the file changes: a dev server stamps its update no earlier.
     const at = Date.now();
-    if (out !== text) {
-      writeFileSync(abs, out);
+    if (!writeSource(abs, text, out)) {
+      continue;
     }
     return {
       tuned: wrote.map((one) => ({ ...one, at })),
@@ -826,13 +823,10 @@ function undone(root: string, undo: string[]): TuneWritten["undone"] {
 /** One file's writes put back in one splice, on its text as it stands when it lands; those whose written text changed since. */
 function putBack(abs: string, file: string, puts: Checked[]): Checked[] {
   for (let tries = 0; tries < WRITE_TRIES; tries += 1) {
-    const text = readFileSync(abs, "utf8");
+    const text = sourceText(abs);
     const made = spliced(file, text, puts);
-    if (readFileSync(abs, "utf8") !== text) {
+    if (!writeSource(abs, text, made.out)) {
       continue;
-    }
-    if (made.out !== text) {
-      writeFileSync(abs, made.out);
     }
     return [...made.stale, ...made.clash];
   }

@@ -18,7 +18,7 @@
  * body this reading gets wrong is refused, never attributed.
  */
 
-import { readFileSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import {
   sameCondition,
   sameSelector,
@@ -34,6 +34,7 @@ import {
   sheetOrder,
 } from "../css-source";
 import { cssOfMany, reaches, type Tailwind } from "../tailwind";
+import { sourceText } from "../text";
 
 type CssNode = ReturnType<CssParse>;
 
@@ -252,7 +253,7 @@ function sheetAt(
   if (kept?.mtime === mtime) {
     return kept;
   }
-  const text = readFileSync(file, "utf8");
+  const text = sourceText(file);
   const read = { mtime, root: parse(text, { from: file }), text };
   sheetsKept.set(file, read);
   return read;

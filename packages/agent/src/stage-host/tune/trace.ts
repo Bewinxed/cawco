@@ -18,7 +18,7 @@
  * can't trace and write.
  */
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
 import { sameCondition, sameSelector } from "@cawco/core/css-compare";
 import {
@@ -169,6 +169,7 @@ import {
   writtenBy,
 } from "./tailwind";
 import { isTailwind3 } from "./tailwind-v3";
+import { sourceText } from "./text";
 import { placedVueCalls } from "./vue-uses";
 
 /** What the trace reaches of the stage host: its root, the project's resolver and parsers, and its CSS pipeline. */
@@ -5709,7 +5710,7 @@ function tailwindEntries(root: string): string[] {
   }
   const marked = stylesheetsIn(root).filter((file) => {
     try {
-      return TAILWIND_MARK.test(readFileSync(file, "utf8"));
+      return TAILWIND_MARK.test(sourceText(file));
     } catch {
       return false;
     }

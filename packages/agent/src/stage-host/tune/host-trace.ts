@@ -4,7 +4,6 @@
  * a stylesheet or the design manifest changes.
  */
 
-import { readFileSync } from "node:fs";
 import type { TuneAsk, TuneTraced } from "@cawco/core/stage-tune";
 import { appliedMoved, appliedUnder } from "./applied";
 import { forgetCallers } from "./callers";
@@ -21,6 +20,7 @@ import { forgetScales, manifestTailwind } from "./scale";
 import { forgetCode, type Parsers } from "./source";
 import { forgetTailwind, preloadTailwindModule, tailwindAt } from "./tailwind";
 import { isTailwind3 } from "./tailwind-v3";
+import { sourceText } from "./text";
 import { traced } from "./trace";
 
 let parsersKept: Promise<Parsers> | undefined;
@@ -66,7 +66,7 @@ export const tuneMoved = (file: string): void => {
 function looksLikeTailwind(entry: string): boolean {
   for (const one of sheetOrder(entry)) {
     try {
-      if (TAILWIND_MARK.test(readFileSync(one, "utf8"))) {
+      if (TAILWIND_MARK.test(sourceText(one))) {
         return true;
       }
     } catch {

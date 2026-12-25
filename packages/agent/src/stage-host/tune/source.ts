@@ -22,7 +22,7 @@
  * the file's own text.
  */
 
-import { readFileSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { parse as babelParse } from "@babel/parser";
 import {
   HTML_FILE,
@@ -30,6 +30,7 @@ import {
   type HtmlElement,
   htmlElements,
 } from "@cawco/preview/html-places";
+import { sourceText } from "./text";
 
 /** A node of a syntax tree, as far as Tune reads it. */
 export interface Node {
@@ -317,7 +318,7 @@ function htmlFragment(text: string): Node {
 
 /** File `file` (absolute) read and parsed ({@link codeOf}). */
 const readCode = (file: string, parsers: Parsers): Code =>
-  codeOf(file, readFileSync(file, "utf8"), parsers);
+  codeOf(file, sourceText(file), parsers);
 
 /** Text `text` of file `file` (absolute) parsed: Svelte, Vue and Astro by the project's own compilers, a script by Babel, HTML and a server's template as the browser parses the HTML (preview html-places.ts), anything else as text alone. */
 export function codeOf(file: string, text: string, parsers: Parsers): Code {

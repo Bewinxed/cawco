@@ -22,7 +22,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Effect, Semaphore } from "effect";
 import type { CssParse } from "./css-source";
@@ -33,6 +33,7 @@ import {
   type Written,
   writtenIn,
 } from "./tailwind";
+import { sourceText } from "./text";
 
 /** What the trace uses of the dev server's client environment: its plugin container and the folder Vite keeps its cache in. */
 export interface CssPipeline {
@@ -91,7 +92,7 @@ async function loadedOf(pipeline: CssPipeline, entry: string): Promise<string> {
   if (typeof loaded === "string") {
     return loaded;
   }
-  return loaded?.code ?? readFileSync(entry, "utf8");
+  return loaded?.code ?? sourceText(entry);
 }
 
 /** Stylesheet `entry` as the pipeline serves it with `candidates` among the classes its sources use. */

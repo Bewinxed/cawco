@@ -44,6 +44,12 @@
     // Svelte's dev stack is read in one module, its loc and parent alone
     // (scripts/lint/svelte-meta-reads.grit).
     "./scripts/lint/svelte-meta-reads.grit",
+    // Tune reads and writes a file's text in one module, its byte order mark
+    // left out and put back (scripts/lint/tune-source-text.grit).
+    {
+      "path": "./scripts/lint/tune-source-text.grit",
+      "includes": ["**/packages/agent/src/stage-host/tune/**"],
+    },
     "./scripts/lint/no-system-path.grit",
     // A long-running process that fails ends, so its service manager starts
     // it again (packages/core/src/listeners.ts).

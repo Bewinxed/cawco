@@ -7,13 +7,13 @@
  * `readCodeCached`).
  */
 
-import { readFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { fromPromise } from "../../../rejected";
 import type { CssParse } from "../css-source";
 import { type Code, type Parsers, readCodeCached } from "../source";
 import { type Tailwind, tailwindAt } from "../tailwind";
+import { sourceText } from "../text";
 import type { JsxClass } from "./tags";
 
 /** A file the walk needs that can't be read or parsed. */
@@ -63,7 +63,7 @@ const readPackage = Schema.decodeUnknownOption(PackageJson);
 const packageAt = (file: string): PackageJson | null => {
   let text: string;
   try {
-    text = readFileSync(file, "utf8");
+    text = sourceText(file);
   } catch {
     return null;
   }

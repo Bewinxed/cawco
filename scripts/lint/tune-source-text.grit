@@ -1,0 +1,18 @@
+language js
+
+// Tune reads and writes a file's text through tune/text.ts alone: with no
+// byte order mark, which PostCSS and Svelte's compiler drop before they
+// count and Vue's and Babel count as a character, so an offset one reader
+// finds is the writer's too. One keep on a marked stylesheet cut every
+// declaration it touched a character off.
+or {
+  `readFileSync($file, $encoding)` as $hit where {
+    $filename <: includes "packages/agent/src/stage-host/tune/",
+    $filename <: not includes "packages/agent/src/stage-host/tune/text.ts",
+    register_diagnostic(span=$hit, message="Tune reads a file's text through sourceText (tune/text.ts), which leaves out its byte order mark, so every reader's offsets are the writer's.")
+  },
+  `writeFileSync($file, $out)` as $hit where {
+    $filename <: includes "packages/agent/src/stage-host/tune/write.ts",
+    register_diagnostic(span=$hit, message="Tune writes a file through writeSource (tune/text.ts), which puts its byte order mark back.")
+  }
+}

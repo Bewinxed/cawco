@@ -35,6 +35,7 @@ import { existsSync } from "node:fs";
 import { sep } from "node:path";
 import { transformCode } from "@code-inspector/core";
 import MagicString, { type SourceMap } from "magic-string";
+import { unmarked } from "./tune/text";
 import { exactTags, type VueRead, vueComponentTags } from "./vue-sfc";
 
 /** The tags a JSX or Astro file's stamp leaves alone: a component's (capitalised) and a member's (`UI.Box`). */
@@ -62,17 +63,19 @@ export interface Stamped {
 const refused = new Map<string, string>();
 
 /**
- * `code` of `file` (absolute, under `root`) stamped; null where the
+ * `source`, module `file`'s (absolute, under `root`), stamped; null where the
  * transform stamped nothing (a file with no element), and where it failed,
- * after `warn` was told why (once for each version of the file).
+ * after `warn` was told why (once for each version of the file). Each place
+ * is counted with no byte order mark, as Tune reads the file (tune/text.ts).
  */
 export async function stampedModule(
-  code: string,
+  source: string,
   file: string,
   root: string,
   kind: StampKind,
   warn: (message: string) => void
 ): Promise<Stamped | null> {
+  const code = unmarked(source);
   try {
     return await stamped(code, file, root, kind);
   } catch (error) {

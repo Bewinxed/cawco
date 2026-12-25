@@ -1,0 +1,31 @@
+/**
+ * A file of the project's as Tune reads and writes it, by every reader and
+ * writer here: its text with no byte order mark, which a parser may drop
+ * before it counts (PostCSS, Svelte's compiler) or count as a character of
+ * the first line (Vue's, Babel), so an offset of one is an offset of all;
+ * and the mark, which a write puts back.
+ */
+import { readFileSync, writeFileSync } from "node:fs";
+
+const BYTE_ORDER_MARK = "﻿";
+
+/** `text` with no byte order mark. */
+export const unmarked = (text: string): string =>
+  text.startsWith(BYTE_ORDER_MARK) ? text.slice(1) : text;
+
+/** File `file`'s text. */
+export const sourceText = (file: string): string =>
+  unmarked(readFileSync(file, "utf8"));
+
+/** `out` written as file `file`'s text, in place of `text` as it was read ({@link sourceText}); whether it was: not where the file changed since. */
+export function writeSource(file: string, text: string, out: string): boolean {
+  const stands = readFileSync(file, "utf8");
+  if (unmarked(stands) !== text) {
+    return false;
+  }
+  if (out !== text) {
+    const mark = stands.slice(0, stands.length - text.length);
+    writeFileSync(file, `${mark}${out}`);
+  }
+  return true;
+}
