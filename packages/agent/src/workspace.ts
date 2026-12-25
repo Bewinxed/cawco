@@ -33,6 +33,7 @@ import type { CommandResult } from "@cawco/core/commands/controls";
 import type { ControlArgs } from "@cawco/core/control-table";
 import { lockWhenFree, openDirLock, unlock } from "@cawco/core/flock";
 import { folderBytes } from "@cawco/core/folder-bytes";
+import type { FolderWork } from "@cawco/core/folder-work";
 import { makeFolder } from "@cawco/core/folders";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { processesWithin } from "@cawco/core/live-processes";
@@ -158,6 +159,7 @@ import { firstSessionOf, firstSpill } from "./first-session";
 import { placedAsMade } from "./fleet";
 import { dropPlaceSet } from "./fleet-place-set";
 import { isRemade } from "./folder-inventory";
+import { folderWorkOf } from "./folder-work";
 import { expandHome } from "./fs";
 import { hubGitEnv, hubRepo, hubRepoOf, isHubRemote } from "./git/hub-remote";
 import { keepBothIn } from "./git/keep-both";
@@ -2202,6 +2204,31 @@ const ownCommits = async (
   return count;
 };
 
+/** The work of a closed clone at `clone` by file (folder-work.ts), against `origin`'s `base` where it has it; none where git could not say, which keeps no clone from being held. */
+const workIn = async (
+  { id }: WorkspaceRef,
+  git: ClosedGit,
+  clone: string,
+  base: string | undefined
+): Promise<FolderWork | undefined> => {
+  const against = base ? `origin/${base}` : null;
+  try {
+    const known =
+      against !== null &&
+      (await git(["rev-parse", "--verify", "--quiet", against], {
+        exits: [0, 1],
+      })) !== "";
+    return await folderWorkOf(git, {
+      against: known ? against : null,
+      root: clone,
+    });
+  } catch (error) {
+    console.warn(
+      `[workspace] ${id}: the files its work changed could not be read: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+};
+
 /**
  * What the workspace holds that is nowhere else ({@link WorkspaceHolding}),
  * read in its copy once its boundary is closed ({@link closedCloneGit}). A
@@ -2270,11 +2297,15 @@ const holding = async (
   ]);
   const entries = listed.split("\0");
   const clone = access.at(workspace.path);
-  const [byItsOwn, outputs, { also, apart, flagged }] = await Promise.all([
-    excludedIn(workspace.path, git, entries),
-    declaredIn(clone, entries, declared),
-    unseenIn(clone, git, entries),
-  ]);
+  const holdsAny = ahead > 0 || lines(status) > 0;
+  const [byItsOwn, outputs, { also, apart, flagged }, work] = await Promise.all(
+    [
+      excludedIn(workspace.path, git, entries),
+      declaredIn(clone, entries, declared),
+      unseenIn(clone, git, entries),
+      holdsAny ? workIn(workspace, git, clone, base) : undefined,
+    ]
+  );
   const excluded = outermost([...byItsOwn, ...outputs]);
   return {
     apart,
@@ -2284,6 +2315,7 @@ const holding = async (
       ahead,
       dirty: lines(status),
       stashes: lines(stashes),
+      ...(work ? { work } : {}),
       ...(also.length > 0 ? { also } : {}),
       ...(excluded.length > 0 ? { excluded: excluded.map(shown) } : {}),
     },

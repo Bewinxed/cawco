@@ -1,5 +1,6 @@
 /** The control verbs that cut, move and retire a workspace and what crosses its boundary, with their answers. */
 
+import type { FolderWork } from "../folder-work";
 import type { HarnessKind } from "../harness/kinds";
 import type { HubRepoKey } from "../hub-repo";
 import { WIRE_MESSAGE_LIMIT_BYTES } from "../wire";
@@ -810,6 +811,8 @@ export interface WorkspaceHolding {
    * clone a sandbox refilled, which holds nothing; any keeps the folder.
    */
   strays?: number;
+  /** A repository's clone: its commits and uncommitted changes by file, for a session about to change one of them. Absent for a folder's, a clone git was not run in, and one held by a machine from before this was read. */
+  work?: FolderWork;
 }
 
 /** Whether a workspace holds nothing that is nowhere else. */

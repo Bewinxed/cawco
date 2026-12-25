@@ -284,6 +284,7 @@ import {
   type ComponentRead,
   type Created,
   type DesignChanged,
+  type DesignMapSaid,
   type Making,
   type Opened,
   type PageBroken,
@@ -7370,7 +7371,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * `design_map`: the components of the place `at` names (the session's
      * own when absent, places.ts), paged, or one component's card, read
      * from its source by its machine's daemon (agent stage.ts
-     * `stageComponents`), when the session reaches it to see.
+     * `stageComponents`), when the session reaches it to see. A card says
+     * who else holds unlanded work on its files (unlanded-work.ts).
      */
     designMap: async (
       instanceId: string,
@@ -7385,12 +7387,24 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       if (place instanceof ElysiaStatus) {
         return place;
       }
-      return place.kind === "machine"
-        ? problem(400, {
-            code: "design-map-unplaced",
-            detail: `${place.said} has no component library: name a workspace or a session in at, or leave it out for yours.`,
-          })
-        : await deps.stageComponents(place.id, ask);
+      if (place.kind === "machine") {
+        return problem(400, {
+          code: "design-map-unplaced",
+          detail: `${place.said} has no component library: name a workspace or a session in at, or leave it out for yours.`,
+        });
+      }
+      const map = await deps.stageComponents(place.id, ask);
+      const [card] =
+        map instanceof ElysiaStatus || !ask.component ? [] : map.components;
+      if (map instanceof ElysiaStatus || !card) {
+        return map;
+      }
+      const unlanded = await deps.unlandedOn(place, [
+        card.file,
+        ...(card.statesFiles ?? []),
+      ]);
+      const answer: DesignMapSaid = unlanded ? { ...map, unlanded } : map;
+      return answer;
     },
 
     /**

@@ -6,6 +6,8 @@
 - `design_map({ query: "card" })`: find by name.
 - `design_map({ component: "apps/web/src/lib/Card.svelte" })`: its card: props as its source declares them (type, default, options, description), its states files and stories, moves, used in and made of with each call site.
 
+**Unlanded work** ends the card where another folder of the project, live or held, changed the component or its states files and has not landed it: the session by its link, its commits, whether some of it is uncommitted, and when it last changed. That is a design already under way. Read it before you change the component: message its session (`handoff`) where you reach it, start from it (`delegate` with `from`), or ask your parent for either; then build on what it holds. No such line, no such work; a machine that did not answer is named, and may hold some.
+
 **Kit first.** Every part of what you build is one of two things before you write its markup:
 
 - **In the kit**: the map lists a component that draws it. Import it and pass its props; its card says which.

@@ -150,6 +150,7 @@ import {
   type FolderMoveRenamed,
   type PausedForMove,
 } from "./folder-move";
+import type { FolderWorkRead } from "./folder-work";
 import type { ForgeVerdict } from "./git-post";
 import { CONTROL_GIT_POST } from "./git-post";
 import type { AgentBusyReport, SessionCredentialInstall } from "./harness";
@@ -214,6 +215,7 @@ import {
   CONTROL_FOLDER_FILE_SIDES,
   CONTROL_FOLDER_FILES,
   CONTROL_FOLDER_PATCH,
+  CONTROL_FOLDER_WORK,
   CONTROL_GET_SESSION_INFO,
   CONTROL_GET_SESSION_MESSAGES,
   CONTROL_GIT_CHANGES,
@@ -330,6 +332,7 @@ import {
   FolderMoveRenamedSchema,
   FolderPatchSchema,
   FolderRemovedSchema,
+  FolderWorkReadSchema,
   ForgeVerdictSchema,
   FsMediaSchema,
   GeneratedImageSchema,
@@ -683,6 +686,7 @@ const CONTROLS = {
   [CONTROL_FOLDER_FILE_SIDES]: reply<FolderFileSides>(FolderFileSidesSchema),
   [CONTROL_FOLDER_FILES]: reply<FolderFiles>(FolderFilesSchema),
   [CONTROL_FOLDER_PATCH]: reply<FolderPatch>(FolderPatchSchema),
+  [CONTROL_FOLDER_WORK]: reply<FolderWorkRead[]>(z.array(FolderWorkReadSchema)),
   [CONTROL_READ_CONTINUATION]: reply<ContinuationRead>(ContinuationReadSchema),
   [GET_TASK_OUTPUT]: reply<TaskOutput>(TaskOutputSchema),
   [DELETE_SESSION]: UNREAD,

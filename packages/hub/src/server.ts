@@ -187,6 +187,7 @@ import {
 import {
   CONTROL_ACKNOWLEDGE_ADDRESS,
   CONTROL_FOLDER_FILES,
+  CONTROL_FOLDER_WORK,
   CONTROL_GET_SESSION_INFO,
   CONTROL_INTERRUPT,
   CONTROL_LIST_SESSIONS,
@@ -878,6 +879,7 @@ import { turnState } from "./turn-state";
 import { turnOrigin, turnUsageOf } from "./turn-usage";
 import { createTypeProposals } from "./type-proposals";
 import { unknownFieldsOf } from "./unknown-fields";
+import { createUnlandedWork } from "./unlanded-work";
 import { unreachable } from "./unreachable";
 import { createUnsentOrigins } from "./unsent-origins";
 import { createTrim } from "./unused-trim";
@@ -5704,6 +5706,21 @@ export const createServer = (
       const staged = await onStage(at, STAGE_COMPONENTS, (ref) => [ref, ask]);
       return staged instanceof ElysiaStatus ? staged : staged.result;
     },
+    unlandedOn: createUnlandedWork({
+      db,
+      machineName,
+      read: (machineId, dirs, files, signal) =>
+        machineCalls.readStoppable(
+          machineId,
+          CONTROL_FOLDER_WORK,
+          [dirs, files],
+          {
+            caller: "the unlanded work on a component",
+            signal,
+            whileAway: "answer",
+          }
+        ),
+    }),
     // A preview handed up, loaded once on its own origin as its parent will
     // open it: its listener is the one that origin keeps.
     reachable: (row) => previewService.reachable(row),

@@ -691,7 +691,7 @@ export const designMap = {
       .min(1)
       .optional()
       .describe(
-        "A component's file from `at`'s root: its card, with props, stories, moves and call sites."
+        "A component's file from `at`'s root: its card, with props, stories, moves, call sites, and each session that holds unlanded work on it."
       ),
     limit: z
       .number()

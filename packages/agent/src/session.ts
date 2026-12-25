@@ -127,6 +127,7 @@ import {
   CONTROL_FOLDER_FILE_SIDES,
   CONTROL_FOLDER_FILES,
   CONTROL_FOLDER_PATCH,
+  CONTROL_FOLDER_WORK,
   CONTROL_GET_SESSION_INFO,
   CONTROL_GET_SESSION_MESSAGES,
   CONTROL_GIT_CHANGES,
@@ -240,6 +241,7 @@ import {
   folderFileSides,
   folderFiles,
   folderPatch,
+  folderWork,
 } from "./folder-changes";
 import type { FrameSink } from "./frame-sink";
 import { runFs } from "./fs";
@@ -1356,6 +1358,7 @@ export class SessionSupervisor {
     },
     [CONTROL_FOLDER_CHANGED]: { call: (dir) => folderChanged(dir) },
     [CONTROL_FOLDER_FILES]: { call: (dir) => folderFiles(dir) },
+    [CONTROL_FOLDER_WORK]: { call: (dirs, files) => folderWork(dirs, files) },
     // The person opened its Changes: a retired folder stands again for it, as for a design.
     [CONTROL_FOLDER_PATCH]: {
       call: (dir) => this.#ownFolders.within(dir, () => folderPatch(dir)),

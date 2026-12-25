@@ -22,12 +22,13 @@ import type {
   CanvasDirection,
   CanvasEdge,
   CanvasShapes,
+  DesignMap,
   DesignMark,
+  PartStood,
   SheetRead,
   SheetWeight,
   StageUnreached,
   StoryOp,
-  PartStood,
   StripRead,
 } from "@cawco/core/stage";
 import type { MediaBuild } from "@cawco/core/stage-build";
@@ -38,6 +39,7 @@ import type { FindingSaid } from "@cawco/core/words/layout-guides";
 import type { Operation } from "rfc6902";
 import type { ArtifactRow } from "../db/artifacts";
 import type { StatementChange } from "../decision-program";
+import type { UnlandedOn } from "../unlanded-work";
 import type {
   DirectionInput,
   errorsSaid,
@@ -766,6 +768,9 @@ export interface DesignChanged {
   revision: number;
   stage: StageSaid;
 }
+
+/** `design_map`'s answer: the library as its machine reads it, and for one component's card, the unlanded work on its files. */
+export type DesignMapSaid = DesignMap & { unlanded?: UnlandedOn };
 
 /** What `artifact_update` answers for a design graph's write: nothing past the story it wrote (design graph §4, G2). */
 export interface ComponentWritten {

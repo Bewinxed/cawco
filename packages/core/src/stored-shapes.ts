@@ -3408,6 +3408,34 @@ const FolderRemovedShape = /* @__PURE__ */ builtOnUse(() =>
 export const FolderRemovedSchema = FolderRemovedShape;
 export type FolderRemovedOutput = z.output<typeof FolderRemovedShape>;
 
+const FolderWorkShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      commits: z.array(
+        z.object({ at: z.string(), files: z.array(z.string()) })
+      ),
+      dirty: z.object({
+        at: z.string().nullable(),
+        files: z.array(z.string()),
+      }),
+      origin: z.string().nullable(),
+    }),
+    "FolderWork",
+    "packages/core/src/folder-work.ts"
+  )
+);
+export type FolderWorkOutput = z.output<typeof FolderWorkShape>;
+
+const FolderWorkReadShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ dir: z.string(), work: FolderWorkShape.unwrap().nullable() }),
+    "FolderWorkRead",
+    "packages/core/src/folder-work.ts"
+  )
+);
+export const FolderWorkReadSchema = FolderWorkReadShape;
+export type FolderWorkReadOutput = z.output<typeof FolderWorkReadShape>;
+
 const ItemKeyShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({ key: z.string(), kind: z.enum(["issue", "pr"]) }),
@@ -4988,6 +5016,7 @@ const WorkspaceHoldingShape = /* @__PURE__ */ builtOnUse(() =>
       refused: z.string().optional(),
       stashes: z.number(),
       strays: z.number().optional(),
+      work: FolderWorkShape.unwrap().optional(),
     }),
     "WorkspaceHolding",
     "packages/core/src/workspace/controls.ts"
@@ -7285,6 +7314,21 @@ const MeasureReadShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type MeasureReadOutput = z.output<typeof MeasureReadShape>;
 
+const PartStoodShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      box: LayoutBoxShape.unwrap(),
+      component: PartUseShape.unwrap().nullable(),
+      el: z.string(),
+      source: z.string().nullable(),
+      text: z.string(),
+    }),
+    "PartStood",
+    "packages/core/src/stage.ts"
+  )
+);
+export type PartStoodOutput = z.output<typeof PartStoodShape>;
+
 const DrawingBoxShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({ h: z.number(), w: z.number(), x: z.number(), y: z.number() }),
@@ -7313,21 +7357,6 @@ const PartReadShape = /* @__PURE__ */ builtOnUse(() =>
   )
 );
 export type PartReadOutput = z.output<typeof PartReadShape>;
-
-const PartStoodShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({
-      box: LayoutBoxShape.unwrap(),
-      component: PartUseShape.unwrap().nullable(),
-      el: z.string(),
-      source: z.string().nullable(),
-      text: z.string(),
-    }),
-    "PartStood",
-    "packages/core/src/stage.ts"
-  )
-);
-export type PartStoodOutput = z.output<typeof PartStoodShape>;
 
 const StripClipShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
@@ -7404,8 +7433,8 @@ const StageRenderedShape = /* @__PURE__ */ builtOnUse(() =>
     z.object({
       layout: LayoutReadShape.unwrap().optional(),
       measured: MeasureReadShape.unwrap().optional(),
-      parts: z.array(PartReadShape.unwrap()).optional(),
       part: PartStoodShape.unwrap().optional(),
+      parts: z.array(PartReadShape.unwrap()).optional(),
       pictured: z
         .object({
           h: z.number(),

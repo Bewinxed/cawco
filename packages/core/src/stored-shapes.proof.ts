@@ -219,6 +219,10 @@ import type {
   PausedForMove as PausedForMoveType,
 } from "./folder-move";
 import type {
+  FolderWorkRead as FolderWorkReadType,
+  FolderWork as FolderWorkType,
+} from "./folder-work";
+import type {
   ParkedAsk as ParkedAskType,
   PermissionRequestFrame as PermissionRequestFrameType,
   ProjectOfferReason as ProjectOfferReasonType,
@@ -688,6 +692,8 @@ import type {
   FolderRemovedOutput,
   FolderStoodOutput,
   FolderWalkOutput,
+  FolderWorkOutput,
+  FolderWorkReadOutput,
   ForcedLayoutOutput,
   ForgeAskOutput,
   ForgeVerdictOutput,
@@ -1334,6 +1340,8 @@ prove<
     Same<FolderChangedFileOutput, FolderChangedFileType>,
     Same<FolderPatchOutput, FolderPatchType>,
     Same<FolderRemovedOutput, FolderRemovedType>,
+    Same<FolderWorkOutput, FolderWorkType>,
+    Same<FolderWorkReadOutput, FolderWorkReadType>,
     Same<ItemKeyOutput, ItemKeyType>,
     Same<BoardAtOutput, BoardAtType>,
     Same<WriteOpOutput, WriteOpType>,
@@ -1576,9 +1584,9 @@ prove<
     Same<MeasurePressOutput, MeasurePressType>,
     Same<NonCompositedOutput, NonCompositedType>,
     Same<MeasureReadOutput, MeasureReadType>,
+    Same<PartStoodOutput, PartStoodType>,
     Same<DrawingBoxOutput, DrawingBoxType>,
     Same<PartReadOutput, PartReadType>,
-    Same<PartStoodOutput, PartStoodType>,
     Same<StripClipOutput, StripClipType>,
     Same<StripReadOutput, StripReadType>,
     Same<SweepStepOutput, SweepStepType>,
