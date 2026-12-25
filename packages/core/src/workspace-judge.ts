@@ -37,7 +37,7 @@ import {
   type Stats,
   statSync,
 } from "node:fs";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HarnessKind } from "./harness/kinds";
 
@@ -249,7 +249,7 @@ export const readPolicy = (file: string): Policy => {
  * as written; a `..` there is refused, because what it names depends on what
  * gets created first.
  */
-export const resolveReal = (path: string): string => resolve(path, MISSING);
+export const resolveReal = (path: string): string => realOr(path, MISSING);
 
 /**
  * {@link resolveReal} for a path that only ever goes into a deny rule. A
@@ -265,8 +265,7 @@ export const resolveReal = (path: string): string => resolve(path, MISSING);
  * widens what the policy allows. A path an allow rule takes keeps
  * {@link resolveReal}'s strictness: one it cannot resolve throws.
  */
-export const resolveDenied = (path: string): string =>
-  resolve(path, UNREADABLE);
+export const resolveDenied = (path: string): string => realOr(path, UNREADABLE);
 
 /** A component that does not exist: the rest of the path is appended as written. */
 const MISSING = new Set(["ENOENT", "ENOTDIR"]);
@@ -274,15 +273,21 @@ const MISSING = new Set(["ENOENT", "ENOTDIR"]);
 /** For a deny entry, also a component this process may not look up. */
 const UNREADABLE = new Set([...MISSING, "EPERM", "EACCES"]);
 
+/** A path with a `..` of its own. */
+const CLIMBS = /(?:^|\/)\.\.(?:\/|$)/u;
+
 /**
- * `path` as one lookup of the kernel's, which follows each link in order and
- * climbs a `..` from where the link points, as {@link resolve}'s walk does a
- * component at a time; undefined when a component does not resolve, for the
- * walk to find which and why. A policy resolves a hundred-odd paths for each
+ * `path` as one lookup, which follows each link in order as {@link realOr}'s
+ * walk does a component at a time; undefined for one that climbs, whose `..`
+ * `realpathSync` takes off the text before it looks (Bun 1.4.5), and when a
+ * component does not resolve, for the walk to find which and why. A policy resolves a hundred-odd paths for each
  * workspace each look (agent boundary/looks.ts), and walking every one took
  * three system calls a component.
  */
 const resolvedWhole = (path: string): string | undefined => {
+  if (CLIMBS.test(path)) {
+    return;
+  }
   try {
     return realpathSync(path);
   } catch (error) {
@@ -293,17 +298,81 @@ const resolvedWhole = (path: string): string | undefined => {
   }
 };
 
-const resolve = (path: string, asWritten: ReadonlySet<string>): string => {
+const realOr = (path: string, asWritten: ReadonlySet<string>): string => {
   if (!isAbsolute(path)) {
     throw new Error(`${path} is not an absolute path`);
   }
-  const whole = resolvedWhole(path);
-  if (whole !== undefined) {
-    return whole;
+  return (
+    resolvedWhole(path) ??
+    follow(path, asWritten, (next) => ({ real: realpathSync(next) })).real
+  );
+};
+
+/** What stands at one component of a path: its real path, or the link to follow from it. */
+type Step =
+  | { readonly real: string }
+  | { readonly link: string; readonly written: boolean };
+
+/** What `look` says stands at `next`, or why nothing does, where it fails with a code of `asWritten`. */
+const lookedUp = (
+  look: (next: string) => Step,
+  next: string,
+  asWritten: ReadonlySet<string>
+): Step | { readonly missing: unknown } => {
+  try {
+    return look(next);
+  } catch (error) {
+    if (asWritten.has(errnoCode(error) ?? "")) {
+      return { missing: error };
+    }
+    throw error;
   }
-  const parts = path.split("/").filter(Boolean);
+};
+
+/** The components of `path`; throws for one that is not absolute. */
+const componentsOf = (path: string): string[] => {
+  if (!isAbsolute(path)) {
+    throw new Error(`${path} is not an absolute path`);
+  }
+  return path.split("/").filter(Boolean);
+};
+
+/** How many links the kernel follows for one path before it answers ELOOP (path_resolution(7)). */
+const LINKS_FOLLOWED = 40;
+
+/** How {@link follow} takes a path that climbs out of a folder that does not exist: refused, or by its text, as the folder would stand once made. */
+type PastMissing = "byText" | "refused";
+
+/** Where a path leads. */
+interface Led {
+  /** The links on the way whose own target does not exist, each at its place: opening the path to write makes what they name. */
+  readonly dangling: readonly string[];
+  /** Why the path does not wholly exist, when it does not: what the first look at nothing failed with. */
+  readonly missing?: unknown;
+  readonly real: string;
+  /** Whether any link followed is one the workspace's delegate wrote. */
+  readonly written: boolean;
+}
+
+/**
+ * `path` a component at a time, as the kernel resolves it: `look` says what
+ * stands at each, and throws as the kernel does when nothing is there. Past
+ * the first that fails with a code of `asWritten`, the rest is appended as
+ * written ({@link pastLookup}).
+ */
+const follow = (
+  path: string,
+  asWritten: ReadonlySet<string>,
+  look: (next: string) => Step,
+  pastMissing: PastMissing = "refused"
+): Led => {
+  let parts = componentsOf(path);
+  /** Each link whose target the walk may still be in: its place, and how many components were left to walk after it. */
+  let links: { at: string; left: number }[] = [];
+  let followed = 0;
   let current = "/";
-  for (const [index, part] of parts.entries()) {
+  let written = false;
+  for (let part = parts.shift(); part !== undefined; part = parts.shift()) {
     if (part === ".") {
       continue;
     }
@@ -312,17 +381,40 @@ const resolve = (path: string, asWritten: ReadonlySet<string>): string => {
       continue;
     }
     const next = join(current, part);
-    try {
-      current = realpathSync(next);
-    } catch (error) {
-      const code = errnoCode(error);
-      if (!(code && asWritten.has(code))) {
-        throw error;
-      }
-      return pastLookup(path, next, parts.slice(index + 1), error);
+    const step = lookedUp(look, next, asWritten);
+    if ("real" in step) {
+      current = step.real;
+      continue;
     }
+    if ("missing" in step) {
+      const { length } = parts;
+      // The links whose own target `next` is part of, not those the walk is past.
+      links = links.filter(({ left }) => length >= left);
+      if (pastMissing === "byText" && parts.includes("..")) {
+        parts = componentsOf(join(next, ...parts));
+        links = links.map(({ at }) => ({ at, left: 0 }));
+        current = "/";
+        continue;
+      }
+      return {
+        dangling: links.map(({ at }) => at),
+        missing: step.missing,
+        real: pastLookup(path, next, parts, step.missing),
+        written,
+      };
+    }
+    links.push({ at: next, left: parts.length });
+    followed += 1;
+    if (followed > LINKS_FOLLOWED) {
+      throw new Error(
+        `${path} leads through more than ${LINKS_FOLLOWED} links`
+      );
+    }
+    written ||= step.written;
+    current = isAbsolute(step.link) ? "/" : current;
+    parts.unshift(...step.link.split("/").filter(Boolean));
   }
-  return current;
+  return { dangling: [], real: current, written };
 };
 
 /** `path` past `next`, a component that could not be looked up (`cause`): `rest` appended as written, refused when it climbs. */
@@ -402,9 +494,6 @@ const heldAt = (
   return { at: path, written: root !== undefined };
 };
 
-/** How many links the kernel follows for one path before it answers ELOOP (path_resolution(7)). */
-const LINKS_FOLLOWED = 40;
-
 /** How a view's upper marks a file the delegate removed: a character device numbered 0/0 (overlayfs.rst, "Whiteouts and opaque directories"). */
 const isWhiteout = (stat: Stats): boolean =>
   stat.isCharacterDevice() && stat.rdev === 0;
@@ -425,49 +514,51 @@ const linkAt = (at: string, path: string): string | undefined => {
  */
 const resolveHeld = (
   policy: Layered,
-  path: string
-): { real: string; written: boolean } => {
-  if (!isAbsolute(path)) {
-    throw new Error(`${path} is not an absolute path`);
-  }
-  const parts = path.split("/").filter(Boolean);
-  let current = "/";
-  let written = false;
-  let links = 0;
-  for (let part = parts.shift(); part !== undefined; part = parts.shift()) {
-    if (part === ".") {
-      continue;
+  path: string,
+  pastMissing?: PastMissing
+): Led =>
+  follow(
+    path,
+    MISSING,
+    (next) => {
+      const held = heldAt(policy, next);
+      const link = linkAt(held.at, next);
+      return link === undefined
+        ? { real: next }
+        : { link, written: held.written };
+    },
+    pastMissing
+  );
+
+/** What stands at `next` on the host, a link that leads nowhere yet as the link it is. */
+const lookOnHost = (next: string): Step => {
+  try {
+    return { real: realpathSync(next) };
+  } catch (error) {
+    if (!MISSING.has(errnoCode(error) ?? "")) {
+      throw error;
     }
-    if (part === "..") {
-      current = dirname(current);
-      continue;
-    }
-    const next = join(current, part);
-    const held = heldAt(policy, next);
-    let link: string | undefined;
-    try {
-      link = linkAt(held.at, next);
-    } catch (error) {
-      if (!MISSING.has(errnoCode(error) ?? "")) {
-        throw error;
-      }
-      return { real: pastLookup(path, next, parts, error), written };
-    }
+    const link = linkAt(next, next);
     if (link === undefined) {
-      current = next;
-      continue;
+      throw error;
     }
-    links += 1;
-    if (links > LINKS_FOLLOWED) {
-      throw new Error(
-        `${path} leads through more than ${LINKS_FOLLOWED} links`
-      );
-    }
-    written ||= held.written;
-    current = isAbsolute(link) ? "/" : current;
-    parts.unshift(...link.split("/").filter(Boolean));
+    return { link, written: false };
   }
-  return { real: current, written };
+};
+
+/**
+ * Every place a tool that opens `path` touches: where it leads, and each link
+ * on the way whose target does not exist yet, at its own place. A write
+ * through such a link makes the file it names, so where it leads is judged;
+ * a deny entry names one by its own place ({@link resolveDenied}), so that is
+ * judged too.
+ */
+const touchedIn = (policy: Layered, path: string): string[] => {
+  const { dangling, real } =
+    policy.folder?.form === "overlay"
+      ? resolveHeld(policy, path, "byText")
+      : follow(path, MISSING, lookOnHost, "byText");
+  return [...new Set([...dangling, real])];
 };
 
 /** `path`'s real path as the workspace sees it: through its view's layers on Linux, the host's own otherwise. */
@@ -482,20 +573,37 @@ const elsewhere = (policy: Policy): string =>
   `Write in the workspace's clone (${policy.clone}) or its scratch dir (${policy.scratch}) instead.`;
 
 /**
- * Whether `policy` lets a harness `access` `path`, an absolute path. Reads:
- * the deeper of the deepest `denyRead` and `allowRead` entry over its real
- * path decides, a tie denies. Writes: a `denyWrite` entry over it refuses, and
- * so does no `allowWrite` entry over it.
+ * Whether `policy` lets a harness `access` `path`, an absolute path: every
+ * place it touches ({@link touchedIn}).
  */
 const judge = (policy: Policy, path: string, access: Access): Verdict => {
-  let real: string;
+  let touched: string[];
   try {
-    real = realIn(policy, path);
+    touched = touchedIn(policy, path);
   } catch (error) {
     return refused(
       `${path} could not be resolved (${error instanceof Error ? error.message : String(error)}), so it is not ${access === "read" ? "read" : "written"}.`
     );
   }
+  return (
+    touched
+      .map((real) => judgeReal(policy, path, real, access))
+      .find((verdict) => !verdict.ok) ?? ALLOWED
+  );
+};
+
+/**
+ * Whether `policy` lets a harness `access` `real`, a real path that `path`
+ * names. Reads: the deeper of the deepest `denyRead` and `allowRead` entry
+ * over it decides, a tie denies. Writes: a `denyWrite` entry over it refuses,
+ * and so does no `allowWrite` entry over it.
+ */
+const judgeReal = (
+  policy: Policy,
+  path: string,
+  real: string,
+  access: Access
+): Verdict => {
   const named = real === path ? path : `${path} (${real})`;
   if (access === "read") {
     const denied = deepest(policy.denyRead, real);
@@ -612,6 +720,8 @@ interface Field {
   readonly access: Access;
   /** Where the tool searches when the field is left out: the call's cwd. */
   readonly defaultsToCwd?: boolean;
+  /** The tool looks for an entry already there, by other spellings of its name too ({@link LOOKS}). */
+  readonly finds?: boolean;
   /** A glob pattern: its part before the first wildcard is the path. */
   readonly glob?: boolean;
   readonly key: string;
@@ -625,6 +735,8 @@ interface Field {
    * unjudged. agy's, whose schemas the binary does not publish.
    */
   readonly required?: boolean;
+  /** The harness hands its hook this path as the model wrote it, and the tool drops the space around it. */
+  readonly trims?: boolean;
 }
 
 const read = (key: string, extra: Partial<Field> = {}): Field => ({
@@ -655,18 +767,18 @@ const BUILT_INS: Record<HarnessKind, Record<string, readonly Field[]>> = {
   claude: {
     Bash: [],
     Monitor: [],
-    Read: [read("file_path")],
+    Read: [read("file_path", { finds: true })],
     Write: [write("file_path")],
-    Edit: [write("file_path")],
-    MultiEdit: [write("file_path")],
-    NotebookEdit: [write("notebook_path")],
-    NotebookRead: [read("notebook_path")],
+    Edit: [write("file_path", { finds: true })],
+    MultiEdit: [write("file_path", { finds: true })],
+    NotebookEdit: [write("notebook_path", { finds: true })],
+    NotebookRead: [read("notebook_path", { finds: true })],
     Glob: [
-      read("path", { defaultsToCwd: true }),
-      read("pattern", { glob: true }),
+      read("path", { defaultsToCwd: true, trims: true }),
+      read("pattern", { glob: true, trims: true }),
     ],
-    Grep: [read("path", { defaultsToCwd: true })],
-    LS: [read("path")],
+    Grep: [read("path", { defaultsToCwd: true, trims: true })],
+    LS: [read("path", { trims: true })],
   },
   opencode: {
     shell: [],
@@ -690,15 +802,15 @@ const BUILT_INS: Record<HarnessKind, Record<string, readonly Field[]>> = {
   },
   pi: {
     bash: [],
-    read: [read("path")],
+    read: [read("path", { finds: true })],
     write: [write("path")],
-    edit: [write("path")],
-    ls: [read("path", { defaultsToCwd: true })],
+    edit: [write("path", { finds: true })],
+    ls: [read("path", { defaultsToCwd: true, finds: true })],
     find: [
-      read("path", { defaultsToCwd: true }),
+      read("path", { defaultsToCwd: true, finds: true }),
       read("pattern", { glob: true }),
     ],
-    grep: [read("path", { defaultsToCwd: true })],
+    grep: [read("path", { defaultsToCwd: true, finds: true })],
   },
   // Codex 0.169.0's hook payloads: `exec_command` as `Bash` with its
   // `command`, `apply_patch` with its patch text as `command`, in the patch
@@ -859,10 +971,19 @@ const strings = (value: unknown): string[] => {
     : [];
 };
 
+/** What a browser shows a page's source by, before the page's own URL. */
+const VIEW_SOURCE = /^\s*view-source:/iu;
+
+/** The file `url` names, as a browser reads it (its scheme in any case, space around it dropped); none for a URL of anything else. */
+const fileOfUrl = (url: string): string[] => {
+  const parsed = URL.parse(url.replace(VIEW_SOURCE, ""));
+  return parsed?.protocol === "file:" ? [fileURLToPath(parsed)] : [];
+};
+
 /**
  * Every path an argument of a tool in no table names, at any depth: each
  * value of a parameter named as a path ({@link PATH_KEY}, {@link
- * PATH_PARAMS}), and each `file://` value of one named as a URL. A server
+ * PATH_PARAMS}), and each `file:` value of one named as a URL. A server
  * whose schemas are not known here is judged by its arguments' names, so a
  * path it is handed never escapes the policy.
  */
@@ -882,11 +1003,7 @@ const argumentPaths = (input: unknown): string[] => {
       if (PATH_KEY.test(key) || PATH_PARAMS.has(key)) {
         found.push(...strings(field));
       } else if (URL_KEY.test(key)) {
-        found.push(
-          ...strings(field)
-            .filter((url) => url.startsWith("file:"))
-            .map((url) => fileURLToPath(url))
-        );
+        found.push(...strings(field).flatMap(fileOfUrl));
       }
       walk(field);
     }
@@ -895,18 +1012,44 @@ const argumentPaths = (input: unknown): string[] => {
   return found;
 };
 
-/** OpenCode's patch headers: each file a patch adds, deletes, updates or moves to (packages/opencode/src/patch). */
+/** A patch's file headers, as OpenCode 2.6.7 (its util/src/patch.ts) and Codex 0.180.0 (its apply-patch/src/streaming_parser.rs) read them: each file it adds, deletes, updates or moves to. */
 const PATCH_HEADER =
-  /^\*\*\* (?:Add File|Delete File|Update File|Move to):(.*)$/u;
+  /^\*\*\* (?:Add File|Delete File|Update File|Move to):(.*)$/su;
+const UPDATE_HEADER = "*** Update File:";
+const MOVE_HEADER = "*** Move to:";
+/** What JavaScript's `trim` and Rust's take off a line's start, together. */
+const LEADING_SPACE = /^[\s\u0085]+/u;
+const TRAILING_SPACE = /[\s\u0085]+$/u;
 
-const patchPaths = (text: string): string[] =>
-  text
-    .replace(/\r\n?/gu, "\n")
+/**
+ * The files a patch names. Both agents split it at `\n` alone, so any other
+ * line break is part of a name, and take a header with space before it, but
+ * for one in an update's body, where a line that starts with a space is the
+ * file's own text. OpenCode trims the name; Codex keeps the space before it,
+ * which makes `  /a` a path relative to its folder. Both are named.
+ */
+const patchPaths = (text: string): string[] => {
+  let updating = false;
+  return text
+    .trim()
     .split("\n")
     .flatMap((line) => {
-      const path = PATCH_HEADER.exec(line)?.[1]?.trim();
-      return path ? [path] : [];
+      const ended = line.replace(TRAILING_SPACE, "");
+      const header = updating ? ended : ended.replace(LEADING_SPACE, "");
+      const named = PATCH_HEADER.exec(header)?.[1];
+      if (named === undefined) {
+        return [];
+      }
+      // A move is part of its update, whose body goes on after it.
+      updating =
+        header.startsWith(UPDATE_HEADER) ||
+        (updating && header.startsWith(MOVE_HEADER));
+      const written = named.startsWith(" ") ? named.slice(1) : named;
+      return written.trim() === ""
+        ? []
+        : [...new Set([written, written.trim()])];
     });
+};
 
 /** A glob pattern's part before its first wildcard, as a path; `.` when it starts with one. */
 const globRoot = (pattern: string): string => {
@@ -929,7 +1072,7 @@ const WILDCARD = /[*?[\]{}]/u;
 
 /**
  * `~` and `~/…` name the home dir, as several tools expand them. Joined as
- * written, as {@link against} joins.
+ * written, never normalised.
  */
 const expandHome = (path: string, home: string): string => {
   if (path === "~") {
@@ -938,60 +1081,166 @@ const expandHome = (path: string, home: string): string => {
   return path.startsWith("~/") ? `${home}/${path.slice(2)}` : path;
 };
 
-/** The spaces pi takes for a plain one (its tools/path-utils.js `UNICODE_SPACES`). */
-const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/gu;
-/** The space macOS writes before AM or PM in a screenshot's name. */
-const BEFORE_MERIDIEM = / (AM|PM)\./giu;
-
-/**
- * `path` and the spellings of it pi's tools try where nothing is at it as
- * written (1.11.0's tools/path-utils.js `readCandidates`).
- */
-const piSpellings = (path: string): string[] => [
-  ...new Set(
-    [path, path.replace(UNICODE_SPACES, " ")].flatMap((one) => {
-      const decomposed = one.normalize("NFD");
-      return [
-        one,
-        one.replace(BEFORE_MERIDIEM, "\u202F$1."),
-        decomposed,
-        one.replaceAll("'", "\u2019"),
-        decomposed.replaceAll("'", "\u2019"),
-      ];
-    })
-  ),
-];
-
-/** The spellings of a path a harness's file tools try besides it as written; a harness not here tries none. */
-const SPELLINGS: Partial<
-  Record<HarnessKind, (path: string) => readonly string[]>
-> = { pi: piSpellings };
-
-/**
- * Every path a file tool of `harness` may take `path` for. A `file://` URL
- * is the path it names (pi's utils/paths.js `normalizePath`), and each
- * spelling the harness tries is judged whether or not anything is there
- * now, since a command may make it a link.
- */
-const spellings = (harness: HarnessKind, path: string): readonly string[] => {
-  const named = path.startsWith("file://") ? fileURLToPath(path) : path;
-  return SPELLINGS[harness]?.(named) ?? [named];
-};
-
-/**
- * `path` against each base it may be resolved from. Joined as written, never
- * normalised: {@link resolveReal} climbs each `..` from where a link points.
- */
+/** `path` against each base it may be resolved from, `~` as the home dir and as a name of its own. */
 const against = (
   path: string,
   bases: readonly string[],
   home: string
 ): string[] => {
   const expanded = expandHome(path, home);
-  return isAbsolute(expanded)
-    ? [expanded]
-    : bases.map((base) => `${base}/${expanded}`);
+  return [
+    ...(isAbsolute(expanded) ? [expanded] : []),
+    ...(isAbsolute(path) ? [] : bases.map((base) => `${base}/${path}`)),
+  ];
 };
+
+/** The spaces pi takes for a plain one (its tools/path-utils.js `UNICODE_SPACES`). */
+const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/gu;
+/** The space before AM or PM in a screenshot's name, which macOS writes as U+202F. */
+const BEFORE_MERIDIEM = /[ \u202F](AM|PM)\./giu;
+/** A path written as a file's URL, in any case and with one slash or more. */
+const FILE_URL = /^file:(?:\/\/)?(?=\/)/iu;
+const URL_START = /^file:\/\//iu;
+
+/** `path` and the other spellings pi tries (1.11.0's dist/core/tools/path-utils.js `forms`). */
+const piForms = (path: string): string[] =>
+  [path, path.replace(UNICODE_SPACES, " ")].flatMap((one) => {
+    const decomposed = one.normalize("NFD");
+    return [
+      one,
+      one.replace(/ (AM|PM)\./giu, "\u202F$1."),
+      decomposed,
+      one.replaceAll("'", "\u2019"),
+      decomposed.replaceAll("'", "\u2019"),
+    ];
+  });
+
+/** A `file://` URL's other spellings, as pi makes them: each name of its path varied alike (`urlForms` there); none for a URL that does not read. */
+const piUrlForms = (href: string): string[] => {
+  const url = URL.parse(href);
+  if (!url) {
+    return [];
+  }
+  let names: string[][];
+  try {
+    names = url.pathname
+      .split("/")
+      .map((name) => piForms(decodeURIComponent(name)));
+  } catch {
+    return [];
+  }
+  return [...names[0].keys()].slice(1).map((form) => {
+    const varied = new URL(url);
+    varied.pathname = names
+      .map((name) => encodeURIComponent(name[form]).replaceAll(/%3A/giu, ":"))
+      .join("/");
+    return varied.href;
+  });
+};
+
+/** What pi reads as a URL: this alone, in lower case. */
+const PI_URL = "file://";
+
+/** Every place pi's `read`, `edit`, `ls`, `find` and `grep` look for `path` (`readCandidates` there, placed by dist/utils/paths.js `resolvePath`). */
+const piLooks = (path: string, cwd: string, home: string): string[] =>
+  (path.startsWith(PI_URL) ? [path, ...piUrlForms(path)] : piForms(path)).map(
+    (form) =>
+      resolve(
+        cwd,
+        form.startsWith(PI_URL) ? fileURLToPath(form) : expandHome(form, home)
+      )
+  );
+
+/** A screenshot's name with either space before its AM or PM, in the whole of `path` and in its last name alone. */
+const meridiemForms = (path: string): string[] =>
+  ["\u202F", " "].flatMap((space) => {
+    const spaced = (text: string): string =>
+      text.replace(BEFORE_MERIDIEM, `${space}$1.`);
+    return [spaced(path), join(dirname(path), spaced(basename(path)))];
+  });
+
+/**
+ * Every place a harness's tools may look for an entry that must be there: pi's
+ * ({@link piLooks}), and Claude Code's of a screenshot's name. OpenCode's
+ * `read` tries the folder's files whose plain spelling is the same, and no
+ * link (2.6.7's tool/plugin/read.ts `alternatePath`: an entry whose type is
+ * `file`), so none that leads elsewhere. Codex tries none, nor does
+ * Antigravity (measured on 1.6.4).
+ */
+const LOOKS: Partial<
+  Record<
+    HarnessKind,
+    (path: string, cwd: string, home: string) => readonly string[]
+  >
+> = {
+  claude: (path, cwd) => meridiemForms(resolve(cwd, path)),
+  pi: piLooks,
+};
+
+/** What a path a tool is handed may name. */
+interface Reading {
+  /** Where a relative one starts. */
+  readonly bases: readonly string[];
+  readonly home: string;
+  /** The tool drops the space around it ({@link Field.trims}). */
+  readonly trims?: boolean;
+  /** Nobody has read how the tool opens it: an MCP server's. */
+  readonly unknown?: boolean;
+}
+
+/**
+ * Every path a tool may open for `path` as written. Read from each agent's
+ * own source, on 2026-12-25: Claude Code 2.1.358, which hands its hook the
+ * path a file tool opens; OpenCode 2.6.7 (file-access.ts `resolvePath`), pi
+ * 1.11.0 (utils/paths.js `resolvePath`) and Codex 0.180.0
+ * (utils/path-uri `join`). Antigravity's is closed, and was measured on
+ * 1.6.4, as Claude Code's `Grep` and `Glob` were on 2.1.358.
+ *
+ * Each of them resolves it as text: `link/../a` is `a`, where the system
+ * climbs from where the link leads, and a slash at the end goes. So it is
+ * judged resolved. Where that is not known it is judged as written too, and
+ * with the space around it dropped. A `file:` URL, which pi (in lower case)
+ * and Antigravity read as the file it names, is judged as that and as a name,
+ * and where it is not known as the path after its start, undecoded, too; `~`,
+ * which some take for the home dir, as that and as a name. Each reading is
+ * one more place to judge, and none stands in for another.
+ */
+export const opened = (
+  path: string,
+  { bases, home, trims, unknown }: Reading
+): string[] => {
+  const texts = (trims || unknown ? [path, path.trim()] : [path]).flatMap(
+    (one) => [
+      one,
+      ...(FILE_URL.test(one) || URL_START.test(one)
+        ? [fileURLToPath(one), ...(unknown ? [one.replace(FILE_URL, "")] : [])]
+        : []),
+    ]
+  );
+  return [
+    ...new Set(
+      texts
+        .flatMap((one) => against(one, bases, home))
+        .flatMap((one) => (unknown ? [one, resolve(one)] : [resolve(one)]))
+    ),
+  ];
+};
+
+/**
+ * The places of {@link LOOKS} with something at them. The tool takes the first
+ * of them, and the judge every one: which is first is never asked, as what a
+ * session puts at one place would hide the next. So a file beside a link out
+ * whose name is another spelling of its own is refused too.
+ */
+const looked = (
+  policy: Policy,
+  harness: HarnessKind,
+  path: string,
+  cwd: string
+): string[] =>
+  [...new Set(LOOKS[harness]?.(path, cwd, policy.home))].filter((place) =>
+    mayStand(policy, place)
+  );
 
 interface Target {
   readonly access: Access;
@@ -1022,32 +1271,41 @@ const targets = (policy: Policy, call: Call): Target[] => {
               strings(input[key]).map((path) => ({ path, access }))
           );
     return paths.flatMap(({ path, access }) =>
-      against(path, [...new Set([call.cwd, policy.clone])], policy.home).map(
-        (resolved): Target =>
-          access === "show"
-            ? { path: resolved, access: "read", shown: isAbsolute(path) }
-            : { path: resolved, access }
+      opened(path, {
+        bases: [...new Set([call.cwd, policy.clone])],
+        home: policy.home,
+        unknown: true,
+      }).map((resolved): Target =>
+        access === "show"
+          ? { path: resolved, access: "read", shown: isAbsolute(path) }
+          : { path: resolved, access }
       )
     );
   }
-  /** Where a path the call names may lie, from `bases`. */
-  const placed = (path: string, bases: readonly string[]): string[] =>
-    spellings(call.harness, path).flatMap((one) =>
-      against(one, bases, policy.home)
-    );
-  const searched =
+  const from = (
+    path: string,
+    { finds, trims }: Pick<Field, "finds" | "trims">,
+    bases: readonly string[] = [call.cwd]
+  ): string[] => [
+    ...opened(path, { bases, home: policy.home, trims }),
+    ...(finds ? looked(policy, call.harness, path, call.cwd) : []),
+  ];
+  const searched = (field: Field): string[] =>
     typeof input.path === "string" && input.path !== ""
-      ? placed(input.path, [call.cwd])
+      ? from(input.path, field)
       : [call.cwd];
   return fields.flatMap((field) => {
     const value = input[field.key];
     if (field.media) {
       return strings(value)
         .filter((source) => !WEB_URL.test(source))
-        .flatMap((source) => placed(source, [call.cwd]))
+        .flatMap((source) => from(source, field))
         .map((resolved) => ({ path: resolved, access: field.access }));
     }
-    if (typeof value !== "string" || value === "") {
+    if (value !== undefined && value !== null && typeof value !== "string") {
+      throw new Error(`its ${field.key} is not text`);
+    }
+    if (!value) {
       if (field.required) {
         throw new Error(`it names no ${field.key}`);
       }
@@ -1057,18 +1315,19 @@ const targets = (policy: Policy, call: Call): Target[] => {
     }
     if (field.patch) {
       return patchPaths(value).flatMap((path) =>
-        against(path, [call.cwd], policy.home).map((resolved) => ({
+        from(path, field).map((resolved) => ({
           path: resolved,
           access: field.access,
         }))
       );
     }
     if (field.glob) {
-      return against(globRoot(value), searched, policy.home).map(
-        (resolved) => ({ path: resolved, access: field.access })
-      );
+      return from(globRoot(value), field, searched(field)).map((resolved) => ({
+        path: resolved,
+        access: field.access,
+      }));
     }
-    return placed(value, [call.cwd]).map((resolved) => ({
+    return from(value, field).map((resolved) => ({
       path: resolved,
       access: field.access,
     }));
@@ -1386,6 +1645,33 @@ const firstUnread = (
     if (unread) {
       return unread;
     }
+  }
+};
+
+/**
+ * Whether anything may stand at `path` as the workspace sees it, a link itself
+ * and not where it leads (`lstat`): everything but ENOENT says so, as a tool
+ * stops at any other failure as it does at an entry (pi's `isAbsence`). In a
+ * view, an entry of the person's folder counts though the delegate may have
+ * removed its folder and made it again, which hides it: the upper marks that
+ * by an attribute Node does not read (overlayfs.rst, "Whiteouts and opaque
+ * directories").
+ */
+const mayStand = (policy: Layered, path: string): boolean => {
+  try {
+    if (policy.folder?.form !== "overlay") {
+      lstatSync(path);
+      return true;
+    }
+    const { missing, real } = resolveHeld(policy, dirname(path));
+    if (missing !== undefined) {
+      return errnoCode(missing) !== "ENOENT";
+    }
+    const next = join(real, basename(path));
+    linkAt(heldAt(policy, next).at, next);
+    return true;
+  } catch (error) {
+    return errnoCode(error) !== "ENOENT";
   }
 };
 
