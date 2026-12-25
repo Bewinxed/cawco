@@ -13,6 +13,9 @@ or {
   JsObjectExpression() as $hit where {
     $filename <: includes "packages/hub/src/",
     $filename <: not includes "packages/hub/src/preview-service.ts",
+    // The words first: the three searches below walk every node of the object,
+    // and cost the hub's source 14 CPU-seconds, more than any other plugin.
+    $hit <: r"[\s\S]*\btoken\b[\s\S]*",
     $hit <: contains or {
       JsShorthandPropertyObjectMember() as $short1 where { $short1 <: r"^address$" },
       JsPropertyObjectMember() as $named1 where { $named1 <: r"^address\s*:[\s\S]*" }

@@ -25,7 +25,7 @@
  * files the switch check reads, the mock-import rule (scripts/lint/no-mock-import.ts)
  * over the same, each with the fixtures that prove it (scripts/lint/fixtures). The
  * files are those git tracks or would track, narrowed to the list
- * `CAWCO_CHECK_FILES` names (one repository path a line) when it is set,
+ * file `CAWCO_CHECK_FILES` holds (one repository path a line) when it is set,
  * and to one part of the repository when `CAWCO_GOLAR_PART` names it
  * (scripts/lint/golar-lint.ts runs the dashboard's and the rest apart).
  *
@@ -33,6 +33,8 @@
  * Bun (auvred/golar#31).
  */
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { basename, dirname } from "node:path";
 import { getEnvironmentData, isMainThread } from "node:worker_threads";
 import "@golar/svelte";
 import { defineConfig } from "golar/unstable";
@@ -99,26 +101,51 @@ const tracked = (...globs: string[]): string[] => [
   ...mockFilesOf(globs),
 ];
 
-const only = process.env.CAWCO_CHECK_FILES?.split("\n").filter(Boolean);
+const LIST = process.env.CAWCO_CHECK_FILES;
+const only = LIST
+  ? new Set(readFileSync(LIST, "utf8").split("\n").filter(Boolean))
+  : undefined;
 /** The part of the repository this run lints (scripts/lint/golar-lint.ts `PARTS`): the dashboard's files, every other one, or every file when unset. */
 const part = process.env.CAWCO_GOLAR_PART;
 const inPart = (path: string): boolean =>
   part === undefined || path.startsWith(DASHBOARD) === (part === "dashboard");
 const within = (paths: string[]): string[] =>
   paths.filter(
-    (path) => (only === undefined || only.includes(path)) && inPart(path)
+    (path) => (only === undefined || only.has(path)) && inPart(path)
   );
 
-/**
- * `path` as a glob that matches only itself: Golar reads its file list as
- * globs, and a route folder such as `(app)` is a glob group. The pattern is
- * tinyglobby's own escapePath for POSIX paths (Golar's globber).
- */
+/** What a file's name may hold that a glob group could read as its own. */
+const NOT_PLAIN = /[^\w.-]/gu;
+
+/** `path` escaped as tinyglobby's own escapePath does for POSIX paths (Golar's globber): a route folder such as `(app)` is a glob group. */
 const literal = (path: string): string =>
   path.replace(
     /(?<!\\)([()[\]{}*?|]|^!|[!+@](?=\()|\\(?![()[\]{}!*+?@|]))/gu,
     "\\$&"
   );
+
+/**
+ * Globs that match exactly `paths`, one a folder (`src/lib/{a.ts,b.svelte}`).
+ * Golar reads its file list as globs, and on each of its four threads tries
+ * every file of the tree against every one: a glob a file made that files
+ * times files, 78 of the 285 CPU-seconds a whole lint took on 2026-12-25.
+ * Within the braces each {@link NOT_PLAIN} character is escaped: picomatch
+ * reads a `+` after `{` as a pattern's, and a route's `+page.svelte` and
+ * every file beside it then match nothing, unsaid.
+ */
+const globsOf = (paths: string[]): string[] => {
+  const folders = new Map<string, string[]>();
+  for (const path of paths) {
+    const folder = dirname(path);
+    const names = folders.get(folder) ?? [];
+    names.push(basename(path).replace(NOT_PLAIN, "\\$&"));
+    folders.set(folder, names);
+  }
+  return [...folders].map(
+    ([folder, names]) =>
+      `${literal(folder)}/${names.length > 1 ? `{${names.join(",")}}` : names[0]}`
+  );
+};
 
 const switched = within(
   tracked(
@@ -208,63 +235,59 @@ export default defineConfig({
   lint: {
     use: [
       {
-        files: [...switched.map(literal), SWITCH_FIXTURES],
+        files: [...globsOf(switched), SWITCH_FIXTURES],
         rules: [switchExhaustiveness],
       },
       {
-        files: [...switched.map(literal), ANY_KEY_FIXTURES],
+        files: [...globsOf(switched), ANY_KEY_FIXTURES],
         rules: [anyKeySaid],
       },
       {
-        files: [...switched.map(literal), MOCK_IMPORT_FIXTURES],
+        files: [...globsOf(switched), MOCK_IMPORT_FIXTURES],
         rules: [noMockImport],
       },
       {
-        files: [...designed.map(literal), DESIGN_FIXTURES],
+        files: [...globsOf(designed), DESIGN_FIXTURES],
         rules: design,
       },
       {
-        files: [
-          ...designed.map(literal),
-          ...words.map(literal),
-          SEPARATOR_FIXTURES,
-        ],
+        files: [...globsOf(designed), ...globsOf(words), SEPARATOR_FIXTURES],
         rules: separators,
       },
       {
-        files: [...scriptSheets.map(literal), SCRIPT_CSS_FIXTURES],
+        files: [...globsOf(scriptSheets), SCRIPT_CSS_FIXTURES],
         rules: scriptCss,
       },
       {
-        files: [...product.map(literal), DEV_HOOK_FIXTURES],
+        files: [...globsOf(product), DEV_HOOK_FIXTURES],
         rules: devHooks,
       },
       {
-        files: [...hubCallers.map(literal), HUB_PATH_FIXTURES],
+        files: [...globsOf(hubCallers), HUB_PATH_FIXTURES],
         rules: [hubPathByHand],
       },
       {
-        files: [...hubCallers.map(literal), FETCH_ALIAS_FIXTURES],
+        files: [...globsOf(hubCallers), FETCH_ALIAS_FIXTURES],
         rules: [noFetchAlias],
       },
       {
-        files: [...paged.map(literal), IMPORT_FIXTURES],
+        files: [...globsOf(paged), IMPORT_FIXTURES],
         rules: [importHandled],
       },
       {
-        files: [...paged.map(literal), PLATFORM_PATCH_FIXTURES],
+        files: [...globsOf(paged), PLATFORM_PATCH_FIXTURES],
         rules: [noPlatformPatch],
       },
       {
-        files: hub.map(literal),
+        files: globsOf(hub),
         rules: [problemKept],
       },
       {
-        files: [...schema.map(literal), CLOSED_TEXT_FIXTURES],
+        files: [...globsOf(schema), CLOSED_TEXT_FIXTURES],
         rules: [closedTextColumn],
       },
       {
-        files: [...designed.map(literal), EDEN_ANSWERS_FIXTURES],
+        files: [...globsOf(designed), EDEN_ANSWERS_FIXTURES],
         rules: [edenAnswersRead],
       },
     ],

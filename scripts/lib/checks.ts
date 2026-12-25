@@ -1,23 +1,18 @@
 /**
- * Checks run at once, each in its own process, each with a time limit: what
- * `bun run check` (check.ts) is made of. What each printed comes out whole
- * when it ends, and the run fails when any one failed, timed out, or could
- * not start. A check with `after` starts only once the check it names has
- * ended, whatever its verdict. A check with `stamp` adds to it when it
- * passes: the key of the inputs it passed on, which check.ts reads to skip
- * it on inputs it passed on (the last few kept).
+ * Checks run at once, each in its own process, each for as long as it works:
+ * what `bun run check` (check.ts) is made of. What each printed comes out
+ * whole when it ends, and the run fails when any one failed, hung, or could
+ * not start. A check is slow by the machine's load as much as by its own
+ * work, so no clock fails one: it has hung once neither it nor anything it
+ * started has written a line or spent CPU time for the fleet's one quiet
+ * spell (core bounded.ts `QUIET_MS`). A starved check still spends some.
+ *
+ * A check with `after` starts only once the check it names has ended,
+ * whatever its verdict. A check with `stamp` adds to it when it passes: the
+ * key of the inputs it passed on, which check.ts reads to skip it on inputs
+ * it passed on (the last few kept).
  */
-import {
-  type Pid,
-  signalGroup,
-  spawnedPid,
-} from "../../packages/core/src/signal";
-
-/** Past this a check is stopped and fails; the slowest takes 143 s at the longest. */
-// @limit measured: the slowest check, packages/hub openapi:check, took 143.3 s at the longest over 26,965 check runs in the fleet's transcripts (2026-07-25 to 2026-11-26); three times the longest
-const TIMEOUT_MS = 430_000;
-/** Grace between asking a timed-out check to stop and killing it. */
-const KILL_GRACE_MS = 5000;
+import { endEveryGroup, runLive } from "../../packages/core/src/run-captured";
 
 export interface Check {
   /** A check, earlier in the list, that ends before this one starts. */
@@ -40,78 +35,43 @@ interface Outcome {
 }
 
 /**
- * Each check runs as its own process group (`detached`: `setsid()`), so a stop
- * reaches everything it started: `bun run` hands the work to a shell and its
- * children, which hold the output pipes open past their parent's end.
+ * Runs `check` as {@link runLive} runs a child: the leader of a process group
+ * of its own that ends whole when it hangs, when it is done, and with this
+ * process, however this one ends.
  */
-const groups = new Set<Pid>();
-
 const run = async (check: Check): Promise<Outcome> => {
   const started = performance.now();
-  const seconds = () => (performance.now() - started) / 1000;
-  let child: ReturnType<typeof Bun.spawn<"ignore", "pipe", "pipe">>;
-  try {
-    child = Bun.spawn(check.argv, {
-      cwd: check.dir,
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-      detached: true,
-      env: { ...process.env, ...check.env },
-    });
-  } catch (error) {
-    return {
-      check,
-      ok: false,
-      why: `did not start: ${error instanceof Error ? error.message : String(error)}`,
-      seconds: seconds(),
-      output: "",
-    };
-  }
-  const pid = spawnedPid(child);
-  if (pid === undefined) {
-    return {
-      check,
-      ok: false,
-      why: "did not start: its spawn made no process",
-      seconds: seconds(),
-      output: "",
-    };
-  }
-  groups.add(pid);
-  let timedOut = false;
-  let grace: ReturnType<typeof setTimeout> | undefined;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    signalGroup(pid, "SIGTERM");
-    grace = setTimeout(() => signalGroup(pid, "SIGKILL"), KILL_GRACE_MS);
-  }, TIMEOUT_MS);
-  const [out, err, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  clearTimeout(timer);
-  clearTimeout(grace);
-  // Whatever the check left running goes with it.
-  signalGroup(pid, "SIGKILL");
-  groups.delete(pid);
-  let why = "ok";
-  if (timedOut) {
-    why = `timed out after ${TIMEOUT_MS / 1000}s`;
-  } else if (code !== 0) {
-    why = `exit ${code}`;
-  }
-  if (why === "ok" && check.stamp) {
-    await keepPass(check.stamp.file, check.stamp.key);
-  }
-  return {
+  const said: string[] = [];
+  const outcome = (why: string, output: string): Outcome => ({
     check,
     ok: why === "ok",
     why,
-    seconds: seconds(),
-    output: `${out}${err}`.trim(),
-  };
+    seconds: (performance.now() - started) / 1000,
+    output: output.trim(),
+  });
+  try {
+    const ran = await runLive(check.argv, {
+      cwd: check.dir,
+      env: { ...process.env, ...check.env },
+      line: (text) => said.push(text),
+    });
+    if (ran.kind === "unanswered") {
+      return outcome(
+        `hung: ${Math.round(ran.after / 1000)}s with no output and no CPU time spent`,
+        said.join("\n")
+      );
+    }
+    const { code, stdout, stderr } = ran.value;
+    if (code === 0 && check.stamp) {
+      await keepPass(check.stamp.file, check.stamp.key);
+    }
+    return outcome(code === 0 ? "ok" : `exit ${code}`, `${stdout}${stderr}`);
+  } catch (error) {
+    return outcome(
+      `did not start: ${error instanceof Error ? error.message : String(error)}`,
+      said.join("\n")
+    );
+  }
 };
 
 /** How many passes a stamp keeps: a change undone finds the pass before it. */
@@ -150,10 +110,8 @@ export const runChecks = async (
 ): Promise<never> => {
   // Out of the terminal's process group, a check no longer hears Ctrl-C itself.
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.on(signal, () => {
-      for (const pid of groups) {
-        signalGroup(pid, "SIGKILL");
-      }
+    process.on(signal, async () => {
+      await endEveryGroup();
       process.exit(130);
     });
   }

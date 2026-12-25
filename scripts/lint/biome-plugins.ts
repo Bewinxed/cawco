@@ -9,8 +9,10 @@
  * nothing. So each plugin runs alone, with Biome's parser settings from
  * biome.jsonc and no other rule, over its own folder of fixtures
  * (scripts/lint/fixtures/biome/<plugin>/), and its findings must be
- * exactly that folder's lines in fixtures/biome/expected.txt. The run fails
- * when:
+ * exactly that folder's lines in fixtures/biome/expected.txt. It runs on the
+ * files its `includes` in biome.jsonc name, and a fixture stands at the path of
+ * the code it stands for, so `includes` too narrow lose a planted mistake.
+ * The run fails when:
  *
  * - a fixture folder names no plugin (a plugin with no folder is not run here);
  * - Biome says a plugin did not load ("Failed to compile the Grit plugin",
@@ -37,12 +39,14 @@ const ROOT = join(import.meta.dir, "../..");
 const FIXTURES = "scripts/lint/fixtures/biome";
 const SPACES = /\s+/u;
 
+/** A plugin as biome.jsonc loads it: its path, or that and the files it runs on. */
+type Loaded = string | { includes?: string[]; path: string };
 interface Config {
   css?: unknown;
   html?: unknown;
   javascript?: unknown;
-  overrides?: { plugins?: string[] }[];
-  plugins?: string[];
+  overrides?: { plugins?: Loaded[] }[];
+  plugins?: Loaded[];
 }
 const config = Bun.JSONC.parse(
   await Bun.file(join(ROOT, "biome.jsonc")).text()
@@ -51,15 +55,18 @@ const plugins = [
   ...(config.plugins ?? []),
   ...(config.overrides ?? []).flatMap((o) => o.plugins ?? []),
 ]
-  .map((path) => basename(path, ".grit"))
-  .filter((plugin) => existsSync(join(ROOT, FIXTURES, plugin)));
+  .map((loaded) =>
+    typeof loaded === "string" ? { path: loaded } : { ...loaded }
+  )
+  .map((loaded) => ({ ...loaded, name: basename(loaded.path, ".grit") }))
+  .filter(({ name }) => existsSync(join(ROOT, FIXTURES, name)));
 
 const problems: string[] = [];
 const folders = readdirSync(join(ROOT, FIXTURES), { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name);
 for (const folder of folders) {
-  if (!plugins.includes(folder)) {
+  if (!plugins.some(({ name }) => name === folder)) {
     problems.push(
       `${FIXTURES}/${folder}/: biome.jsonc loads no ${folder}.grit`
     );
@@ -78,7 +85,10 @@ const scratch = join(
   process.env.TMPDIR ?? tmpdir(),
   `biome-plugins-${process.pid}`
 );
-const run = async (plugin: string): Promise<string[]> => {
+const run = async ({
+  includes,
+  name: plugin,
+}: (typeof plugins)[number]): Promise<string[]> => {
   const dir = join(scratch, plugin);
   mkdirSync(dir, { recursive: true });
   writeFileSync(
@@ -87,7 +97,9 @@ const run = async (plugin: string): Promise<string[]> => {
       root: true,
       vcs: { enabled: false },
       files: { ignoreUnknown: true, includes: ["**"] },
-      plugins: [join(ROOT, "scripts/lint", `${plugin}.grit`)],
+      plugins: [
+        { path: join(ROOT, "scripts/lint", `${plugin}.grit`), includes },
+      ],
       linter: { rules: { preset: "none" } },
       assist: { enabled: false },
       css: config.css,
