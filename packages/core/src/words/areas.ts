@@ -13,7 +13,7 @@ const AREA_SETTING_NAMES = {
   cawMode: "permission mode for Caw",
   cap: "budget",
   onCap: "rule at the budget",
-  decides: "Decision rules",
+  decides: "decision rules",
   types: "delegate types",
 } as const;
 export type AreaSettingName = keyof typeof AREA_SETTING_NAMES;
