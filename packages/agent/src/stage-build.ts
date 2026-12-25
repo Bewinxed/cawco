@@ -1,20 +1,25 @@
 /**
- * A design graph's build as the daemon keeps it (core stage-build.ts): what
- * its stage wrote (stage-host host.ts `buildCanvas`) read back and keyed by
- * content, and what the build read, each file's stamp and content's hash as
- * it stood once the build was done, and the stage host that made it. A build
- * is asked against those as they stand now: a file whose content moved, or
- * that was written while the build ran, makes it stale; one written again as
- * it was (its folder cut again) doesn't. Another host makes it anew too, as
- * its agent next works on it, never as a person opens it. Kept beside the
- * build in the stage's own `.cawco/stage/builds/<artifact>/`, so a look needs
- * no running stage and outlives the daemon.
+ * A design graph's build as the daemon keeps it (core stage-build.ts), in
+ * two places. The build itself, what its stage wrote (stage-host host.ts
+ * `buildCanvas`) read back and keyed by content, stands in the stage's own
+ * `.cawco/stage/builds/<artifact>/` and goes with that folder. What it was
+ * built from ({@link BuildReads}) stands in the state folder of the
+ * workspace or place it was made in, and outlives a place's stage clone:
+ * each file it read, by its place in the folder the session works in, with
+ * its content's hash and its stamp, and the stage host that made it.
+ *
+ * So whether an edit has moved a design is read off that folder alone
+ * ({@link readsMoved}), with no clone cut or brought in step for it. A file
+ * whose content moved, or that was written while the build ran, makes the
+ * build stale; one written again as it was doesn't.
  */
 
 import { createHash } from "node:crypto";
 import { readFile, rm, stat, writeFile } from "node:fs/promises";
-import { join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { makeFolder } from "@cawco/core/folders";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
+import { workspaceStateDir } from "@cawco/core/paths/workspace";
 import { fileStoryRef } from "@cawco/core/stage";
 import type {
   BuiltSize,
@@ -23,19 +28,16 @@ import type {
   CanvasBuildOutput,
   StageBuilt,
 } from "@cawco/core/stage-build";
+import { writeStateFile } from "@cawco/core/state-file";
 import { z } from "zod";
 
 /** A build's folder under its toolchain root (host.ts `BUILDS_DIR`). */
 export const buildFolderOf = (root: string, artifact: string): string =>
   join(root, ".cawco/stage/builds", artifact);
 
-/** What the daemon keeps of a build: the build as the hub keeps it, the states files it was built from, the stage host that made it (stage-host build.ts `stageHostKey`; none in a record kept before it was written), and each file it read with its stamp and its content's hash (none in one kept before that was). */
+/** What the daemon keeps beside a build's files: the build as the hub keeps it. */
 interface BuildRecord {
   built: StageBuilt;
-  files: string[];
-  hashes?: Record<string, string> | undefined;
-  host?: string | undefined;
-  stamps: Record<string, string>;
 }
 
 const RecordSchema = z.object({
@@ -46,11 +48,42 @@ const RecordSchema = z.object({
       "key" in value &&
       "stories" in value
   ),
+});
+
+/** What build `key` was built from: its states files (from the toolchain root), the stage host that made it (stage-host build.ts `stageHostKey`), and each file of the project's it read, from the folder the session works in. */
+interface BuildReads {
+  files: string[];
+  hashes: Record<string, string>;
+  host: string;
+  key: string;
+  stamps: Record<string, string>;
+}
+
+const ReadsSchema: z.ZodType<BuildReads> = z.object({
   files: z.array(z.string()),
-  hashes: z.record(z.string(), z.string()).optional(),
-  host: z.string().optional(),
+  hashes: z.record(z.string(), z.string()),
+  host: z.string(),
+  key: z.string(),
   stamps: z.record(z.string(), z.string()),
 });
+
+/** Where what artifact `artifact`'s build read is kept, for the workspace or place `workspace` it was made in. */
+const readsPath = (workspace: string, artifact: string): string =>
+  join(workspaceStateDir(workspace), "design-builds", `${artifact}.json`);
+
+/** What artifact `artifact`'s last build read, made in `workspace`; null where none is kept. */
+export async function buildReads(
+  workspace: string,
+  artifact: string
+): Promise<BuildReads | null> {
+  try {
+    return ReadsSchema.parse(
+      JSON.parse(await readFile(readsPath(workspace, artifact), "utf8"))
+    );
+  } catch {
+    return null;
+  }
+}
 
 /** Each record's writes one after another, by its path: a read's, which adds to the record it finds, never puts an older build back over a new one's. */
 const recordWrites = makeKeyedLock<string>();
@@ -99,72 +132,104 @@ const contentHash = async (file: string): Promise<string | undefined> => {
 };
 
 /**
- * Whether record `record` still draws states files `files` as they are: the
- * same files, and every file it read holding what it held. A file whose
- * stamp moved is read, and one written again as it was keeps its new stamp
- * in the record, so the next ask reads nothing.
+ * How what a build read (`reads`) stands in `folder`, the one its session
+ * works in: null where it stands as it was read, the same states files and
+ * every file holding what it held; else how it stands now, in a word that is
+ * another once any of it moves again. A file whose stamp moved is read, and
+ * one written again as it was keeps its new stamp, so the next ask reads
+ * nothing.
  */
-export async function recordStands(
-  root: string,
+export async function readsMoved(
+  workspace: string,
   artifact: string,
-  record: BuildRecord,
+  folder: string,
+  reads: BuildReads,
   files: string[]
-): Promise<boolean> {
-  if (
-    record.files.length !== files.length ||
-    record.files.some((one, at) => one !== files[at])
-  ) {
-    return false;
-  }
+): Promise<string | null> {
   const again: Record<string, string> = {};
-  const now = await Promise.all(
-    Object.entries(record.stamps).map(async ([file, was]) => {
+  const moved = await Promise.all(
+    Object.entries(reads.hashes).map(async ([name, held]) => {
+      const file = join(folder, name);
       const stamp = await stampOf(file);
-      if (was !== MOVED && stamp === was) {
-        return true;
+      if (stamp === reads.stamps[name] && stamp !== MOVED) {
+        return [];
       }
-      const held = record.hashes?.[file];
-      if (
-        was === MOVED ||
-        held === undefined ||
-        (await contentHash(file)) !== held
-      ) {
-        return false;
+      const now = await contentHash(file);
+      if (now === held) {
+        again[name] = stamp;
+        return [];
       }
-      again[file] = stamp;
-      return true;
+      return [`${name} ${now ?? MOVED}`];
     })
   );
-  if (!now.every(Boolean)) {
-    return false;
-  }
   if (Object.keys(again).length > 0) {
-    await keepStamps(root, artifact, record.built.key, again);
+    await writeReads(workspace, artifact, {
+      ...reads,
+      stamps: { ...reads.stamps, ...again },
+    });
   }
-  return true;
+  const said = moved.flat();
+  const same =
+    reads.files.length === files.length &&
+    reads.files.every((one, at) => one === files[at]);
+  return said.length === 0 && same ? null : hashOf(...files, ...said);
 }
 
-/** Build `key` of `artifact`'s record given the stamps `again` of files written again as they were; nothing where another build has taken its place. */
-const keepStamps = (
-  root: string,
+const writeReads = (
+  workspace: string,
   artifact: string,
-  key: string,
-  again: Record<string, string>
+  reads: BuildReads
 ): Promise<void> => {
-  const path = recordPath(root, artifact);
+  const path = readsPath(workspace, artifact);
   return recordWrites.run(path, async () => {
-    const record = await buildRecord(root, artifact);
-    if (record?.built.key === key) {
-      await writeFile(
-        path,
-        JSON.stringify({
-          ...record,
-          stamps: { ...record.stamps, ...again },
-        } satisfies BuildRecord)
-      );
-    }
+    await makeFolder(dirname(path));
+    await writeStateFile(path, JSON.stringify(reads));
   });
 };
+
+/** A package's file, or one a tool made: no edit of a session's. */
+const NOT_EDITED = /(?:^|\/)(?:node_modules|\.cawco|\.svelte-kit)\//u;
+
+/**
+ * What build `built` read (`inputs`, absolute, in the tree `tree` its stage
+ * served from) kept for `workspace`: each file that stands in `folder`, the
+ * one its session works in, as the build read it. One written since the
+ * build began (`since`), or that holds something else than the build read, is
+ * kept with no hash, so the next look finds it moved.
+ */
+export async function keepReads(
+  { workspace, artifact }: { artifact: string; workspace: string },
+  { folder, tree }: { folder: string; tree: string },
+  { built, files, host }: { built: StageBuilt; files: string[]; host: string },
+  { inputs, since }: { inputs: string[]; since: number }
+): Promise<void> {
+  const read = await Promise.all(
+    inputs.map(async (input) => {
+      const name = relative(tree, input);
+      if (name.startsWith("..") || NOT_EDITED.test(name)) {
+        return [];
+      }
+      const file = join(folder, name);
+      const [built, here, stamp] = await Promise.all([
+        contentHash(input),
+        contentHash(file),
+        stampOf(file, since),
+      ]);
+      // One the clone alone holds was made there, never edited here.
+      return built === undefined || here === undefined
+        ? []
+        : [{ hash: stamp === MOVED || here !== built ? "" : built, name, stamp }];
+    })
+  );
+  const kept = read.flat();
+  await writeReads(workspace, artifact, {
+    files,
+    hashes: Object.fromEntries(kept.map((one) => [one.name, one.hash])),
+    host,
+    key: built.key,
+    stamps: Object.fromEntries(kept.map((one) => [one.name, one.stamp])),
+  });
+}
 
 /** sha256 of `parts`, hex: the first 16 characters name a key, enough for a build's files. */
 const hashOf = (...parts: string[]): string => {
@@ -198,7 +263,7 @@ const sizesKept = (
 
 /**
  * The build its stage, of host `host`, answered (`output`, written into
- * `folder`'s `out/` since `startedAt`), keyed by content and kept with what it read: the
+ * `folder`'s `out/`), keyed by content and kept: the
  * whole build's key, and each story's (the host, the content of the files
  * every story stands on and of its own), so a story whose code didn't
  * change keeps its key and its Previews stay as they are. The page's own
@@ -207,10 +272,8 @@ const sizesKept = (
 export async function keepBuild(
   root: string,
   artifact: string,
-  files: string[],
   host: string,
   output: CanvasBuildOutput,
-  startedAt: number,
   ms: number,
   /** The build this one takes the place of: a story whose key didn't move keeps its size. */
   before: StageBuilt | undefined
@@ -263,32 +326,9 @@ export async function keepBuild(
     stories,
     widths: output.widths,
   };
-  const stamps = Object.fromEntries(
-    await Promise.all(
-      output.inputs.map(
-        async (file) => [file, await stampOf(file, startedAt)] as const
-      )
-    )
-  );
-  const hashes = Object.fromEntries(
-    await Promise.all(
-      output.inputs.map(
-        async (file) => [file, (await contentHash(file)) ?? ""] as const
-      )
-    )
-  );
   const path = recordPath(root, artifact);
   await recordWrites.run(path, () =>
-    writeFile(
-      path,
-      JSON.stringify({
-        built,
-        files,
-        hashes,
-        host,
-        stamps,
-      } satisfies BuildRecord)
-    )
+    writeFile(path, JSON.stringify({ built } satisfies BuildRecord))
   );
   return built;
 }
@@ -324,6 +364,16 @@ export async function builtFiles(
 
 /** A build's folder name, as the stage takes one (host.ts `BUILD_NAME`): an artifact's id, nothing that leaves the builds folder. */
 const BUILD_NAME = /^[\w-]{1,64}$/u;
+
+/** What artifact `artifact`'s build read let go, made in `workspace`. */
+export async function dropReads(
+  workspace: string,
+  artifact: string
+): Promise<void> {
+  if (BUILD_NAME.test(artifact)) {
+    await rm(readsPath(workspace, artifact), { force: true });
+  }
+}
 
 /** Artifact `artifact`'s build at toolchain root `root` removed, its record with it; whether one stood. */
 export async function dropBuild(

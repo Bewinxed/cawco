@@ -102,7 +102,7 @@ export interface StageBuild {
   files: string[];
   /** The key of the build the hub holds; none when it holds none. */
   have?: string;
-  /** A view's look, which builds nothing: whether build `have` still draws the design's files as they are, or an edit has `moved` one of them. */
+  /** A view's look, which builds nothing: whether build `have` still draws the design's files as they are, or they have `moved`. */
   look?: true;
   /** Asks build `have` with these of its stories (`file:Story`) read at rest: drawn now where they aren't yet ({@link storiesUnread}), and the build answered with what each read came to ({@link StageBuilt} `sizes`, `unreadable`); `fresh` where another build stands on its machine. */
   read?: string[];
@@ -223,8 +223,9 @@ export type BuiltWidths = Record<string, Record<string, number | null>>;
 export type BuiltStories = Record<string, Record<string, string>>;
 
 /**
- * What {@link STAGE_BUILD} answers: the hub's build still stands, an edit
- * has moved what it was built from (a `look`'s answer alone), a new one, why none could be made (`routeless`: its toolchain has no build
+ * What {@link STAGE_BUILD} answers: the hub's build still stands, its files
+ * have `moved` from what it was built from (a `look`'s answer alone, naming
+ * how they stand now, so two looks that differ had an edit between them), a new one, why none could be made (`routeless`: its toolchain has no build
  * route, so none ever is, and its live graph is the one view of it), or
  * that its tree no longer stands on the
  * machine (`gone`: its workspace or stage clone retired), which a look
@@ -233,7 +234,7 @@ export type BuiltStories = Record<string, Record<string, string>>;
  */
 export type StageBuildAnswer =
   | { fresh: true }
-  | { moved: true }
+  | { moved: string }
   | { built: StageBuilt }
   | { failed: string; routeless?: true }
   | { gone: string };

@@ -124,7 +124,7 @@ export interface ArtifactView extends ArtifactChoices {
   seen: ReadonlySet<string>;
   /** The session that heard the last Send (`meta.sentTo`, core held-sends.ts); null when the hub kept no word of it. */
   sentTo: SentTo | null;
-  /** The build a design graph is drawn from, and whether an edit has moved it (core doc-meta.ts `graph`); null for one its stage alone draws. */
+  /** The build a design graph is drawn from, and when an edit last moved it (core doc-meta.ts `graph`); null for one its stage alone draws. */
   graph: DocMeta["graph"] | null;
   /** A sheet's stage, as the hub keeps it (live components): its status and the errors in the modules the sheet imports. */
   stage: StageState | null;

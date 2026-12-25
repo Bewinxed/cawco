@@ -597,7 +597,7 @@ export const StageBuiltSchema = z.object({
 /** What the daemon answers a build: the hub's still stands, a new one, or why none could be made. */
 const StageBuildAnswerSchema: z.ZodType<StageBuildAnswer> = z.union([
   z.object({ fresh: z.literal(true) }),
-  z.object({ moved: z.literal(true) }),
+  z.object({ moved: z.string() }),
   z.object({ built: StageBuiltSchema }),
   z.object({ failed: z.string(), routeless: z.literal(true).optional() }),
   z.object({ gone: z.string() }),
