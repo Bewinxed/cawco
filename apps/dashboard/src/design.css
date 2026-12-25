@@ -250,6 +250,14 @@
   initial-value: 0px;
 }
 
+/* The tray row's part of that room (`folds-tray-room`): a length, so it can
+   fold, and the body's own, so what inherits is the clearance alone. */
+@property --tray-room {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* A skeleton bone's step in reading order, and the first step on screen
    when its content lands (SkeletonOf): the hand-over's delay counts them. */
 @property --sketch-at {
@@ -1402,6 +1410,16 @@
    `--head-room`), as a scroll view's content inset clears a bar. */
 @utility clears-bar-float {
   --head-room: var(--spacing-bar-float);
+}
+/* The strip before a transcript's first row: that room, or the hub's band's
+   where it reaches further down (Transcript, `--band-room`). */
+@utility clears-head {
+  padding-top: max(var(--head-room, 0px), var(--band-room, 0px));
+}
+/* As tall as its scroller and what the band adds to that strip: the least a
+   transcript under the band scrolls by, however short. */
+@utility reaches-past-band {
+  block-size: calc(100% + var(--band-room) - var(--head-room, 0px));
 }
 /* What stands in that conversation's place and scrolls under no glass (an
    empty or a failed state, a project's page): whole under the glass's row, so
@@ -4799,6 +4817,28 @@
     }
     &:has(> [data-slot="fold"][inert]) {
       transition-duration: var(--duration-base);
+    }
+  }
+}
+/* The room a pane's transcript keeps for the composer's tray row
+   (`--tray-room`, SessionPane), taken while something stands in it. With
+   `data-tray-folds` it opens and shuts on the fold's own clock, as the chip
+   in the row does (Composer, `Unfold`). The body stands clear of the keyboard
+   too (`data-safe-bottom`, above), whose fall it goes on easing and whose
+   rise it takes at once. */
+@utility folds-tray-room {
+  --tray-room: 0px;
+  &[data-tray-stands] {
+    --tray-room: var(--tray-row);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &[data-tray-folds]:not([data-keyboard-rise]) {
+      transition:
+        --tray-room var(--duration-base) var(--ease-out),
+        --safe-bottom var(--duration-keyboard) var(--ease-keyboard);
+    }
+    &[data-tray-folds][data-tray-stands]:not([data-keyboard-rise]) {
+      transition-duration: var(--duration-slow), var(--duration-keyboard);
     }
   }
 }

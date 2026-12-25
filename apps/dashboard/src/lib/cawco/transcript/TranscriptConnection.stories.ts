@@ -6,6 +6,7 @@
  * again). `from` and `play` are the move into a state; its `beforeEach`
  * stands the page there, for the state read at rest.
  */
+import { detach } from "@cawco/core/detach";
 import type { UserQuestion } from "@cawco/core/session-messages";
 import { MINUTE_MS } from "@cawco/core/time";
 import ConnectionLive from "./connection-live.svelte";
@@ -271,6 +272,19 @@ export const PageTooOld = {
   play: by((hub) => hub.outgrowsPage()),
 };
 
+/** I scrolled up to where it starts, and its first lines stand clear of what the page says. */
+export const PageTooOldAtTheStart = {
+  beforeEach: stands(async (hub) => {
+    await hub.read();
+    await hub.updates();
+    await hub.outgrowsPage();
+    // Once the story is drawn, which this comes before.
+    detach(hub.scrollsToStart(), "the person scrolls to the start");
+  }),
+  from: "PageTooOld",
+  play: by((hub) => hub.scrollsToStart(), 1200),
+};
+
 /* --- Its machine goes, the hub still there ------------------------------- */
 
 /** The machine it runs on went off: nothing I send reaches it. */
@@ -293,6 +307,13 @@ export const Asked = {
   }),
   from: "Open",
   play: by((hub) => hub.asks(QUESTION)),
+};
+
+/** I answered it from my phone, and nothing waits on me here. */
+export const Answered = {
+  beforeEach: stands(),
+  from: "Asked",
+  play: by((hub) => hub.answered()),
 };
 
 /** The hub went while its question stood: my answer has nowhere to go yet. */

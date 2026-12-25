@@ -13,7 +13,6 @@
   import { Virtualizer } from "virtua/svelte";
   import { describeTool } from "#lib/components/features/tool-cards/descriptors.js";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -40,16 +39,14 @@
   import {
     faultMessage,
     readOlderPage,
-    readTranscript,
     reconnectingNow,
-    waitsForHub,
   } from "../stores/transcript-reads.svelte";
   import { provideTurnSession } from "../stores/turns.svelte";
   import { provideBlockSources } from "../views/openui/block-media";
   import AccountMoveDivider from "./AccountMoveDivider.svelte";
   import { ArrivalLedger } from "./arrival-ledger.svelte";
   import { provideLedger, type Ticket } from "./arrivals.svelte";
-  import Behind from "./Behind.svelte";
+  import { BandRoom } from "./band-room.svelte";
   import { transcriptSources } from "./block-sources";
   import CatchUp from "./CatchUp.svelte";
   import CompactionDivider from "./CompactionDivider.svelte";
@@ -411,14 +408,14 @@
   /** Turns of the skeleton in the room, from its foot up. */
   const OLDER_TURNS = 3;
   /**
-   * The drawn height of the lines that stand in the dock until something
-   * lands (the not-caught-up line, the open-at line), px: added to the foot,
-   * so at the tail the last row ends over them, never under them. The dock
+   * The drawn height of the line that stands in the dock until a record
+   * sought lands (the open-at line), px: added to the foot,
+   * so at the tail the last row ends over it, never under it. The dock
    * floats at no height in the flow, and its column hangs up from the foot's
    * top (a long list) or from the end of the content (a list shorter than
    * its view, where the sticky box rests in its own place): with no room
    * of its own, a line there covered the newest rows and their presses (a
-   * failed send's Retry under the not-caught-up line, host run 41f12701).
+   * failed send's Retry, host run 41f12701).
    * The foot growing is the composer's room growing (`ListWhole`'s foot
    * observer): a view at the tail follows it, a view elsewhere keeps its
    * place.
@@ -455,6 +452,8 @@
   const seek = new RecordSeek(host);
 
   const older = new OlderPages(host);
+
+  const bandRoom = new BandRoom(host);
 
   const landing = new ListLanding(host);
 
@@ -813,8 +812,9 @@
        row the reader already had. -->
   <div
     data-shown={shown || undefined}
-    class="relative isolate not-data-shown:invisible pt-(--head-room,0px) has-data-retry:pb-groups"
+    class="relative isolate not-data-shown:invisible clears-head has-data-retry:pb-groups"
     style:--head-room={headRoom}
+    style:--band-room="{bandRoom.height}px"
     bind:this={pin.headStrip}
     {@attach older.keepPlace}
   >
@@ -1011,6 +1011,17 @@
       ></span
     >
   </div>
+  {#if bandRoom.height > 0}
+    <!-- The hub's band stands over the first lines: a conversation shorter
+         than its view can be scrolled by what the band adds over them, past
+         the room a floating bar had there already. -->
+    <div
+      aria-hidden="true"
+      class="invisible absolute top-0 reaches-past-band w-px pointer-events-none"
+      style:--head-room={headRoom}
+      style:--band-room="{bandRoom.height}px"
+    ></div>
+  {/if}
   <!-- Floating above the composer column, at zero height in the flow, so
        nothing here coming or going moves a row: the catch-up, from the switch
        until it has appended, and — scrolled away from the tail — the way back.
@@ -1024,7 +1035,7 @@
        scrollport's foot, so the foot room is counted once. Over the pane's
        foot fade (FootFade), which only the rows pass under. A column hung
        up from the foot: what overflows its zero height goes up, the pills
-       at the bottom and the not-caught-up line over them. -->
+       at the bottom and the line of a record sought over them. -->
   <div
     data-slot="dock"
     class="sticky z-2 bottom-transcript-dock-bottom h-0 flex flex-col justify-box-end items-center pointer-events-none"
@@ -1048,27 +1059,11 @@
       class="self-stretch flex flex-col items-center gap-items"
       {@attach measureDockRoom}
     >
-      <!-- The line over the pills, as on iOS: a phone gives it the whole width.
-           A machine away is said by the connection wave and the slot over
-           the composer (pane-said.svelte.ts); a read that failed is said here. -->
-      {#if region.behind && region.behind.reason !== "offline" && !waitsForHub(region.behind, session.loading)}
-        <!-- It unfolds up off the composer and folds back down onto it, so
-             the room the foot keeps for it, and the rows at the tail over
-             it, go with it frame by frame. -->
-        <Unfold class="max-w-full"
-          ><Behind
-            fault={region.behind}
-            floating
-            onretry={() => readTranscript(session.instanceId, "retry")}
-          /></Unfold
-        >
-      {/if}
       <!-- The record sought: still being read back to, not here, or not
            answered for, with Try again, until the reader moves on. Heard once
            through the polite region above (`arrived`), so this line is no
            live region itself. -->
       {#if seek.words}
-        <!-- The dock's raised line, as the not-caught-up line floats (Behind). -->
         <p
           class={elevatedVariants({
             look: "note",

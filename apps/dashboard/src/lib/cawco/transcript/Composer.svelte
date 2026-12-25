@@ -1507,23 +1507,33 @@
         />
       {/key}
     {/if}
-    {#if planRing}
-      <!-- The plan's chip (and before it, while anything waits on the
+    <!-- The plan's chip (and before it, while anything waits on the
            person, the chip of what waits: waiting/WaitingChip), at the tray
            row's trailing end, standing on the tray's line: the step off the
            panel. What they open (PlanPane, WaitingCard) grows out of the
            pill as a card on the stack, the row riding on its top; only the
            chips take the pointer. The slot is the `tray` container its
-           chips fold their words by. -->
-      <div
-        data-slot="progress-slot"
-        class="@container/tray pointer-events-none absolute inset-x-0 bottom-0 z-1 flex h-tray-row items-end justify-end pb-items"
-      >
-        <div class="pointer-events-auto flex items-end gap-items">
-          {@render planRing()}
+           chips fold their words by. The first chip to come unfolds up off
+           the panel and the last one to go folds back onto it, with the room
+           the transcript keeps for them (design.css `folds-tray-room`), so no
+           word is ever under one. Another conversation's chips stand at once
+           (keyed): they came while it was away. -->
+    {#key showing}
+      {#if planRing}
+        <div
+          data-slot="progress-slot"
+          class="@container/tray pointer-events-none absolute inset-x-0 bottom-0 z-1"
+        >
+          <Unfold
+            ><div class="flex h-tray-row items-end justify-end pb-items">
+              <div class="pointer-events-auto flex items-end gap-items">
+                {@render planRing()}
+              </div>
+            </div></Unfold
+          >
         </div>
-      </div>
-    {/if}
+      {/if}
+    {/key}
   </div>
   <!-- Everything in the composer takes the pointer; the composer itself, and
        the canvas's box, do not. -->
@@ -1925,15 +1935,19 @@
                composer's other rows grow (`Unfold`) and folds away once the
                hub is back; with less motion it fades in place, and the
                glyph holds its rest frame. A live region, so the state is
-               heard. -->
+               heard. Rows that could not be caught up are said here too,
+               the way to try again right after the words. -->
           <Unfold
             class="basis-full"
             onoutroend={() => {
               saidHeld = null;
             }}
-            ><div data-slot="connection" class="flex min-w-0">
+            ><div
+              data-slot="connection"
+              class="flex min-w-0 items-center gap-items"
+            >
               <p
-                class="m-0 flex min-h-row-compact w-full min-w-0 items-center mark-inside type-label text-tx-2"
+                class="m-0 flex min-h-row-compact min-w-0 items-center mark-inside type-label text-tx-2"
                 role="status"
               >
                 <LiveDot size="md" status={saidHeld.status} />
@@ -1941,6 +1955,15 @@
                   ><MorphText text={saidHeld.words} /></span
                 >
               </p>
+              {#if saidHeld.again}
+                <Button
+                  class="flex-none"
+                  onclick={saidHeld.again}
+                  pad="none"
+                  size="xs"
+                  variant="link">{commonWords.tryAgain}</Button
+                >
+              {/if}
             </div></Unfold
           >
         {/if}

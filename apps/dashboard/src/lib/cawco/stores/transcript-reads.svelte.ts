@@ -595,8 +595,8 @@ async function readBackToMeet(
 /**
  * Why a read failed, where the view says it: over rows held, they stay where
  * the reader has them and the view is behind ({@link SessionState.behind}):
- * the line over them says why, with its way back (transcript/Behind.svelte),
- * never a toast (DESIGN.md, The Work Outlives Its Surface Rule); with nothing
+ * the composer's connection row says so, with its way back (pane-said.svelte.ts
+ * `notCaughtUp`), never a toast (DESIGN.md, The Work Outlives Its Surface Rule); with nothing
  * held, the pane says why in their place. A read the hub failed is read again on {@link READ_AGAIN_MS}; one
  * that found the machine offline waits for it ({@link readBehind}), unless
  * the hub already lists that machine online: then the machine list has

@@ -63,6 +63,7 @@
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
   import { IconRefresh } from "#lib/icons.js";
+  import { frameSize } from "#lib/platform/frame-observer.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { browser } from "$app/env";
@@ -72,6 +73,7 @@
     hubSocketUrl,
     reconnectNow,
   } from "./hub/socket.svelte";
+  import { hubBand } from "./hub-band.svelte";
   import { reloadedFor } from "./reload.svelte";
   import { newerBuild } from "./served-build.svelte";
 
@@ -187,6 +189,26 @@
       return { kind: fault };
     }
     return back ? { kind: "back", updated: back.updated } : null;
+  });
+
+  /** The band's foot at rest, px from the window's top: as laid out, whatever its slide has it drawn at. */
+  let foot = $state(0);
+  let slot = $state<HTMLElement>();
+  const measureFoot = frameSize(
+    (node: HTMLElement) =>
+      (slot?.getBoundingClientRect().top ?? 0) +
+      node.offsetTop +
+      node.offsetHeight,
+    (value) => {
+      foot = value;
+    }
+  );
+  // What scrolls under it keeps that much clear (hub-band.svelte.ts).
+  $effect(() => {
+    hubBand.foot = band ? foot : null;
+    return () => {
+      hubBand.foot = null;
+    };
   });
 
   /** The last state shown: the band keeps its words while it leaves. */
@@ -319,6 +341,7 @@
      bar's foot, which is the column's top where the bar stands in flow over
      it, and `--bar-over` down it where the bar floats (Shell). -->
 <div
+  bind:this={slot}
   data-slot="hub-band-slot"
   class="pointer-events-none relative top-bar-over z-(--layer-band) h-0 flex-none @container/hub-band"
 >
@@ -362,6 +385,7 @@
         inert={!band}
         style:--band-air="var(--spacing-items)"
         {@attach morph()}
+        {@attach measureFoot}
       >
         <!-- The sentence morphs as a paragraph (`wrap`): its countdown ticks
              each second, and a morph on one line would fold a phone's two
