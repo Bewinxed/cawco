@@ -9817,8 +9817,10 @@ export const createServer = (
     pauses: (projectId) => caps.pauses(projectId),
     // A session already ended, or stopped with no process on its machine's
     // last custody reading, has nothing to confirm its stop: its stop is
-    // stored and the end returns at once. A session with a process is
-    // stopped and waited on while its machine holds the stop.
+    // stored and the end returns at once, as it does for a machine that is
+    // away, on which nothing of its workspace is cleared either. Any other is
+    // stopped and waited on while its machine holds the stop: one whose
+    // machine cannot read its custody may have a process.
     end: async (instanceId) => {
       const row = db.ownedInstance(instanceId);
       if (!row) {
@@ -9832,7 +9834,8 @@ export const createServer = (
       }
       if (
         OVER_STATUSES.has(row.status) &&
-        !lifecycle.holds(row.machineId, instanceId)
+        (!registry.agent(row.machineId) ||
+          lifecycle.ruledOut(row.machineId, instanceId))
       ) {
         oweStop(instanceId, ITEM_OVER);
         return;
