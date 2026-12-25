@@ -76,6 +76,7 @@ import {
   snapshotTree,
   type TreeSnapshot,
 } from "./tree-snapshot";
+import type { UiMocksMoments } from "./ui-mocks-moments";
 import { isLive, type Parent, verifierParent } from "./work-item-state";
 import type { WorkItemRequest, WorkItems } from "./work-items";
 
@@ -124,6 +125,8 @@ export interface AcceptanceCheckDeps {
   /** Moves the worker's task again once a round on the landed work is judged (dispatch.ts `settle`). */
   readonly settle: (item: WorkItemRow) => void;
   readonly tasks: Pick<Tasks, "comment" | "get">;
+  /** The mock files of the work it judges, which no commit and no patch has (ui-mocks-moments.ts). */
+  readonly uiMocks: Pick<UiMocksMoments, "changeWords" | "handOn">;
   readonly workItems: {
     finishItem: (
       instanceId: string,
@@ -328,7 +331,7 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
       `${REVIEWER_BRIEF} for project “${project}”. A worker session says it has met every acceptance criterion of ${task.id} “${task.title}”. Before its work lands, you judge whether its whole change does. You never edit or fix the work: you judge, and the worker fixes.`,
       `## The task\n\n${task.description.trim() || "(no description)"}\n\nAcceptance criteria:\n\n${listed(criteria)}`,
       `## What the worker was asked\n\nIts brief:\n\n${asked}${later ? `\n\nWhat the session that asked wrote it since, oldest first:\n\n${later}` : ""}`,
-      `## The change\n\nThe worker's work sits on commit ${at.head}, on top of origin/${workspace.base}; its objects are in your clone, which is checked out at it, detached. ${setUp}${landedBefore(item)}`,
+      `## The change\n\nThe worker's work sits on commit ${at.head}, on top of origin/${workspace.base}; its objects are in your clone, which is checked out at it, detached. ${setUp}${at.mocks && ` ${at.mocks}`}${landedBefore(item)}`,
       `## How\n\nForm your own findings first, from the change itself: for each criterion, read the code it touches and run what proves it (the task's checks, and the build, lint and type check the repository's instructions name). Only then read the worker's evidence at the end of this brief, and test each claim in it against what you found. A criterion is met when the change makes it true now. Not met: say what is wrong and where (a file and line, a command and its output). Not shown yet: only when nothing but the landed work can show it (a release, a deploy, a live service), saying what will show it.`,
       `## Your answer\n\nCall acceptance_verdict once: every criterion word for word, each with \`met\` (true, false, or "not shown yet") and its note, and a summary. Then end your turn. When one is not met, the worker fixes it, and its next hand-in comes to you as a message: judge that round the same way. When one is not shown yet, a message asks you to check it once the work lands. The hub finishes your item.`,
       `## The worker's evidence (read last)\n\n${evidenceOf(item, submission)}`,
@@ -343,14 +346,14 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
     base: string,
     since: Date,
     submission: WorkItemSubmission,
-    patched: boolean
+    { mocks, patch }: Pick<TreeSnapshot, "mocks" | "patch">
   ): string => {
     const later = askerSaid(item, since);
-    const setUp = patched
+    const setUp = patch
       ? `Its whole change is now one patch from the commit your clone was cut at: run \`git checkout --quiet --force ${base} -- . && git clean -fdq && git apply --binary "$TMPDIR/inputs/${patchName(round)}"\`.`
       : `Its tree is now the commit your clone was cut at, ${base}: run \`git checkout --quiet --force ${base} -- . && git clean -fdq\`.`;
     return [
-      `Round ${round} of the acceptance check of ${taskId}: the worker fixed what you found and handed in again. ${setUp}${landedBefore(item)}`,
+      `Round ${round} of the acceptance check of ${taskId}: the worker fixed what you found and handed in again. ${setUp}${mocks && ` ${mocks}`}${landedBefore(item)}`,
       ...(later
         ? [
             `What the session that asked wrote it since, oldest first:\n\n${later}`,
@@ -485,6 +488,8 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
         return `Your change could not be handed to the acceptance check: ${unhanded.response.detail}. Call finish_item again.`;
       }
     }
+    // Its mock files are in no patch, and its clone has the last round's.
+    await deps.uiMocks.handOn(reviewer.workspaceId, subject.workspace.id);
     db.acceptanceChecks.put({
       ...roundRow(item, member, at, latest.base, submission),
       checkerItemId: reviewer.id,
@@ -498,7 +503,7 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
         latest.base,
         latest.createdAt,
         submission,
-        at.patch !== null
+        at
       )
     );
     return checking(item, member, count);
@@ -715,7 +720,10 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
       deps.run,
       subject.workspace,
       patchName(count),
-      reviewer && latest ? { against: latest.base } : {}
+      {
+        mocks: deps.uiMocks.changeWords,
+        ...(reviewer && latest ? { against: latest.base } : {}),
+      }
     );
     try {
       const same = latest?.tree === at.tree && latest.landedSha === null;

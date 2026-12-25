@@ -48,6 +48,8 @@ export interface MergeDeps {
   /** Tells every dashboard the projects changed. */
   readonly projectsChanged: () => void;
   readonly tasks: Pick<Tasks, "adopt" | "stages">;
+  /** A duplicate's mock files are the kept project's now (ui-mocks.ts `folded`). */
+  readonly uiMocksFolded: (from: string, into: string) => Promise<void>;
 }
 
 const log = (line: string): void => console.log(`[project-merge] ${line}`);
@@ -304,6 +306,7 @@ const fold = async (
     }
     deps.folderMoved();
   }
+  await deps.uiMocksFolded(dup.id, keep.id);
   log(
     `${dup.name} (${dup.id}) folded into ${keep.name} (${keep.id}), one repository ${shared}: ${ids.size} task(s), ${folder.others.length} other file(s), ${moved.places} place(s), ${moved.sessions} session(s), ${moved.workItems} work item(s).`
   );

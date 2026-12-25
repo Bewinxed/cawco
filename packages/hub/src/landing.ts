@@ -39,6 +39,12 @@
  * machine open the pull or merge request through its origin's forge adapter
  * (landing-run.ts `pullRequestFor`, agent forges/).
  *
+ * A project whose git keeps no mock files has them land with the commits
+ * they were made for ({@link LandingDeps.mocks}, ui-mocks.ts): merged with
+ * what the branch's hold as the rebase puts the commits on top of it, a
+ * conflict going back to the delegate as a rebase's does, and joined to them
+ * in the turn, right after the push.
+ *
  * Every commit either landing puts on origin carries one `Agent-Logs-Url`
  * trailer, the link to the session that made it at the moment it was made
  * ({@link LandingDeps.logsUrl}, {@link stampCommand}): the key GitHub's Copilot coding agent writes ("the
@@ -68,6 +74,7 @@ import {
 import { Cause, Duration, Effect, Schedule, Schema } from "effect";
 import type { HubLifetimeShape } from "./lifetime";
 import { CommandStopped, WouldWait } from "./machine-pause";
+import type { LandingMocks, UiMocksConflict } from "./ui-mocks";
 
 /**
  * Why git turned a landing down: the step it was on, the end of what git
@@ -108,7 +115,15 @@ interface Stopped {
  * the branch's commit its commits were rebased onto.
  */
 export type LandingOutcome =
-  | { kind: "landed"; sha: string; onto: string; rebased: boolean }
+  | {
+      kind: "landed";
+      /** Its mock files met another landing's after its commits were pushed: they are not on the branch yet. */
+      mocks?: UiMocksConflict;
+      sha: string;
+      onto: string;
+      rebased: boolean;
+    }
+  | ({ kind: "mocks" } & UiMocksConflict)
   | { kind: "nothing" }
   | { kind: "no-remote" }
   | Stopped
@@ -133,6 +148,8 @@ export interface LandingDeps {
    * stamped on each as its `Agent-Logs-Url` trailer ({@link stampCommand}).
    */
   logsUrl: string;
+  /** The workspace's mock files, landing with its commits. */
+  mocks?: Pick<LandingMocks, "join" | "merge" | "pushing">;
   /**
    * The landing stepped out of its turn to rebase again: the words of what
    * a command there would have waited for.
@@ -809,6 +826,11 @@ async function onBase(
       return checked;
     }
   }
+  // The tree holds the commits as they will land: its mock files too.
+  const met = await deps.mocks?.merge(onto.stdout.trim());
+  if (met) {
+    return { kind: "mocks", ...met };
+  }
   return {
     kind: "on-base",
     head,
@@ -961,6 +983,7 @@ async function attempt(
     return { kind: "stopped" };
   }
   const { head: after, onto, rebased } = onTop;
+  await deps.mocks?.pushing(after);
   let landed = false;
   const pushed = await triedOnFault(
     deps.lifetime,
@@ -983,7 +1006,15 @@ async function attempt(
     deps.stopped
   );
   if (landed) {
-    return { kind: "landed", sha: after, onto, rebased };
+    // In the turn, so the next landing's merge reads them.
+    const met = await deps.mocks?.join(after);
+    return {
+      kind: "landed",
+      sha: after,
+      onto,
+      rebased,
+      ...(met ? { mocks: met } : {}),
+    };
   }
   if (pushed.exitCode === CUT_OFF) {
     return cutOff(pushed, base, after);

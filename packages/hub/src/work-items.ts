@@ -5554,7 +5554,19 @@ export const createWorkItems = ({
         `git in workspace ${shortId(workspace.id)} on ${machineName(db, workspace.machineId)} said: ${(read.stderr || read.stdout).trim() || `exit ${read.exitCode}`}`
       );
     }
-    return counts.some((count) => count > 0);
+    if (counts.some((count) => count > 0)) {
+      return true;
+    }
+    // Its mock files, which no commit and no status names.
+    await forLandings.uiMocks.save(workspace.machineId, {
+      id: workspace.id,
+      path: workspace.path,
+      projectId: item.projectId,
+    });
+    return await forLandings.uiMocks.unlanded(item.projectId, workspace.id, {
+      branch: workspace.base,
+      itemId: item.id,
+    });
   };
 
   /**

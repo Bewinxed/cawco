@@ -252,6 +252,7 @@ import type { Triggers } from "./triggers";
 import type { turnState } from "./turn-state";
 import type { turnUsageOf } from "./turn-usage";
 import type { TypeProposals } from "./type-proposals";
+import type { UiMocksMoments } from "./ui-mocks-moments";
 import type { UsabilityFeedback } from "./usability-feedback";
 import type { UsageCounter } from "./usage-count";
 import type { WelcomeConverge } from "./welcome-converge";
@@ -1508,6 +1509,8 @@ export interface ClosureContext {
   typeSettingsOf: (
     row: Pick<InstanceRow, "delegateType" | "delegateTypeProject">
   ) => Pick<SpawnPayload, "delegateType" | "denyTools" | "useInstead">;
+  /** When mock files pass between their trees and the hub (ui-mocks-moments.ts). */
+  uiMocksMoments: UiMocksMoments;
   unansweredError: (
     machineId: string,
     answer: Unanswered,

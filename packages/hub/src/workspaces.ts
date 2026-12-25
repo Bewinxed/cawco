@@ -24,6 +24,7 @@ import {
 import { WorkspaceCheckoutSchema } from "@cawco/core/stored-shapes";
 import { MINUTE_MS } from "@cawco/core/time";
 import { carryWords, type FolderCopy } from "@cawco/core/words/carry";
+import { uiMocksWords } from "@cawco/core/words/ui-mocks";
 import { workWords } from "@cawco/core/words/work";
 import { holdingWords, sizeWords } from "@cawco/core/words/workspace-holding";
 import { isWorkspaceNeedsRefusal } from "@cawco/core/words/workspace-needs";
@@ -96,6 +97,7 @@ import {
 } from "./project-folder";
 import { isProblem } from "./refusal";
 import { createSettleTries } from "./settle-tries";
+import type { UiMocks } from "./ui-mocks";
 import { LIVE } from "./work-item-state";
 
 /**
@@ -489,6 +491,8 @@ export interface WorkspacesHub {
     workspaceId: string,
     words: { headline: string; toSession: string; toPerson: string }
   ) => void;
+  /** The hub's copy of each project's mock files: a landing's cut short is finished before its workspace goes (ui-mocks.ts). */
+  readonly uiMocks: Pick<UiMocks, "finish" | "unfinished">;
   /** That word's notice in Needs you gone, its workspace settled: `instanceId` the session it was told on. */
   readonly untellOfHousekeeping: (instanceId: string) => void;
   /**
@@ -573,6 +577,7 @@ export const createWorkspaces = ({
   stageRuns,
   starterGone,
   tellOfHousekeeping,
+  uiMocks,
   untellOfHousekeeping,
   waitingOnPerson,
   workspaceChanged,
@@ -1068,6 +1073,52 @@ export const createWorkspaces = ({
         : error;
     }
   };
+  /** The project a workspace's work is for, by its latest item. */
+  const latestProject = (workspace: WorkspaceRow): string | null =>
+    db.workItemsIn(workspace.id)[0]?.projectId ?? null;
+  /**
+   * A landing of `workspace` that stopped between its code and its mock
+   * files finished before it closes (ui-mocks.ts `finish`): its files are
+   * the only word on which of them go with that code. One that can't be, or
+   * that met another's, holds it, the session that started its work told as
+   * its housekeeping fails ({@link settleFailed}); a discard lets it go, the
+   * files on the hub all the same. One never made, or whose project is
+   * deleted, landed nothing.
+   */
+  const mocksJoined = async (
+    workspace: WorkspaceRow,
+    unlanded: Parameters<typeof closedOn>[1]
+  ): Promise<void> => {
+    const projectId = latestProject(workspace);
+    if (
+      unlanded === "unmade" ||
+      unlanded === "drop" ||
+      !(projectId && (await uiMocks.unfinished(projectId, workspace.id)))
+    ) {
+      return;
+    }
+    try {
+      const met = await uiMocks.finish(workspace, projectId, (cmd, timeoutMs) =>
+        command(
+          workspace.machineId,
+          workspace.path,
+          `${SAFE_GIT_SHELL}${cmd}`,
+          timeoutMs,
+          refOf(workspace)
+        )
+      );
+      if (met) {
+        throw new Error(uiMocksWords.conflict(met.files, met.said, true));
+      }
+    } catch (error) {
+      if (unlanded !== "discard") {
+        throw new Error(
+          `${uiMocksWords.joining}: ${error instanceof Error ? error.message : String(error)}`,
+          { cause: error }
+        );
+      }
+    }
+  };
   /** {@link closeWorkspace}'s ask of its machine: a clone's archive or discard, or a deleted session's folder let go of (own-folder-settle.ts `close`). */
   const closedOn = async (
     workspace: WorkspaceRow,
@@ -1080,8 +1131,10 @@ export const createWorkspaces = ({
     }
     const landed = landedFrom(workspace.id);
     const { left: declared } = db.workspaceOutputs(workspace.id);
+    const projectId = latestProject(workspace);
     const request: WorkspaceArchive = {
       ...refOf(workspace),
+      ...(projectId ? { projectId } : {}),
       base: workspace.base,
       unlanded: discard ? "keep" : unlanded,
       skip,
@@ -1120,6 +1173,7 @@ export const createWorkspaces = ({
     if (kept instanceof ElysiaStatus) {
       return kept;
     }
+    await mocksJoined(workspace, unlanded);
     // The machine's answer, as its type: what it holds and where its HEAD
     // was are kept on the workspace's row.
     const { carry, head, held } = await closedOn(workspace, unlanded, skip);
