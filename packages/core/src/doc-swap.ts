@@ -22,7 +22,8 @@
  * socket with {@link DOC_REPLACED}. The device lets its copy go, takes the
  * hub's doc in a fresh one, and writes onto it, by value, every write of
  * its own the hub never took ({@link carryOver}): offline edits survive a
- * replacement the device slept through.
+ * replacement the device slept through. It goes on in the doc it holds
+ * until the hub's is whole ({@link docSwap}).
  */
 import {
   createDecoder,
@@ -184,6 +185,80 @@ export const namesRetired = (
   [...vector].some(
     ([client, clock]) => clock > 0 && retired.vector.has(client)
   );
+
+/** What a socket that joined with a new doc sends to be told of the replacements `held` slept through: a sync step 1 that names `held` ({@link namesRetired}), which the hub answers with {@link MESSAGE_REPLACED}. y-websocket's sync message is type 0, and y-protocols' step 1 is 0 in it. */
+const naming = (held: Doc): Uint8Array => {
+  const encoder = createEncoder();
+  writeVarUint(encoder, 0);
+  writeVarUint(encoder, 0);
+  writeVarUint8Array(encoder, encodeStateVector(held));
+  return toUint8Array(encoder);
+};
+
+/**
+ * One reader's swap of the doc it holds for the one the hub replaced it
+ * with, for the page's worker (preview overlay/doc-worker.ts) and the
+ * dashboard's pane (preview/artifact-doc.ts) alike. The new doc is filled
+ * from the hub on a socket of its own, apart. Until it is whole the reader
+ * goes on in the one it holds: it shows that, writes there, and keeps that
+ * on the device. Then it carries what the hub never took across
+ * ({@link carryOver}) and stands on the new one.
+ */
+export const docSwap = () => {
+  let next: { doc: Doc; retired: Retired } | null = null;
+  /** The founder of the record the hub was asked to bring up to date. */
+  let asked: number | null = null;
+  /** The hub answered that ask with the same record: it has no newer. */
+  let newest = false;
+  const drop = () => {
+    next?.doc.destroy();
+    next = null;
+  };
+  return {
+    /** The doc on its way, which the socket joins; null while the one held is the hub's own. */
+    coming: (): Doc | null => next?.doc ?? null,
+    /** The hub replaced the doc: an empty one to fill from it. Replaced again before that one came, the reader waits for this newer one. */
+    begin: (retired: Retired): Doc => {
+      drop();
+      newest = asked === retired.founder;
+      asked = null;
+      const doc = new Doc();
+      clearOfRetired(doc, retired);
+      next = { doc, retired };
+      return doc;
+    },
+    /** The doc on its way let go: the reader starts again from an empty one. */
+    drop,
+    /**
+     * The doc on its way holds the hub's: it, and the record to carry what
+     * `held` holds onto it by. Null when none was coming, and when the hub
+     * replaced its doc once more before this one's socket joined: this one
+     * holds nothing of the founder its record names, and that record tells
+     * no deletion of the person's from another's. The hub is asked for the
+     * newer one through `send`, and answers with a replacement.
+     */
+    whole: (
+      held: Doc,
+      send: (message: Uint8Array) => void
+    ): { doc: Doc; retired: Retired } | null => {
+      if (!next) {
+        return null;
+      }
+      const { doc, retired } = next;
+      const vectorOf = (of: Doc) => decodeStateVector(encodeStateVector(of));
+      if (
+        !(newest || vectorOf(doc).has(retired.founder)) &&
+        namesRetired(retired, vectorOf(held))
+      ) {
+        asked = retired.founder;
+        send(naming(held));
+        return null;
+      }
+      next = null;
+      return { doc, retired };
+    },
+  };
+};
 
 /** Whether `update` holds a struct or a deletion of a client a replaced doc held. */
 export const updateNamesRetired = (

@@ -42,7 +42,7 @@ import type { ArtifactChanges, DocMeta } from "@cawco/core/doc-meta";
 import { docMeta, getMeta } from "@cawco/core/doc-meta";
 import {
   carryOver,
-  clearOfRetired,
+  docSwap,
   MESSAGE_REPLACED,
   type Retired,
   retiredFrom,
@@ -357,11 +357,10 @@ export const askAgain = (
  * all and its note), so each is kept aside where it was made; then the pane
  * goes on in a fresh doc, a new Yjs client, on a socket of its own, as the
  * page's overlay does (Yjs takes one client's updates in clock order only,
- * so the old one's would all wait on the refused write). A doc the hub has
- * replaced since (core doc-swap.ts: the hub's `MESSAGE_REPLACED`) is let go
- * the same way, its device copy with it, and every write of the person's
- * the hub never took is written onto the fresh doc by value once it holds
- * the hub's (core `carryOver`).
+ * so the old one's would all wait on the refused write). When the hub has
+ * replaced the doc (its `MESSAGE_REPLACED`), the pane goes on in the one it
+ * holds, on the device too, until the new one is whole (core doc-swap.ts
+ * `docSwap`), and what the hub never took is carried onto it.
  */
 export function joinArtifact(
   instanceId: string,
@@ -378,8 +377,8 @@ export function joinArtifact(
   let gone = false;
   /** A refusal's reason and a copy of the refused doc, until the fresh doc has the hub's (core `lostWrites`). */
   let refusing: { refused: Doc; why: string } | null = null;
-  /** The doc the hub replaced and its record, until the fresh doc has the hub's (core `carryOver`). */
-  let replacing: { stale: Doc; retired: Retired } | null = null;
+  /** The doc that takes the held one's place once it holds the hub's. */
+  const swap = docSwap();
   /** The pane is closing its own socket (Try again, a rejoin, its end): not a drop. */
   let closingOurs = false;
   /** Running from a drop until a sync: says the link down at its end. */
@@ -471,7 +470,12 @@ export function joinArtifact(
   function join(into: Doc): WebsocketProvider {
     // A pin deleted anywhere stays deleted here (core `honourDeletions`).
     honourDeletions(into, indexEntries(into));
-    into.on("update", () => changed(viewOf(into)));
+    into.on("update", () => {
+      // One on its way is shown once it is whole ({@link takeNext}).
+      if (into === doc) {
+        changed(viewOf(into));
+      }
+    });
     const joined = new WebsocketProvider(url, artifactId, into, {
       disableBc: true,
       resyncInterval: RESYNC_MS,
@@ -490,14 +494,14 @@ export function joinArtifact(
         return;
       }
       clearDown();
-      changed(viewOf(into));
-      // The hub's new doc is in: what the person wrote that it never took is written onto it.
-      if (replacing && into === doc) {
-        const { stale, retired } = replacing;
-        replacing = null;
-        carryOver(stale, into, retired, "carried");
-        stale.destroy();
+      if (joined === provider) {
+        takeNext(joined);
       }
+      // Replaced once more meanwhile: the newer one is on its way.
+      if (into !== doc) {
+        return;
+      }
+      changed(viewOf(into));
       // The hub's doc is in after a refusal: what of the person's it holds
       // not is theirs to keep aside.
       if (refusing && into === doc) {
@@ -525,7 +529,7 @@ export function joinArtifact(
       const retired = retiredFrom(decoder);
       if (joined === provider) {
         // Out of y-websocket's own message handling first.
-        queueMicrotask(() => replacedBy(retired, into));
+        queueMicrotask(() => replacedBy(retired, joined));
       }
     };
     joined.on("connection-close", (event: CloseEvent | null) => {
@@ -572,50 +576,80 @@ export function joinArtifact(
     queueMicrotask(again);
   }
 
-  /**
-   * The hub replaced the doc `from` holds: it is kept until the fresh doc
-   * has the hub's, to carry what the person wrote on it across, and the
-   * pane goes on in a fresh doc ({@link again}).
-   */
-  function replacedBy(retired: Retired, from: Doc) {
-    if (gone || from !== doc) {
-      return;
-    }
-    replacing?.stale.destroy();
-    replacing = { stale: from, retired };
-    again(retired);
-  }
-
-  /**
-   * After a refused write or a replaced doc: a fresh doc of the hub's, a
-   * new Yjs client on a socket of its own, the device's copy of the old one
-   * cleared first so the refused write or the replaced doc never comes back
-   * into it. A replaced doc stands for its carry ({@link replacedBy}), and
-   * the fresh client is none the replaced docs held (`retired`).
-   */
-  function again(retired?: Retired) {
-    if (gone) {
-      return;
-    }
+  /** The pane's socket let go, and what watched it. */
+  function letLink() {
     stalls.stop();
     quiet.stop();
     ours(() => provider.destroy());
+  }
+
+  /** A socket of its own for `into`, and its watches. */
+  function link(into: Doc) {
+    provider = join(into);
+    stalls = watchStalls(provider);
+    quiet = watchQuiet(provider);
+  }
+
+  /** The hub replaced the doc on the socket `from`: the one that takes its place is filled from the hub, and the pane goes on in the one it holds until then. */
+  function replacedBy(retired: Retired, from: WebsocketProvider) {
+    if (gone || from !== provider) {
+      return;
+    }
+    letLink();
+    link(swap.begin(retired));
+  }
+
+  /**
+   * The doc that takes the replaced one's place holds the hub's: what the
+   * person wrote that the hub never took goes onto it, and the pane stands on
+   * it. The device lets its copy of the old one go before it keeps the new
+   * one, so the old one never comes back into it.
+   */
+  function takeNext(from: WebsocketProvider) {
+    const taken = swap.whole(doc, (message) =>
+      from.ws?.send(message as Uint8Array<ArrayBuffer>)
+    );
+    if (!taken) {
+      return;
+    }
+    const { doc: fresh, retired } = taken;
+    const stale = doc;
+    const cleared = kept?.clearData() ?? Promise.resolve();
+    kept = null;
+    carryOver(stale, fresh, retired, "carried");
+    doc = fresh;
+    stale.destroy();
+    cleared
+      .catch(() => undefined)
+      .then(() => {
+        if (!gone && doc === fresh) {
+          kept = keepOnDevice(fresh);
+        }
+      });
+  }
+
+  /**
+   * After a refused write: a fresh doc of the hub's, a new Yjs client on a
+   * socket of its own, the device's copy of the old one cleared first so
+   * the refused write never comes back into it.
+   */
+  function again() {
+    if (gone) {
+      return;
+    }
+    letLink();
     const refusedCopy = kept;
     kept = null;
-    if (replacing?.stale !== doc) {
-      doc.destroy();
-    }
+    swap.drop();
+    doc.destroy();
     doc = new Doc();
-    clearOfRetired(doc, retired ?? null);
     const fresh = doc;
     (refusedCopy?.clearData() ?? Promise.resolve())
       .catch(() => undefined)
       .then(() => {
         if (!gone && doc === fresh) {
           kept = keepOnDevice(fresh);
-          provider = join(fresh);
-          stalls = watchStalls(provider);
-          quiet = watchQuiet(provider);
+          link(fresh);
         }
       });
   }
@@ -713,12 +747,9 @@ export function joinArtifact(
       gone = true;
       refusing?.refused.destroy();
       refusing = null;
-      replacing?.stale.destroy();
-      replacing = null;
       clearDown();
-      stalls.stop();
-      quiet.stop();
-      ours(() => provider.destroy());
+      letLink();
+      swap.drop();
       doc.destroy();
     },
   };

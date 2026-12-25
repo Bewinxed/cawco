@@ -54,11 +54,12 @@ import { MIRRORED_MAPS, mapsOf } from "@cawco/core/doc-maps";
 import { getMeta } from "@cawco/core/doc-meta";
 import {
   carryOver,
-  clearOfRetired,
+  docSwap,
   MESSAGE_REPLACED,
   neverRetired,
   oneDoc,
   type Retired,
+  retire,
   retiredFrom,
 } from "@cawco/core/doc-swap";
 import {
@@ -206,6 +207,8 @@ let quiet: StallWatch | null = null;
 let kept: IndexeddbPersistence | null = null;
 let joined: Extract<ToWorker, { type: "join" }> | null = null;
 let replicating = false;
+/** The doc the page's replica was last handed whole: only then does it take that one's changes. */
+let handed: number | null = null;
 /**
  * What of the doc the hub is known to hold, as a state vector: the copy it
  * embedded in the page (`seed`) and every update it sent on the socket,
@@ -335,17 +338,23 @@ const watch = (own: Doc, at: number) => {
     ) {
       heardFromHub(update);
     }
-    if (replicating && own === doc && origin !== REPLICA) {
+    if (handed === at && own === doc && origin !== REPLICA) {
       post({ type: "replica", generation: at, update });
     }
   });
 };
 watch(doc, generation);
 
-/** The doc's whole state for the page's replica, when it asked for it. */
-const handReplica = () => {
+/** The doc's whole state for the page's replica, when it asked for it; `taken`, what was carried onto it of the one it took the place of. */
+const handReplica = (taken?: Uint8Array) => {
   if (replicating) {
-    post({ type: "replica", generation, update: encodeStateAsUpdate(doc) });
+    handed = generation;
+    post({
+      type: "replica",
+      generation,
+      update: encodeStateAsUpdate(doc),
+      taken,
+    });
   }
 };
 
@@ -465,28 +474,22 @@ const letLink = () => {
   provider = null;
 };
 
-/** The worker goes on in `on`, numbered `at`. */
-const standOn = (on: Doc, at: number) => {
-  doc = on;
-  generation = at;
-  handReplica();
-};
-
-/** The doc that takes the held one's place once it holds the hub's ({@link replacedBy}), with the record of what the hub let go; null while the held one is the hub's own. */
-let next: { doc: Doc; retired: Retired } | null = null;
+/** The doc that takes the held one's place once it holds the hub's ({@link replacedBy}). */
+const swap = docSwap();
 
 /** An empty doc numbered `at` in place of the one held; the device keeps the old one's no longer. */
 const replaceDoc = (at: number) => {
   letLink();
   kept = null;
-  next?.doc.destroy();
-  next = null;
+  swap.drop();
   // Its device copy lets go with it (y-indexeddb destroys on the doc's destroy).
   doc.destroy();
   hubHolds = new Map();
   const fresh = new Doc();
   watch(fresh, at);
-  standOn(fresh, at);
+  doc = fresh;
+  generation = at;
+  handReplica();
 };
 
 const closedBecause = (
@@ -553,7 +556,7 @@ let asks: {
 const askHub = () => {
   const socket = provider?.wsconnected ? provider.ws : null;
   // While a replaced doc's next one comes, nothing written here is on the socket yet.
-  if (!socket || next) {
+  if (!socket || swap.coming()) {
     return;
   }
   const encoder = createEncoder();
@@ -579,7 +582,7 @@ const connect = () => {
   const { params, room, url } = joined;
   const { host } = new URL(url);
   const key = keyFor(joined);
-  const own = new WebsocketProvider(url, room, next?.doc ?? doc, {
+  const own = new WebsocketProvider(url, room, swap.coming() ?? doc, {
     disableBc: true,
     params: key === null ? params : { ...params, [WRITE_KEY_PARAM]: key },
   });
@@ -631,7 +634,11 @@ const connect = () => {
   });
   own.on("sync", (isSynced: boolean) => {
     if (isSynced && own === provider) {
-      takeNext();
+      takeNext(own);
+      // The hub replaced it once more meanwhile: the newer one is on its way.
+      if (swap.coming()) {
+        return;
+      }
       post({ type: "synced" });
       keeping.synced();
       // What was written while the link was down went up as it opened.
@@ -707,52 +714,46 @@ const refused = (reason: string) => {
 };
 
 /**
- * The hub replaced the doc (core doc-swap.ts): a fresh one is filled from the
- * hub on a socket of its own, the device's copy of the old one cleared first,
- * as after a refusal. The page goes on in the one it holds meanwhile, so
- * nothing it shows, or the person writes, stands on a doc not whole yet; what
- * they write there is carried across with the rest ({@link takeNext}).
- * Replaced again before that one came, it waits for the newer.
+ * The hub replaced the doc: a fresh one is filled from the hub on a socket of
+ * its own, and the page goes on in the one it holds meanwhile, on the device
+ * too (core doc-swap.ts `docSwap`); what the person writes there is carried
+ * across with the rest ({@link takeNext}).
  */
 const replacedBy = (retired: Retired) => {
-  const oldCopy = kept;
   letLink();
-  kept = null;
-  next?.doc.destroy();
-  const fresh = new Doc();
-  clearOfRetired(fresh, retired);
-  watch(fresh, generation + 1);
-  const mine = { doc: fresh, retired };
-  next = mine;
-  (oldCopy?.clearData() ?? Promise.resolve())
-    .catch(() => undefined)
-    .then(() => {
-      if (next === mine && provider === null) {
-        connect();
-      }
-    });
+  watch(swap.begin(retired), generation + 1);
+  connect();
 };
 
 /**
  * The doc that takes the replaced one's place holds the hub's: every write
  * the hub never took goes onto it by value (core `carryOver`), and the page
- * is handed it whole, once.
+ * is handed it whole, once. The device lets its copy of the old one go
+ * before it keeps the new one, so the old one never comes back into it.
  */
-const takeNext = () => {
-  if (!next) {
+const takeNext = (from: WebsocketProvider) => {
+  const taken = swap.whole(doc, (message) =>
+    (from.ws as WebSocket | null)?.send(message as Uint8Array<ArrayBuffer>)
+  );
+  if (!taken) {
     return;
   }
   const stale = doc;
-  const { doc: fresh, retired } = next;
-  next = null;
+  const { doc: fresh, retired } = taken;
+  const oldCopy = kept;
+  kept = null;
+  const cleared = oldCopy?.clearData() ?? Promise.resolve();
   keeping.replaced();
-  standOn(fresh, generation + 1);
+  doc = fresh;
+  generation += 1;
   hubHolds = decodeStateVector(encodeStateVector(fresh));
   for (const [key, entry] of fresh.getMap<ChoiceEntry>("state")) {
     stands(credits, key, entry);
     keeping.stands(key, entry, true);
   }
   carryOver(stale, fresh, retired, CARRIED);
+  // The page carries what it wrote on the old one that never came here (canvas-host replica.ts).
+  handReplica(retire(stale, retired.founder, null));
   stale.destroy();
   post({
     type: "replaced",
@@ -760,7 +761,7 @@ const takeNext = () => {
     seq,
     set: mapsOf(fresh),
   });
-  keepOnDeviceNow();
+  cleared.catch(() => undefined).then(keepOnDeviceNow);
 };
 
 /**
@@ -770,11 +771,13 @@ const takeNext = () => {
  * batches reach the worker before the ask does, so the update holds every
  * pick the page shows.
  */
-const unheardWrites = (): Uint8Array =>
+const unheardWrites = (): Uint8Array => {
+  const coming = swap.coming();
   // The hub takes nothing of a doc it replaced: it is carried onto the next one first ({@link takeNext}).
-  next
-    ? encodeStateAsUpdate(next.doc)
+  return coming
+    ? encodeStateAsUpdate(coming)
     : encodeStateAsUpdate(doc, encodeStateVector(hubHolds));
+};
 
 /** Whether the page's write `op` to `state` says what the doc already holds: the worker's own keeping of what the person typed ({@link writeTyped}) came first, and there is nothing to keep, or to refuse. */
 const saidAlready = (op: WriteOp): boolean =>
@@ -867,7 +870,7 @@ const write = (ops: WriteOp[]) => {
 const syncWaiters = new Set<() => void>();
 /** Resolves once the link stands synced: at once when it does now, unless `fresh`, which waits for its next sync. */
 const linkSynced = (fresh: boolean): Promise<void> =>
-  !fresh && provider?.synced
+  !(fresh || swap.coming()) && provider?.synced
     ? Promise.resolve()
     : new Promise((resolve) => {
         syncWaiters.add(resolve);

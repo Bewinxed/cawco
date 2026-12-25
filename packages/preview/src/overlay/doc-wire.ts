@@ -150,8 +150,18 @@ export type FromWorker =
     }
   /** The worker would not keep a write no act of the person's let, and why: the page's mirror stands as the doc does again. `keys`: those of `state`, an answer each. */
   | { keys: string[]; reason: string; type: "unkept" }
-  /** Doc `generation`'s whole state, or one change to it, for the page's replica. */
-  | { generation: number; type: "replica"; update: Uint8Array }
+  /**
+   * Doc `generation`'s whole state, or one change to it, for the page's
+   * replica. `taken`, where it took a replaced doc's place: the record (core
+   * doc-swap.ts `retire`) of all the worker held of that one, which it holds
+   * now; what the page wrote there past it is the page's to carry.
+   */
+  | {
+      generation: number;
+      taken?: Uint8Array;
+      type: "replica";
+      update: Uint8Array;
+    }
   /**
    * What the doc holds that the hub isn't known to (the page's writes, the
    * device's), and its deletions, as one update in base64, sealed with the
