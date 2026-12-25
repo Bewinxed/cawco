@@ -15,6 +15,10 @@
  *   machine first (carry.ts), flushed to the disk before anything in F
  *   changes; one that can't be saved lands nothing. Every answer from then
  *   on names the carry and each path, until a landing has finished.
+ * - A path is what the delegate began with only when each folder it is in
+ *   is too: one moved, linked or mounted there since makes it a conflict.
+ *   Where nothing tells (layer.ts `Stands`), it lands and F's own is saved
+ *   first, as a settled conflict's is.
  * - Each path is looked at once more right before it is touched, and one
  *   that changed since the scan stops the landing there, a new conflict.
  *
@@ -60,6 +64,7 @@ import {
   changeSetOf,
   delegateFile,
   entryIn,
+  fileStands,
   heldAt,
   isWhiteout,
   type Layer,
@@ -67,6 +72,8 @@ import {
   type Refuses,
   readLayer,
   refuser,
+  type Scan,
+  scanOf,
   stampOf,
   type Taken,
   takenWith,
@@ -136,23 +143,26 @@ interface Step {
   readonly change: ChangedPath;
   /** The delegate has a folder where F has a file or link, which goes first. */
   readonly isReplaced: boolean;
+  /** Whether nothing tells that what F has at the path itself is what the delegate began with (layer.ts `Stands`): it is saved before it goes. */
+  readonly isSaved: boolean;
   /** What F has at the path itself, when that is no folder ({@link stampOf}), or `gone`. */
   readonly stands: string;
   /** F has a folder there: what goes of it. */
   readonly taken: Taken | undefined;
 }
 
-const stepOf = async (layer: Layer, change: ChangedPath): Promise<Step> => {
+const stepOf = async (scan: Scan, change: ChangedPath): Promise<Step> => {
+  const { layer } = scan;
   const info = await entryIn(layer.folder, change.path);
+  const isFile = info !== undefined && !info.isDirectory();
   return {
     change,
     isReplaced:
       change.change === "delete" &&
       (await versionStamp(layer, change.path)) === "folder",
-    stands: info && !info.isDirectory() ? stampOf(info) : "gone",
-    taken: info?.isDirectory()
-      ? await takenWith(layer, change.path)
-      : undefined,
+    isSaved: isFile && (await fileStands(scan, change.path, info)) === "untold",
+    stands: isFile ? stampOf(info) : "gone",
+    taken: info?.isDirectory() ? await takenWith(scan, change.path) : undefined,
   };
 };
 
@@ -184,14 +194,15 @@ const conflictAt = async (
 });
 
 /** What F changed too of what `step` changes: the path itself, or, where the delegate's file takes the place of a folder of F's, each path that would stay in that folder. */
-const conflictsOf = async (layer: Layer, step: Step): Promise<Conflict[]> => {
+const conflictsOf = async (scan: Scan, step: Step): Promise<Conflict[]> => {
+  const { layer } = scan;
   const { change, taken } = step;
   if (change.change === "write" && taken && taken.stays.length > 0) {
     return await Promise.all(
       taken.stays.map((path) => conflictAt(layer, path, path === change.path))
     );
   }
-  return (await changedInFolder(layer, change.path))
+  return (await changedInFolder(scan, change.path))
     ? [await conflictAt(layer, change.path)]
     : [];
 };
@@ -253,10 +264,9 @@ export const readChanges = async (
   layer: Layer
 ): Promise<WorkspaceChanges> => {
   const { changed, refused } = await changeSetOf(id, layer);
+  const scan = scanOf(layer);
   const conflicts = await Promise.all(
-    changed.map(async (change) =>
-      conflictsOf(layer, await stepOf(layer, change))
-    )
+    changed.map(async (change) => conflictsOf(scan, await stepOf(scan, change)))
   );
   return {
     folder: layer.folder,
@@ -355,6 +365,17 @@ const look = async (
 ): Promise<void> => {
   const info = await entryIn(folder, rel);
   if ((info ? stampOf(info) : "gone") !== stamp) {
+    throw new ChangedMeanwhile(rel);
+  }
+};
+
+/** Refuses to go on where the folder F's `rel` is in is not F's own: a link put there since leads to another. */
+const inOwnFolder = async (
+  { layer: { folder } }: Landing,
+  rel: string
+): Promise<void> => {
+  const over = dirname(rel);
+  if (over !== "." && !(await entryIn(folder, over))?.isDirectory()) {
     throw new ChangedMeanwhile(rel);
   }
 };
@@ -462,6 +483,7 @@ const put = async (
   const target = join(layer.folder, rel);
   const info = await lstat(from);
   await makeUnder(landing, dirname(rel));
+  await inOwnFolder(landing, rel);
   const staging = join(
     dirname(target),
     `.${basename(target)}.cawco-${randomBytes(4).toString("hex")}`
@@ -476,6 +498,7 @@ const put = async (
       await utimes(staging, info.atime, info.mtime);
     }
     await look(landing, rel, stands);
+    await inOwnFolder(landing, rel);
     await rename(staging, target);
   } catch (error) {
     await rm(staging, { force: true });
@@ -540,8 +563,8 @@ const inOrder = (steps: readonly Step[]): Step[] => {
 
 /**
  * What the landing of `steps` replaces of F's own, each path once: every
- * settled conflict F has a version of first, then what goes of a folder that
- * may have come there since (layer.ts `wasThere`).
+ * settled conflict F has a version of first, then each file or link nothing
+ * tells to be what the delegate began with (layer.ts `Stands`).
  */
 const toSave = async (
   layer: Layer,
@@ -551,7 +574,10 @@ const toSave = async (
   const paths = new Set(
     conflicts.flatMap(({ now, path }) => (now.folder === "gone" ? [] : [path]))
   );
-  for (const { taken } of steps) {
+  for (const { change, isSaved: isOwnSaved, taken } of steps) {
+    if (isOwnSaved) {
+      paths.add(change.path);
+    }
     for (const { isSaved, path } of taken?.files ?? []) {
       if (isSaved) {
         paths.add(path);
@@ -664,10 +690,11 @@ export const landChanges = async (
     heardBy(before, heard),
     new Set([...set.changed.map(({ path }) => path), ...set.refused])
   );
+  const scan = scanOf(layer);
   const found = await Promise.all(
     set.changed.map(async (change) => {
-      const step = await stepOf(layer, change);
-      return { conflicts: await conflictsOf(layer, step), step };
+      const step = await stepOf(scan, change);
+      return { conflicts: await conflictsOf(scan, step), step };
     })
   );
   const conflicts = found.flatMap((one) => one.conflicts);
@@ -687,7 +714,11 @@ export const landChanges = async (
   const refuses = await refuser(folder, await leftOutOf(id, layer), undefined);
   const saved = await withSaved(
     id,
-    { ...layer, going: steps.map(({ change }) => change) },
+    {
+      ...layer,
+      going: steps.map(({ change }) => change),
+      places: { ...layer.places, ...scan.places },
+    },
     await toSave(layer, steps, conflicts)
   );
   const landing: Landing = {
