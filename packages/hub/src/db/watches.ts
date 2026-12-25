@@ -29,6 +29,7 @@
  * ({@link stopSyncing}).
  */
 
+import { withoutUndefined } from "@cawco/core/without-undefined";
 import { FORGE_IDS, PROVIDER_IDS } from "@cawco/providers/provider";
 import {
   and,
@@ -787,16 +788,11 @@ export const polledWatchesDb = (db: BunSQLiteDatabase): PolledWatchesDb => {
   };
 };
 
-/** A watch's settings with `patch` over them; a key set to undefined goes. */
+/** A watch's settings with `patch` over them: a key it leaves out, or holds as undefined, stays as it was; null empties one. */
 export const settingsWith = (
   settings: WatchSettings,
   patch: WatchSettings
-): WatchSettings =>
-  Object.fromEntries(
-    Object.entries({ ...settings, ...patch }).filter(
-      ([, value]) => value !== undefined
-    )
-  );
+): WatchSettings => ({ ...settings, ...withoutUndefined(patch) });
 
 /** A watch's settings with every part only its tracker sync keeps gone. */
 const unsynced = ({
