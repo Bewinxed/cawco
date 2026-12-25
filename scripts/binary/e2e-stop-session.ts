@@ -3,27 +3,16 @@
  * its dashboard socket. Run inside a container by the installed binary acting
  * as bun (BUN_BE_BUN=1), so the container needs no runtime of its own.
  *   cawco e2e-stop-session.ts <hub http url> <machineId> <instanceId>
- * Exits 1 and prints the hub's words when it answers the stop with a failure.
+ * Exits 1 and prints the hub's words when it refuses the stop (own-refusal.ts).
  */
+import { refusalOf } from "./own-refusal";
+
 const [, , hub, machineId, instanceId] = Bun.argv;
+const requestId = crypto.randomUUID();
 const socket = new WebSocket(`${hub.replace("http", "ws")}/ws/dashboard`);
-const refused: string[] = [];
+let refused: string | undefined;
 socket.onmessage = (event) => {
-  const text = String(event.data);
-  try {
-    const frame = JSON.parse(text) as {
-      instanceId?: string;
-      payload?: { kind?: string; message?: string };
-    };
-    if (frame.instanceId === instanceId && frame.payload?.kind === "error") {
-      refused.push(frame.payload.message ?? text);
-    }
-  } catch (error) {
-    // Not a frame (no JSON): nothing to read here.
-    if (!(error instanceof SyntaxError)) {
-      throw error;
-    }
-  }
+  refused ??= refusalOf(String(event.data), requestId);
 };
 await new Promise<void>((resolve, reject) => {
   socket.onopen = () => resolve();
@@ -35,15 +24,14 @@ socket.send(
     verb: "stop",
     machineId,
     instanceId,
+    requestId,
     payload: { instanceId, harness: "claude" },
   })
 );
 await Bun.sleep(1500);
 socket.close();
-if (refused.length > 0) {
-  console.error(`the hub refused the stop: ${refused.join(" | ")}`);
+if (refused !== undefined) {
+  console.error(`the hub refused the stop: ${refused}`);
   process.exit(1);
 }
 console.log(`asked ${hub} to stop ${instanceId} on ${machineId}`);
-
-export {};

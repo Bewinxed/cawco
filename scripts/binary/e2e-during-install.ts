@@ -20,6 +20,7 @@ import {
 } from "../../packages/core/src/bounded";
 import { unhandled } from "../../packages/core/src/unhandled";
 import { hubClient, refusalText, unwrap } from "../../packages/hub/src/client";
+import { refusalOf } from "./own-refusal";
 
 const [, , hub, machineId, prefix] = Bun.argv;
 const POLL_MS = 20;
@@ -82,25 +83,6 @@ async function dashboardSocket(): Promise<WebSocket | undefined> {
   }
 }
 
-/**
- * The hub's refusal of the start of `id`, in its words: the frame it answers a
- * refused spawn with (`refusalFrame`: `payload.kind` "error" for that
- * instance). Undefined when `text` is not one.
- */
-function refusalOf(text: string, id: string): string | undefined {
-  try {
-    const frame = JSON.parse(text) as {
-      instanceId?: string;
-      payload?: { kind?: string; message?: string };
-    };
-    return frame.instanceId === id && frame.payload?.kind === "error"
-      ? (frame.payload.message ?? "refused")
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** One start; resolves to what came back and whether anything refused it. */
 async function fire(id: string): Promise<{ answer: string; refused: boolean }> {
   const socket = await dashboardSocket();
@@ -108,11 +90,13 @@ async function fire(id: string): Promise<{ answer: string; refused: boolean }> {
     return { answer: "the dashboard socket did not open", refused: true };
   }
   heard = [];
+  const requestId = crypto.randomUUID();
   socket.send(
     JSON.stringify({
       verb: "spawn",
       machineId,
       instanceId: id,
+      requestId,
       payload: {
         instanceId: id,
         cwd: "/tmp",
@@ -124,17 +108,13 @@ async function fire(id: string): Promise<{ answer: string; refused: boolean }> {
   );
   await Bun.sleep(ANSWER_MS);
   const refusal = heard
-    .map((text) => refusalOf(text, id))
+    .map((text) => refusalOf(text, requestId))
     .find((one) => one !== undefined);
-  const answer = heard.map((text) => text).join(" | ");
   return {
     answer: refusal
       ? `refused: ${refusal}`
-      : answer || "no answer within 150ms",
-    refused:
-      refusal !== undefined ||
-      answer.includes('"ok":false') ||
-      answer.includes("failure"),
+      : `no refusal within ${ANSWER_MS}ms`,
+    refused: refusal !== undefined,
   };
 }
 
