@@ -3229,13 +3229,15 @@ export const createTasks = (store: TaskStore) => {
       })
     );
     const rows: TaskIndexRow[] = [];
+    const problems: string[] = [];
     for (const row of read) {
       if (row instanceof ElysiaStatus) {
-        return row;
+        problems.push(row.response.detail);
+      } else {
+        rows.push(row);
       }
-      rows.push(row);
     }
-    return rows;
+    return { problems, rows };
   };
 
   /** The tasks whose id, title or description holds `q`, case aside; descriptions read from the files. */
@@ -3580,17 +3582,21 @@ export const createTasks = (store: TaskStore) => {
     const files = await eachFile(names, (name) =>
       readFolderFile(projectId, `tasks/${name}`)
     );
-    const read: string[] = [];
-    for (const [index, file] of files.entries()) {
-      // One gone since the listing stands on no board.
-      if (file instanceof ElysiaStatus) {
-        if (file.status !== 404) {
-          return file;
-        }
-        continue;
-      }
-      const path = `tasks/${names[index]}`;
-      read.push(new TaskDoc(path, file.content).fields().stage ?? "");
+    // One gone since the listing stands on no board; one that doesn't read
+    // leaves the others to say, and is named where the tasks are listed.
+    const read = files.flatMap((file, index) =>
+      file instanceof ElysiaStatus
+        ? []
+        : [
+            new TaskDoc(`tasks/${names[index]}`, file.content).fields().stage ??
+              "",
+          ]
+    );
+    const [unread] = files.flatMap((file) =>
+      file instanceof ElysiaStatus && file.status !== 404 ? [file] : []
+    );
+    if (read.length === 0 && unread) {
+      return unread;
     }
     const template: StagesTemplate | null =
       read.length === 0 ? null : templateHolding(read.filter(Boolean));
@@ -4844,12 +4850,13 @@ export const createTasks = (store: TaskStore) => {
     if (read instanceof ElysiaStatus) {
       return read;
     }
-    const { rows: board, problems } = synced;
+    const { rows: board } = synced;
     const { reading } = read;
-    const rows = filter.archived ? await archivedRows(projectId) : board;
-    if (rows instanceof ElysiaStatus) {
-      return rows;
+    const listed = filter.archived ? await archivedRows(projectId) : synced;
+    if (listed instanceof ElysiaStatus) {
+      return listed;
     }
+    const { problems, rows } = listed;
     const stages = reading.ok ? reading.stages : undefined;
     const timed = await timesOf(projectId, rows, stages);
     if (timed instanceof ElysiaStatus) {
