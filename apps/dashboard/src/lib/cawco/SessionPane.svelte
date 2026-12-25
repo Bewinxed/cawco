@@ -1732,8 +1732,8 @@
   /**
    * The ask a waiting row's press brought up, by its id (`askIdOf`), in the
    * conversation it was pressed in: the composer stands at it, ahead of the
-   * order, while it waits; where what waited folds on arrival, for the stay
-   * it was pressed on.
+   * order, until it is folded; where what waited folds on arrival, for the
+   * stay it was pressed on.
    */
   let broughtUp = $state.raw<{
     id: string;
@@ -1762,19 +1762,21 @@
   }
   /**
    * The id of the ask the composer grows into, one at a time: the one
-   * brought up while it waits, else the first in order the reader has not
-   * folded to its bar, else the one that stood first as the page folded
-   * them all (`arrivedOn`), else the first. One asked while an older one stands
+   * brought up, until the reader folds it; else the first in order they have
+   * not folded to its bar; and with every one folded, the bar of the one
+   * brought up, else of the one that stood first as the page folded them all
+   * (`arrivedOn`), else of the first. One asked while an older one stands
    * folded grows, and the older one's bar comes back once it is answered or
    * folded.
    */
   const composerAskId = $derived.by((): string | null => {
-    if (composerAsks.some((one) => one.id === upId)) {
-      return upId;
+    const up = composerAsks.find((one) => one.id === upId);
+    if (up && !minimizedAsks.has(up.id)) {
+      return up.id;
     }
     const open = composerAsks.find((one) => !minimizedAsks.has(one.id));
     const stood = composerAsks.find((one) => one.id === arrivedOn);
-    return (open ?? stood ?? composerAsks[0])?.id ?? null;
+    return (open ?? up ?? stood ?? composerAsks[0])?.id ?? null;
   });
   /** That ask, as the composer grows into it. */
   const firstAsk = $derived.by((): ComposerAsk | null => {
