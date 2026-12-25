@@ -214,7 +214,7 @@ import {
 import type { AgentPorts } from "./agent-ports";
 import { withFiles } from "./attachments";
 import { boundaryFor } from "./boundary/control";
-import { hookArmed } from "./boundary/ensure";
+import { hookArmed, refuseGone } from "./boundary/ensure";
 import { sandboxOf } from "./boundary/sandboxes";
 import type { Boundary } from "./boundary/state";
 import { endSessionWork } from "./boundary/work";
@@ -6230,6 +6230,10 @@ async function workdirFor(
   // something was found, and a probe is not a spawn to fail.
   if (reattachOnly) {
     return undefined;
+  }
+  // Refused as its boundary refuses it, before the start gets that far.
+  if (workspace && !(await isDirectory(workspace.path))) {
+    return await refuseGone(workspace);
   }
   throw new Error(`working directory does not exist: ${workdir}`);
 }

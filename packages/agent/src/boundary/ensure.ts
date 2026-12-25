@@ -297,7 +297,10 @@ export const ensureNow = (ref: WorkspaceRef): Promise<Boundary> => {
  * with everything in them: nothing runs in a path that is gone, and a
  * handover of one ({@link handOverStale}) or a restart ({@link restartStubbed}) is never tried again. Its records stay for its archive.
  */
-const refuseGone = async (ref: WorkspaceRef, why: string): Promise<never> => {
+export const refuseGone = async (
+  ref: WorkspaceRef,
+  why = `${ref.path} is not a folder`
+): Promise<never> => {
   forgetStale(ref.id);
   forgetStubbed(ref.id);
   forgetRetiring(ref.id);
@@ -336,7 +339,7 @@ const refuseGone = async (ref: WorkspaceRef, why: string): Promise<never> => {
 const placeReady = async (ref: WorkspaceRef): Promise<void> => {
   const place = await stat(ref.path).catch(() => undefined);
   if (!place?.isDirectory()) {
-    await refuseGone(ref, `${ref.path} is not a folder`);
+    await refuseGone(ref);
     return;
   }
   switch (workspaceIdKind(ref.id)) {
