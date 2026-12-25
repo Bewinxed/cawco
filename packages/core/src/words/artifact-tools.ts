@@ -275,6 +275,12 @@ export const artifactToolWords = {
    */
   pickJudged:
     "Judge it at the composer's width in the room the presence line names (390px, a phone's, when it names none). quick, made in the composer: every card, with each option's picture or preview, reads whole at that width (a few short plain questions, a value seen in a small real component). enlarged, opened in the panel: an option needs more room (a whole screen, a layout, a flow, a wide picture, a difference too fine to see small).",
+  /** When an agent's directions are no pick (core `ARTIFACT_PICKS_ASKED`), said after {@link pickJudged}. */
+  pickCompared:
+    "none: directions only to compare, like Before and New, where your ask is to look and pin.",
+  /** `pick: "none"` on a decision page. */
+  pickNonePage:
+    'pick: "none" is for a design graph\'s directions that are there to compare. A decision page is its cards, which ask: leave pick out, or name quick or enlarged. Nothing was changed.',
   /** A create asked with a quick pick between directions that draw whole screens, made enlarged: `screen` the first drawn, "Home at 1440px". */
   pickEnlarged: (screen: string) =>
     `Its pick is made in the panel (enlarged), not the composer: it draws whole screens (${screen}), which don't read at the composer's width.`,

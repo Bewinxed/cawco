@@ -8,10 +8,12 @@
  * alone. Refusals name the valid shape and one example.
  */
 
+import type { ArtifactPickAsked } from "@cawco/core/artifact-kinds";
 import type { CanvasDial } from "@cawco/core/canvas-dial";
 import { nameSlug } from "@cawco/core/name-slug";
 import { answerShare, fitItems } from "@cawco/core/prompt-budget";
 import {
+  answersOf,
   type CanvasDirection,
   type CanvasEdge,
   type CanvasSpec,
@@ -51,6 +53,8 @@ export interface CanvasInput {
   directions?: CanvasDirection[] | undefined;
   edges?: CanvasEdge[] | undefined;
   group?: Record<string, string> | undefined;
+  /** Where the pick between its directions is made, or `none` where they are there to compare (core `ARTIFACT_PICKS_ASKED`); its spec keeps `none` alone. */
+  pick?: ArtifactPickAsked | undefined;
 }
 
 /** An example call, quoted by every refusal of a design graph's shape: the live story the person operates, a state it needs, and a replay dial. */
@@ -62,7 +66,7 @@ const ONE_FILE_EXAMPLE =
   'file: "src/lib/Tray.stories.ts:Live", directions: [{ name: "Family tray", line: "One thing per tray, replaced in place", args: { look: "family" } }, { name: "Status card", line: "One card whose words change", args: { look: "card" } }]';
 
 /** What `artifact_create` takes, said whole when a body is malformed or names no `title`, `does` or `ask`. */
-export const CREATE_SHAPE = `artifact_create takes kind, name (a slug, for tools and URLs), title (a few plain words that name it to the person), does (pick | judge | try | draw), ask (one line, what the person does here) and that kind's fields. A design graph: { kind: "component", name, title, does: "judge", ask, file, edges?, group?, dials?, directions?, pick? }; directions [{ name, line, args, recommended? }], two or more, recommended true on one at most, with pick ("quick" | "enlarged"): each direction the args it sets over every story of the one states file in file, so the graph flips between them in place (${ONE_FILE_EXAMPLE}); a direction that differs in code is a states file of its own instead, [{ file, name, line }], file then left out; a design folder, for work with no project behind it, a stack with no stage or a throwaway idea: { kind: "component", name, title, does: "judge", ask, html (one page) or dir (a folder: index.html at its top and anything it loads, React, Svelte or TypeScript with a package.json for its npm imports), content? ("document" | "chart" | "deck", each shown at its own size; a screen where it names none), directions? }, each direction { html or dir, name, line }, artifact_update with html, dir or directions changing it in place; edges [{ from: "Waiting", to: "Approved", label? }]; dials [{ name, kind: "number" | "color" | "select" | "toggle" | "text" | "action", label?, group?, min?, max?, step?, unit?, options?, target: { arg: "size" } }], each a bounded value a prop of the component takes or an action that replays the story; a product state is a story in file, a choice a direction, and a CSS value (a padding, a corner, a type size) is the person's to set with Tune. Example: ${COMPONENT_EXAMPLE}.`;
+export const CREATE_SHAPE = `artifact_create takes kind, name (a slug, for tools and URLs), title (a few plain words that name it to the person), does (pick | judge | try | draw), ask (one line, what the person does here) and that kind's fields. A design graph: { kind: "component", name, title, does: "judge", ask, file, edges?, group?, dials?, directions?, pick? }; directions [{ name, line, args, recommended? }], two or more, recommended true on one at most, with pick ("quick" | "enlarged", or "none" for directions only to compare, none recommended): each direction the args it sets over every story of the one states file in file, so the graph flips between them in place (${ONE_FILE_EXAMPLE}); a direction that differs in code is a states file of its own instead, [{ file, name, line }], file then left out; a design folder, for work with no project behind it, a stack with no stage or a throwaway idea: { kind: "component", name, title, does: "judge", ask, html (one page) or dir (a folder: index.html at its top and anything it loads, React, Svelte or TypeScript with a package.json for its npm imports), content? ("document" | "chart" | "deck", each shown at its own size; a screen where it names none), directions? }, each direction { html or dir, name, line }, artifact_update with html, dir or directions changing it in place; edges [{ from: "Waiting", to: "Approved", label? }]; dials [{ name, kind: "number" | "color" | "select" | "toggle" | "text" | "action", label?, group?, min?, max?, step?, unit?, options?, target: { arg: "size" } }], each a bounded value a prop of the component takes or an action that replays the story; a product state is a story in file, a choice a direction, and a CSS value (a padding, a corner, a type size) is the person's to set with Tune. Example: ${COMPONENT_EXAMPLE}.`;
 
 /** An example of the person's graph's named stories, quoted by their refusals. */
 const NAMED_EXAMPLE =
@@ -216,6 +220,26 @@ function recommendedTwice(
     : null;
 }
 
+/** An example of directions there to compare, quoted by their refusals. */
+const COMPARED_EXAMPLE =
+  'pick: "none", directions: [{ name: "Before", line: "As it ships today", args: { look: "today" } }, { name: "New", line: "One line per row", args: { look: "lines" } }]';
+
+/** Why `directions` can't stand with nothing asked between them (`pick: "none"`); null when they can. */
+function comparedProblem(
+  directions: readonly CanvasDirection[] | undefined
+): string | null {
+  if (!directions || directions.length < 2) {
+    return `pick: "none" says a design's directions are there to compare, and this one has no two directions: leave pick out. Example: ${COMPARED_EXAMPLE}.`;
+  }
+  const recommended = directions.find((one) => one.recommended);
+  if (recommended) {
+    return `“${recommended.name}” is recommended, and pick: "none" asks for no pick, so there is nothing to recommend it for: leave recommended off, or leave pick: "none" out and ask for the pick. Example: ${COMPARED_EXAMPLE}.`;
+  }
+  return answersOf(directions).length > 0
+    ? `An answer is how the person picks a direction, and pick: "none" asks for no pick: set args on each direction instead. Example: ${COMPARED_EXAMPLE}.`
+    : null;
+}
+
 /** Why a design's directions can't be taken, among the canvas's states files `files` (as the agent named them, each without its story); null when they can. */
 function directionsProblem(
   directions: readonly CanvasDirection[],
@@ -269,6 +293,11 @@ export function canvasProblem(
       return misfit;
     }
   }
+  const compared =
+    input.pick === "none" ? comparedProblem(input.directions) : null;
+  if (compared) {
+    return compared;
+  }
   for (const dial of input.dials ?? []) {
     const { target } = dial;
     if (!(typeof target.arg === "string" && target.arg.length > 0)) {
@@ -280,6 +309,21 @@ export function canvasProblem(
   }
   return null;
 }
+
+/**
+ * Why a change `input` to a design's spec `held` can't be taken: what it
+ * names ({@link canvasProblem}), or directions that can't stand compared,
+ * whichever of the two it changes ({@link comparedProblem}); null when it can.
+ */
+export const canvasChangeProblem = (
+  held: CanvasSpec,
+  input: CanvasInput,
+  files: readonly string[]
+): string | null =>
+  canvasProblem({ ...input, pick: undefined }, files) ??
+  ((input.pick ?? held.pick) === "none"
+    ? comparedProblem(input.directions ?? held.directions)
+    : null);
 
 /** The prop kinds a dial of each kind sets a value of, beside `other`, a type docgen can't name, which any dial may set. */
 const DIAL_PROP_KINDS: Record<CanvasDial["kind"], readonly PropKind[]> = {
@@ -591,6 +635,9 @@ export const specOf = (name: string, input: CanvasInput): CanvasSpec => ({
     : {}),
   ...(input.dials?.length ? { dials: input.dials } : {}),
   ...(input.directions?.length ? { directions: input.directions } : {}),
+  ...(input.directions?.length && input.pick === "none"
+    ? { pick: input.pick }
+    : {}),
 });
 
 /**

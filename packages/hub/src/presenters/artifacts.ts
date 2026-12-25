@@ -8,7 +8,7 @@
  * hash and time, a decision page's program) is the detailed form.
  */
 
-import type { ArtifactPick } from "@cawco/core/artifact-kinds";
+import type { ArtifactPickAsked } from "@cawco/core/artifact-kinds";
 import { pinStandsOn } from "@cawco/core/comments/deliver";
 import type { Pin, ThreadEntry } from "@cawco/core/comments/model";
 import type { PageFault } from "@cawco/core/page-faults";
@@ -70,7 +70,7 @@ import {
 export interface HeadChanged {
   ask?: string;
   id: string;
-  pick?: ArtifactPick;
+  pick?: ArtifactPickAsked;
   title?: string;
 }
 
@@ -502,6 +502,9 @@ const componentLines = (
       ? []
       : [`What they tuned: ${valueExcerpt(read.tuned, 600)}`]),
     ...directionLines(read.directions),
+    ...(read.pick === "none"
+      ? ["They are there to compare: no pick is asked of the person."]
+      : []),
     ...pickedLines(read),
     ...(read.frame
       ? [`The frame asked: ${valueExcerpt(read.frame, 2000)}`]

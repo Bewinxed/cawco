@@ -266,8 +266,18 @@ export const updateComponent = async (
   artifact: string,
   body: Static<typeof componentBody>
 ) => {
-  const { edges, group, dials, directions, args, story, html, dir, content } =
-    body;
+  const {
+    edges,
+    group,
+    dials,
+    directions,
+    args,
+    story,
+    html,
+    dir,
+    content,
+    pick,
+  } = body;
   // A design folder's pages, changed in place, the canvas's own spec beside them.
   if (
     html !== undefined ||
@@ -289,6 +299,7 @@ export const updateComponent = async (
       directions,
       html,
       dir,
+      pick,
     });
   }
   if (content !== undefined) {
@@ -321,6 +332,7 @@ export const updateComponent = async (
         args: one.args,
         ...(one.recommended ? { recommended: true } : {}),
       })),
+      pick,
     });
   }
   const change = sheetChangeOf({ args, story });

@@ -21,6 +21,7 @@ import {
   ARTIFACT_NAME,
   type ArtifactDoes,
   type ArtifactPick,
+  type ArtifactPickAsked,
   ASK_BANNED,
   ASK_PATHLIKE,
   DESK_CAPTURE_WIDTH,
@@ -166,6 +167,7 @@ import {
   type DesignRoot,
   designOf,
   directionKey,
+  directionsPut,
   distinctDirections,
   fileStoryRef,
   isEmbedShape,
@@ -179,6 +181,7 @@ import { measureAskRefusal } from "@cawco/core/stage-measure-faults";
 import type { TuneAsk, TuneTold } from "@cawco/core/stage-tune";
 import { DAY_MS } from "@cawco/core/time";
 import { otherStatesName } from "@cawco/core/ui-mocks";
+import { withoutUndefined } from "@cawco/core/without-undefined";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { commentsFull } from "@cawco/core/words/comment-lines";
 import { decidesWords } from "@cawco/core/words/decides";
@@ -223,7 +226,7 @@ import { citedSaid, quoteIn } from "./cite";
 import {
   type CanvasAsked,
   CREATE_SHAPE,
-  canvasProblem,
+  canvasChangeProblem,
   designDialsProblem,
   designHint,
   directionsStaged,
@@ -241,6 +244,7 @@ import { drawnInPage } from "./drawn-in-page";
 import {
   createFacts,
   directionsOf,
+  directionsPutOf,
   metaOf,
   stateOf,
   stillThere,
@@ -442,6 +446,9 @@ const doesProblem = (
   does: ArtifactDoes
 ): string | null => {
   const { kind } = input;
+  if (input.pick === "none" && kind === "page") {
+    return artifactToolWords.pickNonePage;
+  }
   if (does === "pick" && kind !== "page") {
     return kind === "canvas"
       ? 'A pick happens on a decision page: kind "page" with a program holding one Decision per question (decision-page skill). A canvas is an option\'s media there: embed it with Canvas inside the Option.'
@@ -3231,7 +3238,8 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     } = {
       does: input.does,
       ask: input.ask,
-      pick: input.pick ?? null,
+      // `none` is the design's own (its spec's), said beside its directions.
+      pick: input.pick === "none" ? null : (input.pick ?? null),
       title: input.title.trim(),
     };
     return asked;
@@ -4193,13 +4201,13 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
   /**
    * Whether `row` is put to the person to pick or judge and holds no pick:
-   * no card, and fewer than two directions. It waits on no one (needs.ts),
+   * no card, and fewer than two directions to pick between. It waits on no one (needs.ts),
    * and its create or show says so to the agent.
    */
   const asksNothing = (row: ArtifactRow): boolean =>
     (row.does === "pick" || row.does === "judge") &&
     choicesAsked(row).length === 0 &&
-    directionsOf(row).length < 2;
+    directionsPutOf(row).length < 2;
 
   /** An agent's show's answer, marked when what it showed holds no pick ({@link asksNothing}). */
   const markPickless = (
@@ -4705,7 +4713,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       taken && (design ? taken : directionsStaged(taken, [], files));
     const misfit =
       (design && input.dials && designDialsProblem(input.dials)) ||
-      canvasProblem({ ...input, directions }, files);
+      canvasChangeProblem(canvas.spec, { ...input, directions }, files);
     if (misfit) {
       return problem(400, {
         code: "artifact-canvas-spec-unfit",
@@ -4718,11 +4726,113 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         group: input.group ?? canvas.spec.group,
         dials: input.dials ?? canvas.spec.dials,
         directions: directions ?? canvas.spec.directions,
+        pick: input.pick ?? canvas.spec.pick,
       }),
-      // A design folder's page is named by its title where no direction names it.
-      ...(canvas.spec.title === undefined ? {} : { title: canvas.spec.title }),
+      // The stories its agent named for the person stay the ones it loads; a design folder's page is named by its title where no direction names it.
+      ...withoutUndefined({
+        named: canvas.spec.named,
+        title: canvas.spec.title,
+      }),
     };
     return { files, spec };
+  };
+
+  /**
+   * `artifact_update` of a design graph's edges, groups, dials, directions,
+   * or whether those are a pick (`pick`): its page's address changes, so the
+   * panel draws it again at the next revision. Answers what changed and the
+   * canvas's new spec.
+   */
+  const canvasUpdate = async (
+    instanceId: string,
+    id: string,
+    input: CanvasAsked
+  ) => {
+    const revising = revisableBy(instanceId, id);
+    if (revising instanceof ElysiaStatus) {
+      return revising;
+    }
+    const { instance, row } = revising;
+    const asked = canvasAsked(row, input);
+    if (asked instanceof ElysiaStatus) {
+      return asked;
+    }
+    // An arg dial a story's component doesn't take would never draw: refused naming it.
+    const unset = await argDialsRefused(row, input.dials);
+    if (unset) {
+      return unset;
+    }
+    const { files, spec } = asked;
+    // Its new address on the same live stage (served.ts `sheetOf`).
+    const answer = await changedBy(instance, row, async (target) => {
+      const { next, ...unshown } = await canvasMoved(target, {
+        machineId: target.machineId,
+        source: { ...target.source, path: canvasPath(files, spec) },
+      });
+      const changed: {
+        held?: string;
+        id: string;
+        revision: number;
+        spec: CanvasSpec;
+        /** Why the person isn't shown it as it is now: its build failed. */
+        unbuilt?: string;
+      } = {
+        ...heldId(next),
+        revision: next.revision,
+        spec,
+        ...unshown,
+      };
+      return changed;
+    });
+    if (!(answer instanceof ElysiaStatus)) {
+      askedNow(instance, row.id);
+      wroteNow(instance, row.id);
+    }
+    return answer;
+  };
+
+  /** The panel of `was` once its pick is made at `pick`: made quick, a panel showing it closes, the composer holding it; made enlarged from quick, its panel shows it. */
+  const panelForPick = async (
+    was: ArtifactRow,
+    pick: ArtifactPick
+  ): Promise<void> => {
+    const panel = was.instanceId;
+    const updated = stillThere(db.get(was.id), was.id);
+    const showing = panel !== null && deps.showing(panel) === was.id;
+    if (pick === "quick" && showing && parkedOn(updated).length > 0) {
+      deps.close(panel);
+    } else if (
+      pick === "enlarged" &&
+      was.pick === "quick" &&
+      !showing &&
+      putToPerson(updated)
+    ) {
+      await show(updated);
+    }
+  };
+
+  /**
+   * Whether `row`'s directions are a pick, as `pick` says it: the design's
+   * own, in its spec beside them (core `CanvasSpec` `pick`), so its address
+   * changes only where that does. Refused on a page, whose cards ask.
+   */
+  const comparedUpdate = async (
+    instanceId: string,
+    row: ArtifactRow,
+    pick: ArtifactPickAsked
+  ) => {
+    if (pick === "none" && row.kind === "page") {
+      return problem(409, {
+        code: "artifact-pick-page",
+        detail: artifactToolWords.pickNonePage,
+      });
+    }
+    const spec = (sheetOf(row) ?? designOf(row))?.spec;
+    if (pick !== "none" && spec?.pick !== "none") {
+      return;
+    }
+    const moved = await canvasUpdate(instanceId, row.id, { pick });
+    return moved instanceof ElysiaStatus ? moved : undefined;
   };
 
   /**
@@ -5150,7 +5260,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       row.kind === "component" && "path" in row.source
         ? canvasOf(row.source.path ?? "").spec
         : null;
-    const directions = distinctDirections(spec?.directions ?? []);
+    const directions = distinctDirections(directionsPut(spec ?? {}));
     const cards = choicesAsked(row).flatMap((one) =>
       one.card ? [one.card] : []
     );
@@ -5639,7 +5749,14 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     id: string,
     input: Pick<
       ArtifactInput,
-      "content" | "dials" | "dir" | "directions" | "edges" | "group" | "html"
+      | "content"
+      | "dials"
+      | "dir"
+      | "directions"
+      | "edges"
+      | "group"
+      | "html"
+      | "pick"
     >
   ) => {
     const asked = revisableBy(instanceId, id);
@@ -7316,58 +7433,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return next;
     },
 
-    /**
-     * `artifact_update` of a design graph's edges, groups, dials or directions: its
-     * page's address changes, so the panel draws it again at the next
-     * revision. Answers what changed and the canvas's new spec.
-     */
-    canvasUpdate: async (
-      instanceId: string,
-      id: string,
-      input: CanvasAsked
-    ) => {
-      const revising = revisableBy(instanceId, id);
-      if (revising instanceof ElysiaStatus) {
-        return revising;
-      }
-      const { instance, row } = revising;
-      const asked = canvasAsked(row, input);
-      if (asked instanceof ElysiaStatus) {
-        return asked;
-      }
-      // An arg dial a story's component doesn't take would never draw: refused naming it.
-      const unset = await argDialsRefused(row, input.dials);
-      if (unset) {
-        return unset;
-      }
-      const { files, spec } = asked;
-      // Its new address on the same live stage (served.ts `sheetOf`).
-      const answer = await changedBy(instance, row, async (target) => {
-        const { next, ...unshown } = await canvasMoved(target, {
-          machineId: target.machineId,
-          source: { ...target.source, path: canvasPath(files, spec) },
-        });
-        const changed: {
-          held?: string;
-          id: string;
-          revision: number;
-          spec: CanvasSpec;
-          /** Why the person isn't shown it as it is now: its build failed. */
-          unbuilt?: string;
-        } = {
-          ...heldId(next),
-          revision: next.revision,
-          spec,
-          ...unshown,
-        };
-        return changed;
-      });
-      if (!(answer instanceof ElysiaStatus)) {
-        askedNow(instance, row.id);
-        wroteNow(instance, row.id);
-      }
-      return answer;
-    },
+    canvasUpdate,
 
     designUpdate,
 
@@ -7444,7 +7510,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * read again. It stands in one place: made quick, a panel showing it
      * closes; made enlarged from quick, its panel shows it.
      */
-    pickUpdate: async (instanceId: string, id: string, pick: ArtifactPick) => {
+    pickUpdate: async (
+      instanceId: string,
+      id: string,
+      pick: ArtifactPickAsked
+    ) => {
       const instance = sessionOf(instanceId);
       if (instance instanceof ElysiaStatus) {
         return instance;
@@ -7460,6 +7530,17 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           detail: artifactToolWords.pickNoPick(row.name, row.kind),
         });
       }
+      const compared = await comparedUpdate(instanceId, row, pick);
+      if (compared instanceof ElysiaStatus) {
+        return compared;
+      }
+      if (pick === "none") {
+        const none: { id: string; pick: ArtifactPickAsked } = {
+          id: row.id,
+          pick,
+        };
+        return none;
+      }
       const undrawn = pick === "quick" ? await composerUnbuilt(row) : undefined;
       if (undrawn) {
         return undrawn;
@@ -7473,20 +7554,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       // Whether it parks moved: the composer reads its list again.
       deps.needsMoved();
       wroteNow(instance, row.id);
-      const panel = row.instanceId;
-      const updated = stillThere(db.get(row.id), row.id);
-      const showing = panel !== null && deps.showing(panel) === row.id;
-      if (pick === "quick" && showing && parkedOn(updated).length > 0) {
-        deps.close(panel);
-      } else if (
-        pick === "enlarged" &&
-        row.pick === "quick" &&
-        !showing &&
-        putToPerson(updated)
-      ) {
-        await show(updated);
-      }
-      const picked: { id: string; pick: ArtifactPick } = { id: row.id, pick };
+      await panelForPick(row, pick);
+      const picked: { id: string; pick: ArtifactPickAsked } = {
+        id: row.id,
+        pick,
+      };
       return picked;
     },
 

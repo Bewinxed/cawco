@@ -15,7 +15,11 @@ import {
 import { type HeldSends, pageWaits } from "@cawco/core/held-sends";
 import type { KeptStep } from "@cawco/core/plan";
 import type { InstanceRow } from "@cawco/core/protocol";
-import { type CanvasDirection, canvasOf } from "@cawco/core/stage";
+import {
+  type CanvasDirection,
+  canvasOf,
+  directionsPut,
+} from "@cawco/core/stage";
 import { isVerifierParent } from "@cawco/core/triggers";
 import { TUNED_MAP, tunedEntryOf } from "@cawco/core/tuned";
 import type { Doc } from "yjs";
@@ -38,14 +42,22 @@ export const stillThere = (
 };
 
 /**
- * The directions design graph `row` puts to the person to pick between,
- * of a states file's or a design folder's (its spec's `directions`, core
- * stage.ts `canvasOf`); none for any other artifact. Two or more is a pick:
- * a question.
+ * Design graph `row`'s directions, of a states file's or a design folder's
+ * (its spec's `directions`, core stage.ts `canvasOf`), whether they are a
+ * pick or there to compare; none for any other artifact. What reads them as
+ * a question reads {@link directionsPutOf}.
  */
 export const directionsOf = (row: ArtifactRow): readonly CanvasDirection[] =>
   row.kind === "component" && "path" in row.source
     ? (canvasOf(row.source.path ?? "").spec.directions ?? [])
+    : [];
+
+/** The directions design graph `row` puts to the person to pick between (core `directionsPut`); none where they are there to compare, and for any other artifact. */
+export const directionsPutOf = (
+  row: ArtifactRow
+): readonly CanvasDirection[] =>
+  row.kind === "component" && "path" in row.source
+    ? directionsPut(canvasOf(row.source.path ?? "").spec)
     : [];
 
 /** The doc's `state`, read as entries. */
@@ -178,7 +190,7 @@ export const createFacts = (ctx: FactsContext) => {
       artifact: { id: row.id, name: row.name, title: row.title, ask: row.ask },
       ...put,
       cards: choicesAsked(row),
-      judged: row.does === "judge" && directionsOf(row).length >= 2,
+      judged: row.does === "judge" && directionsPutOf(row).length >= 2,
       media: row.kind === "page" ? mediaCards(row) : new Map(),
       pins,
       // His answers alone: a dial he moves answers nothing.

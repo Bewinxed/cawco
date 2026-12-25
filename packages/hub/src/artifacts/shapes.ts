@@ -1,7 +1,7 @@
 import type {
   ArtifactDoes,
   ArtifactKind,
-  ArtifactPick,
+  ArtifactPickAsked,
 } from "@cawco/core/artifact-kinds";
 import type { PictureCut } from "@cawco/core/artifact-picture";
 import type { SendAttachment, TurnImage } from "@cawco/core/attachments";
@@ -142,8 +142,8 @@ export interface ArtifactInput {
   mermaid?: string | undefined;
   name: string;
   path?: string | undefined;
-  /** Where the person makes the pick it opens (core `ARTIFACT_PICKS`): the panel when unnamed (service `pickOpened`). */
-  pick?: ArtifactPick | undefined;
+  /** Where the person makes the pick it opens, or `none` for a design's directions there to compare (core `ARTIFACT_PICKS_ASKED`): the panel when unnamed (service `pickOpened`). */
+  pick?: ArtifactPickAsked | undefined;
   port?: number | undefined;
   /** A decision page's OpenUI Lang program over the decision library (decision-program.ts). */
   program?: string | undefined;
@@ -409,7 +409,9 @@ export interface ComponentRead extends ArtifactRead {
   moves?: ReturnType<typeof movesSaid>;
   /** The piece of the frame `state.part` named. */
   part?: PartStood;
-  /** The direction the person picked, on a design with directions: its name, its states file and the answer that picks it or the args it sets there; null while none is. */
+  /** The design's directions are there to compare: none is put to the person to pick, so `picked` is left out. */
+  pick?: "none";
+  /** The direction the person picked, on a design whose directions are a pick: its name, its states file and the answer that picks it or the args it sets there; null while none is. */
   picked?: {
     answer?: string;
     args?: Record<string, unknown>;
