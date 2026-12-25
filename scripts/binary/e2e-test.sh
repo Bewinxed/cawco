@@ -190,6 +190,7 @@ orchestrate() {
   for need in cawco-1 cawco-1.json installer-1.sh cawco-2 cawco-3 keys/test-release-private.pem keys/test-release-public.pem; do
     [[ -e "$bins/$need" ]] || { echo "missing $bins/$need: run build-e2e.ts first" >&2; exit 2; }
   done
+  test_cache_in_use
   free_gb=$(df -BG --output=avail "$out" | tail -n 1 | tr -dc 0-9)
   (( free_gb >= 32 )) || { echo "only ${free_gb}G is free where $out is; the test needs 32G (each rig's machines are vfs copies of the image; a full disk made podman fail with 'database or disk is full' in an earlier run)" >&2; exit 2; }
   # The machine stays awake while the tests run (lib/hold-awake.sh): a job of no one's, so no wait here meets it.

@@ -86,6 +86,7 @@ bin=${2:+$(realpath "$2")}
 # SDK's Claude Code version for the image).
 browsers="${PLAYWRIGHT_BROWSERS_PATH:-${XDG_CACHE_HOME:-$HOME/.cache}/ms-playwright}"
 bun=$(command -v bun) || { echo "smoke-test: the browser step needs bun on PATH" >&2; exit 2; }
+[[ -n $image_only ]] || test_cache_in_use
 [[ -n $image_only ]] || nsenter=$(command -v nsenter) || { echo "smoke-test: the browser step needs nsenter (util-linux)" >&2; exit 2; }
 mkdir -p "$out/tmp" "$out/images"
 export TMPDIR="$out/tmp"
