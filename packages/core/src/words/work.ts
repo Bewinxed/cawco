@@ -504,12 +504,15 @@ export const workWords = {
     }
     return `${said} ${again ? "A handoff or a follow-up makes the workspace again without that." : "The workspace can't be made again."}`;
   },
+  /** The carries that may have what is missing. */
+  lookIn: (carries: readonly string[], machine: string): string =>
+    `Look in ${andList(carries)} on ${machine}.`,
   /** That notice's headline. */
   missingHeadline: (ws: string) =>
     `Workspace ${ws}: some of its work is missing.`,
   /**
-   * What a workspace was known to hold, `holds`, and what there is of it as
-   * it is put away: `short`, in the carry `carry` or, with none, where it
+   * What a workspace was known to hold, `holds` (undefined for one nobody read
+   * since its session worked), and what there is of it as it is put away: `short`, in the carry `carry` or, with none, where it
    * stands; nothing with neither. `others`, the carries that may have some
    * of it; `copy`, a folder's view or copy, whose files may be in the folder
    * by another way.
@@ -524,16 +527,19 @@ export const workWords = {
   }: {
     carry: string | undefined;
     copy: FolderCopy | undefined;
-    holds: string;
+    holds: string | undefined;
     machine: string;
     others: readonly string[] | undefined;
     short: string | undefined;
   }): string => {
-    const look = `Look in ${andList(others)} on ${machine}.`;
+    const look = workWords.lookIn(others, machine);
     if (short !== undefined) {
       return `It held ${holds}, and ${carry ? `the carry ${carry} on ${machine}` : "its copy now"} has ${short || "less"}. ${others.length > 0 ? look : "No other copy was found."}`;
     }
-    return `It held ${holds}, and that was gone when it was put away. ${others.length > 0 ? `No whole copy was found. ${look}` : `No copy of it is in ~/.cawco/carries on ${machine}.`}${copy ? ` See whether it reached ${copy.folder}.` : ""}`;
+    const held = holds
+      ? `It held ${holds}, and that`
+      : "What it held isn't known: it wasn't read while its session worked, and it";
+    return `${held} was gone when it was put away. ${others.length > 0 ? `No whole copy was found. ${look}` : `No copy of it is in ~/.cawco/carries on ${machine}.`}${copy ? ` See whether it reached ${copy.folder}.` : ""}`;
   },
   /**
    * What a held workspace whose clone CawCo did not read is (core
@@ -594,12 +600,22 @@ export const workWords = {
   /**
    * Said under the failure of a delegate whose workspace's copy was gone as
    * its session was to start again (hub work-items.ts `copyLost`): what it
-   * held, `holds`, as it was last read, or that no one knows.
+   * held, `holds`, as it was last read, or that no one knows; and the
+   * `carries` that have some of it, from when it was put away before.
    */
-  copyLost: (ws: string, holds: string | undefined) =>
-    holds
+  copyLost: (
+    ws: string,
+    holds: string | undefined,
+    carries: readonly string[],
+    machine: string
+  ): string => {
+    const known = holds
       ? `Workspace ${ws} was last seen to hold ${holds}. What its session did there since isn't known.`
-      : `What workspace ${ws} held isn't known: it wasn't read while its session worked.`,
+      : `What workspace ${ws} held isn't known: it wasn't read while its session worked.`;
+    return carries.length > 0
+      ? `${known} ${workWords.lookIn(carries, machine)}`
+      : known;
+  },
   /** Why nothing goes on in a held workspace whose folder is no copy of its own any more, and how what it holds is saved. */
   copyBroken: (ws: string, path: string, holds: string) =>
     `Work can't go on in workspace ${ws}: ${path} is no git clone any more. It holds ${holds}. Clear it (discard_workspace with workspace: "${ws}") to save that.`,

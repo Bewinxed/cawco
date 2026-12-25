@@ -1027,8 +1027,8 @@ export interface PutAway {
   at: string;
   /** The carry that holds it. Absent when it is `lost`, and while its machine has not answered yet. */
   carry?: string;
-  /** Its counts, without the files by name. */
-  holding: WorkspaceHolding;
+  /** Its counts, without the files by name. Absent when it is `lost` and was never read since its session worked: not known, never nothing. */
+  holding?: WorkspaceHolding;
   /** Its machine found neither it nor a whole carry of it. */
   lost?: true;
   /** Why it was cleared knowing that not all of it was there (core `WorkspaceHolding.notBack`). */

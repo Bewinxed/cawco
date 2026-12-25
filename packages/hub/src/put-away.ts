@@ -6,7 +6,9 @@ import type { WorkspaceRow } from "./db/project-work";
 import type { PutAway } from "./db/stored-types";
 
 /** What a workspace is known to hold, since `at`: `carry`, where it all is as well. */
-export type KnownHeld = Pick<PutAway, "at" | "carry" | "holding">;
+export interface KnownHeld extends Pick<PutAway, "at" | "carry"> {
+  holding: WorkspaceHolding;
+}
 
 /** A whole carry of a workspace on its machine. */
 export interface WholeCarry {
@@ -111,7 +113,7 @@ const HELD = / held (\d.*?) when (?:it|a person) /u;
 export const carriesSince = (
   { carry, headCarry }: Pick<WorkspaceRow, "carry" | "headCarry">,
   { carries }: PutAwayLook,
-  known: KnownHeld
+  known: Pick<KnownHeld, "at">
 ): WholeCarry[] =>
   carries.filter(
     ({ ago, folder }) =>
