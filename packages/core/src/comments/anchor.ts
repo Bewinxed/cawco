@@ -308,12 +308,88 @@ function pageOf<E, D>(
     : null;
 }
 
+/** A figure as words show one: its digits, grouped, pointed or a clock's, the sign ahead of it and a clock's half after it. */
+const FIGURE =
+  /[-+−]?\p{Nd}+(?:[.,:'’\u00a0\u202f]\p{Nd}+)*(?:\s?[ap]\.?m\b\.?)?/giu;
+const DIGIT = /\p{Nd}/u;
+/** `words` with every figure in them the same one: what a zoom percent, a clock or a count reads whatever it stands at. */
+const figuresAside = (words: string): string => words.replace(FIGURE, "0");
+
+/** One place in a path of them, as {@link PageAnchor.selector} writes it. */
+const PLACE = /:nth-of-type\((\d+)\)/gu;
+
+/** The selectors that differ from `selector` at one place of its path alone, for each place an element stands in `doc`, the nearest first. */
+function* besideIt<E, D>(
+  selector: string,
+  doc: D,
+  lookup: AnchorLookup<E, D>
+): Generator<string> {
+  for (const { 0: place, 1: at, index } of selector.matchAll(PLACE)) {
+    const rest = selector.slice(index + place.length);
+    for (const way of [1, -1]) {
+      for (let n = Number(at) + way; n > 0; n += way) {
+        const there = `${selector.slice(0, index)}:nth-of-type(${n})`;
+        if (lookup.bySelector(doc, there) === null) {
+          break;
+        }
+        yield `${there}${rest}`;
+      }
+    }
+  }
+}
+
+/**
+ * Whether `el`, at the anchor's place, is the mark's reading another figure
+ * now: a live number, a clock, a percent, which one view reads otherwise
+ * than another. It reads the anchor's words but for their figures, and
+ * nothing beside it at any place of its path does: an element put in ahead
+ * of the mark's leaves the mark's own one place along, so where two read
+ * alike the place tells neither from the other.
+ */
+function readsLive<E, D>(
+  { selector }: PageAnchor,
+  text: string,
+  el: E,
+  doc: D,
+  lookup: AnchorLookup<E, D>
+): boolean {
+  const words = figuresAside(text);
+  const alike = (one: E | null) =>
+    one !== null && figuresAside(lookup.textOf(one)) === words;
+  if (!(DIGIT.test(text) && alike(el))) {
+    return false;
+  }
+  for (const beside of besideIt(selector, doc, lookup)) {
+    if (alike(lookup.bySelector(doc, beside))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** The document an anchor's frames lead to, outermost first; null where one of them isn't there. */
+function documentOf<E, D>(
+  { frames = [] }: PageAnchor,
+  lookup: AnchorLookup<E, D>
+): D | null {
+  let within: D | null = lookup.top;
+  for (const frame of frames) {
+    within = lookup.frame(within, frame);
+    if (within === null) {
+      return null;
+    }
+  }
+  return within;
+}
+
 /**
  * Where a mark stands in the page now, and by which part of its anchor: down
  * its frames, then its source's file:line, then its selector, then its text.
  * A selector of places alone finds its element only while that element
  * still reads the anchor's text, or that text and more: one put in ahead
- * of it stands at its place now, and is never the mark's. A selector of
+ * of it stands at its place now, and is never the mark's. Words that differ
+ * by their figures alone are the mark's still, where nothing beside them
+ * reads alike ({@link readsLive}). A selector of
  * places whose kept box was the page's own (a press in its padding, kept on
  * the page-sized container that held it, before such a press named the
  * body) stands on the page as a whole, as {@link wholePage} does, whatever
@@ -328,15 +404,11 @@ export function findAnchor<E, D>(
   anchor: PageAnchor,
   lookup: AnchorLookup<E, D>
 ): AnchorFound<E> | null {
-  let within: D | null = lookup.top;
-  for (const frame of anchor.frames ?? []) {
-    within = lookup.frame(within, frame);
-    if (within === null) {
-      return null;
-    }
+  const doc = documentOf(anchor, lookup);
+  if (doc === null) {
+    return null;
   }
   const { source } = anchor;
-  const doc: D = within;
   const stable = stableSelector(anchor.selector);
   const named = lookup.bySelector(doc, anchor.selector);
   const text = anchor.text?.trim() ?? "";
@@ -368,6 +440,9 @@ export function findAnchor<E, D>(
   }
   if (named && holds(named)) {
     return { by: "selector", el: named };
+  }
+  if (named && readsLive(anchor, text, named, doc, lookup)) {
+    return { by: "place", el: named };
   }
   const found = text ? lookup.byText(doc, text) : null;
   if (found) {
