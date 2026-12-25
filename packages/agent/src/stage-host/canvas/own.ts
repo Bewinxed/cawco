@@ -19,9 +19,9 @@
  * The runner's code comes from the same transform the page imports, so
  * every address it names is one the page's graph has, and a runner's
  * `import()` at run time is answered by the same rule. A runner never takes
- * a hot update: an edit to any file its section is drawn from loads the
- * section again, which makes every story's runner anew and closes the old
- * ones (runtime.ts `ownMade`). Its modules get a hot context from the
+ * a hot update: an edit whose update reaches one of its modules (host.ts
+ * `updateReaches`) loads the section again, which makes every story's
+ * runner anew and closes the old ones (runtime.ts `ownMade`). Its modules get a hot context from the
  * runner's own HMR client, which hears nothing: code a framework compiles
  * for the client (plugin-vue's `import.meta.hot.on`) runs, and nothing it
  * registers is ever called.

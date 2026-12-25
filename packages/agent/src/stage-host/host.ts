@@ -197,6 +197,8 @@ interface ModuleNode {
   id: string | null;
   importedModules: Set<ModuleNode>;
   importers: Set<ModuleNode>;
+  /** Whether it takes its own updates (a component), so an edit under it goes no further up; undefined while Vite has not read its code. */
+  isSelfAccepting?: boolean;
   /** When it was last changed under a page (Vite's HMR), whose importers then ask for it with `?t=`; 0 when never. */
   lastHMRTimestamp: number;
   /** Its code as last served; null until a page asked for it. */
@@ -873,11 +875,11 @@ const ownFile = (file: string): boolean =>
  * files, and a save of any of them reaches the section (the plugin's
  * `hotUpdate`).
  *
- * `reloads`: the states file and its stories' private modules, whose save
- * loads the section's module again and redraws it, where the page holds any
- * ({@link ownHolders}). Every other file of
- * `files` (a component, a file it imports) is swapped in place by its
- * framework's own HMR.
+ * `reloads`: the states file and its stories' private modules, where the page
+ * holds any ({@link ownHolders}): a save whose update reaches one
+ * ({@link updateReaches}) loads the section's module again and redraws it.
+ * Any other save of `files` (a component, a file it imports) is swapped in
+ * place by its framework's own HMR.
  */
 interface Drawn {
   files: string[];
@@ -1090,18 +1092,43 @@ function failedImporters(
 }
 
 /**
- * The held sections a save of `file` reaches (the plugin's `hotUpdate`):
- * `reloaded`, the section modules to load again (its states file or a
- * private module of its stories, or any file when `inGraph` is false: no
- * module of the page's graph holds it); `swapped`, the states files whose
- * component or one of its imports it is, which its framework swaps in place.
- * Each reached section's files are walked again on its next save: this one
- * may have added or dropped an import.
+ * Whether an update of modules `from` reaches one of `files`: each of them,
+ * and its importers up to the module that takes the update, as Vite
+ * propagates it (its `propagateUpdate`). A story's private module takes none
+ * in the page's stead: its framework swaps the page's own copy, which that
+ * story does not draw. A module asked for with a query is never private
+ * ({@link ownSet}).
+ */
+function updateReaches(
+  from: Iterable<ModuleNode>,
+  files: ReadonlySet<string>
+): boolean {
+  // A set's iterator reaches what is added while it runs.
+  const passed = new Set(from);
+  for (const mod of passed) {
+    if (mod.file && files.has(mod.file) && !mod.url.includes("?")) {
+      return true;
+    }
+    for (const importer of mod.isSelfAccepting ? [] : mod.importers) {
+      passed.add(importer);
+    }
+  }
+  return false;
+}
+
+/**
+ * The held sections a save of `file` reaches (the plugin's `hotUpdate`),
+ * `saved` its modules in the page's graph: `reloaded`, the section modules
+ * to load again (the save's update reaches its states file or a private
+ * module of its stories, or no module of the graph holds the file);
+ * `swapped`, the states files drawn from it otherwise, whose framework swaps
+ * it in place. Each reached section's files are walked again on its next
+ * save: this one may have added or dropped an import.
  */
 async function heldReached(
   graph: { getModuleById: (id: string) => ModuleNode | undefined },
   file: string,
-  inGraph: boolean
+  saved: ReadonlySet<ModuleNode>
 ): Promise<{ reloaded: ModuleNode[]; swapped: string[] }> {
   const reloaded: ModuleNode[] = [];
   const swapped: string[] = [];
@@ -1116,7 +1143,7 @@ async function heldReached(
         return;
       }
       runSync(Cache.invalidate(drawnKept, sheet));
-      if (reloads.has(file) || !inGraph) {
+      if (saved.size === 0 || updateReaches(saved, reloads)) {
         reloaded.push(mod);
       } else {
         swapped.push(sheet);
@@ -5113,7 +5140,7 @@ async function stageHotUpdate(
   const { reloaded, swapped } = await heldReached(
     graph,
     file,
-    (graph.getModulesByFile(file)?.size ?? 0) > 0
+    graph.getModulesByFile(file) ?? new Set()
   );
   if (swapped.length > 0) {
     server?.environments.client.hot.send(SECTION_SWAPPED, {
@@ -5292,7 +5319,8 @@ function stageHot() {
     /**
      * A save of a file a held section is drawn from ({@link drawnFrom}).
      *
-     * Its states file, or a private module of its stories: the section's
+     * Its states file, a private module of its stories, or a file whose
+     * update reaches one of those ({@link updateReaches}): the section's
      * module is added to the update, so Vite invalidates it hard and sends
      * it once (`updateModules` skips a module its propagation already
      * reached), and it loads again with its sheet read anew. Vite's own
