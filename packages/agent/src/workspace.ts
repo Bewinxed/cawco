@@ -73,8 +73,10 @@ import {
   writeStateFile,
 } from "@cawco/core/state-file";
 import { WorkspaceArchivedSchema } from "@cawco/core/stored-shapes";
+import type { UiMocksTree } from "@cawco/core/ui-mocks";
 import { carryWords } from "@cawco/core/words/carry";
 import { cutShort } from "@cawco/core/words/helpers";
+import { uiMocksWords } from "@cawco/core/words/ui-mocks";
 import { workWords } from "@cawco/core/words/work";
 import { heldWords, holdingWords } from "@cawco/core/words/workspace-holding";
 import type {
@@ -193,6 +195,7 @@ import {
   hostSigns,
   noteRefused,
   undeclaredEndpoint,
+  workspaceProjectOf,
 } from "./host-lfs";
 import { outputsListed } from "./host-scratch";
 import { fillEveryPool, fillFromPool } from "./host-store-fill";
@@ -240,6 +243,12 @@ import { repoTop } from "./repo-top";
 import { retireWorkspaceCache } from "./retired-cache";
 import { keeperChildren } from "./sessiond-client";
 import { noRepositoryAt, straysIn } from "./stand-ins";
+import {
+  checkOutUiMocks,
+  moveUiMocks,
+  saveUiMocks,
+  unsavedUiMocks,
+} from "./ui-mocks";
 import { cloneHolding, workspaceRefs } from "./workspace-records";
 
 const SYMREF = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;
@@ -1010,6 +1019,18 @@ export const createWorkspace = async (
   return await cutClone(id, found.folder, at ?? undefined, asked);
 };
 
+/** The mock files of a clone just cut: `cut` again, as it last had them. */
+const mocksOnCut = (
+  workspace: WorkspaceRef,
+  projectId: string | undefined,
+  branch: string,
+  cut: WorkspaceCut | undefined
+): Promise<void> =>
+  checkOutUiMocks(
+    { ...workspace, projectId: projectId ?? null },
+    { branch, ...(cut ? { from: workspace.id } : {}) }
+  );
+
 /** `path` at its real path, links followed; as given when it does not exist. */
 const realFolder = (path: string): Promise<string> =>
   realpath(path).catch(() => path);
@@ -1181,6 +1202,9 @@ const cutClone = async (
     });
     const unkept = carried ? await putCloneHistory(path, carried, plain) : [];
     await copyOwnSecrets(repoRoot, path, plain);
+    // Its mock files as it last had them, cut again, else those of the commit
+    // it starts at, before its boundary can write any (ui-mocks.ts).
+    await mocksOnCut({ id, path }, projectId, base, cut);
     await placeFirst(id, path, { account, first, projectId });
     // The project's rows this agent holds, in the clone before its boundary
     // and first session start: nothing is asked of the hub, and the
@@ -1598,6 +1622,12 @@ const insideGit =
     return result.stdout.trim();
   };
 
+/** Workspace `workspace` as its mock files are read and saved: with the project the hub named at its cut. */
+const mocksTreeOf = async (workspace: WorkspaceRef): Promise<UiMocksTree> => ({
+  ...workspace,
+  projectId: (await workspaceProjectOf(workspace.id)) ?? null,
+});
+
 /** A bundle's name in a workspace's scratch dir, which is `$TMPDIR` inside its boundary. */
 const bundleName = (): string => `.cawco-bundle-${crypto.randomUUID()}`;
 
@@ -1614,6 +1644,14 @@ const bundleName = (): string => `.cawco-bundle-${crypto.randomUUID()}`;
 export const workspaceBundle = async (
   ...[workspace, base, ask]: ControlArgs<typeof CONTROL_WORKSPACE_BUNDLE>
 ): Promise<WorkspaceCommit> => {
+  // What is cut from it at this commit takes its mock files from the hub
+  // ({@link workspaceAt}), so they are there first.
+  const mocks = await saveUiMocks(await mocksTreeOf(workspace));
+  if (mocks.kind === "kept") {
+    console.warn(
+      `[workspace] ${workspace.id}: what is cut from it now has its mock files as they last reached the hub: ${mocks.why}`
+    );
+  }
   const git = insideGit(workspace);
   const head = await git(
     `git rev-parse --verify ${shellQuote(`${ask?.commit ?? "HEAD"}^{commit}`)}`
@@ -1702,7 +1740,7 @@ export const workspaceBundle = async (
  * outside any boundary.
  */
 export const workspaceAt = async (
-  ...[workspace, , { head, bundle }, source]: ControlArgs<
+  ...[workspace, base, { head, bundle }, source]: ControlArgs<
     typeof CONTROL_WORKSPACE_AT
   >
 ): Promise<void> => {
@@ -1759,6 +1797,9 @@ export const workspaceAt = async (
   if (large) {
     await git("git lfs pull");
   }
+  // The mock files that workspace had at this commit: they are in no commit
+  // of the code, and git moved nothing it ignores.
+  await moveUiMocks(await mocksTreeOf(workspace), base, source);
   console.info(
     `[workspace] ${workspace.id}: at ${shortSha(head)}, the commit of workspace ${String(source)}`
   );
@@ -2626,6 +2667,38 @@ const carryChanged = (
     return left;
   });
 
+/** What a place's stage clone (stage-clone.ts) says of the mock files in it: the checkout has them, but for `lacked`. */
+export interface Mirrors {
+  lacked: readonly string[];
+}
+
+/**
+ * Why the clone may not go for its mock files (ui-mocks.ts), which the hub's
+ * copy alone brings back: git ignores them, so nothing else here reads them.
+ * `folders`, from the clone; `forGood` when no later try saves them, so a
+ * discard carries them off with the rest. A stage clone's are its checkout's
+ * ({@link Mirrors}); one the checkout lacks is only here.
+ */
+const mocksHeld = async (
+  workspace: WorkspaceRef,
+  projectId: string | undefined,
+  mirrors: Mirrors | undefined
+): Promise<
+  { folders: readonly string[]; forGood: boolean; why: string } | undefined
+> => {
+  if (!mirrors) {
+    const tree = await mocksTreeOf(workspace);
+    return await unsavedUiMocks(projectId ? { ...tree, projectId } : tree);
+  }
+  return mirrors.lacked.length > 0
+    ? {
+        folders: mirrors.lacked,
+        forGood: true,
+        why: uiMocksWords.checkoutLacks(mirrors.lacked),
+      }
+    : undefined;
+};
+
 /**
  * {@link CONTROL_WORKSPACE_ARCHIVE}: the boundary killed first with
  * everything in it, never started ({@link stopWorkspaceBoundary}); then what
@@ -2639,8 +2712,9 @@ const carryChanged = (
  * (boundary/stop.ts `removeWorkspaceDirs`).
  */
 export const archiveWorkspace = (
-  asked: WorkspaceArchive
-): Promise<WorkspaceArchived> => closeClone(asked, false);
+  asked: WorkspaceArchive,
+  mirrors?: Mirrors
+): Promise<WorkspaceArchived> => closeClone(asked, false, mirrors);
 
 /**
  * {@link CONTROL_WORKSPACE_DISCARD}: as {@link archiveWorkspace}, but what
@@ -2651,9 +2725,10 @@ export const archiveWorkspace = (
  * (carry.ts `copyStrays`).
  */
 export const discardWorkspace = (
-  asked: WorkspaceArchive
+  asked: WorkspaceArchive,
+  mirrors?: Mirrors
 ): Promise<WorkspaceArchived> =>
-  closeClone({ ...asked, unlanded: "keep" }, true);
+  closeClone({ ...asked, unlanded: "keep" }, true, mirrors);
 
 /**
  * {@link CONTROL_WORKSPACE_OUTPUTS}: what a closing workspace's
@@ -2973,12 +3048,13 @@ const archiving = new Map<string, number>();
  */
 const closeClone = async (
   request: WorkspaceArchive,
-  carryHeld: boolean
+  carryHeld: boolean,
+  mirrors?: Mirrors
 ): Promise<WorkspaceArchived> => {
   archiving.set(request.id, (archiving.get(request.id) ?? 0) + 1);
   try {
     await conversionOf(request.id);
-    return await closeCloneNow(request, carryHeld);
+    return await closeCloneNow(request, carryHeld, mirrors);
   } finally {
     const left = (archiving.get(request.id) ?? 1) - 1;
     if (left > 0) {
@@ -3017,7 +3093,8 @@ const answeredBefore = async ({
 
 const closeCloneNow = async (
   request: WorkspaceArchive,
-  carryHeld: boolean
+  carryHeld: boolean,
+  mirrors: Mirrors | undefined
 ): Promise<WorkspaceArchived> => {
   const path = request.path ?? (await createdPath(request.id));
   if (!path) {
@@ -3062,6 +3139,7 @@ const closeCloneNow = async (
   try {
     return await readAndClose(workspace, layer, access, request, {
       carryHeld,
+      mirrors,
       skip,
     });
   } finally {
@@ -3092,6 +3170,22 @@ const refusedClone = async (
   return await gitRefusal(workspace, access);
 };
 
+/** What a clone holds with the mock files only it has (`mocks`): said among what else it holds, and carried as they lie with a discard. */
+const withMocks = (
+  read: HeldApart & { held: Held },
+  mocks: Awaited<ReturnType<typeof mocksHeld>>
+): HeldApart & { held: Held } =>
+  mocks
+    ? {
+        ...read,
+        excluded: [...read.excluded, ...mocks.folders.map(bytesOf)],
+        held: {
+          ...read.held,
+          also: [...(read.held.also ?? []), uiMocksWords.notOnHub(mocks.why)],
+        },
+      }
+    : read;
+
 /**
  * {@link closeClone} once nothing runs in the copy but what reads it: what
  * it holds read ({@link holding}), then kept, or carried away and removed.
@@ -3103,8 +3197,17 @@ const readAndClose = async (
   layer: Layer,
   access: CopyAccess | undefined,
   request: WorkspaceArchive,
-  { carryHeld, skip }: { carryHeld: boolean; skip: readonly string[] }
+  {
+    carryHeld,
+    mirrors,
+    skip,
+  }: {
+    carryHeld: boolean;
+    mirrors: Mirrors | undefined;
+    skip: readonly string[];
+  }
 ): Promise<WorkspaceArchived> => {
+  let mocks: Awaited<ReturnType<typeof mocksHeld>>;
   if (access && layer.kind === "repo") {
     // A git clone CawCo does not run git in is held, with why, for a
     // discard as for a keep: nothing of it can be read or carried, and only
@@ -3117,11 +3220,21 @@ const readAndClose = async (
       };
     }
     await refreshOrigin(workspace, access);
+    if (await isClone(workspace, access)) {
+      mocks = await mocksHeld(workspace, request.projectId, mirrors);
+    }
   }
-  const read = access
-    ? await holding(workspace, access, skip, request)
-    : { ...NOTHING_APART, held: NOTHING_HELD };
+  const read = withMocks(
+    access
+      ? await holding(workspace, access, skip, request)
+      : { ...NOTHING_APART, held: NOTHING_HELD },
+    mocks
+  );
   const { held } = read;
+  // The hub may take them on the next try, so even a discard waits.
+  if (access && mocks && !mocks.forGood) {
+    return { carry: null, held: await keepHeld(workspace, access, held) };
+  }
   const holds = !holdsNothing({ ...held, bytes: 0 });
   if (access && holds && !carryHeld) {
     return { carry: null, held: await keepHeld(workspace, access, held) };

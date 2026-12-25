@@ -157,6 +157,17 @@ export const IGNORED_STATUS = [
 const TRAILING_SLASH = /\/$/u;
 
 /**
+ * CawCo's folder in a toolchain root below the clone's: a stage's host
+ * there, and its project's mock files, which their own save holds the
+ * workspace for (agent ui-mocks.ts). The `.rgignore` that has a search find
+ * those is CawCo's too (agent checkout-exclude.ts `excludeUiMocks`).
+ */
+const CAWCO_BELOW = /(?:^|\/)\.cawco(?:\/|$)|^\.rgignore$/u;
+
+/** Whether `path`, from a clone's root and untracked there, is in CawCo's folder of a toolchain root, or the `.rgignore` that goes with it. */
+export const isCawcoBelow = (path: string): boolean => CAWCO_BELOW.test(path);
+
+/**
  * The paths of `git check-ignore -v -z` output (`rules`: source, line,
  * pattern and path, each NUL-ended) kept out of git by no `.gitignore` the
  * repository tracks (`tracked`, `git ls-files -z -- ':(glob)**\/.gitignore'`):
@@ -185,6 +196,7 @@ export const excludedPaths = (
     if (!(
       committed.has(source) ||
       isAbsolute(source) ||
+      isCawcoBelow(bare) ||
       own.some((one) => bare === one || bare.startsWith(`${one}/`))
     )) {
       excluded.push(path);

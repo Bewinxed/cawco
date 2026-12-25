@@ -31,6 +31,7 @@ import { shortSha } from "@cawco/core/short-id";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { WorkspaceCutSchema } from "@cawco/core/stored-shapes";
 import type { WorkspaceCut } from "@cawco/core/workspace/controls";
+import { isCawcoBelow } from "@cawco/core/workspace-policy";
 import { namedAndMore } from "@cawco/providers/names";
 import { z } from "zod";
 import { placedAsMade } from "./fleet";
@@ -350,9 +351,12 @@ const notCheckedOut = async (
     }
   };
   await walk("");
+  // The mock files a cut puts there are the hub's (ui-mocks.ts), and no
+  // session has run in it to write another.
+  const others = untracked.filter((entry) => !isCawcoBelow(entry));
   const strays =
-    untracked.length > 0
-      ? await straysAmong(path, await placedAsMade(path), untracked)
+    others.length > 0
+      ? await straysAmong(path, await placedAsMade(path), others)
       : [];
   return [...foreign, ...strays];
 };

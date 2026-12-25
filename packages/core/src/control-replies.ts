@@ -391,6 +391,9 @@ import {
   TranscriptPlacesSchema,
   TranscriptTurnsSchema,
   TranscriptWindowSchema,
+  UiMocksMergedSchema,
+  UiMocksSavedSchema,
+  UiMocksSteppedSchema,
   UpdateReportSchema,
   WorkInFlightSchema,
   WorkspaceArchivedSchema,
@@ -423,6 +426,13 @@ import {
   type ToolStatus,
 } from "./tools";
 import type { TranscriptWindow } from "./transcript-types";
+import type { UiMocksMerged, UiMocksSaved, UiMocksStepped } from "./ui-mocks";
+import {
+  CONTROL_UI_MOCKS_MERGE,
+  CONTROL_UI_MOCKS_SAVE,
+  CONTROL_UI_MOCKS_STEP,
+  CONTROL_UI_MOCKS_TAKE,
+} from "./ui-mocks";
 import { controlWords } from "./words/controls";
 import type {
   FolderLook,
@@ -753,6 +763,11 @@ const CONTROLS = {
   [CONTROL_INPUTS_CLEAR]: UNREAD,
   [CONTROL_INPUTS_COPY]: reply<InputsAdmitted>(InputsAdmittedSchema),
   [CONTROL_WORKSPACE_SAVE]: reply<WorkspaceSaved>(WorkspaceSavedSchema),
+  // A project's mock files (ui-mocks.ts).
+  [CONTROL_UI_MOCKS_MERGE]: reply<UiMocksMerged>(UiMocksMergedSchema),
+  [CONTROL_UI_MOCKS_SAVE]: reply<UiMocksSaved>(UiMocksSavedSchema),
+  [CONTROL_UI_MOCKS_STEP]: reply<UiMocksStepped>(UiMocksSteppedSchema),
+  [CONTROL_UI_MOCKS_TAKE]: UNREAD,
   // A project's move between machines (move.ts).
   [CONTROL_MOVE_INSPECT]: reply<MoveInspection>(MoveInspectionSchema),
   [CONTROL_MOVE_PREPARE]: UNREAD,

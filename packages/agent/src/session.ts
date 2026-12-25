@@ -329,6 +329,7 @@ import {
 import { StreamsSoFar } from "./stream-so-far";
 import { forgetTaken, hasTaken, hasTakenAny, noteTaken } from "./taken-sends";
 import { installTool, probeTools } from "./tools";
+import { stepUiMocks } from "./ui-mocks";
 import {
   cloneHolding,
   cloneRemoved,
@@ -3163,6 +3164,18 @@ export class SessionSupervisor {
           "The recovery directory is no longer available."
         );
         return;
+      }
+      // A checkout no workspace is: its mock files are those of the commit it
+      // is on before its harness reads a file (ui-mocks.ts).
+      if (payload.projectId && !(payload.workspace || payload.reattachOnly)) {
+        await stepUiMocks({
+          path: workdir,
+          projectId: payload.projectId,
+        }).catch((error: unknown) =>
+          console.warn(
+            `[ui-mocks] ${String(workdir)}: its mock files were not brought in step with its commit: ${error instanceof Error ? error.message : String(error)}`
+          )
+        );
       }
       if (payload.resume && !this.#live.sessions.has(instanceId)) {
         // A resume can also arrive after a failed custody attachment. Read

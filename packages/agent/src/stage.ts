@@ -262,6 +262,7 @@ import {
   type ViteServer,
 } from "./stage-render";
 import { userBun } from "./user-bun";
+import type { Mirrors } from "./workspace";
 import { keepPlace, workspaceRefs } from "./workspace-records";
 
 /** The package each framework a sheet mounts is installed as, in the order a project's are read. */
@@ -633,7 +634,7 @@ const stageIn = (id: string): Stage | undefined =>
  */
 export const closingStages = <T>(
   request: WorkspaceArchive,
-  close: (request: WorkspaceArchive) => Promise<T>
+  close: (request: WorkspaceArchive, mirrors?: Mirrors) => Promise<T>
 ): Promise<T> => {
   const { id } = request;
   if (!isStageClone(id)) {
@@ -647,8 +648,13 @@ export const closingStages = <T>(
         `Workspace ${id} was not archived: ${stageWords(running)} runs in it (${running.status}), so nothing was deleted.`
       );
     }
-    const same = request.path ? await sameAsCheckout(id, request.path) : [];
-    return close({ ...request, skip: [...(request.skip ?? []), ...same] });
+    const { lacked, same } = request.path
+      ? await sameAsCheckout(id, request.path)
+      : { lacked: [], same: [] };
+    return close(
+      { ...request, skip: [...(request.skip ?? []), ...same] },
+      { lacked }
+    );
   });
 };
 

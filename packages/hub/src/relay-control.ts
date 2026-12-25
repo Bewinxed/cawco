@@ -29,6 +29,12 @@ import {
   STAGE_BUILD_FILES,
 } from "@cawco/core/stage-build";
 import { PermissionResultSchema } from "@cawco/core/stored-shapes";
+import {
+  CONTROL_UI_MOCKS_MERGE,
+  CONTROL_UI_MOCKS_SAVE,
+  CONTROL_UI_MOCKS_STEP,
+  CONTROL_UI_MOCKS_TAKE,
+} from "@cawco/core/ui-mocks";
 import { unshownAskMessage } from "@cawco/core/words/ask-lines";
 import { turnCutWords } from "@cawco/core/words/cuts";
 import { pictureWords } from "@cawco/core/words/pictures";
@@ -107,6 +113,10 @@ const HUB_WORKSPACE_CONTROLS: ReadonlySet<string> = new Set([
   CONTROL_OWN_FOLDER_REST,
   CONTROL_OWN_FOLDER_RETIRE,
   CONTROL_OWN_FOLDERS_POINT,
+  CONTROL_UI_MOCKS_MERGE,
+  CONTROL_UI_MOCKS_SAVE,
+  CONTROL_UI_MOCKS_STEP,
+  CONTROL_UI_MOCKS_TAKE,
 ]);
 /**
  * Stage controls only the hub sends (`onStage`), with the workspace or place
