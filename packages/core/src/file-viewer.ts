@@ -247,10 +247,16 @@ const VIEWER_DIR = new URL("../../agent/src/file-viewer/", import.meta.url)
 const pdfjsRoot = (): string =>
   dirname(Bun.resolveSync("pdfjs-dist/package.json", import.meta.dir));
 
-/** The parts of PDF.js the viewer loads: its module and worker, its text layer's sheet, and the files a PDF may ask for (character maps, the standard fonts, image decoders, a colour profile). */
+/**
+ * The parts of PDF.js the viewer loads: its module and worker, its text
+ * layer's sheet, and the files a PDF may ask for (character maps, the
+ * standard fonts, image decoders, a colour profile). The module and worker
+ * are its legacy build's: the modern one calls what an iPhone on iOS 18 has
+ * not (`Map.prototype.getOrInsertComputed`) and draws no page there.
+ */
 const PDFJS_FILES = [
-  "build/pdf.min.mjs",
-  "build/pdf.worker.min.mjs",
+  "legacy/build/pdf.min.mjs",
+  "legacy/build/pdf.worker.min.mjs",
   "web/pdf_viewer.css",
 ];
 const PDFJS_DIRS = ["cmaps", "standard_fonts", "wasm", "iccs"];
@@ -348,7 +354,7 @@ const typeOf = (name: string) =>
 const LEADING_SLASHES = /^\/+/u;
 /** Where PDF.js's files may be asked from: its listed files and its folders' files, never a path out of them. */
 const PDFJS_PATH =
-  /^(?:build\/pdf(?:\.worker)?\.min\.mjs|web\/pdf_viewer\.css|(?:cmaps|standard_fonts|wasm|iccs)\/[\w.+-]+)$/u;
+  /^(?:legacy\/build\/pdf(?:\.worker)?\.min\.mjs|web\/pdf_viewer\.css|(?:cmaps|standard_fonts|wasm|iccs)\/[\w.+-]+)$/u;
 
 /**
  * One of the viewer's files by its path under {@link FILE_VIEWER_ASSETS};
