@@ -31,7 +31,7 @@ import {
   standInBody,
   wearScheme,
 } from "./body";
-import { holdCrop } from "./ink";
+import { type CropHeld, holdCrop } from "./ink";
 import { CUT_FRAME, type Holding, holdLayers } from "./layers";
 import {
   type Adapter,
@@ -74,8 +74,8 @@ export interface MountedStory {
   added: () => number;
   /** What it mounts into, `width` px wide. */
   body: HTMLElement;
-  /** What its frame is cut to; null for the whole of it. */
-  crop: StoryCrop | null;
+  /** What its frame is cut to, and when it has found it (ink.ts `CropHeld`); null for the whole of it. */
+  crop: (Pick<CropHeld, "found"> & StoryCrop) | null;
   /** What stands in the element asked: its body cut to its crop, grown round what it shows past it. */
   frame: HTMLElement;
   /** Measured now: its frame grown round what it shows. */
@@ -219,8 +219,9 @@ export function storyMounter(loads: BuiltLoads): MountStory {
         body.style.blockSize = "100dvh";
       }
       const { crop } = story;
-      if (crop) {
-        undo.push(holdCrop(frame, body, crop, beside));
+      const cut = crop ? holdCrop(frame, body, crop, beside) : null;
+      if (cut) {
+        undo.push(cut.release);
       }
       const held = holdLayers(frame, body, ask.holding, beside);
       undo.push(held.release);
@@ -229,7 +230,7 @@ export function storyMounter(loads: BuiltLoads): MountStory {
           CUT_FRAME in frame.dataset ? frame.offsetWidth : held.across(),
         added: held.added,
         body,
-        crop,
+        crop: crop && cut ? { ...crop, found: cut.found } : null,
         frame,
         measure: held.now,
         unmount: down,
