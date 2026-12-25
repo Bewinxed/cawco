@@ -20,7 +20,7 @@ import {
   readWhileLive,
   readWithin,
 } from "@cawco/core/bounded";
-
+import { DASHBOARD_STARTED_HEADER } from "@cawco/core/dashboard-relay";
 import { unhandled } from "@cawco/core/unhandled";
 import {
   dataOf,
@@ -203,16 +203,28 @@ export interface HealthProblem {
 }
 
 /**
+ * When each part of the build started, in ms since the epoch, as it says
+ * itself: the hub (`GET /health`), the dashboard
+ * ({@link DASHBOARD_STARTED_HEADER}) and this machine's agent (its row). A
+ * service manager has a part that died back within a second, between two
+ * probes that both find it answering, so a start that moved is the one sign
+ * of it (cli binary-apply.ts `TrialWatch`). A part not asked, or whose build
+ * doesn't say, is left out.
+ */
+export type Starts = Partial<Record<"agent" | "dashboard" | "hub", number>>;
+
+/**
  * What a probe came to: the first thing wrong, or `cut`, when the trial's
  * deadline let go of a request before it was given its quiet spell: whether
  * that part is up is not known, so it is never the reason for a rollback.
  */
 export type Probed =
-  | { kind: "healthy" }
+  | { kind: "healthy"; starts: Starts }
   | { kind: "problem"; problem: HealthProblem }
   | { kind: "cut"; said: string };
 
-const HEALTHY: Probed = { kind: "healthy" };
+/** Healthy, its parts started at `starts`. */
+const healthy = (starts: Starts): Probed => ({ kind: "healthy", starts });
 
 /** A problem of the build's own, at `part`. */
 const own = (part: HealthProblem["part"], said: string): Probed => ({
@@ -242,13 +254,17 @@ export async function probeHealth(options: {
           sinceMs,
           options.byMs
         )
-      : HEALTHY;
-  return local.kind === "healthy"
-    ? probeAgentRow({
-        ...options,
-        agentSince: options.agentStartedAfterMs ?? sinceMs,
-      })
-    : local;
+      : healthy({});
+  if (local.kind !== "healthy") {
+    return local;
+  }
+  const agent = await probeAgentRow({
+    ...options,
+    agentSince: options.agentStartedAfterMs ?? sinceMs,
+  });
+  return agent.kind === "healthy"
+    ? healthy({ ...local.starts, ...agent.starts })
+    : agent;
 }
 
 /** On the hub's machine: the hub on `version`, started after `sinceMs`, and the dashboard answering. */
@@ -288,14 +304,16 @@ async function probeHubMachine(
       `the hub is not the new build started after the swap (${build?.version ?? "no version"}, started ${build?.startedAt ?? "at no time it said"}; ${health.said})`
     );
   }
+  const up: Starts = { hub: build.startedAt };
   if (!installation.dashboardUrl) {
-    return HEALTHY;
+    return healthy(up);
   }
   const dashboard = await askDashboard(
     installation.dashboardUrl,
     async (response) => {
       await response.body?.cancel();
-      return true;
+      const said = Number(response.headers.get(DASHBOARD_STARTED_HEADER));
+      return said > 0 ? { dashboard: said } : {};
     },
     byMs
   );
@@ -309,8 +327,8 @@ async function probeHubMachine(
         `the dashboard does not answer (${dashboard.said})`
       );
     case "answered":
-      return dashboard.value === true
-        ? HEALTHY
+      return dashboard.value
+        ? healthy({ ...up, ...dashboard.value })
         : own(
             "dashboard",
             `the dashboard does not answer ok (${dashboard.said})`
@@ -382,5 +400,5 @@ async function probeAgentRow(options: {
       `this machine's agent isn't connected to the process that keeps its sessions running (its row says ${row.custody?.state ?? "nothing about that connection"})`
     );
   }
-  return HEALTHY;
+  return healthy({ agent: row.build.startedAt });
 }

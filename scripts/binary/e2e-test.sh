@@ -1,5 +1,5 @@
 #!/bin/bash
-# End-to-end test of the binary installer and the app-driven updater, in rootless containers with real systemd: seven
+# End-to-end test of the binary installer and the app-driven updater, in rootless containers with real systemd: eight
 # rigs, each its own scenario on its own machines, all at once. Usage:
 #   bun scripts/binary/build-e2e.ts /ABSOLUTE/BINARIES        # builds (or takes from the test cache) what this needs
 #   bash scripts/binary/e2e-test.sh /ABSOLUTE/FRESH/OUTPUT /ABSOLUTE/BINARIES
@@ -59,10 +59,10 @@ TEST_TIME_SCALE=6
 
 # ---------------------------------------------------------------- which rigs run
 # A rig is a function rig_<name> below; its checks are its `check "<name>" …` lines.
-RIGS=(stablepaired stableopen hubself rollback migration handover sandbox)
+RIGS=(stablepaired stableopen hubself rollback restarts migration handover sandbox)
 # How many systemd machines each rig boots (its `machines` refuses any other count): what it holds of the host user's
 # inotify instances while it runs.
-declare -A RIG_MACHINES=([stablepaired]=1 [stableopen]=1 [hubself]=1 [rollback]=1 [migration]=1 [handover]=2 [sandbox]=2)
+declare -A RIG_MACHINES=([stablepaired]=1 [stableopen]=1 [hubself]=1 [rollback]=1 [restarts]=1 [migration]=1 [handover]=2 [sandbox]=2)
 # THE HOST USER'S INOTIFY INSTANCES are every rig's to share. The kernel charges an instance to its user in each user
 # namespace up to the initial one, and every rootless container's namespace is the host user's, so all machines of
 # every rig, and the host user's own processes, draw on one fs.inotify.max_user_instances (384 on build-box). Run A of
@@ -1326,6 +1326,58 @@ rolled_back() {
 # The hub of the build installed, on its own: starts with $1 as its database, on a port no unit uses. Prints what it
 # said; its exit status is the hub's.
 hub_on() { as_user "$hubc" env CAWCO_DB_PATH="$1" CAWCO_HUB_PORT=43999 CAWCO_NO_MDNS=1 timeout 60 "$DATA/binary/versions/$NEXT/cawco" hub 2>&1; }
+# A part of the build that dies and is back between two of the trial's probes, which ask once a second. Its unit $1 is
+# killed as the confirming hold (10 s on the test's clock) begins, and with $2 again every $2 seconds until the trial is
+# decided; started again by systemd at once, where a user's unit waits a moment, as launchd has a job back in under a
+# second. Prints when it killed it.
+kill_in_hold() {
+  local unit=$1 every=${2:-} from
+  as_user "$hubc" sh -c 'd="$HOME/.config/systemd/user/$1.d"; mkdir -p "$d" && printf "[Service]\nRestartSec=50ms\n" > "$d/e2e-back-at-once.conf" && systemctl --user daemon-reload' sh "$unit"
+  from=$(as_user "$hubc" sh -c 'wc -l < "$1/binary/apply.log" 2> /dev/null || echo 0' sh "$DATA")
+  install_now_request "$hid" > /dev/null
+  wait_until 300 'as_user "$hubc" tail -n +$(('"$from"' + 1)) "$DATA/binary/apply.log" | grep -qF "confirming once it has held"'
+  while :; do
+    sleep "${every:-3}"
+    has_file "$hubc" trial.json && ! verdict_after "$from" > /dev/null || break
+    # One already down, waiting to start again, has nothing to kill.
+    as_user "$hubc" systemctl --user kill -s KILL "$unit" || true
+    echo "killed $unit at $(date +%T)"
+    [[ -n $every ]] || break
+  done
+  wait_until 300 '! has_file "$hubc" trial.json && verdict_after '"$from"
+}
+# The verdict the update helper wrote past line $1 of apply.log, if any.
+verdict_after() { as_user "$hubc" tail -n +$(($1 + 1)) "$DATA/binary/apply.log" | grep -F " decide $NEXT: "; }
+# The trial of a build whose unit $1 keeps dying ends in a rollback.
+dying_rolled_back() {
+  settled
+  need_hub
+  use_feed next
+  learn > /dev/null
+  kill_in_hold "$1" 4
+  wait_until 300 'need_hub && [[ "$(field $hid failedVersion)" == $NEXT && "$(phase $hid)" == failed-rolled-back ]]'
+  [[ "$(build_version $hid)" == $BASE ]] || { echo "ASSERTION FAILED: the machine runs $(build_version $hid), not $BASE"; return 1; }
+  echo "the rollback said: $(field $hid error)"
+}
+hub_dying_rolled_back() { dying_rolled_back cawco-hub.service; }
+# Its socket is systemd's, which holds each request until the dashboard is back: no probe ever finds it down, and when
+# it started is the one sign that it died.
+dashboard_dying_rolled_back() {
+  dying_rolled_back cawco-dashboard.service
+  [[ "$(field $hid error)" == *"the dashboard didn't stay up: it started again"* ]] \
+    || { echo "ASSERTION FAILED: the rollback doesn't say the dashboard kept starting again: $(field $hid error)"; return 1; }
+}
+# One restart in the hold is no reason to roll back: the hold begins again, and the build is confirmed.
+one_restart_confirms() {
+  settled
+  need_hub
+  use_feed next
+  learn > /dev/null
+  kill_in_hold cawco-dashboard.service
+  wait_until 300 'need_hub && [[ "$(build_version $hid)" == $NEXT && "$(phase $hid)" == installed ]]'
+  as_user "$hubc" grep -F "the hold begins again" "$DATA/binary/apply.log" | tail -n 1 | grep -F "verify $NEXT: the dashboard didn't stay up" \
+    || { echo "ASSERTION FAILED: apply.log doesn't say the hold began again"; return 1; }
+}
 # The migration rig's setup: files in the hub's data dir that no update writes (one named like the update's copies
 # but for a version no build has), which every check after keeps.
 plant_others() {
@@ -1530,7 +1582,7 @@ no_room_to_copy() {
   one_copy "$NEXT"
   others_kept
 }
-export -f unknown_below_newest older_applied_at_start settled room_again db_rows data_files copy_made one_copy others_kept rolled_back hub_on plant_others confirmed_update_copies migration_rolled_back installs_stop_on_newer reshaped_rolled_back no_room_to_put_back no_room_to_copy
+export -f unknown_below_newest older_applied_at_start settled room_again db_rows data_files copy_made one_copy others_kept rolled_back kill_in_hold verdict_after dying_rolled_back hub_dying_rolled_back dashboard_dying_rolled_back one_restart_confirms hub_on plant_others confirmed_update_copies migration_rolled_back installs_stop_on_newer reshaped_rolled_back no_room_to_put_back no_room_to_copy
 rig_rollback() {
   # The hub's database at a path of the installer's choosing, which only the hub's unit records.
   export HUB_DB_PATH=/home/cawco/hub-db/cawco.db DB=/home/cawco/hub-db/cawco.db
@@ -1538,6 +1590,13 @@ rig_rollback() {
   fleet base "$BASE" hub
   setup_done
   check "a build that cannot start is rolled back and the failure is recorded; the update copied the hub's database and the rollback put it back" rolled_back
+}
+rig_restarts() {
+  fleet base "$BASE" hub
+  setup_done
+  check "a build whose hub keeps dying during the confirming hold, back between two probes, is rolled back" hub_dying_rolled_back 600
+  check "a build whose dashboard keeps dying, its socket held by systemd so that no probe finds it down, is rolled back and says so" dashboard_dying_rolled_back 600
+  check "a build whose dashboard died once during the hold holds again from there, and is confirmed" one_restart_confirms 600
 }
 rig_migration() {
   export SMALL_DATA=256m
