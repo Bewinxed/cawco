@@ -51,12 +51,25 @@ export const carryWords = {
   /** What a clone's git directory held of an operation under way. */
   notRestarted: "CawCo doesn't start one again",
   /** What a carry's README says it could not copy. */
+  /** Why a folder can't be made again from a carry (core `WorkspaceHolding.notBack`), after "because". */
+  notBack: {
+    noCommit: "it is on a branch with no commit yet",
+    noFolder: (path: string) =>
+      `the folder that was at ${path} is gone, and these files were written there since`,
+    noGit: "git can't read it any more",
+    repositoryGone: (root: string) => `its repository ${root} is gone`,
+    viewOfRepository:
+      "it is a view of a git repository, and CawCo makes none of those any more",
+  },
+  /** What a carry holds, before where it is. */
+  itsWork: "what it held",
   /** A carry deleted since its workspace was put away. */
   itsContents: "what its carry held",
   carryGone: "that folder was deleted",
   notCopied: "what its README lists as not copied",
   notSaved: "it couldn't be saved",
   excludedFiles: "files your own excludes kept out of git",
+  ignoredFiles: "files git ignores",
   unseenFiles: "files git doesn't show in its status",
   passedOver: "git's marks on the files it passes over",
   changedFiles: "the files you changed",
@@ -73,8 +86,7 @@ export const carryWords = {
     `The workspace was not made again: putting ${carry} back changed what it doesn't hold: ${named}. The folder and the carry are as they were`,
   /** A clone's uncommitted diff. */
   changes: "your uncommitted changes",
-  /** A folder workspace's carry, on a machine whose agent is from before it put one back. */
-  olderAgent: "its machine runs an older CawCo",
+  staged: "which of your changes were staged",
   /**
    * The notice to the session that started a folder workspace's work, as it
    * retires with the files it changed in a carry (hub workspaces.ts

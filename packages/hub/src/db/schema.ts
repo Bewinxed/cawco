@@ -2084,11 +2084,11 @@ export const workspaces = sqliteTable(
     movedUntold:
       storedJson(CheckoutMoveSchema)("moved_untold").$type<CheckoutMove>(),
     /**
-     * The carry of its unlanded work its machine wrote as it went: a
-     * discard's, its parent or the person letting that work go, which is
-     * never cut again; or its retirement's, its items landing none, which a
-     * cut again restores (`head.carry`) and leaves here, as what its starter
-     * was told of (workspaces.ts `toldCarried`).
+     * The carry of its unlanded work its machine wrote as it was cleared,
+     * by whomever, which a cut again restores (`head_carry`) and leaves here,
+     * as what its starter was told of (workspaces.ts `toldCarried`). Alone,
+     * with no head, on one cleared by hand before 2026-12-26 or for good,
+     * which is never cut again.
      */
     carry: text("carry"),
     /**

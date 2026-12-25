@@ -3334,6 +3334,7 @@ const FolderStoodShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       branch: z.string().optional(),
+      carry: z.string().optional(),
       commit: z.string(),
       deleted: z.array(z.string()).optional(),
       ignored: z.array(z.string()).optional(),
@@ -3343,6 +3344,7 @@ const FolderStoodShape = /* @__PURE__ */ builtOnUse(() =>
     "packages/core/src/workspace/controls.ts"
   )
 );
+export const FolderStoodSchema = FolderStoodShape;
 export type FolderStoodOutput = z.output<typeof FolderStoodShape>;
 
 export const ScratchWorktreeShape = /* @__PURE__ */ builtOnUse(() =>
@@ -3350,6 +3352,7 @@ export const ScratchWorktreeShape = /* @__PURE__ */ builtOnUse(() =>
     z.object({
       dir: z.string(),
       from: z.string().optional(),
+      leftBy: z.string().optional(),
       path: z.string(),
       retired: FolderStoodShape.unwrap().optional(),
       root: z.string(),
@@ -4969,6 +4972,7 @@ const FolderBackShape = /* @__PURE__ */ builtOnUse(() =>
       changed: z.array(z.string()).optional(),
       commits: z.string().optional(),
       gone: z.array(z.string()).optional(),
+      left: z.array(CarryLeftShape.unwrap()).optional(),
       missing: z.array(z.string()).optional(),
       unmarked: z.array(z.string()).optional(),
     }),
@@ -4998,6 +5002,7 @@ export const FolderCutShape = /* @__PURE__ */ builtOnUse(() =>
       cwd: z.string(),
       forkOf: z.string().optional(),
       left: z.array(FolderLeftShape.unwrap()).optional(),
+      leftBy: z.string().optional(),
       saved: z.string().optional(),
       stale: z.literal(true).optional(),
       unsaved: z.literal(true).optional(),
@@ -5018,6 +5023,7 @@ const WorkspaceHoldingShape = /* @__PURE__ */ builtOnUse(() =>
       dirty: z.number(),
       excluded: z.array(z.string()).optional(),
       ignored: z.array(z.string()).optional(),
+      notBack: z.string().optional(),
       refused: z.string().optional(),
       stashes: z.number(),
       strays: z.number().optional(),

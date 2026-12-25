@@ -153,7 +153,7 @@ const SUBJECTS_READ = 5;
 
 /**
  * A workspace closed on its machine: its row, archived, and the carry its
- * machine wrote first when its work was discarded; or, its clone holding
+ * machine wrote first when it held work and was cleared; or, its clone holding
  * work that is nowhere else, its row held and `held` naming the work.
  */
 export interface ArchivedWorkspace {
@@ -173,12 +173,23 @@ const heldPlace = ({ copy, path, size }: HeldWork): string =>
     : `${size} at ${path}`;
 
 /**
- * What an archive says when the clone holds work that is nowhere else: it
- * names what, the workspace is held, and nothing is deleted. `discard`
- * archives it anyway, its unlanded commits, changes, stashes and excluded
- * files saved to a carry first.
+ * What an archive says when the workspace holds work that is nowhere else:
+ * it names what, the workspace is held, and nothing is deleted. Asked to
+ * clear it (`clears`), it stayed all the same: why, and that the same ask
+ * again clears it for good, when it could not be made again (`notBack`).
  */
-const holdsWorkWords = (held: HeldWork): string => {
+const holdsWorkWords = (held: HeldWork, clears = false): string => {
+  if (clears && !held.refused) {
+    return workWords.notCleared({
+      holds: held.holds,
+      machine: held.machine,
+      name: held.session
+        ? workWords.leftFolder(held.session.name)
+        : `Workspace ${shortId(held.workspaceId)}`,
+      place: heldPlace(held),
+      why: held.notBack,
+    });
+  }
   const named = excludedNamed(held.excluded);
   if (held.session) {
     const files = excludedNamed([
@@ -247,7 +258,7 @@ export const folderCopyOf = (
  * - `sessionFolder`: the folder of its own a deleted session left behind
  *   (db instances.ts `leaveOwnFolder`): a worktree with no work item and no
  *   boundary, closed by own-folder-settle.ts `close`, held while it holds
- *   work and discarded as any held one is.
+ *   work and cleared as any held one is.
  *
  * The columns never name two of these at once: each is filed by its own
  * path ({@link openWorkspace}, `startHost`, {@link fileStage}).
@@ -742,40 +753,39 @@ export const createWorkspaces = ({
         ? ""
         : `, or with from: "${shortId(workspace.id)}" for a fresh delegate on its commits`;
       return {
-        text: `Workspace ${shortId(workspace.id)} of “${latest.title}” on ${work.machine} holds ${work.holds} (${heldPlace(work)}) that is nowhere else, so it was kept, not retired.${named} It is yours to decide: continue it (delegate with workspace: "${shortId(workspace.id)}"${fresh}), or discard it (discard_workspace with workspace: "${shortId(workspace.id)}"), which saves that work to a carry in ~/.cawco/carries on ${work.machine} and ${workWords.removes(work.copy)}.`,
-        headline: `Workspace ${shortId(workspace.id)} holds ${work.holds}: continue it or discard it.`,
+        text: `Workspace ${shortId(workspace.id)} of “${latest.title}” on ${work.machine} holds ${work.holds} (${heldPlace(work)}) that is nowhere else, so it was kept, not retired.${named} It is yours to decide: continue it (delegate with workspace: "${shortId(workspace.id)}"${fresh}), or clear it (discard_workspace with workspace: "${shortId(workspace.id)}"), which ${work.notBack ? `saves its files to a carry, and it could never be made again: ${work.notBack}` : `saves that work to a carry in ~/.cawco/carries on ${work.machine} and ${workWords.removes(work.copy)}`}.`,
+        headline: `Workspace ${shortId(workspace.id)} holds ${work.holds}: continue it or clear it.`,
       };
     });
   };
   /**
    * Where an archived workspace is made again, as its row keeps it: where its
-   * machine said its HEAD was, with the carry that brings its commits back.
-   * A discard's carry is let go of, and its workspace is made again nowhere;
-   * a retirement's (`retired`: its items land none, or nobody decides) is
-   * put back in it ({@link recut}), a folder workspace's too, which has no
-   * commit to be cut at. A stage clone is cut afresh from its checkout by
-   * its place's next sheet.
+   * machine said its HEAD was, with the carry of what it held, whoever
+   * cleared it and whatever its machine was asked ({@link recut}; for a
+   * deleted session's folder, launches.ts `leftFolderOf`). A hub that ended
+   * before it heard hears the carry of a clearing as it asks for something
+   * else. A folder workspace has no commit to be cut at. One whose machine
+   * named no commit with its carry is made again nowhere: git could not read
+   * it. A stage clone is cut afresh from its checkout by its place's next
+   * sheet. Of a deleted session's folder the machine's own word stands: its
+   * `carry` may hold commits only its reflog named, which it is not laid from.
    */
   const cutAgainAt = (
     workspace: WorkspaceRow,
     head: WorkspaceCut | undefined,
-    carry: string | null,
-    retired: boolean
+    carry: string | null
   ): WorkspaceCut | FolderRemake | null => {
     const { kind } = workspaceOf(workspace);
     if (kind === "stageClone") {
       return null;
     }
+    if (kind === "sessionFolder") {
+      return head ?? null;
+    }
     if (kind === "folderOverlay") {
-      return carry && retired ? { carry } : null;
+      return carry ? { carry } : null;
     }
-    if (!head) {
-      return null;
-    }
-    if (!carry) {
-      return head;
-    }
-    return retired ? { ...head, carry } : null;
+    return head ? { ...head, ...(carry ? { carry } : {}) } : null;
   };
   /**
    * Whether a settled workspace's work goes to a carry rather than holding
@@ -1081,13 +1091,15 @@ export const createWorkspaces = ({
    * files finished before it closes (ui-mocks.ts `finish`): its files are
    * the only word on which of them go with that code. One that can't be, or
    * that met another's, holds it, the session that started its work told as
-   * its housekeeping fails ({@link settleFailed}); a discard lets it go, the
-   * files on the hub all the same. One never made, or whose project is
+   * its housekeeping fails ({@link settleFailed}); one the person or a session
+   * `asked` to be cleared goes, the files on the hub all the same, and its
+   * landing is finished once it is made again. One never made, or whose project is
    * deleted, landed nothing.
    */
   const mocksJoined = async (
     workspace: WorkspaceRow,
-    unlanded: Parameters<typeof closedOn>[1]
+    unlanded: Parameters<typeof closedOn>[1],
+    asked: boolean
   ): Promise<void> => {
     const projectId = latestProject(workspace);
     if (
@@ -1111,7 +1123,7 @@ export const createWorkspaces = ({
         throw new Error(uiMocksWords.conflict(met.files, met.said, true));
       }
     } catch (error) {
-      if (unlanded !== "discard") {
+      if (!asked) {
         throw new Error(
           `${uiMocksWords.joining}: ${error instanceof Error ? error.message : String(error)}`,
           { cause: error }
@@ -1119,15 +1131,55 @@ export const createWorkspaces = ({
       }
     }
   };
-  /** {@link closeWorkspace}'s ask of its machine: a clone's archive or discard, or a deleted session's folder let go of (own-folder-settle.ts `close`). */
+  /**
+   * Why clone `workspace`, which holds `held`, could not be made again from a
+   * carry; nothing when it could. One whose `.git` git can't read names no
+   * commit; a view of a repository, made before d5e176a0ea, is not made any
+   * more ({@link requireRemade}).
+   */
+  const notBackOf = (
+    workspace: WorkspaceRow,
+    held: WorkspaceHolding
+  ): string | undefined => {
+    if (!ownCopy(workspace)) {
+      return carryWords.notBack.viewOfRepository;
+    }
+    return held.strays ? carryWords.notBack.noGit : undefined;
+  };
+  /**
+   * Clone `workspace` read as it is now, before a clearing of it that goes
+   * only if it can be made again: what its row says it held may be weeks
+   * old. Answers what became of it: gone, holding nothing, or kept, `held`
+   * saying why; nothing when its work is to be saved and cleared.
+   */
+  const staysOrWent = async (
+    workspace: WorkspaceRow,
+    request: WorkspaceArchive
+  ): Promise<WorkspaceArchived | undefined> => {
+    const read = await call(workspace.machineId, CONTROL_WORKSPACE_ARCHIVE, [
+      request,
+    ]);
+    if (!read.held || read.held.refused) {
+      return read;
+    }
+    const notBack = notBackOf(workspace, read.held);
+    return notBack ? { ...read, held: { ...read.held, notBack } } : undefined;
+  };
+  /**
+   * {@link closeWorkspace}'s ask of its machine: a clone's or a folder's
+   * archive, or its clearing (`carry`); or a deleted session's folder's
+   * (own-folder-settle.ts `close`). A clone asked to be cleared only if it
+   * can be made again (`ifBack`) is read first, and one that can't
+   * ({@link notBackOf}) is kept, `held` saying why.
+   */
   const closedOn = async (
     workspace: WorkspaceRow,
-    unlanded: WorkspaceUnlanded | "discard" | "carry",
-    skip: string[]
+    unlanded: WorkspaceUnlanded | "carry",
+    { ifBack, skip }: { ifBack: boolean; skip: string[] }
   ): Promise<WorkspaceArchived> => {
-    const discard = unlanded === "discard" || unlanded === "carry";
+    const clears = unlanded === "carry";
     if (isSessionFolder(workspace)) {
-      return await ownFolders.close(workspace, discard);
+      return await ownFolders.close(workspace, { clears, ifBack });
     }
     const landed = landedFrom(workspace.id);
     const { left: declared } = db.workspaceOutputs(workspace.id);
@@ -1136,47 +1188,62 @@ export const createWorkspaces = ({
       ...refOf(workspace),
       ...(projectId ? { projectId } : {}),
       base: workspace.base,
-      unlanded: discard ? "keep" : unlanded,
+      unlanded: clears ? "keep" : unlanded,
       skip,
       ...(landed.length > 0 ? { landed } : {}),
       ...(declared.length > 0 ? { declared } : {}),
     };
-    return await call(
-      workspace.machineId,
-      discard ? CONTROL_WORKSPACE_DISCARD : CONTROL_WORKSPACE_ARCHIVE,
-      [request]
+    const settled =
+      clears && ifBack && workspaceOf(workspace).kind === "clone"
+        ? await staysOrWent(workspace, request)
+        : undefined;
+    return (
+      settled ??
+      (await call(
+        workspace.machineId,
+        clears ? CONTROL_WORKSPACE_DISCARD : CONTROL_WORKSPACE_ARCHIVE,
+        [request]
+      ))
     );
   };
   /**
    * A workspace closed on its machine ({@link CONTROL_WORKSPACE_ARCHIVE}):
    * its boundary killed first and never started, then what it holds that is
    * nowhere else read on the host, and done with as `unlanded` says
-   * ({@link WorkspaceUnlanded}), or with `discard` saved to a carry first
+   * ({@link WorkspaceUnlanded}). THE ONE ACT THAT CLEARS ONE THAT HOLDS WORK
+   * is `carry`, whoever asks for it (its items land none,
+   * {@link carriesOff}; its starter never decides, {@link
+   * startedByNoOne}; the person, or a session that decides it, asked, {@link
+   * archiveNow}): what it holds is saved to a carry first
    * ({@link CONTROL_WORKSPACE_DISCARD}, which an agent that cannot write
-   * one refuses), and so with `carry` (its items land none,
-   * {@link carriesOff}, or its starter never decides, {@link
-   * startedByNoOne}), whose carry it is cut again with; `skip`, its
-   * items' handed-over outputs. The commits its
+   * one refuses), and it is cut again with that. One that could not be stays
+   * held, saying why (core `WorkspaceHolding.notBack`), unless `ifBack` is
+   * false: whoever asked was told so and asked again. `skip`, its
+   * items' handed-over outputs; `asked`, by the person or a session. The commits its
    * `from` cuts landed are not its own ({@link landedFrom}). Archived, its
    * places go with it and its row says so, with the carry and where its
-   * clone's HEAD was ({@link recut} cuts it again there); holding work (only
-   * a `keep` answers so) its row is held with what it holds, its clone and
+   * clone's HEAD was ({@link recut} cuts it again there); holding work and
+   * kept, its row is held with what it holds, its clone and
    * places standing, and the session that started its work is told
    * ({@link heldNotice}) as it becomes held.
    */
   const closeWorkspace = async (
     workspace: WorkspaceRow,
-    unlanded: WorkspaceUnlanded | "discard" | "carry",
-    skip: string[] = []
+    unlanded: WorkspaceUnlanded | "carry",
+    skip: string[] = [],
+    { asked = false, ifBack = true }: { asked?: boolean; ifBack?: boolean } = {}
   ) => {
     const kept = await keepScratchOutputs(workspace);
     if (kept instanceof ElysiaStatus) {
       return kept;
     }
-    await mocksJoined(workspace, unlanded);
+    await mocksJoined(workspace, unlanded, asked);
     // The machine's answer, as its type: what it holds and where its HEAD
     // was are kept on the workspace's row.
-    const { carry, head, held } = await closedOn(workspace, unlanded, skip);
+    const { carry, head, held } = await closedOn(workspace, unlanded, {
+      ifBack,
+      skip,
+    });
     if (held) {
       const holding =
         db.updateWorkspace(workspace.id, {
@@ -1200,7 +1267,7 @@ export const createWorkspaces = ({
         return inHold;
       }
       console.log(
-        `[workspaces] ${workspace.id} on ${work.machine}: held, ${work.holds} (${heldPlace(work)}); ${work.session ? `its session “${work.session.name}” is deleted, and it is listed until it is discarded` : "the session that started its work continues it or discards it"}`
+        `[workspaces] ${workspace.id} on ${work.machine}: held, ${work.holds} (${heldPlace(work)}); ${work.session ? `its session “${work.session.name}” is deleted, and it is listed until it is cleared` : "the session that started its work continues it or clears it"}${work.notBack ? `; it is not cleared by itself, because ${work.notBack}, so nothing could make it again` : ""}`
       );
       heldNotice(workspace, work);
       return inHold;
@@ -1211,13 +1278,7 @@ export const createWorkspaces = ({
         boundaryPid: null,
         holding: null,
         heldAt: null,
-        // A deleted session's folder that held nothing is cut again where it
-        // stood, though the commits its reflog alone named went to a carry.
-        ...headColumns(
-          isSessionFolder(workspace) && unlanded !== "discard"
-            ? (head ?? null)
-            : cutAgainAt(workspace, head, carry, unlanded === "carry")
-        ),
+        ...headColumns(cutAgainAt(workspace, head, carry)),
         carry,
       }) ?? workspace;
     workspaceChanged?.(archived);
@@ -1847,9 +1908,37 @@ export const createWorkspaces = ({
     }
   };
   /**
+   * What stands at archived `workspace`'s path gone: its machine's archive
+   * again, unread (`unmade`). Its own work went before the row said archived,
+   * and no session has run there since, so none of it is that: a program
+   * wrote there, or a cut again was cut short.
+   */
+  const clearLeft = async (workspace: WorkspaceRow): Promise<void> => {
+    await call(workspace.machineId, CONTROL_WORKSPACE_ARCHIVE, [
+      {
+        ...refOf(workspace),
+        base: workspace.base,
+        unlanded: "unmade",
+        skip: [],
+      } satisfies WorkspaceArchive,
+    ]);
+    console.log(
+      `[workspaces] ${workspace.id} on ${machineName(db, workspace.machineId)}: archived, and a folder stood at ${workspace.path} again; it is gone`
+    );
+  };
+  /** {@link clearLeft}, when a folder stands there now. */
+  const clearStanding = async (workspace: WorkspaceRow): Promise<void> => {
+    if (
+      ownCopy(workspace) &&
+      (await clonesOn(workspace.machineId))?.has(workspace.path)
+    ) {
+      await clearLeft(workspace);
+    }
+  };
+  /**
    * Each archived workspace on `machineId` whose folder its machine still has
-   * ({@link CONTROL_WORKSPACE_CLONES}) cleared in its turn: its machine's
-   * archive again, unread (`unmade`), its row as it is. An archive deletes
+   * ({@link CONTROL_WORKSPACE_CLONES}) cleared in its turn ({@link
+   * clearLeft}), its row as it is. An archive deletes
    * the clone whole (agent layer.ts `removeLayer`) and reads what it held
    * first, so whatever stands at its path since was written after it and is
    * none of its work: a probe or OpenCode's MCP pass writing `.probe`,
@@ -1875,15 +1964,7 @@ export const createWorkspaces = ({
         const cleared = Deferred.makeUnsafe<void>();
         reclosing.set(now.id, cleared);
         yield* Effect.tryPromise({
-          try: () =>
-            call(now.machineId, CONTROL_WORKSPACE_ARCHIVE, [
-              {
-                ...refOf(now),
-                base: now.base,
-                unlanded: "unmade",
-                skip: [],
-              } satisfies WorkspaceArchive,
-            ]),
+          try: () => clearLeft(now),
           catch: (error) => error,
         }).pipe(
           Effect.ensuring(
@@ -1892,9 +1973,6 @@ export const createWorkspaces = ({
               return Deferred.succeed(cleared, undefined);
             })
           )
-        );
-        console.log(
-          `[workspaces] ${now.id} on ${machineName(db, now.machineId)}: archived, and a folder stood at ${now.path} again; it is gone`
         );
         return { kind: "retired", carry: null } satisfies Settled;
       });
@@ -2365,6 +2443,9 @@ export const createWorkspaces = ({
           roots.some((root) => cwd === root || cwd.startsWith(`${root}/`))
       );
   };
+  /** Whether a timed look reads `workspace` again now: not one that could not be made again, whose starter was told so once, and which only a person, or a session it is to decide, lets go. */
+  const looksAgain = (workspace: WorkspaceRow): boolean =>
+    !(workspace.holding?.notBack || heldLooks.waits(workspace.id));
   /**
    * A held workspace whose items have all ended looked at again, once
    * nothing holds it ({@link holdsOf}), less and less often
@@ -2389,7 +2470,7 @@ export const createWorkspaces = ({
       return { kind: "none" };
     }
     const items = db.workItemsIn(workspace.id);
-    if (!(settlable(workspace, items) && (asked || !heldLooks.waits(id)))) {
+    if (!(settlable(workspace, items) && (asked || looksAgain(workspace)))) {
       return { kind: "none" };
     }
     const [hold] = holdsOf(workspace, items, clones);
@@ -2496,9 +2577,7 @@ export const createWorkspaces = ({
     await look(db.activeWorkspacesOn(machineId), (id) => settleNow(id, clones));
     await look(db.hostWorkspacesOn(machineId), (id) => settleNow(id, clones));
     await look(
-      db.ownFolders
-        .left(machineId)
-        .filter(({ id }) => asked || !heldLooks.waits(id)),
+      db.ownFolders.left(machineId).filter((one) => asked || looksAgain(one)),
       settleLeft
     );
     await look(
@@ -2524,7 +2603,7 @@ export const createWorkspaces = ({
    * settle reads it the same way. A held one that something still holds
    * ({@link holdsOf}: an artifact showing what it serves among them) is not
    * closed again: it stays held, as every retirement waits for that hold,
-   * until it is discarded.
+   * until it is cleared.
    */
   const resettleSoon = (id: string): void => {
     const [workspace] = db.workspacesNamed(id);
@@ -2707,37 +2786,26 @@ export const createWorkspaces = ({
     }
     return stoppedWhileWaiting(workspace, refused);
   };
-  /** The `archive` method's work, in the workspace's turn: the workspace read as it stands then. */
-  const archiveNow = async (
-    needle: string,
-    discard: boolean,
-    /** Its refusal while what it serves waits on the person ({@link waitingFrom}); none when the person decided it goes anyway. */
-    refused: WaitingWords | undefined
-  ) => {
-    const workspace = namedWorkspace(needle);
-    if (workspace instanceof ElysiaStatus) {
-      return workspace;
+  /**
+   * Who was told that a workspace can't be made again once it is cleared, and
+   * what it held then: the same ask again clears it all the same, as a second
+   * call to a cold session is delivered (delegation-actions.ts
+   * `repeatOfRefused`). Bounded, oldest gone first: one told and forgotten is
+   * told once more.
+   */
+  const toldForGood = new Set<string>();
+  const forGoodKey = (by: string, workspace: WorkspaceRow): string =>
+    `${by}:${workspace.id}:${workspace.holding ? holdingWords(workspace.holding) : ""}`;
+  /** Keeps that `by` was told so of `workspace`, as its row holds it now. */
+  const tellForGood = (by: string, workspace: WorkspaceRow): void => {
+    const [oldest] = toldForGood;
+    if (oldest !== undefined && toldForGood.size >= 256) {
+      toldForGood.delete(oldest);
     }
-    if (workspace.state === "archived") {
-      return problem(409, {
-        code: "workspace-archived-already",
-        detail: `Workspace ${shortId(workspace.id)} is already archived.`,
-      });
-    }
-    const member = workspaceOf(workspace);
-    if (member.kind === "hostFolder") {
-      return problem(409, {
-        code: "workspace-archive-host-folder",
-        detail: `Workspace ${shortId(workspace.id)} is a host-scope delegate's folder ${workspace.path} on ${machineName(db, workspace.machineId)}, not a clone: there is nothing to archive or discard, and nothing was deleted.`,
-      });
-    }
-    const blocked = archiveBlocked(workspace, refused);
-    if (blocked) {
-      return blocked;
-    }
-    const skip = handedOver(workspace);
-    // Waited on while each machine holds its stop: a machine that never
-    // confirms leaves the workspace active, and the answer says so.
+    toldForGood.add(forGoodKey(by, workspace));
+  };
+  /** The sessions of `workspace`'s items ended, waited on while each machine holds its stop: a machine that never confirms leaves the workspace active, and the answer says so. */
+  const endSessionsOf = async (workspace: WorkspaceRow) => {
     const stops = await Promise.allSettled(
       [
         ...new Set(db.workItemsIn(workspace.id).map((item) => item.instanceId)),
@@ -2752,27 +2820,73 @@ export const createWorkspaces = ({
           ]
         : []
     );
-    if (unconfirmed.length > 0) {
+    return unconfirmed.length > 0
+      ? problem(409, {
+          code: "workspace-archive-unconfirmed",
+          detail: `Workspace ${shortId(workspace.id)} stays active: ${unconfirmed.join(" ")} Retry once its machine has ended it.`,
+        })
+      : undefined;
+  };
+  /**
+   * The `archive` method's work, in the workspace's turn: the workspace read
+   * as it stands then. `clears`, with what it holds saved to a carry
+   * ({@link closeWorkspace}), asked by `by` (a session's id, or the person).
+   */
+  const archiveNow = async (
+    needle: string,
+    { by, clears }: { by: string; clears: boolean },
+    /** Its refusal while what it serves waits on the person ({@link waitingFrom}); none when the person decided it goes anyway. */
+    refused: WaitingWords | undefined
+  ) => {
+    const workspace = namedWorkspace(needle);
+    if (workspace instanceof ElysiaStatus) {
+      return workspace;
+    }
+    if (workspace.state === "archived") {
       return problem(409, {
-        code: "workspace-archive-unconfirmed",
-        detail: `Workspace ${shortId(workspace.id)} stays active: ${unconfirmed.join(" ")} Retry once its machine has ended it.`,
+        code: "workspace-archived-already",
+        detail: `Workspace ${shortId(workspace.id)} is already archived.`,
       });
+    }
+    /** Why it did not go: `held`, what it holds, and once that it could not be made again ({@link tellForGood}). */
+    const stayed = (row: WorkspaceRow, held: HeldWork) => {
+      if (clears && held.notBack) {
+        tellForGood(by, row);
+      }
+      return problem(409, {
+        code: "workspace-holds-work",
+        detail: holdsWorkWords(held, clears),
+      });
+    };
+    const member = workspaceOf(workspace);
+    if (member.kind === "hostFolder") {
+      return problem(409, {
+        code: "workspace-archive-host-folder",
+        detail: `Workspace ${shortId(workspace.id)} is a host-scope delegate's folder ${workspace.path} on ${machineName(db, workspace.machineId)}, not a clone: there is nothing to archive or discard, and nothing was deleted.`,
+      });
+    }
+    const blocked = archiveBlocked(workspace, refused);
+    if (blocked) {
+      return blocked;
+    }
+    const skip = handedOver(workspace);
+    const unconfirmed = await endSessionsOf(workspace);
+    if (unconfirmed) {
+      return unconfirmed;
     }
     const closed = await closeWorkspace(
       workspace,
-      discard ? "discard" : "keep",
-      skip
+      clears ? "carry" : "keep",
+      skip,
+      {
+        asked: clears,
+        ifBack: !(clears && toldForGood.delete(forGoodKey(by, workspace))),
+      }
     );
     if (closed instanceof ElysiaStatus) {
       return closed;
     }
-    if (closed.held) {
-      return problem(409, {
-        code: "workspace-holds-work",
-        detail: holdsWorkWords(closed.held),
-      });
-    }
-    return closed;
+    return closed.held ? stayed(closed.workspace, closed.held) : closed;
   };
   /**
    * Whether a workspace is retired and may be cut again: archived, and a
@@ -2781,9 +2895,9 @@ export const createWorkspaces = ({
    * with the files it had changed when they went to a carry), or one whose
    * machine said where its clone's HEAD was as it
    * deleted it ({@link closeWorkspace}): on a branch of its remote, or in
-   * its carry (`head.carry`). A discard's carry is let
-   * go of, and its row keeps no head. One with no such word (a clone already
-   * gone, a folder that was no clone, a retirement before the hub kept it)
+   * its carry (`head.carry`). One with no such word (a clone already
+   * gone, a folder that was no clone, a retirement before the hub kept it,
+   * one cleared before 2026-12-26 by hand)
    * is not: any other commit could leave its commits behind.
    */
   const recuttable = (workspace: WorkspaceRow): boolean => {
@@ -2806,8 +2920,8 @@ export const createWorkspaces = ({
   /**
    * Where a retired workspace is made again ({@link cutAgainAt}), read from
    * its row. A folder workspace that retired before 2026-12-25 kept its carry
-   * alone, as a discarded one does: told apart by its items, which a
-   * retirement carries off ({@link carriesOff}, {@link startedByNoOne}).
+   * alone, as one discarded before 2026-12-26 did: told apart by its items,
+   * which a retirement carries off ({@link carriesOff}, {@link startedByNoOne}).
    */
   const cutOf = (
     workspace: WorkspaceRow
@@ -2891,22 +3005,24 @@ export const createWorkspaces = ({
   /**
    * {@link cutOn} for a cut again: an answer that does not read is refused
    * ({@link cutUnread}). A machine whose agent is from before 2026-12-26
-   * refuses a folder workspace's carry before it runs anything: it is asked
-   * for the view alone, and the delegate is told where its files are
-   * ({@link leftBehind}).
+   * refuses a folder workspace's carry before it runs anything, and so is
+   * the cut, until it is updated: a view without the files the delegate had
+   * changed is not the workspace.
    */
   const recutOn = async (
     machineId: string,
     args: Parameters<typeof cutOn>[1]
   ) => {
-    const [cwd, id, projectId, account, at, first] = args;
+    const [, , , , at] = args;
     const checkout = await cutOn(machineId, args).catch((error: unknown) => {
       if (
         at &&
         !("commit" in at) &&
         refusesArguments(error, CONTROL_WORKSPACE_CREATE)
       ) {
-        return cutOn(machineId, [cwd, id, projectId, account, null, first]);
+        throw new Error(
+          workWords.olderAgentKeeps(machineName(db, machineId), at.carry)
+        );
       }
       throw error;
     });
@@ -2953,8 +3069,7 @@ export const createWorkspaces = ({
    */
   const leftBehind = (
     workspace: WorkspaceRow,
-    checkout: WorkspaceCheckout,
-    head: WorkspaceCut | FolderRemake | null
+    checkout: WorkspaceCheckout
   ): CarryLeft[] => {
     const before = workspace.movedUntold;
     const untold =
@@ -2971,18 +3086,7 @@ export const createWorkspaces = ({
             },
           ]
         : [];
-    // An agent from before 2026-12-25 makes the view and says nothing of the files.
-    const unread =
-      isFolderOverlay(workspace) && head?.carry && !checkout.left
-        ? [
-            {
-              at: head.carry,
-              what: carryWords.changedFiles,
-              why: carryWords.olderAgent,
-            },
-          ]
-        : [];
-    const all = [...untold, ...refused, ...unread, ...(checkout.left ?? [])];
+    const all = [...untold, ...refused, ...(checkout.left ?? [])];
     return all.filter(
       (one, at) =>
         all.findIndex(
@@ -3001,7 +3105,7 @@ export const createWorkspaces = ({
     checkout: WorkspaceCheckout,
     head: WorkspaceCut | FolderRemake | null
   ): Partial<WorkspaceRow> => {
-    const left = leftBehind(workspace, checkout, head);
+    const left = leftBehind(workspace, checkout);
     const told = {
       ...(head?.carry ? { carry: head.carry } : {}),
       ...(left.length > 0 ? { left } : {}),
@@ -3111,6 +3215,7 @@ export const createWorkspaces = ({
       if (paused) {
         return paused;
       }
+      await clearStanding(workspace);
       const [latest] = db.workItemsIn(workspace.id);
       const [session] = latest ? db.getInstancesByIds([latest.instanceId]) : [];
       const projectId = latest?.projectId ?? null;
@@ -3212,8 +3317,8 @@ export const createWorkspaces = ({
   /**
    * Why an archived workspace that is not cut again ({@link recuttable})
    * can't come back for what it served, read as {@link archivedWords}
-   * reads it: discarded (a discard keeps no head, and its carry is let go
-   * of), or retired with no head the hub can place (one before heads were
+   * reads it: cleared with no word of where it is made again (its carry
+   * alone is on its row), or retired with no head the hub can place (one before heads were
    * kept, or one kept unread).
    */
   const goneWhyOf = (workspace: WorkspaceRow): GoneWhy =>

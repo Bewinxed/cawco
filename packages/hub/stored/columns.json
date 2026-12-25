@@ -7946,6 +7946,9 @@
                 "from": {
                   "type": "string"
                 },
+                "leftBy": {
+                  "type": "string"
+                },
                 "path": {
                   "type": "string"
                 },
@@ -7953,6 +7956,9 @@
                   "type": "object",
                   "properties": {
                     "branch": {
+                      "type": "string"
+                    },
+                    "carry": {
                       "type": "string"
                     },
                     "commit": {
@@ -8850,6 +8856,9 @@
               "from": {
                 "type": "string"
               },
+              "leftBy": {
+                "type": "string"
+              },
               "path": {
                 "type": "string"
               },
@@ -8857,6 +8866,9 @@
                 "type": "object",
                 "properties": {
                   "branch": {
+                    "type": "string"
+                  },
+                  "carry": {
                     "type": "string"
                   },
                   "commit": {
@@ -9015,6 +9027,9 @@
       "from": {
         "type": "string"
       },
+      "leftBy": {
+        "type": "string"
+      },
       "path": {
         "type": "string"
       },
@@ -9022,6 +9037,9 @@
         "type": "object",
         "properties": {
           "branch": {
+            "type": "string"
+          },
+          "carry": {
             "type": "string"
           },
           "commit": {
@@ -17247,6 +17265,9 @@
         "items": {
           "type": "string"
         }
+      },
+      "notBack": {
+        "type": "string"
       },
       "refused": {
         "type": "string"

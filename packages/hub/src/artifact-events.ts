@@ -1218,7 +1218,8 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     }
     const { workspace, carry } = archived;
     ctx.workspaceArchived(workspace);
-    return `${workWords.discardedNow(shortId(workspace.id), carry, folderCopyOf(workspace))}${ctx.leftoverWords(workspace.id, from)}`;
+    const comesBack = ctx.workItems.wontComeBack(workspace.id) === null;
+    return `${workWords.discardedNow({ carry, comesBack, copy: folderCopyOf(workspace), ws: shortId(workspace.id) })}${ctx.leftoverWords(workspace.id, from)}`;
   };
 
   /**

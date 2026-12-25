@@ -52,8 +52,13 @@ export const spawnWords = {
    * `root` nor that one's remote (agent own-folders.ts): never started in an
    * empty folder or on another commit.
    */
-  folderCommitGone: (path: string, commit: string, root: string) =>
-    `The session's folder ${path} can't be made again, so it didn't start: its commit ${commit} is no longer in ${root} or its remote. Bring that commit back there, or continue the session in a new one.`,
+  folderCommitGone: (
+    path: string,
+    commit: string,
+    root: string,
+    carry?: string
+  ) =>
+    `The session's folder ${path} can't be made again, so it didn't start: its commit ${commit} is no longer in ${root} or its remote. Bring that commit back there, or continue the session in a new one.${carry ? ` What the folder held is safe in ${carry}.` : ""}`,
   /** A session's own folder that went while it was idle, and the repository it would be cut from again deleted since; `kept`: where what CawCo kept of it is ({@link heldWords.keptIn}). */
   folderRepositoryGone: (path: string, root: string, kept: readonly string[]) =>
     `The session's folder ${path} can't be made again, because its repository ${root} is gone. Put that back there, and the session opens again.${kept.length > 0 ? ` What only the folder had is safe: ${andList(kept)}.` : ""}`,

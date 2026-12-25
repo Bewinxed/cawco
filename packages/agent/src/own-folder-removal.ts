@@ -137,8 +137,10 @@ const LeavingSchema = MarksSchema.extend({
 });
 export type Leaving = z.infer<typeof LeavingSchema>;
 
-const leavingFile = (path: string): string =>
-  join(gitKeptOf(path), "leaving.json");
+/** The file {@link listLeaving} writes, beside what git kept for the folder. */
+export const LEAVING = "leaving.json";
+
+const leavingFile = (path: string): string => join(gitKeptOf(path), LEAVING);
 
 /** What `inventory` read of the folder at `path` that goes, written down beside its record. */
 export const listLeaving = (

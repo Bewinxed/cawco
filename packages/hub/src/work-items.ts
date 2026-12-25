@@ -3740,7 +3740,7 @@ export const createWorkItems = ({
    * again, and the workspace filed active (a held one's hold ends).
    *
    * `fresh`, why and where its work is, only when it can never be used again,
-   * and the retry cuts a new workspace: its work was discarded, its clone or
+   * and the retry cuts a new workspace: it was cleared for good, its clone or
    * its commit is gone, or it is on none of the machines `on` names (the
    * request's `reuseOn`). Stopped with a problem while an item there is
    * live, and while it can't be used for now ({@link readyAgain}).
@@ -6337,7 +6337,11 @@ export const createWorkItems = ({
           }
           return;
         }
-        const reason = `Its workspace ${shortId(workspace.id)} retired and could not be cut again: ${message}`;
+        const reason = workWords.notCutAgain(
+          shortId(workspace.id),
+          message,
+          workspace.headCarry
+        );
         console.warn(`[workspaces] ${instanceId}: ${reason}`);
         recutFailed?.(instanceId, reason);
       };
@@ -7441,19 +7445,23 @@ export const createWorkItems = ({
      * holds that is nowhere else, and deletes the clone. Refused while an
      * item there is live — stop it first — and for a workspace already
      * archived. A clone that holds work that is nowhere else is kept and the
-     * workspace held (workspaces.ts `holdsWorkWords`), unless `discard`: a
-     * person chose to let it go, and its machine saves it to a carry before
-     * deleting anything.
+     * workspace held (workspaces.ts `holdsWorkWords`), unless `discard`
+     * clears it (workspaces.ts `closeWorkspace`): its machine saves that to
+     * a carry before it deletes anything, and it is made again with it when
+     * its session goes on. `by`, who asks: a session's id, the person, or
+     * the hub.
      */
     async archive(
       needle: string,
       {
+        by = "hub",
         discard = false,
         anyway = false,
       }: {
-        discard?: boolean;
         /** The person confirmed it, knowing what still waits on him ({@link waiting}). */
         anyway?: boolean;
+        by?: string;
+        discard?: boolean;
       } = {}
     ) {
       const workspace = workspaces.namedWorkspace(needle);
@@ -7464,7 +7472,7 @@ export const createWorkItems = ({
       return await workspaces.inWorkspaceTurn(workspace.id, () =>
         workspaces.archiveNow(
           needle,
-          discard,
+          { by, clears: discard },
           anyway ? undefined : workWords.servesWaitingConfirm
         )
       );
@@ -7513,7 +7521,7 @@ export const createWorkItems = ({
       return await workspaces.inWorkspaceTurn(workspace.id, () =>
         workspaces.archiveNow(
           workspace.id,
-          true,
+          { by: from, clears: true },
           approved ? undefined : workWords.servesWaiting
         )
       );

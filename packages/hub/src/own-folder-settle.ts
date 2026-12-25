@@ -15,7 +15,7 @@
  *
  * The folder a deleted session leaves behind is filed as a workspace of that
  * session's name (schema.ts `workspaces.sessionName`), and workspaces.ts
- * settles, holds, lists and discards it as one, closed on its machine by
+ * settles, holds, lists and clears it as one, closed on its machine by
  * {@link createOwnFolderSettle} `close`.
  */
 import { makeJoin } from "@cawco/core/effect/join";
@@ -235,11 +235,13 @@ export const createOwnFolderSettle = ({
     /**
      * The folder `workspace` a deleted session left behind closed on its
      * machine, answered as a workspace's archive is: held while it holds
-     * work, unless `discard` saves that to a carry first.
+     * work, unless `clears` has that saved to a carry first, which its
+     * `head` names, for a session that has the folder again (launches.ts
+     * `leftFolderOf`); `ifBack`, only when it can be made again from it.
      */
     close: async (
       { id, machineId, path, repoRoot }: WorkspaceRow,
-      discard: boolean
+      { clears, ifBack }: { clears: boolean; ifBack: boolean }
     ): Promise<WorkspaceArchived> => {
       const { carry, held, inUse, programs, stood } = await call(
         machineId,
@@ -249,7 +251,8 @@ export const createOwnFolderSettle = ({
             over: true,
             path,
             root: repoRoot,
-            ...(discard ? { discard: id } : {}),
+            ...(clears ? { carry: id } : {}),
+            ...(clears && ifBack ? { ifBack } : {}),
           },
         ]
       );
@@ -263,7 +266,13 @@ export const createOwnFolderSettle = ({
         carry,
         ...(held ? { held } : {}),
         ...(stood
-          ? { head: { branch: stood.branch ?? "", commit: stood.commit } }
+          ? {
+              head: {
+                branch: stood.branch ?? "",
+                commit: stood.commit,
+                ...(stood.carry ? { carry: stood.carry } : {}),
+              },
+            }
           : {}),
       };
     },

@@ -331,6 +331,8 @@ export interface FolderCut {
   forkOf?: string;
   /** What it held that could not be put back in it, from every try. */
   left?: FolderLeft[];
+  /** The deleted session whose folder this was, by name: a new session has it now, with what that one left there. */
+  leftBy?: string;
   /** Where the commits only the folder that is gone named were saved. */
   saved?: string;
   /** The remote's default branch could not be fetched: `at` is what was here already. */
@@ -357,6 +359,8 @@ export interface FolderBack {
   commits?: string;
   /** The checkout's secret files that were in it and are in the checkout no more. */
   gone?: string[];
+  /** What the carry it was cleared to holds that did not come back. */
+  left?: CarryLeft[];
   /** The folders a tool makes again that it held and the new one lacks. */
   missing?: string[];
   /** What is back without all it had besides its content: its permissions, an attribute (a Finder tag), its access list, its lock. */
@@ -402,11 +406,22 @@ export const ownFolderLine = (cut: FolderCut): string => {
     cwd,
     forkOf,
     left = [],
+    leftBy,
     saved,
     unsaved,
   } = cut;
   const came = [
-    ...(back ? [folderBackLine(back)] : []),
+    ...(leftBy
+      ? [
+          `Your current directory is the folder the deleted session “${leftBy}” worked in, a git worktree with what it left there: its commits, and its uncommitted and untracked files. That work is yours to go on with.`,
+        ]
+      : []),
+    ...(back && !leftBy
+      ? [
+          "While you slept your folder was put away and cut again at the commit you left it on, with what you wrote in it.",
+        ]
+      : []),
+    ...(back ? [folderBackLine(back)].filter(Boolean) : []),
     ...left.map(
       ({ at: where, names }) =>
         `The system would not let ${andList(names)} be moved back into your folder: ${names.length === 1 ? "it is" : "they are"} safe in ${where}. Tell the person.`
@@ -457,11 +472,11 @@ const folderBackLine = ({
   changed = [],
   commits,
   gone = [],
+  left = [],
   missing = [],
   unmarked = [],
 }: FolderBack): string =>
   [
-    "While you slept your folder was put away and cut again at the commit you left it on, with what you wrote in it.",
     ...(branch
       ? [
           branchDeleted
@@ -494,6 +509,7 @@ const folderBackLine = ({
           `The commits only your reflog named could not be put back in the repository; they are in ${commits}.`,
         ]
       : []),
+    ...(left.length > 0 ? [carryWords.notPutBack(left).trim()] : []),
   ].join(" ");
 
 /** Where a work item's workspace keeps the folder it was made from (agent workspace.ts `kindAt`), as its session's opening says it. */

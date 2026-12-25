@@ -341,9 +341,13 @@ export const filesAlone = async (
   const files: Bytes[] = [];
   const remade: Bytes[] = [];
   const walk = async (path: Bytes): Promise<void> => {
-    let names: Bytes[];
+    const entries: { at: Bytes; isFolder: boolean }[] = [];
     try {
-      names = await namesIn(pathIn(top, path));
+      for (const name of await namesIn(pathIn(top, path))) {
+        const at = pathIn(path, name);
+        const found = await statAt(pathIn(top, at));
+        entries.push({ at, isFolder: found?.isDirectory() ?? false });
+      }
     } catch (error) {
       if (errnoCode(error) !== "EACCES") {
         throw error;
@@ -351,12 +355,8 @@ export const filesAlone = async (
       files.push(`${path}/`);
       return;
     }
-    for (const name of names) {
-      const at = pathIn(path, name);
-      if (at === ".git") {
-        continue;
-      }
-      if (!(await statAt(pathIn(top, at)))?.isDirectory()) {
+    for (const { at, isFolder } of entries.filter((one) => one.at !== ".git")) {
+      if (!isFolder) {
         files.push(at);
       } else if (await isRemade(pathIn(top, at))) {
         remade.push(at);
@@ -375,6 +375,47 @@ export const filesAlone = async (
 export const markOf = (found: Stat): string =>
   [found.mode, found.ino, found.size, found.mtimeNs, found.ctimeNs].join(":");
 
+/** The type and permissions in an entry's {@link markOf}. */
+const modeIn = (mark: string): bigint =>
+  BigInt(mark.slice(0, mark.indexOf(":")));
+
+/** The permissions of `entry` as `inventory` read it; undefined for one it did not. */
+export const permissionsIn = (
+  { seen }: Pick<FolderInventory, "seen">,
+  entry: Bytes
+): number | undefined => {
+  const mark = seen.get(entry);
+  return mark === undefined ? undefined : Number(modeIn(mark) % 0o1_0000n);
+};
+
+/** Whether an entry's mark is a file's: the type stands over the permissions (inode(7), `S_IFREG`). */
+const isFileMark = (mark: string): boolean =>
+  modeIn(mark) / 0o1_0000n === 0o10n;
+
+/** What `inventory` read of the folder itself, by path, without git's directory. */
+const inFolder = ({
+  seen,
+}: Pick<FolderInventory, "seen">): [path: Bytes, mark: string][] =>
+  [...seen].filter(([entry]) => !entry.startsWith(IN_GIT));
+
+/** The files `inventory` read. */
+export const filesIn = (inventory: Pick<FolderInventory, "seen">): Bytes[] =>
+  inFolder(inventory).flatMap(([entry, mark]) =>
+    isFileMark(mark) ? [entry] : []
+  );
+
+/** The entries `inventory` read that their owner could not read whole, a folder by its search bit too, with their permissions. */
+export const closedIn = (
+  inventory: Pick<FolderInventory, "seen">
+): [path: Bytes, mode: number][] =>
+  inFolder(inventory).flatMap(([entry, mark]) => {
+    const mode = Number(modeIn(mark) % 0o1_0000n);
+    const owner = Math.floor(mode / 0o100) % 0o10;
+    return owner >= 4 && (owner % 2 === 1 || isFileMark(mark))
+      ? []
+      : [[entry, mode]];
+  });
+
 /** The permissions a checkout gives a folder or an executable, by those it gave a plain file, `plain`: whoever may read it may run it. */
 const executable = (plain: number): number =>
   [0o100, 0o10, 0o1].reduce((mode, place) => {
@@ -382,6 +423,14 @@ const executable = (plain: number): number =>
     // Read is 4, and an odd one may run it already.
     return may >= 4 && may % 2 === 0 ? mode + place : mode;
   }, plain);
+
+/** The permissions a checkout gives the folder at `dir`, by those of the `.git` file it wrote there (`made`), a file no session has a reason to change the mode of. */
+const folderModeBy = (made: Stat | undefined): number =>
+  executable(made ? permissionsOf(made) : 0);
+
+/** {@link folderModeBy} of the worktree at `dir`. */
+export const folderModeAt = async (dir: string): Promise<number> =>
+  folderModeBy(await statAt(pathIn(bytesOf(dir), ".git")));
 
 /** Every folder above one of `paths`. */
 const foldersAbove = (paths: Iterable<Bytes>): Set<Bytes> => {
@@ -469,10 +518,9 @@ const walked = async (top: Bytes, known: Known): Promise<Walked> => {
     statAt(top),
     statAt(pathIn(top, ".git")),
   ]);
-  // The `.git` file git wrote as it made the folder: a file no session has a
-  // reason to change the mode of. Another mode there only has more kept.
+  // Another mode there only has more kept.
   const plain = made ? permissionsOf(made) : 0;
-  const folderMode = executable(plain);
+  const folderMode = folderModeBy(made);
   if (root) {
     found.seen.set("", topMark(root));
   }

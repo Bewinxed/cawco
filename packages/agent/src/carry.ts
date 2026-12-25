@@ -1,9 +1,9 @@
 /**
  * A carry: work that is nowhere else, saved before the checkout holding it
- * is deleted because a person chose to let it go: a workspace's clone
- * archived with `discard` (workspace.ts `discardWorkspace`, git on this host
- * once its boundary is closed), or the folder a deleted session left behind
- * (worktree-carry.ts `carryWorktree`). Each is a folder in
+ * is cleared, and put back as that is made again (carry-back.ts,
+ * worktree-carry.ts `layCarried`): a workspace's clone or view (workspace.ts
+ * `discardWorkspace`, git on this host once its boundary is closed), or the
+ * folder a deleted session left behind (worktree-carry.ts `carryWorktree`). Each is a folder in
  * `~/.cawco/carries` (core paths `workspaceCarriesDir`), named by the
  * workspace or session id and the time, holding, each only when there is
  * something to put there:
@@ -13,6 +13,7 @@
  * - `uncommitted.patch`: every changed, deleted and untracked file against
  *   HEAD (`git apply`), read through a copy of the index so the checkout's
  *   own is untouched;
+ * - `staged.patch`: what of it was staged (`git apply --cached`);
  * - `stashes/<n>.patch`: each stash entry with its untracked files (a
  *   clone's; a worktree shares its repository's stash, which outlives it);
  * - `history/`: what git kept of a clone, to put it back whole
@@ -71,6 +72,7 @@ import {
   type Bytes,
   bytesOf,
   forEach,
+  hashFile,
   namesIn,
   nulList,
   onDisk,
@@ -187,7 +189,7 @@ export const copyStrays = async (
         onDisk(target),
         // biome-ignore lint/suspicious/noBitwiseOperators: copyfile's flags
         constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE
-      ).catch(unlessGone(undefined));
+      ).then(() => readBack(source, target), unlessGone(undefined));
     } else if (found.isSymbolicLink()) {
       await linked(entry);
     } else {
@@ -232,6 +234,20 @@ export const copyPart = async (from: string, folder: string): Promise<void> => {
   const left = await copyStrays(from, await namesIn(bytesOf(from)), folder);
   if (left.length > 0) {
     throw new Error(left.join("; "));
+  }
+};
+
+/** Throws unless the copy at `target` reads as `source` does now: what it was copied from goes on that word. */
+const readBack = async (source: Bytes, target: Bytes): Promise<void> => {
+  const [had, has] = await Promise.all(
+    [source, target].map((path) =>
+      hashFile(path, new Bun.CryptoHasher("sha256"))
+    )
+  );
+  if (had !== has) {
+    throw new Error(
+      `${named(source)} was saved as ${named(target)}, which does not read as it does`
+    );
   }
 };
 
@@ -375,8 +391,10 @@ const synced = async (path: Bytes): Promise<void> => {
   }
 };
 
-/** The uncommitted changes of a clone as a tree of its repository, in its carry while that is written ({@link carrySteps}). */
+/** The uncommitted changes of a checkout as a tree of its repository, in its carry while that is written ({@link carrySteps}): what its patch is read back against (carry-check.ts). */
 export const CHANGED_TREE = "changed-tree";
+/** What of them was staged, the same way. */
+export const STAGED_TREE = "staged-tree";
 
 /**
  * The shell steps (after {@link SAFE_GIT_SHELL}, in the checkout) that
@@ -412,12 +430,14 @@ export const carrySteps = (
       // again: with a new one it takes a file changed in the second of the
       // last index write, its size the same, for unchanged.
       'cp -p "$(git rev-parse --git-path index)" "$d"/index',
+      // Of a copy of its own, which writing a tree may write. An index with a
+      // conflict in it makes none: what is under way is named instead.
+      'cp -p "$d"/index "$d"/staged-index',
+      `if GIT_INDEX_FILE="$d"/staged-index git write-tree > "$d"/${STAGED_TREE} 2> /dev/null; then GIT_INDEX_FILE="$d"/staged-index git diff --cached --binary "$(git rev-parse -q --verify HEAD || git hash-object -t tree /dev/null)" > "$d"/staged.patch; else rm "$d"/${STAGED_TREE}; fi`,
       `GIT_INDEX_FILE="$d"/index git add -A -- . ${excluded}`,
       'GIT_INDEX_FILE="$d"/index git diff --cached --binary "$(git rev-parse -q --verify HEAD || git hash-object -t tree /dev/null)" > "$d"/uncommitted.patch',
-      ...(checkout === "clone"
-        ? [`GIT_INDEX_FILE="$d"/index git write-tree > "$d"/${CHANGED_TREE}`]
-        : []),
-      'rm "$d"/index'
+      `GIT_INDEX_FILE="$d"/index git write-tree > "$d"/${CHANGED_TREE}`,
+      'rm "$d"/index "$d"/staged-index'
     );
   }
   if (held.stashes > 0) {
@@ -566,7 +586,7 @@ const historyLines = (
   return [
     ...(history
       ? [
-          `- \`${bundle}\`: every commit the ${checkout} had past \`origin\`'s base, its branches', tags', stash's and reflog's among them (\`history/refs\` and \`history/stashes\` name them). In a clone of the repository: \`git fetch ${quoted(bundle)} 'refs/*:refs/carry/*'\`.`,
+          `- \`${bundle}\`: every commit the ${checkout} had past the default branch, ${checkout === "clone" ? "its branches', tags', stash's and reflog's among them (`history/refs` and `history/stashes` name them)" : "its reflog's among them"}. In a clone of the repository: \`git fetch ${quoted(bundle)} 'refs/*:refs/carry/*'\`.`,
         ]
       : []),
     ...Object.entries(links)
@@ -656,6 +676,7 @@ export const carryReadme = async ({
     bundle,
     commits,
     uncommitted,
+    staged,
     stashes,
     excluded,
     ignored,
@@ -670,6 +691,7 @@ export const carryReadme = async ({
       "commits.bundle",
       "commits",
       "uncommitted.patch",
+      "staged.patch",
       "stashes",
       "excluded",
       "ignored",
@@ -694,6 +716,8 @@ export const carryReadme = async ({
       `- \`commits/\`: the commits on HEAD among them, as patches: \`git am ${quoted("commits")}/*.patch\`.`,
     uncommitted &&
       `- \`uncommitted.patch\`: every changed, deleted and untracked file against ${head || "HEAD"}: \`git apply ${quoted("uncommitted.patch")}\` ${head ? "at that commit" : "in an empty folder"}.`,
+    staged &&
+      `- \`staged.patch\`: what of those changes was staged: \`git apply --cached ${quoted("staged.patch")}\` after them.`,
     stashes &&
       "- `stashes/<n>.patch`: stash entry n, untracked files included: `git apply`.",
     excluded &&

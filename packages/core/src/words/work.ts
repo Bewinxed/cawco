@@ -493,10 +493,40 @@ export const workWords = {
     size: string,
     path: string
   ) =>
-    `The folder of the deleted session “${session}” on ${machine} holds ${holds} (${size} at ${path}), so nothing was deleted. Commit or move out what it holds and the folder goes by itself, or pass discard: true to save it to a carry in ~/.cawco/carries on ${machine} and remove the folder.`,
+    `The folder of the deleted session “${session}” on ${machine} holds ${holds} (${size} at ${path}), so nothing was deleted. Commit or move out what it holds and the folder goes by itself, or pass discard: true to save it to a carry in ~/.cawco/carries on ${machine} and remove the folder: a session started or resumed there has it again.`,
+  /** Such a folder, as a sentence's subject. */
+  leftFolder: (session: string) =>
+    `The folder of the deleted session “${session}”`,
   /** A delegation asked to go on in such a folder, or from it, refused. */
   leftNotContinued: (session: string, path: string) =>
-    `${path} is the folder the deleted session “${session}” left behind, not a delegate's workspace. Commit what it holds to a branch there, then delegate from the repository.`,
+    `${path} is the folder the deleted session “${session}” left behind, not a delegate's workspace. A session started there has the folder with what it holds, put away or not (start_session with cwd: "${path}").`,
+  /**
+   * A clearing that left the workspace as it was, `name` it: `why`, that it
+   * could not be made again, what a copy would hold, and how to have it go
+   * all the same; with no reason, that its machine did not do it.
+   */
+  notCleared: ({
+    holds,
+    machine,
+    name,
+    place,
+    why,
+  }: {
+    holds: string;
+    machine: string;
+    name: string;
+    place: string;
+    why: string | undefined;
+  }) =>
+    why
+      ? `${name} on ${machine} was not cleared and nothing was deleted, because it could never be made again: ${why}. It holds ${holds} (${place}). Ask again and it goes for good: its files are saved to a carry in ~/.cawco/carries on ${machine}, without what git kept of them.`
+      : `${name} on ${machine} was not cleared this time and nothing was deleted: it still holds ${holds} (${place}). Ask again in a while. If it stays, update CawCo on ${machine}.`,
+  /** Why a message to a cleared workspace's session did not go: `why` it could not be made again, and where what it held is (hub work-items.ts `recutFor`). */
+  notCutAgain: (ws: string, why: string, carry: string | null) =>
+    `Its workspace ${ws} retired and could not be cut again: ${why}${carry ? `${SENTENCE_END.test(why) ? "" : "."} What it held is safe in ${carry}. Send this again once that is put right.` : ""}`,
+  /** A folder workspace not made again: its machine's agent can't put its files back. */
+  olderAgentKeeps: (machine: string, carry: string | undefined) =>
+    `${machine} runs an older CawCo, which can't put back the files it had changed${carry ? `. They are safe in ${carry}` : ""}. Update CawCo there`,
   /** The notice to the session that started its work as it becomes held so ({@link workWords.refusedHeld}): `title` its latest item's. */
   refusedNotice: (
     ws: string,
@@ -514,29 +544,43 @@ export const workWords = {
   stopHolds: (ws: string, held: string) =>
     `Its workspace ${ws} holds ${held}, so it is held, not retired, once its session ends.`,
   /**
-   * What a discard does past its carry, after "and": `copy`, a folder
-   * workspace's view or copy of the person's folder, which is never touched;
-   * none for a repository's clone.
+   * What a clearing does past its carry, after "and", and that it comes
+   * back: `copy`, a folder workspace's view or copy of the person's folder,
+   * which is never touched; none for a repository's clone.
    */
-  removes: (copy?: FolderCopy) => {
-    if (!copy) {
-      return "removes the clone";
-    }
-    return `removes its private ${copy.form === "overlay" ? "view" : "copy"} of ${copy.folder}; the folder itself is not touched`;
-  },
+  removes: (copy?: FolderCopy) =>
+    copy
+      ? `removes its private ${copy.form === "overlay" ? "view" : "copy"} of ${copy.folder}; the folder itself is not touched, and its session gets those files back when it goes on`
+      : `removes the clone; its session gets it all back when it goes on, but for ${workWords.notSaved}`,
+  /** What a clone's carry does not hold. */
+  notSaved: "files a tracked .gitignore covers",
   /** How much of the disk a view of a folder takes: its own files, never the folder's. */
   ownFiles: (size: string, folder: string) =>
     `${size} of its own files, kept apart from ${folder}`,
-  /** `discard_workspace`'s answer: `carry`, where what it held is, or null when it held nothing that is nowhere else. */
-  discardedNow: (ws: string, carry: string | null, copy?: FolderCopy) => {
+  /** `discard_workspace`'s answer: `carry`, where what it held is, or null when it held nothing that is nowhere else; `comesBack`, whether it is made again when its session goes on. */
+  discardedNow: ({
+    carry,
+    comesBack,
+    copy,
+    ws,
+  }: {
+    carry: string | null;
+    comesBack: boolean;
+    copy: FolderCopy | undefined;
+    ws: string;
+  }) => {
     const gone = copy
       ? `its private ${copy.form === "overlay" ? "view" : "copy"} of ${copy.folder} is gone. The folder itself was not touched.`
       : "its clone is gone.";
-    return carry
-      ? `Discarded workspace ${ws}: what it held that was nowhere else is in the carry ${carry} on its machine, and ${gone}`
-      : `Archived workspace ${ws}: it held nothing that is nowhere else, so no carry was written, and ${gone}`;
+    if (!carry) {
+      return `Archived workspace ${ws}: it held nothing that is nowhere else, so no carry was written, and ${gone}`;
+    }
+    const again = comesBack
+      ? `A handoff to its session, or delegate with workspace: "${ws}", makes it again with all of that${copy ? "" : `, but for ${workWords.notSaved}`}.`
+      : "Nothing makes it again.";
+    return `Cleared workspace ${ws}: what it held that was nowhere else is in the carry ${carry} on its machine, and ${gone} ${again}`;
   },
-  /** Why a discarded workspace is not made again (hub workspaces.ts `archivedWords`). */
+  /** Why a workspace cleared with no word of where to make it again is not (hub workspaces.ts `archivedWords`): before 2026-12-26 by hand, or for good. */
   discarded: (ws: string, carry: string, machine: string, copy?: FolderCopy) =>
     `its workspace ${ws} was let go of: what it held is in the carry ${carry} on ${machine}, and its ${copy ? `private ${copy.form === "overlay" ? "view" : "copy"} of ${copy.folder}` : "clone"} is gone.`,
   /**
@@ -575,7 +619,7 @@ export const workWords = {
     `Workspace ${ws} is not yours to let go of: ${starter ? `${starter} started its work and can still decide it` : "its work is not of your project"}. Nothing was deleted.`,
   /** The two ways out of a held workspace, as `stop_delegate` names them. */
   holdWays: (ws: string, copy?: FolderCopy) =>
-    `It is yours to decide: continue it (handoff to it, or delegate(..., workspace: "${ws}"): either continues its own session), or discard it (discard_workspace with workspace: "${ws}"), which saves that work to a carry in ~/.cawco/carries on its machine and ${workWords.removes(copy)}.`,
+    `It is yours to decide: continue it (handoff to it, or delegate(..., workspace: "${ws}"): either continues its own session), or clear it (discard_workspace with workspace: "${ws}"), which saves that work to a carry in ~/.cawco/carries on its machine and ${workWords.removes(copy)}.`,
   /** `stop_delegate`'s word on a stopped item's workspace that holds nothing that is nowhere else. */
   stopRetires: (ws: string) =>
     `Its workspace ${ws} holds nothing that is nowhere else, so it retires once its session ends; a handoff to it cuts it again where it was.`,

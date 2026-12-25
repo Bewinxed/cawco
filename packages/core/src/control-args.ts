@@ -168,7 +168,8 @@ const OutputsCarryAsk = object({
 });
 const OwnFolderRest = object({ path: absolute, root: absolute });
 const OwnFolderRetire = object({
-  discard: optional(pipe(text, regex(HUB_ID, controlWords.notWorkspace))),
+  carry: optional(pipe(text, regex(HUB_ID, controlWords.notWorkspace))),
+  ifBack: optional(literal(true)),
   over: optional(literal(true)),
   path: absolute,
   root: absolute,

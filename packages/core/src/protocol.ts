@@ -1029,6 +1029,8 @@ export interface ScratchWorktree {
   dir: string;
   /** The folder the session was started in, as its start named it: absent on one cut before this was kept. */
   from?: string;
+  /** The deleted session whose folder this was, by name, on the start of the new one that takes it on, whose opening says so. Kept on no record. */
+  leftBy?: string;
   /** The worktree's top. */
   path: string;
   /** Set while the folder is retired: where its session's next launch cuts it again. Absent while it stands. */

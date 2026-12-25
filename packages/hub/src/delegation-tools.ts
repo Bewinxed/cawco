@@ -1094,7 +1094,7 @@ export function handoffTools(view: ToolView) {
     ),
     handoffTool(
       "discard_workspace",
-      "Lets go of a held workspace, your delegates' or one of your project whose starter will never decide it: what it holds is saved to a carry in ~/.cawco/carries on its machine, then its private copy goes. Use it for a workspace whose work nobody will continue.",
+      "Clears a held workspace, your delegates' or one of your project whose starter will never decide it: what it holds is saved to a carry on its machine and its private copy goes; a handoff to its session, or delegate's workspace, makes it again with all of it but files a tracked .gitignore covers. One that could never be made again is refused with why, and the same call again clears it for good. Use it for a workspace nobody is going on with now.",
       {
         workspace: z.string().describe("Its id, as the hub's notice names it."),
         ask: z

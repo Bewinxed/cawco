@@ -39,6 +39,7 @@ import {
   shown,
   statAt,
 } from "./byte-names";
+import { requireReadable, treesOf } from "./carry-check";
 import { mergeExclude } from "./checkout-exclude";
 import { LFS_POINTER, POINTER_MAX } from "./git/lfs";
 import type { Git } from "./git/run";
@@ -49,8 +50,8 @@ import {
   putHistoryFiles,
 } from "./own-folder-git";
 
-/** A carry's part with what git kept of its clone; a carry of a build before it has none. */
-const HISTORY = "history";
+/** A carry's part with what git kept of its checkout; a carry of a build before it has none. */
+export const HISTORY = "history";
 
 /** The files of a clone git was told to pass over, by how it was told. */
 export interface Flagged {
@@ -111,7 +112,8 @@ const heldAnyway = async (
 /**
  * What git keeps for the clone at `dir` alone written into the carry folder
  * `carry`, once nothing runs in it; `tree`, its uncommitted changes as a
- * tree, when it has some. Answers whether a clone cut again at `origin`'s
+ * tree, when it has some. All of it is read back before this answers
+ * (carry-check.ts). Answers whether a clone cut again at `origin`'s
  * `base`, on `branch` (the one a cut makes), would lack any of it.
  */
 export const keepCloneHistory = async (
@@ -162,21 +164,35 @@ export const keepCloneHistory = async (
       lines.map((line) => `${line}\n`).join("")
     );
   }
-  for (const [how, name] of Object.entries(FLAG_FILES)) {
-    const paths = how === "assumed" ? flagged.assumed : flagged.skipped;
-    if (paths.length > 0) {
-      await writeFile(join(kept, name), nulList(paths));
-    }
-  }
+  await keepFlags(kept, flagged);
   await copyFile(join(gitDir, "info", "exclude"), join(kept, "exclude")).catch(
     unlessGone(undefined)
   );
+  await requireReadable(carry, gitDir, head, {
+    ...(await treesOf(carry)),
+    ...(tree ? { "uncommitted.patch": tree } : {}),
+  });
   return (
     any ||
     branch !== own ||
     stashes.length > 0 ||
     refs.some((line) => line !== `${head} refs/heads/${own}`)
   );
+};
+
+/** The files git was told to pass over, listed in a carry's {@link HISTORY} `kept`. */
+export const keepFlags = async (
+  kept: string,
+  { assumed, skipped }: Flagged
+): Promise<void> => {
+  for (const [name, paths] of [
+    [FLAG_FILES.assumed, assumed],
+    [FLAG_FILES.skipped, skipped],
+  ] as const) {
+    if (paths.length > 0) {
+      await writeFile(join(kept, name), nulList(paths));
+    }
+  }
 };
 
 /** The large files that the commits and trees `from` of the repository at `gitDir`, but for what `tips` reach, name by a pointer and its LFS store has, copied into `into` by their path in the store. */
