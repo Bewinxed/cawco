@@ -19,6 +19,11 @@
  * them: the heading keeps the first row off the edge, the separator does
  * not. The marks follow what is added, removed, hidden or opened.
  *
+ * A menu's divider parts what is over it from what is under it: one with
+ * nothing drawn on a side, or straight after another, carries
+ * `data-menu-stray`, which its component hides, so a menu puts a divider
+ * between any two parts and asks nothing of whether each drew something.
+ *
  * What is drawn is read inside a delivery (frameObserver), on the layout the
  * frame has just done, and the marks are written after every site has read:
  * read as the list mounted, or in the microtask after a change, each list
@@ -30,6 +35,9 @@ const ROW = "[data-menu-item]";
 const CONTAINER = "data-menu-ends";
 const FIRST = "data-menu-first";
 const LAST = "data-menu-last";
+const DIVIDER =
+  '[data-slot="dropdown-menu-separator"], [data-slot="context-menu-separator"]';
+const STRAY = "data-menu-stray";
 const NOT_DRAWN = '[role="separator"], [data-command-input-label]';
 
 function drawn(el: Element): boolean {
@@ -68,7 +76,36 @@ function atEdge(row: Element, container: Element, side: "start" | "end") {
   return true;
 }
 
-/** Which rows end the list, read: the marks' write. */
+/** The container's own dividers that part nothing: first, last, or after another with nothing drawn between. */
+function straysOf(container: HTMLElement): Set<Element> {
+  const strays = new Set<Element>();
+  /** Something is drawn over where the walk stands. */
+  let above = false;
+  /** The divider since which nothing is drawn. */
+  let last: Element | null = null;
+  const walk = (el: Element): void => {
+    if (el.matches(DIVIDER)) {
+      if (above && !last) {
+        last = el;
+      } else {
+        strays.add(el);
+      }
+    } else if (
+      getComputedStyle(el).display === "contents" ||
+      (!el.hasAttribute(CONTAINER) && el.querySelector(DIVIDER))
+    ) {
+      Array.from(el.children).forEach(walk);
+    } else if (drawn(el) && el.getBoundingClientRect().height > 0) {
+      // A group whose every item is absent has a box and no height.
+      above = true;
+      last = null;
+    }
+  };
+  Array.from(container.children).forEach(walk);
+  return last ? strays.add(last) : strays;
+}
+
+/** Which rows end the list and which dividers part nothing, read: the marks' write. */
 function marksOf(container: HTMLElement): () => void {
   const rows = Array.from(container.querySelectorAll(ROW)).filter(
     (row) => row.parentElement?.closest(`[${CONTAINER}]`) === container
@@ -78,7 +115,14 @@ function marksOf(container: HTMLElement): () => void {
   const last = shown.at(-1);
   const firstAtEdge = first && atEdge(first, container, "start");
   const lastAtEdge = last && atEdge(last, container, "end");
+  const dividers = Array.from(container.querySelectorAll(DIVIDER)).filter(
+    (divider) => divider.closest(`[${CONTAINER}]`) === container
+  );
+  const strays = straysOf(container);
   return () => {
+    for (const divider of dividers) {
+      divider.toggleAttribute(STRAY, strays.has(divider));
+    }
     for (const row of rows) {
       row.toggleAttribute(FIRST, row === first && Boolean(firstAtEdge));
       row.toggleAttribute(LAST, row === last && Boolean(lastAtEdge));
