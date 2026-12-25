@@ -130,6 +130,7 @@ const BrowserAskFrameShape = /* @__PURE__ */ builtOnUse(() =>
     machineId: z.string(),
     origin: z.string(),
     reason: z.string(),
+    site: z.string().optional(),
   })
 );
 export type BrowserAskFrameOutput = z.output<typeof BrowserAskFrameShape>;

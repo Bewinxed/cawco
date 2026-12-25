@@ -1,5 +1,6 @@
 /** A machine's own reports on its socket, none naming a session: each is taken in whole. */
 
+import type { PasskeyQrFrame } from "@cawco/core/browser";
 import { NeutralSessionInfoSchema } from "@cawco/core/stored-shapes";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -12,6 +13,7 @@ export type MachineReportsContext = Pick<
   HubContext,
   | "answerBorrow"
   | "artifacts"
+  | "browserAsks"
   | "browserStream"
   | "browsers"
   | "db"
@@ -206,7 +208,22 @@ export const machineReportStagesOf = (ctx: MachineReportsContext) => {
     // connect later, shown to every dashboard now, and the relay picks the
     // machines that scan for the phone's advert (passkey-relay.ts).
     if (body.kind === "passkey_qr") {
-      const qr = { ...body, machineId: message.machineId };
+      const requestId = ctx.db.browsers.get(message.machineId, body.key)
+        ?.takeover?.requestId;
+      const ask = requestId ? ctx.browserAsks.get(requestId) : undefined;
+      const qr: PasskeyQrFrame = {
+        ...body,
+        machineId: message.machineId,
+        ...(ask
+          ? {
+              asked: {
+                instanceId: ask.instanceId,
+                reason: ask.reason,
+                ...(ask.site ? { site: ask.site } : {}),
+              },
+            }
+          : {}),
+      };
       ctx.browsers.heardPasskeyQr(qr);
       ctx.registry.broadcast({ verb: "frames", machineId: "hub", payload: qr });
       ctx.passkeyRelay.start(qr.key);

@@ -122,6 +122,7 @@ const BROWSER_ASKED = z.object({
     machineId: z.string(),
     origin: z.string(),
     reason: z.string(),
+    site: z.string().optional(),
   }) satisfies z.ZodType<BrowserAskFrame>,
   targetId: z.string(),
 });

@@ -43351,6 +43351,10 @@
           "reason": {
             "description": "One sentence: what the person is needed for.",
             "type": "string"
+          },
+          "site": {
+            "description": "What the page's site is, in a few words (\"Porkbun, the domain registrar\"); absent on an ask put before agents said it.",
+            "type": "string"
           }
         },
         "required": [
@@ -62439,6 +62443,25 @@
         "description": "The FIDO URI of a hybrid QR the daemon made for a WebAuthn ceremony in a\ntake-over's browser (agent passkey-bridge.ts), for the person to scan with\ntheir phone's camera. The daemon sends it to the hub,\nwhich broadcasts it as it arrives to every dashboard socket (the app's\nincluded): a dashboard renders the QR, a Chrome extension, when present,\nshows it as a popup, and the app starts the caBLE transport. Expires after\n{@link PASSKEY_QR_TTL_MS}.",
         "type": "object",
         "properties": {
+          "asked": {
+            "description": "The browser ask the person took the browser over for: who asked, what the site is and why. The hub adds it; absent when nobody asked.",
+            "type": "object",
+            "properties": {
+              "instanceId": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "site": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "instanceId",
+              "reason"
+            ]
+          },
           "fidoUri": {
             "description": "The FIDO CTAP URI the QR encodes (`FIDO:/`).",
             "type": "string"

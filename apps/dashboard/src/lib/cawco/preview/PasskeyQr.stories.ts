@@ -43,3 +43,9 @@ export const BluetoothRefused = {
 
 /** No machine has Bluetooth. */
 export const NoBluetooth = { beforeEach: told("no_ble") };
+
+/** You opened the browser yourself, so nobody asked. */
+export const NobodyAsked = {
+  args: { frame: { ...frame, asked: undefined } },
+  beforeEach: told("scanning", ["Omars-MacBook-Pro"]),
+};

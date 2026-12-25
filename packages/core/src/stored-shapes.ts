@@ -5175,6 +5175,7 @@ const BrowserAskFrameShape = /* @__PURE__ */ builtOnUse(() =>
       machineId: z.string(),
       origin: z.string(),
       reason: z.string(),
+      site: z.string().optional(),
     }),
     "BrowserAskFrame",
     "packages/core/src/act-asks.ts"

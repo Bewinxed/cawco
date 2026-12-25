@@ -23,7 +23,7 @@
     variants: {
       size: {
         md: "size-28 rounded-sm",
-        lg: "aspect-square w-full max-w-78 rounded-sm",
+        lg: "aspect-square w-full max-w-80 rounded-lg",
       },
     },
     defaultVariants: { size: "md" },

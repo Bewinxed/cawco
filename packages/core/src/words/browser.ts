@@ -99,28 +99,41 @@ export const browserFaultWords = {
  * browser's page, rendered as a QR for the person's phone to scan.
  */
 export const passkeyWords = {
-  /** The card's title: the site that asked. */
+  /** The card's title: the site, as the agent says it, else its address. */
   title: (site: string) => `Sign in to ${site}`,
   /** The title when the site is not known. */
   titleBare: "Sign in with your passkey",
-  /** The line under the title, before any machine listens. */
-  scan: "Scan with your phone",
+  /** Under the asking session's name: where it asks from. */
+  asksFrom: (project: string | undefined) =>
+    project ? `Asking from ${project}` : "Asking you to sign in",
   /** The QR, as a screen reader names it. */
   qrCode: "Passkey QR code",
-  /** Puts the card away. */
-  hide: "Hide",
-  /** How hearing the phone goes, said in that line's place. */
+  /**
+   * The row under the code: a name over a fact, for what the code itself
+   * can't say. `machines` are the ones that listen, or the one macOS keeps
+   * from listening.
+   */
   relay: {
     scanning: (machines: readonly string[]) =>
       machines.length === 1
-        ? `Scan with your phone near ${machines[0]}`
-        : `Scan with your phone near one of ${machines.length} machines`,
-    captured: "Finish on your phone",
-    timeout: "Your phone wasn't heard. Start the sign-in again on the page.",
-    denied: (machine: string) =>
-      `Allow Bluetooth for CawCo Agent in Privacy\u00a0&\u00a0Security on ${machine}`,
-    no_ble:
-      "None of your machines can hear your phone. Connect one that has Bluetooth.",
+        ? { name: machines[0] ?? "", fact: "Keep your phone near it" }
+        : {
+            name: `${machines.length} machines`,
+            fact: "Keep your phone near one of them",
+          },
+    denied: (machines: readonly string[]) => ({
+      name: machines[0] ?? "",
+      fact: "Allow Bluetooth for CawCo Agent in Privacy & Security",
+    }),
+    captured: () => ({ name: "Finish on your phone", fact: null }),
+    timeout: () => ({
+      name: "Your phone wasn't heard",
+      fact: "Start the sign-in again on the page",
+    }),
+    no_ble: () => ({
+      name: "No machine can hear your phone",
+      fact: "Connect one that has Bluetooth",
+    }),
   },
 };
 
