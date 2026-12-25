@@ -11,7 +11,11 @@
 import { isImageMediaType } from "@cawco/core/attachments";
 import { transcriptWords } from "@cawco/core/words/transcript";
 import { quote } from "@cawco/providers/quote";
-import { DraftRecordSchema } from "#lib/cawco/stored-shapes.js";
+import { z } from "zod";
+import {
+  DraftPlaceSchema,
+  DraftRecordSchema,
+} from "#lib/cawco/stored-shapes.js";
 import { IconPen } from "#lib/icons.js";
 import { newId } from "#lib/platform/id.js";
 import { toast } from "#lib/platform/toasts.js";
@@ -122,7 +126,65 @@ const isEmpty = (draft: {
     draft.files?.length
   );
 
+/** Which attachments a record holds, each by what tells it from the rest: its bytes are no part of a note. */
+const attached = (
+  record: Pick<DraftRecord, "canvas" | "files" | "images" | "texts">
+) => ({
+  canvas: record.canvas?.id ?? null,
+  files: (record.files ?? []).map(fileMark),
+  images: record.images.map(imageMark),
+  texts: record.texts.map(textMark),
+});
+const fileMark = ({ name, size }: StoredFile): string => `${size} ${name}`;
+const imageMark = ({ blob, name }: DraftRecord["images"][number]): string =>
+  `${blob.size} ${name}`;
+const textMark = ({ content, name }: PendingText): string =>
+  `${content.length} ${name}`;
+
+/** What of a record is noted until it is stored (kept-drafts.ts): its text, where it stands, and the attachments it stood with. */
+const WordsSchema = z.object({
+  canvas: z.string().nullable(),
+  files: z.array(z.string()),
+  images: z.array(z.string()),
+  place: DraftPlaceSchema.nullable().optional(),
+  text: z.string(),
+  texts: z.array(z.string()),
+});
+
+/** Noted words on the record stored: with the attachments stored that they stood with, never one taken off or sent since. */
+function layWords(
+  noted: unknown,
+  on: DraftRecord | undefined
+): DraftRecord | undefined {
+  const { data } = WordsSchema.safeParse(noted);
+  if (!data) {
+    return;
+  }
+  const { place = on?.place, text } = data;
+  return {
+    sessionId: "",
+    size: 2 * text.length,
+    updatedAt: 0,
+    ...on,
+    canvas: on?.canvas?.id === data.canvas ? on?.canvas : null,
+    files: on?.files?.filter((one) => data.files.includes(fileMark(one))) ?? [],
+    images:
+      on?.images.filter((one) => data.images.includes(imageMark(one))) ?? [],
+    place,
+    text,
+    texts: on?.texts.filter((one) => data.texts.includes(textMark(one))) ?? [],
+  };
+}
+
 const drafts = new KeptDrafts<DraftRecord>({
+  notes: "drafts",
+  words: (record) =>
+    ({
+      ...attached(record),
+      place: record.place,
+      text: record.text,
+    }) satisfies z.output<typeof WordsSchema>,
+  lay: layWords,
   bare: isEmpty,
   open: database,
   store: DRAFTS,
