@@ -22,8 +22,12 @@ export const signInStamp = (path: string): string | undefined => {
   return found && `${found.ino}:${found.size}:${found.mtimeNs}`;
 };
 
-/** The sign-in `file` holds now was refused. */
-export const markSignInRefused = (file: string): void => {
+/** The sign-in `file` holds now was refused; or, refused at `at` (epoch ms), the one it held then, which one written since is not. */
+export const markSignInRefused = (file: string, at?: number): void => {
+  const written = statSync(file, { throwIfNoEntry: false })?.mtimeMs;
+  if (at !== undefined && written !== undefined && written > at) {
+    return;
+  }
   const stamp = signInStamp(file);
   if (stamp !== undefined) {
     writeStateFileSync(markOf(file), stamp, { mode: 0o600 });

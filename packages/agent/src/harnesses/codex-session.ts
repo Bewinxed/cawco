@@ -125,6 +125,7 @@ import {
 import {
   CODEX_NEEDS_ACCOUNT,
   codexEnv,
+  codexSignedInAccounts,
   codexToStart,
   environmentId,
   prepareHome,
@@ -1544,7 +1545,16 @@ class CodexSession implements HarnessSession {
     const info = error?.codexErrorInfo;
     const refusal = failed && error ? refusalOf(error, this.#windows) : {};
     if (refusal.credentialRefused && this.#account && !this.#heard()) {
-      refuseCodexSignIn(this.#account);
+      // Codex dates a turn's end to the second it is in.
+      const at =
+        turn.completedAt === null ? Date.now() : (turn.completedAt + 1) * 1000;
+      refuseCodexSignIn(this.#account, at, () =>
+        this.#ctx.emit({
+          verb: "usage",
+          machineId: "",
+          payload: { codexAccounts: codexSignedInAccounts() },
+        })
+      );
     }
     this.#emit({
       type: "result",
