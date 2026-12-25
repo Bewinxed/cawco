@@ -113,6 +113,26 @@ export const LANDED_BRANCH = [
   `if e=$(git fetch --quiet origin "+refs/heads/$b:refs/remotes/origin/$b" 2>&1); then f=1; else f=0; fi`,
 ].join("\n");
 
+/**
+ * Each copy of the file `$p` on commit `$t`, newest first, across its
+ * renames: a commit that added the path is asked whether it renamed another
+ * to it. `git log --follow` would go on to a file that is only alike, still
+ * there under its own name (as project-folder.ts `namesOf`).
+ */
+const copiesAcrossRenames = (log: string): string =>
+  [
+    "while :; do",
+    "o=",
+    `for a in $(git log --diff-filter=A --format=%H "$t" -- "$p"); do`,
+    `o=$(git -c core.quotePath=false diff-tree -r -M --no-commit-id --diff-filter=R --name-status "$a" | P=$p awk -F '\t' '$3 == ENVIRON["P"] { print $2; exit }')`,
+    `[ -z "$o" ] || break`,
+    "done",
+    `if [ -z "$o" ]; then ${log} "$t" -- "$p"; break; fi`,
+    `${log} "$t" "^$a^" -- "$p"`,
+    "p=$o; t=$a^",
+    "done",
+  ].join("\n");
+
 /** The read: the branch, whether it was fetched, the checkout's own email, then each copy, one record each. */
 const historyCommand = (path: string, count: number): string =>
   [
@@ -120,7 +140,10 @@ const historyCommand = (path: string, count: number): string =>
     LANDED_BRANCH,
     `git rev-parse --verify --quiet "refs/remotes/origin/$b" >/dev/null || { echo "refs/remotes/origin/$b is not there: $e" >&2; exit 3; }`,
     `printf '%s\\n%s\\n%s\\n' "$b" "$f" "$(git config user.email)"`,
-    `git log --follow --max-count=${count} ${shellQuote(`--format=%H%x1f%aI%x1f%an%x1f%ae%x1f%(trailers:key=${LOGS_TRAILER},valueonly,separator=%x1d)%x1f%s%x1e`)} "refs/remotes/origin/$b" -- ${shellQuote(path)}`,
+    `p=${shellQuote(path)}; t=refs/remotes/origin/$b`,
+    copiesAcrossRenames(
+      `git log --max-count=${count} ${shellQuote(`--format=%H%x1f%aI%x1f%an%x1f%ae%x1f%(trailers:key=${LOGS_TRAILER},valueonly,separator=%x1d)%x1f%s%x1e`)}`
+    ),
   ].join("\n");
 
 /**
