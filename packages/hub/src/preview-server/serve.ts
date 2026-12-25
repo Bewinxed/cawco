@@ -1846,13 +1846,11 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
   ): Promise<Response | null> {
     const design = designOf(row);
     const from = URL.parse(request.headers.get("referer") ?? "");
-    if (
-      !(
-        design &&
-        (url.searchParams.has(BUILT_PARAM) ||
-          (from?.origin === url.origin && from.searchParams.has(BUILT_PARAM)))
-      )
-    ) {
+    if (!(
+      design &&
+      (url.searchParams.has(BUILT_PARAM) ||
+        (from?.origin === url.origin && from.searchParams.has(BUILT_PARAM)))
+    )) {
       return null;
     }
     const graph = graphHeld(row.id, design.files);

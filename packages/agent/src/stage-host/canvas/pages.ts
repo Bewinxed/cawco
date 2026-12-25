@@ -444,9 +444,21 @@ function addressOf(file: string): string {
  * The page drawn from the design's live stage, or its newest build, from
  * here on (core `STAGE_SOURCE`): loaded in a frame of its own behind the one
  * that stands, laid out as that is, and put in its place once it has. A
- * stage's own page is live already.
+ * stage's own page is live already. An ask for the live stage while it is on
+ * its way joins it.
  */
-async function sourced(from: "build" | "live"): Promise<void> {
+function sourced(from: "build" | "live"): Promise<void> {
+  if (from === "build") {
+    return drawnFrom(from);
+  }
+  goingLive ??= drawnFrom(from).finally(() => {
+    goingLive = undefined;
+  });
+  return goingLive;
+}
+let goingLive: Promise<void> | undefined;
+
+async function drawnFrom(from: "build" | "live"): Promise<void> {
   if (from === "live" ? !built : shown === null) {
     return;
   }

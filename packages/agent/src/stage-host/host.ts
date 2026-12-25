@@ -64,6 +64,7 @@ import {
   linkedFolder as linkedFolderFrom,
   linkedRebundle,
 } from "@cawco/core/linked-rebundle";
+import type { SectionPlan } from "@cawco/core/section-plan";
 import { hostEnvironment } from "@cawco/core/session-env";
 import {
   AS_PAGE,
@@ -97,7 +98,6 @@ import {
   SECTION_MISSING,
   SECTION_SWAPPED,
   SECTION_WRITTEN,
-  type SectionPlan,
   type SectionRender,
   type SectionSheet,
   type SectionUnloaded,
@@ -3067,14 +3067,12 @@ function canvasOfBuild(
     contract: CANVAS_CONTRACT,
     document: documents.canvas,
     loads: {
-      ground: [
-        ...new Set([
-          ...loadedBy(entry),
-          ...shared.flatMap(loadedBy),
-        ]),
-      ],
+      ground: [...new Set([...loadedBy(entry), ...shared.flatMap(loadedBy)])],
       sections: Object.fromEntries(
-        [...chunks].map(([file, chunk]) => [file, [...new Set(loadedBy(chunk))]])
+        [...chunks].map(([file, chunk]) => [
+          file,
+          [...new Set(loadedBy(chunk))],
+        ])
       ),
     },
     plans: planOf(files),
@@ -3170,7 +3168,9 @@ function buildAskOf(body: unknown): CanvasBuildAsk {
 
 /** What a build's process answers over its IPC channel: what it built, or why not (a refusal is the asker's to fix). */
 type BuildAnswer =
-  { built: CanvasBuildOutput | PagesBuildOutput } | { refused: string } | { failed: string };
+  | { built: CanvasBuildOutput | PagesBuildOutput }
+  | { refused: string }
+  | { failed: string };
 
 /** The environment variable that makes this file a build's process ({@link answerBuild}) instead of a stage. */
 const BUILD_CHILD = "CAWCO_STAGE_BUILD";
@@ -3190,48 +3190,48 @@ const BUILD_CHILD = "CAWCO_STAGE_BUILD";
  */
 const buildInChild = (
   ask: CanvasBuildAsk
-): Effect.Effect<
-  CanvasBuildOutput | PagesBuildOutput,
-  StoryRefusal | Error
-> =>
-  Effect.callback<
-    CanvasBuildOutput | PagesBuildOutput,
-    StoryRefusal | Error
-  >((resume) => {
-    const child = fork(fileURLToPath(import.meta.url), [JSON.stringify(ask)], {
-      cwd: root,
-      execPath: process.execPath,
-      env: { ...process.env, [BUILD_CHILD]: "1", NODE_ENV: "development" },
-      stdio: ["ignore", 2, 2, "ipc"],
-    });
-    if (ask.quiet && child.pid !== undefined) {
-      setPriority(child.pid, constants.priority.PRIORITY_LOW);
-    }
-    let answer: BuildAnswer | undefined;
-    child.once("message", (said) => {
-      answer = said as BuildAnswer;
-    });
-    child.once("error", (error) => resume(Effect.fail(error)));
-    child.once("exit", (code, signal) => {
-      if (answer && "built" in answer) {
-        resume(Effect.succeed(answer.built));
-      } else if (answer && "refused" in answer) {
-        resume(Effect.fail(new StoryRefusal({ message: answer.refused })));
-      } else {
-        resume(
-          Effect.fail(
-            new Error(
-              answer?.failed ??
-                `The build's process ended (${signal ?? `exit code ${code}`}) before it answered.`
-            )
-          )
-        );
+): Effect.Effect<CanvasBuildOutput | PagesBuildOutput, StoryRefusal | Error> =>
+  Effect.callback<CanvasBuildOutput | PagesBuildOutput, StoryRefusal | Error>(
+    (resume) => {
+      const child = fork(
+        fileURLToPath(import.meta.url),
+        [JSON.stringify(ask)],
+        {
+          cwd: root,
+          execPath: process.execPath,
+          env: { ...process.env, [BUILD_CHILD]: "1", NODE_ENV: "development" },
+          stdio: ["ignore", 2, 2, "ipc"],
+        }
+      );
+      if (ask.quiet && child.pid !== undefined) {
+        setPriority(child.pid, constants.priority.PRIORITY_LOW);
       }
-    });
-    return Effect.sync(() => {
-      child.kill();
-    });
-  });
+      let answer: BuildAnswer | undefined;
+      child.once("message", (said) => {
+        answer = said as BuildAnswer;
+      });
+      child.once("error", (error) => resume(Effect.fail(error)));
+      child.once("exit", (code, signal) => {
+        if (answer && "built" in answer) {
+          resume(Effect.succeed(answer.built));
+        } else if (answer && "refused" in answer) {
+          resume(Effect.fail(new StoryRefusal({ message: answer.refused })));
+        } else {
+          resume(
+            Effect.fail(
+              new Error(
+                answer?.failed ??
+                  `The build's process ended (${signal ?? `exit code ${code}`}) before it answered.`
+              )
+            )
+          );
+        }
+      });
+      return Effect.sync(() => {
+        child.kill();
+      });
+    }
+  );
 
 /** A build asked of the stage ({@link BUILD_PATH}): refused here when its ask is ({@link buildFiles}), else built in a process of its own, beside any other design's: how many run at once is the daemon's to bound, over every stage of the machine (agent stage.ts `buildRoom`). */
 const buildAsked = (

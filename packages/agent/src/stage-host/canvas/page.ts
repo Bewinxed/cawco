@@ -11,6 +11,7 @@ import { isRecord } from "@cawco/core/is-record";
 import type { LayoutRead } from "@cawco/core/layout-guides";
 import type { ViewScreen } from "@cawco/core/page-wire";
 import { isA, MutationWatch } from "@cawco/core/realm";
+import type { SectionPlan } from "@cawco/core/section-plan";
 import {
   type AnimationRead,
   type CanvasSpec,
@@ -25,7 +26,6 @@ import {
   SECTION_MENDED,
   SECTION_SWAPPED,
   SECTION_WRITTEN,
-  type SectionPlan,
   type SectionSheet,
   type SheetOnPage,
   type StageError,

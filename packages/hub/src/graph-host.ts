@@ -17,10 +17,7 @@ import { refuseSchemeLowering } from "@cawco/core/bundle-css-guard";
 import { bundled } from "@cawco/core/bundled";
 import { houseFaceSheet } from "@cawco/core/house-faces";
 import { embeddedFile, standalone } from "@cawco/core/runtime";
-import {
-  CANVAS_PLAN_ID,
-  WIDTH_DOCUMENT_PARAM,
-} from "@cawco/core/stage";
+import { CANVAS_PLAN_ID, WIDTH_DOCUMENT_PARAM } from "@cawco/core/stage";
 import { type BuiltCanvas, builtFilesBase } from "@cawco/core/stage-build";
 import { LISTENING } from "@cawco/core/stage-graph";
 import { themeVariablesCss } from "@cawco/core/theme-css";

@@ -3112,7 +3112,10 @@ export function bootStage(
       page.sourced(asking.from).then(
         () => tell(STAGE_SOURCED, asking),
         (error: unknown) => {
-          console.warn(`[cawco] the design didn't come from its ${asking.from}:`, error);
+          console.warn(
+            `[cawco] the design didn't come from its ${asking.from}:`,
+            error
+          );
           tell(STAGE_SOURCED, { ...asking, failed: true });
         }
       );

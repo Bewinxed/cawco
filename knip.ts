@@ -421,6 +421,8 @@ const config = {
         "src/stores/worker.ts",
         // Resolved for `cawco:pi-runtime` by the binary build: scripts/build-binary.ts.
         "src/standalone-setup.ts",
+        // The design graph's page over a design's build, a Bun.build entrypoint: packages/hub/src/graph-host.ts.
+        "src/stage-host/canvas/built.ts",
         // The canvas host page's Bun.build entrypoint: packages/hub/src/canvas-host.ts.
         "src/canvas-host/host.tsx",
         // The file viewer's Bun.build entrypoint: packages/core/src/file-viewer.ts `buildViewerScript`.

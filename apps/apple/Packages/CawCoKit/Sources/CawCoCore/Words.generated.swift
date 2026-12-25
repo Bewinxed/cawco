@@ -2230,6 +2230,8 @@ public enum Words {
                 "Its workspace couldn't be built again (\(why))."
             }
 
+            public static let unbuildable = "Its code doesn't build any more."
+
             public static func filesLost(machine: String) -> String {
                 "Its files were kept on \(machine), and they are no longer there."
             }

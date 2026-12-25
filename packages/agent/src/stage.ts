@@ -71,7 +71,10 @@ import type { PictureCut } from "@cawco/core/artifact-picture";
 import type { BackoffPolicy } from "@cawco/core/backoff";
 import { type Bounded, fetchHeard, QUIET_MS } from "@cawco/core/bounded";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
-import { BuiltCanvasSchema, BuiltSheetsSchema } from "@cawco/core/control-replies";
+import {
+  BuiltCanvasSchema,
+  BuiltSheetsSchema,
+} from "@cawco/core/control-replies";
 import {
   type BackoffTries,
   backoffSchedule,
@@ -2712,7 +2715,9 @@ const inTurn = async (
     `a design's build (${shortId(ask.artifact)})`,
     { say: (line) => console.info(`[heavy-slot] ${line}`) }
   ).catch((error: unknown) => {
-    console.info(`[stage] ${shortId(ask.artifact)} waits on: ${error instanceof Error ? error.message : String(error)}`);
+    console.info(
+      `[stage] ${shortId(ask.artifact)} waits on: ${error instanceof Error ? error.message : String(error)}`
+    );
     return null;
   });
   if (!lease) {
@@ -2799,7 +2804,8 @@ async function buildNow(
     return { built: kept.built };
   }
   const by = `a build of ${ask.artifact}`;
-  const stageNow = () => stages.get(sheetKey(tree.ref.id, relative(tree.folder, root) || "."));
+  const stageNow = () =>
+    stages.get(sheetKey(tree.ref.id, relative(tree.folder, root) || "."));
   const upBefore = stageNow()?.status === "live";
   /** The build as its stage, `stage`, answers it by `schema`, and when it began. */
   const asked = async <T>(stage: Stage, schema: z.ZodType<T>) => {

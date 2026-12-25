@@ -29,7 +29,7 @@
  */
 
 import { isRecord } from "./is-record";
-import type { SectionPlan } from "./stage";
+import type { SectionPlan } from "./section-plan";
 
 /**
  * The stage's own route that builds a canvas (`POST`, a
@@ -65,7 +65,7 @@ export interface BuiltCanvas {
   document: string;
   /** What each states file's load needs at once, by its file, and what every one stands on: asked for as the canvas page is served, so its document waits on one round of requests. */
   loads: { ground: string[]; sections: Record<string, string[]> };
-  /** Each states file's plan (stage.ts `SectionPlan`), which names its section before it loads. */
+  /** Each states file's plan (section-plan.ts), which names its section before it loads. */
   plans: Record<string, SectionPlan>;
   /** The toolchain root it was built at. */
   root: string;

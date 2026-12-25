@@ -535,7 +535,9 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       ([file, own]) =>
         Object.keys(own).map((story) => fileStoryRef(file, story))
     );
-    const left = storiesUnread(built, []).filter((ref) => readBefore.includes(ref));
+    const left = storiesUnread(built, []).filter((ref) =>
+      readBefore.includes(ref)
+    );
     const [drawn] = await Promise.all([
       left.length > 0 ? readIn(id, at, built, left) : built,
       pull(at.workspace, id, at.files, built),

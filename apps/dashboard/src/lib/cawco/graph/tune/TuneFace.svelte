@@ -145,7 +145,7 @@
       </span>
       <!-- Two lines tall from the first, as the pick's words stand, so the card keeps its height as they come. -->
       <p
-        class="m-0 min-h-[2lh] max-w-48 type-meta text-tx-2 text-pretty"
+        class="m-0 min-h-10 max-w-48 type-meta text-tx-2 text-pretty"
         role="status"
       >
         {#if starting === "starting"}

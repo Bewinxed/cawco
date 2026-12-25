@@ -48,6 +48,7 @@
 
 import type { CanvasDial } from "@cawco/core/canvas-dial";
 import { MutationWatch } from "@cawco/core/realm";
+import type { SectionPlan } from "@cawco/core/section-plan";
 import {
   answersOf,
   CANVAS_PLAN_ID,
@@ -65,7 +66,6 @@ import {
   SECTION_MENDED,
   SECTION_SWAPPED,
   SECTION_WRITTEN,
-  type SectionPlan,
   type SheetOnPage,
   type SheetRead,
   type StageError,
@@ -1015,10 +1015,23 @@ function framePage(
   let mountedHere = false;
   let seededHere = false;
   /** The document the next mount stands in, and the build it is of (none: the live stage's), where what the page draws from has moved ({@link sourced}). */
-  let coming: Pick<BootOptions, "built"> & { opened: WidthFrame } | undefined;
+  let coming: (Pick<BootOptions, "built"> & { opened: WidthFrame }) | undefined;
+
+  /** The way to the live stage under way, which another ask for it joins: a panel asks again each time the page says it is ready. */
+  let goingLive: Promise<void> | undefined;
 
   /** What the page draws from moved to its live stage or its newest build (page.ts `Page.sourced`). */
-  async function sourced(from: "build" | "live"): Promise<void> {
+  function sourced(from: "build" | "live"): Promise<void> {
+    if (from === "build") {
+      return drawnFrom(from);
+    }
+    goingLive ??= drawnFrom(from).finally(() => {
+      goingLive = undefined;
+    });
+    return goingLive;
+  }
+
+  async function drawnFrom(from: "build" | "live"): Promise<void> {
     const was = (await ready) && frame;
     if (!was || (from === "live" && !built)) {
       return;
