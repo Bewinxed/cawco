@@ -2717,7 +2717,7 @@ async function buildNow(
  * at rest (`read`, core stage-build.ts `StageBuild`): each never read before
  * drawn now in the daemon's Chromium (stage-render.ts `measureBuilt`), and
  * what came of it kept. `fresh` where another build stands here by now. One
- * a browser couldn't read is kept as `unsized`, and is not read again until
+ * a browser couldn't read is kept as `unreadable`, and is not read again until
  * its next build; with no browser to read them, none is kept as anything and
  * why is answered, so the next view's ask reads them once one is here.
  */

@@ -20,7 +20,7 @@ import { unhandled } from "@cawco/core/unhandled";
 import { pageWritesWords } from "@cawco/core/words/page-writes";
 import { causeOf, previewFailed } from "@cawco/preview/proxy";
 import { Context, Deferred, Effect, Layer } from "effect";
-import { Elysia, ElysiaStatus, problem } from "elysia";
+import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { problemResponse } from "elysia/error";
 import type { ArtifactDocuments } from "./artifact-documents";
 import { AGENT_REFUSES, UNKEYED_REFUSES } from "./artifacts/gate";
@@ -126,8 +126,8 @@ interface PageViewer {
 }
 
 export interface PreviewControlDeps {
-  /** Design graph `id`'s build made current (stage-builds.ts `fresh`): its stories' keys, null where the hub holds none. */
-  built: (id: string) => Promise<void>;
+  /** Design graph `id`'s build made current as a frame drawing `stories` of it is opened (stage-builds.ts `current`). */
+  built: (id: string, stories: readonly string[]) => Promise<void>;
   documents: ArtifactDocuments;
   listeners: PreviewListeners;
   origin: PreviewOriginDeps;
@@ -711,8 +711,13 @@ export const previewControlRoutes = (
     )
     .post(
       `${BUILT_CURRENT_PATH}:id`,
-      hidden,
+      {
+        ...hidden,
+        // A preview server started before it sent them says none.
+        body: t.Optional(t.Object({ stories: t.Array(t.String()) })),
+      },
       async ({
+        body,
         params,
         request,
         server,
@@ -720,7 +725,7 @@ export const previewControlRoutes = (
         if (!requestFromServer(request, server)) {
           return notServer();
         }
-        await deps.built(params.id);
+        await deps.built(params.id, body?.stories ?? []);
         return { current: true };
       }
     )
