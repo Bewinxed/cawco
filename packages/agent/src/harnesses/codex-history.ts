@@ -25,7 +25,7 @@ import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { nativeEnv } from "../codex-native";
 import { toolPath } from "../tools";
 import { codexToStart, linkFleetSkills } from "./codex-home";
-import { toolResultOf, toolUseOf } from "./codex-items";
+import { backgroundEnd, toolResultOf, toolUseOf } from "./codex-items";
 import type * as V2 from "./codex-protocol/v2.gen";
 import { type CodexPeer, withAppServer } from "./codex-rpc";
 
@@ -130,30 +130,32 @@ const sessionInfoOf = (thread: V2.Thread): NeutralSessionInfo => ({
   ...(thread.gitInfo?.branch ? { gitBranch: thread.gitInfo.branch } : {}),
 });
 
-/** The threads stored for `dir` (every folder's when none), newest first, each page followed. */
+/** The threads stored for `dir` (every folder's when none), newest first, each page followed; a subagent's left out. */
+export const storedThreads = async (
+  peer: CodexPeer,
+  dir?: string
+): Promise<V2.Thread[]> => {
+  const threads: V2.Thread[] = [];
+  let cursor: string | null = null;
+  do {
+    const page: V2.ThreadListResponse = await peer.request("thread/list", {
+      ...(dir ? { cwd: dir } : {}),
+      // @limit external: Codex app-server's page size for thread/list (codex-protocol/v2.gen.ts ThreadListParams.limit); the answer's nextCursor reads the next page
+      limit: 100,
+      cursor,
+      // Every provider's: a listing names only its home's own provider's
+      // otherwise, and the reading home names none.
+      modelProviders: [],
+    });
+    threads.push(...page.data.filter((thread) => !thread.parentThreadId));
+    cursor = page.nextCursor;
+  } while (cursor);
+  return threads;
+};
+
+/** {@link storedThreads}, as CawCo's catalog lists them. */
 export const listCodexThreads = (dir?: string): Promise<NeutralSessionInfo[]> =>
-  inStore(async (peer) => {
-    const threads: NeutralSessionInfo[] = [];
-    let cursor: string | null = null;
-    do {
-      const page: V2.ThreadListResponse = await peer.request("thread/list", {
-        ...(dir ? { cwd: dir } : {}),
-        // @limit external: Codex app-server's page size for thread/list (codex-protocol/v2.gen.ts ThreadListParams.limit); the answer's nextCursor reads the next page
-        limit: 100,
-        cursor,
-        // Every provider's: a listing names only its home's own provider's
-        // otherwise, and the reading home names none.
-        modelProviders: [],
-      });
-      threads.push(
-        ...page.data
-          .filter((thread) => !thread.parentThreadId)
-          .map(sessionInfoOf)
-      );
-      cursor = page.nextCursor;
-    } while (cursor);
-    return threads;
-  });
+  inStore(async (peer) => (await storedThreads(peer, dir)).map(sessionInfoOf));
 
 /** One stored thread; null when the store holds none under `threadId`. */
 export const readCodexThread = (
@@ -169,7 +171,7 @@ export const readCodexThread = (
   });
 
 /** Every turn of a stored thread, oldest first, with its items whole. */
-const turnsOf = async (
+export const turnsOf = async (
   peer: CodexPeer,
   threadId: string
 ): Promise<V2.ThreadListTurn[]> => {
@@ -193,6 +195,20 @@ const turnsOf = async (
   return turns;
 };
 
+/** The turn of a stored thread that holds message `id`, and whether that message began it; undefined when no turn does. */
+export const turnHolding = async (
+  peer: CodexPeer,
+  threadId: string,
+  id: string
+): Promise<{ began: boolean; turnId: string } | undefined> => {
+  for (const turn of await turnsOf(peer, threadId)) {
+    if (turn.items.some((item) => item.id === id)) {
+      const first = turn.items.find((item) => item.type === "userMessage");
+      return { began: first?.id === id, turnId: turn.id };
+    }
+  }
+};
+
 const entry = (
   threadId: string,
   type: SessionMessage["type"],
@@ -211,7 +227,7 @@ const entry = (
   ...extra,
 });
 
-const userText = (content: V2.ThreadListInput[]): string =>
+export const userText = (content: V2.ThreadListInput[]): string =>
   content
     .flatMap((part) => (part.type === "text" ? [part.text] : []))
     .join("\n");
@@ -325,6 +341,29 @@ const itemEntries = (
   return call ? toolEntries(threadId, item, call, toolResultOf(item)) : [];
 };
 
+/** The rows of the commands that ran on past their turn and ended, as the live stream drew them (codex-session.ts). Codex dates a turn's end to the second, an item's to the millisecond. */
+const backgroundEntries = (
+  threadId: string,
+  { completedAt, items }: V2.ThreadListTurn
+): SessionMessage[] =>
+  completedAt === null
+    ? []
+    : items.flatMap((item) =>
+        item.type === "commandExecution" &&
+        typeof item.completedAtMs === "number" &&
+        item.completedAtMs >= (completedAt + 1) * 1000
+          ? [
+              entry(
+                threadId,
+                "system",
+                `${item.id}:ended`,
+                backgroundEnd(item),
+                item.completedAtMs
+              ),
+            ]
+          : []
+      );
+
 /** A turn's items as stored entries, its last answer marked as the turn's end. */
 const turnEntries = (
   threadId: string,
@@ -337,6 +376,7 @@ const turnEntries = (
   const entries = turn.items.flatMap((item) =>
     itemEntries(threadId, item, item.id === lastAnswer)
   );
+  entries.push(...backgroundEntries(threadId, turn));
   if (turn.status === "failed" && turn.error) {
     entries.push(
       entry(

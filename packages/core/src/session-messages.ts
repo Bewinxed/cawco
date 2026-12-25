@@ -1314,6 +1314,8 @@ export interface NeutralSystemMessage {
   subtype: string;
   summary?: string;
   task_id?: string;
+  /** background_tasks_changed: every task the session runs in the background now, the whole list each time. */
+  tasks?: { description: string; task_id: string; task_type: string }[];
   text?: string;
   timestamp?: string;
   // task_started / task_progress / task_notification / task_updated

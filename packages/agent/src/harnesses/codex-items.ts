@@ -6,7 +6,32 @@
  * thinking, a compaction) has neither. A listed item (`ThreadListItem`) is a
  * live one whose pictures may be references, which nothing here reads.
  */
+import { workWords } from "@cawco/core/words/work";
 import type * as V2 from "./codex-protocol/v2.gen";
+
+/** A shell command's item, live or stored. */
+export type CommandItem = Extract<
+  V2.ThreadListItem,
+  { type: "commandExecution" }
+>;
+
+/** The end of a command that ran in the background, as its transcript row's message: one Codex ended has no exit code of its own (none, or -1). */
+export const backgroundEnd = ({ command, exitCode, id }: CommandItem) => {
+  const own = typeof exitCode === "number" && exitCode >= 0;
+  const ended = exitCode === 0 ? "completed" : "failed";
+  const status = own ? ended : "stopped";
+  return {
+    type: "system" as const,
+    subtype: "task_notification",
+    task_id: id,
+    status,
+    summary: workWords.backgroundEnded(
+      command,
+      status,
+      own ? `exit code ${exitCode}` : undefined
+    ),
+  };
+};
 
 /** What a tool item is called in CawCo's transcript, and what it was called with. */
 export const toolUseOf = (

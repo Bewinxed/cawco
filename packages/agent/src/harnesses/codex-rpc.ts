@@ -42,6 +42,7 @@ interface Results {
   "model/list": V2.ModelListResponse;
   "skills/list": V2.SkillsListResponse;
   "thread/attachment/add": V2.ThreadAttachmentAddResponse;
+  "thread/backgroundTerminals/clean": V2.ThreadBackgroundTerminalsCleanResponse;
   "thread/backgroundTerminals/list": V2.ThreadBackgroundTerminalsListResponse;
   "thread/compact/start": V2.ThreadCompactStartResponse;
   "thread/delete": V2.ThreadDeleteResponse;
