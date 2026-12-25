@@ -18,7 +18,13 @@
  * or passing against the one it should no longer have.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { ROOT } from "./repo-files";
 
@@ -27,6 +33,9 @@ export const INSTALL_READS = ["bun.lock", "patches/"] as const;
 
 /** Where the install's key stands: inside the install, so a `node_modules` made afresh has none until its `postinstall`. */
 const RECORD = join(ROOT, "node_modules/.cache/cawco/installed-from");
+
+/** What the type check built (every project's build info and declarations). */
+const TYPE_BUILD = join(ROOT, ".tsbuild");
 
 /** The files a read names, from the root: itself, or every file under a folder (none when it is gone). */
 const filesUnder = (read: string): string[] => {
@@ -55,10 +64,24 @@ const installKey = (): string => {
   return hash.digest("hex");
 };
 
-/** The root package.json's `postinstall`: records what this install read. */
+/** The key the last install recorded, undefined when none has. */
+const recordedKey = (): string | undefined =>
+  existsSync(RECORD) ? readFileSync(RECORD, "utf8").trim() : undefined;
+
+/**
+ * The root package.json's `postinstall`: records what this install read. When
+ * that is other than what the last one read, the type check's build goes
+ * first: Golar's build info does not name the `@golar/svelte` and svelte2tsx
+ * that made each `.svelte` file's code, so a warm build passes over an error
+ * another version of them would show.
+ */
 export const recordInstall = async (): Promise<void> => {
   mkdirSync(dirname(RECORD), { recursive: true });
-  await Bun.write(RECORD, `${installKey()}\n`);
+  const key = installKey();
+  if (recordedKey() !== key) {
+    rmSync(TYPE_BUILD, { force: true, recursive: true });
+  }
+  await Bun.write(RECORD, `${key}\n`);
 };
 
 /**
@@ -68,9 +91,7 @@ export const recordInstall = async (): Promise<void> => {
  * stderr and exits 1, starting nothing.
  */
 export const installedOrExit = (what: string): void => {
-  const recorded = existsSync(RECORD)
-    ? readFileSync(RECORD, "utf8").trim()
-    : undefined;
+  const recorded = recordedKey();
   if (recorded === installKey()) {
     return;
   }
