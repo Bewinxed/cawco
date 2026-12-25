@@ -10,19 +10,28 @@
  * before it, as their chip in the composer does. The owner asked for a design that tells
  * the kinds apart; it replaces these entries.
  */
+import type { ChangedHow, ChangedThing } from "@cawco/core/changed-things";
 import type {
   ReferenceMark,
   SessionMarkState,
 } from "@cawco/core/reference-faces";
 import type { Component } from "svelte";
 import {
+  IconAdd,
   IconAsk,
+  IconBlocks,
   IconBolt,
   IconCalendar,
   IconFileCode,
-  IconRefresh,
+  IconImage,
+  IconParagraph,
+  IconSentence,
+  IconShapes,
   IconTaskList,
   IconTerminal,
+  IconToolEdit,
+  IconTrash,
+  IconTypeSize,
 } from "#lib/icons.js";
 import { ARTIFACT_GLYPH } from "./artifact-glyph";
 import type { ThingKind } from "./reference-things.svelte";
@@ -52,6 +61,27 @@ export const REFERENCE_LOOKS: Record<ThingKind, ReferenceLook> = {
   file: marked({ of: "file" }),
 };
 
+/** Each kind of thing an update changes, as its chip's mark; the whole artifact wears its kind's ({@link ARTIFACT_GLYPH}). */
+const THING_GLYPH: Record<Exclude<ChangedThing, "whole">, Component> = {
+  component: IconBlocks,
+  heading: IconTypeSize,
+  sentence: IconSentence,
+  paragraph: IconParagraph,
+  picture: IconImage,
+  card: IconAsk,
+  shape: IconShapes,
+};
+
+/** What an update did to a thing, as its chip's status: a plus, a pen, a bin, the first and the last in a diff's own inks. */
+export const HOW_GLYPH: Record<
+  ChangedHow,
+  { class: string; glyph: Component<{ class?: string }> }
+> = {
+  new: { class: "text-success", glyph: IconAdd },
+  updated: { class: "text-tx-2", glyph: IconToolEdit },
+  gone: { class: "text-danger", glyph: IconTrash },
+};
+
 /** A mark drawn as a glyph. */
 export interface GlyphLook {
   agent?: undefined;
@@ -71,7 +101,7 @@ export type MarkLook =
  * Each mark a reference's chip wears before its words (core
  * reference-faces.ts `ReferenceMark`): a session's harness's live mark, an
  * artifact's kind's glyph (an artifact's chip, a pin's), a decision page's
- * glyph (a card's), the change glyph, a task's, a
+ * glyph (a card's), a changed thing's kind's, a task's, a
  * commit's, a file's and a routine's finder row mark, and an event's. The dashboard's chips
  * and a page of another origin draw each by this one map.
  */
@@ -89,7 +119,12 @@ export function markLook(mark: ReferenceMark): MarkLook {
       // A card is a question put to the person: the question mark (the owner's pin on a decision's chip).
       return { glyph: IconAsk };
     case "change":
-      return { glyph: IconRefresh };
+      return {
+        glyph:
+          mark.thing === null || mark.thing === "whole"
+            ? ARTIFACT_GLYPH[mark.kind]
+            : THING_GLYPH[mark.thing],
+      };
     case "task":
       return { glyph: IconTaskList };
     case "commit":

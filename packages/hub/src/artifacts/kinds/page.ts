@@ -369,23 +369,27 @@ export const createPageKind = (ctx: PageKindContext) => {
   /**
    * What an update marked, each by its link (core `changeLink`): what the
    * agent names each to the person by, and what the turn's row draws as its
-   * chips; a thing taken out has no place to open, and is left out.
+   * chips. It is labelled by its words, which its mark says the kind of; a
+   * component by its name as well, its words alone being what it holds.
    */
   const markedLinks = (
     id: string,
     items: readonly ChangedItem[]
   ): { marked?: string[] } => {
-    const links = items
-      .filter((item) => item.kind !== "removed")
-      .map((item) =>
-        changeLink(
-          id,
-          item.anchor,
-          item.element && item.element !== item.label
-            ? `${item.element} · ${item.label}`
-            : item.label
-        )
-      );
+    const links = items.flatMap(({ anchor, changed, element, label }) =>
+      changed
+        ? [
+            changeLink(
+              id,
+              anchor,
+              changed,
+              changed.thing === "component" && element && element !== label
+                ? `${element} “${label}”`
+                : label
+            ),
+          ]
+        : []
+    );
     return links.length > 0 ? { marked: links } : {};
   };
   /** Page `row`'s revision changed `items`: marked under its revision ({@link markRevision}). */

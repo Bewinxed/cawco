@@ -6,6 +6,7 @@
  * stored strings; nothing else names the map.
  */
 import type { ArtifactDoes, ArtifactKind } from "./artifact-kinds";
+import type { Changed } from "./changed-things";
 import type { MapChange, MapDoc } from "./doc-maps";
 import type { HeldSends, SentTo } from "./held-sends";
 import type { PageFaultsKept } from "./page-faults";
@@ -84,6 +85,8 @@ export interface ChangedItem {
   answered?: boolean;
   /** Its words, whole, when the person last looked; none when it was put in. */
   before?: string;
+  /** The kind of thing it is and what the revision did to it: its chip's mark and status. None in a set from before the hub kept it. */
+  changed?: Changed;
   /** What it is, by name ("Headline", "Button": core pin-name.ts `elementName`). */
   element?: string;
   kind: "element" | "card" | "canvas" | "removed";

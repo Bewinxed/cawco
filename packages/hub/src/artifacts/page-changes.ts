@@ -16,13 +16,21 @@
  *
  * A decision page's is its cards: each card added or rewritten, by its
  * `#decision-<id>`, and each taken out, a removed stop with its question.
+ *
+ * Each says the kind of thing it is and what the revision did to it (core
+ * changed-things.ts), read here, where both pages are in hand.
  */
 import { createHash } from "node:crypto";
 import type { CanvasElement, CanvasEntry } from "@cawco/core/canvas";
+import type { ChangedThing } from "@cawco/core/changed-things";
 import { ANCHOR_IDENTITIES, generatedId } from "@cawco/core/comments/anchor";
 import type { DecisionCard } from "@cawco/core/decisions";
 import type { ChangedItem } from "@cawco/core/doc-meta";
-import { elementName, UNSHOWN_ELEMENTS } from "@cawco/core/pin-name";
+import {
+  elementName,
+  FORM_CONTROLS,
+  UNSHOWN_ELEMENTS,
+} from "@cawco/core/pin-name";
 import { derivedName } from "@cawco/providers/derived-name";
 
 /** Elements whose insides are no part of what the person sees. */
@@ -244,13 +252,76 @@ function wordsOf(node: Node): string {
   return words;
 }
 
-/** A changed element's label: its first words, else what it is. */
+/** A changed element's label: its first words, else what it is, by name. */
 const labelOf = (node: Node): string => {
   const words = wordsOf(node);
-  if (!words) {
-    return node.tag;
+  return words ? derivedName(words) : nameOf(node);
+};
+
+/** Elements that are a picture, whatever words are in them. */
+const PICTURES: ReadonlySet<string> = new Set([
+  "canvas",
+  "figure",
+  "img",
+  "picture",
+  "svg",
+  "video",
+]);
+/** Elements pressed or filled in: a component, though words are all they hold. */
+const CONTROLS: ReadonlySet<string> = new Set(["a", ...FORM_CONTROLS]);
+/** Elements that are part of a line of words (HTML's text-level semantics). */
+const IN_A_LINE: ReadonlySet<string> = new Set([
+  "a",
+  "abbr",
+  "b",
+  "bdi",
+  "bdo",
+  "br",
+  "cite",
+  "code",
+  "data",
+  "del",
+  "dfn",
+  "em",
+  "i",
+  "ins",
+  "kbd",
+  "mark",
+  "q",
+  "s",
+  "samp",
+  "small",
+  "span",
+  "strong",
+  "sub",
+  "sup",
+  "time",
+  "u",
+  "var",
+  "wbr",
+]);
+const HEADING = /^h[1-6]$/u;
+const SENTENCES = new Intl.Segmenter("en", { granularity: "sentence" });
+
+/** Words as a sentence, or a paragraph of several. */
+const wordsThing = (words: string): "paragraph" | "sentence" =>
+  [...SENTENCES.segment(words)].filter(({ segment }) => segment.trim()).length >
+  1
+    ? "paragraph"
+    : "sentence";
+
+/** The kind of thing an element is to a person: a picture, words by how many there are, else a component. */
+const thingOf = (node: Node): ChangedThing => {
+  if (PICTURES.has(node.tag)) {
+    return "picture";
   }
-  return derivedName(words);
+  const words = wordsOf(node);
+  const inLine = (one: Node): boolean =>
+    one.children.every((child) => IN_A_LINE.has(child.tag) && inLine(child));
+  if (!words || CONTROLS.has(node.tag) || !inLine(node)) {
+    return "component";
+  }
+  return HEADING.test(node.tag) ? "heading" : wordsThing(words);
 };
 
 /** The places of `before` and `after` that read the same, in order: their longest common run by fingerprint. */
@@ -408,6 +479,14 @@ function reordered(
   return sorted.filter((_, i) => !kept.has(i));
 }
 
+/** The one stop of a page changed as a whole. */
+const WHOLE_PAGE: ChangedItem = {
+  kind: "element",
+  anchor: "body",
+  label: "Whole page",
+  changed: { how: "updated", thing: "whole" },
+};
+
 /**
  * What changed from the page `before` to the page `after`, each told at its
  * nearest element that names itself or holds a pin's anchor (`anchors`, the
@@ -423,9 +502,7 @@ export function htmlChanges(
   const was = bodyOf(before);
   const now = bodyOf(after);
   if (!(was && now)) {
-    return was === now
-      ? []
-      : [{ kind: "element", anchor: "body", label: "Whole page" }];
+    return was === now ? [] : [WHOLE_PAGE];
   }
   if (was.sig === now.sig) {
     return [];
@@ -484,6 +561,8 @@ export function htmlChanges(
           kind: "removed",
           anchor: `removed:${selectorOf(node)}:${labelOf(out)}`,
           label: labelOf(out),
+          element: nameOf(out),
+          changed: { how: "gone", thing: thingOf(out) },
         });
       }
     }
@@ -518,7 +597,7 @@ export function htmlChanges(
   const told = order.filter((node) => changed.has(node));
   const items: ChangedItem[] = told.map((node) => {
     if (!node.parent) {
-      return { kind: "element", anchor: "body", label: "Whole page" };
+      return WHOLE_PAGE;
     }
     const old = oldOf.get(node);
     const move = moves.get(node);
@@ -528,6 +607,7 @@ export function htmlChanges(
       label: labelOf(node),
       after: wordsOf(node) || labelOf(node),
       element: nameOf(node),
+      changed: { how: old ? "updated" : "new", thing: thingOf(node) },
       ...(old ? { before: wordsOf(old) || labelOf(old) } : {}),
       ...(move ? { moved: move } : {}),
     };
@@ -557,6 +637,14 @@ const SCENE_WORDS: Record<string, string> = {
   line: "Line",
   rectangle: "Rectangle",
   text: "Text",
+};
+
+/** The kind of thing a canvas's element is: a picture, words of its own by how many there are, else a shape. */
+const sceneThing = (el: CanvasElement): ChangedThing => {
+  if (el.type === "image") {
+    return "picture";
+  }
+  return el.type === "text" ? wordsThing(el.text ?? "") : "shape";
 };
 
 /**
@@ -613,6 +701,7 @@ export function sceneChanges(
       anchor: at,
       label: elementWords(shown, now),
       element: SCENE_WORDS[shown.type] ?? "Element",
+      changed: { how: then ? "updated" : "new", thing: sceneThing(shown) },
       ...(then ? { before: elementWords(then, was) } : {}),
     });
   }
@@ -622,6 +711,7 @@ export function sceneChanges(
         kind: "removed",
         anchor: `removed:${id}`,
         label: elementWords(el, was),
+        changed: { how: "gone", thing: sceneThing(el) },
       });
     }
   }
@@ -648,6 +738,10 @@ export function pictureChanges(
       kind: "element",
       anchor: `img[src$="${file.path.replace(CSS_STRING, "\\$&")}"]`,
       label: file.path.split("/").at(-1)?.replace(INDEXED, "") ?? file.path,
+      changed: {
+        how: before.has(file.path) ? "updated" : "new",
+        thing: "picture",
+      },
     }));
 }
 
@@ -672,6 +766,7 @@ export function cardChanges(
         anchor: `#decision-${cssEscape(card.id)}`,
         label: card.question,
         element: "Card",
+        changed: { how: then ? "updated" : "new", thing: "card" },
         ...(then ? { before: then.question } : {}),
       };
     });
@@ -681,6 +776,7 @@ export function cardChanges(
         kind: "removed",
         anchor: `removed:#decision-${cssEscape(card.id)}`,
         label: card.question,
+        changed: { how: "gone", thing: "card" },
       });
     }
   }
