@@ -16,6 +16,7 @@ const SAYS_WHAT = [
   "filePath",
   "notebook_path",
   "path",
+  "Path",
   "url",
   "pattern",
 ] as const;
