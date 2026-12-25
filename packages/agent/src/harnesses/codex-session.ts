@@ -120,6 +120,7 @@ import {
   codexCommandsOf,
   codexSkills,
   runningCalls,
+  turnHolding,
 } from "./codex-history";
 import {
   CODEX_NEEDS_ACCOUNT,
@@ -138,7 +139,12 @@ import {
   codexHookEnv,
   startedHeld,
 } from "./codex-hook";
-import { toolResultOf, toolUseOf } from "./codex-items";
+import {
+  backgroundEnd,
+  type CommandItem,
+  toolResultOf,
+  toolUseOf,
+} from "./codex-items";
 import type { JsonValue } from "./codex-protocol/json.gen";
 import type { ReasoningEffort } from "./codex-protocol/root.gen";
 import type * as V2 from "./codex-protocol/v2.gen";
@@ -595,6 +601,9 @@ const refusalOf = (
   };
 };
 
+/** The stored thread a session starts on, and where in it. */
+type Resume = NonNullable<SpawnPayload["resume"]>;
+
 /** How Codex refuses a thread its store holds no file of (Codex 0.180.0, `thread/resume` and `thread/fork`). */
 const NO_ROLLOUT = "no rollout found";
 
@@ -658,6 +667,8 @@ class CodexSession implements HarnessSession {
   >();
   /** The commands it left running past its last turn, by item id ({@link #readTerminals}). */
   readonly #terminals = new Map<string, string>();
+  /** {@link #terminals} as the hub last heard them ({@link #sayTerminals}); undefined until this agent said them. */
+  #saidTerminals: string | undefined;
   /** Sends handed to Codex it has not taken up yet, by uuid, each with its words as Codex has them; none for one an agent before this one handed. */
   readonly #unread = new Map<string, string>();
   /** What the running turn came to so far: whether it did anything, and whether a hook refused the prompt it began with ({@link #promptRefused}). */
@@ -888,8 +899,13 @@ class CodexSession implements HarnessSession {
     let thread: V2.Thread;
     const { resume } = spec;
     if (resume?.fork) {
+      const lastTurnId = await this.#forkedThrough(resume);
       ({ thread } = await this.#peer
-        .request("thread/fork", { threadId: resume.sessionKey, ...settings })
+        .request("thread/fork", {
+          threadId: resume.sessionKey,
+          ...(lastTurnId ? { lastTurnId } : {}),
+          ...settings,
+        })
         .catch(goneThread));
     } else if (resume) {
       ({ thread } = await this.#peer
@@ -899,6 +915,7 @@ class CodexSession implements HarnessSession {
           ...settings,
         })
         .catch(goneThread));
+      await this.#rewind(resume);
     } else {
       ({ thread } = await this.#peer.request("thread/start", {
         ...settings,
@@ -910,6 +927,48 @@ class CodexSession implements HarnessSession {
       this.#effort = spec.effort;
     }
     this.#launchSkills = launchedWith(ctx.instanceId, spec.skills);
+  }
+
+  /** The turn a fork is cut after: the one that holds the message it branches from, that message's answer whole; none for a fork of the whole thread. */
+  async #forkedThrough({
+    sessionKey,
+    atMessage,
+  }: Resume): Promise<string | undefined> {
+    if (!atMessage) {
+      return;
+    }
+    const turn = await turnHolding(this.#peer, sessionKey, atMessage);
+    if (!turn) {
+      throw new Error(codexWords.rewind.noMessage);
+    }
+    return turn.turnId;
+  }
+
+  /**
+   * Takes the thread, open now, back to before the message `atMessage`, for
+   * good (`thread/revert`, which leaves the files as they are). Codex cuts
+   * whole turns, so a message sent into a turn already running is no place
+   * to go back to: the one that began the turn would go with it. A message
+   * the thread no longer holds is a rewind made already, sent again.
+   */
+  async #rewind({ sessionKey, atMessage }: Resume): Promise<void> {
+    if (!atMessage) {
+      return;
+    }
+    const turn = await turnHolding(this.#peer, sessionKey, atMessage);
+    if (!turn) {
+      console.info(
+        `[codex] ${this.#ctx.instanceId}: its thread ${sessionKey} holds no message ${atMessage}, so the rewind to it was made before`
+      );
+      return;
+    }
+    if (!turn.began) {
+      throw new Error(codexWords.rewind.midTurn);
+    }
+    await this.#peer.request("thread/revert", {
+      threadId: sessionKey,
+      beforeTurnId: turn.turnId,
+    });
   }
 
   /**
@@ -1347,7 +1406,7 @@ class CodexSession implements HarnessSession {
     }
     this.#changes.delete(item.id);
     this.#calls.delete(item.id);
-    this.#terminals.delete(item.id);
+    const background = this.#terminals.delete(item.id);
     const result = toolResultOf(item);
     if (result) {
       this.#emit({
@@ -1367,14 +1426,43 @@ class CodexSession implements HarnessSession {
         },
       });
     }
-    if (
-      item.type === "commandExecution" &&
-      parent === null &&
-      this.#resting &&
-      !this.#heard()
-    ) {
+    if (item.type === "commandExecution" && parent === null) {
+      this.#commandEnded(item, background);
+    }
+  }
+
+  /** A command of its own ended; one that ran on past its turn (`background`, or ended at rest) is its transcript's row too, the one a stored read gives it (codex-items.ts `backgroundEnd`). */
+  #commandEnded(item: CommandItem, background: boolean): void {
+    if (!(background || this.#resting)) {
+      return;
+    }
+    this.#emit({
+      ...backgroundEnd(item),
+      ...(this.sessionId ? { session_id: this.sessionId } : {}),
+    });
+    this.#sayTerminals();
+    if (!this.#heard()) {
       this.#tellEnded(item);
     }
+  }
+
+  /**
+   * The commands it left running, said whole each time they change, as
+   * Claude Code lists its own background tasks: what the hub tells the
+   * session was cut when its process goes (hub cut-turns.ts `keepTasks`).
+   */
+  #sayTerminals(): void {
+    const tasks = [...this.#terminals].map(([id, command]) => ({
+      task_id: id,
+      task_type: "command",
+      description: command,
+    }));
+    const said = JSON.stringify(tasks);
+    if (this.#heard() || said === this.#saidTerminals) {
+      return;
+    }
+    this.#saidTerminals = said;
+    this.#emit({ type: "system", subtype: "background_tasks_changed", tasks });
   }
 
   /**
@@ -1384,9 +1472,9 @@ class CodexSession implements HarnessSession {
    * ended (core `unified_exec/async_watcher.rs`: its end is an event for the
    * client alone).
    */
-  #tellEnded(item: Extract<V2.ThreadItem, { type: "commandExecution" }>): void {
+  #tellEnded(item: CommandItem): void {
     const thread = this.sessionId;
-    if (!thread || this.#state.exited) {
+    if (!(thread && this.#resting) || this.#state.exited) {
       return;
     }
     const code = item.exitCode === null ? "" : `Exit code ${item.exitCode}\n`;
@@ -2008,15 +2096,17 @@ class CodexSession implements HarnessSession {
     }
   }
 
+  /** Cuts the turn, and ends every command it runs in the background, as an interrupt does on Claude Code and pi. */
   async interrupt(): Promise<void> {
-    const thread = this.sessionId;
-    const turn = this.#turn;
-    if (thread && turn) {
-      await this.#peer.request("turn/interrupt", {
-        threadId: thread,
-        turnId: turn,
-      });
+    const threadId = this.sessionId;
+    const turnId = this.#turn;
+    if (!threadId) {
+      return;
     }
+    if (turnId) {
+      await this.#peer.request("turn/interrupt", { threadId, turnId });
+    }
+    await this.#peer.request("thread/backgroundTerminals/clean", { threadId });
   }
 
   async stop(): Promise<void> {
@@ -2115,6 +2205,7 @@ class CodexSession implements HarnessSession {
       for (const { command, itemId } of data) {
         this.#terminals.set(itemId, command);
       }
+      this.#sayTerminals();
     }
   }
 

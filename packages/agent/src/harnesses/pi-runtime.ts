@@ -60,6 +60,7 @@ import { unhandled } from "@cawco/core/unhandled";
 import { pricedRequest } from "@cawco/core/usage/pricing";
 import { harnessRefusedWords } from "@cawco/core/words/harness";
 import { newTail, saidTail, writeTail } from "@cawco/core/words/helpers";
+import { workWords } from "@cawco/core/words/work";
 import {
   instructionRead,
   judgeCall,
@@ -170,7 +171,7 @@ const shellEnd = (
   return {
     taskId,
     status,
-    summary: `Background command "${command}" ${status} (${how})`,
+    summary: workWords.backgroundEnded(command, status, how),
   };
 };
 

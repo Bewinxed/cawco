@@ -35,7 +35,8 @@
  * sync's steps; each ends when the agent's channel closes.
  *
  * Each OpenCode database's watermark (its newest `time_updated` indexed) is
- * kept in the index's `meta`, under {@link WATERMARK} and its path, and
+ * kept in the index's `meta`, under {@link WATERMARK} and its path, as Codex's
+ * threads' one is under {@link CODEX_WATERMARK}, and
  * in the writer, written only by a sync that committed.
  */
 import { dirname } from "node:path";
@@ -60,10 +61,13 @@ import {
 } from "@cawco/jsonl-parser/fts5";
 import { LogIndex } from "@cawco/jsonl-parser/log-query";
 import { listAgyTranscripts } from "../harnesses/agy-store-files";
+import { readCodexDocs } from "../harnesses/codex-docs";
 import { readOpenCodeDocs } from "../harnesses/opencode-docs";
 
 /** The `meta` key prefix of each OpenCode database's watermark, followed by its path. */
 const WATERMARK = "opencode_watermark:";
+/** The `meta` key of when the newest Codex thread indexed was written, as {@link WATERMARK} is kept. */
+const CODEX_WATERMARK = "codex_watermark";
 /**
  * The `meta` key of when the index's last finished sync began, ms epoch:
  * written with that sync's commit, so a restart knows the index is whole up
@@ -90,8 +94,8 @@ const failure = (error: unknown): { code?: string; message: string } => {
 /** What the writer is asked, by name: each op takes one argument, and answers once. */
 const writeOps = (index: TranscriptIndex, watermarks: Map<string, number>) => ({
   /**
-   * One sync: every OpenCode database's messages since its watermark and
-   * every Claude, pi and Antigravity transcript's new lines, committed as fts5.ts `sync`
+   * One sync: every OpenCode database's messages since its watermark, the
+   * Codex threads written since theirs, and every Claude, pi and Antigravity transcript's new lines, committed as fts5.ts `sync`
    * commits them, the watermarks written only when they moved. `tell` hears
    * how far a long catch-up has come.
    */
@@ -109,6 +113,22 @@ const writeOps = (index: TranscriptIndex, watermarks: Map<string, number>) => ({
       }
       meta[key] = String(read.watermark);
       moved.set(key, read.watermark);
+    }
+    // Codex's own app-server reads them: one that won't start leaves the
+    // rest of the sync as it is, and is asked again at the next.
+    let unread = 0;
+    try {
+      const codex = await readCodexDocs(watermarks.get(CODEX_WATERMARK) ?? 0);
+      for (const doc of codex.docs) {
+        docs.push(doc);
+      }
+      meta[CODEX_WATERMARK] = String(codex.watermark);
+      moved.set(CODEX_WATERMARK, codex.watermark);
+    } catch (error) {
+      unread = 1;
+      console.warn(
+        `[search] Codex's threads could not be read: ${error instanceof Error ? error.message : String(error)}`
+      );
     }
     const files: TranscriptFile[] = [
       ...(await listClaudeFiles()).map(({ path }) => ({
@@ -136,7 +156,7 @@ const writeOps = (index: TranscriptIndex, watermarks: Map<string, number>) => ({
     for (const { path, error } of synced.errors) {
       console.warn(`[search] transcript ${path} could not be read: ${error}`);
     }
-    return synced.errors.length;
+    return synced.errors.length + unread;
   },
   /** A deleted transcript's documents forgotten; how many. */
   forget: (sessionId: string) =>
@@ -274,10 +294,10 @@ const serve = async (): Promise<void> => {
     index = writer;
     const watermarks = new Map<string, number>();
     const rows = writer.db
-      .query<{ key: string; value: string }, [string]>(
-        "SELECT key, value FROM meta WHERE key LIKE ?"
+      .query<{ key: string; value: string }, [string, string]>(
+        "SELECT key, value FROM meta WHERE key LIKE ?1 OR key = ?2"
       )
-      .all(`${WATERMARK}%`);
+      .all(`${WATERMARK}%`, CODEX_WATERMARK);
     for (const row of rows) {
       watermarks.set(row.key, Number(row.value));
     }

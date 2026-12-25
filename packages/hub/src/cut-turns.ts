@@ -159,7 +159,7 @@ export type CutTurnsContext = Pick<
 > &
   Pick<ReturnType<typeof createSends>, "deliverSend" | "deliverToSession">;
 
-/** A Claude session's list of its background tasks (its `background_tasks_changed`), each as it named it. */
+/** A session's list of its background tasks (Claude Code's `background_tasks_changed`, and Codex's in its shape), each as it named it. */
 const TASKS_LINE = z.object({
   subtype: z.string().optional(),
   tasks: z
@@ -180,8 +180,9 @@ const MACHINE_LINE = z.object({ uuid: z.string(), content: z.string() });
 
 export const createCutTurns = (ctx: CutTurnsContext) => {
   /**
-   * A Claude session's CLI listed its background tasks (its
-   * `background_tasks_changed`, the whole list each time): kept on the
+   * A session's harness listed its background tasks (Claude Code's
+   * `background_tasks_changed`, and a Codex session's commands left running
+   * in the same shape, the whole list each time): kept on the
    * hub's records, ambient ones left out, so what a restart or a kill of
    * its process cuts is known after it ({@link tellCutTasks}); a held
    * session whose move waits for that work is decided again (at-limit.ts
@@ -280,7 +281,7 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
    * THE RULE THAT A CUT IS NEVER SILENT: the background tasks `row`'s
    * process was running before `before` (kept by {@link keepTasks}) went
    * with that process, cut by `how`: CawCo restarting it, or a signal
-   * killing it. Claude Code brings none back on resume, so once its next
+   * killing it. No harness brings one back on resume, so once its next
    * process is up the session is told each one, interrupted, its outcome
    * unknown, with the last of what it printed as that process reads it
    * ({@link cutTaskOutput}), in a message its transcript shows: the line

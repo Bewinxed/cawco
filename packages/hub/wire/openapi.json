@@ -59887,6 +59887,29 @@
           "task_id": {
             "type": "string"
           },
+          "tasks": {
+            "description": "background_tasks_changed: every task the session runs in the background now, the whole list each time.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "description": {
+                  "type": "string"
+                },
+                "task_id": {
+                  "type": "string"
+                },
+                "task_type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "description",
+                "task_id",
+                "task_type"
+              ]
+            }
+          },
           "text": {
             "type": "string"
           },

@@ -95,12 +95,6 @@ const CODEX_CAPABILITIES: HarnessCapabilities = {
   // Codex lists its servers (`mcpServerStatus/list`) but turns none on or
   // off one at a time: its reload takes the whole config again (C-bg).
   mcpControl: false,
-  // `thread/revert` rewinds a thread's history and leaves its files (C-i);
-  // CawCo's rewind is not wired to it yet.
-  rewind: false,
-  // Its background terminals are listed and ended over the API (C-bg);
-  // CawCo's task list is not wired to them yet.
-  tasks: false,
   // App-server's plugin methods are "under development … Don't call this
   // method from production clients yet" (C-z).
   plugins: false,

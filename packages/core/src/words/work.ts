@@ -322,6 +322,12 @@ export const workWords = {
    */
   commandEnded: (command: string | null | undefined, output: string) =>
     `[CawCo] A command you ran in the background has ended${command ? `: ${command}` : "."}\n\n${output}`,
+  /** The transcript's row for a command that ran in the background and ended, as Claude Code words its own: `how` its exit code, or why it has none. */
+  backgroundEnded: (
+    command: string,
+    status: "completed" | "failed" | "stopped",
+    how?: string
+  ) => `Background command "${command}" ${status}${how ? ` (${how})` : ""}`,
   /**
    * What a session is told as it starts again of the commands that went on
    * without its last process (agent kept-jobs.ts): `why` is that process's

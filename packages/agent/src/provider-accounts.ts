@@ -366,25 +366,25 @@ const piAiKeeps = (provider: string): boolean =>
 const FRESH_FOR_MS = 15 * 60_000;
 
 /** A refresh the provider answered with no (its refresh token refused, the grant revoked): the sign-in wants signing in again. */
-export class RefreshRefused extends Schema.TaggedError<RefreshRefused>()(
+class RefreshRefused extends Schema.TaggedError<RefreshRefused>()(
   "RefreshRefused",
   { account: Schema.String, message: Schema.String, cause: Schema.Defect() }
 ) {}
 
 /** A refresh the provider gave no word on the sign-in for: it was not reached, or failed on its own side. Tried again later. */
-export class RefreshUnanswered extends Schema.TaggedError<RefreshUnanswered>()(
+class RefreshUnanswered extends Schema.TaggedError<RefreshUnanswered>()(
   "RefreshUnanswered",
   { account: Schema.String, message: Schema.String, cause: Schema.Defect() }
 ) {}
 
 /** A lender's fresh access token the hub did not bring: the lender said no, or the store is no longer its borrowed sign-in. */
-export class LendRefused extends Schema.TaggedError<LendRefused>()(
-  "LendRefused",
-  { account: Schema.String, message: Schema.String }
-) {}
+class LendRefused extends Schema.TaggedError<LendRefused>()("LendRefused", {
+  account: Schema.String,
+  message: Schema.String,
+}) {}
 
 /** A lender's fresh access token the hub brought no word of: the hub went quiet a spell, or its link dropped, while it was asked. */
-export class LendUnanswered extends Schema.TaggedError<LendUnanswered>()(
+class LendUnanswered extends Schema.TaggedError<LendUnanswered>()(
   "LendUnanswered",
   { account: Schema.String, message: Schema.String }
 ) {}
