@@ -20,6 +20,7 @@ import {
   DOWN_WORDS,
   SERVER_RESTARTS_WORDS,
 } from "@cawco/core/words/preview-down";
+import { readPage, type SentPage } from "@cawco/preview/encoding";
 import {
   asksUpgrade,
   cachePreview,
@@ -29,9 +30,9 @@ import {
   errorPageResponse,
   fileViewerOf,
   heldWhileServed,
-  injectOverlay,
   loadsDocument,
   notUpYet,
+  overlaidPage,
   type PreviewSocket,
   previewFailed,
   previewWebSocket,
@@ -1068,15 +1069,16 @@ async function start(
     // anything else): CawCo's viewer of it in its place, a page like any
     // other, so the overlay reaches it (core file-viewer.ts). A tab's load,
     // a download, an `<img>` or the viewer's own fetch gets the file.
-    let page: string | null = null;
+    let page: SentPage | null = null;
     if (opensAsFile(request, response.status, headers.get("content-type"))) {
-      page = await fileViewerOf(url, headers, response.body, null);
+      const viewer = await fileViewerOf(url, headers, response.body, null);
+      page = readPage(new TextEncoder().encode(viewer), null);
     } else if (
       headers.get("content-type")?.startsWith("text/html") &&
       request.method !== "HEAD" &&
       response.body
     ) {
-      page = await response.text();
+      page = readPage(await response.bytes(), headers.get("content-type"));
     }
     // A document's load its server answered with an error status and
     // nothing the browser can draw (no body, or one that isn't HTML): the
@@ -1085,15 +1087,23 @@ async function start(
     // `error`). An HTML error page (SvelteKit's 404, a dev server's error
     // overlay) is the page being built, served as any page with its
     // overlay; a page's own fetches and modules keep their answers.
-    if (response.status >= 400 && loadsDocument(request) && !page?.trim()) {
+    if (
+      response.status >= 400 &&
+      loadsDocument(request) &&
+      !page?.text.trim()
+    ) {
       return errorPageResponse(
         response.status,
-        page ?? (await response.text())
+        page?.text ?? (await response.text())
       );
     }
-    let body: ReadableStream<Uint8Array> | string | null = response.body;
+    let body:
+      ReadableStream<Uint8Array> | string | Uint8Array<ArrayBuffer> | null =
+      response.body;
     if (page !== null) {
-      body = injectOverlay(page);
+      const overlaid = overlaidPage(page);
+      ({ body } = overlaid);
+      headers.set("content-type", overlaid.contentType);
       headers.delete("content-length");
       headers.delete("content-encoding");
     }

@@ -32,6 +32,7 @@ import type { Server, WebSocketHandler } from "bun";
 import { defaultTreeAdapter, html as markup, parse, type Token } from "parse5";
 import { z } from "zod";
 import { downPage, HTML_ESCAPES } from "./down-page";
+import { keepsBytes, type SentPage, typeIn, typeSent } from "./encoding";
 
 /**
  * What stands before the overlay's tag ({@link injectOverlay}): white space,
@@ -43,8 +44,12 @@ import { downPage, HTML_ESCAPES } from "./down-page";
 const LEAD =
   /^\uFEFF?(?:[\t\n\f\r ]|<!--(?!-?>)(?:(?!--!?>)[\s\S])*-->)*(?:<!doctype[^>]*>)?/iu;
 
-/** An attribute's name that can be written in a tag as it is. */
-const ATTRIBUTE_NAME = /^[^\s"'<>/=\0]+$/u;
+/** An attribute's name that can be written in a tag as it is, in ASCII alone ({@link rootTag}). */
+const ATTRIBUTE_NAME = /^[!-~]+$/u;
+const NAME_BREAKS = /["'<>/=]/u;
+/** What a character reference can't spell: the standard reads `&#x80;` to `&#x9f;` as windows-1252's letters. */
+const UNSPELT = /[\u0080-\u009f]/u;
+const BEYOND_ASCII = /[^\0-\u009f]/gu;
 /** An attribute that is code: an event handler. */
 const HANDLER = /^on/iu;
 /** Whether a page writes a tag named `html` that says anything of itself, wherever in it: most write one, first, and a page without has nothing of its root to read. */
@@ -109,14 +114,24 @@ const rootAttributes = (page: string): Token.Attribute[] => {
  * follows, and the parser adds from it only what the root has not got ("in
  * body", a start tag named "html"), so its handlers come after the overlay,
  * and a style or a theme it names is there before the overlay sets one.
+ * ASCII alone, anything past it spelled as a character reference, so it
+ * says the same in whatever encoding the page is in ({@link overlaidPage});
+ * what can't be spelled so is left to the page's own tag.
  */
 const rootTag = (page: string): string => {
   const own = rootAttributes(page).filter(
-    ({ name }) => ATTRIBUTE_NAME.test(name) && !HANDLER.test(name)
+    ({ name, value }) =>
+      ATTRIBUTE_NAME.test(name) &&
+      !(NAME_BREAKS.test(name) || HANDLER.test(name) || UNSPELT.test(value))
   );
-  return own.length > 0
-    ? `<html${own.map(({ name, value }) => ` ${name}="${attributeValue(value)}"`).join("")}>`
-    : "";
+  const spelled = own.map(({ name, value }) => {
+    const ascii = attributeValue(value).replaceAll(
+      BEYOND_ASCII,
+      (char) => `&#x${(char.codePointAt(0) ?? 0).toString(16)};`
+    );
+    return ` ${name}="${ascii}"`;
+  });
+  return spelled.length > 0 ? `<html${spelled.join("")}>` : "";
 };
 
 /**
@@ -365,8 +380,8 @@ export async function keyOverlay(
   headers.delete("etag");
   headers.delete("last-modified");
   if (ticket !== undefined) {
-    // Read as the machine's listener wrote it, UTF-8, whatever its app says: in any other encoding the tag is words on the page, its ticket among them.
-    headers.set("content-type", "text/html; charset=utf-8");
+    // Read as the machine's listener wrote it, its tag in ASCII: in an encoding ASCII isn't itself in, which a listener from before {@link overlaidPage} may still name, the tag is words on the page, its ticket among them.
+    headers.set("content-type", typeSent(headers.get("content-type")));
   }
   return new Response(rewritten.body, {
     status: rewritten.status,
@@ -712,15 +727,8 @@ export interface InjectedAs {
   unseen?: boolean;
 }
 
-/**
- * The page with the overlay's script tag in it ({@link overlayAt}), carrying
- * the page's hash and `data` as `data-*` attributes (the hub's page
- * artifacts add their id and their document's state, so the overlay fills
- * the page before it paints), and the root's gutter kept before it
- * ({@link GUTTER_FLOOR}). `hash` is the page's when its HTML is not what
- * it is: a decision page's program, which the host page around it draws.
- */
-export function injectOverlay(
+/** What {@link injectOverlay} writes into page `html`: its root's own attributes, the gutter's rule and the overlay's tag. */
+function overlayMarkup(
   html: string,
   data: Record<string, string> = {},
   hash: string = pageHash(html),
@@ -734,10 +742,50 @@ export function injectOverlay(
   const key = ticket ? keyScript(ticket, unseen) : "";
   const from = ticket && unseen ? underLoad(ticket, script) : script;
   const tag = `<script src="${from}" data-page-hash="${hash}"${extra}></script>${key}`;
+  return rootTag(html) + GUTTER_FLOOR + tag;
+}
+
+/** `html` with `overlay` written into it at its place ({@link overlayAt}). */
+const withOverlay = (html: string, overlay: string): string => {
   const at = overlayAt(html);
-  return (
-    html.slice(0, at) + rootTag(html) + GUTTER_FLOOR + tag + html.slice(at)
-  );
+  return html.slice(0, at) + overlay + html.slice(at);
+};
+
+/**
+ * The page with the overlay's script tag in it ({@link overlayAt}), carrying
+ * the page's hash and `data` as `data-*` attributes (the hub's page
+ * artifacts add their id and their document's state, so the overlay fills
+ * the page before it paints), and the root's gutter kept before it
+ * ({@link GUTTER_FLOOR}). `hash` is the page's when its HTML is not what
+ * it is: a decision page's program, which the host page around it draws.
+ */
+export const injectOverlay = (
+  html: string,
+  ...as: [data?: Record<string, string>, hash?: string, injected?: InjectedAs]
+): string => withOverlay(html, overlayMarkup(html, ...as));
+
+/**
+ * A page of an app's own server with the overlay's tag in it
+ * ({@link injectOverlay}), as its Content-Type and its body: in the bytes and
+ * the encoding its server sent, which its forms post in and which its
+ * scripts and sheets that name none are read in, the tag, ASCII alone,
+ * written among them. One in UTF-8, or in an encoding ASCII isn't itself in
+ * (encoding.ts `keepsBytes`), is written in UTF-8.
+ */
+export function overlaidPage({ bytes, encoding, text }: SentPage): {
+  body: string | Uint8Array<ArrayBuffer>;
+  contentType: string;
+} {
+  if (!keepsBytes(encoding)) {
+    return { body: injectOverlay(text), contentType: typeIn("UTF-8") };
+  }
+  // Each byte one character: what stands before the tag is ASCII but for a comment's words, whose end reads the same.
+  const asBytes = Buffer.from(bytes).toString("latin1");
+  const written = withOverlay(asBytes, overlayMarkup(text));
+  return {
+    body: new Uint8Array(Buffer.from(written, "latin1")),
+    contentType: typeIn(encoding),
+  };
 }
 
 /**

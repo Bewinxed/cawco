@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./encoding": "./src/encoding.ts",
     "./proxy": "./src/proxy.ts",
     "./overlay/artifact": "./src/overlay/artifact.ts",
     "./overlay/frames": "./src/overlay/frames.ts",
@@ -20,6 +21,7 @@
     "@cawco/providers": "workspace:*",
     "@jridgewell/trace-mapping": "0.3.31",
     "@noble/hashes": "2.5.1",
+    "html-encoding-sniffer": "7.0.0",
     "idiomorph": "0.8.0",
     "lib0": "0.2.119",
     "modern-screenshot": "4.7.0",
@@ -33,6 +35,7 @@
   },
   "devDependencies": {
     "@iconify-json/solar": "1.2.13",
-    "@types/bun": "^1.4.3"
+    "@types/bun": "^1.4.3",
+    "@types/html-encoding-sniffer": "3.0.2"
   }
 }
