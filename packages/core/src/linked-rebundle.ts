@@ -70,8 +70,13 @@ const filesDigest = (
       .filter((file) => !file.split(sep).includes("node_modules"))
       .sort();
     for (const file of files) {
-      const { size, mtimeMs } = statSync(file);
-      hash.update(`${dir}\0${relative(dir, file)}\0${size}\0${mtimeMs}\n`);
+      // One gone since the listing (a formatter's own temporary file) is no file of it: thrown, it failed the whole restart.
+      const stat = statSync(file, { throwIfNoEntry: false });
+      if (stat) {
+        hash.update(
+          `${dir}\0${relative(dir, file)}\0${stat.size}\0${stat.mtimeMs}\n`
+        );
+      }
     }
   }
   // @limit measured: 16 hex characters are 64 bits of SHA-256; one fingerprint per rebuild of the linked folders on a machine, so two collide after about 2^32 names
@@ -102,6 +107,8 @@ interface RebundledServer {
       event: "add" | "change" | "unlink",
       listener: (file: string) => void
     ) => unknown;
+    /** Its first look at every folder it was given is done (chokidar's `ready`): it hears each change from here on. */
+    once: (event: "ready", listener: () => void) => unknown;
   };
 }
 
@@ -136,6 +143,13 @@ const SETTLE_MS = 300;
  * server and reloads (`vite:ws:disconnect`: "Polling for restart...",
  * `location.reload()`), asking for the new bundle.
  *
+ * A write while a restart runs leads to one more after it, however many
+ * there are: Vite joins each restart asked meanwhile into one that follows
+ * (from 8.3.4, github.com/vitejs/vite/issues/23392). One that lands as the
+ * old server's watcher has closed and the new one's still takes its first
+ * look is heard by neither, so the new server compares the files with what
+ * they were as its config was read, once its watcher surely hears.
+ *
  * One rule for every Vite server: the dashboard's config names it, and a
  * CawCo stage adds it to whatever project it runs (agent stage-host
  * host.ts). Where both have, the first in the resolved plugins acts and the
@@ -162,14 +176,21 @@ export const linkedRebundle = () => {
    * for to stand down.
    */
   const fingerprint = { name: `${NAME}:files` };
+  /** The digest its name carries, of the files as the config was read, and that of the files now. */
+  let read = "";
+  let digestNow = (): string => read;
   const plugin = {
     name: NAME,
     configResolved(config: RebundledConfig) {
-      const installed = installRoot(config.root);
-      fingerprint.name = `${NAME}:files:${filesDigest(
-        forcedFolders(config.root, config.optimizeDeps.include),
-        installed ? patchFiles(installed) : []
-      )}`;
+      digestNow = () => {
+        const installed = installRoot(config.root);
+        return filesDigest(
+          forcedFolders(config.root, config.optimizeDeps.include),
+          installed ? patchFiles(installed) : []
+        );
+      };
+      read = digestNow();
+      fingerprint.name = `${NAME}:files:${read}`;
     },
     configureServer(server: RebundledServer) {
       if (server.config.plugins.find((one) => one.name === NAME) !== plugin) {
@@ -184,25 +205,36 @@ export const linkedRebundle = () => {
       }
       server.watcher.add(folders);
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const changed = (file: string) => {
-        if (
-          file.includes(`${sep}node_modules${sep}`) ||
-          !folders.some((dir) => file.startsWith(`${dir}${sep}`))
-        ) {
-          return;
-        }
+      /** The server started again once the writes settle, for `what`, the file or folder written. */
+      const rebundle = (what: string) => {
         clearTimeout(timer);
         timer = setTimeout(() => {
           server.restart(true).catch((error: unknown) => {
             server.config.logger.error(
-              `[cawco] could not bundle ${file}'s package again: ${error instanceof Error ? error.message : String(error)}`
+              `[cawco] could not bundle ${what}'s package again: ${error instanceof Error ? error.message : String(error)}`
             );
           });
         }, SETTLE_MS);
       };
+      const changed = (file: string) => {
+        if (
+          !file.includes(`${sep}node_modules${sep}`) &&
+          folders.some((dir) => file.startsWith(`${dir}${sep}`))
+        ) {
+          rebundle(file);
+        }
+      };
       for (const event of ["add", "change", "unlink"] as const) {
         server.watcher.on(event, changed);
       }
+      // What was written since the config was read, and heard by no watcher. Under Bun a watch starts a few milliseconds after `ready` says it has, so the files are compared once that has passed; a write heard meanwhile starts the server again itself.
+      server.watcher.once("ready", () => {
+        timer ??= setTimeout(() => {
+          if (digestNow() !== read) {
+            rebundle(folders.join(", "));
+          }
+        }, SETTLE_MS);
+      });
     },
   };
   return [plugin, fingerprint];

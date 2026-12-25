@@ -60,6 +60,7 @@ import {
 import { asThrown, fromPromise } from "./rejected";
 import { type ServerReach, serverRequest, serverSocket } from "./server-dial";
 import {
+  askedAcrossRestarts,
   networkOf,
   servedPort,
   sourceEnded,
@@ -1006,7 +1007,9 @@ async function start(
       });
     };
     try {
-      response = await askAt(upstream, served.port);
+      response = await (request.body === null
+        ? askedAcrossRestarts(source, () => askAt(upstream, served.port))
+        : askAt(upstream, served.port));
     } catch (error) {
       // Nothing answered: the workspace closed under it, or its server is down.
       const network = networkOf(source);
