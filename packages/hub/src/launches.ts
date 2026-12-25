@@ -730,16 +730,29 @@ export const createLaunches = (ctx: LaunchesContext) => {
     return { ...payload, resume: { ...resume, ...rewind } };
   };
 
-  /** The folder a deleted session left behind that `cwd` on `machineId` is in, as a session resumed there has it. */
+  /**
+   * The folder a deleted session left behind that `cwd` on `machineId` is in,
+   * as a session that goes on there has it: where it stands, or cut again
+   * where it stood with all its carry holds (agent own-folders.ts), whoever
+   * cleared it. For a session resumed there; or for a new one (`isNew`),
+   * which takes it on while it holds work, its opening saying whose it was.
+   */
   const leftFolderOf = (
     machineId: string,
-    cwd: string
+    cwd: string,
+    isNew = false
   ): ScratchWorktree | undefined => {
     const left = ctx.db.ownFolders.leftHolding(machineId, cwd);
-    if (!left) {
+    // Archived with no carry, it held nothing: a new session is cut its own.
+    if (!left || (isNew && left.state === "archived" && !headOf(left)?.carry)) {
       return;
     }
-    const folder = { dir: cwd, path: left.path, root: left.repoRoot };
+    const folder = {
+      dir: cwd,
+      path: left.path,
+      root: left.repoRoot,
+      ...(isNew && left.sessionName ? { leftBy: left.sessionName } : {}),
+    };
     const head = left.state === "archived" ? headOf(left) : null;
     return head
       ? {
@@ -747,9 +760,25 @@ export const createLaunches = (ctx: LaunchesContext) => {
           retired: {
             commit: head.commit,
             ...(head.branch ? { branch: head.branch } : {}),
+            ...(head.carry ? { carry: head.carry } : {}),
           },
         }
       : folder;
+  };
+
+  /** The folder a deleted session left that this launch of `row` goes on in ({@link leftFolderOf}): its conversation resumed there, or a session of its own begun there. */
+  const leftFor = (
+    { cwd, reattachOnly, resume }: SpawnPayload,
+    row: InstanceRow
+  ): ScratchWorktree | undefined => {
+    if (resume) {
+      return resume.fork ? undefined : leftFolderOf(row.machineId, cwd);
+    }
+    return reattachOnly ||
+      row.kind === "summariser" ||
+      ctx.workItems.delegatedPlace(row)
+      ? undefined
+      : leftFolderOf(row.machineId, cwd, true);
   };
 
   /**
@@ -764,8 +793,9 @@ export const createLaunches = (ctx: LaunchesContext) => {
    * ran in (`goesOn`). A fork is cut at the commit its origin's folder is
    * on, and the first session of a project copied to another machine
    * (moves.ts) at the commit of that copy, its unsaved work with it. A
-   * conversation resumed in the folder a deleted session left behind has
-   * that folder again, cut again where it stood when it went.
+   * conversation resumed in the folder a deleted session left behind, and a
+   * new one started there while it holds work, has that folder
+   * ({@link leftFolderOf}).
    */
   const ownFolderOf = (
     payload: SpawnPayload,
@@ -776,11 +806,12 @@ export const createLaunches = (ctx: LaunchesContext) => {
     if (own) {
       return { scratchWorktree: own };
     }
+    const left = goesOn ? undefined : leftFor(payload, row);
+    if (left) {
+      return { scratchWorktree: left };
+    }
     if (resumedKey(payload)) {
-      const left = goesOn
-        ? undefined
-        : leftFolderOf(row.machineId, payload.cwd);
-      return left ? { scratchWorktree: left } : {};
+      return {};
     }
     if (
       goesOn ||
@@ -806,6 +837,8 @@ export const createLaunches = (ctx: LaunchesContext) => {
    * new conversation asked for inside a session's own folder, the same
    * folder of the checkout that one was cut from, since a session is started
    * from the person's repository and never from another session's copy of it.
+   * One a deleted session left with work in it is no other session's, and is
+   * the new one's ({@link leftFolderOf}).
    * A row that exists, and a conversation resumed, keep the folder they have.
    */
   const startFolderOf = (
@@ -814,7 +847,9 @@ export const createLaunches = (ctx: LaunchesContext) => {
   ): MachinePath => {
     const { cwd, instanceId } = payload;
     const source =
-      resumedKey(payload) || rowNamed(instanceId)
+      resumedKey(payload) ||
+      rowNamed(instanceId) ||
+      (!payload.resume && leftFolderOf(machineId, cwd, true))
         ? undefined
         : ctx.db.sourceOfOwnFolder(machineId, cwd);
     const path = source && ctx.db.machinePathOn(machineId, source);

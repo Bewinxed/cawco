@@ -51505,6 +51505,10 @@
             "description": "The branch it was on; absent for one on none, as a folder is cut.",
             "type": "string"
           },
+          "carry": {
+            "description": "The carry on its machine that holds what it held past `commit`, for one cleared while it held work: laid in the folder as it is cut again (agent worktree-carry.ts).",
+            "type": "string"
+          },
           "commit": {
             "description": "The commit its HEAD was on.",
             "type": "string"
@@ -53432,6 +53436,10 @@
             "type": "string"
           },
           "machineId": {
+            "type": "string"
+          },
+          "notBack": {
+            "description": "Why it was not cleared: it could not be made again from what a carry\nwould hold (its repository is gone, git can't read it). Set on the\nanswer to a clearing asked for only if it can ({@link OwnFolderRetire}\n`ifBack`), with nothing deleted.",
             "type": "string"
           },
           "path": {
@@ -67795,6 +67803,10 @@
             "description": "The folder the session was started in, as its start named it: absent on one cut before this was kept.",
             "type": "string"
           },
+          "leftBy": {
+            "description": "The deleted session whose folder this was, by name, on the start of the new one that takes it on, whose opening says so. Kept on no record.",
+            "type": "string"
+          },
           "path": {
             "description": "The worktree's top.",
             "type": "string"
@@ -76432,6 +76444,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "notBack": {
+            "description": "Why it was not cleared: it could not be made again from what a carry\nwould hold (its repository is gone, git can't read it). Set on the\nanswer to a clearing asked for only if it can ({@link OwnFolderRetire}\n`ifBack`), with nothing deleted.",
+            "type": "string"
           },
           "refused": {
             "description": "Set when CawCo does not run git in the clone, so nothing of it was read\nand `ahead`, `dirty` and `stashes` are 0: why, as agent workspace.ts\n`gitRefusal` says it (its `.git` no folder of its own, or a key its own\nconfig sets past core safe-git.ts's allowlist). Only the person, or a\nsession continuing it, can change that, so the workspace is held until\none does, not tried again each sweep: on 2026-10-25 a clone whose config\nheld git-lfs's `lfs.<url>.access` was archived and refused every minute.",

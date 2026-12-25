@@ -8,12 +8,16 @@
 
 import { readdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
 import type { FolderCut } from "@cawco/core/injected";
 import { ownFolderRecordsDir } from "@cawco/core/paths/own-folder";
+import { workspaceCarriesDir } from "@cawco/core/paths/workspace";
 import type { ScratchWorktree } from "@cawco/core/protocol";
+import { readRecord, writeStateFile } from "@cawco/core/state-file";
+import { OwnFolderRetiredSchema } from "@cawco/core/stored-shapes";
+import type { OwnFolderRetired } from "@cawco/core/workspace/controls";
 import { hashText } from "./fleet";
 import { readOwnJson, writeJson } from "./json-file";
 import { OwnFolderSchema } from "./stored-shapes";
@@ -92,3 +96,25 @@ export const forgetFoldersAt = async (path: string): Promise<void> => {
       .map(({ file }) => rm(file, { force: true }))
   );
 };
+
+/**
+ * What the clearing of a deleted session's folder at `path` answered, kept
+ * beside its carry from before the folder goes until it is made again: a hub
+ * that ended before it heard asks once more, of a folder that is gone, and a
+ * launch that came meanwhile was told nothing of the carry. Both read it here.
+ */
+const clearedFile = (path: string): string =>
+  join(workspaceCarriesDir(), `${basename(path)}.json`);
+
+export const keepCleared = (
+  path: string,
+  answer: OwnFolderRetired
+): Promise<void> => writeStateFile(clearedFile(path), JSON.stringify(answer));
+
+export const clearedAt = (
+  path: string
+): Promise<OwnFolderRetired | undefined> =>
+  readRecord(clearedFile(path), OwnFolderRetiredSchema);
+
+export const dropCleared = (path: string): Promise<void> =>
+  rm(clearedFile(path), { force: true });

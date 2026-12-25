@@ -363,7 +363,17 @@ export const keepGit = async (
   commit: string
 ): Promise<void> => {
   await dropGitKept(path);
-  await keepHistory(gitKeptOf(path), at, {
+  await keepGitIn(gitKeptOf(path), path, at, commit);
+};
+
+/** What {@link keepGit} keeps, written into the folder `kept`: a carry's, for one cleared while it held work (worktree-carry.ts). */
+export const keepGitIn = async (
+  kept: string,
+  path: string,
+  at: WorktreeAt,
+  commit: string
+): Promise<void> => {
+  await keepHistory(kept, at, {
     commits: [commit],
     path,
     tips: await defaultTip(at.common),
@@ -402,7 +412,7 @@ export const putHistoryCommits = async (
 };
 
 /** The commits {@link keepGit} bundled for the folder at `path` put in the repository at `common` ({@link putHistoryCommits}). */
-export const putCommitsBack = (path: string, common: string): Promise<void> =>
+const putCommitsBack = (path: string, common: string): Promise<void> =>
   putHistoryCommits(gitKeptOf(path), path, common);
 
 /** The {@link LASTING} files {@link keepHistory} copied into `kept` put in the git directory at `gitDir`, over what its cut wrote there. */

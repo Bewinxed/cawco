@@ -119,10 +119,12 @@ export const workspaceRoutes = (
       )
       // Refused (409, in words naming what and how big) when its clone holds
       // work that is nowhere else: nothing is deleted, and the workspace is
-      // held. `discard: true` is a person letting that work go: its machine
+      // held. `discard: true` clears it: its machine
       // writes its unlanded commits, changes, stashes and excluded files to a
-      // carry first, whose folder the answer names as `carry`. Files a
-      // tracked `.gitignore` covers go with the clone either way. Refused
+      // carry first, whose folder the answer names as `carry`, and it is made
+      // again with them when its session goes on. One that could not be is
+      // refused (409) once, saying why, and the same ask again clears it.
+      // Files a tracked `.gitignore` covers go with a clone either way. Refused
       // (409) whatever `discard` says while a project's folder is inside its
       // clone or scratch dir. A preview of it does not refuse: the archive
       // ends its served server.
@@ -146,6 +148,9 @@ export const workspaceRoutes = (
           // that wait short.
           server?.timeout(request, 0);
           const archived = await workItems.archive(params.id, {
+            by:
+              (caller.kind === "session" ? caller.instanceId : null) ??
+              caller.kind,
             discard: body?.discard === true,
             anyway: body?.anyway === true && caller.kind === "owner",
           });

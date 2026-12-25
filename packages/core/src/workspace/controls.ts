@@ -447,12 +447,13 @@ export const CONTROL_WORKSPACE_BOUNDARY = "workspaceBoundary";
 export const CONTROL_WORKSPACE_ARCHIVE = "workspaceArchive";
 
 /**
- * {@link CONTROL_WORKSPACE_ARCHIVE} for a workspace whose unlanded work a
- * person chose to let go: the machine first writes that work to a carry
+ * {@link CONTROL_WORKSPACE_ARCHIVE} for a workspace cleared with the
+ * unlanded work it holds: the machine first writes that work to a carry
  * (`~/.cawco/carries/<id>-<time>`: a bundle and patch series of the
  * commits, the uncommitted diff, each stash as a patch, the excluded files
  * as they are; agent carry.ts),
- * which must be whole before anything is deleted. A control of its own, so
+ * which must be whole before anything is deleted, and which a cut again puts
+ * back ({@link WorkspaceCut} `carry`). A control of its own, so
  * an agent that cannot write a carry refuses it as a method it does not
  * know, and deletes nothing. Args `[WorkspaceArchive]` (`unlanded` not
  * read); answers {@link WorkspaceArchived}. Only the hub sends it.
@@ -623,7 +624,7 @@ export interface HostScratchAsk {
  * when every entry in it is accounted for, its record keeping where it
  * stood, so the session's next launch cuts it again there. Never while a session runs
  * in it. The hub sends it to let go of one its session left behind
- * (`over`), with `discard` once its work is saved to a carry. Args
+ * (`over`), with `carry` to save its work to a carry first. Args
  * `[OwnFolderRetire]`; answers {@link OwnFolderRetired}. Only the hub sends
  * it.
  */
@@ -644,6 +645,8 @@ export const CONTROL_OWN_FOLDER_REST = "ownFolderRest";
 export interface FolderStood {
   /** The branch it was on; absent for one on none, as a folder is cut. */
   branch?: string;
+  /** The carry on its machine that holds what it held past `commit`, for one cleared while it held work: laid in the folder as it is cut again (agent worktree-carry.ts). */
+  carry?: string;
   /** The commit its HEAD was on. */
   commit: string;
   /** The checkout's secret files its session had deleted there: the next cut places none of them. */
@@ -679,9 +682,11 @@ export interface OwnFolderRest {
 
 /** What {@link CONTROL_OWN_FOLDER_RETIRE} is asked: a session's own folder (core `ScratchWorktree`). */
 export interface OwnFolderRetire {
-  /** A person let its work go: saved to a carry named by this id first. */
-  discard?: string;
-  /** Its session is deleted: no launch comes back to it, so its records go with it, and what it holds is measured. */
+  /** It goes with what it holds, saved to a carry named by this id first. */
+  carry?: string;
+  /** With `carry`: only when it can be made again with all of it. Else it stays, and `held` says why ({@link WorkspaceHolding} `notBack`). */
+  ifBack?: true;
+  /** Its session is deleted: no launch of its own comes back to it, so its records go with it, and what it holds is measured. */
   over?: true;
   path: string;
   root: string;
@@ -691,8 +696,8 @@ export interface OwnFolderRetire {
  * What {@link CONTROL_OWN_FOLDER_RETIRE} and {@link CONTROL_OWN_FOLDER_REST} answer: `inUse`, a session here
  * runs in it, and `held`, it holds what is nowhere else, each with nothing
  * removed; else it is gone, `stood` where it is cut again (absent for one
- * already gone that no record here says of), with the `carry` a discard
- * wrote.
+ * already gone that no record here says of, or that can't be made again),
+ * with the `carry` it was saved to.
  */
 export interface OwnFolderRetired {
   carry: string | null;
@@ -831,6 +836,13 @@ export interface WorkspaceHolding {
   excluded?: string[];
   /** For a deleted session's own folder, the files and folders git ignores that no tool makes again (a folder ends in `/`): no launch will put them back. */
   ignored?: string[];
+  /**
+   * Why it was not cleared: it could not be made again from what a carry
+   * would hold (its repository is gone, git can't read it). Set on the
+   * answer to a clearing asked for only if it can ({@link OwnFolderRetire}
+   * `ifBack`), with nothing deleted.
+   */
+  notBack?: string;
   /**
    * Set when CawCo does not run git in the clone, so nothing of it was read
    * and `ahead`, `dirty` and `stashes` are 0: why, as agent workspace.ts
