@@ -124,6 +124,7 @@ import { quote } from "@cawco/providers/quote";
 import { linkOfUrl } from "@cawco/providers/registry";
 import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
+import { OFFERED_TODOS_SETTLED } from "./db/migration-names";
 import type { WorkItemAttempt, WorkItemRow } from "./db/project-work";
 import type { Tracker } from "./db/schema";
 import type { WorkBudget } from "./db/stored-types";
@@ -424,6 +425,8 @@ export interface TaskStore {
   readonly commentSaid: (
     id: string
   ) => { projectId: string; taskId: string } | undefined;
+  /** Whether the once-step `name` has run (db `data_migrations`), and {@link markDataMigrated} that it did. */
+  readonly dataMigrated: (name: string) => boolean;
   /**
    * Whether the project's Who decides hands marking tasks done to the
    * person (core `doneByYou`): only they then move a task to a done stage
@@ -453,6 +456,7 @@ export interface TaskStore {
   readonly links: (projectId: string, taskId: string) => ExternalRef[];
   /** Every machine the hub has seen: what a `runs_on` may name (runs-on.ts). */
   readonly machines: () => PlacedMachine[];
+  readonly markDataMigrated: (name: string) => void;
   /** A comment written under the id its device chose, once it is committed. */
   readonly noteComment: (said: {
     id: string;
@@ -903,6 +907,8 @@ const taskRead = (
   return { content, doc, hash, parsed: doc.read(), path };
 };
 
+/** Quick to say a file holds no offered to-do ({@link TaskDoc.settleOffered}). */
+const OFFERED_WORD = /\(proposed\)/iu;
 const WEB_LINK = /^https?:\/\//iu;
 
 /** The refusal of a file or a post a result hands in that is neither one of the task's `outputs` nor in the project folder, or a post that is no `*.post.json`. */
@@ -1801,12 +1807,12 @@ const reword = (doc: TaskDoc, edits: TodoChanges["edit"], said: string[]) => {
 /** Adds to-dos; what it did, for the commit, or the first refusal. */
 const addTodos = (doc: TaskDoc, adds: TodoChanges["add"], said: string[]) => {
   const added: string[] = [];
-  for (const { text, under, proposed } of adds ?? []) {
+  for (const { text, under } of adds ?? []) {
     const line = todoText(text);
     if (line instanceof ElysiaStatus) {
       return line;
     }
-    const done = doc.addTodo(line, under, proposed);
+    const done = doc.addTodo(line, under);
     if (typeof done === "string") {
       return problem(404, { code: "task-todo-unknown", detail: done });
     }
@@ -2469,7 +2475,6 @@ export const createTasks = (store: TaskStore) => {
     number: number,
     { doc, hash, parsed, path }: TaskRead
   ): TaskIndexRow => {
-    // Agreed to-dos only: an offered one counts once someone agrees to it.
     const todos = todoProgress(parsed.todos);
     return {
       projectId,
@@ -5503,6 +5508,86 @@ export const createTasks = (store: TaskStore) => {
   };
 
   /**
+   * Once a project (`data_migrations`): the to-dos an attempt's plan left
+   * open and offered, `(proposed)` before their words, which nothing has
+   * written since 2026-11-23, settled in every task file, the archive's too
+   * (task-file.ts `settleOffered`): gone from a finished task, plain to-dos
+   * on an open one; one commit by the hub. Marked done after the commit, so
+   * one cut short runs again on the next start and finds what is left. A
+   * project whose files or stages don't read, or don't take the write, keeps
+   * its lines and is tried again on the next start; the reason is said here
+   * and its index is caught up all the same.
+   */
+  const settleOffered = async (projectId: string): Promise<undefined> => {
+    const step = `${OFFERED_TODOS_SETTLED}:${projectId}`;
+    if (store.dataMigrated(step)) {
+      return;
+    }
+    const kept = (why: string) =>
+      console.warn(
+        `[tasks] project ${projectId}'s offered to-dos stay as they are until the next start: ${why}`
+      );
+    try {
+      const refused = await settleOfferedFiles(projectId);
+      if (refused) {
+        kept(refused.response.detail);
+        return;
+      }
+      store.markDataMigrated(step);
+    } catch (error) {
+      kept(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  /** {@link settleOffered}'s rewrite: its commit, or why it could not go. */
+  const settleOfferedFiles = async (projectId: string) => {
+    const read = await settledFiles(projectId);
+    if (read instanceof ElysiaStatus) {
+      return read;
+    }
+    const offering = read.filter((file) => OFFERED_WORD.test(file.content));
+    if (offering.length === 0) {
+      return;
+    }
+    const stages = await usableStages(
+      projectId,
+      "tell its finished tasks from its open ones"
+    );
+    if (stages instanceof ElysiaStatus) {
+      return stages;
+    }
+    const counts = { plain: 0, removed: 0 };
+    const writes = offering.flatMap(({ content, number, path }) => {
+      const doc = new TaskDoc(path, content);
+      const kind = kindIn(stages, doc.fields().stage ?? "");
+      const did = doc.settleOffered(
+        inArchive(path) || kind === "done" || kind === "dropped"
+      );
+      counts.plain += did.plain;
+      counts.removed += did.removed;
+      return did.plain + did.removed > 0
+        ? [{ content: doc.toString(), number, path }]
+        : [];
+    });
+    if (writes.length === 0) {
+      return;
+    }
+    const said = `offered to-dos: ${counts.removed} on finished tasks removed, ${counts.plain} made plain to-dos`;
+    const cut = await writeCutover(
+      projectId,
+      writes,
+      hubActor("a plan's open steps are no longer offered as to-dos"),
+      said
+    );
+    if (cut) {
+      return cut;
+    }
+    console.info(
+      `[tasks] project ${projectId}: ${said}, in ${writes.length} files.`
+    );
+  };
+
+  /**
    * Each live attempt's moved witnesses already told, by work item: the
    * target and the value told, one message per change, none for the same
    * answer. An attempt leaves it once it is no longer live.
@@ -5771,6 +5856,7 @@ export const createTasks = (store: TaskStore) => {
           dropTemplateCopy,
           fillTypes,
           migrateLinks,
+          settleOffered,
         ]) {
           const done = await step(projectId);
           if (done instanceof ElysiaStatus) {

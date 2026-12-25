@@ -8,7 +8,6 @@
 import {
   type PlanStepStatus,
   type SessionPlan,
-  todoGroups,
   todoProgress,
 } from "@cawco/core/plan";
 import type { StreamServerMessage } from "@cawco/core/stream";
@@ -119,13 +118,10 @@ export const stepsTree = (plan: SessionPlan | undefined): PlanNode[] =>
     }))
   );
 
-/**
- * A task attempt's agreed to-dos, as their tree: ticked is completed. The
- * offered ones are left out until agreed, as the plan's ring leaves them.
- */
+/** A task attempt's to-dos, as their tree: ticked is completed. */
 export const todosTree = (plan: SessionPlan | undefined): PlanNode[] =>
   treeOf(
-    todoGroups(plan?.todos ?? []).agreed.map((todo) => ({
+    (plan?.todos ?? []).map((todo) => ({
       id: todo.id ?? todo.path,
       depth: todo.depth,
       status: todo.done ? ("completed" as const) : ("pending" as const),
@@ -133,7 +129,7 @@ export const todosTree = (plan: SessionPlan | undefined): PlanNode[] =>
     }))
   );
 
-/** How far a plan has got: its steps, else its task's agreed to-dos. */
+/** How far a plan has got: its steps, else its task's to-dos. */
 export function planProgress(plan: SessionPlan): {
   done: number;
   total: number;
@@ -147,6 +143,6 @@ export function planProgress(plan: SessionPlan): {
   return todoProgress(plan.todos ?? []);
 }
 
-/** The plan has something to show: steps, or a task's agreed to-dos. */
+/** The plan has something to show: steps, or a task's to-dos. */
 export const planShows = (plan: SessionPlan | undefined): boolean =>
   !!plan && (plan.steps.length > 0 || todosTree(plan).length > 0);

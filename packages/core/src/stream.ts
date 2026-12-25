@@ -678,12 +678,14 @@ import type { TailnetServing } from "./tailnet-https";
  * 139: a continuation that waits for its session's work names no moment it
  *    goes on by (`ContinuationJob` `waiting.until`): it waits however long
  *    that runs. A page built for 138 is promised one, so it reloads first.
+ * 140: a task's to-do is never an offered one (core plan.ts `TaskTodo` has no
+ *    `proposed`). A page built for 139 requires it, so it reloads first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 139;
+export const WIRE_PROTOCOL = 140;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds
