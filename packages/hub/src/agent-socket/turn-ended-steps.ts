@@ -35,6 +35,7 @@ export type TurnEndedContext = Pick<
   | "stepWaits"
   | "tellPersonAsked"
   | "turnInFlight"
+  | "uiMocksMoments"
   | "watch"
   | "workItems"
 >;
@@ -209,6 +210,11 @@ export const turnEndedStepsOf = (ctx: TurnEndedContext) => {
       // out its end goes now, as the next turn.
       ctx.workItems.turnOver(row.id);
     }
+  };
+
+  const mocksSaved = ({ turnId }: TurnEnd): void => {
+    // The mock files it wrote are in no commit: the hub has them from here.
+    ctx.uiMocksMoments.save(turnId);
   };
 
   const watchCounted = (turn: TurnEnd): void => {
@@ -415,6 +421,7 @@ export const turnEndedStepsOf = (ctx: TurnEndedContext) => {
     turnClosed,
     rowNoted,
     workItemCounted,
+    mocksSaved,
     watchCounted,
     turnAnswered,
     projectOffered,

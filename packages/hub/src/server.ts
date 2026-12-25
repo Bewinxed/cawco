@@ -878,6 +878,8 @@ import { createTriggers, type Triggers } from "./triggers";
 import { turnState } from "./turn-state";
 import { turnOrigin, turnUsageOf } from "./turn-usage";
 import { createTypeProposals } from "./type-proposals";
+import { createUiMocks } from "./ui-mocks";
+import { createUiMocksMoments } from "./ui-mocks-moments";
 import { unknownFieldsOf } from "./unknown-fields";
 import { createUnlandedWork } from "./unlanded-work";
 import { unreachable } from "./unreachable";
@@ -1751,6 +1753,7 @@ export const createServer = (
     losePending: () => losePending,
     sessionAsleep: () => sessionAsleep,
     turnOver: () => turnOver,
+    uiMocksMoments: () => uiMocksMoments,
     keptWarm: () => keptWarm,
     moveKey: () => moveKey,
     movedFrom: () => movedFrom,
@@ -5630,6 +5633,7 @@ export const createServer = (
     workspaces: (needle) => db.workspacesNamed(needle),
     // A sheet runs on its workspace's stage, on that workspace's machine.
     stage: async (at, file, files, opening) => {
+      await uiMocksMoments.beforeStage(at);
       const staged = await onStage(at, STAGE_ENSURE, (ref) => [
         ref,
         files ? { file, files, opening } : file,
@@ -5674,7 +5678,11 @@ export const createServer = (
     },
     stageWrite: async (at, write) => {
       const staged = await onStage(at, STAGE_WRITE, (ref) => [ref, write]);
-      return staged instanceof ElysiaStatus ? staged : staged.result;
+      if (staged instanceof ElysiaStatus) {
+        return staged;
+      }
+      uiMocksMoments.stageWrote(staged.workspace);
+      return staged.result;
     },
     // A clicked element traced for Tune by its workspace's stage.
     stageTune: async (at, dir, ask) => {
@@ -8969,6 +8977,7 @@ export const createServer = (
         kind: "hub",
         why: "its project was deleted for good",
       }),
+    forgetUiMocks: (projectId) => uiMocks.forget(projectId),
     machineName: (machineId) => machineName(machineId),
     online: (machineId) => !!registry.agent(machineId),
     removeBrowser: (key, machineId) => browsers.remove(key, machineId),
@@ -9433,6 +9442,11 @@ export const createServer = (
   });
   /** The waits sessions set on their plans' steps (step-waits.ts): set once plans exist. */
   const stepWaitsPort = portOf<StepWaits | undefined>("stepWaits", undefined);
+  // The hub's copy of each project's mock files (ui-mocks.ts).
+  const uiMocks = createUiMocks({
+    call: (machineId, method, args) => callMachine(machineId, method, args),
+    gitRoot: GIT_ROOT,
+  });
   const workItems = createWorkItems({
     workPlaces,
     placeHeldMoved: () => offersWaiting.changed(),
@@ -9480,6 +9494,7 @@ export const createServer = (
             ?.tellYou(delegate, words.headline, words.toPerson, workspaceId);
         }
       },
+      uiMocks,
       untellOfHousekeeping: (instanceId) => watchPort.now()?.untell(instanceId),
       // What a workspace serves that waits on the person refuses its archive
       // or discard (workspaces.ts `waitingFrom`); the artifacts service is
@@ -9524,6 +9539,7 @@ export const createServer = (
     },
     // What a landing reads of the hub (landing-run.ts `LandingsHub`).
     forLandings: {
+      uiMocks,
       // A landing's pull request goes through the write door (writes.ts).
       writes: writeDoor,
       // What a pull request an attempt opens links back to and is titled by.
@@ -9766,6 +9782,18 @@ export const createServer = (
   // The standing stops carry on once the hub serves (its boot step "tree
   // stops"): a stop that settles reports to its root's parent, whose send
   // path reads parts made further down this function.
+  // When mock files pass between their trees and the hub (ui-mocks-moments.ts).
+  const uiMocksMoments = createUiMocksMoments({
+    command: (...asked) => runOnMachine(...asked),
+    db,
+    lifetime,
+    online: (machineId) => !!registry.agent(machineId),
+    report: (row, words) => {
+      reportToParent(row, words, false, { notice: true });
+    },
+    tell: (instanceId, words) => workItems.tellSession(instanceId, words),
+    uiMocks,
+  });
   // A work item's session in its provider's retry past its deadline for
   // that: the item fails, its parent told, and its turn is halted, which
   // stops the harness retrying too (provider-retries.ts).
@@ -9806,6 +9834,7 @@ export const createServer = (
     placesChanged,
     projectsChanged,
     folderMoved: () => projectFolderMoved(),
+    uiMocksFolded: (from, into) => uiMocks.folded(from, into),
   };
   /** Set once approved actions exist (below): until then no `action` move goes. */
   const actionMovesPort = portOf<NonNullable<TaskStore["actionMove"]>>(
@@ -12065,6 +12094,10 @@ export const createServer = (
         if (event.kind !== "pr.merged" || !event.url) {
           return;
         }
+        uiMocksMoments.pullMerged(row.projectId, {
+          branch: event.branch,
+          url: event.url,
+        });
         const moved = await dispatcher.pullRequestMerged(event.url);
         if (moved instanceof ElysiaStatus) {
           console.warn(
@@ -12423,6 +12456,7 @@ export const createServer = (
   // Design work in a project with a design system is judged by a verifier
   // session before it reaches review (design-verify.ts).
   const designVerify = createDesignVerify({
+    uiMocks: uiMocksMoments,
     db,
     artifact: (id) => {
       const row = db.artifacts.get(id);
@@ -12456,6 +12490,7 @@ export const createServer = (
   // A finished task is checked by the decider Who decides names for
   // marking tasks done, before its work lands (acceptance-check.ts).
   const acceptanceCheck = createAcceptanceCheck({
+    uiMocks: uiMocksMoments,
     db,
     decider: (projectId) => acceptanceBy(projectId),
     reach: (member, projectId) => {
