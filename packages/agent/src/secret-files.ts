@@ -16,10 +16,15 @@ import {
   stat,
 } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
 import { isSecretFileName } from "@cawco/core/paths/host-policy";
-import { bytesOf, filesUnder, shown, statAt } from "./byte-names";
+import {
+  bytesOf,
+  filesUnder,
+  shown,
+  statAt,
+  unlessNotThere,
+} from "./byte-names";
 import { type Git, gitLive } from "./git/run";
 import { PACKAGE_TREES } from "./package-trees";
 
@@ -82,7 +87,7 @@ const copyWithMode = async (from: string, to: string): Promise<void> => {
 
 /** The hash of the file at `path`, or that something else stands there, which is no file CawCo placed; undefined when nothing does. */
 export const hashAt = async (path: string): Promise<string | undefined> => {
-  const found = await lstat(path).catch(unlessGone(undefined));
+  const found = await lstat(path).catch(unlessNotThere(undefined));
   if (!found) {
     return;
   }
@@ -184,9 +189,9 @@ export const stillPlaced = async (
   const found = await Promise.all(
     Object.entries(placed).map(async ([file, hash]) => {
       const [here, there] = await Promise.all([
-        lstat(join(path, file)).catch(unlessGone(undefined)),
+        lstat(join(path, file)).catch(unlessNotThere(undefined)),
         // The file a link in the checkout names, as the cut copied it.
-        stat(join(root, file)).catch(unlessGone(undefined)),
+        stat(join(root, file)).catch(unlessNotThere(undefined)),
       ]);
       return here?.isFile() &&
         there?.isFile() &&

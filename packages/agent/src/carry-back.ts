@@ -20,7 +20,6 @@ import { unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
 import { pathWords } from "@cawco/core/path-words";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
-import { readRecord } from "@cawco/core/state-file";
 import { carryWords } from "@cawco/core/words/carry";
 import type {
   CarryLeft,
@@ -46,9 +45,9 @@ import {
 import {
   APART_DIRS,
   copyPart,
-  DeletedSchema,
-  deletedFile,
+  deletedIn,
   deletedLines,
+  linksIn,
   linksOf,
   marksFile,
   marksIn,
@@ -320,44 +319,6 @@ export const putWorkBack = async (
 /** Where a folder workspace's carry keeps what its conflicts are read against (layer.ts `keepSince`). */
 export const sinceFile = (carry: string): string => join(carry, "since.json");
 
-/** How many files a carry's README says its workspace held changed (core `carryWords.folderReadme`). */
-const HELD_CHANGED = /\band held (\d+) changed files?\b/u;
-
-/**
- * What the carry `carry` of a folder workspace says it deleted, the files it
- * wrote `written` in number; `unsure`, what the list of an older build reads
- * as where it may name other files. That list has a path to a line, and a
- * name may hold a line break: read so, `one⏎two` is `one` and `two`, which
- * may be the person's. It says what it means only when it has just as many
- * lines as the carry's own count leaves for it, so that none was broken.
- */
-const deletedIn = async (
-  carry: string,
-  written: number
-): Promise<{ deleted: Bytes[]; unsure: string[] }> => {
-  const whole = await readRecord(deletedFile(carry), DeletedSchema);
-  if (whole) {
-    return { deleted: whole.deleted.map(bytesOf), unsure: [] };
-  }
-  const [lines, readme] = await Promise.all(
-    [deletedLines(carry), join(carry, "README.md")].map((path) =>
-      readFile(path, "utf8").catch(unlessGone(""))
-    )
-  );
-  if (!lines) {
-    return { deleted: [], unsure: [] };
-  }
-  const named = lines.replace(LAST_BREAK, "").split("\n");
-  const held = Number(HELD_CHANGED.exec(readme)?.[1] ?? Number.NaN);
-  const deleted = named.map(bytesOf);
-  return deleted.every(isFromFolder) && held - written === deleted.length
-    ? { deleted, unsure: [] }
-    : { deleted: [], unsure: named };
-};
-
-/** The break that ends a list's last line. */
-const LAST_BREAK = /\n$/u;
-
 /**
  * Those of `paths` that lead to an entry of the workspace's own folder
  * `folder` and nowhere else, and the rest: each folder on the way is a
@@ -415,17 +376,6 @@ const calledAnew = async (
     }
   }
   return pairs;
-};
-
-/** The links a carry lists ({@link linksOf}), each by its path. */
-const linksIn = (list: string): Map<Bytes, Bytes> => {
-  const words = list.split("\0");
-  const links = new Map<Bytes, Bytes>();
-  // Each link's target, then its path.
-  for (let at = 0; at + 1 < words.length; at += 2) {
-    links.set(words[at + 1] ?? "", words[at] ?? "");
-  }
-  return links;
 };
 
 /**

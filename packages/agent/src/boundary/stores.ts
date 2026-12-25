@@ -5,7 +5,6 @@
  * of them, made once.
  */
 
-import { appendFile } from "node:fs/promises";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { readWorkspaceStores } from "@cawco/core/workspace-stores";
 import {
@@ -17,13 +16,7 @@ import {
 import { endView, ensureView, viewIdle } from "../layer";
 import { folderViewOf } from "./decisions";
 import { walls } from "./outer";
-import { noticeOf } from "./state";
-
-/** Queues `line` for workspace `id`'s next session command (state.ts `noticeOf`), and says it in the log. */
-const tell = async (id: string, line: string): Promise<void> => {
-  console.info(`[workspace] ${id}: ${line}`);
-  await appendFile(noticeOf(id), `cawco: ${line}\n`, { mode: 0o600 });
-};
+import { tell } from "./tell";
 
 /**
  * Workspace `ref`'s stores, ready for its boundary's start, before its plan
