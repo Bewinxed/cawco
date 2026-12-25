@@ -202,6 +202,8 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   const failed = new Map<string, string>();
   /** Why each artifact's stories were last not read, and when: said once, and a look asks again {@link READ_AGAIN_MS} on. */
   const notRead = new Map<string, { at: number; why: string }>();
+  /** Each story (`file:Story`) a view asked to have read of each artifact's build, kept so a look asks again for one that couldn't be: a page may name one its graph does not. */
+  const askedFor = new Map<string, Set<string>>();
   /** The artifacts whose first build is being made. */
   const first = new Set<string>();
 
@@ -288,6 +290,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     lookedAt.delete(id);
     failed.delete(id);
     notRead.delete(id);
+    askedFor.delete(id);
     first.delete(id);
   };
 
@@ -373,8 +376,15 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       have: built.key,
       read: stories,
     });
+    const now =
+      "built" in said && said.built.key === built.key ? said.built : built;
+    // One its machine answers and says nothing of (its tree gone, another build standing there, an older daemon) waits as a refused one does, never asked again at every look.
     const why =
-      ("refused" in said && said.refused) || ("failed" in said && said.failed);
+      ("refused" in said && said.refused) ||
+      ("failed" in said && said.failed) ||
+      ("gone" in said && said.gone) ||
+      (storiesUnread(now, stories).length > 0 &&
+        "its machine answered with some of them still unread.");
     if (why && notRead.get(id)?.why !== why) {
       console.warn(`[stage-builds] ${shortId(id)}'s stories not read: ${why}`);
     }
@@ -383,7 +393,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     } else {
       notRead.delete(id);
     }
-    return "built" in said && said.built.key === built.key ? said.built : built;
+    return now;
   };
 
   /** The stories a view of `stories` shows of artifact `id`'s build held that were never read (core `storiesUnread`); none where it holds no build. */
@@ -396,13 +406,19 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
    * The stories a view of `stories` shows of artifact `id`'s build held,
    * read at rest: one read of a design at a time, so a view that asks while
    * another's runs waits for that and asks what it left. Ends once each was
-   * read, or its read couldn't be asked: whoever waits goes on either way,
-   * and a story with no size is shown in a frame.
+   * read, or a read couldn't be made, its own or the one it waited for, so
+   * views opened together where no browser starts try one launch between
+   * them: whoever waits goes on either way, and a story with no size is
+   * shown in a frame.
    */
   const read = async (
     id: string,
     stories: readonly string[]
   ): Promise<void> => {
+    askedFor.set(
+      id,
+      new Set([...(askedFor.get(id) ?? []), ...unread(id, stories)])
+    );
     for (let ended = false; !ended && unread(id, stories).length > 0;) {
       const own = !reading.isRunning(id);
       const key = heldBuild(id)?.built.key;
@@ -424,7 +440,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
         }
       });
       // Its own read, of the build that still stands, is all there is to wait for.
-      ended = own && heldBuild(id)?.built.key === key;
+      ended = notRead.has(id) || (own && heldBuild(id)?.built.key === key);
     }
   };
 
@@ -447,14 +463,33 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     return { fault };
   };
 
-  /** The stories artifact `id`'s graph names read behind whoever asked, where any never was ({@link read}); one its machine couldn't read just now waits out {@link READ_AGAIN_MS}. */
-  const readNamed = (id: string): void => {
-    const named = graphNames(id);
+  /** The stories artifact `id`'s graph names, those a view asked for ({@link askedFor}), and those an older build left with no size (core `StageBuilt.unsized`), read behind whoever asked, where any never was ({@link read}); one its machine couldn't read just now waits out {@link READ_AGAIN_MS}, or the next view opened ({@link opened}). */
+  const readAsked = (id: string): void => {
+    const asked = [
+      ...graphNames(id),
+      ...(askedFor.get(id) ?? []),
+      ...(heldBuild(id)?.built.unsized ?? []),
+    ];
     const waited = Date.now() - (notRead.get(id)?.at ?? 0) >= READ_AGAIN_MS;
-    if (waited && named.length > 0 && unread(id, named).length > 0) {
+    if (waited && asked.length > 0 && unread(id, asked).length > 0) {
       deps.lifetime.fork(
         "stage build's stories read",
-        Effect.promise(() => read(id, named))
+        Effect.promise(() => read(id, asked))
+      );
+    }
+  };
+
+  /**
+   * A frame drawing `stories` of artifact `id` was opened, on whatever page
+   * holds it: each never read is asked for now, however lately its machine
+   * couldn't read one. A story read at rest stands in the page itself, so an
+   * open page asks this again only as it is opened again.
+   */
+  const opened = (id: string, stories: readonly string[]): void => {
+    if (stories.length > 0 && unread(id, stories).length > 0) {
+      deps.lifetime.fork(
+        "stage build's stories read",
+        Effect.promise(() => read(id, stories))
       );
     }
   };
@@ -490,7 +525,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       deps.moved(id);
     }
     notRead.delete(id);
-    readNamed(id);
+    readAsked(id);
     return ran;
   };
 
@@ -528,7 +563,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     lookedAt.set(id, Date.now());
     if ("fresh" in said) {
       // Its machine had no browser as it was built, and may have one now.
-      readNamed(id);
+      readAsked(id);
       return settled(id, null, held);
     }
     return await taken(
@@ -721,9 +756,10 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       );
       return media(id);
     },
-    /** Artifact `id`'s build made current as a Preview's page of it is asked for: settled once it is, or can't be. */
-    current: async (id: string): Promise<void> => {
+    /** Artifact `id`'s build made current as a Preview's page of it is asked for, drawing `stories`: settled once it is, or can't be. */
+    current: async (id: string, stories: readonly string[]): Promise<void> => {
       await ensure(id, "a Preview's page asked for");
+      opened(id, stories);
     },
     media,
   };

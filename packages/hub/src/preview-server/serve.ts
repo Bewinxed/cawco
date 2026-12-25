@@ -58,7 +58,11 @@ import {
   PREVIEW_PING_PATH,
 } from "@cawco/core/preview/routes";
 import { sourceKeyOf, type Upstream } from "@cawco/core/preview/upstream";
-import { BUILT_PATH, builtFilesBase } from "@cawco/core/stage-build";
+import {
+  BUILT_PATH,
+  builtFilesBase,
+  drawingAsked,
+} from "@cawco/core/stage-build";
 import { UNSENT_PATH, UNSENT_SCRIPT_PATH } from "@cawco/core/unsent-words";
 import { previewWords } from "@cawco/core/words/preview";
 import { DOWN_WORDS } from "@cawco/core/words/preview-down";
@@ -1680,7 +1684,9 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     }
     const current = async () => {
       try {
-        await env.link.hub["__cawco-preview"].built({ id }).post();
+        await env.link.hub["__cawco-preview"].built({ id }).post({
+          stories: [...(drawingAsked(url.search)?.stories ?? [])],
+        });
       } catch (error) {
         previewFailed(
           HOP,

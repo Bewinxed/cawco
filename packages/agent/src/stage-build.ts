@@ -277,15 +277,19 @@ export const keepRead = (
       return null;
     }
     const sizes: BuiltSizes = structuredClone(record.built.sizes ?? {});
-    const unsized = new Set(record.built.unsized);
+    const unreadable = new Set(record.built.unreadable);
     for (const { file, size, story } of stories) {
       if (size) {
         sizes[file] = { ...sizes[file], [story]: size };
       } else {
-        unsized.add(fileStoryRef(file, story));
+        unreadable.add(fileStoryRef(file, story));
       }
     }
-    const built: StageBuilt = { ...record.built, sizes, unsized: [...unsized] };
+    const built: StageBuilt = {
+      ...record.built,
+      sizes,
+      unreadable: [...unreadable],
+    };
     await writeFile(
       path,
       JSON.stringify({ ...record, built } satisfies BuildRecord)

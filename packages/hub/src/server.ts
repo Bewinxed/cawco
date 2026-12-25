@@ -15641,7 +15641,7 @@ export const createServer = (
               origin === null ? undefined : db.artifacts.byOrigin(origin);
             return row && servedByMachine(row) ? reviveServed(row) : undefined;
           },
-          built: (id) => stageBuilds.current(id),
+          built: (id, stories) => stageBuilds.current(id, stories),
           unreachable: (key, upstream) =>
             previewService.unreachable(key, upstream),
         })

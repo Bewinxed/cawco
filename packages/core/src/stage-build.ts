@@ -75,7 +75,7 @@ export interface StageBuild {
   files: string[];
   /** The key of the build the hub holds; none when it holds none. */
   have?: string;
-  /** Asks build `have` with these of its stories (`file:Story`) read at rest: drawn now where they aren't yet ({@link storiesUnread}), and the build answered with what each read came to ({@link StageBuilt} `sizes`, `unsized`); `fresh` where another build stands on its machine. */
+  /** Asks build `have` with these of its stories (`file:Story`) read at rest: drawn now where they aren't yet ({@link storiesUnread}), and the build answered with what each read came to ({@link StageBuilt} `sizes`, `unreadable`); `fresh` where another build stands on its machine. */
   read?: string[];
 }
 
@@ -95,11 +95,13 @@ export interface StageBuilt {
   page?: BuiltForPage;
   /** What its stories' stylesheets do to one another's drawings in one document; none in a build kept from before it was written, whose stories share none. */
   sheets?: BuiltSheets;
-  /** Each story read at rest, as its build draws it ({@link BuiltSizes}): the stories a view was asked to show, read by name after the build is answered ({@link StageBuild} `read`). A story with none is unread, or `unsized`. */
+  /** Each story read at rest, as its build draws it ({@link BuiltSizes}): the stories a view was asked to show, read by name after the build is answered ({@link StageBuild} `read`). A story with none is unread, or `unreadable`. */
   sizes?: BuiltSizes;
   /** Each states file's stories ({@link BuiltStories}). */
   stories: BuiltStories;
-  /** The stories (`file:Story`) whose read ended with no size: one that threw, or said none in time. Not read again in this build. */
+  /** The stories (`file:Story`) a browser read and got no size of: one that threw, or said none in time. Not read again in this build. */
+  unreadable?: string[];
+  /** On a build kept before 2026-12-25 alone: the stories asked for that got no size, whether a browser read them or its machine had none. Unread by {@link storiesUnread}, so each is read once more (hub stage-builds.ts `readAsked`) and then has a size or is `unreadable`. */
   unsized?: string[];
   /** The window each story is laid out in ({@link BuiltWidths}). None in a build kept before it was written. */
   widths?: BuiltWidths;
@@ -276,14 +278,14 @@ export const storiesHeld = (
     )
   );
 
-/** Each story `stories` names (none: every one) that `built` holds and that was never read at rest: neither sized nor `unsized`. Each as `file:Story`. */
+/** Each story `stories` names (none: every one) that `built` holds and that was never read at rest: neither sized nor `unreadable`. Each as `file:Story`. */
 export const storiesUnread = (
-  built: Pick<StageBuilt, "sizes" | "stories" | "unsized">,
+  built: Pick<StageBuilt, "sizes" | "stories" | "unreadable">,
   stories: readonly string[]
 ): string[] =>
   storiesHeld(built.stories, stories).flatMap(({ file, story }) => {
     const ref = `${file}:${story}`;
-    return built.sizes?.[file]?.[story] || built.unsized?.includes(ref)
+    return built.sizes?.[file]?.[story] || built.unreadable?.includes(ref)
       ? []
       : [ref];
   });
