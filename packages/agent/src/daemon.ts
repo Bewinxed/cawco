@@ -2969,6 +2969,17 @@ const attach = (
         // sets off: every frame the hub has not taken, then each running
         // reply so far (outbox.ts).
         supervisor.linkUp(ack);
+        // Where each account's sign-in stands now, behind those: a turn's
+        // refusal sent again signs its account out on the hub, whatever has
+        // become of the sign-in since.
+        send(socket, {
+          verb: "usage",
+          machineId: identity.machineId,
+          payload: {
+            codexAccounts: codexSignedInAccounts(),
+            signins: machineProviderAccountReports(),
+          },
+        });
         // Each stage's state now: a frame dropped while no connection was open is said again.
         tellStages();
         takeSessionLimits(ack.sessionLimits);

@@ -139,6 +139,12 @@ export interface HeartbeatReads
 export interface UsageReport {
   accounts?: ProviderAccountReading[];
   buckets?: ReportedUsageBucket[];
+  /**
+   * The accounts signed in for Codex here, as a beat's `codexAccounts` says
+   * them, sent once a sign-in Codex was refused is good again or gone: the
+   * hub holds it signed out until then.
+   */
+  codexAccounts?: string[];
   openCodeGo?: OpenCodeGoLimits | null;
   /**
    * Every account store on the machine but Claude's, as a beat's

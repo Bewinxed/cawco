@@ -42,9 +42,9 @@ import { shellQuote } from "@cawco/core/shell-quote";
 import { writeStateFile } from "@cawco/core/state-file";
 import type { ToolSpec } from "@cawco/core/tools";
 import { toolSpec } from "@cawco/core/tools";
-import { Deferred, Effect, Exit } from "effect";
+import { Deferred, Effect, Exit, Schedule } from "effect";
 import { type NativeBinary, nativeEnv } from "../codex-native";
-import { runPromise } from "../daemon-runtime";
+import { runFork, runPromise } from "../daemon-runtime";
 import { isSignInRefused, markSignInRefused } from "../refused-signins";
 import { resolveBin, runnable, toolGate, toolPath } from "../tools";
 import type * as V2 from "./codex-protocol/v2.gen";
@@ -530,9 +530,46 @@ export const forgetCodexLogin = async (accountId: string): Promise<void> => {
 const codexAuthFile = (accountId: string): string =>
   join(codexAccountHome(accountId), "auth.json");
 
-/** Codex said account `accountId`'s sign-in is refused, its own refresh tried: over here until Codex writes another (refused-signins.ts). */
-export const refuseCodexSignIn = (accountId: string): void =>
-  markSignInRefused(codexAuthFile(accountId));
+/** The accounts whose refused sign-in is watched for the next one ({@link refuseCodexSignIn}). */
+const watched = new Set<string>();
+
+/** How often a refused sign-in is looked at for the next one. */
+const REFUSED_LOOK = "2 seconds";
+
+/**
+ * Codex said account `accountId`'s sign-in was refused at `at` (epoch ms),
+ * its own refresh tried: over here until Codex writes another
+ * (refused-signins.ts). One written since is not the one refused: a turn's
+ * end can be said again long after it, once the hub and this agent are back
+ * from an update. `renewed` is called once the sign-in is good, or its file
+ * gone: another session on the account may renew it a second later, and the
+ * daemon, which looks each minute at which accounts are signed in, would see
+ * nothing had changed. Never before a first look's wait, as the hub signs
+ * the account out on the refused turn's end, which goes ahead of it.
+ */
+export const refuseCodexSignIn = (
+  accountId: string,
+  at: number,
+  renewed: () => void
+): void => {
+  const file = codexAuthFile(accountId);
+  markSignInRefused(file, at);
+  if (watched.has(accountId)) {
+    return;
+  }
+  watched.add(accountId);
+  runFork(
+    Effect.sync(() => isSignInRefused(file)).pipe(
+      Effect.repeat({
+        schedule: Schedule.spaced(REFUSED_LOOK),
+        while: (refused) => refused,
+      }),
+      Effect.delay(REFUSED_LOOK),
+      Effect.ensuring(Effect.sync(() => watched.delete(accountId))),
+      Effect.tap(() => Effect.sync(renewed))
+    )
+  );
+};
 
 /**
  * The accounts whose Codex home on this machine holds a Codex sign-in: its

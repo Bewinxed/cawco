@@ -381,6 +381,9 @@ const usageOf = (
   return {
     ...(accounts ? { accounts } : {}),
     ...(buckets ? { buckets } : {}),
+    ...(Array.isArray(said.codexAccounts)
+      ? { codexAccounts: stringsOf(said.codexAccounts) }
+      : {}),
     ...(openCodeGo === undefined ? {} : { openCodeGo }),
     ...(signins ? { signins } : {}),
   };

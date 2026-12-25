@@ -15321,7 +15321,12 @@ export const createServer = (
    * between reads their sessions' `rate_limit_event`s.
    */
   const usageFromMachine: AgentVerbs["usage"] = (_ws, message) => {
-    const { buckets, openCodeGo, accounts, signins } = message.payload;
+    const { buckets, codexAccounts, openCodeGo, accounts, signins } =
+      message.payload;
+    if (codexAccounts) {
+      // Published with the rest, below.
+      codexBeat(message.machineId, codexAccounts);
+    }
     if (signins) {
       syncAccounts(message.machineId, "providers", {
         reports: signins,
