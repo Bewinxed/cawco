@@ -766,6 +766,8 @@ export interface WorkspaceArchive {
    */
   declared?: string[];
   id: string;
+  /** With {@link CONTROL_WORKSPACE_DISCARD}: whoever asks was told why it would not come back as it is ({@link WorkspaceHolding} `notBack`), and asked again. */
+  knowing?: true;
   /**
    * Commits of the clone whose work is on `base` though no ref of its
    * `origin` holds them: each the commit a workspace was cut `from` this one
@@ -850,10 +852,11 @@ export interface WorkspaceHolding {
   /** For a deleted session's own folder, the files and folders git ignores that no tool makes again (a folder ends in `/`): no launch will put them back. */
   ignored?: string[];
   /**
-   * Why it was not cleared: it could not be made again from what a carry
-   * would hold (its repository is gone, git can't read it). Set on the
-   * answer to a clearing asked for only if it can ({@link OwnFolderRetire}
-   * `ifBack`), with nothing deleted.
+   * Why it would not come back as it is once it is cleared: it could not be
+   * made again from what a carry would hold (its repository is gone, git
+   * can't read it), or files are missing from it already, and the carry that
+   * has them is gone. It is cleared only by one who asks again once told
+   * ({@link WorkspaceArchive} `knowing`, {@link OwnFolderRetire} `ifBack`).
    */
   notBack?: string;
   /**

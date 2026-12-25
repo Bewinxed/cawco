@@ -180,6 +180,7 @@ const WorkspaceArchive = object({
   base: optional(text),
   declared: optional(texts),
   id: named,
+  knowing: optional(literal(true)),
   landed: optional(texts),
   path: optional(text),
   projectId: optional(text),

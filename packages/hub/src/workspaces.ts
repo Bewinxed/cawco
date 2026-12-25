@@ -201,7 +201,7 @@ const heldPlace = ({ copy, path, size }: HeldWork): string =>
  * What an archive says when the workspace holds work that is nowhere else:
  * it names what, the workspace is held, and nothing is deleted. Asked to
  * clear it (`clears`), it stayed all the same: why, and that the same ask
- * again clears it for good, when it could not be made again (`notBack`).
+ * again clears it, when it would not come back as it is (`notBack`).
  */
 const holdsWorkWords = (held: HeldWork, clears = false): string => {
   if (clears && !held.refused) {
@@ -274,10 +274,26 @@ const FULL_STOP = /\.$/u;
 /** How long the look at what a machine has of a workspace may take. */
 const PUT_AWAY_LOOK_MS = 30_000;
 
+/** The record of a workspace put away with what it was `known` to hold in `carry`: why it was known not to come back whole, as its row was `held` for, and what is missing of it (`short`). */
+const putAwayIn = (
+  carry: string,
+  { at, holding }: KnownHeld,
+  held: WorkspaceHolding | null,
+  short: Pick<PutAway, "others" | "short"> | undefined
+): PutAway => ({
+  at,
+  carry,
+  holding,
+  ...(held?.notBack ? { notBack: held.notBack } : {}),
+  ...short,
+});
+
 /** What of a workspace put away is missing, as its session is told once it goes on. */
 const missingLeft = ({
+  carry,
   holding,
   lost,
+  notBack,
   others,
   short,
 }: PutAway): CarryLeft[] => {
@@ -287,9 +303,14 @@ const missingLeft = ({
     const why = others?.length ? carryWords.lostSince : carryWords.lost;
     return [{ at, what: holds, why }];
   }
-  return short === undefined
-    ? []
-    : [{ at, what: carryWords.rest(holds), why: carryWords.restWhy(short) }];
+  if (short !== undefined) {
+    return [
+      { at, what: carryWords.rest(holds), why: carryWords.restWhy(short) },
+    ];
+  }
+  return notBack
+    ? [{ at: carry ?? at, what: carryWords.cutShortMissing, why: notBack }]
+    : [];
 };
 
 /** Failures in a row after which a settle's failure is lasting, and its session is told once. */
@@ -833,7 +854,7 @@ export const createWorkspaces = ({
         ? ""
         : `, or with from: "${shortId(workspace.id)}" for a fresh delegate on its commits`;
       return {
-        text: `Workspace ${shortId(workspace.id)} of “${latest.title}” on ${work.machine} holds ${work.holds} (${heldPlace(work)}) that is nowhere else, so it was kept, not retired.${named} It is yours to decide: continue it (delegate with workspace: "${shortId(workspace.id)}"${fresh}), or clear it (discard_workspace with workspace: "${shortId(workspace.id)}"), which ${work.notBack ? `saves its files to a carry, and it could never be made again: ${work.notBack}` : `saves that work to a carry in ~/.cawco/carries on ${work.machine} and ${workWords.removes(work.copy)}`}.`,
+        text: `Workspace ${shortId(workspace.id)} of “${latest.title}” on ${work.machine} holds ${work.holds} (${heldPlace(work)}) that is nowhere else, so it was kept, not retired.${named} It is yours to decide: continue it (delegate with workspace: "${shortId(workspace.id)}"${fresh}), or clear it (discard_workspace with workspace: "${shortId(workspace.id)}"), which ${work.notBack ? `saves its files to a carry, and it would not come back whole, because ${work.notBack}` : `saves that work to a carry in ~/.cawco/carries on ${work.machine} and ${workWords.removes(work.copy)}`}.`,
         headline: `Workspace ${shortId(workspace.id)} holds ${work.holds}: continue it or clear it.`,
       };
     });
@@ -1254,9 +1275,10 @@ export const createWorkspaces = ({
       return read;
     }
     const notBack =
-      workspaceOf(workspace).kind === "clone"
+      read.held.notBack ??
+      (workspaceOf(workspace).kind === "clone"
         ? notBackOf(workspace, read.held)
-        : undefined;
+        : undefined);
     if (notBack) {
       return { ...read, held: { ...read.held, notBack } };
     }
@@ -1266,6 +1288,23 @@ export const createWorkspaces = ({
     };
     db.updateWorkspace(workspace.id, { putAway: known });
     return known;
+  };
+  /** What `workspace`'s machine is asked to close it by, whatever becomes of what it holds. */
+  const archiveOf = (
+    workspace: WorkspaceRow,
+    skip: string[]
+  ): Omit<WorkspaceArchive, "knowing" | "unlanded"> => {
+    const landed = landedFrom(workspace.id);
+    const { left: declared } = db.workspaceOutputs(workspace.id);
+    const projectId = latestProject(workspace);
+    return {
+      ...refOf(workspace),
+      ...(projectId ? { projectId } : {}),
+      base: workspace.base,
+      skip,
+      ...(landed.length > 0 ? { landed } : {}),
+      ...(declared.length > 0 ? { declared } : {}),
+    };
   };
   /**
    * {@link closeWorkspace}'s ask of its machine: a clone's or a folder's
@@ -1283,17 +1322,10 @@ export const createWorkspaces = ({
     if (isSessionFolder(workspace)) {
       return { answer: await ownFolders.close(workspace, { clears, ifBack }) };
     }
-    const landed = landedFrom(workspace.id);
-    const { left: declared } = db.workspaceOutputs(workspace.id);
-    const projectId = latestProject(workspace);
     const request: WorkspaceArchive = {
-      ...refOf(workspace),
-      ...(projectId ? { projectId } : {}),
-      base: workspace.base,
+      ...archiveOf(workspace, skip),
       unlanded: clears ? "keep" : unlanded,
-      skip,
-      ...(landed.length > 0 ? { landed } : {}),
-      ...(declared.length > 0 ? { declared } : {}),
+      ...(clears && !ifBack ? { knowing: true } : {}),
     };
     const first =
       clears && ifBack
@@ -1749,7 +1781,7 @@ export const createWorkspaces = ({
       return inHold;
     }
     console.log(
-      `[workspaces] ${workspace.id} on ${work.machine}: held, ${work.holds} (${heldPlace(work)}); ${work.session ? `its session “${work.session.name}” is deleted, and it is listed until it is cleared` : "the session that started its work continues it or clears it"}${work.notBack ? `; it is not cleared by itself, because ${work.notBack}, so nothing could make it again` : ""}`
+      `[workspaces] ${workspace.id} on ${work.machine}: held, ${work.holds} (${heldPlace(work)}); ${work.session ? `its session “${work.session.name}” is deleted, and it is listed until it is cleared` : "the session that started its work continues it or clears it"}${work.notBack ? `; it is not cleared by itself, because ${work.notBack}` : ""}`
     );
     heldNotice(workspace, work);
     return inHold;
@@ -1842,7 +1874,9 @@ export const createWorkspaces = ({
     }
     const { carry, head } = left && "carry" in left ? left : answer;
     const putAway =
-      known && carry ? { at, carry, holding: known.holding, ...short } : null;
+      known && carry
+        ? putAwayIn(carry, { ...known, at }, workspace.holding, short)
+        : null;
     const archived =
       db.updateWorkspace(workspace.id, {
         state: "archived",
@@ -3406,7 +3440,7 @@ export const createWorkspaces = ({
     return stoppedWhileWaiting(workspace, refused);
   };
   /**
-   * Who was told that a workspace can't be made again once it is cleared, and
+   * Who was told that a workspace would not come back as it is once it is cleared, and
    * what it held then: the same ask again clears it all the same, as a second
    * call to a cold session is delivered (delegation-actions.ts
    * `repeatOfRefused`). Bounded, oldest gone first: one told and forgotten is

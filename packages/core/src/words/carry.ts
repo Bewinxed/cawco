@@ -56,13 +56,15 @@ export const carryWords = {
   /** What a clone's git directory held of an operation under way. */
   notRestarted: "CawCo doesn't start one again",
   /** What a carry's README says it could not copy. */
-  /** Why a folder can't be made again from a carry (core `WorkspaceHolding.notBack`), after "because". */
+  /** Why a folder would not come back as it is (core `WorkspaceHolding.notBack`), after "because". */
   notBack: {
-    noCommit: "it is on a branch with no commit yet",
+    noCommit:
+      "it is on a branch with no commit yet, so nothing could make it again",
     noFolder: (path: string) =>
-      `the folder that was at ${path} is gone, and these files were written there since`,
-    noGit: "git can't read it any more",
-    repositoryGone: (root: string) => `its repository ${root} is gone`,
+      `the folder that was at ${path} is gone, and these files were written there since, so nothing could make it again`,
+    noGit: "git can't read it any more, so nothing could make it again",
+    repositoryGone: (root: string) =>
+      `its repository ${root} is gone, so nothing could make it again`,
     viewOfRepository:
       "it is a view of a git repository, and CawCo makes none of those any more",
   },
@@ -135,6 +137,8 @@ export const carryWords = {
     ];
     return said.filter(Boolean).join(" ");
   },
+  /** What such a view may lack, among what it holds and as what its session did not get back. */
+  cutShortMissing: "files that may be missing",
   cutShortUnread: (carry: string, why: string) =>
     `CawCo was cut short as it put this folder away, so files may be missing from it, and the carry that has them all, ${carry}, can't be read: ${why}`,
   cutShortFailed: (carry: string, failed: readonly string[]) =>
