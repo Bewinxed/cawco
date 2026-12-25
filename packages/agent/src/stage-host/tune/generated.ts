@@ -17,6 +17,7 @@ import { readFileSync } from "node:fs";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { manifestTailwind } from "./scale";
+import { sourceText } from "./text";
 
 /** Tailwind's banner, the first comment of what its build prints. */
 const TAILWIND_BANNER = /^\/\*! tailwindcss v\d/u;
@@ -162,7 +163,7 @@ export function placeIn(
 /** A file's text on disk; null where it is missing or can't be read. */
 export const readOnDisk = (abs: string): string | null => {
   try {
-    return readFileSync(abs, "utf8");
+    return sourceText(abs);
   } catch {
     return null;
   }

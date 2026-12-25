@@ -12,7 +12,7 @@
  * cascade answers that.
  */
 
-import { readFileSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -25,6 +25,7 @@ import type {
   Written,
 } from "./tailwind-system";
 import { isTailwind3, loadTailwind3 } from "./tailwind-v3";
+import { sourceText } from "./text";
 
 export type { Written } from "./tailwind-system";
 
@@ -801,7 +802,7 @@ async function load(root: string, entry: string): Promise<Tailwind | null> {
   if (!loadDesignSystem) {
     return null;
   }
-  const v4 = await loadDesignSystem(readFileSync(entry, "utf8"), {
+  const v4 = await loadDesignSystem(sourceText(entry), {
     base: dirname(entry),
   });
   return withBreakpoints(entry, fromV4(v4));
