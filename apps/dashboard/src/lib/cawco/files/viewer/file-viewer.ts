@@ -37,10 +37,8 @@ export interface FileCopyRow {
  * in none of them yet, written last at `at`, ISO 8601 (`unsaved`: a session is
  * at work on it); or no longer there (`gone`).
  */
-export type FileStands =
-  | { kind: "saved" }
-  | { at: string; kind: "unsaved" }
-  | { kind: "gone" };
+type FileStands =
+  { kind: "saved" } | { at: string; kind: "unsaved" } | { kind: "gone" };
 
 /** The file's copies as its store read them, newest first, and how the file as it stands is to them. */
 export type FileCopies =
@@ -86,8 +84,8 @@ export type ReadOfficeText = () => Promise<OfficeText>;
 /**
  * Where the person stands in the file, kept while it is read again (an edit
  * saved, a copy restored, an agent's change), so it opens where they were: a
- * workbook's sheet and cell, a deck's slide, a document's page, and which
- * card stands over it.
+ * workbook's sheet and cell, a deck's slide, a document's page, how far it is
+ * zoomed, and which card stands over it.
  */
 export interface FilePlace {
   cell?: string;
@@ -98,6 +96,8 @@ export interface FilePlace {
   slide?: number;
   /** How many things typed are not saved yet: above none, the file is not read again under them. */
   typing?: number;
+  /** How many times its opening size a Word page or a grid stands at; none, that size. */
+  zoom?: number;
 }
 
 /** A tracked change of a Word document, named as the hub finds it: its type, author and words, and which it is among the changes alike in all three. */

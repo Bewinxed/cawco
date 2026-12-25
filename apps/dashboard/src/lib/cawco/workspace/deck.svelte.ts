@@ -24,6 +24,7 @@
  */
 import { flushSync } from "svelte";
 import { banded, unbanded } from "#lib/platform/motion/carried.js";
+import { spokenFor } from "#lib/platform/motion/side-drag.js";
 import {
   goesOn,
   integrate,
@@ -310,7 +311,8 @@ export function createDeck(
       root = node;
 
       const onStart = (event: TouchEvent) => {
-        if (event.touches.length !== 2) {
+        // A pair something under it has taken (a file zoomed in its viewer) is not the deck's.
+        if (event.touches.length !== 2 || spokenFor(event)) {
           // A third finger ends the drag rather than joining it: the pair
           // that was being tracked is gone, and the midpoint would jump.
           if (phase === "claimed") {

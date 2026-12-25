@@ -3413,6 +3413,8 @@
   --spacing-plan-tree-band-start: var(--band-start);
   /* cawco/files/viewer/DeckView.svelte, PdfView.svelte: a slide's or a page's drawn width */
   --spacing-file-page: var(--file-page-width, 100%);
+  /* cawco/files/viewer: a file two fingers zoom, a share of its view (`--file-zoomed`). */
+  --spacing-file-zoomed: var(--file-zoomed, 100%);
   /* cawco/decides/MemberSetup.svelte, components/ui/popover/popover-content.svelte */
   --spacing-pop-max-h: var(--pop-max-h);
   /* components/ui/popover/popover-content.svelte */
@@ -4038,6 +4040,14 @@
    the notice's own height. */
 @utility side-room-noticed {
   --side-room: calc(var(--head-room) + var(--notice-height));
+}
+/* cawco/files/viewer/ZoomedText.svelte: a scroller of lines drawn `--file-zoom` times its size in a box that many times its view's width, and as many times shorter, so it fills the view */
+@utility zoomed-lines {
+  flex: none;
+  width: calc(100% / var(--file-zoom));
+  height: calc(100% / var(--file-zoom));
+  scale: var(--file-zoom);
+  transform-origin: top left;
 }
 @utility side-room-bar {
   --side-room: var(--spacing-bar-band);

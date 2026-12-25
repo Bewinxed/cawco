@@ -16,6 +16,9 @@
    * selected, until it is saved or put back. A refused edit stays in the
    * field with the reason under it. Without `onEdit` the bar only reads.
    *
+   * Two fingers zoom the grid (file-zoom.svelte.ts); one still scrolls it and
+   * picks a cell.
+   *
    * The values are those the hub served: a workbook's calculated copy
    * (hub office-copy.ts), its results worked out now. One the hub could not
    * calculate is served as stored, and the bar says so.
@@ -33,6 +36,7 @@
   import { IconCheck, IconClose } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import type { FilePlace, SendEdit } from "./file-viewer";
+  import { zoomsViewer } from "./file-zoom.svelte";
   import { openLink } from "./open-link";
   import { cellName, editable } from "./sheet-value";
 
@@ -84,6 +88,8 @@
 
   // @limit external: the most cells of one sheet @silurus/ooxml 0.91.2 takes (its worksheet ceiling, twice its default); a sheet past it is offered as a download
   const CELLS_MOST = 500_000;
+  /** How small the grid is zoomed: half its size, for more of a wide sheet at once. */
+  const ZOOM_LEAST = 0.5;
 
   const selected = (context: XlsxSelectionContext | null) => {
     if (context?.kind !== "range") {
@@ -143,8 +149,15 @@
         shown = String(index);
         place.sheet = index;
       },
+      onScaleChange: (scale) => {
+        place.zoom = scale;
+      },
       onError: onfail,
     });
+    const zoomed = zoomsViewer({
+      least: () => ZOOM_LEAST,
+      scale: () => sheet.getScale(),
+    })(slot);
     const box = slot.firstElementChild;
     if (box instanceof HTMLElement) {
       box.style.cssText =
@@ -158,7 +171,11 @@
     }
     // Where it opens is read once: the place it keeps as the person moves
     // is never a reason to draw the grid again.
-    const start = untrack(() => ({ sheet: place.sheet, cell: place.cell }));
+    const start = untrack(() => ({
+      sheet: place.sheet,
+      cell: place.cell,
+      zoom: place.zoom,
+    }));
     let live = true;
     sheet
       .load(bytes.slice(0))
@@ -180,6 +197,9 @@
         viewer = sheet;
         sheets = sheet.sheetNames;
         shown = String(sheet.sheetIndex);
+        if (start.zoom !== undefined) {
+          sheet.setScale(start.zoom);
+        }
         sheet.setSelection(start.cell ?? "A1");
       })
       .catch((error: unknown) => {
@@ -190,6 +210,7 @@
     return () => {
       live = false;
       viewer = null;
+      zoomed?.();
       sheet.destroy();
       slot.replaceChildren();
     };

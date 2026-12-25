@@ -8,6 +8,7 @@
    * as they stand, so a long document never holds the page. Its pages run on
    * under the viewer's floating head (`--side-room`), fitted to the width but
    * never past their own size, so words keep the size they were written at.
+   * Two fingers zoom them from there (file-zoom.svelte.ts).
    *
    * The page under the view's top is counted in a capsule of glass over the
    * view's leading foot, as a deck's controls float (DeckView). Handed
@@ -49,6 +50,7 @@
     ReadOfficeText,
     SendEdit,
   } from "./file-viewer";
+  import { zoomsViewer } from "./file-zoom.svelte";
   import { openLink } from "./open-link";
   import RisingCard from "./RisingCard.svelte";
   import TextLineField from "./TextLineField.svelte";
@@ -84,6 +86,7 @@
   const start = untrack(() => ({
     page: place.page ?? 0,
     rising: place.rising,
+    zoom: place.zoom ?? 1,
   }));
   const editor = $derived(onEdit && readText ? onEdit : null);
 
@@ -215,6 +218,8 @@
         viewer.scrollToPage(at);
       }
     };
+    /** The scale {@link fit} stood the pages at. */
+    let fitted = 1;
     const viewer = DocxScrollViewer.fromDocument(host, opened, {
       background: "transparent",
       comments: { cards: false, markers: true },
@@ -222,6 +227,9 @@
       gap: ROOM_PX,
       onError: onfail,
       onHyperlinkClick: follow,
+      onScaleChange: (scale) => {
+        place.zoom = scale / fitted;
+      },
       onVisiblePageChange: (top, total, complete) => {
         page = top;
         pages = total;
@@ -243,9 +251,14 @@
       if (viewer.getScale() > 1) {
         viewer.setScale(1);
       }
+      fitted = viewer.getScale();
+      place.zoom = 1;
     };
     untrack(() => {
       fit();
+      if (start.zoom > 1) {
+        viewer.setScale(fitted * start.zoom);
+      }
       pages = viewer.pageCount;
       counted = viewer.layoutComplete;
       page = Math.min(start.page, Math.max(pages - 1, 0));
@@ -257,7 +270,12 @@
       (node: HTMLElement) => node.clientWidth,
       () => fit()
     )(host);
+    const zoomed = zoomsViewer({
+      least: () => fitted,
+      scale: () => viewer.getScale(),
+    })(host);
     return () => {
+      zoomed?.();
       sized?.();
       viewer.destroy();
     };

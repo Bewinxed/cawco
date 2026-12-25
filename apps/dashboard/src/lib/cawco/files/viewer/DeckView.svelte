@@ -3,7 +3,8 @@
    * A PowerPoint deck, one slide at a time (@silurus/ooxml's
    * PptxPresentation, read and drawn in a worker of its own), the slide
    * whole between the viewer's floating head (`--side-room`) and the glass
-   * at its foot. One capsule steps the slides, Previous and Next round the
+   * at its foot, where two fingers zoom it (file-zoom.svelte.ts) until the
+   * next slide. One capsule steps the slides, Previous and Next round the
    * slide's place, the arrow keys stepping too, a slide left out of the
    * slideshow saying Hidden beside its place; the other holds Speaker notes
    * and, handed `onEdit`, Edit text.
@@ -31,6 +32,7 @@
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import type { FilePlace, ReadOfficeText, SendEdit } from "./file-viewer";
+  import { FileZoom } from "./file-zoom.svelte";
   import RisingCard from "./RisingCard.svelte";
   import TextLineField from "./TextLineField.svelte";
 
@@ -116,31 +118,44 @@
     };
   });
 
+  // @limit external: the most pixels iOS's WebKit draws in one canvas (4096 by 4096); past it the canvas stays blank
+  const CANVAS_MOST = 16_777_216;
+  const zoom = new FileZoom();
+  /** The width the slide is drawn for: fingers still zooming it stretch it, and it is drawn again as they lift. */
+  let drawnAt = $state(0);
+  $effect(() => {
+    if (!zoom.held) {
+      drawnAt = Math.floor(width * zoom.by);
+    }
+  });
+
   $effect(() => {
     const drawn = canvas;
-    if (!(deck && drawn && width > 0)) {
+    if (!(deck && drawn && drawnAt > 0)) {
       return;
     }
     let live = true;
-    deck
-      .renderSlideToBitmap(slide, { width, dpr: window.devicePixelRatio })
-      .then(
-        (bitmap) => {
-          if (live) {
-            drawn.width = bitmap.width;
-            drawn.height = bitmap.height;
-            drawn.getContext("bitmaprenderer")?.transferFromImageBitmap(bitmap);
-            ondrawn();
-          } else {
-            bitmap.close();
-          }
-        },
-        (error: unknown) => {
-          if (live) {
-            onfail(error);
-          }
+    const dpr = Math.min(
+      window.devicePixelRatio,
+      Math.sqrt(CANVAS_MOST / (drawnAt * drawnAt * ratio))
+    );
+    deck.renderSlideToBitmap(slide, { width: drawnAt, dpr }).then(
+      (bitmap) => {
+        if (live) {
+          drawn.width = bitmap.width;
+          drawn.height = bitmap.height;
+          drawn.getContext("bitmaprenderer")?.transferFromImageBitmap(bitmap);
+          ondrawn();
+        } else {
+          bitmap.close();
         }
-      );
+      },
+      (error: unknown) => {
+        if (live) {
+          onfail(error);
+        }
+      }
+    );
     return () => {
       live = false;
     };
@@ -195,6 +210,7 @@
    */
   const step = (by: number) => {
     slide = Math.min(Math.max(slide + by, 0), Math.max(slides - 1, 0));
+    zoom.by = 1;
   };
 
   /** The risen card `which` on, or put away when it is the one standing. */
@@ -234,15 +250,14 @@
   data-slot="deck-view"
   {@attach (node) => on(node, "keydown", keys)}
 >
-  <!-- The slide stands whole between the head's room and the foot's, so
-       neither glass ever covers it. -->
-  <div class="flex min-h-0 flex-1 px-inset pt-side-room pb-bar-band">
+  <!-- The room between the head's and the foot's, so neither glass ever
+       covers a slide that stands whole in it. -->
+  <div
+    aria-hidden="true"
+    class="pointer-events-none invisible absolute inset-0 flex px-inset pt-side-room pb-bar-band"
+  >
     <div
-      class={[
-        "flex min-h-0 min-w-0 flex-1 justify-center",
-        // Under the card its foot is covered: the slide keeps to the top.
-        rising ? "items-start" : "items-center",
-      ]}
+      class="min-w-0 flex-1"
       {@attach frameSize(
         (node: HTMLElement) => ({
           width: node.clientWidth,
@@ -252,6 +267,22 @@
           room = next;
         }
       )}
+    ></div>
+  </div>
+  <div
+    class="flex min-h-0 flex-1 overflow-auto fold-flat"
+    data-slot="slide-room"
+    {@attach zoom.fingers}
+  >
+    <!-- Centred by its own margins, which give way once the slide is wider
+         or taller than the room: centred by the room, what ran past its
+         start could not be scrolled to. -->
+    <div
+      class={[
+        "mx-auto h-fit flex-none px-inset pt-side-room pb-bar-band",
+        // Under the card its foot is covered: the slide keeps to the top.
+        !rising && "my-auto",
+      ]}
     >
       <canvas
         bind:this={canvas}
@@ -261,9 +292,10 @@
         ]}
         aria-label={fileCardWords.slideOf(slide + 1, slides)}
         data-slot="slide"
+        data-zoom-part
         role="img"
         style:--slide-ratio={1 / ratio}
-        style:--file-page-width="{width}px"
+        style:--file-page-width="{width * zoom.by}px"
       ></canvas>
     </div>
   </div>
