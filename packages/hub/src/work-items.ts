@@ -1474,7 +1474,7 @@ const landingOf = (item: WorkItemRow, outputs: string[]): WorkspaceLanding => ({
   ...(item.projectId ? { assets: outputsFolder(item) } : {}),
 });
 
-/** How long a tray shows a finished item before it leaves (the dashboard's hold). */
+/** How long the iOS app's tray shows a finished item before it leaves. */
 const TRAY_HOLD_MS = 6000;
 
 /**
@@ -3454,8 +3454,9 @@ export const createWorkItems = ({
   /**
    * Session `parentId` wrote its plan: each of its delegates stands on the
    * step the plan now says ({@link stepOf}). One a tray no longer holds is
-   * moved without a frame, which would put it back in the apps' trays: its
-   * next read says it.
+   * moved without a frame, which would put it back in the apps' trays: a
+   * reader of ended delegates reads them again at the plan's frame, which
+   * goes out after this (plans.ts `settle`).
    */
   const placeOnSteps = (parentId: string): void => {
     const board = boardOf(parentId);
@@ -7519,18 +7520,23 @@ export const createWorkItems = ({
     },
 
     /**
-     * What a session's delegate tray shows when it opens: the items it
-     * delegated, and only those — live work and what ended (done, cancelled
-     * or failed) within the tray's hold — and its delegations still
-     * queued for owned files. A project's conversation co-parents its
+     * A session's delegates: the items it delegated, and only those — live
+     * work, what ended (done, cancelled or failed) within the tray's hold
+     * and, `onPlan`, every ended one that stands on a step of its present
+     * plan — and its delegations still queued for owned files. The shipped
+     * iOS app draws all it is answered as its tray, so it is never answered
+     * the older ended ones unasked. A project's conversation co-parents its
      * project's items (it may reopen them, hand them files, withdraw their
      * queue), but its tray holds what it made: read as the project's, a new
      * Caw conversation opened under "+8 · 101 failed" made by the
      * conversations before it and every other session in the project.
      */
-    trayOf: (sessionId: string): WorkItemSummary[] => {
+    delegatesOf: (sessionId: string, onPlan: boolean): WorkItemSummary[] => {
       const items = db
-        .trayItemsOf(sessionId, new Date(Date.now() - TRAY_HOLD_MS))
+        .delegatedItemsOf(sessionId, {
+          onPlan,
+          since: new Date(Date.now() - TRAY_HOLD_MS),
+        })
         .filter((item) => item.instanceId !== sessionId)
         .map(summaryOf);
       const queued = db

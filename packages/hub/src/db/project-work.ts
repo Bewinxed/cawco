@@ -19,6 +19,7 @@ import {
   asc,
   desc,
   eq,
+  exists,
   getTableColumns,
   gte,
   inArray,
@@ -37,6 +38,7 @@ import {
   queuedTaskStarts,
   queuedWorkItemGlobs,
   queuedWorkItems,
+  sessionPlanSteps,
   workItemGlobs,
   workItemLandings,
   workItemOutputs,
@@ -537,11 +539,14 @@ export interface WorkRowsDb {
     taskId: string
   ) => { onto: string | null; sha: string }[];
   /**
-   * What a session's delegate tray can still show, oldest first: of the
-   * items it delegated, the live and undismissed failed ones, and any other
-   * that ended at or after `endedSince`.
+   * The items a session delegated, oldest first: the live ones, those that
+   * ended at or after `endedSince`, and, `onPlan`, every ended one that
+   * stands on a step its plan has now.
    */
-  readonly trayItemsOf: (sessionId: string, endedSince: Date) => WorkItemRow[];
+  readonly delegatedItemsOf: (
+    sessionId: string,
+    ended: { onPlan: boolean; since: Date }
+  ) => WorkItemRow[];
   /** Moves a work item; the hub is its only writer. A landing it says is kept beside those before it. */
   readonly updateWorkItem: (
     id: string,
@@ -1184,7 +1189,7 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
             .where(inArray(instances.parentInstanceId, parentInstanceIds))
             .all()
             .map((row) => row.id),
-    trayItemsOf: (sessionId, endedSince) =>
+    delegatedItemsOf: (sessionId, { onPlan, since }) =>
       db
         .select()
         .from(workItems)
@@ -1193,7 +1198,20 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
             eq(workItems.parentInstanceId, sessionId),
             or(
               inArray(workItems.state, ["starting", "running"]),
-              gte(workItems.endedAt, endedSince)
+              gte(workItems.endedAt, since),
+              onPlan
+                ? exists(
+                    db
+                      .select({ id: sessionPlanSteps.id })
+                      .from(sessionPlanSteps)
+                      .where(
+                        and(
+                          eq(sessionPlanSteps.instanceId, sessionId),
+                          eq(sessionPlanSteps.id, workItems.step)
+                        )
+                      )
+                  )
+                : undefined
             )
           )
         )

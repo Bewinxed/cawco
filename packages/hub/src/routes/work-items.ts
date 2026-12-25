@@ -36,11 +36,20 @@ export const workItemRoutes = (
   const calls = workItemCalls(ctx);
   return (
     new Elysia()
-      // A parent's delegate tray as it opens; `work_item` frames keep it live.
+      // A session's delegates as a view of it opens; `work_item` frames keep
+      // them live. `ended=plan`: with every ended one its present plan has a
+      // step for, which a write of that plan may move with no frame
+      // (work-items.ts `placeOnSteps`), so it is read again as the plan moves.
       .get(
         "/api/work-items",
-        { query: t.Object({ parent: t.String() }) },
-        ({ query }) => workItems.trayOf(query.parent)
+        {
+          query: t.Object({
+            parent: t.String(),
+            ended: t.Optional(t.Literal("plan")),
+          }),
+        },
+        ({ query }) =>
+          workItems.delegatesOf(query.parent, query.ended === "plan")
       )
 
       // Delegation: one work item, in a new workspace or as the follow-up in
