@@ -103,22 +103,22 @@ export const passkeyWords = {
   title: (site: string) => `Sign in to ${site}`,
   /** The title when the site is not known. */
   titleBare: "Sign in with your passkey",
-  /** The line under the title. */
-  scan: "Scan this with your phone's camera.",
+  /** The line under the title, before any machine listens. */
+  scan: "Scan with your phone",
   /** The QR, as a screen reader names it. */
   qrCode: "Passkey QR code",
   /** Puts the card away. */
-  hide: "Hide code",
-  /** How hearing the phone goes, said under the QR. */
+  hide: "Hide",
+  /** How hearing the phone goes, said in that line's place. */
   relay: {
     scanning: (machines: readonly string[]) =>
       machines.length === 1
-        ? `Keep your phone near ${machines[0]}`
-        : `Keep your phone near one of ${machines.length} machines`,
+        ? `Scan with your phone near ${machines[0]}`
+        : `Scan with your phone near one of ${machines.length} machines`,
     captured: "Finish on your phone",
     timeout: "Your phone wasn't heard. Start the sign-in again on the page.",
     denied: (machine: string) =>
-      `Allow Bluetooth for CawCo Agent on ${machine}, in Privacy & Security.`,
+      `Allow Bluetooth for CawCo Agent in Privacy\u00a0&\u00a0Security on ${machine}`,
     no_ble:
       "None of your machines can hear your phone. Connect one that has Bluetooth.",
   },
