@@ -1,15 +1,16 @@
 import { humanSize } from "@cawco/core/attachments";
 import type { CommandResult } from "@cawco/core/commands/controls";
+import { fenced } from "@cawco/core/fence";
 import type { CheckoutMove, LandsMode } from "@cawco/core/injected";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortId, shortSha } from "@cawco/core/short-id";
 import type { WaitWords } from "@cawco/core/words/delegate-waits";
+import { folderConflictWords } from "@cawco/core/words/folder-conflict";
 import { workWords } from "@cawco/core/words/work";
 import {
   type ChangedPath,
-  type ChangeVersion,
   CONTROL_WORKSPACE_APPLY,
   CONTROL_WORKSPACE_CHANGES,
   OUTPUTS_DIR,
@@ -181,9 +182,6 @@ interface CheckoutHead {
   commit: string;
   tree: string;
 }
-/** A fenced block that no command output can close early. */
-export const fenced = (text: string): string =>
-  `\n\`\`\`\`\n${text.trimEnd()}\n\`\`\`\``;
 /**
  * The landing line of an item that landed on its base: where, whether its
  * turn rebased again, and each time it stepped out of its turn.
@@ -329,25 +327,6 @@ const refusedList = (
     ? `\nNot written to ${folder}: each of these is another name for a place your sandbox keeps you from, such as the person's logins, by a link or by another spelling.${fenced(refused.join("\n"))}`
     : "";
 
-/** One version of a conflicting file, as the conflict's text shows it. */
-const versionWords = (version: ChangeVersion): string => {
-  switch (version.kind) {
-    case "text":
-      return fenced(version.text);
-    case "binary":
-      return ` binary, ${version.bytes} bytes`;
-    case "large":
-      return ` ${version.bytes} bytes, too large to show here`;
-    case "link":
-      return ` a link to ${version.target}`;
-    case "folder":
-      return " a folder";
-    case "gone":
-      return " deleted";
-    default:
-      return String(version);
-  }
-};
 /**
  * A folder landing's conflicts as the delegate and the owner read them:
  * each path both changed, the version in the folder now and the delegate's,
@@ -359,10 +338,7 @@ const conflictText = (
 ): string =>
   [
     `Not landed: ${conflicts.length === 1 ? "a file" : `${conflicts.length} files`} you changed ${conflicts.length === 1 ? "was" : "were"} changed in ${folder} too since you started, so nothing was written there. Each is below as the folder has it now and as you left it; there is no common version to merge from. Write the version that should land (yours, the folder's, or both merged) and call finish_item again: the folder's version as it stands is what your next landing is read against.`,
-    ...conflicts.map(
-      (each) =>
-        `### ${each.path}\n\nIn ${folder} now:${versionWords(each.yours)}\n\nYours:${versionWords(each.delegate)}`
-    ),
+    folderConflictWords.versions(conflicts, folder),
   ].join("\n\n");
 /**
  * A refused landing's line, its first sentence what failed: the step git was

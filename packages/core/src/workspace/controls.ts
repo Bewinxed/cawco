@@ -22,7 +22,8 @@ import { WIRE_MESSAGE_LIMIT_BYTES } from "../wire";
  * so that session's spawn hands it over to no new generation: the boundary
  * starts once. `at`, when given, cuts the branch at that commit instead
  * ({@link WorkspaceCut}): a retired workspace cut again at the same path for
- * its delegate to go on.
+ * its delegate to go on; a folder's is made again with its carry
+ * ({@link FolderRemake}).
  * Args `[cwd, workspaceId, projectId | null, account | null, at | null, first | null]`;
  * answers {@link WorkspaceCheckout}. Machine-scoped; a git worktree (its
  * repository outside it) is refused, so is a repository with no `origin` and
@@ -59,13 +60,21 @@ export interface WorkspaceFirstSession {
  * away, and, for one whose unlanded work went to a carry as it retired (hub
  * workspaces.ts `settle`), that work. A carry of a build before 2026-12-25
  * names in `commit` where its HEAD built on `branch`; the HEAD it had is in
- * the carry. A folder workspace has no commit: `branch` and `commit` are
- * empty, and the carry holds the files it changed.
+ * the carry.
  */
 export interface WorkspaceCut {
   branch: string;
   carry?: string;
   commit: string;
+}
+
+/**
+ * What a folder workspace is made again with ({@link CONTROL_WORKSPACE_CREATE}'s
+ * `at`): `carry`, the folder on its machine with the files it had changed. It
+ * has no commit to be cut at: it is made of the folder as it is now.
+ */
+export interface FolderRemake {
+  carry: string;
 }
 
 /**
@@ -274,6 +283,12 @@ export interface WorkspaceCheckout {
   boundaryPid: number;
   /** `ws/<id8>` in a repository; empty for a folder. */
   branch: string;
+  /**
+   * A folder workspace made again with its carry: each file put back that the
+   * folder has otherwise since, both versions. Absent when there is none, and
+   * from an agent from before it was read.
+   */
+  conflicts?: WorkspaceConflict[];
   kind: WorkspaceKind;
   /** A cut again: what of its carry could not be put back. Absent when all of it is. */
   left?: CarryLeft[];

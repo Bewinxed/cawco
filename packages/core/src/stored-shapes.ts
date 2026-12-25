@@ -1207,6 +1207,33 @@ const CarryRestoredShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type CarryRestoredOutput = z.output<typeof CarryRestoredShape>;
 
+const ChangeVersionShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({ kind: z.literal("text"), text: z.string() }),
+      z.object({ kind: z.enum(["binary", "large"]), bytes: z.number() }),
+      z.object({ kind: z.literal("link"), target: z.string() }),
+      z.object({ kind: z.enum(["folder", "gone"]) }),
+    ]),
+    "ChangeVersion",
+    "packages/core/src/workspace/controls.ts"
+  )
+);
+export type ChangeVersionOutput = z.output<typeof ChangeVersionShape>;
+
+const WorkspaceConflictShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      delegate: ChangeVersionShape.unwrap(),
+      path: z.string(),
+      yours: ChangeVersionShape.unwrap(),
+    }),
+    "WorkspaceConflict",
+    "packages/core/src/workspace/controls.ts"
+  )
+);
+export type WorkspaceConflictOutput = z.output<typeof WorkspaceConflictShape>;
+
 const CheckoutMoveShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.union([
@@ -1220,6 +1247,7 @@ const CheckoutMoveShape = /* @__PURE__ */ builtOnUse(() =>
       }),
       z.object({
         carry: z.string().optional(),
+        conflicts: z.array(WorkspaceConflictShape.unwrap()).optional(),
         folder: z.string(),
         kind: z.literal("remade"),
         left: z.array(CarryLeftShape.unwrap()).optional(),
@@ -7855,33 +7883,6 @@ const WorkInFlightShape = /* @__PURE__ */ builtOnUse(() =>
 export const WorkInFlightSchema = WorkInFlightShape;
 export type WorkInFlightOutput = z.output<typeof WorkInFlightShape>;
 
-const ChangeVersionShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.union([
-      z.object({ kind: z.literal("text"), text: z.string() }),
-      z.object({ kind: z.enum(["binary", "large"]), bytes: z.number() }),
-      z.object({ kind: z.literal("link"), target: z.string() }),
-      z.object({ kind: z.enum(["folder", "gone"]) }),
-    ]),
-    "ChangeVersion",
-    "packages/core/src/workspace/controls.ts"
-  )
-);
-export type ChangeVersionOutput = z.output<typeof ChangeVersionShape>;
-
-const WorkspaceConflictShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({
-      delegate: ChangeVersionShape.unwrap(),
-      path: z.string(),
-      yours: ChangeVersionShape.unwrap(),
-    }),
-    "WorkspaceConflict",
-    "packages/core/src/workspace/controls.ts"
-  )
-);
-export type WorkspaceConflictOutput = z.output<typeof WorkspaceConflictShape>;
-
 const WorkspaceAppliedShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -7965,6 +7966,7 @@ const WorkspaceCheckoutShape = /* @__PURE__ */ builtOnUse(() =>
       base: z.string(),
       boundaryPid: z.number(),
       branch: z.string(),
+      conflicts: z.array(WorkspaceConflictShape.unwrap()).optional(),
       kind: WorkspaceKindShape.unwrap(),
       left: z.array(CarryLeftShape.unwrap()).optional(),
       path: z.string(),

@@ -1975,11 +1975,12 @@ export const workspaces = sqliteTable(
      * again there for its delegate to go on, and one with none is not cut
      * again (workspaces.ts `recuttable`). Its head names the carry that holds
      * what `origin`'s base would not bring back (core `WorkspaceCut`), its
-     * unlanded work too when that went to a carry; a folder workspace's has
-     * that alone, its branch and commit empty. Null until
+     * unlanded work too when that went to a carry. Null until
      * it retires. Its branch, its commit and its carry (core `WorkspaceCut`):
      * the branch and commit null together; the carry null for one with
-     * none (workspaces.ts `headOf`).
+     * none (project-work.ts `headOf`). A folder workspace's is its carry
+     * alone, its branch and commit null, or empty in a row of before
+     * 2026-12-26 (project-work.ts `remakeOf`).
      */
     headBranch: text("head_branch"),
     headCommit: text("head_commit"),

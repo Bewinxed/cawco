@@ -2488,28 +2488,90 @@ const changedInFolder = async (layer: Layer, rel: string): Promise<boolean> => {
   return !sameEntry(now, then);
 };
 
-/** Each path of `changes` that F changed too since the start, with both versions. */
+/**
+ * What F changed since the delegate's start of what a change at `rel` takes
+ * away: `rel` itself ({@link changedInFolder}), or, where F has a folder
+ * there, each path in it, which goes with the folder when the delegate
+ * deleted it or put a file in its place.
+ */
+const changedAt = async (layer: Layer, rel: string): Promise<string[]> => {
+  if (await changedInFolder(layer, rel)) {
+    return [rel];
+  }
+  if (!(await entryIn(layer.folder, rel))?.isDirectory()) {
+    return [];
+  }
+  const inside: string[] = [];
+  for (const name of await readdir(join(layer.folder, rel))) {
+    const path = join(rel, name);
+    const under = await changedAt(layer, path);
+    inside.push(...under);
+    if (under.length === 0 && (await isMovedIn(layer, path))) {
+      inside.push(path);
+    }
+  }
+  return inside;
+};
+
+/**
+ * Whether F's `rel` is a folder moved there since the delegate's start, on
+ * Linux, where the files in it keep their own ctimes and none says so: the
+ * folder's is past the start and nothing in it explains that. One a file was
+ * taken from reads the same, and is shown once.
+ */
+const isMovedIn = async (layer: Layer, rel: string): Promise<boolean> => {
+  const info = await entryIn(layer.folder, rel);
+  if (
+    layer.form !== "overlay" ||
+    !info?.isDirectory() ||
+    info.ctimeMs <= layer.started ||
+    layer.seen?.[rel] === info.ctimeMs
+  ) {
+    return false;
+  }
+  const names = await readdir(join(layer.folder, rel));
+  const inside = await Promise.all(
+    names.map((name) => entryIn(layer.folder, join(rel, name)))
+  );
+  return !inside.some((one) => one && one.ctimeMs > layer.started);
+};
+
+/** Each path of `changes`, or in a folder one of them takes away ({@link changedAt}), that F changed too since the start, with both versions. */
 const conflictsOf = async (
   layer: Layer,
   changes: readonly ChangedPath[]
 ): Promise<WorkspaceConflict[]> => {
   const found = await Promise.all(
-    changes.map(async (change): Promise<WorkspaceConflict | undefined> => {
-      if (!(await changedInFolder(layer, change.path))) {
-        return;
-      }
-      const [yours, theirs] = await Promise.all([
-        heldAt(layer.folder, change.path).then((isThere) =>
-          versionOf(isThere ? join(layer.folder, change.path) : undefined)
-        ),
-        change.change === "delete"
-          ? Promise.resolve<ChangeVersion>({ kind: "gone" })
-          : versionOf(delegateFile(layer, change.path)),
-      ]);
-      return { path: change.path, yours, delegate: theirs };
+    changes.map(async (change) => {
+      const paths = await changedAt(layer, change.path);
+      return await Promise.all(
+        paths.map(async (path): Promise<WorkspaceConflict> => {
+          const [yours, theirs] = await Promise.all([
+            heldAt(layer.folder, path).then((isThere) =>
+              versionOf(isThere ? join(layer.folder, path) : undefined)
+            ),
+            change.change === "delete" || path !== change.path
+              ? Promise.resolve<ChangeVersion>({ kind: "gone" })
+              : versionOf(delegateFile(layer, path)),
+          ]);
+          return { path, yours, delegate: theirs };
+        })
+      );
     })
   );
-  return found.filter((each): each is WorkspaceConflict => each !== undefined);
+  return found.flat();
+};
+
+/**
+ * Workspace `id`'s conflicts with F as it is now, none of them noted
+ * ({@link noteSeen}): told as it is made again, each still holds off the
+ * next landing until that has shown it.
+ */
+export const conflictsIn = async (id: string): Promise<WorkspaceConflict[]> => {
+  const layer = await readLayer(id);
+  return layer
+    ? await conflictsOf(layer, (await changeSetOf(id, layer)).changed)
+    : [];
 };
 
 /**
@@ -2663,16 +2725,28 @@ export const applyChanges = async (
       await makeFolder(join(layer.folder, each.path));
     });
   }
+  // F's ctime at each path as this landing wrote it: past the start the next
+  // conflict scan reads from, and no change of anyone else's.
+  const seen: Record<string, number> = {};
   for (const each of writes) {
-    await land(each, () => putOne(layer, each.path));
+    await land(each, async () => {
+      await putOne(layer, each.path);
+      const info = await entryIn(layer.folder, each.path);
+      if (info) {
+        seen[each.path] = info.ctimeMs;
+      }
+    });
   }
   for (const each of deletes) {
     await land(each, () => removeTree(join(layer.folder, each.path)));
   }
   await landedInBase(layer, landed);
-  // F's paths it just wrote are past the old start: the next conflict scan
-  // reads from this landing on.
-  await writeLayer(id, { ...layer, started: landedAt });
+  // The next conflict scan reads from this landing on.
+  await writeLayer(id, {
+    ...layer,
+    started: landedAt,
+    ...(layer.form === "overlay" ? { seen } : {}),
+  });
   return { applied: landed.length, conflicts: [], refused };
 };
 

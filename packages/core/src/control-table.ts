@@ -187,6 +187,7 @@ import type { TranscriptWindow } from "./transcript-types";
 import type {
   FolderLook,
   FolderLookAsk,
+  FolderRemake,
   FolderRemoved,
   FolderState,
   HostScratchAsk,
@@ -624,7 +625,7 @@ interface ControlTable {
       workspaceId: string,
       projectId?: string | null,
       account?: string | null,
-      at?: WorkspaceCut | null,
+      at?: WorkspaceCut | FolderRemake | null,
       first?: WorkspaceFirstSession | null,
     ],
     WorkspaceCheckout

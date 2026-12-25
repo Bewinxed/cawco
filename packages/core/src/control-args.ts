@@ -528,7 +528,12 @@ const SCHEMAS = {
     text,
     maybe(text),
     maybe(text),
-    maybe(object({ branch: text, carry: optional(text), commit })),
+    maybe(
+      union([
+        object({ branch: text, carry: optional(text), commit }),
+        object({ carry: named }),
+      ])
+    ),
     maybe(
       object({
         harness: picklist(HARNESSES),

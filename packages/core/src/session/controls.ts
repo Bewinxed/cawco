@@ -4,6 +4,7 @@ import type { HarnessKind } from "../harness/kinds";
 import type { SessionCustody } from "../protocol";
 import type { WorkKept } from "../session-messages";
 import type { WindowAsk } from "../transcript-types";
+import { controlWords } from "../words/controls";
 
 /**
  * The neutral names the `control` verb understands for a *live session*.
@@ -625,3 +626,12 @@ export const unknownControlWords = (method: string): string =>
 /** Whether `error` is a machine's answer that it has no function for control `method` ({@link unknownControlWords}). */
 export const knowsNotControl = (error: unknown, method: string): boolean =>
   error instanceof Error && error.message.includes(unknownControlWords(method));
+
+/**
+ * Whether `error` is a machine's answer that the arguments `method` came with
+ * are not its own, so nothing ran ({@link controlWords} `argumentsRefused`):
+ * what an agent from before an argument had a shape says of that shape.
+ */
+export const refusesArguments = (error: unknown, method: string): boolean =>
+  error instanceof Error &&
+  error.message.includes(controlWords.notItsArguments(method));

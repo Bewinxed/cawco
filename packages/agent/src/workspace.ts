@@ -74,10 +74,12 @@ import {
 import { WorkspaceArchivedSchema } from "@cawco/core/stored-shapes";
 import { carryWords } from "@cawco/core/words/carry";
 import { cutShort } from "@cawco/core/words/helpers";
+import { workWords } from "@cawco/core/words/work";
 import { heldWords, holdingWords } from "@cawco/core/words/workspace-holding";
 import type {
   CarryLeft,
   ChangedPath,
+  FolderRemake,
   OutputsListed,
   WorkspaceApplied,
   WorkspaceArchive,
@@ -967,8 +969,10 @@ const storesReady = async (id: string, waiting: () => void): Promise<void> => {
  * `projectId` this agent holds into a copy of its own (session.ts
  * `placeClone`) before the boundary starts; a Linux view takes none, since
  * its path is the person's folder, which shows through it with the rows its
- * own place has. `at` ({@link WorkspaceCut}) makes a retired workspace
- * again, a clone at the commit its HEAD was on when it retired.
+ * own place has. `at` makes a retired workspace again: a clone at the commit
+ * its HEAD was on when it retired ({@link WorkspaceCut}), a folder's with the
+ * files it had changed ({@link FolderRemake}), refused when its folder is a
+ * repository now: a clone could take none of them.
  */
 export const createWorkspace = async (
   {
@@ -984,7 +988,6 @@ export const createWorkspace = async (
 ): Promise<WorkspaceCheckout> => {
   // What this machine lacks first, before the folder is read at all.
   refuseShortOfWorkspace();
-  const cut = at ?? undefined;
   const asked: CreateAsked = {
     account: account ?? null,
     first: first ?? null,
@@ -994,9 +997,15 @@ export const createWorkspace = async (
   };
   await unfinishedCleared;
   const found = await kindAt(dir);
-  return found.kind === "repo"
-    ? await cutClone(id, found.folder, cut, asked)
-    : await makeFolderLayer(id, found.folder, cut, asked);
+  if (found.kind === "folder") {
+    return await makeFolderLayer(id, found.folder, at ?? undefined, asked);
+  }
+  if (at && !("commit" in at)) {
+    throw new Error(
+      workWords.notMadeAgain(shortId(id), found.folder, at.carry)
+    );
+  }
+  return await cutClone(id, found.folder, at ?? undefined, asked);
 };
 
 /** `path` at its real path, links followed; as given when it does not exist. */
@@ -1221,13 +1230,14 @@ const cutClone = async (
  * set (layer.ts `applyChanges`). What the workspace already has is cleared
  * first, or refuses it ({@link clearStaleLayer}). Made again with a carry
  * (`cut`), the files it had changed are put in it (carry-back.ts
- * `putChangesBack`). The layer is recorded unmade before anything of it is
+ * `putChangesBack`), and each the folder has otherwise since is answered with
+ * both versions. The layer is recorded unmade before anything of it is
  * made, and made once it is whole.
  */
 const makeFolderLayer = async (
   id: string,
   folder: string,
-  cut: WorkspaceCut | undefined,
+  cut: WorkspaceCut | FolderRemake | undefined,
   { account, first, gettingStores, placeRows, projectId }: CreateAsked
 ): Promise<WorkspaceCheckout> => {
   const path =
@@ -1256,10 +1266,7 @@ const makeFolderLayer = async (
     }
     await storesReady(id, gettingStores);
     const boundary = await ensureBoundary(workspace);
-    const there = carry && (await lstat(carry).catch(unlessGone(undefined)));
-    const left =
-      carry &&
-      (there ? await putChangesBack(workspace, carry) : [carryGone(carry)]);
+    const back = carry ? await filesBack(workspace, carry) : undefined;
     await markMade(id);
     await rm(answerFile(id), { force: true });
     console.info(
@@ -1274,7 +1281,8 @@ const makeFolderLayer = async (
       boundaryPid: boundary.pid,
       tmp: workspaceScratchDir(id),
       // Said even when nothing is left: what an agent from before this never says.
-      ...(left ? { left } : {}),
+      ...(back ? { left: back.left } : {}),
+      ...(back?.conflicts.length ? { conflicts: back.conflicts } : {}),
     };
   } catch (error) {
     await archiveWorkspace({
@@ -1285,6 +1293,15 @@ const makeFolderLayer = async (
     throw error;
   }
 };
+
+/** What a folder workspace's `carry` holds put in it (carry-back.ts `putChangesBack`), or that someone deleted it. */
+const filesBack = async (
+  workspace: WorkspaceRef,
+  carry: string
+): ReturnType<typeof putChangesBack> =>
+  (await lstat(carry).catch(unlessGone(undefined)))
+    ? await putChangesBack(workspace, carry)
+    : { conflicts: [], left: [carryGone(carry)] };
 
 /**
  * The carry `folder` names for workspace `id` made again: one of this
