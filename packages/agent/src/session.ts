@@ -3829,9 +3829,19 @@ export class SessionSupervisor {
           })(),
         });
       },
-      // Refused for good (its boundary hook, its credential): no longer one
-      // this daemon carries, from now, not once its `Query` has closed. A
-      // beat that still listed it read it running again over its failure.
+      leaves: async () => {
+        const { session } = holder;
+        const takes = session && (await this.#kept.takes(instanceId, session));
+        return async () => {
+          if (takes) {
+            await this.#keep(instanceId, takes, "restarted");
+          }
+        };
+      },
+      // Refused for good (its boundary hook, its credential, rules it did not
+      // take), its process reaped: no longer one this daemon carries, from
+      // now, not once its `Query` has closed. A beat that still listed it
+      // read it running again over its failure.
       refused: (error) => {
         const { session } = holder;
         if (session && this.#live.sessions.get(instanceId) === session) {

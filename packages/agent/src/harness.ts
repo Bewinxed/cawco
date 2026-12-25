@@ -195,6 +195,12 @@ export interface HarnessContext {
    */
   keeperRefused: (error: KeeperRefused) => void;
   /**
+   * What the session left running that can go on without its process, read
+   * now; the answered call has it go on (kept-jobs.ts), for a process that is
+   * ended next.
+   */
+  leaves?: () => Promise<() => Promise<void>>;
+  /**
    * Which line of a sessiond ring the frame about to be emitted came from
    * (design §7): supplied by the supervisor, read by an adapter reading such
    * a ring. Absent where no ring is read (pi's host, which writes to no
