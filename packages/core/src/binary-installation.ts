@@ -129,7 +129,7 @@ const TrialMarkerSchema = z.object({
   dbPath: z.string().optional(),
   /** A rollback has put the database copy in place: a resumed one does not do it again over the previous build's writes. */
   dbRestored: z.boolean().optional(),
-  /** Unix seconds by which the build must be healthy, or it is rolled back. A migration moves it. */
+  /** Unix seconds by which the build must be healthy, or it is rolled back. A migration moves it, a sleep, the hold's start and the first break in it (cli binary-apply.ts `TrialWatch`). */
   decideBy: z.number().optional(),
   /**
    * Written before either is carried out, so a decider that resumes finishes
