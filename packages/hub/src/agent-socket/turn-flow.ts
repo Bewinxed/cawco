@@ -56,6 +56,7 @@ export type TurnFlowContext = TurnEndedContext &
     | "sessionItems"
     | "lastRequestContext"
     | "launchSettled"
+    | "lifecycle"
     | "limitAnswerFailed"
     | "limitRefused"
     | "machineName"
@@ -824,6 +825,7 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
         ctx.db.markInstanceLive(message.instanceId);
         return "continue";
       }
+      ctx.lifecycle.heardGone(process.id, ctx.processGeneration(process));
       // Its account was signed out as it started (`grantLaunch` refused it).
       if (ctx.holdSignedOut(process.id)) {
         return "continue";
