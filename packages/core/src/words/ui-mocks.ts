@@ -59,16 +59,3 @@ export const uiMocksWords = {
   /** The log's line on a tree given them. */
   placed: (files: number) => `${count(files)} put in place`,
 };
-
-/** What an agent reads of a states file at the wrong one of its two places (agent states-place.ts). */
-export const statesPlaceWords = {
-  /** `tracked`: whether the project keeps its states files in git. */
-  misplaced: (file: string, to: string, tracked: boolean) =>
-    `${file} is in the wrong place: ${
-      tracked
-        ? "this project keeps its states files in git, beside their components"
-        : "this project's git holds no states file, so CawCo keeps them in `.cawco/ui-mocks`"
-    }. Move it to ${to}, with the helpers only it uses, then call again.`,
-  twice: (beside: string, mock: string, keep: string) =>
-    `${beside} and ${mock} are one states file in two places. Keep ${keep}, remove the other, then call again.`,
-};

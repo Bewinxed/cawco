@@ -244,9 +244,7 @@ export const artifactCreate = {
         z.array(z.string().min(1).regex(STATES_ENTRY)).min(1),
       ])
       .optional()
-      .describe(
-        "Each story they judge, `path:Story`; whole with reading. A states file stands beside its component where the project's git tracks them, else under the toolchain root's `.cawco/ui-mocks` at that same path."
-      ),
+      .describe("Each story they judge, `path:Story`; whole with reading."),
     ...canvasFields,
     directions: designDirections.describe(
       "Two or more directions of one design: each the `args` it sets over the one states file in `file`, so the graph flips between them in place; an `answer` each where the difference lives inside one UI, which they pick by using it; a states file each only where they differ in code; a page each for a design folder. Their pick is artifact_read's `picked`."
