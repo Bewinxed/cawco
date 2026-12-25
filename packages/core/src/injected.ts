@@ -34,6 +34,7 @@ import { shortId, shortSha } from "./short-id";
 import { unhandled } from "./unhandled";
 import { carryWords } from "./words/carry";
 import { folderConflictWords } from "./words/folder-conflict";
+import { folderViewWords } from "./words/folder-view";
 import { workWords } from "./words/work";
 import {
   type CarryLeft,
@@ -522,8 +523,8 @@ const cloneWords = ({ asked, path, repoRoot }: WorkspacePlace): string =>
 /** Where a folder's copy is, in its opening's words. */
 const copyWords = ({ path, repoRoot }: WorkspacePlace): string =>
   path === repoRoot
-    ? `You work in your own private view of ${repoRoot} (your current directory, at its real path): you see the folder live, every file as it is there until you write it, and everything you write stays yours until it lands; nothing you do writes the folder itself.`
-    : `You work in your own copy of ${repoRoot} (your current directory, ${path}): the folder as it was when you started, with what it held untracked (its .env, its installed dependencies). Paths under ${repoRoot} in this brief mean the same path in your copy.`;
+    ? `You work in your own private view of ${repoRoot} (your current directory, at its real path): everything you write stays yours until it lands, and nothing you do writes the folder itself. ${folderViewWords.view}`
+    : `You work in your own copy of ${repoRoot} (your current directory, ${path}): the folder as it was when you started, with what it held untracked (its .env, its installed dependencies). ${folderViewWords.copy} Paths under ${repoRoot} in this brief mean the same path in your copy.`;
 
 /**
  * How a folder workspace lands: its change set goes into the folder after

@@ -3,7 +3,7 @@
  * ({@link kindAt}): a git repository's is a clone of its own (`./clone`) at
  * `~/.worktrees/<repo>-<id8>` on its own branch from `origin`'s default
  * branch, which lands by git; any other folder's is its layer (`./layer`: a
- * live view with private writes on Linux, an APFS clone on macOS), which
+ * view of it with private writes on Linux, an APFS clone on macOS), which
  * lands by its change set. The hub owns the workspace record; the machine
  * makes the copy, runs its boundary while something holds it (a session
  * attached, a live work item, a preview, a command: boundary/holding.ts `liveWhy`)

@@ -33,7 +33,13 @@ import { discoverHub, findExistingHub, type Hub } from "./discover";
 import { ownerRead } from "./owner";
 import { pairingOff } from "./pairing";
 import { isServiceAction, SERVICE_ACTIONS, service } from "./service";
-import { callTool, listTools, sessionOf, toolDoor } from "./tools";
+import {
+  callTool,
+  listTools,
+  refreshFolder,
+  sessionOf,
+  toolDoor,
+} from "./tools";
 
 /** Reported by `--version`; keep in sync with package.json. */
 /**
@@ -77,6 +83,8 @@ Usage
                                           the words, and fails when the tool has none
                                           (session: --session or CAWCO_INSTANCE_ID;
                                           credential: CAWCO_SESSION_CREDENTIAL)
+  cawco refresh                           in a delegate's workspace: read its view of its
+                                          folder again, as the folder is now
   cawco connections set-key <name> [--hub <url>]
                                           give a connection its key: typed unseen, or
                                           piped (pbpaste | cawco connections set-key x)
@@ -1116,6 +1124,9 @@ const run = async (argv: string[]): Promise<number> => {
     case "tools":
     case "tool":
       return runTool(args);
+    case "refresh":
+      console.log(await refreshFolder());
+      return 0;
     case "git-credential":
       return gitCredential(args);
     case "claude-settings":

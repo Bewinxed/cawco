@@ -8,7 +8,7 @@
  * its own; the folder (`F`) is never written until its change set lands
  * (folder-landing.ts), by the agent on its machine, outside every wall.
  *
- * - Linux, `overlay`: the delegate sees F at its real path, live, through a
+ * - Linux, `overlay`: the delegate sees F at its real path, through a
  *   kernel overlay whose lower layer is F itself, over a tmpfs of CawCo's
  *   stand-ins made in the view ({@link standInsOf}), and whose upper and
  *   work dirs are the workspace's own, on disk under its state dir
@@ -26,8 +26,16 @@
  *   copying layers"). Each real filesystem mounted under F gets an overlay
  *   of its own at its mount point; pseudo filesystems (proc, a tmpfs) are
  *   the host's, and so are CawCo's and the harnesses' own homes when F holds
- *   them ({@link PASSTHROUGH}). The delegate sees the person's edits to a
- *   file until it writes that file; from then on the file is its own.
+ *   them ({@link PASSTHROUGH}). A file the
+ *   delegate wrote is its own from then on; every other is F's, as the
+ *   overlay last looked its name up. What is written into a file in place
+ *   shows at once, and so does what a folder lists. But the kernel keeps
+ *   each name an overlay looked up, and asks an ordinary filesystem under it
+ *   no more ("If the underlying filesystem is changed, the behavior of the
+ *   overlay is undefined", overlayfs.rst): a file made after its name was
+ *   not found stays not found, and one saved by a rename, as most editors
+ *   save, stays the file before. So the names are let go at each message and
+ *   when the delegate asks ({@link freshenView}).
  * - macOS, `copy`: an APFS clone of F at the workspace's path
  *   (`~/.worktrees/<name>-<id8>`, clonefile(2), tree-clone.ts), and a second one,
  *   the base, in its state dir: what F was at the start, which the change set
@@ -630,7 +638,9 @@ type ViewMount =
       upper: string;
       work: string;
     }
-  | { bind: string };
+  | { bind: string }
+  /** The overlay mounted at this path, its looked-up names let go ({@link freshenView}). */
+  | { fresh: string };
 
 /**
  * Where one overlay of a view mounts its stand-ins layer: beside its upper
@@ -1123,8 +1133,9 @@ const SYSCALLS: Readonly<
  * pid, then the namespaces it joins (`user`, when the view's is not the
  * agent's own, then `mnt`). Its stdin: the plan as NUL-separated words,
  * `overlay AT STAND-INS UPPER WORK N` and its N stand-ins as `KIND MODE
- * PATH TEXT` each ({@link StandIn}, MODE in octal, PATH in the layer), or
- * `bind PATH`. First each overlay's stand-ins layer is made: a tmpfs
+ * PATH TEXT` each ({@link StandIn}, MODE in octal, PATH in the layer),
+ * `bind PATH`, or `fresh PATH`, the mount there remounted as it is
+ * ({@link freshenView}). First each overlay's stand-ins layer is made: a tmpfs
  * mounted at STAND-INS in the view and filled ({@link standInsOf}). Then
  * every source is opened
  * (`O_PATH`) in the view before the first mount and named by its
@@ -1138,7 +1149,7 @@ const MOUNTER = String.raw`
 use strict; use warnings; use POSIX ();
 my ($setns, $mount, $pid, @join) = @ARGV;
 my %flag = (user => 0x1000_0000, mnt => 0x0002_0000);
-my ($O_PATH, $O_CLOEXEC, $MS_BIND, $MS_REC) = (0x20_0000, 0x8_0000, 4096, 16_384);
+my ($O_PATH, $O_CLOEXEC, $MS_REMOUNT, $MS_BIND, $MS_REC) = (0x20_0000, 0x8_0000, 32, 4096, 16_384);
 local $/ = "\0";
 my @word = map { chomp; $_ } <STDIN>;
 my @plan;
@@ -1185,7 +1196,9 @@ my $source = sub {
 };
 my @call = map {
   my ($kind, $at, $under, $upper, $work) = @$_;
-  $kind eq "overlay"
+  $kind eq "fresh"
+    ? [$kind, $at, 0, $at, 0, $MS_REMOUNT, 0]
+    : $kind eq "overlay"
     ? [$kind, $at, "overlay", $at, "overlay", 0, "lowerdir=" . $source->($at) . ":" . $source->($under) . ",upperdir=" . $source->($upper) . ",workdir=" . $source->($work) . ",userxattr"]
     : [$kind, $at, $source->($at), $at, 0, $MS_BIND | $MS_REC, 0];
 } @plan;
@@ -1207,16 +1220,17 @@ const kernelBelowFloor = (): boolean => {
 };
 
 /** The mounter's one line for a refused mount ({@link MOUNTER}). */
-const REFUSED = /^(\d+) (overlay|bind|tmpfs) (.+)$/u;
+const REFUSED = /^(\d+) (overlay|bind|tmpfs|fresh) (.+)$/u;
 
 /** What the mounter mounts, as {@link REFUSED} names it. */
-const MountKindSchema = z.enum(["overlay", "bind", "tmpfs"]);
+const MountKindSchema = z.enum(["overlay", "bind", "tmpfs", "fresh"]);
 type MountKind = z.infer<typeof MountKindSchema>;
 
 const MOUNT_WORDS: Readonly<Record<MountKind, string>> = {
   overlay: "an overlay",
   bind: "a bind",
   tmpfs: "a tmpfs",
+  fresh: "the overlay as it is, again,",
 };
 
 /** A file's text, or "" where it cannot be read: an unread file names no fact. */
@@ -1292,6 +1306,30 @@ const refusal = (at: string, code: number, kind: MountKind): string => {
   return `${at} could not be mounted in the view: ${call}.`;
 };
 
+/** One mount as the mounter reads it ({@link MOUNTER}). */
+const mountWords = (mount: ViewMount): string[] => {
+  if ("bind" in mount) {
+    return ["bind", mount.bind];
+  }
+  if ("fresh" in mount) {
+    return ["fresh", mount.fresh];
+  }
+  return [
+    "overlay",
+    mount.overlay,
+    mount.standIns,
+    mount.upper,
+    mount.work,
+    String(mount.standInsMade.length),
+    ...mount.standInsMade.flatMap((standIn) => [
+      standIn.kind,
+      standIn.mode.toString(8),
+      standIn.path,
+      standIn.text,
+    ]),
+  ];
+};
+
 /**
  * `mounts` made in the view `record` names, by the mounter
  * ({@link MOUNTER}) joined to its holder: the process inside the view that
@@ -1311,24 +1349,7 @@ const mountView = Effect.fnUntraced(function* (
   if (!numbers) {
     return `CawCo mounts a view on x86_64 and aarch64 only, and this machine is ${process.arch}`;
   }
-  const words = mounts.flatMap((mount) =>
-    "bind" in mount
-      ? ["bind", mount.bind]
-      : [
-          "overlay",
-          mount.overlay,
-          mount.standIns,
-          mount.upper,
-          mount.work,
-          String(mount.standInsMade.length),
-          ...mount.standInsMade.flatMap((standIn) => [
-            standIn.kind,
-            standIn.mode.toString(8),
-            standIn.path,
-            standIn.text,
-          ]),
-        ]
-  );
+  const words = mounts.flatMap(mountWords);
   // Killed if the start is let go before it exits.
   const [code, said, failed] = yield* Effect.acquireUseRelease(
     Effect.sync(() =>
@@ -1376,6 +1397,46 @@ const mountView = Effect.fnUntraced(function* (
   }
   return failed.trim() || `the mounter exited ${code}`;
 });
+
+/** How long {@link freshenView} waits for its remounts: a file system that answers none holds up no message. */
+const FRESHEN_MS = VIEW_START_MS;
+
+/**
+ * Workspace `id`'s view of its folder read again: each overlay of it
+ * remounted as it is, by the mounter ({@link MOUNTER}), which lets go of
+ * every name the kernel keeps for it that nothing is using (fs/super.c
+ * `reconfigure_super` calls `shrink_dcache_sb`, on every kernel from
+ * {@link USERNS_OVERLAY} on, and overlayfs ignores a remount's options). The
+ * next look at a file is then at F's own as it is. Nothing running there is
+ * disturbed, and what a process holds open stays as it has it. Answers false
+ * when the workspace has no such view, or it isn't running: one started
+ * later starts fresh. Throws, with why, when it could not be.
+ */
+export const freshenView = async (id: string): Promise<boolean> => {
+  const layer = layerSync(id);
+  const view = layer?.form === "overlay" ? viewMember(id) : undefined;
+  if (!(layer && view)) {
+    return false;
+  }
+  // The promise edge of the remounts.
+  const said = await runPromise(
+    mountView(
+      view,
+      (layer.mounts ?? []).map(({ at }) => ({ fresh: at })),
+      { ...hostEnvironment(), PATH: trustedPath() },
+      systemProgram("perl")
+    ).pipe(
+      Effect.timeoutOrElse({
+        duration: FRESHEN_MS,
+        orElse: () => Effect.succeed(`no answer within ${FRESHEN_MS / 1000} s`),
+      })
+    )
+  );
+  if (said !== undefined) {
+    throw new Error(said);
+  }
+  return true;
+};
 
 /**
  * Moves into its first word, inside the view, and runs the rest in place of

@@ -10,6 +10,10 @@
  * credential passed through, so the hub resolves the session and its role as
  * it does over MCP. Anything else is answered 403. The executor names the
  * socket to every command (`CAWCO_TOOL_SOCKET`).
+ *
+ * One more is the agent's own: `POST` {@link REFRESH_ROUTE} (`cawco
+ * refresh`), the workspace's view of its folder read again (layer.ts
+ * `freshenView`).
  */
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -21,9 +25,12 @@ import {
   workspaceDoorDir,
 } from "@cawco/core/paths/workspace";
 import { ownSocketRoot } from "@cawco/core/socket-root";
+import { folderViewWords } from "@cawco/core/words/folder-view";
+import { REFRESH_ROUTE } from "@cawco/core/workspace/controls";
 import { Effect, Exit, Scope } from "effect";
 import { runPromise, runSync } from "./daemon-runtime";
 import { harnessMcpUrl } from "./delegation";
+import { freshenView } from "./layer";
 import { fromPromise } from "./rejected";
 
 /** A workspace's door socket. */
@@ -70,9 +77,30 @@ const refused = (): Response =>
     { status: 403 }
   );
 
-/** What the door forwards: the request as the hub's route takes it, or nothing. */
-const forward = async (request: Request): Promise<Response> => {
+/** Workspace `id`'s view of its folder read again, in words. */
+const refresh = async (id: string): Promise<Response> => {
+  try {
+    return new Response(
+      (await freshenView(id))
+        ? folderViewWords.refreshed
+        : folderViewWords.nothing
+    );
+  } catch (error) {
+    return new Response(
+      folderViewWords.failed(
+        error instanceof Error ? error.message : String(error)
+      ),
+      { status: 500 }
+    );
+  }
+};
+
+/** What workspace `id`'s door answers: its own route, a request forwarded as the hub's route takes it, or nothing. */
+const forward = async (id: string, request: Request): Promise<Response> => {
   const url = new URL(request.url);
+  if (request.method === "POST" && url.pathname === REFRESH_ROUTE) {
+    return await refresh(id);
+  }
   const lists =
     request.method === "GET" && url.pathname === "/api/delegation/tools";
   const calls = request.method === "POST" && CALL.test(url.pathname);
@@ -104,7 +132,7 @@ const doors = new Map<string, Scope.Closeable>();
 const turns = makeKeyedLock<string>();
 
 /** Workspace `id`'s door served at `path`, in the scope it is opened in. */
-const serveDoor = (path: string) =>
+const serveDoor = (id: string, path: string) =>
   Effect.acquireRelease(
     Effect.try({
       try: () =>
@@ -118,7 +146,7 @@ const serveDoor = (path: string) =>
           // servers alone, so it goes in untyped.
           ...NO_IDLE_LIMIT,
           fetch: (request) =>
-            forward(request).catch(
+            forward(id, request).catch(
               (error: unknown) =>
                 new Response(
                   `cawco: the hub's tools could not be reached: ${error instanceof Error ? error.message : String(error)}\n`,
@@ -155,7 +183,7 @@ export const openToolDoor = (id: string): Promise<string> => {
     const scope = runSync(Scope.make());
     // The promise edge of `serveDoor`, in the door's own scope.
     await runPromise(
-      serveDoor(path).pipe(
+      serveDoor(id, path).pipe(
         Scope.provide(scope),
         Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause)))
       )
