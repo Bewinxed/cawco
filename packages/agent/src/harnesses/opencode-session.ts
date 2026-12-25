@@ -176,6 +176,11 @@ import {
   storeOpencodeCredential,
 } from "./opencode-credentials";
 import {
+  ASKED_BY_RULE,
+  CAWCO_DENIES,
+  type OpencodeRule,
+} from "./opencode-rules";
+import {
   codeModeCalls,
   compactBoundary,
   compactionFailure,
@@ -479,13 +484,6 @@ const passedOver = (
   event: V2Event
 ): event is Extract<V2Event, { type: (typeof PASSED_OVER)[number] }> =>
   PASSED_OVER_TYPES.has(event.type);
-
-/** One rule of an OpenCode 2.0 session's permission set. */
-export interface OpencodeRule {
-  action: string;
-  effect: "allow" | "ask" | "deny";
-  resource: string;
-}
 
 /** One permission rule of the session's whole set. */
 const deny = (action: string): OpencodeRule => ({
@@ -1562,13 +1560,16 @@ export class OpencodeSession implements HarnessSession {
 
   /**
    * The whole permission ruleset the session runs on: its starting set's
-   * skills, the tools its role leaves out, its denials, and the MCP servers
-   * it does not reach. The set's allowances go first, so a denial after
-   * them still wins.
+   * skills, the tools no session has, those its role leaves out, its denials,
+   * and the MCP servers it does not reach. The set's allowances go first, so a
+   * denial after them still wins.
    */
   async #rules(): Promise<OpencodeRule[]> {
     return [
-      ...(this.#onlySkills ? skillAllowlist(this.#onlySkills) : []),
+      ...(this.#onlySkills
+        ? skillAllowlist(this.#onlySkills)
+        : [NO_WORKFLOW_SKILLS]),
+      ...CAWCO_DENIES,
       // Absent: a hub from before every spawn carried its row's list, for
       // a session nobody delegated (core `SpawnPayload.mayStart`).
       ...deniedSpawningTools(this.#mayStart ?? [ANY_TYPE]).map(deny),
@@ -2546,10 +2547,16 @@ export class OpencodeSession implements HarnessSession {
     if (asked.source) {
       this.#askedCalls.add(asked.source.id);
     }
-    // OpenCode asks; the daemon is where a session's mode is enforced.
+    // OpenCode asks; the daemon is where a session's mode is enforced. An
+    // ask a rule of the person's (or their organization's policy, `required`)
+    // makes is theirs in every mode but Full Send, which approves what asks.
+    const theirs =
+      asked.message === ASKED_BY_RULE || asked.metadata?.required === true;
     if (
-      autoAllows(this.#permissionMode, "tool") ||
-      (this.#permissionMode === "acceptEdits" && asked.action === "edit")
+      this.#permissionMode === "fullSend" ||
+      (!theirs &&
+        (autoAllows(this.#permissionMode, "tool") ||
+          (this.#permissionMode === "acceptEdits" && asked.action === "edit")))
     ) {
       this.#replyPermission(
         asked.id,

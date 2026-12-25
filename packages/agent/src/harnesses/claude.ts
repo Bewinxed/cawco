@@ -240,6 +240,7 @@ import {
   claudeSignins,
   dirIdentity,
   folderCommands,
+  linkUserLayer,
   probeAccount,
 } from "../accounts";
 import { CLAUDE_NOT_INSTALLED, claudeExecutable } from "../auth";
@@ -487,7 +488,9 @@ const textOf = (value: unknown): string | undefined =>
  * result (`tool_result_meta`'s `permission_decision`, which the SDK does not
  * type; read on 2.1.326, 2.1.337, 2.1.345 and 2.1.358). Its `source` is
  * `config` for a rule, a mode or a check, `hook` for a hook, whose own words
- * the call's row holds, and `user_reject` for the answer to an ask. The
+ * the call's row holds, and `user_reject` for the answer to an ask, which
+ * gives no reason type, and for a rule of the user's own settings that names
+ * the whole command, whose type is `rule` (2.1.358). The
  * `permission_denied` frame leaves out a file tool's refusal (sdk.d.ts
  * `SDKPermissionDeniedMessage`).
  */
@@ -498,14 +501,14 @@ const refusedUnasked = (
   return (Array.isArray(meta) ? meta : []).flatMap((entry: unknown) => {
     const id = textOf(fieldOf(entry, "id"));
     const decision = fieldOf(entry, "permission_decision");
+    const reasonType = textOf(fieldOf(decision, "reason_type"));
     if (
       id === undefined ||
       fieldOf(decision, "decision") !== "reject" ||
-      fieldOf(decision, "source") !== "config"
+      !(fieldOf(decision, "source") === "config" || reasonType === "rule")
     ) {
       return [];
     }
-    const reasonType = textOf(fieldOf(decision, "reason_type"));
     return [{ id, ...(reasonType === undefined ? {} : { reasonType }) }];
   });
 };
@@ -6266,7 +6269,12 @@ class ClaudeHarness implements Harness<"claude"> {
     // No account: the machine's own login, moving into one now.
     const place = { accountId: account ?? null };
     const configDir = sessionConfigDir(place);
-    if (!account) {
+    if (account) {
+      // The person's own settings as they are now, their deny and ask rules
+      // among them: a file they made since the account signed in is linked
+      // here, and a start that can't link them runs nothing.
+      await linkUserLayer(account);
+    } else {
       console.info(
         `[claude] ${ctx.instanceId} runs on this machine's own login, which is moving into account ${asked.homeLoginMove?.accountId}`
       );

@@ -218,9 +218,22 @@ does in every mode, is said to the person: a `CALL_REFUSED` line, built by agent
 `harnesses/refused-call.ts` in the words of core `words/refused-calls.ts`,
 which the hub keeps on the session's row. Claude Code's adapter reads it off the
 call's result (`claude.ts` `#sayRefused`), OpenCode's off a refused call no ask
-was raised for. Codex tells its client nothing of a command a `forbidden` rule
-of a trusted project refuses. A refusal CawCo itself makes (a denied tool, the
+was raised for, its rule named by CawCo's plugin (`opencode-plugin-module.ts`
+`keepOwnRules`). Codex tells its client nothing of a command a `forbidden` rule
+refuses. A refusal CawCo itself makes (a denied tool, the
 workspace's boundary, agy's judge) is in the call's own result.
+
+**The person's own rules.** What a person forbade a harness stays forbidden in
+its CawCo sessions, whatever their mode, and what they said to ask about reaches
+them, in Bypass too (Full Send approves it). Each harness reads its own rules:
+Claude Code the settings linked into its account's dir at each launch
+(`accounts.ts` `linkUserLayer`); OpenCode its configs, read a second time without
+CawCo's own ask, which stands after them (`opencode-own-rules.ts`
+`ownVerdict`); Codex its rules files, kept without their `allow`s in each
+account's home (`codex-home.ts` `keepOwnRules`); pi has no rules, and an
+extension of the person's that blocks a call runs in its sessions. `agy acp`
+reads none of the rules in Antigravity's settings (its issue 1966), so none
+holds in its sessions.
 
 **Always allow.** The card offers it only where the harness remembers this
 very call, and says everything it saves (`grants`, core `standing-grants.ts`,
