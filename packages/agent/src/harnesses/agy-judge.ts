@@ -49,8 +49,8 @@ import { stepWaitWords } from "@cawco/core/words/step-waits";
 import {
   heldInstructions,
   judgeCall,
+  opened,
   type Policy,
-  placed,
   resolveReal,
 } from "@cawco/core/workspace-judge";
 import { Option, Schema } from "effect";
@@ -436,7 +436,7 @@ const refusedOutright = (
 /**
  * The instruction file a write of `kind` would change, when it is one the
  * workspace holds read-only for agy (core workspace-judge.ts
- * `heldInstructions`): any file its `Path` may name (`placed` there), at its
+ * `heldInstructions`): any file its `Path` may name (`opened` there), at its
  * real path, among them.
  */
 const heldFile = (
@@ -456,7 +456,7 @@ const heldFile = (
   const { files } = heldInstructions(policy, AGY.kind);
   let named: string[];
   try {
-    named = placed(path, [cwd], policy.home).map(resolveReal);
+    named = opened(path, { bases: [cwd], home: policy.home }).map(resolveReal);
   } catch {
     // The workspace's judge refuses it, saying what could not be read.
     return;
@@ -536,11 +536,11 @@ const IMAGE_REFERENCES = "ImagePaths";
 /** The path `read_file` reads (core workspace-judge.ts `BUILT_INS.agy`). */
 const READ_PATH = "Path";
 
-/** Whether `path`, read from `cwd`, is `folder` or inside it, by every reading of it (core workspace-judge.ts `placed`). */
+/** Whether `path`, read from `cwd`, is `folder` or inside it, by every reading of it (core workspace-judge.ts `opened`). */
 const inside = (folder: string, cwd: string, path: unknown): boolean =>
   typeof path === "string" &&
   path !== "" &&
-  placed(path, [cwd], homedir()).every((one) => {
+  opened(path, { bases: [cwd], home: homedir() }).every((one) => {
     const from = relative(folder, resolve(one));
     return !(from.startsWith("..") || isAbsolute(from));
   });

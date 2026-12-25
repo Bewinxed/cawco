@@ -1,6 +1,8 @@
 /** Host-only pi turns. This module is absent from the agent process graph. */
 
-import { readFile } from "node:fs/promises";
+import { constants, existsSync, lstatSync } from "node:fs";
+import { access, lstat, mkdir, readFile, writeFile } from "node:fs/promises";
+import { errnoCode } from "@cawco/core/absent";
 import {
   atProviderLimit,
   credentialRefused,
@@ -352,54 +354,182 @@ const sessionBash = (
   return defineTool(bash);
 };
 
+/** Whether pi's lookup, an `lstat` in this process whose `ENOENT` alone means absent, finds something at `path`. */
+const foundByPi = (path: string): boolean => {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (error) {
+    return errnoCode(error) !== "ENOENT";
+  }
+};
+
+/** Holds a call of the pi tool `tool` to the workspace's policy: throws the reason it is refused for, a policy that cannot be read among them. */
+const heldToPolicy = (
+  boundary: Boundary,
+  tool: string,
+  input: unknown,
+  cwd: string
+): void => {
+  let verdict: Verdict;
+  try {
+    verdict = judgeCall(readPolicy(boundary.policy), {
+      harness: "pi",
+      tool,
+      input,
+      cwd,
+    });
+  } catch (error) {
+    verdict = {
+      ok: false,
+      reason: `cawco: ${tool} was refused: the workspace's file policy could not be read (${error instanceof Error ? error.message : String(error)}).`,
+    };
+  }
+  if (!verdict.ok) {
+    throw new Error(verdict.reason);
+  }
+};
+
 /**
- * pi's file tools, each judged by the workspace's policy before it runs: pi
- * runs them in this process, on the host, outside the boundary. A call the
- * policy refuses throws its reason, which pi hands the model as the tool's
- * error; a policy that cannot be read refuses it too. Each replaces the
- * built-in of its name (a custom tool takes a built-in's place in pi's
- * registry, agent-session.js `_refreshToolRegistry`) and leaves which tools
- * are active as it was. The judge runs on the call's own arguments, before
- * pi resolves anything: `find` runs `fd` on the host without its
- * operations, so arguments are the one place all six can be judged.
+ * The operations a run of one of pi's reading tools asks where it would look
+ * with: each place goes to `note`, and nothing is there, so the run goes
+ * through every spelling, opens no file and starts no search.
+ */
+const noting = (note: (place: string) => void) => ({
+  absent: (path: string): Promise<never> => {
+    note(path);
+    return Promise.reject(
+      Object.assign(new Error(`${path} names nothing`), { code: "ENOENT" })
+    );
+  },
+  exists: (path: string): boolean => {
+    note(path);
+    return false;
+  },
+});
+
+/** Every place `run`, a run of the reading tool `tool` on operations that only note, looks at; throws what it threw when it looked nowhere. */
+const lookedAt = async (
+  tool: string,
+  run: (operations: ReturnType<typeof noting>) => Promise<unknown>
+): Promise<string[]> => {
+  const places = new Set<string>();
+  let answer: unknown;
+  try {
+    answer = await run(noting((place) => places.add(place)));
+  } catch (error) {
+    answer = error;
+  }
+  if (places.size > 0) {
+    return [...places];
+  }
+  throw answer instanceof Error
+    ? answer
+    : new Error(`cawco: ${tool} was refused: pi looked nowhere for it.`);
+};
+
+/**
+ * pi's file tools, each held to the workspace's policy: pi runs them in this
+ * process, on the host, outside the boundary. A call the policy refuses
+ * throws its reason, which pi hands the model as the tool's error. Each
+ * replaces the built-in of its name (a custom tool takes a built-in's place
+ * in pi's registry, agent-session.js `_refreshToolRegistry`) and leaves which
+ * tools are active as it was.
+ *
+ * Every call is judged by its arguments before it runs, and again by the
+ * places pi itself makes of them: pi looks for a file under several
+ * spellings, and tells which only through a tool's `operations`. `write` and
+ * `edit` are judged in those, as they touch each place, in pi's own order of
+ * a file's changes. The tools that read first run on operations that only
+ * note where they look ({@link noting}), are judged by each place that has
+ * something at it, and then run on pi's own, which stream a large file and
+ * know an image.
  */
 const boundedFileTools = (
   cwd: string,
   boundary: Boundary
 ): ToolDefinition[] => {
   const judged = <P extends ToolDefinition["parameters"], D, S>(
-    definition: ToolDefinition<P, D, S>
+    definition: ToolDefinition<P, D, S>,
+    asking?: (operations: ReturnType<typeof noting>) => ToolDefinition<P, D, S>
   ) =>
     defineTool<P, D, S>({
       ...definition,
-      execute: (id, params, signal, onUpdate, ctx) => {
-        let verdict: Verdict;
-        try {
-          verdict = judgeCall(readPolicy(boundary.policy), {
-            harness: "pi",
-            tool: definition.name,
-            input: params,
-            cwd: ctx?.cwd || cwd,
-          });
-        } catch (error) {
-          verdict = {
-            ok: false,
-            reason: `cawco: ${definition.name} was refused: the workspace's file policy could not be read (${error instanceof Error ? error.message : String(error)}).`,
-          };
-        }
-        if (!verdict.ok) {
-          throw new Error(verdict.reason);
+      execute: async (id, params, signal, onUpdate, ctx) => {
+        const from = ctx?.cwd || cwd;
+        heldToPolicy(boundary, definition.name, params, from);
+        if (asking) {
+          const looked = await lookedAt(definition.name, (operations) =>
+            asking(operations).execute(id, params, signal, undefined, ctx)
+          );
+          for (const path of looked.filter(foundByPi)) {
+            heldToPolicy(boundary, definition.name, { ...params, path }, from);
+          }
         }
         return definition.execute(id, params, signal, onUpdate, ctx);
       },
     });
+  /** Judges a place `tool` is about to touch. */
+  const touches = (tool: "edit" | "write", path: string): void =>
+    heldToPolicy(boundary, tool, { path }, cwd);
   return [
-    judged(createReadToolDefinition(cwd)),
-    judged(createWriteToolDefinition(cwd)),
-    judged(createEditToolDefinition(cwd)),
-    judged(createLsToolDefinition(cwd)),
-    judged(createFindToolDefinition(cwd)),
-    judged(createGrepToolDefinition(cwd)),
+    judged(createReadToolDefinition(cwd), ({ absent }) =>
+      createReadToolDefinition(cwd, {
+        operations: { access: absent, readFile: absent },
+      })
+    ),
+    judged(
+      createWriteToolDefinition(cwd, {
+        operations: {
+          mkdir: async (dir) => {
+            if (!existsSync(dir)) {
+              touches("write", dir);
+              await mkdir(dir, { recursive: true });
+            }
+          },
+          writeFile: async (path, content) => {
+            touches("write", path);
+            await writeFile(path, content, "utf-8");
+          },
+        },
+      })
+    ),
+    judged(
+      createEditToolDefinition(cwd, {
+        operations: {
+          access: async (path) => {
+            // Absent as pi's own lookup says it, before a word on the place.
+            await lstat(path);
+            touches("edit", path);
+            await access(path, constants.R_OK);
+            await access(path, constants.W_OK);
+          },
+          readFile: async (path) => {
+            touches("edit", path);
+            return await readFile(path);
+          },
+          writeFile: async (path, content) => {
+            touches("edit", path);
+            await writeFile(path, content, "utf-8");
+          },
+        },
+      })
+    ),
+    judged(createLsToolDefinition(cwd), ({ absent, exists }) =>
+      createLsToolDefinition(cwd, {
+        operations: { exists, readdir: absent, stat: absent },
+      })
+    ),
+    judged(createFindToolDefinition(cwd), ({ exists }) =>
+      createFindToolDefinition(cwd, {
+        operations: { exists, glob: () => [] },
+      })
+    ),
+    judged(createGrepToolDefinition(cwd), ({ absent }) =>
+      createGrepToolDefinition(cwd, {
+        operations: { isDirectory: absent },
+      })
+    ),
   ];
 };
 
