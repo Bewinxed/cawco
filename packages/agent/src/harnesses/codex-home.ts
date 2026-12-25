@@ -187,7 +187,7 @@ export const linkFleetSkills = (home: string): Promise<void> =>
  * SQLite dir, and each clone in `untrust` marked untrusted (C-k3).
  *
  * Plugins are off (`[features] plugins`, on by default): each app-server
- * otherwise syncs OpenAI's plugin marketplace as it starts (Codex 0.169.0
+ * otherwise syncs OpenAI's plugin marketplace as it starts (Codex 0.180.0
  * core-plugins `maybe_start_curated_repo_sync_for_config`, gated on
  * `plugins_enabled`), a `git ls-remote https://github.com/openai/plugins.git`
  * from the host, outside any boundary, once per session. CawCo hands Codex

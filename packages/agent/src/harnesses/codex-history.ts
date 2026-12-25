@@ -172,8 +172,8 @@ export const readCodexThread = (
 const turnsOf = async (
   peer: CodexPeer,
   threadId: string
-): Promise<V2.Turn[]> => {
-  const turns: V2.Turn[] = [];
+): Promise<V2.ThreadListTurn[]> => {
+  const turns: V2.ThreadListTurn[] = [];
   let cursor: string | null = null;
   do {
     const page: V2.ThreadTurnsListResponse = await peer.request(
@@ -211,18 +211,18 @@ const entry = (
   ...extra,
 });
 
-const userText = (content: V2.UserInput[]): string =>
+const userText = (content: V2.ThreadListInput[]): string =>
   content
     .flatMap((part) => (part.type === "text" ? [part.text] : []))
     .join("\n");
 
 /** The id a tool item's call goes by, live and stored. */
-export const callId = (item: V2.ThreadItem): string => `${item.id}:call`;
+export const callId = (item: V2.ThreadListItem): string => `${item.id}:call`;
 
 /** A tool item's call and result, as the live stream says them (codex-session.ts). */
 const toolEntries = (
   threadId: string,
-  item: V2.ThreadItem,
+  item: V2.ThreadListItem,
   call: { input: unknown; name: string },
   result: { content: unknown; isError: boolean } | undefined
 ): SessionMessage[] => {
@@ -264,7 +264,7 @@ const toolEntries = (
 /** One item of a thread as its stored entries; `turnEnd` on the turn's last answer. */
 const itemEntries = (
   threadId: string,
-  item: V2.ThreadItem,
+  item: V2.ThreadListItem,
   turnEnd: boolean
 ): SessionMessage[] => {
   if (item.type === "userMessage") {
@@ -326,7 +326,10 @@ const itemEntries = (
 };
 
 /** A turn's items as stored entries, its last answer marked as the turn's end. */
-const turnEntries = (threadId: string, turn: V2.Turn): SessionMessage[] => {
+const turnEntries = (
+  threadId: string,
+  turn: V2.ThreadListTurn
+): SessionMessage[] => {
   const lastAnswer =
     turn.status === "completed"
       ? turn.items.findLast((item) => item.type === "agentMessage")?.id

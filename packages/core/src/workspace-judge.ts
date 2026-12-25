@@ -1165,7 +1165,7 @@ interface InstructionFiles {
  * reread when one changes, mid-turn (the probe's `oc-midturn-watch`). Both
  * are judged wherever they stand: a command may remove the `AGENTS.md` that
  * kept a linked `CLAUDE.md` unread. pi 1.11.0: the first of its candidates in
- * each folder (resource-loader.js `loadContextFileFromDir`). Codex 0.169.0:
+ * each folder (resource-loader.js `loadContextFileFromDir`). Codex 0.180.0:
  * `AGENTS.override.md`, then `AGENTS.md`, from the repository's root down to
  * its folder. agy 1.5.18: `AGENTS.md` and `GEMINI.md`, each with its
  * includes, from the session's folder up to the repository's root alone

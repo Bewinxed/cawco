@@ -8,7 +8,7 @@
  * `@openai/codex@<version>-<platform>`.
  *
  * Every rule below is the launcher's, read in the published @openai/codex
- * 0.169.0 (`npm pack @openai/codex@0.169.0`, bin/codex.js), its line named
+ * 0.180.0 (`npm pack @openai/codex@0.180.0`, bin/codex.js), its line named
  * beside it. Its package-manager detection only picks which
  * `CODEX_MANAGED_BY_*` it sets; the binary reads that, and the package root,
  * for its own update hints and `codex doctor`. The binary finds its own

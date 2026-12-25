@@ -414,7 +414,7 @@ const PI_VERSION_FLOOR = "1.3.0";
  * target triples, platform packages, vendor path and `CODEX_MANAGED_BY_*`
  * variables.
  */
-export const CODEX_VERSION = "0.169.0";
+export const CODEX_VERSION = "0.180.0";
 
 const VERSION_PARTS = /^(\d+)\.(\d+)\.(\d+)/u;
 
@@ -724,13 +724,15 @@ export const TOOL_CATALOG: ToolSpec[] = [
     bin: "codex",
     versionCommand: "codex --version",
     exactVersion: CODEX_VERSION,
+    // 0.169.0 (e774c73a24).
+    formerVersions: ["0.169.0"],
     // Its sign-ins are CawCo's per-account Codex homes (agent
     // harnesses/codex-home.ts), never the machine's `~/.codex`, so the
     // catalog asks no machine-wide sign-in of it.
     //
     // `@openai/codex` installs a `codex` bin, `bin/codex.js` under `node`,
     // whose native binary is an optional dependency per platform (npm view
-    // @openai/codex@0.169.0): CawCo runs that binary itself, no `node`.
+    // @openai/codex@0.180.0): CawCo runs that binary itself, no `node`.
     launcher: "openai-codex",
     // npm's `--include=optional` puts that package on even where npm's
     // config omits optional dependencies ("Dependency types specified in
