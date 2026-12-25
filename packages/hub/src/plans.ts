@@ -104,6 +104,7 @@ export interface PlansDeps {
   /**
    * A session's steps were written, and read whole: what stands on them
    * (its delegates, its artifacts) is placed again ({@link Plans.stepAt}).
+   * Called before its followers hear the plan.
    */
   stepsWritten: (instanceId: string) => void;
   tasks: Pick<Tasks, "get" | "todos" | "update">;
@@ -226,6 +227,27 @@ const stillDone = (
     return old.status === "completed" && written.status === "completed";
   }
   return read.status === "completed" || written.status === "completed";
+};
+
+/**
+ * A plan's kept steps as they stand: whether each is done is its record's
+ * ({@link stillDone}), as `read`, the plan last read whole, has it. A kept
+ * row holds what the session last wrote, so one whose to-do was ticked or
+ * unticked elsewhere says otherwise. One `read` has not is as kept.
+ */
+const standingSteps = (
+  kept: readonly KeptStep[],
+  read: readonly PlanStep[]
+): KeptStep[] => {
+  const now = new Map(read.map((step) => [step.id, step]));
+  return kept.map((step) => {
+    const stands = now.get(step.id);
+    if (!stands || isNoteStep(step.id)) {
+      return step;
+    }
+    const status = stillDone(step, step, stands) ? "completed" : stands.status;
+    return { ...step, status };
+  });
 };
 
 /**
@@ -885,6 +907,8 @@ export const createPlans = (deps: PlansDeps) => {
   const { db } = deps;
   /** The plan each session's followers last heard, by instance. */
   const held = new Map<string, Held>();
+  /** The sessions whose steps were written since their plan was last read. */
+  const unplaced = new Set<string>();
   /** Each session's queue: every read and send for it runs in turn. */
   const turns = makeKeyedLock();
 
@@ -1199,6 +1223,36 @@ export const createPlans = (deps: PlansDeps) => {
   });
 
   /**
+   * Reads the plan into {@link held}, in the session's turn: the one held
+   * before, the one held now (the same when nothing changed), and the patch
+   * between them. Steps written since the last read have what stands on them
+   * placed here ({@link PlansDeps.stepsWritten}), before any follower hears
+   * of them: one that reads its delegates again at the plan's frame reads
+   * where they stand now, whichever read of the plan carried the write.
+   */
+  const readHeld = async (row: InstanceRow) => {
+    const written = unplaced.delete(row.id);
+    const plan = await compute(row);
+    if (plan instanceof ElysiaStatus) {
+      if (written) {
+        unplaced.add(row.id);
+      }
+      return plan;
+    }
+    const before = held.get(row.id);
+    const patch = before ? createPatch(before.plan, plan) : [];
+    const after: Held =
+      before && patch.length === 0
+        ? before
+        : { plan, rev: (before?.rev ?? 0) + 1 };
+    held.set(row.id, after);
+    if (written) {
+      deps.stepsWritten(row.id);
+    }
+    return { after, before, patch };
+  };
+
+  /**
    * Reads the plan and tells the followers what changed: nothing, a delta
    * from the last revision, or a snapshot when the change is most of it.
    */
@@ -1208,31 +1262,35 @@ export const createPlans = (deps: PlansDeps) => {
       if (row instanceof ElysiaStatus) {
         return row;
       }
-      const plan = await compute(row);
-      if (plan instanceof ElysiaStatus) {
-        return plan;
+      const read = await readHeld(row);
+      if (read instanceof ElysiaStatus) {
+        return read;
       }
-      const before = held.get(instanceId);
-      if (!before) {
-        const first: Held = { plan, rev: 1 };
-        held.set(instanceId, first);
-        deps.publish(instanceId, snapshotOf(instanceId, first));
-        return first;
+      const { after, before, patch } = read;
+      if (after !== before) {
+        deps.publish(
+          instanceId,
+          before &&
+            JSON.stringify(patch).length < JSON.stringify(after.plan).length
+            ? { type: "plan.delta", instanceId, rev: after.rev, patch }
+            : snapshotOf(instanceId, after)
+        );
       }
-      const patch = createPatch(before.plan, plan);
-      if (patch.length === 0) {
-        return before;
-      }
-      const after: Held = { plan, rev: before.rev + 1 };
-      held.set(instanceId, after);
-      deps.publish(
-        instanceId,
-        JSON.stringify(patch).length < JSON.stringify(plan).length
-          ? { type: "plan.delta", instanceId, rev: after.rev, patch }
-          : snapshotOf(instanceId, after)
-      );
       return after;
     });
+
+  /**
+   * Keeps a session's steps as written: their waits are read again now, and
+   * what stands on them is placed by the next read ({@link readHeld}).
+   */
+  const putSteps = (
+    instanceId: string,
+    ...written: [steps: KeptStep[], orphaned?: OrphanedComments[]]
+  ): void => {
+    db.putSessionSteps(instanceId, ...written);
+    unplaced.add(instanceId);
+    deps.waitsWritten(instanceId);
+  };
 
   /** A plan read that could not be, in the hub's log. */
   const unread = (instanceId: string, words: string) =>
@@ -1261,6 +1319,7 @@ export const createPlans = (deps: PlansDeps) => {
      */
     forget(instanceId: string): void {
       held.delete(instanceId);
+      unplaced.delete(instanceId);
     },
 
     /** What `GET /api/instances/:id/plan` answers: read now, and the followers told of any change. */
@@ -1288,13 +1347,11 @@ export const createPlans = (deps: PlansDeps) => {
           if (row instanceof ElysiaStatus) {
             return row;
           }
-          const plan = await compute(row);
-          if (plan instanceof ElysiaStatus) {
-            return plan;
+          const read = await readHeld(row);
+          if (read instanceof ElysiaStatus) {
+            return read;
           }
-          const first = { plan, rev: 1 };
-          held.set(instanceId, first);
-          send(snapshotOf(instanceId, first));
+          send(snapshotOf(instanceId, read.after));
         })
         .then(
           (refused) => {
@@ -1355,13 +1412,11 @@ export const createPlans = (deps: PlansDeps) => {
         plan?.orphanedComments ?? [],
         keepOutcomes(before, steps, read)
       );
-      db.putSessionSteps(row.id, kept.steps, kept.orphaned);
-      deps.waitsWritten(row.id);
+      putSteps(row.id, kept.steps, kept.orphaned);
       const settled = await settle(row.id);
       if (settled instanceof ElysiaStatus) {
         return settled;
       }
-      deps.stepsWritten(row.id);
       const droppedWaits = droppedOf(before, steps, read);
       return droppedWaits.length > 0
         ? { ...settled.plan, droppedWaits }
@@ -1426,14 +1481,12 @@ export const createPlans = (deps: PlansDeps) => {
         settled,
         undelivered: null,
       };
-      db.putSessionSteps(row.id, steps.map(keptOf));
+      putSteps(row.id, steps.map(keptOf));
       db.putPlanChange(change);
-      deps.waitsWritten(row.id);
       const now = await settle(row.id);
       if (now instanceof ElysiaStatus) {
         return now;
       }
-      deps.stepsWritten(row.id);
       return change;
     },
 
@@ -1458,9 +1511,21 @@ export const createPlans = (deps: PlansDeps) => {
       return stepAt(steps, thing, kept ?? undefined);
     },
 
-    /** The session's steps as they stand: an open one naming a card or pin of an artifact holds its ask (needs.ts `planHolds`). */
+    /**
+     * The session's steps as they stand ({@link standingSteps}): an open one
+     * naming a card or pin of an artifact holds its ask (needs.ts
+     * `planHolds`). While the hub has not read the plan since it started
+     * they are as kept, and the plan is read now: its followers and Needs
+     * you hear it as any read, and it is kept current from then on
+     * ({@link Plans.taskChanged}).
+     */
     steps(instanceId: string): readonly KeptStep[] {
-      return db.sessionPlan(instanceId)?.steps ?? [];
+      const kept = db.sessionPlan(instanceId)?.steps ?? [];
+      const read = held.get(instanceId);
+      if (!read && kept.length > 0 && !turns.isBusy(instanceId)) {
+        settleQuietly(instanceId);
+      }
+      return standingSteps(kept, read?.plan.steps ?? []);
     },
 
     /**

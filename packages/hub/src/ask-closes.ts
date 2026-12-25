@@ -24,7 +24,7 @@
  */
 
 import type { AskRecord } from "@cawco/core/asks";
-import type { TaskTodo } from "@cawco/core/plan";
+import type { KeptStep, TaskTodo } from "@cawco/core/plan";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { referenceIn } from "@cawco/core/references";
 import type { StageKind } from "@cawco/core/views";
@@ -56,10 +56,12 @@ export interface AskClosesDeps {
   readonly asks: Pick<Asks, "answerInWords" | "overtaken" | "withdrawOwn">;
   readonly db: Pick<
     DbShape,
-    "asks" | "getInstancesByIds" | "personSaidBy" | "sessionPlan" | "workItem"
+    "asks" | "getInstancesByIds" | "personSaidBy" | "workItem"
   >;
   /** A session as its notes name it. */
   readonly name: (row: InstanceRow) => string;
+  /** A session's plan's steps, read now from their records (plans.ts `steps`). */
+  readonly steps: (instanceId: string) => Promise<readonly KeptStep[]>;
   /** Task `id` of project `projectId`: its stage's kind and its to-dos; undefined when it is gone. */
   readonly task: (
     projectId: string,
@@ -175,17 +177,18 @@ export const createAskCloses = (deps: AskClosesDeps) => {
   };
 
   /** Why the step `ask` was asked at still stands in its asker's plan; undefined once it was ticked or removed. */
-  const stepRefused = (
+  const stepRefused = async (
     ask: AskRecord,
     asker: InstanceRow
-  ): string | undefined => {
+  ): Promise<string | undefined> => {
     const { step } = ask;
     if (step === undefined) {
       return "It was asked at no step of its asker's plan.";
     }
-    const open = deps.db
-      .sessionPlan(asker.id)
-      ?.steps.some((one) => one.id === step && one.status !== "completed");
+    const steps = await deps.steps(asker.id);
+    const open = steps.some(
+      (one) => one.id === step && one.status !== "completed"
+    );
     return open
       ? `The step it was asked at, ${step}, is still open in its asker's plan.`
       : undefined;
@@ -232,7 +235,7 @@ export const createAskCloses = (deps: AskClosesDeps) => {
       return newerRefused(ask, projectId, said);
     }
     if (said === "step") {
-      return stepRefused(ask, asker);
+      return await stepRefused(ask, asker);
     }
     return await taskRefused(said, projectId);
   };

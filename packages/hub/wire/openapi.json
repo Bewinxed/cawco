@@ -38472,6 +38472,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "ended",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "plan"
+            }
           }
         ],
         "operationId": "getApiWorkItems",

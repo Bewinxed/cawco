@@ -135,7 +135,11 @@ import { readBehind, readTranscript } from "./stores/transcript-reads.svelte";
 import { addNote, applyTranscript } from "./stores/transcripts.svelte";
 import { readFeedback } from "./stores/usability-feedback.svelte";
 import { takeUsage } from "./stores/usage.svelte";
-import { rereadTrays, takeWorkItem } from "./stores/work-items.svelte";
+import {
+  rereadOnPlan,
+  rereadTrays,
+  takeWorkItem,
+} from "./stores/work-items.svelte";
 import {
   disarmCommandSweep,
   handleStreamMessage,
@@ -482,11 +486,15 @@ function takeHubMessage(raw: unknown): void {
       sweepOnTraffic();
       return;
     }
-    handlePlanMessage(plansState.plans, message, {
-      follows: followsPlan,
-      resync: (instanceId) =>
-        streamHost.sendToHub({ type: "plan.resync", instanceId }),
-    });
+    if (
+      handlePlanMessage(plansState.plans, message, {
+        follows: followsPlan,
+        resync: (instanceId) =>
+          streamHost.sendToHub({ type: "plan.resync", instanceId }),
+      })
+    ) {
+      rereadOnPlan(message.instanceId);
+    }
     return;
   }
   const envelope = message;

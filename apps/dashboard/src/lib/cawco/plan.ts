@@ -7,6 +7,8 @@
  * gap.
  */
 import {
+  type PlanDelta,
+  type PlanSnapshot,
   type PlanStepStatus,
   type SessionPlan,
   todoProgress,
@@ -48,7 +50,7 @@ export function handlePlanMessage(
   plans: Record<string, HeldPlan>,
   message: StreamServerMessage,
   { follows, resync }: PlanPort
-): boolean {
+): message is PlanDelta | PlanSnapshot {
   if (message.type === "plan.snapshot") {
     const { type: _type, instanceId, rev, ...plan } = message;
     asked.delete(instanceId);

@@ -78,37 +78,133 @@ export function seedWorkItems(): void {
   }
 }
 
-/** Views whose delegate tray has been read — frames keep it after that. */
-const trayRead = new Set<string>();
+/**
+ * How much of a conversation's delegates a view reads: the running and just
+ * ended ones (`tray`), or with them every ended one that stands on a step of
+ * its present plan (`plan`), as its overview draws them.
+ */
+type DelegatesRead = "plan" | "tray";
+
+/**
+ * The conversations whose delegates a view asked for, how much of them, and
+ * whether the last read of them landed; frames keep them after that, and a
+ * `plan` read is made again as the plan changes ({@link rereadOnPlan}).
+ */
+const delegatesRead = new Map<
+  string,
+  { landed: boolean; read: DelegatesRead }
+>();
+
+/** The conversations whose delegates a read is out for now. */
+const readsOut = new Set<string>();
+
+/** Of those, the ones to read again once it lands: something moved since it left. */
+const readsOwed = new Set<string>();
 
 /**
  * A reconnect: the work-item frames broadcast while the socket was away are
- * lost, so every tray read so far is read again.
+ * lost, so every conversation's delegates read so far are read again.
  */
 export function rereadTrays(): void {
-  const read = [...trayRead];
-  trayRead.clear();
-  for (const instanceId of read) {
-    detach(loadWorkItems(instanceId), "loadWorkItems");
+  for (const instanceId of delegatesRead.keys()) {
+    detach(readDelegates(instanceId), "readDelegates");
   }
 }
 
-/** The work items a view's delegate tray opens with (`GET /api/work-items`). */
-export async function loadWorkItems(instanceId: string): Promise<void> {
-  if (trayRead.has(instanceId)) {
+/**
+ * A plan frame came for `instanceId`: its delegates are read again when the
+ * ended ones are read by its plan. A write of a plan moves an ended delegate
+ * to another step, or off the plan, with no `work_item` frame (hub
+ * work-items.ts `placeOnSteps`), and has by the time its own frame goes out.
+ */
+export function rereadOnPlan(instanceId: string): void {
+  if (delegatesRead.get(instanceId)?.read === "plan") {
+    detach(readDelegates(instanceId), "readDelegates");
+  }
+}
+
+/**
+ * A conversation's delegates as a view of it opens (`GET /api/work-items`):
+ * read once, and again when a view asks for more of them than was read, or
+ * the last read failed. The socket must follow its plan for a `plan` read to
+ * stay current.
+ */
+export async function loadWorkItems(
+  instanceId: string,
+  read: DelegatesRead = "tray"
+): Promise<void> {
+  const had = delegatesRead.get(instanceId);
+  const covers = had?.read === read || had?.read === "plan";
+  if (had && covers && (had.landed || readsOut.has(instanceId))) {
     return;
   }
-  trayRead.add(instanceId);
+  delegatesRead.set(instanceId, {
+    landed: false,
+    read: had && covers ? had.read : read,
+  });
+  await readDelegates(instanceId);
+}
+
+/** Reads a conversation's delegates, one read at a time: one asked while another is out is made once that lands. */
+async function readDelegates(instanceId: string): Promise<void> {
+  if (readsOut.has(instanceId)) {
+    readsOwed.add(instanceId);
+    return;
+  }
+  readsOut.add(instanceId);
+  try {
+    await readDelegatesNow(instanceId);
+  } finally {
+    readsOut.delete(instanceId);
+  }
+  if (readsOwed.delete(instanceId)) {
+    await readDelegates(instanceId);
+  }
+}
+
+async function readDelegatesNow(instanceId: string): Promise<void> {
+  const read = delegatesRead.get(instanceId)?.read ?? "tray";
   const mark = readLeaves();
   const items = await load(
-    hubData(hub.api["work-items"].get({ query: { parent: instanceId } }))
+    hubData(
+      hub.api["work-items"].get({
+        query: {
+          parent: instanceId,
+          ...(read === "plan" ? { ended: read } : {}),
+        },
+      })
+    )
   );
+  // Asked for more of them meanwhile, this read is not the one asked for.
+  const asked = delegatesRead.get(instanceId);
+  if (asked?.read === read) {
+    asked.landed = items !== null;
+  }
   if (!items) {
-    trayRead.delete(instanceId);
     return;
   }
   for (const item of items) {
     keepWorkItem(item, mark);
+  }
+  if (read === "plan") {
+    takeOffSteps(instanceId, new Set(items.map((item) => item.id)), mark);
+  }
+}
+
+/** Every delegate of `instanceId` held here that a `plan` read which left at `mark` did not answer stands on no step of its plan. */
+function takeOffSteps(
+  instanceId: string,
+  answered: ReadonlySet<string>,
+  mark: number
+): void {
+  for (const item of Object.values(workItemsState.workItems)) {
+    if (
+      item.parentInstanceId === instanceId &&
+      item.step &&
+      !answered.has(item.id)
+    ) {
+      keepWorkItem({ ...item, step: null }, mark);
+    }
   }
 }
 
