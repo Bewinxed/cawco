@@ -34,6 +34,7 @@ import { newId } from "../../platform/id";
 import { bringPageKey, socketProtocols } from "../../platform/page-key";
 import { rowHref } from "../links";
 import { TRY_AGAIN, unansweredWords } from "../unanswered";
+import { LATE_MS } from "./late";
 import type {
   PaneFleet,
   PaneLinks,
@@ -48,6 +49,14 @@ import { socketAhead } from "./tab-ahead";
 const BEAT_MS = 15_000;
 /** Silence after which the socket is called dead and opened again. Our call: two beats and a margin. */
 const DEAD_MS = 40_000;
+/**
+ * How long a socket has to open and say its first frame, which the hub
+ * sends as it opens: 5 to 10 s, then another is opened. Each that said none
+ * in a row has twice the last one's, for a link that is only slow.
+ * A handshake nobody answered held the tab on its bones for 45 s, and a
+ * socket that answered its beats and never said a frame, for good. Our call.
+ */
+const FIRST_FRAMES = { firstMs: 10_000, mostMs: DEAD_MS };
 /** Opening again after a drop: from 0.5 s, doubling to 10 s. Our call. */
 const REOPENS: BackoffPolicy = {
   firstMs: 500,
@@ -138,6 +147,12 @@ export class ArtifactSession implements PaneFleet {
   #preview = $state<PanePreview | undefined>(undefined);
   /** Why the hub refused the socket, in its words; null while it has not. */
   #refused = $state<string | null>(null);
+  /** A socket ended with no frame yet of the artifact followed, {@link LATE_MS} or longer after it was: the host says so, with its way on. */
+  #late = $state(false);
+  /** When it was followed, ms epoch. */
+  #since = 0;
+  /** The socket's wait for its first frame ({@link FIRST_FRAMES}). */
+  #first: ReturnType<typeof setTimeout> | undefined;
   #socket: WebSocket | null = null;
   #ended = false;
   #tries = 0;
@@ -156,6 +171,7 @@ export class ArtifactSession implements PaneFleet {
     this.#heard = null;
     this.#preview = undefined;
     this.#refused = null;
+    this.#since = Date.now();
     this.#open(encodeURIComponent(artifactId));
   }
 
@@ -169,12 +185,19 @@ export class ArtifactSession implements PaneFleet {
     return this.#refused;
   }
 
+  /** The hub hasn't said the artifact's first frame, long after it does: it is asked again by itself, and at once by {@link follow}. */
+  get late(): boolean {
+    return this.#late;
+  }
+
   /** Whether the host stopped following, asked again after a wait. */
   readonly #over = (): boolean => this.#ended;
 
   /** Stops following: the socket closes, and nothing opens it again. */
   end(): void {
     this.#ended = true;
+    this.#late = false;
+    clearTimeout(this.#first);
     clearInterval(this.#beat);
     clearTimeout(this.#retry);
     this.#socket?.close();
@@ -255,6 +278,11 @@ export class ArtifactSession implements PaneFleet {
     // Watched from its first moment: a handshake nobody answers is held for
     // minutes by a browser, and nothing else is tried meanwhile.
     this.#lastHeard = Date.now();
+    clearTimeout(this.#first);
+    this.#first = setTimeout(
+      () => socket.close(),
+      backoffWait(FIRST_FRAMES, this.#tries + 1)
+    );
     clearInterval(this.#beat);
     this.#beat = setInterval(() => {
       if (Date.now() - this.#lastHeard > DEAD_MS) {
@@ -266,7 +294,6 @@ export class ArtifactSession implements PaneFleet {
       }
     }, BEAT_MS);
     socket.addEventListener("open", () => {
-      this.#tries = 0;
       this.#lastHeard = Date.now();
     });
     socket.addEventListener("message", (event) => {
@@ -279,10 +306,11 @@ export class ArtifactSession implements PaneFleet {
       }
     });
     socket.addEventListener("close", (event) => {
-      clearInterval(this.#beat);
       if (this.#socket !== socket || this.#ended) {
         return;
       }
+      clearInterval(this.#beat);
+      clearTimeout(this.#first);
       this.#socket = null;
       // What it asked is answered on the socket it asked on, or never.
       for (const [id, waiter] of this.#asks) {
@@ -319,6 +347,7 @@ export class ArtifactSession implements PaneFleet {
         return;
       }
       this.#tries += 1;
+      this.#late = !this.#heard && Date.now() - this.#since > LATE_MS;
       this.#retry = setTimeout(
         () => this.#open(path),
         backoffWait(REOPENS, this.#tries)
@@ -333,6 +362,10 @@ export class ArtifactSession implements PaneFleet {
   #take(heard: ArtifactSessionHeard): void {
     if ("type" in heard) {
       if (heard.type === "artifact.session") {
+        // Only a frame says the socket serves: one that opens and says none is tried ever less often.
+        this.#tries = 0;
+        this.#late = false;
+        clearTimeout(this.#first);
         this.#heard = heard;
         this.#keepPreview(heard.preview);
       }

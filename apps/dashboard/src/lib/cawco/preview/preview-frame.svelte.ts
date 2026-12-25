@@ -44,6 +44,8 @@ const frameError = (message: string | null) =>
  */
 const CAPTURE_AFTER_MS = 1000;
 export interface PreviewFrameDeps {
+  /** The hub alone gives the page: a page of the hub's, a design drawn from its build; no server of a machine's wakes for it. */
+  readonly byHub: () => boolean;
   /** What stands in for the page draws first (LastDrawing `ahead`): no frame loads until it has. */
   readonly held: () => boolean;
   readonly inset: () => boolean;
@@ -443,10 +445,7 @@ export class PreviewFrame {
       },
       origin: () => this.#deps.previewReach.paneOrigin || null,
       seen: () => !this.hubHeld && this.#deps.onScreen(),
-      silentMs: () =>
-        this.#deps.paneSubject.artifact?.kind === "page"
-          ? undefined
-          : MACHINE_SILENT_MS,
+      silentMs: () => (this.#deps.byHub() ? undefined : MACHINE_SILENT_MS),
       stands: () => this.connected,
     });
     // Its down page stands for the page, or what the browser drew of none, once no load of it is on its way.

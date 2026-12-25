@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { commentWords } from "@cawco/core/words/comments";
   import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import insetBones from "#lib/components/ui/skeleton/bones/files-artifact-inset.bones.json";
@@ -34,6 +35,11 @@
 
 {#if session.refused}
   <RowFault reason={session.refused} />
+{:else if session.late}
+  <RowFault
+    again={() => session.follow(artifactId)}
+    reason={commentWords.hubAway}
+  />
 {:else}
   <SkeletonOf
     label={waitWords.artifact}

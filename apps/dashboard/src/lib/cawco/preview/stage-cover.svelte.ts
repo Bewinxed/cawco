@@ -8,9 +8,11 @@ import {
   stageErrorReason,
 } from "@cawco/core/stage";
 import { sheetWords } from "@cawco/core/words/sheet";
+import { track } from "#lib/platform/track.js";
 import { removeArtifact } from "../artifact-api";
 import { Asker, type AskHereRequest } from "../ask-here.svelte";
 import type { CoverWaiting } from "./CoverState.svelte";
+import { LATE_MS } from "./late";
 import type { PaneDoc } from "./pane-doc.svelte";
 import type { PaneGraph } from "./pane-graph.svelte";
 import type { PaneSubject } from "./pane-subject.svelte";
@@ -18,8 +20,13 @@ import type { PreviewFrame } from "./preview-frame.svelte";
 import type { PreviewReach } from "./preview-reach.svelte";
 import { type WellState, wellState } from "./well-state";
 
-/** What the cover waits on: a stage's first start, a sleeping one's, or the design's code compiling and drawing. */
-type Awaited = "starting" | "waking" | "drawing";
+/**
+ * What the cover waits on: a stage's first start, a sleeping one's, or the
+ * design's code compiling and drawing; what the `hub` gives by itself (the
+ * panel's word on what was pressed, a page, a design's build); or a page its
+ * machine's own `server` answers.
+ */
+type Awaited = "drawing" | "hub" | "server" | "starting" | "waking";
 
 /**
  * How long each usually takes, as its words say (core words `usualStart`,
@@ -29,9 +36,18 @@ type Awaited = "starting" | "waking" | "drawing";
  */
 const USUAL_MS: Record<Awaited, number> = {
   drawing: 20_000,
+  hub: LATE_MS,
+  server: 20_000,
   starting: 60_000,
   waking: 60_000,
 };
+
+/**
+ * How long a page that spoke has to draw a design's build, whose files the
+ * hub alone gives: past it one of them was never answered. The page
+ * loads again by itself once, then the pane says it didn't. Our call.
+ */
+const BUILD_DRAWN_MS = 15_000;
 
 export interface StageCoverDeps {
   /** Something of the design graph on show is drawn on its live page (StageLink `drawn`). */
@@ -95,31 +111,33 @@ export class StageCover {
    * the cover waits on until something of the design is drawn (StageLink
    * `drawn`), whatever the doc says of the stage, whose word is the agent's
    * last frame and can trail it, or hold a problem of another page's. A
-   * page that answered is its stage serving. A served preview's page is its
-   * own app: ready is all that is waited for.
+   * page that answered is its stage serving. A page's own ready, and a
+   * served preview's, is all that is waited for of it.
    */
   readonly awaited = $derived.by((): Awaited | null => {
-    const { paneSubject, previewFrame } = this.#deps;
-    if (!this.#coming || this.staged?.status === "error") {
+    const { paneGraph, paneSubject, previewFrame } = this.#deps;
+    if (paneSubject.isCanvas || paneSubject.isBrowser) {
       return null;
     }
+    if (paneSubject.opening) {
+      return "hub";
+    }
+    if (
+      !this.#coming ||
+      previewFrame.unloaded ||
+      this.staged?.status === "error"
+    ) {
+      return null;
+    }
+    // What draws the page once its stage serves: a design's build, its live page, the hub's own page, a machine's server.
+    let answers: Awaited = "server";
     if (paneSubject.isSheet) {
-      if (previewFrame.connected) {
-        return this.#deps.drawn() ? null : "drawing";
-      }
-      switch (this.staged?.status) {
-        case "starting":
-          return "starting";
-        case "waking":
-        case "asleep":
-          return "waking";
-        case "live":
-        case undefined:
-          return "drawing";
-      }
+      answers = paneGraph.drawsBuild ? "hub" : "drawing";
+    } else if (paneSubject.artifact?.kind === "page") {
+      answers = "hub";
     }
     if (previewFrame.connected) {
-      return null;
+      return paneSubject.isSheet && !this.#deps.drawn() ? answers : null;
     }
     switch (this.staged?.status) {
       case "starting":
@@ -129,7 +147,7 @@ export class StageCover {
         return "waking";
       case "live":
       case undefined:
-        return null;
+        return answers;
     }
   });
 
@@ -142,7 +160,8 @@ export class StageCover {
    * What the cover says while the page is on its way; null when nothing is,
    * or once it has stood past its time ({@link neverDrawn}). A design's
    * is one line whichever its stage is doing, which is the stage's own
-   * business; only how long it takes differs.
+   * business; only how long it takes differs. What comes within a second or
+   * two is said only once it is late, and never over a page still drawn.
    */
   readonly stageWaiting = $derived.by((): CoverWaiting | null => {
     if (this.neverDrawn) {
@@ -151,6 +170,13 @@ export class StageCover {
     const { awaited, late } = this;
     if (awaited === null) {
       return null;
+    }
+    if (awaited === "hub" || awaited === "server") {
+      // A design's page stands as it says ready, with nothing of the design drawn yet.
+      const drawn =
+        !this.#deps.paneSubject.isSheet &&
+        this.#deps.previewFrame.standing !== null;
+      return late && !drawn ? { late, line: sheetWords.late } : null;
     }
     if (this.#deps.paneSubject.isSheet) {
       return {
@@ -174,7 +200,10 @@ export class StageCover {
    * How long the cover may stand: the time the daemon gives a stage to serve
    * once started (core `STAGE_READY_MS`), and a place's stage its clone and
    * install first (`STAGE_CLONE_MS`), counted on this pane's clock from when
-   * it began waiting; none once the page answered ({@link awaited}). A page
+   * it began waiting; none once the page answered ({@link awaited}). A
+   * design's build has its own ({@link BUILD_DRAWN_MS}) once its page spoke;
+   * a page that says nothing is loaded again, and in the end said not to load, by its
+   * frame (frame-again.svelte.ts). A page
    * still on its way past it was never drawn: the stage's word stopped
    * coming, or the page never compiled, and the pane says so with the ways
    * out, never an endless cover.
@@ -186,6 +215,12 @@ export class StageCover {
       case "waking":
       case "drawing":
         return STAGE_READY_MS;
+      case "hub":
+        return this.#deps.paneGraph.drawsBuild &&
+          this.#deps.previewFrame.arrived
+          ? BUILD_DRAWN_MS
+          : null;
+      case "server":
       case null:
         return null;
     }
@@ -195,6 +230,9 @@ export class StageCover {
   late = $state(false);
 
   neverDrawn = $state(false);
+
+  /** The design whose build's page was loaded again by itself since it last drew; null for none. */
+  #loadedAgain: string | null = null;
 
   /** What occupies the well, one state at a time (well-state.ts): PreviewPane draws from it alone. */
   readonly well = $derived.by((): WellState =>
@@ -261,36 +299,49 @@ export class StageCover {
       }
     });
     $effect(() => {
-      const budget = this.waitingFor;
-      const usual = this.awaited === null ? null : USUAL_MS[this.awaited];
-      // Read so that a Try again (`reload`) or another artifact starts the wait over; the time before the hub's frame is no wait on the stage.
-      if (
-        budget === null ||
-        usual === null ||
-        this.#deps.paneSubject.opening ||
-        this.#deps.previewFrame.reload < 0 ||
-        this.#deps.paneSubject.artifactId === undefined
-      ) {
-        this.neverDrawn = false;
-        this.late = false;
+      const { awaited } = this;
+      // Another artifact starts the wait over, and a Try again a stage's, whose line then says it loads; what the hub gives stays late until it comes, however often its page loads again.
+      track(this.#deps.paneSubject.artifactId);
+      if (awaited !== "hub") {
+        track(this.#deps.previewFrame.reload);
+      }
+      if (awaited === null) {
         return;
       }
-      const slow =
-        usual < budget
-          ? setTimeout(() => {
-              this.late = true;
-            }, usual)
-          : undefined;
+      const slow = setTimeout(() => {
+        this.late = true;
+      }, USUAL_MS[awaited]);
+      return () => {
+        clearTimeout(slow);
+        this.late = false;
+      };
+    });
+    $effect(() => {
+      if (this.#deps.drawn()) {
+        this.#loadedAgain = null;
+      }
+    });
+    $effect(() => {
+      const budget = this.waitingFor;
+      const id = this.#deps.paneSubject.artifactId;
+      // A Try again starts the wait over.
+      track(this.#deps.previewFrame.reload);
+      if (budget === null || id === undefined) {
+        return;
+      }
       const timer = setTimeout(() => {
+        if (this.#deps.paneGraph.drawsBuild && this.#loadedAgain !== id) {
+          this.#loadedAgain = id;
+          this.#deps.previewFrame.loadAgain();
+          return;
+        }
         this.neverDrawn = true;
         // A Try again still pending has its outcome: the page never drew.
         this.#deps.previewFrame.retrying = false;
       }, budget);
       return () => {
-        clearTimeout(slow);
         clearTimeout(timer);
         this.neverDrawn = false;
-        this.late = false;
       };
     });
   }

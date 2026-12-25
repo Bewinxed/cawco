@@ -18,6 +18,8 @@ import {
 } from "@cawco/core/page-key";
 import { framePlaceName } from "@cawco/core/page-wire";
 import type { ArtifactAddress } from "@cawco/core/preview/routes";
+import { commonWords } from "@cawco/core/words/common";
+import { sheetWords } from "@cawco/core/words/sheet";
 import type { LoneFrameHeld } from "#lib/platform/lone-frame.svelte.js";
 
 /** What the tab's server answers of where its artifact is served: the hub's address, and the whole address of its page's frame; `src` null for any artifact but a page. */
@@ -58,6 +60,41 @@ const KEY_HERE = "KEY";
 const OWN_HERE = "OWN";
 /** How long what was started waits to be taken: half the life of the mark an address carries (hub preview-access.ts `LOAD_MARK_MS`). Our call. */
 const AHEAD_MS = 30_000;
+/** How long the pane's scripts have to come before the tab says they are late: some 1.6 MB of them on a first visit, 3 s on a phone's slow link. Our call. */
+const SCRIPTS_MS = 10_000;
+/** The line that says so ({@link guard}), by its id. */
+const LATE_ID = "cawco-tab-late";
+
+/**
+ * Run in the tab's head, as its text alone: where the pane's scripts don't
+ * come (one of them never answered, or gone with the update that replaced
+ * it), the tab says so itself, with the page to load again; nothing else of
+ * it runs, and it stood on its bones for good.
+ */
+const guard = (said: {
+  again: string;
+  id: string;
+  late: string;
+  lateMs: number;
+}): void => {
+  const line = document.createElement("div");
+  line.id = said.id;
+  line.setAttribute("role", "status");
+  line.style.cssText =
+    "position:fixed;inset:0;z-index:1;display:flex;gap:12px;align-items:center;justify-content:center;font:14px/20px system-ui,sans-serif";
+  // A link: a button's press before the app has started is kept for it (app.html).
+  const again = document.createElement("a");
+  again.href = location.pathname + location.search;
+  again.textContent = said.again;
+  again.style.cssText =
+    "color:inherit;text-decoration:none;border:1px solid;border-radius:8px;padding:6px 12px";
+  line.append(said.late, again);
+  // Out of sight until then.
+  const hidden = { visibility: "hidden" };
+  // CSS can't: the app's stylesheet may be what never came.
+  line.animate([hidden, hidden], said.lateMs);
+  document.documentElement.append(line);
+};
 
 /**
  * Run in the tab's head, as its text alone: it names nothing outside itself.
@@ -212,7 +249,12 @@ const start = (said: {
 
 /** The script the tab of artifact `id` carries in its head; `socket`, the path of its session's. */
 export const tabAheadScript = (id: string, socket: string): string =>
-  `<script>(${start})(${JSON.stringify({
+  `<script>(${guard})(${JSON.stringify({
+    again: commonWords.tryAgain,
+    id: LATE_ID,
+    late: sheetWords.late,
+    lateMs: SCRIPTS_MS,
+  } satisfies Parameters<typeof guard>[0])});(${start})(${JSON.stringify({
     ask: `/preview/${encodeURIComponent(id)}/frame`,
     header: PAGE_KEY_HEADER,
     id,
@@ -249,6 +291,8 @@ export const addressAhead = (
 export const socketAhead = (
   id: string
 ): { heard: Event[]; ws: WebSocket } | undefined => {
+  // The pane's scripts run.
+  document.getElementById(LATE_ID)?.remove();
   const ahead = window.cawcoTabAhead;
   if (ahead?.id !== id || !ahead.socket) {
     return;

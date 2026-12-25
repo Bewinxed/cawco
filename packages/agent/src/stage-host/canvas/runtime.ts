@@ -1023,7 +1023,7 @@ function framePage(
   /** What the page draws from moved to its live stage or its newest build (page.ts `Page.sourced`). */
   function sourced(from: "build" | "live"): Promise<void> {
     if (from === "build") {
-      return drawnFrom(from);
+      return newestBuild();
     }
     goingLive ??= drawnFrom(from).finally(() => {
       goingLive = undefined;
@@ -1031,9 +1031,15 @@ function framePage(
     return goingLive;
   }
 
+  /** The page drawn from its newest build, where the live stage it was on its way to didn't come: once that draws the page, no build takes its place. */
+  async function newestBuild(): Promise<void> {
+    await goingLive?.catch(() => undefined);
+    await drawnFrom("build");
+  }
+
   async function drawnFrom(from: "build" | "live"): Promise<void> {
     const was = (await ready) && frame;
-    if (!was || (from === "live" && !built)) {
+    if (!(was && built)) {
       return;
     }
     const opened = await openFrame(holder, title, {
@@ -1043,6 +1049,12 @@ function framePage(
     if (from === "live" && !opened.entry.live) {
       opened.el.remove();
       throw new Error("[cawco] the design's stage served no live document");
+    }
+    if (from === "build" && (goingLive || !built)) {
+      // Asked for the live stage meanwhile: this build waits on what comes of that.
+      opened.el.remove();
+      await newestBuild();
+      return;
     }
     // One asked before and not shown yet gives way to this.
     coming?.opened.el.remove();
