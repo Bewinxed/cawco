@@ -65,6 +65,8 @@ export const createSessionLifecycle = (ports: {
   const requests = new Map<string, { id: string; generation: string }>();
   const unavailable = new Set<string>();
   const preservedUnattached = new Set<string>();
+  /** The process each session's machine last said is gone, by session: a sleep, a death, a start it refused. */
+  const saidGone = new Map<string, string>();
   let sequence = 0;
   const generation = (row: OwnedRow) => JSON.stringify([row.id, row.spawnedAt]);
 
@@ -420,16 +422,28 @@ export const createSessionLifecycle = (ports: {
     );
   };
 
+  /** Whether the machine itself said the session's process is gone, and none was started since: true whatever it can read of its custody. */
+  const goneByWord = (id: string): boolean => {
+    const row = ports.db.ownedInstance(id);
+    return !!row && saidGone.get(id) === generation(row);
+  };
+
   return {
     holds,
+    goneByWord,
+    /** The machine said the session's process `processGeneration` is gone ({@link goneByWord}). */
+    heardGone: (id: string, processGeneration: string): void => {
+      saidGone.set(id, processGeneration);
+    },
     /**
-     * Whether the machine's last custody reading has no process for `id`.
-     * False without one: a machine that cannot read its custody has said
-     * nothing of the session.
+     * Whether the session has no process: its machine said so of it, or its
+     * last custody reading has none. A machine that cannot read its custody
+     * has said nothing by that.
      */
     ruledOut: (machineId: string, id: string): boolean =>
-      snapshots.get(machineId)?.custody.state === "available" &&
-      !holds(machineId, id),
+      goneByWord(id) ||
+      (snapshots.get(machineId)?.custody.state === "available" &&
+        !holds(machineId, id)),
     /**
      * Whether the session's stop is stored and has not gone to its machine on
      * this connection: the machine cannot say yet which sessions it runs, and

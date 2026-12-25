@@ -9703,10 +9703,12 @@ export const createServer = (
     },
     // Undecided while the machine is away or has not read its custody since
     // it came back, and while it holds the session's process alive: neither
-    // proves the session gone.
+    // proves the session gone. Its machine's word that the process is gone
+    // does, a start it refused among them, whatever it can read.
     custodyPending: (machineId, instanceId) =>
-      machineCustody.get(machineId)?.state !== "available" ||
-      heldProcesses(machineCustody.get(machineId)).includes(instanceId),
+      !lifecycle.goneByWord(instanceId) &&
+      (machineCustody.get(machineId)?.state !== "available" ||
+        heldProcesses(machineCustody.get(machineId)).includes(instanceId)),
     db,
     // What a session hands by name (handed-inputs.ts), made further down;
     // nothing starts an item before the hub is up.

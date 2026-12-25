@@ -94,6 +94,7 @@ export const processOutcomeStagesOf = (ctx: ProcessOutcomesContext) => {
         agentFrame.processGeneration === ctx.processGeneration(process)
       ) {
         const { died } = body;
+        ctx.lifecycle.heardGone(process.id, ctx.processGeneration(process));
         // Its process is gone: the credential it ran on grants
         // nothing from here, wherever that credential was printed
         // (a shell's env, a transcript). Its wake, a resume or a
