@@ -23,10 +23,8 @@
  * runner-up's class (the setter is shared, and nothing shared is deleted).
  *
  * The element's own place is confirmed in the file it names before any
- * walk (3.3): a tag opens there, or (Svelte names a `<svelte:element>` in a
- * snippet another component renders by that component's file, C6 D5) one
- * `<svelte:element>` opens at that line and column in a file of its use
- * chain.
+ * walk (3.3): a tag opens there. One the page names wrongly is placed ahead
+ * of it (../svelte-place.ts).
  */
 
 import { isAbsolute, relative, resolve } from "node:path";
@@ -271,6 +269,10 @@ export interface LineFacts {
   file: string;
   /** The attribute its class is written in (`class`, JSX's `className`), or a class added there is given. */
   key: string;
+  /** The functions that put the element's classes together whose merging isn't in their code: one more class passed through one is its own to keep or drop. */
+  mergers: Open[];
+  /** Whether the tag is the element's own; false for its nearest project use site. */
+  own: boolean;
   /** The use-site props the reach passes, innermost use first: a class at that use site's attribute reaches the element. */
   props: {
     /** Its attribute on the use-site tag; null where the tag passes it by a spread or not at all. */
@@ -299,8 +301,8 @@ export interface LineFacts {
 export interface Setters {
   /** Where This line can add a class; null where the element's place isn't confirmed or no winner is a class. */
   line: LineFacts | null;
-  /** How the element's place was found: confirmed where the page read it, recovered in its use chain (D5), at its nearest project use site (a library's element), or not at all. */
-  placed: "own" | "recovered" | "use-site" | "none";
+  /** How the element's place was found: confirmed where the page read it, at its nearest project use site (a library's element), or not at all. */
+  placed: "own" | "use-site" | "none";
   /** One answer per winner, in order. */
   winners: SetterAnswer[];
 }
@@ -310,7 +312,7 @@ export interface Setters {
 const NODE_MODULES = "/node_modules/";
 
 export type Placed =
-  | { kind: "start"; placed: "own" | "recovered" | "use-site"; start: Start }
+  | { kind: "start"; placed: "own" | "use-site"; start: Start }
   | { kind: "none"; said: string };
 
 /** A file the place reads, or null where it can't be read. */
@@ -350,36 +352,7 @@ const usesOf = Effect.fnUntraced(function* (
 });
 
 /**
- * A place no tag opens at, found again (C6 D5): Svelte names a
- * `<svelte:element>` in a snippet another component renders by that
- * component's file, at its own line and column. One `<svelte:element>` at
- * that line and column in one project file of the use chain is it.
- */
-const recovered = Effect.fnUntraced(function* (
-  place: PagePlace,
-  uses: Use[]
-): Effect.fn.Return<Placed, never, TuneProject> {
-  const found: Start[] = [];
-  for (const file of new Set(uses.map((one) => one.file))) {
-    const code = file.includes(NODE_MODULES) ? null : yield* readOrNull(file);
-    const path = code
-      ? elementPathAt(code, offsetAt(code.text, place.line, place.column))
-      : null;
-    if (code && path?.at(-1)?.type === "SvelteElement") {
-      found.push({ code, path, uses, drawnByLibrary: false });
-    }
-  }
-  const [start] = found;
-  return start && found.length === 1
-    ? { kind: "start", placed: "recovered", start }
-    : {
-        kind: "none",
-        said: `${place.file}:${place.line}:${place.column} opens no tag`,
-      };
-});
-
-/**
- * The element's place confirmed in the file it names (or recovered, D5; or its nearest project use site, for a library's element), and the use sites past it: where its class is walked from.
+ * The element's place confirmed in the file it names (or its nearest project use site, for a library's element), and the use sites past it: where its class is walked from.
  */
 const placeOf = Effect.fnUntraced(function* (
   element: SetterElement
@@ -402,11 +375,11 @@ const placeOf = Effect.fnUntraced(function* (
       start: { code, path, uses, drawnByLibrary: false },
     };
   }
-  if (place && !path) {
-    const again = yield* recovered(place, uses);
-    if (again.kind === "start" || !library) {
-      return again;
-    }
+  if (place && !(path || library)) {
+    return {
+      kind: "none",
+      said: `${place.file}:${place.line}:${place.column} opens no tag`,
+    };
   }
   // A library's element, or one generated code draws: walked from its nearest project use site (plan 3.1).
   const index = uses.findIndex((one) => !one.file.includes(NODE_MODULES));
@@ -660,6 +633,8 @@ function lineFacts(
   return {
     file: code.file,
     key,
+    mergers: reach.opens.filter((one) => one.merger),
+    own: !start.drawnByLibrary,
     tag: { start: tag.start, end: tag.end },
     attribute,
     props,

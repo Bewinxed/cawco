@@ -175,6 +175,7 @@ import {
   placeWords,
   runtimePlaces,
   STAMP_ATTRIBUTE,
+  snippetPlaces,
   stampOf,
 } from "./tune-choose";
 import { type ClassTest, turnedTests } from "./tune-class-text";
@@ -898,12 +899,12 @@ const placeKeyOf = (place: TuneStamp, root: string): PlaceKey => {
   return kept;
 };
 
-/** An element's places as the page compares them: its own line's key, every place its template writes it alike at, and its use sites'. */
+/** An element's places as the page compares them: its own line's key, every place it may be written at besides (its template writes it alike there, or a snippet drew it), and its use sites'. */
 class LineKeys {
   readonly own: string | null;
-  readonly places: readonly string[];
   readonly root: string;
   private readonly at: Element;
+  private besides: readonly string[] | null = null;
   private used: {
     all: readonly string[];
     bare: ReadonlyMap<string, string>;
@@ -913,15 +914,22 @@ class LineKeys {
     const stamp = stampOf(at);
     this.at = at;
     this.own = stamp ? keyOf(stamp, root) : null;
-    this.places = placesOf(at).map((place) => keyOf(place, root));
     this.root = root;
+  }
+
+  /** The places it may be written at besides its own line, read as first asked. */
+  private get places(): readonly string[] {
+    this.besides ??= [...placesOf(this.at), ...snippetPlaces(this.at)].map(
+      (place) => keyOf(place, this.root)
+    );
+    return this.besides;
   }
 
   /** Its use sites, read as first asked: a line's reach needs none, and they are its chain of components up to the page's. */
   private uses() {
     if (!this.used) {
       const bare = new Map<string, string>();
-      const all = this.own === null ? [] : [this.own];
+      const all = [...(this.own === null ? [] : [this.own]), ...this.places];
       for (const call of callsOf(this.at)) {
         const key = callKey(call, this.root);
         all.push(key);
@@ -935,14 +943,20 @@ class LineKeys {
     return this.used;
   }
 
-  /** Its own line's key, then its use sites', innermost first. */
+  /** Whether it is written at `key`. An element written alike at several places stands at each of them. */
+  writtenAt(key: string): boolean {
+    return this.own === key || this.places.includes(key);
+  }
+
+  /** The keys of the lines it is written at, then its use sites', innermost first. */
   get all(): readonly string[] {
     return this.uses().all;
   }
 
   /** Whether one of its use sites is `key`'s. */
   usedAt(key: string): boolean {
-    return this.uses().all.includes(key, this.own === null ? 0 : 1);
+    const written = (this.own === null ? 0 : 1) + this.places.length;
+    return this.uses().all.includes(key, written);
   }
 
   /** The key of its first use site in `file` with no line (a Vue one, {@link callKey}). */
@@ -1144,7 +1158,7 @@ const drawnFrom = (
   root: string,
   reach: Extract<TuneReachRule, { kind: "call" }>
 ): boolean =>
-  lineKeysAt(at, root).own === placeKeyOf(reach.stamp, root).key &&
+  lineKeysAt(at, root).writtenAt(placeKeyOf(reach.stamp, root).key) &&
   drawnAtUse(at, root, reach.call);
 
 /** The classes of a call reach's literal the chosen element carries: what every element the use site's literal lands on carries ({@link takesLiteral}); none where the host gave no literal. */
@@ -4431,12 +4445,8 @@ export function startTune(deps: TuneDeps) {
     const { root } = one;
     switch (reach.kind) {
       case "stamp": {
-        const { own, places } = lineKeysAt(at, root);
         const { key } = placeKeyOf(reach.stamp, root);
-        return (
-          // An element written alike at several places stands at each of them.
-          (own === key || places.includes(key)) && carriesLiteral(at, reach)
-        );
+        return lineKeysAt(at, root).writtenAt(key) && carriesLiteral(at, reach);
       }
       case "call":
         return (
@@ -4916,6 +4926,18 @@ export function startTune(deps: TuneDeps) {
       : null;
   };
 
+  /** Why a class or a style written at a place none of the chosen element's chain is told to stand at is the agent's: its use site's component may give it to another element; else the page can't prove it wins there. */
+  const unreachedWords = (
+    { el, root }: Chosen,
+    reach: TuneReachRule
+  ): string => {
+    const key = reach.kind === "call" ? placeKeyOf(reach.call, root).key : null;
+    const use = callsOf(el).find((call) => callKey(call, root) === key);
+    return use
+      ? words.classStrays(use.component, el.localName, false)
+      : words.unproven;
+  };
+
   /**
    * The element a source's proof stands on: a class or a style on an
    * element of the chain; a rule's own place needs none (the winner's).
@@ -4925,7 +4947,7 @@ export function startTune(deps: TuneDeps) {
    */
   const proofTargetOf = (
     one: Chosen,
-    { link, part, source, traced }: OfferedSource,
+    { link, part, source }: OfferedSource,
     chain: Element[]
   ): { onElement: boolean; refusal: string | null; target: Element | null } => {
     const onElement =
@@ -4934,7 +4956,7 @@ export function startTune(deps: TuneDeps) {
       ? (chain.find((at) => inReach(one, part, source.reach, link, at)) ?? null)
       : one.el;
     if (!target) {
-      return { onElement, refusal: words.beaten(traced.set), target };
+      return { onElement, refusal: unreachedWords(one, source.reach), target };
     }
     return {
       onElement,

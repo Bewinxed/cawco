@@ -254,6 +254,28 @@ export function runtimePlaces(el: Element): string[] {
   );
 }
 
+/**
+ * The places an element in a snippet may be written at besides the one its
+ * page names. Svelte names a `<svelte:element>` by the file of the component
+ * running as it is made, at its own line and column, and a snippet passed on
+ * runs in the component it was passed to: the file that holds it is then one
+ * it is used from, and the host says which (agent svelte-place.ts). Empty
+ * for an element no snippet of its component's draws.
+ */
+export function snippetPlaces(el: Element): TuneStamp[] {
+  const loc = svelteLoc(el);
+  let around = svelteParent(el);
+  while (around && around.type !== "render" && around.type !== "component") {
+    around = around.parent ?? null;
+  }
+  if (!loc || around?.type !== "render") {
+    return [];
+  }
+  return [...new Set(callsOf(el).map(({ file }) => file))]
+    .filter((file) => file !== loc.file)
+    .map((file) => ({ file, line: loc.line, column: loc.column + 1 }));
+}
+
 /** What a press can land on as a control of its own: the element a person means when they click its label or glyph. */
 const INTERACTIVE =
   'button, a[href], input, select, textarea, summary, [role="button"], [role="link"], [role="option"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="checkbox"], [role="radio"], [role="switch"]';
