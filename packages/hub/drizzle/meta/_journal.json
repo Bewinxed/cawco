@@ -4061,6 +4061,13 @@
       "when": 1798231204552,
       "tag": "0587_shipped_app_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 588,
+      "version": "6",
+      "when": 1798235345142,
+      "tag": "0588_send_hold_stopping",
+      "breakpoints": true
     }
   ]
 }

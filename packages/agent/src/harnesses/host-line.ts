@@ -10,7 +10,11 @@
  * agy-host-state.ts) says what each event and command holds.
  */
 
-import { KindedError, type LastErrorKind } from "@cawco/core/relaunch";
+import {
+  asLastErrorKind,
+  KindedError,
+  type LastErrorKind,
+} from "@cawco/core/relaunch";
 import { Deferred, Effect, Exit } from "effect";
 import { z } from "zod";
 import { runPromise } from "../daemon-runtime";
@@ -41,7 +45,10 @@ export const hostWords = (error: unknown): string =>
 /** `error` as a host says it. */
 export const hostFailure = (error: unknown): HostFailure =>
   error instanceof KindedError
-    ? { error: error.message, lastErrorKind: error.lastErrorKind }
+    ? {
+        error: error.message,
+        lastErrorKind: asLastErrorKind(error.lastErrorKind),
+      }
     : { error: hostWords(error) };
 
 /** A failure a host said, as the error it was. */

@@ -355,9 +355,8 @@ export type TrashKind =
  * account missing, and it goes once that is back (`blocked`, work-items.ts
  * `blockIfMissing`); or its project's folder is moving and it was paused for
  * that, so it goes once the move has started the session again or ended
- * (`moving`, folder-moves.ts); or a stop given before it has still to end the
- * session's process, so it goes to the next one (`stopping`, sends.ts
- * `stopStands`).
+ * (`moving`, folder-moves.ts). A send that waits for its session's stop is
+ * stored as `behind` (sends.ts `SendWait`).
  */
 export type SendHold =
   | "agent"
@@ -376,7 +375,6 @@ export type SendHold =
   | "resting"
   | "signin"
   | "starting"
-  | "stopping"
   | "update";
 
 /**

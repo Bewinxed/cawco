@@ -98,7 +98,7 @@ export interface SendDelivery {
    */
   cut?: true;
   /** Queued at the hub, and why; absent when the session has it. */
-  hold?: SendHold;
+  hold?: SendWait;
   /** With `hold: "paused"`: "studio-mac is paused until 00:57". */
   pause?: string;
   /**
@@ -408,6 +408,17 @@ interface WorkHolds {
   moving: boolean;
   paused: boolean;
 }
+
+/**
+ * Why a send waits, as its sender and the log are told: a stored
+ * {@link SendHold}, or `stopping`, a stop given before it that has still to end
+ * the session's process (`stopStands`), after which it goes to the next one.
+ * That one is read off the stop each time and stored as `behind`: a rollback
+ * hands a pending send to the build before this one, which leaves out a whole
+ * row with a value it does not know (db/undone-trial.ts), and only reads this
+ * column to say why a send waited.
+ */
+export type SendWait = SendHold | "stopping";
 
 type WorkHold = Extract<
   SendHold,
@@ -3229,24 +3240,25 @@ export const createSends = (ctx: SendsContext) => {
    */
   const keepHold = (record: SentMessageRow): SentMessageRow => {
     const hold = holdOf(record);
-    if (!hold || hold === record.hold) {
+    const kept = hold === "stopping" ? "behind" : hold;
+    if (!kept || kept === record.hold) {
       return record;
     }
     console.log(
       `[hub] send ${record.uuid} to ${record.instanceId} queued: ${hold}${record.hold ? ` (was ${record.hold})` : ""}`
     );
-    return ctx.db.updateSend(record.uuid, { hold }) ?? record;
+    return ctx.db.updateSend(record.uuid, { hold: kept }) ?? record;
   };
 
   /**
-   * Why an owed send waits, in {@link SendHold}'s terms: its session at
+   * Why an owed send waits, in {@link SendWait}'s terms: its session at
    * rest, its account's limit or its compaction after a move, its machine's
    * pause, its item's finish or hold, else its machine away within its
    * grace, else its session's start held ({@link startHold}: an update, or
    * a build older than the hub's), else sends owed before it. Undefined for
    * a send its machine has.
    */
-  const holdOf = (record: SentMessageRow): SendHold | undefined => {
+  const holdOf = (record: SentMessageRow): SendWait | undefined => {
     if (!record.owedHeld) {
       return;
     }
@@ -3277,7 +3289,7 @@ export const createSends = (ctx: SendsContext) => {
   const machineHold = (
     record: SentMessageRow,
     row: InstanceRow | undefined
-  ): SendHold => {
+  ): SendWait => {
     const away = row ? ctx.machinePresence(row.machineId) : undefined;
     if (
       row &&
@@ -3346,7 +3358,7 @@ export const createSends = (ctx: SendsContext) => {
 
   /** A send's hold as its sender is told it: a pause says which machine, until when. */
   const holdWords = (
-    hold: SendHold | undefined,
+    hold: SendWait | undefined,
     row: InstanceRow | undefined
   ): Pick<SendDelivery, "hold" | "pause"> => {
     if (!hold) {

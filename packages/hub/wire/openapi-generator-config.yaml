@@ -140,6 +140,7 @@ typeOverrides:
     InstallStep: OpenEnums.InstallStep
     InstanceKind: OpenEnums.InstanceKind
     InstanceRowEffort: OpenEnums.InstanceRowEffort
+    InstanceRowLastErrorKind: OpenEnums.InstanceRowLastErrorKind
     InstanceRowLaunchDir: OpenEnums.InstanceRowLaunchDir
     InstanceRowTitleSource: OpenEnums.InstanceRowTitleSource
     InstanceStatus: OpenEnums.InstanceStatus

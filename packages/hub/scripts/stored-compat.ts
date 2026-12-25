@@ -95,6 +95,11 @@ const REWRITES: readonly Rewrite[] = [
     why: "the proposals on the page `pipeline`, which no project has, are deleted: the draft each named is a tab",
   },
   {
+    column: "sent_messages.hold",
+    migration: "0588_send_hold_stopping",
+    why: "a send kept for `stopping` is kept for `behind`, the hold it is stored under since; nothing else of it changes and no row is deleted",
+  },
+  {
     column: "session_lines.kind",
     migration: "0534_away_notes",
     why: "the recaps the hub built from its own records, kept as transcript lines of kind `recap`, are deleted: the card on the person's return is the note its session wrote (away_notes)",
@@ -227,12 +232,7 @@ interface Lost {
   why: string;
 }
 
-const LOST: readonly Lost[] = [
-  {
-    column: "sent_messages.hold",
-    why: "0.1.19 knows no hold `stopping` (daab32a4de): a message sent to a session while its stop is owed is lost if the update is rolled back in that moment; being settled by that change's own session (2026-12-26)",
-  },
-];
+const LOST: readonly Lost[] = [];
 
 type Schema = Record<string, unknown>;
 

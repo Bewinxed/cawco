@@ -54,11 +54,7 @@ import { workWords } from "@cawco/core/words/work";
 import { Effect } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { Started } from "./call-cuts";
-import type {
-  SendHold,
-  WorkBudget,
-  WorkItemSubmission,
-} from "./db/stored-types";
+import type { WorkBudget, WorkItemSubmission } from "./db/stored-types";
 import type { DelegateResult } from "./delegate-result";
 import type { DelegationSends, SessionEmitted } from "./delegation-sends";
 import type {
@@ -74,6 +70,7 @@ import type { ReachFor } from "./reach-calls";
 import type { ProblemsOf } from "./refusal";
 import type {
   SendDelivery,
+  SendWait,
   SessionSendEnvelope,
   SessionSendPayload,
 } from "./sends";
@@ -684,7 +681,7 @@ function resolve(peers: Peer[], target: string): Peer {
 }
 
 /** Each hold, in the words `handoff` answers with: queued at the hub, and until when. */
-const HOLD_WORDS: Record<Exclude<SendHold, "paused">, string> = {
+const HOLD_WORDS: Record<Exclude<SendWait, "paused">, string> = {
   blocked:
     "Its work item is blocked: its delegate type, its machine or its account is missing, and its session isn't started again without it. The message is kept at the hub and goes to it once that is back; Needs you says what is missing.",
   finishing:
