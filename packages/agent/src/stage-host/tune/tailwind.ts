@@ -718,6 +718,15 @@ export const writtenBy = (
   return out;
 };
 
+/** What a class writes in a rule that lists it in an `@apply`: its own rule's declarations. One under a state or a width is a rule of its own there too. */
+export const writtenPlainly = (tw: Tailwind, candidate: string): Written[] =>
+  (writtenBy(tw, candidate) ?? []).filter(
+    ({ conditions, selector }) =>
+      conditions.length === 0 &&
+      selector !== null &&
+      scopedSelector(selector, candidate) === ":scope"
+  );
+
 /**
  * Where the project's Tailwind is, from its toolchain root: its own
  * `@tailwindcss/node`, else the one its `@tailwindcss/vite` depends on (a
