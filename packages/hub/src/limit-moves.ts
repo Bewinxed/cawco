@@ -14,7 +14,7 @@ import { controllerOf } from "@cawco/core/controller";
 import { CODEX } from "@cawco/core/harness/codex";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { COMPACTION_ORIGIN } from "@cawco/core/harness/kinds";
-import { traitsOf } from "@cawco/core/harness/traits";
+import { signsInApart, traitsOf } from "@cawco/core/harness/traits";
 import { doing } from "@cawco/core/loop-watch";
 import { modelAdmitted, modelListingOn } from "@cawco/core/model-names";
 import type { InstanceStatus } from "@cawco/core/protocol";
@@ -149,6 +149,7 @@ export type LimitMovesContext = Pick<
   | "sessionIdle"
   | "sessionName"
   | "signinsFor"
+  | "signinsHeard"
   | "startCompaction"
   | "startContinuation"
   | "takenUpBy"
@@ -1181,14 +1182,20 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
       : undefined;
     // Placed there by CawCo, in any state: on an account never placed on its
     // machine it ran on the machine's own login (launch-accounts.ts
-    // `placedOn`), which this does not judge.
-    const placed = ctx.db.accounts
-      .signins()
-      .some(
-        (one) =>
-          one.accountId === account?.id && one.machineId === row.machineId
-      );
-    if (!(account && placed) || ctx.homeLoginMoveOf(row.machineId, row)) {
+    // `placedOn`), which this does not judge. A harness that signs in apart
+    // (Codex) has no login of the machine's to run on.
+    const placed =
+      signsInApart(row.harness) ||
+      ctx.db.accounts
+        .signins()
+        .some(
+          (one) =>
+            one.accountId === account?.id && one.machineId === row.machineId
+        );
+    if (
+      !(account && placed && ctx.signinsHeard(row.harness, row.machineId)) ||
+      ctx.homeLoginMoveOf(row.machineId, row)
+    ) {
       return;
     }
     const signins = ctx
@@ -2299,8 +2306,8 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
   };
 
   /**
-   * Who answers the end of a turn of `instanceId` its live launch's Claude
-   * Code ended on its account's credential (`settleRefusal`): the
+   * Who answers the end of a turn of `instanceId` its account's credential
+   * ended (`settleRefusal`, agent-socket/turn-flow.ts `noteRefused`): the
    * at-limit controller ({@link credentialTurns}), or the turn's end as any
    * failed turn's. A refusal moves the session to an account that can take
    * it, or holds it until one can (at-limit.ts `signedOut`), and it carries

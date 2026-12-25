@@ -345,9 +345,12 @@ export const createAccountProbes = (ctx: AccountProbesContext) => {
   >();
   /** One pass at a time per machine and kind. */
   const accountPasses = makeKeyedLock<string>();
-  /** A machine's new connection: its first report of each kind is taken. */
-  const freshAccountReports = (machineId: string): void => {
-    for (const harness of ["claude", "providers"] as const) {
+  /** A machine's next report of each kind of `kinds` is taken, the same as its last or not: on its new connection, and once the hub signed an account out until the machine's next word (accounts.ts `signOutUntilRead`). */
+  const freshAccountReports = (
+    machineId: string,
+    kinds: readonly ("claude" | "providers")[] = ["claude", "providers"]
+  ): void => {
+    for (const harness of kinds) {
       const sync = accountSyncs.get(`${machineId}\u0000${harness}`);
       if (sync) {
         sync.reports = undefined;

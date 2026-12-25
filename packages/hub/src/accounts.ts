@@ -578,6 +578,29 @@ export const signOutRefused = (
   return out;
 };
 
+/**
+ * Signs `accountId` out on `machineId`, its sign-in just refused there, until
+ * the machine's next word on it ({@link squaredState}: a sign-out with no
+ * reason stands no longer than that): its agent looks at the sign-in, whose
+ * token may have been refused with the sign-in still good, and reports it
+ * either way. Answers the machine when this signed it out now.
+ */
+export const signOutUntilRead = (
+  db: DbShape,
+  machineId: string,
+  accountId: string
+): string[] =>
+  db.accounts
+    .signins()
+    .some(
+      (one) =>
+        one.accountId === accountId &&
+        one.machineId === machineId &&
+        one.state === "signed-in"
+    ) && db.accounts.putSignin({ accountId, machineId, state: "signed-out" })
+    ? [machineId]
+    : [];
+
 /** How often an account Claude Code refused account-wide is checked again ({@link refusalsDue}). */
 export const REFUSAL_CHECK_EVERY_MS = HOUR_MS;
 

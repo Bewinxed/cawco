@@ -1,9 +1,12 @@
 /** The frames inside a turn and its end: asks, pulses, naming, retries, the end, and what observes it. */
 
+import type { Account } from "@cawco/core/accounts";
 import { modelNotEnabled, outOfCredit } from "@cawco/core/accounts";
 import { FULL_SEND_ANSWER } from "@cawco/core/asks";
 import { pulseAtWork } from "@cawco/core/fleet-watch";
 import type { ArrivingAsk } from "@cawco/core/frames";
+import { harnessName } from "@cawco/core/harness/kinds";
+import { signsInApart } from "@cawco/core/harness/traits";
 import { asLastErrorKind } from "@cawco/core/relaunch";
 import {
   type NeutralAssistantMessage,
@@ -18,7 +21,7 @@ import {
   noteNotEnabled,
   noteOutOfCredit,
 } from "../account-marks";
-import { signOutRefused } from "../accounts";
+import { signOutRefused, signOutUntilRead } from "../accounts";
 import { briefingsObserve } from "../briefings";
 import type { HubContext } from "../hub-context";
 import { holdsTurn, outlivesSession, unreadFields } from "../pending";
@@ -47,7 +50,9 @@ export type TurnFlowContext = TurnEndedContext &
     | "holdSignedOut"
     | "hubAsks"
     | "keepPrompt"
+    | "freshAccountReports"
     | "keepTasks"
+    | "noteCodexSignin"
     | "sessionItems"
     | "lastRequestContext"
     | "launchSettled"
@@ -186,21 +191,63 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
     return refused !== undefined;
   };
 
+  /** Signs `account` out where the credential a session in `harness` on `machineId` was just refused (`why`) is, as {@link noteRefused} says. */
+  const signOutOfRefused = (
+    machineId: string,
+    harness: string,
+    account: Account,
+    why: string
+  ): void => {
+    const key = account.kind === "api_key";
+    const apart = signsInApart(harness);
+    let out: string[] = [];
+    if (key) {
+      out = signOutRefused(ctx.db, machineId, account.id, {
+        reach: "machine",
+        reason: why,
+      });
+    } else if (!apart) {
+      out = signOutUntilRead(ctx.db, machineId, account.id);
+      ctx.freshAccountReports(machineId, ["providers"]);
+    }
+    if (apart) {
+      ctx.noteCodexSignin(account.id, machineId, false);
+      out = [machineId];
+    }
+    const what = key ? "the key" : "the sign-in";
+    const back = key ? "a key is sent again" : "it is signed in again";
+    const on = apart ? `, as ${harnessName(harness)} is signed in with it` : "";
+    for (const one of out) {
+      console.warn(
+        `[accounts] ${account.provider} refused ${what} of account ${account.id} on ${ctx.machineName(one)}${on} (${why}): signed out there until ${back} in ${configurePage("accounts")}`
+      );
+      ctx.publishUsage(one);
+    }
+  };
+
   /**
-   * A turn whose provider refused the API key it ran on (core
-   * `credentialRefused`): a key is right or wrong for good, so its account
-   * is signed out on the machine with the provider's words ({@link
-   * signOutRefused}), as Claude Code's refused sign-in is. Nothing new is
-   * placed on it there, its message offers the way back, and the next key
-   * typed for it is taken, whichever it is (routes/account-signins.ts). Not
-   * a sign-in's token, which its harness refreshes by itself; nor a frame
-   * that names an earlier launch of its row (pi's and OpenCode's name none:
-   * each reads the account's key as it makes a request). A work item's
-   * session goes on elsewhere, or waits for the key, as a refused sign-in's
-   * does (limit-moves.ts `takeCredentialTurn`); any other keeps its message,
-   * failed with the way back.
+   * A turn whose provider refused the credential it ran on (core
+   * `credentialRefused`; Claude Code's own is `settleRefusal`'s): its account
+   * is signed out where that credential is, so nothing new is placed on it
+   * there, and the turn is the at-limit controller's to answer
+   * (limit-moves.ts `takeCredentialTurn`), as Claude Code's is: the session
+   * moves to an account that can take it, else waits for this one.
+   *
+   * - A key is right or wrong for good: signed out with the provider's words
+   *   ({@link signOutRefused}), until a key is typed for it again, whichever
+   *   it is (routes/account-signins.ts). A session that is no work item's
+   *   keeps its message, failed with the way back.
+   * - A sign-in's machine looks at it again (agent provider-accounts.ts
+   *   `lookAtSignIn`) and reports what came of it: still good, its token
+   *   made anew, and the session goes on; or over, until it is signed in.
+   * - Codex's sign-in is its own beside the account's: that one alone is out
+   *   (account-signin.ts `noteCodexSignin`), until Codex is signed in again
+   *   or its own refresh goes through.
+   *
+   * Not a frame that names an earlier launch of its row (pi's and OpenCode's
+   * name none: each reads the account's credential as it makes a request).
    */
-  const noteKeyRefused = (
+  const noteRefused = (
     machineId: string,
     instanceId: string,
     generation: string | undefined,
@@ -214,22 +261,14 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
       ? ctx.db.accounts.get(row.accountId)
       : undefined;
     if (
-      !(row && account?.kind === "api_key") ||
+      !(row && account) ||
       (generation && generation !== ctx.processGeneration(row))
     ) {
       return;
     }
-    const out = signOutRefused(ctx.db, machineId, account.id, {
-      reach: "machine",
-      reason: refusalWords(neutral),
-    });
-    for (const one of out) {
-      console.warn(
-        `[accounts] ${account.provider} refused the key of account ${account.id} on ${ctx.machineName(one)} (${refusalWords(neutral)}): signed out there until a key is sent again in ${configurePage("accounts")}`
-      );
-      ctx.publishUsage(one);
-    }
-    if (row.workItemId) {
+    signOutOfRefused(machineId, row.harness, account, refusalWords(neutral));
+    const key = account.kind === "api_key";
+    if (row.workItemId || !key) {
       ctx.takeCredentialTurn(instanceId);
     }
   };
@@ -266,7 +305,7 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
       // a first turn on a model the hub chose decides where that turn
       // goes, before anything fails what it read (start-model-moves.ts).
       if (!internal) {
-        noteKeyRefused(
+        noteRefused(
           message.machineId,
           instanceId,
           agentFrame.processGeneration,

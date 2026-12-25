@@ -44,7 +44,7 @@ import {
   agyRecordRefusal,
 } from "@cawco/core/harness/agy-account";
 import { harnessName } from "@cawco/core/harness/kinds";
-import { traitsOf } from "@cawco/core/harness/traits";
+import { signsInApart, traitsOf } from "@cawco/core/harness/traits";
 import { agyWords } from "@cawco/core/words/agy";
 import { ElysiaStatus, problem } from "elysia";
 import { marksRenewed } from "./account-marks";
@@ -267,6 +267,14 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
    */
   const signinsFor = (harness: string): AccountSignin[] =>
     harnessSignins(harness, ctx.db.accounts.signins(), apartSignins());
+
+  /**
+   * Whether the hub knows yet who `machineId` is signed in as for `harness`:
+   * the accounts' own sign-ins are stored, and Codex's are the machine's to
+   * say ({@link codexAccountsOn}), so none is no sign-out before it has.
+   */
+  const signinsHeard = (harness: string, machineId: string): boolean =>
+    !signsInApart(harness) || codexAccountsOn.has(machineId);
 
   /** Every provider any machine knows, one entry each, the first machine's word on it. */
   const knownProviders = (): ProviderInfo[] => {
@@ -948,6 +956,7 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
     keepCodexLeave,
     pendingCodexLeaves,
     signinsFor,
+    signinsHeard,
     hasAccountToRun,
     unsignedHarness,
     noteCodexSignin,

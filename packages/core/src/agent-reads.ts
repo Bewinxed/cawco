@@ -5,7 +5,7 @@
  * `MachineEnvelope`.
  */
 
-import type { ProviderAccountReading } from "./accounts";
+import type { AccountReport, ProviderAccountReading } from "./accounts";
 import type { BinaryUpdateState } from "./binary-updates";
 import type { NamedMachineCapabilities } from "./capabilities";
 import type { FleetHeld } from "./fleet";
@@ -140,6 +140,12 @@ export interface UsageReport {
   accounts?: ProviderAccountReading[];
   buckets?: ReportedUsageBucket[];
   openCodeGo?: OpenCodeGoLimits | null;
+  /**
+   * Every account store on the machine but Claude's, as a beat's
+   * `providerAccounts` says them, sent once a sign-in its provider refused
+   * was looked at: the hub holds it signed out until then.
+   */
+  signins?: AccountReport[];
 }
 
 /** What {@link FrameReads.sessionKey} reads. */

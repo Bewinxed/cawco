@@ -45,6 +45,7 @@ import { toolSpec } from "@cawco/core/tools";
 import { Deferred, Effect, Exit } from "effect";
 import { type NativeBinary, nativeEnv } from "../codex-native";
 import { runPromise } from "../daemon-runtime";
+import { isSignInRefused, markSignInRefused } from "../refused-signins";
 import { resolveBin, runnable, toolGate, toolPath } from "../tools";
 import type * as V2 from "./codex-protocol/v2.gen";
 import { type CodexPeer, withAppServer } from "./codex-rpc";
@@ -511,7 +512,7 @@ export const keyCodexHome = async (
 export const forgetCodexLogin = async (accountId: string): Promise<void> => {
   signIns.get(accountId)?.end();
   signIns.delete(accountId);
-  const auth = join(codexAccountHome(accountId), "auth.json");
+  const auth = codexAuthFile(accountId);
   if (!existsSync(auth)) {
     return;
   }
@@ -525,10 +526,19 @@ export const forgetCodexLogin = async (accountId: string): Promise<void> => {
   });
 };
 
+/** Where Codex keeps account `accountId`'s sign-in on this machine. */
+const codexAuthFile = (accountId: string): string =>
+  join(codexAccountHome(accountId), "auth.json");
+
+/** Codex said account `accountId`'s sign-in is refused, its own refresh tried: over here until Codex writes another (refused-signins.ts). */
+export const refuseCodexSignIn = (accountId: string): void =>
+  markSignInRefused(codexAuthFile(accountId));
+
 /**
  * The accounts whose Codex home on this machine holds a Codex sign-in: its
  * `auth.json` there, which Codex writes at a sign-in (a ChatGPT account's
- * or an OpenAI key's) and removes at a sign-out. Found, never read: CawCo
+ * or an OpenAI key's) and removes at a sign-out, but one Codex was refused
+ * ({@link refuseCodexSignIn}). Found, never read: CawCo
  * never reads the token (the owner's pick "Codex's own sign-in",
  * 2026-11-17). The hub reads it as where each account runs Codex.
  */
@@ -538,7 +548,8 @@ export const codexSignedInAccounts = (): string[] => {
       .filter(
         (entry) =>
           entry.isDirectory() &&
-          existsSync(join(codexAccountHome(entry.name), "auth.json"))
+          existsSync(codexAuthFile(entry.name)) &&
+          !isSignInRefused(codexAuthFile(entry.name))
       )
       .map((entry) => entry.name)
       .toSorted();

@@ -20,6 +20,7 @@ import {
 } from "@cawco/core/accounts";
 import { WORK_IN_FLIGHT } from "@cawco/core/binary-updates";
 import { AGY_PROVIDER } from "@cawco/core/harness/agy-account";
+import { harnessName } from "@cawco/core/harness/kinds";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { OVER_STATUSES } from "@cawco/core/protocol";
 import { shortId } from "@cawco/core/short-id";
@@ -474,7 +475,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
    */
   const accountsSeen = (row: LimitRow, provider: string): string => {
     const bench = db.accounts.bench();
-    const signins = db.accounts.signins();
+    const signins = ports.signinsFor(row.harness);
     return JSON.stringify(
       db.accounts
         .list()
@@ -556,10 +557,10 @@ export const createAtLimit = (ports: AtLimitPorts) => {
     return { facts, decision: decideOne(facts, trigger) };
   };
 
-  /** Whether `current` is signed in on `row`'s machine: not, once Claude Code refused its credential there. */
+  /** Whether `current` is signed in on `row`'s machine for its harness: not, once its credential was refused there. */
   const signedIn = (row: LimitRow, current: Account): boolean =>
-    db.accounts
-      .signins()
+    ports
+      .signinsFor(row.harness)
       .some(
         (one) =>
           one.accountId === current.id &&
@@ -626,7 +627,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
   };
 
   /**
-   * Holds `row`, whose credential Claude Code refused and which no other
+   * Holds `row`, whose credential was refused and which no other
    * account can take, with no reset to wait for (`until` null): what it is
    * sent waits at the hub until `current` is signed in again or another
    * account comes free ({@link lookAt}). Its line is written once per hold,
@@ -1630,6 +1631,10 @@ export const createAtLimit = (ports: AtLimitPorts) => {
     current: Account,
     taken: TakenUpBy | undefined
   ): Promise<void> => {
+    if (!ports.signinsHeard(row.harness, row.machineId)) {
+      // The machine's word on it is a look of its own.
+      return;
+    }
     if (!signedIn(row, current)) {
       await act(row, current, "refused-credential");
     } else if ((await ports.idle(row)) && takesCarryOn(row, taken)) {
@@ -2864,8 +2869,8 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       };
     },
     /**
-     * Where `instanceId` would go off its account if Claude Code refused that
-     * account's credential now: the first target of that decision, or none
+     * Where `instanceId` would go off its account if that account's
+     * credential were refused now: the first target of that decision, or none
      * when no account can take it.
      */
     credentialMoveTo(instanceId: string): string | undefined {
@@ -2897,8 +2902,8 @@ export const createAtLimit = (ports: AtLimitPorts) => {
         );
       }),
     /**
-     * A turn of `instanceId` ended on Claude Code refusing its account's
-     * credential for good, and the account is signed out on its machine:
+     * A turn of `instanceId` ended on its account's credential refused, and
+     * the account is signed out for its harness on its machine:
      * it moves whole to another account and carries on there; with none to
      * take it, it is held ({@link holdRefused}).
      */
@@ -2916,7 +2921,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
             }
             const named = accountNameAmong(current, db.accounts.list());
             console.info(
-              `[at-limit] ${ports.named(fresh)}'s turn ended because Claude Code refused ${named}'s sign-in, so ${named} is signed out on its machine. It moves to another account and carries on there; with none free, it waits until ${named} is signed in again in ${configurePage("accounts")}.`
+              `[at-limit] ${ports.named(fresh)}'s turn ended because ${harnessName(fresh.harness)}'s sign-in with ${named} was refused, so ${named} is signed out on its machine. It moves to another account and carries on there; with none free, it waits until ${named} is signed in again in ${configurePage("accounts")}.`
             );
             await act(fresh, current, "refused-credential");
           }

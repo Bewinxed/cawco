@@ -1135,6 +1135,11 @@ class ProviderAnswers {
       stream(model, context, { ...options, fetch: this.fetch });
   }
 
+  /** The request was never made: the account's sign-in was refused as its token was refreshed for it, which is the provider's 401 (core `credentialRefused`). */
+  signInOver(): void {
+    this.#answer = { status: 401 };
+  }
+
   /** The turn's last answer, its status and error code, cleared for the next turn's. */
   take(): ProviderRefusal {
     const answer = this.#answer;
@@ -1299,7 +1304,7 @@ class PiSession implements HarnessSession {
   /** The fleet's MCP servers it holds, taken again at each fleet change; none for a fenced session. */
   readonly #fleetMcp: FleetMcp | undefined;
   /** The status of each answer its provider gave. */
-  readonly #answers = new ProviderAnswers();
+  readonly #answers: ProviderAnswers;
   /** The runtime the session runs on: its account's, or the machine's own. */
   readonly #runtime: ModelRuntime;
   /** Its shell commands, which a send moves to the background. */
@@ -1455,8 +1460,10 @@ class PiSession implements HarnessSession {
     runtime: ModelRuntime,
     shells: PiShells,
     fleetMcp: FleetMcp | undefined,
-    effort: EffortLevel | undefined
+    effort: EffortLevel | undefined,
+    answers: ProviderAnswers
   ) {
+    this.#answers = answers;
     this.#costBase = storedCost(session);
     this.#ctx = ctx;
     this.#effort = effort;
@@ -2360,8 +2367,11 @@ export async function startPiHost(
   // A session on an account runs on the account's runtime: its provider's
   // sign-in from the account's own store, every other provider from the
   // machine's. One without runs on the machine's own, as pi always has.
+  const answers = new ProviderAnswers();
   const runtime = spec.accountDir
-    ? await accountRuntime(spec.accountDir.accountId)
+    ? await accountRuntime(spec.accountDir.accountId, () =>
+        answers.signInOver()
+      )
     : await ModelRuntime.create({ refreshOnCreate: false });
   const credential = { value: ctx.sessionCredential };
   process.env[CAWCO_ENV.instanceId] = ctx.instanceId;
@@ -2470,6 +2480,7 @@ export async function startPiHost(
     runtime,
     shells,
     fleetMcp,
-    spec.effort
+    spec.effort,
+    answers
   );
 }

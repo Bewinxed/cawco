@@ -33,7 +33,9 @@ import {
   providersOpenedBy,
   sameIdentity,
 } from "@cawco/core/accounts";
+import type { BackoffPolicy } from "@cawco/core/backoff";
 import { type Bounded, QUIET_MS } from "@cawco/core/bounded";
+import { backoffSchedule } from "@cawco/core/effect/backoff-schedule";
 import {
   boundedRead,
   boundedWhileLive,
@@ -85,6 +87,11 @@ import { removeAccountDir } from "./accounts";
 import type { AgentPorts, OpencodeOwnCredential } from "./agent-ports";
 import { runFork, runPromise, runSync } from "./daemon-runtime";
 import { hearHub } from "./hub-heard";
+import {
+  isSignInRefused,
+  markSignInRefused,
+  signInStamp,
+} from "./refused-signins";
 import { fromPromise, type Rejected } from "./rejected";
 import { storeRead } from "./stores/client";
 import { chatgptClaims, readChatgptUsage } from "./usage/chatgpt";
@@ -364,7 +371,7 @@ export class RefreshRefused extends Schema.TaggedError<RefreshRefused>()(
   { account: Schema.String, message: Schema.String, cause: Schema.Defect() }
 ) {}
 
-/** A refresh that got no answer: pi-ai's own bound on it ran out, or the provider was not reached. Tried again later. */
+/** A refresh the provider gave no word on the sign-in for: it was not reached, or failed on its own side. Tried again later. */
 export class RefreshUnanswered extends Schema.TaggedError<RefreshUnanswered>()(
   "RefreshUnanswered",
   { account: Schema.String, message: Schema.String, cause: Schema.Defect() }
@@ -386,26 +393,26 @@ export class LendUnanswered extends Schema.TaggedError<LendUnanswered>()(
 export type RefreshFailed =
   RefreshRefused | RefreshUnanswered | LendRefused | LendUnanswered;
 
+/** The HTTP status a pi-ai refresh names in its error's words: `(401)`, `status 401`, `status=400`, `HTTP 400`, `: 400 `. */
+const SAID_STATUS = /(?:^|[\s(=])([1-5]\d{2})(?=[\s):;,]|$)/u;
+/** What a token endpoint answers for a grant it takes no more (RFC 6749, 5.2, and the providers that say it as a refusal). */
+const GRANT_REFUSED: ReadonlySet<string> = new Set(["400", "401", "403"]);
+
 /**
- * Whether a refresh's failure is no answer: anywhere along its causes a
- * timeout or an abort (pi-ai bounds the refresh with
- * `AbortSignal.timeout`), or a system error with a code (a connection
- * refused or reset, a name not resolved). Anything else is the provider's
- * answer.
+ * Whether a refresh failed because the provider refused the grant: the
+ * status its answer came with, which pi-ai names in its error's words alone
+ * (1.11.0's auth/oauth/*.js), along its causes. Anything else (a network
+ * that isn't there, which its ChatGPT refresh words with no cause left, a
+ * timeout, a 429, a server's own failure) says nothing of the sign-in.
  */
-const unansweredCause = (error: unknown): boolean => {
+const grantRefused = (error: unknown): boolean => {
   let at: unknown = error;
-  for (let depth = 0; depth < 8 && at !== undefined; depth += 1) {
-    if (
-      at instanceof Error &&
-      (at.name === "TimeoutError" || at.name === "AbortError")
-    ) {
-      return true;
+  for (let depth = 0; depth < 8 && at instanceof Error; depth += 1) {
+    const status = SAID_STATUS.exec(at.message)?.[1];
+    if (status !== undefined) {
+      return GRANT_REFUSED.has(status);
     }
-    if (Predicate.hasProperty(at, "code") && Predicate.isString(at.code)) {
-      return true;
-    }
-    at = Predicate.hasProperty(at, "cause") ? at.cause : undefined;
+    at = at.cause;
   }
   return false;
 };
@@ -415,9 +422,9 @@ const refreshFailed =
   (account: string) =>
   (cause: unknown): RefreshRefused | RefreshUnanswered => {
     const message = cause instanceof Error ? cause.message : String(cause);
-    return unansweredCause(cause)
-      ? new RefreshUnanswered({ account, message, cause })
-      : new RefreshRefused({ account, message, cause });
+    return grantRefused(cause)
+      ? new RefreshRefused({ account, message, cause })
+      : new RefreshUnanswered({ account, message, cause });
   };
 
 /**
@@ -430,19 +437,117 @@ const refreshFailed =
  * lender ({@link borrowFresh}). `periodic`: asked by a timer, not by
  * something that needs the sign-in now.
  */
-export const freshened = Effect.fn("freshened")(function* (
+export const freshened = (
   accountId: string,
   ports: Pick<AgentPorts, "borrowAsk">,
   periodic = false
+): Effect.Effect<void, RefreshFailed> =>
+  refreshedFor(accountId, ports, FRESH_FOR_MS, periodic).pipe(
+    Effect.tapError((error) =>
+      Effect.sync(() => {
+        if (signInOver(error)) {
+          refusedSignIn(accountId);
+        }
+      })
+    )
+  );
+
+/** Whether a refresh failed because the sign-in is over: its provider refused it, or its lender did. */
+export const signInOver = (error: unknown): boolean =>
+  error instanceof RefreshRefused || error instanceof LendRefused;
+
+/** The account's sign-in is over on this machine until it is signed in again (refused-signins.ts). */
+const refusedSignIn = (accountId: string): void => {
+  const file = accountCredentialPath(accountId);
+  if (!isSignInRefused(file)) {
+    markSignInRefused(file);
+    console.warn(
+      `[accounts] ${accountId}: its provider takes its sign-in no more, so it is signed out on this machine until it is signed in again`
+    );
+  }
+};
+
+/** The credential each account's last look made ({@link lookAtSignIn}), as its file stood. */
+const lookedAt = new Map<string, string>();
+
+/** The account's credential as its file stands now, to tell it from a later one; none when it holds none. */
+export const credentialStamp = (accountId: string): string | undefined =>
+  signInStamp(accountCredentialPath(accountId));
+
+/** How a look whose refresh got no answer waits before it asks again: for as long as it takes, as the session is held meanwhile and nothing else asks. */
+const LOOK_AGAIN: BackoffPolicy = {
+  firstMs: 2000,
+  mostMs: 60_000,
+  giveUp: {
+    never:
+      "the hub holds every session of the account until it hears what came of the look, so one given up would hold them for good; it ends with the provider's answer",
+  },
+};
+
+/**
+ * A session's turn on the account, begun on the credential `used`
+ * ({@link credentialStamp}), was refused it (`401`). A token can be refused
+ * before its time with the sign-in still good, so an OAuth sign-in is
+ * refreshed now, whatever time it has left: refused too, it is over;
+ * refreshed, the session goes on with the new token. One refused with the
+ * very token such a refresh made is over as well. One written anew since the
+ * turn began (another session's look, the timer's refresh, a sign-in) is
+ * not what was refused, and stands. Answers whether there was a sign-in to
+ * look at: the hub holds the session signed out until it hears what came of
+ * it. A key is no sign-in: refused, it is refused for good.
+ */
+export const lookAtSignIn = Effect.fn("lookAtSignIn")(function* (
+  accountId: string,
+  used: string | undefined,
+  ports: Pick<AgentPorts, "borrowAsk">
+) {
+  const held = readHeld(accountId);
+  if (held?.credential.type !== "oauth") {
+    return false;
+  }
+  const now = credentialStamp(accountId);
+  if (now !== used) {
+    return true;
+  }
+  if (now !== undefined && lookedAt.get(accountId) === now) {
+    refusedSignIn(accountId);
+    return true;
+  }
+  const left = held.credential.expires - (yield* Clock.currentTimeMillis);
+  yield* refreshedFor(accountId, ports, Math.max(left, 0) + 1000, false).pipe(
+    Effect.retry({
+      while: (error) => !signInOver(error),
+      schedule: backoffSchedule(LOOK_AGAIN),
+    }),
+    Effect.match({
+      onFailure: (error) => {
+        if (signInOver(error)) {
+          refusedSignIn(accountId);
+        }
+      },
+      onSuccess: () => {
+        const made = credentialStamp(accountId);
+        if (made !== undefined) {
+          lookedAt.set(accountId, made);
+        }
+      },
+    })
+  );
+  return true;
+});
+
+/** The account's OAuth credential refreshed when it has less than `validMs` left ({@link freshened}). */
+const refreshedFor = Effect.fn("refreshedFor")(function* (
+  accountId: string,
+  ports: Pick<AgentPorts, "borrowAsk">,
+  validMs: number,
+  periodic: boolean
 ): Effect.fn.Return<void, RefreshFailed> {
   const held = readHeld(accountId);
   if (held?.credential.type !== "oauth" || !piAiKeeps(held.provider)) {
     return;
   }
-  if (
-    held.credential.expires - (yield* Clock.currentTimeMillis) >
-    FRESH_FOR_MS
-  ) {
+  if (held.credential.expires - (yield* Clock.currentTimeMillis) > validMs) {
     return;
   }
   const lender = lenderOf(held.credential);
@@ -459,8 +564,7 @@ export const freshened = Effect.fn("freshened")(function* (
     Effect.mapError(({ cause }) => refreshFailed(accountId)(cause))
   );
   yield* Effect.tryPromise({
-    try: () =>
-      runtime.getAuth(held.provider, { minOAuthValidityMs: FRESH_FOR_MS }),
+    try: () => runtime.getAuth(held.provider, { minOAuthValidityMs: validMs }),
     catch: refreshFailed(accountId),
   });
 });
@@ -659,7 +763,7 @@ export const identityOf = (
   return email ? providerIdentity(email, accountId ?? provider) : undefined;
 };
 
-/** Every provider account's store on this machine and who it is signed in as. */
+/** Every provider account's store on this machine and who it is signed in as; one whose sign-in its provider refused reads signed out (refused-signins.ts). */
 export const providerAccountReports = (): AccountReport[] =>
   credentialAccountIds().map((account) => {
     const held = readHeld(account);
@@ -668,7 +772,8 @@ export const providerAccountReports = (): AccountReport[] =>
       : undefined;
     return {
       account,
-      loggedIn: held !== undefined,
+      loggedIn:
+        held !== undefined && !isSignInRefused(accountCredentialPath(account)),
       ...(held
         ? {
             provider: held.provider,

@@ -24,8 +24,14 @@ import { Cause, Clock, Duration, Effect, Fiber } from "effect";
 import type { AgentPorts } from "./agent-ports";
 import { runFork, runPromise, thrownOf } from "./daemon-runtime";
 import type { HarnessContext } from "./harness";
+import { machineProviderAccountReports } from "./harnesses/agy-signin";
 import { agyAccountIds } from "./harnesses/agy-store-files";
-import { freshened, readHeld } from "./provider-accounts";
+import {
+  credentialStamp,
+  freshened,
+  lookAtSignIn,
+  readHeld,
+} from "./provider-accounts";
 import { agyUsage } from "./usage/agy";
 import { anthropicUsage } from "./usage/anthropic";
 import { chatgptClaims, chatgptUsage } from "./usage/chatgpt";
@@ -212,6 +218,13 @@ export const dueProviderAccounts = Effect.fn("dueProviderAccounts")(function* (
   );
 });
 
+/** A borrowed sign-in's fresh token asked for on a session's line to the hub. */
+const borrowThrough = (
+  emit: HarnessContext["emit"]
+): Pick<AgentPorts, "borrowAsk"> => ({
+  borrowAsk: (frame) => emit({ verb: "frames", machineId: "", payload: frame }),
+});
+
 /**
  * A turn on the account just ended: its windows are read shortly, once for a
  * burst and no sooner than {@link TURN_READ_SPACING_MS} after its last read,
@@ -238,10 +251,7 @@ const readAccountSoon = (
       })
     ),
     Effect.andThen(
-      accountUsage(accountId, {
-        borrowAsk: (frame) =>
-          emit({ verb: "frames", machineId: "", payload: frame }),
-      }).pipe(
+      accountUsage(accountId, borrowThrough(emit)).pipe(
         Effect.tap((reading) =>
           Effect.sync(() => {
             if (reading) {
@@ -284,21 +294,60 @@ export const machineGoKey = (): string | null => {
   return null;
 };
 
-/** A session on an account: each turn's end reads the account's windows shortly after. */
+/**
+ * A turn on the account was refused its credential: its sign-in is looked at
+ * ({@link lookAtSignIn}), and the hub hears where every account here stands
+ * then, moved or not, as it holds this one signed out until it does.
+ */
+const lookAndSay = (
+  accountId: string,
+  used: string | undefined,
+  emit: HarnessContext["emit"]
+): void => {
+  runFork(
+    lookAtSignIn(accountId, used, borrowThrough(emit)).pipe(
+      Effect.tap((looked) =>
+        Effect.sync(() => {
+          if (looked) {
+            emit({
+              verb: "usage",
+              machineId: "",
+              payload: { signins: machineProviderAccountReports() },
+            });
+          }
+        })
+      )
+    )
+  );
+};
+
+/** A session on an account: each turn's end reads the account's windows shortly after, and one its provider refused the credential has the sign-in looked at ({@link lookAndSay}). */
 export const withAccountReads = (
   spec: SpawnPayload,
   ctx: HarnessContext
 ): HarnessContext => {
   const account = spec.accountDir?.accountId;
-  return account
-    ? {
-        ...ctx,
-        busy: (active) => {
-          ctx.busy(active);
-          if (!active) {
-            readAccountSoon(account, ctx.emit);
-          }
-        },
+  if (!account) {
+    return ctx;
+  }
+  // The credential the turn under way began on.
+  let used = credentialStamp(account);
+  return {
+    ...ctx,
+    frame: (message) => {
+      ctx.frame(message);
+      if (message.type === "result" && message.credentialRefused) {
+        lookAndSay(account, used, ctx.emit);
       }
-    : ctx;
+    },
+    busy: (active) => {
+      if (active) {
+        used = credentialStamp(account);
+      }
+      ctx.busy(active);
+      if (!active) {
+        readAccountSoon(account, ctx.emit);
+      }
+    },
+  };
 };

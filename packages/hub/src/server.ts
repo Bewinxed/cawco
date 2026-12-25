@@ -1461,6 +1461,7 @@ export const createServer = (
     keepCodexLeave: () => keepCodexLeave,
     pendingCodexLeaves: () => pendingCodexLeaves,
     signinsFor: () => signinsFor,
+    signinsHeard: () => signinsHeard,
     cawRunsOn: () => cawRunsOn,
     unsignedHarness: () => unsignedHarness,
     noteCodexSignin: () => noteCodexSignin,
@@ -2118,6 +2119,7 @@ export const createServer = (
     noteCodexSignin,
     pendingCodexLeaves,
     signinsFor,
+    signinsHeard,
     hasAccountToRun,
     unsignedHarness,
     forgetCodexEverywhere,
@@ -13582,6 +13584,8 @@ export const createServer = (
     lifetime,
     accountOf: (row) => row.accountId ?? undefined,
     accountRows: limitRows,
+    signinsFor,
+    signinsHeard,
     idle: sessionIdle,
     admission,
     cacheState: (row) => cacheState(row, followupState(row), Date.now()),
@@ -15317,7 +15321,13 @@ export const createServer = (
    * between reads their sessions' `rate_limit_event`s.
    */
   const usageFromMachine: AgentVerbs["usage"] = (_ws, message) => {
-    const { buckets, openCodeGo, accounts } = message.payload;
+    const { buckets, openCodeGo, accounts, signins } = message.payload;
+    if (signins) {
+      syncAccounts(message.machineId, "providers", {
+        reports: signins,
+        unread: [],
+      });
+    }
     for (const reading of accounts ?? []) {
       noteProviderReading(db, message.machineId, reading);
     }

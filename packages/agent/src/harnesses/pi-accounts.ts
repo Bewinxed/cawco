@@ -100,13 +100,19 @@ const readAccount = (
   }
 };
 
-/** Asks the agent to refresh the account's credential; it answers once it has, or why not. */
-const askFresh = async (accountId: string): Promise<void> => {
+/** Asks the agent to refresh the account's credential; it answers once it has, or why not. `over` hears that the sign-in is refused for good, before this throws. */
+const askFresh = async (
+  accountId: string,
+  over?: () => void
+): Promise<void> => {
   const asked = await readWithin(60_000, async (signal) => {
     const response = await fetch(
       `http://127.0.0.1:${mcpGatewayPort()}/accounts/${encodeURIComponent(accountId)}/fresh`,
       { method: "POST", signal }
     );
+    if (response.status === 401) {
+      over?.();
+    }
     return { ok: response.ok, text: response.ok ? "" : await response.text() };
   });
   switch (asked.kind) {
@@ -131,8 +137,15 @@ class AccountCredentials implements CredentialStore {
   readonly #accountId: string;
   readonly #providers: ReadonlySet<string>;
   readonly #machine: CredentialStore;
+  readonly #over: () => void;
 
-  constructor(accountId: string, provider: string, machine: CredentialStore) {
+  constructor(
+    accountId: string,
+    provider: string,
+    machine: CredentialStore,
+    over: () => void
+  ) {
+    this.#over = over;
     this.#accountId = accountId;
     this.#providers = new Set(providersOpenedBy("pi", provider));
     this.#machine = machine;
@@ -170,7 +183,7 @@ class AccountCredentials implements CredentialStore {
     if (!this.#providers.has(providerId)) {
       return await this.#machine.modify(providerId, fn, options);
     }
-    await askFresh(this.#accountId);
+    await askFresh(this.#accountId, this.#over);
     return readAccount(this.#accountId)?.credential;
   }
 
@@ -268,10 +281,12 @@ export const machineWithAccountsRuntime = async (): Promise<ModelRuntime> =>
  * The runtime a session on the account runs on: the account's credential
  * under each provider it opens, everything else from the machine. Models, settings and
  * sessions are the machine's, so a session moves between accounts by being
- * reopened on another account's runtime.
+ * reopened on another account's runtime. `over`: called as a request finds
+ * the account's sign-in refused for good.
  */
 export const accountRuntime = async (
-  accountId: string
+  accountId: string,
+  over: () => void
 ): Promise<ModelRuntime> => {
   const held = readAccount(accountId);
   if (!held) {
@@ -284,7 +299,8 @@ export const accountRuntime = async (
     credentials: new AccountCredentials(
       accountId,
       held.provider,
-      await machineStore()
+      await machineStore(),
+      over
     ),
   });
 };
