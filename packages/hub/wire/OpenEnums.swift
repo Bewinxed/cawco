@@ -3207,6 +3207,7 @@ public enum OpenEnums {
     /// `#/components/schemas/ErrorFrameLastErrorKind`.
     public enum ErrorFrameLastErrorKind: OpenEnum {
         case conversationGone
+        case notWritten
         case restartLost
         case startRefused
         /// A value this app does not know: a newer hub's.
@@ -3215,6 +3216,7 @@ public enum OpenEnums {
         public init(rawValue: String) {
             switch rawValue {
             case "conversation-gone": self = .conversationGone
+            case "not-written": self = .notWritten
             case "restart-lost": self = .restartLost
             case "start-refused": self = .startRefused
             default: self = .unrecognized(rawValue)
@@ -3224,6 +3226,7 @@ public enum OpenEnums {
         public var rawValue: String {
             switch self {
             case .conversationGone: "conversation-gone"
+            case .notWritten: "not-written"
             case .restartLost: "restart-lost"
             case .startRefused: "start-refused"
             case let .unrecognized(rawValue): rawValue
@@ -3234,7 +3237,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.conversationGone, .restartLost, .startRefused]
+        public static let allCases: [Self] = [.conversationGone, .notWritten, .restartLost, .startRefused]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

@@ -232,6 +232,7 @@ import {
 import { DaemonLinks } from "./daemon-links";
 import { every, runPromise, runSync } from "./daemon-runtime";
 import { reportDamaged } from "./damaged-records";
+import { startUnwritten } from "./disk-full";
 import { forgetFirstSession } from "./first-session";
 import { FleetConverger } from "./fleet-converger";
 import {
@@ -3473,11 +3474,12 @@ export class SessionSupervisor {
         }
         return;
       }
-      const message = error instanceof Error ? error.message : String(error);
+      const failed = (await startUnwritten(error)) ?? error;
+      const message = failed instanceof Error ? failed.message : String(failed);
       // The journal too: the row's `error` and the control result both leave
       // this process, and a diagnosis on the machine itself was once blind to
       // why a resume died.
-      warn(`spawn ${instanceId} failed: ${message}`);
+      warn(`spawn ${instanceId} failed: ${errorText(error)}`);
       if (launching) {
         await this.#endLaunched(instanceId, launched);
       }
@@ -3492,7 +3494,7 @@ export class SessionSupervisor {
       }
       this.#fail(
         instanceId,
-        error,
+        failed,
         payload.processGeneration,
         this.#live.sessions.has(instanceId)
       );

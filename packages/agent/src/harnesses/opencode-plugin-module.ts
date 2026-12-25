@@ -117,6 +117,7 @@ import { dueHooks, runFleetHooks } from "../fleet-hook-run";
 import type { FleetMcpSet } from "../fleet-mcp-set";
 import type { FleetPlaceSet } from "../fleet-place-set";
 import type { SetHarnessConfig, SetHook } from "../fleet-set-rows";
+import { newestOf } from "../newest-file";
 import type { HeldCredential } from "./opencode-credentials";
 
 /**
@@ -128,8 +129,8 @@ import type { HeldCredential } from "./opencode-credentials";
 export interface PluginSettings {
   /** The Chrome DevTools MCP server's name, which a location of no workspace launches none of. */
   chromeDevtools: string;
-  /** The file of this agent's OpenCode sessions' credentials, by session. */
-  credentialsFile: string;
+  /** Every place the file of this agent's OpenCode sessions' credentials, by session, may be: the newest is read. */
+  credentialsFiles: readonly string[];
   /** The fleet's hooks and OpenCode plugins as the agent's last sync wrote them. */
   fleetHarnessSet: string;
   /** The fleet's MCP servers as the agent's last sync wrote them. */
@@ -140,8 +141,8 @@ export interface PluginSettings {
   fleetServers: string;
   /** The gateway's path to a workspace's MCP gate. */
   gatePrefix: string;
-  /** The key the agent's gateway's hosted MCP servers answer to. */
-  hostKeyFile: string;
+  /** Every place the key the agent's gateway's hosted MCP servers answer to may be: the newest is read. */
+  hostKeyFiles: readonly string[];
   /** The agent's gateway, where the hub's tools and the MCP gate are reached. */
   hubBase: string;
   /** The workspace judge's file name in a workspace's state dir. */
@@ -664,7 +665,7 @@ const sessionHeld = (
 ): Partial<HeldCredential> | undefined => {
   try {
     const stored: Record<string, HeldCredential | undefined> = JSON.parse(
-      readFileSync(settings.credentialsFile, "utf8")
+      readFileSync(newestOf(settings.credentialsFiles) ?? "", "utf8")
     );
     return stored[sessionID];
   } catch {
@@ -875,7 +876,10 @@ const fleetServers = (): Record<string, Parameters<McpEditor["set"]>[1]> => {
 // server with a command is reached.
 const hostKey = (): string | undefined => {
   try {
-    return readFileSync(settings.hostKeyFile, "utf8").trim() || undefined;
+    return (
+      readFileSync(newestOf(settings.hostKeyFiles) ?? "", "utf8").trim() ||
+      undefined
+    );
   } catch {
     return undefined;
   }

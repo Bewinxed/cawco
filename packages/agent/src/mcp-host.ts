@@ -101,7 +101,6 @@ import {
   JsonRpcMessageSchema,
 } from "@cawco/core/json-rpc";
 import { OUTPUT_TAIL_KEPT } from "@cawco/core/output-tail";
-import { sessionIdentityDir } from "@cawco/core/paths/cawco";
 import { cawcoDataDir } from "@cawco/core/paths/roots";
 import { workspaceScratchDir } from "@cawco/core/paths/workspace";
 import { processStart } from "@cawco/core/process-identity";
@@ -125,6 +124,7 @@ import { delegationMcp, harnessMcpUrl, MCP_SERVER_NAME } from "./delegation";
 import { fleetMcpAt } from "./fleet-mcp-set";
 import { GATE_TOKEN_HEADER, gatePath, type McpGate } from "./mcp-gate";
 import { MCP_CONNECT_MS } from "./mcp-status";
+import { privatePlaces, readPrivate, writePrivate } from "./private-files";
 import { sessionCredentialOf } from "./redaction";
 import { toolEnv } from "./tools";
 import { workspacePath } from "./workspace-records";
@@ -230,32 +230,30 @@ const keyOf = (config: HostedConfig): string =>
 
 let key: string | undefined;
 
-/** Where {@link hostKey} is kept: OpenCode's plugin reads it there for its workspace locations' gates. */
-export const hostKeyFile = (): string =>
-  join(sessionIdentityDir(), "mcp-host.key");
+const HOST_KEY = "mcp-host.key";
+
+/** Every place {@link hostKey} may be kept: OpenCode's plugin reads the newest there for its workspace locations' gates. */
+export const hostKeyFiles = (): string[] => privatePlaces(HOST_KEY);
 
 /**
  * This machine's host key: what a shared server's entry carries (which a
  * session's gate relays) and OpenCode's plugin calls a gate's servers with a
- * command by, kept owner-only beside the sessions' credentials (core
- * paths/cawco.ts `sessionIdentityDir`), hidden from every workspace boundary. Made
- * once per boot of that directory; the next fleet sync writes it into every
- * config.
+ * command by, kept owner-only beside the sessions' credentials
+ * (private-files.ts), hidden from every workspace boundary. Made once per
+ * boot of that directory; the next fleet sync writes it into every config.
  */
 export const hostKey = (): string => {
   if (key) {
     return key;
   }
-  const file = hostKeyFile();
   try {
-    key = readFileSync(file, "utf8").trim() || undefined;
+    key = readPrivate(HOST_KEY)?.trim() || undefined;
   } catch {
-    // None yet: made below.
+    // Not one to read: made again below.
   }
   if (!key) {
     key = randomBytes(32).toString("base64url");
-    makeFolderSync(sessionIdentityDir(), { mode: 0o700 });
-    writeStateFileSync(file, key, { mode: 0o600 });
+    writePrivate(HOST_KEY, key);
   }
   return key;
 };

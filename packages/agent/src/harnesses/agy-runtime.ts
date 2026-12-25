@@ -63,7 +63,7 @@ import {
   type SessionNotification,
 } from "@agentclientprotocol/sdk";
 import { detach } from "@cawco/core/detach";
-import { makeFolder } from "@cawco/core/folders";
+import { makeSocketFolder } from "@cawco/core/folders";
 import type { SessionCredentialInstall } from "@cawco/core/harness";
 import type {
   AgyHostAsk,
@@ -520,7 +520,7 @@ class AgySession {
   async open(): Promise<void> {
     const { launch } = this.#start;
     if (!this.#own) {
-      await makeFolder(dirname(launch.judgeSocket));
+      await makeSocketFolder(dirname(launch.judgeSocket));
       const judged = this.#judged();
       await runPromise(
         serveAgyJudge(launch.judgeSocket, this.#decisions, {

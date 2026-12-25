@@ -20,11 +20,15 @@ import { CONVERSATION_GONE, FORK_POINT_UNKEPT } from "./words/session-ends";
  *   ({@link RESTART_LOST});
  * - `start-refused` — the hub would not restore it: its account or its
  *   settings cannot run on its machine (hub server.ts `restore`). It stays
- *   so, unrestored, until they can.
+ *   so, unrestored, until they can;
+ * - `not-written` — a file its start needs could not be written on its
+ *   machine: a full disk, or a folder that takes no write (agent
+ *   disk-full.ts `startUnwritten`). Nothing of the session is at fault, so
+ *   all it was sent waits for its next start.
  * A failure no producer typed has none.
  */
 export type LastErrorKind =
-  "conversation-gone" | "restart-lost" | "start-refused";
+  "conversation-gone" | "not-written" | "restart-lost" | "start-refused";
 
 /** An error that carries its {@link LastErrorKind} from where it is made to the row it fails. */
 export class KindedError extends Error {
@@ -57,6 +61,7 @@ export const startRefused = (row: {
 /** Every {@link LastErrorKind}, for a reader of one off the wire. */
 const LAST_ERROR_KINDS: readonly LastErrorKind[] = [
   "conversation-gone",
+  "not-written",
   "restart-lost",
   "start-refused",
 ];

@@ -4254,7 +4254,12 @@ export type KeptMachineCapabilitiesOutput = z.output<
 
 const LastErrorKindShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
-    z.enum(["conversation-gone", "restart-lost", "start-refused"]),
+    z.enum([
+      "conversation-gone",
+      "not-written",
+      "restart-lost",
+      "start-refused",
+    ]),
     "LastErrorKind",
     "packages/core/src/relaunch.ts"
   )

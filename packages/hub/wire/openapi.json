@@ -47721,6 +47721,7 @@
         "type": "string",
         "enum": [
           "conversation-gone",
+          "not-written",
           "restart-lost",
           "start-refused"
         ]

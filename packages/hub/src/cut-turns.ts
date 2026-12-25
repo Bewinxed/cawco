@@ -543,7 +543,8 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
    * (work-items `followSessions`, on this publish) — and what it was sent
    * and never read waits, owed, for the session's next start, or fails with
    * it when its conversation is gone, or when it never had one and the
-   * message is the person's. The owner's own session pushes that
+   * message is the person's, unless its machine had no place to write what
+   * the start needs. The owner's own session pushes that
    * it failed (push.ts `sessionFailed`); one another session directs tells
    * that one, and the person too when its turn was theirs. One whose
    * conversation is gone directs nothing from here.
@@ -560,7 +561,12 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
     // process refused), nothing comes to start it again by itself: the
     // person's own message is theirs to send again, said as not sent and why.
     const [failed] = ctx.db.getInstancesByIds([instanceId]);
-    if (failed && !failed.sessionId && relaunchOf(failed).kind === "fresh") {
+    if (
+      kind !== "not-written" &&
+      failed &&
+      !failed.sessionId &&
+      relaunchOf(failed).kind === "fresh"
+    ) {
       ctx.settlePending(
         instanceId,
         reason,

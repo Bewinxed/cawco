@@ -9,18 +9,13 @@
  * mcp.headers` in packages/opencode/src/mcp/index.ts). Per-call headers are an
  * open upstream PR (anomalyco/opencode#28319), not a release.
  *
- * The file lives in {@link sessionIdentityDir}, which every workspace boundary
- * hides (a tmpfs over its parent on Linux, a read deny on macOS): the OpenCode
- * server outside the boundary reads it, no delegate's shell can.
+ * The file lives where the agent's private files do (private-files.ts), which
+ * every workspace boundary hides (a tmpfs over its parent on Linux, a read
+ * deny on macOS): the OpenCode server outside the boundary reads it, no
+ * delegate's shell can.
  */
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { isGone } from "@cawco/core/absent";
-import { makeFolder } from "@cawco/core/folders";
-import { makeLock } from "@cawco/core/keyed-lock";
-import { sessionIdentityDir } from "@cawco/core/paths/cawco";
-import { writeStateFile } from "@cawco/core/state-file";
 import { delegationHubUrl } from "../delegation";
+import { privatePlaces, readPrivate, writePrivate } from "../private-files";
 
 export interface HeldCredential {
   /**
@@ -48,38 +43,24 @@ export interface HeldCredential {
 }
 
 /** One file per hub, so an agent for a test hub never touches the machine's. */
-export const opencodeCredentialFile = (): string =>
-  join(
-    sessionIdentityDir(),
-    `opencode-${new URL(delegationHubUrl()).host.replaceAll(":", "_")}.json`
-  );
+const fileName = (): string =>
+  `opencode-${new URL(delegationHubUrl()).host.replaceAll(":", "_")}.json`;
 
-export const readOpencodeCredentials = async (): Promise<
-  Record<string, HeldCredential>
-> => {
-  try {
-    return JSON.parse(await readFile(opencodeCredentialFile(), "utf8"));
-  } catch (error) {
-    if (isGone(error)) {
-      return {};
-    }
-    throw error;
-  }
-};
+/** Every place the file may be: the newest there is the one to read (private-files.ts `newestOf`). */
+export const opencodeCredentialFiles = (): string[] =>
+  privatePlaces(fileName());
 
-const writing = makeLock();
+export const readOpencodeCredentials = (): Record<string, HeldCredential> =>
+  JSON.parse(readPrivate(fileName()) ?? "{}");
 
-/** `change` applied to the stored credentials, one write at a time, atomic and owner-only. */
+/** `change` applied to the stored credentials, read and written in one step, whole and owner-only. */
 const rewrite = (
   change: (stored: Record<string, HeldCredential>) => void
-): Promise<void> =>
-  writing.run(async () => {
-    const stored = await readOpencodeCredentials();
-    change(stored);
-    const file = opencodeCredentialFile();
-    await makeFolder(sessionIdentityDir(), { mode: 0o700 });
-    await writeStateFile(file, JSON.stringify(stored), { mode: 0o600 });
-  });
+): void => {
+  const stored = readOpencodeCredentials();
+  change(stored);
+  writePrivate(fileName(), JSON.stringify(stored));
+};
 
 /**
  * Records `held` as `sessionId`'s, beside every other session's. A session's
@@ -93,13 +74,13 @@ const rewrite = (
 export const storeOpencodeCredential = (
   sessionId: string,
   held: HeldCredential
-): Promise<void> =>
+): void =>
   rewrite((stored) => {
     stored[sessionId] = held;
   });
 
 /** The stopped session `sessionId`'s entry, gone: its next start installs a fresh one. */
-export const forgetOpencodeCredential = (sessionId: string): Promise<void> =>
+export const forgetOpencodeCredential = (sessionId: string): void =>
   rewrite((stored) => {
     delete stored[sessionId];
   });

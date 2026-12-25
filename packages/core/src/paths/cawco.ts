@@ -2,8 +2,8 @@
 
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { sessiondEndpoint } from "../sessiond";
-import { cawcoConfigDir, cawcoDataDir } from "./roots";
+import { sessiondEndpoint, sessiondHomePath } from "../sessiond";
+import { cawcoConfigDir, cawcoDataDir, cawcoHomeDir } from "./roots";
 
 /** The agent's index of its stored transcripts, each file's mtime and size and what a listing read of it (agent catalog-index.ts). */
 export const catalogIndexPath = (): string =>
@@ -23,6 +23,23 @@ export const sessionIdentityDir = (): string =>
     dirname(process.env.CAWCO_SESSIOND_ENDPOINT ?? sessiondEndpoint()),
     "session-identity"
   );
+
+/**
+ * Every place a file of {@link sessionIdentityDir} may be, the one to use
+ * first: that dir, then the one of its name in `~/.cawco`, on disk, for when
+ * the runtime dir is full or takes no write (agent private-files.ts). The
+ * same terms hold in both: owner-only, as every folder of CawCo's is (core
+ * folders.ts), and hidden from every workspace (host-policy.ts
+ * `credentialStores`). One place where the two are the same folder: macOS,
+ * and Linux without a runtime dir.
+ */
+export const sessionIdentityDirs = (): string[] => {
+  const onDisk = join(cawcoHomeDir(), "session-identity");
+  const endpoint = process.env.CAWCO_SESSIOND_ENDPOINT ?? sessiondEndpoint();
+  return dirname(sessiondHomePath(endpoint)) === cawcoHomeDir()
+    ? [sessionIdentityDir()]
+    : [sessionIdentityDir(), onDisk];
+};
 
 /**
  * The agent's redaction store's dir: every session credential that may still

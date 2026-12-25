@@ -20,7 +20,6 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { makeFolder } from "@cawco/core/folders";
-import { sessionIdentityDir } from "@cawco/core/paths/cawco";
 import {
   sharedWorkspaceWrites,
   userGitConfigDir,
@@ -66,7 +65,6 @@ export const makeDirs = async (id: string): Promise<void> => {
   if (tooLong) {
     console.warn(`[workspace] ${id}: ${tooLong}`);
   }
-  await makeFolder(sessionIdentityDir(), { mode: 0o700 });
   const xdg = workspaceXdgDirs(id);
   const inScratch = [
     xdg.config,
