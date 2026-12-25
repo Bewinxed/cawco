@@ -35,6 +35,7 @@ import { ASKED_ON } from "./element-asks";
 import { everyOf } from "./every-of";
 import { markerTag, readMarkerTag } from "./injected";
 import { answerShare } from "./prompt-budget";
+import { plainReferences } from "./reference-faces";
 import { sessionLink } from "./references";
 import type { UserAnswers } from "./session-messages";
 import { STANDING_GRANT } from "./standing-grants";
@@ -448,7 +449,9 @@ export const newAskId = (): string => `ask_${crypto.randomUUID()}`;
 const askLabel = (asked: AskRecord["asked"]): string => {
   switch (asked.kind) {
     case "question":
-      return askLinkWords.question(asked.questions[0]?.question ?? "");
+      return askLinkWords.question(
+        plainReferences(asked.questions[0]?.question ?? "")
+      );
     case "connect":
       return askLinkWords.connect(asked.connect.server);
     case "browser":

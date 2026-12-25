@@ -64,7 +64,7 @@
   }: {
     value?: string[];
     /** What the pick asks, heading the card; leave it out where a line outside the card already asks it (`labelledby`). */
-    question?: string;
+    question?: string | Snippet;
     /** The id of what asks the pick, where the card carries no question of its own. */
     labelledby?: string;
     /** How many options it holds; none where the pick is made `within` one drawing. */
@@ -106,7 +106,7 @@
         class="m-0 max-w-measure type-label text-balance text-tx wrap-anywhere"
         id="{uid}-question"
       >
-        {question}
+        {#if typeof question === "string"}{question}{:else}{@render question()}{/if}
       </p>
       {#if open}
         <OptionOpenButton {...open} />

@@ -15,6 +15,7 @@
    */
   import { reasonShort, reasonWords } from "@cawco/core/artifact-needs";
   import { questionsOf } from "@cawco/core/question";
+  import { plainReferences } from "@cawco/core/reference-faces";
   import { needsRowWords } from "@cawco/core/words/needs-rows";
   import { Button } from "#lib/components/ui/button/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
@@ -57,8 +58,10 @@
       return reason?.waits ? reasonWords(reason) : newest.title;
     }
     return newest.isQuestion
-      ? (questionsOf(newest.request.toolName, newest.request.input)?.[0]
-          ?.question ?? newest.ask)
+      ? plainReferences(
+          questionsOf(newest.request.toolName, newest.request.input)?.[0]
+            ?.question ?? newest.ask
+        )
       : newest.ask;
   });
 

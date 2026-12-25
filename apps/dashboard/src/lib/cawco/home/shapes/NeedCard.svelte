@@ -26,6 +26,7 @@
    * question Caw puts to him reaches him, as a question (PRD, Needs you).
    */
   import type { ParkedDirection, ParkedPick } from "@cawco/core/parked";
+  import { plainReferences } from "@cawco/core/reference-faces";
   import type { Snippet } from "svelte";
   import { AskCard } from "#lib/components/ui/ask-card/index.js";
   import {
@@ -67,7 +68,7 @@
   <AskCard
     age={need.wait}
     {context}
-    headline={need.want}
+    headline={plainReferences(need.want)}
     held={need.stale}
     href={hrefOf(need)}
   >

@@ -46,6 +46,7 @@
     type ParkedPick,
     parkedId,
   } from "@cawco/core/parked";
+  import { plainReferences } from "@cawco/core/reference-faces";
   import { askWords } from "@cawco/core/words/asks";
   import { commonWords } from "@cawco/core/words/common";
   import { parkedWords as words } from "@cawco/core/words/parked";
@@ -195,7 +196,7 @@
   let otherField = $state<HTMLInputElement | null>(null);
   /** What the pick asks, as the line's name says it. */
   const asked = $derived(
-    item.kind === "directions" ? item.ask : item.card.question
+    plainReferences(item.kind === "directions" ? item.ask : item.card.question)
   );
   /** His own words are the answer: the line is open and holds some. */
   const ownAnswer = $derived(otherOpen && own.trim() !== "");

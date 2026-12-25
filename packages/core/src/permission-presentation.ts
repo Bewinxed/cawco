@@ -38,6 +38,7 @@ import { commonEnds, editScript, linesOf } from "./line-diff";
 import { nameWords } from "./name-words";
 import type { OutsiderRule } from "./outsiders";
 import { questionsOf } from "./question";
+import { plainReferences } from "./reference-faces";
 import { isSecretName, looksSecret } from "./secret-shapes";
 import { ControlAskSchema, ORCHESTRATE_TOOL } from "./session-control";
 import { DAY_MS } from "./time";
@@ -2116,7 +2117,9 @@ export function presentPermission(
   if (questions) {
     return {
       ...who,
-      summary: questions.map((question) => question.question).join(" "),
+      summary: questions
+        .map((question) => plainReferences(question.question))
+        .join(" "),
       ...stanceOf(input),
       changes: [],
       fields: [],

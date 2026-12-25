@@ -36,6 +36,7 @@
     tileTracks,
   } from "#lib/components/ui/option-group/index.js";
   import { IconCheck } from "#lib/icons.js";
+  import AskedWords from "../../AskedWords.svelte";
   import {
     hearWidths,
     MEDIA_WIDTHS,
@@ -295,6 +296,10 @@
   const firstValue = $derived(values[0]);
 </script>
 
+{#snippet asking()}
+  <AskedWords text={question} />
+{/snippet}
+
 <!-- The question over its options, one unit on the reply's text edge:
      the options are the kit's equal tiles (OptionGroup `tiles`), each its
      name, Recommended trailing it, over its line; what an option shows
@@ -320,7 +325,7 @@
       ondecide={live && pictured && firstValue !== undefined
         ? () => view(firstValue)
         : undefined}
-      {question}
+      question={question ? asking : undefined}
       readonly={!live}
       widest={drawn.widest()}
       bind:value={() => chosen, choose}
@@ -332,7 +337,7 @@
       class="m-0 max-w-measure type-label text-balance text-tx wrap-anywhere"
       id="{uid}-question"
     >
-      {question}
+      <AskedWords text={question} />
     </p>
     <OptionGroup
       aria-labelledby="{uid}-question"

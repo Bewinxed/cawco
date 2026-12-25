@@ -50,6 +50,7 @@
 <script lang="ts">
   import { noteText } from "@cawco/core/choices";
   import { DECISION_WELLS } from "@cawco/core/decisions-library";
+  import { plainReferences } from "@cawco/core/reference-faces";
   import { askWords } from "@cawco/core/words/asks";
   import { pickedFromYourLine } from "@cawco/core/words/decides-lines";
   import { decisionsWords as words } from "@cawco/core/words/decisions";
@@ -90,7 +91,6 @@
   } from "./page.svelte.js";
   import { fromProject } from "./project-code.js";
   import Words from "./Words.svelte";
-  import { plainOf } from "./words";
 
   /** A node of the program's tree as the card reads it: its name, and what it holds. */
   type Piece =
@@ -184,7 +184,7 @@
   /** Its id: each option's parts are named under it, ids that hold across revisions. */
   setContext("decision-id", () => id);
   /** Its media name themselves by its question where nothing nearer names them (page.svelte.ts `pieceName`). */
-  setContext<PieceNames>(PIECE_NAME, () => plainOf(question));
+  setContext<PieceNames>(PIECE_NAME, () => plainReferences(question));
   setContext(PIECE_HOLDER, () => `decision-${id}`);
   /**
    * The rows every option of the card stands on (its name, its line, then
@@ -593,7 +593,7 @@
     <RowFault data-slot="decision-refused" live={false} reason={refusedHere} />
     <!-- The kit's option tiles (`tiles`), each as tall as it holds (`own`): the group one column holding the options' own grid, which lays them out by their media. -->
     <OptionGroup
-      aria-label={plainOf(question)}
+      aria-label={plainReferences(question)}
       bind:value={
         () => (other?.open() ? [...chosen, OTHER] : chosen),
         (next) =>
@@ -659,7 +659,7 @@
     </OptionGroup>
     {#if other?.open()}
       <Input
-        aria-label={askWords.yourAnswerTo(plainOf(question))}
+        aria-label={askWords.yourAnswerTo(plainReferences(question))}
         data-other
         oninput={(event) => other.write(event.currentTarget.value)}
         onblur={keepWords}

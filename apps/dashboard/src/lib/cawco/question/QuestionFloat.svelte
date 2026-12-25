@@ -24,6 +24,7 @@
    * gone stands at the place it stood, or at the page's top, and says what
    * it was about.
    */
+  import { plainReferences } from "@cawco/core/reference-faces";
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { elementAskWords } from "@cawco/core/words/element-asks";
   import { untrack } from "svelte";
@@ -45,6 +46,7 @@
   import { IconClose } from "#lib/icons.js";
   import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
   import { motionOk, numberOf } from "#lib/platform/motion/curves.svelte.js";
+  import AskedWords from "../AskedWords.svelte";
   import AskedRing from "./AskedRing.svelte";
   import { fadeAcross } from "./fade-across";
   import type { Question, QuestionWalk } from "./questions.svelte";
@@ -262,7 +264,7 @@
     <div class="flex min-w-0 items-center gap-items">
       <div class="flex min-w-0 grow items-baseline justify-between gap-items">
         <p class="m-0 type-label text-balance text-tx" id="{uid}-question">
-          {question.question}
+          <AskedWords text={question.question} />
         </p>
         {#if walk.walk.length > 1}
           <span
@@ -435,7 +437,7 @@
       modal={false}
       onOpenAutoFocus={(event: Event) => event.preventDefault()}
       ownHead
-      title={open.question}
+      title={plainReferences(open.question)}
       trapFocus={false}
     >
       {@render body(open)}

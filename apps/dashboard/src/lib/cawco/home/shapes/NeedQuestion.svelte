@@ -29,6 +29,7 @@
   } from "#lib/components/ui/option-group/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconEye, IconSend } from "#lib/icons.js";
+  import AskedWords from "../../AskedWords.svelte";
   import type { ShapeNeed, ShapeOption, ShapeVerdict } from "./home-shape";
 
   let {
@@ -79,7 +80,7 @@
   <div class="flex min-w-0 flex-col gap-items">
     {#if qi > 0}
       <p class="m-0 type-label text-tx text-pretty" id="{uid}-q{qi}">
-        {ask.question}
+        <AskedWords text={ask.question} />
       </p>
     {/if}
     {#if looks(ask.options)}
@@ -231,7 +232,7 @@
       <Dialog.Content width="document">
         <div class="flex min-w-0 flex-col gap-groups">
           <Dialog.Header icon={IconEye}>
-            <Dialog.Title>{ask.question}</Dialog.Title>
+            <Dialog.Title><AskedWords text={ask.question} /></Dialog.Title>
           </Dialog.Header>
           {@render looksPicker(ask, qi, `${uid}-large-title-${qi}`, true)}
         </div>

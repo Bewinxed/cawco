@@ -74,7 +74,7 @@ export type OverviewThing =
   /** What it made outside CawCo, with its live state (linked.ts): the landed commit, a pull request, an issue, a message, a release. */
   | { id: string; kind: "link"; link: LinkedView; name: string };
 
-/** A line of work: a step, a delegate, a conversation, a task or a project. */
+/** A line of work: a step, a delegate, a conversation, a task, a project, or a proposed action whose proposer is gone. */
 export interface OverviewLine {
   /** What it asks of the person, the longest wait first. */
   asks?: OverviewAsk[];
@@ -82,7 +82,7 @@ export interface OverviewLine {
   doing?: string;
   /** Where it opens, for a line that is a place of its own (a delegate, a conversation, a task, a project). */
   href?: string;
-  /** The step's, the session's, the task's or the project's id: unique among the lines beside it. */
+  /** The step's, the session's, the task's, the project's or the action's id: unique among the lines beside it. */
   id: string;
   /** The lines under it. */
   lines?: OverviewLine[];
@@ -126,6 +126,8 @@ type OverviewSession = Pick<
 
 /** What the fold reads, each answered as it stands now by whoever holds it. */
 export interface OverviewRecords {
+  /** What waits on the person beside any conversation's own asks: each task that waits by itself, and each proposed action. */
+  apart: () => readonly OverviewAsk[];
   /** The artifacts of a conversation that reached the person, its delegates' with its own (protocol.ts `ConversationArtifacts.library`). */
   artifacts: (conversation: string) => readonly ArtifactSummary[];
   /** Everything in a conversation that waits on the person, its delegates' with its own. */
@@ -140,8 +142,6 @@ export interface OverviewRecords {
   plan: (session: string) => SessionPlan | undefined;
   /** The sessions a session started that run no work item of its. */
   started: (session: string) => readonly OverviewSession[];
-  /** Every task that waits on the person by itself. */
-  tasks: () => readonly OverviewAsk[];
 }
 
 /** A project, and the conversations and tasks its lines are. */
@@ -152,8 +152,9 @@ export interface OverviewProject {
   tasks: readonly TaskSummary[];
 }
 
-/** What a fold has yet to place: each ask, task and artifact leaves it as a line takes it, so it stands on one. */
+/** What a fold has yet to place: each ask, each wait beside them and each artifact leaves it as a line takes it, so it stands on one. */
 interface Unplaced {
+  apart: OverviewAsk[];
   artifacts: ArtifactSummary[];
   asks: OverviewAsk[];
   /** The tasks a plan drawn here has a step for, each as {@link taskKey}. */
@@ -161,7 +162,6 @@ interface Unplaced {
   readonly records: OverviewRecords;
   /** The sessions drawn: one that directs a session above it is drawn once. */
   readonly seen: Set<string>;
-  tasks: OverviewAsk[];
 }
 
 const taskKey = (projectId: string | null | undefined, task: string): string =>
@@ -308,10 +308,11 @@ const workOf = (
   const lineOfStep = ({ children, step }: StepNode): OverviewLine => {
     const asked = [
       ...take(asks, (one) => one.step === step.id),
+      // What waits for the task the step is.
       ...(step.todo
         ? []
         : take(
-            unplaced.tasks,
+            unplaced.apart,
             ({ task }) => task?.id === step.task && task.projectId === projectId
           )),
     ];
@@ -355,7 +356,7 @@ const workOf = (
   return {
     lines,
     loose: {
-      asks: [...asks, ...take(unplaced.tasks, (one) => one.from === id)],
+      asks: [...asks, ...take(unplaced.apart, (one) => one.from === id)],
       lines: [
         ...delegates.map((item) => delegateLine(item, projectId, unplaced)),
         // One at rest says nothing of the work here: it is its own conversation's.
@@ -511,10 +512,10 @@ const sessionLine = (
   });
 };
 
-/** Conversation `row`'s work, `unplaced.tasks` and `named` shared with the others drawn beside it. */
+/** Conversation `row`'s work, `unplaced.apart` and `named` shared with the others drawn beside it. */
 const conversationIn = (
   row: OverviewSession,
-  shared: Pick<Unplaced, "named" | "records" | "tasks">
+  shared: Pick<Unplaced, "apart" | "named" | "records">
 ): { unplaced: Unplaced; work: OverviewWork } => {
   const asks = [...shared.records.asks(row.id)];
   // A page or a design stands as its question while it asks one, and as a thing made once it is answered.
@@ -545,10 +546,10 @@ const conversationIn = (
 
 const sharedOf = (
   records: OverviewRecords
-): Pick<Unplaced, "named" | "records" | "tasks"> => ({
+): Pick<Unplaced, "apart" | "named" | "records"> => ({
   named: new Set(),
   records,
-  tasks: [...records.tasks()],
+  apart: [...records.apart()],
 });
 
 /** A conversation as its work. */
@@ -591,19 +592,42 @@ const taskLine = (
     words: task.title,
   });
 
+/** The approved action `ask` is; none for any other. */
+const actionIn = ({ questions: [asked] }: OverviewAsk) =>
+  asked?.shown && "action" in asked.shown ? asked.shown.action : undefined;
+
+/** An action that waits and whose proposer no line here is: what it calls, under its proposer's name where the hub still knows it. */
+const actionLine = (ask: OverviewAsk): OverviewLine[] => {
+  const action = actionIn(ask);
+  return action
+    ? [
+        lineWith({
+          asks: [ask],
+          id: ask.id,
+          mark: "needs",
+          words:
+            action.proposerTitle ?? `${action.tool} on ${action.connection}`,
+        }),
+      ]
+    : [];
+};
+
 const linesOfProject = (
   { conversations, id, tasks }: OverviewProject,
-  shared: Pick<Unplaced, "named" | "records" | "tasks">
+  shared: Pick<Unplaced, "apart" | "named" | "records">
 ): OverviewLine[] => {
   const lines = conversations.map((row) => {
     const { unplaced, work } = conversationIn(row, shared);
     return sessionLine(row, work, unplaced);
   });
-  const waiting = take(shared.tasks, ({ task }) => task?.projectId === id);
+  const waiting = take(
+    shared.apart,
+    (one) => (one.task ?? actionIn(one))?.projectId === id
+  );
   return [
     ...lines,
     ...tasks.flatMap((task) => {
-      const asks = waiting.filter((one) => one.task?.id === task.id);
+      const asks = take(waiting, (one) => one.task?.id === task.id);
       const unstarted =
         task.kind === "todo" &&
         !(task.liveAttempt || shared.named.has(taskKey(id, task.id)));
@@ -611,10 +635,11 @@ const linesOfProject = (
         ? [taskLine({ id: task.id, projectId: id, title: task.title }, asks)]
         : [];
     }),
+    ...waiting.flatMap(actionLine),
   ];
 };
 
-/** A project as its lines: its conversations, then the tasks none of them is on. */
+/** A project as its lines: its conversations, then the tasks and the proposed actions none of them holds. */
 export const projectLines = (
   project: OverviewProject,
   records: OverviewRecords

@@ -264,6 +264,12 @@ export function referenceRuns(text: string): ReferenceRun[] {
   return runs;
 }
 
+/** `text` with each `cawco:` reference in it as its written label: words on one line, and a name read out. */
+export const plainReferences = (text: string): string =>
+  referenceRuns(text)
+    .map((run) => ("href" in run ? run.label : run.text))
+    .join("");
+
 /** The references `words` name, each once, in the order first written. */
 export function programReferences(words: Iterable<string>): string[] {
   const found = new Set<string>();

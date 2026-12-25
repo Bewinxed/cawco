@@ -26,6 +26,7 @@
   beside state.
 -->
 <script lang="ts">
+  import { plainReferences } from "@cawco/core/reference-faces";
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { getContext, setContext } from "svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
@@ -41,7 +42,7 @@
     type PieceNames,
   } from "./page.svelte.js";
   import Words from "./Words.svelte";
-  import { plainOf, runsOf } from "./words";
+  import { runsOf } from "./words";
 
   let {
     props,
@@ -76,7 +77,9 @@
   const id = $derived(String(props.id ?? ""));
   const line = $derived(optionLineOf(props));
   /** Its media name themselves by its label (page.svelte.ts `pieceName`). */
-  setContext<PieceNames>(PIECE_NAME, () => plainOf(String(props.label ?? id)));
+  setContext<PieceNames>(PIECE_NAME, () =>
+    plainReferences(String(props.label ?? id))
+  );
   const keycap = $derived((order?.().indexOf(id) ?? -1) + 1);
   const media = $derived(Array.isArray(props.media) ? props.media : []);
   const decision = getContext<(() => string) | undefined>("decision-id");

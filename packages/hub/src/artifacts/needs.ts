@@ -50,6 +50,7 @@
  *    (`notNow`), acknowledged; a new `raisedAt` makes it another.
  * 6. A look clears its notices; only an answer clears an open question.
  */
+
 import {
   type ArtifactNeed,
   type ArtifactNeedNotice,
@@ -67,6 +68,7 @@ import type { ArtifactAsked } from "@cawco/core/doc-meta";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { HeldSends } from "@cawco/core/held-sends";
 import { type KeptStep, stepWaitsFor } from "@cawco/core/plan";
+import { plainReferences } from "@cawco/core/reference-faces";
 import { artifactLink } from "@cawco/core/references";
 import { goesOnce } from "@cawco/core/words/held-sends";
 import type { ArtifactChange, ArtifactRow } from "../db/artifacts";
@@ -447,7 +449,7 @@ export const needOf = (
     machineId: sessions.machineId,
     project: row.projectId,
     title: row.title,
-    ask: row.ask,
+    ask: plainReferences(row.ask),
     link: artifactLink(row.id, row.title),
     pending,
     raisedAt,

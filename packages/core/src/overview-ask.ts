@@ -10,11 +10,14 @@
  * | a sign-in, a take-over   | the same frame's connect or browser ask          | {@link askedOf}       |
  * | a pick, a decision card  | the parked item (parked.ts)                      | {@link pickAskedOf}   |
  * | a finished task's review | its Needs you row, and its newest attempt        | {@link taskAskedOf}   |
+ * | a proposed action        | the action (actions.ts)                          | {@link actionAskedOf} |
  *
+ * The last two wait beside any conversation's composer, which holds neither.
  * Only a question and a pick are an agent's own words, so only they carry a
  * recommendation. A review's question is written by no one: it has none.
  */
 import type { ConnectAskFrame } from "./act-asks";
+import type { ApprovedActionView } from "./actions";
 import type { ArtifactPick } from "./artifact-kinds";
 import {
   askCardOf,
@@ -42,8 +45,10 @@ import type { TaskSummary } from "./task-views";
 import { askWords } from "./words/asks";
 import {
   ALWAYS_ALLOW,
+  APPROVE,
   approveWord,
   DENY,
+  REMOVE,
   standingGrantLine,
 } from "./words/permission-lines";
 
@@ -58,7 +63,7 @@ type OverviewDrawing =
  * @public Ahead of its users: the overview's screens.
  */
 export interface OverviewOption {
-  /** What the answer is given as: an option's label or id, a direction's key, or a permission's `allow`, `always` or `deny`. */
+  /** What the answer is given as: an option's label or id, a direction's key, a permission's `allow`, `always` or `deny`, or an action's `approve`, `deny` or `checked`. */
   id: string;
   /** Picking it can't be undone, or reaches beyond the person's machines: it says so. */
   irreversible?: boolean;
@@ -76,9 +81,10 @@ type PermissionCall = Pick<
   "changes" | "command" | "detail" | "fields" | "setTables" | "subject"
 >;
 
-/** What a question's options are judged on, shown once over them: what its asker gave, the pieces a card's options share, the call a permission is for, the site a page is on, or the service signed in to. */
+/** What a question's options are judged on, shown once over them: what its asker gave, the pieces a card's options share, the call a permission is for, the exact call an action makes, the site a page is on, or the service signed in to. */
 type OverviewShown =
   | Shown
+  | { action: ApprovedActionView }
   | { call: PermissionCall }
   | { connect: Omit<ConnectAskFrame, "reason"> }
   | { pieces: SharedPiece[] }
@@ -105,16 +111,23 @@ export interface OverviewQuestion {
 /**
  * What a wait on the person is. Every kind is the one ask card's parts in
  * the one order (ask-card.ts); `task` is a task that waits on them by
- * itself, its review above all ({@link NeedsRowTask}).
+ * itself, its review above all ({@link NeedsRowTask}); `action` is one exact
+ * call on a connection, proposed, or failed or of unknown outcome until read.
  */
 type OverviewWait =
-  "approval" | "permission" | "question" | "sign-in" | "take-over" | "task";
+  | "action"
+  | "approval"
+  | "permission"
+  | "question"
+  | "sign-in"
+  | "take-over"
+  | "task";
 
 /** Something that waits on the person, on the line of the work that waits on it. */
 export interface OverviewAsk {
   /** The page or design a pick is made on, and whether it is judged small, in place, or opened at its full size. */
   artifact?: ParkedArtifact & { pick: ArtifactPick };
-  /** The session it stands with: the one that asked, or a task's newest attempt; null for a task none has worked on. */
+  /** The session it stands with: the one that asked or proposed it, or a task's newest attempt; null for a task none has worked on. */
   from: string | null;
   /** Its id wherever it is asked: a parked ask's request, a pick's {@link parkedId}. */
   id: string;
@@ -123,12 +136,13 @@ export interface OverviewAsk {
   questions: OverviewQuestion[];
   /** Since when it has waited, ms epoch on the hub's clock; null when the hub did not say. */
   raisedAt: number | null;
-  /** What the person asked for and what changed since; for a task, what its newest attempt said it did. */
+  /** What the person asked for and what changed since; for a task, what its newest attempt said it did; for an action that failed, why. */
   since?: string;
   /** The step of {@link from}'s plan it stands on, by id, as the hub stamped it. */
   step?: string;
-  /** The task that waits, and why it does. */
-  task?: Pick<NeedsRowTask, "id" | "projectId" | "waits">;
+  /** The task that waits, and why it does; the task an action is for. */
+  task?: Pick<NeedsRowTask, "id" | "projectId"> &
+    Partial<Pick<NeedsRowTask, "waits">>;
   /** What is stopped until it is answered, and what goes on meanwhile. */
   waits?: CardWaits;
 }
@@ -392,5 +406,39 @@ export const taskAskedOf = (
     raisedAt: at,
     ...(attempt?.headline ? { since: attempt.headline } : {}),
     task: { id: task.id, projectId: task.projectId, waits: task.waits },
+  };
+};
+
+/**
+ * An approved action that waits on the person: the exact call, to approve or
+ * deny, for the reason its proposer gave; or one that failed or may not have
+ * run, with why, to put away once read.
+ */
+export const actionAskedOf = (action: ApprovedActionView): OverviewAsk => {
+  const proposed = action.state === "proposed";
+  return {
+    from: action.proposedBy,
+    id: `action:${action.id}`,
+    kind: "action",
+    questions: [
+      {
+        drawn: false,
+        options: proposed
+          ? [
+              { id: "approve", name: APPROVE },
+              { id: "deny", name: DENY },
+            ]
+          : [{ id: "checked", name: REMOVE }],
+        question: action.reason,
+        shown: { action },
+      },
+    ],
+    raisedAt: proposed
+      ? action.createdAt
+      : (action.endedAt ?? action.createdAt),
+    ...(action.error ? { since: action.error } : {}),
+    ...(action.taskId
+      ? { task: { id: action.taskId, projectId: action.projectId } }
+      : {}),
   };
 };

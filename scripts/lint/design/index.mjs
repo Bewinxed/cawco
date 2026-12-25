@@ -36,6 +36,7 @@ import { DASHBOARD, ignored, listedAs, modelOf, reportAt } from "./model.mjs";
 import { monoInCodeRole } from "./mono-face.mjs";
 import { chipsByHand } from "./one-chip.mjs";
 import { onePrimary } from "./one-primary.mjs";
+import { questionWords } from "./question-words.mjs";
 import { rawMotion } from "./raw-motion.mjs";
 import { rawClassValues } from "./raw-values.mjs";
 import { renderDomReads } from "./render-dom.mjs";
@@ -369,9 +370,10 @@ function optionsFor(rule, file, feature) {
       return { file };
     case "house/lone-frame":
       return { feature, file };
+    case "house/question-words":
     case "house/no-svg-image":
-      // The product's own drawings: a fixture's picture stands for one a
-      // person or a site gave.
+      // The product's own words and drawings: a fixture's picture stands for
+      // one a person or a site gave.
       return file.startsWith(LINT_FIXTURES) || feature ? {} : null;
     case "house/one-primary":
       // The product's surfaces, and the planted mistakes; a states file's
@@ -429,6 +431,7 @@ const FIND = {
   "house/no-starting-track": startingTracks,
   "house/skip-hides-by-clip": skipHidesByClip,
   "house/no-svg-image": svgImages,
+  "house/question-words": questionWords,
   "house/lone-frame": framesByHand,
   "house/click-stop-follows-link": clickStops,
   "house/no-raw-class-values": rawClassValues,

@@ -24,6 +24,7 @@
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import { IconChevronDown, IconUser } from "#lib/icons.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
+  import AskedWords from "../AskedWords.svelte";
 
   let {
     card,
@@ -89,7 +90,7 @@
     {...reflow()}
   >
     <h3 data-slot="question" class="type-label max-w-full text-pretty text-tx">
-      {card.question}
+      <AskedWords text={card.question} />
     </h3>
     {#if chosen.length > 0}
       {#each chosen as option (option.id)}

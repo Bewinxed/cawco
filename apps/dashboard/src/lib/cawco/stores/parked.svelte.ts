@@ -26,8 +26,35 @@ const reading = new SvelteSet<string>();
 const owed = new Set<string>();
 /** The held sessions, counted by holder. */
 const holders = new Map<string, number>();
-/** Items answered on this page: gone before the hub's next list says so, and until it does. */
-const answered = new SvelteSet<string>();
+/**
+ * Items answered on this page, by id: gone at once, and gone from every list
+ * that holds them, whichever is read again first (one handed up is in its
+ * maker's list and its holder's). Each with its place in {@link order} once a
+ * list said it closed; only a read that left after that and says it open is
+ * the item asked again, which waits as any other.
+ */
+const answered = new SvelteMap<string, number | null>();
+/** The order reads leave and closings are heard in. */
+let order = 0;
+
+/** What a read that left at `left` says of the items answered here. */
+function hearAnswered(items: readonly ParkedItem[], left: number): void {
+  for (const item of items) {
+    const id = parkedId(item);
+    const closed = answered.get(id);
+    if (closed === undefined) {
+      continue;
+    }
+    if (!parkedOpen(item)) {
+      if (closed === null) {
+        order += 1;
+        answered.set(id, order);
+      }
+    } else if (closed !== null && left > closed) {
+      answered.delete(id);
+    }
+  }
+}
 
 let sweepAsked = false;
 
@@ -77,6 +104,8 @@ export const readParked = (instanceId: string): void =>
       return;
     }
     reading.add(instanceId);
+    order += 1;
+    const left = order;
     detach(
       hubData(
         hub.api
@@ -84,11 +113,7 @@ export const readParked = (instanceId: string): void =>
           .parked.get({ query: { every: "1" } })
       )
         .then(({ items }) => {
-          for (const item of items) {
-            if (!parkedOpen(item)) {
-              answered.delete(parkedId(item));
-            }
-          }
+          hearAnswered(items, left);
           if (holders.has(instanceId)) {
             lists.set(instanceId, items);
           }
@@ -111,7 +136,7 @@ export const readParked = (instanceId: string): void =>
 export const parkedStore = {
   /** Item `item` was answered on this page: it waits on the person no more. */
   answered: (item: ParkedItem): void => {
-    answered.add(parkedId(item));
+    answered.set(parkedId(item), null);
   },
   /** Whether `item` still waits on the person. */
   isOpen: (item: ParkedItem): boolean =>
