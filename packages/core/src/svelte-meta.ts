@@ -36,6 +36,15 @@ export const svelteLoc = (el: Element): SvelteLoc | null =>
 export const svelteParent = (el: Element): SvelteFrame | null =>
   (el as Meta).__svelte_meta?.parent ?? null;
 
+/** What the script a SvelteKit dev server starts its page with sets on the window, ahead of any of the page's modules. */
+const SVELTEKIT_DEV = "__sveltekit_dev";
+
+/** Whether `doc` is a SvelteKit dev page still as its server sent it: no component has taken an element over yet, which is when each is given its place. */
+export const svelteDue = (doc: Document): boolean =>
+  doc.defaultView !== null &&
+  SVELTEKIT_DEV in doc.defaultView &&
+  ![...doc.getElementsByTagName("*")].some((el) => svelteLoc(el));
+
 const SPACES = /\s+/u;
 
 /**
