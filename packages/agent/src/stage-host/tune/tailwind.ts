@@ -798,14 +798,22 @@ async function load(root: string, entry: string): Promise<Tailwind | null> {
     const v3 = loadTailwind3(root, entry);
     return v3 ? withBreakpoints(entry, v3.system) : null;
   }
+  return await tailwindOf(root, entry, sourceText(entry));
+}
+
+/** The v4 design system stylesheet `entry` loads with `text` for its own; null where the project has none. */
+export async function tailwindOf(
+  root: string,
+  entry: string,
+  text: string
+): Promise<Tailwind | null> {
   const loadDesignSystem = await tailwindLoader(root);
-  if (!loadDesignSystem) {
-    return null;
-  }
-  const v4 = await loadDesignSystem(sourceText(entry), {
-    base: dirname(entry),
-  });
-  return withBreakpoints(entry, fromV4(v4));
+  return loadDesignSystem
+    ? withBreakpoints(
+        entry,
+        fromV4(await loadDesignSystem(text, { base: dirname(entry) }))
+      )
+    : null;
 }
 
 /** A design system with what Tune reads of it once: its breakpoints. */
