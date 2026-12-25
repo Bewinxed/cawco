@@ -135,6 +135,7 @@ import {
   CONTROL_QUERIES,
   CONTROL_READ_SESSION_CONTEXT,
   CONTROL_READ_TRANSCRIPT_WINDOW,
+  CONTROL_RELOAD_PLUGINS,
   CONTROL_RENAME_SESSION,
   CONTROL_RESTLESS,
   CONTROL_SET_PERMISSION_MODE,
@@ -2594,16 +2595,20 @@ export class SessionSupervisor {
     for (const [instanceId, session] of carried) {
       const outdated =
         (await session.outdated()) ??
-        (session.takesDenials
-          ? undefined
-          : await startedOtherwise(
-              instanceId,
-              session.loadsExtensions === true
-            ).catch((error: unknown) =>
-              warn(
-                `what ${instanceId} was started with was not read: ${errorText(error)}`
-              )
-            ));
+        (await startedOtherwise(instanceId, {
+          denials: !session.takesDenials,
+          extensions: session.loadsExtensions === true,
+          ...(session.controls[CONTROL_RELOAD_PLUGINS]
+            ? {
+                reload: () =>
+                  runControl(session.controls, CONTROL_RELOAD_PLUGINS, []),
+              }
+            : {}),
+        }).catch((error: unknown) =>
+          warn(
+            `what ${instanceId} was started with was not read: ${errorText(error)}`
+          )
+        ));
       if (outdated) {
         this.#retire(instanceId, session, outdated);
         continue;
@@ -3306,7 +3311,9 @@ export class SessionSupervisor {
         holdInstructions(this.#placed.get(instanceId), "this launch");
       }
       launching = !spec.reattachOnly;
-      const started = launching ? await startsWith(workdir) : undefined;
+      const started = launching
+        ? await startsWith(workdir, spec.clean === true)
+        : undefined;
       const session = spec.reattachOnly
         ? await adapter.reattach(spec, ctx)
         : await adapter.spawn(spill?.spec ?? spec, ctx);
@@ -3333,7 +3340,7 @@ export class SessionSupervisor {
         throw refused;
       }
       this.#live.carry(instanceId, session);
-      if (started && !session.takesDenials) {
+      if (started) {
         await keepStartedWith(instanceId, started);
       }
       if (boundary && this.#failOpen.delete(instanceId)) {

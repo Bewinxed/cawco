@@ -30,20 +30,23 @@ export const sessionRulesWords = {
       ...counted(folders.length, "folder", "folders"),
       ...counted(hooks, "hook", "hooks"),
     ])}. It sleeps when idle, and the next message wakes it without them.`,
-  /** A harness that reads the fleet's denied tools, and its extensions, only as it starts, with some changed since. */
+  /** What a harness reads only as it starts, with some changed since: the fleet's denied tools, an extension, a plugin's server. */
   startedOtherwise: ({
     allowed,
     denied,
     removed,
+    updated,
   }: {
     readonly allowed: readonly string[];
     readonly denied: readonly string[];
     readonly removed: readonly string[];
+    readonly updated: readonly string[];
   }) =>
     `Changed since this session started, and in force once it restarts: ${[
       ...(denied.length > 0 ? [`${andList([...denied])} denied`] : []),
       ...(allowed.length > 0 ? [`${andList([...allowed])} allowed again`] : []),
       ...(removed.length > 0 ? [`${andList([...removed])} removed`] : []),
+      ...(updated.length > 0 ? [`${andList([...updated])} updated`] : []),
     ].join(
       ", "
     )}. It sleeps when idle, and the next message wakes it with the change.`,

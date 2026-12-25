@@ -9,8 +9,17 @@
  * outlives every sync this daemon runs.
  */
 
-import { lstat, readdir, realpath, rm, rmdir, stat } from "node:fs/promises";
-import { delimiter, dirname, isAbsolute, join } from "node:path";
+import { existsSync } from "node:fs";
+import {
+  lstat,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  rmdir,
+  stat,
+} from "node:fs/promises";
+import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { type Bounded, QUIET_MS } from "@cawco/core/bounded";
 import { TREE_STORE_DIR } from "@cawco/core/claude-dirs";
 import {
@@ -1122,6 +1131,37 @@ const loadsIn = (installs: readonly OwnInstall[], cwd?: string): boolean =>
  */
 export const fleetPluginsAt = async (cwd: string): Promise<string[]> =>
   (await pluginsAt(cwd)).fleet;
+
+/** One of the fleet's plugins as a session loads it now ({@link fleetPluginVersions}). */
+export interface FleetPluginVersion {
+  /** The hash of its files. */
+  readonly hash: string;
+  /** It brings MCP servers of its own. */
+  readonly servers: boolean;
+}
+
+/** The plugins {@link fleetPluginsAt} names for a session in `cwd`, by name, each as it is on disk now. */
+export const fleetPluginVersions = async (
+  cwd: string
+): Promise<Record<string, FleetPluginVersion>> => {
+  const held = Object.entries((await readSidecar()).vendoredPlugins ?? {});
+  const hashes = new Map(held.map(([id, hash]) => [pluginNameOf(id), hash]));
+  return Object.fromEntries(
+    await Promise.all(
+      (await fleetPluginsAt(cwd)).map(async (dir) => {
+        const manifest = await readFile(
+          join(dir, ".claude-plugin", "plugin.json"),
+          "utf8"
+        ).catch(() => "");
+        const servers =
+          existsSync(join(dir, ".mcp.json")) ||
+          manifest.includes('"mcpServers"');
+        const name = basename(dir);
+        return [name, { hash: hashes.get(name) ?? "", servers }] as const;
+      })
+    )
+  );
+};
 
 /**
  * Each plugin folder a Claude Code session in `cwd` loads: the fleet's

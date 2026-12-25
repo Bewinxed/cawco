@@ -5142,7 +5142,18 @@ class ClaudeSession implements HarnessSession {
     [CONTROL_SUPPORTED_MODELS]: () => this.#handle.supportedModels(),
     [CONTROL_SUPPORTED_COMMANDS]: () => this.#handle.supportedCommands(),
     [CONTROL_RELOAD_SKILLS]: () => this.#handle.reloadSkills(),
-    [CONTROL_RELOAD_PLUGINS]: () => this.#handle.reloadPlugins(),
+    [CONTROL_RELOAD_PLUGINS]: async () => {
+      const reloaded = await this.#whileLive(
+        () => this.#handle.reloadPlugins(),
+        "own"
+      );
+      if (reloaded.kind === "unanswered") {
+        throw new Error(
+          `Claude Code didn't read its plugins again: it gave no answer for ${Math.round(reloaded.after / 1000)} s.`
+        );
+      }
+      return reloaded.value;
+    },
     [CONTROL_REINITIALIZE]: () => this.#handle.reinitialize(),
     // What a screen is told of a server's config says its secrets as set
     // (core fleet-secrets.ts), as every other read of a connector does.
