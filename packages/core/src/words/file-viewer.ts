@@ -156,7 +156,8 @@ export const fileCardWords = {
   /** Why a file isn’t drawn: locked, past what is drawn, not what its name says, or anything else. */
   locked: "It’s locked with a password.",
   tooLarge: "It’s too large to show here.",
-  notOne: (kind: string) => `It’s damaged, or isn’t a ${kind} file.`,
+  notOne: (kind: string) =>
+    `It’s damaged, or isn’t ${kind === "Excel" ? "an" : "a"} ${kind} file.`,
   notPlayed: (kind: "audio" | "image" | "video") =>
     `It’s damaged, or in a format this browser can’t ${kind === "image" ? "show" : "play"}.`,
   notDrawn: "It holds something that can’t be shown here.",
