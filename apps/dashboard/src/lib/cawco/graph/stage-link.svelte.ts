@@ -69,6 +69,8 @@ export type StillOf = (
 export class StageLink {
   /** Each states file's sheet as the page said it (`cawco:sheet`), by its file. */
   sheets = $state<Record<string, SheetOnPage>>({});
+  /** The states files whose sheet the page standing now has said: another's sheet is its states as they were. */
+  #said = $state<Record<string, true>>({});
   /** How the drawing is laid out (`cawco:stage-laid`, {@link heardLaid}); null until it is. */
   laid = $state<StageLaid | null>(null);
   /** The reach the page answered last (`cawco:stage-reached`). */
@@ -385,6 +387,7 @@ export class StageLink {
     this.reached = null;
     this.fault = null;
     this.#failed = false;
+    this.#said = {};
     // The new page compares with nothing until the graph asks it again.
     this.comparing = null;
     this.#drawing?.abort(LET_GO);
@@ -395,7 +398,13 @@ export class StageLink {
     this.loads += 1;
   }
 
+  /** Whether the page standing now has said states file `file`'s sheet. */
+  saidHere(file: string): boolean {
+    return file in this.#said;
+  }
+
   heardSheet(sheet: SheetOnPage): void {
+    this.#said = { ...this.#said, [sheet.file]: true };
     const was = this.sheets[sheet.file];
     this.sheets = { ...this.sheets, [sheet.file]: sheet };
     this.#failed ||= !!sheet.failed;
