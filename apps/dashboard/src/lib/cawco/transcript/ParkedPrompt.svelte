@@ -376,7 +376,7 @@
   // Once it stands, and nothing else holds the keys (the composer's field
   // let them go as it grew), the keys go to its options: a digit picks.
   $effect(() => {
-    if (!shown) {
+    if (!(shown && (hold?.seen ?? true))) {
       return;
     }
     untrack(async () => {

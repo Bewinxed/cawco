@@ -357,6 +357,8 @@ export interface StackHold {
   putAway?: PutAway;
   /** It has something to read beside its answer (a question's context, a card's reason): on a desk the composer grows to the conversation's column while it stands whole in front (`ComposerStack.widened`). */
   reads?: boolean;
+  /** Its conversation is the one the composer writes to: the card is on screen, or in the pill there. */
+  readonly seen: boolean;
 }
 
 /** What a card in front asks the composer to stand wider for (theme.css `dock-widened`): what it has to read, or its row of drawings. */
@@ -730,6 +732,11 @@ export class StackEntry {
     }
   }
 
+  /** It stands whole over the pill, or a move of it is under way. */
+  get stands(): boolean {
+    return this.restsWhole || this.moving;
+  }
+
   /** It waits folded in the pill, kept built: its surface says so, or a hand put it down there. */
   get folded(): boolean {
     return this.down || !!this.surface.folded;
@@ -961,7 +968,8 @@ export class StackPile {
   /** The keys of what stood queued on it (not leaving, not folded) at its last take. */
   #queued = "";
   /**
-   * It holds still: it was built with cards queued on it, and nothing has
+   * It holds still: it was built with cards queued on it, or its
+   * conversation came in front with them standing (`stand`), and nothing has
    * changed it since but what its heights and its room read as the page
    * settles (the room measured, a question's answer and what is read
    * measured, a kept size, fonts). Every move of it lands at once, so what
@@ -1348,6 +1356,13 @@ export class StackPile {
   settle(): void {
     if (untrack(() => this.still)) {
       this.still = false;
+    }
+  }
+
+  /** Its conversation comes in front: what stands on it stands as it is from the first frame, its height at the width the composer has there taken at once. */
+  stand(): void {
+    if (this.up) {
+      this.still = true;
     }
   }
 
@@ -1978,6 +1993,16 @@ export class ComposerStack {
     $effect.pre(() => {
       const conversations = parts.conversations();
       untrack(() => this.#takePiles(conversations));
+    });
+
+    // Another conversation in front, after its pile has taken what queues.
+    let shown = untrack(() => this.showing);
+    $effect.pre(() => {
+      const pile = this.showing;
+      if (pile !== shown) {
+        shown = pile;
+        untrack(() => pile?.stand());
+      }
     });
 
     // The room: read on the layout the frame has just done, never forced.

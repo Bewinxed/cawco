@@ -1280,7 +1280,9 @@
    fades out where it stands. While the page is arriving (`data-arriving`)
    it stands on a screen that folds the question that waited to its bar
    alone (`folds-arrival`, the page's own rule), and is drawn where it
-   stands with the page: it comes in only once the page is there. */
+   stands with the page: it comes in only once the page is there. One that
+   comes in front with its conversation (`data-stands`) stands from the
+   switch's first frame. */
 @utility asked-row {
   display: none;
   opacity: 0;
@@ -1293,7 +1295,7 @@
       translate var(--duration-fast) var(--ease-out) var(--asked-wait, 0ms),
       visibility 0s linear;
   }
-  &[data-shown]:not([data-arriving]) {
+  &[data-shown]:not([data-arriving], [data-stands]) {
     @starting-style {
       opacity: 0;
       translate: 0 var(--spacing-rise);

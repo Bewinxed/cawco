@@ -1,5 +1,9 @@
 <script lang="ts" module>
-  import { QUESTION_STANDING, questionAnswer } from "../question";
+  import {
+    QUESTION_STANDING,
+    questionAnswer,
+    questionStands,
+  } from "../question";
 
   /**
    * An answer (or a dismissal) given from inside a question's card: the
@@ -28,7 +32,7 @@
    */
   export function takeHandOff(): boolean {
     const nowhere =
-      !document.querySelector(QUESTION_STANDING) &&
+      !questionStands() &&
       (document.activeElement === null ||
         document.activeElement === document.body);
     const fresh = handOn && nowhere && Date.now() - handedAt < HAND_OFF_MS;
@@ -375,7 +379,7 @@
 
   // The ask before this one was answered from its card: this one takes the focus.
   $effect(() => {
-    if (untrack(() => handOn && questions)) {
+    if (seen && untrack(() => handOn && questions)) {
       handOn = false;
       focusQuestion();
     }
@@ -386,7 +390,7 @@
   // nothing else holds them (the composer's own field lets go of them as
   // it grows into the card), and only when it is the first question.
   $effect(() => {
-    if (!(shown && questions?.[0]?.options.length === 0)) {
+    if (!(shown && seen && questions?.[0]?.options.length === 0)) {
       return;
     }
     untrack(() => {
@@ -405,17 +409,17 @@
       const next = document.querySelector<HTMLElement>(
         "[data-hand-off] button"
       );
-      if (handOn && next && !document.querySelector(QUESTION_STANDING)) {
+      if (handOn && next && !questionStands()) {
         handOn = false;
         next.focus();
       }
     }, dur("--duration-slow"));
   });
 
-  /** When the question on the card came up: as the card stood, or as it turned to it. */
+  /** When the question on the card came up: as the card stood, as its conversation came in front with it, or as it turned to it. */
   let cameUpAt = 0;
   $effect(() => {
-    if (shown) {
+    if (shown && seen) {
       cameUpAt = performance.now();
     }
   });
@@ -686,6 +690,8 @@
   let foot = $state<HTMLElement | null>(null);
   /** Its card on the composer's stack: the height the person gave it, its least and whether it reads, told back. */
   const hold = stackHold();
+  /** Its conversation is in front: one built for another tab takes no keys. */
+  const seen = $derived(hold?.seen ?? true);
   const needs = askNeeds(
     // Its parts by their marks (`data-needs`), as the first paint finds them.
     () => (card && body && !seated ? askPartsOf(card) : null),

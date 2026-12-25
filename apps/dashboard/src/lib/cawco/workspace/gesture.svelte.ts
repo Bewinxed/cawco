@@ -598,15 +598,21 @@ export function createSwipe(
       // The neighbour the finger uncovers is drawn now: its kept pane
       // revealed, or its slot made with the transcript's bones (PaneLeaf),
       // and taken into the panes the finger moves as soon as it stands in
-      // the stack, the flush's or a move after. A conversation only: a page
+      // the stack, the flush's or a move after; with it, from then on, its
+      // pile on the composer (`withPile`), which a pane not drawn keeps
+      // away. A conversation only: a page
       // of another kind is built once it is in front, never under a finger
       // that may not keep it.
       if (targetId && isSessionTab(targetId)) {
-        if (!drawn.includes(targetId)) {
+        const uncovered = !drawn.includes(targetId);
+        if (uncovered) {
           draw(targetId);
           flushSync();
         }
-        if (!panes.some((pane) => pane.el.dataset.pane === targetId)) {
+        if (
+          uncovered ||
+          !panes.some((pane) => pane.el.dataset.pane === targetId)
+        ) {
           const found = gather();
           if (found.some((pane) => pane.el.dataset.pane === targetId)) {
             clear();

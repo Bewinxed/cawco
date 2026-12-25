@@ -1721,12 +1721,31 @@
       .sort((a, b) => a.at - b.at || a.order - b.order)
       .map(({ item, from }) => ({ id: parkedId(item), row: null, item, from })),
   ]);
+  const foldsArrival = new MediaQuery(FOLDS_ARRIVAL_QUERY);
+  /** What waited on the person as the conversation came into view folds to its bar here: a phone's screen, a touch screen with no hover under the phone breakpoint (an iPad's regular width and every desk are not); the query the server's page is drawn by (folds-arrival.ts). */
+  const foldsOnArrival = (): boolean => foldsArrival.current;
+  /** One time in front of the person, from the update that brings the conversation there to the one that takes it away; none while it isn't. */
+  interface Stay {
+    readonly view: string;
+  }
+  const stay = $derived<Stay | null>(here ? { view: viewId } : null);
   /**
    * The ask a waiting row's press brought up, by its id (`askIdOf`), in the
    * conversation it was pressed in: the composer stands at it, ahead of the
-   * order, while it waits.
+   * order, while it waits; where what waited folds on arrival, for the stay
+   * it was pressed on.
    */
-  let broughtUp = $state<{ view: string; id: string } | null>(null);
+  let broughtUp = $state.raw<{
+    id: string;
+    stay: Stay | null;
+    view: string;
+  } | null>(null);
+  const upId = $derived(
+    broughtUp?.view === viewId &&
+      (!foldsOnArrival() || (stay !== null && broughtUp.stay === stay))
+      ? broughtUp.id
+      : null
+  );
   /** The ask that stood first as what waited was folded on arrival: its bar is the one that stays, none brought forward by the fold. */
   let arrivedOn = $state<string | null>(null);
   /**
@@ -1737,7 +1756,7 @@
     if (!composerAsks.some((one) => one.id === id)) {
       return false;
     }
-    broughtUp = { view: viewId, id };
+    broughtUp = { view: viewId, id, stay };
     minimizedAsks.set(id, false);
     return true;
   }
@@ -1750,9 +1769,8 @@
    * folded.
    */
   const composerAskId = $derived.by((): string | null => {
-    const up = broughtUp?.view === viewId ? broughtUp.id : null;
-    if (composerAsks.some((one) => one.id === up)) {
-      return up;
+    if (composerAsks.some((one) => one.id === upId)) {
+      return upId;
     }
     const open = composerAsks.find((one) => !minimizedAsks.has(one.id));
     const stood = composerAsks.find((one) => one.id === arrivedOn);
@@ -1790,7 +1808,9 @@
    * person when it came into view (a page loaded, a tab switched to) stands
    * folded to its bar over the tray row, and its press grows the composer
    * into it (the phone's invariant, 2026-12-04: on mobile Safari a decision
-   * rose over the conversation the moment it opened). A question or a pick
+   * rose over the conversation the moment it opened). So it stands folded
+   * while the conversation isn't in front, as a swipe to it uncovers it, and
+   * each stay starts from there (`waitsFolded`). A question or a pick
    * asked while he is here grows the composer as it comes, and so does one
    * a row of Needs you brought up (`bringUp`). Anywhere else nothing folds
    * on arrival: every question and pick grows the composer as it always
@@ -1805,7 +1825,9 @@
    * arrival; on a phone the one the server read stands as its bar from the
    * first paint (`opening`), the row it folds to. The folds are this
    * browser's own, which the first paint does not draw by (minimized-asks),
-   * so they wait for it to let go.
+   * so they wait for it to let go. Known once, what waits stays on the
+   * composer whichever tab is in front, each delegate's picks as last read
+   * while they are read again, so a tab comes back with its question on it.
    */
   const asksRead = $derived(
     !firstRender.held &&
@@ -1814,50 +1836,61 @@
       parkedQueue.ownRead &&
       parkedQueue.othersRead
   );
-  const foldsArrival = new MediaQuery(FOLDS_ARRIVAL_QUERY);
-  /** What waited on the person as the conversation came into view folds to its bar here: a phone's screen, a touch screen with no hover under the phone breakpoint (an iPad's regular width and every desk are not); the query the server's page is drawn by (folds-arrival.ts). */
-  const foldsOnArrival = (): boolean => foldsArrival.current;
   /** Ask `one` can fold to its bar: a pick, or a question. */
   const folds = (one: ComposerEntry): boolean =>
     !!one.item ||
     !!(one.row && questionsOf(one.row.request.toolName, one.row.request.input));
-  let arrived = $state(false);
+  /** The stay whose arrival is over: what waited as it began was known, and was folded where it folds. */
+  let settled = $state.raw<Stay | null>(null);
+  const arrived = $derived(stay !== null && settled === stay);
+  /** What waits on the person here has been known. */
+  const asksKnown = $derived(asksRead || settled?.view === viewId);
   /** The page the server drew it on is still arriving. */
-  let opening = $state(servedWaits !== undefined);
+  const opening = $derived(servedWaits?.viewId === viewId && !asksKnown);
+  /** Ask `one` stands folded as one that waited before the person came: on a phone, until this stay's arrival is over, unless they brought it up. */
+  const waitsFolded = (one: ComposerEntry): boolean =>
+    foldsOnArrival() && !arrived && folds(one) && one.id !== upId;
+  // Arrived: the folds are the browser's own from here, so what is asked
+  // from now on grows and a press on a bar brings its question back.
   $effect(() => {
-    if (!here) {
-      arrived = false;
-      return;
-    }
-    if (arrived || !asksRead) {
+    const now = stay;
+    if (!now || arrived || !asksRead) {
       return;
     }
     untrack(() => {
       if (foldsOnArrival()) {
-        const up = broughtUp?.view === viewId ? broughtUp.id : null;
         arrivedOn = composerAskId;
         for (const one of composerAsks) {
-          if (folds(one) && one.id !== up) {
+          if (waitsFolded(one)) {
             minimizedAsks.set(one.id, true);
           }
         }
       }
-      arrived = true;
-      opening = false;
+      settled = now;
     });
   });
   /** The ask the composer grows into: a permission at once, a question or a pick once the page knows what waited on arrival. */
-  const composerAsk = $derived.by(() => {
+  const composerAsk = $derived.by((): ComposerAsk | null => {
     const entry = composerAsks.find((one) => one.id === composerAskId);
-    if (arrived || (entry && !folds(entry))) {
+    if (!(entry && firstAsk)) {
+      return null;
+    }
+    if (!folds(entry)) {
       return firstAsk;
     }
-    return opening && firstAsk
-      ? {
-          ...firstAsk,
-          arriving: foldsOnArrival() ? ("folds" as const) : ("stands" as const),
-        }
-      : null;
+    if (!(asksKnown || opening)) {
+      return null;
+    }
+    if (waitsFolded(entry)) {
+      return {
+        ...firstAsk,
+        arriving: "folds",
+        onraise: () => bringUp(entry.id),
+      };
+    }
+    return asksKnown || entry.id === upId
+      ? firstAsk
+      : { ...firstAsk, arriving: "stands" };
   });
 
   /** The id of the ask a Needs you item stands for on this composer: a question's, or its page's or design's first open pick; none while the composer holds none of it. */
@@ -2122,13 +2155,14 @@
   /**
    * Something stands in the tray row on this conversation's composer:
    * the plan's ring or a connect ask's chip at the row's end
-   * (`planRing` below), or a question the reader minimized to its bar there
-   * (Composer `minimized`).
+   * (`planRing` below), or a question standing as its bar there: one the
+   * reader minimized (Composer `minimized`), or one that waited on a phone.
    */
   const trayStands = $derived(
     !!planProgressNow ||
       waitList.rows.length > 0 ||
-      (!!firstAsk && minimizedAsks.has(askIdOf(firstAsk)))
+      (!!firstAsk && minimizedAsks.has(askIdOf(firstAsk))) ||
+      (asksKnown && composerAsk?.arriving === "folds")
   );
   /**
    * The conversation's connection (pane-said.svelte.ts): while it cannot

@@ -42,17 +42,20 @@ import type { ComposerDraft } from "./composer-draft.svelte";
 /** What every ask parked on a composer carries. */
 interface AskCommon {
   /**
-   * It waited before the page came, which is still arriving. `folds` where
-   * the page folds what waited on arrival (a phone's screen): it stands as
-   * its bar, folded in the pill, until the page knows what waited.
-   * `stands` elsewhere: the composer grows into it from the stack's build,
-   * as it will once the page knows, so it never rises after the page.
+   * It waited before the person came to its conversation. `folds` on a
+   * screen that folds what waited (a phone's): it stands as its bar, folded
+   * in the pill, while its conversation isn't in front and until the page
+   * knows what waited. `stands` elsewhere, while the page is still arriving:
+   * the composer grows into it from the stack's build, as it will once the
+   * page knows, so it never rises after the page.
    */
   arriving?: "folds" | "stands";
   /** Who asks, as the conversation names its agent ("Caw" in a project's conversation). */
   asker: string;
   /** The asks waiting behind this one, by their ids (`askIdOf`). */
   behind: readonly string[];
+  /** Its bar pressed while it stands folded by `arriving`, which no minimize of the reader's made. */
+  onraise?: () => void;
 }
 
 /**
@@ -181,7 +184,7 @@ export const askParksOf = (ask: ComposerAsk): boolean =>
 
 /**
  * The ask stands as its bar, folded in the pill on the composer's stack:
- * the reader minimized it, or it waited before the page came on a screen
+ * the reader minimized it, or it waited before the person came on a screen
  * that folds what waited (`arriving`).
  */
 export const askFoldedOf = (ask: ComposerAsk): boolean =>
@@ -208,6 +211,8 @@ export interface GrownAskParts {
 interface AskCard {
   /** Its height read now, on the layout of what has just set it. */
   readHeight: () => void;
+  /** It stands whole over the pill, or is on its way: a fold asked now has it to bring down. */
+  readonly stands: boolean;
 }
 
 export class GrownAsk {
@@ -225,7 +230,7 @@ export class GrownAsk {
   readonly askParks = $derived.by(
     () => !!this.askQuestions || this.#parts.ask()?.kind === "parked"
   );
-  /** The parked ask stands as its bar: the reader minimized it here, or the page it waited for is still arriving (`arriving`). */
+  /** The parked ask stands as its bar: the reader minimized it here, or it waited before they came (`arriving`). */
   readonly minimized = $derived.by(() => {
     const ask = this.#parts.ask();
     return !!(ask && askFoldedOf(ask));
@@ -370,14 +375,18 @@ export class GrownAsk {
     this.minimizeAsk(ask);
   }
 
-  /** How long the card minimized now still covers the bar's place, ms: its whole fold, none once a hand has folded it there. */
+  /** How long the card minimized now still covers the bar's place, ms: its whole fold; none once a hand has folded it there, or where it never stood. */
   get foldLeft(): number {
-    return this.#handFolded ? 0 : dur("--duration-slow");
+    const ask = this.#parts.ask();
+    const card = ask ? this.#parts.card(askKeyOf(ask)) : undefined;
+    return card?.stands && !this.#handFolded ? dur("--duration-slow") : 0;
   }
 
   restoreAsk(): void {
     const ask = this.#parts.ask();
-    if (ask) {
+    if (ask?.onraise) {
+      ask.onraise();
+    } else if (ask) {
       minimizedAsks.set(askIdOf(ask), false);
     }
   }

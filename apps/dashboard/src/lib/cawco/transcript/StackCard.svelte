@@ -176,6 +176,9 @@
     set reads(reads: boolean) {
       entry.reads = reads;
     },
+    get seen() {
+      return pile === stack.showing;
+    },
     get draws() {
       return entry.draws;
     },
