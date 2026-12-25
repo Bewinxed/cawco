@@ -154,6 +154,8 @@ const config = {
         "scripts/lint/golar-lint.ts",
         // scripts/scratch-stack.sh, with SCRATCH_MACHINE_TURNS
         "scripts/scratch-machine.ts",
+        // scripts/scratch-stack.sh, with SCRATCH_ASKS
+        "scripts/scratch-asks.ts",
         // scripts/check.ts
         "scripts/lint/biome-plugins.ts",
         // scripts/check.ts

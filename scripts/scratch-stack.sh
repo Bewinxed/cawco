@@ -11,8 +11,13 @@
 #   the machine starts design graphs, component previews and served apps there,
 #   its stages held by the workspace's own boundary (core outer-workspace.ts);
 #   a session of an agent can't start there, with no harness signed in.
-#   <checkout>: a clone at the commit to serve, with `bun install` run and
-#   `bun run build` run in apps/dashboard. The hub listens on <port>+1 on
+#   SCRATCH_ASKS=<sets>, with SCRATCH_MACHINE_TURNS: on that machine, <sets>
+#   sets of conversations alike, with a permission, questions, picks and an
+#   away note waiting on their composers (scratch-asks.ts), to answer on a
+#   phone or a desk; started again, the stack holds them all unanswered.
+#   <checkout>: a clone at the commit to serve, with `bun install` run; its
+#   dashboard is built where apps/dashboard holds no build, and served as built
+#   where it does. The hub listens on <port>+1 on
 #   127.0.0.1; the dashboard (vite preview of the build) on <port> at <host>
 #   (default 0.0.0.0, so the tailnet and a Simulator reach it). Ctrl-C, or a
 #   TERM to this script, stops both, and every process any run of <scratch
@@ -20,6 +25,7 @@
 set -euo pipefail
 repo=$(cd "$1" && pwd) dir=$2 port=$3 host=${4:-0.0.0.0}
 hub_port=$((port + 1))
+[ -z "${SCRATCH_ASKS:-}" ] || : "${SCRATCH_MACHINE_TURNS:?SCRATCH_ASKS puts its conversations on the scratch machine}"
 mkdir -p "$dir/home"
 dir=$(cd "$dir" && pwd)
 # Each process starts from an empty environment: a session's own (its
@@ -40,7 +46,7 @@ clean=(env -i XDG_RUNTIME_DIR="$dir/run" PATH="$PATH" HOME="$dir/home" TMPDIR="$
 end_marked() {
   (cd "$repo" && bun scripts/scratch-machine.ts end "$dir") || true
 }
-first= hub_pid= preview_server_pid= machine_pid= preview_pid=
+first= hub_pid= preview_server_pid= machine_pid= asks_pid= preview_pid=
 # Stops what this script started, by their pids (never `kill 0`, which
 # signals the whole process group of whoever ran it), then whatever of the
 # stack's is left. The machine ends everything its agent started (its
@@ -53,7 +59,7 @@ first= hub_pid= preview_server_pid= machine_pid= preview_pid=
 stop() {
   [ -z "$preview_pid" ] || kill -TERM -- "-$preview_pid" 2>/dev/null || true
   [ -z "$machine_pid" ] || kill -TERM "$machine_pid" 2>/dev/null || true
-  for pid in $first $hub_pid $preview_server_pid; do
+  for pid in $first $asks_pid $hub_pid $preview_server_pid; do
     kill "$pid" 2>/dev/null || true
   done
   wait 2>/dev/null || true
@@ -91,6 +97,29 @@ preview_server() {
       CAWCO_HUB_PORT=$hub_port CAWCO_PREVIEW_PORTS=$((port + 200))-$((port + 250)) CAWCO_DASHBOARD_PORT=$port HOST=127.0.0.1 \
       bun src/cli.ts preview >> "$dir/preview-server.log" 2>&1
 }
+# The dashboard's build served, made first where the checkout has none. A
+# preview's `serve` has a minute to answer on its port, which a build
+# outlasts, so a page that loads itself again holds the port meanwhile.
+dashboard() {
+  cd "$repo/apps/dashboard"
+  if [ ! -e build/index.js ]; then
+    "${clean[@]}" bun -e 'Bun.serve({
+      hostname: process.argv[2], port: Number(process.argv[1]),
+      fetch: () => new Response("<!doctype html><meta http-equiv=refresh content=5><title>Building</title><p>Building the dashboard. This page opens it once it stands.</p>",
+        { status: 503, headers: { "content-type": "text/html" } }) })' "$port" "$host" &
+    local meanwhile=$!
+    "${clean[@]}" bun run build >> "$dir/build.log" 2>&1
+    kill "$meanwhile"
+    wait "$meanwhile" 2>/dev/null || true
+  fi
+  exec "${clean[@]}" CAWCO_DEV_HUB_URL=http://127.0.0.1:$hub_port bunx vite preview --port "$port" --strictPort --host "$host"
+}
+# Started ahead of the hub, which it needs only once a page is opened: a page
+# opened before the hub is up says it is reconnecting, then draws.
+set -m
+dashboard &
+preview_pid=$!
+set +m
 # A first start runs the migrations over the fixture, so the rows below are
 # edited in the schema this hub reads. The hub answers /health before its
 # migrations have all run, so the wait is for the column the edit writes.
@@ -99,19 +128,26 @@ until curl -s -o /dev/null "http://127.0.0.1:$hub_port/health" &&
   sqlite3 "$dir/hub.db" "select 1 from pragma_table_info('instances') where name = 'wrote_at'" | grep -q 1; do
   sleep 1
 done
-kill "$first"
-wait "$first" 2>/dev/null || true
-first=
 # The fixture's sessions moved to now, six of them written to and asleep, so
-# the board lists them. Milliseconds from python: BSD date has no %N.
+# the board lists them, while the first hub still runs, so its writes are
+# waited for. Milliseconds from python: BSD date has no %N.
 now=$(python3 -c 'import time;print(int(time.time()*1000))')
 shift_ms=$((now - $(sqlite3 "$dir/hub.db" 'select max(updated_at) from instances') - 60000))
-sqlite3 "$dir/hub.db" "update instances set updated_at=updated_at+$shift_ms, created_at=created_at+$shift_ms;
+sqlite3 -cmd ".timeout 5000" "$dir/hub.db" "update instances set updated_at=updated_at+$shift_ms, created_at=created_at+$shift_ms;
   update instances set wrote_at=updated_at, status='sleeping' where id in (select id from instances where parent_instance_id is null order by updated_at desc limit 6);"
 if [ -n "${SCRATCH_MACHINE_TURNS:-}" ]; then
   read -r machine session cwd < <(cd "$repo" && bun scripts/scratch-machine.ts seed "$dir/machine" "$SCRATCH_MACHINE_TURNS")
-  sqlite3 "$dir/hub.db" "update instances set machine_id='$machine', session_id='$session', cwd='$cwd', title='the long conversation', status='sleeping'
+  sqlite3 -cmd ".timeout 5000" "$dir/hub.db" "update instances set machine_id='$machine', session_id='$session', cwd='$cwd', title='the long conversation', status='sleeping'
     where id = (select id from instances where parent_instance_id is null order by updated_at desc limit 1);"
+fi
+if [ -n "${SCRATCH_ASKS:-}" ]; then
+  (cd "$repo" && bun scripts/scratch-asks.ts seed "$dir/hub.db" "$hub_port" "$dir/machine" "$machine" "$session" "$cwd" "$SCRATCH_ASKS")
+fi
+kill "$first"
+wait "$first" 2>/dev/null || true
+first=
+if [ -n "${SCRATCH_ASKS:-}" ]; then
+  (cd "$repo" && bun scripts/scratch-asks.ts asks "$dir/hub.db" "$SCRATCH_ASKS")
 fi
 hub & hub_pid=$!
 preview_server & preview_server_pid=$!
@@ -125,9 +161,8 @@ if [ -n "${SCRATCH_MACHINE_TURNS:-}" ]; then
   (cd "$repo" && exec "${clean[@]}" ${way_out[@]+"${way_out[@]}"} bun scripts/scratch-machine.ts run "$dir/machine" "$hub_port" >> "$dir/machine.log" 2>&1) &
   machine_pid=$!
 fi
-cd "$repo/apps/dashboard"
-set -m
-"${clean[@]}" CAWCO_DEV_HUB_URL=http://127.0.0.1:$hub_port bunx vite preview --port "$port" --strictPort --host "$host" &
-preview_pid=$!
-set +m
+if [ -n "${SCRATCH_ASKS:-}" ]; then
+  (cd "$repo" && exec "${clean[@]}" bun scripts/scratch-asks.ts play "$dir/hub.db" "$hub_port" "$dir/machine" "$SCRATCH_ASKS" >> "$dir/asks.log" 2>&1) &
+  asks_pid=$!
+fi
 wait $preview_pid || true

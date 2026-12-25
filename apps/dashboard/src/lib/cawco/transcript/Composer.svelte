@@ -941,6 +941,7 @@
    */
   const stack = new Stack(
     {
+      composer: () => canvas.column,
       conversations: () => stackConversations,
       dock: () => dockEl,
       field: () => field,
@@ -1536,11 +1537,16 @@
     {/key}
   </div>
   <!-- Everything in the composer takes the pointer; the composer itself, and
-       the canvas's box, do not. -->
+       the canvas's box, do not. It holds the focus itself between two cards
+       and after the last one (ComposerStack `handBack`). -->
+  <!-- biome-ignore lint/a11y/useSemanticElements: a fieldset carries the browser's own box and min-width, which the dock's column cannot -->
   <div
     data-slot="composer"
     data-composer-holding={press.holding || undefined}
-    class="row-start-3 self-end not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none steps-in relative flex w-composer-w flex-none flex-col gap-items"
+    aria-label={fieldHint.label}
+    role="group"
+    tabindex="-1"
+    class="outline-none row-start-3 self-end not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none steps-in relative flex w-composer-w flex-none flex-col gap-items"
     bind:this={canvas.column}
     {@attach dockFoot.measurePanel}
     {@attach dockFoot.measureEnd}

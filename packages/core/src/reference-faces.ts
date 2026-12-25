@@ -221,39 +221,51 @@ export function referenceFacesOf(
   return faces;
 }
 
-/** A run of a page's words: text as written, or a reference with its written label. */
-export type ReferenceRun = { text: string } | { href: string; label: string };
+/** A run of a page's words: text as written, a reference with its written label, or a link to the web with its own. */
+export type ReferenceRun =
+  | { text: string }
+  | { href: string; label: string }
+  | { web: string; label: string };
 
-/** What every reference's destination starts with, after its label. */
-const LINK_SCHEME = "](cawco:";
+/** What stands in every written link, its label before it. */
+const LINK = "](";
+/** An address on the web. */
+const WEB = /^https?:/iu;
 /** A backslash escape in a link's label (references.ts `referenceLink` writes them). */
 const ESCAPED = /\\([\\[\]])/gu;
 
 /**
  * `text`'s runs, in order: its text as written, and each `cawco:`
- * reference in it (`[label](cawco:<kind>/<id>)`) with its destination and
- * its written label, read by marked's inline lexer, a CommonMark reader as
- * the transcript's markdown is (@pierre/words). Only a
- * reference is taken out of the words: every other token, a link to any
- * other address among them, stays the characters it was written as, so
- * words with no reference are one run of exactly what was written.
+ * reference in it (`[label](cawco:<kind>/<id>)`) and each link to the web
+ * (`[label](https://…)`) with its destination and its written label, read
+ * by marked's inline lexer, a CommonMark reader as the transcript's
+ * markdown is (@pierre/words). Every other token, a bare address and a link
+ * to anywhere else among them, stays the characters it was written as, so
+ * words with neither are one run of exactly what was written.
  */
 export function referenceRuns(text: string): ReferenceRun[] {
-  if (!text.includes(LINK_SCHEME)) {
+  if (!text.includes(LINK)) {
     return [{ text }];
   }
   const runs: ReferenceRun[] = [];
   let written = "";
   for (const token of Lexer.lexInline(text)) {
-    if (token.type === "link" && isReferenceHref(token.href)) {
+    const reference = token.type === "link" && isReferenceHref(token.href);
+    // A bare address is a link token too, its raw the address itself.
+    if (
+      reference ||
+      (token.type === "link" &&
+        token.raw.startsWith("[") &&
+        WEB.test(token.href))
+    ) {
       if (written) {
         runs.push({ text: written });
         written = "";
       }
-      runs.push({
-        href: token.href,
-        label: token.text.replace(ESCAPED, "$1"),
-      });
+      const label = token.text.replace(ESCAPED, "$1");
+      runs.push(
+        reference ? { href: token.href, label } : { web: token.href, label }
+      );
     } else {
       written += token.raw;
     }
@@ -264,10 +276,10 @@ export function referenceRuns(text: string): ReferenceRun[] {
   return runs;
 }
 
-/** `text` with each `cawco:` reference in it as its written label: words on one line, and a name read out. */
+/** `text` with each reference and link in it as its written label: words on one line, and a name read out. */
 export const plainReferences = (text: string): string =>
   referenceRuns(text)
-    .map((run) => ("href" in run ? run.label : run.text))
+    .map((run) => ("text" in run ? run.text : run.label))
     .join("");
 
 /** The references `words` name, each once, in the order first written. */

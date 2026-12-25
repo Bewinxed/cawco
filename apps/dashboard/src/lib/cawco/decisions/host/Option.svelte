@@ -100,14 +100,14 @@
   const words = $derived(Math.max(1, at.line));
 </script>
 
-<!-- Its line, on its row of the card's. Plain words stand in the tile; words naming a `cawco:` reference stand over the tile's row on its text edge (the tile's own transparent edge, `--border-w`, and its side room, `px-inset`; its foot too, `pb-inset`), passing every press but their references' to the tile. -->
+<!-- Its line, on its row of the card's. Plain words stand in the tile; words holding a `cawco:` reference or a link stand over the tile's row on its text edge (the tile's own transparent edge, `--border-w`, and its side room, `px-inset`; its foot too, `pb-inset`), passing every press but their references' and links' to the tile. -->
 {#snippet lineWords(linked: boolean)}
-  {#if line && runsOf(line).some((run) => "href" in run) === linked}
+  {#if line && runsOf(line).some((run) => !("text" in run)) === linked}
     <span
       class={[
         "type-body min-w-0 max-w-measure text-pretty text-tx wrap-anywhere row-start-(--row)",
         linked &&
-          "pointer-events-none relative z-3 col-start-1 border-x-(length:--border-w) border-b-(length:--border-w) border-transparent px-inset pb-inset [&_button]:pointer-events-auto",
+          "pointer-events-none relative z-3 col-start-1 border-x-(length:--border-w) border-b-(length:--border-w) border-transparent px-inset pb-inset [&_:is(a,button)]:pointer-events-auto",
       ]}
       id="{uid}-line"
       style:--row={at.line}><Words text={line} /></span

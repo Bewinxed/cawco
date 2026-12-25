@@ -730,8 +730,12 @@ export class StackEntry {
   placed = $state(false);
   /** How far down a hand holds its ground, px. */
   held = 0;
-  /** The keys were in it, by the keyboard, as it began to leave. */
+  /** The last press in it was a key's, not a finger's or a mouse's. */
   keys: boolean;
+  /** The focus was last in it, and has gone to nothing else since. */
+  within: boolean;
+  /** The focus is on its way to it, from the card before it or from its small form: it takes it once its parts are up (StackCard). */
+  takes = $state(false);
   #run: Animation | null = null;
   /** Its run that goes down into the pill and back up (`moveTo`'s `dip`): no straight line from `#from` to `#to`. */
   #dip: Animation | null = null;
@@ -749,6 +753,7 @@ export class StackEntry {
     this.surface = $state.raw(surface);
     this.stood = stood;
     this.keys = false;
+    this.within = false;
     this.first = first;
     this.height = $state(first ? first.height : null);
     this.floor = $state(first ? first.floor : 0);
@@ -1480,7 +1485,6 @@ export class StackPile {
         this.cards.delete(card.key);
         continue;
       }
-      card.keys = !!card.el?.querySelector(":focus-visible");
       card.leaving = true;
     }
     if (this.chosen && !keys.has(this.chosen)) {
@@ -1542,7 +1546,7 @@ export class StackPile {
       : undefined;
     if (gone) {
       card.start = gone.at();
-      this.#stack.leave(this, gone, card);
+      this.#stack.leave(this, gone);
       return;
     }
     const at = this.order.indexOf(card.key);
@@ -1742,6 +1746,8 @@ export interface StraightStand {
 }
 
 export interface ComposerStackParts {
+  /** The composer's own element, which holds the focus between two cards and after the last one. */
+  composer: () => HTMLElement | undefined;
   /** Each conversation the composer can be handed, with what queues on it. */
   conversations: () => readonly StackConversation[];
   dock: () => HTMLElement | undefined;
@@ -1804,11 +1810,19 @@ interface Room extends RoomRead {
   whole: boolean;
 }
 
-/** The first control in `node` the keys can go to; none with none. */
+/** The control in card `node` the keys go to: its answers' tab stop, else its first; none with none. */
 export const firstControl = (node: HTMLElement): HTMLElement | null =>
+  node.querySelector<HTMLElement>('[data-slot="option"][tabindex="0"]') ??
   node.querySelector<HTMLElement>(
     "button:not([disabled]), [href], input, textarea, [tabindex]:not([tabindex='-1'])"
   );
+
+/** Whether the focus is held by nothing a person would see it on, for what stands in `node` (any place without one): the page, or a box round `node` that holds it between two cards. */
+export const focusIsLoose = (
+  now: Element | null,
+  node?: Element | null
+): boolean =>
+  now === null || now === document.body || !!(node && now.contains(node));
 
 /** Each composer's stack, by its dock: what stands on a composer from outside it reads it here. */
 const stacks = new SvelteMap<HTMLElement, ComposerStack>();
@@ -2747,23 +2761,36 @@ export class ComposerStack {
     this.opened.length === 0 && (this.showing?.arrivingAlone ?? false)
   );
 
-  /** A card going down out of whole, and what the keys go back to (`handBack`), until the frame's delivery does it. */
+  /** A card that goes, and what the focus in it goes back to (`handBack`), until the frame's delivery does it. */
   #handing: { card: StackEntry; to: HTMLElement | null } | null = null;
 
   #hands: FrameObserver | null = null;
 
   /**
-   * Card `card` goes down out of whole: where the focus was in it, it goes
-   * back at the press to what held it as the card came up (`opener`: its
-   * chip, the question's bar), as a dialog's goes back to what opened it;
-   * with none to take it, the field, where the keyboard had it
-   * (`:focus-visible`), so a finger's press brings up no phone's keyboard.
+   * Card `card` goes, answered or put down: where the focus was in it, it
+   * goes on at the press to something that stands, so it is never left in a
+   * card out of reach, and never on nothing:
+   *
+   * - what held it as the card came up (`opener`: its chip, the question's
+   *   bar), as a dialog's goes back to what opened it, the field only as
+   *   below;
+   * - else the card that stands in front after it, which takes it once its
+   *   parts are up (StackCard, `StackEntry.takes`), the composer holding it
+   *   until then;
+   * - else the composer: its field where the keyboard had the focus, and
+   *   the composer itself after a finger or a mouse, so a press brings up no
+   *   phone's keyboard.
+   *
    * Done on the layout of the frame that draws the press (`inside`), where
    * finding the opener focusable costs nothing: asked in the press's flush,
    * the focus laid out the whole change ahead of the frame.
    */
   handBack(card: StackEntry, opener: HTMLElement | null): void {
-    this.#handing = { card, to: opener };
+    const asked = this.#handing;
+    this.#handing = {
+      card,
+      to: opener ?? (asked?.card === card ? asked.to : null),
+    };
     this.#hands ??= frameObserver(null, {
       // In the delivery's own reading, on the layout the frame has just
       // done, before any site's writes: found focusable there for nothing.
@@ -2772,23 +2799,8 @@ export class ComposerStack {
       inside: () => {
         const handing = this.#handing;
         this.#handing = null;
-        if (!handing) {
-          return;
-        }
-        const { card: gone, to } = handing;
-        const now = document.activeElement;
-        if (!(now && gone.el?.contains(now))) {
-          return;
-        }
-        // Never scrolled to: the chip, the bar and the field stand on the
-        // composer, in view. Scrolled to, the focus laid the page out again
-        // under the `:focus-within` its own move had just changed.
-        const keys = !!gone.el.querySelector(":focus-visible");
-        if (to?.isConnected && !gone.el.contains(to)) {
-          to.focus({ preventScroll: true });
-        }
-        if (keys && document.activeElement === now) {
-          this.#parts.field()?.focus({ preventScroll: true });
+        if (handing) {
+          this.#handOn(handing.card, handing.to);
         }
       },
     });
@@ -2797,29 +2809,43 @@ export class ComposerStack {
     }
   }
 
-  /**
-   * Card `gone` takes no more part: off the page, and, where the keys were in
-   * it, onto the card taking its place (the next in front, as one leaves
-   * from there), or the field.
-   */
-  leave(pile: StackPile, gone: StackEntry, next?: StackEntry): void {
+  #handOn(gone: StackEntry, opener: HTMLElement | null): void {
     const now = document.activeElement;
-    // Only where nothing else took them meanwhile (a minimized question's
-    // bar), and only a keyboard's: a finger's press moves no focus, so no
-    // phone's keyboard comes up for it.
-    const keys =
-      gone.keys && (!now || now === document.body || !!gone.el?.contains(now));
-    gone.stop();
-    pile.cards.delete(gone.key);
-    if (!keys) {
+    // A control that goes busy as it is pressed drops the focus on the page.
+    const dropped = gone.leaving && gone.within && focusIsLoose(now);
+    if (!(dropped || (now && gone.el?.contains(now)))) {
       return;
     }
-    const into = next?.el ? firstControl(next.el) : null;
-    into?.focus();
-    // One still out of reach (its parts not up yet) takes no focus: the field does.
-    if (!into || document.activeElement !== into) {
-      this.#parts.field()?.focus();
+    gone.within = false;
+    // Never scrolled to: all of these stand on the composer, in view.
+    // Scrolled to, the focus laid the page out again under the
+    // `:focus-within` its own move had just changed.
+    const still = { preventScroll: true };
+    const field = this.#parts.field();
+    if (
+      opener?.isConnected &&
+      (opener !== field || gone.keys) &&
+      !opener.closest('[data-slot="stack-card"][aria-hidden], [inert]')
+    ) {
+      opener.focus(still);
+      if (document.activeElement === opener) {
+        return;
+      }
     }
+    const pile = this.showing;
+    const next = pile?.cards.get(pile.order[0]) ?? pile?.ahead;
+    const follows = next && next !== gone;
+    if (follows) {
+      next.keys = gone.keys;
+      next.takes = true;
+    }
+    (follows || !gone.keys ? this.#parts.composer() : field)?.focus(still);
+  }
+
+  /** Card `gone` takes no more part: off the page. */
+  leave(pile: StackPile, gone: StackEntry): void {
+    gone.stop();
+    pile.cards.delete(gone.key);
   }
 
   /** A hand put ask `ask`'s card down on its bar's place: it folds there. */

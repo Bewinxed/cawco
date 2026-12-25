@@ -276,7 +276,9 @@
           /* No storage: the server's set stands. */
         }
         for (const [font, text] of faces.first) {
-          document.fonts.load(font, text);
+          document.fonts.load(font, text).catch(() => {
+            /* This device has the face from nowhere (a fallback's `local()` fonts, none installed): the next in its stack stands. */
+          });
         }
       })();
     </script>

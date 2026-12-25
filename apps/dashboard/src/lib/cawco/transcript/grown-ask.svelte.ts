@@ -342,7 +342,8 @@ export class GrownAsk {
           // Once the field's label is no longer inert: focus does not land
           // in an inert subtree.
           tick().then(() => {
-            if (!this.askOpen) {
+            // Never under a finger, where it brings up the keyboard unasked.
+            if (!this.askOpen && matchMedia("(pointer: fine)").matches) {
               this.#parts.field()?.focus();
             }
           });

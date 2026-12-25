@@ -37,8 +37,9 @@
  *   own kind ({@link mintSessionTicket}), signed apart from the person's so
  *   neither opens as the other: bound to the session, naming the origins
  *   that artifact needs (its own, and each embed its page shows), good for
- *   {@link SESSION_PASS_MS} and once. Its entry, on one of those names, sets
- *   that session's own cookie ({@link sessionPassCookie}), beside the
+ *   {@link SESSION_PASS_MS} and once; its address loaded again opens for the
+ *   browser that holds a live pass, and for no other. Its entry, on one of
+ *   those names, sets that session's own cookie ({@link sessionPassCookie}), beside the
  *   person's and never in its place, so sessions sharing a project's browser
  *   each keep theirs. The row keeps the session, and a row per origin of
  *   its scope (`preview_pass_origins`); the pass lapses with its ticket's
@@ -668,6 +669,32 @@ const passFor = (
 };
 
 /**
+ * An entry whose `ticket` opens nothing now: the locked page and the
+ * refusal's word, unless it is a session's, loaded again by the browser it
+ * let in, whose live pass for origin `key` sends it on to `next`. A browser
+ * loads an address more than once (Safari ahead of the person, a tab put
+ * back). The person's own spent ticket stays refused: the dashboard then
+ * enters with a new one, whose load is marked as theirs.
+ */
+const refusedEntry = (
+  request: Request,
+  ticket: string,
+  refused: TicketRefusal,
+  lock: PassCheck,
+  key: string,
+  now: number
+): { response: Response; refused: TicketRefusal | null } => {
+  const url = new URL(request.url);
+  return opened(ticket, "session", SessionTicketBodySchema) &&
+    passOf(request, lock, key, now)
+    ? {
+        refused: null,
+        response: entered(url, url.searchParams.get("next"), null, {}),
+      }
+    : { refused, response: lockedResponse() };
+};
+
+/**
  * `GET /__cawco/enter?ticket=…[&next=<path>]` on a held name or port (origin
  * `key`): a new pass, the one the browser presented under the same cookie
  * gone shortly ({@link REPLACED_PASS_MS}), unless that one is the person's
@@ -676,6 +703,8 @@ const passFor = (
  * the refusal's word for the journal. A session's ticket enters only on a
  * name of its scope, and only while its session runs; a picture's on a name
  * of its scope, for its artifact's place alone, its session running or not.
+ * A session's ticket spent already, loaded by the browser it let in, sends
+ * it on to `next` and sets nothing ({@link refusedEntry}).
  */
 export const enter = (
   request: Request,
@@ -684,9 +713,10 @@ export const enter = (
   now = Date.now()
 ): { response: Response; refused: TicketRefusal | null } => {
   const url = new URL(request.url);
-  const spending = spendTicket(url.searchParams.get("ticket") ?? "", now);
+  const ticket = url.searchParams.get("ticket") ?? "";
+  const spending = spendTicket(ticket, now);
   if ("refused" in spending) {
-    return { response: lockedResponse(), refused: spending.refused };
+    return refusedEntry(request, ticket, spending.refused, lock, key, now);
   }
   if ("session" in spending && !spending.session.s.includes(key)) {
     return { response: lockedResponse(), refused: "outside" };

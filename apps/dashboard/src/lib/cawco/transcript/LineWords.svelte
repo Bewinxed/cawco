@@ -20,4 +20,4 @@
 {#each referenceRuns(source) as run, i (i)}{#if "href" in run}<span
       class="relative z-1"
       ><NamedThing href={run.href} label={run.label} /></span
-    >{:else}{bareWords(run.text)}{/if}{/each}
+    >{:else}{bareWords("web" in run ? run.label : run.text)}{/if}{/each}

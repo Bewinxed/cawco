@@ -119,7 +119,7 @@
   import AskSubject from "./AskSubject.svelte";
   import { askNeeds } from "./ask-needs.svelte";
   import { askSize as size } from "./ask-size.svelte";
-  import { stackHold } from "./composer-stack.svelte";
+  import { focusIsLoose, stackHold } from "./composer-stack.svelte";
   import { questionReads } from "./grown-ask.svelte";
   import { trimLeadingBlank } from "./present";
   import SetChangeTable from "./SetChangeTable.svelte";
@@ -391,9 +391,11 @@
     )?.focus();
   }
 
-  // The ask before this one was answered from its card: this one takes the focus.
+  // The ask before this one was answered from its card: this one takes the
+  // focus. On the composer's stack the cards hand it on themselves
+  // (ComposerStack `handBack`).
   $effect(() => {
-    if (seen && untrack(() => handOn && questions)) {
+    if (!hold && seen && untrack(() => handOn && questions)) {
       handOn = false;
       focusQuestion();
     }
@@ -409,7 +411,8 @@
     }
     untrack(() => {
       const active = document.activeElement;
-      if (active === null || active === document.body) {
+      // Never under a finger, where it brings up the keyboard unasked.
+      if (focusIsLoose(active, card) && matchMedia("(pointer: fine)").matches) {
         focusQuestion();
       }
     });

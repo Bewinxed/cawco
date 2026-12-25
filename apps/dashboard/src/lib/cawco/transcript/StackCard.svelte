@@ -20,7 +20,7 @@
   import { offerWords } from "@cawco/core/words/offers";
   import { planWords } from "@cawco/core/words/plan";
   import { waitingWords } from "@cawco/core/words/waiting";
-  import { type Snippet, untrack } from "svelte";
+  import { type Snippet, tick, untrack } from "svelte";
   import { stepVariants } from "#lib/components/ui/elevated/index.js";
   import { CardHandle } from "#lib/components/ui/resizable/index.js";
   import { IconChevronUp } from "#lib/icons.js";
@@ -31,6 +31,7 @@
   import {
     type ComposerStack,
     firstControl,
+    focusIsLoose,
     holdStackCard,
     type PutAway,
     partsShown,
@@ -311,21 +312,31 @@
   /** What the focus went back to as it went down: a Tab into it while it sinks goes back there. */
   let backTo: HTMLElement | null = null;
   let wasWhole = untrack(() => gripped);
+  let wasLeaving = untrack(() => entry.leaving);
   $effect.pre(() => {
     const whole = gripped;
+    const { leaving } = entry;
     untrack(() => {
-      if (whole === wasWhole) {
+      const goes = leaving && !wasLeaving;
+      wasLeaving = leaving;
+      if (whole === wasWhole && !goes) {
         return;
       }
       wasWhole = whole;
       if (whole) {
         const now = document.activeElement;
-        opener =
-          now instanceof HTMLElement &&
-          now !== document.body &&
-          !entry.el?.contains(now)
+        const from =
+          now instanceof HTMLElement && !focusIsLoose(now, entry.el)
             ? now
             : null;
+        opener = entry.el?.contains(from) ? null : from;
+        // Opened by a control that goes as it comes up (its bar, its small
+        // form), it takes the focus that control had. Never from a field
+        // written in: the next key typed would press what it holds.
+        if (from?.matches("button")) {
+          entry.keys = from.matches(":focus-visible");
+          entry.takes = true;
+        }
         return;
       }
       backTo = opener;
@@ -375,7 +386,7 @@
         gone.landed().then(
           () => {
             if (gone.leaving && pile.cards.get(gone.key) === gone) {
-              stack.leave(pile, gone, pile.cards.get(pile.order[0]));
+              stack.leave(pile, gone);
             }
           },
           () => undefined
@@ -386,20 +397,35 @@
   $effect(() => () => entry.stop());
 
   /**
-   * Its small form was pressed from the keys: once it stands whole and its
-   * parts are up, the keys go to its first control, where the press's
-   * button, gone with the small form, left them on the page.
+   * The focus is on its way to it: from the card before it (ComposerStack
+   * `handBack`), or from what opened it, gone with the press. Once it stands
+   * whole and its parts are up it takes it, unless the person has put it
+   * somewhere since: a keyboard's goes to its first control, and after a
+   * finger or a mouse the card itself holds it, so no field in it brings up
+   * a phone's keyboard.
    */
-  let keysIn = $state(false);
   $effect(() => {
-    if (!(keysIn && entry.shown && at.form === "whole" && entry.body)) {
+    if (!(entry.takes && entry.shown && at.form === "whole" && entry.el)) {
       return;
     }
-    keysIn = false;
-    firstControl(entry.body)?.focus();
+    entry.takes = false;
+    // Once the update that brings its parts up has let its body be reached.
+    tick().then(() => {
+      const { body, el, keys } = entry;
+      if (!(el && focusIsLoose(document.activeElement, el))) {
+        return;
+      }
+      const first = keys && body ? firstControl(body) : null;
+      first?.focus({ preventScroll: true });
+      if (!first || document.activeElement !== first) {
+        el.focus({ preventScroll: true });
+      }
+    });
   });
 </script>
 
+<!-- biome-ignore lint/a11y/useSemanticElements: a fieldset carries the browser's own box and min-width, which the card's slot in the pile cannot -->
+<!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: its handlers only note what the controls in it are pressed with and where the focus goes; each control is pressed for itself -->
 <div
   data-slot="stack-card"
   data-form={at.form}
@@ -408,14 +434,30 @@
   data-resting={resting || undefined}
   data-offscreen={resting || undefined}
   aria-hidden={cut || undefined}
-  class="pointer-events-auto relative z-(--stack-z) stack-slot data-resting:content-visibility-hidden"
+  aria-label={entry.surface.says}
+  role="group"
+  tabindex="-1"
+  class="pointer-events-auto outline-none relative z-(--stack-z) stack-slot data-resting:content-visibility-hidden"
   style:--stack-z={at.z}
   style:--flow-slot={pile.flows ? SLOTS[at.form] : undefined}
   style:--flow-slot-folds={pile.flows ? SLOTS[folds.form] : undefined}
   style:--flow-order={pile.flows ? flowOrder(at) : undefined}
   style:--flow-order-folds={pile.flows ? flowOrder(folds) : undefined}
-  onpointerdown={() => pile.settle()}
+  onpointerdown={() => {
+    entry.keys = false;
+    pile.settle();
+  }}
+  onkeydown={() => {
+    entry.keys = true;
+  }}
+  onfocusout={(event) => {
+    const to = event.relatedTarget;
+    if (to instanceof Node && !event.currentTarget.contains(to)) {
+      entry.within = false;
+    }
+  }}
   onfocusin={() => {
+    entry.within = true;
     if (cut) {
       stack.handBack(entry, backTo);
     } else {
@@ -551,11 +593,7 @@
           "press-tint focus-inset flex h-row w-full items-center gap-items rounded-t-lg border-none bg-transparent px-inset py-0 text-start type-label",
           entry.surface.waits ? "text-needs" : "text-tx-2",
         ]}
-        onclick={(event) => {
-          // A press from the keys says no point: `detail` counts clicks.
-          keysIn = event.detail === 0;
-          pile.bring(entry.key);
-        }}
+        onclick={() => pile.bring(entry.key)}
       >
         <span
           aria-hidden="true"
