@@ -8,7 +8,12 @@ import { membershipName } from "@cawco/core/boundary-membership";
 import { processStart } from "@cawco/core/process-identity";
 import { until } from "@cawco/core/until";
 import { walls } from "./outer";
-import { answering, inBoundaries, killAnswering } from "./processes";
+import {
+  answering,
+  inBoundaries,
+  killAnswering,
+  killBareRunners,
+} from "./processes";
 import {
   type Held,
   holding,
@@ -194,13 +199,19 @@ export const workspaceNetworks = async (
  * macOS: SIGKILLs every process any boundary of workspace `id` started, of
  * every generation, recorded or not, but those of the generations `keep`
  * names, by the name each answers to ({@link killAnswering}): what a runner
- * started outlives it there. Nothing on Linux, where each sandbox's
- * processes end with it (stop.ts `stopBoundary`).
+ * started outlives it there. Inside another boundary (outer.ts), on either
+ * OS, by each runner's own arguments (processes.ts `killBareRunners`). Nothing
+ * else on Linux, where each sandbox's processes end with it (stop.ts
+ * `stopBoundary`).
  */
 export const endMembers = async (
   id: string,
   keep: readonly string[] = []
 ): Promise<void> => {
+  if (walls() === "outer") {
+    await killBareRunners(id, (gen) => !keep.includes(gen));
+    return;
+  }
   await killAnswering(
     membershipName(id),
     keep.map((gen) => membershipName(id, gen))
