@@ -179,6 +179,7 @@ import {
   withThemeValues,
   writtenAfter,
   writtenBy,
+  writtenPlainly,
 } from "./tailwind";
 import { isTailwind3 } from "./tailwind-v3";
 import { sourceText } from "./text";
@@ -5606,19 +5607,17 @@ function refuseBrought(
   }
 }
 
-/** The classes a rule's own `@apply`s list, by what each gives in the rule itself: one under a variant is a rule of its own. */
+/** The classes a rule's own `@apply`s list, by what each gives in the rule itself. */
 const appliedBeside = (tw: Tailwind, others: Found["others"]): Beneath[] =>
   others.flatMap(({ name, start, value }) =>
     name === APPLY
-      ? value.text
-          .split(SPACES)
-          .flatMap((one) =>
-            (writtenBy(tw, one) ?? []).flatMap((each) =>
-              countsWhere(each, one) === null
-                ? [{ name: one, property: each.property, start }]
-                : []
-            )
-          )
+      ? value.text.split(SPACES).flatMap((one) =>
+          writtenPlainly(tw, one).map(({ property }) => ({
+            name: one,
+            property,
+            start,
+          }))
+        )
       : []
   );
 

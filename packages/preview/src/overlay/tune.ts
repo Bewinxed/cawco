@@ -3621,6 +3621,10 @@ function removalOn(
   for (const longhand of longhands) {
     // What its own block declares beside the body stands before any other rule's.
     const own = bodyOn(plan, reading.owns.get(longhand) ?? null)?.beneath;
+    // Another class its block applies gives it too, and which can't be told (core `TuneTakenAt.beneath`).
+    if (own === null) {
+      return null;
+    }
     const value = own ? givenBy(own, longhand) : null;
     const declaration =
       value === null
