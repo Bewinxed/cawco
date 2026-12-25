@@ -36,13 +36,11 @@ import { randomUUID } from "node:crypto";
 import {
   appendFileSync,
   chmodSync,
-  existsSync,
   mkdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { connect } from "node:net";
 import { join, resolve } from "node:path";
 import { BROWSER_PORTS } from "../packages/core/src/browser";
 import { CLAUDE_DIR_NAME } from "../packages/core/src/claude-dirs";
@@ -59,17 +57,6 @@ const WORDS =
   "the socket page transcript scroll resume hub board layout frame composer sidebar sheet render virtual row measure height anchor offset cache reload shown hidden".split(
     " "
   );
-
-/** Whether something answers on the unix socket at `path`: a running process's, not a file left behind. */
-const answers = (path: string): Promise<boolean> =>
-  new Promise((done) => {
-    const socket = connect(path);
-    socket.once("connect", () => {
-      socket.destroy();
-      done(true);
-    });
-    socket.once("error", () => done(false));
-  });
 
 /**
  * Makes this process the child subreaper of everything under it (Linux
@@ -356,27 +343,6 @@ switch (verb) {
     break;
   }
   case "run": {
-    // macOS keeps every agent's sockets in one root per user, whatever HOME
-    // says (core paths/roots.ts `darwinSocketRoot`), and an agent starting
-    // removes and binds its git door there (agent hub-git.ts): beside a
-    // machine's own agent, this one took that agent's
-    // `cawco git-credential` socket from it (2026-12-15). Linux keeps them
-    // under XDG_RUNTIME_DIR, which the agent gets below as a dir of this
-    // machine's own.
-    const shared = `/private/tmp/cawco-${process.getuid?.()}/git-credential.sock`;
-    // A socket file an agent left when it stopped answers nobody: only one
-    // something answers on is a running agent's (2026-12-16, a stale file
-    // after `launchctl bootout` refused the scratch machine).
-    if (
-      process.platform === "darwin" &&
-      existsSync(shared) &&
-      (await answers(shared))
-    ) {
-      console.error(
-        `scratch-machine.ts: a machine's own agent runs here (${shared}): on macOS the scratch agent would take its sockets. Run it where no agent runs.`
-      );
-      process.exit(1);
-    }
     const hubPort = Number(numberArg);
     // The browsers' range, moved past the stack's own ports (see the usage above).
     const browsersFrom = hubPort + 299;
