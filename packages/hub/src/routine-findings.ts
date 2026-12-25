@@ -79,6 +79,27 @@ const lineOf = (value: unknown): string =>
     ? plainLine(String(value))
     : "";
 
+/** What a label takes in its task's file beside its own words: its quotes, a comma and a space. */
+const LABEL_FRAME = '"", '.length;
+
+/** A line's labels, each once, as many as one output a session is handed holds: with its title and description cut to the same, its file is one the folder takes. */
+const labelsOf = (given: unknown): string[] => {
+  const labels = new Set<string>();
+  let room = CHECK_OUTPUT_MAX;
+  for (const one of Array.isArray(given) ? given : []) {
+    const label = lineOf(one);
+    if (!label || labels.has(label)) {
+      continue;
+    }
+    room -= label.length + LABEL_FRAME;
+    if (room < 0) {
+      break;
+    }
+    labels.add(label);
+  }
+  return [...labels];
+};
+
 /** One line's finding; undefined for a line that names none. */
 const findingOf = (line: string): Finding | undefined => {
   const given = objectOf(line) ?? { title: line };
@@ -86,7 +107,7 @@ const findingOf = (line: string): Finding | undefined => {
   if (!title) {
     return;
   }
-  const { description, labels } = given;
+  const { description } = given;
   return {
     title,
     key: lineOf(given.key) || title,
@@ -94,7 +115,7 @@ const findingOf = (line: string): Finding | undefined => {
       typeof description === "string"
         ? cutOutput(plainText(description).trim())
         : "",
-    labels: Array.isArray(labels) ? labels.map(lineOf).filter(Boolean) : [],
+    labels: labelsOf(given.labels),
   };
 };
 
