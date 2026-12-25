@@ -562,6 +562,7 @@
               shown,
               active: isActive,
               focused: isActive && isFocusedLeaf,
+              seen,
             },
           }))}
           {@attach holdSkipped(!(shown || laidOut))}
@@ -614,6 +615,7 @@
                   shown,
                   active: isActive,
                   focused: isActive && isFocusedLeaf,
+                  seen,
                 }),
                 held: () => true,
                 tail: () =>

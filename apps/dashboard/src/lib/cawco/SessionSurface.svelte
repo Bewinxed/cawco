@@ -55,6 +55,7 @@
   import { fullSize } from "#lib/cawco/workspace/full-size.svelte.js";
   import { gridView } from "#lib/cawco/workspace/grid-view.svelte.js";
   import { layoutPolicy } from "#lib/cawco/workspace/layout-policy.svelte.js";
+  import { provideOnScreen } from "#lib/cawco/workspace/on-screen.js";
   import PaneGrid, {
     type GroupPlace,
     type PaneGridModel,
@@ -243,6 +244,9 @@
 
   /** The home page is in front: a narrow screen with no conversation open. */
   const onBoard = $derived(boardPage && workspace.activeTab === null);
+  /** The conversations are on screen: no other spoke over them, nor the board. */
+  const onScreen = $derived(shown && !onBoard);
+  provideOnScreen(() => onScreen);
 
   /**
    * While the server's paint stands (`homePage` null), what each side of the
@@ -348,7 +352,7 @@
     ).filter((id): id is string => id !== null && isSessionTab(id))
   );
   $effect(() => {
-    if (!(shown && pageVisible) || onBoard) {
+    if (!(onScreen && pageVisible)) {
       return;
     }
     for (const id of drawnChats) {
@@ -362,10 +366,9 @@
   // chat drawn, for the person being in it (presence.ts adds whether this tab
   // is visible and focused).
   $effect(() => {
-    const here = shown && !onBoard;
     presenceWorkspace(
-      here ? workspace.activeSessionId : null,
-      here ? drawnChats : []
+      onScreen ? workspace.activeSessionId : null,
+      onScreen ? drawnChats : []
     );
   });
   // One the app picked that has left the front was switched away from: the

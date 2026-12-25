@@ -216,6 +216,7 @@
   } from "./workspace/composer-dock.svelte";
   import { drawnPanes, settleWhile } from "./workspace/dock.svelte";
   import { layoutPolicy } from "./workspace/layout-policy.svelte";
+  import { workspaceOnScreen } from "./workspace/on-screen";
   import { workspace } from "./workspace/workspace.svelte";
 
   const primary = claimPrimary();
@@ -227,6 +228,7 @@
     browsingHarness,
     visible,
     active,
+    seen = true,
     focused,
     serverTail = null,
     docked,
@@ -254,6 +256,8 @@
     visible: boolean;
     /** Its group's active tab (PaneHost). */
     active: boolean;
+    /** Its group is one the person sees: any on a grid, the one in front on a deck (PaneLeaf). */
+    seen?: boolean;
     focused?: boolean;
     serverTail?: ServerTail | null;
     /**
@@ -696,19 +700,23 @@
     });
   });
 
+  const onScreen = workspaceOnScreen();
+  /** The person can see this conversation's group: it is the one a deck stands on, and nothing stands over the workspace. */
+  const inView = $derived(seen && onScreen());
   /**
-   * Whether the reader is on this conversation: on screen, and the tab its
-   * group is showing. A phone paints the neighbours of the showing tab parked
-   * either side, so `visible` alone stays true across a swipe to one.
+   * Whether the reader is on this conversation: drawn, the tab its group is
+   * showing, and that group in view. `visible` alone, which keeps what it
+   * draws built and read, stays true where they don't see it: a phone
+   * paints the showing tab's neighbour as a swipe uncovers it, its deck
+   * keeps every group drawn, and the workspace stands parked under another
+   * page.
    */
-  const here = $derived(
-    visible && (workspace.leafOf(viewId)?.active ?? viewId) === viewId
-  );
+  const here = $derived(visible && active && inView);
 
   // A project's conversation stands on its page, outside the workspace that
   // tells the hub what it draws (SessionSurface): it tells it itself.
   $effect(() => {
-    if (docked && visible) {
+    if (docked && here) {
       return presenceDocked(viewId);
     }
   });
@@ -2731,7 +2739,7 @@
       {@render body(session)}
     {:else}
       <SideSplit
-        {active}
+        active={active && inView}
         phone={drawer}
         task={besideStages || besideRefused ? besideSurface : undefined}
         taskOpen={!!beside}
