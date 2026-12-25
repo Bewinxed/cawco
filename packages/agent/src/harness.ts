@@ -65,6 +65,7 @@ import type { TreeTop } from "./folder-tree";
 import type { HarnessCli } from "./harness-cli";
 import type { HeldProc, KeeperReading } from "./keepers";
 import type { KeeperRefused } from "./sessiond-client";
+import type { RingEnd } from "./take-back";
 
 /**
  * What a turn carries to its harness beside its words: the texts it folds in
@@ -551,6 +552,8 @@ export interface SessiondAdoption {
       afterSeq?: number;
       /** The ring's last seq off the same welcome. */
       head: number;
+      /** The hub never heard the session's turn end: what an adapter with no {@link lastEnd} says it by itself for. */
+      turnOpen: boolean;
       /** {@link turnRunning}'s answer for this child. */
       turnRunning: boolean;
     }
@@ -573,10 +576,20 @@ export interface SessiondAdoption {
   }>;
   /** The keepers there for custody to read, the current one first. */
   keepers: () => Promise<string[]>;
+  /**
+   * The last turn's end the child's ring holds up to `head`; none when it has
+   * dropped it. Absent from an adapter that says its last turn's end again
+   * from its harness's own record as it takes the child back (Codex).
+   */
+  lastEnd?: (instanceId: string, head: number) => Promise<RingEnd | undefined>;
   /** One keeper's word on this harness's children ({@link KeeperPool.read}): its listing of them, its end, or why it could not be read. */
   reading: (keeper: string) => Promise<KeeperReading>;
-  /** Whether the child is mid-turn as its ring stands up to `head`. */
-  turnRunning: (instanceId: string, head: number) => Promise<boolean>;
+  /** Whether the child is mid-turn as its ring stands up to `head`; `sessionKey` its conversation, whose record says it when the ring no longer does. */
+  turnRunning: (
+    instanceId: string,
+    head: number,
+    sessionKey?: string
+  ) => Promise<boolean>;
 }
 
 /** The sessions are children of a keeper (sessiond): each has a process of its own, and the agent takes it back. */

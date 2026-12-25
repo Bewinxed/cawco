@@ -18,11 +18,13 @@
  *    and the hub's delivery ledger refuses whatever it did take
  *    (hub stream.ts `admitFrame`), so each is drawn once;
  *  - a hub process this agent has not registered with before (it restarted)
- *    has nothing of this agent's: the frames never handed to a socket are
- *    sent; those handed to the hub before it went are taken as its, for
- *    sending them to the hub that replaced it would do twice what they did
- *    (a turn's cost, a delegate's report), and what they drew is in the
- *    transcript it reads from the machine.
+ *    has the mark the one before it kept with what each frame did (hub db
+ *    stream-marks.ts), so it is sent what came after, as the same one is. Of
+ *    a session it has no mark for (a hub from before it kept them), the
+ *    frames never handed to a socket are sent; those handed to the hub
+ *    before it went are taken as its, for sending them again would do twice
+ *    what they did, and what they drew is in the transcript it reads from
+ *    the machine.
  * Then each session's reply so far goes as one {@link STREAM_SO_FAR} frame
  * (stream-so-far.ts): partials are never kept here, since the reply so far
  * says all of them at once, and only it can say the ones a restarted hub
@@ -237,7 +239,7 @@ export class Outbox {
 
   /**
    * One session's due on a register: what the hub took (its mark), or with a
-   * hub new to this agent what was handed to the one before it, is let go;
+   * hub that has none what was handed to the one before it, is let go;
    * the rest goes again in order, behind a {@link FRAMES_LOST} when frames it
    * did not have were let go past the cap. Whether the link held.
    */
@@ -247,14 +249,15 @@ export class Outbox {
     sameHub: boolean
   ): boolean {
     const list = this.#kept.get(instanceId) ?? [];
+    // A mark of another agent process says it took nothing of this one's.
+    const isMarked = sameHub || mark !== undefined;
     const took = mark?.epoch === this.epoch ? mark.seq : 0;
-    const lost = this.#lost.get(instanceId);
+    const lost = this.#lost.get(instanceId) ?? { handed: 0, unsent: 0 };
     this.#lost.delete(instanceId);
-    const gone = sameHub
-      ? Math.max(lost?.handed ?? 0, lost?.unsent ?? 0) > took
-      : (lost?.unsent ?? 0) > 0;
+    const gone =
+      (isMarked ? Math.max(lost.handed, lost.unsent) : lost.unsent) > took;
     const owed = list.filter((kept) =>
-      sameHub ? kept.frame.sent.seq > took : !kept.handed
+      isMarked ? kept.frame.sent.seq > took : !kept.handed
     );
     for (const kept of list) {
       if (!owed.includes(kept)) {
@@ -274,7 +277,7 @@ export class Outbox {
     }
     if (owed.length > 0 || gone) {
       this.#log(
-        `outbox: ${shortId(instanceId)}: sent ${owed.length} frame(s) again (${sameHub ? `same hub, it had up to ${took}` : "a hub new to this agent"})${gone ? ", after saying some were lost" : ""}`
+        `outbox: ${shortId(instanceId)}: sent ${owed.length} frame(s) again (${isMarked ? `the hub had up to ${took}` : "a hub with no mark of it"})${gone ? ", after saying some were lost" : ""}`
       );
     }
     return true;

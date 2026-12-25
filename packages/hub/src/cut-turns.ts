@@ -7,6 +7,7 @@ import type { ArrivingAsk, AsleepFrame } from "@cawco/core/frames";
 import {
   CALL_REFUSED,
   CLI_OUTDATED,
+  END_UNHEARD,
   FRESH_START,
   LIMIT_REACHED,
   ROOM_HELD,
@@ -109,6 +110,7 @@ export const MACHINE_LINE_SUBTYPE: Record<MachineLineKind, string> = {
   outdated: CLI_OUTDATED,
   refused: CALL_REFUSED,
   room: ROOM_HELD,
+  unheard: END_UNHEARD,
 };
 
 /**

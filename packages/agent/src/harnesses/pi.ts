@@ -16,9 +16,11 @@ import type {
 } from "../harness";
 import { cannot, noCarry } from "../harness";
 import type { HarnessCli } from "../harness-cli";
+import { procIdFor } from "../proc-id";
 import { withAccountReads } from "../provider-usage";
 import { procEpoch } from "../sessiond-client";
 import { resolveBin, toolGate } from "../tools";
+import { hostLastEnd } from "./host-line";
 import { keeperCustody, liveChild } from "./keeper-custody";
 import { neutralSubagentChange } from "./neutral-subagents";
 import { piFolderCarry } from "./pi-folder";
@@ -128,6 +130,8 @@ class PiHarness extends PiProfile implements Harness<"pi"> {
     kind: "keeper",
     ...keeperCustody("pi", piKeepers),
     adopt: (spec, ctx, options) => this.adopt(spec, ctx, options),
+    lastEnd: (instanceId, head) =>
+      hostLastEnd(piKeepers, procIdFor("pi", instanceId), head),
     turnRunning: (instanceId, head) => this.turnRunning(instanceId, head),
   };
 

@@ -40,6 +40,7 @@ import {
   unreadSendsHeld,
 } from "../harness";
 import { KeeperRefused, type SessiondClient } from "../sessiond-client";
+import { linesLost } from "../take-back";
 import { HostLine, saidFailure } from "./host-line";
 
 /** An event every host says, but its replies. */
@@ -124,10 +125,7 @@ export abstract class HostedSession<E extends { type: string }> {
       listener: {
         event: (seq, event) => this.#event(seq, event),
         snapshot: (value) => this.applySnapshot(value),
-        reset: (nextSeq) =>
-          ctx.failed(
-            new Error(`${name}'s replay window lost: next line ${nextSeq}`)
-          ),
+        lost: () => ctx.frame(linesLost(name)),
         exit: (_code, signal) => {
           // Killed from outside (nothing of this agent's stopped it): a death
           // the supervisor hands back, the turn and the commands it cut.

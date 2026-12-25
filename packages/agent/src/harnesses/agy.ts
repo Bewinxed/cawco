@@ -10,6 +10,7 @@
  * agy's own files (agy-store.ts), those of every account's home and of
  * agy's own default home. Adoption's proof is a later item of tsk-340.
  */
+
 import { CONTROL_PROBE_ACCOUNT } from "@cawco/core/accounts/controls";
 import type { RestartHold } from "@cawco/core/binary-updates";
 import type { FleetSyncReport, PlacedFleetConfig } from "@cawco/core/fleet";
@@ -48,6 +49,7 @@ import {
   type TranscriptSpan,
 } from "../harness";
 import { probeStarted } from "../probe-count";
+import { procIdFor } from "../proc-id";
 import { withAccountReads } from "../provider-usage";
 import { procEpoch } from "../sessiond-client";
 import { resolveBin, toolGate } from "../tools";
@@ -83,6 +85,7 @@ import {
 } from "./agy-store";
 import { agyAccountIds, deleteAgyConversation } from "./agy-store-files";
 import { FULL_CAPABILITIES } from "./capabilities";
+import { hostLastEnd } from "./host-line";
 import { keeperCustody, liveChild } from "./keeper-custody";
 import { neutralSubagentChange } from "./neutral-subagents";
 import { StoreCarry } from "./store-carry";
@@ -279,6 +282,8 @@ class AgyHarness implements Harness<"agy"> {
     ...keeperCustody("agy", agyKeepers),
     adopt: (spec, ctx, options) =>
       adoptAgy(spec, withAccountReads(spec, ctx), options),
+    lastEnd: (instanceId, head) =>
+      hostLastEnd(agyKeepers, procIdFor("agy", instanceId), head),
     turnRunning: async (instanceId) => (await agySnapshot(instanceId)).busy,
   };
 

@@ -287,6 +287,7 @@ class CodexHarness implements Harness<"codex"> {
     return proc
       ? await adoptCodex(spec, ctx, {
           head: proc.head,
+          turnOpen: spec.turnOpen === true,
           afterSeq: resumeCursor(procEpoch(proc.epoch, proc.pid), ctx.ingested),
         })
       : undefined;

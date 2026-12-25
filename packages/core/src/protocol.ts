@@ -361,6 +361,8 @@ export interface SpawnPayload {
    * only.
    */
   title?: string;
+  /** With {@link ingested}: the hub never heard the session's turn end (stream.ts `RegisterAckPayload.turnsOpen`). */
+  turnOpen?: true;
   /**
    * The tool to use instead of one of {@link denyTools}, by that denied name
    * (its type's `useInstead`): what a harness that refuses the call at call

@@ -120,10 +120,19 @@ export const turnEndedStepsOf = (ctx: TurnEndedContext) => {
 
   const turnClosed = (turn: TurnEnd): void => {
     const { instanceId, neutral } = turn;
-    const { text, onNoReply } = ctx.turnInFlight.ended(instanceId);
+    const heard = ctx.turnInFlight.ended(instanceId);
+    const { onNoReply } = heard;
+    // Its final message went to the hub before this one: the end says it too.
+    const text =
+      heard.text ??
+      (heard.isWhole ? undefined : neutral.result?.trim() || undefined);
     // It ended on no_reply_needed and said nothing after: no
-    // news, no push. A failed turn is news whatever it called.
-    const silent = onNoReply && !text && neutral.is_error !== true;
+    // news, no push. A failed turn is news whatever it called. One this hub
+    // heard only the end of ends so when its result is empty.
+    const silent =
+      (onNoReply || (!heard.isWhole && neutral.result === "")) &&
+      !text &&
+      neutral.is_error !== true;
     // Every turn's end: its own row, by its key.
     const [row] = ctx.db.listedInstancesByIds([instanceId]);
     const parentId = row?.parentInstanceId;

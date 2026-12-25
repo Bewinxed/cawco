@@ -312,7 +312,7 @@ interface SessiondBacklog {
 /**
  * sessiond → agent when the gap is unrecoverable — the ring overflowed, or
  * `afterSeq` names a dead epoch. An honest refusal, never a partial replay
- * (design §6); the agent forwards a `sessiond_stream_gap` system frame.
+ * (design §6); the agent says so with a `FRAMES_LOST` frame.
  */
 interface SessiondReset {
   nextSeq: number;

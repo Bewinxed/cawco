@@ -1196,6 +1196,7 @@ const SessionLineKindShape = /* @__PURE__ */ builtOnUse(() =>
       "watch",
       "moved",
       "room",
+      "unheard",
       "context",
       "unsent",
       "concluded",

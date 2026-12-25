@@ -24,9 +24,8 @@ export interface StreamHubShape {
    * hub has already ingested under this epoch — a duplicate the caller must
    * drop rather than sequence.
    *
-   * A frame with no provenance (an opencode or a pi session's) is always
-   * admitted and advances nothing: it is not deduped by a mark that does not
-   * exist.
+   * A frame with no provenance (an opencode session's, or the agent's own
+   * word) is always admitted, and leaves the mark where it stands.
    *
    * THE DELIVERY LEDGER beside it (core stream.ts `DeliveryMark`): a frame
    * whose `sent` stamp this hub already took from the same agent process is
@@ -76,6 +75,11 @@ export interface StreamHubShape {
   readonly ingestedFor: (
     instanceIds: readonly string[]
   ) => Record<string, IngestMark>;
+  /**
+   * Keeps the session's marks as they stand (db stream-marks.ts): called once
+   * a frame is taken, in the transaction that keeps what it did.
+   */
+  readonly keepMarks: (instanceId: string) => void;
   /** A session's plan frame, to every socket following it. */
   readonly planToFollowers: (
     sessionId: string,

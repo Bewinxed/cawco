@@ -2470,6 +2470,7 @@ export const createServer = (
    */
   const streams = createStreamHub({
     lifetime,
+    marks: db.streamMarks,
     // A follower's plan whole (plans.ts), built below with the tasks it reads.
     planSnapshot: (instanceId, send) => {
       plans.snapshotTo(instanceId, send);
@@ -4441,7 +4442,7 @@ export const createServer = (
   };
   sayKeptAtStart();
   /** What each session's turn in flight has said and done ({@link turnState}). */
-  const turnInFlight = turnState();
+  const turnInFlight = turnState(db.turnsOpen("every"));
   /**
    * Sessions whose turn in flight their account's limit refused: Claude Code
    * said `rejected` with no extra usage to fall back on, or ended the turn on
@@ -7499,6 +7500,7 @@ export const createServer = (
       payload: {
         ...bound,
         ingested: streams.ingestedFor([row.id])[row.id],
+        ...(db.turnsOpen([row.id]).length > 0 ? { turnOpen: true } : {}),
         parkedAsks: pending.ofProcesses([row.id])[row.id],
       },
     });
@@ -15299,6 +15301,40 @@ export const createServer = (
   };
 
   /**
+   * One line of a session's output taken: what `run` writes of it and the
+   * mark that says it was taken (stream.ts `keepMarks`) are one transaction,
+   * so whatever ends this hub, the next one has both or neither, and is sent
+   * the line again only when it has neither. A stage that throws keeps what
+   * the ones before it wrote, as it does for any other frame, and the line
+   * counts as taken. The pieces of a reply being written keep no mark.
+   */
+  const takeFrame = (
+    { instanceId, payload }: MachineEnvelope<"frames">,
+    run: () => void
+  ): void => {
+    if (
+      !instanceId ||
+      payload.kind !== "frame" ||
+      payload.message.type === "stream_event"
+    ) {
+      run();
+      return;
+    }
+    let failed: { error: unknown } | undefined;
+    db.atomically(() => {
+      try {
+        run();
+      } catch (error) {
+        failed = { error };
+      }
+      streams.keepMarks(instanceId);
+    });
+    if (failed) {
+      throw failed.error;
+    }
+  };
+
+  /**
    * Each verb a machine's socket takes, and its handler; a verb a dashboard
    * sends is refused here as one no machine sends. Every verb has its
    * entry: a new one does not compile until it is handled here.
@@ -15309,14 +15345,16 @@ export const createServer = (
     usage: usageFromMachine,
     launch: launchFromMachine,
     frames: (ws, message) =>
-      runFrameStages(frameStages, {
-        ws,
-        message,
-        agentFrame: frameReads(message.payload),
-        hubReply: false,
-        ownedSession: undefined,
-        internal: false,
-      }),
+      takeFrame(message, () =>
+        runFrameStages(frameStages, {
+          ws,
+          message,
+          agentFrame: frameReads(message.payload),
+          hubReply: false,
+          ownedSession: undefined,
+          internal: false,
+        })
+      ),
   };
 
   /** `message` to its verb's handler ({@link agentVerbs}). */

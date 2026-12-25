@@ -8478,6 +8478,10 @@
               "srcSeq"
             ]
           },
+          "turnOpen": {
+            "type": "boolean",
+            "const": true
+          },
           "instanceId": {
             "type": "string"
           },
@@ -15714,6 +15718,7 @@
       "watch",
       "moved",
       "room",
+      "unheard",
       "context",
       "unsent",
       "concluded"
