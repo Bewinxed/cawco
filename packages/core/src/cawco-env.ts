@@ -168,6 +168,21 @@ export const CAWCO_ENV = {
    */
   agyJudge: "CAWCO_AGY_JUDGE",
   /**
+   * One Codex session's agent, set on its `codex app-server` and read by the
+   * hook Codex runs on its hook events, which inherits the app-server's
+   * environment (agent harnesses/codex-hook.ts `codexHookEnv`). The hook
+   * reads it in perl; an agent that takes the app-server back reads whether
+   * it has one.
+   */
+  codexHook: "CAWCO_CODEX_HOOK",
+  /**
+   * The tools one Codex session was started without, set on its `codex
+   * app-server` beside {@link CAWCO_ENV.codexHook}, as JSON (agent
+   * harnesses/codex-hook.ts `CodexHeld`): an agent that takes the app-server
+   * back holds it to them. Read by the agent alone.
+   */
+  codexDenied: "CAWCO_CODEX_DENIED",
+  /**
    * One agy session's command environment, set on its `agy acp` process: the
    * shell lines that turn agy's own environment back into the one every
    * command of the session runs in (agent harnesses/agy-launch.ts

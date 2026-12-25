@@ -68,6 +68,12 @@ export const syncedHarnessSet = (): Promise<FleetHarnessSet> =>
 export const writeFleetHarnessSet = (set: FleetHarnessSet): Promise<void> =>
   writeRules(fleetHarnessSetFile(), set);
 
+/** Which of the fleet's rules a session takes: a clean one its folder's alone, a fenced one the fleet's own alone, any other both. */
+export interface RulesTaken {
+  readonly clean: boolean;
+  readonly fence: boolean;
+}
+
 /**
  * The hooks a session in `cwd` runs at `event` ({@link hooksAt}), read as the
  * event comes; or, with rules that can't be read, the verdict in their place:
@@ -75,11 +81,15 @@ export const writeFleetHarnessSet = (set: FleetHarnessSet): Promise<void> =>
  */
 export const hooksNow = async (
   event: HookEvent,
-  cwd: string
+  cwd: string,
+  { clean, fence }: RulesTaken = { clean: false, fence: false }
 ): Promise<{ hooks: SetHook[] } | { verdict: HookVerdict }> => {
   try {
+    const place = fence ? undefined : await placeSetAt(cwd);
     return {
-      hooks: hooksAt(await readFleetHarnessSet(), await placeSetAt(cwd)),
+      hooks: clean
+        ? Object.values(place?.hooks ?? {})
+        : hooksAt(await readFleetHarnessSet(), place),
     };
   } catch (error) {
     if (!(error instanceof FleetRulesUnread)) {

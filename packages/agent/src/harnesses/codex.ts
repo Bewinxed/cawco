@@ -33,9 +33,11 @@ import type {
 import { resumeCursor } from "@cawco/core/stream";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { toolVersion } from "../capabilities";
-import { sessionFleetDenials } from "../denied-tools";
+import { sessionFleetDenials, sessionFleetInstead } from "../denied-tools";
 import { heldSkills, syncSkillFiles } from "../fleet";
+import { hookStatesInSet, syncedHarnessSet } from "../fleet-harness-set";
 import type { FleetPart } from "../fleet-parts";
+import { placeSets } from "../fleet-place-set";
 import type {
   Harness,
   HarnessContext,
@@ -102,9 +104,6 @@ const CODEX_CAPABILITIES: HarnessCapabilities = {
   // App-server's plugin methods are "under development … Don't call this
   // method from production clients yet" (C-z).
   plugins: false,
-  // Its hooks run from the account home's `hooks.json`, each trusted by its
-  // hash (C-b2); the fleet sync writes none there yet.
-  hooks: false,
 };
 
 /** The fleet's skills for Codex, in CawCo's own dir, linked into every account's home as its `skills`. */
@@ -261,11 +260,16 @@ class CodexHarness implements Harness<"codex"> {
     spec: SpawnPayload,
     ctx: HarnessContext
   ): Promise<HarnessSession> {
-    const fleet = await sessionFleetDenials();
+    const [fleet, fleetInstead] = await Promise.all([
+      sessionFleetDenials(),
+      sessionFleetInstead(),
+    ]);
     return await spawnCodex(
       {
         ...spec,
         denyTools: [...new Set([...fleet, ...(spec.denyTools ?? [])])],
+        // A type's replacement for a tool the fleet denies too is the nearer word.
+        useInstead: { ...fleetInstead, ...spec.useInstead },
       },
       ctx
     );
@@ -381,21 +385,6 @@ class CodexHarness implements Harness<"codex"> {
       skills: skillStates,
       at: Date.now(),
     };
-    // Codex runs a hook only from its home's `hooks.json`, each trusted by
-    // its hash (C-b2), and CawCo writes none there yet: each fleet hook is
-    // said not run on Codex, never left out.
-    if (parts.has("hooks")) {
-      report.hooks = Object.fromEntries(
-        config.hooks.map((hook) => [
-          hook.id,
-          {
-            state: "unsupported",
-            detail:
-              "CawCo doesn't run the fleet's hooks in Codex sessions yet.",
-          },
-        ])
-      );
-    }
     if (parts.has("skills")) {
       const skills = await syncSkillFiles(
         CODEX_SKILLS,
@@ -419,13 +408,19 @@ class CodexHarness implements Harness<"codex"> {
     };
   }
 
-  readonly fleetHooks = cannot(
-    "Codex runs its hooks itself, from its home's hooks.json; its sync's report says each"
-  );
+  /** Each fleet hook as CawCo's hook on Codex runs it (codex-hook.ts), off the harness set the sync wrote. */
+  async fleetHooks(): Promise<Record<string, FleetItemState>> {
+    return hookStatesInSet(
+      "codex",
+      await syncedHarnessSet(),
+      await placeSets()
+    );
+  }
 
   async fleetStatus(): Promise<FleetSyncReport> {
     const sidecar = await readSidecar(CODEX_SIDECAR);
     return {
+      hooks: await this.fleetHooks(),
       mcp: {},
       marketplaces: {},
       plugins: {},

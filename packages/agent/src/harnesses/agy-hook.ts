@@ -36,21 +36,13 @@
  * `execve("/usr/bin/sh", ["sh", "-c", …])`).
  */
 
-import { rmSync } from "node:fs";
-import { createServer, type Server } from "node:net";
 import { join } from "node:path";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { writeStateFile } from "@cawco/core/state-file";
 import { Effect, Schema } from "effect";
-import {
-  HOOK_TIMEOUT_S,
-  packedSocketAddress,
-  perl,
-  perlQuote,
-} from "../boundary/hook-judge";
-import { JUDGE_ANSWER_END, JUDGE_ANSWER_END_PERL } from "../boundary/protocol";
-import { fromPromise } from "../rejected";
+import { HOOK_TIMEOUT_S, perl, perlQuote } from "../boundary/hook-judge";
+import { JUDGE_ANSWER_END_PERL } from "../boundary/protocol";
 import type { AgyDecisions } from "./agy-decisions";
 import {
   type AgyAfterAnswer,
@@ -60,6 +52,7 @@ import {
   NO_DECISION,
   UNREAD_EVENT,
 } from "./agy-judge";
+import { hookSocketAddress, serveHookSocket } from "./hook-socket";
 
 /**
  * The environment variable the agy process of one session is started
@@ -292,26 +285,12 @@ export const writeBrokenAgyHook = Effect.fn("writeBrokenAgyHook")(function* (
   });
 });
 
-/** The judge's socket could not be packed or served. */
-class AgyJudgeError extends Schema.TaggedError<AgyJudgeError>()(
-  "AgyJudgeError",
-  { socket: Schema.String, why: Schema.String }
-) {}
-
 /**
  * The environment an `agy acp` session is started with for its hook to
  * reach the judge at `socket` ({@link AGY_JUDGE_ENV}).
-
  */
 export const agyJudgeEnv = Effect.fn("agyJudgeEnv")(function* (socket: string) {
-  const packed = yield* fromPromise(() => packedSocketAddress(socket));
-  if (!packed.ok) {
-    return yield* new AgyJudgeError({
-      socket,
-      why: `${perl()} could not pack its address (${packed.why})`,
-    });
-  }
-  return { [AGY_JUDGE_ENV]: packed.address };
+  return { [AGY_JUDGE_ENV]: yield* hookSocketAddress(socket) };
 });
 
 /** What one session's judge does with the events its hook hands it. */
@@ -328,70 +307,34 @@ export interface AgyAnswering {
   ) => Promise<void> | void;
 }
 
-/** A judge's answer as the hook passes it on: never with the end mark inside it (JSON escapes a NUL). */
-const answerText = (answer: AgyAnswer | AgyAfterAnswer): string =>
-  `${JSON.stringify(answer)}${JUDGE_ANSWER_END}`;
-
 /**
- * Serves one session's judge on `socket` for as long as the scope is open:
- * each connection is one run of the hook, whose first line is an event as
- * agy handed it. A call about to run is answered with its decision, made by
- * `answer` once and held in `decisions`; any other event by `answer`; a line
- * of no shape agy sends is denied. The socket is removed as the scope closes.
+ * Serves one session's judge on `socket` for as long as the scope is open
+ * (hook-socket.ts): each run of the hook hands it an event as agy wrote it.
+ * A call about to run is answered with its decision, made by `answer` once
+ * and held in `decisions`; any other event by `answer`; a line of no shape
+ * agy sends is denied.
  */
 export const serveAgyJudge = Effect.fn("serveAgyJudge")(function* (
   socket: string,
   decisions: AgyDecisions,
   answer: AgyAnswering
 ) {
-  const answered = async (line: string): Promise<string> => {
+  const answered = async (
+    line: string
+  ): Promise<AgyAnswer | AgyAfterAnswer> => {
     const event = agyHookEventOf(line);
     if (event === undefined) {
-      return answerText(UNREAD_EVENT);
+      return UNREAD_EVENT;
     }
     if (event.kind === "before") {
-      return answerText(
-        await decisions.decide(event.call, () => answer.before(event, line))
+      return await decisions.decide(event.call, () =>
+        answer.before(event, line)
       );
     }
     await answer.told(event, line);
-    return answerText(NO_DECISION);
+    return NO_DECISION;
   };
-  yield* Effect.acquireRelease(
-    Effect.callback<Server, AgyJudgeError>((resume) => {
-      rmSync(socket, { force: true });
-      const server = createServer((connection) => {
-        const chunks: Buffer[] = [];
-        connection.on("data", (chunk: Buffer) => {
-          chunks.push(chunk);
-          const read = Buffer.concat(chunks);
-          const end = read.indexOf(10);
-          if (end < 0) {
-            return;
-          }
-          connection.removeAllListeners("data");
-          answered(read.subarray(0, end).toString("utf8")).then(
-            (text) => connection.end(text),
-            // An event after the fact whose reading failed: its hook ends
-            // with no answer, which changes nothing that ran.
-            (error: unknown) => {
-              console.warn("[agy] a hook event was not read:", error);
-              connection.destroy();
-            }
-          );
-        });
-        // A hook agy killed mid-call leaves nothing to answer.
-        connection.on("error", () => connection.destroy());
-      });
-      server.once("error", (error) =>
-        resume(Effect.fail(new AgyJudgeError({ socket, why: error.message })))
-      );
-      server.listen(socket, () => resume(Effect.succeed(server)));
-    }),
-    (server) =>
-      Effect.sync(() => {
-        server.close();
-        rmSync(socket, { force: true });
-      })
+  yield* serveHookSocket(socket, "agy", async (line) =>
+    JSON.stringify(await answered(line))
   );
 });
