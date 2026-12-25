@@ -819,9 +819,10 @@
       data-controlled={titleControl ? "" : undefined}
       data-switched={switcher && switcherAt === "start" ? "" : undefined}
       class={[
-        // An artifact's title stands in a glass of its own, whose edge and
-        // shadow run past this box, and cuts its words itself.
-        of !== "preview" && "overflow-hidden fold-flat",
+        // An artifact's title and a file's stand in a glass of their own
+        // (TitleGlass), whose edge and shadow run past this box, and cut
+        // their words themselves.
+        of !== "preview" && of !== "file" && "overflow-hidden fold-flat",
         "flex min-w-(--name-keeps) flex-1 items-center [&>*]:max-w-full data-led:me-0 data-led:flex-initial",
         hasName &&
           "-m-inside p-inside ps-inset data-switched:ps-items data-controlled:not-data-switched:ps-inside not-data-controlled:first:-ms-items",

@@ -40,6 +40,7 @@
   import { HEAD_PRIORITY, type HeadItem } from "../../side/head";
   import PageSurface from "../../side/PageSurface.svelte";
   import SideSurface from "../../side/SideSurface.svelte";
+  import TitleGlass from "../../side/TitleGlass.svelte";
   import FileBody from "./FileBody.svelte";
   import FileHistory from "./FileHistory.svelte";
   import FileNotice from "./FileNotice.svelte";
@@ -194,10 +195,10 @@
   );
 </script>
 
-<!-- The title: the file's name with its menu chevron, plain text at rest,
-     its menu hung from it: where the file is, and who saved it and when. -->
+<!-- The title: the file's name with its menu chevron, in the head's glass,
+     so it reads over the text scrolled under it; its menu hung from it: where the file is, and who saved it and when. -->
 {#snippet fileTitle()}
-  <BarGlass form="title">
+  <TitleGlass>
     <DropdownMenu.Root>
       <DropdownMenu.Trigger>
         {#snippet child({ props })}
@@ -233,7 +234,7 @@
         {@render historyMenu()}
       </DropdownMenu.Content>
     </DropdownMenu.Root>
-  </BarGlass>
+  </TitleGlass>
 {/snippet}
 
 <!-- Review: its count the changes and comments still open. -->
