@@ -794,6 +794,7 @@ import { usabilityFeedbackRoutes } from "./routes/usability-feedback";
 import { usageRoutes } from "./routes/usage";
 import { workItemRoutes } from "./routes/work-items";
 import { workspaceRoutes } from "./routes/workspaces";
+import { writtenFileRoutes } from "./routes/written-file";
 import { routesOnce } from "./routes-once";
 import { carryRoutines } from "./routine-carry";
 import { createRoutines, type Routines, routineRoutes } from "./routines";
@@ -14611,6 +14612,7 @@ export const createServer = (
   const sessionFamilies = new Elysia().use([
     instanceEditRoutes(ctx),
     sessionChangesRoutes(ctx),
+    writtenFileRoutes(ctx),
     controlRoutes(control),
   ]);
   // How another machine or device comes in, a statement of its own for its

@@ -30,7 +30,12 @@ import { hub } from "#lib/platform/hub.js";
 import { hubData, type Refused } from "#lib/platform/hub-read.js";
 import { conversationHref } from "./links";
 import { planProgress } from "./plan";
-import { readTask, stageLabel, type TaskView } from "./project-tasks";
+import {
+  folderFileHref,
+  readTask,
+  stageLabel,
+  type TaskView,
+} from "./project-tasks";
 import { boardStore } from "./stores/board.svelte";
 import { plansStore } from "./stores/plans.svelte";
 import { projectsStore } from "./stores/projects.svelte";
@@ -233,6 +238,33 @@ const inPlace = (place: string): Thing | null | undefined => {
   return item === null ? workspaceThing(place) : item && inItem(item);
 };
 
+/** The file a path written in a session's words names, as the hub answers it (routes/written-file.ts). */
+const readWritten = (session: string, path: string) =>
+  hubData(
+    hub.api.instances({ id: session })["written-file"].get({ query: { path } }),
+    statusOf
+  );
+type Written = Awaited<ReturnType<typeof readWritten>>;
+const answeredFiles = new SvelteMap<string, Written | null>();
+
+/** The file `path` names in session `session`, a path from its folder or its project's: undefined while asked, null when neither has it. */
+const writtenIn = (session: string, path: string): Thing | null | undefined => {
+  const file = askOnce(answeredFiles, `file:${session}/${path}`, () =>
+    readWritten(session, path)
+  );
+  return (
+    file && {
+      label: "",
+      standing: null,
+      peek: [file.path],
+      place:
+        file.kind === "folder"
+          ? { href: folderFileHref(file.projectId, file.path) }
+          : { file: { path: file.path, tree: file.tree } },
+    }
+  );
+};
+
 /** A session's plan: the store's, else the hub's answer. */
 const planOf = (session: string): SessionPlan | null | undefined =>
   plansStore.planOf(session) ??
@@ -380,6 +412,9 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
   },
   file: (id) => {
     const at = fileReference(id);
+    if (at && boardStore.instanceIndex.byId.has(at.place)) {
+      return writtenIn(at.place, at.path);
+    }
     const held = at && inPlace(at.place);
     if (!(at && held)) {
       return held;
