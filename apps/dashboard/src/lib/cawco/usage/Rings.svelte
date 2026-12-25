@@ -16,7 +16,8 @@
 <script lang="ts">
   /**
    * An account's double dial: the inner disc is its 5-hour window, filled as
-   * a sector clockwise from 12 o'clock for the share left, over a track disc;
+   * a sector clockwise from 12 o'clock for the share left, over a track disc
+   * (an account with no 5-hour window draws its week's rim alone);
    * the outer rim, outside it, is its week, drawn the same way. The disc is
    * the account's colour, the rim the same hue at another lightness
    * (--account-week-toward, --account-week-mix). At its limit the spent
@@ -104,26 +105,28 @@
   width={size}
   style:--c={ring.color}
 >
-  <circle
-    class="fill-ui-2 origin-center -rotate-90 data-spent:fill-tx-3"
-    cx="12"
-    cy="12"
-    data-spent={ring.limitOn === "5h" || undefined}
-    r={geometry.rd.toFixed(3)}
-  />
-  <circle
-    class="fill-none stroke-(--c) origin-center -rotate-90 transition-ring-arc motion-safe:group-data-draws/rings:animate-ring-draw group-data-refill/rings:transition-[stroke-dashoffset] group-data-refill/rings:duration-(--duration-slow) group-data-refill/rings:ease-out group-data-stale/rings:opacity-82 motion-reduce:transition-off"
-    cx="12"
-    cy="12"
-    data-arc="disc"
-    style:--n={index * 2}
-    data-full={disc >= 100 || undefined}
-    pathLength="100"
-    r={(geometry.rd / 2).toFixed(3)}
-    stroke-dasharray={disc >= 100 ? "none" : "100 100"}
-    stroke-width={geometry.rd.toFixed(3)}
-    style:stroke-dashoffset={off(disc)}
-  />
+  {#if ring.w5}
+    <circle
+      class="fill-ui-2 origin-center -rotate-90 data-spent:fill-tx-3"
+      cx="12"
+      cy="12"
+      data-spent={ring.limitOn === "5h" || undefined}
+      r={geometry.rd.toFixed(3)}
+    />
+    <circle
+      class="fill-none stroke-(--c) origin-center -rotate-90 transition-ring-arc motion-safe:group-data-draws/rings:animate-ring-draw group-data-refill/rings:transition-[stroke-dashoffset] group-data-refill/rings:duration-(--duration-slow) group-data-refill/rings:ease-out group-data-stale/rings:opacity-82 motion-reduce:transition-off"
+      cx="12"
+      cy="12"
+      data-arc="disc"
+      style:--n={index * 2}
+      data-full={disc >= 100 || undefined}
+      pathLength="100"
+      r={(geometry.rd / 2).toFixed(3)}
+      stroke-dasharray={disc >= 100 ? "none" : "100 100"}
+      stroke-width={geometry.rd.toFixed(3)}
+      style:stroke-dashoffset={off(disc)}
+    />
+  {/if}
   <circle
     class="fill-none stroke-ui-2 origin-center -rotate-90 data-spent:stroke-tx-3"
     cx="12"
