@@ -11,6 +11,7 @@ import {
   copyFile,
   lstat,
   readFile,
+  realpath,
   rename,
   rm,
   stat,
@@ -96,6 +97,19 @@ export const hashAt = async (path: string): Promise<string | undefined> => {
     : "no file";
 };
 
+/** What each of `sources`, a file by its path in the folder it is copied to, is copied as: a link, as what it leads to. */
+const comingOf = async (
+  sources: ReadonlyMap<string, string>
+): Promise<Placed> =>
+  Object.fromEntries(
+    await Promise.all(
+      [...sources].map(async ([file, source]) => [
+        file,
+        (await hashAt(await realpath(source))) ?? OWN,
+      ])
+    )
+  );
+
 /**
  * Every secret file a folder is known to have had, by its path
  * (own-folder-records.ts `placed`): the hash of what the cut placed, while
@@ -126,7 +140,14 @@ export const placeSecrets = async (
     before,
     deleted = [],
     instead,
-  }: { before?: Placed; deleted?: readonly string[]; instead?: string } = {}
+    noted,
+  }: {
+    before?: Placed;
+    deleted?: readonly string[];
+    instead?: string;
+    /** Told what is about to be placed, before the first is. */
+    noted?: (placed: Placed) => Promise<void>;
+  } = {}
 ): Promise<Record<string, string>> => {
   const sources = new Map(
     (await ownSecretsIn(from, gitLive())).map((file) => [
@@ -148,6 +169,7 @@ export const placeSecrets = async (
   const placed: Record<string, string> = Object.fromEntries(
     deleted.map((file) => [file, OWN])
   );
+  await noted?.({ ...(await comingOf(sources)), ...placed });
   const making = `${path}.cawco-secret`;
   for (const [file, source] of sources) {
     const target = join(path, file);

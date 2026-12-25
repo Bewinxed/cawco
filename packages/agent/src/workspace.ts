@@ -1371,10 +1371,14 @@ const secretsCopied = async (
   carried: Carried | undefined
 ): Promise<Placed> => {
   const before = carried && (await ignoredRecord(carried.folder));
+  // Before any is there, so one a cut cut short left is known for CawCo's copy.
+  const noted = (all: Placed): Promise<void> =>
+    writeStateFile(secretsFile(id), JSON.stringify(all));
   const placed = await placeSecrets(repoRoot, path, {
     deleted: before?.deleted,
+    noted,
   });
-  await writeStateFile(secretsFile(id), JSON.stringify(placed));
+  await noted(placed);
   return placed;
 };
 
