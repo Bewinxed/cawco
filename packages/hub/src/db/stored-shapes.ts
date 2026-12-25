@@ -43,6 +43,7 @@ import {
   SendPayloadShape,
   SendRefusalShape,
   WatchSyncModeShape,
+  WorkspaceHoldingSchema,
 } from "@cawco/core/stored-shapes";
 import { declared } from "@cawco/core/stored-types";
 import type { OAuthDiscoveryState as OAuthDiscoveryStateType } from "@modelcontextprotocol/sdk/client/auth.js";
@@ -100,6 +101,7 @@ import type {
   PreviewSettingsMode as PreviewSettingsModeType,
   ProjectOfferAnswer as ProjectOfferAnswerType,
   Proposal as ProposalType,
+  PutAway as PutAwayType,
   QueuedRequest as QueuedRequestType,
   QueuedStartWhy as QueuedStartWhyType,
   RelayJourneyClosed as RelayJourneyClosedType,
@@ -1086,6 +1088,23 @@ const ProposalShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export const ProposalSchema: z.ZodLazy<z.ZodType<ProposalType>> = ProposalShape;
 export type ProposalOutput = z.output<typeof ProposalShape>;
+
+const PutAwayShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.string(),
+      carry: z.string().optional(),
+      holding: WorkspaceHoldingSchema.unwrap(),
+      lost: z.literal(true).optional(),
+      others: z.array(z.string()).optional(),
+      short: z.string().optional(),
+    }),
+    "PutAway",
+    "packages/hub/src/db/stored-types.ts"
+  )
+);
+export const PutAwaySchema: z.ZodLazy<z.ZodType<PutAwayType>> = PutAwayShape;
+export type PutAwayOutput = z.output<typeof PutAwayShape>;
 
 const QueuedRequestShape = /* @__PURE__ */ builtOnUse(() =>
   declared(

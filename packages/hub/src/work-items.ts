@@ -3842,6 +3842,20 @@ export const createWorkItems = ({
     return there.exitCode === 0 ? workspace : undefined;
   };
 
+  /** The refusal of a retry whose last attempt's workspace can't be used right now: `why`, in words or as it was thrown. */
+  const retryWaits = (
+    { id, machineId }: Pick<WorkspaceRow, "id" | "machineId">,
+    why: unknown
+  ) =>
+    problem(409, {
+      code: "work-item-retry-waits",
+      detail: workWords.retryWaits(
+        shortId(id),
+        machineName(db, machineId),
+        why instanceof Error ? why.message : String(why)
+      ),
+    });
+
   /**
    * The workspace of an earlier attempt a retry runs in again: its earlier
    * sessions stopped ({@link endEarlierSessions}), its clone cut again by id
@@ -3856,25 +3870,31 @@ export const createWorkItems = ({
    */
   const reusable = async (id: string, on: string[] | undefined) => {
     const { retryFresh } = workWords;
-    const [workspace] = db.workspacesNamed(id);
-    if (!workspace) {
+    const [filed] = db.workspacesNamed(id);
+    if (!filed) {
       return { fresh: retryFresh.unrecorded(shortId(id)) };
     }
-    const machine = machineName(db, workspace.machineId);
+    const machine = machineName(db, filed.machineId);
     // A host-scope attempt has no clone to go on in: its retry files a host
     // row of its own (startHost).
-    if (isHostFolder(workspace)) {
-      return { fresh: retryFresh.host(workspace.path, machine) };
+    if (isHostFolder(filed)) {
+      return { fresh: retryFresh.host(filed.path, machine) };
     }
-    if (on && !on.includes(workspace.machineId)) {
+    if (on && !on.includes(filed.machineId)) {
       return {
-        fresh: retryFresh.elsewhere(shortId(id), workspace.path, machine),
+        fresh: retryFresh.elsewhere(shortId(id), filed.path, machine),
       };
     }
     // Before anything reaches the machine, as a new clone is stopped.
-    const stopped = busyProblem(workspace) ?? notPaused(workspace.machineId);
+    const stopped = busyProblem(filed) ?? notPaused(filed.machineId);
     if (stopped) {
       return stopped;
+    }
+    const workspace = await workspaces
+      .inWorkspaceTurn(id, () => workspaces.asItStands(id))
+      .catch((error: unknown) => retryWaits(filed, error));
+    if (!workspace || workspace instanceof ElysiaStatus) {
+      return workspace ?? { fresh: retryFresh.unrecorded(shortId(id)) };
     }
     if (workspace.state === "archived" && !workspaces.recuttable(workspace)) {
       return { fresh: workspaces.archivedWords(workspace) };
@@ -3895,11 +3915,7 @@ export const createWorkItems = ({
    */
   const readyAgain = async (workspace: WorkspaceRow) => {
     const machine = machineName(db, workspace.machineId);
-    const waits = (why: string) =>
-      problem(409, {
-        code: "work-item-retry-waits",
-        detail: workWords.retryWaits(shortId(workspace.id), machine, why),
-      });
+    const waits = (why: string) => retryWaits(workspace, why);
     try {
       const unconfirmed = await endEarlierSessions(workspace);
       if (unconfirmed) {
@@ -6422,17 +6438,16 @@ export const createWorkItems = ({
       const [row] = db.getInstancesByIds([instanceId]);
       const item = row ? itemOf(row) : undefined;
       const [workspace] = item ? db.workspacesNamed(item.workspaceId) : [];
-      if (!(
-        item &&
-        workspace &&
-        (workspaces.recuttable(workspace) ||
-          workspaces.turnMayRetire(workspace.id))
-      )) {
+      if (!(item && workspace && workspaces.goneOrGoing(workspace))) {
         return;
       }
       /** The cut was not made, for `message`: asked again once its agent is back, or failed. */
       const notCut = (message: string): void => {
-        const wait = recutWaitsForAgent(message);
+        // Still not known what became of it: asked again, never given up.
+        const unheard =
+          db.workspacesNamed(workspace.id)[0]?.closingAt instanceof Date;
+        const wait =
+          recutWaitsForAgent(message) ?? (unheard ? "fenced" : undefined);
         if (wait !== undefined) {
           console.info(
             `[workspaces] ${instanceId}: its workspace ${shortId(workspace.id)} is not cut again yet, its machine's agent answering "${message}"; what was sent to it is kept at the hub, and the cut is asked again ${wait === "fenced" ? `once the agent is back (at the latest in ${RESTART_RECUT_MS / 1000} s)` : "now"}`
@@ -6483,7 +6498,10 @@ export const createWorkItems = ({
     movedTold(instanceId: string): CheckoutMove | undefined {
       const [row] = db.getInstancesByIds([instanceId]);
       const item = row ? itemOf(row) : undefined;
-      const [workspace] = item ? db.workspacesNamed(item.workspaceId) : [];
+      // With no work item, it may go on in a folder a deleted session left.
+      const workspace = item
+        ? db.workspacesNamed(item.workspaceId)[0]
+        : row && db.ownFolders.leftHolding(row.machineId, row.cwd);
       const move = workspace?.movedUntold ?? undefined;
       if (workspace && move) {
         db.updateWorkspace(workspace.id, { movedUntold: null });
@@ -6655,7 +6673,7 @@ export const createWorkItems = ({
       }
       const { workspaceId } = item;
       return await workspaces.inWorkspaceTurn(workspaceId, async () => {
-        const [workspace] = db.workspacesNamed(workspaceId);
+        const workspace = await workspaces.asItStands(workspaceId);
         if (!workspace) {
           return unplaced(`work item ${itemId} has no workspace`);
         }

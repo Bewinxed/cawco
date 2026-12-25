@@ -17782,6 +17782,145 @@
       }
     ]
   },
+  "workspaces.put_away": {
+    "type": "object",
+    "properties": {
+      "at": {
+        "type": "string"
+      },
+      "carry": {
+        "type": "string"
+      },
+      "holding": {
+        "type": "object",
+        "properties": {
+          "ahead": {
+            "type": "number"
+          },
+          "also": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "at": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "number"
+          },
+          "dirty": {
+            "type": "number"
+          },
+          "excluded": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ignored": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notBack": {
+            "type": "string"
+          },
+          "refused": {
+            "type": "string"
+          },
+          "stashes": {
+            "type": "number"
+          },
+          "strays": {
+            "type": "number"
+          },
+          "work": {
+            "type": "object",
+            "properties": {
+              "commits": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "at": {
+                      "type": "string"
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "at",
+                    "files"
+                  ]
+                }
+              },
+              "dirty": {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "at",
+                  "files"
+                ]
+              },
+              "origin": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "commits",
+              "dirty",
+              "origin"
+            ]
+          }
+        },
+        "required": [
+          "ahead",
+          "bytes",
+          "dirty",
+          "stashes"
+        ]
+      },
+      "lost": {
+        "type": "boolean",
+        "const": true
+      },
+      "others": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "short": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "at",
+      "holding"
+    ]
+  },
   "workspaces.state": {
     "type": "string",
     "enum": [

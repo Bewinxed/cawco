@@ -1920,10 +1920,8 @@ public enum Words {
             "Its private copy of \(path) on \(machine) holds \(holds), \(size) in all."
         }
 
-        /// What Save and archive does, the carry written on `machine`.
-        public static func archiveHeldSave(machine: String) -> String {
-            "Save and archive writes its unlanded commits and changes to a carry on \(machine) (in ~/.cawco/carries), then deletes its private copy, its boundary and its records. Your folder stays as it is. Keep leaves it all where it is."
-        }
+        /// What Save and archive does with that.
+        public static let archiveHeldSave = "It comes back if the session continues."
 
         /// The held confirm's two buttons and the one running.
         public static let archiveHeldKeep = "Keep"
@@ -1931,6 +1929,9 @@ public enum Words {
         public static let archiveHeldConfirm = "Save and archive"
 
         public static let archiveHeldPending = "Saving…"
+
+        /// After an archive whose workspace no longer had all the work it was known to hold: the hub's words say what (core words/work.ts `missing`).
+        public static let archivedMissing = "Archived, but some of its work is missing"
 
         /// What deleting or discarding a session does to the folder it worked in on `machine`: it goes, holding nothing the repository lacks.
         public static func folderGoes(path: String, machine: String) -> String {

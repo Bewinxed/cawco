@@ -70,6 +70,14 @@ export const carryWords = {
   /** A carry deleted since its workspace was put away. */
   itsContents: "what its carry held",
   carryGone: "that folder was deleted",
+  /** Work a workspace was known to hold that its machine found nowhere as it was put away. */
+  lost: "gone when your workspace was put away, and no copy was found",
+  /** The same, with carries that may have some of it. */
+  lostSince:
+    "gone when your workspace was put away, and no whole copy was found",
+  /** The part of it a poorer copy lacks: `short`, what that has. */
+  rest: (holds: string) => `the rest of ${holds}`,
+  restWhy: (short: string) => `what was saved has ${short || "less"}`,
   notCopied: "what its README lists as not copied",
   /** What git ignored of the clone, all of it or `named`. */
   ignoredOnes: (named?: string) =>
