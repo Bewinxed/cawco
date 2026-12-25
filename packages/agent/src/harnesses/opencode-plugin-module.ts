@@ -109,10 +109,11 @@ import {
 import { SESSION_CAWCO_ENV } from "@cawco/core/session-env";
 import { shortId } from "@cawco/core/short-id";
 import { signalGroup, spawnedPid } from "@cawco/core/signal";
+import { refusedCallWords } from "@cawco/core/words/refused-calls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import type * as Judge from "@cawco/core/workspace-judge";
 import { hubClient, refusalText, unwrap } from "@cawco/hub/client";
-import type { Plugin } from "@opencode/plugin";
+import { Agent, type Plugin } from "@opencode/plugin";
 import type { FleetHarnessSet } from "../fleet-harness-set";
 import { dueHooks, runFleetHooks } from "../fleet-hook-run";
 import type { FleetMcpSet } from "../fleet-mcp-set";
@@ -120,6 +121,8 @@ import type { FleetPlaceSet } from "../fleet-place-set";
 import type { SetHarnessConfig, SetHook } from "../fleet-set-rows";
 import { newestOf } from "../newest-file";
 import type { HeldCredential } from "./opencode-credentials";
+import { denyingRule, ownVerdict, shellRequests } from "./opencode-own-rules";
+import { ASKED_BY_RULE } from "./opencode-rules";
 
 /**
  * Everything the plugin takes of the agent that is not a type: the machine's
@@ -965,8 +968,8 @@ const shellInputOf = (input: unknown): ShellInput => {
 };
 
 // The `shell` of a location a workspace holds. A session `bounded` there is
-// asked as the built-in asks (`shell`, the command its resource and in its
-// metadata, for CawCo's ask and a conversation's gate), then runs the command inside
+// asked as the built-in asks (`shell`, each command in it a resource and the
+// whole in its metadata, for CawCo's ask and a conversation's gate), then runs the command inside
 // the workspace's boundary; any other (a person's session in a place)
 // runs it through `host`, the built-in this replaces, which asks and runs as
 // it always does on the host. No call runs without its ask.
@@ -1006,23 +1009,31 @@ const boundedShell = (
     const input = shellInputOf(call);
     if (bounded(context.sessionID)) {
       // A deny or a rejection throws, and the command does not run.
-      await permission.assert({
-        sessionID: context.sessionID,
-        agent: context.agent,
-        source: {
-          type: "tool",
-          messageID: context.messageID,
-          id: context.id,
-        },
-        action: "shell",
-        resources: [input.command],
-        save: [input.command],
-        metadata: {
-          command: input.command,
-          ...(input.description ? { description: input.description } : {}),
-          ...(input.workdir ? { workdir: input.workdir } : {}),
-        },
-      });
+      for (const request of shellRequests(
+        input.command,
+        input.workdir,
+        directory
+      )) {
+        // One after another, as the built-in asks: the first refused ends it.
+        await permission.assert({
+          sessionID: context.sessionID,
+          agent: context.agent,
+          source: {
+            type: "tool",
+            messageID: context.messageID,
+            id: context.id,
+          },
+          action: request.action,
+          resources: request.resources,
+          save: request.resources,
+          metadata: {
+            ...request.metadata,
+            command: input.command,
+            ...(input.description ? { description: input.description } : {}),
+            ...(input.workdir ? { workdir: input.workdir } : {}),
+          },
+        });
+      }
       const held = boundaryOf(id, root);
       // A session's command: it shows the workspace's notice first.
       return await runShell(
@@ -2011,10 +2022,80 @@ const hookTools = async (
   });
 };
 
+/** How many rules an agent no config or plugin has touched holds (OpenCode's schema/src/agent.ts `Info.default`). */
+const DEFAULT_RULES = Agent.Info.default(Agent.ID.make("build")).permissions
+  .length;
+
+// The person's own permission rules, kept in force beside CawCo's ask for
+// every command and edit (the agent's opencode-own-rules.ts).
+const keepOwnRules = async (ctx: Context): Promise<void> => {
+  // How many of each agent's rules are OpenCode's own: the first of its list.
+  // Read here because a plugin's transform runs before the configs' rules are
+  // added (core/src/plugin/supervisor.ts orders `pre`, packages, `post`).
+  const defaults = new Map<string, number>();
+  await ctx.agent.transform((editor) => {
+    defaults.clear();
+    for (const agent of editor.list()) {
+      defaults.set(agent.id, agent.permissions.length);
+    }
+  });
+  const rulesOf = async (sessionID: string, asking: string | undefined) => {
+    const session = await ctx.session.get({ sessionID });
+    const { data: agent } = await ctx.agent.get({
+      agentID: asking ?? session.agent ?? "build",
+    });
+    return { agent, session };
+  };
+  // Runs once nothing denies the request (core/src/permission.ts
+  // `evaluateInput`). An error here fails the call: it never runs unjudged.
+  await ctx.permission.hook("evaluate", async (event) => {
+    const { agent } = await rulesOf(event.sessionID, event.agent);
+    const own = ownVerdict(
+      agent.permissions,
+      defaults.get(agent.id) ?? DEFAULT_RULES,
+      event
+    );
+    if (own?.effect === "deny") {
+      event.effect = "deny";
+      event.message = own.message;
+    } else if (own && event.effect === "ask") {
+      // One an "Always allow" settled is allowed by now, as OpenCode has it.
+      event.message = ASKED_BY_RULE;
+    }
+  });
+  // A denial OpenCode decided itself names the action alone: its rule is
+  // added, for the model and the person's line (the agent's refused-call.ts).
+  await ctx.tool.hook("execute.after", async (event) => {
+    const blocked: unknown =
+      event.status === "error" ? event.error.error : undefined;
+    if (
+      !isRecord(blocked) ||
+      blocked._tag !== "Permission.BlockedError" ||
+      blocked.reason !== undefined ||
+      typeof blocked.permission !== "string" ||
+      !Array.isArray(blocked.resources)
+    ) {
+      return;
+    }
+    const { agent, session } = await rulesOf(event.sessionID, event.agent);
+    const rule = denyingRule(
+      [...agent.permissions, ...(session.permissions ?? [])],
+      { action: blocked.permission, resources: blocked.resources }
+    );
+    if (rule) {
+      Object.assign(blocked, {
+        reason: refusedCallWords.opencodeDenied(blocked.permission, rule),
+      });
+    }
+  });
+};
+
 const plugin: Plugin.Plugin = {
   id: settings.pluginId,
   async setup(ctx) {
     const here = hereOf(ctx.location.directory);
+    // Before the fleet's plugins, whose rules are the person's too.
+    await keepOwnRules(ctx);
     await setUpFleetPlugins(ctx, here);
     await wrapShells(ctx, here);
     const events = watchEvents(ctx, here.directory);
