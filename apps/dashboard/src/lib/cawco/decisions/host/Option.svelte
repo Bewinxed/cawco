@@ -1,18 +1,18 @@
 <!--
   One option: a cell of its card's options on the rows they share (a
-  subgrid), so every name, line, cost and media starts on one line across
+  subgrid), so every name, line and media starts on one line across
   the columns. Its words are the
   kit's option tile (ui/option-group `tiles`, the tile the reply's Pick
   draws): its first row its keycap (its place in its decision, drawn only
   where there is a keyboard to press it, as Send's keys are), its name and
-  the Recommended and Current badges trailing it; then its line (what it
-  gets), its cost (what it costs) and its builds (what picking it means
-  building or changing), each in its row of the card's, each the writer's
-  own sentence with no label before it. The tile spans its words' rows (a
+  the Recommended and Current badges trailing it; then its line (what
+  happens next if it is picked, and that it can't be undone when it can't:
+  option-line.ts), in its row of the card's, the writer's own sentence
+  with no label before it. The tile spans its words' rows (a
   subgrid of the cell's), so a press anywhere on its words picks. The
   overlay stores a press on its `data-option` (pick.ts) and the group draws
-  it chosen. The pick is named by its name alone, and its line, cost,
-  builds and badges are its description. Words that name a `cawco:`
+  it chosen. The pick is named by its name alone, and its line and
+  badges are its description. Words that name a `cawco:`
   reference stand over the tile in its row, their references pressed for
   themselves (a control holds no control), every other word letting the
   press through to the tile under it. Its media (its design, drawn live)
@@ -32,6 +32,7 @@
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import { OptionGroupItem } from "#lib/components/ui/option-group/index.js";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";
+  import { optionLineOf } from "./option-line";
   import {
     MEDIA_WIDTHS,
     type MediaWidths,
@@ -48,12 +49,12 @@
   }: OpenUIRenderProps<{
     id: unknown;
     label: unknown;
-    line?: unknown;
+    next?: unknown;
     recommended?: unknown;
     media?: unknown[];
     cost?: unknown;
     current?: unknown;
-    builds?: unknown;
+    irreversible?: unknown;
   }> = $props();
 
   const order = getContext<(() => string[]) | undefined>("decision-options");
@@ -67,19 +68,13 @@
   const rows = getContext<
     | (() => {
         line: number;
-        cost: number;
-        builds: number;
         media: number;
         span: number;
       })
     | undefined
   >("decision-rows");
   const id = $derived(String(props.id ?? ""));
-  /** Its line's type; its cost's and builds'. */
-  const LINE_LOOK =
-    "type-body min-w-0 max-w-measure text-pretty text-tx wrap-anywhere";
-  const META_LOOK =
-    "type-meta min-w-0 max-w-measure text-pretty text-tx-2 wrap-anywhere";
+  const line = $derived(optionLineOf(props));
   /** Its media name themselves by its label (page.svelte.ts `pieceName`). */
   setContext<PieceNames>(PIECE_NAME, () => plainOf(String(props.label ?? id)));
   const keycap = $derived((order?.().indexOf(id) ?? -1) + 1);
@@ -90,53 +85,31 @@
   setContext(PIECE_HOLDER, () => uid);
   const described = $derived(
     [
-      props.line ? `${uid}-line` : "",
-      props.cost ? `${uid}-cost` : "",
-      props.builds ? `${uid}-builds` : "",
+      line ? `${uid}-line` : "",
       props.recommended === true ? `${uid}-tag` : "",
       props.current === true ? `${uid}-now` : "",
     ]
       .filter(Boolean)
       .join(" ") || undefined
   );
-  const at = $derived(
-    rows?.() ?? { line: 2, cost: 3, builds: 4, media: 5, span: 5 }
-  );
+  const at = $derived(rows?.() ?? { line: 2, media: 3, span: 3 });
   /** The rows its tile spans: its name's and every words row the card has. */
-  const words = $derived(Math.max(1, at.line, at.cost, at.builds));
+  const words = $derived(Math.max(1, at.line));
 </script>
 
-<!-- Its line, cost or builds, on its row of the card's. Plain words stand in the tile; words naming a `cawco:` reference stand over the tile's row on its text edge (the tile's own transparent edge, `--border-w`, and its side room, `px-inset`; on the tile's last row its foot too, `pb-inset`), passing every press but their references' to the tile. -->
-{#snippet optionPart(
-  part: "line" | "cost" | "builds",
-  text: unknown,
-  look: string,
-  linked: boolean
-)}
-  {#if text}
-    {const said = $derived(String(text))}
-    {#if runsOf(said).some((run) => "href" in run) === linked}
-      <span
-        class={[
-          look,
-          "row-start-(--row)",
-          linked &&
-            "pointer-events-none relative z-3 col-start-1 border-x-(length:--border-w) border-transparent px-inset [&_button]:pointer-events-auto",
-          linked &&
-            at[part] === words &&
-            "border-b-(length:--border-w) pb-inset",
-        ]}
-        id="{uid}-{part}"
-        style:--row={at[part]}><Words text={said} /></span
-      >
-    {/if}
+<!-- Its line, on its row of the card's. Plain words stand in the tile; words naming a `cawco:` reference stand over the tile's row on its text edge (the tile's own transparent edge, `--border-w`, and its side room, `px-inset`; its foot too, `pb-inset`), passing every press but their references' to the tile. -->
+{#snippet lineWords(linked: boolean)}
+  {#if line && runsOf(line).some((run) => "href" in run) === linked}
+    <span
+      class={[
+        "type-body min-w-0 max-w-measure text-pretty text-tx wrap-anywhere row-start-(--row)",
+        linked &&
+          "pointer-events-none relative z-3 col-start-1 border-x-(length:--border-w) border-b-(length:--border-w) border-transparent px-inset pb-inset [&_button]:pointer-events-auto",
+      ]}
+      id="{uid}-line"
+      style:--row={at.line}><Words text={line} /></span
+    >
   {/if}
-{/snippet}
-
-{#snippet parts(linked: boolean)}
-  {@render optionPart("line", props.line, LINE_LOOK, linked)}
-  {@render optionPart("cost", props.cost, META_LOOK, linked)}
-  {@render optionPart("builds", props.builds, META_LOOK, linked)}
 {/snippet}
 
 <div
@@ -181,9 +154,9 @@
         </span>
       {/if}
     </span>
-    {@render parts(false)}
+    {@render lineWords(false)}
   </OptionGroupItem>
-  {@render parts(true)}
+  {@render lineWords(true)}
   {#each media as piece, place (place)}
     <!-- Each piece on its own row, shared with every option's piece at the same place (Decision.svelte `rows`): a state beside the same state. -->
     <div

@@ -35,7 +35,7 @@ import { reachWords } from "@cawco/core/words/reach";
 import { z } from "zod";
 import {
   QUESTION_FIELDS,
-  QUESTION_OPTION_RECOMMENDED,
+  QUESTION_RECOMMEND,
   QUESTION_SHAPE,
 } from "../ask-fields";
 import { PAGE_LIMIT } from "../decision-page";
@@ -623,18 +623,20 @@ const elementQuestion = z.object({
     .array(
       z.object({
         label: z.string().min(1).describe("Its name, a few words."),
-        description: z
+        next: z
           .string()
           .min(1)
           .optional()
-          .describe("What picking it does, when its name and look don't say."),
-        recommended: QUESTION_OPTION_RECOMMENDED,
+          .describe(
+            "What happens next if they pick it, when its name and look don't say."
+          ),
         set: OPTION_SET.optional().describe(
           `What the element takes when it is picked: its whole \`text\`, and \`attrs\` (null removes one), like {"attrs":{"class":"badge badge-coral"}}. Give every option a set or none: with sets he compares them on the element itself, as pictures where each fits at the element's size, else switched in place; with none, as words.`
         ),
       })
     )
     .min(2),
+  recommend: QUESTION_RECOMMEND,
 });
 
 export const artifactAsk = {
@@ -650,9 +652,7 @@ export const artifactAsk = {
       .describe(
         "Each on its own element; several, with your other open ones on this artifact, are walked in order."
       ),
-    blocks: QUESTION_FIELDS.blocks,
-    waiting: QUESTION_FIELDS.waiting,
-    meanwhile: QUESTION_FIELDS.meanwhile,
+    waits: QUESTION_FIELDS.waits,
     task: QUESTION_FIELDS.task,
   },
 };
@@ -747,7 +747,7 @@ export const commentReply = {
       .optional()
       .describe("After a change, the files it changed."),
     question: QUESTION_SHAPE.optional().describe(
-      "When the reply needs their choice: the question, as ask takes it. Its card holds all they need to answer (each question's `context`, each option's description), so `text` needs none of it."
+      "When the reply needs their choice: the question, as ask takes it. Its card holds all they need to answer, so `text` needs none of it."
     ),
   },
 };

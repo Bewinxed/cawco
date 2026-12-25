@@ -378,6 +378,7 @@ import {
 import { artifactTaker, takesNoInput } from "./artifacts/taker";
 import { AskCard, createAskPresenter } from "./ask-presentation";
 import { createAskRouting } from "./ask-routing";
+import { createAskShown } from "./ask-shown";
 import { type ApprovedRunProblem, createAsks } from "./asks";
 import { createAtLimit } from "./at-limit";
 import { createAwayNotes } from "./away-notes";
@@ -413,6 +414,7 @@ import { createClock } from "./clock";
 import { createCompaction } from "./compaction";
 import {
   ARTIFACTS_ROOT,
+  ASK_SHOWN_ROOT,
   BIND_HOST,
   DASHBOARD_PORT,
   DB_PATH,
@@ -1787,6 +1789,7 @@ export const createServer = (
     anchors: () => anchors,
     decisions: () => decisions,
     hubAsks: () => hubAsks,
+    askShown: () => askShown,
     lead: () => leadPort.now(),
     triggers: () => triggersPort.now(),
     leftoverWords: () => leftoverWords,
@@ -2932,8 +2935,21 @@ export const createServer = (
         : machinesUpdatedWords(built);
     },
   };
+  /** The pictures and clips questions show, held as each is asked. */
+  const askShown = createAskShown({
+    root: ASK_SHOWN_ROOT,
+    artifactNamed: (instanceId, asked) => artifacts.named(instanceId, asked),
+    ask: (id) => db.asks.get(id),
+    instance: (instanceId) => db.getInstancesByIds([instanceId])[0],
+    readMachineMedia,
+  });
   const hubAsks = createAsks({
     answerRead: (uuid) => db.sendRecord(uuid)?.state === "read",
+    shown: {
+      designs: askShown.designs,
+      unread: askShown.unread,
+      hold: (ask) => detach(askShown.hold(ask), `ask ${ask.id}'s pictures`),
+    },
     asks: db.asks,
     atomically: db.atomically,
     ended: endedForGood,
@@ -5523,6 +5539,7 @@ export const createServer = (
       }),
     // A reply on a pin that needs his choice is its session's question.
     pinQuestion: (asker, asked) => hubAsks.pinQuestion(asker, asked),
+    questionUnread: (asker, questions) => askShown.unread(asker, questions),
     // A question on elements of an artifact's screen is the person's alone.
     elementQuestion: (asker, asked) => hubAsks.elementQuestion(asker, asked),
     pinAnswered: (askId, by) => hubAsks.pinAnswered(askId, by),

@@ -63,7 +63,9 @@ import {
   type DecisionsList,
   type DecisionWriter,
   decidedOf,
+  decisionOption,
   logOf,
+  nextOfOption,
   pickRecord,
   picksMade,
   type RecordCard,
@@ -165,21 +167,22 @@ interface OpenArticle {
 }
 
 interface OpenOption {
-  builds: string;
   cost: string;
   label: string;
   line: string;
-  option: DecisionOption;
+  option: Omit<DecisionOption, "builds" | "cost" | "line">;
 }
 
 /**
  * A built decision page's title and cards. A card is a choice group
  * (`[data-cawco-choice]` with options): its question and why are its
  * article's, its options labelled by their `<b>`, their first plain
- * `<span>` (what it gets), their `.dp-cost` and `.dp-builds`, each the
- * writer's sentence; the recommended one carries `data-recommended`, its
- * `.dp-tag` the badge the person reads and nothing the hub reads. A choice
- * group outside an article is named by its `aria-label`.
+ * `<span>` (what happens next if it is picked), a `.dp-irreversible` when
+ * it can't be undone; the recommended one carries `data-recommended`, its
+ * `.dp-tag` the badge the person reads and nothing the hub reads. A page
+ * written before 2026-12-25 says its cost in a `.dp-cost`, read into what
+ * happens next (core decisions.ts `nextOfOption`); its `.dp-builds` is not
+ * read. A choice group outside an article is named by its `aria-label`.
  */
 const readPage = async (html: string): Promise<ReadPage> => {
   let title = "";
@@ -189,16 +192,21 @@ const readPage = async (html: string): Promise<ReadPage> => {
   let card: DecisionCard | null = null;
   let option: OpenOption | null = null;
   let span: {
-    kind: "dp-tag" | "dp-cost" | "dp-builds" | undefined;
+    kind: "dp-tag" | "dp-cost" | "dp-irreversible" | undefined;
     text: string;
   } | null = null;
   const closeOption = () => {
     if (option && card) {
       option.option.label = shown(option.label) || option.option.id;
-      option.option.line = unlabelled(option.line);
-      option.option.cost = unlabelled(option.cost);
-      const builds = unlabelled(option.builds);
-      card.options.push(builds ? { ...option.option, builds } : option.option);
+      card.options.push(
+        decisionOption({
+          ...option.option,
+          next: nextOfOption({
+            line: unlabelled(option.line),
+            cost: unlabelled(option.cost),
+          }),
+        })
+      );
     }
     option = null;
   };
@@ -286,7 +294,6 @@ const readPage = async (html: string): Promise<ReadPage> => {
         }
         closeOption();
         option = {
-          builds: "",
           cost: "",
           label: "",
           line: "",
@@ -294,8 +301,7 @@ const readPage = async (html: string): Promise<ReadPage> => {
             id,
             keycap: card.options.length + 1,
             label: "",
-            line: "",
-            cost: "",
+            next: "",
             recommended: element.hasAttribute("data-recommended"),
           },
         };
@@ -312,9 +318,10 @@ const readPage = async (html: string): Promise<ReadPage> => {
     .on("[data-cawco-choice] [data-option] span", {
       element(element) {
         const classes = (element.getAttribute("class") ?? "").split(SPACES);
-        const kind = (["dp-tag", "dp-cost", "dp-builds"] as const).find((one) =>
-          classes.includes(one)
+        const kind = (["dp-tag", "dp-cost", "dp-irreversible"] as const).find(
+          (one) => classes.includes(one)
         );
+        const retired = classes.includes("dp-builds");
         const open = { kind, text: "" };
         span = open;
         element.onEndTag(() => {
@@ -323,9 +330,9 @@ const readPage = async (html: string): Promise<ReadPage> => {
               // The badge's words: the person's, never read for the mark.
             } else if (open.kind === "dp-cost") {
               option.cost ||= open.text;
-            } else if (open.kind === "dp-builds") {
-              option.builds ||= open.text;
-            } else if (!option.line) {
+            } else if (open.kind === "dp-irreversible") {
+              option.option.irreversible = true;
+            } else if (!(retired || option.line)) {
               option.line = open.text;
             }
           }

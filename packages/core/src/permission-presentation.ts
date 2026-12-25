@@ -15,6 +15,7 @@
 import { quote } from "@cawco/providers/quote";
 import { z } from "zod";
 import type { ProjectAtLimit } from "./accounts";
+import { askCardOf } from "./ask-card";
 import { BROWSER_ASK_TOOL, CONNECT_ASK_TOOL } from "./ask-tools";
 import {
   COMMAND_CHECK_CREATE_TOOL,
@@ -41,7 +42,7 @@ import { ControlAskSchema, ORCHESTRATE_TOOL } from "./session-control";
 import { DAY_MS } from "./time";
 import type { TriggerKind } from "./triggers";
 import { areaWords } from "./words/areas";
-import { askStanceLine } from "./words/ask-lines";
+import { askStanceLine, permissionWaitsLine } from "./words/ask-lines";
 import { controlWords } from "./words/control";
 import { deniedToolWords } from "./words/denied-tools";
 import { scopeWords } from "./words/memory-scope";
@@ -162,6 +163,13 @@ export interface PermissionPresentation {
    * two commits are on origin/main"), its command under it in `command`.
    */
   summary: string;
+  /**
+   * What waits on a permission's answer (core ask-card.ts's second part),
+   * in CawCo's words: the asking session's turn, stopped on it, or this one
+   * call alone while the session carries on (an approval the hub runs).
+   * Absent for a question, whose own `detail` says it.
+   */
+  waits?: string;
 }
 
 /**
@@ -379,6 +387,12 @@ export interface PresentationContext {
   projectName: (id: string) => string | undefined;
   /** An install's or a link's source, read when it was proposed; undefined for any other call. */
   source?: SourceFacts;
+  /**
+   * What the asking session does while it waits: `stopped`, its turn held on
+   * the call (a harness's live prompt); `goesOn`, it carried on past it (an
+   * ask the hub keeps). Undefined where the hub can't say.
+   */
+  stance?: "goesOn" | "stopped";
   /**
    * A starting set as it stands and its sessions' calls (hub
    * unused-trim.ts): what a change to it is drawn against. Undefined where
@@ -2068,21 +2082,13 @@ const whoOf = (
   ...(context.project ? { project: context.project } : {}),
 });
 
-/** A CawCo `ask`'s line under its questions: whether work waits on it (asks.ts `askStanceLine`); nothing for a harness's question. */
+/** A question's line of what waits on its answer (ask-card.ts `CardWaits`); nothing for a question that says none, as a harness's own. */
 const stanceOf = (
   input: Record<string, unknown>
 ): Pick<PermissionPresentation, "detail"> => {
-  const { blocks, waiting, meanwhile } = input;
-  if (typeof blocks !== "boolean") {
-    return {};
-  }
-  return {
-    detail: askStanceLine({
-      blocks,
-      ...(typeof waiting === "string" ? { waiting } : {}),
-      ...(typeof meanwhile === "string" ? { meanwhile } : {}),
-    }),
-  };
+  const card = askCardOf(input);
+  const detail = card ? askStanceLine(card.waits) : undefined;
+  return detail ? { detail } : {};
 };
 
 /** `orchestrate`, asked for sessions another directs: each by its title, and who directs it now; undefined for any other call. */
@@ -2172,5 +2178,13 @@ export function presentPermission(
     (MCP_NAME.test(toolName) ? undefined : builtIn(toolName, input)) ??
     controlTaken(toolName, input) ??
     anyTool(toolName, input);
-  return { ...who, ...presented };
+  return { ...who, ...presented, ...waitsOf(context) };
 }
+
+/** What waits on a permission, as its stance says it (ask-lines.ts `permissionWaitsLine`). */
+const waitsOf = (
+  context: PresentationContext
+): Pick<PermissionPresentation, "waits"> =>
+  context.stance
+    ? { waits: permissionWaitsLine(context.asker, context.stance) }
+    : {};

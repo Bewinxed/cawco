@@ -293,37 +293,17 @@ export const statementsBody = t.Object({
   statements: t.String({ minLength: 1, maxLength: PROGRAM_MAX }),
 });
 
-/** A question to the person, in the shape `ask` takes (ask-fields.ts `QUESTION_FIELDS`). */
-const QUESTION_BODY = t.Object({
-  questions: t.Array(
-    t.Object({
-      header: t.String(),
-      multiSelect: t.Boolean(),
-      options: t.Array(
-        t.Object({
-          label: t.String(),
-          description: t.String(),
-          recommended: t.Optional(t.Boolean()),
-        })
-      ),
-      question: t.String(),
-      context: t.Optional(t.String({ minLength: 1 })),
-    }),
-    { minItems: 1 }
-  ),
-  blocks: t.Boolean(),
-  waiting: t.Optional(t.String({ minLength: 1 })),
-  meanwhile: t.Optional(t.String({ minLength: 1 })),
-  task: t.Optional(t.String({ pattern: "^tsk-\\d+$" })),
-});
-
-/** An agent's answer to a pin. */
+/**
+ * An agent's answer to a pin. Its `question` is in the shape `ask` takes,
+ * which ask-fields.ts `QUESTION_SHAPE` reads and refuses in words the agent
+ * fixes (service.ts `commentReply`), so it stands open here.
+ */
 export const replyBody = t.Object({
   text: t.String({ minLength: 1 }),
   files: t.Optional(
     t.Array(t.String({ minLength: 1, maxLength: COMMENT_LIMITS.file }))
   ),
-  question: t.Optional(QUESTION_BODY),
+  question: t.Optional(t.Record(t.String(), t.Unknown())),
 });
 
 /** An agent's resolve of a pin, with an optional last line. */

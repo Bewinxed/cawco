@@ -33,7 +33,7 @@ import {
   setupLanding,
 } from "@cawco/core/artifact-needs";
 import { PICTURE_VIEW } from "@cawco/core/artifact-picture";
-import type { QuestionInput } from "@cawco/core/asks";
+import { stops } from "@cawco/core/ask-card";
 import { Backoff, type BackoffPolicy } from "@cawco/core/backoff";
 import {
   BLOCK_STILL_SCHEMES,
@@ -188,6 +188,8 @@ import { pageHash } from "@cawco/preview/proxy";
 import { Effect, Option } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { Doc } from "yjs";
+import { z } from "zod";
+import { QUESTION_SHAPE, questionInput } from "../ask-fields";
 import type { BlockShown } from "../block-stills";
 import type { ArtifactRow, GoneArtifact } from "../db/artifacts";
 import {
@@ -1239,6 +1241,32 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     }
     wordsKept.set(row.id, { at, words });
     return words;
+  };
+
+  /**
+   * The question an agent's reply on a pin carries (`comment_reply`'s
+   * `question`), read as `ask` takes it (ask-fields.ts) for its `asker`:
+   * undefined for a reply that asks nothing, or why it can't be asked.
+   */
+  const replyQuestion = async (
+    asker: InstanceRow | undefined,
+    given: unknown
+  ) => {
+    if (given === undefined || !asker) {
+      return;
+    }
+    const read = QUESTION_SHAPE.safeParse(given);
+    if (!read.success) {
+      return problem(422, {
+        code: "artifact-shape",
+        detail: `The reply's question doesn't read as ask takes it, so nothing was sent: ${z.prettifyError(read.error)}`,
+      });
+    }
+    const question = questionInput(read.data);
+    const unread = await deps.questionUnread(asker, question.questions);
+    return unread
+      ? problem(422, { code: "artifact-shape", detail: unread })
+      : question;
   };
 
   /**
@@ -8211,21 +8239,22 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         });
       }
       const { nearOf } = checked;
-      const { blocks, meanwhile, task } = asked;
+      const { task, waits } = asked;
       const question = deps.elementQuestion(instance, {
         kind: "question",
         questions: asked.questions.map((one) => ({
           question: one.question,
           header: one.header,
+          kind: "look",
           multiSelect: false,
           options: one.options.map((option) => ({
             label: option.label,
-            description: option.description ?? "",
-            ...(option.recommended ? { recommended: true } : {}),
+            ...(option.next ? { next: option.next } : {}),
           })),
+          ...(one.recommend ? { recommend: one.recommend } : {}),
         })),
-        blocks,
-        ...(blocks ? { waiting: asked.waiting } : { meanwhile }),
+        blocks: stops(waits),
+        waits,
         ...(task ? { task } : {}),
         on: {
           artifact: row.id,
@@ -8257,12 +8286,17 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
      * does, and the entry names it. Any other reply is a reply: it stays on
      * the page and waits on nobody.
      */
-    commentReply: (
+    commentReply: async (
       instanceId: string,
       pinId: string,
-      reply: { files?: string[]; question?: QuestionInput; text: string }
+      reply: { files?: string[]; question?: unknown; text: string }
     ) => {
-      const { files, question, text } = reply;
+      const { files, text } = reply;
+      const asker = deps.instance(instanceId);
+      const question = await replyQuestion(asker, reply.question);
+      if (question instanceof ElysiaStatus) {
+        return question;
+      }
       const found = pinIn(instanceId, pinId);
       if (found instanceof ElysiaStatus) {
         return found;
@@ -8283,7 +8317,6 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           detail: commentsFull(heldBytes, COMMENT_LIMITS.bytes, "reply"),
         });
       }
-      const asker = deps.instance(instanceId);
       const asked =
         question && asker
           ? deps.pinQuestion(asker, {

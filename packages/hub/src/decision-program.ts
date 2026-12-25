@@ -411,6 +411,23 @@ const elementsNamed = (value: unknown, name: string): ElementNode[] => {
 };
 
 /**
+ * Each Option that sets `cost` or `builds`, the parts an option had before
+ * 2026-12-25: an older page still reads (core decisions.ts
+ * `nextOfOption`), and a new program says them in `next`.
+ */
+const retiredProblems = (root: ElementNode | null): string[] =>
+  elementsNamed(root, "Option").flatMap(({ props }) => {
+    const set = (["cost", "builds"] as const).filter(
+      (part) => typeof props[part] === "string" && props[part].trim()
+    );
+    return set.length === 0
+      ? []
+      : [
+          `Option "${String(props.id)}" sets ${set.map((part) => `\`${part}\``).join(" and ")}, which an option no longer has: say what happens next, its downside included, in \`next\`, and pass null in their places.`,
+        ];
+  });
+
+/**
  * A Dials piece's controls the panel doesn't draw (core dial-config.ts,
  * the same reading the page draws it with): each named, by its panel, its
  * path and its kind, never dropped from the panel unsaid.
@@ -773,6 +790,7 @@ const checkProgram = (
   const whole = wholeArtifacts(program, read, artifact);
   const ids = [
     ...idProblems(read, kinds),
+    ...retiredProblems(result.root),
     ...lookProblems(result.root),
     ...dialsProblems(result.root),
     ...whole.problems,

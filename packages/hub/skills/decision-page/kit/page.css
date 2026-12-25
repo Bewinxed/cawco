@@ -366,10 +366,11 @@ a {
   color: var(--color-tx-2);
   line-height: 1.4;
 }
-/* What it costs and what it builds, under what it gets: the meta size. */
-.dp-opt .dp-cost,
-.dp-opt .dp-builds {
+/* The mark of an option that can't be undone, under what happens next:
+   the meta size in the danger ink. */
+.dp-opt .dp-irreversible {
   font-size: var(--text-sm);
+  color: var(--color-danger);
 }
 /* Recommended, first in its option, over the label: the badge (DESIGN.md, Badges, chips and pills), so the option's line under the label reads as
    its reason. */

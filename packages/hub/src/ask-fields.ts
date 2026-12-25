@@ -1,50 +1,94 @@
 /**
  * What a question to the person is asked with, by any tool that asks one:
  * `ask` itself, and `comment_reply`'s `question` for a reply on a pin that
- * needs the person's choice. One shape, so every harness learns from every
- * tool that a question holds its options and whether work waits on it.
+ * needs the person's choice. One shape, the ask card's (core ask-card.ts),
+ * so every harness learns from every tool what a question carries: what
+ * waits on it, what changed since he left, and each question's kind,
+ * picture, recommendation and options. Where it comes from and how long it
+ * has waited are CawCo's, never asked of the agent.
  */
 
-import { type QuestionInput, UserQuestionShape } from "@cawco/core/asks";
+import {
+  type CardQuestion,
+  cardQuestionRefusal,
+  QUESTION_KINDS,
+  SHOWN,
+  stops,
+} from "@cawco/core/ask-card";
+import type { AskedQuestion, QuestionInput } from "@cawco/core/asks";
 import { z } from "zod";
 import { normaliseTaskRef } from "./task-file";
 
-/** An option's `recommended` as every tool that asks takes it, described for the agent. */
-export const QUESTION_OPTION_RECOMMENDED = z
-  .boolean()
+const words = z.string().trim().min(1);
+
+/** A question's recommendation, as every tool that asks takes it. */
+export const QUESTION_RECOMMEND = z
+  .object({
+    option: words.describe("The option's label, exactly."),
+    why: words.describe(
+      "The one reason. The card shows it after the option's label, so it never names the option again."
+    ),
+    doubt: words
+      .optional()
+      .describe(
+        'What you are unsure of that would change it: "I couldn\'t confirm the provider deduplicates."'
+      ),
+  })
   .optional()
   .describe(
-    "true on the one option you recommend, and its label and description never say so."
+    "Your recommendation. The option's own words never say it is recommended."
   );
 
-/** One option as a tool takes it: its `recommended` described for the agent. */
-const OPTION = UserQuestionShape.shape.options.element.extend({
-  recommended: QUESTION_OPTION_RECOMMENDED,
-});
-
-/**
- * One question as a tool takes it: the house shape, its `context` and its
- * options' `recommended` described for the agent, since the person answers
- * from the card alone.
- */
-const QUESTION = UserQuestionShape.extend({
-  options: z.array(OPTION),
-  context: z
-    .string()
-    .trim()
-    .min(1)
+const OPTION = z.object({
+  label: words.describe(
+    'The action, in a few words: "Hold them". It is the answer you read.'
+  ),
+  next: words.describe(
+    'What happens next if they pick it, in one sentence, its downside in it where the options differ: "Finishes today; a customer may be charged twice."'
+  ),
+  irreversible: z
+    .boolean()
     .optional()
     .describe(
-      "Markdown drawn in the question's card above it: everything the person needs to answer it, such as what you found, the figures, links, and what each option means in practice. A long one scrolls over the options, so what decides the answer comes first."
+      "true when picking it can't be undone, or reaches people beyond their machines: the card says so."
     ),
+  shows: SHOWN.optional().describe(
+    "This option drawn, in the same forms: every option of a look question has an image, a video or an artifact; a flow's, its diagram."
+  ),
+});
+
+const QUESTION = z.object({
+  question: words.describe(
+    'The choice and what raised it, in one sentence, the card\'s headline: "What should happen to the 41 invoices stuck half-sent?"'
+  ),
+  kind: z
+    .enum(QUESTION_KINDS)
+    .describe(
+      'What sort of choice it is. "look" is how something looks, moves or sounds, and is judged by seeing it, so every option carries `shows`; "fact" is what only they know; "go-ahead" is a yes to go on; the rest are Who decides\' kinds.'
+    ),
+  shows: SHOWN.optional().describe(
+    "What every option is judged against, shown once above them: a still { image, alt }, a clip { video, alt } for timing or motion (each a file's absolute path on your machine, or a path in the project's folder), a design { artifact, frame } at one story, a small Mermaid { diagram }, or { code }, a command or a diff exactly as it runs or applies."
+  ),
+  recommend: QUESTION_RECOMMEND,
+  options: z
+    .array(OPTION)
+    .describe(
+      "Each an action and what happens next; none when they answer in their own words, which they always can."
+    ),
+  multiSelect: z
+    .boolean()
+    .optional()
+    .describe("true when several may be picked."),
 });
 
 /** A question's fields as values, each read the same by every tool that takes one. */
 const FIELDS = {
+  waits: z.object({
+    stopped: words.optional(),
+    goesOn: words.optional(),
+  }),
+  since: words,
   questions: z.array(QUESTION).min(1),
-  blocks: z.boolean(),
-  waiting: z.string().trim().min(1).optional(),
-  meanwhile: z.string().trim().min(1).optional(),
   task: z
     .string()
     .transform((written, ctx) => {
@@ -63,17 +107,14 @@ const FIELDS = {
 
 /** The fields of a question to the person as `ask` takes them, each described. */
 export const QUESTION_FIELDS = {
+  waits: FIELDS.waits.describe(
+    'What waits on the answer, a sentence each, one or both: `stopped`, what your work holds until it ("The migration to the new queue is stopped."), and `goesOn`, what you carry on with and what you assume meanwhile ("Tests keep running on the old queue."). Name something stopped only when going the wrong way would waste work.'
+  ),
+  since: FIELDS.since.describe(
+    'What brings them back to it, in markdown: what they asked for, then only what you found or what changed since that the answer turns on, with its figures and links. One or two sentences do for most: "You asked for no double charges. Since then 41 invoices turned up stuck half-sent."'
+  ),
   questions: FIELDS.questions.describe(
-    "Related questions asked as one, answered one at a time in a row: each a question, its context, a short header, and its options (label, description, recommended); multiSelect when several may be picked. The card shows one question at a time with its own context, and holds all the person needs to answer it: the background in `context`, what each choice does in its option's description."
-  ),
-  blocks: FIELDS.blocks.describe(
-    "true when going the wrong way would waste work, so it waits on the answer; false when you go ahead meanwhile, saying with what in `meanwhile`."
-  ),
-  waiting: FIELDS.waiting.describe(
-    'With blocks: what is paused until they answer, e.g. "Deleting the /v1 routes and the API docs".'
-  ),
-  meanwhile: FIELDS.meanwhile.describe(
-    'Without blocks: what you go ahead with meanwhile, your assumption, e.g. "Going ahead with 90 days, then 410".'
+    "Related questions asked as one card, answered one at a time in a row."
   ),
   task: FIELDS.task.describe(
     "The task it is about, by id or link; default your own."
@@ -83,22 +124,47 @@ export const QUESTION_FIELDS = {
 /** A question as one object, for a tool whose own description says it takes `ask`'s fields. */
 export const QUESTION_SHAPE = z.object(FIELDS);
 
+/** The fields as given to `ask` or `comment_reply`'s `question`. */
+export type QuestionFields = z.infer<typeof QUESTION_SHAPE>;
+
+/** A given question as the card keeps it (core ask-card.ts `CardQuestion`). */
+const cardQuestion = (given: z.infer<typeof QUESTION>): CardQuestion => ({
+  question: given.question,
+  kind: given.kind,
+  multiSelect: given.multiSelect ?? false,
+  options: given.options.map((option) => ({
+    label: option.label,
+    next: option.next,
+    ...(option.irreversible ? { irreversible: true } : {}),
+    ...(option.shows ? { shows: option.shows } : {}),
+  })),
+  ...(given.shows ? { shows: given.shows } : {}),
+  ...(given.recommend ? { recommend: given.recommend } : {}),
+});
+
+/** The fields given, as the question the hub asks (core asks.ts `QuestionInput`). */
+export const questionInput = (given: QuestionFields): QuestionInput => ({
+  questions: given.questions.map(cardQuestion),
+  blocks: stops(given.waits),
+  waits: given.waits,
+  since: given.since,
+  ...(given.task ? { task: given.task } : {}),
+});
+
 /**
- * Why a question can't be asked as given, in words the agent reads; nothing
- * is asked. Undefined when it may be.
+ * Why a question can't be asked as given, in words the agent reads and
+ * fixes in one retry; nothing is asked. Undefined when it may be.
  */
-export const questionRefusal = (asked: QuestionInput): string | undefined => {
-  const twice = asked.questions.find(
-    (question) =>
-      question.options.filter((option) => option.recommended).length > 1
-  );
-  if (twice) {
-    return `“${twice.question}” recommends more than one option: set \`recommended: true\` on the one you recommend; nothing was asked.`;
+export const questionRefusal = (
+  asked: Pick<AskedQuestion, "on" | "questions" | "waits">
+): string | undefined => {
+  if (!(asked.waits?.stopped || asked.waits?.goesOn)) {
+    return "A question says what waits on its answer in `waits`: `stopped`, what your work holds until it, `goesOn`, what you carry on with, or both. Nothing was asked.";
   }
-  if (asked.blocks && !asked.waiting) {
-    return "A question that blocks work names what is paused in `waiting`; nothing was asked.";
-  }
-  if (!(asked.blocks || asked.meanwhile)) {
-    return "A question work goes on past says what you go ahead with in `meanwhile`; nothing was asked.";
+  for (const question of asked.questions) {
+    const refused = cardQuestionRefusal(question, !!asked.on);
+    if (refused) {
+      return refused;
+    }
   }
 };

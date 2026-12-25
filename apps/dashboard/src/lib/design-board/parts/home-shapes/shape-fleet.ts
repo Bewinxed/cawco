@@ -15,6 +15,7 @@
  * `waiting` sets how many of the seven stand.
  */
 
+import { decisionOption } from "@cawco/core/decisions";
 import type { ParkedCard, ParkedPick } from "@cawco/core/parked";
 import { presentPermission } from "@cawco/core/permission-presentation";
 import { MINUTE_MS } from "@cawco/core/time";
@@ -227,30 +228,24 @@ const ROLLOUT: ParkedCard = {
         id: "idle",
         keycap: 1,
         label: "Install when idle",
-        line: "Each machine installs once no session has run on it for ten minutes.",
-        cost: "A busy machine can stay a build behind for a day.",
-        builds: "Adds an idle check to the updater.",
+        next: "Each machine installs once no session has run on it for ten minutes. A busy machine can stay a build behind for a day.",
         recommended: true,
       },
       {
         id: "ask",
         keycap: 2,
         label: "Ask me first",
-        line: "Each new build waits on Home until you approve it.",
-        cost: "About two more cards a day in Needs you.",
-        builds: "Adds an update card to Needs you.",
+        next: "Each new build waits on Home until you approve it. About two more cards a day in Needs you.",
         recommended: false,
       },
       {
         id: "now",
         keycap: 3,
         label: "Install at once",
-        line: "Each machine restarts its daemon the moment a build lands.",
-        cost: "Running sessions pause for about 20 seconds while it restarts.",
-        builds: "Nothing new; the stable channel works this way today.",
+        next: "Each machine restarts its daemon the moment a build lands. Running sessions pause for about 20 seconds while it restarts.",
         recommended: false,
       },
-    ],
+    ].map(decisionOption),
   },
 };
 

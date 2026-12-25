@@ -12,6 +12,8 @@ import type {
   SharedPiece,
   StackPiece,
 } from "@cawco/core/option-pieces";
+import { askStanceLine } from "@cawco/core/words/ask-lines";
+import { decisionsWords as words } from "@cawco/core/words/decisions";
 
 /** A piece a card or an option shows, as the card's program names it. */
 export type PieceNode =
@@ -27,13 +29,12 @@ export type PieceNode =
 /** An option as the card's program names it. */
 export interface OptionNode {
   props: {
-    builds?: string;
-    cost?: string;
     current?: boolean;
     id: string;
+    irreversible?: boolean;
     label: string;
-    line?: string;
     media?: PieceNode[];
+    next?: string;
     recommended: boolean;
   };
   typeName: "Option";
@@ -73,6 +74,10 @@ export const cardProps = (
   id: card.id,
   question: card.question,
   why: card.why || undefined,
+  doubt: card.doubt,
+  since: card.since,
+  stopped: card.waits?.stopped,
+  goesOn: card.waits?.goesOn,
   multiple: card.multiple,
   media: shared.map(nodeOf),
   options: card.options.map((option): OptionNode => ({
@@ -80,12 +85,41 @@ export const cardProps = (
     props: {
       id: option.id,
       label: option.label,
-      line: option.line || undefined,
-      cost: option.cost || undefined,
-      builds: option.builds,
+      next: option.next || undefined,
       recommended: option.recommended,
       current: option.current,
+      irreversible: option.irreversible,
       media: shows[option.id]?.map(nodeOf),
     },
   })),
 });
+
+/** What parked card `card` says beside its question and its options ({@link cardReads}). */
+export const parkedCardReads = (card: DecisionCard): string[] =>
+  cardReads({ ...card, ...card.waits });
+
+/**
+ * What a card says beside its question and its options, a paragraph each:
+ * what changed since the person left and what waits on the pick, then the
+ * writer's reason and its doubt, after the option it recommends by its
+ * label (`recommended`) where nothing else names it.
+ */
+export const cardReads = (
+  said: {
+    doubt?: string;
+    goesOn?: string;
+    since?: string;
+    stopped?: string;
+    why?: string;
+  },
+  recommended?: string
+): string[] =>
+  [
+    [said.since, askStanceLine(said)],
+    [
+      said.why && recommended ? words.advice(recommended, said.why) : said.why,
+      said.doubt && words.doubt(said.doubt),
+    ],
+  ]
+    .map((lines) => lines.filter(Boolean).join(" "))
+    .filter(Boolean);

@@ -33,6 +33,7 @@
  *   opencode-plugin.ts). A person's Continue opens the new session on it.
  */
 
+import { waitsOf } from "@cawco/core/ask-card";
 import { type AskRecord, askLink, askOutcome } from "@cawco/core/asks";
 import type {
   ContextFill,
@@ -43,6 +44,7 @@ import type { PlanStep, SessionPlan, TaskTodo } from "@cawco/core/plan";
 import { TOOL_ANSWER_CHARS } from "@cawco/core/prompt-budget";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { taskLink, todoLink } from "@cawco/core/references";
+import { askStanceLine } from "@cawco/core/words/ask-lines";
 import { contextWords } from "@cawco/core/words/context";
 import { ElysiaStatus, problem } from "elysia";
 import type { QuestionAnswer } from "./artifacts/questions";
@@ -297,9 +299,8 @@ const askLines = (ask: AskRecord, now: number): string[] => {
       ),
     ];
   }
-  const stance = asked.blocks
-    ? `blocks ${asked.waiting ?? "work"}`
-    : `went ahead with ${asked.meanwhile ?? "work"}`;
+  const waits = askStanceLine(waitsOf(asked));
+  const stance = `${asked.blocks ? "blocks work" : "work goes on"}${waits ? ` (${waits})` : ""}`;
   return [
     `- open, ${stance}, asked ${ago(ask.raisedAt, now)}${ask.routedTo ? ", with your parent" : ""}: ${askLink(ask)} (${about})`,
     ...asked.questions.map(

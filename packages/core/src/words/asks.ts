@@ -20,6 +20,12 @@ export const askWords = {
   goingAhead: "Going ahead…",
   /** A browser ask, as Needs you names its kind. */
   browserAsk: "Browser ask",
+  /** The clip or the design a question shows, as the press that opens it. */
+  openShown: (name: string) => `Open ${name}`,
+  /** A clip with no words of its own, as {@link askWords.openShown} names it. */
+  shownClip: "clip",
+  /** A design with no story named, as {@link askWords.openShown} names it. */
+  shownDesign: "design",
   /** A browser ask's yes, and while it goes. */
   takeOver: "Take over",
   takingOver: "Taking over…",

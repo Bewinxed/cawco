@@ -62,6 +62,7 @@
   import { staggered } from "#lib/platform/motion/curves.svelte.js";
   import { track } from "#lib/platform/track.js";
   import { keepAskDraft, pickDrafts } from "../ask-drafts.svelte";
+  import { parkedCardReads } from "../decisions/host/card-props";
   import {
     type AnswerHeard,
     DECISION_HOST,
@@ -539,15 +540,17 @@
         <!-- A card of words' reason, read beside its question and options where
              the composer is a desk's width (`ask-columns`); narrower, the
              card says it under its options, as a page's card does. -->
-        <p
+        <div
           bind:this={read}
           data-needs="read"
-          class="hidden @phone/ask:block text-pretty wrap-anywhere text-tx-2 type-body"
+          class="hidden @phone/ask:flex flex-col gap-items text-pretty wrap-anywhere text-tx-2 type-body"
           data-ask-read
           data-slot="why"
         >
-          {item.card.why}
-        </p>
+          {#each parkedCardReads(item.card) as said, place (place)}
+            <p>{said}</p>
+          {/each}
+        </div>
       {/if}
       <div
         bind:this={answerPart}

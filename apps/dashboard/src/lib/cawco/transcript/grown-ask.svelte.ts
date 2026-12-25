@@ -30,6 +30,7 @@ import type { PermissionResult } from "@cawco/core/session-messages";
 import { type Snippet, tick, untrack } from "svelte";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
 import { track } from "#lib/platform/track.js";
+import { parkedCardReads } from "../decisions/host/card-props";
 import type { AnswerHeard, HeardWidths } from "../decisions/host/page.svelte";
 import type { RowDrawn } from "../decisions/host/row-drawn";
 import {
@@ -141,7 +142,9 @@ export const questionReads = (
 
 /** A pick has something to read beside its answer: the reason of a card of words (ParkedPrompt `reads`). A card that shows something gives it the width, its reason under the options as on its page. */
 export const parkedReads = (item: ParkedItem): boolean =>
-  item.kind === "card" && !!item.card.why && !cardDraws(item);
+  item.kind === "card" &&
+  parkedCardReads(item.card).length > 0 &&
+  !cardDraws(item);
 
 /**
  * The ask has something to read beside its answer as it first stands (its
