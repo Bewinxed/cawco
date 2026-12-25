@@ -28,6 +28,7 @@ import {
   answering,
   executors,
   inBoundaries,
+  isExecServer,
   KILL_WAIT_MS,
   WORK_GRACE_MS,
   workProcesses,
@@ -176,6 +177,40 @@ const workOf = async (
 };
 
 /**
+ * What a Codex session's commands run through, of the work `work`: its
+ * exec-server and that one's executor (processes.ts `isExecServer`), the
+ * shells above it, and what copies their streams, which share a group with
+ * one of them. The commands below it lead groups of their own.
+ */
+const execServers = (
+  rows: ReadonlyMap<number, ProcessLineage>,
+  lines: readonly { command: string; pid: number }[],
+  work: ReadonlySet<number>
+): Set<number> => {
+  const held = new Set(
+    lines
+      .filter((line) => work.has(line.pid) && isExecServer(line.command))
+      .map((line) => line.pid)
+  );
+  for (const pid of [...held]) {
+    for (
+      let above = rows.get(pid)?.ppid;
+      above !== undefined && work.has(above);
+      above = rows.get(above)?.ppid
+    ) {
+      held.add(above);
+    }
+  }
+  const groups = new Set([...held].map((pid) => rows.get(pid)?.pgid));
+  for (const row of rows.values()) {
+    if (held.has(row.ppid) && groups.has(row.pgid)) {
+      held.add(row.pid);
+    }
+  }
+  return held;
+};
+
+/**
  * Every process of the work of each delegation workspace on this machine,
  * or of the workspaces `only` names, the boundary's own reading of it
  * (processes.ts `busyOld`): on Linux everything that descends from a generation's
@@ -185,8 +220,11 @@ const workOf = async (
  * to the workspace's name and every executor on its way in, but its runners,
  * their plumbing and the agent's own commands ({@link agentWork}). A place
  * (a person's own folder) is left out: its sessions are the person's own.
+ * `goesOn`: the session goes on, so what its harness runs its commands
+ * through is none of it ({@link execServers}).
  */
 const workers = async (
+  goesOn: boolean,
   only?: readonly string[]
 ): Promise<{
   rows: ReadonlyMap<number, ProcessLineage>;
@@ -211,10 +249,11 @@ const workers = async (
       await Promise.all(ids.map((id) => workOf(id, seen, rows, lines, bounded)))
     ).flat()
   );
+  const spared = goesOn ? execServers(rows, lines, work) : undefined;
   const found = new Map<number, Worker>();
   for (const pid of work) {
     const row = rows.get(pid);
-    if (row && pid !== process.pid) {
+    if (row && pid !== process.pid && !spared?.has(pid)) {
       found.set(pid, row);
     }
   }
@@ -236,9 +275,10 @@ const workers = async (
  * the hub (a landing's push), is not this session's.
  */
 const sessionWork = async (
-  instanceIds: readonly string[]
+  instanceIds: readonly string[],
+  goesOn: boolean
 ): Promise<Worker[]> => {
-  const { work } = await workers();
+  const { work } = await workers(goesOn);
   const marks = instanceIds.map((id) => `${CAWCO_ENV.instanceId}=${id}`);
   const named = await Promise.all(
     [...work.keys()].map(async (pid) => ({
@@ -286,9 +326,10 @@ const sessionWork = async (
  */
 const workspaceWork = async (
   instanceIds: readonly string[],
-  workspace: string
+  workspace: string,
+  goesOn: boolean
 ): Promise<{ agents: number[]; later: Worker[]; now: Worker[] }> => {
-  const { rows, work } = await workers([workspace]);
+  const { rows, work } = await workers(goesOn, [workspace]);
   // Read after the process table: every executor of the agent's it holds is here.
   const agents = [...(agentExecutors.get(workspace) ?? [])].filter((pid) =>
     rows.has(pid)
@@ -334,13 +375,14 @@ const AGENT_LOOK_MS = 200;
  */
 const endWorkspaceWork = Effect.fnUntraced(function* (
   instanceIds: readonly string[],
-  workspace: string
+  workspace: string,
+  goesOn: boolean
 ) {
   const ended = new Set<number>();
   const left = new Set<number>();
   for (;;) {
     const round = yield* endWork(() =>
-      workspaceWork(instanceIds, workspace).then(({ now }) => now)
+      workspaceWork(instanceIds, workspace, goesOn).then(({ now }) => now)
     );
     for (const pid of round.ended) {
       ended.add(pid);
@@ -349,7 +391,7 @@ const endWorkspaceWork = Effect.fnUntraced(function* (
       left.add(pid);
     }
     const { agents, later } = yield* fromPromise(() =>
-      workspaceWork(instanceIds, workspace)
+      workspaceWork(instanceIds, workspace, goesOn)
     );
     if (later.length === 0) {
       return { ended: [...ended], left: [...left] };
@@ -393,6 +435,10 @@ const stillRunning = async (ones: readonly Worker[]): Promise<Worker[]> => {
  * there, what it started meanwhile included, is killed. Answers what was
  * ended and what was still running {@link KILL_WAIT_MS} after the kill.
  *
+ * `interrupted`: the session goes on, so what its harness runs its commands
+ * through stays ({@link execServers}): a Codex session whose exec-server
+ * went with its commands ran none again.
+ *
  * `finished`: the session's work item has ended (the hub's settle of its
  * workspace, session.ts `endFinishedWork`), and on Linux what it left
  * running on the host, outside any boundary, ends too (leak-watch.ts
@@ -403,15 +449,16 @@ const stillRunning = async (ones: readonly Worker[]): Promise<Worker[]> => {
 export const endSessionWork = (
   instanceIds: readonly string[],
   workspace: string | undefined,
-  finished = false
+  why: "finished" | "interrupted" | "moved" | "stopped"
 ): Promise<{ ended: number[]; left: number[] }> => {
+  const goesOn = why === "interrupted";
   // The promise edge of the session's work ended (session.ts).
   if (process.platform !== "darwin") {
     return runPromise(
       endWork(async () => {
         const [inWorkspaces, onHost] = await Promise.all([
-          sessionWork(instanceIds),
-          finished
+          sessionWork(instanceIds, goesOn),
+          why === "finished"
             ? Promise.all(instanceIds.map(leftBehind)).then((found) =>
                 found.flat()
               )
@@ -428,7 +475,7 @@ export const endSessionWork = (
   if (!workspace || workspaceIdKindOf(workspace) === "place") {
     return Promise.resolve({ ended: [], left: [] });
   }
-  return runPromise(endWorkspaceWork(instanceIds, workspace));
+  return runPromise(endWorkspaceWork(instanceIds, workspace, goesOn));
 };
 
 /** {@link endSessionWork}'s ending of the work `read` reads, read again for its kill. */
