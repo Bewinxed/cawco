@@ -3476,7 +3476,7 @@ export const createWorkspaces = ({
     return unconfirmed.length > 0
       ? problem(409, {
           code: "workspace-archive-unconfirmed",
-          detail: `Workspace ${shortId(workspace.id)} stays active: ${unconfirmed.join(" ")} Retry once its machine has ended it.`,
+          detail: `Workspace ${shortId(workspace.id)} stays ${workspace.state}: ${unconfirmed.join(" ")} Retry once its machine has ended it.`,
         })
       : undefined;
   };
