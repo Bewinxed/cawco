@@ -14,7 +14,7 @@
  * (design-revive.ts), and retires again after.
  *
  * What came of one that can't be built is kept ({@link unbuildable}): its
- * code doesn't build any more, tried twice, or its version can't be cut
+ * code doesn't build any more, tried in three passes, or its version can't be cut
  * again. It is not tried again, by this nor by a view of it, which says so
  * instead; its agent working on it builds it as any other. One whose
  * toolchain makes no build keeps its live stage. A design that has
@@ -32,10 +32,10 @@ import { keepUnbuildable, unbuildable } from "./stage-builds-kept";
 const FIRST_MS = 5 * 60_000;
 /** How long between one and the next, so a run of designs that need nothing leaves the hub its other work. Our call. */
 const NEXT_MS = 1000;
-/** How long after a pass that left some waiting (their machine away) the next one runs. Our call. */
-const PASS_MS = 60 * 60_000;
-/** How many times a design's code is tried: a first failure may be the network's, as an install's is. */
-const TRIES = 2;
+/** How long after a pass that left some waiting (their machine away, or a first failure) the next one runs. Our call. */
+const PASS_MS = 30 * 60_000;
+/** How many passes try a design that fails: one failure may be the network's, as an install's is, or a machine's too busy to start its stage in time, and says nothing of its code. */
+const TRIES = 3;
 
 export interface DesignBackfillDeps {
   /** Artifact `id` built as `quiet` (stage-builds.ts). */
@@ -53,11 +53,13 @@ export interface DesignBackfillDeps {
   waiting: () => ArtifactRow[];
 }
 
-/** What one design's turn came to: built or never to be (`done`), its machine away (`later`), or no turn in its machine's line yet (`busy`). */
+/** What one design's turn came to: built or never to be (`done`), its machine away or a first failure (`later`), or no turn in its machine's line yet (`busy`). */
 type Turn = "busy" | "done" | "later";
 
 export const createDesignBackfill = (deps: DesignBackfillDeps): void => {
   const { lifetime } = deps;
+  /** How often each design failed so far. */
+  const failures = new Map<string, number>();
 
   /** Design `row`'s workspace, one that retired cut again: what its turn came to where it can't be, null where it stands. */
   const standing = async (row: ArtifactRow): Promise<Turn | null> => {
@@ -75,8 +77,8 @@ export const createDesignBackfill = (deps: DesignBackfillDeps): void => {
     return "done";
   };
 
-  /** Design `id` built, its code tried {@link TRIES} times at most; what can't be is kept so. */
-  const built = async (id: string, tried = 1): Promise<Turn> => {
+  /** Design `id` built; one that failed waits for the next pass, and is kept as what can't be at its {@link TRIES}th failure. */
+  const built = async (id: string): Promise<Turn> => {
     const ran = await deps.build(id);
     if (ran.busy) {
       return "busy";
@@ -91,8 +93,10 @@ export const createDesignBackfill = (deps: DesignBackfillDeps): void => {
       keepUnbuildable(id, { routeless: true });
       return "done";
     }
-    if (tried < TRIES) {
-      return await built(id, tried + 1);
+    const failed = (failures.get(id) ?? 0) + 1;
+    failures.set(id, failed);
+    if (failed < TRIES) {
+      return "later";
     }
     console.info(
       `[design backfill] ${shortId(id)} doesn't build, so it stays as it is: ${ran.fault}`
