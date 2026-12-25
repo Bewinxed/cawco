@@ -384,17 +384,21 @@ export function ruleInScope(scope: RuleScope, facts: RuleFacts): boolean {
 }
 
 /** The words a rule's message opens with, for the session that reads it. */
-const ruleLine = (name: string): string => `[Rule: ${name}]\n\n`;
+export const ruleLine = (name: string): string =>
+  `[Rule: ${name} — a fleet rule's automatic reply, not the user]`;
+
+/** {@link ruleLine} as it was written before it said who sent it: stored transcripts hold it. */
+const bareRuleLine = (name: string): string => `[Rule: ${name}]`;
 
 /**
  * What every message a rule sends opens with: its tag (injected.ts
- * `markerTag`), then `[Rule: <name>]` and a blank line. Storage strips a
+ * `markerTag`), then {@link ruleLine} and a blank line. Storage strips a
  * message's origin, so this is what lets a transcript read back off disk
  * render the message as the rule that sent it rather than as the reader's
  * own turn. Hub and dashboard share it.
  */
 export const ruleMarker = (name: string): string =>
-  `${markerTag("rule", { name })}${ruleLine(name)}`;
+  `${markerTag("rule", { name })}${ruleLine(name)}\n\n`;
 
 /**
  * A rule message read back into its rule's name and the reply itself, off
@@ -408,12 +412,8 @@ export function parseRuleMarker(
     return null;
   }
   const name = tag.fields.name ?? "";
-  const line = ruleLine(name).trimEnd();
-  return {
-    name,
-    body: (tag.rest.startsWith(line)
-      ? tag.rest.slice(line.length)
-      : tag.rest
-    ).trim(),
-  };
+  const line = [ruleLine(name), bareRuleLine(name)].find((one) =>
+    tag.rest.startsWith(one)
+  );
+  return { name, body: tag.rest.slice(line?.length ?? 0).trim() };
 }

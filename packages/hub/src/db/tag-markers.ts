@@ -104,12 +104,13 @@ const tagged = (text: string): string | null => {
 /**
  * A stored send with its first text rewritten by `rewrite`; null when it has
  * no text, or `rewrite` leaves it as it is (null). The one walk every
- * once-step over the stored sends' words takes (db `migrateSendsOnce`).
+ * once-step over the stored sends' words takes (db `migrateSendsOnce`), and
+ * a send as it goes (sends.ts `saidByCawCo`).
  */
-export const rewriteSendText = (
-  body: NeutralUserMessage,
+export const rewriteSendText = <M extends NeutralUserMessage>(
+  body: M,
   rewrite: (text: string) => string | null
-): NeutralUserMessage | null => {
+): M | null => {
   const { content } = body.message;
   if (typeof content === "string") {
     const text = rewrite(content);

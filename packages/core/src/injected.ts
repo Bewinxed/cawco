@@ -164,6 +164,17 @@ export const contextLines = (
 ): string =>
   `[CawCo] ${project}: ${trigger}.\nFor how to handle a ${kind}, use the ${skill} skill.`;
 
+/**
+ * CawCo's own word to a session as the session reads it, saying it is
+ * CawCo's: `[CawCo]` before `text`, unless a marker's tag or that opening is
+ * there already, or it is a harness's command (`/compact`), which must stand
+ * first.
+ */
+export const fromCawCo = (text: string): string =>
+  text.startsWith("[CawCo]") || text.startsWith("/") || readMarkerTag(text)
+    ? text
+    : `[CawCo] ${text}`;
+
 /** {@link contextLines} at the start of a send, with the blank line after them. */
 const CONTEXT = /^\[CawCo\] [^\n]+\nFor how to handle an? [^\n]+ skill\.\s*/u;
 

@@ -3627,7 +3627,7 @@ const MARKER_TEXTS: readonly [string, Record<string, string>][] = [
     { kind: "peer", name: "Fix tray", fromSession: SHORT },
   ],
   [
-    `${markerTag("rule", { name: "no-force-push" })}[Rule: no-force-push]\n\nNever force-push main.`,
+    `${markerTag("rule", { name: "no-force-push" })}[Rule: no-force-push — a fleet rule's automatic reply, not the user]\n\nNever force-push main.`,
     { kind: "system", name: "rule:no-force-push" },
   ],
   [

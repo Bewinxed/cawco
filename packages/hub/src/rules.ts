@@ -4,6 +4,7 @@ import type { Rule, RuleFacts, RuleTiming } from "@cawco/core/rules";
 import {
   RULE_FIRE_CEILING,
   ruleInScope,
+  ruleLine,
   ruleMarker,
   ruleMatches,
 } from "@cawco/core/rules";
@@ -531,7 +532,7 @@ export class RuleEngine {
               uuid: crypto.randomUUID(),
               message: {
                 role: "user",
-                content: rulesWords.wentQuiet(rule.name, RULE_FIRE_CEILING),
+                content: `${ruleMarker(rule.name)}${rulesWords.wentQuiet(rule.name, RULE_FIRE_CEILING)}`,
               },
               parent_tool_use_id: null,
               origin: { kind: "system", name: `rule:${rule.name}` },
@@ -587,7 +588,7 @@ export class RuleEngine {
  */
 function withoutOwnWords(rule: Rule, text: string): string {
   let cleaned = text;
-  const header = `[cawco rule — ${rule.name}]`;
+  const header = ruleLine(rule.name);
   if (cleaned.includes(header)) {
     cleaned = cleaned.split(header).join(" ");
   }

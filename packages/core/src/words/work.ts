@@ -312,7 +312,7 @@ export const workWords = {
    * `output` what it printed.
    */
   commandEnded: (command: string | null | undefined, output: string) =>
-    `A command you ran in the background has ended${command ? `: ${command}` : "."}\n\n${output}`,
+    `[CawCo] A command you ran in the background has ended${command ? `: ${command}` : "."}\n\n${output}`,
   /** Why an item is blocked: its delegate type was deleted (hub work-items.ts `blockIfMissing`). */
   missingType: (name: string) =>
     `Its delegate type “${name}” was deleted, so its session isn't started again without it. Put the type back, or stop the item.`,

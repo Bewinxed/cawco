@@ -16,6 +16,7 @@ import {
   ACT_ORIGIN,
   ASK_TOLD_ORIGIN,
   COMPACTION_ORIGIN,
+  CONTINUATION_ORIGIN,
   PLAN_ORIGIN,
 } from "@cawco/core/harness/kinds";
 import { traitsOf } from "@cawco/core/harness/traits";
@@ -25,6 +26,7 @@ import type {
   RoomSaid,
 } from "@cawco/core/injected";
 import {
+  fromCawCo,
   presenceLine,
   remindedContent,
   undeliveredNotice,
@@ -60,6 +62,7 @@ import type { DbShape } from "./db";
 import type { PublicInstanceRow } from "./db/instances";
 import { keptSend, type SentMessageRow } from "./db/sends";
 import type { SendHold, StoredSendRefusal } from "./db/stored-types";
+import { rewriteSendText } from "./db/tag-markers";
 import type { TurnChoice } from "./decide";
 import { folderMoveHold } from "./folder-move-holds";
 import type { Unstored } from "./hub-shapes";
@@ -2609,6 +2612,29 @@ export const createSends = (ctx: SendsContext) => {
     );
   };
 
+  /**
+   * The hub's own word opens by saying so ({@link fromCawCo}): it reaches the
+   * session in the user's role, and one that opened as plain words read as
+   * the person's. Their own acts, and the opening of the conversation their
+   * Continue started, go as they are written.
+   */
+  const saidByCawCo = (envelope: HubEnvelope<"send">): void => {
+    const { message } = envelope.payload;
+    const { origin } = message;
+    if (
+      isKeepAlive(message) ||
+      origin.kind !== "system" ||
+      byPerson(origin) ||
+      origin.name === CONTINUATION_ORIGIN
+    ) {
+      return;
+    }
+    const opened = rewriteSendText(message, fromCawCo);
+    if (opened) {
+      envelope.payload = { ...envelope.payload, message: opened };
+    }
+  };
+
   /** {@link deliverSend}'s session path: the message into the session itself. */
   const deliverToSession = (
     envelope: HubEnvelope<"send">,
@@ -2617,6 +2643,7 @@ export const createSends = (ctx: SendsContext) => {
   ) => {
     // The hub's own word is priced before anything reads the message.
     pricedHubTurn(envelope);
+    saidByCawCo(envelope);
     const { instanceId, message } = envelope.payload;
     const { machineId } = envelope;
     const keepAlive = isKeepAlive(message);
