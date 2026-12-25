@@ -4,15 +4,17 @@
  */
 
 import { readdir, readFile, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   MEMBERSHIP_PREFIX,
   membershipName,
 } from "@cawco/core/boundary-membership";
+import { RUNNER_NAME } from "@cawco/core/boundary-nesting";
 import { BEAT_MS } from "@cawco/core/bounded";
 import { workspacesDir } from "@cawco/core/paths/workspace";
 import {
   commandLine as commandLineOf,
+  processArgs,
   processLineage,
   seatbeltLetsLookUp,
 } from "@cawco/core/process-identity";
@@ -27,6 +29,7 @@ import {
   readHeld,
   readPlace,
   readRetiring,
+  roOf,
   STOP_TIMEOUT_MS,
   stateDir,
 } from "./state";
@@ -114,6 +117,9 @@ const belowRunner = (
     .map((one) => one.pid)
     .filter((pid) => pid !== runner);
 
+/** A runner's FIFO by its file's name (state.ts `fifoOf`), its generation the group. */
+const RUNNER_FIFO = /^runner-(.+)\.fifo$/u;
+
 /** How many times {@link killReading} reads and kills before it stops: enough for a process forked between a reading and its kill. */
 const KILL_PASSES = 5;
 
@@ -140,9 +146,43 @@ const killReading = async (
   return [...killed];
 };
 
-/** SIGKILLs everything below runner `runner` ({@link belowRunner}, {@link killReading}), which its caller ends next. */
-export const killBelowRunner = async (runner: number): Promise<void> => {
-  await killReading(async () => belowRunner(await processLineage(), runner));
+/**
+ * Inside another boundary (outer.ts): SIGKILLs the runners of workspace `id`'s
+ * generations `of` picks, everything below each first ({@link belowRunner},
+ * {@link killReading}): with its runner gone, what it started would go to the
+ * outer sandbox's init, where nothing tells whose it was. Each is known by
+ * its own arguments, its FIFO among them, whether or not a keeper still holds
+ * it: one whose keeper was killed outright runs on, held by none.
+ */
+export const killBareRunners = async (
+  id: string,
+  of: (gen: string) => boolean
+): Promise<void> => {
+  const rows = await processLineage();
+  const named = await Promise.all(
+    rows.map(async (row) => {
+      const [name, fifo = ""] =
+        (await processArgs(row.pid))?.argv.slice(-2) ?? [];
+      const gen =
+        name === RUNNER_NAME && dirname(fifo) === roOf(id)
+          ? RUNNER_FIFO.exec(basename(fifo))?.[1]
+          : undefined;
+      return gen !== undefined && of(gen) ? [row] : [];
+    })
+  );
+  const own = new Set(named.flat().map((row) => row.pid));
+  // A request's subshell is a fork of its runner, with the same arguments, and goes as what is below it.
+  const runners = named
+    .flat()
+    .filter((row) => !own.has(row.ppid))
+    .map((row) => row.pid);
+  await killReading(async () => {
+    const seen = await processLineage();
+    return runners.flatMap((runner) => belowRunner(seen, runner));
+  });
+  for (const runner of runners) {
+    signalPid(listedPid(runner), "SIGKILL");
+  }
 };
 
 /**

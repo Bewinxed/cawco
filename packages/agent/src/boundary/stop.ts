@@ -35,7 +35,7 @@ import {
   forgetHeld,
 } from "./holding";
 import { walls } from "./outer";
-import { executors, killAnswering, killBelowRunner } from "./processes";
+import { executors, killAnswering, killBareRunners } from "./processes";
 import { srtTmpOf } from "./runner";
 import { endMembers, goneWithin, isBwrap } from "./sandboxes";
 import { forgetRetiring, forgetStale, forgetStubbed } from "./staleness";
@@ -108,14 +108,19 @@ const HOST_STOP_MS = 3000;
  * before srt goes with the `unshare` sessiond holds (`--kill-child`). macOS:
  * the runner, then everything that answers to its generation's name, which
  * outlives the runner there ({@link killAnswering}). Inside another boundary
- * (outer.ts): everything below its runner first, as no namespace of its own
- * ends it, then the runner, its keeper ending what carries its tree mark. On
- * whichever keeper holds it: the current one, or a retiring one.
+ * (outer.ts): everything below its runner, as no namespace of its own ends
+ * it, then the runner ({@link killBareRunners}), whose keeper ends what else
+ * carries its tree mark. On whichever keeper holds it: the current one, or a
+ * retiring one.
  */
 export const stopBoundary = async (
   id: string,
   held: Pick<Held, "gen">
 ): Promise<void> => {
+  if (walls() === "outer") {
+    await killBareRunners(id, (gen) => gen === held.gen);
+    return;
+  }
   const procId = boundaryProcId(id, held.gen);
   const place = await readPlace(id, held.gen);
   if (place && (await isBwrap(place.outer))) {
@@ -134,9 +139,6 @@ export const stopBoundary = async (
   }
   const left = await heldProc(procId);
   if (left) {
-    if (walls() === "outer") {
-      await killBelowRunner(left.pid);
-    }
     await left.client.signal(procId, "SIGKILL");
   }
   await killAnswering(membershipName(id, held.gen));
