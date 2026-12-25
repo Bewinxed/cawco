@@ -130,6 +130,8 @@ export interface Literal {
 export interface Open {
   file: string;
   line: number;
+  /** Set where a function that puts classes together stopped the walk ({@link Walk.mergeUnproven}): any class passed through it is its own to keep or drop. */
+  merger?: true;
   /** What the class comes from, for the person, where the binding that stopped the walk says it (Astro's `Astro.props`). */
   said?: string;
   text: string;
@@ -616,7 +618,13 @@ class Walk {
     }
   }
 
-  open(node: Node | null, ctx: Ctx, why: string, said?: string): void {
+  open(
+    node: Node | null,
+    ctx: Ctx,
+    why: string,
+    said?: string,
+    merger = false
+  ): void {
     const { code } = ctx.scope;
     this.opens.push({
       ...(node
@@ -628,6 +636,7 @@ class Walk {
           }
         : { file: code.file, line: 0, text: "", why }),
       ...(said ? { said } : {}),
+      ...(merger ? { merger } : {}),
     });
   }
 
@@ -641,7 +650,7 @@ class Walk {
         (one) => one.file === code.file && one.line === line && one.why === why
       )
     ) {
-      this.open(at, ctx, why, words.mergeUnproven(name));
+      this.open(at, ctx, why, words.mergeUnproven(name), true);
     }
   }
 

@@ -108,6 +108,7 @@ import {
   settersOf,
 } from "./setter/setters";
 import { isProjectUtility, type UtilitySetter } from "./setter/utility";
+import type { Open } from "./setter/walk";
 import {
   componentOf,
   declarationsFor,
@@ -140,6 +141,7 @@ import {
   textOf,
 } from "./source";
 import { stepCheck } from "./step-check";
+import { placedStamp } from "./svelte-place";
 import {
   cssOfMany,
   overridden,
@@ -214,7 +216,7 @@ interface Ctx {
   /** Each winner's setter answers, by its chain's links (null for a link no rule sets): the class path's one source of where a class is written. */
   answers: Map<TuneWinner, (SetterAnswer | null)[]>;
   ask: TuneAsk;
-  /** The ask as the page sent it: its Vue use sites as the page named them, before any was placed or left out (./vue-uses.ts). */
+  /** The ask as the page sent it: its places as the page named them, before any was put right or left out ({@link askPlaced}). */
   asked: TuneAsk;
   css: CssParse;
   host: TuneHost;
@@ -2490,10 +2492,7 @@ const heldPart = (part: Part): Part => {
 };
 
 /** Where the walk stopped, in one line: what the class comes from where the file says (Astro's props), the code it couldn't follow, or, where it stopped at no code of the file's (a Vue root's fallthrough), why. */
-function openSaid(
-  open: { said?: string; text: string; why: string },
-  at: string
-): string {
+function openSaid(open: Open, at: string): string {
   if (open.said) {
     return words.stopped(at, open.said);
   }
@@ -2530,6 +2529,22 @@ function libraryUnplaced(
   return words.drawnBy(library, use.line > 0 ? `${file}:${use.line}` : file);
 }
 
+/** Where the walk stopped, as a refusal names it: the first place's code and line. */
+const stoppedAt = (root: string, open: Open): string =>
+  openSaid(
+    open,
+    open.line > 0
+      ? `${fromRoot(root, open.file)}:${open.line}`
+      : fromRoot(root, open.file)
+  );
+
+/** Each place the walk stopped at, as the agent's brief lists it. */
+const openCandidates = (root: string, opens: readonly Open[]): string[] =>
+  opens.map(
+    (one) =>
+      `\`${one.text}\` at ${fromRoot(root, one.file)}:${one.line} (${one.why})`
+  );
+
 /** Why no setter is proven, as a refusal carrying every candidate for the agent's brief. */
 function notProven(part: Part): Refused {
   const { answer, ctx, setter } = part;
@@ -2551,18 +2566,10 @@ function notProven(part: Part): Refused {
       (one) =>
         `\`${one.token.name}\` at ${fromRoot(root, one.file)}:${one.line}`
     ),
-    ...answer.opens.map(
-      (one) =>
-        `\`${one.text}\` at ${fromRoot(root, one.file)}:${one.line} (${one.why})`
-    ),
+    ...openCandidates(root, answer.opens),
   ];
   const said = open
-    ? openSaid(
-        open,
-        open.line > 0
-          ? `${fromRoot(root, open.file)}:${open.line}`
-          : fromRoot(root, open.file)
-      )
+    ? stoppedAt(root, open)
     : (libraryUnplaced(ctx, setter.owner, answer.reason) ??
       `${answer.said.charAt(0).toUpperCase()}${answer.said.slice(1)}.`);
   return new Refused({
@@ -4421,7 +4428,16 @@ function attributeSpot(
 function lineSpot(
   part: Part,
   line: LineFacts
-): { code: Code; merges: boolean | null; spot: Spot; tag: Node } {
+): {
+  code: Code;
+  merges: boolean | null;
+  /** Whether the tag is the element's own, rather than a use site's. */
+  own: boolean;
+  /** Whether what the class goes in through merges it with the element's others, whatever sets the part's value; null where the walk can't tell. */
+  passes: boolean | null;
+  spot: Spot;
+  tag: Node;
+} {
   const { ctx, answer } = part;
   const literal = answer?.kind === "literal" ? answer : null;
   const [use] = line.props;
@@ -4455,6 +4471,8 @@ function lineSpot(
       tag,
       spot: attributeSpot(part, code, tag, use.key, use.calls),
       merges: literal?.lineMerges.props[0] ?? null,
+      own: false,
+      passes: literal?.lineMerges.props[0] ?? null,
     };
   }
   const code = ctx.reader.read(line.file);
@@ -4477,6 +4495,8 @@ function lineSpot(
     tag,
     spot,
     merges: spot.merges === false ? false : (literal?.lineMerges.call ?? known),
+    own: line.own,
+    passes: spot.merges,
   };
 }
 
@@ -4581,6 +4601,32 @@ const droppedBy = (
     ? { dropped: part.setter.token }
     : {};
 
+/**
+ * Refuses a class added on the line where the walk stopped on its way to the
+ * element: what it gives there is the walk's to tell, so This line says what
+ * Every use says. For a value whose class the walk looked for, that is
+ * wherever it stopped; for any other, a function that puts the element's
+ * classes together and whose merging isn't in its code, which each class
+ * added passes through too.
+ */
+function linePasses(part: Part, line: LineFacts): void {
+  const { answer, ctx } = part;
+  if (answer?.kind === "not-proven" && answer.opens.length > 0) {
+    throw notProven(part);
+  }
+  const [merger] = answer?.kind === "literal" ? [] : line.mergers;
+  if (merger) {
+    const { root } = ctx.host;
+    throw new Refused({
+      code: "open",
+      words: stoppedAt(root, merger),
+      offers: ["pin"],
+      pin: "",
+      candidates: openCandidates(root, line.mergers),
+    });
+  }
+}
+
 /** A class added on the element's own line (plan 3.5), its steps `keys`: placed by the setter core's line facts, proven to win over the setter where the list joins rather than merges. */
 function lineSource(part: Part, keys: Record<string, string>): TuneSource {
   lineHolds(part);
@@ -4598,14 +4644,9 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
   if (Object.keys(keys).length === 0) {
     throw refused(part, "no-utility", noUtilityWords(part), "every");
   }
-  const { code, merges, spot, tag } = lineSpot(part, line);
-  // The line's class goes in where the walk stopped (a function whose merging isn't in its code): what a class added there gives the element is the walk's to tell, so This line says what Every use says.
-  if (
-    merges === null &&
-    part.answer?.kind === "not-proven" &&
-    part.answer.opens.length > 0
-  ) {
-    throw notProven(part);
+  const { code, merges, own, passes, spot, tag } = lineSpot(part, line);
+  if (passes === null) {
+    linePasses(part, line);
   }
   const end = spot.end ?? spot.at;
   const anchorEnd = Math.min(tag.end, tag.start + 4000);
@@ -4636,27 +4677,24 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
     throw refused(part, "joined", words.joined(stays), "every");
   }
   const written: Part = { ...part, ...droppedBy(part, merges) };
-  const atUse = code.file !== fileOf(ctx.host.root, ctx.ask.stamp.file);
-  const stamp: TuneStamp = atUse
-    ? {
-        file: fromRoot(ctx.host.root, code.file),
-        line: lineAt(code.text, tag.start),
-        column: columnAt(code.text, tag.start),
-      }
-    : ctx.ask.stamp;
+  const file = fromRoot(ctx.host.root, code.file);
   return {
     at: placeOf(ctx.host.root, code.file, code.text, tag.start),
     set: "",
-    reach: atUse
-      ? {
+    reach: own
+      ? { kind: "stamp", stamp: ctx.ask.stamp, signature: [] }
+      : {
           kind: "call",
-          call: stamp,
+          call: {
+            file,
+            line: lineAt(code.text, tag.start),
+            column: columnAt(code.text, tag.start),
+          },
           stamp: ctx.ask.stamp,
           signature: [],
           literal: useLiteral(code, tag, line.key),
-        }
-      : { kind: "stamp", stamp, signature: [] },
-    files: [stamp.file],
+        },
+    files: [file],
     note: null,
     covers: part.covers,
     beaten: null,
@@ -5804,34 +5842,31 @@ async function answersOf(
   return { answers, line };
 }
 
-/** `ask` with each Vue use site the page named by its file alone placed at its tag, or left out (./vue-uses.ts). */
-async function vuePlaced(
+/** `ask` with each place the page couldn't name rightly put right: a Vue use site named by its file alone placed at its tag, or left out (./vue-uses.ts), and an element Svelte names by another component's file placed in its own (./svelte-place.ts). */
+async function askPlaced(
   root: string,
   ask: TuneAsk,
   reader: Reader
 ): Promise<TuneAsk> {
+  /** The element asked of, or one that holds or bears a link of its chain. */
+  const righted = async <T extends Pick<TuneAsk, "calls" | "stamp">>(
+    one: T
+  ): Promise<T> => ({
+    ...one,
+    calls: await placedVueCalls(root, one.calls, reader),
+    stamp: placedStamp(root, one.stamp, one.calls, reader),
+  });
   return {
-    ...ask,
-    calls: await placedVueCalls(root, ask.calls, reader),
+    ...(await righted(ask)),
     winners: await Promise.all(
       ask.winners.map(async (winner) => ({
         ...winner,
         chain: await Promise.all(
-          winner.chain.map(async (link) =>
-            link.holder
-              ? {
-                  ...link,
-                  holder: {
-                    ...link.holder,
-                    calls: await placedVueCalls(
-                      root,
-                      link.holder.calls,
-                      reader
-                    ),
-                  },
-                }
-              : link
-          )
+          winner.chain.map(async (link) => ({
+            ...link,
+            ...(link.holder ? { holder: await righted(link.holder) } : {}),
+            ...(link.bearer ? { bearer: await righted(link.bearer) } : {}),
+          }))
         ),
       }))
     ),
@@ -5856,7 +5891,7 @@ export async function traced(
     },
     resolve: host.resolve,
   };
-  const ask = await vuePlaced(host.root, asked, reader);
+  const ask = await askPlaced(host.root, asked, reader);
   const tw = await tailwindOf(host, ask);
   // Tailwind v3 meets a class by its config's `content`, which no compile is handed.
   const pipeline = tw && !isTailwind3(host.root) ? host.pipeline() : null;
