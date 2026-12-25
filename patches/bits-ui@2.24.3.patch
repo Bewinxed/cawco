@@ -1,5 +1,5 @@
 diff --git a/dist/bits/menu/menu.svelte.js b/dist/bits/menu/menu.svelte.js
-index 9d330880a614443152a110731c36ed9c5944adec..010d261495df33caf9a7273801c98ece0fd47c16 100644
+index 0c2068a4ff9cd8ab5f0b15c80a11f5d9f52a5660..ddfc318722a500047c910f7e70b6c311b83023af 100644
 --- a/dist/bits/menu/menu.svelte.js
 +++ b/dist/bits/menu/menu.svelte.js
 @@ -1,5 +1,6 @@
@@ -10,11 +10,14 @@ index 9d330880a614443152a110731c36ed9c5944adec..010d261495df33caf9a7273801c98ece
  import { FIRST_LAST_KEYS, LAST_KEYS, SELECTION_KEYS, SUB_OPEN_KEYS, getCheckedState, isMouseEvent, } from "./utils.js";
  import { focusFirst } from "../../internal/focus.js";
  import { CustomEventDispatcher, isEventTargetWithin } from "../../internal/events.js";
-@@ -1544,6 +1545,14 @@ export class DropdownMenuTriggerState {
+@@ -1546,6 +1547,17 @@ export class DropdownMenuTriggerState {
          ...this.attachment,
      }));
  }
-+/** How long a touch or pen press is held still before it opens the menu. */
++/**
++ * How long a touch or pen press is held still before it opens the menu. The
++ * long press below is ours until huntabyte/bits-ui#2381 is released.
++ */
 +const CONTEXT_MENU_LONG_PRESS_MS = 700;
 +/**
 + * How far a held press may drift and still be the same press: a finger
@@ -25,7 +28,7 @@ index 9d330880a614443152a110731c36ed9c5944adec..010d261495df33caf9a7273801c98ece
  export class ContextMenuTriggerState {
      static create(opts) {
          return new ContextMenuTriggerState(opts, MenuMenuContext.get());
-@@ -1556,6 +1565,12 @@ export class ContextMenuTriggerState {
+@@ -1558,6 +1570,12 @@ export class ContextMenuTriggerState {
          getBoundingClientRect: () => DOMRect.fromRect({ width: 0, height: 0, ...this.#point }),
      });
      #longPressTimer = null;
@@ -38,7 +41,7 @@ index 9d330880a614443152a110731c36ed9c5944adec..010d261495df33caf9a7273801c98ece
      constructor(opts, parentMenu) {
          this.opts = opts;
          this.parentMenu = parentMenu;
-@@ -1572,24 +1587,68 @@ export class ContextMenuTriggerState {
+@@ -1574,24 +1592,68 @@ export class ContextMenuTriggerState {
          });
          watch(() => this.opts.disabled.current, (isDisabled) => {
              if (isDisabled) {
@@ -110,7 +113,7 @@ index 9d330880a614443152a110731c36ed9c5944adec..010d261495df33caf9a7273801c98ece
          this.#handleOpen(e);
          e.preventDefault();
          this.parentMenu.contentNode?.focus();
-@@ -1597,29 +1656,46 @@ export class ContextMenuTriggerState {
+@@ -1599,29 +1661,46 @@ export class ContextMenuTriggerState {
      onpointerdown(e) {
          if (this.opts.disabled.current || isMouseEvent(e))
              return;
@@ -162,16 +165,16 @@ index 9d330880a614443152a110731c36ed9c5944adec..010d261495df33caf9a7273801c98ece
          tabindex: -1,
          onpointerdown: this.onpointerdown,
 diff --git a/dist/bits/select/select.svelte.js b/dist/bits/select/select.svelte.js
-index 8a62f928d651c9f314f0d778e9a844b6933121c3..521f7507128311ee35cb98dea994006ccc088526 100644
+index 23322dfe887d4fc4d4704759ea8dcad888e0ff33..efb75d0ff44ba7f8a1f831f9f9bc958bb5cc65d8 100644
 --- a/dist/bits/select/select.svelte.js
 +++ b/dist/bits/select/select.svelte.js
-@@ -1451,6 +1451,26 @@ export class SelectViewportState {
+@@ -1463,6 +1463,26 @@ export class SelectViewportState {
          ...this.attachment,
      }));
  }
 +/**
 + * `read` a frame after `node` changes size, never inside the observer's own
-+ * delivery; returns the teardown.
++ * delivery; returns the teardown. Until huntabyte/bits-ui#2382 is released.
 + */
 +function onResize(node, read) {
 +    let frame = 0;
@@ -192,7 +195,7 @@ index 8a62f928d651c9f314f0d778e9a844b6933121c3..521f7507128311ee35cb98dea994006c
  export class SelectScrollButtonImplState {
      opts;
      content;
-@@ -1543,7 +1563,15 @@ export class SelectScrollDownButtonState {
+@@ -1555,7 +1575,15 @@ export class SelectScrollDownButtonState {
              if (!viewport || !this.content.isPositioned)
                  return;
              this.handleScroll(true);
@@ -209,7 +212,7 @@ index 8a62f928d651c9f314f0d778e9a844b6933121c3..521f7507128311ee35cb98dea994006c
          });
          /**
           * If the input value changes, this means that the filtered items may have changed,
-@@ -1602,7 +1630,9 @@ export class SelectScrollUpButtonState {
+@@ -1614,7 +1642,9 @@ export class SelectScrollUpButtonState {
              if (!this.root.viewportNode || !this.content.isPositioned)
                  return;
              this.handleScroll(true);
@@ -221,14 +224,15 @@ index 8a62f928d651c9f314f0d778e9a844b6933121c3..521f7507128311ee35cb98dea994006c
      }
      /**
 diff --git a/dist/bits/utilities/dismissible-layer/use-dismissable-layer.svelte.js b/dist/bits/utilities/dismissible-layer/use-dismissable-layer.svelte.js
-index dec5bdbf3d9c51c6879657dce9bd0d5ace300f36..fe9b6721f1d8ced1bef784e6be554511e1f5801a 100644
+index dec5bdbf3d9c51c6879657dce9bd0d5ace300f36..1367852ed794d936d96bf7838a73356f31acbf2c 100644
 --- a/dist/bits/utilities/dismissible-layer/use-dismissable-layer.svelte.js
 +++ b/dist/bits/utilities/dismissible-layer/use-dismissable-layer.svelte.js
-@@ -133,7 +133,7 @@ export class DismissibleLayerState {
+@@ -133,7 +133,8 @@ export class DismissibleLayerState {
          if (event.defaultPrevented) {
              event = createWrappedEvent(e);
          }
 -        this.#interactOutsideSnapshot(e);
++        // The wrapped event, so a tap on a link closes the layer: until huntabyte/bits-ui#2383 is released.
 +        this.#interactOutsideSnapshot(event);
      };
      #interactOutside = (e) => {

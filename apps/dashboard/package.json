@@ -51,7 +51,7 @@
     "@tanstack/svelte-virtual": "3.13.52",
     "@videojs/html": "10.3.0",
     "@xyflow/svelte": "^2.1.0",
-    "bits-ui": "^2.24.0",
+    "bits-ui": "^2.24.3",
     "boneyard-js": "^1.10.0",
     "clipper2-ts": "2.0.1-18",
     "clsx": "^2.1.1",
