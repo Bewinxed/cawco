@@ -24,6 +24,8 @@
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { Progress } from "#lib/components/ui/progress/index.js";
 
+  import { HOW_GLYPH } from "./reference-looks";
+
   let {
     ref = $bindable(),
     as = "button",
@@ -40,7 +42,7 @@
     href?: string;
     type?: "button";
     words: string;
-    /** How it stands, in the trail: a status glyph or a progress bar, its words kept for a screen reader; none: no trail. */
+    /** How it stands, in the trail: a status glyph, a progress bar or what an update did to it, its words kept for a screen reader; none: no trail. */
     standing?: ReferenceStanding | null;
     glyph?: Component<{ class?: string; "data-lead-glyph"?: boolean }>;
     /** A session's: its harness (null: the neutral mark) and what its mark plays. */
@@ -66,6 +68,10 @@
       status={standing.glyph}
       tone={standing.live ? "live" : undefined}
     />
+    <span class="sr-only" data-slot="state">{standing.words}</span>
+  {:else if standing?.as === "change"}
+    {const how = $derived(HOW_GLYPH[standing.how])}
+    <how.glyph class="block size-icon-16 {how.class}" />
     <span class="sr-only" data-slot="state">{standing.words}</span>
   {:else if standing}
     <Progress

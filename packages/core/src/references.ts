@@ -12,13 +12,18 @@
  * form is the one they copy.
  */
 
+import { CHANGED_HOWS, CHANGED_THINGS, type Changed } from "./changed-things";
+import { isOneOf } from "./one-of";
+
 /**
  * The kinds a reference can name. A new kind is added here and to the
  * dashboard's registry. A pin is named by its artifact and its number
  * (`<artifact>/<number>`: the number its pill shows, never reused), a
  * spot an update changed by its artifact and its anchor
- * (`<artifact>/<anchor>`: the selector or canvas element id the hub marked
- * it by, core comments.ts `ChangedItem`), a decision card by its artifact and its id (`<artifact>/<card>`), an
+ * (`<artifact>/<thing>.<how>/<anchor>`: the kind of thing and what happened
+ * to it, changed-things.ts, then the selector or canvas element id the hub
+ * marked it by, core doc-meta.ts `ChangedItem`; `<artifact>/<anchor>` in
+ * messages from before the hub wrote them), a decision card by its artifact and its id (`<artifact>/<card>`), an
  * artifact by its id. A task by its project and its id
  * (`<project>/<task>`: a task's id is its project's own number, `tsk-12`),
  * a task's to-do by those and its id (`<project>/<task>/<td-3>`), a
@@ -87,12 +92,14 @@ export const pinLink = (
   label: string
 ): string => referenceLink("pin", `${artifact}/${number}`, label);
 
-/** What an update changed on artifact `artifact` at `anchor`, labelled by what it is and says: its chip opens the panel at that spot, marked, with its comment's thread. */
+/** What an update changed on artifact `artifact` at `anchor` (`changed`: the kind of thing and what happened to it, its chip's mark and status), labelled by what it says: its chip opens the panel at that spot, marked, with its comment's thread. */
 export const changeLink = (
   artifact: string,
   anchor: string,
+  { how, thing }: Changed,
   label: string
-): string => referenceLink("change", `${artifact}/${anchor}`, label);
+): string =>
+  referenceLink("change", `${artifact}/${thing}.${how}/${anchor}`, label);
 
 /** Decision card `card` of artifact `artifact`, labelled by its question: its chip opens the page at that card. */
 export const decisionLink = (
@@ -187,14 +194,28 @@ export function pinReference(
     : null;
 }
 
-/** A change reference's id, `<artifact>/<anchor>`, read (the anchor is the rest: a selector may hold a slash); null when it is not one. */
+/** The `<thing>.<how>/` a change reference's id says before its anchor: no selector starts so, a bare slash having no place in one. */
+const CHANGED = /^([a-z]+)\.([a-z]+)\/(.+)$/u;
+
+/**
+ * A change reference's id, `<artifact>/<thing>.<how>/<anchor>`, read (the
+ * anchor is the rest: a selector may hold a slash); `changed` null for one
+ * written before the hub said what changed (`<artifact>/<anchor>`); null
+ * when it is not one.
+ */
 export function changeReference(
   id: string
-): { anchor: string; artifact: string } | null {
+): { anchor: string; artifact: string; changed: Changed | null } | null {
   const slash = id.indexOf("/");
-  return slash > 0 && slash < id.length - 1
-    ? { artifact: id.slice(0, slash), anchor: id.slice(slash + 1) }
-    : null;
+  if (slash <= 0 || slash === id.length - 1) {
+    return null;
+  }
+  const artifact = id.slice(0, slash);
+  const rest = id.slice(slash + 1);
+  const [, thing, how, anchor] = CHANGED.exec(rest) ?? [];
+  return anchor && isOneOf(CHANGED_THINGS, thing) && isOneOf(CHANGED_HOWS, how)
+    ? { artifact, anchor, changed: { how, thing } }
+    : { artifact, anchor: rest, changed: null };
 }
 
 /** A decision reference's id, `<artifact>/<card>`, read; null when it is not one. */

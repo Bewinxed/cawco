@@ -316,7 +316,7 @@ export interface ArtifactRead {
   /** A Tune keep's writes (core stage-tune.ts `TuneWritten`): each value written into its file, from the clone's root, and each refused with why. */
   kept?: TuneWritten;
   kind: ArtifactKind;
-  /** What this update changed on the page, each by its link (`[label](cawco:change/<artifact>/<anchor>)`): what the agent names each to the person by. */
+  /** What this update changed on the page, each by its link (`[label](cawco:change/<artifact>/<thing>.<how>/<anchor>)`): what the agent names each to the person by. */
   marked?: string[];
   missing?: string[];
   /**
@@ -454,7 +454,7 @@ export interface Revised {
   /** Your change waits as this next version: your parent had opened the artifact, and their panel keeps the version they opened until they call artifact_show. */
   held?: string;
   id: string;
-  /** What it changed on the page, each by its link (`[label](cawco:change/<artifact>/<anchor>)`). */
+  /** What it changed on the page, each by its link (`[label](cawco:change/<artifact>/<thing>.<how>/<anchor>)`). */
   marked?: string[];
   /** Decisions the revision added or took out, by id; a removed one's pick is kept. */
   moved: { added: string[]; removed: string[] };
@@ -578,7 +578,7 @@ export interface Created {
   kind: ArtifactKind;
   /** Its link, `[title](cawco:artifact/<id>)`: what the agent names it by to the person. */
   link?: string;
-  /** Made again under its name: what it changed, each by its link (`[label](cawco:change/<artifact>/<anchor>)`). */
+  /** Made again under its name: what it changed, each by its link (`[label](cawco:change/<artifact>/<thing>.<how>/<anchor>)`). */
   marked?: string[];
   /** A design graph's flow moves, each with the animations it fired. */
   moves?: ReturnType<typeof movesSaid>;

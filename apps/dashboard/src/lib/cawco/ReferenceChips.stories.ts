@@ -3,12 +3,26 @@
  * reply, through the transcript's own markdown and the dashboard's registry
  * of references (references.ts), over product-shaped records.
  */
+import { CHANGED_THINGS, type ChangedThing } from "@cawco/core/changed-things";
+import { changeLink } from "@cawco/core/references";
 import { REFERENCES_HUB } from "./fixtures/references";
 import { standHub } from "./hub/hub-fixture";
 import ReferenceLine from "./ReferenceLine.fixture.svelte";
 
 const SESSION = "cawco:session/f3a91c2e-7b40-4d1e-9a52-0c6e8d417b93";
 const LONG_SESSION = "cawco:session/9d2c61b8-35aa-4e07-b1f4-62e7a0c9d815";
+
+/** What each kind of changed thing says, as the hub labels it. */
+const KIND_LABEL: Record<ChangedThing, string> = {
+  whole: "Whole page",
+  component: "Button “Hold the release”",
+  heading: "Tonight's release is clear",
+  sentence: "Two hubs still stand at 0141.",
+  paragraph: "The migration check passes on a copy of the live database.",
+  picture: "Hub latency, last seven days",
+  card: "Which head fits the phone page?",
+  shape: "Hub, sign-in store",
+};
 
 export default {
   title: "Conversation/Reference chips",
@@ -48,11 +62,32 @@ export const ArtifactsOfEachKind = {
   },
 };
 
-/** A decision card, a pin and a spot an update changed. */
+/** A decision card, a pin, and a spot changed in a message from before chips said what changed: it wears its page's mark. */
 export const CardPinAndChange = {
   args: {
     source:
       "Pick on [Which head fits the phone page](cawco:decision/art-page/head) first; your pin [the heading's second line](cawco:pin/art-page/2) is answered, and [the heading changed](cawco:change/art-page/h1) in the update.",
+  },
+};
+
+/** What an update did: something added, something updated, something deleted. */
+export const ChangedNewUpdatedGone = {
+  args: {
+    source: `The page has ${changeLink("art-page", "#held", { how: "new", thing: "sentence" }, "Two hubs still stand at 0141.")} now, ${changeLink("art-page", "#why", { how: "updated", thing: "paragraph" }, "The migration check passes on a copy of the live database.")} says how long it took, and ${changeLink("art-page", "removed:body:Known issues", { how: "gone", thing: "component" }, "Section “Known issues”")} is out.`,
+  },
+};
+
+/** Each kind of thing an update changes: the whole page, a component, a heading, a sentence, a paragraph, a picture, a card and a canvas's shape. */
+export const ChangedEachKind = {
+  args: {
+    source: CHANGED_THINGS.map((thing) =>
+      changeLink(
+        thing === "shape" ? "art-canvas" : "art-page",
+        `#${thing}`,
+        { how: "updated", thing },
+        KIND_LABEL[thing]
+      )
+    ).join(" "),
   },
 };
 
