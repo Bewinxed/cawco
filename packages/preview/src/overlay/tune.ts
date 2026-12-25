@@ -41,6 +41,8 @@ import {
   removePlanOf,
   sidesInOrder,
   spanAfter,
+  spanKeyOf,
+  spanLeft,
   stampKey,
   TUNE_CHECKED,
   TUNE_CHECKING,
@@ -96,6 +98,7 @@ import {
   type TuneWinner,
   type TuneWrittenMessage,
   tuneChangeOf,
+  writesAgain,
 } from "@cawco/core/stage-tune";
 import {
   type SvelteFrame,
@@ -2572,10 +2575,6 @@ const spansOf = (removal: TuneRemoval | undefined): TuneRemoveSpan[] => {
   spansRead.set(removal, read ?? []);
   return read ?? [];
 };
-
-/** A place a removal deletes as one key: two parts' Removes that delete it are one delete on a keep. */
-const spanKeyOf = (span: TuneRemoveSpan): string =>
-  [span.file, span.start, span.end, span.text].join("\0");
 
 /**
  * Why a part's Remove written at a scope can't be kept: a place it deletes
@@ -7111,8 +7110,12 @@ export function startTune(deps: TuneDeps) {
     return out;
   };
 
-  /** The classes a change puts on and takes off each element it lands on that is still on the page ({@link Gate.carries}): a step's ({@link writtenClasses}), a deletion's ({@link goneClasses}). None for an agent's change, or before its gate is read. */
-  const classesOf = (one: Chosen, change: TuneChange): Classes | null => {
+  /** The classes a change of a keep of `changes` puts on and takes off each element it lands on that is still on the page ({@link Gate.carries}): a step's ({@link writtenClasses}), a deletion's ({@link goneClasses}). None for an agent's change, or before its gate is read. */
+  const classesOf = (
+    one: Chosen,
+    change: TuneChange,
+    changes: readonly TuneChange[]
+  ): Classes | null => {
     const p = partAtOf(one, change);
     const gate = one.gates.get(changeKeyOf(p, change));
     if (!gate) {
@@ -7121,7 +7124,7 @@ export function startTune(deps: TuneDeps) {
     const written = writtenOf(one, p, change);
     const classes = written
       ? writtenClasses(written.source, written.step)
-      : goneClasses(one, p, change);
+      : goneClasses(one, p, change, changes);
     return classes
       ? { ...classes, carries: gate.carries.filter((el) => el.isConnected) }
       : null;
@@ -7144,21 +7147,51 @@ export function startTune(deps: TuneDeps) {
         };
   };
 
-  /** A deletion's class, and the classes of the sides that stay put in its place (core `spanAfter`); none for a deletion of a declaration. */
+  /** The sides `change`, one of a keep, takes off the class or declaration at `span`, or writes again right after it (core `writesAgain`). */
+  const sidesAt = (
+    one: Chosen,
+    span: TuneRemoveSpan,
+    change: TuneChange
+  ): { again: TuneSide[]; goes: TuneSide[] } => {
+    const p = partAtOf(one, change);
+    if (isRemoveStep(change.step)) {
+      const spans = spansOf(removeOfferOf(one, p, change.scope)?.sources[0]);
+      const same = spans.some((each) => spanKeyOf(each) === spanKeyOf(span));
+      const goes = same ? removedSides(change.step, change.sides) : null;
+      return { again: [], goes: goes ?? [] };
+    }
+    const plan = planOf(writtenOf(one, p, change)?.source.plan ?? "");
+    const made = plan && plannedText(plan, change.step);
+    const writes =
+      plan?.file === span.file &&
+      made !== null &&
+      writesAgain(span, change.property, { ...plan, made });
+    return { again: writes ? plan.sides : [], goes: [] };
+  };
+
+  /** A deletion's class, and the classes of the sides that stay put in its place, as a keep of `changes` leaves it (core `spanLeft`): the sides its other Removes take off the same class, and those its steps write again after it, gone too. None for a deletion of a declaration. */
   const goneClasses = (
     one: Chosen,
     p: number,
-    change: TuneChange
+    change: TuneChange,
+    changes: readonly TuneChange[]
   ): Omit<Classes, "carries"> | null => {
-    const part = one.parts[p];
     const removal = removeOfferOf(one, p, change.scope)?.sources[0];
     const [span] = spansOf(removal);
-    const goes = part ? removedSides(change.step, part.sides) : null;
-    const left =
-      span && part && goes ? spanAfter(span, part.property, goes) : null;
-    return removal?.gone && left !== null
-      ? { added: classesIn(left), removed: [removal.gone] }
-      : null;
+    if (!(span && removal?.gone)) {
+      return null;
+    }
+    const { property } = change;
+    const at = changes
+      .filter((each) => each.property === property)
+      .map((each) => sidesAt(one, span, each));
+    const left = spanLeft(
+      span,
+      property,
+      at.flatMap(({ goes }) => goes),
+      at.flatMap(({ again }) => again)
+    );
+    return left && { added: classesIn(left.kept), removed: [removal.gone] };
   };
 
   /**
@@ -7171,7 +7204,7 @@ export function startTune(deps: TuneDeps) {
   const turnedBy = (one: Chosen, changes: readonly TuneChange[]): Turned[] => {
     const on: Classed = new Map();
     for (const [at, change] of changes.entries()) {
-      const classes = classesOf(one, change);
+      const classes = classesOf(one, change, changes);
       for (const el of classes?.carries ?? []) {
         const had = on.get(el) ?? {
           added: new Set<string>(),
@@ -8835,7 +8868,8 @@ export function startTune(deps: TuneDeps) {
   const writtenText = (
     one: Chosen,
     p: number,
-    change: TuneChange
+    change: TuneChange,
+    changes: readonly TuneChange[]
   ): Written | undefined => {
     const step = writtenOf(one, p, change);
     const removal = removeOfferOf(one, p, change.scope)?.sources[0];
@@ -8848,7 +8882,7 @@ export function startTune(deps: TuneDeps) {
     const reach = step ? [step.source.reach] : (removal?.reach ?? []);
     const inBody =
       reach.length > 0 && reach.every(({ kind }) => kind === "rule");
-    const classes = inBody ? null : classesOf(one, change);
+    const classes = inBody ? null : classesOf(one, change, changes);
     return {
       files: [...new Set(files)],
       ...(classes
@@ -8927,16 +8961,16 @@ export function startTune(deps: TuneDeps) {
   const bearerUp = (
     one: Chosen,
     p: number,
-    change: TuneChange
+    change: TuneChange,
+    written: Written | undefined
   ): ((el: Element) => Pick<KeptOn, "bears">) => {
-    const written = writtenText(one, p, change);
     const source = writtenOf(one, p, change)?.source;
     const part = one.parts[p];
     const link = part?.answer.links[source ? (part.traced?.link ?? 0) : 0];
     const beside = source
       ? source.preview.replaces
       : removeOfferOf(one, p, change.scope)?.sources[0]?.gone;
-    const carries = new Set(classesOf(one, change)?.carries ?? []);
+    const carries = new Set(classesOf(one, change, [change])?.carries ?? []);
     const styled = link?.setter?.kind === "inline" ? link.holder : one.el;
     const bears = (at: Element): boolean => {
       if (written?.classes) {
@@ -9041,7 +9075,9 @@ export function startTune(deps: TuneDeps) {
           els.filter((el) => !atRest.has(el))
         )),
       ]);
-      made.push(yield* keptEntrySteps(one, change, values, besides, lines));
+      made.push(
+        yield* keptEntrySteps(one, change, changes, values, besides, lines)
+      );
     }
     return {
       check: {
@@ -9060,6 +9096,7 @@ export function startTune(deps: TuneDeps) {
   const keptEntrySteps = function* (
     one: Chosen,
     change: TuneChange,
+    changes: readonly TuneChange[],
     values: ReadonlyMap<Element, [string, string][]>,
     besides: ReadonlyMap<Element, [string, string][]>,
     lines: Lines
@@ -9069,7 +9106,9 @@ export function startTune(deps: TuneDeps) {
     const rule = writtenRule(one, p, change);
     const inherits = setLonghands(change).every(inheritsLonghand);
     const stateIn = stateNow(one, p, change);
-    const bearsAt = bearerUp(one, p, change);
+    const written =
+      kind === "agent" ? undefined : writtenText(one, p, change, changes);
+    const bearsAt = bearerUp(one, p, change, written);
     /** What the check holds of an element beside its place and its values: its state, where the write's text stands, what its stamp found it by, and where it stands in the rule written. */
     const heldOf = (el: Element) => ({
       ...stateIn(el),
@@ -9097,11 +9136,14 @@ export function startTune(deps: TuneDeps) {
       });
       els.push({ el, path: pathOf(el), tag });
     }
-    const agent = kind === "agent";
-    const written = agent ? undefined : writtenText(one, p, change);
-    const write = agent
-      ? null
-      : failedKey(one, change, isRemoveStep(change.step) ? "remove" : "change");
+    const write =
+      kind === "agent"
+        ? null
+        : failedKey(
+            one,
+            change,
+            isRemoveStep(change.step) ? "remove" : "change"
+          );
     const entry = {
       beaten,
       change,
@@ -9171,8 +9213,12 @@ export function startTune(deps: TuneDeps) {
       return null;
     }
     for (const change of changes) {
-      for (const file of writtenText(one, partAtOf(one, change), change)
-        ?.files ?? []) {
+      for (const file of writtenText(
+        one,
+        partAtOf(one, change),
+        change,
+        changes
+      )?.files ?? []) {
         writtenAt.delete(file);
       }
     }
