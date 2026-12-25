@@ -112,6 +112,7 @@ import { placeSetAt } from "../fleet-place-set";
 import type {
   HarnessContext,
   HarnessSession,
+  RunningCommand,
   SessionControls,
   TurnExtras,
 } from "../harness";
@@ -1232,6 +1233,14 @@ class PiSession implements HarnessSession {
   readonly endedForMove = cannot(
     "A pi session is never carried between accounts: it keeps no account dir."
   );
+
+  /** Nothing of it that prints to a file of its own runs outside a turn: none goes on without its process. */
+  runsOn(): Promise<RunningCommand[]> {
+    return Promise.resolve([]);
+  }
+
+  /** pi tells its shell apart by no variable. */
+  readonly shellMark = undefined;
 
   /** It holds no work for later outside a turn: no background task. */
   heldForLater(): RestartHold[] {

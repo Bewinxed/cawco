@@ -230,8 +230,9 @@ const workers = async (
 };
 
 /**
- * Linux: what session `instanceId` left running in the work of every
- * delegation workspace on this machine ({@link workers}): each process whose
+ * Linux: what a session left running in the work of every delegation
+ * workspace on this machine ({@link workers}), known by any of the names
+ * `instanceIds` (its own, and those of the sessions that went on as it): each process whose
  * environment names the session (`CAWCO_INSTANCE_ID`, which every harness
  * sets in its session's shell and the executor hands every command, core
  * `CAWCO_ENV.instanceId`), the process group each of those is in, which its
@@ -242,13 +243,17 @@ const workers = async (
  * found however far it moved. What runs there for another session, or for
  * the hub (a landing's push), is not this session's.
  */
-const sessionWork = async (instanceId: string): Promise<Worker[]> => {
+const sessionWork = async (
+  instanceIds: readonly string[]
+): Promise<Worker[]> => {
   const { work } = await workers();
-  const mark = `${CAWCO_ENV.instanceId}=${instanceId}`;
+  const marks = instanceIds.map((id) => `${CAWCO_ENV.instanceId}=${id}`);
   const named = await Promise.all(
     [...work.keys()].map(async (pid) => ({
       pid,
-      marked: ((await processArgs(pid))?.env ?? []).includes(mark),
+      marked: ((await processArgs(pid))?.env ?? []).some((variable) =>
+        marks.includes(variable)
+      ),
     }))
   );
   const taken = new Set(
@@ -273,7 +278,7 @@ const sessionWork = async (instanceId: string): Promise<Worker[]> => {
 };
 
 /**
- * macOS: what session `instanceId` left running in its workspace
+ * macOS: what a session, by any of the names `instanceIds`, left running in its workspace
  * `workspace`: all of that workspace's work ({@link workers}: every process
  * that answers to its name and every executor on its way in, but its
  * runners, their plumbing and the agent's own commands, by lineage,
@@ -288,7 +293,7 @@ const sessionWork = async (instanceId: string): Promise<Worker[]> => {
  * executors): what was born before it is none of theirs.
  */
 const workspaceWork = async (
-  instanceId: string,
+  instanceIds: readonly string[],
   workspace: string
 ): Promise<{ agents: number[]; later: Worker[]; now: Worker[] }> => {
   const { rows, work } = await workers([workspace]);
@@ -302,11 +307,11 @@ const workspaceWork = async (
     )
   );
   const named = `${CAWCO_ENV.instanceId}=`;
-  const own = `${named}${instanceId}`;
+  const own = new Set(instanceIds.map((id) => `${named}${id}`));
   const others = await Promise.all(
     [...work.keys()].map(async (pid) =>
       ((await processArgs(pid))?.env ?? []).some(
-        (variable) => variable.startsWith(named) && variable !== own
+        (variable) => variable.startsWith(named) && !own.has(variable)
       )
         ? pid
         : undefined
@@ -336,14 +341,14 @@ const AGENT_LOOK_MS = 200;
  * in order), so nothing it starts after is swept.
  */
 const endWorkspaceWork = Effect.fnUntraced(function* (
-  instanceId: string,
+  instanceIds: readonly string[],
   workspace: string
 ) {
   const ended = new Set<number>();
   const left = new Set<number>();
   for (;;) {
     const round = yield* endWork(() =>
-      workspaceWork(instanceId, workspace).then(({ now }) => now)
+      workspaceWork(instanceIds, workspace).then(({ now }) => now)
     );
     for (const pid of round.ended) {
       ended.add(pid);
@@ -352,7 +357,7 @@ const endWorkspaceWork = Effect.fnUntraced(function* (
       left.add(pid);
     }
     const { agents, later } = yield* fromPromise(() =>
-      workspaceWork(instanceId, workspace)
+      workspaceWork(instanceIds, workspace)
     );
     if (later.length === 0) {
       return { ended: [...ended], left: [...left] };
@@ -375,8 +380,8 @@ const stillRunning = async (ones: readonly Worker[]): Promise<Worker[]> => {
 };
 
 /**
- * ENDS EVERYTHING SESSION `instanceId` LEFT RUNNING IN A WORKSPACE, AND
- * NOTHING ELSE: its commands in the foreground and the background, what
+ * ENDS EVERYTHING A SESSION LEFT RUNNING IN A WORKSPACE, AND NOTHING ELSE
+ * (`instanceIds`: its own id, then those of the sessions that went on as it): its commands in the foreground and the background, what
  * they left behind with `&`, `nohup`, `setsid` or a double fork, and the
  * executors still on their way in: on Linux each found by the session's
  * name in its environment ({@link sessionWork}), on macOS all the work of
@@ -404,7 +409,7 @@ const stillRunning = async (ones: readonly Worker[]): Promise<Worker[]> => {
  * for an interrupt or a stop, nor a person's own session, which has no item.
  */
 export const endSessionWork = (
-  instanceId: string,
+  instanceIds: readonly string[],
   workspace: string | undefined,
   finished = false
 ): Promise<{ ended: number[]; left: number[] }> => {
@@ -413,8 +418,10 @@ export const endSessionWork = (
     return runPromise(
       endWork(async () => {
         const [inWorkspaces, onHost] = await Promise.all([
-          sessionWork(instanceId),
-          finished ? leftBehind(instanceId) : [],
+          sessionWork(instanceIds),
+          finished
+            ? Promise.all(instanceIds.map(leftBehind)).then((all) => all.flat())
+            : [],
         ]);
         const all = new Map(inWorkspaces.map((one) => [one.pid, one]));
         for (const one of onHost) {
@@ -427,7 +434,7 @@ export const endSessionWork = (
   if (!workspace || workspaceIdKindOf(workspace) === "place") {
     return Promise.resolve({ ended: [], left: [] });
   }
-  return runPromise(endWorkspaceWork(instanceId, workspace));
+  return runPromise(endWorkspaceWork(instanceIds, workspace));
 };
 
 /** {@link endSessionWork}'s ending of the work `read` reads, read again for its kill. */

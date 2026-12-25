@@ -34,10 +34,11 @@ export const owedMoveWords = {
    * The menu's line for a move that waits: "Moves to jude@example.com when
    * this turn ends", and with a model picked meanwhile, "Moves to
    * jude@example.com on Opus 4.5 when this turn ends". Going now, it is
-   * "Moving to …".
+   * "Moving to …". One that waits for background work says what picking the
+   * account again does, which nothing takes back.
    */
   moving: (to: string, model: string | undefined, wait: MoveWait): string =>
-    `${wait.kind === "now" ? "Moving" : "Moves"} to ${to}${model ? ` on ${model}` : ""}${whenWords(wait)}`,
+    `${wait.kind === "now" ? "Moving" : "Moves"} to ${to}${model ? ` on ${model}` : ""}${whenWords(wait)}${wait.kind === "work" ? ". Pick it again to end that work and move now." : ""}`,
   /**
    * The session card's line for a move that waits, beside chips that
    * already show the account and the model it moves to: only when it goes.

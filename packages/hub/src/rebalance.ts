@@ -352,7 +352,7 @@ export const createRebalancer = (deps: RebalancerDeps) => {
         move,
         false,
         plan.method === "whole" ? undefined : { line: id, move: line, plan },
-        true
+        "waits"
       );
     } finally {
       acting.delete(row.id);

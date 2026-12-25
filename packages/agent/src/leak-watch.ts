@@ -705,6 +705,65 @@ export const runsWorking = (): readonly string[] => working;
 
 /** Who each keeper child's leaks are told to, as the watch was started ({@link watchLeaks}). */
 let targeting: LeakOptions["targetOf"] | undefined;
+/** What the watch remembers between readings, from its start on. */
+let remembered: Watching | undefined;
+
+/**
+ * What the commands of the session whose harness is keeper child `child`
+ * left running: each process of the child's whose parent has ended and whose
+ * parent's own end left nothing above it, as a leftover reads ({@link
+ * leftovers}, its grace aside), one a process group. What is the child's is
+ * read by the keeper's own rule for what it ends ({@link endsWithChild}),
+ * with what the watch has seen of its tree, so nothing the keeper would end
+ * is missed. `shellMark` is the
+ * variable the harness's shell sets and what else it starts lacks: an
+ * orphan whose environment can be read and has no such mark is an MCP
+ * server's or a hook's helper, which ends with the harness. None before the
+ * watch has started.
+ */
+export const leftRoots = async (
+  child: { pid: number; procId: string },
+  shellMark: string | undefined
+): Promise<ProcessLineage[]> => {
+  const lineage = await processLineage();
+  const rows = new Map(lineage.map((row) => [row.pid, row]));
+  const root = rows.get(child.pid);
+  if (!(root && remembered)) {
+    return [];
+  }
+  const known = new Map(
+    [...(remembered.trees.get(keyOf(root)) ?? [])].flatMap(([pid, start]) => {
+      const row = rows.get(pid);
+      return row?.startSeconds === start ? [[pid, row.started] as const] : [];
+    })
+  );
+  const members = new Map(
+    (await endsWithChild(child.procId, child.pid, known)).flatMap((pid) => {
+      const row = rows.get(pid);
+      return row ? [[pid, row] as const] : [];
+    })
+  );
+  const left = orphansIn(child.pid, [...members.keys()], rows);
+  const pids = new Set(left.map((row) => row.pid));
+  const browsing =
+    left.length > 0 ? await browsersHandlers(members) : new Set<number>();
+  const roots = left.filter(
+    (row) =>
+      !(pids.has(row.ppid) || browsing.has(row.pid)) &&
+      (row.pgid === row.pid || !pids.has(row.pgid))
+  );
+  const own = await Promise.all(
+    roots.map(async (row) => {
+      const env = (await processArgs(row.pid))?.env ?? [];
+      return (
+        shellMark === undefined ||
+        env.length === 0 ||
+        env.some((variable) => variable.startsWith(`${shellMark}=`))
+      );
+    })
+  );
+  return roots.filter((_row, at) => own[at]);
+};
 
 /**
  * Linux: what session `instanceId` left running on the host, outside any
@@ -785,10 +844,11 @@ export const endsWithSession = async (
   return ending;
 };
 
-/** What the keeper ends with its child `procId` (process `pid`), itself included, as it would read it now. */
+/** What the keeper ends with its child `procId` (process `pid`), itself included, as it would read it now; `known` is what was seen of its tree before, by pid with its start. */
 const endsWithChild = async (
   procId: string,
-  pid: number
+  pid: number,
+  known?: ReadonlyMap<number, string>
 ): Promise<number[]> => {
   const [group, cgroup, marked, lineage] = await Promise.all([
     ownGroup(procId, pid),
@@ -797,7 +857,7 @@ const endsWithChild = async (
     processLineage(),
   ]);
   const tree = await treeOf(
-    { alive: true, cgroup, mark: marked?.tree, pid },
+    { alive: true, cgroup, known, mark: marked?.tree, pid },
     // Its own cgroup holds whatever its mark would find.
     group ? lineage : await Promise.all(lineage.map(markedRow))
   );
@@ -886,6 +946,7 @@ export const watchLeaks = (options: LeakOptions): void => {
     trees: new Map(),
     told: new Set(),
   };
+  remembered = watching;
   /** The last look's failure, said once until it changes. */
   let failed: string | undefined;
   const look = async (): Promise<void> => {

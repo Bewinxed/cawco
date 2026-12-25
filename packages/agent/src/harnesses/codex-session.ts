@@ -85,6 +85,7 @@ import { withFleetNamed } from "../fleet-named";
 import type {
   HarnessContext,
   HarnessSession,
+  RunningCommand,
   SessionControls,
   TurnExtras,
 } from "../harness";
@@ -615,6 +616,8 @@ class CodexSession implements HarnessSession {
     string,
     { item: V2.ThreadItem; parent: string | null }
   >();
+  /** The commands it left running past its last turn, by item id ({@link #readTerminals}). */
+  readonly #terminals = new Map<string, string>();
   /** Sends handed to Codex it has not taken up yet, by uuid. */
   readonly #unread = new Set<string>();
   /** The last send handed to Codex, its skills read first: the next send waits for it ({@link send}). */
@@ -1019,6 +1022,9 @@ class CodexSession implements HarnessSession {
     }
     this.#launchSkills = owedSkills(this.#ctx.instanceId, recall.handed);
     this.#recall = undefined;
+    if (!active) {
+      this.#restedTerminals();
+    }
     this.#setBusy(active);
     this.#adopted(thread);
     // A hub that read the thread before now read it without the calls that
@@ -1267,6 +1273,7 @@ class CodexSession implements HarnessSession {
     }
     this.#changes.delete(item.id);
     this.#calls.delete(item.id);
+    this.#terminals.delete(item.id);
     const result = toolResultOf(item);
     if (result) {
       this.#emit({
@@ -1398,6 +1405,7 @@ class CodexSession implements HarnessSession {
       ...(this.sessionId ? { session_id: this.sessionId } : {}),
     });
     this.#turnError = undefined;
+    this.#restedTerminals();
     this.#setBusy(false);
     if (!this.#recall) {
       this.#askRelaunch();
@@ -1812,27 +1820,76 @@ class CodexSession implements HarnessSession {
     return Promise.resolve(this.#pid);
   }
 
-  holding(): string | undefined {
-    return unreadSendsHeld(this.#unread);
+  holding(forMove?: boolean): string | undefined {
+    const unread = unreadSendsHeld(this.#unread);
+    if (unread || forMove) {
+      return unread;
+    }
+    // Its app-server's end ends them, so a sleep waits for them.
+    return this.#terminals.size > 0
+      ? `${this.#terminals.size} background command(s) it started are still running`
+      : undefined;
   }
 
-  /** Codex keeps a command running after its turn only as a background terminal, which the turn's end does not wait on. */
+  /**
+   * Codex keeps a command running after its turn as a background terminal,
+   * on a pseudo-terminal of its app-server's: it ends with that process, and
+   * none can go on without it.
+   */
   heldForLater(): RestartHold[] {
-    return [];
+    return this.#terminals.size > 0
+      ? [{ reason: "command", ids: [...this.#terminals.keys()] }]
+      : [];
   }
 
   heldSince(): number | undefined {
     return undefined;
   }
 
-  /**
-   * Codex's commands left running after a turn end with its app-server: a
-   * move ends them with the process. Said as none: the stop that moves the
-   * session reads them as it ends (`thread/backgroundTerminals/list`, C-bg)
-   * only once a move of a Codex session exists.
-   */
-  endedForMove(): Promise<MoveEnded> {
-    return Promise.resolve({ tasks: [] });
+  /** None: {@link heldForLater}. */
+  runsOn(): Promise<RunningCommand[]> {
+    return Promise.resolve([]);
+  }
+
+  /** Codex tells its shell apart by no variable. */
+  readonly shellMark = undefined;
+
+  endedForMove(ids: readonly string[]): Promise<MoveEnded> {
+    return Promise.resolve({
+      tasks: ids.map((id) => ({
+        taskId: id,
+        type: "command",
+        description: this.#terminals.get(id) ?? "a background command",
+      })),
+    });
+  }
+
+  /** {@link #readTerminals}, at rest; a reading that fails leaves what is known, and says so. */
+  #restedTerminals(): void {
+    this.#readTerminals().catch((error: unknown) =>
+      console.warn(
+        `[codex] ${this.#ctx.instanceId}: the commands it left running could not be read: ${error instanceof Error ? error.message : String(error)}`
+      )
+    );
+  }
+
+  /** The background terminals it left as its turn ended, read off Codex: each held until its item ends. */
+  async #readTerminals(): Promise<void> {
+    const threadId = this.sessionId;
+    if (!threadId) {
+      return;
+    }
+    const { data } = await this.#peer.request(
+      "thread/backgroundTerminals/list",
+      { threadId }
+    );
+    // A turn since then ends with a reading of its own.
+    if (this.#resting) {
+      this.#terminals.clear();
+      for (const { command, itemId } of data) {
+        this.#terminals.set(itemId, command);
+      }
+    }
   }
 
   /** The note goes into the model's history; Codex keeps no read-back of it (C-c). */

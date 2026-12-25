@@ -62,7 +62,7 @@ import { Schema } from "effect";
 import type { FleetPart } from "./fleet-parts";
 import type { TreeTop } from "./folder-tree";
 import type { HarnessCli } from "./harness-cli";
-import type { KeeperReading } from "./keepers";
+import type { HeldProc, KeeperReading } from "./keepers";
 import type { KeeperRefused } from "./sessiond-client";
 
 /**
@@ -290,6 +290,30 @@ export type SessionControls<H extends HarnessKind> = ControlHandlers<
   SessionControlOf<H>
 >;
 
+/** A command a session runs in the background, in a process of its own that prints to a file. */
+export interface RunningCommand {
+  command?: string;
+  description: string;
+  output: string;
+  pid: number;
+  started: string;
+  taskId: string;
+}
+
+/** What goes on without its session's process: a command, or what one left behind. */
+export type Leaving = RunningCommand | { pid: number; started: string };
+
+/** What ending a session's process now takes with it (kept-jobs.ts `takes`). */
+export interface Takes {
+  /** What it left running that can't go on without it, in words; undefined when nothing. */
+  ends?: string;
+  /** Of that, the background tasks, by id: what its session is told ended. */
+  endsTasks: string[];
+  goesOn: readonly Leaving[];
+  /** Its process, as the keeper holds it. */
+  holder?: HeldProc;
+}
+
 /** One live session, owned by a harness. */
 export interface HarnessSession {
   /** Called only after the supervisor has installed this handle. */
@@ -303,19 +327,20 @@ export interface HarnessSession {
   /** Hard teardown, used on drain/shutdown. */
   dispose: () => Promise<void>;
   /**
-   * What a move's stop is about to end with this process ({@link heldForLater}),
-   * read before it ends: each background task with the last of its output,
-   * for the session to hear on the new account.
+   * What a move's stop is about to end with this process: of the background
+   * tasks {@link heldForLater} counts, those `ids` names, each with the last
+   * of its output, read before it ends, for the session to hear on the new
+   * account.
    */
-  endedForMove: () => Promise<MoveEnded>;
+  endedForMove: (ids: readonly string[]) => Promise<MoveEnded>;
   readonly harness: HarnessKind;
   /**
    * For a move's stop: the work this process holds for later that a resume
    * on another account would not bring back (a background task it started:
    * a `command`), as the work a restart would cut is
-   * counted for an update (core `RestartHold`). The move waits for it up to
-   * the restart bound (core `RESTART_WAIT_CAP_MS`), then ends it with the
-   * process ({@link endedForMove}). Empty when it holds none.
+   * counted for an update (core `RestartHold`). A move nobody needs yet waits
+   * for it; one somebody does leaves running what can go on without this
+   * process ({@link runsOn}). Empty when it holds none.
    */
   heldForLater: () => RestartHold[];
   /**
@@ -363,6 +388,13 @@ export interface HarnessSession {
   /** Settle a parked permission by its `requestId`. */
   resolvePermission: (requestId: string, result: PermissionResult) => void;
   /**
+   * Of the background tasks {@link heldForLater} counts, those that run in
+   * a process of their own, below `pid` (this process), and print to a file
+   * themselves: they go on when this one is ended outright ({@link stop}
+   * `leaving`; agent kept-jobs.ts). Empty where the harness has none such.
+   */
+  runsOn: (pid: number) => Promise<RunningCommand[]>;
+  /**
    * Push one user turn into the session's prompt stream. CawCo's quiet note
    * (core `isQuietNote`) is no turn: the supervisor hands one only to a
    * session at rest, on a harness that stores it (core descriptor.ts
@@ -373,8 +405,20 @@ export interface HarnessSession {
   send: (message: SentMessage, extras: TurnExtras) => void;
   /** The runtime's own session id, once known. */
   sessionId: string | null;
-  /** End the session gracefully: unblock, interrupt, let the turn settle, close. */
-  stop: () => Promise<void>;
+  /**
+   * The variable the harness's shell sets for every command, and sets for
+   * nothing else it starts: how what a command left behind is told from an
+   * MCP server's helper. Undefined where no such variable is known: then
+   * whatever its process left behind counts as a command's.
+   */
+  readonly shellMark: string | undefined;
+  /**
+   * End the session gracefully: unblock, interrupt, let the turn settle,
+   * close. `leaving`: background tasks of it go on ({@link runsOn}), so its
+   * process, which would end them on its way out, is ended outright; only
+   * between turns, when nothing of the conversation is still to be written.
+   */
+  stop: (leaving?: boolean) => Promise<void>;
   /**
    * The entry count of each table this session keeps for its own life, by
    * name: summed across live sessions into the agent's memory line
@@ -628,10 +672,17 @@ export interface CarryHost {
   ) => void;
   /** What the session's background tasks ran in its workspace, ended with it. */
   endWork: (instanceId: string, why: "moved") => Promise<void>;
+  /** What `takes` says can go on without the session's process does from now, or this throws and none does (kept-jobs.ts). */
+  keep: (instanceId: string, takes: Takes) => Promise<void>;
   /** Whether something sent to the session is still on its way. */
   queued: (instanceId: string) => boolean;
   /** The process carried for the session now. */
   running: (instanceId: string) => HarnessSession | undefined;
+  /** What ending the session's process now takes with it, and what of that can go on (kept-jobs.ts). */
+  takes: (
+    instanceId: string,
+    session: HarnessSession
+  ) => Promise<Takes>;
 }
 
 /**

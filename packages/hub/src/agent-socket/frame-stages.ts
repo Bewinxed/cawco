@@ -82,6 +82,7 @@ export const frameStagesOf = (ctx: FrameStagesContext): FrameStage[] => {
     stages3.custodyHeld,
     stages3.leakFound,
     stages3.leakEnded,
+    stages3.workGoesOn,
     stages3.machineLineSaid,
     stages3.streamSoFar,
     stages3.framesLost,

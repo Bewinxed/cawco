@@ -633,6 +633,17 @@ export const killGroup = async (path: string): Promise<void> => {
   }
 };
 
+/** Moves process `pid`, its threads with it, into the group at `path`; one that has ended needs no move. */
+export const joinGroup = async (path: string, pid: number): Promise<void> => {
+  try {
+    await writeFile(join(path, "cgroup.procs"), String(pid));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") {
+      throw error;
+    }
+  }
+};
+
 /** Removes a child's group; false while anything is still in it. */
 export const removeGroup = (path: string): Promise<boolean> =>
   rmdir(path).then(

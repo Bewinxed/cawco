@@ -603,7 +603,7 @@ interface ControlTable {
   verifySessionCredential: Unread<[]>;
   withdrawPermission: Unread<[requestId: string, reason: string]>;
   withdrawSend: Entry<[uuid: string], SendWithdrawal>;
-  workInFlight: Entry<[], WorkInFlight | null>;
+  workInFlight: Entry<[leaves?: boolean | null], WorkInFlight | null>;
   workspaceApply: Entry<[ref: WorkspaceRef], WorkspaceApplied>;
   workspaceArchive: Entry<[asked: WorkspaceArchive], WorkspaceArchived>;
   workspaceAt: Unread<

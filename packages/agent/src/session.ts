@@ -247,6 +247,7 @@ import type {
   SessionCarry,
   TranscriptSpan,
   TurnExtras,
+  Takes,
 } from "./harness";
 import {
   HarnessRecoveryRefused,
@@ -281,6 +282,7 @@ import { noticeMessage } from "./notices";
 import { Outbox } from "./outbox";
 import { OwnFolders } from "./own-folders";
 import { startPreview, stopPreview } from "./preview";
+import { KeptJobs } from "./kept-jobs";
 import { parseProcId, sessionOfProc } from "./proc-id";
 import { forgetRevoked, rememberCredential } from "./redaction";
 import { fromPromise } from "./rejected";
@@ -895,14 +897,23 @@ export class SessionSupervisor {
   constructor(ports: SupervisorPorts, harnesses: HarnessRegistry) {
     this.#ports = ports;
     this.#harnesses = harnesses;
+    this.#kept = new KeptJobs(this.#keepers, (instanceId, notice) =>
+      this.#sayToSession(
+        instanceId,
+        notice,
+        this.#placed.get(instanceId)?.harness
+      )
+    );
     const host: CarryHost = {
       adopting: (instanceId) => this.#adopting.has(instanceId),
       awakeForMove: (instanceId, session) =>
         this.#awakeForMove(instanceId, session),
       drop: (instanceId, how) => this.#live.drop(instanceId, how),
       endWork: (instanceId, why) => this.#endWork(instanceId, why),
+      keep: (instanceId, takes) => this.#keep(instanceId, takes, "moved"),
       queued: (instanceId) => this.#queues.isBusy(instanceId),
       running: (instanceId) => this.#live.sessions.get(instanceId),
+      takes: (instanceId, session) => this.#kept.takes(instanceId, session),
     };
     this.#carriers = new Map(
       harnesses.all().map((adapter) => [adapter.kind, adapter.carrier(host)])
@@ -1036,6 +1047,8 @@ export class SessionSupervisor {
   readonly #shells = new Map<string, Map<string, string>>();
   /** Each session's command trees, recorded as they start, ended when its harness process dies (left-running.ts). */
   readonly #leftRunning = createLeftRunning();
+  /** What sessions left running that goes on without their process (kept-jobs.ts). */
+  readonly #kept: KeptJobs;
   readonly #generations = new Map<string, string>();
   /**
    * Each session's harness, and the pid and workspace of the boundary its
@@ -2297,6 +2310,26 @@ export class SessionSupervisor {
   }
 
   /**
+   * What `takes` says session `instanceId` left running goes on without its
+   * process, which this agent is about to end (`how`), as `to`'s
+   * (kept-jobs.ts): or this throws, and nothing of it changed.
+   */
+  async #keep(
+    instanceId: string,
+    takes: Takes,
+    how: "continued" | "moved" | "restarted",
+    to = instanceId
+  ): Promise<void> {
+    await this.#kept.keep(instanceId, takes, {
+      how,
+      to,
+      workspace: this.#placed.get(instanceId)?.workspace,
+    });
+    // Nor does its harness process's end end it here (left-running.ts).
+    this.#leftRunning.goesOn(instanceId, takes.goesOn);
+  }
+
+  /**
    * PUTS A SESSION TO SLEEP when it is at rest ({@link #awake}): everything
    * it runs is stopped — the harness, the MCP servers it started and their
    * browsers, through the adapter's own stop — and the hub is told, which
@@ -2313,6 +2346,10 @@ export class SessionSupervisor {
    * hub's keep-alive is left out, as {@link CONTROL_RESTLESS} leaves it: a
    * ping is no work of the session's, and the cache it keeps warm is the old
    * binary's.
+   *
+   * What its commands left behind (`nohup`, `setsid`) goes on while it
+   * sleeps ({@link #keep}); one that would end with the process keeps the
+   * session up, as a background command does.
    */
   async sleep(
     instanceId: string,
@@ -2328,6 +2365,11 @@ export class SessionSupervisor {
     if (awake) {
       return { asleep: false, awake: awake.why };
     }
+    const takes = await this.#kept.takes(instanceId, session);
+    if (takes.ends) {
+      return { asleep: false, awake: takes.ends };
+    }
+    await this.#keep(instanceId, takes, "restarted");
     const left = await this.#endAtRest(instanceId, session);
     if (left) {
       return { asleep: false, awake: left };
@@ -2363,11 +2405,17 @@ export class SessionSupervisor {
     if (awake && !awake.later) {
       return { paused: false, replying: true, why: awake.why };
     }
-    const ended = awake?.later ? await session.endedForMove() : undefined;
+    const ended = awake?.later
+      ? await session.endedForMove(
+          session.heldForLater().flatMap((hold) => hold.ids)
+        )
+      : undefined;
     const left = await this.#endAtRest(instanceId, session);
     if (left) {
       return { paused: false, replying: false, why: left };
     }
+    // What went on from an earlier process of it is tied to that folder too.
+    await this.#kept.end(instanceId);
     if (ended && ended.tasks.length > 0) {
       await this.#endWork(instanceId, "moved");
     }
@@ -2930,6 +2978,28 @@ export class SessionSupervisor {
     }
   }
 
+  /**
+   * Ends the process a start again of session `instanceId` replaces, what it
+   * left running going on without it ({@link #keep}). What can't go on ends,
+   * and the hub tells the session of each (cut-turns.ts `tellCutTasks`).
+   */
+  async #stopForRestart(
+    instanceId: string,
+    running: HarnessSession
+  ): Promise<void> {
+    let leaves = false;
+    try {
+      const takes = await this.#kept.takes(instanceId, running);
+      await this.#keep(instanceId, takes, "restarted");
+      leaves = takes.goesOn.some((one) => "taskId" in one);
+    } catch (error) {
+      warn(
+        `${instanceId}: it starts again, and what it left running could not be left running without its process: ${errorText(error)}`
+      );
+    }
+    await running.stop(leaves);
+  }
+
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one claimed spawn owns preparation, address acknowledgement, publication and refusal cleanup
   async #spawnClaimed(
     payload: SpawnPayload,
@@ -3073,7 +3143,7 @@ export class SessionSupervisor {
         // Ended by this daemon: its end is no failure ({@link LiveSessions.stopsHere}).
         this.#live.drop(instanceId, { why: "relaunched", ended: running });
         launching = !payload.reattachOnly;
-        await running.stop();
+        await this.#stopForRestart(instanceId, running);
       }
       // What the process this replaces was handed and never read goes back to
       // the hub, which hands it to this one behind its start.
@@ -3558,6 +3628,14 @@ export class SessionSupervisor {
           this.#live.keepAliveEnded(instanceId);
         }
         const keepAlive = this.#live.keepAlivePing(instanceId) !== undefined;
+        const goingOn =
+          message.type === "result" ? this.#kept.tasksOf(instanceId) : 0;
+        if (message.type === "result" && goingOn > 0) {
+          // What went on without an earlier process wakes it as its own does.
+          message.wakes = {
+            background: (message.wakes?.background ?? 0) + goingOn,
+          };
+        }
         this.#observeCacheFrame(instanceId, adapter.kind, message, keepAlive);
         if (keepAlive) {
           message.keepAlive = true;
@@ -4223,6 +4301,8 @@ export class SessionSupervisor {
       return { holder: "session", instanceIds: [proc.instanceId] };
     }
     switch (proc.kind) {
+      case "job":
+        return { holder: "session", instanceIds: [proc.session] };
       case "boundary": {
         const placed = [...this.#placed].filter(
           ([, one]) => one.boundaryPid === pid
@@ -5031,7 +5111,9 @@ export class SessionSupervisor {
    * move that ends its background tasks with its process
    * (claude-carry.ts `#stopForCarry`), or the settle of a workspace whose items have
    * all ended ({@link endFinishedWork}), leaves nothing of its running, on
-   * every harness. Its workspace is `named` when the hub names it, else the one
+   * every harness, what went on without its process among it (kept-jobs.ts;
+   * for an interrupt the commands it was waiting on alone, and none for an
+   * account's move, which left them running). Its workspace is `named` when the hub names it, else the one
    * its last start or attach here ran it in, else the one whose clone holds
    * its directory (`cwd` as its stop names it, or as it was started here).
    * Said in the log; a reading that fails is said, and the interrupt or stop
@@ -5054,8 +5136,14 @@ export class SessionSupervisor {
       if (why === "stopped" && workspace) {
         await forgetFirstSession(workspace, instanceId);
       }
+      if (why !== "moved") {
+        await this.#kept.end(
+          instanceId,
+          why === "interrupted" ? "tasks" : undefined
+        );
+      }
       const { ended, left } = await endSessionWork(
-        instanceId,
+        [instanceId, ...this.#kept.formerOf(instanceId)],
         workspace,
         why === "finished"
       );
@@ -5111,6 +5199,30 @@ export class SessionSupervisor {
     return this.#ownFolders.within(path, work);
   }
 
+  /**
+   * Session `instanceId` goes on as `to`, a new session on this machine, and
+   * its own process ends: what it left running is `to`'s from here, and goes
+   * on ({@link #keep}). Whether a background task of it does.
+   */
+  async #leaveTo(
+    instanceId: string,
+    session: HarnessSession | undefined,
+    to: string
+  ): Promise<boolean> {
+    try {
+      const takes = session
+        ? await this.#kept.takes(instanceId, session)
+        : { endsTasks: [], goesOn: [] };
+      await this.#keep(instanceId, takes, "continued", to);
+      return takes.goesOn.some((one) => "taskId" in one);
+    } catch (error) {
+      warn(
+        `${instanceId} goes on as ${to}, and what it left running could not go on with it: ${errorText(error)}`
+      );
+      return false;
+    }
+  }
+
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one stop settles carried, sessiond-held and discarded custody with the same receipt
   async #stop({
     instanceId,
@@ -5122,6 +5234,7 @@ export class SessionSupervisor {
     cwd,
     claimedSessionIds = [],
     forget,
+    goesOnAs,
   }: StopPayload): Promise<void> {
     const stopStartedAt = Date.now();
     const processGeneration =
@@ -5191,18 +5304,27 @@ export class SessionSupervisor {
         // waits for the turn it interrupts, and a beat that no longer listed
         // the session meanwhile had the hub settle it as ended — what it was
         // holding failed "ended" before this said "stopped".
+        const leaves = goesOnAs
+          ? await this.#leaveTo(instanceId, session, goesOnAs)
+          : false;
         await this.#live.drop(instanceId, {
           why: "stopping",
-          listedWhile: () => session.stop(),
+          listedWhile: () => session.stop(leaves),
         });
+      } else if (goesOnAs) {
+        await this.#leaveTo(instanceId, undefined, goesOnAs);
       }
       if (custody?.kind !== "server") {
         await endHeld(instanceId);
         ended = { harness: kind, resourcesClosed: true };
       }
       // Its process is gone, and sessiond swept what it started on the host;
-      // what its commands left inside its workspace's boundary goes too.
-      await this.#endWork(instanceId, "stopped", cwd);
+      // what its commands left inside its workspace's boundary goes too,
+      // unless it goes on as another session, whose work that is now.
+      if (!goesOnAs) {
+        await this.#endWork(instanceId, "stopped", cwd);
+        await this.#kept.forgetFormer(instanceId);
+      }
       // And every pod and container its work started (session-containers.ts),
       // their ids written down first so an agent that stops midway ends
       // those, and only those, as it starts again. The stop is not held for
@@ -5517,7 +5639,7 @@ export class SessionSupervisor {
       return await this.pauseForMove(instanceId);
     }
     if (control.method === CONTROL_WORK_IN_FLIGHT) {
-      return this.#workInFlight(instanceId);
+      return this.#workInFlight(instanceId, control.args[0] === true);
     }
     const session = this.#session(instanceId);
     if (control.method === CONTROL_WITHDRAW_SEND) {
@@ -5579,15 +5701,23 @@ export class SessionSupervisor {
 
   /**
    * What `instanceId`'s process holds for later that ending it would lose
-   * ({@link CONTROL_WORK_IN_FLIGHT}): null with no process here, or none held.
+   * ({@link CONTROL_WORK_IN_FLIGHT}): null with no process here, or none
+   * held. `leaves`: whoever asks leaves running what can go on without it,
+   * so only what can't is in flight.
    */
-  #workInFlight(instanceId: string): WorkInFlight | null {
+  async #workInFlight(
+    instanceId: string,
+    leaves: boolean
+  ): Promise<WorkInFlight | null> {
     const session = this.#live.sessions.get(instanceId);
-    const later = session?.heldForLater() ?? [];
-    if (!session || later.length === 0) {
+    if (!session) {
       return null;
     }
-    return { why: waitingWords(later), since: session.heldSince() ?? null };
+    const later = session.heldForLater();
+    const why = leaves
+      ? (await this.#kept.takes(instanceId, session)).ends
+      : later.length > 0 && waitingWords(later);
+    return why ? { why, since: session.heldSince() ?? null } : null;
   }
 
   #session(instanceId: string): HarnessSession {

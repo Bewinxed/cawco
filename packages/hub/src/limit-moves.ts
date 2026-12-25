@@ -56,6 +56,7 @@ import {
 import type { AccountUse, MoveOffWhy, StoredRow } from "./hub-shapes";
 import { type CacheState, cacheState } from "./keep-alive";
 import {
+  type HeldWork,
   type AccountsRead,
   type CompactionPlan,
   compactedLine,
@@ -509,13 +510,8 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    * turn was just refused at its limit, or on its sign-in), else what the
    * at-limit controller holds it on (its account's limit, or its refused
    * sign-in); undefined while it runs. No turn of it runs then, so a move
-   * goes now and ends what its process holds for later
-   * ({@link moveRowsToAccount} `stopped`): Claude Code restores no
-   * background Bash or monitor task on resume and notes the ended ones in
-   * the transcript (code.claude.com/docs/en/sessions: "Background Bash and
-   * monitor tasks aren't"), so the session is told on the new account what
-   * ended, and it carries on past what stopped it. Every move of a session
-   * asks this one rule.
+   * goes now, and it carries on past what stopped it. Every move of a
+   * session asks this one rule.
    */
   const stoppedNow = (
     instanceId: string,
@@ -630,20 +626,34 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     if (running && !(await ctx.sessionIdle(row))) {
       return owe(midTurnMoveWords(row, title, fromName, toName));
     }
+    // Asked again while it waits for work that can't go on without the
+    // session's process: they were told it ends with the move, and want it.
+    const owed = ctx.owedMoves.get(row.id);
+    const work: HeldWork =
+      owed?.byHand && owed.to === account.id && owed.waits === "work"
+        ? "ends"
+        : "runs-on";
     // A move it still owed (asked mid-turn, to another account) is over.
     ctx.owedMoves.delete(row.id);
     const decided = handMoveOf(row, account, stopped);
     const move = pricedLine(asked, decided);
     const how = howFor(row, move, decided);
     if (decided && how) {
-      return await moveByHandCompacted(row, decided, account, how, stopped);
+      return await moveByHandCompacted(
+        row,
+        decided,
+        account,
+        how,
+        stopped,
+        work
+      );
     }
     const { kept } = await ctx.moveRowsToAccount(
       row.machineId,
       [row],
       account.id,
       running,
-      stopped
+      work
     );
     const why = kept.get(row.id);
     if (why?.running) {
@@ -702,7 +712,8 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     decided: DecidedMove,
     account: Account,
     how: MoveHow,
-    stopped: "limit" | "signin" | undefined
+    stopped: "limit" | "signin" | undefined,
+    work: HeldWork
   ): Promise<
     | { accountId: string; state: "moved" | "pending"; why: string }
     | { refusal: string }
@@ -710,7 +721,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     const title = ctx.sessionName(row);
     const fromName = ctx.accountWords(row.accountId);
     const toName = accountNameAmong(account, ctx.db.accounts.list());
-    const done = await moveAs(row, decided, stopped ?? false, how);
+    const done = await moveAs(row, decided, stopped ?? false, how, work);
     if ("kept" in done) {
       const why = done.kept;
       if (why.running) {
@@ -961,8 +972,8 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    * dropped. A move asked meanwhile replaces it, and only its own outcome
    * clears it. A second ask while it is carried joins that carry
    * ({@link owedCarries}). A session stopped at its limit or on its sign-in
-   * (`carry`, else its hold: {@link stoppedNow}) moves now, ending what its
-   * process holds for later, and carries on there. Undefined when it owes
+   * (`carry`, else its hold: {@link stoppedNow}) moves now and carries on
+   * there. Undefined when it owes
    * no move to an account, or its machine is away: nothing was taken up.
    */
   const takeUpOwedMove = (
@@ -1023,7 +1034,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     }
     // Read before the carry, which ends its process at rest.
     const live = processWorks(stored);
-    const carried = carryOwedWhole(stored, { ...owed, to }, stopped)
+    const carried = carryOwedWhole(stored, { ...owed, to })
       .finally(() => owedCarries.delete(instanceId))
       .then((landed) => {
         // Behind the carry's own end, so its relaunch (and a newer move
@@ -1045,8 +1056,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    */
   const carryOwedWhole = async (
     stored: StoredRow,
-    owed: OwedMove & { to: string },
-    stopped: "limit" | "signin" | undefined
+    owed: OwedMove & { to: string }
   ): Promise<boolean> => {
     const { to } = owed;
     const still = () => ctx.owedMoves.get(stored.id)?.to === to;
@@ -1055,7 +1065,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
       [stored],
       to,
       true,
-      stopped
+      "runs-on"
     );
     const why = kept.get(stored.id);
     if (why) {
@@ -1283,7 +1293,8 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
       picked === undefined ? stored : { ...stored, model: picked },
       decided,
       stopped ?? false,
-      picked === undefined ? how : { ...how, picked }
+      picked === undefined ? how : { ...how, picked },
+      "runs-on"
     );
     if ("kept" in done) {
       ctx.owedMoves.set(stored.id, owing ?? owed);
@@ -1779,13 +1790,14 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     const line = compactedLine(woke.line, plan, row.harness);
     const id = crypto.randomUUID();
     try {
-      // The hub's own move between turns keeps any work in flight.
+      // The message needs it now: what it left running goes on without its
+      // process, and what can't keeps it where it is.
       const done = await moveAs(
         row,
         woke.move,
         false,
         plan.method === "whole" ? undefined : { line: id, move: line, plan },
-        true
+        "runs-on"
       );
       if ("kept" in done) {
         ctx.admission.refund(row.id);
@@ -1961,17 +1973,15 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    * move. Its process ends at rest and its data goes into the account's dir,
    * and only then does its row say the account; it starts again there when
    * that process worked (read before the carry ends it). One that did not
-   * move stays on its account; a process the carry ended there is asleep. A
-   * stopped session's move ends what it holds for later, unless `keepWork`
-   * (no person waits on it): then it waits for that work. A move of a
-   * running one between turns waits for it.
+   * move stays on its account; a process the carry ended there is asleep.
+   * What it left running becomes what `work` says ({@link moveRowsToAccount}).
    */
   const carryTo = async (
     row: MoverRow,
     accountId: string,
     stopped: false | "limit" | "signin",
     compact: { line: string; move: MovedLine } | undefined,
-    keepWork: boolean,
+    work: HeldWork,
     /** A model picked to go with the move: the row takes it as the carry lands, before it relaunches there. */
     picked?: string
   ): Promise<{ kept: Kept } | { ended?: MoveEnded }> => {
@@ -1995,8 +2005,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
         [row],
         accountId,
         true,
-        stopped || undefined,
-        keepWork
+        work
       )
     );
     const why = kept.get(row.id);
@@ -2045,7 +2054,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     decided: DecidedMove,
     stopped: false | "limit" | "signin",
     asked: MoveHow | undefined,
-    keepWork = false
+    work: HeldWork
   ): Promise<{ kept: Kept } | { ended?: MoveEnded } | { later: true }> => {
     const accountId = decided.to;
     // A choice is carried out within moments of being made, or made again.
@@ -2076,7 +2085,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
         accountId,
         stopped,
         undefined,
-        keepWork,
+        work,
         asked?.picked
       );
     }
@@ -2086,7 +2095,20 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
       // all. One that can't be written leaves the session where it is, as
       // any move no account took ({@link Kept}); nothing moves it some
       // other way.
-      const refusal = await continueAsMove(row, accountId, stopped, how);
+      const inFlight = await ctx.inFlightFor(row.id);
+      if ("work" in inFlight && inFlight.work && work !== "ends") {
+        return {
+          kept: {
+            later: inFlight.work.why,
+            running: true,
+            why: `${inFlight.work.why}, which can't go on in a fresh conversation`,
+          },
+        };
+      }
+      const refusal =
+        "refusal" in inFlight
+          ? inFlight.refusal
+          : await continueAsMove(row, accountId, stopped, how);
       if (refusal === undefined) {
         return { later: true };
       }
@@ -2104,7 +2126,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
       accountId,
       stopped,
       { line: how.line, move: how.move },
-      keepWork,
+      work,
       how.picked
     );
     return done;
@@ -2141,8 +2163,9 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    * (`stopped` false) it files its open items first, as it can still take a
    * turn; stopped, its records are read as they stand. Undefined once the
    * job is filed; why not, in the hub's words, when it could not be: the
-   * summariser's model can't fit the conversation, the conversation can't
-   * be read, or the job can't wait for its work in flight.
+   * summariser's model can't fit the conversation, or the conversation can't
+   * be read. What it left running is the mover's to have settled first
+   * ({@link moveAs}).
    */
   const continueAsMove = async (
     row: MoverRow,
@@ -2181,11 +2204,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
       if (refusal) {
         return refusal;
       }
-      const inFlight = await ctx.inFlightFor(row.id);
-      if ("refusal" in inFlight) {
-        return inFlight.refusal;
-      }
-      ctx.startContinuation(prepared, request, asker, inFlight.work);
+      ctx.startContinuation(prepared, request, asker);
       return undefined;
     } catch (error) {
       return error instanceof Error ? error.message : String(error);

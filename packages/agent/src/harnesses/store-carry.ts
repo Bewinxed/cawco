@@ -112,9 +112,9 @@ export class StoreCarry implements SessionCarry {
    * Carries each session's own data into the store its row is to say
    * ({@link CONTROL_CARRY_SESSIONS}). A session whose process runs is left
    * where it is, `live`, unless the request says `stop` and it is between
-   * turns (no turn running, no ask parked, no send unread, and nothing it
-   * would lose: a background task, unless the request says `endLater`, when what ends is answered as
-   * `ended`): then its process ends first, the way a relaunch ends it, and
+   * turns (no turn running, no ask parked, no send unread, and no work it
+   * holds for later, unless the request needs it now, {@link
+   * #stopForCarry}): then its process ends first, the way a relaunch ends it, and
    * the hub starts it again on the account it moved to. A process sessiond
    * still holds that no session here has taken back is live too.
    *
@@ -287,14 +287,16 @@ export class StoreCarry implements SessionCarry {
    * {@link CARRY_STOP_MS}. Undefined once it has ended (its conversation may
    * be moved); else why it was left: `live` with what keeps it running, or
    * `failed` when the stop did not end in time and its keeper does not report
-   * the process gone. Work it holds for later keeps it `live` (`later`),
-   * unless the request says `endLater`: then what that work is goes into
-   * `ended` first, and the process ends with it, and so does everything its
-   * background tasks run, as a stop of it ends that ({@link #stop},
-   * {@link #endWork}): in a workspace a task's command runs inside the
-   * boundary, which the CLI's end never reaches, and the session is told on
-   * its new account that the move ended it (hub server.ts
-   * `endedByMoveWords`).
+   * the process gone.
+   *
+   * Work it holds for later keeps it `live` (`later`) while nobody needs the
+   * session: it makes no model calls meanwhile. Needed (`needed`), it moves
+   * now and that work runs on without its process (kept-jobs.ts); what
+   * can't still keeps it, unless the request says `endLater`: then what ends
+   * goes into `ended` first, the process ends with it, and where nothing
+   * goes on so does everything its background tasks run in its workspace
+   * (session.ts `#endWork`), which the CLI's end never reaches; the session
+   * is told on its new account (hub account-carry.ts `endedByMoveWords`).
    */
   async #stopForCarry(
     request: CarrySessionRequest,
@@ -304,20 +306,21 @@ export class StoreCarry implements SessionCarry {
   ): Promise<CarrySessionOutcome | undefined> {
     const { instanceId } = request;
     const awake = await this.#host.awakeForMove(instanceId, running);
-    if (awake && !(awake.later && request.endLater)) {
+    if (awake && !(awake.later && (request.needed || request.endLater))) {
       return {
         state: "live",
         why: awake.why,
         ...(awake.later ? { later: true as const } : {}),
       };
     }
-    let endsTasks = false;
-    if (awake) {
-      const work = await running.endedForMove();
-      ended.set(instanceId, work);
-      endsTasks = work.tasks.length > 0;
+    const takes = await this.#host.takes(instanceId, running);
+    if (takes.ends && !request.endLater) {
+      return { state: "live", why: takes.ends, later: true };
+    }
+    if (takes.endsTasks.length > 0) {
+      ended.set(instanceId, await running.endedForMove(takes.endsTasks));
       console.info(
-        `[carry] ${instanceId}: the move waited its bound for ${awake.why}; its process ends with ${work.tasks.length} background task(s), which the session is told of on the new account`
+        `[carry] ${instanceId}: its process ends with ${takes.endsTasks.length} background task(s) that can't go on without it, which the session is told of on the new account`
       );
     }
     if (this.#host.queued(instanceId)) {
@@ -330,16 +333,27 @@ export class StoreCarry implements SessionCarry {
         `[carry] ${instanceId}: no keeper lists its process, yet this daemon holds it running; it is stopped as any other`
       );
     }
+    try {
+      await this.#host.keep(instanceId, takes);
+    } catch (error) {
+      return {
+        state: "live",
+        why: `what it runs could not be left running without it (${error instanceof Error ? error.message : String(error)})`,
+        later: true,
+      };
+    }
+    const leaves = takes.goesOn.some((one) => "taskId" in one);
+    const endsWork = takes.endsTasks.length > 0 && !leaves;
     // Ended by this daemon for a move: its end is no failure.
     this.#host.drop(instanceId, { why: "carried", ended: running });
     const at = Date.now();
-    const stopped = await readWithin(CARRY_STOP_MS, () => running.stop());
+    const stopped = await readWithin(CARRY_STOP_MS, () => running.stop(leaves));
     switch (stopped.kind) {
       case "answered":
         console.info(
           `[carry] ${instanceId}: its process ended between turns in ${Date.now() - at} ms`
         );
-        if (endsTasks) {
+        if (endsWork) {
           await this.#host.endWork(instanceId, "moved");
         }
         return;
@@ -358,7 +372,7 @@ export class StoreCarry implements SessionCarry {
       console.info(
         `[carry] ${instanceId}: its keeper reports its process gone, so its conversation is carried`
       );
-      if (endsTasks) {
+      if (endsWork) {
         await this.#host.endWork(instanceId, "moved");
       }
       return;

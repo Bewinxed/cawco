@@ -97,6 +97,7 @@ import type {
   SendRefusal,
   SentMessage,
   SessionMessage,
+  WorkKept,
 } from "@cawco/core/session-messages";
 import type { StageFrame } from "@cawco/core/stage";
 import type { StartAsk, StartCheck } from "@cawco/core/start-check";
@@ -177,7 +178,7 @@ import type { createKeepAliveScheduler, KeepAliveRow } from "./keep-alive";
 import type { LabelledRow } from "./labels";
 import type { Laws } from "./laws";
 import type { HubLifetimeShape, HubTimer } from "./lifetime";
-import type { Kept, Stall, TakenUpBy } from "./limit-decision";
+import type { HeldWork, Kept, Stall, TakenUpBy } from "./limit-decision";
 import type {
   AwayProblem,
   CallAnswer,
@@ -436,7 +437,7 @@ export interface ClosureContext {
     accountId: string,
     stopped: false | "limit" | "signin",
     compact: { line: string; move: MovedLine } | undefined,
-    keepWork: boolean,
+    work: HeldWork,
     picked?: string
   ) => Promise<{ kept: Kept } | { ended?: MoveEnded | undefined }>;
   catalogFaults: Map<string, string>;
@@ -770,6 +771,12 @@ export interface ClosureContext {
       status: string;
     } & ControlledRow & { id: string }
   ) => boolean;
+  /** account-carry.ts `keepWork`: commands a session left running go on without its process. */
+  keepWork: (
+    machineId: string,
+    instanceId: string,
+    kept: WorkKept | undefined
+  ) => void;
   keptNextWords: (why: Kept, toName: string) => string;
   /** The release each kept CLI's copies are kept at, by tool id (tool-releases.ts `keptReleases`). */
   keptReleases: () => Record<string, string>;
@@ -888,8 +895,7 @@ export interface ClosureContext {
     }[],
     accountId: string | null,
     stop?: boolean,
-    stopped?: "limit" | "signin" | undefined,
-    keepWork?: boolean
+    work?: HeldWork
   ) => Promise<{
     ended: Map<string, MoveEnded>;
     kept: Map<string, Kept>;

@@ -165,6 +165,65 @@ interface SessiondRelease {
   type: "release";
 }
 
+/** A keeper that speaks `keep` ({@link SessiondKeep}) says so in its welcome's capabilities beside {@link SESSIOND_V1}. */
+export const SESSIOND_KEEP = "sessiond.keep";
+
+/** A running process of a child's tree that goes on without it, with everything below it ({@link SessiondKeep}). */
+export interface KeptJob {
+  pid: number;
+  /** The id it is held and listed under from then on. */
+  procId: string;
+  /** Its start, as the process table says it, its columns a space apart: with the pid, what names this process and no later one. */
+  started: string;
+}
+
+/** A process's start as {@link KeptJob.started} says it, whichever reading of the table it is from. */
+export const startOf = (started: string): string =>
+  started.split(BLANKS).join(" ");
+const BLANKS = /\s+/u;
+
+/**
+ * agent → sessiond: `jobs`, processes the child `procId` started, are held
+ * from now on for themselves: each is out of the child's tree, so no end of
+ * the child reaches it, and is listed, signalled and drained as a child of
+ * this keeper under its own id until everything of it has ended. It has no
+ * stdin here, no lines, and no exit code: it is not the keeper's own
+ * process. All of them, or none and a refusal.
+ */
+interface SessiondKeep {
+  commandId: string;
+  jobs: KeptJob[];
+  procId: string;
+  type: "keep";
+}
+
+/**
+ * `value`, a `keep`'s jobs off the keeper's socket: undefined when any of
+ * them names no process.
+ */
+export const keptJobsOf = (value: unknown): KeptJob[] | undefined => {
+  if (!Array.isArray(value) || value.length === 0) {
+    return;
+  }
+  const jobs = value.flatMap((one: unknown): KeptJob[] => {
+    if (typeof one !== "object" || one === null) {
+      return [];
+    }
+    const pid: unknown = Reflect.get(one, "pid");
+    const procId: unknown = Reflect.get(one, "procId");
+    const started: unknown = Reflect.get(one, "started");
+    return typeof pid === "number" &&
+      Number.isSafeInteger(pid) &&
+      pid > 1 &&
+      typeof procId === "string" &&
+      procId !== "" &&
+      typeof started === "string"
+      ? [{ pid, procId, started: startOf(started) }]
+      : [];
+  });
+  return jobs.length === value.length ? jobs : undefined;
+};
+
 /**
  * agent → sessiond: follow a child's stdout ring. `afterSeq` present is a
  * resume; absent follows from now — the same subscribe choreography as the
@@ -357,6 +416,7 @@ export type SessiondClientMessage =
   | SessiondSignal
   | SessiondStdinEnd
   | SessiondRelease
+  | SessiondKeep
   | SessiondSubscribe
   | SessiondList;
 

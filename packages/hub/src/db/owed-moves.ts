@@ -43,9 +43,8 @@ export interface OwedMove {
   move: AccountMove | null;
   to?: string;
   /**
-   * What it waits on: the session's turn's end; the work its process holds
-   * for later (a background task) ending, or the restart bound; or its
-   * machine connected again.
+   * What it waits on: the session's turn's end; work of its that can't go on
+   * without its process (a monitor) ending; or its machine connected again.
    */
   waits: OwedMoveWait;
 }

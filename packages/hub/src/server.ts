@@ -1434,6 +1434,8 @@ export const createServer = (
     processDied: () => processDied,
     effortUnasked: () => effortUnasked,
     endLeak: () => endLeak,
+    keepWork: () => keepWork,
+    tellWorkEnded: () => tellWorkEnded,
     endPreviews: () => endPreviews,
     fileAtThreshold: () => fileAtThreshold,
     finishStopDispatch: () => finishStopDispatch,
@@ -2077,6 +2079,7 @@ export const createServer = (
     claudeSessionsOn,
     cutTasksWords,
     forgetOn,
+    keepWork,
     keptNextWords,
     moveRowsToAccount,
     processMayRun,
@@ -2373,6 +2376,7 @@ export const createServer = (
     noteWatch,
     tellContainers,
     tellLeak,
+    tellWorkEnded,
     unnoteAtLimit,
   } = createSessionNotes(ctx);
   const {
@@ -6758,6 +6762,21 @@ export const createServer = (
         throw unreachable(after);
     }
   };
+  /**
+   * The session `instanceId` goes on as, when its continuation runs on
+   * `machineId` too and has not ended: what it left running there is that
+   * session's (agent session.ts `#leaveTo`), never ended with it.
+   */
+  const goesOnHereAs = (
+    machineId: string,
+    instanceId: string
+  ): string | undefined => {
+    const now = continuationNow(db.instanceIdOf(instanceId));
+    const [row] = now === instanceId ? [] : db.getInstancesByIds([now]);
+    return row?.machineId === machineId && !endedForGood(row.id)
+      ? row.id
+      : undefined;
+  };
   const lifecycle = createSessionLifecycle({
     db,
     confirmed: (row) => {
@@ -6841,12 +6860,13 @@ export const createServer = (
       if (!agent) {
         return false;
       }
+      const goesOnAs = goesOnHereAs(machineId, payload.instanceId);
       sendToMachine(agent, {
         verb: "stop",
         machineId,
         instanceId: payload.instanceId,
         ...(payload.requestId ? { requestId: payload.requestId } : {}),
-        payload,
+        payload: { ...payload, ...(goesOnAs ? { goesOnAs } : {}) },
       });
       const key =
         payload.requestId ?? `${payload.instanceId}:${payload.stopSequence}`;

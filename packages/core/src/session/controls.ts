@@ -2,6 +2,7 @@
 
 import type { HarnessKind } from "../harness/kinds";
 import type { SessionCustody } from "../protocol";
+import type { WorkKept } from "../session-messages";
 import type { WindowAsk } from "../transcript-types";
 
 /**
@@ -178,10 +179,12 @@ export const CONTROL_RESTLESS = "restless";
 
 /**
  * Instance-scoped: what a session's process holds for later that ending it
- * would lose, and no resume brings back (a background command, a one-time
- * wake-up), answered {@link WorkInFlight}, or null when it holds none or has
+ * would lose, and no resume brings back (a background command), answered
+ * {@link WorkInFlight}, or null when it holds none or has
  * no process. What a continuation that ends the process waits for (hub
- * continuations.ts `waitStep`), as an account move waits (`waitForLater`).
+ * continuations.ts `waitStep`). Arg `leaves`: the continuation runs on the
+ * same machine, so what can go on without the process does (agent
+ * kept-jobs.ts), and only what can't is answered.
  */
 export const CONTROL_WORK_IN_FLIGHT = "workInFlight";
 
@@ -365,30 +368,38 @@ export interface CarrySessionRequest {
   /** The account it is to run on; null for none (the machine's own Claude Code dir). */
   accountId: string | null;
   /**
-   * The move has waited its bound for the work this session holds for later
-   * (core `RESTART_WAIT_CAP_MS`): its process ends with that work, and the
-   * outcome says what ended ({@link MoveEnded}), for the session to hear
-   * once it runs on the new account. Only with `stop`.
+   * A person needs the session now, and was told what its move ends: of the
+   * work it holds for later, what can't go on without its process ends with
+   * it, and the outcome says what ({@link MoveEnded}), for the session to
+   * hear once it runs on the new account. The rest runs on, as with
+   * {@link needed}. Only with `stop`.
    */
   endLater?: true;
   /** What it runs on. Absent from the register's sweep, which names Claude's alone. */
   harness?: HarnessKind;
   /** Its row, whose process the carry stops first when `stop` is set. */
   instanceId: string;
+  /**
+   * The session is needed now (its turn was refused, or it was sent
+   * something): of the work it holds for later, what can go on without its
+   * process does (agent kept-jobs.ts), and only what can't keeps it where it
+   * is. Absent, all of it does. Only with `stop`.
+   */
+  needed?: true;
   sessionId: string;
   /**
    * End the session's process first when it is between turns: what a move
    * to another account does before it relaunches the session there with its
    * conversation. A turn running, an ask parked or a send it has not read
    * keep it (`live`), and the move waits for that turn's end. So does work
-   * it holds for later (a background task it started, a wake-up its resume
-   * would not bring back: `live` with `later`), unless `endLater` is set.
+   * it holds for later (a background task it started: `live` with `later`),
+   * but for what {@link needed} and {@link endLater} say.
    * Without `stop`, a session whose process runs is left where it is.
    */
   stop?: boolean;
 }
 
-/** One background task of a Claude session that a move ended with its process. */
+/** One background task of a session that a move ended with its process. */
 export interface EndedTask {
   description: string;
   /** The last of what it printed (at most 8 KiB), when the CLI could read it. */
@@ -409,6 +420,8 @@ export interface EndedTask {
  * is a wait on a step of its plan, which the hub keeps through any move.
  */
 export interface MoveEnded {
+  /** The commands that went on instead ({@link WorkKept}), as their machine said them while the process ended; kept beside what ended until the session's next start tells both. */
+  kept?: WorkKept;
   tasks: EndedTask[];
 }
 
@@ -423,7 +436,7 @@ export type CarrySessionOutcome =
   /**
    * Its process runs, so nothing moved; `why`: what keeps it running, in the
    * machine's words. `later`: only work it holds for later (a background
-   * task, a one-time wake-up), which a request with `endLater` ends.
+   * task), which goes on or ends as {@link CarrySessionRequest} says.
    */
   | { state: "live"; why: string; later?: true }
   /**

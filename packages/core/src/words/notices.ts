@@ -29,9 +29,11 @@ const BY_KIND: Readonly<Record<string, string>> = {
   leak: "Told about processes it started",
   limit: "Told to carry on after the limit",
   "machine-pause": "Told the machine pause is over",
+  "move-ended": "Told what became of its background work",
   plan: "Told your plan changes",
   restore: "Told about a restart",
   "tasks-cut": "Told about a restart",
+  "work-ended": "Told a background task ended",
   "work-item": "Told about its work item",
 };
 
@@ -116,6 +118,9 @@ export const noticeWords = {
   /** A move to another account ended the background work its old process ran. */
   movedEnded: (tasks: number) =>
     `Told the account move ended ${tasks === 1 ? "1 background task" : `${tasks} background tasks`}`,
+  /** Commands a session left running went on without its last process, and `ended` more could not. */
+  workRunsOn: (running: number, ended: number) =>
+    `Told ${running === 1 ? "1 background task still runs" : `${running} background tasks still run`}${ended > 0 ? `, ${ended} ended` : ""}`,
   /** A session reaches a container runtime with no door of CawCo's. */
   containersUntracked: "Containers it starts won't stop with it",
   /**

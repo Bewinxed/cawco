@@ -364,7 +364,7 @@ const SCHEMAS = {
   sleep: tuple([]),
   pauseForMove: tuple([]),
   restless: tuple([texts]),
-  workInFlight: tuple([]),
+  workInFlight: tuple([maybe(boolean())]),
   acknowledgeSessionAddress: tuple([text, text, boolean()]),
   getTaskOutput: tuple([named]),
   resolvePermission: tuple([
@@ -462,6 +462,7 @@ const SCHEMAS = {
         endLater: optional(literal(true)),
         harness: optional(picklist(HARNESSES)),
         instanceId: text,
+        needed: optional(literal(true)),
         sessionId: text,
         stop: optional(boolean()),
       })

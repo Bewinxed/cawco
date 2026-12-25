@@ -140,6 +140,7 @@ import { withFleetNamed } from "../fleet-named";
 import type {
   HarnessContext,
   HarnessSession,
+  RunningCommand,
   SessionControls,
 } from "../harness";
 import { cannot } from "../harness";
@@ -1162,6 +1163,14 @@ export class OpencodeSession implements HarnessSession {
   readonly endedForMove = cannot(
     "An OpenCode session is never carried between accounts: its conversation stays in its account's server."
   );
+
+  /** Nothing of it that prints to a file of its own runs outside a turn: none goes on without its process. */
+  runsOn(): Promise<RunningCommand[]> {
+    return Promise.resolve([]);
+  }
+
+  /** OpenCode tells its shell apart by no variable. */
+  readonly shellMark = undefined;
 
   /** It holds no work for later outside a turn: no background task. */
   heldForLater(): RestartHold[] {

@@ -52,6 +52,7 @@ import {
 import { opensTurn } from "./keep-alive";
 import type { HubTimer } from "./lifetime";
 import {
+  type HeldWork,
   type AccountsRead,
   type AtLimitPorts,
   compactedLine,
@@ -101,13 +102,12 @@ import { LIMIT_ORIGIN } from "./session-word";
  * {@link WHOLE_MOVE_NOTICE_MS}). Every outcome is one line in its
  * transcript saying what it cost and what the next best would have (core
  * `AccountMove`). Moves happen only between turns. A session stopped at its
- * limit, or on its refused sign-in, runs no turn. When a person waits on
- * it, nothing it holds for later (a background command, a monitor) keeps
- * it where it is: its move ends that work and it is told on
- * the new account what ended (server.ts `moveRowsToAccount` with
- * `stopped`), as a person's pick does. When nobody does (a delegate's
- * work), its move waits for that work and never ends it (decided
- * 2026-11-19): it moves once that work ends, or carries on at its reset.
+ * limit, or on its refused sign-in, runs no turn. What it left running goes
+ * on without its process as it moves (account-carry.ts `moveRowsToAccount`).
+ * What can't (a monitor) ends with the move when a person waits on it, said
+ * in its transcript first, and it is told on the new account. When nobody
+ * does (a delegate's work), its move waits for that and never ends it
+ * (decided 2026-11-19): it moves once that ends, or carries on at its reset.
  *
  * Where it goes, or whether it waits, is the one decision (decide.ts
  * `decide`) over what the hub already knows ({@link factsOf}): every
@@ -929,9 +929,9 @@ export const createAtLimit = (ports: AtLimitPorts) => {
    * ({@link planOf}), its line written once it has moved whole or compacts
    * there; a compaction before the move, or a summary, writes its own as it
    * goes. A move off a refused sign-in is also said to whoever hears its
-   * reports. A move that ended work its process held for later says so;
-   * with `keepWork`, the move waits for that work instead. Answers why it
-   * did not move.
+   * reports. What its process holds for later becomes what `work` says
+   * (account-carry.ts `moveRowsToAccount`), and a move that ended some says
+   * so. Answers why it did not move.
    */
   const carryMove = async (
     row: LimitRow,
@@ -940,7 +940,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
     move: DecidedMove,
     tokens: number | null,
     cause: Cause,
-    keepWork: boolean
+    work: HeldWork
   ): Promise<Kept | undefined> => {
     const refused = cause === "refused-credential";
     const plan = planOf(move);
@@ -967,7 +967,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       move,
       carryOn[cause],
       plan.method === "whole" ? undefined : { line, move: moved, plan },
-      keepWork
+      work
     );
     if ("kept" in done) {
       return done.kept;
@@ -1336,7 +1336,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
    * A move whose carry left `row` where it was (`kept`): one on extra usage
    * goes on there, its next turn's end deciding again; any other is held,
    * its hold keeping its start (`since`), and one whose move waits for work
-   * its process holds for later (`keepWork`) says so, the move it waits to
+   * that can't go on without its process says so, the move it waits to
    * make kept on its hold. Answers why when the target's own part failed, so
    * the next target may take it.
    */
@@ -1347,7 +1347,6 @@ export const createAtLimit = (ports: AtLimitPorts) => {
     kept: Kept,
     how: {
       cause: Cause;
-      keepWork: boolean;
       last: boolean;
       since: number | undefined;
     }
@@ -1360,7 +1359,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       );
       return;
     }
-    const waits = kept.later !== undefined && how.keepWork;
+    const waits = kept.later !== undefined;
     unmoved(row, current, target, kept.why, {
       held: !kept.target || how.last,
       refused: how.cause === "refused-credential",
@@ -1369,9 +1368,7 @@ export const createAtLimit = (ports: AtLimitPorts) => {
     });
     waitsToMove(
       row.id,
-      waits && kept.later !== undefined
-        ? { to: target.id, why: kept.later }
-        : null
+      kept.later === undefined ? null : { to: target.id, why: kept.later }
     );
     return kept.target ? kept.why : undefined;
   };
@@ -1403,10 +1400,14 @@ export const createAtLimit = (ports: AtLimitPorts) => {
    * One move of `row` to `target`, as the decision took it: reserved before
    * any await ({@link reserve}); only between turns. Answers why when the
    * target's own part failed, so the next target may take it; held or
-   * settling otherwise. A person waiting on it never waits for what its
-   * process holds for later: the move ends that work now. Nobody waiting,
-   * that work is never ended for the move (decided 2026-11-19): the move
-   * waits for it, decided again whenever its hold is.
+   * settling otherwise.
+   *
+   * What it left running goes on without its process where it can. What
+   * can't is never ended for the move while nobody waits on it (decided
+   * 2026-11-19): the move waits for it, decided again whenever its hold is.
+   * A person waiting on it is not made to: its transcript says what stands
+   * in the way, then the move ends that. One on extra usage was answered,
+   * and moves only between turns with nothing running.
    */
   const moveTo = async (
     row: LimitRow,
@@ -1441,9 +1442,6 @@ export const createAtLimit = (ports: AtLimitPorts) => {
       settling.delete(row.id);
     }
     const held = db.atLimit.hold(row.id);
-    // Nobody waits on a session stopped at its limit: its move keeps the
-    // work its process holds for later, and waits for it.
-    const keepWork = !facts.session.personWaiting && cause === "limit";
     if (
       move.announce &&
       announce(row, current, target, move, tokens, cause, now)
@@ -1467,25 +1465,29 @@ export const createAtLimit = (ports: AtLimitPorts) => {
         `[at-limit] ${ports.named(row)} ran its turn on ${named}'s extra usage, past its plan limit, so it moves to ${to} now, between turns, as the decision priced it. It waits there for its next message.`
       );
     }
-    const kept = await carryMove(
-      row,
-      current,
-      target,
-      move,
-      tokens,
-      cause,
-      keepWork
-    ).catch((error: unknown) => {
-      heldAsItWas(row, current, cause, held);
-      throw error;
-    });
+    const carry = (work: HeldWork) =>
+      carryMove(row, current, target, move, tokens, cause, work).catch(
+        (error: unknown) => {
+          heldAsItWas(row, current, cause, held);
+          throw error;
+        }
+      );
+    let kept = await carry(cause === "extra-usage" ? "waits" : "runs-on");
+    if (kept?.later !== undefined && facts.session.personWaiting) {
+      unmoved(row, current, target, kept.why, {
+        held: false,
+        refused: cause === "refused-credential",
+        since: held?.since,
+        waits: true,
+      });
+      kept = await carry("ends");
+    }
     if (!kept) {
       waitsToMove(row.id, null);
       return;
     }
     return keptAt(row, current, target, kept, {
       cause,
-      keepWork,
       last: how.last,
       since: held?.since,
     });

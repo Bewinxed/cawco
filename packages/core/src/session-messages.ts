@@ -1184,6 +1184,32 @@ export type LeakFound =
   | { kind: "memory"; command: string; resident: string };
 
 /**
+ * A command a session left running in the background that goes on without
+ * the process that started it (agent kept-jobs.ts).
+ */
+export interface KeptCommand {
+  /** The command as the session gave it, when its machine knows it. */
+  command?: string;
+  description: string;
+  /** The file its output goes to. */
+  output: string;
+  /** Its pid, as the session's own shell names it. */
+  pid: number;
+  /** Its id in the conversation. */
+  taskId: string;
+}
+
+/**
+ * What a `work_kept` frame says went on without a session's process, and why
+ * that process ended: the session moved to another account, was started again,
+ * or goes on as the session named (it is this one).
+ */
+export interface WorkKept {
+  commands: KeptCommand[];
+  how: "continued" | "moved" | "restarted";
+}
+
+/**
  * A `system` frame. One loose interface rather than a subtype union: the folding
  * layer switches on `subtype` and reads the fields each subtype carries, and a
  * harness that emits a subtype nothing here names degrades to a generic line.
@@ -1222,6 +1248,8 @@ export interface NeutralSystemMessage {
   fallback_model?: string;
   // held ({@link MESSAGES_HELD}) — the sends the harness now holds
   held?: string[];
+  // work_kept — the commands that went on without the session's process ({@link WorkKept})
+  kept?: WorkKept;
   // hook_response — a session-start hook that failed, the one hook frame a
   // transcript draws (its output is otherwise startup noise, and never stored)
   hook_name?: string;

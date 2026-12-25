@@ -208,6 +208,36 @@ const openedOnLinux = (): string[] =>
       )
     );
 
+/** The file each of `pids` prints to (its stdout), by its real path; one that prints to no file, or has ended, is left out. */
+export const stdoutFiles = async (
+  pids: readonly number[]
+): Promise<Map<number, string>> => {
+  const files = new Map<number, string>();
+  if (pids.length === 0) {
+    return files;
+  }
+  if (process.platform === "linux") {
+    for (const pid of pids) {
+      const file = readOr(() => readlinkSync(`/proc/${pid}/fd/1`));
+      if (file?.startsWith("/")) {
+        files.set(pid, file);
+      }
+    }
+    return files;
+  }
+  let pid = 0;
+  for (const line of (
+    await printed(["lsof", "-nP", "-w", "-a", "-d", "1", "-p", pids.join(","), "-Fpn"])
+  ).split("\n")) {
+    if (line.startsWith("p")) {
+      pid = Number(line.slice(1));
+    } else if (line.startsWith("n/")) {
+      files.set(pid, line.slice(1));
+    }
+  }
+  return files;
+};
+
 /** Which of `paths` another process here has open, as `lsof` names each. */
 const openedOnMac = async (paths: readonly string[]): Promise<string[]> => {
   const opened: string[] = [];

@@ -14,10 +14,16 @@ export const OPENCODE_SERVER_PROC_ID = "opencode-server";
 export type ProcId =
   | { kind: KeeperHarnessKind; instanceId: string }
   | { kind: "boundary"; id: string }
+  | { kind: "job"; session: string }
   | { kind: "judge" }
   | { kind: "opencode-server" };
 
 const JUDGE_PREFIX = "judge-";
+const JOB_PREFIX = "job-";
+
+/** A command of session `session`'s that goes on without the process that started it (kept-jobs.ts): `id` is its own. */
+export const jobProcId = (session: string, id: string): string =>
+  `${JOB_PREFIX}${session}.${id}`;
 
 /** How many hex digits of its hash a judge's form is (boundary/judge-process.ts `judgeFor`). */
 export const JUDGE_FORM_LENGTH = 16;
@@ -80,6 +86,10 @@ export function parseProcId(procId: string): ProcId {
   if (procId.startsWith(JUDGE_PREFIX)) {
     return { kind: "judge" };
   }
+  if (procId.startsWith(JOB_PREFIX)) {
+    const named = procId.slice(JOB_PREFIX.length);
+    return { kind: "job", session: named.slice(0, named.lastIndexOf(".")) };
+  }
   if (procId.startsWith("boundary-")) {
     return { kind: "boundary", id: procId.slice("boundary-".length) };
   }
@@ -92,7 +102,7 @@ export function parseProcId(procId: string): ProcId {
   return { kind: BARE_KIND, instanceId: procId };
 }
 
-/** A keeper child that is a session's, with whose: every other child (a boundary, a judge, a server) is the machine's. */
+/** A keeper child that is a session's own process, with whose: every other child (a boundary, a judge, a server, a job a session left) is none. */
 export type SessionProc = Extract<ProcId, { instanceId: string }>;
 
 /** `procId` as a session's child, when it is one. */

@@ -1,4 +1,4 @@
-import { and, eq, lt } from "drizzle-orm";
+import { and, eq, inArray, lt } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { sessionTasks } from "./schema";
 
@@ -18,6 +18,8 @@ interface SessionTask {
 export interface SessionTasksDb {
   /** Forgets every task kept for `instanceId`: a move told it of them its own way. */
   readonly clear: (instanceId: string) => void;
+  /** Forgets the tasks `taskIds` of `instanceId`: they go on without its process, whose end cuts none of them. */
+  readonly drop: (instanceId: string, taskIds: readonly string[]) => void;
   /** The session's CLI listed its tasks again: the list replaces what was kept, each keeping when it was first heard of. */
   readonly replace: (
     instanceId: string,
@@ -32,6 +34,16 @@ export const sessionTasksDb = (db: BunSQLiteDatabase): SessionTasksDb => ({
   clear: (instanceId) => {
     db.delete(sessionTasks)
       .where(eq(sessionTasks.instanceId, instanceId))
+      .run();
+  },
+  drop: (instanceId, taskIds) => {
+    db.delete(sessionTasks)
+      .where(
+        and(
+          eq(sessionTasks.instanceId, instanceId),
+          inArray(sessionTasks.taskId, [...taskIds])
+        )
+      )
       .run();
   },
   replace: (instanceId, tasks, at) => {

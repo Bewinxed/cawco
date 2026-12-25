@@ -209,7 +209,9 @@ export function stopWords(
 /**
  * Asks the hub to move the session, whatever its state. Its rows say so
  * until they name the new account ({@link movingWords}). Asking for the
- * account it runs on while it owes a move calls that move off. A refusal
+ * account it runs on while it owes a move calls that move off; asking
+ * again for the one it waits to reach until its background work ends moves
+ * it now, that work ending (hub limit-moves.ts `moveByHand`). A refusal
  * stays on its rows, in the hub's words, with Try again.
  */
 export async function moveTo(
@@ -219,7 +221,7 @@ export async function moveTo(
   const owed = instance.owedMove?.accountId;
   if (
     asking(instance) ||
-    accountId === owed ||
+    (accountId === owed && instance.owedMove?.waits !== "work") ||
     (accountId === instance.accountId && owed === undefined)
   ) {
     return;

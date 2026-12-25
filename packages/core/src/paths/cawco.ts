@@ -62,6 +62,14 @@ export const sessionLaunchSkillsDir = (): string =>
   join(cawcoDataDir(), "session-launch-skills");
 
 /**
+ * The commands sessions left running that go on without the process that
+ * started them, one file per command named by its keeper's id (agent
+ * `kept-jobs.ts`).
+ */
+export const sessionJobsDir = (): string =>
+  join(cawcoDataDir(), "session-jobs");
+
+/**
  * This machine's Claude Code version as its last `claude --version` answered,
  * with the binary it was read from (agent `claude-version.ts`), so an agent's
  * restart, which every update is, starts knowing it.

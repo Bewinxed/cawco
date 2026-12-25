@@ -735,6 +735,12 @@ export interface StopPayload {
    * the session to be reattached, its browser door among it.
    */
   forget?: true;
+  /**
+   * The session this one goes on as on its machine, a continuation's: its
+   * process ends, and what it left running is that session's from here
+   * (agent kept-jobs.ts), never ended with it.
+   */
+  goesOnAs?: string;
   /** The instance a fleet-originated stop claims as its caller; the hub honours the call only when the target is that instance's own delegate. */
   from?: string;
   /**
@@ -1163,8 +1169,8 @@ export interface ContinuationJob {
   inPlace?: true;
   sourceInstanceId: string;
   /**
-   * `waiting`: the source's process holds work in flight ending it would
-   * lose ({@link waiting}), and the job goes on by itself once that ends;
+   * `waiting`: the source's process holds work in flight that can't go on
+   * in the new session ({@link waiting}), and the job goes on by itself once that ends;
    * `filing`: the source's turn filing its open items (a person's Continue);
    * `starting`: the new session is starting.
    */
@@ -1181,11 +1187,10 @@ export interface ContinuationJob {
   targetInstanceId: string;
   /**
    * While `waiting`: what for, in the machine's words (`waiting for work in
-   * flight to end: 1 command running`), since when it has run (epoch ms;
-   * null when not known), and the latest moment it goes on, ending that
-   * work (core `RESTART_WAIT_CAP_MS` from when it began to wait).
+   * flight to end: 1 command running`), and since when it has run (epoch ms;
+   * null when not known). It waits however long that runs.
    */
-  waiting?: { since: number | null; until: number; why: string };
+  waiting?: { since: number | null; why: string };
 }
 
 /**
@@ -1721,8 +1726,8 @@ export type DelegateEvent =
 
 /**
  * What a move a session owes waits on before it runs: the session's turn's
- * end; the work its process holds for later (a background task) ending, or
- * the restart bound; or its machine connected again (hub `owed_moves.waits`).
+ * end; work of its that can't go on without its process (a monitor) ending; or
+ * its machine connected again (hub `owed_moves.waits`).
  */
 export type OwedMoveWait = "turn" | "work" | "machine";
 

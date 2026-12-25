@@ -284,6 +284,9 @@ export interface MoveHow {
   plan: CompactionPlan;
 }
 
+/** What becomes of the work a moved session's process holds for later (account-carry.ts `moveRowsToAccount`). */
+export type HeldWork = "ends" | "runs-on" | "waits";
+
 /** What a carry that went did: what it ended of its process's work held for later (core `MoveEnded`), when anything. */
 interface Carried {
   ended?: MoveEnded;
@@ -353,8 +356,8 @@ export interface AtLimitPorts {
    * Relaunches `row` on `accountId`, its conversation with it, and, when
    * its limit or a sign-in failure stopped it (`carryOn` says which), has it
    * carry on there, told what its move ended. What it holds for later (a
-   * background task) ends with the move, unless `keepWork`: then
-   * the move waits for that work and never ends it. A session moved between
+   * background task) becomes what `work` says (account-carry.ts
+   * `moveRowsToAccount`). A session moved between
    * turns before any limit waits for its next message, and its move waits
    * for what it holds for later. `how`
    * compacts it as its plan says ({@link MoveHow}; absent, whole): natively
@@ -371,8 +374,8 @@ export interface AtLimitPorts {
     row: LimitRow,
     decided: DecidedMove,
     carryOn: false | "limit" | "signin",
-    how?: MoveHow,
-    keepWork?: boolean
+    how: MoveHow | undefined,
+    work: HeldWork
   ) => Promise<{ kept: Kept } | Carried | { later: true }>;
   /**
    * Whether `row` is compacting or going on from a summary as its move now

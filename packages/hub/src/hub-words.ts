@@ -69,8 +69,10 @@ export const CONTAINERS_ORIGIN = "containers";
 export const RESTORE_ORIGIN = "restore";
 /** The hub's word of the background tasks a restart or a kill cut (cut-turns.ts `tellCutTasks`). */
 export const TASKS_CUT_ORIGIN = "tasks-cut";
-/** The hub's word of what a move to another account ended with the old process (account-carry.ts `tellEndedByMove`). */
+/** The hub's word of what became of its last process's background work: ended by a move, or going on without it (account-carry.ts `tellEndedByMove`). */
 export const MOVE_ENDED_ORIGIN = "move-ended";
+/** The hub's word that a command that went on without its session's process has ended (session-notes.ts `tellWorkEnded`). */
+export const WORK_ENDED_ORIGIN = "work-ended";
 /** The hub's word that a delegate handed its artifact up, not opened (artifact-events.ts `handArtifactUp`). */
 export const ARTIFACT_HANDED_ORIGIN = "artifact-handed";
 /**
@@ -148,6 +150,9 @@ const HUB_WORDS: Readonly<Record<string, HubWord>> = {
   // that started it is told, cold or not (the owner's pick: the session
   // itself), so it judges whether that is normal.
   [LEAK_ORIGIN]: FINISH,
+  // A command it left in the background, which went on without its process,
+  // has ended: its harness would have started a turn for it, cold or not.
+  [WORK_ENDED_ORIGIN]: FINISH,
   // The opening of the session a Continue goes on in.
   [CONTINUATION_ORIGIN]: FINISH,
   // A person's Continue's filing turn (continuations.ts `filesFirst`, warm
@@ -198,6 +203,7 @@ export const CARRY_ON_ORIGINS: readonly string[] = [
   PAUSE_ORIGIN,
   COMPACTION_ORIGIN,
   MOVE_ENDED_ORIGIN,
+  WORK_ENDED_ORIGIN,
   STEP_WAIT_ORIGIN,
   TASKS_CUT_ORIGIN,
   KEEPALIVE_ORIGIN,
