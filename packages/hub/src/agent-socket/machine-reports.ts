@@ -264,6 +264,10 @@ export const machineReportStagesOf = (ctx: MachineReportsContext) => {
       ctx.folderMoves.progress(message.machineId, body);
       return "stop";
     }
+    if (body.kind === "workspace_cut") {
+      ctx.workItems.cutting(message.machineId, body);
+      return "stop";
+    }
     return "continue";
   };
 

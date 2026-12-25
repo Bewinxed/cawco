@@ -2469,6 +2469,7 @@ const attach = (
         frame.kind === "installs" ||
         frame.kind === "move_progress" ||
         frame.kind === "folder_move_progress" ||
+        frame.kind === "workspace_cut" ||
         frame.kind === "command_queue" ||
         frame.kind === "stage" ||
         frame.kind === "browsers" ||
@@ -3459,6 +3460,7 @@ const startDaemon = (rediscover = false) =>
       machineId: machineIdValue,
       moveProgress: framed,
       folderMoveProgress: framed,
+      workspaceCut: framed,
       opencodeAccounts,
       passkeyQr: framed,
       passkeyStatus: framed,
@@ -3604,7 +3606,16 @@ const startDaemon = (rediscover = false) =>
       CONTROL_WORKSPACE_CREATE,
       (cwd, id, projectId, account, at, first) =>
         createWorkspace(
-          (path, project) => supervisor.fleet.placeClone(path, project),
+          {
+            gettingStores: (workspaceId) =>
+              ports.workspaceCut({
+                kind: "workspace_cut",
+                step: "stores",
+                workspaceId,
+              }),
+            placeRows: (path, project) =>
+              supervisor.fleet.placeClone(path, project),
+          },
           cwd,
           id,
           projectId,

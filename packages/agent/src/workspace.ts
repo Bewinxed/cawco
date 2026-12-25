@@ -190,6 +190,7 @@ import {
 } from "./host-lfs";
 import { outputsListed } from "./host-scratch";
 import { fillEveryPool, fillFromPool } from "./host-store-fill";
+import { cloneStores, storesCloned, storesCloning } from "./host-stores";
 import { ownConfigChanges, ownConfigWords, runHubCommand } from "./hub-command";
 import {
   createdAt,
@@ -555,7 +556,11 @@ const placeProjectRows = (
 const placeFirst = async (
   id: string,
   path: string,
-  { account, first, projectId }: Omit<CreateAsked, "placeRows">
+  {
+    account,
+    first,
+    projectId,
+  }: Omit<CreateAsked, "gettingStores" | "placeRows">
 ): Promise<void> => {
   const named = account || null;
   if (named) {
@@ -916,9 +921,30 @@ const clearStaleLayer = async (
 interface CreateAsked {
   account: string | null;
   first: WorkspaceFirstSession | null;
+  /** Told once the workspace waits for its clones of the host's package stores alone. */
+  gettingStores: () => void;
   placeRows: (cwd: string, projectId: string) => Promise<void>;
   projectId: string | undefined;
 }
+
+/** macOS: workspace `id`'s clones of the host's package stores begun beside the rest of its cut (host-stores.ts `cloneStores`), which waits for them last ({@link storesReady}). */
+const beginStores = (id: string): void => {
+  if (process.platform === "darwin") {
+    cloneStores(id).catch((error: unknown) =>
+      console.warn(
+        `[stores] ${id}: its clones of the host's stores were not made, and are tried again as its boundary starts: ${error instanceof Error ? error.message : String(error)}`
+      )
+    );
+  }
+};
+
+/** Workspace `id`'s clones that {@link beginStores} began, made; `waiting` is told when they are not yet. One that failed is its boundary's start to make again. */
+const storesReady = async (id: string, waiting: () => void): Promise<void> => {
+  if (storesCloning(id)) {
+    waiting();
+    await storesCloned(id);
+  }
+};
 
 /**
  * {@link CONTROL_WORKSPACE_CREATE}: a private copy of the folder `cwd` is
@@ -945,7 +971,13 @@ interface CreateAsked {
  * again, a clone at the commit its HEAD was on when it retired.
  */
 export const createWorkspace = async (
-  placeRows: (cwd: string, projectId: string) => Promise<void>,
+  {
+    gettingStores,
+    placeRows,
+  }: {
+    gettingStores: (id: string) => void;
+    placeRows: (cwd: string, projectId: string) => Promise<void>;
+  },
   ...[dir, id, projectId, account, at, first]: ControlArgs<
     typeof CONTROL_WORKSPACE_CREATE
   >
@@ -956,6 +988,7 @@ export const createWorkspace = async (
   const asked: CreateAsked = {
     account: account ?? null,
     first: first ?? null,
+    gettingStores: () => gettingStores(id),
     placeRows,
     projectId: projectId || undefined,
   };
@@ -1019,7 +1052,7 @@ const cutClone = async (
   id: string,
   repoRoot: string,
   cut: WorkspaceCut | undefined,
-  { account, first, placeRows, projectId }: CreateAsked
+  { account, first, gettingStores, placeRows, projectId }: CreateAsked
 ): Promise<WorkspaceCheckout> => {
   const plain = gitLive();
   // A workspace cut from another workspace's clone: that clone's config is
@@ -1069,6 +1102,7 @@ const cutClone = async (
     // found its own and cleared, at its start or the next cut.
     await markCut(id, { path, source: repoRoot, at: marked });
     const pooled = await poolSourceOf(repoRoot, plain, Boolean(source));
+    beginStores(id);
     // Written before the clone: archive-by-id survives a lost reply or an
     // agent restart, and the pool it borrows is on record before anything
     // borrows it (its boundary's read grant, host git's check of its
@@ -1143,6 +1177,7 @@ const cutClone = async (
     if (projectId) {
       await placeProjectRows(id, path, projectId, placeRows);
     }
+    await storesReady(id, gettingStores);
     const boundary = await ensureBoundary({ id, path });
     const back = carried
       ? await putWorkBack({ id, path }, carried)
@@ -1193,7 +1228,7 @@ const makeFolderLayer = async (
   id: string,
   folder: string,
   cut: WorkspaceCut | undefined,
-  { account, first, placeRows, projectId }: CreateAsked
+  { account, first, gettingStores, placeRows, projectId }: CreateAsked
 ): Promise<WorkspaceCheckout> => {
   const path =
     process.platform === "linux"
@@ -1209,6 +1244,7 @@ const makeFolderLayer = async (
       workspaceCreateFile(id),
       JSON.stringify({ path } satisfies CreateRecord)
     );
+    beginStores(id);
     const layer = await makeLayer(id, folder, path);
     const workspace: WorkspaceRef = { id, path };
     await placeFirst(id, path, { account, first, projectId });
@@ -1218,6 +1254,7 @@ const makeFolderLayer = async (
     if (projectId && layer.form === "copy") {
       await placeProjectRows(id, path, projectId, placeRows);
     }
+    await storesReady(id, gettingStores);
     const boundary = await ensureBoundary(workspace);
     const there = carry && (await lstat(carry).catch(unlessGone(undefined)));
     const left =

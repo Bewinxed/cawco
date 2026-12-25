@@ -7017,6 +7017,9 @@ export const createWorkItems = ({
       );
     },
 
+    /** A machine says how far a new workspace's cut is, and what that is for the session that waits for it (workspaces.ts). */
+    cutting: workspaces.cutting,
+    gettingStores: workspaces.gettingStores,
     /** {@link holdsProjectOn}: whether a machine holds a delegate workspace of a project, one of its places. */
     holdsProjectOn: workspaces.holdsProjectOn,
 

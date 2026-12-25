@@ -17,6 +17,7 @@ import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { membershipName } from "../boundary-policy";
 import { closeWorkspaceBrowsers } from "../browser/gate";
 import { closeGithubDoor } from "../github-door";
+import { endStores } from "../host-stores";
 import { closeGitDoor } from "../hub-git";
 import { ownFolderSync } from "../layer";
 import { unwatchLockfiles } from "../lockfile-watch";
@@ -340,6 +341,7 @@ const closeAll = async (ref: WorkspaceRef): Promise<void> => {
  */
 export const removeWorkspaceDirs = async (id: string): Promise<void> => {
   unwatchLockfiles(id);
+  await endStores(id);
   await removeTree(stateDir(id));
   await removeTree(scratchOf(id));
   forgetWorkspaceTmp(id);
