@@ -1212,10 +1212,10 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     if (archived instanceof ElysiaStatus) {
       return archived;
     }
-    const { workspace, carry } = archived;
+    const { workspace, carry, missing } = archived;
     ctx.workspaceArchived(workspace);
     const comesBack = ctx.workItems.wontComeBack(workspace.id) === null;
-    return `${workWords.discardedNow({ carry, comesBack, copy: folderCopyOf(workspace), ws: shortId(workspace.id) })}${ctx.leftoverWords(workspace.id, from)}`;
+    return `${workWords.discardedNow({ carry, comesBack, copy: folderCopyOf(workspace), missing, ws: shortId(workspace.id) })}${ctx.leftoverWords(workspace.id, from)}`;
   };
 
   /**

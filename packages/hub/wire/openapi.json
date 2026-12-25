@@ -247295,6 +247295,9 @@
           "machineId": {
             "type": "string"
           },
+          "missing": {
+            "type": "string"
+          },
           "movedUntold": {
             "anyOf": [
               {

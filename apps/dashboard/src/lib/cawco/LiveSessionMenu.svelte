@@ -297,7 +297,7 @@
             held.holds,
             held.size
           ),
-          sidebarWords.archiveHeldSave(held.machine),
+          sidebarWords.archiveHeldSave,
           ...stillWaiting,
         ],
         cancelLabel: sidebarWords.archiveHeldKeep,

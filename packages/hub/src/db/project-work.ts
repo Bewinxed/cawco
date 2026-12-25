@@ -132,7 +132,9 @@ export const projectWorkDb = (db: BunSQLiteDatabase): ProjectWorkDb => ({
       workspaces: rows.map((row) => ({
         carries: [
           ...new Set(
-            [row.carry, row.headCarry].filter((carry) => carry !== null)
+            [row.carry, row.headCarry, row.putAway?.carry].filter(
+              (carry) => typeof carry === "string"
+            )
           ),
         ],
         host: row.host,
@@ -566,6 +568,7 @@ export interface WorkRowsDb {
         | "boundaryPid"
         | "branch"
         | "carry"
+        | "closingAt"
         | "cutFromCommit"
         | "cutFromLanded"
         | "cutFromWorkspace"
@@ -577,6 +580,7 @@ export interface WorkRowsDb {
         | "heldAt"
         | "holding"
         | "movedUntold"
+        | "putAway"
         | "settleToldAt"
         | "state"
         | "tmp"

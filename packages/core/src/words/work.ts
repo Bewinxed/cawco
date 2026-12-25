@@ -2,6 +2,7 @@
  * A work item's words: what the hub's report and Find say of how it ended.
  */
 
+import { andList } from "@cawco/providers/names";
 import { quote } from "@cawco/providers/quote";
 import type { DelegateType } from "../delegate-types";
 import type { FolderCopy } from "./carry";
@@ -466,6 +467,75 @@ export const workWords = {
   carriedHeadline: (ws: string, carry: string, machine: string) =>
     `Workspace ${ws} retired; what it held is in the carry ${carry} on ${machine}.`,
   /**
+   * The notice to the session that started a workspace's work, whose machine
+   * saved what it held, `holds`, in a close the hub never heard of; `again`,
+   * whether it is made again with it.
+   */
+  savedNotice: ({
+    again,
+    carry,
+    holds,
+    machine,
+    title,
+    ws,
+  }: {
+    again: boolean;
+    carry: string;
+    holds: string;
+    machine: string;
+    title: string;
+    ws: string;
+  }) =>
+    `Workspace ${ws} of “${title}” was put away holding ${holds}. That is in the carry ${carry} on ${machine}. ${again ? "A handoff or a follow-up to it makes it again with all of that." : "It can't be made again; the carry's README says how to take each part back."}`,
+  /**
+   * The same when some or all of what it held is missing: `missing` says it
+   * ({@link workWords.missing}); `again`, whether it is made again, absent
+   * for one that still stands.
+   */
+  missingNotice: (
+    ws: string,
+    title: string,
+    missing: string,
+    again?: boolean
+  ): string => {
+    const said = `Workspace ${ws} of “${title}” is missing work. ${missing}`;
+    if (again === undefined) {
+      return said;
+    }
+    return `${said} ${again ? "A handoff or a follow-up makes the workspace again without that." : "The workspace can't be made again."}`;
+  },
+  /** That notice's headline. */
+  missingHeadline: (ws: string) =>
+    `Workspace ${ws}: some of its work is missing.`,
+  /**
+   * What a workspace was known to hold, `holds`, and what there is of it as
+   * it is put away: `short`, in the carry `carry` or, with none, where it
+   * stands; nothing with neither. `others`, the carries that may have some
+   * of it; `copy`, a folder's view or copy, whose files may be in the folder
+   * by another way.
+   */
+  missing: ({
+    carry,
+    copy,
+    holds,
+    machine,
+    others = [],
+    short,
+  }: {
+    carry: string | undefined;
+    copy: FolderCopy | undefined;
+    holds: string;
+    machine: string;
+    others: readonly string[] | undefined;
+    short: string | undefined;
+  }): string => {
+    const look = `Look in ${andList(others)} on ${machine}.`;
+    if (short !== undefined) {
+      return `It held ${holds}, and ${carry ? `the carry ${carry} on ${machine}` : "its copy now"} has ${short || "less"}. ${others.length > 0 ? look : "No other copy was found."}`;
+    }
+    return `It held ${holds}, and that was gone when it was put away. ${others.length > 0 ? `No whole copy was found. ${look}` : `No copy of it is in ~/.cawco/carries on ${machine}.`}${copy ? ` See whether it reached ${copy.folder}.` : ""}`;
+  },
+  /**
    * What a held workspace whose clone CawCo did not read is (core
    * `WorkspaceHolding.refused`, `refused` its machine's words: "<clone>/.git/config
    * sets <key>, which CawCo does not run git under"), and the ways on: the
@@ -562,23 +632,29 @@ export const workWords = {
     carry,
     comesBack,
     copy,
+    missing,
     ws,
   }: {
     carry: string | null;
     comesBack: boolean;
     copy: FolderCopy | undefined;
+    /** What it was known to hold and there is not all of (`missing` above). */
+    missing?: string;
     ws: string;
-  }) => {
+  }): string => {
     const gone = copy
       ? `its private ${copy.form === "overlay" ? "view" : "copy"} of ${copy.folder} is gone. The folder itself was not touched.`
       : "its clone is gone.";
+    if (missing && !carry) {
+      return `Archived workspace ${ws}, and nothing was saved. ${missing}`;
+    }
     if (!carry) {
       return `Archived workspace ${ws}: it held nothing that is nowhere else, so no carry was written, and ${gone}`;
     }
     const again = comesBack
       ? `A handoff to its session, or delegate with workspace: "${ws}", makes it again with all of that${copy ? "" : `, but for ${workWords.notSaved}`}.`
       : "Nothing makes it again.";
-    return `Cleared workspace ${ws}: what it held that was nowhere else is in the carry ${carry} on its machine, and ${gone} ${again}`;
+    return `Cleared workspace ${ws}: what it held that was nowhere else is in the carry ${carry} on its machine, and ${gone} ${again}${missing ? ` Some is missing. ${missing}` : ""}`;
   },
   /** Why a workspace cleared with no word of where to make it again is not (hub workspaces.ts `archivedWords`): before 2026-12-26 by hand, or for good. */
   discarded: (ws: string, carry: string, machine: string, copy?: FolderCopy) =>

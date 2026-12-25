@@ -79,6 +79,8 @@ export const workspaceOut = ({
   headBranch,
   headCommit,
   headCarry,
+  closingAt: _closingAt,
+  putAway: _putAway,
   ...workspace
 }: WorkspaceRow) => ({
   ...workspace,

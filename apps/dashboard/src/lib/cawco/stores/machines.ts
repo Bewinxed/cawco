@@ -27,6 +27,7 @@ import { sidebarWords } from "@cawco/core/words/sidebar";
 import { hub } from "#lib/platform/hub.js";
 import { hubData, hubDone, hubRefusal } from "#lib/platform/hub-read.js";
 import { newId } from "#lib/platform/id.js";
+import { toast } from "#lib/platform/toasts.js";
 import { askMachine, askOf, readReply } from "../hub/control";
 import type { FrameOf } from "../hub/frames";
 import { rereadHub, send, waitForHub } from "../hub/socket.svelte";
@@ -232,6 +233,7 @@ export async function workspaceWaiting(workspaceId: string) {
  * commits, changes and stashes to a carry first. Files git ignores go with
  * the clone. `anyway`: the person confirmed it knowing what still waits on
  * him there ({@link workspaceWaiting}), which the hub otherwise refuses.
+ * Work it was known to hold and no longer had is said.
  */
 export async function archiveWorkspace(
   workspaceId: string,
@@ -240,10 +242,15 @@ export async function archiveWorkspace(
     anyway = false,
   }: { discard?: boolean; anyway?: boolean } = {}
 ): Promise<void> {
-  await hubDone(
+  const { missing } = await hubData(
     hub.api.workspaces({ id: workspaceId }).archive.post({ discard, anyway }),
     (refused) => hubRefusal(refused, sidebarWords.notArchivedThen)
   );
+  if (missing !== null) {
+    toast.warning(sidebarWords.archivedMissing, {
+      description: missing,
+    });
+  }
   await rereadHub();
 }
 

@@ -49,6 +49,7 @@ import type {
   GithubStatusesAdded,
   GithubStatusStages,
 } from "@cawco/core/trackers";
+import type { WorkspaceHolding } from "@cawco/core/workspace/controls";
 import type { HookScheme } from "@cawco/providers/connection/descriptor";
 import type { GitHubStream } from "@cawco/providers/github/ingest";
 import type { ProviderId, WatchSyncMode } from "@cawco/providers/provider";
@@ -1018,3 +1019,23 @@ export type InboundVia = "poll" | "webhook" | "connector";
  * (provider spec §2.8); null on an event stored before the door read it.
  */
 export type InboundOrigin = "outside" | "ours";
+
+/**
+ * What a workspace held as it was last put away (schema.ts
+ * `workspaces.putAway`), kept while it goes on and until it is put away
+ * again.
+ */
+export interface PutAway {
+  /** When, ISO. */
+  at: string;
+  /** The carry that holds it. Absent when it is `lost`, and while its machine has not answered yet. */
+  carry?: string;
+  /** Its counts, without the files by name. */
+  holding: WorkspaceHolding;
+  /** Its machine found neither it nor a whole carry of it. */
+  lost?: true;
+  /** With `lost` or `short`, the other carries that may have some of it. */
+  others?: string[];
+  /** What is left of it, in words, when that is less: in `carry`, or, with none, where it stands. */
+  short?: string;
+}

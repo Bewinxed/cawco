@@ -229,6 +229,7 @@ import {
   PresenceKindSchema,
   PreviewSettingsModeSchema,
   ProjectOfferAnswerSchema,
+  PutAwaySchema,
   QueuedRequestSchema,
   QueuedStartWhySchema,
   RelayJourneyClosedSchema,
@@ -257,6 +258,7 @@ import {
 import type {
   ContinuationAsker,
   ItemBlock,
+  PutAway,
   SessionLineKind,
 } from "./stored-types";
 
@@ -2051,6 +2053,21 @@ export const workspaces = sqliteTable(
     ).$type<WorkspaceHolding>(),
     /** When {@link workspaces.holding} was read. */
     heldAt: timestamp("held_at"),
+    /**
+     * What it held when it was last put away, when that was, and where it is
+     * or that it is missing (workspaces.ts `closeWorkspace`): kept while it
+     * goes on, written over as it is next put away. Written before its
+     * machine is asked to clear it, so a clearing whose answer never came is
+     * known by it; one refused puts back what stood. Null for one that held
+     * nothing.
+     */
+    putAway: storedJson(PutAwaySchema)("put_away").$type<PutAway>(),
+    /**
+     * When its machine was asked to put it away, until it answers: set past
+     * that, the workspace may be half gone, and its machine is asked again
+     * before work goes on there (workspaces.ts `asItStands`).
+     */
+    closingAt: timestamp("closing_at"),
     /**
      * The commit its clone's HEAD was on when it retired, on `origin`'s branch
      * that held it then, as its machine read it right before deleting the
