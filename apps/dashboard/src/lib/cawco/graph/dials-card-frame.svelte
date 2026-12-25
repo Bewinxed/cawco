@@ -14,7 +14,7 @@
   import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import Dials from "./Dials.svelte";
   import type { DialValues, GraphDial } from "./dials";
-  import { contentCases, propDials, savedOf } from "./prop-dials";
+  import { contentCases, listDials, propDials, savedOf } from "./prop-dials";
 
   let {
     dials,
@@ -52,6 +52,8 @@
   const nothing = () => undefined;
   const saved = $derived(savedOf(props, args));
   const shown = $derived(propDials(props, dials, saved));
+  /** The dials of its lists, by the counts `written` says they hold (core `listsWritten`). */
+  const own = $derived(listDials(written));
   const cases = $derived(contentCases(shown, longest));
   /** His dial values: the story's, then each one he turns. */
   let turned = $derived(values);
@@ -88,6 +90,7 @@
     <Dials
       {dials}
       {lang}
+      lists={own.length > 0 ? { component, dials: own } : null}
       onchange={(name, value) => {
         turned = { ...turned, [name]: value };
       }}

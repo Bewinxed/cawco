@@ -60,28 +60,54 @@ export const RECORD_SETS = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** A list record's name, for the longest names: its `name`, `title` or `label`. */
+/** What a record's name is written under, the likeliest first. */
+const NAME_KEYS = [
+  "name",
+  "title",
+  "label",
+  "heading",
+  "headline",
+  "subject",
+  "text",
+] as const;
+
+/** A list record's name, for the longest names: under the first of {@link NAME_KEYS} it has, else that of a record it holds (`{ task: { title } }`); a word's, itself. */
 const recordName = (record: unknown): string => {
-  const one = isRecord(record) ? record : null;
-  const named = one?.name ?? one?.title ?? one?.label;
-  return typeof named === "string" ? named : "";
+  if (typeof record === "string") {
+    return record;
+  }
+  if (!isRecord(record)) {
+    return "";
+  }
+  const named = NAME_KEYS.map((key) => record[key]).find(
+    (one) => typeof one === "string"
+  );
+  if (named !== undefined) {
+    return named;
+  }
+  return (
+    Object.values(record).filter(isRecord).map(recordName).find(Boolean) ?? ""
+  );
 };
 
-/**
- * `list` cut as `cut` says: its first `count` records, or the records with
- * the longest names, at most `count` and at least three or half the list.
- */
-export function cutRecords(
+/** `list` cut as `cut` says: its first `count` records, or the `count` with the longest names, the longest first. */
+export const cutRecords = (
   list: readonly unknown[],
-  cut: RecordCut
-): unknown[] {
-  if (!cut.longest) {
-    return list.slice(0, cut.count);
-  }
-  return [...list]
-    .sort((a, b) => recordName(b).length - recordName(a).length)
-    .slice(0, Math.min(cut.count, Math.max(3, Math.ceil(list.length / 2))));
-}
+  { count, longest }: RecordCut
+): unknown[] =>
+  (longest
+    ? list.toSorted((a, b) => recordName(b).length - recordName(a).length)
+    : list
+  ).slice(0, count);
+
+/** What the longest-names record set of a list of `length` holds: at most `cut`'s count, and at least three or half the list. */
+export const cutOf = (cut: RecordCut, length: number): RecordCut =>
+  cut.longest
+    ? {
+        ...cut,
+        count: Math.min(cut.count, Math.max(3, Math.ceil(length / 2))),
+      }
+    : cut;
 
 /** What a clip animates, as the panel colours its bar (the `c-clip-*` tokens). */
 export type ClipKind = "size" | "move" | "fade" | "tint" | "effect" | "other";
@@ -196,6 +222,27 @@ export interface StageReach {
   to: StateRef;
 }
 
+/**
+ * The dials a story's list props have of their own, no agent declaring
+ * them: how many of its records it draws, and whether the ones with the
+ * longest names stand first. Named by the prop (`rows.count`,
+ * `rows.longNames`), as no agent's dial can be.
+ */
+const LIST_DIALS = ["count", "longNames"] as const;
+export interface ListDial {
+  arg: string;
+  sets: (typeof LIST_DIALS)[number];
+}
+
+const listDialName = ({ arg, sets }: ListDial): string => `${arg}.${sets}`;
+
+/** The list dial `name` names; null for an agent's. */
+export const listDialOf = (name: string): ListDial | null => {
+  const sets = LIST_DIALS.find((one) => name.endsWith(`.${one}`));
+  const arg = sets ? name.slice(0, -sets.length - 1) : "";
+  return sets && arg ? { arg, sets } : null;
+};
+
 /** One story's dial values, by dial name. */
 export type DialSets = Record<string, DialSet>;
 
@@ -263,7 +310,8 @@ export type DialSet = number | string | boolean;
 /**
  * Page → pane: each of the agent's dials as written, read off the drawing
  * once it first mounts (as the kept story's args hold its arg, else as its
- * prop's default), by name ({@link dialsWritten}).
+ * prop's default), by name ({@link dialsWritten}); and each of the kept
+ * story's list dials, a count's the records it holds ({@link listsWritten}).
  */
 export const STAGE_DIALS_WRITTEN = "cawco:stage-dials-written";
 export interface StageDialsWritten {
@@ -1232,7 +1280,7 @@ const storiesOf = (value: Record<string, unknown>): StoryDials =>
 /**
  * The person's dial values as an artifact keeps them (its doc's `dials`),
  * read, saved and answered alike: those of `dials`, the artifact's own, and
- * no other. A record from before values were kept by story names a value
+ * of its stories' lists ({@link listDialOf}), and no other. A record from before values were kept by story names a value
  * and no story, so it says nothing of any and is let go.
  */
 export const keptDialsOf = (
@@ -1246,7 +1294,9 @@ export const keptDialsOf = (
         story,
         isRecord(values)
           ? Object.fromEntries(
-              Object.entries(values).filter(([name]) => names.has(name))
+              Object.entries(values).filter(
+                ([name]) => names.has(name) || listDialOf(name) !== null
+              )
             )
           : null,
       ])
@@ -1473,6 +1523,58 @@ export function dialsWritten(
       dialValueOf(dial.kind, raw, dial.unit) ?? dialStart(dial);
   }
   return values;
+}
+
+/** Whether `value` is a list of records a count can cut: two or more, each a record, or each a word. */
+const isRecords = (value: unknown): value is unknown[] =>
+  Array.isArray(value) &&
+  value.length > 1 &&
+  (value.every(isRecord) || value.every((one) => typeof one === "string"));
+
+/**
+ * The list dials of a story, as written: for each of `own`, the args it is
+ * mounted with, that holds records and is one of the component's `props`,
+ * how many it holds, and that they stand in the story's order, where some
+ * name is longer than another. None for an arg in `taken`, which an agent's
+ * dial or the direction sets.
+ */
+export function listsWritten(
+  own: Record<string, unknown>,
+  props: readonly { name: string }[],
+  taken: readonly string[]
+): DialSets {
+  const values: DialSets = {};
+  for (const { name: arg } of props) {
+    const list = own[arg];
+    if (taken.includes(arg) || !isRecords(list)) {
+      continue;
+    }
+    values[listDialName({ arg, sets: "count" })] = list.length;
+    if (new Set(list.map((one) => recordName(one).length)).size > 1) {
+      values[listDialName({ arg, sets: "longNames" })] = false;
+    }
+  }
+  return values;
+}
+
+/** The lists of `own` cut as `values`' list dials say, by arg: records the story holds, each once. */
+export function listsCut(
+  own: Record<string, unknown>,
+  values: Record<string, unknown>
+): Record<string, unknown[]> {
+  const cut: Record<string, unknown[]> = {};
+  for (const name of Object.keys(values)) {
+    const arg = listDialOf(name)?.arg;
+    const list = arg === undefined ? undefined : own[arg];
+    if (arg !== undefined && isRecords(list)) {
+      const count = values[listDialName({ arg, sets: "count" })];
+      cut[arg] = cutRecords(list, {
+        count: typeof count === "number" ? Math.max(1, count) : list.length,
+        longest: values[listDialName({ arg, sets: "longNames" })] === true,
+      });
+    }
+  }
+  return cut;
 }
 
 /** What a dial takes beyond its kind ({@link dialTakes}): its options. */

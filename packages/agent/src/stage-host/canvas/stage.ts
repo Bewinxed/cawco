@@ -94,10 +94,12 @@ import {
   type ComparedStill,
   clipEnd,
   clipKindOf,
+  cutOf,
   cutRecords,
   type DifferenceRead,
   type DrawingBox,
   dialsWritten,
+  listsWritten,
   type PartRead,
   STAGE_COMPARE,
   STAGE_DIALS,
@@ -492,7 +494,8 @@ function resolveState(page: Page, ref: StateRef): Target | { refused: string } {
     const arg = sheet.stories.find((one) => one.name === ref.story)?.records;
     const list = arg ? args[arg] : undefined;
     if (arg && Array.isArray(list)) {
-      args = { ...args, [arg]: cutRecords(list, ref.variant.records) };
+      const cut = cutOf(ref.variant.records, list.length);
+      args = { ...args, [arg]: cutRecords(list, cut) };
     }
   }
   return { section, story, args, ref };
@@ -1662,6 +1665,7 @@ export function bootStage(
       }
       mark(target);
       laid();
+      tellDials(target);
       // The move the face plays and scrubs: each clip on its own element as
       // the reach read it. No replay is made yet, so the drawing rests on
       // the state reached, never at its move's first frame.
@@ -2389,19 +2393,25 @@ export function bootStage(
    * Each of the agent's dials as written, read off the drawing as it
    * mounts and told the panel, which draws the dials once it has them:
    * each as the story's own args hold its arg, else as its prop's default
-   * (core `dialsWritten`). Told again once the section's
-   * props come, a default the first telling could not read.
+   * (core `dialsWritten`); and with them the dials its lists have of their
+   * own (core `listsWritten`), which only the page holds the records of.
+   * Told again once the section's props come, a default the first telling
+   * could not read, and as a reach stands the drawing at another story.
    */
   function tellDials(target: Target): void {
     const dials = page.dials();
-    if (dials.length === 0) {
+    const own = page.ownArgsOf(target.section, target.story.name);
+    const props = propsOfTarget(target);
+    const values = {
+      ...listsWritten(own, props, [
+        ...dials.map((dial) => dial.target.arg),
+        ...Object.keys(target.ref.args ?? {}),
+      ]),
+      ...dialsWritten(dials, own, props),
+    };
+    if (writtenSaid === "" && Object.keys(values).length === 0) {
       return;
     }
-    const values = dialsWritten(
-      dials,
-      page.ownArgsOf(target.section, target.story.name),
-      propsOfTarget(target)
-    );
     const said = JSON.stringify(values);
     if (said !== writtenSaid) {
       writtenSaid = said;

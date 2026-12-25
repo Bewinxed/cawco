@@ -78,6 +78,8 @@ import {
 } from "@cawco/core/stage";
 import {
   dialSetOf,
+  listDialOf,
+  listsCut,
   type StageDials,
   type StoryDials,
   storyKey,
@@ -390,23 +392,25 @@ export function bootPage(
    */
   const applyDials = (turned: StageDials) => {
     const bodies = served.flatMap(({ mode }) => [...(mode?.bodies() ?? [])]);
-    const was = bodies.map(({ file, story }) =>
-      dialArgsOf(shared, file, story)
-    );
+    const was = bodies.map(({ file, story, written }) => ({
+      args: dialArgsOf(shared, file, story, written),
+      set: dialsSaid(shared, file, story),
+    }));
     shared.dials = turned.dials ?? shared.dials;
     shared.dialsSet = turned.stories;
     let turnedAny = false;
     for (const [at, { directed, file, mounted, story, written }] of [
       ...bodies.entries(),
     ]) {
-      const before = was[at] ?? {};
-      const args = dialArgsOf(shared, file, story);
       // The set this body draws already: nothing to set.
-      if (JSON.stringify(args) === JSON.stringify(before)) {
+      if (dialsSaid(shared, file, story) === was[at]?.set) {
         continue;
       }
+      const args = dialArgsOf(shared, file, story, written);
       turnedAny = true;
-      const back = Object.keys(before).filter((name) => !(name in args));
+      const back = Object.keys(was[at]?.args ?? {}).filter(
+        (name) => !(name in args)
+      );
       mounted?.update({
         ...Object.fromEntries(back.map((name) => [name, written[name]])),
         ...args,
@@ -574,13 +578,29 @@ const readerMode = (reader: Reader): Mode => ({
   updated: () => undefined,
 });
 
-/** The args the person's dials set on story `story` of states file `file`. */
+/** The args the person's dials set on story `story` of states file `file`, over `own`, its own: its lists cut, then each agent's dial. */
 const dialArgsOf = (
   { dials, dialsSet }: Pick<Shared, "dials" | "dialsSet">,
   file: string,
+  story: string,
+  own: Record<string, unknown>
+): Record<string, unknown> => {
+  const values = dialsSet[storyKey(file, story)] ?? {};
+  return { ...listsCut(own, values), ...dialSetOf(dials, values) };
+};
+
+/** What the person's dials set on that story, as one word: the args may hold what no JSON writes, their values never do. */
+const dialsSaid = (
+  { dials, dialsSet }: Pick<Shared, "dials" | "dialsSet">,
+  file: string,
   story: string
-): Record<string, unknown> =>
-  dialSetOf(dials, dialsSet[storyKey(file, story)] ?? {});
+): string => {
+  const values = dialsSet[storyKey(file, story)] ?? {};
+  return JSON.stringify([
+    dialSetOf(dials, values),
+    Object.entries(values).filter(([name]) => listDialOf(name) !== null),
+  ]);
+};
 
 /** What {@link bootPage} hands each page it opens. */
 interface Opening {
@@ -928,10 +948,10 @@ function framePage(
     ...writtenArgs(moduleOf(section, name), name),
     ...(shared.overrides.get(`${section.file}|${name}`) ?? {}),
   });
-  const argsOf = (section: Section, name: string): Record<string, unknown> => ({
-    ...ownArgsOf(section, name),
-    ...dialArgsOf(shared, section.file, name),
-  });
+  const argsOf = (section: Section, name: string): Record<string, unknown> => {
+    const own = ownArgsOf(section, name);
+    return { ...own, ...dialArgsOf(shared, section.file, name, own) };
+  };
 
   /** What the adapter mounts for story `name` of `section`, with `args`. */
   const specFor = (

@@ -465,6 +465,10 @@ export const graphWords = {
     agentHead: "Agent's dials",
     /** The card's part that holds the props of the state on the stage, by its component's name in words. */
     propsHead: (component: string) => `${component} props`,
+    /** A list prop's records, the longest names first, where the state has one list. */
+    longNames: "Long names",
+    /** The same where the state has several lists: which one, by its prop's name in words. */
+    longNamesIn: (list: string) => `Long names in ${list.toLowerCase()}`,
     /** The props' one switch of words, read out: each case fills every text prop it reaches at once. */
     content: "Fill all text with",
     cases: {
