@@ -11,7 +11,7 @@
  * none, no rule of the project's.
  */
 
-import { type Dirent, readdirSync, readFileSync } from "node:fs";
+import { type Dirent, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import {
   type Asked,
@@ -19,6 +19,7 @@ import {
   declarationIn,
   type Found,
 } from "./css-source";
+import { sourceText } from "./text";
 
 /** Folders a project's own stylesheets are never in: its packages, builds and tools' own. */
 export const SKIPPED = new Set([
@@ -102,7 +103,7 @@ export function rulesMatching(
     }
     let text: string;
     try {
-      text = readFileSync(file, "utf8");
+      text = sourceText(file);
     } catch {
       continue;
     }

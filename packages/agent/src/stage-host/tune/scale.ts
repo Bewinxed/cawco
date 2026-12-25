@@ -12,7 +12,7 @@
  * value the step carries.
  */
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
   familySteps,
@@ -21,6 +21,7 @@ import {
   tuneScalesOf,
 } from "@cawco/core/stage-tune";
 import { type Tailwind, writtenBy } from "./tailwind";
+import { sourceText } from "./text";
 
 /** One step: its token, the name it is called by, and its value where the token is no custom property the page declares (core stage-tune `STEP_NAME`). */
 export interface Step {
@@ -71,7 +72,7 @@ export const forgetScales = (): void => manifests.clear();
 function parseManifestFile(dir: string, file: string): CachedManifest {
   try {
     const mtime = statSync(file).mtimeMs;
-    const read: unknown = JSON.parse(readFileSync(file, "utf8"));
+    const read: unknown = JSON.parse(sourceText(file));
     const record =
       typeof read === "object" && read !== null
         ? (read as Record<string, unknown>)

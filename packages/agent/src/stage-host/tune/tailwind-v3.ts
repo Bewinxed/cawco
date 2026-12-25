@@ -19,7 +19,7 @@
  * plugin takes the key's value from the theme as the namespace gives it.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { Predicate } from "effect";
@@ -29,6 +29,7 @@ import type {
   Tokens,
   Written,
 } from "./tailwind-system";
+import { sourceText } from "./text";
 
 /** What Tune uses of a v3 context (`lib/lib/setupContextUtils` `createContext`). */
 interface Context {
@@ -451,11 +452,10 @@ function configOf(root: string, entry: string, text: string): string | null {
 export function isTailwind3(root: string): boolean {
   try {
     const manifest: unknown = JSON.parse(
-      readFileSync(
+      sourceText(
         createRequire(join(root, "package.json")).resolve(
           `${TAILWIND}/package.json`
-        ),
-        "utf8"
+        )
       )
     );
     return (
@@ -484,7 +484,7 @@ export function loadTailwind3(
   root: string,
   entry: string
 ): { system: DesignSystem } | null {
-  const text = readFileSync(entry, "utf8");
+  const text = sourceText(entry);
   if (!V3_ENTRY.test(text)) {
     return null;
   }

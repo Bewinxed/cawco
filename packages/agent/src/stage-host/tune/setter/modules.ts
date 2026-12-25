@@ -12,10 +12,11 @@
  * the optimizer's `_metadata.json` beside it (C6 D6).
  */
 
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { Effect, Option, Schema } from "effect";
 import { type Code, type Node, nameOf, nodeAt, nodesAt } from "../source";
+import { sourceText } from "../text";
 import { TuneProject } from "./project";
 
 /** A package's export: the package as it names itself, the subpath, the export's name. */
@@ -79,7 +80,7 @@ const decodeManifest = Schema.decodeUnknownOption(
 
 /** The prebundled files of a deps dir by name, each with the file it was built from, read from its `_metadata.json`. */
 function sourcesIn(deps: string, metadata: string): Map<string, string> {
-  const read = Option.getOrNull(decodeMetadata(readFileSync(metadata, "utf8")));
+  const read = Option.getOrNull(decodeMetadata(sourceText(metadata)));
   const sources = new Map<string, string>();
   for (const one of Object.values(read?.optimized ?? {})) {
     if (one.file && one.src) {
@@ -155,7 +156,7 @@ function packageOf(
   for (let dir = dirname(file); dir.includes(NODE_MODULES);) {
     const manifest = join(dir, "package.json");
     const pkg = existsSync(manifest)
-      ? Option.getOrNull(decodeManifest(readFileSync(manifest, "utf8")))
+      ? Option.getOrNull(decodeManifest(sourceText(manifest)))
       : null;
     if (pkg?.name) {
       return {

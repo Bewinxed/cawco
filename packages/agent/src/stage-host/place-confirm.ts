@@ -31,7 +31,7 @@
  * keeps a reused fiber's first stack, and a server component's edit sends
  * the page no hot update, so the place may name the old code's line.
  */
-import { readFileSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
 import {
   stampKey,
@@ -44,6 +44,7 @@ import { tuneWords as words } from "@cawco/core/words/tune";
 import { HTML_FILE } from "@cawco/preview/html-places";
 import { StoryRefusal } from "./story-file";
 import { isOtherwiseEncoded } from "./tune/generated";
+import { sourceText } from "./tune/text";
 
 /** A file whose places this confirms by a script's or a stamp's name: a JSX lane's (the scripts it is written in), Vue's and Astro's. */
 const SCRIPT_OR_SFC = /\.(?:[cm]?[jt]sx?|vue|astro)$/u;
@@ -66,7 +67,7 @@ function textAt(
   }
   let code: string;
   try {
-    code = readFileSync(abs, "utf8");
+    code = sourceText(abs);
   } catch {
     return null;
   }
