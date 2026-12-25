@@ -71,23 +71,58 @@
   // Its host wakes the stage of what the person comes to here, before they open it.
   onMount(() => watchOpeners(document, (id) => bridge()?.near(id)));
 
+  let asked = 0;
+  /** The page as it is served now; null when it was asked again meanwhile. */
+  const servedNow = async (): Promise<string | null> => {
+    asked += 1;
+    const mine = asked;
+    const response = await fetch(location.pathname, { cache: "no-store" });
+    if (!response.ok) {
+      throw new Error(`The revision did not load (${response.status}).`);
+    }
+    const html = await response.text();
+    return mine === asked ? html : null;
+  };
+  const read = (html: string) =>
+    new DOMParser().parseFromString(html, "text/html");
+
+  /** How often a piece no preview port was free for is asked for again, ms: as a frame that waits for one is (preview/page-source.ts `untilOpen`). */
+  const PORT_ASKS_MS = 3000;
+  /** A piece waits for a preview port. */
+  const waiting = $derived(
+    Object.values(served.media).some((piece) => piece?.unopened)
+  );
+  // It opens by itself once one is free: its media alone taken again, the cards as they stand.
+  $effect(() => {
+    if (!waiting) {
+      return;
+    }
+    const again = setInterval(async () => {
+      if (document.visibilityState !== "visible") {
+        return;
+      }
+      try {
+        const html = await servedNow();
+        if (html !== null) {
+          takeServed(read(html));
+        }
+      } catch (error) {
+        console.error("[decision-page]", error);
+      }
+    }, PORT_ASKS_MS);
+    return () => clearInterval(again);
+  });
+
   onMount(() => {
     drawn(overlayTag().hash);
-    let asked = 0;
     const revised = async (event: Event) => {
       event.preventDefault();
-      asked += 1;
-      const mine = asked;
       try {
-        const response = await fetch(location.pathname, { cache: "no-store" });
-        if (!response.ok) {
-          throw new Error(`The revision did not load (${response.status}).`);
-        }
-        const html = await response.text();
-        if (mine !== asked) {
+        const html = await servedNow();
+        if (html === null) {
           return;
         }
-        const doc = new DOMParser().parseFromString(html, "text/html");
+        const doc = read(html);
         takeServed(doc);
         program = programIn(doc);
         await drawn(html.match(SERVED_HASH)?.[1] ?? "");
