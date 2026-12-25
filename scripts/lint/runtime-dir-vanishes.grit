@@ -12,8 +12,9 @@ language js
 // A tool cannot tell a store from a socket by its name, so the modules that
 // put something there are named here, each with what it keeps:
 //  - sessionIdentityDir(): the boundary's deny of it (paths/host-policy.ts),
-//    OpenCode's session credentials (opencode-credentials.ts), Claude's MCP
-//    configs with their bearers (claude-mcp-config.ts), the host key
+//    OpenCode's session credentials (opencode-credentials.ts), the files a
+//    Claude Code process is launched with, gone when it ends
+//    (claude-launch-files.ts), the host key
 //    (mcp-host.ts), the folder made before a boundary starts
 //    (boundary/package-managers.ts), the 1.x plugin's account files removed
 //    (provider-accounts.ts), and the OpenCode account homes and redaction
@@ -28,7 +29,7 @@ language js
 or {
   `sessionIdentityDir()` as $hit where {
     $filename <: r".*packages/[^/]+/src/.*",
-    $filename <: not r".*packages/(?:core/src/paths/(?:cawco|host-policy)|agent/src/(?:harnesses/opencode-credentials|runtime-dir-move|claude-mcp-config|mcp-host|boundary/package-managers|provider-accounts))\.ts$",
+    $filename <: not r".*packages/(?:core/src/paths/(?:cawco|host-policy)|agent/src/(?:harnesses/opencode-credentials|runtime-dir-move|claude-launch-files|mcp-host|boundary/package-managers|provider-accounts))\.ts$",
     register_diagnostic(span=$hit, message="sessionIdentityDir() is in the runtime dir, a tmpfs every reboot empties: only a credential that is short-lived goes there, from the modules scripts/lint/runtime-dir-vanishes.grit names. A store that must last goes under harnessStoresDir() (core paths/harnesses.ts).")
   },
   `process.env.XDG_RUNTIME_DIR` as $hit where {

@@ -22,7 +22,7 @@ import { COMPACTION_ORIGIN } from "@cawco/core/harness/kinds";
 import { withoutReminders } from "@cawco/core/injected";
 import type { SentMessage } from "@cawco/core/session-messages";
 import type { Policy } from "@cawco/core/workspace-judge";
-import { collapsed } from "@cawco/core/workspace-policy";
+import { z } from "zod";
 
 /** Whether `path` lies in `root`, `root` itself aside. */
 const inside = (path: string, root: string): boolean =>
@@ -37,76 +37,136 @@ const entriesOf = (dir: string): string[] => {
   }
 };
 
-/** Every path beside the ones `denied` names, from the root down to them: what the policy reads for being under none. */
-const besideDenied = (denied: readonly string[], dir = "/"): string[] =>
-  entriesOf(dir).flatMap((path) => {
-    if (denied.includes(path)) {
+/** A workspace's policy as Claude Code's `permissions` say it ({@link claudeReads}). */
+const ClaudeReadsSchema = z.object({
+  blockFileToolReadsOutsideWorkingDirectories: z.literal(true),
+  blockReadsExemptPaths: z.array(z.string()),
+  deny: z.array(z.string()),
+  workingDirectoriesExclude: z.array(z.string()),
+});
+export type ClaudeReads = z.infer<typeof ClaudeReadsSchema>;
+
+/** The limits `settings`, a launch's settings file, holds; none in one with none. */
+export const launchedReads = (settings: string): ClaudeReads | undefined =>
+  z.object({ permissions: ClaudeReadsSchema }).safeParse(JSON.parse(settings))
+    .data?.permissions;
+
+/** Every path beside `dirs`, from the root down to them. */
+const entriesBeside = (dirs: readonly string[], from = "/"): string[] =>
+  entriesOf(from).flatMap((path) => {
+    if (dirs.includes(path)) {
       return [];
     }
-    return denied.some((one) => inside(one, path))
-      ? besideDenied(denied, path)
+    return dirs.some((one) => inside(one, path))
+      ? entriesBeside(dirs, path)
       : [path];
   });
 
-/** A path's own characters that a permission rule's pattern would read as its syntax. */
-const PATTERN_SYNTAX = /[\\*?[\]!#()]/gu;
-
-/** The rule that refuses reads of `path` and all below it: "`//path`, absolute path from filesystem root" (code.claude.com/docs/en/permissions). */
-const readRule = (path: string): string =>
-  `Read(/${path.replace(PATTERN_SYNTAX, String.raw`\$&`)})`;
+/** A path's own characters that a permission rule's pattern reads as its syntax, and the white space it drops from its end. */
+const PATTERN_SYNTAX = /[\\*?[\]!#()]|\s(?=\s*$)/gu;
 
 /**
- * The most characters of rules a launch carries: they go on the CLI's
- * command line with the rest of its settings.
+ * The rule that refuses reads of `path` and all below it: "`//path`, absolute
+ * path from filesystem root" (code.claude.com/docs/en/permissions). A
+ * character of {@link PATTERN_SYNTAX} is written `?`, any one character,
+ * which names each of them.
  */
-// @limit external: one argument of a Linux command line holds 131,072 bytes (MAX_ARG_STRLEN, include/uapi/linux/binfmts.h); half of it is left to the rest of the settings
-const RULES_MAX = 65_536;
+const readRule = (path: string): string =>
+  `Read(/${path.replace(PATTERN_SYNTAX, "?")})`;
 
-/** The rules for `paths`, all in `clone`; past {@link RULES_MAX} for the dirs that hold them, which only refuses more. */
-const rulesWithin = (paths: readonly string[], clone: string): string[] => {
-  let rules = paths.map(readRule);
-  for (
-    let max = Math.floor(paths.length / 2);
-    max > 0 && rules.join("").length > RULES_MAX;
-    max = Math.floor(max / 2)
-  ) {
-    rules = collapsed(paths, clone, max).map(readRule);
-  }
-  return rules;
-};
+/** A path Claude Code ignores in a list: "white space at either end" (sdk.d.ts 0.3.337). */
+const unlisted = (path: string): boolean => path !== path.trim();
 
 /**
  * A workspace's `policy` as Claude Code's `permissions` say it. The policy
  * reads whatever lies under no denied path, and lets the deeper of a denied
  * and an allowed one decide:
  *
- * - `blockReadsExemptPaths`: what it reads beside the session's own
- *   folders.
- * - `workingDirectoriesExclude`: what it does not, unless a deeper path is
- *   let through. A folder that is itself denied (a workspace over the
- *   person's home) is the session's to work in, and what it holds is not its
- *   to read, so its entries are named one by one.
- * - `deny`: the same for a denied path with nothing allowed in it, inside
- *   one that is read. A search from above it leaves it out then, and a
- *   Claude Code that knows no `workingDirectoriesExclude` (2.1.326) holds it.
+ * - `deny`: a denied path with nothing let through inside it, which one rule
+ *   refuses whole. No rule lets a path back through inside one that a rule
+ *   refuses by its whole path (Claude Code 2.1.329, 2.1.358).
+ * - `blockReadsExemptPaths`: what is read beside the session's own folders:
+ *   the allowed paths, and everything beside the denied ones that hold some
+ *   (the person's home). Those have no rule, so what lies beside them is
+ *   named: the entries of the few folders above them, whatever else the
+ *   machine holds. An entry made since is refused until the list is made
+ *   again, at the session's next message at the latest (claude.ts
+ *   `#handLimits`).
+ * - `workingDirectoriesExclude`: those same denied paths, refused where they
+ *   lie in a folder that is read. A folder that is itself denied (a
+ *   workspace over the person's home) is the session's to work in, and what
+ *   it holds is not its to read, so its entries are named one by one: one
+ *   made since is refused from the next list on, and to the session's tools
+ *   at once (the workspace's judge).
+ *
+ * `blockFileToolReadsOutsideWorkingDirectories` holds only from the start:
+ * a Claude Code handed it as it runs goes on without it.
  */
-export const claudeReads = ({ allowRead, clone, denyRead }: Policy) => {
-  const holds = denyRead.filter(
-    (path) =>
-      [clone, ...allowRead].some((root) => inside(path, root)) &&
-      !allowRead.some((root) => inside(root, path))
+export const claudeReads = ({
+  allowRead,
+  clone,
+  denyRead,
+}: Policy): ClaudeReads => {
+  const roots = [clone, ...allowRead];
+  const open = denyRead.filter(
+    (path) => path === clone || roots.some((root) => inside(root, path))
   );
-  const own = holds.filter((path) => inside(path, clone));
+  // In a folder that is refused whole, with nothing let through between the
+  // two, a rule would say nothing.
+  const refused = denyRead.filter(
+    (path) =>
+      !open.includes(path) &&
+      (roots.some((root) => path === root || inside(path, root)) ||
+        !denyRead.some((one) => inside(path, one)))
+  );
+  const held = denyRead.includes(clone) ? entriesOf(clone) : [];
   return {
     blockFileToolReadsOutsideWorkingDirectories: true,
-    blockReadsExemptPaths: [...besideDenied(denyRead), ...allowRead],
+    blockReadsExemptPaths: [
+      ...entriesBeside(open),
+      ...allowRead.filter((path) => !denyRead.includes(path)),
+    ],
     workingDirectoriesExclude: [
-      ...denyRead.filter((path) => !holds.includes(path)),
-      ...(denyRead.includes(clone) ? entriesOf(clone) : []),
+      ...open.filter((path) => path !== clone),
+      ...held,
     ],
     deny: [
-      ...holds.filter((path) => !own.includes(path)).map(readRule),
-      ...rulesWithin(own, clone),
+      ...refused,
+      ...held.filter(
+        (path) => unlisted(path) && !roots.some((root) => inside(root, path))
+      ),
+    ].map(readRule),
+  };
+};
+
+/**
+ * What a running Claude Code is handed for its reads to be `now`, launched
+ * with `launched`. It adds the lists it is handed to its launch's and takes
+ * none of those back, while the last handed stand for all handed before
+ * (Claude Code 2.1.329, 2.1.358). So a path its launch let through and the
+ * policy no longer does is refused by a rule, which wins over any list: whole,
+ * or, with something in it still read, all that lies beside that. A path its
+ * launch refused stays refused until its next start.
+ */
+export const readsSince = (
+  launched: ClaudeReads,
+  now: ClaudeReads,
+  { clone }: Policy
+): ClaudeReads => {
+  const read = [clone, ...now.blockReadsExemptPaths];
+  const takenBack = launched.blockReadsExemptPaths.filter(
+    (path) => !read.some((one) => path === one || inside(path, one))
+  );
+  return {
+    ...now,
+    deny: [
+      ...now.deny,
+      ...takenBack
+        .flatMap((path) => {
+          const kept = read.filter((one) => inside(one, path));
+          return kept.length > 0 ? entriesBeside(kept, path) : [path];
+        })
+        .map(readRule),
     ],
   };
 };
