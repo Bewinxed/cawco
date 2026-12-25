@@ -227,7 +227,7 @@ const windowRoom = (): number => document.documentElement.clientWidth;
 const windowHeight = (): number => innerHeight;
 const windowWidth = (): number => innerWidth;
 
-/** A measured move's play that ran past {@link PLAY_MS}. */
+/** A play that ran past its limit ({@link PLAY_MS}). */
 class PlayTooLong extends Error {}
 /** The rest a drawing comes to as it mounts: its own arrivals (a read-back the hub answered) have played. */
 const REST_MS = 600;
@@ -638,6 +638,14 @@ function waitingFor(name: string): HTMLElement {
   waiting.append(said, block);
   return waiting;
 }
+
+/** Whether element `el` has a box a person can see. */
+const boxSeen = (el: Element): boolean => {
+  const { height, width } = el.getBoundingClientRect();
+  return (
+    width > 0 && height > 0 && el.checkVisibility({ visibilityProperty: true })
+  );
+};
 
 /** Every element `queries` find that `on` names, by the query a play would make (core stage-play.ts). */
 function hitsIn(queries: CanvasQueries, on: MeasureOn): Element[] {
@@ -1232,10 +1240,11 @@ export function bootStage(
     }
   }
 
-  /** `run` done on the live instance, every animation it starts read as a clip; with `still`, each landed as it is read. */
+  /** `run` done on the live instance within `most` ms, every animation it starts read as a clip; with `still`, each landed as it is read. */
   async function act(
     run: () => Promise<void>,
-    still: boolean
+    still: boolean,
+    most = PLAY_MS
   ): Promise<{ clips: ClipRead[]; cut: number; held: Held[] }> {
     const had = focusOfPage(drawing.ownerDocument);
     /** The animations still running when the wait for them ended, landed. */
@@ -1297,9 +1306,9 @@ export function bootStage(
     const starts = new Map<Animation, number>();
     // A play's press focuses a control, which would scroll it into view: the component's own scrolls of the page are stopped while it plays (held-scroll.ts).
     const play = async () => {
-      const ran = await readWithin(PLAY_MS, run);
+      const ran = await readWithin(most, run);
       if (ran.kind === "unanswered") {
-        throw new Error(`The play ran past ${PLAY_MS / 1000} s.`);
+        throw new PlayTooLong(`The play ran past ${most / 1000} s.`);
       }
       // The press's own frame: what it set has started its animations.
       await frameTick();
@@ -3018,22 +3027,42 @@ export function bootStage(
   /** The sections a measuring page has loaded once: a load past the first is a save. */
   const shownOnce = new Set<Section>();
 
-  /** The one element `on` names in the drawing or its layers; or why there is not exactly one. */
-  function measuredOn(on: MeasureOn): { el: Element } | { refused: string } {
-    const matched = new Set(hitsIn(queriesIn(drawing, layersOut), on));
-    const [only] = matched;
-    if (matched.size === 1 && only) {
+  /**
+   * The one element `on` names in the drawing or its layers, waited for as a
+   * person waits for what they press: until one can be seen (a control its
+   * component mounts late, or keeps in a hidden holder until its place is
+   * ready), at most `most` ms; or why there is not exactly one.
+   */
+  async function measuredOn(
+    on: MeasureOn,
+    most: number
+  ): Promise<{ el: Element } | { refused: string }> {
+    const end = performance.now() + most;
+    let matched: Element[] = [];
+    let seen: Element[] = [];
+    do {
+      matched = [...new Set(hitsIn(queriesIn(drawing, layersOut), on))];
+      seen = matched.filter(boxSeen);
+      if (seen.length > 0) {
+        break;
+      }
+      await frameTick();
+    } while (performance.now() < end);
+    // One never seen is said by the press itself, which finds no box.
+    const those = seen.length > 0 ? seen : matched;
+    const [only] = those;
+    if (!only) {
+      return { refused: measureWords.nothingMatches(on, most / 1000) };
+    }
+    if (those.length === 1) {
       return { el: only };
     }
-    if (matched.size === 0) {
-      return { refused: measureWords.nothingMatches(on) };
-    }
-    const { shown: listed } = firstNames([...matched].map(elementSaid));
+    const { shown: listed } = firstNames(those.map(elementSaid));
     return {
       refused: measureWords.severalMatch(
         on,
         listed,
-        matched.size - listed.length
+        those.length - listed.length
       ),
     };
   }
@@ -3073,7 +3102,8 @@ export function bootStage(
    * motion still ran as the wait for it ended.
    */
   async function scanned(
-    run: () => Promise<void>
+    run: () => Promise<void>,
+    most: number
   ): Promise<{ length: number; unsettled: boolean }> {
     let last = performance.now();
     const changes = new MutationWatch(() => {
@@ -3089,7 +3119,7 @@ export function bootStage(
     }
     const t0 = performance.now();
     try {
-      const read = await act(run, false);
+      const read = await act(run, false, most);
       const end = performance.now() + MOTION_MS;
       while (performance.now() - last < MOVE_QUIET_MS && performance.now() < end) {
         await frameTick();
@@ -3142,7 +3172,7 @@ export function bootStage(
     }
     const ready = played.run
       ? { run: played.run, ready: null, on: null }
-      : pressReady(realUser, ask.move);
+      : await pressReady(realUser, ask.move, PLAY_MS * ask.rate);
     if ("refused" in ready) {
       return ready;
     }
@@ -3177,17 +3207,18 @@ export function bootStage(
       : { start, run: () => runPlay(play, target) };
   }
 
-  /** A one-off press made ready on the drawing as it stands: its element found, exactly one. */
-  function pressReady(
+  /** A one-off press made ready on the drawing as it stands: its element found, exactly one, waited for `most` ms at most. */
+  async function pressReady(
     user: RealUser,
-    move: MeasureMove
-  ): (Pressing & { on: string }) | { refused: string } {
+    move: MeasureMove,
+    most: number
+  ): Promise<(Pressing & { on: string }) | { refused: string }> {
     if (move.by === "play") {
       return { refused: measureWords.noMove };
     }
-    let pressed: ReturnType<typeof measuredOn>;
+    let pressed: Awaited<ReturnType<typeof measuredOn>>;
     try {
-      pressed = measuredOn(move.on);
+      pressed = await measuredOn(move.on, most);
     } catch (error) {
       // A selector the browser can't parse: its own words.
       return { refused: measureWords.threw(String(error), null) };
@@ -3234,14 +3265,16 @@ export function bootStage(
       }
       if (ask.pass === "scan") {
         const before = partsNow();
-        const read = await scanned(run);
+        const read = await scanned(run, PLAY_MS * ask.rate);
         return { ...said, ...read, changed: changedSince(before) };
       }
       await unwatched(run, ask);
       return { ...said, changed: [], length: 0, unsettled: false };
     } catch (error) {
       if (error instanceof PlayTooLong) {
-        return { refused: measureWords.playTooLong(PLAY_MS / 1000) };
+        return {
+          refused: measureWords.playTooLong((PLAY_MS * ask.rate) / 1000),
+        };
       }
       const thrown = pageError(error, page.root, page.base);
       return {
@@ -3266,7 +3299,7 @@ export function bootStage(
     }
     try {
       const play = async () => {
-        const ran = await readWithin(PLAY_MS, run);
+        const ran = await readWithin(PLAY_MS * ask.rate, run);
         if (ran.kind === "unanswered") {
           throw new PlayTooLong();
         }

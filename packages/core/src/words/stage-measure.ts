@@ -96,9 +96,9 @@ export const measureWords = {
   /** A story with no move of its own. */
   noPlay: (story: string) =>
     `${story} has no from and play to measure. Measure a one-off press from it instead: measure: { press: "click", on: { role: "button", name: "…" } }.`,
-  /** The element a press names, found nowhere. */
-  nothingMatches: (on: MeasureOn) =>
-    `${onSaid(on)} matches nothing in the drawing or the layers it opened. Read the story's frame (artifact_read with state) for the roles and words it draws.`,
+  /** The element a press names, found nowhere in the time it was waited for. */
+  nothingMatches: (on: MeasureOn, seconds: number) =>
+    `${onSaid(on)} matched nothing in the drawing or the layers it opened for ${seconds} s. Read the story's frame (artifact_read with state) for the roles and words it draws.`,
   /** The element a press names, found more than once. */
   severalMatch: (on: MeasureOn, found: readonly string[], more: number) =>
     `${onSaid(on)} matches ${found.length + more} elements: ${found.join(", ")}${more > 0 ? `, and ${more} more` : ""}. Name the one to press so only it matches (a role with its name comes first).`,

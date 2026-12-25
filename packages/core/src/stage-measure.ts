@@ -123,6 +123,8 @@ export interface MeasureRepeatAsk {
   key: string;
   move: MeasureMove;
   pass: MeasurePass;
+  /** How many times slower than the machine the page's main thread runs ({@link MEASURE_CPU_RATE}): a play and the wait for a press's element have as many times {@link PLAY_MS}. */
+  rate: number;
   wait: number;
 }
 
