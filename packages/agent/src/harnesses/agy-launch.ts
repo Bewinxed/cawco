@@ -1,4 +1,4 @@
-import { cp, readdir, rm } from "node:fs/promises";
+import { cp, readdir, readFile, rm } from "node:fs/promises";
 import { delimiter, dirname, join, relative } from "node:path";
 import {
   type ClientApp,
@@ -17,6 +17,7 @@ import {
   placeOf,
 } from "@cawco/core/harness/agy-account";
 import type { AgyLaunch } from "@cawco/core/harness/agy-host-state";
+import { isRecord } from "@cawco/core/is-record";
 import {
   AGY_APP_DATA,
   AGY_SIGN_IN_FILE,
@@ -41,6 +42,7 @@ import { fromPromise, type Rejected } from "../rejected";
 import { toolGate, toolPath } from "../tools";
 import { type AgySessionFleet, placeAgyFleet } from "./agy-fleet";
 import { agyJudgeEnv, writeAgyHook } from "./agy-hook";
+import { type AgyFolders, engineDenies } from "./agy-rules";
 import { accountStore, agyRecordOn, applyAgyDeletes } from "./agy-store-files";
 
 const AGY_TOOL = toolSpec("antigravity");
@@ -491,8 +493,38 @@ export const prepareAgyHome = Effect.fn("prepareAgyHome")(function* (
 /** Where a session runs: its dir's name on its account ({@link agySessionDir}) and the fleet its dir takes. */
 export interface AgySessionPlace {
   readonly fleet: AgySessionFleet;
+  readonly folders: AgyFolders;
   readonly name: string;
 }
+
+/**
+ * The person's own deny rules that agy's engine can hold in a CawCo session
+ * (agy-rules.ts `engineDenies`), put where agy keeps its Shared rules, in the
+ * session's own dir `dir`. The account's home holds none: agy's hook check
+ * runs commands of its own there.
+ */
+const keepOwnRules = async (
+  dir: string,
+  folders: AgyFolders
+): Promise<void> => {
+  const deny = engineDenies(folders);
+  if (deny.length === 0) {
+    return;
+  }
+  const path = join(dir, "config", "config.json");
+  const held: unknown = JSON.parse(
+    await readFile(path, "utf8").catch(unlessGone("{}"))
+  );
+  const config = isRecord(held) ? held : {};
+  const userSettings = isRecord(config.userSettings) ? config.userSettings : {};
+  const kept = {
+    ...config,
+    userSettings: { ...userSettings, globalPermissionGrants: { deny } },
+  };
+  await writeStateFile(path, `${JSON.stringify(kept, null, 2)}\n`, {
+    mode: 0o600,
+  });
+};
 
 /**
  * Session dir `place` on account home `home`, readied for a launch: agy's
@@ -525,6 +557,7 @@ const prepareAgySession = Effect.fn("prepareAgySession")(function* (
       }).catch(unlessGone(undefined)),
     catch: () => refuse(agyWords.noSessionDir(dir)),
   });
+  yield* fromPromise(() => keepOwnRules(dir, place.folders)).pipe(refusedBy);
   yield* writeAgyHook(dir, hookScript(home)).pipe(
     Effect.mapError((error) =>
       refuse(`CawCo couldn't write its hook into ${error.path}.`)

@@ -65,6 +65,7 @@ import {
 } from "../launch-skills";
 import { enterSpawn } from "../layer";
 import { gatedCawco, throughMcpGate } from "../mcp-gate";
+import { readOwnFolder } from "../own-folder-records";
 import { procIdFor } from "../proc-id";
 import type { SessiondClient } from "../sessiond-client";
 import {
@@ -578,6 +579,10 @@ const placeOf = async (
   const noted = key ? (await readAgyNote(key)).dir : undefined;
   return {
     name: noted && AGY_SESSION_DIR_NAME.test(noted) ? noted : ctx.instanceId,
+    folders: {
+      cwd: ctx.cwd,
+      source: (await readOwnFolder(ctx.instanceId))?.root,
+    },
     fleet: {
       skills: spec.startingSet?.skills,
       memory: [

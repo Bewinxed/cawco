@@ -52,6 +52,7 @@ import {
   resolveReal,
 } from "@cawco/core/workspace-judge";
 import { Option, Schema } from "effect";
+import { type AgyFolders, agyRuling } from "./agy-rules";
 
 /** What agy hands its `PreToolUse` and `PostToolUse` hooks on stdin (its hooks doc, "Input/Output Contract"). */
 const HookInput = Schema.Struct({
@@ -118,6 +119,11 @@ export interface AgySession {
    * `mcp_<server>_*`.
    */
   readonly denied: ReadonlySet<string>;
+  /**
+   * The folders it works in, whose Antigravity rules of the person's it is
+   * held to (agy-rules.ts); none for a run that is no session of theirs.
+   */
+  readonly folders?: AgyFolders;
   /** Its permission mode, as CawCo names it (core harness/modes.ts `modeOn` has made `auto` Bypass). */
   readonly mode: SharedMode;
   /**
@@ -127,6 +133,8 @@ export interface AgySession {
    * of its outputs and background commands.
    */
   readonly ownReads: readonly string[];
+  /** Hears of a call a rule of the person's refused, and why. */
+  readonly ruledOut?: (call: AgyHookInput, why: string) => void;
   /**
    * The tool to use instead of one of {@link denied}, by that name
    * ({@link agyInstead}): what its refusal names.
@@ -471,8 +479,22 @@ export const agyAnswer = (
       `cawco: ${name} did not run because it had no command line. Retry with a command line.`
     );
   }
+  const ruling =
+    session.folders &&
+    agyRuling(
+      { args: reach.input, cwd: call.cwd, kind, tool: reach.tool },
+      session.folders
+    );
+  if (ruling?.effect === "deny") {
+    session.ruledOut?.(call, ruling.why);
+    return deny(`cawco: ${name} did not run. ${ruling.why}`);
+  }
   const part = governed(kind);
-  const action = part === undefined ? "run" : MODE_ACTION[session.mode][part];
+  const moded = part === undefined ? "run" : MODE_ACTION[session.mode][part];
+  // What the person's own rule asks about reaches them in every mode but
+  // Full Send, which approves what asks.
+  const action =
+    ruling && moded === "run" && session.mode !== "fullSend" ? "ask" : moded;
   const overwrite =
     workspace && kind === "shell"
       ? throughExecutor(workspace.exec, reach.input)
