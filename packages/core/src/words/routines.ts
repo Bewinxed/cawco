@@ -101,6 +101,8 @@ export const routinesWords = {
   /** Over Create, for a routine that files tasks: its test files for real. */
   testRunFiles:
     "Creating it runs the command once straight away, and what it prints is filed on the board.",
+  /** After {@link testRunFiles}, in a project that sends its tasks to `tracker` (`GitHub Issues`, `Linear`). */
+  filesStay: (tracker: string) => `None of it is sent to ${tracker}.`,
   /** A refused create, and what to do: try again, or the field to change. */
   createFailed: (problem: string, fix: string) =>
     `The routine wasn't created. ${problem} ${fix}`,

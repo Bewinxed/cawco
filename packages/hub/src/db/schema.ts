@@ -6951,8 +6951,10 @@ export const taskTriggerChecks = sqliteTable(
  * written before its task's file and its `filed_at` once the file is
  * committed; one a stopped hub left without is settled at the routine's next
  * filing, by whether the folder holds the file as `blob`. The newest filed
- * row of a key is the one read. A folded project's tasks are renumbered, and
- * these rows with them (db/projects.ts `foldProject`).
+ * row of a key is the one read. It is also what keeps the task off a bound
+ * tracker (sync.ts). A project folded into another has its tasks taken in
+ * under new numbers, each with a row of its own there, claimed and landed
+ * as a filing's is (tasks.ts `adopt`); its own rows go with it.
  */
 export const routineFindings = sqliteTable(
   "routine_findings",
@@ -6967,7 +6969,9 @@ export const routineFindings = sqliteTable(
     runId: text("run_id").references(() => taskRuns.id, {
       onDelete: "set null",
     }),
-    /** The task, `tsk-12`, in the routine's project. */
+    /** The project the task is in: the routine's, once a fold is through. */
+    projectId: projectKey(),
+    /** The task, `tsk-12`. */
     taskId: text("task_id").notNull(),
     /** The machine that printed it, as `check_on:` names it. */
     machine: text("machine").notNull(),
@@ -6979,6 +6983,7 @@ export const routineFindings = sqliteTable(
   (table) => [
     index("routine_findings_trigger").on(table.triggerId),
     index("routine_findings_run").on(table.runId),
+    index("routine_findings_task").on(table.projectId, table.taskId),
   ]
 );
 

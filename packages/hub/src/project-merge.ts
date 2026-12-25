@@ -262,7 +262,7 @@ const fold = async (
     keep.id,
     folder.tasks,
     hubActor(`${dup.name} shares ${shared} with this project`),
-    dup.name
+    { id: dup.id, name: dup.name }
   );
   if (ids instanceof ElysiaStatus) {
     return ids;

@@ -3562,6 +3562,11 @@ public enum Words {
         /// Over Create, for a routine that files tasks: its test files for real.
         public static let testRunFiles = "Creating it runs the command once straight away, and what it prints is filed on the board."
 
+        /// After {@link testRunFiles}, in a project that sends its tasks to `tracker` (`GitHub Issues`, `Linear`).
+        public static func filesStay(tracker: String) -> String {
+            "None of it is sent to \(tracker)."
+        }
+
         /// A refused create, and what to do: try again, or the field to change.
         public static func createFailed(problem: String, fix: String) -> String {
             "The routine wasn't created. \(problem) \(fix)"

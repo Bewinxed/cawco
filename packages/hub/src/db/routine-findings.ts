@@ -33,13 +33,26 @@ export interface RoutineFindingsDb {
   readonly landed: (ids: readonly number[]) => void;
   /** Lets go of rows whose tasks were not written. */
   readonly letGo: (ids: readonly number[]) => void;
-  /** The task last filed under each key of the routine's, by key. */
-  readonly newest: (triggerId: string) => Map<string, string>;
-  /** The routine's rows claimed and never landed: a hub stopped between the two. */
-  readonly pending: (triggerId: string) => FindingRow[];
+  /** The task of project `projectId` last filed under each key of the routine's, by key. */
+  readonly newest: (
+    triggerId: string,
+    projectId: string
+  ) => Map<string, string>;
+  /** Every row of a project's tasks, claimed or landed. */
+  readonly ofProject: (projectId: string) => FindingRow[];
+  /** The rows of one task, claimed or landed; none for a task no routine filed. */
+  readonly ofTask: (projectId: string, taskId: string) => FindingRow[];
+  /** The routine's rows claimed in project `projectId` and never landed: a hub stopped between the two. */
+  readonly pending: (triggerId: string, projectId: string) => FindingRow[];
   /** A page of the tasks run `runId` filed after `skip` of them, in the order it filed them. */
   readonly tasksOf: (runId: string, limit: number, skip: number) => FiledTask[];
 }
+
+/** A finding's routine, joined where its task is in the routine's own project: a task a fold took in counts there once the routine is there too. */
+const ITS_ROUTINE = and(
+  eq(taskTriggers.id, routineFindings.triggerId),
+  eq(taskTriggers.projectId, routineFindings.projectId)
+);
 
 export const routineFindingsDb = (db: BunSQLiteDatabase): RoutineFindingsDb => {
   const tasksOf = (runId: string, limit: number, skip: number): FiledTask[] =>
@@ -50,11 +63,11 @@ export const routineFindingsDb = (db: BunSQLiteDatabase): RoutineFindingsDb => {
         title: sql<string>`coalesce(${projectTasks.title}, ${routineFindings.taskId})`,
       })
       .from(routineFindings)
-      .innerJoin(taskTriggers, eq(taskTriggers.id, routineFindings.triggerId))
+      .innerJoin(taskTriggers, ITS_ROUTINE)
       .leftJoin(
         projectTasks,
         and(
-          eq(projectTasks.projectId, taskTriggers.projectId),
+          eq(projectTasks.projectId, routineFindings.projectId),
           eq(projectTasks.id, routineFindings.taskId)
         )
       )
@@ -71,17 +84,20 @@ export const routineFindingsDb = (db: BunSQLiteDatabase): RoutineFindingsDb => {
 
   return {
     claim: (rows) =>
-      db
-        .insert(routineFindings)
-        .values(rows)
-        .returning({ id: routineFindings.id })
-        .all()
-        .map((row) => row.id),
+      rows.length === 0
+        ? []
+        : db
+            .insert(routineFindings)
+            .values(rows)
+            .returning({ id: routineFindings.id })
+            .all()
+            .map((row) => row.id),
     filedBy: (runs, limit) =>
       new Map(
         db
           .select({ runId: routineFindings.runId, total: count() })
           .from(routineFindings)
+          .innerJoin(taskTriggers, ITS_ROUTINE)
           .where(
             and(
               inArray(routineFindings.runId, [...runs]),
@@ -107,7 +123,7 @@ export const routineFindingsDb = (db: BunSQLiteDatabase): RoutineFindingsDb => {
         .where(inArray(routineFindings.id, [...ids]))
         .run();
     },
-    newest: (triggerId) =>
+    newest: (triggerId, projectId) =>
       // Oldest first, so the newest of a key is the one its entry keeps.
       new Map(
         db
@@ -116,6 +132,7 @@ export const routineFindingsDb = (db: BunSQLiteDatabase): RoutineFindingsDb => {
           .where(
             and(
               eq(routineFindings.triggerId, triggerId),
+              eq(routineFindings.projectId, projectId),
               isNotNull(routineFindings.filedAt)
             )
           )
@@ -123,13 +140,32 @@ export const routineFindingsDb = (db: BunSQLiteDatabase): RoutineFindingsDb => {
           .all()
           .map((row) => [row.key, row.taskId])
       ),
-    pending: (triggerId) =>
+    ofProject: (projectId) =>
+      db
+        .select()
+        .from(routineFindings)
+        .where(eq(routineFindings.projectId, projectId))
+        .orderBy(asc(routineFindings.id))
+        .all(),
+    ofTask: (projectId, taskId) =>
+      db
+        .select()
+        .from(routineFindings)
+        .where(
+          and(
+            eq(routineFindings.projectId, projectId),
+            eq(routineFindings.taskId, taskId)
+          )
+        )
+        .all(),
+    pending: (triggerId, projectId) =>
       db
         .select()
         .from(routineFindings)
         .where(
           and(
             eq(routineFindings.triggerId, triggerId),
+            eq(routineFindings.projectId, projectId),
             isNull(routineFindings.filedAt)
           )
         )
