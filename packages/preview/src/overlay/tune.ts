@@ -3103,8 +3103,8 @@ function addedWins(
 }
 
 /** The custom property a change writes over where it writes at a variable (a later link of the chain: `--card-spacing` that the padding reads); null where it writes the longhand's own declaration. */
-const variableOf = (plan: GatePlan): string | null => {
-  const name = plan.won?.kind === "rule" ? plan.won.declaration.name : null;
+const variableOf = (won: Setter | null): string | null => {
+  const name = won?.kind === "rule" ? won.declaration.name : null;
   return name?.startsWith("--") ? name : null;
 };
 
@@ -3359,7 +3359,7 @@ function stepWinsOn(
   if (!source) {
     return false;
   }
-  const variable = variableOf(plan);
+  const variable = variableOf(plan.won);
   /** The rule the change was proven over on the chosen element, or one with its body, is what sets this one too: for a variable, what sets the variable on the element itself (those that read it below move with it). */
   const alike = variable
     ? ownIs(plan, el, reading, variable)
@@ -3369,7 +3369,8 @@ function stepWinsOn(
       );
   switch (source.preview.kind) {
     case "in-place":
-      return plan.names.every((name) => ownIs(plan, el, reading, name));
+      // By what gives the side there, never by the name it is declared under: the rule's `padding-inline` gives a left.
+      return alike;
     case "utilities":
       return alike || utilityWinsOn(plan, el, as, reading, longhand);
     case "inline":
@@ -3563,7 +3564,6 @@ function removalOn(
   built: Built | undefined
 ): Tried[] | null {
   const { removal, won } = plan;
-  const longhands = plan.longhands.filter(
   // The chosen element's pick proved the declaration wins on it: a reading that couldn't say so says nothing of what it falls back to.
   if (
     el === one.el &&
@@ -3573,6 +3573,7 @@ function removalOn(
   ) {
     return null;
   }
+  const longhands = plan.longhands.filter(
     (longhand) => el === one.el || ownIs(plan, el, reading, longhand)
   );
   if (longhands.length === 0) {
@@ -4725,8 +4726,8 @@ export function startTune(deps: TuneDeps) {
       inside: new Map(),
       id: crypto.randomUUID().slice(0, 8),
       ladder: made.ladder,
-      parts,
       ordered: new Set(),
+      parts,
       reaches: new Map(),
       mayReach: new Map(),
       read: made.said,
@@ -6283,8 +6284,8 @@ export function startTune(deps: TuneDeps) {
     if (passed()) {
       return gateOf(one, change, hold);
     }
-    const why = undrawnWhy(unread, gate.untold);
     const { gate, unread } = read;
+    const why = undrawnWhy(unread, gate.untold);
     if (why !== null && undrawnDemotes(one, change, why)) {
       // Not offered as a write whose drawing shows all it moves: the agent's, drawn on the element alone.
       return gateOf(one, change, hold);
@@ -6299,7 +6300,6 @@ export function startTune(deps: TuneDeps) {
     return gate;
   };
 
-  /**
   /** A gate with its reach read ({@link readReach}), and how many of it stayed unread; read again once the chosen element rests where what a Remove leaves of it couldn't be told (a transition of the page's ran on it). Null once `live` says no. */
   const readAsked = async (
     one: Chosen,
@@ -6335,6 +6335,7 @@ export function startTune(deps: TuneDeps) {
     }
   };
 
+  /**
    * A gate's reach read (3.5a.1): the page's debts its marking would pay
    * paid, every element's chain marked and held in `hold`
    * ({@link MarkHold}), then the elements read, {@link GATE_ELEMENTS} at a
@@ -6664,12 +6665,13 @@ export function startTune(deps: TuneDeps) {
     const link = removed ? 0 : (part.traced?.link ?? 0);
     const won = part.answer.links[link]?.setter ?? null;
     const longhands = movedLonghands(change, part);
+    const variable = variableOf(won);
     return {
       ...bodiesMoved(one, part, link, source?.reach ?? removal?.reach),
       key,
       longhands,
       may: one.mayReach.get(key) ?? NO_OTHERS,
-      names: won?.kind === "rule" ? [won.declaration.name] : longhands,
+      names: variable ? [variable] : longhands,
       part,
       plain: appliesPlain(
         Object.values(source?.preview.css ?? {})[0] ?? "",
@@ -7047,9 +7049,9 @@ export function startTune(deps: TuneDeps) {
     const goes = removalOn(one, plan, el, reading, built);
     gate.unsure ||= goes === null || (goes.length === 0 && untold(reading));
     gate.untold += goes === null ? 1 : 0;
+    gate.untoldChosen ||= goes === null && el === one.el;
     if (goes && goes.length > 0) {
       gate.fallbacks.set(el, [
-    gate.untoldChosen ||= goes === null && el === one.el;
         ...(goes[0]?.beside ?? []),
         ...asLonghands(goes),
       ]);
@@ -7625,8 +7627,6 @@ export function startTune(deps: TuneDeps) {
     return true;
   };
 
-      return;
-    }
   /** The newest preview `one` waits on drawn once its gates are read: a newer one asked while they are read is gated and drawn instead. */
   const gateThenDraw = async (one: Chosen): Promise<void> => {
     for (let next = waiting.get(one.id); next; next = waiting.get(one.id)) {
@@ -7668,6 +7668,8 @@ export function startTune(deps: TuneDeps) {
       held.delete(id);
       drawHeld();
       previewFailed({ id }, asked, words.noElement(id));
+      return;
+    }
     const now = standingOf(one);
     if (now && now !== one.el) {
       // Drawn anew since it was read: drawn on as it stands, and read again by itself ({@link hearTaken}).
