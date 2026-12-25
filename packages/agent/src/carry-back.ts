@@ -89,7 +89,9 @@ const NAMED = 50;
 /**
  * `script` run inside workspace `workspace`'s boundary, in its folder, with
  * `files` (the carry's own, by the name each is given) in the folder `$from`,
- * but for those `without` names from there, which goes again after it. Answers why it failed, undefined when it did
+ * but for those `without` names from there, which goes again after it. No
+ * umask holds what it copies, which has its own mode; `$usual` is the one the
+ * session's own commands have. Answers why it failed, undefined when it did
  * not.
  */
 const inside = async (
@@ -116,7 +118,7 @@ const inside = async (
     }
     const ran = await runHubCommand(
       workspace.path,
-      `${SAFE_GIT_SHELL}umask 0; failed=0; from="$TMPDIR"/${name}; ${script}`,
+      `${SAFE_GIT_SHELL}usual=$(umask); umask 0; failed=0; from="$TMPDIR"/${name}; ${script}`,
       undefined,
       workspace
     );
@@ -146,22 +148,28 @@ const partOf = async (
 };
 
 /**
+ * The diff `$from/patch` applied, all of it or none. A patch says of a file's
+ * mode only whether it runs, so each file is written, and each folder made for
+ * one, for its owner alone. Then each file git tracks is given the mode a
+ * fresh clone gives it, by the session's umask: what else it wrote is new, and
+ * nothing says it was open to others. A link is no file of its own mode.
+ */
+const APPLY_PATCH =
+  'umask 077; git apply --whitespace=nowarn "$from"/patch && { umask "$usual"; git diff-files -z --name-only --diff-filter=M --ignore-submodules | xargs -0 sh -c \'for at; do [ -L "$at" ] || [ ! -f "$at" ] || chmod +rwX -- "$at"; done\' sh; :; }';
+
+/**
  * A carry's uncommitted diff (`patch`, carry.ts: every changed, deleted and
  * untracked file against its HEAD) laid on the clone cut again at that HEAD
- * by `git apply`. Its changes come back unstaged and its new files
- * untracked, as `git apply` writes them; all of it or none (`git apply` is
- * atomic). One that does not apply says why in git's words, which name each
- * file, and stays in the carry.
+ * by `git apply` ({@link APPLY_PATCH}). Its changes come back unstaged and its
+ * new files untracked, as `git apply` writes them; all of it or none. One that
+ * does not apply says why in git's words, which name each file, and stays in
+ * the carry.
  */
 const applyPatch = async (
   workspace: WorkspaceRef,
   patch: string
 ): Promise<CarryRestored> => {
-  const why = await inside(
-    workspace,
-    { patch },
-    'git apply --whitespace=nowarn "$from"/patch'
-  );
+  const why = await inside(workspace, { patch }, APPLY_PATCH);
   return why === undefined ? { applied: patch } : { refused: patch, why };
 };
 
