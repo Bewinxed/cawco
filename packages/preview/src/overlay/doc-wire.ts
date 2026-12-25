@@ -10,10 +10,13 @@
  * The worker hears the page's realm on the witness's port alone
  * (witness.ts): what the overlay says, wrapped `{ say }` ({@link ToWorker}),
  * each press the witness saw, `{ press }` (credit.ts `Press`, as JSON), each
- * that rubs ink out, `{ rubs }`, and the page's write key as its key script
- * hands it, `{ key }`.
+ * that rubs ink out, `{ rubs }`, the page's write key as its key script
+ * hands it, `{ key }`, and the dashboard's port, `{ keeper }` (core
+ * typed-words.ts), with the witness's own word for it.
  * Its first message, on its own global, is the witness's {@link Trust}.
  */
+
+import type { ChoiceChange } from "@cawco/core/choices";
 
 /** One write to a mirrored map: a key set to a plain value, or deleted. */
 export type WriteOp =
@@ -87,6 +90,10 @@ export type ToWorker =
   | { generation: number; type: "replace" }
   /** A batch of the page's writes, in one transaction, numbered `seq`. */
   | { ops: WriteOp[]; seq: number; type: "write" }
+  /** A field as it is typed in, not written until typing rests: kept on the device meanwhile (core typed-words.ts). */
+  | { change: ChoiceChange; type: "typing" }
+  /** The fields the page has now, each by its key: what it is called there. */
+  | { fields: Record<string, string>; type: "fields" }
   /** The socket closed and opened again now (the host's Try again). */
   | { type: "reconnect" }
   /** What the doc holds that the hub isn't known to, sealed, for the host's Send to carry; answered as `writes` with the same `id`. */

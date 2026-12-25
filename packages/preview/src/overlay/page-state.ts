@@ -19,7 +19,9 @@
  */
 
 import type { ChoiceChange } from "@cawco/core/choices";
+import { KEEPS_ATTRIBUTE } from "@cawco/core/page-writes";
 import { goesOnce } from "@cawco/core/words/held-sends";
+import { cutShort } from "@cawco/core/words/helpers";
 import { pageWritesWords } from "@cawco/core/words/page-writes";
 import { artifact } from "./artifact";
 import {
@@ -28,7 +30,7 @@ import {
   type State,
   standBridge,
 } from "./bridge";
-import { fillFields, trackFields } from "./fields";
+import { fillFields, namedFields, trackFields } from "./fields";
 import { choiceOf, listenForPicks } from "./pick";
 import { asksIn } from "./trees";
 import { NOT_PRESSED, witness } from "./witness";
@@ -55,6 +57,8 @@ export interface PageStateDeps {
 
 /** The page's state shown and heard from now on. */
 export interface PageState {
+  /** The page's fields said as they stand: each its key, and what it is called, for what an earlier load left of them (core typed-words.ts). */
+  fields: () => void;
   /** Its options marked and its fields filled from the doc: `keys` alone, or all of it. */
   fill: (keys?: Set<string> | null) => void;
   /** Whether this page's fields are kept: a page's are; a dev server's app is its own. */
@@ -70,6 +74,31 @@ export interface PageState {
   /** Tells the page when the person last pressed Send, once it changes. */
   toldSent: () => void;
 }
+
+/** The most of a card's question its field is called by. Our call: a line of a comment's title. */
+const CALLED_MAX = 120;
+
+/** The page's choices and the values its controls keep, each by its key: a choice's question, else its own name. */
+const askedHere = (): Record<string, string> => {
+  const asks = asksIn(document);
+  const kept = [...asks.querySelectorAll(`[${KEEPS_ATTRIBUTE}]`)].flatMap(
+    (el) =>
+      (el.getAttribute(KEEPS_ATTRIBUTE) ?? "")
+        .split(" ")
+        .filter((key) => key !== "")
+        .map((key) => [key, el.getAttribute("aria-label") ?? key] as const)
+  );
+  const choices = [...asks.querySelectorAll("[data-cawco-choice]")].map(
+    (el) => {
+      const key = el.getAttribute("data-cawco-choice") ?? "";
+      const asked =
+        el.getAttribute("data-cawco-label") ??
+        el.querySelector("h1, h2, h3, legend")?.textContent;
+      return [key, cutShort(asked?.trim() || key, CALLED_MAX)] as const;
+    }
+  );
+  return Object.fromEntries([...kept, ...choices]);
+};
 
 /** Starts the page's state over the doc the overlay holds: once, before any script of the page's. */
 export function startPageState(deps: PageStateDeps): PageState {
@@ -176,7 +205,12 @@ export function startPageState(deps: PageStateDeps): PageState {
   const refusedFields = new Set<string>();
 
   const keptBefore = (key: string) => artifact.state()[key];
-  trackFields(keptBefore, (key, holds, el) => {
+  const typing = (key: string, value: string) => {
+    if (!onlyShown && keepsFields()) {
+      artifact.typing({ choice: key, pageHash: pageHash(), value });
+    }
+  };
+  trackFields(keptBefore, typing, (key, holds, el) => {
     if (onlyShown || !keepsFields()) {
       return false;
     }
@@ -267,6 +301,11 @@ export function startPageState(deps: PageStateDeps): PageState {
       on,
       pageHash,
       send,
+      typing: (now) => {
+        if (!onlyShown) {
+          artifact.typing(now);
+        }
+      },
     }),
     interacting: deps.interacting,
     picks: witness.picks,
@@ -279,6 +318,11 @@ export function startPageState(deps: PageStateDeps): PageState {
       reflect();
       if (keepsFields()) {
         fillFields(artifact.state(), keys);
+      }
+    },
+    fields: () => {
+      if (!onlyShown && keepsFields()) {
+        artifact.fields({ ...namedFields(), ...askedHere() });
       }
     },
     keepsFields,

@@ -395,6 +395,7 @@
         "@jridgewell/trace-mapping": "0.3.31",
         "@noble/hashes": "2.5.1",
         "idiomorph": "0.8.0",
+        "lib0": "0.2.119",
         "modern-screenshot": "4.7.0",
         "perfect-freehand": "1.2.3",
         "y-indexeddb": "9.0.12",

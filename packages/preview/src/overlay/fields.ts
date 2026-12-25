@@ -344,6 +344,17 @@ export function holdTyped(): () => void {
   };
 }
 
+/** Every kept field of the page, by the key it is written under: what it is called. */
+export const namedFields = (): Record<string, string> => {
+  const named = namedNow();
+  return Object.fromEntries(
+    [...document.querySelectorAll(FIELDS)].flatMap((el) => {
+      const [key] = ownKeys(el, named);
+      return key ? [[key, isChoice(el) ? key : labelOf(el) || key]] : [];
+    })
+  );
+};
+
 /**
  * Fills every kept field from `state` (only those at `keys` when given),
  * leaving alone the one being typed in and any whose typing is not yet
@@ -372,9 +383,10 @@ export function fillFields(
   }
 }
 
-/** Starts keeping every field's changes, each handed to `write` with what the field holds, which answers whether it was kept; `before` is what its key keeps. */
+/** Starts keeping every field's changes, each handed to `write` with what the field holds, which answers whether it was kept; `before` is what its key keeps, and `heard` hears its text at each key, before typing pauses. */
 export function trackFields(
   before: (key: string) => ChoiceEntry | undefined,
+  heard: (key: string, text: string) => void,
   write: (key: string, kept: Kept, el: Element) => boolean
 ) {
   const now = (el: Element, key: string) => {
@@ -404,6 +416,10 @@ export function trackFields(
       // A pick's `change` follows its `input` at once and writes it.
       if (!key || isChoice(el) || el instanceof HTMLSelectElement) {
         return;
+      }
+      const text = keptOf(el, undefined);
+      if ("value" in text) {
+        heard(key, text.value);
       }
       clearTimeout(typing.get(key)?.timer);
       const written = () => now(el, key);

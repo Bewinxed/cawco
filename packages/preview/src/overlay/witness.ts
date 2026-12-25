@@ -45,6 +45,11 @@
  * ({@link witness.picks}), and a note is the text the person typed in the
  * card's own field ({@link typedOf}).
  *
+ * What the person types or picks is kept on their device by the dashboard
+ * from the moment they do (core typed-words.ts): the witness asks for that
+ * before any script of the page's runs, and hands the port it is answered
+ * with to the worker alone.
+ *
  * Ink the person rubs out (the pen's eraser, or the ink's own icon and menu,
  * {@link witness.erases}) goes to the worker as that (`rubs`).
  */
@@ -57,6 +62,7 @@ import {
   SEND_ATTRIBUTE,
   WRITE_KEY_GLOBAL,
 } from "@cawco/core/page-writes";
+import { KEEPER, KEEPS_ASKED } from "@cawco/core/typed-words";
 import { pageWritesWords } from "@cawco/core/words/page-writes";
 import {
   CREDIT_MS,
@@ -105,6 +111,7 @@ const yOf = getterOf(MouseEvent.prototype, "clientY");
 const dataOf = getterOf(MessageEvent.prototype, "data");
 const sourceOf = getterOf(MessageEvent.prototype, "source");
 const originOf = getterOf(MessageEvent.prototype, "origin");
+const portsOf = getterOf(MessageEvent.prototype, "ports");
 const idOf = getterOf(Element.prototype, "id");
 const inputValue = getterOf(HTMLInputElement.prototype, "value");
 const inputType = getterOf(HTMLInputElement.prototype, "type");
@@ -141,6 +148,9 @@ const { createObjectURL: objectUrl, revokeObjectURL: revokeUrl } = URL;
 const doc = document;
 const win = window;
 const { parent } = window;
+/** A word no one can guess. */
+const newWord = (): string =>
+  crypto.getRandomValues(new Uint32Array(8)).join("-");
 /** The dashboards that may host this page (core `scriptText` freezes them on the window ahead of the overlay). */
 const parents: readonly string[] = freeze([
   ...((window as unknown as { __cawcoParents?: readonly string[] })
@@ -197,14 +207,16 @@ call(addEventListener, port, "message", (event: MessageEvent) => {
 });
 call(portStart, port);
 
-/** One message to the worker, on the port alone. */
+/** One message to the worker, on the port alone, with the port it hands on. */
 const toWorker = (
   message:
     | { key: string | null }
+    | { keeper: MessagePort; own: string }
     | { rubs: true }
     | { press: string }
-    | { say: ToWorker }
-) => call(portPost, port, message);
+    | { say: ToWorker },
+  handed: MessagePort[] = []
+) => call(portPost, port, message, handed);
 
 /**
  * The doc's worker, started once: from the overlay's own text of it, as a
@@ -973,6 +985,54 @@ for (const type of PRESSES) {
   hears(type);
 }
 
+/** Whether `origin` is a dashboard's that may host this page. */
+const hostsHere = (origin: string): boolean =>
+  call<boolean>(some, parents, (one: string) => one === origin);
+
+/** `from`'s own string at `key`, or null. */
+const ownString = (from: object, key: string): string | null => {
+  if (!call<boolean>(hasOwn, from, key)) {
+    return null;
+  }
+  const value = (from as Record<string, unknown>)[key];
+  return typeof value === "string" ? value : null;
+};
+
+// ---- The dashboard that keeps what is typed -----------------------------------
+
+/** This load's word to the dashboard (core typed-words.ts): said once, before any script of the page's, and never to the page. */
+const keeps = keyScripted && parent !== win && !inApp ? newWord() : null;
+let keeperCame = false;
+if (keeps !== null) {
+  // A page served a key is framed by a dashboard alone (hub preview-server/serve.ts `framedBy`): whichever it is, it is the one told.
+  parent.postMessage({ type: KEEPS_ASKED, own: keeps }, "*");
+  call(
+    addEventListener,
+    win,
+    "message",
+    (event: MessageEvent) => {
+      const data = call<unknown>(dataOf, event);
+      if (
+        !event.isTrusted ||
+        typeof data !== "object" ||
+        data === null ||
+        ownString(data, "type") !== KEEPER ||
+        call(sourceOf, event) !== parent ||
+        !hostsHere(call<string>(originOf, event))
+      ) {
+        return;
+      }
+      call(stopImmediatePropagation, event);
+      const [to] = call<readonly MessagePort[]>(portsOf, event);
+      if (to && !keeperCame) {
+        keeperCame = true;
+        toWorker({ keeper: to, own: keeps }, [to]);
+      }
+    },
+    true
+  );
+}
+
 // ---- Ink rubbed out ---------------------------------------------------------
 
 /** The ink's own icon and menu as they stand now: a press on them may rub ink out. */
@@ -1009,19 +1069,6 @@ for (const type of ["pointerdown", "pointerup", "click", "keydown"]) {
     true
   );
 }
-
-/** Whether `origin` is a dashboard's that may host this page. */
-const hostsHere = (origin: string): boolean =>
-  call<boolean>(some, parents, (one: string) => one === origin);
-
-/** `from`'s own string at `key`, or null. */
-const ownString = (from: object, key: string): string | null => {
-  if (!call<boolean>(hasOwn, from, key)) {
-    return null;
-  }
-  const value = (from as Record<string, unknown>)[key];
-  return typeof value === "string" ? value : null;
-};
 
 /**
  * The host's answer to its place picker (`cawco.pickPlace`): a JSON-RPC

@@ -39,6 +39,8 @@ declare global {
       /** His answer to card `choice` in his own words, with no pick (its Other line). */
       words: (choice: string, text: string) => Promise<void>;
       set: (key: string, value: unknown) => Promise<void>;
+      /** The person is typing `value` in, not `set` until they rest: kept on their device meanwhile, so none of it is lost if the page goes. */
+      typing: (key: string, value: unknown) => void;
       /** The person's Send: the session hears it has new responses to read; `text` is kept with them; `control` names what was pressed (core `SEND_CONTROLS`). */
       send: (text?: string, control?: string) => Promise<void>;
       on: {
@@ -107,6 +109,8 @@ export interface BridgeDeps {
   pageHash: () => string;
   /** The person's Send. */
   send: (text: string, control?: string) => Promise<void>;
+  /** What the person is typing, not written yet. */
+  typing: (change: ChoiceChange) => void;
 }
 
 /** Stands `window.cawco`: once, before any script of the page's. Answers its `choose`, for a press the overlay hears itself (pick.ts). */
@@ -134,6 +138,8 @@ export function standBridge(deps: BridgeDeps): Window["cawco"]["choose"] {
         change({ choice, pageHash: pageHash(), words: text }),
       set: (key: string, value: unknown) =>
         change({ choice: key, pageHash: pageHash(), value }),
+      typing: (key: string, value: unknown) =>
+        deps.typing({ choice: key, pageHash: pageHash(), value }),
       send: (text = "", control?: string) => deps.send(text.trim(), control),
       on: deps.on,
       pickPlace: async () => {

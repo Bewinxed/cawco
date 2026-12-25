@@ -5,8 +5,8 @@
  *
  * It reads: each preview origin that stood at the update (the hub's
  * `/api/unsent-origins`), once, through the page at core `UNSENT_PATH` in a
- * frame no one sees. It writes: this dashboard's own database
- * {@link DB_NAME}, a record a comment, drafts alone, which the pane lists as
+ * frame no one sees. It writes: this dashboard's unsent comments
+ * (unsent-store.ts), a record a comment, drafts alone, which the pane lists as
  * unsent (pane-doc `unsent`) and only the person's Send or Delete ends. An
  * origin's old copy is let go only once those records are on disk, so a tab
  * closed midway moves the rest next time; and what a record has taken once,
@@ -18,146 +18,23 @@ import {
   previewRoute,
 } from "@cawco/core/preview/routes";
 import {
-  lacking,
   readDraft,
   UNSENT_FOUND,
   UNSENT_KEPT,
   UNSENT_MOVED,
   UNSENT_PATH,
-  type UnsentDraft,
 } from "@cawco/core/unsent-words";
 import { z } from "zod";
 import { hub } from "#lib/platform/hub.js";
 import { hubAsk } from "#lib/platform/hub-read.js";
-import { readJson, store, stored, writeJson } from "#lib/platform/storage.js";
-import { done, result } from "../idb";
+import { readJson, writeJson } from "#lib/platform/storage.js";
 import { enterBeside } from "./pass";
+import { changed, keep } from "./unsent-store";
 
-/** Its own, apart from the app's `cawco`: a new version of that one waits for every open tab of before the update to close. */
-const DB_NAME = "cawco-unsent";
-const DRAFTS = "drafts";
-/** Set once a draft was ever kept here: a pane reads no database without it. */
-const KEPT_FLAG = "cawco-unsent-kept";
 /** The ports already read. */
 const READ_PORTS = "cawco-unsent-ports";
 /** How long an origin's page has to answer, ms: past it, the origin is read as the dashboard next starts. Our call, as long as the pane's own probe of an origin. */
 const ANSWER_MS = 10_000;
-
-/** One comment's drafts as kept: every entry ever taken, by id, and what of them still waits. */
-interface Kept {
-  artifact: string;
-  /** Null once all of it was sent or deleted. */
-  draft: UnsentDraft | null;
-  key: string;
-  taken: string[];
-}
-
-let opening: Promise<IDBDatabase> | null = null;
-const database = (): Promise<IDBDatabase> => {
-  opening ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => {
-      request.result
-        .createObjectStore(DRAFTS, { keyPath: "key" })
-        .createIndex("artifact", "artifact");
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  return opening;
-};
-
-/** The panes to tell, here and in this browser's other tabs, that artifact `id`'s drafts changed. */
-const hearing = new Set<(artifact: string) => void>();
-let tabs: BroadcastChannel | null = null;
-const channel = (): BroadcastChannel => {
-  if (!tabs) {
-    tabs = new BroadcastChannel(DB_NAME);
-    tabs.onmessage = ({ data }: MessageEvent<unknown>) => tell(String(data));
-  }
-  return tabs;
-};
-const tell = (artifact: string) => {
-  for (const hear of hearing) {
-    hear(artifact);
-  }
-};
-const changed = (artifact: string) => {
-  tell(artifact);
-  channel().postMessage(artifact);
-};
-
-/** Hears each artifact whose drafts changed; answers the stop. */
-export function onUnsent(hear: (artifact: string) => void): () => void {
-  channel();
-  hearing.add(hear);
-  return () => hearing.delete(hear);
-}
-
-/** Artifact `id`'s drafts, as last kept. */
-export async function unsentOf(id: string): Promise<UnsentDraft[]> {
-  if (!stored("local", KEPT_FLAG)) {
-    return [];
-  }
-  const db = await database();
-  const all: Kept[] = await result(
-    db.transaction(DRAFTS).objectStore(DRAFTS).index("artifact").getAll(id)
-  );
-  return all.flatMap(({ draft }) => draft ?? []);
-}
-
-/** A write of the drafts, resolved once it is on disk (`strict`: the browser's own word that it is flushed). */
-async function written(
-  write: (drafts: IDBObjectStore) => Promise<void>
-): Promise<void> {
-  const db = await database();
-  const transaction = db.transaction(DRAFTS, "readwrite", {
-    durability: "strict",
-  });
-  await Promise.all([
-    done(transaction),
-    write(transaction.objectStore(DRAFTS)),
-  ]);
-}
-
-/** What waits of comments `pins` of artifact `id` ends: sent, held by the hub, or deleted. */
-export async function endUnsent(id: string, pins: string[]): Promise<void> {
-  await written(async (drafts) => {
-    for (const pin of pins) {
-      const kept: Kept | undefined = await result(drafts.get(`${id}:${pin}`));
-      if (kept) {
-        drafts.put({ ...kept, draft: null } satisfies Kept);
-      }
-    }
-  });
-  changed(id);
-}
-
-/** Each of `found` kept, its entries never taken before alone. */
-async function keep(found: UnsentDraft[]): Promise<void> {
-  await written(async (drafts) => {
-    for (const draft of found) {
-      const key = `${draft.artifact}:${draft.pin.id}`;
-      const kept: Kept | undefined = await result(drafts.get(key));
-      const taken = kept?.taken ?? [];
-      const more = lacking(draft, taken);
-      if (more.length > 0) {
-        const pin = kept?.draft?.pin ?? { ...draft.pin, thread: [] };
-        drafts.put({
-          key,
-          artifact: draft.artifact,
-          taken: [...taken, ...more.map((entry) => entry.id)],
-          draft: {
-            ...draft,
-            ...kept?.draft,
-            pin: { ...pin, thread: [...pin.thread, ...more] },
-          },
-        } satisfies Kept);
-      }
-    }
-  });
-  store("local", KEPT_FLAG, "1");
-}
 
 /** The page at core `UNSENT_PATH` on `origin`, unseen: what it says next of `type`, within {@link ANSWER_MS}. */
 class OldStores {

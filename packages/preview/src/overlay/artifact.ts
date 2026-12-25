@@ -740,6 +740,20 @@ export const artifact = {
     return null;
   },
 
+  /** The person is typing `change` in, not written until they rest: kept on their device meanwhile. */
+  typing: (change: ChoiceChange): void => {
+    if (status === "joined") {
+      tell({ type: "typing", change });
+    }
+  },
+
+  /** The page's fields as it stands, each by its key: what it is called. */
+  fields: (fields: Record<string, string>): void => {
+    if (status === "joined") {
+      tell({ type: "fields", fields });
+    }
+  },
+
   /**
    * What the doc holds that the hub isn't known to: the person's picks and
    * marks made here, and those the device's copy gave back, as one base64

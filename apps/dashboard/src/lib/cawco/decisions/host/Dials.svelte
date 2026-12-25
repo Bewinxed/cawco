@@ -81,9 +81,10 @@
   /** The panel's values kept under `dials`, every other panel's as the hub keeps them. */
   const keep = () => {
     clearTimeout(keeping);
+    const now = { ...keptAll, [name]: { ...read.written, ...values } };
+    host.bridge()?.typing?.("dials", $state.snapshot(now));
     keeping = setTimeout(() => {
       refused = null;
-      const now = { ...keptAll, [name]: { ...read.written, ...values } };
       keeps("dials", host.bridge()?.set?.("dials", now), (reason) => {
         // The panel goes back to what is kept.
         clearTimeout(keeping);

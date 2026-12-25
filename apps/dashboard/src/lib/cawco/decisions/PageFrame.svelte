@@ -28,6 +28,7 @@
     PREVIEW_LOCKED_MESSAGE,
   } from "@cawco/core/preview/routes";
   import { commentWords } from "@cawco/core/words/comments";
+  import { typedWords } from "@cawco/core/words/typed-words";
   import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import { artifactShown } from "#lib/cawco/artifact-api.js";
@@ -45,6 +46,8 @@
   import { PageLink } from "#lib/cawco/preview/page-link.svelte.js";
   import { pageSource, untilOpen } from "#lib/cawco/preview/page-source.js";
   import { enterBeside, turnedAwayWords } from "#lib/cawco/preview/pass.js";
+  import { keepsTyped } from "#lib/cawco/preview/typed-words.js";
+  import { onUnsent, unsentOf } from "#lib/cawco/preview/unsent-store.js";
   import {
     pageMessage,
     previewError,
@@ -83,6 +86,8 @@
   let frame = $state<HTMLIFrameElement | null>(null);
   let origin = $state<string | null>(null);
   let src = $state<string | null>(null);
+  /** Stands for the load its page has now: another at each address it is given. */
+  let load: object | null = null;
   /** Its frame has loaded the page it was given. */
   let loaded = $state(false);
   let problem = $state<string | null>(null);
@@ -163,6 +168,7 @@
           return;
         }
         problem = null;
+        load = found;
         ({ origin, src } = found);
       }
     );
@@ -203,7 +209,33 @@
     post,
   });
 
-  /** The frame's own line: the page's Send that didn't go, else the hub not reached. */
+  /** What the person wrote on the page waits unsent in its comments, which this tab doesn't list (unsent-store.ts). */
+  let unsent = $state(false);
+  $effect(() => {
+    const id = shownPage;
+    let live = true;
+    const read = () =>
+      detach(
+        unsentOf(id).then((drafts) => {
+          if (live) {
+            unsent = drafts.length > 0;
+          }
+        }),
+        "unsent comments read"
+      );
+    read();
+    const stop = onUnsent((changed) => {
+      if (changed === id) {
+        read();
+      }
+    });
+    return () => {
+      live = false;
+      stop();
+    };
+  });
+
+  /** The frame's own line: the page's Send that didn't go, else the hub not reached, else what waits unsent. */
   const said = $derived.by((): PaneLineSaid | null => {
     if (problem || down) {
       return null;
@@ -211,12 +243,13 @@
     if (notSent) {
       return { message: notSent };
     }
-    return pageLink.down === null
-      ? null
-      : {
-          message: commentWords.hubAway,
-          again: { onclick: () => detach(pageLink.enterAgain(), "try again") },
-        };
+    if (pageLink.down === null) {
+      return unsent ? { message: typedWords.waiting } : null;
+    }
+    return {
+      message: commentWords.hubAway,
+      again: { onclick: () => detach(pageLink.enterAgain(), "try again") },
+    };
   });
   $effect(() => {
     line = said;
@@ -353,6 +386,10 @@
         event.source === frame?.contentWindow &&
         event.origin === origin
       )) {
+        return;
+      }
+      // What is typed on the page is kept on this device: asked before the page says anything.
+      if (load && keepsTyped(event, shownPage, load)) {
         return;
       }
       if (event.data?.type === PAGE_TOUCHED_MESSAGE) {

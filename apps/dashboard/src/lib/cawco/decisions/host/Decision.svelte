@@ -278,21 +278,31 @@
   const keptWords = $derived(
     picked[id]?.ownWords ? (picked[id]?.note ?? null) : null
   );
-  /** On a page, Other pressed, and what is written on its line, kept as he leaves it or presses Enter. */
+  /** How long typing rests before what was typed is kept, ms. Our call. */
+  const TYPING_RESTS_MS = 700;
+  /** On a page, Other pressed, and what is written on its line, kept once typing rests, as he leaves it, or on Enter. */
   let pageOtherOpen = $state(false);
   let pageWords = $state<string | null>(null);
   let pageField: HTMLInputElement | null = null;
-  /** His words kept on the page now. */
+  let wordsTimer: ReturnType<typeof setTimeout> | undefined;
+  /** His words kept on the page now; a line he emptied is no answer any more. */
   function keepWords(): void {
+    clearTimeout(wordsTimer);
     const own = (pageWords ?? "").trim();
-    if (own !== "" && own !== keptWords) {
-      pressedIn(id);
-      keeps(id, bridge()?.words?.(id, own), (reason) => {
+    if (pageWords === null || own === (keptWords ?? "")) {
+      return;
+    }
+    pressedIn(id);
+    const cawco = bridge();
+    keeps(
+      id,
+      own === "" ? cawco?.note(id, "") : cawco?.words?.(id, own),
+      (reason) => {
         // The line goes back to what is kept.
         pageWords = null;
         refusedOn(id, reason);
-      });
-    }
+      }
+    );
   }
   /**
    * His own words in place of a pick: the composer's host keeps them itself
@@ -317,6 +327,8 @@
       text: () => pageWords ?? keptWords ?? "",
       write: (text) => {
         pageWords = text;
+        clearTimeout(wordsTimer);
+        wordsTimer = setTimeout(keepWords, TYPING_RESTS_MS);
       },
       keys: (event) => {
         if (event.key === "Escape") {
@@ -339,6 +351,7 @@
   $effect(() => {
     if (chosen.length > 0) {
       untrack(() => {
+        clearTimeout(wordsTimer);
         pageOtherOpen = false;
         pageWords = null;
       });
@@ -490,7 +503,7 @@
     timer = setTimeout(() => {
       typing = false;
       keepNote();
-    }, 700);
+    }, TYPING_RESTS_MS);
   }
 
   /** What the note is for, in the program's words, else a note. */

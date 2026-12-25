@@ -57,6 +57,7 @@ import type { PinHover } from "./pin-hover.svelte";
 import type { PinThread } from "./pin-thread.svelte";
 import type { PreviewFrame } from "./preview-frame.svelte";
 import type { PreviewReach } from "./preview-reach.svelte";
+import { keepsTyped } from "./typed-words";
 import {
   type PageMessage,
   pageMessage,
@@ -201,6 +202,14 @@ export class PageWire {
       !previewReach.paneOrigin ||
       event.source !== previewFrame.iframe?.contentWindow ||
       event.origin !== previewReach.paneOrigin
+    ) {
+      return;
+    }
+    // What is typed on the page is kept on this device (typed-words.ts): asked before the page says anything.
+    if (
+      previewReach.load &&
+      paneSubject.artifactId &&
+      keepsTyped(event, paneSubject.artifactId, previewReach.load)
     ) {
       return;
     }

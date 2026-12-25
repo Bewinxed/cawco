@@ -18,6 +18,7 @@ import { artifactWords } from "@cawco/core/words/artifacts";
 import { commentWords } from "@cawco/core/words/comments";
 import { notSent } from "@cawco/core/words/held-sends";
 import { previewWords } from "@cawco/core/words/preview";
+import { typedWords } from "@cawco/core/words/typed-words";
 import { untrack } from "svelte";
 import { z } from "zod";
 import { ThreadEntrySchema } from "#lib/cawco/stored-shapes.js";
@@ -36,7 +37,7 @@ import type { PaneNotice } from "./pane-notice.svelte";
 import type { PaneSubject } from "./pane-subject.svelte";
 import type { PreviewFrame } from "./preview-frame.svelte";
 import type { PreviewReach } from "./preview-reach.svelte";
-import { endUnsent, onUnsent, unsentOf } from "./unsent-words";
+import { endUnsent, onUnsent, unsentOf } from "./unsent-store";
 
 const refusedKey = (id: string) => `cawco-refused-replies:${id}`;
 const sendRefusedKey = (id: string) => `cawco-refused-send:${id}`;
@@ -93,7 +94,7 @@ export class PaneDoc {
    */
   sendRefused = $state.raw<{ note: string; why: string } | null>(null);
 
-  /** What a page's own storage kept unsent before the update core unsent-words.ts names, as this device holds it (unsent-words.ts). */
+  /** What the person wrote and hasn't sent, as this device holds it (unsent-store.ts): what a page's own storage kept before the update core unsent-words.ts names, and what they typed on the page that couldn't go back. */
   #kept = $state.raw<UnsentDraft[]>([]);
 
   /** What of it the hub still lacks, once its doc is held: each the person's to send or delete, a comment of its own numbered after the rest. */
@@ -403,8 +404,19 @@ export class PaneDoc {
       const read = () => {
         unsentOf(id).then(
           (drafts) => {
-            if (live) {
-              this.#kept = drafts;
+            if (!live) {
+              return;
+            }
+            const held = new Set(this.#kept.map(({ pin }) => pin.id));
+            this.#kept = drafts;
+            const { paneNotice } = this.#deps;
+            if (drafts.some(({ pin }) => !held.has(pin.id))) {
+              paneNotice.say({ message: typedWords.waiting, again: null });
+            } else if (
+              drafts.length === 0 &&
+              paneNotice.failure?.message === typedWords.waiting
+            ) {
+              paneNotice.say(null);
             }
           },
           (error: unknown) => console.warn("[unsent] not read:", error)
