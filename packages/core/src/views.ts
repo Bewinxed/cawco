@@ -135,8 +135,10 @@ export interface ProjectView {
   /** Components the program names that the library does not have, by name: dropped, not invented. */
   dropped: string[];
   name: string;
-  /** The OpenUI Lang program. */
+  /** The OpenUI Lang program; empty when its file doesn't read ({@link unread}). */
   source: string;
+  /** Why its file doesn't read, in the folder's words; absent when it does. */
+  unread?: string;
 }
 
 // --- the view tools: what a view's Query() reads -----------------------------

@@ -596,11 +596,16 @@ const afterId = (page: string, ref: string): string => {
 /** Why an `after` names nothing: the page it names has no such decision, or there is no such page. */
 const unlinkedWhy = (
   pages: { name: string }[],
+  /** The pages whose file does not read, so what they ask isn't known. */
+  unread: ReadonlySet<string>,
   from: string,
   ref: string
 ): string => {
   const at = from.indexOf("#");
   const page = from.slice(0, at);
+  if (unread.has(page)) {
+    return `${ref}: ${page}'s file does not read, so its decisions aren't known`;
+  }
   return pages.some((each) => each.name === page)
     ? `${ref}: ${page} has no decision ${from.slice(at + 1)}`
     : `${ref}, which no decision page of this project has`;
@@ -677,26 +682,22 @@ export const createDecisions = (deps: DecisionsDeps) => {
       : program;
   };
 
-  /** The names among `folders` that hold a program or a built page and are not `known`. */
+  /**
+   * The names among `folders` that hold a program or a built page and are
+   * not `known`. One whose file doesn't read (too large, a folder by its
+   * name) is among them: whoever reads that page hears why, and the others
+   * are read beside it.
+   */
   const keptNames = async (
     folder: OpenFolder,
     folders: string[],
     known: ReadonlyMap<string, unknown>
-  ): Promise<string[] | DecisionProblem> => {
+  ): Promise<string[]> => {
     const unknown = folders.filter(
       (name) => NAME.test(name) && !known.has(name)
     );
     const pages = await eachFile(unknown, (name) => keptPage(name, folder));
-    const names: string[] = [];
-    for (const [at, page] of pages.entries()) {
-      if (page instanceof ElysiaStatus) {
-        return page;
-      }
-      if (page !== undefined) {
-        names.push(unknown[at]);
-      }
-    }
-    return names;
+    return unknown.filter((_name, at) => pages[at] !== undefined);
   };
 
   /** Each page name with its newest artifact, and the folder's built pages beside them. */
@@ -716,11 +717,7 @@ export const createDecisions = (deps: DecisionsDeps) => {
     if (folders instanceof ElysiaStatus) {
       return folders;
     }
-    const kept = await keptNames(folder, folders, byName);
-    if (kept instanceof ElysiaStatus) {
-      return kept;
-    }
-    for (const name of kept) {
+    for (const name of await keptNames(folder, folders, byName)) {
       byName.set(name, null);
     }
     return [...byName].map(([name, artifact]) => ({ name, artifact }));
@@ -1203,7 +1200,8 @@ export const createDecisions = (deps: DecisionsDeps) => {
   /**
    * Records written again where their picks or tasks moved (and their
    * logs): every decided page of the project's, or `only` that one; `files`
-   * says what each one's write is, in one commit under `message`.
+   * says what each one's write is, in one commit under `message`. Answers
+   * the first page's problem that did not read, the others written.
    */
   const followRecords = async (
     projectId: string,
@@ -1216,28 +1214,25 @@ export const createDecisions = (deps: DecisionsDeps) => {
       return tasks;
     }
     const artifacts = artifactsByName(projectId);
-    const writes: { content: string; path: string }[] = [];
     const names = only
       ? [only]
       : await deps.folderNames(projectId, "decisions");
     if (names instanceof ElysiaStatus) {
       return names;
     }
-    for (const name of names) {
-      if (!NAME.test(name)) {
-        continue;
-      }
-      const read = await files(
-        projectId,
-        name,
-        artifacts.get(name) ?? null,
-        tasks
+    const read: Awaited<ReturnType<typeof files>>[] = [];
+    for (const name of names.filter((each) => NAME.test(each))) {
+      read.push(
+        await files(projectId, name, artifacts.get(name) ?? null, tasks)
       );
-      if (read instanceof ElysiaStatus) {
-        return read;
-      }
-      writes.push(...read);
     }
+    // One page that does not read leaves the others' records to follow.
+    const writes = read.flatMap((one) =>
+      one instanceof ElysiaStatus ? [] : one
+    );
+    const [unread] = read.flatMap((one) =>
+      one instanceof ElysiaStatus ? [one] : []
+    );
     if (writes.length > 0) {
       const committed = await deps.commit(
         projectId,
@@ -1249,6 +1244,7 @@ export const createDecisions = (deps: DecisionsDeps) => {
       }
       deps.changed(projectId);
     }
+    return unread;
   };
 
   /**
@@ -1372,13 +1368,20 @@ export const createDecisions = (deps: DecisionsDeps) => {
       deps.changed(projectId);
     });
 
-  /** Page `name` drawn with `cards`, then each other page of the project's as the folder keeps it; the folder's problem when one does not read. */
+  /** Page `name` drawn with `cards`, then each other page of the project's as the folder keeps it, and the names of those that do not read. */
   const withOthers = async (
     projectId: string,
     name: string,
     cards: DecisionCard[]
-  ): Promise<{ cards: DecisionCard[]; name: string }[] | DecisionProblem> => {
+  ): Promise<
+    | {
+        pages: { cards: DecisionCard[]; name: string }[];
+        unread: Set<string>;
+      }
+    | DecisionProblem
+  > => {
     const pages: { cards: DecisionCard[]; name: string }[] = [{ name, cards }];
+    const unread = new Set<string>();
     const names = await pageNames(projectId);
     if (names instanceof ElysiaStatus) {
       return names;
@@ -1387,12 +1390,13 @@ export const createDecisions = (deps: DecisionsDeps) => {
       if (each.name !== name) {
         const page = await pageOf(projectId, each.name);
         if (page instanceof ElysiaStatus) {
-          return page;
+          unread.add(each.name);
+        } else {
+          pages.push({ name: each.name, cards: page.cards });
         }
-        pages.push({ name: each.name, cards: page.cards });
       }
     }
-    return pages;
+    return { pages, unread };
   };
 
   /** What page `name` drawn with `cards` does to the links of the project's pages ({@link Decisions.linksOf}). */
@@ -1401,10 +1405,11 @@ export const createDecisions = (deps: DecisionsDeps) => {
     name: string,
     cards: DecisionCard[]
   ): Promise<AfterLinks | DecisionProblem> => {
-    const pages = await withOthers(projectId, name, cards);
-    if (pages instanceof ElysiaStatus) {
-      return pages;
+    const others = await withOthers(projectId, name, cards);
+    if (others instanceof ElysiaStatus) {
+      return others;
     }
+    const { pages, unread } = others;
     const ids = new Set(
       pages.flatMap((page) =>
         page.cards.map((card) => cardRef(page.name, card.id))
@@ -1415,7 +1420,7 @@ export const createDecisions = (deps: DecisionsDeps) => {
         const from = afterId(name, ref);
         return ids.has(from)
           ? []
-          : [`${card.id} after ${unlinkedWhy(pages, from, ref)}`];
+          : [`${card.id} after ${unlinkedWhy(pages, unread, from, ref)}`];
       })
     );
     const dependents: Record<string, string[]> = {};
@@ -1476,7 +1481,10 @@ export const createDecisions = (deps: DecisionsDeps) => {
     for (const [at, one] of pages.entries()) {
       if (one instanceof ElysiaStatus || one instanceof Error) {
         problems.push(
-          `decisions/${names[at].name}/ did not read: ${one instanceof ElysiaStatus ? one.response.detail : one.message}`
+          // The folder's refusal names the file itself.
+          one instanceof ElysiaStatus
+            ? one.response.detail
+            : `decisions/${names[at].name}/ did not read: ${one.message}`
         );
       } else if (decisionPage(one.read, one.page)) {
         read.push({ facts: one.read, cards: one.page.cards });

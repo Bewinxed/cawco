@@ -193,7 +193,7 @@ export const createViews = ({
     return view;
   };
 
-  /** Each of `names`' views, read together; the first refusal among them is answered. */
+  /** Each of `names`' views, read together; one whose file doesn't read says why (core `ProjectView.unread`), the others beside it. */
   const readAll = async (
     projectId: string,
     names: string[],
@@ -202,14 +202,17 @@ export const createViews = ({
     const read = await Promise.all(
       names.map((name) => readOne(projectId, name, draft))
     );
-    const views: ProjectView[] = [];
-    for (const one of read) {
-      if (one instanceof ElysiaStatus) {
-        return one;
-      }
-      views.push(one);
-    }
-    return views;
+    return read.map((one, at): ProjectView =>
+      one instanceof ElysiaStatus
+        ? {
+            name: names[at],
+            draft,
+            source: "",
+            dropped: [],
+            unread: one.response.detail,
+          }
+        : one
+    );
   };
 
   /** One kept view, as written; refused when the project keeps no view by that name. */
@@ -320,6 +323,20 @@ export const createViews = ({
       standingOf(row, (row.taskId && listed.get(row.taskId)) || "gone");
   };
 
+  /** A routine's runs ahead in `zone`; none for one with no next run, or whose schedule doesn't read (as on its page, routines.ts `triggerView`). */
+  const aheadOf = (
+    row: Pick<RoutineRow, "cron" | "nextSlot">,
+    zone: string
+  ): { cut: boolean; runs: number[] } => {
+    const ahead =
+      row.cron && row.nextSlot
+        ? nextRunsOf(row.cron, zone, Date.now())
+        : undefined;
+    return ahead === undefined || ahead instanceof ElysiaStatus
+      ? { cut: false, runs: [] }
+      : ahead;
+  };
+
   /** A project's routines, each as its task stands ({@link standingIn}): one its task ended has no runs ahead. */
   const routinesOf = async (projectId: string, runs = 5) => {
     const unknown = known(projectId);
@@ -332,13 +349,7 @@ export const createViews = ({
       const row = stood(kept);
       const zone =
         row.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const ahead =
-        row.cron && row.nextSlot
-          ? nextRunsOf(row.cron, zone, Date.now())
-          : { cut: false, runs: [] };
-      if (ahead instanceof ElysiaStatus) {
-        return ahead;
-      }
+      const ahead = aheadOf(row, zone);
       rows.push({
         id: row.id,
         name: row.name,
@@ -582,12 +593,6 @@ export const createViews = ({
         readAll(projectId, kept, false),
         readAll(projectId, drafts, true),
       ]);
-      if (keptViews instanceof ElysiaStatus) {
-        return keptViews;
-      }
-      if (draftViews instanceof ElysiaStatus) {
-        return draftViews;
-      }
       return [...keptViews, ...draftViews];
     },
 

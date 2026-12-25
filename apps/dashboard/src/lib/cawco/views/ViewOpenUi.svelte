@@ -5,8 +5,9 @@
    * Its data comes only from its Query() tools, each the hub's route for it
    * (`POST /api/projects/:id/view-tools/<tool>`) with the page's own session:
    * the tool provider is exactly the view tools, nothing else. A component
-   * the library does not have is left out and named over the view; a tool
-   * that fails says so; anything that throws stays inside this frame.
+   * the library does not have is left out and named over the view; a file
+   * that doesn't read and a tool that fails say so; anything that throws
+   * stays inside this frame.
    */
   import { type ProjectView, VIEW_TOOLS } from "@cawco/core/views";
   import { waitWords } from "@cawco/core/words/waits";
@@ -77,33 +78,39 @@
       >
     </Alert>
   {/each}
-  <!-- A view that throws as it is drawn stands as its fault face here; its
+  {#if view.unread}
+    <Alert data-view-unread variant="warning">
+      <AlertDescription>{view.unread}</AlertDescription>
+    </Alert>
+  {:else}
+    <!-- A view that throws as it is drawn stands as its fault face here; its
        error is the view's, never the route's (RegionBoundary). -->
-  <RegionBoundary part="view">
-    <!-- Until each Query has answered once, the view's frame stands as its
+    <RegionBoundary part="view">
+      <!-- Until each Query has answered once, the view's frame stands as its
          skeleton over the program, which stays mounted under it to run
          them: its defaults (a count of 0) are never shown as the
          project's data. -->
-    <div class="data-waiting:h-40" data-waiting={waiting || undefined}>
-      <SkeletonOf
-        label={waitWords.view}
-        bones={viewsFrameBones}
-        fill
-        loading={waiting}
-        mounted
-        place="views:program"
-      >
-        <OpenUiRenderer
-          caw={animatedCaw}
-          class="min-w-0"
-          label={`view "${view.name}"`}
-          library={VIEW_LIBRARY}
-          onError={reported}
-          response={view.source}
-          toolProvider={tools}
-          bind:waiting
-        />
-      </SkeletonOf>
-    </div>
-  </RegionBoundary>
+      <div class="data-waiting:h-40" data-waiting={waiting || undefined}>
+        <SkeletonOf
+          label={waitWords.view}
+          bones={viewsFrameBones}
+          fill
+          loading={waiting}
+          mounted
+          place="views:program"
+        >
+          <OpenUiRenderer
+            caw={animatedCaw}
+            class="min-w-0"
+            label={`view "${view.name}"`}
+            library={VIEW_LIBRARY}
+            onError={reported}
+            response={view.source}
+            toolProvider={tools}
+            bind:waiting
+          />
+        </SkeletonOf>
+      </div>
+    </RegionBoundary>
+  {/if}
 </div>

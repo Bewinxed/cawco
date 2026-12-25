@@ -22,6 +22,7 @@
   } from "#lib/cawco/project/caw-lead.svelte.js";
   import SuggestionCards from "#lib/cawco/project/SuggestionCards.svelte";
   import { newSession } from "#lib/cawco/spawn/new-session.svelte.js";
+  import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { ListSwap } from "#lib/platform/motion/list-swap.svelte.js";
   import DecisionPage from "./DecisionPage.svelte";
@@ -102,6 +103,13 @@
     data-slot="dswap"
     class="relative flex min-h-0 min-w-0 flex-col group-mode-page/decisions:flex-auto"
   >
+    <!-- The pages whose files don't read, each by its folder and why: the
+         others stand under it. -->
+    {#if !page && list && list.problems.length > 0}
+      <Alert class="mt-px mb-items" data-decisions-unread variant="warning">
+        <AlertDescription>{list.problems.join(" ")}</AlertDescription>
+      </Alert>
+    {/if}
     {#key shown}
       <div
         data-slot="dview"
