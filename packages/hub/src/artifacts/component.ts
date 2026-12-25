@@ -21,6 +21,7 @@ import {
   type FrameRender,
   fileSets,
   fileStoryRef,
+  filesNamed,
   framesAlike,
   GRAPH_WIDTHS_SAID,
   type Interaction,
@@ -641,12 +642,16 @@ const frameLine = (
   ...(frame.error ? { error: frame.error } : {}),
 });
 
-/** The sections of `report` holding story `name` (`Story`, or `file:Story` naming one states file). */
+/** The sections of `report` holding story `name` (`Story`, or `file:Story`, core `filesNamed`). */
 const holdersIn = (report: RenderReport, name: string): SectionRender[] => {
   const { file, story } = storyRefOf(name);
+  const files = filesNamed(
+    report.sections.map((section) => section.file),
+    file
+  );
   return report.sections.filter(
     (section) =>
-      (file === undefined || section.file === file) &&
+      files.includes(section.file) &&
       section.frames.some((frame) => frame.story === story)
   );
 };
@@ -832,7 +837,7 @@ export const stateDirected = (
     return { ...state, direction: directionKey(named) };
   }
   const { file, story } = storyRefOf(state.story);
-  if (file !== undefined && file !== named.file) {
+  if (filesNamed([named.file], file).length === 0) {
     return `${state.story} names ${file}, and direction ${named.name} is ${named.file}: send story ${story} with it.`;
   }
   const { direction: _drawnAsItsFile, ...rest } = state;
@@ -840,8 +845,8 @@ export const stateDirected = (
 };
 
 /**
- * Why `report` can't answer a state read of story `name`: a bare name two
- * or more of its states files export, in the words that name each
+ * Why `report` can't answer a state read of story `name`: a name two or
+ * more of its states files answer to, in the words that name each
  * `file:Story` to send instead; null when it names one.
  */
 export const stateAmbiguity = (

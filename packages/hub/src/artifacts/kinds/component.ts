@@ -14,6 +14,7 @@ import {
   type DesignOpened,
   designContentOf,
   designOf,
+  filesNamed,
   GRAPH_WIDTHS_SAID,
   type RenderReport,
   readerOwed,
@@ -1478,7 +1479,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
   /**
    * Story `name` (`Story`, or `file:Story`) of design graph `row` and the
    * sheet of the states file that exports it, whichever direction or
-   * section it is. Refused where no file exports it, or where a bare name
+   * section it is. Refused where no file exports it, or where the name
    * is a story of several.
    */
   const storyHeld = (
@@ -1487,9 +1488,13 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     name: string
   ) => {
     const { file: named, story } = storyRefOf(name);
+    const files = filesNamed(
+      sheets.map((one) => one.file),
+      named
+    );
     const holders = sheets.flatMap((one) => {
       const found = one.sheet.stories.find((each) => each.name === story);
-      return found && (named === undefined || one.file === named)
+      return found && files.includes(one.file)
         ? [{ ...one, story: found }]
         : [];
     });
@@ -1569,7 +1574,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
     let measured: MeasureRead | undefined;
     if (sheet) {
       const at: StageAt = sheet.workspace;
-      // A bare story name two states files export reads no one frame: refused, before any draw, with the `file:Story` names to send.
+      // A story name two states files answer to reads no one frame: refused, before any draw, with the `file:Story` names to send.
       const ambiguous =
         report && ask.state && stateAmbiguity(report, ask.state.story);
       if (ambiguous) {

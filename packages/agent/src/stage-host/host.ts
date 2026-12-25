@@ -71,6 +71,7 @@ import {
   type ComponentDoc,
   canvasOf,
   fileStoryRef,
+  filesNamed,
   GENERATION_PARAM,
   HEALTH_PATH,
   MODULES_PATH,
@@ -3708,7 +3709,7 @@ const withStory = (
 /**
  * The states file a write is made in (core `SheetWrite`), from the
  * toolchain root, and the write with the story it names bare: the file its
- * `file:Story` names, one of the canvas's; else the one of the canvas's
+ * `file:Story` names, one of the canvas's (core `filesNamed`); else the one of the canvas's
  * files that exports the story, or for a story added the canvas's one
  * file. Refused in words that name the `file:Story` to send where the bare
  * name can't settle it.
@@ -3726,10 +3727,16 @@ function writeTarget(asked: StoryWrite): { file: string; write: FileWrite } {
   const { file: named, story } = storyRefOf(namedStory(asked));
   const adding = "story" in asked && "add" in asked.story;
   if (named !== undefined) {
-    const file = storyFile(named);
-    if (!(file && files.includes(file))) {
+    const own = storyFile(named);
+    const [file, ...others] = filesNamed(
+      files,
+      own && files.includes(own) ? own : named
+    );
+    if (file === undefined || others.length > 0) {
       throw new StoryRefusal({
-        message: `${named} is no states file of this design graph; its states files are ${files.join(", ")}.`,
+        message: file
+          ? `${named} is ${others.length + 1} states files of this design graph: name the one to write with more of its path, one of ${[file, ...others].map((one) => `${one}:${story}`).join(", ")}.`
+          : `${named} is no states file of this design graph; its states files are ${files.join(", ")}.`,
       });
     }
     return { file, write: withStory(asked, story, file) };
