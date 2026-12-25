@@ -915,7 +915,12 @@ import {
   type WorkItemRequest,
 } from "./work-items";
 import { createWorkspaceRetire } from "./workspace-retire";
-import { isHostFolder, outputsFolder, type Unlanded } from "./workspaces";
+import {
+  isFolderOverlay,
+  isHostFolder,
+  outputsFolder,
+  type Unlanded,
+} from "./workspaces";
 import { createWrites, type MachineWriteCall } from "./writes";
 
 /** What an artifact's name keeps of a Diagram's statement name: lowercase letters, digits and dashes. */
@@ -12842,8 +12847,12 @@ export const createServer = (
       if (!item) {
         return;
       }
-      return db.workspacesNamed(item.workspaceId)[0]?.host
-        ? "host"
+      const [workspace] = db.workspacesNamed(item.workspaceId);
+      if (workspace?.host) {
+        return "host";
+      }
+      return workspace && isFolderOverlay(workspace) && item.lands !== "none"
+        ? "folder"
         : item.lands;
     },
     designBuild: (projectId, actor, stage) =>

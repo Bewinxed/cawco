@@ -212,7 +212,6 @@ import type {
   PlacePush,
   PlaceRepo,
   RemoveFolder,
-  WorkspaceApplied,
   WorkspaceArchive,
   WorkspaceArchived,
   WorkspaceBundleAsk,
@@ -222,6 +221,7 @@ import type {
   WorkspaceCut,
   WorkspaceFirstSession,
   WorkspaceFolders,
+  WorkspaceLanded,
   WorkspaceRef,
   WorkspaceSaved,
   WorkspaceWorkEnd,
@@ -610,7 +610,6 @@ interface ControlTable {
   withdrawPermission: Unread<[requestId: string, reason: string]>;
   withdrawSend: Entry<[uuid: string], SendWithdrawal>;
   workInFlight: Entry<[leaves?: boolean | null], WorkInFlight | null>;
-  workspaceApply: Entry<[ref: WorkspaceRef], WorkspaceApplied>;
   workspaceArchive: Entry<[asked: WorkspaceArchive], WorkspaceArchived>;
   workspaceAt: Unread<
     [ref: WorkspaceRef, base: string, at: WorkspaceCommit, source: string]
@@ -635,6 +634,7 @@ interface ControlTable {
   >;
   workspaceDiscard: Entry<[asked: WorkspaceArchive], WorkspaceArchived>;
   workspaceFolders: Entry<[], WorkspaceFolders>;
+  workspaceLand: Entry<[ref: WorkspaceRef, replace: string[]], WorkspaceLanded>;
   workspaceOrigin: Unread<[ref: WorkspaceRef]>;
   workspaceOutputs: Entry<[ref: WorkspaceRef], OutputsListed>;
   workspaceSave: Entry<

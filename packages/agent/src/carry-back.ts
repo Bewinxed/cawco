@@ -33,9 +33,10 @@ import {
 } from "./byte-names";
 import { APART_DIRS, linksOf, NOT_COPIED } from "./carry";
 import { type Carried, flagLists, leftInGitFolder } from "./clone-history";
+import { conflictsIn } from "./folder-landing";
 import { unrestedWords } from "./git-rest";
 import { runHubCommand } from "./hub-command";
-import { conflictsIn, readSince } from "./layer";
+import { readSince } from "./layer";
 
 /** What a command said as it failed, in one line that names each file it could not write. */
 const failure = (ran: {
@@ -193,7 +194,7 @@ export const sinceFile = (carry: string): string => join(carry, "since.json");
  * or copy of the folder, from its carry `carry` (workspace.ts
  * `carryChanged`): each it wrote as it left it, each it deleted gone. The
  * folder itself is not written. Answers what could not be put back, and each
- * file put back that the folder has otherwise since (layer.ts
+ * file put back that the folder has otherwise since (folder-landing.ts
  * `conflictsIn`): the folder keeps its version, and the next landing holds
  * off for it as for any.
  */

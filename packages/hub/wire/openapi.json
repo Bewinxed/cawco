@@ -75870,6 +75870,13 @@
             "description": "The outcome in one or two sentences, shown whole wherever a report is glanced at.",
             "type": "string"
           },
+          "replace": {
+            "description": "Of a folder's landing: the paths where its version takes the folder's place, though the folder changed there too.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "summary": {
             "description": "The full report: what was done, and the real output of every command that proves it.",
             "type": "string"
@@ -76156,7 +76163,7 @@
         ]
       },
       "WorkspaceKind": {
-        "description": "What a workspace was made from: a repository's root, which lands by git\n(rebase onto its base, push), or any other folder, which\nlands by its change set ({@link CONTROL_WORKSPACE_APPLY}).",
+        "description": "What a workspace was made from: a repository's root, which lands by git\n(rebase onto its base, push), or any other folder, which\nlands by its change set ({@link CONTROL_WORKSPACE_LAND}).",
         "type": "string",
         "enum": [
           "folder",

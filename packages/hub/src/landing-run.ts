@@ -4,6 +4,7 @@ import { fenced } from "@cawco/core/fence";
 import type { CheckoutMove, LandsMode } from "@cawco/core/injected";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
+import { knowsNotControl } from "@cawco/core/session/controls";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortId, shortSha } from "@cawco/core/short-id";
 import type { WaitWords } from "@cawco/core/words/delegate-waits";
@@ -11,12 +12,10 @@ import { folderConflictWords } from "@cawco/core/words/folder-conflict";
 import { workWords } from "@cawco/core/words/work";
 import {
   type ChangedPath,
-  CONTROL_WORKSPACE_APPLY,
-  CONTROL_WORKSPACE_CHANGES,
+  CONTROL_WORKSPACE_LAND,
   OUTPUTS_DIR,
   type OutputListed,
   type OutputsListed,
-  type WorkspaceConflict,
 } from "@cawco/core/workspace/controls";
 import { Effect, Result } from "effect";
 import type { DbShape } from "./db";
@@ -327,19 +326,6 @@ const refusedList = (
     ? `\nNot written to ${folder}: each of these is another name for a place your sandbox keeps you from, such as the person's logins, by a link or by another spelling.${fenced(refused.join("\n"))}`
     : "";
 
-/**
- * A folder landing's conflicts as the delegate and the owner read them:
- * each path both changed, the version in the folder now and the delegate's,
- * with no base to merge from. Nothing was written.
- */
-const conflictText = (
-  conflicts: readonly WorkspaceConflict[],
-  folder: string
-): string =>
-  [
-    `Not landed: ${conflicts.length === 1 ? "a file" : `${conflicts.length} files`} you changed ${conflicts.length === 1 ? "was" : "were"} changed in ${folder} too since you started, so nothing was written there. Each is below as the folder has it now and as you left it; there is no common version to merge from. Write the version that should land (yours, the folder's, or both merged) and call finish_item again: the folder's version as it stands is what your next landing is read against.`,
-    folderConflictWords.versions(conflicts, folder),
-  ].join("\n\n");
 /**
  * A refused landing's line, its first sentence what failed: the step git was
  * on, from which machine, and a branch that moved before every push, or a
@@ -1037,7 +1023,7 @@ export const createLandingRun = ({
   const landFinished = (
     workspace: WorkspaceRow,
     item: WorkItemRow,
-    summary: string
+    submission: WorkItemSubmission
   ): Promise<Landed> => {
     switch (item.lands) {
       case "none":
@@ -1054,50 +1040,54 @@ export const createLandingRun = ({
         // A folder lands by its change set into the folder itself; a
         // repository by git, on its base or a branch of its own.
         if (isFolderOverlay(workspace)) {
-          return landFolder(workspace);
+          return landFolder(workspace, submission.replace ?? []);
         }
         return item.lands === "main"
           ? landOnBase(workspace, item)
-          : landOnBranch(workspace, item, summary);
+          : landOnBranch(workspace, item, submission.summary);
     }
   };
   /**
-   * Lands a finished folder item's change set in its folder (agent
-   * layer.ts): the change set read against the folder as it is now, any
-   * path changed there too since the delegate's start a conflict that lands
-   * nothing and goes back to the delegate with both versions; then the
-   * change set put into the folder by the agent on its machine, outside
-   * every wall, which scans for conflicts once more first. The services its work touched are
-   * the delegate's report's to name, and its parent's to restart.
+   * Lands a finished folder item's change set in its folder, by the agent on
+   * its machine, outside every wall (agent folder-landing.ts). A path changed
+   * there too since the delegate's start holds the landing off and goes back
+   * to the delegate with both versions, until it settles it by what it writes
+   * there or by its finish_item's `replace`. What was replaced of the
+   * folder's own is kept in a carry, and the line its parent reads names it,
+   * and what stayed. The services its work touched are the delegate's
+   * report's to name, and its parent's to restart.
    */
-  const landFolder = async (workspace: WorkspaceRow): Promise<Landed> => {
-    const ref = refOf(workspace);
-    const read = await call(workspace.machineId, CONTROL_WORKSPACE_CHANGES, [
-      ref,
-    ]);
-    if (read.conflicts.length > 0) {
-      return { kind: "retry", text: conflictText(read.conflicts, read.folder) };
+  const landFolder = async (
+    workspace: WorkspaceRow,
+    replace: readonly string[]
+  ): Promise<Landed> => {
+    const machine = machineName(db, workspace.machineId);
+    const landing = await call(workspace.machineId, CONTROL_WORKSPACE_LAND, [
+      refOf(workspace),
+      [...replace],
+    ]).catch((error: unknown) => {
+      if (knowsNotControl(error, CONTROL_WORKSPACE_LAND)) {
+        return;
+      }
+      throw error;
+    });
+    if (!landing) {
+      return { kind: "retry", text: folderConflictWords.olderAgent(machine) };
     }
-    if (read.changed.length === 0) {
-      return {
-        kind: "done",
-        line: read.refused?.length
-          ? `Nothing landed.${refusedList(read.refused, read.folder)}`
-          : `Nothing to land: ${read.folder} already holds every change in this workspace.`,
-      };
-    }
-    const applied = await call(workspace.machineId, CONTROL_WORKSPACE_APPLY, [
-      ref,
-    ]);
-    if (applied.conflicts.length > 0) {
+    const { changed, conflicts, folder, kept, left, refused } = landing;
+    if (conflicts.length > 0) {
       return {
         kind: "retry",
-        text: conflictText(applied.conflicts, read.folder),
+        text: `${folderConflictWords.heldOff(conflicts, folder, changed.length)}${folderConflictWords.kept(kept, folder, machine)}`,
       };
     }
+    const rest = `${folderConflictWords.left(left, folder)}${folderConflictWords.kept(kept, folder, machine)}${refusedList(refused, folder)}`;
     return {
       kind: "done",
-      line: `Landed: ${applied.applied} ${applied.applied === 1 ? "path" : "paths"} of this workspace's changes are in ${read.folder} on ${machineName(db, workspace.machineId)}.${changedList(read.changed)}${refusedList(applied.refused, read.folder)}`,
+      line:
+        changed.length > 0
+          ? `Landed: ${changed.length} ${changed.length === 1 ? "path" : "paths"} of this workspace's changes are in ${folder} on ${machine}.${changedList(changed)}${rest}`
+          : `${rest ? "Nothing landed." : `Nothing to land: every change in this workspace is in ${folder}, or landed there before.`}${rest}`,
     };
   };
   /** What a shell in the item's workspace printed, inside its boundary; throws `failed` with its words when it could not. */
@@ -1426,7 +1416,7 @@ export const createLandingRun = ({
     if (unready) {
       return unready;
     }
-    const landing = await landFinished(workspace, item, submission.summary);
+    const landing = await landFinished(workspace, item, submission);
     if (landing.kind === "retry") {
       endLanding(item.id);
       return { done: false, text: landing.text };

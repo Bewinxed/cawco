@@ -82,7 +82,6 @@ import type {
   ChangedPath,
   FolderRemake,
   OutputsListed,
-  WorkspaceApplied,
   WorkspaceArchive,
   WorkspaceArchived,
   WorkspaceChanges,
@@ -93,6 +92,7 @@ import type {
   WorkspaceFolders,
   WorkspaceHolding,
   WorkspaceKind,
+  WorkspaceLanded,
   WorkspaceRef,
   WorkspaceUnlanded,
 } from "@cawco/core/workspace/controls";
@@ -140,6 +140,7 @@ import {
   copyStrays,
   copyWithLinks,
   flushed,
+  flushedWhole,
   keptFolder,
   linksOf,
   ownFilesOnly,
@@ -159,6 +160,7 @@ import { firstSessionOf, firstSpill } from "./first-session";
 import { placedAsMade } from "./fleet";
 import { dropPlaceSet } from "./fleet-place-set";
 import { isRemade } from "./folder-inventory";
+import { landChanges, readChanges } from "./folder-landing";
 import { folderWorkOf } from "./folder-work";
 import { expandHome } from "./fs";
 import { hubGitEnv, hubRepo, hubRepoOf, isHubRemote } from "./git/hub-remote";
@@ -206,7 +208,6 @@ import {
   ownCutProblem,
 } from "./interrupted-cut";
 import {
-  applyChanges,
   changesOf,
   endView,
   ensureView,
@@ -218,7 +219,6 @@ import {
   makeLayer,
   markMade,
   ownFolderSync,
-  readChanges,
   readLayer,
   removeLayer,
   viewArgv,
@@ -1229,7 +1229,7 @@ const cutClone = async (
  * repository's (layer.ts `makeLayer`: on Linux the folder itself, seen
  * through the workspace's own view; on macOS an APFS clone at
  * `~/.worktrees/<name>-<id8>`), and its boundary. It lands by its change
- * set (layer.ts `applyChanges`). What the workspace already has is cleared
+ * set (folder-landing.ts). What the workspace already has is cleared
  * first, or refuses it ({@link clearStaleLayer}). Made again with a carry
  * (`cut`), the files it had changed are put in it (carry-back.ts
  * `putChangesBack`), and each the folder has otherwise since is answered with
@@ -2933,7 +2933,7 @@ const carryAway = async (
       left,
     })
   );
-  await flushed(carry);
+  await flushedWhole(carry);
   console.info(
     `[workspace] ${request.id}: ${words} in ${workspace.path} saved to the carry ${carry}`
   );
@@ -3239,7 +3239,7 @@ const folderLayer = async (workspace: WorkspaceRef): Promise<Layer> => {
 
 /**
  * {@link CONTROL_WORKSPACE_CHANGES}: a folder workspace's change set and its
- * conflicts with the folder as it is now (layer.ts `readChanges`).
+ * conflicts with the folder as it is now (folder-landing.ts `readChanges`).
  */
 export const workspaceChanges = async (
   workspace: WorkspaceRef
@@ -3247,21 +3247,31 @@ export const workspaceChanges = async (
   await readChanges(workspace.id, await folderLayer(workspace));
 
 /**
- * {@link CONTROL_WORKSPACE_APPLY}: a folder workspace's change set landed in
- * its folder by this agent, outside every wall (layer.ts `applyChanges`:
- * the conflict scan first, then each path whole). Its boundary and its
- * session run on, as a repository's do while the hub pushes its commits:
- * the item has finished, and its delegate waits on this landing's answer.
+ * {@link CONTROL_WORKSPACE_LAND}: a folder workspace's change set landed in
+ * its folder by this agent, outside every wall (folder-landing.ts
+ * `landChanges`). Its boundary and its session run on, as a repository's do
+ * while the hub pushes its commits: the item has finished, and its delegate
+ * waits on this landing's answer.
  */
-export const workspaceApply = async (
-  workspace: WorkspaceRef
-): Promise<WorkspaceApplied> => {
+export const workspaceLand = async (
+  workspace: WorkspaceRef,
+  replace: readonly string[]
+): Promise<WorkspaceLanded> => {
   const layer = await folderLayer(workspace);
-  const result = await applyChanges(workspace.id, layer);
+  const result = await landChanges(workspace.id, layer, replace);
+  const { changed, conflicts, kept, left, refused } = result;
   console.info(
-    result.conflicts.length > 0
-      ? `[workspace] ${workspace.id}: its change set was not landed in ${layer.folder}: ${result.conflicts.length} path(s) changed there too since it started (${result.conflicts.map((each) => each.path).join(", ")})`
-      : `[workspace] ${workspace.id}: its change set of ${result.applied} path(s) landed in ${layer.folder}${result.refused?.length ? `, but for ${result.refused.join(", ")}, which reach what its sandbox refuses it` : ""}`
+    `[workspace] ${workspace.id}: ${changed.length} path(s) of its change set landed in ${layer.folder}${[
+      conflicts.length > 0 &&
+        `held off by ${conflicts.length} changed there too: ${conflicts.map((each) => each.path).join(", ")}`,
+      left?.length && `left there: ${left.join(", ")}`,
+      kept && `replaced and kept in ${kept.map((one) => one.carry).join(", ")}`,
+      refused?.length &&
+        `not its to write, as its sandbox refuses it what they reach: ${refused.join(", ")}`,
+    ]
+      .filter(Boolean)
+      .map((said) => `; ${said}`)
+      .join("")}`
   );
   return result;
 };
