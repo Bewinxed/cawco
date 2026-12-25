@@ -166,7 +166,7 @@ import {
   thrownOf,
 } from "../daemon-runtime";
 import { harnessMcpUrl } from "../delegation";
-import { fleetOwnTools, sessionFleetDenials } from "../denied-tools";
+import { sessionFleetDenials } from "../denied-tools";
 import { memoryState, syncMemory } from "../fleet";
 import { hookStatesInSet, syncedHarnessSet } from "../fleet-harness-set";
 import { apartSignedOut, readFleetMcpSet, signedOutOf } from "../fleet-mcp-set";
@@ -272,7 +272,12 @@ import {
   retireV1Plugins,
   writePlugin,
 } from "./opencode-plugin";
-import { CAWCO_ASKS, CAWCO_DENIES, type OpencodeRule } from "./opencode-rules";
+import {
+  CAWCO_ASKS,
+  CAWCO_DENIES,
+  type OpencodeRule,
+  PLAN_EDITS,
+} from "./opencode-rules";
 import {
   isV1,
   launchOf,
@@ -383,6 +388,11 @@ const USER_LAYER_WRITES = {
  * ({@link CAWCO_DENIES}). 2.0 starts from allowing everything and the
  * last rule that matches decides (opencode.ai/v2/docs/permissions).
  *
+ * Its `plan` agent, its Plan mode, edits nothing: an agent's own rules come
+ * after the configs', CawCo's ask among them, which would have put each edit
+ * to the person ({@link PLAN_EDITS}). It runs whatever the fleet's step lists
+ * are (core own-tools.ts): 2.0 has no list, and no tool that enters the mode.
+ *
  * Its automations are off (`automations`, on by default since 2.4.0): a
  * timer, a cron or a pushed event would start turns in its server that the
  * hub can neither see nor cancel, where a wake a session sets for itself is a
@@ -394,6 +404,7 @@ const USER_LAYER_WRITES = {
 const STATIC_POLICY = {
   automations: false,
   permissions: [...CAWCO_ASKS, NO_WORKFLOW_SKILLS, ...CAWCO_DENIES],
+  agents: { plan: { permissions: PLAN_EDITS } },
 } as const;
 
 /** The launch flag naming the plugin version a server loads. */
@@ -1179,14 +1190,6 @@ const placeOpencodeMcp = async (
     )
   );
 };
-
-/**
- * OpenCode's `plan` agent, its plan mode: off in every server CawCo launches
- * while the fleet's step lists are CawCo's plan list (core own-tools.ts,
- * {@link OpencodeHarness.#launchConfig}); never in the person's
- * `opencode.json`, so his own `opencode` keeps it.
- */
-const PLAN_AGENT_OFF_CONFIG = { agents: { plan: { disabled: true } } } as const;
 
 /**
  * The `agents.plan.disabled` CawCo once wrote into the person's
@@ -2612,21 +2615,10 @@ class OpencodeHarness implements Harness<"opencode"> {
     const fleet = await readOwnJson(OPENCODE_FLEET_MCP, opencodeFleetMcpOf);
     // The catalog too: a server reads it only as it starts.
     const catalog = holdsCatalog() ? await catalogDigest() : "";
-    // The fleet's step lists too: a server takes its plan agent in its
-    // launch config ({@link PLAN_AGENT_OFF_CONFIG}).
-    const ownPlan = (await fleetOwnTools()).stepLists === "agent";
-    if (!(
-      placed ||
-      (fleet && Object.keys(fleet).length > 0) ||
-      catalog ||
-      ownPlan
-    )) {
+    if (!(placed || (fleet && Object.keys(fleet).length > 0) || catalog)) {
       return configHashed;
     }
     const hash = createHash("sha256").update(configHashed);
-    if (ownPlan) {
-      hash.update("plan:own");
-    }
     if (placed) {
       hash.update(`placed:${placed}`);
     }
@@ -5056,9 +5048,7 @@ class OpencodeHarness implements Harness<"opencode"> {
 
   /**
    * What this agent's servers launch with: the fleet's static policy, CawCo's
-   * plugin, its own hub's MCP server, and its `plan` agent off
-   * while the fleet's step lists are CawCo's ({@link PLAN_AGENT_OFF_CONFIG}).
-   * It is the highest of a server's config documents but managed
+   * plugin and its own hub's MCP server. It is the highest of a server's config documents but managed
    * settings (OpenCode's core/config.ts `load`: `...content, ...managedSettings`),
    * so no project's `opencode.json` undoes it, where a file that
    * `OPENCODE_CONFIG` names is below the project's. It goes in the server's
@@ -5075,10 +5065,8 @@ class OpencodeHarness implements Harness<"opencode"> {
     }
     const plugin = await this.#plugin();
     await isMachineAgent();
-    const { stepLists } = await fleetOwnTools();
     return {
       ...STATIC_POLICY,
-      ...(stepLists === "cawco" ? PLAN_AGENT_OFF_CONFIG : {}),
       mcp: {
         servers: { cawco: cawcoMcp() },
       },
