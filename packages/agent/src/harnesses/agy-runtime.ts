@@ -184,6 +184,8 @@ type AgyStart = Extract<AgyHostCommand, { type: "start" }>;
 interface AgyHostContext {
   /** Whether a prompt runs. */
   busy: (active: boolean) => void;
+  /** `signal`, sent from outside, ended agy: the host ends by it too. */
+  died: (signal: NodeJS.Signals) => void;
   /** The session failed of something its reader should see. */
   failed: (error: unknown) => void;
   frame: (message: NeutralMessage) => void;
@@ -224,6 +226,8 @@ interface AgyProcess {
   readonly connection: ClientConnection;
   /** Set once CawCo ended it itself, so its exit is no failure. */
   ended: boolean;
+  /** Set once a signal from outside ended it ({@link AgySession.#agyEnded}). */
+  killed?: true;
 }
 
 /** One of agy's updates, or a mark a turn's end waits on ({@link AgySession.#drained}). */
@@ -888,12 +892,24 @@ class AgySession {
     return agy.connection;
   }
 
-  /** agy ended: by CawCo's own stop or restart, nothing; else the session fails, saying agy's last words. */
+  /**
+   * agy ended: by CawCo's own stop or restart, nothing; by a signal from
+   * outside, its host ends by it too, so the hub starts the session again
+   * with the turn that cut (agy takes a prompt after `session/resume` and goes
+   * on), its running calls left as they were for the agent to name
+   * (session.ts `#cutShells`); else the session fails, saying agy's last words.
+   */
   #agyEnded(agy: AgyProcess, why: string): void {
     if (agy.ended) {
       return;
     }
     agy.ended = true;
+    const { signalCode } = agy.child;
+    if (typeof signalCode === "string" && !this.#stopped && this.#agy === agy) {
+      agy.killed = true;
+      this.#ctx.died(signalCode);
+      return;
+    }
     agy.connection.close();
     this.#decisions.clear();
     this.#cancelAsks();
@@ -1665,6 +1681,7 @@ class AgySession {
     // A new conversation's first prompt says what the one set aside held.
     const carry = this.#carry;
     this.#carry = undefined;
+    const agy = this.#agy;
     let answer: unknown;
     try {
       answer = await connection.agent.request(methods.agent.session.prompt, {
@@ -1674,6 +1691,9 @@ class AgySession {
       await this.#drained();
     } catch (error) {
       await this.#drained();
+      if (agy && !(error instanceof RequestError) && (await killed(agy))) {
+        return;
+      }
       this.#prompts = Math.max(0, this.#prompts - 1);
       // A turn agy's Stop ended already has said its end.
       if (this.#prompts === 0 && this.#turn) {
@@ -2107,6 +2127,24 @@ class AgySession {
     [CONTROL_CONTEXT_USAGE]: () => this.#contextUsage(),
   };
 }
+
+/**
+ * Whether a signal from outside ended `agy`, whose connection closed under a
+ * prompt: read off its exit, which may come after the close. The turn so cut
+ * has no end of its own: the hub hands it back to the session's next process.
+ */
+const killed = async (agy: AgyProcess): Promise<boolean> => {
+  if (!agy.ended) {
+    await runPromise(
+      Effect.promise(() => agy.child.exited).pipe(
+        Effect.timeout(AGY_EXIT_WAIT),
+        Effect.ignore
+      )
+    );
+  }
+  // Its exit can be read here before {@link AgySession.#agyEnded} is told it.
+  return agy.killed ?? (!agy.ended && typeof agy.child.signalCode === "string");
+};
 
 /** An error's words as agy said them. */
 const saidBy = (error: unknown): string =>
