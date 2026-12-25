@@ -127,7 +127,11 @@ import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { OFFERED_TODOS_SETTLED } from "./db/migration-names";
 import type { WorkItemAttempt, WorkItemRow } from "./db/project-work";
-import type { FindingRow, RoutineFindingsDb } from "./db/routine-findings";
+import type {
+  FindingRow,
+  RoutineFindingRow,
+  RoutineFindingsDb,
+} from "./db/routine-findings";
 import type { Tracker } from "./db/schema";
 import type { WorkBudget } from "./db/stored-types";
 import type { TaskHead, TaskIndexRow } from "./db/task-index";
@@ -438,7 +442,7 @@ export interface TaskStore {
    */
   readonly doneByYou: (projectId: string) => Promise<boolean>;
   readonly drop: (projectId: string, paths: string[]) => void;
-  /** What each routine that files tasks filed, by finding (db `routineFindings`). */
+  /** What was filed from a program's output, by finding (db `routineFindings`). */
   readonly findings: Pick<
     RoutineFindingsDb,
     "claim" | "landed" | "letGo" | "newest" | "ofProject" | "ofTask" | "pending"
@@ -3971,11 +3975,35 @@ export const createTasks = (store: TaskStore) => {
       : view(projectId, path, number, content, stages);
   };
 
+  /** Fleet watch's finding `key` claimed for the task about to be written, so no tracker is ever sent it as a task of ours: the rows, or the folder's refusal. */
+  const claimFound = async (
+    projectId: string,
+    key: string,
+    number: number,
+    content: string
+  ) => {
+    const folder = await folderFileTimes(projectId, "tasks");
+    return folder instanceof ElysiaStatus
+      ? folder
+      : store.findings.claim([
+          {
+            triggerId: null,
+            key,
+            runId: null,
+            projectId,
+            taskId: taskId(number),
+            machine: null,
+            blob: blobOf(content, folder.head),
+          },
+        ]);
+  };
+
   /**
    * Writes a task file through the folder (one commit) and re-indexes it;
    * the folder's refusal returned. `fresh`: a new task, written only while
    * no file claims its number (`folder-place-taken` otherwise). `wrote`:
-   * what of the person's the write puts on the task.
+   * what of the person's the write puts on the task; `finding`: the key a new
+   * task's finding is recorded under (db `routineFindings`).
    */
   const placeTask = async (
     projectId: string,
@@ -3985,13 +4013,20 @@ export const createTasks = (store: TaskStore) => {
     actor: TaskActor,
     message: string,
     fresh: boolean,
-    wrote?: Wrote
+    { finding, wrote }: { finding?: string; wrote?: Wrote } = {}
   ) => {
     // A project deleted since the change began takes no task: before its
     // folder is written, and again in the step that indexes the task.
     const gone = stands(projectId);
     if (gone) {
       return gone;
+    }
+    const claimed =
+      finding === undefined
+        ? []
+        : await claimFound(projectId, finding, number, content);
+    if (claimed instanceof ElysiaStatus) {
+      return claimed;
     }
     // Kept before the file has them, so a hub that ends at any moment from
     // here knows of them when it is back (task-input.ts `resume`).
@@ -4005,8 +4040,10 @@ export const createTasks = (store: TaskStore) => {
     });
     if (written instanceof ElysiaStatus) {
       store.input.letGo(owed);
+      store.findings.letGo(claimed);
       return written;
     }
+    store.findings.landed(claimed);
     const goneSince = stands(projectId);
     if (goneSince) {
       return goneSince;
@@ -4087,29 +4124,34 @@ export const createTasks = (store: TaskStore) => {
     if (gone) {
       return gone;
     }
-    // What a routine filed there is what it filed here: known before the
-    // files are, so no tracker is ever sent one as a task of ours.
+    // What was filed there from a program's output is so here: known before
+    // the files are, so no tracker is ever sent one as a task of ours.
+    const findings = await foundStanding(
+      from.id,
+      store.findings.ofProject(from.id)
+    );
+    if (findings instanceof ElysiaStatus) {
+      return findings;
+    }
     const folder = await folderFileTimes(projectId, "tasks");
     if (folder instanceof ElysiaStatus) {
       return folder;
     }
     const byId = new Map(written.map((each) => [taskId(each.number), each]));
     const claimed = store.findings.claim(
-      store.findings
-        .ofProject(from.id)
-        .flatMap(({ filedAt: _filedAt, id: _id, ...row }) => {
-          const now = byId.get(renames.get(row.taskId) ?? "");
-          return now
-            ? [
-                {
-                  ...row,
-                  projectId,
-                  taskId: taskId(now.number),
-                  blob: blobOf(now.content, folder.head),
-                },
-              ]
-            : [];
-        })
+      findings.flatMap(({ filedAt: _filedAt, id: _id, ...row }) => {
+        const now = byId.get(renames.get(row.taskId) ?? "");
+        return now
+          ? [
+              {
+                ...row,
+                projectId,
+                taskId: taskId(now.number),
+                blob: blobOf(now.content, folder.head),
+              },
+            ]
+          : [];
+      })
     );
     const merged = await writeFolderFiles(
       projectId,
@@ -4151,7 +4193,7 @@ export const createTasks = (store: TaskStore) => {
       message: string;
       path: string;
     },
-    wrote: Wrote | undefined
+    kept: { finding?: string; wrote?: Wrote }
   ) => {
     const first = await nextNumber(projectId);
     if (first instanceof ElysiaStatus) {
@@ -4168,7 +4210,7 @@ export const createTasks = (store: TaskStore) => {
         actor,
         message,
         true,
-        wrote
+        kept
       );
       if (!(saved instanceof ElysiaStatus)) {
         return saved;
@@ -4255,7 +4297,7 @@ export const createTasks = (store: TaskStore) => {
       actor,
       commitMessage(actor, `task ${id}`, what, did),
       false,
-      wrote
+      { wrote }
     );
   };
 
@@ -6119,11 +6161,9 @@ export const createTasks = (store: TaskStore) => {
     };
   };
 
-  /** A finding's task whose file stands uncommitted: what it holds, and its row. */
+  /** A finding's task whose file stands uncommitted, and what it holds. */
   interface FoundPlaced {
     content: string;
-    id: number;
-    machine: string;
     number: number;
     path: string;
   }
@@ -6135,7 +6175,7 @@ export const createTasks = (store: TaskStore) => {
    */
   const claimStands = async (
     projectId: string,
-    { blob, id, machine, taskId: ref }: FindingRow,
+    { blob, taskId: ref }: FindingRow,
     folder: FolderTimes,
     names: readonly string[]
   ): Promise<FoundPlaced | "gone" | "landed"> => {
@@ -6151,14 +6191,40 @@ export const createTasks = (store: TaskStore) => {
     const path = `tasks/${name}`;
     const content = await taskText(projectId, path);
     return typeof content === "string" && isBlob(content, blob)
-      ? { content, id, machine, number, path }
+      ? { content, number, path }
       : "gone";
+  };
+
+  /**
+   * Of `rows`, the findings whose tasks were filed: each landed, and each a
+   * stopped hub left claimed whose file was written ({@link claimStands}).
+   * The folder's refusal, when that can't be told.
+   */
+  const foundStanding = async (projectId: string, rows: FindingRow[]) => {
+    if (rows.every((row) => row.filedAt !== null)) {
+      return rows;
+    }
+    const folder = await folderFileTimes(projectId, "tasks");
+    if (folder instanceof ElysiaStatus) {
+      return folder;
+    }
+    const names = await folderFileNames(projectId, "tasks");
+    if (names instanceof ElysiaStatus) {
+      return names;
+    }
+    const stood = await eachFile(
+      rows,
+      async (row) =>
+        row.filedAt !== null ||
+        (await claimStands(projectId, row, folder, names)) !== "gone"
+    );
+    return rows.filter((_row, index) => stood[index]);
   };
 
   /** Tasks whose files a stopped hub placed and never committed, committed as they were to be. */
   const commitPlaced = async (
     projectId: string,
-    placed: FoundPlaced[],
+    placed: (FoundPlaced & Pick<RoutineFindingRow, "machine">)[],
     by: FoundBy
   ) => {
     const [first] = placed;
@@ -6207,7 +6273,10 @@ export const createTasks = (store: TaskStore) => {
       pending
         .filter((_, index) => standings[index] === where)
         .map(({ id }) => id);
-    const placed = standings.filter((one) => typeof one !== "string");
+    const placed = pending.flatMap(({ id, machine }, index) => {
+      const one = standings[index];
+      return typeof one === "object" ? [{ ...one, id, machine }] : [];
+    });
     const refused = await commitPlaced(projectId, placed, by);
     if (refused) {
       return refused;
@@ -6752,8 +6821,18 @@ export const createTasks = (store: TaskStore) => {
     /** One task, its file read and parsed; the index catches up if the file moved. */
     get: readTask,
 
-    /** A new task filed in the project's turn as `draft` asks ({@link drafted}), under the next free number; listeners hear it was created. */
-    async create(projectId: string, draft: TaskDraft, actor: TaskActor) {
+    /**
+     * A new task filed in the project's turn as `draft` asks
+     * ({@link drafted}), under the next free number; listeners hear it was
+     * created. `finding`: the key it is recorded under as filed from a
+     * program's output ({@link fromOutput}).
+     */
+    async create(
+      projectId: string,
+      draft: TaskDraft,
+      actor: TaskActor,
+      finding?: string
+    ) {
       const task = await taskTurns.run(projectId, async () => {
         const tracker = known(projectId);
         if (tracker instanceof ElysiaStatus) {
@@ -6776,7 +6855,7 @@ export const createTasks = (store: TaskStore) => {
               { stage: { from: "", to: stage }, change: CHANGES.create }
             ),
           }),
-          wroteBy(actor, [{ kind: "task", text: title }]).wrote
+          { finding, ...wroteBy(actor, [{ kind: "task", text: title }]) }
         );
       });
       return task instanceof ElysiaStatus
@@ -6794,29 +6873,18 @@ export const createTasks = (store: TaskStore) => {
     },
 
     /**
-     * Whether a routine filed task `id` from what a command printed (db
-     * `routineFindings`): a program's words, which no tracker is sent
-     * (sync.ts). Read off the hub's own record, whatever the task was
-     * changed to since. One a stopped hub left claimed counts where its file
-     * was written. The folder's refusal, when that can't be told.
+     * Whether the hub filed task `id` from what a program printed (db
+     * `routineFindings`), a routine's command or the sessions fleet watch
+     * read: words no tracker is sent (sync.ts). Read off the hub's own
+     * record, whatever the task was changed to since. The folder's refusal,
+     * when that can't be told.
      */
-    async filedByRoutine(projectId: string, id: string) {
-      const rows = store.findings.ofTask(projectId, id);
-      if (rows.length === 0 || rows.some((row) => row.filedAt !== null)) {
-        return rows.length > 0;
-      }
-      const folder = await folderFileTimes(projectId, "tasks");
-      if (folder instanceof ElysiaStatus) {
-        return folder;
-      }
-      const names = await folderFileNames(projectId, "tasks");
-      if (names instanceof ElysiaStatus) {
-        return names;
-      }
-      const standings = await eachFile(rows, (row) =>
-        claimStands(projectId, row, folder, names)
+    async fromOutput(projectId: string, id: string) {
+      const rows = await foundStanding(
+        projectId,
+        store.findings.ofTask(projectId, id)
       );
-      return standings.some((standing) => standing !== "gone");
+      return rows instanceof ElysiaStatus ? rows : rows.length > 0;
     },
 
     /**
@@ -6858,8 +6926,8 @@ export const createTasks = (store: TaskStore) => {
      * this one, project-merge.ts): each under this project's next number, its
      * lines as they were, its edges and promoted to-dos renamed to the new
      * ids. An edge to a task that is not among the files is dropped and said
-     * in the log: no task of this project is named by accident. One a
-     * routine filed there stays one it filed (db `routineFindings`). Answers
+     * in the log: no task of this project is named by accident. One filed
+     * there from a program's output stays so (db `routineFindings`). Answers
      * each old id → its new id.
      */
     async adopt(

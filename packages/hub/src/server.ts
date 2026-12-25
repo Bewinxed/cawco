@@ -10970,11 +10970,12 @@ export const createServer = (
         );
       },
       // A cause's task, and a hub comment on it, as the hub writes them.
-      fileTask: async (projectId, draft) => {
+      fileTask: async (projectId, draft, fingerprint) => {
         const made = await tasks.create(
           projectId,
           draft,
-          hubActor("fleet watch filed a cause")
+          hubActor("fleet watch filed a cause"),
+          fingerprint
         );
         return made instanceof ElysiaStatus
           ? made.response.detail

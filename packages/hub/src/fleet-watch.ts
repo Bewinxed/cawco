@@ -436,7 +436,7 @@ export interface FleetWatchDeps {
   endRun: (itemId: string, headline: string) => void;
   /** Usability feedback (usability-feedback.ts): whether the person allows it, and a cause filed on CawCo's repository through it. */
   feedback: Pick<UsabilityFeedback, "fileCause" | "on">;
-  /** A task filed by the hub (tasks.ts `create`): its id and title, or why it was not. */
+  /** A cause's task filed by the hub, recorded under its fingerprint as filed from its sessions' output, which no tracker is sent (tasks.ts `create`): its id and title, or why it was not. */
   fileTask: (
     projectId: string,
     draft: {
@@ -444,7 +444,8 @@ export interface FleetWatchDeps {
       fields: Record<string, string>;
       labels: string[];
       title: string;
-    }
+    },
+    fingerprint: string
   ) => Promise<{ id: string; title: string } | string>;
   /** The refusals a session was sent by a CawCo tool (usability-feedback.ts `heardOf`), which name an error's identity. */
   heard: (instanceId: string, tool: string) => readonly HeardRefusal[];
@@ -1566,22 +1567,26 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     }
     const sessions = db.fleetWatch.hitsOf(ref);
     deps
-      .fileTask(projectId, {
-        title: decided.title || causeWords.name(cause.signal, cause.tool),
-        description: [
-          decided.finding ?? "",
-          `Fleet watch's sessions on it:\n${sessions
-            .map(
-              (hit) =>
-                `- ${sessionLink(hit.instanceId, rowOf(hit.instanceId) ? deps.name(rowOf(hit.instanceId) as InstanceRow) : hit.instanceId)} (${hit.harness}): ${hit.line}`
-            )
-            .join("\n")}`,
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
-        labels: [FLEET_WATCH_LABEL],
-        fields: { [CAUSE_FINGERPRINT_FIELD]: ref.fingerprint },
-      })
+      .fileTask(
+        projectId,
+        {
+          title: decided.title || causeWords.name(cause.signal, cause.tool),
+          description: [
+            decided.finding ?? "",
+            `Fleet watch's sessions on it:\n${sessions
+              .map(
+                (hit) =>
+                  `- ${sessionLink(hit.instanceId, rowOf(hit.instanceId) ? deps.name(rowOf(hit.instanceId) as InstanceRow) : hit.instanceId)} (${hit.harness}): ${hit.line}`
+              )
+              .join("\n")}`,
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+          labels: [FLEET_WATCH_LABEL],
+          fields: { [CAUSE_FINGERPRINT_FIELD]: ref.fingerprint },
+        },
+        ref.fingerprint
+      )
       .then((task) => {
         if (typeof task === "string") {
           log(undefined, ref.fingerprint, `its task was not filed: ${task}`);
