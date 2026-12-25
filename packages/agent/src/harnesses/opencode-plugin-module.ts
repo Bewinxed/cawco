@@ -15,7 +15,8 @@
  * naming it. It carries every duty 1.x's bridge plugin had, on 2.0's hooks
  * (opencode.ai/v2/docs/build/plugins/migrate-v1):
  *
- * - `ctx.tool.hook("execute.before")`: the workspace judge, the fleet's
+ * - `ctx.tool.hook("execute.before")`: OpenCode's own session tools held to
+ *   the session that calls them, the workspace judge, the fleet's
  *   PreToolUse command hooks (the agent's fleet-harness-set.ts, run as its
  *   fleet-hook-run.ts runs them for pi), and the session credential stamped
  *   into each `cawco_*` MCP call (`__cawco`). It runs for
@@ -1687,6 +1688,32 @@ const refused = (error: unknown): { content: unknown; isError: true } => ({
   isError: true,
 });
 
+/** OpenCode's tools that act on a session (`opencode.session.*`), by the id its tools have (its core tool/runtime.ts `effectiveName`). */
+const SESSION_TOOLS = "opencode_session_";
+
+/**
+ * Refuses a call of OpenCode's session tools that names a session other than
+ * the one making it: a server holds every session of the machine on one
+ * account, and each of those tools takes any of them by its id. The tools
+ * that only ever reach another session are denied by the server's policy
+ * (opencode.ts `CROSS_SESSION_TOOLS`); `move` and `rename` act on the
+ * session itself when they name none. A call the model makes outside a
+ * program may name the tool by its path in one (`opencode.session.move`),
+ * which OpenCode runs all the same.
+ */
+const ownSessionOnly = (event: BeforeEvent): void => {
+  if (
+    event.tool.replaceAll(".", "_").startsWith(SESSION_TOOLS) &&
+    isRecord(event.input) &&
+    event.input.sessionID !== undefined &&
+    event.input.sessionID !== event.sessionID
+  ) {
+    throw new Error(
+      `cawco: ${event.tool} was refused: it names another session, and a session here moves or renames only itself. Leave sessionID out to act on this one.`
+    );
+  }
+};
+
 // The judge, the stamp and the fleet's PreToolUse hooks on a call: what it is
 // to run with. A throw refuses it.
 const checkCall = async (
@@ -1695,6 +1722,7 @@ const checkCall = async (
   event: BeforeEvent,
   key: string
 ): Promise<unknown> => {
+  ownSessionOnly(event);
   const stamped = await admit(here, state, event);
   // The fleet's PreToolUse hooks, on a call the judge let through: a
   // block refuses it.
