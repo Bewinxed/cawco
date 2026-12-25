@@ -17,7 +17,7 @@ export const Approved = {
 };
 ```
 
-`play` runs on the start story's live instance. `update(next)` changes its props in place, never a re-mount, so the component's own enter and leave motion plays (Svelte's `transition:`, a CSS transition on a class, a WAAPI call). `userEvent` dispatches real pointer and key events (`click`, `hover`, `unhover`, `type`, `keyboard`, `tab`, `wait(ms)`); `canvas` finds elements by words and roles (`getByText`, `getByRole(role, { name })`, `getByTestId`). A play runs at most 6 s; its motion is waited on for 3 s more.
+`play` runs on the start story's live instance. `update(next)` changes its props in place, never a re-mount, so the component's own enter and leave motion plays (Svelte's `transition:`, a CSS transition on a class, a WAAPI call). `userEvent` dispatches real pointer and key events (`click`, `hover`, `unhover`, `type`, `keyboard`, `tab`, `wait(ms)`); `canvas` finds elements by words and roles (`getByText`, `getByRole(role, { name })`, `getByTestId`). A play's own `document` and `window` are the drawing's. End each search in a press or a throw that names what was missing, so a state no press reached reads as failed; a press on a disabled control throws by itself. A play runs at most 6 s; its motion is waited on for 3 s more.
 
 From a live story (SKILL.md, step 3) the `play` makes the person's press in place of `update`, and the fixture's mock answers it: `await userEvent.click(canvas.getByRole("button", { name: "Approve" }))`.
 

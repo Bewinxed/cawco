@@ -15,9 +15,14 @@ export const PANEL_ARGS = {
   refusedKind: null,
 } as const;
 
-/** Feeds the machines and the accounts through their stores' writers, the story's own. */
+/** Stands the story on a hub that is there, its own, or every change is held; then feeds the machines and the accounts through their stores' writers. */
 export async function seedStores(): Promise<void> {
-  const { seedCawSettings } = await import("../caw-settings.fixtures.svelte");
+  const [{ standHub }, { seedCawSettings }] = await Promise.all([
+    import("../../hub/hub-fixture"),
+    import("../caw-settings.fixtures.svelte"),
+  ]);
+  // Its board, which holds no machine, comes before what the story feeds.
+  await standHub({});
   seedCawSettings();
 }
 
@@ -33,28 +38,27 @@ interface Play {
 
 /** Longer than a popover's grow. */
 const SETTLED_MS = 900;
-const CANCEL = /^cancel$/iu;
 
 /** Flips his switch off with what he started running: the confirm grows out of it. */
 export async function askOff({ userEvent }: Play): Promise<void> {
   await userEvent.wait(SETTLED_MS);
   // His switch, in the hero's glass (CawLeadSwitch marks it).
   const flip = document.querySelector("[data-caw-lead-switch]");
-  if (flip) {
-    await userEvent.click(flip);
+  if (!flip) {
+    throw new Error("Caw's switch was never drawn");
   }
+  await userEvent.click(flip);
   await userEvent.wait(SETTLED_MS);
 }
 
 /** Asks him off, then Cancel: the confirm shrinks back into the switch. */
 export async function askOffThenCancel(play: Play): Promise<void> {
   await askOff(play);
-  // The confirm stands in the page's floating layer, out of the frame.
-  const cancel = [...document.querySelectorAll("[data-ns-pop] button")].find(
-    (button) => CANCEL.test(button.textContent?.trim() ?? "")
-  );
-  if (cancel) {
-    await play.userEvent.click(cancel);
+  // The confirm stands in the page's floating layer, out of the frame (StopTray marks its Cancel).
+  const cancel = document.querySelector("[data-stop-cancel]");
+  if (!cancel) {
+    throw new Error("the Caw-off confirm never opened: no Cancel in it");
   }
+  await play.userEvent.click(cancel);
   await play.userEvent.wait(SETTLED_MS);
 }

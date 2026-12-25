@@ -41,15 +41,31 @@ interface Press {
   back?: boolean;
   /** How long it holds still before it moves, ms. */
   still: number;
-  /** How far down it slides; where it lifts, unless `back`. */
-  to: number;
+  /** How far down it slides, px, or onto which conversation in the list; where it lifts, unless `back`. */
+  to: number | RegExp;
 }
+
+/** Two conversations lower down the bar's list, in other projects than the one in front. */
+const INVOICE = /Invoice PDF totals/u;
+const LISBON = /Book flights for the Lisbon offsite/u;
+
+/** The middle of the list's row that names `conversation`, once the list hangs from the bar. */
+const rowAt = (conversation: RegExp): number => {
+  const row = [...document.querySelectorAll("[data-switch-row]")].find((one) =>
+    conversation.test(one.textContent ?? "")
+  );
+  if (!row) {
+    throw new Error(`no ${conversation} in the bar's list`);
+  }
+  const box = row.getBoundingClientRect();
+  return box.top + box.height / 2;
+};
 
 /** A finger's press, its moves and its lift on the bar, as a touch screen sends them. */
 async function press({ userEvent }: Play, how: Press): Promise<void> {
   const bar = document.querySelector<HTMLElement>("[data-session-tabs]");
   if (!bar) {
-    return;
+    throw new Error("the tab bar was never drawn");
   }
   // The story's own mount settled first, the bar's list built at its idle
   // moment: its frames are the page's, not the hold's.
@@ -80,12 +96,15 @@ async function press({ userEvent }: Play, how: Press): Promise<void> {
     );
   send("pointerdown", y);
   await userEvent.wait(how.still);
-  for (let py = y; py <= how.to; py += 20) {
+  const to = typeof how.to === "number" ? how.to : rowAt(how.to);
+  for (let py = y; py <= to; py += 20) {
     send("pointermove", py);
     await userEvent.wait(16);
   }
   await userEvent.wait(200);
-  const lift = how.back ? y : how.to;
+  // Read again where it lifts: the list may still have been coming down.
+  const lowest = typeof how.to === "number" ? to : rowAt(how.to);
+  const lift = how.back ? y : lowest;
   send("pointermove", lift);
   send("pointerup", lift);
   await userEvent.wait(400);
@@ -100,7 +119,8 @@ const onSecondTab = (bar: DOMRect) => ({
 export const SlideFromTab = {
   from: "Bar",
   args: { listed: false },
-  play: (play: Play) => press(play, { at: onSecondTab, still: 450, to: 560 }),
+  play: (play: Play) =>
+    press(play, { at: onSecondTab, still: 450, to: LISBON }),
 };
 
 /** I hold the second tab, slide into the list, and slide back onto the bar before I let go. */
@@ -115,7 +135,8 @@ export const SlideAndBack = {
 export const SlideAfterMenu = {
   from: "Bar",
   args: { listed: false },
-  play: (play: Play) => press(play, { at: onSecondTab, still: 900, to: 400 }),
+  play: (play: Play) =>
+    press(play, { at: onSecondTab, still: 900, to: INVOICE }),
 };
 
 /** I hold the bar's room beside the tab and rest: the list stands out for taps. */

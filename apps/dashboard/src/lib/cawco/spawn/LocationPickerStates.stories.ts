@@ -121,9 +121,10 @@ export const SearchingOwners = {
   play: async (play: Play) => {
     await openMore(play);
     const search = document.querySelector(`[aria-label="${SEARCH}"]`);
-    if (search) {
-      await play.userEvent.type(search, "har");
+    if (!search) {
+      throw new Error(`no ${SEARCH} field in the open list`);
     }
+    await play.userEvent.type(search, "har");
     await play.userEvent.wait(SETTLED_MS);
   },
 };
@@ -136,9 +137,10 @@ export const OwnerFromList = {
     const row = document.querySelector(
       `[role="option"][data-value="${HARBOUR}"]`
     );
-    if (row) {
-      await play.userEvent.click(row);
+    if (!row) {
+      throw new Error(`no ${HARBOUR} row in the open list`);
     }
+    await play.userEvent.click(row);
     await play.userEvent.wait(SETTLED_MS);
   },
 };

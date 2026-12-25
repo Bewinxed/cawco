@@ -25,7 +25,11 @@
  */
 import { isA } from "@cawco/core/realm";
 import { MEASURE_INPUT, type MeasureInput } from "@cawco/core/stage-measure";
-import { elementSaid, type UserEvent } from "@cawco/core/stage-play";
+import {
+  elementSaid,
+  refuseDisabled,
+  type UserEvent,
+} from "@cawco/core/stage-play";
 import { measureWords } from "@cawco/core/words/stage-measure";
 import { framesOf, rectOf } from "@cawco/preview/overlay/frames";
 import { harnessWork } from "./harness";
@@ -155,6 +159,7 @@ export function realUserEvent(reveal: (el: Element) => void): RealUser {
       await nextFrame();
     },
     async click(el) {
+      refuseDisabled(el);
       const point = await pointOn(el);
       if (tapped()) {
         await send({ by: "tap", ...point });
