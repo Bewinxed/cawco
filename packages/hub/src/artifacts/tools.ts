@@ -307,7 +307,7 @@ export const artifactCreate = {
       .boolean()
       .optional()
       .describe(
-        'true: made for a block of your reply, a page or design that Preview("<name>") shows there (inline-block skill), the panel left as it is. Use it for what reads whole in the reply\'s column the presence line names, or across its full width in a block sized "full"; anything wider opens in the panel.'
+        'true: made for a block of your reply, where Preview("<name>") shows it (inline-block skill), the panel left as it is: a design, or a mockup of your own (component with `html`, or `directions` to pick between). Use it for what reads whole in the reply\'s column the presence line names, or across its full width in a block sized "full"; anything wider opens in the panel.'
       ),
   },
 };
