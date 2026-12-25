@@ -898,8 +898,8 @@ class CodexSession implements HarnessSession {
    * answered without Codex's own ask (the hub gates them); each fleet server
    * it starts with, through its MCP gate, asked about as the session's mode
    * says, without the tools the session is denied; its hook; a clean session's
-   * reads of project instructions and skills off (C-o); Codex's subagents
-   * and its goals off where the session's denials name them.
+   * reads of project instructions and skills off (C-o); what the session's
+   * denials switch off ({@link codexDenials}).
    */
   #threadConfig(
     spec: SpawnPayload,
@@ -934,7 +934,10 @@ class CodexSession implements HarnessSession {
           }
         : {}),
       ...(denied.subagents ? { agents: { enabled: false } } : {}),
-      ...(denied.goals ? { features: { goals: false } } : {}),
+      features: {
+        ...(denied.goals ? { goals: false } : {}),
+        ...(denied.shell ? { shell_tool: false } : {}),
+      },
       ...(denied.webSearch ? { web_search: "disabled" } : {}),
     };
   }
@@ -2175,42 +2178,30 @@ const instructionsOf = async (
 };
 
 /**
- * A spawn's denied tools as Codex is held to them, by its descriptor's names
- * (core delegate-types.ts `deniedToolsOn`): its subagents off (`agents.enabled
- * = false`, C-z), its goals off (`features.goals = false`, C-tools), its
- * hosted web search off (`web_search = "disabled"`),
- * CawCo's tools named one by one off on CawCo's server (`disabled_tools`).
- * Its question tool answers nothing outside its plan collaboration mode,
- * which CawCo never starts (C-h). What none of these holds back (its shell,
- * its edits) is `unheld`: a spawn that names one is refused, never started
- * with a denial nothing keeps.
+ * What a spawn's denied tools switch off in its thread's config, by its
+ * descriptor's names (core delegate-types.ts `deniedToolsOn`), so the model
+ * is never offered them: its shell (`features.shell_tool = false`), its
+ * subagents (`agents.enabled = false`, C-z), its goals (`features.goals =
+ * false`, C-tools), its hosted web search (`web_search = "disabled"`), and
+ * CawCo's tools named one by one on CawCo's server (`disabled_tools`). Its
+ * question tool answers nothing outside its plan collaboration mode, which
+ * CawCo never starts (C-h). Every one Codex calls, its edits among them,
+ * which no switch turns off, its hook refuses besides (codex-hook.ts).
  */
 const codexDenials = (spec: Pick<SpawnPayload, "denyTools">) => {
   const { tools } = deniedToolsOn("codex", spec.denyTools ?? []);
-  const subagents: readonly string[] = CODEX.nativeTools.subagents;
-  const goals: readonly string[] = CODEX.nativeTools.todos;
-  const questions: readonly string[] = CODEX.nativeTools.questions;
-  const search: readonly string[] = CODEX.tools.search;
-  const cawcoTools = tools.flatMap((tool) => {
-    // CawCo's own server's tools as Codex names them (C-d).
-    const named = cawcoToolOf(tool, "codex");
-    return named && named !== "*" ? [named] : [];
-  });
+  const names = (own: readonly string[]) =>
+    tools.some((tool) => own.includes(tool));
   return {
-    subagents: tools.some((tool) => subagents.includes(tool)),
-    goals: tools.some((tool) => goals.includes(tool)),
-    webSearch: tools.some((tool) => search.includes(tool)),
-    cawcoTools,
-    unheld: tools.filter(
-      (tool) =>
-        !(
-          subagents.includes(tool) ||
-          goals.includes(tool) ||
-          questions.includes(tool) ||
-          search.includes(tool) ||
-          tool.startsWith("mcp__")
-        )
-    ),
+    shell: names(CODEX.tools.shell),
+    subagents: names(CODEX.nativeTools.subagents),
+    goals: names(CODEX.nativeTools.todos),
+    webSearch: names(CODEX.tools.search),
+    cawcoTools: tools.flatMap((tool) => {
+      // CawCo's own server's tools as Codex names them (C-d).
+      const named = cawcoToolOf(tool, "codex");
+      return named && named !== "*" ? [named] : [];
+    }),
   };
 };
 
@@ -2317,12 +2308,6 @@ export const spawnCodex = async (
   const accountId = spec.accountDir?.accountId;
   if (!accountId) {
     throw new Error(CODEX_NEEDS_ACCOUNT);
-  }
-  const { unheld } = codexDenials(spec);
-  if (unheld.length > 0) {
-    throw new Error(
-      `Codex can't deny ${unheld.map((tool) => `“${tool}”`).join(", ")} yet: CawCo holds back its subagents, its goals, its web search and CawCo's own tools alone. Start it on another harness, or without that denial. Nothing was started.`
-    );
   }
   const codex = await codexToStart();
   const instructions = await instructionsOf(spec, ctx.cwd);
