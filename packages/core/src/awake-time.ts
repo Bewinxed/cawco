@@ -8,6 +8,13 @@
  * (macOS's stops, Linux's CLOCK_BOOTTIME does not), since it reads only the
  * wall clock between two runs of this process.
  *
+ * A clock set back is read too: a machine that started on a wrong clock and
+ * then heard the right time moves it by seconds or by hours. Lengths between
+ * two {@link AwakeTime.awakeNow} go on through it, and a reader that keeps a
+ * moment of the wall clock moves it back by {@link AwakeTime.setBackMs}. One
+ * set forward reads as a sleep: nothing here can tell the two apart, and
+ * both are time no one should be judged by.
+ *
  * Users: an update's trial (cli binary-apply.ts `TrialWatch`), whose deadline
  * and confirming hold count awake time only. On 2026-11-07 the owner's Mac
  * idle-slept seconds into five trials in a row; each deadline passed asleep,
@@ -25,6 +32,7 @@ export class AwakeTime {
   readonly #now: () => number;
   #last: number;
   #sleptMs = 0;
+  #setBackMs = 0;
   #timer: ReturnType<typeof setInterval> | undefined;
 
   /** `now`: the wall clock, a spec's own in place of `Date.now`. */
@@ -50,11 +58,14 @@ export class AwakeTime {
    * wall clock moved past a beat, when that is {@link SLEEP_LATE_MS} or more;
    * its length, or 0. Called by the beat, and by a reader that must know
    * before it acts on an answer that came in just after a wake; a reader
-   * keeps its own mark of `sleptMs`, since the beat may read it first.
+   * keeps its own mark of `sleptMs`, since the beat may read it first. A
+   * clock found behind the last look was set back, by that much at least
+   * ({@link setBackMs}).
    */
   look(): number {
     const now = this.#now();
     const late = now - this.#last - BEAT_MS;
+    this.#setBackMs += Math.max(0, this.#last - now);
     this.#last = now;
     if (late < SLEEP_LATE_MS) {
       return 0;
@@ -68,9 +79,14 @@ export class AwakeTime {
     return this.#sleptMs;
   }
 
-  /** The wall clock with every sleep read so far taken out: a length between two of these is awake time. */
+  /** How far the wall clock was set back, in all, since this clock was made. */
+  get setBackMs(): number {
+    return this.#setBackMs;
+  }
+
+  /** The wall clock with every sleep read so far taken out, and all it was set back put on again: a length between two of these is awake time. */
   awakeNow(): number {
-    return this.#now() - this.#sleptMs;
+    return this.#now() - this.#sleptMs + this.#setBackMs;
   }
 
   /** The wall clock this reads. */

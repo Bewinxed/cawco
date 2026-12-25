@@ -267,7 +267,7 @@ export async function probeHealth(options: {
     : agent;
 }
 
-/** On the hub's machine: the hub on `version`, started after `sinceMs`, and the dashboard answering. */
+/** On the hub's machine: the hub on `version` and the dashboard, both answering and started after `sinceMs`. */
 async function probeHubMachine(
   installation: Pick<BinaryInstallation, "dashboardUrl" | "hubUrl">,
   version: string,
@@ -310,7 +310,7 @@ async function probeHubMachine(
   }
   const dashboard = await askDashboard(
     installation.dashboardUrl,
-    async (response) => {
+    async (response): Promise<Starts> => {
       await response.body?.cancel();
       const said = Number(response.headers.get(DASHBOARD_STARTED_HEADER));
       return said > 0 ? { dashboard: said } : {};
@@ -327,15 +327,26 @@ async function probeHubMachine(
         `the dashboard does not answer (${dashboard.said})`
       );
     case "answered":
-      return dashboard.value
-        ? healthy({ ...up, ...dashboard.value })
-        : own(
-            "dashboard",
-            `the dashboard does not answer ok (${dashboard.said})`
-          );
+      break;
     default:
       unhandled("read", dashboard);
   }
+  if (!dashboard.value) {
+    return own(
+      "dashboard",
+      `the dashboard does not answer ok (${dashboard.said})`
+    );
+  }
+  // One from before the swap answers until its restart comes: healthy on it,
+  // the hold would begin and the update's own restart break it.
+  const started = dashboard.value.dashboard;
+  if (started !== undefined && started <= sinceMs) {
+    return own(
+      "dashboard",
+      `the dashboard has not started again since the swap (started ${started}; ${dashboard.said})`
+    );
+  }
+  return healthy({ ...up, ...dashboard.value });
 }
 
 /** This machine's agent, online on `version`, started after `agentSince`, and (when asked) holding its keeper. */
