@@ -247,6 +247,10 @@ export const createUiMocksMoments = ({
       }
     },
 
+    /** Whether the hub has a repository for the mock files of the tree `id`: one in a project has. */
+    kept: (id: string): boolean =>
+      Boolean(db.workItemsIn(id)[0]?.projectId ?? placeSession(id)?.projectId),
+
     /** A stage is about to draw from the tree `id`: a checkout has its mock files first. Never fails it. */
     beforeStage: async (id: string): Promise<void> => {
       const row =

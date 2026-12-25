@@ -3910,7 +3910,7 @@ const startDaemon = (rediscover = false) =>
               ref,
               String(named.file),
               named.files,
-              named.opening === true
+              named.opening === true ? { kept: named.kept === true } : undefined
             ),
       stageLane("ensure")
     );
