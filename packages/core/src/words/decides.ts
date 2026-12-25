@@ -163,6 +163,10 @@ export const decidesWords = {
       ? "Recorded from the person's comment on this page:"
       : "Recorded from the person's message:",
 
+  // ── An answer in his own words, with no pick (a card's Other) ─────────
+  /** What agents read before those words, which follow quoted (log.md's `> ` lines, artifact_read's verbatim). */
+  inOwnWords: "answered in his own words, no pick:",
+
   // ── Settling ────────────────────────────────────────────────────────────
   /** Why `settle` is refused on a card the person decides. */
   settleYours: (kind: string, here: string) =>

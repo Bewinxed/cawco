@@ -14375,7 +14375,8 @@ export const createServer = (
             },
           },
           // Pages sent before a Send decided them are decided once, from
-          // their sent picks; then each record's picks are dated once.
+          // their sent picks; then each record's picks are dated once, and
+          // its answers in his own words marked as answers once.
           {
             name: "decisions sent",
             run: () => {
@@ -14383,7 +14384,8 @@ export const createServer = (
                 detach(
                   decisions
                     .decideSent(project.id)
-                    .then(() => decisions.datePicksOnce(project.id)),
+                    .then(() => decisions.datePicksOnce(project.id))
+                    .then(() => decisions.ownWordsOnce(project.id)),
                   "sent pages decided"
                 );
               }

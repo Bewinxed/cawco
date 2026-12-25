@@ -21,6 +21,7 @@ import type {
   PageError,
 } from "@cawco/core/stage";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
+import { decidesWords } from "@cawco/core/words/decides";
 import {
   decidedByLine,
   recordedFromLead,
@@ -217,7 +218,7 @@ const answerLine = (answer: DecisionAnswer, now: number): string => {
     case "cleared":
       return `- ${asked}: picked, then cleared ${ago(answer.at, now)}${earlier}; nothing picked now${note}`;
     case "words":
-      return `- ${asked}: answered in his own words, no pick: ${verbatim(answer.note)} ${ago(answer.at, now)}${earlier}`;
+      return `- ${asked}: ${decidesWords.inOwnWords} ${verbatim(answer.note)} ${ago(answer.at, now)}${earlier}`;
     case "dismissed":
       return `- ${asked}: dismissed without a pick ${ago(answer.at, now)}${earlier}${answer.note ? `, saying ${verbatim(answer.note)}` : ", with no words"}`;
     case "gone":
@@ -244,7 +245,7 @@ const valueLines = (read: ArtifactRead, now: number): string[] => {
         ...(entry.note
           ? [
               entry.ownWords
-                ? `answered in his own words, no pick: ${verbatim(entry.note)}`
+                ? `${decidesWords.inOwnWords} ${verbatim(entry.note)}`
                 : `note ${verbatim(entry.note)}`,
             ]
           : []),

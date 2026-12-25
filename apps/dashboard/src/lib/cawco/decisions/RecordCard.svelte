@@ -6,13 +6,14 @@
    * picked on, nothing restated in a block of its own (the decided record's
    * design). Top to bottom, each part only when it has something: the
    * mockup's still in the chosen state, the question, the chosen option as
-   * the kit's picked chip with its line (or `Left open`), the dials, the
-   * person's note led by their own mark, the tasks it made (each opening its
+   * the kit's picked chip with its line, or Other's with the words written
+   * there (or `Left open`), the dials, the person's note led by their own mark, the tasks it made (each opening its
    * sheet in place), and a fold with the options turned down, the card's why
    * and the writer's Recommended mark. Nothing shows a card, option or page
    * id.
    */
   import { decisionsWords as words } from "@cawco/core/words/decisions";
+  import { parkedWords } from "@cawco/core/words/parked";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
@@ -106,6 +107,24 @@
           {/if}
         </p>
       {/each}
+    {:else if card.ownWords}
+      <!-- As the page drew it: Other, the card's last option, and what was
+           written on its line. -->
+      <p
+        data-slot="chosen"
+        class="flex max-w-full min-w-0 flex-wrap items-center gap-x-items gap-y-inside"
+      >
+        <span data-slot="sel" class={chipVariants()} data-chosen>
+          {#if card.options.length < 9}<Kbd data-box look="keycap"
+              >{card.options.length + 1}</Kbd
+            >{/if}<span data-slot="record-card-label">{parkedWords.other}</span>
+        </span>
+        <span
+          data-slot="own-words"
+          class="type-body min-w-0 wrap-anywhere whitespace-pre-wrap text-tx"
+          dir="auto">{card.note}</span
+        >
+      </p>
     {:else}
       <p data-slot="open-card" class="type-label max-w-full text-tx-2">
         {words.leftOpen}
@@ -118,7 +137,7 @@
         {/each}
       </Facts>
     {/if}
-    {#if card.note}
+    {#if card.note && !card.ownWords}
       <p
         data-slot="note"
         class="mark-line type-body flex w-full items-start gap-items text-tx"
