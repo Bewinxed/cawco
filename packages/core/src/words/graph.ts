@@ -407,6 +407,9 @@ export const graphWords = {
   /** A Preview's story names a crop (`parameters.crop`) that nothing it draws matches, said in its Preview's place: the selectors, as written. */
   cropFoundNothing: (story: string, selectors: readonly string[]) =>
     `its story ${story} crops to ${selectors.join(", ")}, which it doesn't draw.`,
+  /** A story whose crop names part of a floating layer that no cut can hold (it stands on the window, or hides once the cut takes its anchor away), said under the drawing, which stands whole. */
+  cropNotHeld: (selectors: readonly string[]) =>
+    `Shown whole: ${selectors.join(", ")} is in a floating layer that can't be cropped to.`,
   /** A Preview's story threw, as it mounted or since: `said` its error's first line, quoted; none where it said nothing. */
   storyThrew: (story: string, said: string) =>
     `its story ${story} threw${said ? `: ${said}` : "."}`,

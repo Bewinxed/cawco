@@ -43,7 +43,6 @@ import {
 } from "./body";
 import { holdFocus } from "./held-focus";
 import { holdPageScroll } from "./held-scroll";
-import { cropHeld } from "./ink";
 import { keepShell, standsOverPage } from "./layers";
 import { type MountedStory, type MountStory, StoryRefused } from "./mount";
 import { arriving, atEnd, SETTLE_MOST_MS } from "./page";
@@ -353,14 +352,16 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
   ]);
   dressPage(scheme, ground);
 
-  const uncut = () =>
-    drawn.filter(({ story }) => story.crop && !cropHeld(story.body));
-  const cut = Promise.withResolvers<void>();
+  /** The drawings whose crop has yet to find what it names. */
+  const uncut = new Set(drawn.filter(({ story }) => story.crop));
+  const cut = Promise.all(
+    [...uncut].map(async (one) => {
+      await one.story.crop?.found;
+      uncut.delete(one);
+    })
+  );
   const laid = new SizeWatch(() => {
     changes += 1;
-    if (uncut().length === 0) {
-      cut.resolve();
-    }
     told();
   });
   for (const { story } of drawn) {
@@ -375,15 +376,14 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
     document.body.getBoundingClientRect();
     await document.fonts.ready;
   });
-  if (uncut().length > 0) {
+  if (uncut.size > 0) {
     await Promise.race([
-      cut.promise,
-      inView.promise.then(() => readWithin(CROP_WAIT_MS, () => cut.promise)),
+      cut,
+      inView.promise.then(() => readWithin(CROP_WAIT_MS, () => cut)),
     ]);
-    const missing = uncut();
-    if (missing.length > 0) {
+    if (uncut.size > 0) {
       fail(
-        missing
+        [...uncut]
           .map(({ ref, story }) =>
             graphWords.cropFoundNothing(
               storyRefOf(ref).story,

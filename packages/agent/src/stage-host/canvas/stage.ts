@@ -545,7 +545,10 @@ function mountDrawing(
   // Its frame cut to the element its story names (ink.ts `holdCrop`).
   const { crop } = target.story;
   if (crop && !into.error) {
-    uncrops.set(drawing.body, holdCrop(drawing.frame, drawing.body, crop));
+    uncrops.set(
+      drawing.body,
+      holdCrop(drawing.frame, drawing.body, crop).release
+    );
   }
   // Its frame grown round the layers its story opens (layers.ts `holdLayers`).
   if (!into.error) {
