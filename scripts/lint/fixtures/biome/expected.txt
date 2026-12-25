@@ -189,3 +189,5 @@ framed-nodes-watch/packages/agent/src/stage-host/canvas/planted.ts:8:13 framed-n
 framed-nodes-watch/packages/agent/src/stage-host/canvas/planted.ts:9:16 framed-nodes-watch
 framed-nodes-watch/packages/agent/src/stage-host/canvas/planted.ts:10:17 framed-nodes-watch
 framed-nodes-watch/packages/preview/src/overlay/planted.ts:3:20 framed-nodes-watch
+tune-source-text/packages/agent/src/stage-host/tune/planted.ts:4:22 tune-source-text
+tune-source-text/packages/agent/src/stage-host/tune/write.ts:3:1 tune-source-text

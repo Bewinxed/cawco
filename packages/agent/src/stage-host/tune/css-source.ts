@@ -11,7 +11,7 @@
  * `:deep(…)` and `:slotted(…)` the file's alone.
  */
 
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -23,6 +23,7 @@ import {
 } from "@cawco/core/css-compare";
 import { parse as postcssParse } from "postcss";
 import { shorthandsOf } from "./tailwind";
+import { sourceText } from "./text";
 
 /** What Tune uses of a PostCSS node. */
 interface CssNode {
@@ -199,7 +200,7 @@ function computeSheetOrder(entry: string, seen: Set<string>): string[] {
     return [];
   }
   seen.add(entry);
-  const text = readFileSync(entry, "utf8").replace(BLOCK_COMMENT, "");
+  const text = sourceText(entry).replace(BLOCK_COMMENT, "");
   const imports = [...text.matchAll(RELATIVE_IMPORT)].flatMap(([, path]) =>
     path ? computeSheetOrder(resolve(dirname(entry), path), seen) : []
   );
@@ -294,7 +295,7 @@ export function declarationsOf(
 export function warmCssSheet(parse: CssParse, entry: string): void {
   for (const one of sheetOrder(entry)) {
     try {
-      const text = readFileSync(one, "utf8");
+      const text = sourceText(one);
       indexSheet(parse, one, text, 0);
     } catch {
       // Unreadable file: skipped during warm-up.

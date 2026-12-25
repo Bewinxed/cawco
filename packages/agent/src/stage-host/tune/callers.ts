@@ -7,7 +7,7 @@
  * module graph, which holds only what a page has loaded.
  */
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { TuneStamp } from "@cawco/core/stage-tune";
 import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
@@ -23,6 +23,7 @@ import {
   resolveExport,
   textOf,
 } from "./source";
+import { sourceText } from "./text";
 
 /** The folders no source is read from: installs, builds, tools' own; in CawCo's, the project's mock files are read ({@link walkFiles}). */
 export const SKIPPED: ReadonlySet<string> = new Set([
@@ -104,7 +105,7 @@ const textOfFile = (file: string): string => {
   if (had?.mtime === mtime) {
     return had.text;
   }
-  const text = readFileSync(file, "utf8");
+  const text = sourceText(file);
   kept.set(file, { mtime, text });
   return text;
 };

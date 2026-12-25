@@ -7,7 +7,6 @@
  * all of those style, each of which the page has as a rule of its own.
  */
 
-import { readFileSync } from "node:fs";
 import { sep } from "node:path";
 import type {
   TuneTaken,
@@ -25,6 +24,7 @@ import {
 } from "./css-source";
 import type { StyleBlock } from "./source";
 import { reaches, type Tailwind, writtenBy } from "./tailwind";
+import { sourceText } from "./text";
 
 const STYLED = /\.(?:svelte|vue|astro|css|pcss|postcss|scss|less)$/u;
 const SHEET = /\.(?:css|pcss|postcss)$/u;
@@ -49,7 +49,7 @@ const kept = new Map<string, Map<string, string[]>>();
 function appliedIn(file: string): string[] {
   let text: string;
   try {
-    text = readFileSync(file, "utf8");
+    text = sourceText(file);
   } catch {
     return [];
   }
