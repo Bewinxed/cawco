@@ -19,3 +19,6 @@ export const Beside = {};
 
 /** Alone in a card, the passkey's size. */
 export const Alone = { args: { size: "lg" } };
+
+/** A phone read it: the dots have gone into Caw's head. */
+export const Taken = { args: { size: "lg", taken: true } };

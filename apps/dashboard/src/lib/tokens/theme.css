@@ -852,6 +852,16 @@
   /* A skeleton's hand-over: the blur its content comes out of and it goes into (motion/curves `reveal`). */
   --skeleton-reveal-blur: 2px;
   --animate-fade-in: fade-in var(--duration-base) var(--ease-out) backwards;
+  /* The QR code's dots (ui/qr-code), a handful at a time: scattered, then
+     locked into place, its eyes last; and poured into the head once a phone
+     has read it. */
+  --animate-qr-arrive: qr-arrive calc(var(--duration-slow) * 2)
+    var(--ease-in-out) calc(var(--qr-turn) * var(--duration-slow)) backwards;
+  --animate-qr-eye: qr-eye var(--duration-slow) var(--ease-out)
+    calc(var(--duration-slow) * 2 + var(--qr-turn) * var(--duration-base))
+    backwards;
+  --animate-qr-pour: qr-pour var(--duration-slow) var(--ease-in-out)
+    calc(var(--qr-turn) * var(--duration-base)) both;
   @keyframes breath {
     50% {
       opacity: var(--breath-floor);
@@ -867,6 +877,31 @@
   @keyframes fade-in {
     from {
       opacity: 0;
+    }
+  }
+  @keyframes qr-arrive {
+    0% {
+      opacity: 0;
+      transform: translate(var(--qr-dx), var(--qr-dy));
+    }
+    40% {
+      opacity: 1;
+      transform: translate(calc(var(--qr-dy) * -0.5), calc(var(--qr-dx) * 0.5));
+    }
+  }
+  @keyframes qr-eye {
+    from {
+      opacity: 0;
+      scale: var(--pop-scale);
+    }
+  }
+  @keyframes qr-pour {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+      transform: scale(0.1);
     }
   }
 }

@@ -5,33 +5,26 @@
 import type { PasskeyStatusFrame } from "@cawco/core/browser";
 import { takePasskeyStatus } from "../stores/passkey-relay.svelte";
 import PasskeyQr from "./PasskeyQr.svelte";
-
-const key = "project:passkey-story" as const;
+import { frame, key, stand } from "./passkey-fixture";
 
 const told =
   (status: PasskeyStatusFrame["status"], scanningMachines?: string[]) =>
-  (): void =>
+  async (): Promise<void> => {
+    await stand();
     takePasskeyStatus({
       kind: "passkey_status",
       key,
       status,
       ...(scanningMachines ? { scanningMachines } : {}),
     });
+  };
 
 export default {
   title: "Browser/Passkey sign-in",
   component: PasskeyQr,
   args: {
     browserKey: key,
-    frame: {
-      kind: "passkey_qr",
-      key,
-      machineId: "nixbox",
-      raisedAt: Date.now(),
-      rpOrigin: "https://accounts.google.com",
-      fidoUri:
-        "FIDO:/0987654321098765432109876543210987654321098765432109876543210987654321098765432109876543210987654321098765432109876543210987654321098765432109876543210987654321098765",
-    },
+    frame,
   },
 };
 

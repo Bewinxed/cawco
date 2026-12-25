@@ -12,11 +12,13 @@
    */
   import type { BrowserKey, PasskeyQrFrame } from "@cawco/core/browser";
   import { isRecord } from "@cawco/core/is-record";
+  import { faviconUrl } from "@cawco/core/tool-presentation";
   import { passkeyWords } from "@cawco/core/words/browser";
   import { Button } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { QrCode } from "#lib/components/ui/qr-code/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
+  import { IconKey } from "#lib/icons.js";
   import { appear } from "#lib/platform/arrives.js";
   import { sendToHub } from "../hub/socket.svelte";
   import { dismissPasskeyQr } from "../stores/passkey-qr.svelte";
@@ -72,22 +74,29 @@
     return () => window.removeEventListener("message", onMessage);
   });
 
+  const site = $derived(frame.rpOrigin ? new URL(frame.rpOrigin) : undefined);
   const title = $derived(
-    frame.rpOrigin
-      ? passkeyWords.title(frame.rpOrigin.replace(/^https?:\/\//u, ""))
-      : passkeyWords.titleBare
+    site ? passkeyWords.title(site.host) : passkeyWords.titleBare
   );
+  /** The site's own icon, as the hub serves it. */
+  const icon = $derived(site && faviconUrl(site.hostname));
+  /** The icon that did not load. */
+  let broken = $state<string>();
 
   const relay = $derived(passkeyStatus(browserKey));
-  /** The phone is listened for, or is being met. */
-  const live = $derived(
-    relay?.status === "scanning" || relay?.status === "captured"
+  /** The one machine the line names. */
+  const machine = $derived(
+    relay?.scanningMachines?.length === 1
+      ? relay.scanningMachines[0]
+      : undefined
   );
+  /** The phone read the code, and the sign-in goes on there. */
+  const taken = $derived(relay?.status === "captured");
 
-  /** How the hub's relay of the phone's Bluetooth advert is going, in words. */
-  const relayLine = $derived.by(() => {
+  /** What to do now: scan, and near which machine; then finish on the phone; or what keeps it from being heard. */
+  const line = $derived.by(() => {
     if (!relay || relay.status === "ended") {
-      return null;
+      return passkeyWords.scan;
     }
     const machines = relay.scanningMachines ?? [];
     if (relay.status === "scanning") {
@@ -112,32 +121,60 @@
   <div
     class={elevatedVariants({
       look: "panel",
-      class: "flex w-full max-w-90 flex-col items-center gap-groups",
+      class: "flex w-full max-w-84 flex-col gap-groups",
     })}
     data-slot="passkey-qr-card"
   >
-    <div class="flex flex-col gap-inside text-center">
-      <h3 class="m-0 type-title text-balance wrap-anywhere text-tx">
-        {title}
+    <QrCode
+      label={passkeyWords.qrCode}
+      size="lg"
+      {taken}
+      value={frame.fidoUri}
+    />
+
+    <!-- One lead column for the site's icon and the live mark, one edge for the words. -->
+    <div class="flex flex-col gap-items">
+      <h3
+        class="mark-line m-0 flex items-start gap-items type-title wrap-anywhere text-tx"
+      >
+        <span class="mark-cell w-icon-20">
+          {#if icon && icon !== broken}
+            <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: onerror is an image-load callback: a site with no icon shows the key -->
+            <img
+              class="block size-icon-20 rounded-xs"
+              alt=""
+              onerror={() => {
+                broken = icon;
+              }}
+              src={icon}
+            />
+          {:else}
+            <IconKey class="size-icon-20 text-tx-2" />
+          {/if}
+        </span>
+        <span class="mark-text">{title}</span>
       </h3>
-      <p class="m-0 type-body text-tx-2">{passkeyWords.scan}</p>
-    </div>
-
-    <QrCode label={passkeyWords.qrCode} size="lg" value={frame.fidoUri} />
-
-    {#if relayLine}
       <p
-        class="mark-line m-0 flex items-start gap-items type-body text-tx"
+        class="mark-line m-0 flex items-start gap-items type-body text-tx-2"
         role="status"
       >
-        {#if live}
-          <span class="mark-cell"
-            ><Spinner aria-hidden="true" role="presentation" /></span
-          >
-        {/if}
-        <span class="mark-text text-center text-balance">{relayLine}</span>
+        <span class="mark-cell w-icon-20">
+          {#if taken}
+            <Spinner aria-hidden="true" role="presentation" />
+          {/if}
+        </span>
+        <!-- The machine's name whole on one line: a browser breaks after its
+             hyphens, and "Omars-" over "MacBook-Pro" reads as two names. -->
+        <span class="mark-text text-pretty"
+          >{#if machine && line.endsWith(machine)}{line.slice(
+              0,
+              -machine.length
+            )}<span class="inline-block max-w-full wrap-anywhere"
+              >{machine}</span
+            >{:else}{line}{/if}</span
+        >
       </p>
-    {/if}
+    </div>
 
     <Button
       label={passkeyWords.hide}
