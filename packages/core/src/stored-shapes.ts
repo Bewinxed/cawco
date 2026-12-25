@@ -6771,6 +6771,7 @@ const FormShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       name: z.union([FormNameShape.unwrap(), z.literal("custom")]),
+      only: z.literal(true).optional(),
       width: z.number(),
     }),
     "Form",

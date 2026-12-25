@@ -64,6 +64,8 @@ interface GraphState {
   moveOnly: boolean;
   name: string;
   note: string | null;
+  /** Its story stands at its width alone (core `Form.only`). */
+  only: boolean;
   /** Its story has a `play`: the move into it is acted, not only drawn. */
   play: boolean;
   /** The stories under it at its width. */
@@ -131,6 +133,7 @@ function stateOf(
     note: story.label,
     machine,
     line: story.line,
+    only: story.form?.only === true,
     width: story.form?.width ?? null,
     failure: story.tags.includes("failure"),
     from: story.from && names.has(story.from) ? story.from : null,

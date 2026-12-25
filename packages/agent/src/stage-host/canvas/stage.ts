@@ -174,6 +174,7 @@ import {
   grownBy,
   type Holding,
   holdLayers,
+  inTopLayer,
   type LayersHeld,
   layersOf,
   layersOnPage,
@@ -258,6 +259,17 @@ const IDLE_MOST_MS = 2000;
 const GUTTER = "--spacing-groups";
 /** The least a drawing is scaled in a phone's pane to stand its subject whole: at half its size a 15 px word still reads on a phone's screen; past it, the rest is a pan away. Ours. */
 const SUBJECT_LEAST = 0.5;
+/** The most of a drawing's width a layer of it takes and is still something open on it, not the screen itself. Ours. */
+const LAYER_MOST = 0.8;
+/** How far an open layer moves in the drawing before the page goes after it, px at 1:1: past what a scale's rounding moves it. Ours. */
+const SUBJECT_STRAYS = 8;
+/** What says a pointer came or went, which a mouse at rest does neither; its moves stay the drawing's, for what it drags. */
+const COMES_AND_GOES = [
+  "pointerenter",
+  "pointerleave",
+  "pointerout",
+  "pointerover",
+] as const;
 /** The gutter the page keeps beside the drawing now (page-style.ts): {@link GUTTER}'s, or less where the window lacks the room. */
 const STAGE_GUTTER_VAR = "--stage-gutter";
 /** The drawing's ground, which the page paints round it (page-style.ts). */
@@ -767,6 +779,27 @@ export function bootStage(
     },
     () => undefined
   );
+  // A state that needs a desk is shown on a phone as a mouse left it (`Form.only`): a finger that scrolls it or taps in it takes that mouse nowhere, so the card it opened stays.
+  const heldFromFinger = (event: PointerEvent) => {
+    if (
+      event.isTrusted &&
+      event.pointerType === "touch" &&
+      live?.story.form?.only
+    ) {
+      event.stopImmediatePropagation();
+    }
+  };
+  page.ready.then(
+    ({ win }) => {
+      for (const goes of COMES_AND_GOES) {
+        win.addEventListener(goes, heldFromFinger, {
+          capture: true,
+          passive: true,
+        });
+      }
+    },
+    () => undefined
+  );
   /** Compare's rings: outside each element's box on its own shape, in a layer of the stage's own over both drawings, taking no press. */
   const rings = document.createElement("div");
   rings.className = "cawco-stage-rings";
@@ -1156,6 +1189,7 @@ export function bootStage(
     },
     // It draws wider or narrower: what its frame stands at is read again.
     measured: () => {
+      subjectMoved();
       if (layerHolds.get(drawing)?.wide() !== widthRead) {
         layoutSoon();
       }
@@ -2061,11 +2095,74 @@ export function bootStage(
       return all;
     }
     const onSubject = (across - 2 * tokenPx(GUTTER)) / subject.wide;
-    return Math.max(all, Math.min(1, Math.max(SUBJECT_LEAST, onSubject)));
+    const most = Math.max(SUBJECT_LEAST, Math.min(1, onSubject));
+    // To a whole pixel of the page: scaled between two, a window 900 px wide stood at 899.8, and the drawing took its narrower layout.
+    return Math.max(all, Math.floor(drawn * most) / drawn);
   }
 
-  /** How wide the drawing's words and controls stand together at 1:1, px, as read for the state and the width it is laid out at; null until read. */
-  let subject: { on: Live; slot: number; wide: number } | null = null;
+  /** The drawing's subject as read for the state and the width it is laid out at: how wide it stands at 1:1, px, and the layer it is, none for its words and controls together ({@link subjectLayer}); null until read. */
+  let subject: {
+    /** Where the layer stood in the drawing, px at 1:1; none for no layer. */
+    at: DrawingBox | null;
+    layer: HTMLElement | null;
+    on: Live;
+    slot: number;
+    wide: number;
+  } | null = null;
+  /** The subject moved since it was read: read again on the next layout, the drawing standing at its scale until then. */
+  let subjectStale = false;
+
+  /**
+   * The layer the drawing has open over itself, the largest of them (a card
+   * beside its row, a menu, a dialog): what a screen with one open is about.
+   * One the drawing's own width or near it is the screen's own (a scrim, an
+   * app's fixed shell), as is a bar fixed in place, outside the top layer.
+   */
+  function subjectLayer(): HTMLElement | null {
+    let most: { area: number; layer: HTMLElement } | null = null;
+    for (const layer of floatsOf(drawing)) {
+      const { height, width } = layer.getBoundingClientRect();
+      const area = height * width;
+      if (
+        (inTopLayer(layer) || !drawing.contains(layer)) &&
+        width < drawnWidth * LAYER_MOST &&
+        area > (most?.area ?? 1)
+      ) {
+        most = { area, layer };
+      }
+    }
+    return most?.layer ?? null;
+  }
+
+  /**
+   * The drawing opened a layer or moved it before he touched it (a card that
+   * opens by its row, then stands aside): a phone's pane stands on what it
+   * is about now. One it let go is followed nowhere: a new scale tells the
+   * drawing of a resize, which may shut the card it was made for, and the
+   * scale going back opened it again, on and on (WebKit).
+   */
+  function subjectMoved(): void {
+    if (!(subject && view.fit && !handled && subject.on === live)) {
+      return;
+    }
+    const layer = subjectLayer();
+    const was = subject.at;
+    const at = layer && boxOf(layer);
+    if (!at) {
+      return;
+    }
+    const strayed = was
+      ? Math.max(
+          Math.abs(at.x - was.x),
+          Math.abs(at.y - was.y),
+          Math.abs(at.w - was.w)
+        )
+      : Number.POSITIVE_INFINITY;
+    if (layer !== subject.layer || strayed > SUBJECT_STRAYS) {
+      subjectStale = true;
+      inkInView();
+    }
+  }
 
   /**
    * The drawing's subject read in a phone's pane it is laid out wider than,
@@ -2077,17 +2174,33 @@ export function bootStage(
     if (across >= PHONE_PANE || drawnWidth <= across) {
       return false;
     }
-    if (subject?.on === on && subject.slot === slot) {
+    if (subject?.on === on && subject.slot === slot && !subjectStale) {
       return false;
     }
-    const ink = inkOf(drawing);
+    subjectStale = false;
+    const layer = subjectLayer();
+    if (!layer && subject?.on === on && subject.slot === slot) {
+      // Gone between the two: it stands where it was.
+      return false;
+    }
+    const ink = layer ? rectOf(layer) : inkOf(drawing);
     const zoomed = Number(frame.style.zoom) || 1;
+    const read = ink
+      ? Math.max(1, (ink.right - ink.left) / zoomed)
+      : drawnWidth;
+    // The same card a hair wider, read at another scale, keeps the scale it stands at.
+    const held =
+      subject?.on === on &&
+      subject.slot === slot &&
+      Math.abs(read - subject.wide) <= SUBJECT_STRAYS;
     subject = {
+      at: layer && boxOf(layer),
+      layer,
       on,
       slot,
-      wide: ink ? Math.max(1, (ink.right - ink.left) / zoomed) : drawnWidth,
+      wide: held && subject ? subject.wide : read,
     };
-    return view.fit;
+    return view.fit && !held;
   }
 
   /**
@@ -2219,6 +2332,11 @@ export function bootStage(
     if (scroller.scrollWidth <= across) {
       return;
     }
+    const layer = subject?.on === live ? subject.layer : null;
+    if (layer?.isConnected) {
+      showLayer(layer);
+      return;
+    }
     const ink = inkOf(drawing);
     if (!ink || (ink.left >= 0 && ink.right <= across)) {
       return;
@@ -2230,6 +2348,22 @@ export function bootStage(
         left: Math.max(0, scroller.scrollLeft + ink.left - margin),
         top: scroller.scrollTop,
         behavior: "instant",
+      })
+    );
+  }
+
+  /** The page scrolled so `layer`, what the drawing has open, stands in the middle across, and whole under the head where it fits there, at once. */
+  function showLayer(layer: HTMLElement): void {
+    const scroller = document.scrollingElement ?? document.documentElement;
+    const box = rectOf(layer);
+    const gutter = tokenPx(GUTTER);
+    const across = Math.max(gutter, (roomNow() - box.width) / 2);
+    const head = headRoom + gutter;
+    stageScroll(() =>
+      scroller.scrollBy({
+        behavior: "instant",
+        left: box.left - across,
+        top: leastTo(box.top - head, box.bottom - head, windowHeight() - head),
       })
     );
   }

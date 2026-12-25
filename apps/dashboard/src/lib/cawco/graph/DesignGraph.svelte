@@ -922,7 +922,7 @@
     keeps: number | null = null
   ) =>
     stateDrawn(
-      { story: state.id, width, widths: state.widths },
+      { only: state.only, story: state.id, width, widths: state.widths },
       narrow ? surface : Number.POSITIVE_INFINITY,
       keeps
     );
@@ -1763,10 +1763,11 @@
       const had = back?.back ?? widthPick;
       fit = back?.fit ?? fit;
       switched = null;
-      const to = keptState && drawnHere(keptState, ownWidth).width;
-      if (to && had !== to) {
-        switched = { back: had, fit, to };
-        widthPick = to;
+      const drawn = keptState && drawnHere(keptState, ownWidth);
+      if (drawn && drawn.width !== null && had !== drawn.width) {
+        switched = { back: had, fit, to: drawn.width };
+        widthPick = drawn.width;
+        fit ||= drawn.fit;
       } else {
         widthPick = had;
       }

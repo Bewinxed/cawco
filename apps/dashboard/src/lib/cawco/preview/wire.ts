@@ -496,13 +496,13 @@ const FORM_NAMES = {
   custom: "custom",
 } satisfies Record<Form["name"], Form["name"]>;
 
-/** A story's form as its page says it: a preset's name or `custom`, and a width. */
+/** A story's form as its page says it: a preset's name or `custom`, a width, and whether it stands at that alone. */
 function formOf(value: unknown): Form | null {
   const raw = record(value);
   const width = finite(raw?.width);
   const named = Object.values(FORM_NAMES).find((one) => one === raw?.name);
   return width !== null && width > 0 && named !== undefined
-    ? { name: named, width }
+    ? { name: named, ...(raw?.only === true ? { only: true } : {}), width }
     : null;
 }
 

@@ -52029,6 +52029,11 @@
           "name": {
             "$ref": "#/components/schemas/FormName"
           },
+          "only": {
+            "description": "The story stands at this width alone: narrower, what it is about isn't there (a card a mouse opens from a rail no phone shows).",
+            "const": true,
+            "type": "boolean"
+          },
           "width": {
             "type": "number"
           }
