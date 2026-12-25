@@ -155,6 +155,8 @@ export interface LaunchdRow {
 
 /** One loaded job: its row, and whether its process ran since it was last started (its start record). */
 export interface LaunchdJob extends LaunchdRow {
+  /** The last run's process, going or ended, by its start record. */
+  readonly lastPid?: number;
   readonly ran: boolean;
 }
 
@@ -219,8 +221,10 @@ export const launchdProgram = (
 export const forgetLaunchdStart = (label: string): Promise<void> =>
   rm(launchdStartPath(label), { force: true });
 
-/** Whether the job's process ran since it was last started: a start record written since the machine booted. */
-const ranSinceStart = async (label: string): Promise<boolean> => {
+/** The job's start record since the machine booted: the last run it began since it was last started; undefined when it began none. */
+const startSinceBoot = async (
+  label: string
+): Promise<LaunchdStart | undefined> => {
   const record = await readRecord(
     launchdStartPath(label),
     LaunchdStartSchema
@@ -231,10 +235,10 @@ const ranSinceStart = async (label: string): Promise<boolean> => {
     }
     throw error;
   });
-  if (!record) {
-    return false;
-  }
-  return record.bootId === undefined || record.bootId === (await bootId());
+  return record &&
+    (record.bootId === undefined || record.bootId === (await bootId()))
+    ? record
+    : undefined;
 };
 
 /** Every job loaded in this user's launchd domain, by label. Throws launchctl's own words when it fails. */
@@ -266,7 +270,15 @@ export async function launchdJob(
   label: string
 ): Promise<LaunchdJob | undefined> {
   const row = (await launchdJobs()).get(label);
-  return row ? { ...row, ran: await ranSinceStart(label) } : undefined;
+  if (!row) {
+    return;
+  }
+  const start = await startSinceBoot(label);
+  return {
+    ...row,
+    ran: start !== undefined,
+    ...(start?.pid === undefined ? {} : { lastPid: start.pid }),
+  };
 }
 
 /**

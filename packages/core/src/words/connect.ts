@@ -43,6 +43,21 @@ export const connectWords = {
   /** What a machine the hub admitted before hears when its connection doesn't hold that machine's key: a second CawCo on the computer, or one that lost its key. */
   keyNotProven: (host: string) =>
     `${host} is in this fleet already, and this CawCo doesn't hold the key it joined with. If another user of that computer runs CawCo, that one is the machine in the fleet, and it was left as it is: a computer joins once. If the computer lost its key, as a reinstall does, remove it from Machines and admit it again, or add it again over SSH.`,
+  /** An install whose own agent keeps ending before it joins: how, the last thing it said, and where the rest is read, when it outlives the install. */
+  agentKeepsEnding: ({
+    how,
+    said,
+    read,
+  }: {
+    how: string;
+    said?: string;
+    read?: string;
+  }) =>
+    `CawCo's agent doesn't stay up on this machine, so it can't join: ${how}. ${
+      said
+        ? `The last thing it said: "${said}". Fix what that names, then run this again.`
+        : "What it said can't be read here. Run this again, and if it ends the same way, report it."
+    }${read ? ` Its log: ${read}` : ""}`,
   /** Where the builds the fleet runs are chosen. */
   updatesPlace: configurePage("updates"),
   /** Its every way in: the button, the window's first title, its Needs you row ("Add machine · over SSH"). */

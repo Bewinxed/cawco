@@ -1,13 +1,13 @@
 /**
  * The installer's wait for its machine to join (binary-install.ts
  * `setupBinary`, `rejoinBinary`): the hub asked, as this machine, until it
- * lists the machine online. Its own module, importing nothing of the
- * service manager's (service.ts reads where it runs from as it loads), so
- * whatever runs the wait, a probe's stand-in for an install included, runs
- * this very code.
+ * lists the machine online. Its own module, importing nothing of service.ts
+ * (it reads where it runs from as it loads), so whatever runs the wait, a
+ * probe's stand-in for an install included, runs this very code.
  */
 import { hostname } from "node:os";
 import { machineFetch } from "@cawco/agent/machine-fetch";
+import { agentEndsWatch } from "@cawco/agent/service-manager/agent-ends";
 import { type Bounded, readWithin } from "@cawco/core/bounded";
 import {
   INSTALL_CODE_ENV,
@@ -23,6 +23,7 @@ import {
 } from "@cawco/core/machine-key";
 import type { AgentRow } from "@cawco/core/protocol";
 import { unhandled } from "@cawco/core/unhandled";
+import { connectWords } from "@cawco/core/words/connect";
 import { dataOf, HubNotAnswering, hubClient, reached } from "@cawco/hub/client";
 
 // @limit measured: the install list's own limit (INSTALL_LIST_LIMIT_MS)
@@ -72,15 +73,42 @@ const readOwnRow = (
     }
   });
 
+/** Throws what ends the wait before the hub lists this machine: the hub's refusal of it since `since`, or its own agent that doesn't stay up. */
+const endsTheWait = async (
+  hubUrl: string,
+  since: number,
+  agentEnds: ReturnType<typeof agentEndsWatch>
+): Promise<void> => {
+  const refused = refusalSince(since);
+  if (refused) {
+    throw new Error(
+      `The agent started, and ${hubUrl} answered: ${refused} Nothing joined.`
+    );
+  }
+  const ends = await agentEnds();
+  if (ends) {
+    throw new Error(
+      connectWords.agentKeepsEnding({
+        ...ends,
+        // On a Mac an install that failed takes its agent's log with it.
+        ...(process.platform === "linux"
+          ? { read: "journalctl --user -u cawco-agent -n 50" }
+          : {}),
+      })
+    );
+  }
+};
+
 /**
  * Until the hub lists this machine online. A hub that holds it for the
  * person (it requires paired devices, and this machine holds no key it
  * admitted) is waited on for as long as the person takes: the wait says so
  * once, and ends when they admit the machine (it comes online) or refuse it
  * (the agent keeps the hub's words, core machine-key.ts `refusalSince`), or
- * when the hub holds this computer as a machine whose key this CawCo has not:
- * nobody is shown an Admit for that. A
- * machine that holds a key (an SSH add wrote it one) is no machine admission
+ * when the hub holds this computer as a machine whose key this CawCo has not,
+ * or when this machine's own agent keeps ending (agent
+ * service-manager/agent-ends.ts), which the hub never hears from: nobody is
+ * shown an Admit for either. A machine that holds a key (an SSH add wrote it one) is no machine admission
  * applies to: a hub that will not take its key is said as that, after the
  * join's own deadline, never as a wait for an Admit nobody is shown.
  */
@@ -90,6 +118,7 @@ export async function awaitJoined(hubUrl: string): Promise<void> {
   // service step before it (hub installs.ts reads the last step).
   console.log(`${INSTALL_STEP_PREFIX}${JOIN_WAIT_STEP}`);
   const since = Date.now();
+  const agentEnds = agentEndsWatch();
   const deadline = since + JOIN_TIMEOUT_MS;
   let waiting = false;
   let keyNotTaken = false;
@@ -116,12 +145,7 @@ export async function awaitJoined(hubUrl: string): Promise<void> {
       default:
         unhandled("read", answer);
     }
-    const refused = refusalSince(since);
-    if (refused) {
-      throw new Error(
-        `The agent started, and ${hubUrl} answered: ${refused} Nothing joined.`
-      );
-    }
+    await endsTheWait(hubUrl, since, agentEnds);
     await Bun.sleep(1000);
   }
   if (keyNotTaken) {
