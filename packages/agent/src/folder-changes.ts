@@ -15,10 +15,12 @@
  * A project's mock files, which its git ignores, are among the change
  * (ui-mocks.ts), each against the commit of theirs it was made from.
  */
+
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
 import type { FolderWork, FolderWorkRead } from "@cawco/core/folder-work";
+import { gitPathOf, TOP_ASKED } from "@cawco/core/git-paths";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import type {
   FolderChangedFile,
@@ -142,7 +144,7 @@ async function rangeOf(
   | { ok: true; root: string; base: string; against: string | null }
   | { ok: false; exitCode: number }
 > {
-  const top = await git("rev-parse --show-toplevel");
+  const top = await git(TOP_ASKED.join(" "));
   if (top.exitCode !== 0) {
     return { ok: false, exitCode: top.exitCode };
   }
@@ -150,7 +152,7 @@ async function rangeOf(
   const branch = named.exitCode === 0 ? named.stdout.trim() || null : null;
   return {
     ok: true,
-    root: top.stdout.trim(),
+    root: gitPathOf(top.stdout),
     ...(await baseOf(git, branch)),
   };
 }
@@ -473,11 +475,13 @@ export async function folderFileSides(
   from: string | null
 ): Promise<FolderFileSides> {
   const git = await gitIn(dir);
-  const top = await git("rev-parse --show-toplevel");
+  const top = await git(TOP_ASKED.join(" "));
   if (top.exitCode !== 0) {
-    throw new Error(`git rev-parse --show-toplevel exited ${top.exitCode}`);
+    throw new Error(
+      `git did not name the top of ${dir}: it exited ${top.exitCode}`
+    );
   }
-  const root = top.stdout.trim();
+  const root = gitPathOf(top.stdout);
   // A mock file's other side is in the history of theirs.
   const at = path.includes(`${UI_MOCKS_DIR}/`)
     ? ((await uiMocksHere(root))?.base ?? base)

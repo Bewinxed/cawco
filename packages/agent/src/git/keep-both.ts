@@ -15,8 +15,10 @@
  * workspace's cut reaches its source repository every time, and a rewrite
  * each time meets the person's own git at the config's lock.
  */
+
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { COMMON_ASKED, gitPathOf } from "@cawco/core/git-paths";
 import { keepBothConfig, withKeepBothAttributes } from "@cawco/core/kept-both";
 import { SAFE_GIT_ENV, safeGitArgv } from "@cawco/core/safe-git";
 import { writeStateFile } from "@cawco/core/state-file";
@@ -55,17 +57,13 @@ const gitIn = (repo: string, args: readonly string[]) =>
 
 /** `repo`'s `info/attributes` holding the driver's block, written when it does not. */
 const attributesIn = Effect.fnUntraced(function* (repo: string) {
-  const common = yield* gitIn(repo, [
-    "rev-parse",
-    "--path-format=absolute",
-    "--git-common-dir",
-  ]);
+  const common = yield* gitIn(repo, COMMON_ASKED);
   if (common.code !== 0) {
     return yield* new KeepBothRefused({
       detail: `git could not find ${repo}'s git directory: ${common.err.trim()}`,
     });
   }
-  const file = join(common.out.trim(), "info", "attributes");
+  const file = join(gitPathOf(common.out), "info", "attributes");
   const text = yield* fromPromise(() => readFile(file, "utf8")).pipe(
     Effect.catchIf(
       (error) => (error.cause as NodeJS.ErrnoException).code === "ENOENT",

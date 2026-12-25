@@ -42,7 +42,6 @@ import { shortSha } from "@cawco/core/short-id";
 import { folderStepWords } from "@cawco/core/words/folder-move";
 import { Schema } from "effect";
 import type { z } from "zod";
-import { diskName, nameIn, textName } from "./byte-names";
 import {
   TreeEndSchema,
   TreeEntrySchema,
@@ -50,6 +49,7 @@ import {
   TreeHeadSchema,
   TreeSumSchema,
 } from "./stored-shapes";
+import { diskName, nameIn, textName } from "./text-names";
 
 /** One entry of a tree, by its path under the tree's top (`/` between names). */
 export interface TreeEntry {
@@ -181,7 +181,7 @@ const joined = (top: string, name: string): string =>
 /** What a folder whose name is no UTF-8 is called until it has it: no name a walk of the source can give, being deleted by the rename that follows. */
 const UNNAMED = ".cawco-unnamed";
 
-/** An entry's place on disk under `root`, its names as byte-names.ts `textName` has them. */
+/** An entry's place on disk under `root`, its names as text-names.ts `textName` has them. */
 const onDisk = (root: string, path: string): string =>
   path ? nameIn(root, path) : root;
 

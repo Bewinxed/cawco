@@ -5,6 +5,7 @@
  * changed (core injected.ts `CheckoutMove`).
  */
 import { fenced } from "../fence";
+import { pathWords } from "../path-words";
 import { unhandled } from "../unhandled";
 import type {
   ChangedPath,
@@ -23,7 +24,7 @@ const versionWords = (version: ChangeVersion): string => {
     case "large":
       return ` ${version.bytes} bytes, too large to show here`;
     case "link":
-      return ` a link to ${version.target}`;
+      return ` a link to ${pathWords(version.target)}`;
     case "folder":
       return " a folder";
     case "gone":
@@ -38,13 +39,23 @@ const alsoChanged = (count: number, where: string): string =>
     ? `a file you changed was also changed ${where}`
     : `${count} files you changed were also changed ${where}`;
 
+/** What of `changed` was written and what deleted, counted. */
+const writtenAndDeleted = (changed: readonly ChangedPath[]): string => {
+  const deleted = changed.filter((one) => one.change === "delete").length;
+  const written = changed.length - deleted;
+  return [
+    ...(written > 0 ? [`${written} written`] : []),
+    ...(deleted > 0 ? [`${deleted} deleted`] : []),
+  ].join(" and ");
+};
+
 /** The most paths a report lists of one thing: the rest are counted. */
 const LISTED = 50;
 
 const listed = (paths: readonly string[]): string =>
   fenced(
     [
-      ...paths.slice(0, LISTED),
+      ...paths.slice(0, LISTED).map(pathWords),
       ...(paths.length > LISTED ? [`and ${paths.length - LISTED} more`] : []),
     ].join("\n")
   );
@@ -53,17 +64,17 @@ export const folderConflictWords = {
   /**
    * What a delegate reads of a landing that conflicts held off (agent
    * folder-landing.ts): both versions of each, and the two ways to settle
-   * one, in finish_item's own terms. `landed`: how many paths went before the
-   * landing met one on its way.
+   * one, in finish_item's own terms. `landed`: what went before the landing
+   * met one on its way.
    */
   heldOff: (
     conflicts: readonly WorkspaceConflict[],
     folder: string,
-    landed: number
+    landed: readonly ChangedPath[]
   ): string =>
     [
-      landed > 0
-        ? `Landed in part: ${landed} ${landed === 1 ? "path is" : "paths are"} in ${folder}. Then ${alsoChanged(conflicts.length, "there")} as it was being landed, so it and the rest were left.`
+      landed.length > 0
+        ? `Landed in part: ${landed.length} ${landed.length === 1 ? "path" : "paths"} in ${folder}, ${writtenAndDeleted(landed)}. Then ${alsoChanged(conflicts.length, "there")} as it was being landed, so it and the rest were left.`
         : `Not landed: ${alsoChanged(conflicts.length, `in ${folder}`)} since you started, so nothing was written there.`,
       "Each is below as the folder has it now and as you left it; there is no common version to merge from. Settle each, then call finish_item again. Where the folder's version should stand, or both merged, write that at its path. Where yours should take the folder's place, a deletion too, name the path in finish_item's `replace`. Handing in the same version again settles nothing. What you replace is saved in a carry first.",
       folderConflictWords.versions(conflicts, folder),
@@ -73,14 +84,8 @@ export const folderConflictWords = {
     changed: readonly ChangedPath[],
     folder: string,
     machine: string
-  ): string => {
-    const deleted = changed.filter((one) => one.change === "delete").length;
-    const written = changed.length - deleted;
-    return `Landed: ${changed.length} ${changed.length === 1 ? "path" : "paths"} of this workspace's changes ${changed.length === 1 ? "is" : "are"} in ${folder} on ${machine}, ${[
-      ...(written > 0 ? [`${written} written`] : []),
-      ...(deleted > 0 ? [`${deleted} deleted`] : []),
-    ].join(" and ")}.`;
-  },
+  ): string =>
+    `Landed: ${changed.length} ${changed.length === 1 ? "path" : "paths"} of this workspace's changes ${changed.length === 1 ? "is" : "are"} in ${folder} on ${machine}, ${writtenAndDeleted(changed)}.`,
   /** What a landing left out: nothing when nothing was. */
   refused: (paths: readonly string[] | undefined, folder: string): string =>
     paths?.length
@@ -111,7 +116,7 @@ export const folderConflictWords = {
     conflicts
       .map(
         (each) =>
-          `### ${each.path}\n\nIn ${folder} now:${versionWords(each.yours)}\n\nYours:${versionWords(each.delegate)}`
+          `### ${pathWords(each.path)}\n\nIn ${folder} now:${versionWords(each.yours)}\n\nYours:${versionWords(each.delegate)}`
       )
       .join("\n\n"),
   /** What a workspace made again says of them: nothing when there is none. */

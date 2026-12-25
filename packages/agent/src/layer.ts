@@ -90,10 +90,7 @@ import {
   chmod,
   lstat,
   lutimes,
-  readdir,
   readFile,
-  readlink,
-  realpath,
   rename,
   rm,
   stat,
@@ -137,6 +134,7 @@ import {
 import { namedAndMore } from "@cawco/providers/names";
 import { Clock, Duration, Effect, Schedule, Schema } from "effect";
 import { z } from "zod";
+import { namesAt, realPathOf, targetAt } from "./byte-names";
 import { runPromise } from "./daemon-runtime";
 import {
   forgetStores,
@@ -146,9 +144,17 @@ import {
   writeStores,
 } from "./host-stores";
 import { entryId, keptOut, spelled } from "./kept-out";
-import { mountPointsOf } from "./mount-table";
+import { type MountAt, mountPointsOf, mountsIn } from "./mount-table";
 import { fromPromise, type Rejected } from "./rejected";
 import { removeTree } from "./remove-tree";
+import {
+  diskName,
+  folderOf,
+  NUL,
+  nameBytes,
+  nameIn,
+  wayFrom,
+} from "./text-names";
 import { withCloner } from "./tree-clone";
 import type { CloneSaid } from "./tree-clone-parts";
 
@@ -447,14 +453,6 @@ const LAYERED_TYPES = new Set([
   "ntfs3",
 ]);
 
-const OCTAL_ESCAPE = /\\([0-7]{3})/gu;
-
-/** A mountinfo path as the kernel escapes it (`\040` for a space). */
-const unescapeMount = (path: string): string =>
-  path.replace(OCTAL_ESCAPE, (_, code: string) =>
-    String.fromCharCode(Number.parseInt(code, 8))
-  );
-
 const within = (path: string, root: string): boolean =>
   root === "/" || path === root || path.startsWith(`${root}/`);
 
@@ -464,17 +462,10 @@ const mountsUnder = (
 ): { bound: string[]; layered: string[] } => {
   const bound: string[] = [];
   const layered: string[] = [];
-  for (const line of readFileSync("/proc/self/mountinfo", "utf8").split("\n")) {
-    const [head, tail] = line.split(" - ");
-    if (!(head && tail)) {
-      continue;
+  for (const { at, type } of mountsIn("self")) {
+    if (at !== folder && within(at, folder)) {
+      (LAYERED_TYPES.has(type) ? layered : bound).push(at);
     }
-    const at = unescapeMount(head.split(" ")[4] ?? "");
-    if (!at || at === folder || !within(at, folder)) {
-      continue;
-    }
-    const type = tail.split(" ")[0] ?? "";
-    (LAYERED_TYPES.has(type) ? layered : bound).push(at);
   }
   const depth = (path: string) => path.split("/").length;
   const order = (a: string, b: string) => depth(a) - depth(b);
@@ -489,15 +480,13 @@ const mountsUnder = (
  * type of the deepest mount that holds it.
  */
 const fsTypeOf = (path: string): string | undefined => {
-  let found: { at: string; type: string } | undefined;
-  for (const line of readFileSync("/proc/self/mountinfo", "utf8").split("\n")) {
-    const [head, tail] = line.split(" - ");
-    if (!(head && tail)) {
-      continue;
-    }
-    const at = unescapeMount(head.split(" ")[4] ?? "");
-    if (at && within(path, at) && (!found || at.length >= found.at.length)) {
-      found = { at, type: tail.split(" ")[0] ?? "" };
+  let found: MountAt | undefined;
+  for (const mount of mountsIn("self")) {
+    if (
+      within(path, mount.at) &&
+      (!found || mount.at.length >= found.at.length)
+    ) {
+      found = mount;
     }
   }
   return found?.type;
@@ -1528,7 +1517,7 @@ const mountView = Effect.fnUntraced(function* (
         ],
         {
           env,
-          stdin: new Blob([words.map((word) => `${word}\0`).join("")]),
+          stdin: new Blob(words.flatMap((word) => [nameBytes(word), NUL])),
           stdout: "pipe",
           stderr: "pipe",
         }
@@ -1911,8 +1900,8 @@ const placesAt = async (
   Object.fromEntries(
     await Promise.all(
       at.map(async (path) => [
-        relative(folder, path),
-        placeOf(await lstat(path, { bigint: true })),
+        wayFrom(folder, path),
+        placeOf(await lstat(diskName(path), { bigint: true })),
       ])
     )
   );
@@ -2042,7 +2031,7 @@ let libc: ReturnType<typeof openLibc> | undefined;
 const isOpaque = (path: string): boolean => {
   libc ??= openLibc();
   const lib = libc;
-  const file = Buffer.from(`${path}\0`);
+  const file = Buffer.concat([nameBytes(path), NUL]);
   const value = Buffer.alloc(4);
   return ["user.overlay.opaque", "trusted.overlay.opaque"].some((name) => {
     const key = Buffer.from(`${name}\0`);
@@ -2147,14 +2136,14 @@ const notCarried = (
  * folders reaches it.
  */
 export const heldAt = async (folder: string, rel: string): Promise<boolean> => {
-  if (!(await lstat(join(folder, rel)).catch(() => undefined))) {
+  if (!(await lstat(diskName(nameIn(folder, rel))).catch(() => undefined))) {
     return false;
   }
   const parts = rel.split("/");
   for (let depth = 1; depth < parts.length; depth += 1) {
-    const info = await lstat(join(folder, ...parts.slice(0, depth))).catch(
-      () => undefined
-    );
+    const info = await lstat(
+      diskName(nameIn(folder, parts.slice(0, depth).join("/")))
+    ).catch(() => undefined);
     if (!info?.isDirectory()) {
       return false;
     }
@@ -2165,7 +2154,9 @@ export const heldAt = async (folder: string, rel: string): Promise<boolean> => {
 /** What F has at its own `rel` ({@link heldAt}); undefined when it has nothing there, whatever a link on the way leads to: that is no file of F's. */
 export const entryIn = async (folder: string, rel: string) =>
   (await heldAt(folder, rel))
-    ? await lstat(join(folder, rel), { bigint: true }).catch(() => undefined)
+    ? await lstat(diskName(nameIn(folder, rel)), { bigint: true }).catch(
+        () => undefined
+      )
     : undefined;
 
 /** What {@link entryIn} reads of an entry. */
@@ -2204,8 +2195,8 @@ const sparing = async (
     held.some((path) => spelled(path).startsWith(`${spelled(rel)}/`));
   const around = async (dir: string): Promise<ChangedPath[]> => {
     const out: ChangedPath[] = [];
-    for (const name of await readdir(join(folder, dir)).catch(() => [])) {
-      const rel = join(dir, name);
+    for (const name of await namesAt(nameIn(folder, dir)).catch(() => [])) {
+      const rel = nameIn(dir, name);
       if (skip(rel)) {
         continue;
       }
@@ -2237,7 +2228,9 @@ interface Entry {
 }
 
 const entryAt = async (path: string): Promise<Entry | undefined> => {
-  const info = await lstat(path, { bigint: true }).catch(() => undefined);
+  const info = await lstat(diskName(path), { bigint: true }).catch(
+    () => undefined
+  );
   if (!info) {
     return;
   }
@@ -2261,15 +2254,15 @@ const entryAt = async (path: string): Promise<Entry | undefined> => {
 /** What the file or link at `path` says: a link's target, a file's bytes hashed; undefined for anything else, or what can't be read. */
 const contentAt = async (path: string): Promise<string | undefined> => {
   try {
-    const info = await lstat(path);
+    const info = await lstat(diskName(path));
     if (info.isSymbolicLink()) {
-      return await readlink(path);
+      return await targetAt(path);
     }
     if (!info.isFile()) {
       return;
     }
     const hash = createHash("sha256");
-    for await (const chunk of createReadStream(path)) {
+    for await (const chunk of createReadStream(diskName(path))) {
       hash.update(chunk);
     }
     return hash.digest("hex");
@@ -2301,16 +2294,16 @@ const lowerDeletes = async (
   upper: string,
   names: readonly string[]
 ): Promise<void> => {
-  const there = await lstat(lower).catch(() => undefined);
+  const there = await lstat(diskName(lower)).catch(() => undefined);
   if (there && !there.isDirectory()) {
-    walk.changes.push({ path: relative(walk.folder, lower), change: "delete" });
+    walk.changes.push({ path: wayFrom(walk.folder, lower), change: "delete" });
     return;
   }
   if (!(there && isOpaque(upper))) {
     return;
   }
-  for (const name of await readdir(lower).catch(() => [])) {
-    const rel = relative(walk.folder, join(lower, name));
+  for (const name of await namesAt(lower)) {
+    const rel = wayFrom(walk.folder, nameIn(lower, name));
     if (!(names.includes(name) || walk.skip(rel))) {
       walk.changes.push({ path: rel, change: "delete" });
     }
@@ -2331,17 +2324,18 @@ const upperChanges = async (
 ): Promise<ChangedPath[]> => {
   const walk: Walk = { changes: [], folder, skip };
   const down = async (dir: string): Promise<void> => {
-    const names = await readdir(join(upper, dir)).catch(() => []);
+    // One it can't read holds work it can't say: that throws, and lands nothing.
+    const names = await namesAt(nameIn(upper, dir));
     if (dir) {
-      await lowerDeletes(walk, join(at, dir), join(upper, dir), names);
+      await lowerDeletes(walk, nameIn(at, dir), nameIn(upper, dir), names);
     }
     for (const name of names) {
-      const inner = join(dir, name);
-      const rel = relative(folder, join(at, inner));
+      const inner = nameIn(dir, name);
+      const rel = wayFrom(folder, nameIn(at, inner));
       if (skip(rel)) {
         continue;
       }
-      const info = await lstat(join(upper, inner));
+      const info = await lstat(diskName(nameIn(upper, inner)));
       if (info.isDirectory()) {
         await down(inner);
       } else if (info.isCharacterDevice() && info.rdev === 0) {
@@ -2383,8 +2377,8 @@ const copyChanges = async (
     isBased: boolean
   ): Promise<{ isBased: boolean; isFolder: boolean }> => {
     const [now, then] = await Promise.all([
-      entryAt(join(path, rel)),
-      isBased ? entryAt(join(base, rel)) : undefined,
+      entryAt(nameIn(path, rel)),
+      isBased ? entryAt(nameIn(base, rel)) : undefined,
     ]);
     if (now?.kind === "dir") {
       if (then && then.kind !== "dir") {
@@ -2402,17 +2396,17 @@ const copyChanges = async (
   };
   const down = async (dir: string, isBased: boolean): Promise<void> => {
     const [mine, was] = await Promise.all([
-      readdir(join(path, dir)).catch((): string[] => []),
-      isBased ? readdir(join(base, dir)).catch((): string[] => []) : [],
+      namesAt(nameIn(path, dir)),
+      isBased ? namesAt(nameIn(base, dir)) : [],
     ]);
     for (const name of was) {
-      const rel = join(dir, name);
+      const rel = nameIn(dir, name);
       if (!(mine.includes(name) || skip(rel))) {
         changes.push({ path: rel, change: "delete" });
       }
     }
     for (const name of mine) {
-      const rel = join(dir, name);
+      const rel = nameIn(dir, name);
       if (skip(rel)) {
         continue;
       }
@@ -2433,11 +2427,11 @@ const mountHolding = (layer: Layer, target: string) =>
 /** Where the delegate's version of `rel` is read on the host: the upper that holds it, or the copy. */
 export const delegateFile = (layer: Layer, rel: string): string | undefined => {
   if (layer.form !== "overlay") {
-    return join(layer.path, rel);
+    return nameIn(layer.path, rel);
   }
-  const target = join(layer.folder, rel);
+  const target = nameIn(layer.folder, rel);
   const mount = mountHolding(layer, target);
-  return mount ? join(mount.upper, relative(mount.at, target)) : undefined;
+  return mount ? nameIn(mount.upper, wayFrom(mount.at, target)) : undefined;
 };
 
 /** Paths of F the delegate wrote, by the tree on the host that has them: `from`, that tree; `under`, where F has it; `paths`, each from there. */
@@ -2457,7 +2451,7 @@ export const writtenFrom = (
   }
   const trees = new Map<string, WrittenFrom>();
   for (const rel of written) {
-    const target = join(layer.folder, rel);
+    const target = nameIn(layer.folder, rel);
     const mount = mountHolding(layer, target);
     if (!mount) {
       throw new Error(`${target} is in no layer of the workspace's view`);
@@ -2465,9 +2459,9 @@ export const writtenFrom = (
     const tree = trees.get(mount.at) ?? {
       from: mount.upper,
       paths: [],
-      under: relative(layer.folder, mount.at),
+      under: wayFrom(layer.folder, mount.at),
     };
-    tree.paths.push(relative(mount.at, target));
+    tree.paths.push(wayFrom(mount.at, target));
     trees.set(mount.at, tree);
   }
   return [...trees.values()];
@@ -2501,10 +2495,10 @@ type Was = NonNullable<z.infer<typeof SinceSchema>["was"]>;
 /** Every path in the folder `rel` of the tree `tree`, a folder before what it holds. */
 const pathsUnder = async (tree: string, rel: string): Promise<string[]> => {
   const out: string[] = [];
-  for (const name of await readdir(join(tree, rel))) {
-    const path = join(rel, name);
+  for (const name of await namesAt(nameIn(tree, rel))) {
+    const path = nameIn(rel, name);
     out.push(path);
-    if ((await lstat(join(tree, path))).isDirectory()) {
+    if ((await lstat(diskName(nameIn(tree, path)))).isDirectory()) {
       out.push(...(await pathsUnder(tree, path)));
     }
   }
@@ -2522,17 +2516,17 @@ export const keepSince = async (
   const was: Was = {};
   for (const { path } of base ? changed : []) {
     const tree = base ?? "";
-    const entry = await entryAt(join(tree, path));
+    const entry = await entryAt(nameIn(tree, path));
     const paths =
       entry?.kind === "dir"
         ? [path, ...(await pathsUnder(tree, path))]
         : [path];
     for (const one of paths) {
-      const then = await entryAt(join(tree, one));
+      const then = await entryAt(nameIn(tree, one));
       if (then) {
         was[one] = {
           ...then,
-          content: await contentAt(join(tree, one)),
+          content: await contentAt(nameIn(tree, one)),
           mtimeNs: String(then.mtimeNs),
         };
       }
@@ -2595,25 +2589,25 @@ const asBefore = async (
   rel: string,
   was: Was | undefined
 ): Promise<void> => {
-  const now = await entryAt(join(base, rel));
+  const now = await entryAt(nameIn(base, rel));
   if (now?.kind !== "dir") {
-    if (now && !(await isAsBefore(join(base, rel), now, was?.[rel]))) {
+    if (now && !(await isAsBefore(nameIn(base, rel), now, was?.[rel]))) {
       // No entry of F has this time.
-      await lutimes(join(base, rel), 0, 0);
+      await lutimes(diskName(nameIn(base, rel)), 0, 0);
     }
     return;
   }
   // What came into the folder since is no part of what the delegate deleted.
   for (const one of await pathsUnder(base, rel)) {
-    const at = await entryAt(join(base, one));
+    const at = await entryAt(nameIn(base, one));
     const then = was?.[one];
     if (
       at &&
       (at.kind === "dir"
         ? then?.kind !== "dir"
-        : !(await isAsBefore(join(base, one), at, then)))
+        : !(await isAsBefore(nameIn(base, one), at, then)))
     ) {
-      await removeTree(join(base, one));
+      await removeTree(nameIn(base, one));
     }
   }
 };
@@ -2642,11 +2636,13 @@ export const refuser = async (
   const above = new Set<string>();
   const all = new Set(places.flatMap((path) => [path, resolveDenied(path)]));
   for (const path of all) {
-    const found = await lstat(path, { bigint: true }).catch(() => undefined);
+    const found = await lstat(diskName(path), { bigint: true }).catch(
+      () => undefined
+    );
     if (found) {
       out.add(entryId(found));
-      for (let at = dirname(path); at !== dirname(at); at = dirname(at)) {
-        above.add(entryId(await stat(at, { bigint: true })));
+      for (let at = folderOf(path); at !== folderOf(at); at = folderOf(at)) {
+        above.add(entryId(await stat(diskName(at), { bigint: true })));
       }
     }
   }
@@ -2656,10 +2652,10 @@ export const refuser = async (
     if (held !== undefined) {
       return held;
     }
-    const found = await lstat(at, { bigint: true });
+    const found = await lstat(diskName(at), { bigint: true });
     const inOne =
       out.has(entryId(found)) ||
-      (dirname(at) !== at && (await isIn(dirname(at))));
+      (folderOf(at) !== at && (await isIn(folderOf(at))));
     known?.set(at, inOne);
     return inOne;
   };
@@ -2667,15 +2663,17 @@ export const refuser = async (
     if (named(rel)) {
       return true;
     }
-    const target = join(folder, rel);
-    const there = await lstat(target, { bigint: true }).catch(() => undefined);
+    const target = nameIn(folder, rel);
+    const there = await lstat(diskName(target), { bigint: true }).catch(
+      () => undefined
+    );
     if (there && (out.has(entryId(there)) || above.has(entryId(there)))) {
       return true;
     }
     // The deepest folder above it that is there, every link on the way followed.
     let real: string | undefined;
-    for (let at = dirname(target); !real; at = dirname(at)) {
-      real = await realpath(at).catch(() => undefined);
+    for (let at = folderOf(target); !real; at = folderOf(at)) {
+      real = await realPathOf(at).catch(() => undefined);
     }
     return await isIn(real);
   };
@@ -2829,7 +2827,7 @@ export const versionStamp = async (
 ): Promise<string> => {
   const from = delegateFile(layer, rel);
   const mine = from
-    ? await lstat(from, { bigint: true }).catch(() => undefined)
+    ? await lstat(diskName(from), { bigint: true }).catch(() => undefined)
     : undefined;
   if (!mine || isWhiteout(mine)) {
     return "gone";
@@ -2949,7 +2947,7 @@ export const scanOf = (layer: Layer): Scan => {
     return { ...scan, mounted: undefined };
   }
   const { bound, layered } = mountsUnder(layer.folder);
-  const from = (at: string) => relative(layer.folder, at);
+  const from = (at: string) => wayFrom(layer.folder, at);
   return {
     ...scan,
     mounted: {
@@ -2972,7 +2970,7 @@ const folderStands = async (
       !base ||
       isWrote(layer, rel, info) ||
       ((await heldAt(base, rel)) &&
-        (await entryAt(join(base, rel)))?.kind === "dir");
+        (await entryAt(nameIn(base, rel)))?.kind === "dir");
     return isBased ? "same" : "other";
   }
   const isMount = mounted.now.has(rel);
@@ -3010,7 +3008,9 @@ const foldersTo = (scan: Scan, rel: string): Promise<Over> => {
         : await foldersTo(scan, folderOf(rel));
     const isUnder = rel === "" || over.info !== undefined;
     const info = isUnder
-      ? await lstat(join(folder, rel), { bigint: true }).catch(() => undefined)
+      ? await lstat(diskName(nameIn(folder, rel)), { bigint: true }).catch(
+          () => undefined
+        )
       : undefined;
     // From here down there is nothing of F's own.
     if (!info?.isDirectory()) {
@@ -3030,12 +3030,6 @@ const foldersTo = (scan: Scan, rel: string): Promise<Over> => {
   return reading;
 };
 
-/** The folder of F that `rel` is in, from F: F itself is the empty path. */
-const folderOf = (rel: string): string => {
-  const over = dirname(rel);
-  return over === "." ? "" : over;
-};
-
 /** {@link foldersTo} the folder `rel` is in. */
 const foldersOver = async (scan: Scan, rel: string): Promise<Over> =>
   scan.mounted
@@ -3048,12 +3042,12 @@ const isAsBased = async (
   rel: string
 ): Promise<boolean> => {
   const [now, then] = await Promise.all([
-    entryAt(join(folder, rel)),
-    (await heldAt(base, rel)) ? entryAt(join(base, rel)) : undefined,
+    entryAt(nameIn(folder, rel)),
+    (await heldAt(base, rel)) ? entryAt(nameIn(base, rel)) : undefined,
   ]);
   return (
     sameEntry(now, then) &&
-    (await saysSame(join(folder, rel), await contentAt(join(base, rel))))
+    (await saysSame(nameIn(folder, rel), await contentAt(nameIn(base, rel))))
   );
 };
 
@@ -3131,8 +3125,8 @@ export const takenWith = async (scan: Scan, rel: string): Promise<Taken> => {
       taken.stays.push(path);
       return;
     }
-    for (const name of await readdir(join(layer.folder, path))) {
-      await down(join(path, name), { info, stands });
+    for (const name of await namesAt(nameIn(layer.folder, path))) {
+      await down(nameIn(path, name), { info, stands });
     }
     taken.folders.push(path);
   };
@@ -3173,9 +3167,9 @@ const deletedIn = async (
 const isNamed = async (layer: Layer, rel: string): Promise<boolean> => {
   if (layer.form === "overlay") {
     const from = delegateFile(layer, rel);
-    return !!from && !!(await lstat(from).catch(() => undefined));
+    return !!from && !!(await lstat(diskName(from)).catch(() => undefined));
   }
-  const over = await lstat(join(layer.path, dirname(rel))).catch(
+  const over = await lstat(diskName(nameIn(layer.path, folderOf(rel)))).catch(
     () => undefined
   );
   return over?.isDirectory() ?? false;
@@ -3203,12 +3197,14 @@ const differsFromFolder = async (
   layer: Layer,
   rel: string
 ): Promise<boolean> => {
-  const target = join(layer.folder, rel);
+  const target = nameIn(layer.folder, rel);
   const there = (await heldAt(layer.folder, rel))
-    ? await lstat(target).catch(() => undefined)
+    ? await lstat(diskName(target)).catch(() => undefined)
     : undefined;
   const from = delegateFile(layer, rel);
-  const mine = from ? await lstat(from).catch(() => undefined) : undefined;
+  const mine = from
+    ? await lstat(diskName(from)).catch(() => undefined)
+    : undefined;
   if (!(there && mine && from)) {
     return true;
   }
@@ -3216,7 +3212,7 @@ const differsFromFolder = async (
     return !(
       mine.isSymbolicLink() &&
       there.isSymbolicLink() &&
-      (await readlink(from)) === (await readlink(target))
+      (await targetAt(from)) === (await targetAt(target))
     );
   }
   if (!(mine.isFile() && there.isFile()) || mine.size !== there.size) {
@@ -3250,7 +3246,7 @@ export const changedInFolder = async (
   }
   const then =
     layer.base && (await heldAt(layer.base, rel))
-      ? await entryAt(join(layer.base, rel))
+      ? await entryAt(nameIn(layer.base, rel))
       : undefined;
   return then !== undefined && !(info && then.kind === "dir");
 };

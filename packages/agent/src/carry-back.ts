@@ -7,10 +7,18 @@
  * it refuses the workspace's own.
  */
 import { constants } from "node:fs";
-import { cp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  lstat,
+  readFile,
+  rm,
+  rmdir,
+  writeFile,
+} from "node:fs/promises";
 import { basename, join } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
+import { pathWords } from "@cawco/core/path-words";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { readRecord } from "@cawco/core/state-file";
 import { carryWords } from "@cawco/core/words/carry";
@@ -32,11 +40,12 @@ import {
   nulList,
   onDisk,
   pathIn,
-  shown,
   statAt,
+  textOf,
 } from "./byte-names";
 import {
   APART_DIRS,
+  copyPart,
   DeletedSchema,
   deletedFile,
   deletedLines,
@@ -76,10 +85,10 @@ const takeOut = async (folder: Bytes, path: Bytes): Promise<void> => {
   }
 };
 
-/** `paths` whole, each in quotes with what it holds of line breaks written out: the reader may have to act on every one. */
+/** `paths` whole, each as it can be handed to a command: the reader may have to act on every one. */
 const everyName = (paths: readonly string[]): string => {
   const more = paths.length - NAMED;
-  const named = paths.slice(0, NAMED).map((path) => JSON.stringify(path));
+  const named = paths.slice(0, NAMED).map(pathWords);
   return `${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
 };
 
@@ -106,12 +115,14 @@ const inside = async (
   await makeFolder(folder, { mode: 0o700 });
   try {
     for (const [as, from] of Object.entries(files)) {
-      await (typeof from === "string"
-        ? cp(from, join(folder, as), {
-            mode: constants.COPYFILE_FICLONE,
-            recursive: true,
-          })
-        : writeFile(join(folder, as), from));
+      const to = join(folder, as);
+      if (typeof from !== "string") {
+        await writeFile(to, from);
+      } else if ((await lstat(from)).isDirectory()) {
+        await copyPart(from, to);
+      } else {
+        await copyFile(from, to, constants.COPYFILE_FICLONE);
+      }
     }
     for (const path of without) {
       await takeOut(bytesOf(folder), path);
@@ -373,7 +384,7 @@ export const putChangesBack = async (
       left.push({
         at: carry,
         what: carryWords.changedFiles,
-        why: carryWords.notInFolder(everyName(strays.map(shown))),
+        why: carryWords.notInFolder(everyName(strays.map(textOf))),
       });
     }
     const stray = new Set(strays);
@@ -398,9 +409,9 @@ export const putChangesBack = async (
     if (why !== undefined) {
       left.push({ at: changes, what: carryWords.changedFiles, why });
     }
-    await readSince(workspace.id, sinceFile(carry), own.map(shown));
+    await readSince(workspace.id, sinceFile(carry), own.map(textOf));
     const now = await changesNow(workspace.id);
-    const held = new Set(own.map(shown));
+    const held = new Set(own.map(textOf));
     const strayed = now.changed.filter(({ path }) => !held.has(path));
     if (strayed.length > 0) {
       throw new Error(

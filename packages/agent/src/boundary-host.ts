@@ -100,7 +100,7 @@ import {
   hostArgsOf,
 } from "./boundary/protocol";
 import { isGitDirSync } from "./git-dir";
-import { mountedAnywhere, mountPointsOf } from "./mount-table";
+import { mountedAnywhere, mountPointsOf, mountsIn } from "./mount-table";
 import {
   RELAY_SOCKET_ENV,
   RELAY_SOCKET_NAME,
@@ -325,9 +325,6 @@ process.chdir(process.env[HOST_ENV.sandboxCwd] || clone);
  */
 const SRT_REFUSED_STATUS = 1;
 
-/** A mountinfo path's escaped byte (`\\040` for a space). */
-const MOUNT_ESCAPE = /\\([0-7]{3})/gu;
-
 /**
  * The host stores srt's settings let a command write (boundary/plan.ts
  * `overlaid`), each of which the workspace's view lays an overlay over: one
@@ -344,20 +341,7 @@ const notLaidOver = (): string[] => {
     return [];
   }
   const overlays = new Set(
-    readFileSync("/proc/self/mountinfo", "utf8")
-      .split("\n")
-      .flatMap((line) => {
-        const [head, tail] = line.split(" - ");
-        return head && tail?.startsWith("overlay ")
-          ? [
-              (head.split(" ")[4] ?? "").replace(
-                MOUNT_ESCAPE,
-                (_, code: string) =>
-                  String.fromCharCode(Number.parseInt(code, 8))
-              ),
-            ]
-          : [];
-      })
+    mountsIn("self").flatMap(({ at, type }) => (type === "overlay" ? [at] : []))
   );
   return paths.filter((path) => !overlays.has(path));
 };

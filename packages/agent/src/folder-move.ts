@@ -55,7 +55,6 @@ import { runCaptured } from "@cawco/core/run-captured";
 import { GIT_LOCALE } from "@cawco/core/safe-git";
 import { writeStateFile } from "@cawco/core/state-file";
 import { blockWords, folderStepWords } from "@cawco/core/words/folder-move";
-import { diskName, nameIn } from "./byte-names";
 import { dropPlaceSet } from "./fleet-place-set";
 import { dropCarried } from "./folder-carry";
 import { relayStream, relayTaken } from "./folder-relay";
@@ -77,6 +76,7 @@ import { machineFloor, within } from "./remove-folder";
 import { removeTree } from "./remove-tree";
 import { renameExclusive } from "./rename-flags";
 import { TreeEntrySchema } from "./stored-shapes";
+import { diskName, nameIn } from "./text-names";
 
 /** How long a read walks a folder before it answers with what it counted. */
 const READ_WALK_MS = 15_000;

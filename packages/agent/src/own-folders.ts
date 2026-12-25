@@ -41,6 +41,7 @@ import { unlessGone } from "@cawco/core/absent";
 import { cgroupOf } from "@cawco/core/child-tree";
 import { folderBytes } from "@cawco/core/folder-bytes";
 import { makeFolder } from "@cawco/core/folders";
+import { COMMON_ASKED, gitPathOf } from "@cawco/core/git-paths";
 import type { FolderBack, FolderCut } from "@cawco/core/injected";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { cawcoDataDir, cawcoHomeDir } from "@cawco/core/paths/roots";
@@ -363,7 +364,7 @@ const commitHere = async (root: string, commit: string): Promise<boolean> => {
 
 /** The git directory of the repository `root` is a checkout of. */
 const commonOf = (git: Git, root: string): Promise<string> =>
-  git(root, "rev-parse", "--path-format=absolute", "--git-common-dir");
+  git(root, ...COMMON_ASKED).then(gitPathOf);
 
 /** The bytes a checkout of `commit` of `root` takes on disk. */
 const checkoutBytes = async (root: string, commit: string): Promise<number> => {
@@ -401,16 +402,21 @@ const checkedOut = async (
 const commonIfAny = async (root: string): Promise<string | undefined> =>
   (await repositoryStands(root)) ? await commonOf(gitLive(), root) : undefined;
 
-/** What git lists of a worktree of `root` at `path` (`git worktree list --porcelain`); undefined when it lists none. */
+/** Every worktree git lists of `root`, each by its attributes (git-worktree(1) `list --porcelain`): NUL after each, since a path may hold a line break. */
+const worktreesOf = async (git: Git, root: string): Promise<string[][]> =>
+  (await git(root, "worktree", "list", "--porcelain", "-z"))
+    .split("\0\0")
+    .map((one) => one.split("\0"));
+
+/** What git lists of a worktree of `root` at `path`; undefined when it lists none. */
 const listedAt = async (
   git: Git,
   root: string,
   path: string
 ): Promise<string[] | undefined> =>
-  (await git(root, "worktree", "list", "--porcelain"))
-    .split("\n\n")
-    .map((one) => one.split("\n"))
-    .find((one) => one.includes(`worktree ${path}`));
+  (await worktreesOf(git, root)).find((one) =>
+    one.includes(`worktree ${path}`)
+  );
 
 /** Whether anything stands at `path`: a disk that cannot be read is no answer, and throws. */
 const stands = async (path: string): Promise<boolean> =>
@@ -1374,9 +1380,9 @@ export class OwnFolders {
         (await plain(root, "rev-parse", `refs/heads/${branch}`).catch(
           () => ""
         )) === commit &&
-        !(await plain(root, "worktree", "list", "--porcelain"))
-          .split("\n")
-          .includes(`branch refs/heads/${branch}`);
+        !(await worktreesOf(plain, root)).some((one) =>
+          one.includes(`branch refs/heads/${branch}`)
+        );
       await checkedOut(root, path, commit, () =>
         git(
           root,

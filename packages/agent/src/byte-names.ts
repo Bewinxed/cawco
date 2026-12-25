@@ -9,21 +9,29 @@
 import {
   chmod,
   lstat,
+  mkdir,
   open,
   readdir,
+  readlink,
+  realpath,
   rename,
   rmdir,
   unlink,
 } from "node:fs/promises";
 import { errnoCode, unlessGone } from "@cawco/core/absent";
+import { makeFolder } from "@cawco/core/folders";
 import { type Locks, liftLocks, setLocks } from "./file-locks";
+import { diskName, isUnspoken, nameBytes, textName } from "./text-names";
 
 /** A path, one character for each of its bytes (latin1): joined, split and compared as text, and the same bytes again as {@link onDisk}. A path of ASCII alone is itself. */
 export type Bytes = string;
 
-/** The text `path` as its UTF-8 bytes. */
+/** The text `path` as its bytes, one that has names which are no UTF-8 (text-names.ts) among them. */
 export const bytesOf = (path: string): Bytes =>
-  Buffer.from(path, "utf8").toString("latin1");
+  nameBytes(path).toString("latin1");
+
+/** The bytes `path` as text that gives them back (text-names.ts `textName`). */
+export const textOf = (path: Bytes): string => textName(onDisk(path));
 
 /** `path` as a file call takes it. */
 export const onDisk = (path: Bytes): Buffer => Buffer.from(path, "latin1");
@@ -32,43 +40,8 @@ export const onDisk = (path: Bytes): Buffer => Buffer.from(path, "latin1");
 export const nulList = (paths: readonly Bytes[]): Buffer =>
   onDisk(paths.map((path) => `${path}\0`).join(""));
 
-/** `path` as a person reads it: a byte that is no UTF-8 as U+FFFD. */
+/** `path` as a person reads it: a byte that is no UTF-8 as U+FFFD, which another name may truly have. For words alone. */
 export const shown = (path: Bytes): string => onDisk(path).toString("utf8");
-
-/** Where a byte that is no UTF-8 stands in a {@link textName}: U+DC80 to U+DCFF, halves of a pair no text holds alone. */
-const LONE_BYTES = 0xdc_00;
-const LONE = /[\u{dc80}-\u{dcff}]/u;
-
-/**
- * A name as text that JSON carries and {@link diskName} gives back byte for
- * byte: itself, and one that is no UTF-8 with each byte past ASCII as a lone
- * surrogate (as Python's `surrogateescape` has them, PEP 383).
- */
-export const textName = (name: Buffer): string => {
-  const text = name.toString("utf8");
-  return Buffer.from(text, "utf8").equals(name)
-    ? text
-    : Array.from(name, (byte) =>
-        String.fromCharCode(byte < 0x80 ? byte : LONE_BYTES + byte)
-      ).join("");
-};
-
-/** The {@link textName} or path of them `name` in the folder `dir`: Bun's `path.join` answers U+FFFD for a surrogate alone (1.4.5). */
-export const nameIn = (dir: string, name: string): string =>
-  dir.endsWith("/") ? `${dir}${name}` : `${dir}/${name}`;
-
-/** A path of {@link textName}s as a file call takes it. */
-export const diskName = (path: string): Buffer | string =>
-  LONE.test(path)
-    ? Buffer.concat(
-        Array.from(path, (char) => {
-          const code = char.charCodeAt(0);
-          return LONE.test(char)
-            ? Buffer.from([code - LONE_BYTES])
-            : Buffer.from(char, "utf8");
-        })
-      )
-    : path;
 
 /** `name` in the folder `dir`; `dir` itself for no name, and `name` alone for no folder. */
 export const pathIn = (dir: Bytes, name: Bytes): Bytes =>
@@ -110,6 +83,24 @@ export const namesIn = async (path: Bytes): Promise<Bytes[]> =>
   (await readdir(onDisk(path), { encoding: "buffer" })).map((name) =>
     name.toString("latin1")
   );
+
+/** The names in the folder at the text path `path` (text-names.ts), each as such text; none when the folder is gone. */
+export const namesAt = async (path: string): Promise<string[]> =>
+  (
+    await readdir(diskName(path), { encoding: "buffer" }).catch(unlessGone([]))
+  ).map(textName);
+
+/** Where the link at the text path `path` leads, as such text. */
+export const targetAt = async (path: string): Promise<string> =>
+  textName(await readlink(diskName(path), { encoding: "buffer" }));
+
+/** The real path of the text path `path`, as such text: every link on the way followed. */
+export const realPathOf = async (path: string): Promise<string> =>
+  textName(await realpath(diskName(path), { encoding: "buffer" }));
+
+/** The folder at the text path `path` made, the one it is in there already. */
+export const folderMadeAt = (path: string): Promise<void> =>
+  isUnspoken(path) ? mkdir(diskName(path)) : makeFolder(path);
 
 /** How much of a file is read at once. */
 const CHUNK_BYTES = 256 * 1024;

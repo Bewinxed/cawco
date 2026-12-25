@@ -12,12 +12,25 @@ import type { FolderWork } from "@cawco/core/folder-work";
 /** git in the folder: its stdout for an argv; throws where git fails. */
 type Git = (args: readonly string[]) => Promise<string>;
 
-/** What starts a commit's line in the log below: no path starts with it. */
-const COMMIT_LINE = "\u0001";
-/** git's paths as they are written, whatever their letters. */
-const PLAIN_PATHS = ["-c", "core.quotePath=off"] as const;
+/** What starts a commit in the log below: no path starts with it. */
+const COMMIT = "\u0001";
 
-const linesOf = (out: string): string[] => out.split("\n").filter(Boolean);
+/** What git ends with a NUL each (`-z`): a path is written so as it is, a line break in it among the rest. */
+const fields = (out: string): string[] => out.split("\0").filter(Boolean);
+
+/** Each commit of {@link COMMIT}'s log with its files: a line break comes before a commit's first. */
+const commitsOf = (log: string): FolderWork["commits"] =>
+  log
+    .split(COMMIT)
+    .slice(1)
+    .map((one) => {
+      const [at = "", first = "", ...rest] = one.split("\0");
+      return {
+        at,
+        files: [first.replace(FIRST_BREAK, ""), ...rest].filter(Boolean),
+      };
+    });
+const FIRST_BREAK = /^\n/u;
 
 /** When the newest of `files` under `root` was written; null where none is there. */
 async function writtenAt(
@@ -65,23 +78,23 @@ export async function folderWorkOf(
     against === null
       ? ""
       : git([
-          ...PLAIN_PATHS,
           "log",
+          "-z",
           // A commit the base carries by another id is landed.
           "--cherry-pick",
           "--right-only",
           "--no-merges",
           "--no-renames",
           "--name-only",
-          `--format=${COMMIT_LINE}%cI`,
+          `--format=${COMMIT}%cI`,
           `${against}...HEAD`,
           "--",
           ...only,
         ]),
     git([
-      ...PLAIN_PATHS,
       "diff",
       "--name-only",
+      "-z",
       "--no-renames",
       "--no-ext-diff",
       "--no-relative",
@@ -90,8 +103,8 @@ export async function folderWorkOf(
       ...only,
     ]),
     git([
-      ...PLAIN_PATHS,
       "ls-files",
+      "-z",
       "--others",
       "--exclude-standard",
       "--full-name",
@@ -101,17 +114,9 @@ export async function folderWorkOf(
     // As it is written: a workspace's git rewrites the address it fetches from.
     git(["config", "--get", "remote.origin.url"]).catch(() => ""),
   ]);
-  const commits: FolderWork["commits"] = [];
-  for (const line of linesOf(log)) {
-    if (line.startsWith(COMMIT_LINE)) {
-      commits.push({ at: line.slice(COMMIT_LINE.length), files: [] });
-    } else {
-      commits.at(-1)?.files.push(line);
-    }
-  }
-  const dirty = [...linesOf(tracked), ...linesOf(untracked), ...mocks];
+  const dirty = [...fields(tracked), ...fields(untracked), ...mocks];
   return {
-    commits,
+    commits: commitsOf(log),
     dirty: { at: await writtenAt(root, dirty), files: dirty },
     origin: origin.trim() || null,
   };

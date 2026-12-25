@@ -6,6 +6,10 @@ no-raw-deadline/planted.ts:10:3 no-raw-deadline
 no-raw-deadline/planted.ts:12:22 no-raw-deadline
 no-raw-deadline/planted.ts:13:24 no-raw-deadline
 no-raw-deadline/planted.ts:18:3 no-raw-deadline
+git-paths-whole/packages/agent/src/planted.ts:3:26 git-paths-whole
+git-paths-whole/packages/agent/src/planted.ts:4:26 git-paths-whole
+git-paths-whole/packages/agent/src/planted.ts:5:32 git-paths-whole
+git-paths-whole/packages/agent/src/planted.ts:6:38 git-paths-whole
 no-system-path/packages/planted.ts:3:20 no-system-path
 no-system-path/packages/planted.ts:4:22 no-system-path
 no-exit-code/packages/planted.ts:2:1 no-exit-code

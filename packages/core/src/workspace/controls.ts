@@ -556,7 +556,7 @@ export const CONTROL_OUTPUTS_CARRY = "outputsCarry";
 /**
  * One entry of a `$TMPDIR/outputs/` as its machine lists it. A name that is
  * no UTF-8 has each byte past ASCII as a lone surrogate (agent
- * byte-names.ts `textName`), so the machine finds the file by it again.
+ * text-names.ts `textName`), so the machine finds the file by it again.
  */
 export interface OutputListed {
   link: boolean;

@@ -26,8 +26,10 @@
  * nothing saying so. The refusal names the config line and the command that
  * sets it right.
  */
+
 import { lstat, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import { gitPathOf, TOP_ASKED } from "@cawco/core/git-paths";
 import { type Ran, runLive } from "@cawco/core/run-captured";
 import { SAFE_GIT_ENV, safeGitArgv } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
@@ -144,13 +146,13 @@ export const repoTop = async (path: string): Promise<string | undefined> => {
   }
   const [inside, bare] = found.stdout.trim().split("\n");
   if (inside === "true") {
-    const top = await read(["rev-parse", "--show-toplevel"]);
+    const top = await read(TOP_ASKED);
     if (top.code !== 0) {
       throw new Error(
         `CawCo couldn't tell whether ${path} is in a git repository: ${saidBy(top)}`
       );
     }
-    return top.stdout.trim();
+    return gitPathOf(top.stdout);
   }
   if (bare === "true") {
     // Which of its config files says so is git's to name: the shared config,

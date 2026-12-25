@@ -3540,15 +3540,22 @@ export const folderCommitsCarrying = async (
     "--fixed-strings",
     `--grep=${line}`,
     "--name-only",
+    "-z",
     "--format=%x1e%H",
   ]);
   return records instanceof ElysiaStatus
     ? records
     : records.map((record) => {
-        const [sha = "", ...paths] = record.split("\n").filter(Boolean);
-        return { sha, paths };
+        // A line break comes before a commit's first path.
+        const [sha = "", first = "", ...rest] = record.split("\0");
+        return {
+          sha,
+          paths: [first.replace(FIRST_BREAK, ""), ...rest].filter(Boolean),
+        };
       });
 };
+
+const FIRST_BREAK = /^\n/u;
 
 /** `git log` over a project's folder with `args`, its output split into records at `\x1e`, each trimmed, none empty. */
 const logRecords = async (projectId: string, args: string[]) => {
@@ -3680,7 +3687,8 @@ const FIELD = "\x1f";
 const TRAILER = "\x1d";
 /**
  * One commit's header line in the log pass: sha, commit time, author,
- * subject, and its trailers unfolded onto one line. `--raw` lines follow it.
+ * subject, and its trailers unfolded onto one line. What it changed follows
+ * it, NUL after each part (`--raw -z`), since a path may hold a line break.
  */
 const LOG_FORMAT = `${RECORD}%H${FIELD}%ct${FIELD}%an${FIELD}%s${FIELD}%(trailers:only,unfold,separator=%x1d)`;
 
@@ -3714,7 +3722,7 @@ const commitOf = (header: string): FolderLogCommit | undefined => {
 const COMMITS_A_TURN = 200;
 
 /**
- * Applies `git log --reverse --format=<LOG_FORMAT> -M --raw` output to
+ * Applies `git log --reverse --format=<LOG_FORMAT> -M --raw -z` output to
  * `times`, oldest commit first: an add or change sets the file's last
  * time (its first stays once it has one, so a file deleted and added again
  * keeps its first add), a rename carries the old path's times and changes to
@@ -3734,12 +3742,12 @@ const applyLog = async (
   let at = out.indexOf(RECORD);
   while (at !== -1) {
     const next = out.indexOf(RECORD, at + 1);
-    const [header = "", ...lines] = out
+    const [header = "", ...said] = out
       .slice(at + 1, next === -1 ? undefined : next)
-      .split("\n");
+      .split("\0");
     const made = commitOf(header);
     if (made) {
-      for (const change of movesByName(lines.flatMap(rawChangeOf))) {
+      for (const change of movesByName(rawChangesOf(said))) {
         applyChange(times, ever, own, change, made);
       }
     }
@@ -3751,7 +3759,7 @@ const applyLog = async (
   }
 };
 
-/** One file's change as a `--raw` line says it: git's letter for it, its path (a rename's old one, and `to`), and the blob it left. */
+/** One file's change as `--raw` says it: git's letter for it, its path (a rename's old one, and `to`), and the blob it left. */
 interface RawChange {
   blob: string;
   from: string;
@@ -3759,14 +3767,24 @@ interface RawChange {
   to?: string;
 }
 
-/** A commit's `--raw` line (`:100644 100644 <old blob> <new blob> M\t<path>`) read; none for any other line. */
-const rawChangeOf = (line: string): RawChange[] => {
-  const [said = "", from, to] = line.split("\t");
-  if (!(said.startsWith(":") && from)) {
-    return [];
+/** What git says of a change before its paths: `:100644 100644 <old blob> <new blob> M`, a line break before a commit's first. */
+const RAW_CHANGE = /^\n?:\d+ \d+ [0-9a-f]+ ([0-9a-f]+) ([A-Z]\d*)$/u;
+
+/** A commit's changes, read from the parts of its `--raw -z`: each change's words, then its path, a rename's old and new. */
+const rawChangesOf = (said: readonly string[]): RawChange[] => {
+  const changes: RawChange[] = [];
+  for (let at = 0; at < said.length; at += 1) {
+    const [, blob = "", kind = ""] = RAW_CHANGE.exec(said[at] ?? "") ?? [];
+    if (!kind) {
+      continue;
+    }
+    const isMoved = kind.startsWith("R") || kind.startsWith("C");
+    const from = said[at + 1] ?? "";
+    const to = isMoved ? said[at + 2] : undefined;
+    changes.push({ blob, kind, from, ...(to ? { to } : {}) });
+    at += isMoved ? 2 : 1;
   }
-  const [, , , blob = "", kind = ""] = said.split(" ");
-  return [{ blob, kind, from, ...(to ? { to } : {}) }];
+  return changes;
 };
 
 /**
@@ -3883,6 +3901,7 @@ const timesAt = async (
     `--format=${LOG_FORMAT}`,
     "-M",
     "--raw",
+    "-z",
     "--no-abbrev",
     from ? `${from.head}..${tip}` : tip,
     "--",

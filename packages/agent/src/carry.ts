@@ -49,7 +49,7 @@
 import { constants } from "node:fs";
 import {
   copyFile,
-  lstat,
+  mkdir,
   open,
   readdir,
   readFile,
@@ -57,9 +57,10 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { basename, dirname, join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
+import { pathWords } from "@cawco/core/path-words";
 import { workspaceCarriesDir } from "@cawco/core/paths/workspace";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
@@ -73,9 +74,10 @@ import {
   nulList,
   onDisk,
   pathIn,
-  shown,
   statAt,
+  textOf,
 } from "./byte-names";
+import { textName } from "./text-names";
 
 /** What a checkout holds that is nowhere else. */
 export interface CarryHeld {
@@ -119,8 +121,7 @@ interface RepositoryGone {
  * a folder that is no clone. A dir is walked and a regular file copied;
  * anything else (a link, a socket) is not, being no file of the carry's own
  * ({@link ownFilesOnly}), and is answered by its path and what it is, for
- * the README, as is a name that is no UTF-8, which is copied under the one
- * it is read as; with `links`, a link is no such entry, but written there,
+ * the README; with `links`, a link is no such entry, but written there,
  * its target and its path, to be made again. An entry gone since it was listed (ENOENT as it is read or
  * copied) is not carried and is no error: nothing of anyone's is there to
  * lose. Any other error fails the copy.
@@ -140,41 +141,37 @@ export const copyStrays = async (
     if (to && links) {
       links.push(to.toString("latin1"), entry);
     } else if (to) {
-      left.push(`${shown(entry)}: a link to ${to.toString("utf8")}`);
+      left.push(`${named(entry)}: a link to ${pathWords(textName(to))}`);
     }
   };
   const copy = async (entry: Bytes): Promise<void> => {
     const source = pathIn(top, entry);
-    const name = shown(entry);
-    const target = join(folder, name);
+    const target = pathIn(bytesOf(folder), entry);
     const found = await statAt(source);
     if (!found) {
       return;
-    }
-    if (bytesOf(basename(name)) !== entry.slice(entry.lastIndexOf("/") + 1)) {
-      left.push(`${name}: its name is no UTF-8, and it is here under this one`);
     }
     if (found.isDirectory()) {
       const names = await namesIn(source).catch(unlessGone(undefined));
       if (!names) {
         return;
       }
-      await makeFolder(target, { mode: 0o700 });
+      await madeWhole(target);
       for (const each of names) {
         await copy(pathIn(entry, each));
       }
     } else if (found.isFile()) {
-      await makeFolder(dirname(target), { mode: 0o700 });
+      await madeWhole(target.slice(0, target.lastIndexOf("/")));
       await copyFile(
         onDisk(source),
-        target,
+        onDisk(target),
         // biome-ignore lint/suspicious/noBitwiseOperators: copyfile's flags
         constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE
       ).catch(unlessGone(undefined));
     } else if (found.isSymbolicLink()) {
       await linked(entry);
     } else {
-      left.push(`${name}: neither a file nor a folder`);
+      left.push(`${named(entry)}: neither a file nor a folder`);
     }
   };
   // The whole path: `folder` may be a part of a carry not yet made (a folder
@@ -188,6 +185,22 @@ export const copyStrays = async (
   return left;
 };
 
+/** `entry` as the README and the notices name it. */
+const named = (entry: Bytes): string => pathWords(textOf(entry));
+
+/** The folder at `path` made with those above it that are missing, for its owner alone. */
+const madeWhole = async (path: Bytes): Promise<void> => {
+  await mkdir(onDisk(path), { mode: 0o700, recursive: true });
+};
+
+/** Everything in the folder `from`, a carry's part, copied whole into the new folder `folder`; one entry that can't be fails it. */
+export const copyPart = async (from: string, folder: string): Promise<void> => {
+  const left = await copyStrays(from, await namesIn(bytesOf(from)), folder);
+  if (left.length > 0) {
+    throw new Error(left.join("; "));
+  }
+};
+
 /** What the carry `carry` of a folder workspace says it deleted ({@link DeletedSchema}). */
 export const deletedFile = (carry: string): string =>
   join(carry, "deleted.json");
@@ -196,7 +209,7 @@ export const deletedFile = (carry: string): string =>
 export const deletedLines = (carry: string): string =>
   join(carry, "deleted.txt");
 
-/** Every path a folder workspace deleted, each whole, from its folder. */
+/** Every path a folder workspace deleted, each whole, from its folder, one that is no UTF-8 as text-names.ts `textName` has it. */
 export const DeletedSchema = z.object({ deleted: z.array(z.string()) });
 export type Deleted = z.infer<typeof DeletedSchema>;
 
@@ -293,16 +306,21 @@ export const keptFolder = (id: string): string =>
 
 /** Everything in the carry folder `dir` flushed to the disk, so a machine that loses power once the checkout is deleted still has it. */
 export const flushed = async (dir: string): Promise<void> => {
-  const entries = await readdir(dir, { withFileTypes: true });
-  await forEach(entries, async (entry) => {
-    if (!entry.isDirectory()) {
-      await synced(join(dir, entry.name));
+  await flushedAt(bytesOf(dir));
+};
+
+const flushedAt = async (dir: Bytes): Promise<void> => {
+  const folders: Bytes[] = [];
+  await forEach(await namesIn(dir), async (name) => {
+    const path = pathIn(dir, name);
+    if ((await statAt(path))?.isDirectory()) {
+      folders.push(path);
+    } else {
+      await synced(path);
     }
   });
-  for (const entry of entries) {
-    if (entry.isDirectory()) {
-      await flushed(join(dir, entry.name));
-    }
+  for (const folder of folders) {
+    await flushedAt(folder);
   }
   await synced(dir);
 };
@@ -310,12 +328,12 @@ export const flushed = async (dir: string): Promise<void> => {
 /** The new carry folder `dir` flushed to the disk with its name in the folder it is in. */
 export const flushedWhole = async (dir: string): Promise<void> => {
   await flushed(dir);
-  await synced(dirname(dir));
+  await synced(bytesOf(dirname(dir)));
 };
 
 /** The file or folder at `path` flushed to the disk. */
-const synced = async (path: string): Promise<void> => {
-  const handle = await open(path, "r");
+const synced = async (path: Bytes): Promise<void> => {
+  const handle = await open(onDisk(path), "r");
   try {
     await handle.sync();
   } finally {
@@ -378,18 +396,19 @@ export const carrySteps = (
 };
 
 /** A carry's folder: every entry in it a folder or a regular file of one link, else it is not the carry's own. */
-export const ownFilesOnly = async (dir: string): Promise<void> => {
-  const info = await lstat(dir);
-  if (!info.isDirectory()) {
-    throw new Error(`${dir} is not a folder of the carry's own`);
+export const ownFilesOnly = (dir: string): Promise<void> => ownIn(bytesOf(dir));
+
+const ownIn = async (dir: Bytes): Promise<void> => {
+  if (!(await statAt(dir))?.isDirectory()) {
+    throw new Error(`${named(dir)} is not a folder of the carry's own`);
   }
-  for (const entry of await readdir(dir)) {
-    const path = join(dir, entry);
-    const one = await lstat(path);
-    if (one.isDirectory()) {
-      await ownFilesOnly(path);
-    } else if (!one.isFile() || one.nlink !== 1) {
-      throw new Error(`${path} is not a file of the carry's own`);
+  for (const name of await namesIn(dir)) {
+    const path = pathIn(dir, name);
+    const one = await statAt(path);
+    if (one?.isDirectory()) {
+      await ownIn(path);
+    } else if (!one?.isFile() || one.nlink !== 1n) {
+      throw new Error(`${named(path)} is not a file of the carry's own`);
     }
   }
 };

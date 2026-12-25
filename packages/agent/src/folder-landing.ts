@@ -33,9 +33,7 @@ import { createHash, randomBytes } from "node:crypto";
 import {
   chmod,
   lstat,
-  readdir,
   readFile,
-  readlink,
   rename,
   rm,
   rmdir,
@@ -44,9 +42,9 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, relative } from "node:path";
+import { join } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
-import { makeFolder } from "@cawco/core/folders";
+import { saidPath } from "@cawco/core/path-words";
 import { carryWords } from "@cawco/core/words/carry";
 import type {
   ChangedPath,
@@ -56,7 +54,7 @@ import type {
   WorkspaceLanded,
 } from "@cawco/core/workspace/controls";
 import { namedAndMore } from "@cawco/providers/names";
-import { bytesOf } from "./byte-names";
+import { bytesOf, folderMadeAt, namesAt, targetAt } from "./byte-names";
 import { carryFolder, copyWithLinks, flushedWhole } from "./carry";
 import {
   basedOn,
@@ -80,6 +78,15 @@ import {
   versionStamp,
   writeLayer,
 } from "./layer";
+import {
+  diskName,
+  folderOf,
+  leafOf,
+  NUL,
+  nameBytes,
+  nameIn,
+  wayFrom,
+} from "./text-names";
 
 /** The most of one version of a file a conflict shows as text. */
 const VERSION_TEXT_LIMIT = 64 * 1024;
@@ -87,13 +94,13 @@ const VERSION_TEXT_LIMIT = 64 * 1024;
 /** One version of `path` as a conflict shows it: gone, a link, a folder, binary or too large, or its text. */
 const versionOf = async (path: string | undefined): Promise<ChangeVersion> => {
   const info = path
-    ? await lstat(path, { bigint: true }).catch(() => undefined)
+    ? await lstat(diskName(path), { bigint: true }).catch(() => undefined)
     : undefined;
   if (!(path && info) || isWhiteout(info)) {
     return { kind: "gone" };
   }
   if (info.isSymbolicLink()) {
-    return { kind: "link", target: await readlink(path) };
+    return { kind: "link", target: await targetAt(path) };
   }
   if (info.isDirectory()) {
     return { kind: "folder" };
@@ -102,7 +109,7 @@ const versionOf = async (path: string | undefined): Promise<ChangeVersion> => {
   if (bytes > VERSION_TEXT_LIMIT) {
     return { kind: "large", bytes };
   }
-  const read = await readFile(path);
+  const read = await readFile(diskName(path));
   return read.includes(0)
     ? { kind: "binary", bytes }
     : { kind: "text", text: read.toString("utf8") };
@@ -118,8 +125,11 @@ const treeStamp = async (folder: string, rel: string): Promise<string> => {
     return stampOf(info);
   }
   const hash = createHash("sha256").update(stampOf(info));
-  for (const name of (await readdir(join(folder, rel))).sort()) {
-    hash.update(`\0${name}\0${await treeStamp(folder, join(rel, name))}`);
+  for (const name of (await namesAt(nameIn(folder, rel))).sort()) {
+    hash
+      .update(NUL)
+      .update(nameBytes(name))
+      .update(`\0${await treeStamp(folder, nameIn(rel, name))}`);
   }
   return hash.digest("hex");
 };
@@ -131,10 +141,14 @@ const contentStamp = async (layer: Layer, rel: string): Promise<string> => {
   if (!from || stamp === "gone" || stamp === "folder") {
     return stamp;
   }
-  const info = await lstat(from);
+  const info = await lstat(diskName(from));
   return createHash("sha256")
     .update(`${info.mode}\0`)
-    .update(info.isSymbolicLink() ? await readlink(from) : await readFile(from))
+    .update(
+      info.isSymbolicLink()
+        ? nameBytes(await targetAt(from))
+        : await readFile(diskName(from))
+    )
     .digest("hex");
 };
 
@@ -189,7 +203,7 @@ const conflictAt = async (
   },
   path,
   yours: await versionOf(
-    (await heldAt(layer.folder, path)) ? join(layer.folder, path) : undefined
+    (await heldAt(layer.folder, path)) ? nameIn(layer.folder, path) : undefined
   ),
 });
 
@@ -234,19 +248,37 @@ const settled = (
   );
 };
 
-/** Whether a path is one of `replace`, or in one, each as the delegate names it: from F, or whole. */
+/** The path `said` names from F: itself, or its way from F where it is whole, with no part that stays or goes up; undefined for one outside F. */
+const fromFolder = (folder: string, said: string): string | undefined => {
+  const parts: string[] = [];
+  for (const part of said.split("/")) {
+    if (part === "..") {
+      parts.pop();
+    } else if (part !== "" && part !== ".") {
+      parts.push(part);
+    }
+  }
+  const path = parts.join("/");
+  if (!said.startsWith("/")) {
+    return path;
+  }
+  const whole = `/${path}`;
+  return whole === folder ||
+    whole.startsWith(folder === "/" ? "/" : `${folder}/`)
+    ? wayFrom(folder, whole)
+    : undefined;
+};
+
+/** Whether a path is one of `replace`, or in one, each as the delegate names it: from F, or whole, and as a conflict's words have it (core path-words.ts `pathWords`) or as it is. */
 const namedIn = (
   folder: string,
   replace: readonly string[]
 ): ((path: string) => boolean) => {
-  const named = replace.map((path) =>
-    isAbsolute(path) ? relative(folder, path) : join(path)
+  const named = replace.flatMap((words) =>
+    [words, saidPath(words)].flatMap((said) => fromFolder(folder, said) ?? [])
   );
   return (path) =>
-    named.some((one) => {
-      const at = one.endsWith("/") ? one.slice(0, -1) : one;
-      return path === at || path.startsWith(`${at}/`);
-    });
+    named.some((one) => path === one || path.startsWith(`${one}/`));
 };
 
 /**
@@ -290,8 +322,8 @@ const allOf = async (folder: string, rel: string): Promise<Taken> => {
       }
       return;
     }
-    for (const name of await readdir(join(folder, path))) {
-      await down(join(path, name));
+    for (const name of await namesAt(nameIn(folder, path))) {
+      await down(nameIn(path, name));
     }
     taken.folders.push(path);
   };
@@ -352,6 +384,8 @@ const STAYS = new Set(["ENOTEMPTY", "EEXIST", "EBUSY"]);
 /** One landing under way: F as it is written, and what the writes leave noted as they go. */
 interface Landing {
   readonly changed: ChangedPath[];
+  /** What the step under way has taken from F: said as deleted when the step stops there, and what the step itself says once it is done. */
+  readonly gone: string[];
   readonly landed: Record<string, string>;
   readonly layer: Layer;
   readonly left: string[];
@@ -377,8 +411,8 @@ const inOwnFolder = async (
   { layer: { folder } }: Landing,
   rel: string
 ): Promise<void> => {
-  const over = dirname(rel);
-  if (over !== "." && !(await entryIn(folder, over))?.isDirectory()) {
+  const over = folderOf(rel);
+  if (over && !(await entryIn(folder, over))?.isDirectory()) {
     throw new ChangedMeanwhile(rel);
   }
 };
@@ -396,12 +430,12 @@ const note = async (
 
 /** The folder `rel` of F made with those above it, each it made noted. */
 const makeUnder = async (landing: Landing, rel: string): Promise<void> => {
-  const parts = rel === "." ? [] : rel.split("/");
+  const parts = rel ? rel.split("/") : [];
   for (const [at] of parts.entries()) {
     const path = parts.slice(0, at + 1).join("/");
-    const whole = join(landing.layer.folder, path);
-    if (!(await lstat(whole).catch(() => undefined))) {
-      await makeFolder(whole);
+    const whole = nameIn(landing.layer.folder, path);
+    if (!(await lstat(diskName(whole)).catch(() => undefined))) {
+      await folderMadeAt(whole);
       await note(landing, path);
     }
   }
@@ -414,14 +448,15 @@ const takeFile = async (
   stamp: string
 ): Promise<void> => {
   await look(landing, rel, stamp);
-  await unlink(join(landing.layer.folder, rel));
+  await unlink(diskName(nameIn(landing.layer.folder, rel)));
+  landing.gone.push(rel);
   delete landing.wrote[rel];
 };
 
 /** F's folder `rel` gone, if nothing is left in it: whether it went. */
 const takeFolder = async (landing: Landing, rel: string): Promise<boolean> => {
   try {
-    await rmdir(join(landing.layer.folder, rel));
+    await rmdir(diskName(nameIn(landing.layer.folder, rel)));
   } catch (error) {
     const code = errnoCode(error);
     if (code !== undefined && STAYS.has(code)) {
@@ -483,26 +518,30 @@ const put = async (
 ): Promise<void> => {
   const { layer } = landing;
   const from = delegateFile(layer, rel) ?? "";
-  const target = join(layer.folder, rel);
-  const info = await lstat(from);
-  await makeUnder(landing, dirname(rel));
+  const target = nameIn(layer.folder, rel);
+  const info = await lstat(diskName(from));
+  await makeUnder(landing, folderOf(rel));
   await inOwnFolder(landing, rel);
-  const staging = join(
-    dirname(target),
-    `.${basename(target)}.cawco-${randomBytes(4).toString("hex")}`
+  const staging = diskName(
+    nameIn(
+      folderOf(target),
+      `.${leafOf(target)}.cawco-${randomBytes(4).toString("hex")}`
+    )
   );
   try {
     if (info.isSymbolicLink()) {
-      await symlink(await readlink(from), staging);
+      await symlink(diskName(await targetAt(from)), staging);
     } else {
-      await writeFile(staging, await readFile(from), { mode: info.mode });
+      await writeFile(staging, await readFile(diskName(from)), {
+        mode: info.mode,
+      });
       // biome-ignore lint/suspicious/noBitwiseOperators: chmod(2) takes the permission bits
       await chmod(staging, info.mode & 0o7777);
       await utimes(staging, info.atime, info.mtime);
     }
     await look(landing, rel, stands);
     await inOwnFolder(landing, rel);
-    await rename(staging, target);
+    await rename(staging, diskName(target));
   } catch (error) {
     await rm(staging, { force: true });
     throw error;
@@ -533,6 +572,7 @@ const landStep = async (landing: Landing, step: Step): Promise<void> => {
   }
   landing.landed[path] = stamp;
   landing.changed.push(change);
+  landing.gone.length = 0;
 };
 
 /** `steps` landed in order; the path of F that changed on the way, which stopped it there, or nothing when all of them did. */
@@ -545,6 +585,9 @@ const landSteps = async (
       await landStep(landing, step);
     }
   } catch (error) {
+    landing.changed.push(
+      ...landing.gone.map((path) => ({ change: "delete" as const, path }))
+    );
     if (error instanceof ChangedMeanwhile) {
       return error.path;
     }
@@ -593,8 +636,8 @@ const toSave = async (
   const held = new Set([...paths].filter((_, at) => there[at]));
   // One in a folder that is saved whole is saved with it.
   const isIn = (path: string): boolean => {
-    const over = dirname(path);
-    return over !== "." && (held.has(over) || isIn(over));
+    const over = folderOf(path);
+    return over !== "" && (held.has(over) || isIn(over));
   };
   return [...held].filter((path) => !isIn(path));
 };
@@ -726,6 +769,7 @@ export const landChanges = async (
   );
   const landing: Landing = {
     changed: [],
+    gone: [],
     landed: { ...saved.landed },
     layer: saved,
     left: [],
