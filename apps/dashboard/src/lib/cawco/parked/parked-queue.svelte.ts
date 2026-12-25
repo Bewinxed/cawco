@@ -29,6 +29,7 @@ import { getContext, setContext, untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { hub } from "#lib/platform/hub.js";
 import { hubData } from "#lib/platform/hub-read.js";
+import { endAnsweredPicks, endAskDrafts } from "../ask-drafts.svelte";
 import { type ArtifactDoc, joinArtifact } from "../preview/artifact-doc";
 import { needsStore } from "../stores/needs.svelte";
 
@@ -306,6 +307,7 @@ export class ParkedQueue {
   /** `item` answered here: it leaves the queue now. */
   answered = (item: ParkedItem): void => {
     this.#answeredHere.add(parkedId(item));
+    detach(endAskDrafts([parkedId(item)]), "end the pick's draft");
   };
 
   /** Reads again now. */
@@ -335,6 +337,7 @@ export class ParkedQueue {
             if (asked === this.#askedOthers) {
               this.othersItems = { ...this.othersItems, [id]: read.items };
             }
+            detach(endAnsweredPicks(read.items), "end answered picks' drafts");
           })
           .finally(() => {
             waiting -= 1;
@@ -357,6 +360,7 @@ export class ParkedQueue {
           if (asked === this.#asked) {
             this.items = read.items;
           }
+          detach(endAnsweredPicks(read.items), "end answered picks' drafts");
         })
         .finally(() => {
           if (asked === this.#asked) {

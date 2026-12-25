@@ -1,8 +1,9 @@
 /**
- * One composer's draft kept in one box, for as long as its surface holds it:
- * what every field that writes for the composer's store does (draft-store.ts),
- * whichever draws it (transcript/keep-draft.svelte.ts, a conversation's and
- * New Session's; preview/comment-drafts.svelte.ts, a comment's and a reply's).
+ * One draft kept in one box of a store, for as long as its surface holds it:
+ * a composer's (draft-store.ts `composerDrafts`), whichever draws it
+ * (transcript/keep-draft.svelte.ts, a conversation's and New Session's;
+ * preview/comment-drafts.svelte.ts, a comment's and a reply's), and an ask's
+ * picks and words (ask-drafts.svelte.ts).
  *
  * Read back once, then written as it changes, at most every 250ms, and at
  * once when the page is put away, a reload this tab does itself is about to
@@ -18,37 +19,24 @@
  */
 import { detach } from "@cawco/core/detach";
 import { on } from "svelte/events";
-import {
-  type DraftPlace,
-  giveDraftBack,
-  openDraft,
-  saveDraft,
-} from "./draft-store";
+import type { DraftPlace, DraftStore, OpenedDraft } from "./draft-store";
 import { keepsDrafts } from "./reload.svelte";
 import { onHere, onTaken } from "./tabs";
-import type { DraftContent } from "./transcript/composer-draft.svelte";
 
 /** At most this often a draft is written, ms. */
 const WRITE_MS = 250;
 
-const EMPTY: DraftContent = {
-  text: "",
-  images: [],
-  texts: [],
-  files: [],
-  canvas: null,
-};
-
-/** The draft as its surface holds it (ComposerDraft). */
-interface Held {
-  fill: (content: DraftContent) => void;
+/** The draft as its surface holds it (ComposerDraft, AskDraft). */
+interface Held<C> {
+  fill: (content: C) => void;
   readonly hasContent: boolean;
-  readonly keep: DraftContent;
+  readonly keep: C;
 }
 
-export class DraftKeeping {
+export class DraftKeeping<C extends object> {
+  readonly #store: DraftStore<C>;
   readonly #box: string;
-  readonly #draft: Held;
+  readonly #draft: Held<C>;
   readonly #onback: () => void;
   readonly #offs: (() => void)[];
   /** Changes are written only once the read has landed (`kept`), and until the surface goes (`stopped`). */
@@ -60,13 +48,14 @@ export class DraftKeeping {
   /** The tab the draft was taken from, and the draft as it came: the same still, it goes back when that tab turns up. */
   #taken: { as: string; from?: string } | null = null;
   /** The draft as it should be stored, waiting for the next write: taken as it changed, since a teardown reads state as it stood before the change that ended it. */
-  #unwritten: DraftContent | null = null;
+  #unwritten: C | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
   /** The read has landed, or failed. */
   readonly opened: Promise<void>;
 
   constructor(
-    draft: Held,
+    store: DraftStore<C>,
+    draft: Held<C>,
     box: string,
     {
       offers = () => true,
@@ -81,6 +70,7 @@ export class DraftKeeping {
       was?: string | null;
     } = {}
   ) {
+    this.#store = store;
     this.#box = box;
     this.#draft = draft;
     this.#onback = onback;
@@ -98,7 +88,7 @@ export class DraftKeeping {
       keepsDrafts(() => this.write()),
       onHere((tab) => {
         if (this.#taken?.from === tab) {
-          this.#letGo(() => giveDraftBack(box));
+          this.#letGo(() => store.giveBack(box));
         }
       }),
       onTaken(() => {
@@ -109,9 +99,9 @@ export class DraftKeeping {
   }
 
   async #open(offers: () => boolean, was?: string | null): Promise<void> {
-    let found: Awaited<ReturnType<typeof openDraft>>;
+    let found: OpenedDraft<C> | null;
     try {
-      found = await openDraft(
+      found = await this.#store.open(
         this.#box,
         () =>
           !(this.#phase === "stopped" || this.#draft.hasContent) && offers(),
@@ -154,7 +144,7 @@ export class DraftKeeping {
     if (!same || this.#phase === "stopped") {
       return;
     }
-    this.#draft.fill({ ...EMPTY });
+    this.#draft.fill({ ...this.#store.empty });
     this.place = null;
     this.#rest();
     detach(end(), "letGo");
@@ -164,7 +154,7 @@ export class DraftKeeping {
   /** Another tab may have taken them first. */
   async #letGoUnless(mine: Promise<boolean>) {
     if (!(await mine)) {
-      this.#letGo(() => saveDraft(this.#box, EMPTY));
+      this.#letGo(() => this.#store.save(this.#box, this.#store.empty));
     }
   }
 
@@ -194,7 +184,9 @@ export class DraftKeeping {
   write(): Promise<void> {
     const due = this.#unwritten;
     this.#rest();
-    return due ? saveDraft(this.#box, due, this.place) : Promise.resolve();
+    return due
+      ? this.#store.save(this.#box, due, this.place)
+      : Promise.resolve();
   }
 
   /** The draft is done with (sent, or dismissed): its stored copy goes now. */
@@ -203,7 +195,7 @@ export class DraftKeeping {
     this.place &&= null;
     this.#taken = null;
     if (this.#phase === "kept") {
-      detach(saveDraft(this.#box, EMPTY), "saveDraft");
+      detach(this.#store.save(this.#box, this.#store.empty), "saveDraft");
     }
   }
 

@@ -22,6 +22,7 @@ import { SvelteSet } from "svelte/reactivity";
 import { type ZodType, z } from "zod";
 import { IconFileCode } from "#lib/icons.js";
 import { toast } from "#lib/platform/toasts.js";
+import { openOneStore } from "../idb";
 import { KeptDrafts, leftBehind } from "../kept-drafts";
 import { keepsDrafts } from "../reload.svelte";
 import { accountsStore } from "../stores/accounts.svelte";
@@ -31,7 +32,6 @@ import type { SectionSlug } from "./sections";
 import type { ConfigStore } from "./store.svelte";
 
 const DB_NAME = "cawco-editors";
-const DB_VERSION = 1;
 const STORE = "drafts";
 /** How long an edit waits to be written, so typing writes once. */
 const WRITE_MS = 250;
@@ -52,14 +52,7 @@ type DraftRecord = z.output<typeof DraftRecordSchema>;
 let opening: Promise<IDBDatabase> | null = null;
 
 function database(): Promise<IDBDatabase> {
-  opening ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore(STORE, { keyPath: "path" });
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
+  opening ??= openOneStore(DB_NAME, STORE, "path");
   return opening;
 }
 

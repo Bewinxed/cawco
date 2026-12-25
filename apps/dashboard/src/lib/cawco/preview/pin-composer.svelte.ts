@@ -15,6 +15,7 @@ import { readJson, unstore } from "#lib/platform/storage.js";
 import type { DraftKeeping } from "../draft-keeping";
 import type { DraftPlace } from "../draft-store";
 import { pressOutside } from "../press-outside";
+import type { DraftContent } from "../transcript/composer-draft.svelte";
 import type { CommentKit } from "./comment-kit.svelte";
 import { saidIn } from "./comment-kit.svelte";
 import { NEXT_COMMENT } from "./comment-rows";
@@ -28,7 +29,10 @@ import { type ComposeTarget, type PreviewPinAt, previewPinAt } from "./wire";
 const sharedPlace = (id: string) => `cawco-comment-draft:${id}`;
 
 /** The place every tab shared, moved to the draft that holds the words it was for: let go only once it is stored there. */
-function takeSharedPlace(keeping: DraftKeeping, artifactId: string) {
+function takeSharedPlace(
+  keeping: DraftKeeping<DraftContent>,
+  artifactId: string
+) {
   const key = sharedPlace(artifactId);
   const place = readJson(key, DraftPlaceSchema.nullable(), null);
   if (place) {
@@ -206,7 +210,7 @@ export class PinComposer {
     });
   }
 
-  #comeBack(keeping: DraftKeeping, artifactId: string) {
+  #comeBack(keeping: DraftKeeping<DraftContent>, artifactId: string) {
     if (keeping.place === undefined && keeping.held) {
       takeSharedPlace(keeping, artifactId);
     }

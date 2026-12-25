@@ -13,6 +13,7 @@ import {
   type TurnImage,
 } from "@cawco/core/attachments";
 import type { ControlArgs, ControlName } from "@cawco/core/control-table";
+import { detach } from "@cawco/core/detach";
 import { EFFORT_LEVELS } from "@cawco/core/harness/kinds";
 import { WIRE_PERMISSION_MODES } from "@cawco/core/harness/modes";
 import { traitsOf } from "@cawco/core/harness/traits";
@@ -32,6 +33,7 @@ import { lastInput } from "#lib/components/ui/fluid-tabs/last-input.js";
 import { failureWords as messageOf } from "#lib/platform/hub-read.js";
 import { newId } from "#lib/platform/id.js";
 import { heldFetch } from "#lib/platform/leaving.js";
+import { endAskDrafts } from "../ask-drafts.svelte";
 import { currentClientId } from "../client-id";
 import type { FrameOf } from "../hub/frames";
 import { presenceClientId } from "../presence";
@@ -85,6 +87,7 @@ export function takePermissionSettled(
   // The hub's word that the ask is over, whoever settled it: the card goes,
   // and a read already on its way cannot bring it back.
   hearSettled(frame.requestId);
+  detach(endAskDrafts([frame.requestId]), "end the ask's draft");
   const target = sessionsState.sessions[frame.instanceId];
   const parked = target?.pending.find((p) => p.requestId === frame.requestId);
   if (target && parked) {

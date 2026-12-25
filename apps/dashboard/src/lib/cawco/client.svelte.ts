@@ -20,6 +20,7 @@ import type {
 } from "@cawco/core/protocol";
 import { hub } from "#lib/platform/hub.js";
 import { hubData } from "#lib/platform/hub-read.js";
+import { endStaleAskDrafts } from "./ask-drafts.svelte";
 import { readInstalls, takeInstallsFrame } from "./connect/installs.svelte";
 import {
   type BoardFrame,
@@ -200,9 +201,12 @@ async function refresh(): Promise<boolean> {
   readFeedback();
   // What the socket says about asks from here on is newer than the read.
   const readFrom = asksHeard();
+  const askedAt = Date.now();
   const pending = await load(hubData(hub.api.pending.get()));
   if (pending) {
     adoptPending(pending, readFrom);
+    const waiting = new Set(pending.flatMap((one) => one.requestId ?? []));
+    detach(endStaleAskDrafts(waiting, askedAt), "end stale asks' drafts");
   }
   boardState.asksRead = true;
   return pending !== undefined;
