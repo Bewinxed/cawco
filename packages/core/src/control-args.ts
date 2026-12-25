@@ -851,6 +851,7 @@ const SCHEMAS = {
       files: texts,
       have: optional(text),
       look: optional(literal(true)),
+      quiet: optional(literal(true)),
       read: optional(texts),
     }),
   ]),

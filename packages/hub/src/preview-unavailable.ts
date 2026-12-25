@@ -22,6 +22,7 @@ import {
   type MachineRow,
   servedByMachine,
 } from "./preview-machine";
+import { unbuildable } from "./stage-builds-kept";
 import type { GoneWhy } from "./workspaces";
 
 /** What the read reads of the hub. */
@@ -112,6 +113,11 @@ export const createPreviewUnavailable = (deps: PreviewUnavailableDeps) => {
     // A design graph the hub draws from its build asks nothing of its machine or its workspace.
     if (!servedByMachine(row) || graphBuildOf(row) !== null) {
       return null;
+    }
+    // One whose code doesn't build any more is asked of no stage again.
+    const known = row.kind === "component" ? unbuildable(row.id) : null;
+    if (known && "why" in known) {
+      return { down: "gone", why: known.why };
     }
     const { workspace } = row.source;
     return (

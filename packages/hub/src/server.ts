@@ -370,6 +370,7 @@ import { createArtifactLane } from "./artifacts/lane";
 import { artifactPictures, artifactSend } from "./artifacts/page-posts";
 import { PageStores } from "./artifacts/page-stores";
 import { artifactRoutes } from "./artifacts/routes";
+import { sheetOf } from "./artifacts/served";
 import { type Artifacts, createArtifacts } from "./artifacts/service";
 import type { SendHeard } from "./artifacts/shapes";
 import { compactStoredLogs } from "./artifacts/stored-logs";
@@ -508,6 +509,7 @@ import {
   designOfferRoutes,
   designShaped,
 } from "./design-offers";
+import { createDesignBackfill } from "./design-backfill";
 import { createDesignRevive } from "./design-revive";
 import { createDesignSystem, designSection } from "./design-system";
 import { createDesignVerify } from "./design-verify";
@@ -6501,6 +6503,23 @@ export const createServer = (
         ? String(staged.response.detail)
         : undefined;
     },
+  });
+  // The designs the hub holds no graph of yet, built behind everything else.
+  createDesignBackfill({
+    build: (id) => stageBuilds.quietly(id),
+    connected: (machineId) => !!registry.agent(machineId),
+    lifetime,
+    retired: (row) => {
+      const workspace = sheetOf(row)?.workspace;
+      return (
+        workspace !== undefined &&
+        workspaceIdKindOf(workspace) === "clone" &&
+        db.workspacesNamed(workspace)[0]?.state === "archived"
+      );
+    },
+    revive: (row) => reviveServed(row),
+    row: (id) => db.artifacts.get(id),
+    waiting: () => artifacts.unbuiltDesigns(),
   });
   // Every way an artifact row goes ends its own origin.
   db.onArtifactsGone((gone) => {

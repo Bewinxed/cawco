@@ -47,6 +47,7 @@ export const previewWords = {
     unrecorded:
       "Its workspace was deleted before a record of this version was kept, or that record can't be read.",
     failed: (why: string) => `Its workspace couldn't be built again (${why}).`,
+    unbuildable: "Its code doesn't build any more.",
     filesLost: (machine: string) =>
       `Its files were kept on ${machine}, and they are no longer there.`,
   },

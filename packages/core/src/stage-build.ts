@@ -45,6 +45,8 @@ export interface CanvasBuildAsk {
   files: string[];
   /** The build's folder under the stage's own `.cawco/stage/builds/`: the artifact's id. */
   name: string;
+  /** Its process runs at the lowest priority ({@link StageBuild} `quiet`). */
+  quiet?: true;
 }
 
 /** The interface between CawCo's canvas and a build's width document, by number: a canvas draws the builds of the number it knows, and any other is made again. */
@@ -114,6 +116,8 @@ export interface StageBuild {
   have?: string;
   /** A view's look, which builds nothing: whether build `have` still draws the design's files as they are, or they have `moved`. */
   look?: true;
+  /** A build nobody waits on (hub design-backfill.ts): made at the machine's lowest priority and answered `busy`, nothing begun, while the machine's cores are all at work; a stage started for it sleeps again after it. */
+  quiet?: true;
   /** Asks build `have` with these of its stories (`file:Story`) read at rest: drawn now where they aren't yet ({@link storiesUnread}), and the build answered with what each read came to ({@link StageBuilt} `sizes`, `unreadable`); `fresh` where another build stands on its machine. */
   read?: string[];
 }
@@ -247,6 +251,7 @@ export type BuiltStories = Record<string, Record<string, string>>;
 export type StageBuildAnswer =
   | { fresh: true }
   | { moved: string }
+  | { busy: true }
   | { built: StageBuilt }
   | { failed: string; routeless?: true }
   | { gone: string };
