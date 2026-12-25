@@ -6307,7 +6307,7 @@ export const createServer = (
    * certificate, that the port rows moved), and what its stands answered.
    */
   const previewLink = Context.get(services, PreviewLink);
-  onParents((parents) => previewLink.say({ type: "parents", parents }));
+  onParents(previewLink.framedBy);
   /** The origins whose pages kept the person's words before the update core unsent-words.ts names (unsent-origins.ts). */
   const unsentOrigins = createUnsentOrigins({
     db: db.previews,

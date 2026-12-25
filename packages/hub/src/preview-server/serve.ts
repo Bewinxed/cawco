@@ -78,7 +78,6 @@ import {
   errorPageResponse,
   fileViewerOf,
   folderKey,
-  heldWhileServed,
   IMMUTABLE,
   injectOverlay,
   isPreviewScript,
@@ -218,6 +217,8 @@ export interface ServeEnv {
   link: HubLink;
   /** The origins that may frame a preview: the dashboards (hub preview.ts `previewParents`). */
   parents: () => string[];
+  /** Each list of them before this one, the last first: a page served as one stood names its scripts by it. */
+  parentsBefore: () => readonly (readonly string[])[];
   /** Origin `key`'s port while it stands. */
   portOf: (key: string) => number | undefined;
   store: PreviewStore;
@@ -652,7 +653,7 @@ export const createUpstreams = (env: Pick<ServeEnv, "link">) => {
           })
           .catch((error: unknown): Reached => ({
             ok: false,
-            down: "machine",
+            down: "hub",
             error: `the hub didn't answer: ${causeOf(error)}`,
             stop: { kind: "failed" },
           }))
@@ -879,11 +880,13 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
   /**
    * Artifact `id`'s document row: as last built while it stands (each doc it
    * was read from at the seq it read), else built by the hub now, so an
-   * open after the person's edits serves the doc as it stands.
+   * open after the person's edits serves the doc as it stands. Undefined
+   * for one the hub builds none of; `away` for one never built, with no hub
+   * answering to build it.
    */
   const documentRow = async (
     id: string
-  ): Promise<ArtifactDocumentRow | undefined> => {
+  ): Promise<ArtifactDocumentRow | "away" | undefined> => {
     const kept = env.store.document(id);
     if (kept && env.store.stands(kept)) {
       return kept;
@@ -900,7 +903,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         `the hub didn't build ${id}'s document: ${causeOf(error)}`
       );
       // The last one built, which its overlay's socket brings up to date once the hub answers.
-      return kept;
+      return kept ?? "away";
     }
   };
 
@@ -1100,12 +1103,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     } else if (file.startsWith(HOST_FILES)) {
       found = await decisionHostFile(file.slice(HOST_FILES.length));
     } else if (`/__cawco/${file}` === OVERLAY_PATH) {
-      found = await scriptResponse(
-        OVERLAY_PATH,
-        env.parents(),
-        request.headers.get("accept-encoding"),
-        url.searchParams.get(SCRIPT_KEY)
-      );
+      found = await scriptAt(request, url, OVERLAY_PATH);
     }
     found?.headers.set("access-control-allow-origin", "*");
     return found ?? new Response("Not found", { status: 404 });
@@ -1142,10 +1140,12 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     { framed, pass }: Pick<LoadedAs, "framed" | "pass">,
     keyed: boolean
   ) => {
+    // One list for the script's address and its hash, whatever is heard between.
+    const parents = env.parents();
     const [kept, script, integrity] = await Promise.all([
       keptAt(artifactId, owner, reachedAt, pass, keyed),
-      keyedScriptPath(scriptOf(framed), env.parents()),
-      keyed ? scriptIntegrity(OVERLAY_PATH, env.parents()) : null,
+      keyedScriptPath(scriptOf(framed), parents),
+      keyed ? scriptIntegrity(OVERLAY_PATH, parents) : null,
     ]);
     return {
       hostAt: kept.host,
@@ -1181,6 +1181,9 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       return new Response(body, { headers: fileHeaders(versioned, body.type) });
     }
     const row = await documentRow(artifactId);
+    if (row === "away") {
+      return hubAway(request);
+    }
     if (!row) {
       return new Response("This page's document isn't built yet.", {
         status: 503,
@@ -1482,7 +1485,6 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       );
       return notUpYet();
     }
-    heldWhileServed(server, request);
     const reached = await upstreams.reach(key, row);
     if (!reached.ok) {
       previewFailed(HOP, key, `${reached.down}: ${reached.error}`);
@@ -1585,6 +1587,15 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       ? downResponse("closed", 404)
       : new Response(text, { status: 404 });
 
+  /** What only the hub makes, and no hub answering to make it: a document's load gets the proxy's own page for the hub away, which every frame waits out by itself; any other request, a 503. */
+  const hubAway = (request: Request): Response =>
+    loadsDocument(request)
+      ? downResponse("hub", 502)
+      : new Response("The hub isn't answering its preview server.", {
+          status: 503,
+          headers: { "retry-after": "1" },
+        });
+
   /** A canvas by its id on origin `key` (`/__cawco/canvas/<id>/`, `?embed=1` in a decision page); null for any other path. */
   function canvasById(
     request: Request,
@@ -1605,6 +1616,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       return notServed(request, "This session has no such canvas.");
     }
     return canvasPage(
+      request,
       artifactId,
       rest,
       as,
@@ -1614,13 +1626,18 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
 
   /** Canvas `artifactId`'s host page or a file of it; `embed`: a decision page shows it, and writes nothing on it. Its script is CawCo's alone, so any load of the person's is ticketed. */
   async function canvasPage(
+    request: Request,
     artifactId: string,
     pathname: string,
     { ticketed, unseen }: LoadedAs,
     embed = false
   ): Promise<Response> {
     const document = pathname === "/";
-    const row = document ? await documentRow(artifactId) : undefined;
+    const built = document ? await documentRow(artifactId) : undefined;
+    if (built === "away") {
+      return hubAway(request);
+    }
+    const row = built;
     const ticket =
       document && !embed ? writeTicketOf(artifactId, ticketed) : undefined;
     const answer = await serveCanvas(
@@ -1684,12 +1701,14 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         new Response("Not found", { status: 404 })
       );
     }
+    let away = false;
     const current = async () => {
       try {
         await env.link.hub["__cawco-preview"].built({ id }).post({
           stories: [...(drawingAsked(url.search)?.stories ?? [])],
         });
       } catch (error) {
+        away = true;
         previewFailed(
           HOP,
           key,
@@ -1705,7 +1724,9 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       held = heldBuild(id);
     }
     if (!held) {
-      return notServed(request, "This design graph has no build yet.");
+      return away
+        ? hubAway(request)
+        : notServed(request, "This design graph has no build yet.");
     }
     // Every view of it only shows it, so its script is a framed preview's: it greets the page holding it and says what the frame does; an error a story throws goes to the design, as of this build.
     const { document, key: build, page: forPage } = held.built;
@@ -1857,7 +1878,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         return downResponse("closed", 404);
       }
       if (row.kind === "canvas") {
-        return canvasPage(row.id, pathname, as);
+        return canvasPage(request, row.id, pathname, as);
       }
       return servePage(request, row.id, pathname, key, url, as);
     }
@@ -2131,6 +2152,38 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
   const parentsOf = (url: URL): readonly string[] =>
     url.pathname === UNSENT_SCRIPT_PATH ? env.dashboards(url) : env.parents();
 
+  /**
+   * CawCo's script at `url`, as the page that names it was served: its text
+   * holds the dashboards that may greet the page, and a page that takes
+   * answers runs no other text than the one it named (preview proxy.ts
+   * `keptOverlay`). One served as another dashboard was heard of got the
+   * script of the moment after, and ran none: it drew, and kept nothing of
+   * what was typed in it.
+   */
+  const scriptAt = async (
+    request: Request,
+    url: URL,
+    script: Parameters<typeof scriptResponse>[0]
+  ): Promise<Response> => {
+    const asked = url.searchParams.get(SCRIPT_KEY);
+    const now = parentsOf(url);
+    let parents = now;
+    for (const one of asked === null ? [] : [now, ...env.parentsBefore()]) {
+      if (
+        (await keyedScriptPath(script, one)).endsWith(`${SCRIPT_KEY}=${asked}`)
+      ) {
+        parents = one;
+        break;
+      }
+    }
+    return scriptResponse(
+      script,
+      parents,
+      request.headers.get("accept-encoding"),
+      asked
+    );
+  };
+
   /** One request to origin `key`, past the lock; `direct`: it came to an origin's own port, which no CDN stands before. */
   async function serveOrigin(
     received: Request,
@@ -2151,12 +2204,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
         : ping(String(Date.now() - since));
     }
     if (isPreviewScript(pathname)) {
-      return scriptResponse(
-        pathname,
-        parentsOf(url),
-        request.headers.get("accept-encoding"),
-        url.searchParams.get(SCRIPT_KEY)
-      );
+      return scriptAt(request, url, pathname);
     }
     if (
       pathname === PREVIEW_ERRORS_PATH ||

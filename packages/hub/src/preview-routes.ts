@@ -128,6 +128,12 @@ export const previewRoutes = (deps: {
   /** Each pane's doc socket, as the artifact sync code keeps one. */
   const panes = new Map<string, ArtifactSocketEnd>();
   const settings = previewSettings(deps);
+  /** The dashboard that asks where a page is served is the one that frames it, which a hub just started may not have heard from yet; an agent's browser is no dashboard of the person's. */
+  const framer = (headers: Record<string, string | undefined>): void => {
+    if (deps.callerOfSocket(headers).kind !== "browser") {
+      noteParent(dashboardOriginOf(headers));
+    }
+  };
   return (
     new Elysia()
       .get("/api/preview-settings", () => settings.get())
@@ -143,14 +149,15 @@ export const previewRoutes = (deps: {
         ({ query }) => deps.listeners.reach(query.origin)
       )
       // A session's preview origin, its listener started when it has none.
-      .post("/api/instances/:id/preview-address", ({ params }) => {
+      .post("/api/instances/:id/preview-address", ({ headers, params }) => {
         if (!deps.hasInstance(params.id)) {
           return problem(404, {
             code: "no-such-session",
             detail: "No such session.",
           });
         }
-        return deps.listeners.address(params.id);
+        framer(headers);
+        return deps.listeners.ready(params.id);
       })
       // The names a session's browser opens previews on (artifact_browse),
       // for its machine's browser container to resolve (agent
@@ -196,7 +203,8 @@ export const previewRoutes = (deps: {
           ...hidden,
           body: t.Optional(t.Object({ alone: t.Optional(t.Boolean()) })),
         },
-        async ({ body, params, request }) => {
+        async ({ body, headers, params, request }) => {
+          framer(headers);
           const found = await deps.artifactAddress(params.artifact);
           if (found === undefined) {
             return problem(404, {
@@ -270,10 +278,7 @@ export const previewRoutes = (deps: {
       // The one-time move of what pages kept unsent (core unsent-words.ts):
       // the origins to read, and which artifacts' words one may hold.
       .get("/api/unsent-origins", hidden, ({ headers }) => {
-        // They hear the dashboard that asks, before its socket has said where it stands.
-        if (deps.callerOfSocket(headers).kind !== "browser") {
-          noteParent(dashboardOriginOf(headers));
-        }
+        framer(headers);
         return deps.unsentOrigins.standing(deps.listeners.bound);
       })
       .post(
@@ -290,14 +295,15 @@ export const previewRoutes = (deps: {
       )
       // A project's preview origin, where its pages are served (Projects spec
       // §5.8): one for the project's life, its listener started when it has none.
-      .post("/api/projects/:id/preview-address", ({ params }) => {
+      .post("/api/projects/:id/preview-address", ({ headers, params }) => {
         if (!deps.hasProject(params.id)) {
           return problem(404, {
             code: "no-such-project",
             detail: "No such project.",
           });
         }
-        return deps.listeners.address(projectOrigin(params.id));
+        framer(headers);
+        return deps.listeners.ready(projectOrigin(params.id));
       })
       // The dashboard's Send of a page's picks (the panel head's, a Needs you
       // row's: `control` names it) from any panel that holds it, sent as the

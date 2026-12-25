@@ -37,6 +37,12 @@ import {
 /** How long a read waits out the hub's write lock, ms: a checkpoint's. Our call. */
 const BUSY_MS = 2000;
 
+/** Every origin's port, read both ways. */
+export interface PortRows {
+  byKey: ReadonlyMap<string, number>;
+  byPort: ReadonlyMap<number, string>;
+}
+
 export const openPreviewStore = (path = DB_PATH) => {
   const client = new Database(path, { readonly: true });
   client.run(`PRAGMA busy_timeout = ${BUSY_MS}`);
@@ -44,6 +50,27 @@ export const openPreviewStore = (path = DB_PATH) => {
   const previews = previewsDb(db);
   const passes = previewPassesDb(db);
   const pageKeys = pageKeysOf(db);
+
+  /** Moves with each write another connection commits (sqlite.org/pragma.html#pragma_data_version). */
+  const version = client.query<{ data_version: number }, []>(
+    "PRAGMA data_version"
+  );
+  let rowsRead: { at: number | undefined; rows: PortRows } | null = null;
+  /** The port rows as they stand now, read again only once the database was written. */
+  const portRows = (): PortRows => {
+    const at = version.get()?.data_version;
+    if (at === undefined || rowsRead?.at !== at) {
+      const all = previews.ports();
+      rowsRead = {
+        at,
+        rows: {
+          byKey: new Map(all.map(({ key, port }) => [key, port])),
+          byPort: new Map(all.map(({ key, port }) => [port, key])),
+        },
+      };
+    }
+    return rowsRead.rows;
+  };
 
   const artifact = (id: string): ArtifactRow | undefined => {
     const row = db.select().from(artifacts).where(eq(artifacts.id, id)).get();
@@ -123,6 +150,7 @@ export const openPreviewStore = (path = DB_PATH) => {
   return {
     /** Every origin's port and the fleet's mode, as the hub keeps them (db/previews.ts). */
     ports: () => previews.ports(),
+    portRows,
     settings: () => previews.settings(),
     /** The live pass `tokenHash` names that opens origin `key` (db/preview-passes.ts `live`). */
     live: passes.live,

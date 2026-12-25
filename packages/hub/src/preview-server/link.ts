@@ -1,6 +1,7 @@
 /**
  * The preview server's way to the hub (wire.ts): the control link, kept open
- * and opened again after each drop on a capped backoff with jitter, and the
+ * and opened again after each drop on a capped backoff with jitter, or at
+ * once as a hub that listens again knocks (wire.ts `KNOCK_PATH`), and the
  * hub's routes for what only it answers, on its own port on loopback. While
  * the hub is away the server goes on serving what it holds: nothing a page
  * waits on goes over the link, and what it says meanwhile (a use, a pass's
@@ -12,7 +13,7 @@ import {
   reopenSeries,
 } from "@cawco/core/effect/backoff-schedule";
 import { openWebSocket } from "@cawco/preview/proxy";
-import { Effect, Option, Schema, type Scope } from "effect";
+import { Effect, Latch, Option, Schema, type Scope } from "effect";
 import { type HubClient, hubClient } from "../client";
 import { HUB_PORT } from "../config";
 import {
@@ -44,8 +45,10 @@ export const hubOrigin = (): string => `http://127.0.0.1:${HUB_PORT}`;
 export interface HubLink {
   /** The hub's routes as Eden's typed client (client.ts), each request carrying the server's token. */
   hub: HubClient;
-  /** Runs `listener` each time the link opens. */
-  onOpen: (listener: () => void) => void;
+  /** The hub listens: a link not open is opened now, whatever its backoff's wait. */
+  knocked: () => void;
+  /** Runs `listener` each time the link opens, with when the one before it closed (`performance.now()`; the server's start for the first). */
+  onOpen: (listener: (dropped: number) => void) => void;
   /** Says `said` to the hub when the link is open; dropped while it isn't. Whether it was said. */
   say: (said: ServerSays) => boolean;
   token: string;
@@ -63,7 +66,10 @@ export const openHubLink = Effect.fnUntraced(function* (
 ): Effect.fn.Return<HubLink, never, Scope.Scope> {
   let socket: WebSocket | null = null;
   const token = previewServerToken();
-  const listeners: (() => void)[] = [];
+  const listeners: ((dropped: number) => void)[] = [];
+  let dropped = performance.now();
+  /** Opened by a knock while the link isn't open. */
+  const knock = Latch.makeUnsafe();
 
   /**
    * One socket to the hub, followed until it closes: done when one that
@@ -80,7 +86,7 @@ export const openHubLink = Effect.fnUntraced(function* (
       opened = true;
       console.log("[preview] the hub's link is open");
       for (const listener of listeners) {
-        listener();
+        listener(dropped);
       }
     });
     ws.addEventListener("message", (event) => {
@@ -101,6 +107,9 @@ export const openHubLink = Effect.fnUntraced(function* (
       if (socket === ws) {
         socket = null;
       }
+      if (opened) {
+        dropped = performance.now();
+      }
       resume(opened ? Effect.void : Effect.fail(new NotOpened()));
     });
     return Effect.sync(() => ws.close());
@@ -120,9 +129,21 @@ export const openHubLink = Effect.fnUntraced(function* (
       afterDrop ? Option.some(new NotOpened()) : Option.none()
     );
 
+  /** {@link series}, begun again with no wait at each knock. */
+  const opens = (afterDrop: boolean): Effect.Effect<void, NotOpened> =>
+    Effect.raceFirst(
+      Effect.as(series(afterDrop), false),
+      Effect.as(Latch.await(knock), true)
+    ).pipe(
+      Effect.flatMap((knocked) => {
+        Latch.closeUnsafe(knock);
+        return knocked ? opens(false) : Effect.void;
+      })
+    );
+
   yield* Effect.forkScoped(
-    series(false).pipe(
-      Effect.andThen(Effect.forever(Effect.suspend(() => series(true))))
+    opens(false).pipe(
+      Effect.andThen(Effect.forever(Effect.suspend(() => opens(true))))
     )
   );
 
@@ -134,8 +155,13 @@ export const openHubLink = Effect.fnUntraced(function* (
       }
       return false;
     },
-    onOpen(listener: () => void): void {
+    onOpen(listener): void {
       listeners.push(listener);
+    },
+    knocked(): void {
+      if (socket?.readyState !== WebSocket.OPEN) {
+        Latch.openUnsafe(knock);
+      }
     },
     hub: hubClient(hubOrigin(), fetch, {
       headers: { [TOKEN_HEADER]: token },

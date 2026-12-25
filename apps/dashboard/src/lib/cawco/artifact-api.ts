@@ -33,6 +33,7 @@ import {
   hubDone,
   hubRefusal,
   refusedOrUnreached,
+  unreachedAnswer,
 } from "#lib/platform/hub-read.js";
 import { currentClientId } from "./client-id";
 
@@ -181,7 +182,12 @@ export async function showArtifact(
       .artifacts({ artifact: id })
       .show.post("top" in at ? {} : { at }),
     (refused) =>
-      new ArtifactRefused(refused.response.status, hubRefusal(refused).message)
+      unreachedAnswer(refused.response)
+        ? refusedOrUnreached(refused)
+        : new ArtifactRefused(
+            refused.response.status,
+            hubRefusal(refused).message
+          )
   );
   if ("href" in shown && typeof shown.href === "string") {
     return { href: shown.href };

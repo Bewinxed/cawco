@@ -7,7 +7,6 @@ import { type FindSeed, wordsOf } from "#lib/cawco/tasks/task-find.svelte.js";
 import { hubThrough } from "#lib/platform/hub.js";
 import {
   failureSentence,
-  type HubFailure,
   type HubRead,
   hubRead,
 } from "#lib/platform/hub-read.js";
@@ -18,9 +17,9 @@ import {
  * route's server load, so a reload or a shared link paints the board in the
  * server's HTML. A tab opened in the browser reads its tasks and stages
  * itself and takes the project and the machines from the live store
- * (ProjectPage `refresh`). A refused read of the projects or the machines
- * is the page's error; the tasks and stages are carried as they ended, so
- * a refusal is said where the board would be, never drawn as an empty
+ * (ProjectPage `refresh`), and so does one whose projects or machines the
+ * server could not read; the tasks and stages are carried as they ended,
+ * so a refusal is said where the board would be, never drawn as an empty
  * board.
  */
 export interface ProjectPageData {
@@ -31,12 +30,6 @@ export interface ProjectPageData {
   project: ProjectRow | null;
   stages: HubRead<StagesView>;
   tasks: HubRead<TaskList>;
-}
-
-/** Why a project's tab cannot stand: the projects or the machines were not read. */
-export interface ProjectPageRefusal {
-  failure: HubFailure;
-  what: "the projects" | "the machines";
 }
 
 /** What the hub found for the URL's words, or why it could not say, for TaskFind. */
@@ -66,12 +59,16 @@ function findSeed(
   };
 }
 
-/** Reads a project's tab whole for the server's paint, or says which read it cannot stand without. */
+/**
+ * Reads a project's tab whole for the server's paint; null when the projects
+ * or the machines were not read (a hub that restarts), which it cannot stand
+ * without: the tab then reads itself, and again once the hub is reached.
+ */
 export async function readProjectPage(
   fetch: typeof globalThis.fetch,
   projectId: string,
   search: URLSearchParams
-): Promise<ProjectPageData | ProjectPageRefusal> {
+): Promise<ProjectPageData | null> {
   const path = { id: projectId };
   // The filter's words are the hub's to match (task-find.svelte.ts): a link
   // that carries them opens on what the hub found, live and archived.
@@ -93,11 +90,8 @@ export async function readProjectPage(
       words ? finding(false) : null,
       words ? finding(true) : null,
     ]);
-  if (!projects.ok) {
-    return { what: "the projects", failure: projects };
-  }
-  if (!machines.ok) {
-    return { what: "the machines", failure: machines };
+  if (!(projects.ok && machines.ok)) {
+    return null;
   }
   const project = projects.value.find((row) => row.id === projectId) ?? null;
   const primary = project ? checkoutOf(project) : undefined;
@@ -114,12 +108,3 @@ export async function readProjectPage(
     find: findSeed(words, found, foundArchived),
   };
 }
-
-/** Whether a read stood, or said what refused it. */
-export const isRefusal = (
-  read: ProjectPageData | ProjectPageRefusal
-): read is ProjectPageRefusal => "what" in read;
-
-/** The sentence a refusal is said in, where the tab would stand. */
-export const refusalSentence = ({ what, failure }: ProjectPageRefusal) =>
-  `Reading ${what} failed. ${failureSentence(failure)}`;

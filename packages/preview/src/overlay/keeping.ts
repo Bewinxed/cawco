@@ -65,12 +65,15 @@ export const createKeeping = (deps: KeepingDeps) => {
   /** What earlier loads left, not settled yet. */
   let left: LeftRecord[] = [];
   let again: ReturnType<typeof setTimeout> | undefined;
+  /** The page's hash as the doc last said it: a doc taken anew (one the hub refused a write of, or replaced) holds none until the hub's is in, and what is typed before that is kept all the same. */
+  let lastHash: string | null = null;
 
   /** Field `field` as it stands with what is being typed in it; undefined for one never answered. */
   const standing = (field: string): ChoiceEntry | undefined => {
     const now = deps.state().get(field);
     const typed = typing.get(field);
-    const pageHash = deps.pageHash() ?? now?.pageHash;
+    lastHash = deps.pageHash() ?? lastHash;
+    const pageHash = lastHash ?? now?.pageHash;
     if (!(typed && pageHash)) {
       return now;
     }

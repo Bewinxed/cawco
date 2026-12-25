@@ -1,5 +1,6 @@
 import { fetchLive, readWithin } from "@cawco/core/bounded";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
+import { detach } from "@cawco/core/detach";
 import type { PreviewFrame } from "@cawco/core/frames";
 import type {
   PreviewDown,
@@ -100,7 +101,7 @@ const parents = new Set<string>();
 /** Who hears each new parent: the preview server's link (preview-control.ts). */
 const parentsHeard = new Set<(parents: string[]) => void>();
 
-/** A dashboard opened its socket from `origin`, an origin its relay let through. */
+/** A dashboard opened its socket from `origin`, or asks from it where a page is served: an origin its relay let through. */
 export const noteParent = (origin: string | undefined): void => {
   if (!origin) {
     return;
@@ -244,11 +245,17 @@ export async function loadedOnce(
 
 /**
  * What the hub's preview server (preview-server/main.ts) does for it: stand
- * its listeners as the port rows and the mode now say (`ports`), and the
- * answer of the stand that follows, the binds it refused and host mode's
- * refusal; null when the server isn't connected.
+ * its listeners as the port rows and the mode now say (`stand`), and its
+ * answer to the last stand asked, the binds it refused and host mode's
+ * refusal (`stood`): at once where it answered it, once its link opens
+ * where it isn't connected, and null when none comes. By that answer it has
+ * heard all the hub said before it, and said which origins a page stands on.
  */
 export interface PreviewServerHand {
+  /** Tells a preview server waiting to try the hub again that it listens now. */
+  knock: () => void;
+  /** Whether it answered every stand asked: it stands as the rows say. */
+  settled: () => boolean;
   stand: () => void;
   stood: () => Promise<{
     refused: { key: string; port: number; held: boolean; why: string }[];
@@ -324,6 +331,8 @@ export function createPreviewListeners(
   let hostRefused: { held: boolean; why: string } | null = null;
   /** The origins with a socket open on them now, as the preview server says them. */
   const watched = new Set<string>();
+  /** The preview server has said which since this hub started, or there is none to: until then any may have a page standing on it, and no port is taken back. */
+  let heardWatched = false;
 
   /**
    * Host mode's pattern while its listener stands; none in port mode, or
@@ -369,7 +378,7 @@ export function createPreviewListeners(
   /** Which port each origin keeps (preview-ports.ts). */
   const ports = createPreviewPorts({
     db,
-    inUse,
+    inUse: (key) => !heardWatched || inUse(key),
     letGo: deps.letGo,
     listens,
     mode: () => settings.mode,
@@ -448,11 +457,19 @@ export function createPreviewListeners(
     hostRefused = settings.mode === "host" ? said.host : null;
   };
 
+  /** Waits for the preview server's first word. */
+  const hearWatched = async (): Promise<void> => {
+    await server.stood();
+    heardWatched = true;
+  };
+
   return {
-    /** Each kept port whose owner went let go, and the preview server stands its listeners on the rest. */
+    /** Each kept port whose owner went let go, and the preview server, told the hub listens, stands its listeners on the rest. */
     start(): void {
       dropUnheld();
       server.stand();
+      server.knock();
+      detach(hearWatched(), "the preview server's first word");
     },
 
     /** What the preview server said of its last binds. */
@@ -471,23 +488,27 @@ export function createPreviewListeners(
     address: (key: string) => address(key),
 
     /**
-     * Origin `key`'s address once its listener stands on its port: a port
-     * just taken is a row the preview server binds as it hears the hub
-     * (`stand`), and a browser sent there before that met a closed port
-     * (an artifact's own tab, sent on the moment its address is named). A
-     * port another program held is passed over (preview-ports.ts `refused`)
-     * and the next taken, until one stands or `address` refuses.
+     * Origin `key`'s address once its listener stands on its port, and the
+     * server has heard who may frame it: a port just taken is a row the
+     * preview server binds as it hears the hub (`stand`), and a browser sent
+     * there before that met a closed port (an artifact's own tab, sent on
+     * the moment its address is named). So a hub just started, which the
+     * server isn't linked to yet, names none until it is. A port another
+     * program held is passed over (preview-ports.ts `refused`) and the next
+     * taken, until one stands or `address` refuses. With no server
+     * answering, the address is named as it is: the page's frame says it
+     * isn't reached.
      */
     async ready(key: string) {
+      const hears = (await server.stood()) !== null;
       for (;;) {
-        const stands = db.ports().some((row) => row.key === key);
-        const answer = stands ? null : server.stood();
         const named = address(key, true);
-        if (named instanceof ElysiaStatus || answer === null) {
+        if (named instanceof ElysiaStatus || !hears || server.settled()) {
           return named;
         }
-        await answer;
+        const answer = await server.stood();
         if (
+          answer === null ||
           db.ports().some((row) => row.key === key && row.port === named.port)
         ) {
           return named;
@@ -606,9 +627,8 @@ export function createPreviewListeners(
       const before = settings;
       settings = { mode: "host", pattern };
       db.setSettings(settings);
-      const answer = server.stood();
       server.stand();
-      const said = await answer;
+      const said = await server.stood();
       if (said === null || said.host) {
         // Nothing changes: the mode before goes on as it was.
         settings = before;
