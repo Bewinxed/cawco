@@ -109,6 +109,15 @@ const tailOf = async (file: string): Promise<string> => {
   }
 };
 
+/**
+ * Whether a session's process is ended outright ({@link HarnessSession.stop}):
+ * with background tasks, those that go on are out of its reach, and its
+ * keeper tells the shell of each other one to end, which ends its command
+ * inside its workspace, and nothing else there.
+ */
+export const endsOutright = ({ endsTasks, goesOn }: Takes): boolean =>
+  endsTasks.length > 0 || goesOn.some((one) => "taskId" in one);
+
 export class KeptJobs {
   readonly #keepers: KeeperPool;
   /** CawCo's word to a session, on the wire or owed it (session.ts `#sayToSession`). */
@@ -167,10 +176,7 @@ export class KeptJobs {
       (row) => !commands.some((command) => command.pid === row.pgid)
     );
     const goesOn: Leaving[] = holder.client.keeps
-      ? [
-          ...commands,
-          ...left.map(({ pid, started }) => ({ pid, started })),
-        ]
+      ? [...commands, ...left.map(({ pid, started }) => ({ pid, started }))]
       : [];
     const on = new Set(
       goesOn.flatMap((one) => ("taskId" in one ? [one.taskId] : []))
@@ -198,7 +204,11 @@ export class KeptJobs {
   async keep(
     instanceId: string,
     takes: Takes,
-    { how, to, workspace }: { how: WorkKept["how"]; to: string; workspace?: string }
+    {
+      how,
+      to,
+      workspace,
+    }: { how: WorkKept["how"]; to: string; workspace?: string }
   ): Promise<void> {
     await this.#read;
     // What went on without an earlier process of it goes with it.

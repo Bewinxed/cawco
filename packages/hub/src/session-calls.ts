@@ -353,10 +353,7 @@ export const continuationCalls = ({
       }
       // What the source's process holds that ending it would lose: the
       // job waits for it, and the caller hears so at once.
-      const inFlight = await inFlightFor(
-        sourceId,
-        request.target.machineId
-      );
+      const inFlight = await inFlightFor(sourceId, request.target.machineId);
       if ("refusal" in inFlight) {
         return problem(422, {
           code: "work-in-flight",

@@ -8,9 +8,7 @@ import type { NeutralSystemMessage } from "@cawco/core/session-messages";
  * then when it was said, the session it names (none when the agent speaks
  * of the machine) and what it says.
  */
-export const noticeMessage = (
-  notice: AgentNotice
-): NeutralSystemMessage => ({
+export const noticeMessage = (notice: AgentNotice): NeutralSystemMessage => ({
   type: "system",
   subtype: notice.subtype,
   uuid: notice.uuid,

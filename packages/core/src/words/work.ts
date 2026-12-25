@@ -28,6 +28,9 @@ interface OutputsKept {
   workspace: string;
 }
 
+/** The end of a sentence, taken off one said inside another. */
+const SENTENCE_END = /[.\s]+$/u;
+
 export const workWords = {
   /**
    * The `type` parameter of delegate, start_session and task_create, read at
@@ -517,6 +520,34 @@ export const workWords = {
   /** Why a discarded workspace is not made again (hub workspaces.ts `archivedWords`). */
   discarded: (ws: string, carry: string, machine: string, copy?: FolderCopy) =>
     `its workspace ${ws} was let go of: what it held is in the carry ${carry} on ${machine}, and its ${copy ? `private ${copy.form === "overlay" ? "view" : "copy"} of ${copy.folder}` : "clone"} is gone.`,
+  /**
+   * A retry that can't go on in its last attempt's workspace right now, and
+   * starts nothing: its work is there, so a new clone would leave it behind
+   * (hub work-items.ts `readyAgain`).
+   */
+  retryWaits: (ws: string, machine: string, why: string) =>
+    `The last attempt's workspace ${ws} on ${machine} can't be used right now: ${why.replace(SENTENCE_END, "")}. Its work is kept there, and nothing was started. Retry once that is over, or use task_start to begin again without that work.`,
+  /** Why a retry can't go on in its last attempt's workspace, ever, and where its work is (hub work-items.ts `reusable`). */
+  retryFresh: {
+    /** Its clone was deleted by something other than CawCo. */
+    cloneGone: (ws: string, path: string, machine: string) =>
+      `the clone of its workspace ${ws}, ${path} on ${machine}, is no longer there, and CawCo didn't remove it. What it hadn't pushed is lost`,
+    /** It is on a machine the task may not run on. */
+    elsewhere: (ws: string, path: string, machine: string) =>
+      `its workspace ${ws} is on ${machine}, where this task may not run. Its work is still there, at ${path}`,
+    /** The hub has no record of it. */
+    unrecorded: (ws: string) =>
+      `the hub has no record of its workspace ${ws}, nor of where its work went`,
+    /** It ran in no folder of the project's, so an attempt can't land from there. */
+    otherFolder: (path: string, machine: string) =>
+      `it worked in ${path} on ${machine}, which is no folder of this project's`,
+    /** It ran on the machine itself, with no clone. */
+    host: (path: string, machine: string) =>
+      `it worked on ${machine} itself, in ${path}, with no clone of its own. What it changed is there`,
+    /** The section of the new session's brief. */
+    brief: (why: string) =>
+      `## Your workspace is new\n\nIt holds nothing of the last attempt: ${why.replace(SENTENCE_END, "")}.`,
+  },
   /** Why a workspace is not made again where it was: it was a view of `folder`, a git repository, and CawCo makes none of those any more. `carry` holds what it had changed, when it had. */
   notMadeAgain: (ws: string, folder: string, carry?: string) =>
     `workspace ${ws} worked on a view of ${folder}, a git repository, and a repository's workspace is a clone of its own now, so it isn't made again${carry ? `. The files it had changed are in the carry ${carry}` : ""}`,

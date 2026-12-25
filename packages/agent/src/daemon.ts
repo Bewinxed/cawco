@@ -217,6 +217,7 @@ import {
   CONTROL_WORKSPACE_CREATE,
   CONTROL_WORKSPACE_DISCARD,
   CONTROL_WORKSPACE_FOLDERS,
+  CONTROL_WORKSPACE_ORIGIN,
   CONTROL_WORKSPACE_OUTPUTS,
   CONTROL_WORKSPACE_SAVE,
   CONTROL_WORKSPACE_WORK_END,
@@ -477,6 +478,7 @@ import {
   workspaceBundle,
   workspaceChanges,
   workspaceFolders,
+  workspaceOrigin,
   workspaceOutputs,
   worktreeFolders,
 } from "./workspace";
@@ -3948,6 +3950,10 @@ const startDaemon = (rediscover = false) =>
     // folder by this agent, outside every wall.
     supervisor.declareFencedControl(CONTROL_WORKSPACE_CHANGES, (ref) =>
       workspaceChanges(ref)
+    );
+    // Before a live workspace's unlanded commits are read, origin's branches.
+    supervisor.declareControl(CONTROL_WORKSPACE_ORIGIN, (ref) =>
+      workspaceOrigin(ref)
     );
     supervisor.declareFencedControl(CONTROL_WORKSPACE_APPLY, (ref) =>
       workspaceApply(ref)

@@ -735,14 +735,14 @@ export interface StopPayload {
    * the session to be reattached, its browser door among it.
    */
   forget?: true;
+  /** The instance a fleet-originated stop claims as its caller; the hub honours the call only when the target is that instance's own delegate. */
+  from?: string;
   /**
    * The session this one goes on as on its machine, a continuation's: its
    * process ends, and what it left running is that session's from here
    * (agent kept-jobs.ts), never ended with it.
    */
   goesOnAs?: string;
-  /** The instance a fleet-originated stop claims as its caller; the hub honours the call only when the target is that instance's own delegate. */
-  from?: string;
   /**
    * The row's harness, which ends its process and its server custody without
    * adoption. The hub names it on every stop it sends a machine, and the

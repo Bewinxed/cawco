@@ -56,11 +56,11 @@ import {
 import type { AccountUse, MoveOffWhy, StoredRow } from "./hub-shapes";
 import { type CacheState, cacheState } from "./keep-alive";
 import {
-  type HeldWork,
   type AccountsRead,
   type CompactionPlan,
   compactedLine,
   factsOf,
+  type HeldWork,
   type Kept,
   lineCost,
   linePrice,
@@ -626,13 +626,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     if (running && !(await ctx.sessionIdle(row))) {
       return owe(midTurnMoveWords(row, title, fromName, toName));
     }
-    // Asked again while it waits for work that can't go on without the
-    // session's process: they were told it ends with the move, and want it.
-    const owed = ctx.owedMoves.get(row.id);
-    const work: HeldWork =
-      owed?.byHand && owed.to === account.id && owed.waits === "work"
-        ? "ends"
-        : "runs-on";
+    const work = askedWork(row, account);
     // A move it still owed (asked mid-turn, to another account) is over.
     ctx.owedMoves.delete(row.id);
     const decided = handMoveOf(row, account, stopped);
@@ -683,6 +677,18 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
       accountId: account.id,
       why: handMovedWords(live, title, fromName, toName),
     };
+  };
+
+  /**
+   * What becomes of the work `row`'s process holds as a person asks its move
+   * to `account`: asked again while that move waits for work that can't go on
+   * without the process, it ends, as they were told it would.
+   */
+  const askedWork = (row: StoredRow, account: Account): HeldWork => {
+    const owed = ctx.owedMoves.get(row.id);
+    return owed?.byHand && owed.to === account.id && owed.waits === "work"
+      ? "ends"
+      : "runs-on";
   };
 
   /** A person's move's line, saying what the decision priced beside the next best; as it was with no decision. */
@@ -2000,13 +2006,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
       row,
       accountId,
       stopped || undefined,
-      ctx.moveRowsToAccount(
-        row.machineId,
-        [row],
-        accountId,
-        true,
-        work
-      )
+      ctx.moveRowsToAccount(row.machineId, [row], accountId, true, work)
     );
     const why = kept.get(row.id);
     if (why) {
@@ -2034,6 +2034,41 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     );
     const what = ended.get(row.id);
     return what ? { ended: what } : {};
+  };
+
+  /** {@link moveAs} from a summary: the same session going on in a fresh conversation on `accountId`, once nothing it runs would be lost to it. */
+  const moveFromSummary = async (
+    row: MoverRow,
+    accountId: string,
+    stopped: false | "limit" | "signin",
+    how: MoveHow,
+    work: HeldWork
+  ): Promise<{ kept: Kept } | { later: true }> => {
+    // ONE PATH: a move from a summary goes on from a summary or not at
+    // all. One that can't be written leaves the session where it is, as
+    // any move no account took ({@link Kept}); nothing moves it some
+    // other way.
+    const inFlight = await ctx.inFlightFor(row.id);
+    if ("work" in inFlight && inFlight.work && work !== "ends") {
+      return {
+        kept: {
+          later: inFlight.work.why,
+          running: true,
+          why: `${inFlight.work.why}, which can't go on in a fresh conversation`,
+        },
+      };
+    }
+    const refusal =
+      "refusal" in inFlight
+        ? inFlight.refusal
+        : await continueAsMove(row, accountId, stopped, how);
+    if (refusal === undefined) {
+      return { later: true };
+    }
+    console.info(
+      `[at-limit] ${ctx.sessionName(row)} can't go on from a summary as its move to ${ctx.accountWords(accountId)}: ${refusal}. It stays where it is.`
+    );
+    return { kept: { running: false, why: refusal } };
   };
 
   /**
@@ -2080,42 +2115,11 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
       return { later: true };
     }
     if (!asked || asked.plan.method === "whole") {
-      return carryTo(
-        row,
-        accountId,
-        stopped,
-        undefined,
-        work,
-        asked?.picked
-      );
+      return carryTo(row, accountId, stopped, undefined, work, asked?.picked);
     }
     const how = asked;
     if (how.plan.method === "summary") {
-      // ONE PATH: a move from a summary goes on from a summary or not at
-      // all. One that can't be written leaves the session where it is, as
-      // any move no account took ({@link Kept}); nothing moves it some
-      // other way.
-      const inFlight = await ctx.inFlightFor(row.id);
-      if ("work" in inFlight && inFlight.work && work !== "ends") {
-        return {
-          kept: {
-            later: inFlight.work.why,
-            running: true,
-            why: `${inFlight.work.why}, which can't go on in a fresh conversation`,
-          },
-        };
-      }
-      const refusal =
-        "refusal" in inFlight
-          ? inFlight.refusal
-          : await continueAsMove(row, accountId, stopped, how);
-      if (refusal === undefined) {
-        return { later: true };
-      }
-      console.info(
-        `[at-limit] ${ctx.sessionName(row)} can't go on from a summary as its move to ${ctx.accountWords(accountId)}: ${refusal}. It stays where it is.`
-      );
-      return { kept: { running: false, why: refusal } };
+      return await moveFromSummary(row, accountId, stopped, how, work);
     }
     if (how.plan.method === "native" && how.plan.when === "before") {
       compactFirst(row, how);

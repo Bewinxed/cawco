@@ -12,8 +12,10 @@ import type {
   Harness,
   HarnessSession,
   SessionCarry,
+  Takes,
 } from "../harness";
 import { isKeeperHarness } from "../harness";
+import { endsOutright } from "../kept-jobs";
 import { parseProcId } from "../proc-id";
 import { warn } from "../session-log";
 
@@ -21,8 +23,7 @@ import { warn } from "../session-log";
  * The bounds of a carry's steps ({@link StoreCarry.carrySessions}):
  * reading what the keepers hold, ending a process between turns (Claude
  * Code's stdin EOF and the SDK's ~2 s grace, sessiond-client.ts
- * `sessiondBridge`) and what its background tasks run in its workspace
- * (boundary/work.ts `endSessionWork`, at most its 5 s grace and 2 s kill wait),
+ * `sessiondBridge`),
  * and moving its entries within one disk. Together under the hub's 120 s
  * for the whole carry (hub `CARRY_TIMEOUT_MS`), so the hub always hears the
  * machine's own reason, never "not answering". Ours.
@@ -283,6 +284,35 @@ export class StoreCarry implements SessionCarry {
     return live ? { state: "live", why: live } : undefined;
   }
   /**
+   * What ending `running`'s process for `request` takes with it (kept-jobs.ts),
+   * when it may end now; else why it stays, by {@link #stopForCarry}'s rule.
+   */
+  async #mayEnd(
+    request: CarrySessionRequest,
+    running: HarnessSession
+  ): Promise<CarrySessionOutcome | Takes> {
+    const { instanceId } = request;
+    const awake = await this.#host.awakeForMove(instanceId, running);
+    if (awake && !(awake.later && (request.needed || request.endLater))) {
+      return {
+        state: "live",
+        why: awake.why,
+        ...(awake.later ? { later: true as const } : {}),
+      };
+    }
+    try {
+      const takes = await this.#host.takes(instanceId, running);
+      return takes.ends && !request.endLater
+        ? { state: "live", why: takes.ends, later: true }
+        : takes;
+    } catch (error) {
+      return {
+        state: "failed",
+        error: `what its process would end with it could not be read, so it was not ended: ${error instanceof Error ? error.message : String(error)}`,
+      };
+    }
+  }
+  /**
    * Ends `running`'s process for a carry when it is between turns, within
    * {@link CARRY_STOP_MS}. Undefined once it has ended (its conversation may
    * be moved); else why it was left: `live` with what keeps it running, or
@@ -293,10 +323,8 @@ export class StoreCarry implements SessionCarry {
    * session: it makes no model calls meanwhile. Needed (`needed`), it moves
    * now and that work runs on without its process (kept-jobs.ts); what
    * can't still keeps it, unless the request says `endLater`: then what ends
-   * goes into `ended` first, the process ends with it, and where nothing
-   * goes on so does everything its background tasks run in its workspace
-   * (session.ts `#endWork`), which the CLI's end never reaches; the session
-   * is told on its new account (hub account-carry.ts `endedByMoveWords`).
+   * goes into `ended` first and ends with the process, and the session is
+   * told on its new account (hub account-carry.ts `endedByMoveWords`).
    */
   async #stopForCarry(
     request: CarrySessionRequest,
@@ -305,17 +333,9 @@ export class StoreCarry implements SessionCarry {
     ended: Map<string, MoveEnded>
   ): Promise<CarrySessionOutcome | undefined> {
     const { instanceId } = request;
-    const awake = await this.#host.awakeForMove(instanceId, running);
-    if (awake && !(awake.later && (request.needed || request.endLater))) {
-      return {
-        state: "live",
-        why: awake.why,
-        ...(awake.later ? { later: true as const } : {}),
-      };
-    }
-    const takes = await this.#host.takes(instanceId, running);
-    if (takes.ends && !request.endLater) {
-      return { state: "live", why: takes.ends, later: true };
+    const takes = await this.#mayEnd(request, running);
+    if ("state" in takes) {
+      return takes;
     }
     if (takes.endsTasks.length > 0) {
       ended.set(instanceId, await running.endedForMove(takes.endsTasks));
@@ -342,20 +362,18 @@ export class StoreCarry implements SessionCarry {
         later: true,
       };
     }
-    const leaves = takes.goesOn.some((one) => "taskId" in one);
-    const endsWork = takes.endsTasks.length > 0 && !leaves;
+    const outright = endsOutright(takes);
     // Ended by this daemon for a move: its end is no failure.
     this.#host.drop(instanceId, { why: "carried", ended: running });
     const at = Date.now();
-    const stopped = await readWithin(CARRY_STOP_MS, () => running.stop(leaves));
+    const stopped = await readWithin(CARRY_STOP_MS, () =>
+      running.stop(outright)
+    );
     switch (stopped.kind) {
       case "answered":
         console.info(
           `[carry] ${instanceId}: its process ended between turns in ${Date.now() - at} ms`
         );
-        if (endsWork) {
-          await this.#host.endWork(instanceId, "moved");
-        }
         return;
       case "unanswered":
         console.warn(
@@ -372,9 +390,6 @@ export class StoreCarry implements SessionCarry {
       console.info(
         `[carry] ${instanceId}: its keeper reports its process gone, so its conversation is carried`
       );
-      if (endsWork) {
-        await this.#host.endWork(instanceId, "moved");
-      }
       return;
     }
     return {

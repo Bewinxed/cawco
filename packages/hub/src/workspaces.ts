@@ -5,10 +5,7 @@ import { startsAny } from "@cawco/core/delegate-types";
 import { makeJoin } from "@cawco/core/effect/join";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { type MachinePath, MachinePathRefused } from "@cawco/core/machine-path";
-import {
-  FETCH_ORIGIN_BRANCHES,
-  ownCommitsShell,
-} from "@cawco/core/own-commits";
+import { ownCommitsShell } from "@cawco/core/own-commits";
 import type { InstanceRow, InstanceStatus } from "@cawco/core/protocol";
 import { artifactLink, sessionLink } from "@cawco/core/references";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
@@ -42,6 +39,7 @@ import {
   CONTROL_WORKSPACE_CREATE,
   CONTROL_WORKSPACE_DISCARD,
   CONTROL_WORKSPACE_FOLDERS,
+  CONTROL_WORKSPACE_ORIGIN,
   CONTROL_WORKSPACE_OUTPUTS,
   CONTROL_WORKSPACE_WORK_END,
   OUTPUTS_DIR,
@@ -2575,16 +2573,24 @@ export const createWorkspaces = ({
       );
       const lines = (name: string): string =>
         `{ [ -z "$${name}" ] || printf '%s\\n' "$${name}"; } | wc -l`;
-      // Every branch of origin fetched first (core own-commits.ts): a commit
-      // another workspace pushed to a branch this clone never fetched is on
-      // a remote. A fetch that fails reads the refs the clone has, which
-      // only ever counts more. Then the counts on the first three lines;
+      // Every branch of origin taken first, as its machine reaches it (core
+      // own-commits.ts): a commit another workspace pushed to a branch this
+      // clone never fetched is on a remote. One that can't be is said in the
+      // log, and the refs the clone has are read, which only ever counts more.
+      await call(workspace.machineId, CONTROL_WORKSPACE_ORIGIN, [
+        refOf(workspace),
+      ]).catch((error: unknown) =>
+        console.warn(
+          `[workspaces] ${id}: origin's branches were not fetched before its unlanded commits were read, so some counted may have landed: ${error instanceof Error ? error.message : String(error)}`
+        )
+      );
+      // Then the counts on the first three lines;
       // then, each after a line of its own, the newest commit subjects on no
       // remote and the outputs folder.
       const read = await command(
         workspace.machineId,
         workspace.path,
-        `${SAFE_GIT_SHELL}{ git fetch --quiet --no-tags --prune --no-write-fetch-head origin ${shellQuote(FETCH_ORIGIN_BRANCHES)} > /dev/null 2>&1 || :; } && a=$( ${ownCommitsShell(workspace.base || undefined, landedFrom(id))} ) && s=$(git status --porcelain${skip.length > 0 ? ` -- .${skip.join("")}` : ""}) && t=$(git stash list) && echo "$a" && ${lines("s")} && ${lines("t")} && echo ${READ_PART} && git log -${SUBJECTS_READ} --format=%s HEAD --not --remotes && echo ${READ_PART} && { ${SCRATCH_OUTPUTS_LIST}; }`,
+        `${SAFE_GIT_SHELL}a=$( ${ownCommitsShell(workspace.base || undefined, landedFrom(id))} ) && s=$(git status --porcelain${skip.length > 0 ? ` -- .${skip.join("")}` : ""}) && t=$(git stash list) && echo "$a" && ${lines("s")} && ${lines("t")} && echo ${READ_PART} && git log -${SUBJECTS_READ} --format=%s HEAD --not --remotes && echo ${READ_PART} && { ${SCRATCH_OUTPUTS_LIST}; }`,
         undefined,
         refOf(workspace),
         { noWait: true }

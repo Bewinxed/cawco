@@ -1884,7 +1884,7 @@ class CodexSession implements HarnessSession {
       { threadId }
     );
     // A turn since then ends with a reading of its own.
-    if (this.#resting) {
+    if (this.#turn === undefined) {
       this.#terminals.clear();
       for (const { command, itemId } of data) {
         this.#terminals.set(itemId, command);
