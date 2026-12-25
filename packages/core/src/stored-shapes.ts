@@ -1157,7 +1157,12 @@ export type CarrySessionOutcomeOutput = z.output<
 
 const CarryLeftShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
-    z.object({ at: z.string(), what: z.string(), why: z.string() }),
+    z.object({
+      at: z.string(),
+      ignored: z.literal(true).optional(),
+      what: z.string(),
+      why: z.string(),
+    }),
     "CarryLeft",
     "packages/core/src/workspace/controls.ts"
   )

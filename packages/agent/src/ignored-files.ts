@@ -57,7 +57,7 @@ import {
   statAt,
   textOf,
 } from "./byte-names";
-import { carryFolder, IGNORED_DIR } from "./carry";
+import { carryFolder, IGNORED_DIR, keptFolders } from "./carry";
 import { placedAsMade } from "./fleet";
 import { isRemade, isRemadeFile } from "./folder-inventory";
 import { removeTree } from "./remove-tree";
@@ -348,7 +348,7 @@ export const giveCutShortBack = async (
 };
 
 /** The names carry.ts `keptFolder` has a later carry take. */
-const REUSED = /-kept(?:\.making)?$/u;
+const REUSED = /-kept(?:-ignored)?(?:\.making)?$/u;
 
 /** The carry `carry` of workspace `id` removed; one that still holds ignored files stays, under a name no later carry takes, and is answered. */
 export const dropCarry = async (
@@ -365,6 +365,13 @@ export const dropCarry = async (
     return at;
   }
   return carry;
+};
+
+/** What an earlier retirement of workspace `id` kept (carry.ts `keptFolder`) removed ({@link dropCarry}). */
+export const dropKeptCarries = async (id: string): Promise<void> => {
+  for (const kept of keptFolders(id)) {
+    await dropCarry(id, kept);
+  }
 };
 
 /** What of a carry's ignored files a clone cut again did not get back, and those of the checkout's secret files that changed there since the delegate's own were copied from them. */

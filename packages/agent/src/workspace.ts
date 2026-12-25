@@ -154,6 +154,7 @@ import {
   flushedWhole,
   IGNORED_DIR,
   keptFolder,
+  keptFolders,
   linksOf,
   marksFile,
   marksIn,
@@ -230,6 +231,7 @@ import { ownConfigChanges, ownConfigWords, runHubCommand } from "./hub-command";
 import {
   againOf,
   dropCarry,
+  dropKeptCarries,
   giveCutShortBack,
   giveIgnoredBack,
   type IgnoredTop,
@@ -1593,7 +1595,7 @@ const carryOf = async (
 ): Promise<Carried | undefined> => {
   const named = ownCarry(id, folder);
   if (!(await lstat(named).catch(unlessGone(undefined)))) {
-    if (named === keptFolder(id)) {
+    if (keptFolders(id).includes(named)) {
       return;
     }
     throw new CutCommitGone(
@@ -2739,7 +2741,7 @@ const keepStanding = async (
   base: string | undefined
 ): Promise<string | undefined> => {
   await closedCloneGit(workspace, access);
-  const kept = keptFolder(workspace.id);
+  const kept = keptFolder(workspace.id, read.ignored.length > 0);
   const making = `${kept}.making`;
   await makeFolder(workspaceCarriesDir(), { mode: 0o700 });
   await dropCarry(workspace.id, making);
@@ -2773,7 +2775,7 @@ const keepStanding = async (
     );
     await flushed(making);
     await withIgnored(workspace, access, making, read, async () => {
-      await dropCarry(workspace.id, kept);
+      await dropKeptCarries(workspace.id);
       await rename(making, kept);
     });
     return kept;
@@ -3494,7 +3496,7 @@ const answeredBefore = async ({
   }
   if (unlanded === "drop") {
     await rm(answerFile(id), { force: true });
-    await removeTree(keptFolder(id));
+    await Promise.all(keptFolders(id).map(removeTree));
     return { carry: null };
   }
   const answered = await readRecord(answerFile(id), WorkspaceArchivedSchema);
@@ -3714,9 +3716,9 @@ const readAndClose = async (
   // its ignored files is kept, but for the project's. A copy never made says
   // nothing of the one before it.
   if (request.unlanded === "drop") {
-    await removeTree(keptFolder(request.id));
+    await Promise.all(keptFolders(request.id).map(removeTree));
   } else if (request.unlanded !== "unmade" && !head?.carry) {
-    await dropCarry(request.id, keptFolder(request.id));
+    await dropKeptCarries(request.id);
   }
   console.info(
     `[workspace] ${request.id}: archived; its ${goneFolder(layer, held.strays)}, state, scratch dir, module folder and ${cached} other cache folders of its own are gone${head ? `; it is made again at ${shortSha(head.commit)} on origin's ${head.branch}${(carry ?? head.carry) ? `, from its carry ${carry ?? head.carry}` : ""}` : ""}`
@@ -3775,7 +3777,8 @@ const heldOrSaved = async (
     if (why === undefined) {
       return { held, ignored: read.ignored, saved };
     }
-    const wrote = saved.carry ?? keptFolder(workspace.id);
+    const wrote =
+      saved.carry ?? keptFolder(workspace.id, read.ignored.length > 0);
     await giveIgnoredBack(access.at(workspace.path), wrote);
     await dropCarry(workspace.id, wrote);
     return lost(why);

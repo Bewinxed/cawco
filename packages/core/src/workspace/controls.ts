@@ -321,6 +321,8 @@ export type CarryRestored =
 /** Something a carry holds that its workspace cut again did not get back: `what` it is, `why`, and `at`, where it is on the machine. */
 export interface CarryLeft {
   at: string;
+  /** The files git ignored of a clone, noted as it was put away: put back by a cut again that says so ({@link WorkspaceCheckout} `ignoredBack`), and told of by any other, a build's that does not know them. */
+  ignored?: true;
   what: string;
   why: string;
 }

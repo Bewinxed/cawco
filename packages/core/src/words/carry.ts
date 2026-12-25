@@ -86,6 +86,8 @@ export const carryWords = {
   ignoredOnes: (named?: string) =>
     named ? `files git ignores (${named})` : "the files git ignores",
   somethingThere: "something else is there now",
+  /** Why they are not back in a clone made again by a CawCo that does not know a carry has them. */
+  ignoredWait: "they are in its ignored folder",
   writtenMeanwhile:
     "a program wrote them while your clone was made again; yours are back",
   /** A secret file of the checkout's (`.env`) that both the delegate and the checkout changed. */

@@ -11,6 +11,7 @@ import type { CheckoutMove } from "@cawco/core/injected";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { type MachinePath, MachinePathRefused } from "@cawco/core/machine-path";
 import { ownCommitsShell } from "@cawco/core/own-commits";
+import { pathWords } from "@cawco/core/path-words";
 import type { InstanceRow, InstanceStatus } from "@cawco/core/protocol";
 import { artifactLink, sessionLink } from "@cawco/core/references";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
@@ -290,15 +291,56 @@ const putAwayIn = (
   ...short,
 });
 
+/** `left` with each thing in one place named once. */
+const distinct = (left: readonly CarryLeft[]): CarryLeft[] =>
+  left.filter(
+    (one, at) =>
+      left.findIndex((each) => each.at === one.at && each.what === one.what) ===
+      at
+  );
+
+/** What `move`, which no session was told of yet, says did not come back. */
+const untoldLeft = (move: CheckoutMove | null): CarryLeft[] => {
+  if (move === null || move.kind === "landing") {
+    return [];
+  }
+  const refused =
+    move.kind === "recut" && move.restored && "refused" in move.restored
+      ? [
+          {
+            at: move.restored.refused,
+            what: carryWords.changes,
+            why: move.restored.why,
+          },
+        ]
+      : [];
+  return [...(move.left ?? []), ...refused];
+};
+
+/** The files git `ignored` of a clone that went into its carry `at`, as a session is told of them where they are not put back. */
+const ignoredLeft = (
+  at: string | null | undefined,
+  ignored: IgnoredSaved | undefined
+): CarryLeft[] =>
+  at && ignored
+    ? [
+        {
+          at,
+          ignored: true,
+          what: carryWords.ignoredOnes(
+            namedAndMore(ignored.largest.map(({ path }) => pathWords(path)))
+          ),
+          why: carryWords.ignoredWait,
+        },
+      ]
+    : [];
+
 /** What of a workspace put away is missing, as its session is told once it goes on. */
-const missingLeft = ({
-  carry,
-  holding,
-  lost,
-  notBack,
-  others,
-  short,
-}: PutAway): CarryLeft[] => {
+const missingLeft = (putAway: PutAway | null): CarryLeft[] => {
+  if (putAway === null) {
+    return [];
+  }
+  const { carry, holding, lost, notBack, others, short } = putAway;
   const holds = holdingWords(holding);
   const at = others?.join(" and ") || "~/.cawco/carries";
   if (lost) {
@@ -307,7 +349,11 @@ const missingLeft = ({
   }
   if (short !== undefined) {
     return [
-      { at, what: carryWords.rest(holds), why: carryWords.restWhy(short) },
+      {
+        at,
+        what: carryWords.rest(holds),
+        why: notBack ?? carryWords.restWhy(short),
+      },
     ];
   }
   return notBack
@@ -1767,25 +1813,30 @@ export const createWorkspaces = ({
         closingAt: null,
         putAway: lost,
         ...(workspace.carry ? { ...headColumns(null), carry: null } : {}),
-        // No work item's session goes on in it: the one resumed there is told.
-        ...(isSessionFolder(workspace)
-          ? { movedUntold: missingMove(workspace, lost) }
-          : {}),
+        movedUntold: untoldAfter(workspace, missingLeft(lost)),
       }) ?? workspace;
     workspaceChanged?.(archived);
     const missing = missingOf(archived, lost) ?? "";
     missingNotice(archived, missing, by);
     return { workspace: archived, carry: null, missing };
   };
-  /** What the session of `workspace`, which is not made again, is told is missing there. */
-  const missingMove = (
-    workspace: WorkspaceRow,
-    putAway: PutAway
-  ): CheckoutMove => ({
-    kind: "remade",
-    folder: workspace.path,
-    left: missingLeft(putAway),
-  });
+  /**
+   * What the next session of `workspace` is to be told did not come back,
+   * with `left` found as it is put away, or as it stands: written on its row
+   * then, where a build an update is rolled back to reads it too. As it was
+   * when nothing was found.
+   */
+  const untoldAfter = (
+    { movedUntold, path }: WorkspaceRow,
+    left: readonly CarryLeft[]
+  ): CheckoutMove | null =>
+    left.length === 0
+      ? movedUntold
+      : {
+          kind: "remade",
+          folder: path,
+          left: distinct([...left, ...untoldLeft(movedUntold)]),
+        };
   /**
    * `workspace` closed on its machine ({@link closedOn}), its answer read
    * against what it was known to hold: `known`, that, and what became of it
@@ -1861,7 +1912,9 @@ export const createWorkspaces = ({
         closingAt: null,
         // Asked to be cleared, it stayed.
         putAway: less ?? last,
-        ...(less ? { movedUntold: missingMove(workspace, less) } : {}),
+        ...(less
+          ? { movedUntold: untoldAfter(workspace, missingLeft(less)) }
+          : {}),
       }) ?? workspace;
     workspaceChanged?.(holding);
     const missing = less && missingOf(holding, less);
@@ -1990,6 +2043,7 @@ export const createWorkspaces = ({
       known && carry
         ? putAwayIn(carry, { ...known, at }, workspace.holding, short)
         : null;
+    const again = cutAgainAt(workspace, head, carry);
     const archived =
       db.updateWorkspace(workspace.id, {
         state: "archived",
@@ -1997,9 +2051,13 @@ export const createWorkspaces = ({
         holding: null,
         heldAt: null,
         closingAt: null,
-        ...headColumns(cutAgainAt(workspace, head, carry)),
+        ...headColumns(again),
         carry,
         putAway,
+        movedUntold: untoldAfter(workspace, [
+          ...missingLeft(putAway),
+          ...ignoredLeft(again?.carry, answer.ignored),
+        ]),
       }) ?? workspace;
     workspaceChanged?.(archived);
     const closed: ArchivedWorkspace = {
@@ -3843,30 +3901,10 @@ export const createWorkspaces = ({
     workspace: WorkspaceRow,
     checkout: WorkspaceCheckout
   ): CarryLeft[] => {
-    const before = workspace.movedUntold;
-    const untold =
-      before === null || before.kind === "landing" ? [] : (before.left ?? []);
-    const refused =
-      before?.kind === "recut" &&
-      before.restored &&
-      "refused" in before.restored
-        ? [
-            {
-              at: before.restored.refused,
-              what: carryWords.changes,
-              why: before.restored.why,
-            },
-          ]
-        : [];
-    const { putAway } = workspace;
-    const missing = putAway ? missingLeft(putAway) : [];
-    const all = [...missing, ...untold, ...refused, ...(checkout.left ?? [])];
-    return all.filter(
-      (one, at) =>
-        all.findIndex(
-          (each) => each.at === one.at && each.what === one.what
-        ) === at
+    const untold = untoldLeft(workspace.movedUntold).filter(
+      ({ ignored }) => !(ignored && checkout.ignoredBack)
     );
+    return distinct([...untold, ...(checkout.left ?? [])]);
   };
   /**
    * What a workspace made again records: active, its new boundary, and how
