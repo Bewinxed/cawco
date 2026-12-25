@@ -485,10 +485,10 @@
     {/snippet}
     {#snippet chips()}
       {#if pointedBy(m).length > 0}
-        <!-- What the call changed on the page, or the comment it answered: each a chip that opens it there. -->
+        <!-- What the call changed on the page, or the comment it answered: each a chip that opens it there, from the row's own edge. -->
         <p
           data-slot="call-chips"
-          class="flex flex-wrap items-baseline gap-x-inside gap-y-inside m-0 ms-x-hang mt-inside mb-items type-body"
+          class="flex flex-wrap items-baseline gap-x-inside gap-y-inside m-0 mt-inside mb-items type-body"
         >
           {#each pointedBy(m) as pointed (pointed.href)}
             {const drawn = $derived(referenceOf(pointed.href))}

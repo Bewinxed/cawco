@@ -78,6 +78,8 @@ export { default as IconArrowUpDuotone } from "~icons/solar/arrow-up-bold-duoton
 export { default as IconArrowUp } from "~icons/solar/arrow-up-linear";
 /** What happened that nobody asked for: Caw's Notices section (CawPanel). */
 export { default as IconNotices } from "~icons/solar/bell-bold-duotone";
+/** A component an update changed. */
+export { default as IconBlocks } from "~icons/solar/blocks-bold-duotone";
 export {
   default as IconBolt,
   default as IconSkill,
@@ -486,7 +488,11 @@ export {
 export { default as IconVideo } from "~icons/solar/video-library-bold-duotone";
 export { default as IconSoundOff } from "~icons/solar/volume-cross-bold-duotone";
 export { default as IconSound } from "~icons/solar/volume-loud-bold-duotone";
-export { default as IconColumns } from "~icons/solar/widget-2-bold-duotone";
+/** A canvas's shape an update changed (Solar's squares and circles). */
+export {
+  default as IconColumns,
+  default as IconShapes,
+} from "~icons/solar/widget-2-bold-duotone";
 /** A sheet: a component's states, side by side, each a tile. */
 export { default as IconArtifactSheet } from "~icons/solar/widget-4-bold-duotone";
 // Menu rows among duotone glyphs: a new session, and folding the others away.

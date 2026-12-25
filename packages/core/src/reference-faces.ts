@@ -27,6 +27,13 @@
  */
 import { Lexer } from "marked";
 import { ARTIFACT_KINDS, type ArtifactKind } from "./artifact-kinds";
+import {
+  CHANGED_HOWS,
+  CHANGED_THINGS,
+  type ChangedHow,
+  type ChangedThing,
+} from "./changed-things";
+import { isOneOf } from "./one-of";
 import { isReferenceHref } from "./reference-href";
 
 /** The host's faces of them, to the page. */
@@ -54,8 +61,8 @@ export type ReferenceMark =
   | { of: "artifact"; kind: ArtifactKind }
   /** A decision card's. */
   | { of: "decision" }
-  /** A spot an update changed. */
-  | { of: "change" }
+  /** A spot an update changed: the kind of thing it is, or the kind of artifact it is on (`thing` null: written before the hub said which). */
+  | { of: "change"; kind: ArtifactKind; thing: ChangedThing | null }
   /** A task's, a commit's and a file's: the mark their finder row wears. */
   | { of: "task" }
   | { of: "commit" }
@@ -76,9 +83,10 @@ const STANDING_GLYPHS = [
 type StandingGlyph = (typeof STANDING_GLYPHS)[number];
 
 /**
- * How a thing stands, its chip's trail: a status glyph or its share done as
+ * How a thing stands, its chip's trail: a status glyph, its share done as
  * a bar, never words (the owner's rule, 2026-12-16: "the STATUS slot is
- * ICON ONLY"). `words` say it to a screen reader and in the chip's peek.
+ * ICON ONLY"); what an update did to it, its one word (the owner's pin on
+ * the change chip, 2026-12-25). `words` say it to a screen reader and in the chip's peek.
  */
 export type ReferenceStanding =
   | {
@@ -88,7 +96,9 @@ export type ReferenceStanding =
       live: boolean;
       words: string;
     }
-  | { as: "share"; done: number; total: number; words: string };
+  | { as: "share"; done: number; total: number; words: string }
+  /** What an update did to the thing: put in, changed, or taken out. */
+  | { as: "change"; how: ChangedHow; words: string };
 
 /** A reference's face: what its chip shows, as the dashboard reads it now. */
 export interface ReferenceFace {
@@ -134,8 +144,12 @@ function markOf(value: unknown): ReferenceMark | null | undefined {
       return isArtifactKind(value.kind)
         ? { of: "artifact", kind: value.kind }
         : undefined;
-    case "decision":
     case "change":
+      return isArtifactKind(value.kind) &&
+        (value.thing === null || isOneOf(CHANGED_THINGS, value.thing))
+        ? { of: "change", kind: value.kind, thing: value.thing }
+        : undefined;
+    case "decision":
     case "task":
     case "commit":
     case "file":
@@ -159,6 +173,11 @@ function standingOf(value: unknown): ReferenceStanding | null | undefined {
     const glyph = STANDING_GLYPHS.find((one) => one === value.glyph);
     return glyph && typeof value.live === "boolean"
       ? { as: "glyph", glyph, live: value.live, words }
+      : undefined;
+  }
+  if (value.as === "change") {
+    return isOneOf(CHANGED_HOWS, value.how)
+      ? { as: "change", how: value.how, words }
       : undefined;
   }
   return value.as === "share" &&
