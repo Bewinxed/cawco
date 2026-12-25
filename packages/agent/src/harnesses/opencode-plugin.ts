@@ -19,6 +19,7 @@ import {
   fleetMcpSetFile,
   fleetPlacesDir,
 } from "@cawco/core/paths/fleet";
+import { opencodeRecordFile } from "@cawco/core/paths/harnesses";
 import {
   SPILLS_DIR_NAME,
   WORKSPACE_POLICY_NAME,
@@ -76,12 +77,21 @@ export interface PluginFiles {
   settings: string;
 }
 
+/**
+ * The fleet's MCP servers for OpenCode, by name, in 2.0's
+ * `mcp.servers.<name>` shape: added to each location by CawCo's plugin as it
+ * boots, never read by OpenCode itself. In CawCo's data dir, which no
+ * workspace reads. Why not `opencode.json`: opencode.ts `syncOpencodeMcp`.
+ */
+export const OPENCODE_FLEET_MCP = opencodeRecordFile("fleet-mcp.json");
+
 /** What the module takes of this agent that is not a type ({@link PluginSettings}). */
 const pluginSettings = (): PluginSettings => ({
   chromeDevtools: CHROME_DEVTOOLS,
   credentialsFile: opencodeCredentialFile(),
   fleetHarnessSet: fleetHarnessSetFile(),
   fleetMcp: fleetMcpSetFile(),
+  fleetServers: OPENCODE_FLEET_MCP,
   fleetPlaces: fleetPlacesDir(),
   gatePrefix: GATE_PREFIX,
   hostKeyFile: hostKeyFile(),

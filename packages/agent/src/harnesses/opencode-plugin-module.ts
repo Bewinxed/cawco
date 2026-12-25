@@ -76,7 +76,7 @@
  * - The fleet's OpenCode plugins and its project's placed at the location
  *   (the agent's fleet-harness-config.ts), each module's `setup` handed
  *   this location's `ctx` before CawCo's own hooks register.
- * - `ctx.mcp.transform`: the project MCP servers CawCo placed; every fleet
+ * - `ctx.mcp.transform`: the fleet's MCP servers and the project's CawCo placed; every fleet
  *   server with a command reached through the location's MCP gate on the
  *   agent (mcp-gate.ts), which runs it on the host at its first call, in a
  *   workspace's location chrome-devtools through the workspace's browser
@@ -136,6 +136,8 @@ export interface PluginSettings {
   fleetMcp: string;
   /** Each place's file of the project rows its sessions take. */
   fleetPlaces: string;
+  /** The fleet's MCP servers as OpenCode runs them, by name (the agent's opencode-plugin.ts `OPENCODE_FLEET_MCP`). */
+  fleetServers: string;
   /** The gateway's path to a workspace's MCP gate. */
   gatePrefix: string;
   /** The key the agent's gateway's hosted MCP servers answer to. */
@@ -837,6 +839,15 @@ const fleetNames = (directory: string): Set<string> => {
     ...Object.keys(placeAt(directory)?.mcp ?? {}),
   ]);
 };
+// The fleet's servers, by name, as each location runs them. None when the
+// file cannot be read, or before the first sync.
+const fleetServers = (): Record<string, Parameters<McpEditor["set"]>[1]> => {
+  try {
+    return JSON.parse(readFileSync(settings.fleetServers, "utf8"));
+  } catch {
+    return {};
+  }
+};
 // The host key, or none when the agent has made none yet: then no fleet
 // server with a command is reached.
 const hostKey = (): string | undefined => {
@@ -1493,6 +1504,11 @@ const transformMcp = async (ctx: Context, here: Here): Promise<void> => {
         editor.remove(name);
       }
       return;
+    }
+    // Over one of the person's own by the same name, as a launch config is
+    // over theirs.
+    for (const [name, server] of Object.entries(fleetServers())) {
+      editor.set(name, server);
     }
     placeMcp(editor, here.directory);
     // The agent runs each fleet server with a command on the host, one
