@@ -18,7 +18,7 @@
  * can't trace and write.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
 import { sameCondition, sameSelector } from "@cawco/core/css-compare";
 import {
@@ -5883,6 +5883,19 @@ async function askPlaced(
   };
 }
 
+/** When the last written of `files` was, by the clock it is `now` by (core stage-tune `written`); one that is gone counts for nothing. */
+const lastWritten = (files: readonly string[]): TuneTraced["written"] => ({
+  at: Math.floor(
+    Math.max(
+      0,
+      ...files.map(
+        (file) => statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0
+      )
+    )
+  ),
+  now: Date.now(),
+});
+
 /** The host's answer for one clicked element (core stage-tune `TuneAsk`). */
 export async function traced(
   host: TuneHost,
@@ -5926,7 +5939,17 @@ export async function traced(
     const answer = await partsTraced(ctx);
     const missed = [...(ctx.served?.missed ?? [])];
     if (!(pipeline && tw) || missed.length === 0) {
-      return answer;
+      const places = [ask.stamp, ...ask.calls].map((one) =>
+        fileOf(host.root, one.file)
+      );
+      return {
+        ...answer,
+        written: lastWritten([
+          ...places,
+          ...codes.keys(),
+          ...(tw ? sheetOrder(tw.entry) : []),
+        ]),
+      };
     }
     ctx.served?.missed.clear();
     await compileServed(pipeline, tw, ctx.css, missed);
