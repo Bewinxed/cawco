@@ -199,11 +199,13 @@ const FIRST: Flavour = {
  * service manager (agent service-manager/names.ts), whatever folder they were
  * installed from, so a second install from another folder would stop the
  * first's and its undo would remove them. What the service manager holds under
- * those names is read, and an install that is not this folder's is said and
- * left alone. Another user's CawCo has services of its own, and its agent the
- * ports this one's would need. The build asks the same of the names itself
- * before it touches one (agent service-manager/install.ts `refuseOthers`), an
- * undo's `service uninstall` included.
+ * those names is read before anything is written or joined, and an install
+ * that is not this folder's is said and left alone, unless its folder is
+ * gone: services left behind are replaced. Another user's CawCo has services
+ * of its own, and its agent the ports this one's would need. The build asks
+ * the same of the names itself before it touches one (agent
+ * service-manager/install.ts `refuseOthers`), an undo's `service uninstall`
+ * included.
  *
  * A first hub's script is read by a person, so it says each step it waits on
  * and what needs them, and writes the rest to a log whose path a failure
@@ -350,6 +352,56 @@ ${flavour.lastWords}  }
     case "$answer" in y|Y|yes|YES) return 0 ;; *) return 1 ;; esac
   }
 
+  # The names of CawCo's services are the user's, whichever folder they run from: a CawCo in another folder that has
+  # them is left alone, and nothing is written before that is known. What a service runs says whose it is: a release's
+  # folder, or a checkout's script. One whose folder is gone left its services behind, and this install replaces them.
+  same_folder() {
+    [ "$1" = "$2" ] || { [ -d "$1" ] && [ -d "$2" ] && [ "$(cd "$1" && pwd -P)" = "$(cd "$2" && pwd -P)" ]; }
+  }
+  # The agent the service manager holds is this folder's, or one left behind: the ports it holds are this install's.
+  OURS=0
+  refuse_others() {
+    for service in hub preview dashboard agent; do
+      loaded=1
+      if [ "$OS" = darwin ]; then
+        if held="$(launchctl print "gui/$(id -u)/dev.cawco.$service" 2>/dev/null)"; then
+          file="$(printf '%s\\n' "$held" | sed -n 's|^[[:space:]]*path = ||p' | head -n 1)"
+        else
+          # Not loaded now (stopped, or an update is putting it back): launchd loads it at login from the account's
+          # own home, whatever HOME says here.
+          loaded=0
+          eval "file=~$(id -un)/Library/LaunchAgents/dev.cawco.$service.plist"
+          [ -f "$file" ] || continue
+          held="$(sed -n 's|^[[:space:]]*<string>\\(.*\\)</string>$|\\1|p' "$file" | sed 's/&lt;/</g;s/&gt;/>/g;s/&amp;/\\&/g')"
+        fi
+      else
+        held="$(XDG_RUNTIME_DIR="\${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" systemctl --user show -p FragmentPath -p ExecStart "cawco-$service.service" 2>/dev/null)" || continue
+        file="$(printf '%s\\n' "$held" | sed -n 's|^FragmentPath=||p' | head -n 1)"
+        [ -n "$file" ] || continue
+        held="$(printf '%s\\n' "$held" | sed -n 's|^ExecStart={.* argv\\[\\]=\\(.*\\) ; ignore_errors=.*|\\1|p' | tr ' ' '\\n')"
+      fi
+      from="$(printf '%s\\n' "$held" | sed -n -e 's|^[[:space:]]*\\(/.*/cawco/binary\\)/run$|\\1|p' -e 's|^[[:space:]]*\\(/.*/cawco/binary\\)/versions/.*|\\1|p' | head -n 1)"
+      if [ -n "$from" ]; then
+        runs="$from/run"
+      else
+        runs="$(printf '%s\\n' "$held" | sed -n 's|^[[:space:]]*\\(/.*\\.[jt]s\\)$|\\1|p' | head -n 1)"
+        case "$runs" in
+          */apps/dashboard/*) from="\${runs%/apps/dashboard/*}" ;;
+          *) from="\${runs%/packages/*}" ;;
+        esac
+      fi
+      if [ -n "$from" ] && same_folder "$from" "$ROOT"; then
+        [ "$loaded" = 0 ] || OURS=1
+      elif [ -n "$runs" ] && [ ! -e "$runs" ]; then
+        [ "$loaded$service" != 1agent ] || OURS=1
+      else
+        from="\${from:-\${file:-dev.cawco.$service}}"
+        fail "${connectWords.otherInstall("$from")}"
+      fi
+    done
+  }
+  refuse_others
+
   # A machine that has CawCo is not updated here: one way to update, and it is
   # the app. Joining a hub is the exception: it moves the machine to the build
   # the hub offers, once that build is known (below).
@@ -391,35 +443,13 @@ ${flavour.checksChannel}
           fail "persistent user services are off, so systemd would stop CawCo when your last session closes. Run: sudo loginctl enable-linger $USER_NAME, then run this again. Nothing was installed."
         fi
       fi
+      # With no session there was no user manager to ask until now.
+      refuse_others
     fi
   else
     command -v launchctl >/dev/null 2>&1 || fail "launchctl is missing; CawCo needs launchd on a Mac."
   fi
 
-  # The names of CawCo's services are the user's, whichever folder they run from: a CawCo in another folder that has
-  # them is left alone. Its folder is the one its services' wrapper is in; a checkout's have none, so their file is said.
-  same_folder() {
-    [ "$1" = "$2" ] || { [ -d "$1" ] && [ -d "$2" ] && [ "$(cd "$1" && pwd -P)" = "$(cd "$2" && pwd -P)" ]; }
-  }
-  OURS=0
-  for service in hub preview dashboard agent; do
-    if [ "$OS" = darwin ]; then
-      held="$(launchctl print "gui/$(id -u)/dev.cawco.$service" 2>/dev/null)" || continue
-      from="$(printf '%s\\n' "$held" | sed -n 's|^[[:space:]]*\\(/.*/cawco/binary\\)/run$|\\1|p' | head -n 1)"
-      file="$(printf '%s\\n' "$held" | sed -n 's|^[[:space:]]*path = ||p' | head -n 1)"
-    else
-      held="$(XDG_RUNTIME_DIR="\${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" systemctl --user show -p FragmentPath -p ExecStart "cawco-$service.service" 2>/dev/null)" || continue
-      from="$(printf '%s\\n' "$held" | sed -n 's|^ExecStart={ path=\\(/.*/cawco/binary\\)/run ;.*|\\1|p' | head -n 1)"
-      file="$(printf '%s\\n' "$held" | sed -n 's|^FragmentPath=||p' | head -n 1)"
-      [ -n "$file" ] || continue
-    fi
-    if [ -n "$from" ] && same_folder "$from" "$ROOT"; then
-      OURS=1
-    else
-      from="\${from:-\${file:-dev.cawco.$service}}"
-      fail "${connectWords.otherInstall("$from")}"
-    fi
-  done
   # Another user's CawCo: its agent holds the ports this one's can't start without, its sessions' gateway and its
   # browsers' gate. curl says 7 where nothing listens.
   if [ "$OURS" = 0 ] && [ -z "$UPGRADE_FROM" ]; then
@@ -434,6 +464,10 @@ ${flavour.checksChannel}
   if [ -e "$BIN_LINK" ] || [ -L "$BIN_LINK" ]; then
     case "$(readlink "$BIN_LINK" 2>/dev/null || :)" in
       "$ROOT/current/$EXE") ;;
+      */cawco/binary/current/"$EXE")
+        # Left behind by a CawCo whose folder is gone, it leads nowhere; one that leads somewhere is another's.
+        [ ! -e "$BIN_LINK" ] || fail "$BIN_LINK is another CawCo's command. Move it aside, then run this again. Nothing was installed."
+        ;;
       *) fail "$BIN_LINK already exists and is not CawCo's. Move it aside, then run this again. Nothing was installed." ;;
     esac
   fi

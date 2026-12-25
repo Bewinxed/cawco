@@ -25,9 +25,9 @@ export const systemdDir = (): string =>
     "user"
   );
 
-/** The user's LaunchAgents folder, where a job's plist loads at login from. */
-export const launchAgentsDir = (): string =>
-  join(homedir(), "Library", "LaunchAgents");
+/** The LaunchAgents folder under `home`; launchd loads a job's plist at login from the account's own. */
+export const launchAgentsDir = (home: string = homedir()): string =>
+  join(home, "Library", "LaunchAgents");
 
 export const systemdPath = (name: string): string =>
   join(systemdDir(), unitName(name));
@@ -38,8 +38,8 @@ export const socketName = (base: string): string => `cawco-${base}.socket`;
 export const socketPath = (base: string): string =>
   join(systemdDir(), socketName(base));
 
-export const launchAgentPath = (name: string): string =>
-  join(launchAgentsDir(), `${label(name)}.plist`);
+export const launchAgentPath = (name: string, home?: string): string =>
+  join(launchAgentsDir(home), `${label(name)}.plist`);
 
 /** A keeper's unit and its launchd label, and the service name each carries (core keepers.ts `keeperService`). */
 export const KEEPER_UNIT = /^cawco-(sessiond(?:-.+)?)\.service$/u;
