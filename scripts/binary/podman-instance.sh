@@ -36,6 +36,14 @@ unset CONTAINER_HOST CONTAINER_CONNECTION LISTEN_FDS LISTEN_PID LISTEN_PIDFDID L
 TEST_CACHE=${CAWCO_TEST_CACHE:-$HOME/.cache/cawco-test}
 TEST_STORE=$TEST_CACHE/images
 
+# Holds the test cache as in use until this process ends: a shared lock, so test runs of several commits go side by
+# side, which test-cache-prune.sh has to hold alone before it removes a build or an image another run may still read.
+test_cache_in_use() {
+  mkdir -p "$TEST_CACHE"
+  exec 9> "$TEST_CACHE/in-use.lock"
+  flock --shared 9
+}
+
 # The run dir (tmp dir and runroot, on the user's tmpfs) of the instance named NAME.
 podman_instance_run() { echo "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/cawco-proof-$1"; }
 

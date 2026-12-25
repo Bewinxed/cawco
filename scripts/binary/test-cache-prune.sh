@@ -22,6 +22,12 @@ source "$here/base-image.sh"
 # shellcheck source=podman-instance.sh
 source "$here/podman-instance.sh"
 
+# A run of another commit's tests reads its builds and images from here as long as it lasts (test_cache_in_use): nothing
+# is removed under it, and the next run that passes prunes what this one left.
+mkdir -p "$TEST_CACHE"
+exec 9> "$TEST_CACHE/in-use.lock"
+flock --nonblock 9 || { echo "test cache: another run of the tests is using it, so nothing is removed; the next run that passes prunes it"; exit 0; }
+
 # Of the builds in the cache's folder $1, the ones whose name starts with $2 stay, for the reason $3.
 keep_only() {
   local build name
