@@ -928,10 +928,13 @@ hub_from_before_listens() {
 }
 # The hub installs from the rig's feed (build $1, from channel $2 when one is named, the installer's own otherwise):
 # pristine first (no git, Bun, Node or openssl), and the installer places none of git, Bun or Node.
+# A new hub updates by itself unless its person said no (cli binary-install.ts settleUpdates). The rigs say no, since
+# their checks start each update themselves and one that started as `learn` returned would restart the hub under the
+# check's next request; a rig whose checks are of an update nobody asked for exports AUTO_UPDATE=1.
 install_hub() {
   local version=$1 channel=${2:-}
   as_user "$hubc" sh -c 'for tool in git bun node openssl; do if command -v $tool > /dev/null; then echo "$tool is already there"; exit 1; fi; done; echo pristine'
-  as_user "$hubc" env ${channel:+CAWCO_CHANNEL=$channel} ${HUB_DB_PATH:+CAWCO_DB_PATH=$HUB_DB_PATH} sh /shared/installer.sh
+  as_user "$hubc" env CAWCO_AUTO_UPDATE=${AUTO_UPDATE:-0} ${channel:+CAWCO_CHANNEL=$channel} ${HUB_DB_PATH:+CAWCO_DB_PATH=$HUB_DB_PATH} sh /shared/installer.sh
   as_user "$hubc" curl -fsS http://127.0.0.1:3456/health | grep -q '"ok":true'
   # A new hub requires paired devices from its first start, and for good (hub hub-auth.ts `mode`).
   [[ "$(as_user "$hubc" curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3456/api/agents)" == 401 ]] \
@@ -1304,9 +1307,9 @@ others_kept() {
 }
 rolled_back() {
   need_hub
+  # Nobody asks for the update: a new hub takes it up as it learns of it.
   use_feed broken
   learn
-  put_policy stable true
   wait_until 300 '[[ "$(field $hid failedVersion)" == 0.0.1-test.10 && "$(phase $hid)" == failed-rolled-back ]]'
   [[ "$(build_version $hid)" == $BASE ]]
   [[ -n "$(field $hid error)" ]]
@@ -1531,6 +1534,7 @@ export -f unknown_below_newest older_applied_at_start settled room_again db_rows
 rig_rollback() {
   # The hub's database at a path of the installer's choosing, which only the hub's unit records.
   export HUB_DB_PATH=/home/cawco/hub-db/cawco.db DB=/home/cawco/hub-db/cawco.db
+  export AUTO_UPDATE=1
   fleet base "$BASE" hub
   setup_done
   check "a build that cannot start is rolled back and the failure is recorded; the update copied the hub's database and the rollback put it back" rolled_back
