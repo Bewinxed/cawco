@@ -1,28 +1,22 @@
 <script lang="ts">
-  import type { ArtifactKind } from "@cawco/core/artifact-kinds";
   import {
     ARTIFACT_RESPONSES,
     ITEM_CONCLUDED,
     MOVED_HERE,
   } from "@cawco/core/harness";
   import { transcriptWords } from "@cawco/core/words/transcript";
-  import type { Component } from "svelte";
   import { openInPanel } from "#lib/cawco/preview/open-in-panel.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
   import {
-    IconArtifactCanvas,
-    IconArtifactPage,
-    IconArtifactSheet,
     IconChevronRight,
     IconError,
-    IconGlobe,
     IconInfo,
     IconStop,
     IconSuccess,
     IconTerminal,
-    IconWindow,
   } from "#lib/icons.js";
+  import { ARTIFACT_GLYPH } from "../artifact-glyph";
   import MessageBody from "../MessageBody.svelte";
   import { CAW_EVENT } from "../turn/voice";
   /**
@@ -127,14 +121,7 @@
         }
       : null
   );
-  const RESPONSE_GLYPHS: Record<ArtifactKind, Component<{ class?: string }>> = {
-    page: IconArtifactPage,
-    canvas: IconArtifactCanvas,
-    preview: IconWindow,
-    component: IconArtifactSheet,
-    browser: IconGlobe,
-  };
-  const ResponseGlyph = $derived(RESPONSE_GLYPHS[responses?.kind ?? "page"]);
+  const ResponseGlyph = $derived(ARTIFACT_GLYPH[responses?.kind ?? "page"]);
   const responsesState = $derived.by(() => {
     if (message?.state === "failed") {
       return "not sent";

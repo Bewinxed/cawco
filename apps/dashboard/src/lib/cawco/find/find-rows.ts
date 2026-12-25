@@ -20,22 +20,18 @@ import type { Component } from "svelte";
 import type { AgentMarkState } from "#lib/components/ui/agent-mark/index.js";
 import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
 import {
-  IconGlobe as Browser,
-  IconResult as Canvas,
   IconTerminal as Commit,
   IconListCheck as Decision,
   IconError as Failed,
   IconFileCode as File,
   IconServer as Machine,
-  IconArtifactPage as Page,
-  IconWindow as Preview,
   IconFolder as Project,
   IconDocumentAlt as Report,
   IconCalendar as Routine,
-  IconArtifactSheet as Sheet,
   IconTaskList as Task,
 } from "#lib/icons.js";
 
+import { ARTIFACT_GLYPH } from "../artifact-glyph";
 import type {
   FindArtifact,
   FindChange,
@@ -404,12 +400,12 @@ function finish(
   };
 }
 
-const ARTIFACT: Record<ArtifactKind, { glyph: Component; noun: string }> = {
-  page: { glyph: Page, noun: "page" },
-  canvas: { glyph: Canvas, noun: "canvas" },
-  preview: { glyph: Preview, noun: "preview" },
-  component: { glyph: Sheet, noun: "component" },
-  browser: { glyph: Browser, noun: "browser" },
+const ARTIFACT_NOUN: Record<ArtifactKind, string> = {
+  page: "page",
+  canvas: "canvas",
+  preview: "preview",
+  component: "component",
+  browser: "browser",
 };
 
 /**
@@ -428,7 +424,7 @@ export function referenceGlyph(kind: string): RowGlyph {
     case "machine":
       return Machine;
     case "artifact":
-      return Page;
+      return ARTIFACT_GLYPH.page;
     case "commit":
       return Commit;
     case "file":
@@ -553,7 +549,7 @@ const machineRow = (r: FindMachine): Drawn => ({
 
 function artifactRow(r: FindArtifact): Drawn {
   const glyph =
-    r.kind === "decision" ? Decision : ARTIFACT[r.artifactKind].glyph;
+    r.kind === "decision" ? Decision : ARTIFACT_GLYPH[r.artifactKind];
   let word = r.seen ? "Seen" : "Unseen";
   if (r.picksToMake) {
     word = "Picks to make";
@@ -642,7 +638,7 @@ function waitingGlyph(item: WaitingItem): Component {
     case "artifact":
       break;
   }
-  return ARTIFACT[item.artifactKind ?? "preview"].glyph;
+  return ARTIFACT_GLYPH[item.artifactKind ?? "preview"];
 }
 
 /** A thing waiting for him, on the same recipe. */
@@ -675,7 +671,7 @@ export function waitingRow(item: WaitingItem, now: number): Row {
 export function kindNoun(result: FindResult, count: number): string {
   let one: string = result.kind;
   if (result.kind === "artifact") {
-    one = ARTIFACT[result.artifactKind].noun;
+    one = ARTIFACT_NOUN[result.artifactKind];
   } else if (result.kind === "conversation") {
     one = "session";
   }

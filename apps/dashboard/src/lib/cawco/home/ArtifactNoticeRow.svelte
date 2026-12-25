@@ -10,7 +10,6 @@
    * panel at its first stop, which is a look: what a revision changed and a
    * closing answer leave with it. One no session holds says its words alone.
    */
-  import type { ArtifactKind } from "@cawco/core/artifact-kinds";
   import {
     type ArtifactNeedNotice,
     needLinkOf,
@@ -18,15 +17,8 @@
   import { detach } from "@cawco/core/detach";
   import { noticePartWords } from "@cawco/core/words/artifact-needs";
   import { artifactWords } from "@cawco/core/words/artifacts";
-  import type { Component } from "svelte";
-  import {
-    IconArtifactCanvas,
-    IconArtifactPage,
-    IconArtifactSheet,
-    IconGlobe,
-    IconWindow,
-  } from "#lib/icons.js";
 
+  import { ARTIFACT_GLYPH } from "../artifact-glyph";
   import RowFault from "../RowFault.svelte";
   import { artifactOpenKey, openArtifactIn } from "../reference-open.svelte";
   import { refusals } from "../refusals.svelte";
@@ -46,15 +38,7 @@
     ondismiss: (ids: string[]) => void;
   } = $props();
 
-  // ArtifactMenu's GLYPHS.
-  const GLYPHS: Record<ArtifactKind, Component> = {
-    page: IconArtifactPage,
-    canvas: IconArtifactCanvas,
-    preview: IconWindow,
-    component: IconArtifactSheet,
-    browser: IconGlobe,
-  };
-  const Kind = $derived(GLYPHS[notice.artifactKind]);
+  const Kind = $derived(ARTIFACT_GLYPH[notice.artifactKind]);
   const words = $derived(
     notice.parts.map((part) => noticePartWords(part, notice.title)).join(". ")
   );
