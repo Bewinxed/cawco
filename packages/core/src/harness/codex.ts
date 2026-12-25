@@ -30,12 +30,17 @@ const SUBAGENTS = [
   "collaborationlist_agents",
 ] as const;
 /**
- * Its own list: the thread's goal, kept and continued by Codex itself, as
- * the tools code mode offers (C-0); `features.goals = false` takes them away
- * (C-tools). Its `update_plan` is offered only in its plan collaboration
- * mode, which CawCo never starts (C-plan).
+ * Its own lists: the thread's goal, kept and continued by Codex itself, as
+ * the tools code mode offers (C-0), which `features.goals = false` takes away
+ * (C-tools); and its `update_plan`, a checklist it offers only where its
+ * config turns it on (`tools.update_plan`, off by default in 0.180.0).
  */
-const GOALS = ["create_goal", "get_goal", "update_goal"] as const;
+const LISTS = [
+  "create_goal",
+  "get_goal",
+  "update_goal",
+  "update_plan",
+] as const;
 /** Its question tool, answered only in its plan collaboration mode, which CawCo never starts (C-h). */
 const QUESTIONS = [
   "functionsrequest_user_input",
@@ -104,21 +109,20 @@ export const CODEX = {
     fetch: [],
     search: SEARCH,
   },
-  // Its list is its goal tools; its plan mode is a collaboration mode CawCo
+  // Its lists are its goal and its plan; its plan mode is a collaboration mode CawCo
   // never starts, so nothing stands for it.
   nativeTools: {
     subagents: SUBAGENTS,
-    todos: GOALS,
+    todos: LISTS,
     questions: QUESTIONS,
     schedules: [],
   },
   boardOnlyDenied: [...SUBAGENTS, ...SHELL, ...EDIT],
   trimmerDenied: [...SUBAGENTS, ...SHELL, ...EDIT, ...SEARCH],
   // Its hook names, by Claude Code's names in order. An MCP tool is
-  // `mcp__<server>__<tool>` (C-d). Its adapter holds back its subagents,
-  // its goals, its web search and CawCo's own tools, and refuses a spawn that denies
-  // its shell or its edits (agent harnesses/codex-session.ts
-  // `codexDenials`), which no hook of CawCo's holds back yet.
+  // `mcp__<server>__<tool>` (C-d). Its adapter switches off what Codex has a
+  // switch for (agent harnesses/codex-session.ts `codexDenials`), and
+  // CawCo's hook refuses the rest as it is called (codex-hook.ts).
   cawcoTools: "mcp",
   deniedTools: {
     by: "equivalents",
@@ -140,11 +144,11 @@ export const CODEX = {
       PowerShell: [],
       Read: [],
       Task: SUBAGENTS,
-      TaskCreate: GOALS,
-      TaskGet: GOALS,
-      TaskList: GOALS,
-      TaskUpdate: GOALS,
-      TodoWrite: GOALS,
+      TaskCreate: LISTS,
+      TaskGet: LISTS,
+      TaskList: LISTS,
+      TaskUpdate: LISTS,
+      TodoWrite: LISTS,
       WebFetch: [],
       WebSearch: SEARCH,
       Workflow: [],
