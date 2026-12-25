@@ -11,6 +11,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { heardFrame } from "../heard";
 import type { BoardFrame, FrameOf } from "../hub/frames";
 import { closedHere, closeHere } from "../preview/closed-here";
+import { LATE_MS } from "../preview/late";
 import { boardState, servedBoard } from "./board.svelte";
 import { equal } from "./same";
 
@@ -51,6 +52,8 @@ type PaneAsk = "files" | "preview";
 interface Opening {
   /** The hub answered the show: the next show it says is the panel's. */
   answered: boolean;
+  /** When it was pressed, ms epoch. */
+  at: number;
   /** The person closed the panel on it: its show opens closed in this tab. */
   closed: boolean;
   id: string;
@@ -94,6 +97,7 @@ export function openingIn(
   const under = standing ? standing.under : previewsStore.previews[instanceId];
   const opening: Opening = {
     answered: false,
+    at: Date.now(),
     closed: false,
     id: artifact.id,
     project,
@@ -125,6 +129,10 @@ export function openingIn(
     },
   };
 }
+
+/** Whether session `instanceId`'s panel stands on a press the hub may still answer in good time: past that ({@link LATE_MS}) it is asked again. */
+export const openingSoon = (instanceId: string): boolean =>
+  Date.now() - (openings.get(instanceId)?.at ?? 0) < LATE_MS;
 
 export function takePreview(frame: FrameOf<"preview">): void {
   heardFrame(`preview:${frame.instanceId}`);

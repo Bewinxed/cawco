@@ -4,6 +4,7 @@
     type PreviewMode,
     previewMode,
   } from "@cawco/core/comments/model";
+  import { detach } from "@cawco/core/detach";
   import { named } from "@cawco/core/named";
   import { pinName } from "@cawco/core/pin-name";
   import { STAGE_READY_MS } from "@cawco/core/stage";
@@ -205,6 +206,7 @@
     paneSubject,
   });
   const previewFrame = new PreviewFrame({
+    byHub: () => paneSubject.artifact?.kind === "page" || paneGraph.drawsBuild,
     inset: () => inset,
     instanceId: () => instanceId,
     onScreen: () => onScreen,
@@ -511,6 +513,9 @@
           ? { onclick: previewFrame.retry, pending: previewFrame.retrying }
           : undefined;
       case "loading":
+        return paneSubject.opening
+          ? { onclick: pressAgain }
+          : { onclick: previewFrame.retry, pending: previewFrame.retrying };
       case "never-drawn":
       case "not-loaded":
       case "ready":
@@ -551,6 +556,8 @@
   const waiting = $derived(well.kind === "loading" ? well.waiting : null);
   /** What the cover's line says: the page on its way, or why the last build stands; null once the live page does. */
   const coverSays = $derived(waiting ?? stoodFor);
+  /** The cover is seen: the page on its way, with something to say of it or not yet, or the last build in its place. */
+  const coverSeen = $derived(well.kind === "loading" || stoodFor !== null);
   /**
    * A cover stands over the page (the loading cover, or a down state's):
    * what it covers paints nothing meanwhile. Every layer in the well is
@@ -559,6 +566,13 @@
    * lighter curve inside the card's ring.
    */
   const covered = $derived(well.kind !== "ready");
+  /** What was pressed asked of the hub again, whose word on it hasn't come. */
+  const pressAgain = () => {
+    const id = paneSubject.artifactId;
+    if (id !== undefined) {
+      detach(paneSubject.fleet.links.openArtifact(id, instanceId), "open");
+    }
+  };
   /** A page stands drawn: a canvas stands on a layer of its own over the pane, and a browser keeps nothing in a doc. */
   const pageStands = $derived(
     !(covered || paneSubject.isCanvas || paneSubject.isBrowser)
@@ -1781,18 +1795,18 @@
     <!-- The cover, whatever became of the page's address: a design's last
          build stands in it there too. -->
     <div
-      data-ready={coverSays ? undefined : ""}
+      data-ready={coverSeen ? undefined : ""}
       data-slot="cover"
-      aria-hidden={coverSays ? undefined : "true"}
+      aria-hidden={coverSeen ? undefined : "true"}
       class={[
         "group/cover absolute inset-0 flex flex-col pt-side-room ground-here pointer-events-none transition-[opacity] duration-(--duration-fast) ease-out",
         // A last build still loading behind a state said in the well goes on drawing.
-        !coverSays &&
+        !coverSeen &&
           (lastDrawing.shown && !lastDrawing.stands && well.kind !== "ready"
             ? "opacity-1"
             : "opacity-0"),
         // The last build moves to the live drawing's place first.
-        !coverSays && lastDrawing.stands && "delay-(--duration-fast)",
+        !coverSeen && lastDrawing.stands && "delay-(--duration-fast)",
       ]}
       style:--cover-line={`${coverLineTall}px`}
       {@attach (node) => {
@@ -1818,24 +1832,28 @@
            from the first, and keeps its height as the line goes, so what
            stands under it stays where it was. -->
       <div
-        class={["flex-none p-inset pb-inside", !coverSays && "h-cover-line"]}
+        class={["flex-none p-inset pb-inside", !coverSeen && "h-cover-line"]}
         role="status"
         {@attach frameSize(
           (node: HTMLElement) => node.offsetHeight,
           (height) => {
-            if (coverSays) {
+            if (coverSeen) {
               coverLineTall = height;
             }
           }
         )}
       >
-        {#if coverSays}
+        {#if coverSeen}
           <div class="flex min-h-control-sm items-center">
-            <CoverState
-              onretry={waiting ? previewFrame.retry : triesAgain?.onclick}
-              retrying={waiting ? false : triesAgain?.pending}
-              waiting={coverSays}
-            />
+            {#if coverSays}
+              <CoverState
+                onretry={triesAgain?.onclick}
+                retrying={waiting && stageCover.awaited !== "hub"
+                  ? false
+                  : triesAgain?.pending}
+                waiting={coverSays}
+              />
+            {/if}
           </div>
         {/if}
       </div>
@@ -1967,18 +1985,24 @@
         retrying={previewFrame.retrying}
         retryingLabel={sheetWords.tryingAgain}
         scene="preview-stalled"
-        secondary={{
-          destructive: true,
-          icon: IconTrash,
-          label: sheetWords.remove,
-          onclick: stageCover.removeShown,
-        }}
-        title={sheetWords.neverDrawnTitle}
+        secondary={paneGraph.drawsBuild
+          ? undefined
+          : {
+              destructive: true,
+              icon: IconTrash,
+              label: sheetWords.remove,
+              onclick: stageCover.removeShown,
+            }}
+        title={paneGraph.drawsBuild
+          ? sheetWords.buildNotLoadedTitle
+          : sheetWords.neverDrawnTitle}
       >
         {#snippet line()}
-          {sheetWords.neverDrawnLine(
-            Math.round((stageCover.waitingFor ?? STAGE_READY_MS) / 1000)
-          )}
+          {paneGraph.drawsBuild
+            ? sheetWords.buildNotLoadedLine
+            : sheetWords.neverDrawnLine(
+                Math.round((stageCover.waitingFor ?? STAGE_READY_MS) / 1000)
+              )}
         {/snippet}
         {#snippet more()}
           {#if stageCover.stageSaid}
@@ -2051,10 +2075,14 @@
         retryingLabel={previewWords.reloading}
         scene="preview-machine"
         secondary={frameRetry.secondary}
-        title={previewWords.notLoadedTitle}
+        title={paneGraph.drawsBuild
+          ? sheetWords.buildNotLoadedTitle
+          : previewWords.notLoadedTitle}
       >
         {#snippet line()}
-          {previewWords.notLoadedLine(paneSubject.ownerMachine.mid)}
+          {paneGraph.drawsBuild
+            ? sheetWords.buildNotLoadedLine
+            : previewWords.notLoadedLine(paneSubject.ownerMachine.mid)}
         {/snippet}
       </EmptyState>
     </div>

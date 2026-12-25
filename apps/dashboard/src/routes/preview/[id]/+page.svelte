@@ -24,6 +24,7 @@
   import { ARTIFACT_SESSION_PATH } from "@cawco/core/artifact-session";
   import { resolveSessionTitle } from "@cawco/core/title";
   import { UNSENT_ASKED } from "@cawco/core/unsent-words";
+  import { commentWords } from "@cawco/core/words/comments";
   import { previewWords } from "@cawco/core/words/preview";
   import { sideWords } from "@cawco/core/words/side";
   import { waitWords } from "@cawco/core/words/waits";
@@ -165,6 +166,19 @@
           primary={{ href: "/session", label: previewWords.tabBack }}
           scene="artifact-failed"
           title={previewWords.tabNotOpened}
+        />
+      </div>
+    {:else if session.late}
+      <!-- The hub hasn't said what this tab shows: asked again by itself, or now. -->
+      {const EmptyState = $derived((await downStatesModule()).EmptyState)}
+      <div class="flex min-h-0 flex-1 flex-col" in:reveal>
+        <EmptyState
+          pad="pane"
+          kind="offline"
+          line={previewWords.tryingAgain}
+          retry={() => session.follow(id)}
+          scene="preview-hub"
+          title={commentWords.hubAway}
         />
       </div>
     {:else if instanceId && preview?.artifact.kind === "browser"}

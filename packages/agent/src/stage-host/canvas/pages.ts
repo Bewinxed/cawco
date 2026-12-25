@@ -449,7 +449,7 @@ function addressOf(file: string): string {
  */
 function sourced(from: "build" | "live"): Promise<void> {
   if (from === "build") {
-    return drawnFrom(from);
+    return newestBuild();
   }
   goingLive ??= drawnFrom(from).finally(() => {
     goingLive = undefined;
@@ -458,11 +458,16 @@ function sourced(from: "build" | "live"): Promise<void> {
 }
 let goingLive: Promise<void> | undefined;
 
+/** The page drawn from its newest build, where the live stage it was on its way to didn't come: once that draws the page, no build takes its place. */
+async function newestBuild(): Promise<void> {
+  await goingLive?.catch(() => undefined);
+  await drawnFrom("build");
+}
+
 async function drawnFrom(from: "build" | "live"): Promise<void> {
-  if (from === "live" ? !built : shown === null) {
+  if (!built) {
     return;
   }
-  const was = built;
   built = from === "build";
   const file = shown;
   if (file === null) {
@@ -479,8 +484,14 @@ async function drawnFrom(from: "build" | "live"): Promise<void> {
   // The hub's own page for a stage that didn't start, or the browser's: no page of the design's.
   if (from === "live" && !next.contentDocument?.querySelector(STAGE_SERVED)) {
     next.remove();
-    built = was;
+    built = true;
     throw new Error("the design's stage served no page");
+  }
+  if (from === "build" && !built) {
+    // Asked for the live stage meanwhile: this build waits on what comes of that.
+    next.remove();
+    await newestBuild();
+    return;
   }
   const old = frame;
   next.addEventListener("load", stood);

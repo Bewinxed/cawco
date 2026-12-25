@@ -21,6 +21,7 @@ import { opensHere, showArtifact } from "../artifact-api";
 import { artifactNamedNow, type NamedArtifact } from "../artifact-names.svelte";
 import {
   openingIn,
+  openingSoon,
   previewsStore,
   revealPreview,
 } from "../stores/previews.svelte";
@@ -77,8 +78,12 @@ export async function openInPanel(
     return "panel";
   }
   const front = previewsStore.previews[instanceId];
-  if (front?.state === "open" && front.artifact.id === id) {
-    // Already in front, or on its way there: no show to load it again.
+  if (
+    front?.state === "open" &&
+    front.artifact.id === id &&
+    (!front.opening || openingSoon(instanceId))
+  ) {
+    // Already in front, or on its way there in good time: no show to load it again.
     revealPreview(instanceId);
     return "panel";
   }
