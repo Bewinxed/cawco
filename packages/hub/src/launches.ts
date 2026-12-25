@@ -111,6 +111,7 @@ export type LaunchesContext = Pick<
   | "launchAccount"
   | "launchModel"
   | "launchRefusal"
+  | "lifecycle"
   | "machineCalls"
   | "machineName"
   | "modelRefusal"
@@ -120,6 +121,7 @@ export type LaunchesContext = Pick<
   | "projectMemory"
   | "releaseOwed"
   | "sessionName"
+  | "stopOver"
   | "takeOwedMove"
   | "typeSettingsOf"
   | "unstrand"
@@ -197,6 +199,9 @@ export const createLaunches = (ctx: LaunchesContext) => {
     }
     launches.delete(instanceId);
     console.info(`[hub] launch of ${instanceId} settled: ${why}`);
+    // The process this launch replaced is gone: what a stop ended with it,
+    // and its machine never handed back, is decided now.
+    ctx.stopOver(instanceId);
     return true;
   };
   /** The launch of `instanceId` is up: what was kept for it meanwhile goes to it now. */
@@ -1215,6 +1220,11 @@ export const createLaunches = (ctx: LaunchesContext) => {
    * mode its harness files does ({@link noteSessionSettings}).
    */
   const openInstance = (row: Parameters<DbShape["openInstance"]>[0]): void => {
+    // The start takes an unconfirmed stop back, as it replaces the process
+    // that stop was for. One its machine has not been sent goes ahead of the
+    // start on the same connection: a machine still running that process
+    // would take the start as done and let its turn go on.
+    ctx.lifecycle.sendStopAhead(row.id);
     ctx.db.openInstance(row);
     ctx.hubAsks.fullSendFiled(row.id);
   };

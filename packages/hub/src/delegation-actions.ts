@@ -694,6 +694,8 @@ const HOLD_WORDS: Record<Exclude<SendHold, "paused">, string> = {
     "Its workspace retired once its work was over, so the hub is cutting its clone again at the same path, at the commit its clone was on when it retired, its own commits with it; the message is kept at the hub and goes to the same session, on its transcript, once the clone is there.",
   starting:
     "Its machine is starting the hub's own launches one at a time, a second or more apart, so the session's start waits its turn at the hub and the message goes right behind it.",
+  stopping:
+    "It is being stopped, and this message was sent after that stop, so the message is kept at the hub until its process has ended and goes to the session's next one.",
   update:
     "Its machine is installing an update and restarting, so the message is queued at the hub and goes to the session as soon as the update is done.",
   build:

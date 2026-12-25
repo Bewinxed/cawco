@@ -53,6 +53,22 @@ export const mcpNotConnectedLine = (name: string, why: string): string => {
 export const stopUnconfirmed = (session: string, why: string): string =>
   `Session ${session} was told to stop and ${why}; the stop stays stored.`;
 
+/**
+ * A stop the hub stored and has not sent: `machine` is connected and cannot
+ * read which processes it holds, as after its agent's restart (hub
+ * session-lifecycle.ts `reconcile`).
+ */
+export const stopUnsent = (session: string, machine: string): string =>
+  `The stop of session ${session} is stored and not sent yet, because ${machine} can't say which sessions it runs. It is sent as soon as ${machine} can.`;
+
+/** {@link stopUnsent}, on the screen of the person who pressed Stop. */
+export const stopUnsentHere = (machine: string): string =>
+  `Stop is stored. It is sent as soon as ${machine} can say which sessions it runs.`;
+
+/** A stop's session that runs again: something sent after the stop started it. */
+export const stopStartedAgain = (session: string): string =>
+  `Session ${session} was told to stop, and a message or a start after that stop runs it again.`;
+
 /** The machine answered a stop without its end being confirmed ({@link stopUnconfirmed}). */
 export const STOP_ANSWERED_UNENDED =
   "its machine answered without confirming its end";

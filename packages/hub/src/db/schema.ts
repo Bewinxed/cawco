@@ -2815,6 +2815,17 @@ export const sentMessages = sqliteTable(
       .notNull()
       .default(false),
     /**
+     * A stop given to its session after it was accepted ends it: marked as
+     * that stop is given (sends.ts `stopGiven`), never as the stop is sent,
+     * sent again or confirmed. The order of the hub's own two acts, kept
+     * where a hub restart keeps it: a marked send is never handed on or owed
+     * again and fails once its process is gone, unless the session read it;
+     * one a stop did not mark was sent after it, and no stop's end fails it.
+     */
+    endedByStop: integer("ended_by_stop", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    /**
      * The owed envelope migration 0421 did not keep as
      * {@link sentMessages.envelope}, as stored: one that differed from the
      * envelope the send kept (a copy its machine handed back, the hub's
