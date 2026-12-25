@@ -117,6 +117,7 @@ import type { createArtifactSessions } from "./artifact-session";
 import type { MachineFiles } from "./artifacts/design-files";
 import type { createArtifactLane } from "./artifacts/lane";
 import type { Artifacts } from "./artifacts/service";
+import type { AskShown } from "./ask-shown";
 import type { createAsks } from "./asks";
 import type { createAtLimit } from "./at-limit";
 import type { AwayNotes } from "./away-notes";
@@ -393,6 +394,8 @@ export interface ClosureContext {
     park: () => boolean,
     publish: () => void
   ) => boolean;
+  /** The pictures and clips questions show, held by ask (ask-shown.ts). */
+  askShown: AskShown;
   atLimit: ReturnType<typeof createAtLimit>;
   awaitingFirstTurn: Set<string>;
   /** Sends a hub frame to every dashboard. */

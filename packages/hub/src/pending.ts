@@ -11,6 +11,7 @@ import { ParkedAskShape } from "@cawco/core/stored-shapes";
 import { Context, Effect, Layer } from "effect";
 import { Db, type DbShape } from "./db";
 import { parkedToolAsk } from "./parked-ask";
+import { parkedQuestion } from "./parked-question";
 import type { AnyProblem } from "./refusal";
 
 /**
@@ -122,9 +123,8 @@ type Presenter = (envelope: ArrivingAsk) => void;
  * screen, push and answer reads today: the one shim from its row to the
  * ledger, until the screens read the rows themselves. A question parks as
  * an {@link ASK_USER_QUESTION}, which every card, push and answer path
- * draws and answers as a question, its `blocks` with it for the card's line
- * (core permission-presentation.ts), a harness's form (`form`) with its
- * questions alone, as its live prompt had; an approve ask as the CawCo call it
+ * draws and answers as a question, its card with it (parked-question.ts);
+ * an approve ask as the CawCo call it
  * approves; a connect or browser ask as the call that asked it, its card's
  * facts beside the input. `askId` marks each as the hub's own. A permit routed to its
  * session's parent carries `routedTo`, as its live prompt did, so every
@@ -142,12 +142,11 @@ export const askEnvelope = (
   };
   const { asked } = ask;
   if (asked.kind === "question") {
-    const { kind: _kind, ...input } = asked;
     return parkedToolAsk(
       asker,
       ask.id,
       ASK_USER_QUESTION,
-      asked.form ? { questions: asked.questions } : input,
+      parkedQuestion(ask.id, asked),
       { ...where, requestKind: "question" }
     );
   }

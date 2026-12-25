@@ -102,8 +102,8 @@
               data-slot="record-card-label">{option.label}</span
             >
           </span>
-          {#if option.line}
-            <span class="type-meta min-w-0 text-tx-2">{option.line}</span>
+          {#if option.next}
+            <span class="type-meta min-w-0 text-tx-2">{option.next}</span>
           {/if}
         </p>
       {/each}
@@ -238,9 +238,9 @@
                       ><span>{words.recommended}</span></Badge
                     >
                   {/if}
-                  {#if option.line}
+                  {#if option.next}
                     <span class="type-meta min-w-0 text-tx-2"
-                      >{option.line}</span
+                      >{option.next}</span
                     >
                   {/if}
                 </p>

@@ -249,6 +249,23 @@ export const createAskPresenter = (
       ? db.getFleetMemory()?.content
       : db.getFleetMemoryDoc(path)?.content;
 
+  /**
+   * What the asking session does while a permission waits: one the hub keeps
+   * (an approval it runs on yes, a permit) let it carry on; a harness's live
+   * prompt holds its turn. A question says its own.
+   */
+  const stanceOf = (
+    payload: ArrivingAsk["payload"]
+  ): { stance?: "goesOn" | "stopped" } => {
+    if (
+      payload.requestKind === "question" ||
+      questionsOf(payload.toolName, payload.input)
+    ) {
+      return {};
+    }
+    return { stance: payload.askId ? "goesOn" : "stopped" };
+  };
+
   /** Stamps the ask's presentation onto its payload, read from what the hub holds now. */
   return (envelope: ArrivingAsk): void => {
     const { payload } = envelope;
@@ -261,6 +278,7 @@ export const createAskPresenter = (
       projectName,
       startingSet: (owner) => standing(owner, row?.projectId ?? null),
       ...(payload.sourceFacts ? { source: payload.sourceFacts } : {}),
+      ...stanceOf(payload),
     });
   };
 };

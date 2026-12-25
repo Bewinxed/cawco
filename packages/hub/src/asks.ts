@@ -66,6 +66,7 @@
  * person, however recently the mode was set.
  */
 
+import { harnessQuestion, waitsOf } from "@cawco/core/ask-card";
 import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
 import {
   type AskedBrowser,
@@ -86,7 +87,6 @@ import {
   newAskId,
   type SourceFacts,
   sameCall,
-  UserQuestionShape,
 } from "@cawco/core/asks";
 import { canonicalJson } from "@cawco/core/canonical-json";
 import { detach } from "@cawco/core/detach";
@@ -109,7 +109,8 @@ import {
 } from "@cawco/core/words/ask-lines";
 import { noticeWords } from "@cawco/core/words/notices";
 import { z } from "zod";
-import { QUESTION_FIELDS, questionRefusal } from "./ask-fields";
+import { QUESTION_FIELDS, questionInput, questionRefusal } from "./ask-fields";
+import type { AskShown } from "./ask-shown";
 import type { DbShape } from "./db";
 import { defineTool, sentence } from "./mcp-tool";
 import { uuidOf } from "./named-uuid";
@@ -126,8 +127,10 @@ export const ASK_TOOLS: ReadonlySet<string> = new Set(["ask"]);
 
 /** The words the model reads for `ask`. */
 const ASK_DESCRIPTION =
-  "Questions put to the person, whose answer arrives later as a message while you carry on. " +
-  "Use it for what only the person holds: their taste, a fact you can't look up (what they meant, a code, a sign-in), or a one-way door (it spends real money, goes public, or can't be undone). Every other choice is yours: take the option you would recommend, carry on, and name it in your report. The person answers in the question's card, over their composer: everything they need to answer goes in the card (each question's `context`, each option's description), and your reply around the ask repeats none of it. A choice whose options are seen (a picture, a diagram, a design) is a Pick in a block of your reply, drawn where the options are, a design to judge opens on the design graph, as the `show` skill says, and a look of an element on a screen is artifact_ask.";
+  "Questions put to the person as one card, whose answer arrives later as a message while you carry on. " +
+  "Use it for what only the person holds: their taste, a fact you can't look up (what they meant, a code, a sign-in), or a one-way door (it spends real money, goes public, or can't be undone). Every other choice is yours: take the option you would recommend, carry on, and name it in your report. " +
+  "They answer from the card alone, over their composer or in Needs you, often hours later and between other projects. It shows where it comes from and how long it has waited; everything else they need goes in its fields, and your reply around the ask repeats none of it. " +
+  "A choice of how something looks carries a picture on each option. One drawn live in your reply is a Pick in a block there, a design to judge opens on the design graph, as the `show` skill says, and a look of an element on a screen is artifact_ask.";
 
 /** An approve ask's own: the CawCo call it runs on yes. */
 type Approve = Extract<AskRecord["asked"], { kind: "approve" }>;
@@ -170,8 +173,9 @@ const questionResult = (
   asked: AskedQuestion,
   result: PermissionResult
 ): AskResult => {
+  const questions = asked.questions.map((one) => harnessQuestion(one));
   const settled = settledQuestionResult(
-    { input: { questions: asked.questions }, questions: asked.questions },
+    { input: { questions }, questions },
     result
   );
   if (settled.behavior === "deny") {
@@ -301,6 +305,10 @@ export interface AsksDeps {
       | { acted: true }
       | { cut: AskClosed }
   ) => void;
+  /** What questions show (ask-shown.ts): their designs named, their pictures and clips found, and held once asked. */
+  readonly shown: Pick<AskShown, "designs" | "unread"> & {
+    readonly hold: (ask: AskRecord) => void;
+  };
   /**
    * What an install's or a link's source is (source-facts.ts), read before
    * the ask is recorded so the card shows it; undefined for any other call.
@@ -341,8 +349,19 @@ const ASKED_AGAIN_WHY = "its session asked the same call again";
  */
 const answerSend = (askId: string): string => uuidOf(`${askId}\u0000answer`);
 
-/** A harness's question's questions, in the house shape every card reads. */
-const HARNESS_QUESTIONS = z.array(UserQuestionShape).min(1);
+/** A harness's question's questions, in its own shape (core `UserQuestion`), read as the card's: each option's line its `next`. */
+const HARNESS_QUESTIONS = z
+  .array(
+    z.object({
+      header: z.string(),
+      multiSelect: z.boolean(),
+      options: z.array(
+        z.object({ label: z.string(), description: z.string() })
+      ),
+      question: z.string(),
+    })
+  )
+  .min(1);
 
 /**
  * What a parked prompt is kept as ({@link keep}): a harness's form (an
@@ -367,7 +386,22 @@ const keptAsk = (
   }
   const questions = HARNESS_QUESTIONS.safeParse(input.questions);
   return questions.success
-    ? { kind: "question", questions: questions.data, blocks: true, form: true }
+    ? {
+        kind: "question",
+        questions: questions.data.map((one) => ({
+          question: one.question,
+          header: one.header,
+          multiSelect: one.multiSelect,
+          options: one.options.map((option) => ({
+            label: option.label,
+            ...(option.description.trim()
+              ? { next: option.description.trim() }
+              : {}),
+          })),
+        })),
+        blocks: true,
+        form: true,
+      }
     : undefined;
 };
 
@@ -382,7 +416,8 @@ const samePrompt = (
   return (
     was.kind === "question" &&
     !!was.form &&
-    canonicalJson(was.questions) === canonicalJson(now.questions)
+    canonicalJson(was.questions.map((one) => harnessQuestion(one))) ===
+      canonicalJson(now.questions.map((one) => harnessQuestion(one)))
   );
 };
 
@@ -442,7 +477,7 @@ const plainWords = (text: string): string =>
 /**
  * Whether `asked` repeats `open`, an open question of the same asker: it
  * stands in the same block's Pick, on the same pin, asks a question in the
- * same words, or blocks the same work (the same `waiting`). The newer
+ * same words, or blocks the same work (the same `stopped`). The newer
  * replaces it. A block's question repeats only its own Pick's: two Picks
  * of one reply stand side by side.
  */
@@ -460,13 +495,9 @@ const repeats = (open: AskRecord, asked: AskedQuestion): boolean => {
   if (was.pin && asked.pin) {
     return was.pin.id === asked.pin.id;
   }
-  if (
-    was.blocks &&
-    asked.blocks &&
-    was.waiting &&
-    asked.waiting &&
-    plainWords(was.waiting) === plainWords(asked.waiting)
-  ) {
+  const held = waitsOf(was).stopped;
+  const holds = waitsOf(asked).stopped;
+  if (held && holds && plainWords(held) === plainWords(holds)) {
     return true;
   }
   const words = new Set(was.questions.map((one) => plainWords(one.question)));
@@ -635,9 +666,14 @@ export const createAsks = (deps: AsksDeps) => {
       throw new Error(refusal);
     }
     replaceable(actor, replaces);
+    const questions = deps.shown.designs(actor, asked.questions);
+    if (typeof questions === "string") {
+      throw new Error(questions);
+    }
     const at = deps.askedAt(actor);
     const stamped: AskedQuestion = {
       ...asked,
+      questions,
       ...(asked.task === undefined && at.task ? { task: at.task } : {}),
       ...(at.step ? { step: at.step } : {}),
     };
@@ -657,6 +693,7 @@ export const createAsks = (deps: AsksDeps) => {
       .openOf(actor.id)
       .filter((one) => one.id === replaces || repeats(one, stamped));
     deps.asks.add(ask);
+    deps.shown.hold(ask);
     for (const old of replaced) {
       withdraw(old, `replaced by its asker's newer question ${ask.id}`, {
         by: "asker",
@@ -1301,27 +1338,22 @@ export const createAsks = (deps: AsksDeps) => {
     /** `ask`, bound to the calling session (none for a listing). */
     tools(actor: InstanceRow | undefined, toolUseId?: string) {
       return [
-        ASK_DEFINITION.run(
-          ({ questions, blocks, waiting, meanwhile, task, replaces }) => {
-            if (!actor) {
-              throw new Error("Discovery cannot execute tools");
-            }
-            return Promise.resolve(
-              question(
-                actor,
-                {
-                  kind: "question",
-                  questions,
-                  blocks,
-                  ...(blocks ? { waiting } : { meanwhile }),
-                  ...(task ? { task } : {}),
-                },
-                toolUseId,
-                replaces
-              ).words
-            );
+        ASK_DEFINITION.run(async ({ replaces, ...given }) => {
+          if (!actor) {
+            throw new Error("Discovery cannot execute tools");
           }
-        ),
+          const asked = questionInput(given);
+          const unread = await deps.shown.unread(actor, asked.questions);
+          if (unread) {
+            throw new Error(unread);
+          }
+          return question(
+            actor,
+            { kind: "question", ...asked },
+            toolUseId,
+            replaces
+          ).words;
+        }),
       ];
     },
   };

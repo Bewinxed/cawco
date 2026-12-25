@@ -11,7 +11,8 @@
   there, it's a design failure"). Then the writer's advice, its why after
   the option it recommends by name ("Recommended: Per machine. A machine
   is…"; the owner: "i don't know what the advisor's opinion are on these
-  picks"), and last the media the options share. An option's own media
+  picks") and its doubt, over them what changed since he left and what
+  waits on the pick, and last the media the options share. An option's own media
   stays inside its option.
 
   A press picks, and the card stays open (the owner: "The done and continue
@@ -70,7 +71,9 @@
   import { cn } from "#lib/utils.js";
   import RowFault from "../../RowFault.svelte";
   import type { OpenUIRenderProps } from "../../views/openui/OpenUiRenderer.svelte";
+  import { cardReads } from "./card-props";
   import DecidedBy from "./DecidedBy.svelte";
+  import { optionLineOf, textOf } from "./option-line";
   import {
     type DecisionHost,
     decisionHost,
@@ -101,9 +104,9 @@
     props?: {
       id?: unknown;
       label?: unknown;
-      line?: unknown;
+      next?: unknown;
       cost?: unknown;
-      builds?: unknown;
+      irreversible?: unknown;
       recommended?: unknown;
       media?: Piece[];
     };
@@ -117,6 +120,10 @@
     question: unknown;
     options: OptionNode[];
     why?: unknown;
+    doubt?: unknown;
+    since?: unknown;
+    stopped?: unknown;
+    goesOn?: unknown;
     media?: Piece[];
     multiple?: unknown;
     note?: unknown;
@@ -149,25 +156,28 @@
       return {
         id: optionId,
         label: String(held?.label ?? optionId),
-        line: !!held?.line,
-        cost: !!held?.cost,
-        builds: !!held?.builds,
+        line: !!optionLineOf(held ?? {}),
         recommended: held?.recommended === true,
         pieces: Array.isArray(held?.media) ? held.media.length : 0,
         picture: holdsImage(held?.media),
       };
     })
   );
-  /** The writer's advice: its why, after the option it recommends by name (the hub takes no card with more than one); the why alone where it names none. */
-  const advice = $derived.by(() => {
-    const why = props.why ? String(props.why) : "";
-    const recommended = options.find((option) => option.recommended);
-    // In the composer the Recommended mark names the option: the reason stands alone.
-    if (host.bare) {
-      return why;
-    }
-    return why && recommended ? words.advice(recommended.label, why) : why;
-  });
+  /** What the writer says beside its options (`cardReads`), its advice after the option it recommends by name (the hub takes no card with more than one); in the composer the Recommended mark names it. */
+  const reads = $derived(
+    cardReads(
+      {
+        doubt: textOf(props.doubt),
+        goesOn: textOf(props.goesOn),
+        since: textOf(props.since),
+        stopped: textOf(props.stopped),
+        why: textOf(props.why),
+      },
+      host.bare
+        ? undefined
+        : options.find((option) => option.recommended)?.label
+    )
+  );
   /** Each option's id in order: an option's keycap is its place. */
   const order = $derived(options.map((option) => option.id));
   setContext("decision-options", () => order);
@@ -177,10 +187,10 @@
   setContext<PieceNames>(PIECE_NAME, () => plainOf(question));
   setContext(PIECE_HOLDER, () => `decision-${id}`);
   /**
-   * The rows every option of the card stands on (its name, its line, its
-   * cost, its builds, then one per piece of media): one track each that any
-   * option fills, shared across the columns, so every name, line, cost and
-   * builds starts on one line, and so does each option's piece at the same
+   * The rows every option of the card stands on (its name, its line, then
+   * one per piece of media): one track each that any option fills, shared
+   * across the columns, so every name and line starts on one line, and so
+   * does each option's piece at the same
    * place: two designs' Previews of the same states, one piece per state,
    * stand state beside state, each row as tall as its tallest piece (the
    * owner, on two canvases of twelve states stacked whole, one under the
@@ -197,12 +207,10 @@
       return at;
     };
     const line = next(options.some((option) => option.line));
-    const cost = next(options.some((option) => option.cost));
-    const builds = next(options.some((option) => option.builds));
     const pieces = Math.max(0, ...options.map((option) => option.pieces));
     const media = next(pieces > 0);
     at += Math.max(0, pieces - 1);
-    return { line, cost, builds, media, span: at };
+    return { line, media, span: at };
   });
   setContext("decision-rows", () => rows);
 
@@ -712,7 +720,7 @@
         </Fold>
       </div>
     {/if}
-    {#if advice}
+    {#each reads as said, place (place)}
       <!-- In the composer at a desk's width the parked card reads its
            reason beside a card of words (transcript/ParkedPrompt,
            `ask-columns`). -->
@@ -723,9 +731,9 @@
         ]}
         data-slot="why"
       >
-        <Words text={advice} />
+        <Words text={said} />
       </p>
-    {/if}
+    {/each}
     {#if Array.isArray(props.media) && props.media.length > 0}
       <!-- Two pictures side by side where the card's body holds both at their real width (each well its pictures' pitch, `grid-cols-fit-story`), or, where neither says its width (a page that takes the room it is given), in equal columns once the body holds two at a readable width; one, three and more, or words (a Row, a Text, a Badge) beside a picture, one under another, where a story's well reaches the screen's edges on a phone (`data-bleeds`, Well.svelte). -->
       <div

@@ -1475,8 +1475,16 @@ public enum Words {
         /// A block's Pick recommending more than one option, as its agent reads it.
         public static let blockPickRecommended = "it recommends more than one Option; give one."
 
-        /// A block's Pick with neither or both of `waiting` and `meanwhile`, as its agent reads it.
-        public static let blockPickWaiting = "it needs exactly one of `waiting` (what your work holds until the answer) or `meanwhile` (what you go ahead with)."
+        /// A block's Pick that says nothing of what waits on it, as its agent reads it.
+        public static let blockPickWaiting = "it says what waits on the answer: `stopped` (what your work holds until it), `goesOn` (what you carry on with), or both."
+
+        /// A block's Pick with no kind, or one it doesn't know, as its agent reads it.
+        public static func blockPickKind(kinds: String) -> String {
+            "it names its kind, the 7th argument, one of \(kinds): \"look\" when the choice is how something looks, moves or sounds."
+        }
+
+        /// A block's Pick that recommends an option with no reason, as its agent reads it.
+        public static let blockPickWhy = "it recommends an Option without `why`: give the one reason, and in `doubt` what would change it."
 
         /// What a session is told of a Pick in its reply that the hub could not ask (hub block-picks.ts), the reason after.
         public static func blockPickRefused(block: String, pick: String, why: String) -> String {
@@ -1589,6 +1597,17 @@ public enum Words {
 
         /// A browser ask, as Needs you names its kind.
         public static let browserAsk = "Browser ask"
+
+        /// The clip or the design a question shows, as the press that opens it.
+        public static func openShown(name: String) -> String {
+            "Open \(name)"
+        }
+
+        /// A clip with no words of its own, as {@link askWords.openShown} names it.
+        public static let shownClip = "clip"
+
+        /// A design with no story named, as {@link askWords.openShown} names it.
+        public static let shownDesign = "design"
 
         /// A browser ask's yes, and while it goes.
         public static let takeOver = "Take over"
@@ -3281,6 +3300,14 @@ public enum Words {
 
         /// The writer's mark on the option that stands today.
         public static let current = "Current"
+
+        /// The writer's mark on an option that can't be undone, or reaches beyond his machines.
+        public static let irreversible = "Can't be undone"
+
+        /// What the writer is unsure of that would change its recommendation, after the recommendation.
+        public static func doubt(doubt: String) -> String {
+            "Unsure: \(doubt)"
+        }
 
         /// A Preview of a page-sized design: it at the front of the session's panel, at the panel's whole size.
         public static let openFull = "Open full size"

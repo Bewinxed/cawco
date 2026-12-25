@@ -1,3 +1,10 @@
+import {
+  askCardOf,
+  type CardQuestion,
+  optionNext,
+  recommendedOf,
+  type Shown,
+} from "@cawco/core/ask-card";
 import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
 import { controllerOf } from "@cawco/core/controller";
 import { detach } from "@cawco/core/detach";
@@ -11,11 +18,11 @@ import {
   reportFrom,
   reportMarker,
 } from "@cawco/core/injected";
-import { isRecord } from "@cawco/core/is-record";
 import { type InstanceRow, OVER_STATUSES } from "@cawco/core/protocol";
 import { REACH_ASK_TOOL } from "@cawco/core/reach-rights";
 import { sessionLink } from "@cawco/core/references";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
+import { askStanceLine, recommendedWords } from "@cawco/core/words/ask-lines";
 import { configurePage } from "@cawco/core/words/configure";
 import { controlWords } from "@cawco/core/words/control";
 import { delegateWaitWords } from "@cawco/core/words/delegates";
@@ -47,11 +54,55 @@ const withContext = (text: string, line: string | undefined): string => {
   return `${text.slice(0, at)}${line}\n\n${text.slice(at)}`;
 };
 
+/** What a question or an option shows, as a parent reads it in words: the file or design by name, a diagram or code verbatim. */
+const shownWords = (shown: Shown): string => {
+  if ("image" in shown) {
+    return `picture ${shown.image}${shown.alt ? ` (${shown.alt})` : ""}`;
+  }
+  if ("video" in shown) {
+    return `clip ${shown.video}${shown.alt ? ` (${shown.alt})` : ""}`;
+  }
+  if ("artifact" in shown) {
+    return `design ${shown.artifact}${shown.frame ? ` at ${shown.frame}` : ""}`;
+  }
+  if ("diagram" in shown) {
+    return `diagram:\n${shown.diagram}`;
+  }
+  return `\n${shown.code}`;
+};
+
+/** One question of a card as its parent reads it: the question, what it shows, the recommendation, and each option with what happens next. */
+const questionWords = (question: CardQuestion, index: number): string => {
+  const lines = [`Q${index + 1}: ${question.question}`];
+  if (question.shows) {
+    lines.push(`Shows ${shownWords(question.shows)}`);
+  }
+  const recommended = recommendedOf(question);
+  if (recommended) {
+    lines.push(recommendedWords(recommended));
+  }
+  for (const option of question.options) {
+    const next = optionNext(option);
+    lines.push(
+      [
+        `- ${option.label}`,
+        next ? `: ${next}` : "",
+        option.irreversible ? " (can't be undone)" : "",
+        option.shows ? ` [shows ${shownWords(option.shows)}]` : "",
+      ].join("")
+    );
+  }
+  return lines.join("\n");
+};
+
 /**
  * Renders a parked ask readably for the parent session that has to answer it:
- * a question's text, its context and its options verbatim, or a tool's name
- * and its input summary. The parent reads this off a peer message and answers with the
- * `answer_delegate` tool, so the phrasing has to carry every choice it needs.
+ * a question as the person's card says it (core ask-card.ts: what waits on
+ * it, what changed since, each question with what it shows, the
+ * recommendation and every option with what happens next), or a tool's name
+ * and its input summary. The parent reads this off a peer message and
+ * answers with the `answer_delegate` tool, so the phrasing has to carry
+ * every choice it needs.
  */
 const renderDelegateAsk = ({
   input,
@@ -61,37 +112,16 @@ const renderDelegateAsk = ({
   ArrivingAsk["payload"],
   "input" | "requestKind" | "toolName"
 >): string => {
-  const { questions } = input;
-  if (
-    (requestKind === "question" || toolName === ASK_USER_QUESTION) &&
-    Array.isArray(questions) &&
-    questions.length > 0
-  ) {
-    return questions
-      .map((question: unknown, index) => {
-        const q = isRecord(question) ? question : {};
-        const options = Array.isArray(q.options)
-          ? q.options
-              .flatMap((option: unknown) =>
-                isRecord(option) && typeof option.label === "string"
-                  ? [
-                      typeof option.description === "string" &&
-                      option.description.trim()
-                        ? `- ${option.label}\n  ${option.description.trim()}`
-                        : `- ${option.label}`,
-                    ]
-                  : []
-              )
-              .join("\n")
-          : "";
-        const text = typeof q.question === "string" ? q.question : "";
-        const context =
-          typeof q.context === "string" && q.context.trim()
-            ? `\n${q.context.trim()}`
-            : "";
-        return `Q${index + 1}: ${text}${context}${options ? `\n${options}` : ""}`;
-      })
+  const card =
+    requestKind === "question" || toolName === ASK_USER_QUESTION
+      ? askCardOf(input)
+      : null;
+  if (card) {
+    const head = [askStanceLine(card.waits), card.since]
+      .filter(Boolean)
       .join("\n");
+    const body = card.questions.map(questionWords).join("\n\n");
+    return head ? `${head}\n\n${body}` : body;
   }
   const summary = JSON.stringify(input);
   return `${toolName}${summary ? ` — ${summary}` : ""}`;

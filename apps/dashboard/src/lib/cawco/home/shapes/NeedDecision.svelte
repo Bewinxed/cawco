@@ -3,7 +3,7 @@
    * A decision page's card on Home, its question the card's headline: its
    * options as the kit's option rows (OptionGroup `list`, one full-width
    * row an option), each in the words the page gives it (OptionWords: its
-   * name, the writer's Recommended, its line, its cost, what it builds),
+   * name, the writer's Recommended, what happens next),
    * picked right there. A card that places a mockup shows it on its page,
    * where its pick is the same.
    */
@@ -53,11 +53,9 @@
       value={option.id}
     >
       <OptionWords
-        builds={option.builds}
-        cost={option.cost}
         {id}
         label={option.label}
-        line={option.line}
+        line={option.next}
         recommended={option.recommended}
       />
     </OptionGroupItem>

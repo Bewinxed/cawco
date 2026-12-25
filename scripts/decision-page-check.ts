@@ -39,11 +39,11 @@ const SIZES = ["As tall as the capitals", "Twice that"];
  */
 const PROGRAM = `root = Decisions("Price the hosted plan", [shape, marks])
 shape = Decision("shape", "${QUESTION}", [seat, machine], "A machine is what the fleet costs to run.", [], [], false, null, "scope")
-seat = Option("seat", "${OPTIONS[0]}", "Each person on the team pays.", false, [], "A solo builder with five machines pays once.")
-machine = Option("machine", "${OPTIONS[1]}", "Each machine that joins the fleet pays.", true, [], "A team on one machine pays once.")
+seat = Option("seat", "${OPTIONS[0]}", "Each person on the team pays; a solo builder with five machines pays once.", false)
+machine = Option("machine", "${OPTIONS[1]}", "Each machine that joins the fleet pays; a team on one machine pays once.", true)
 marks = Decision("marks", "${LOOK}", [small, large], "A mark twice the capitals reads at a glance in a dense list.", [], [], false, null, "look")
-small = Option("small", "${SIZES[0]}", "Rows stay as quiet as today.", false, [Preview("status-marks", null, ["InRows12"])], "A state is read up close.")
-large = Option("large", "${SIZES[1]}", "A state reads at a glance.", true, [Preview("status-marks", null, ["InRows24"])], "Each row's marks take more room.")
+small = Option("small", "${SIZES[0]}", "Rows stay as quiet as today; a state is read up close.", false, [Preview("status-marks", null, ["InRows12"])])
+large = Option("large", "${SIZES[1]}", "A state reads at a glance; each row's marks take more room.", true, [Preview("status-marks", null, ["InRows24"])])
 `;
 /** How long the page may take to draw its card once loaded, the host built before it asks. */
 const DRAWN_WITHIN_MS = 10_000;

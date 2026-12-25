@@ -2,7 +2,8 @@
   One answer of a block's Pick (BlockPick, tsk-599): the kit's option tile
   (OptionGroup `tiles`), its name with Recommended trailing it on the
   name's line (the brand tint: the agent's pointer at one option), over
-  its line, every tile's words on one text edge. One that shows its answer
+  what happens next if it is picked, and that it can't be undone when it
+  can't, every tile's words on one text edge. One that shows its answer
   (a design's Preview, a picture, a diagram) stands it in its own well over
   its name and line, which stand bare (OptionShown, the look the owner
   picked for a design's directions, 2026-12-01), the well's open act
@@ -13,6 +14,7 @@
   the pick, marked when he chose it (the group's `readonly`).
 -->
 <script lang="ts">
+  import { optionLine } from "@cawco/core/ask-card";
   import { commonWords } from "@cawco/core/words/common";
   import {
     OptionGroupItem,
@@ -28,15 +30,22 @@
   }: OpenUIRenderProps<{
     label?: unknown;
     shows?: unknown;
-    line?: unknown;
+    next?: unknown;
     recommended?: unknown;
+    irreversible?: unknown;
   }> = $props();
 
   const pick = pickHere();
   const label = $derived(String(props.label ?? ""));
   const recommended = $derived(props.recommended === true);
-  const line = $derived(props.line ? String(props.line) : "");
-  const value = $derived(label);
+  const line = $derived(
+    optionLine({
+      next: props.next ? String(props.next) : undefined,
+      irreversible: props.irreversible === true,
+    })
+  );
+  /** Its answer: its label, as the question asks it (core inline-blocks.ts `pickQuestion`). */
+  const value = $derived(label.trim());
   const place = $derived(pick?.placeOf(value) ?? -1);
   const digit = $derived(
     pick?.live && place >= 0 && place < 9 ? place + 1 : undefined

@@ -1,9 +1,10 @@
 /** What the hub answers an agent about an ask: recorded, closed, not shown. */
 
+import type { CardWaits } from "../ask-card";
 import { QUESTION_UNSHOWN } from "../ask-tools";
 import type { AskAnswer, AskedQuestion, AskRecord } from "../asks";
 import { clockWords, dayWords } from "./account-lines";
-import { sentences } from "./helpers";
+import { decisionsWords } from "./decisions";
 
 /** What an ask the hub could not show says to the session that asked it, with why. */
 export const unshownAskMessage = (question: boolean, why: string): string =>
@@ -63,8 +64,8 @@ export const askQuestionWords = (
       : "";
   const head = `Asked ${to} as ${link} (request ${how.id}).${replaced}`;
   return asked.blocks
-    ? `${head} ${asked.waiting ?? ""} waits on the answer, which arrives as a message naming it. Meanwhile do only work independent of it; with none left, end your turn: the answer wakes you. If it stops applying, withdraw it with question_close.`
-    : `${head} Go ahead with ${asked.meanwhile ?? ""}; if the answer differs, it arrives as a message naming it and you change course.`;
+    ? `${head} What you said is stopped waits on the answer, which arrives as a message naming it. Meanwhile do only work independent of it; with none left, end your turn: the answer wakes you. If it stops applying, withdraw it with question_close.`
+    : `${head} Go ahead with what you said goes on; if the answer differs, it arrives as a message naming it and you change course.`;
 };
 
 /** What a call that asked the person to act past its card says of the wait, after what it asked and before how to take it back. */
@@ -82,18 +83,33 @@ export const connectAskedWords = (
 export const browserAskedWords = (ask: { id: string; link: string }): string =>
   `Asked the person as ${ask.link} (request ${ask.id}). Leave that page as it is, and carry on with work that needs no browser: from their take-over until they hand it back, your browser tools are refused. The answer arrives as a message that names it: the browser handed back, or their decline. ${ACT_ENDS}`;
 
-/** The line a question's card and push carry: whether work waits on it. */
-export const askStanceLine = (asked: {
-  blocks: boolean;
-  meanwhile?: string;
-  waiting?: string;
+/** A recommendation in one line: the option by its label, why, and what its asker is unsure of; an older question's names the option alone. */
+export const recommendedWords = (recommended: {
+  doubt?: string;
+  option: string;
+  why?: string;
 }): string =>
-  asked.blocks
-    ? sentences(
-        "Blocks work",
-        `${asked.waiting ?? ""} is paused until you answer`
-      )
-    : sentences("Work goes on", asked.meanwhile);
+  [
+    decisionsWords.advice(recommended.option, recommended.why ?? "").trim(),
+    recommended.doubt ? decisionsWords.doubt(recommended.doubt) : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+/** A sentence's own stop at its end. */
+const STOPPED = /[.!?…]$/u;
+
+/**
+ * The card's line of what waits on its answer (core ask-card.ts
+ * `CardWaits`): what is stopped, then what goes on, each the asker's own
+ * sentence; undefined when it said neither.
+ */
+export const askStanceLine = (waits: CardWaits): string | undefined =>
+  [waits.stopped, waits.goesOn]
+    .map((said) => said?.trim() ?? "")
+    .filter(Boolean)
+    .map((said) => (STOPPED.test(said) ? said : `${said}.`))
+    .join(" ") || undefined;
 
 /** The stop a sentence ends with. */
 const ENDING_STOP = /[.]$/u;
@@ -144,3 +160,15 @@ export const askClosedWords = (ask: AskRecord): string => {
   }
   return `That ask was closed: ${unstopped(ask.withdrawn?.why ?? "its session ended")}.`;
 };
+
+/**
+ * What waits on a permission, in CawCo's words: the asking session's turn,
+ * stopped on it, or that call alone while the session carries on.
+ */
+export const permissionWaitsLine = (
+  asker: string,
+  stance: "goesOn" | "stopped"
+): string =>
+  stance === "stopped"
+    ? `${asker} is stopped until you answer.`
+    : `Only this call waits on your answer; ${asker} carries on with other work.`;

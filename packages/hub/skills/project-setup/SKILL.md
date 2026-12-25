@@ -30,7 +30,7 @@ Their panel shows your progress as four steps ticked from your own calls: `proje
 
 While the name is the placeholder, call `project_name` with a short name of your own from their words ("Your PR team", "Docs site"), so the rail and the head show it as you speak. Then write one or two sentences in your own voice: what you understood the project to be.
 
-The aim comes before any card. When their words say what the project is for and what done looks like (a spec, a detailed message), say that the board shows how it runs as you draft it, and go on. When they leave either open, ask it: one `ask` holding one open question in their own terms, with nothing to pick from (`options: []`, `blocks: true`, `waiting: "drafting the stages"`), then end your turn. Their answer reaches you as a message; open the page with it. Done when the project is named, the person has read what you understood, and the aim is in their words or asked.
+The aim comes before any card. When their words say what the project is for and what done looks like (a spec, a detailed message), say that the board shows how it runs as you draft it, and go on. When they leave either open, ask it: one `ask` holding one open question in their own terms, with nothing to pick from (kind `fact`, `options: []`, `waits: { stopped: "The draft of the stages is stopped." }`), then end your turn. Their answer reaches you as a message; open the page with it. Done when the project is named, the person has read what you understood, and the aim is in their words or asked.
 
 ## 3. Open the page
 
@@ -59,10 +59,10 @@ Write it as a product's interface would: no line that restates what a control sh
 
 Draft the rest from their words: the stages, who does the work, any routine. Add each part to the page as you draft it with `artifact_update`'s `statements`, a stage or a few at a time, so the board grows with your draft; what the person changed is kept. The page holds the Setup and the `area`, `account`, `routines` and `what-moves` cards that apply; every question goes through `ask`, which stands it on the board and says whether it holds you up. Where the words leave something open that changes the draft, ask it with `ask` the moment you meet it, rather than guessing or holding it for the page:
 
-- **`blocks: true`** only when the draft cannot go on without the answer; `waiting` names what is paused ("drafting the visa stages"). End your turn after it.
-- **`blocks: false`** for everything else, with `meanwhile` saying the assumption you go on with ("drafting for LinkedIn and X"), then keep drafting.
-- Ask only what would change the draft and that neither their words nor `project_setup`'s records answer, one question per call, two to four options each, `recommended: true` on the one you would pick. Never ask what the page itself settles (the name, a stage's name or look, which types to keep).
-- When a shipped template fits the work as they described it, ask whether to start from it (options: that template, and "Caw drafts the stages from what you wrote"), `blocks: false`, going on with your own draft meanwhile.
+- **`waits.stopped`** only when the draft cannot go on without the answer: it names what is stopped ("The visa stages are stopped."). End your turn after it.
+- **`waits.goesOn`** for everything else: the assumption you go on with ("I am drafting for LinkedIn and X."), then keep drafting.
+- Ask only what would change the draft and that neither their words nor `project_setup`'s records answer, one question per call, two to four options each, `recommend` naming the one you would pick and why. Never ask what the page itself settles (the name, a stage's name or look, which types to keep).
+- When a shipped template fits the work as they described it, ask whether to start from it (options: that template, and "Caw drafts the stages from what you wrote"), going on with your own draft meanwhile (`waits.goesOn`).
 
 **The starting set.** While you draft, propose the skills and MCP servers the project's sessions start with, so they list what its work needs instead of everything installed:
 

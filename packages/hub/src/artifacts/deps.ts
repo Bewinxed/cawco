@@ -1,4 +1,5 @@
 import type { PictureCut, PictureTaken } from "@cawco/core/artifact-picture";
+import type { CardQuestion } from "@cawco/core/ask-card";
 import type { AskedQuestion } from "@cawco/core/asks";
 import type { Member } from "@cawco/core/decides";
 import type { DecisionCard } from "@cawco/core/decisions";
@@ -532,6 +533,11 @@ export interface ArtifactServiceDeps {
    * them again (core `QuestionsMovedFrame`).
    */
   questionsMoved: (artifactId: string) => void;
+  /** Why what `questions` show can't be read, in a sentence their asker reads (ask-shown.ts `unread`); undefined when they may be asked. */
+  questionUnread: (
+    asker: InstanceRow,
+    questions: readonly CardQuestion[]
+  ) => Promise<string | undefined>;
   /** Who may reach what another session works on (reach.ts). */
   reach: Pick<Reach, "above" | "grantedTo" | "left" | "reaches">;
   /**

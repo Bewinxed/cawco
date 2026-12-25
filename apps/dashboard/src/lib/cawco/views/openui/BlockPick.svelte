@@ -78,7 +78,9 @@
     Array.isArray(props.options) ? props.options.filter(isOption) : []
   );
   /** Each option's asked label, as its answer names it. */
-  const values = $derived(options.map((one) => String(one.props.label ?? "")));
+  const values = $derived(
+    options.map((one) => String(one.props.label ?? "").trim())
+  );
   const shows = $derived(
     options.some(
       (one) => one.props.shows !== undefined && one.props.shows !== null
