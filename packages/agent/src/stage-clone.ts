@@ -120,9 +120,9 @@ import { formatFlag, poolGitEnv, standingPool } from "./object-pool";
 import { asThrown, fromPromise } from "./rejected";
 import { removeTree } from "./remove-tree";
 import { repoTop } from "./repo-top";
+import { copyOwnSecrets } from "./secret-files";
 import { forgetInstalls, installProject } from "./stage-install";
 import { WorkspaceNotHere } from "./stage-refusal";
-import { copyOwnSecrets } from "./workspace";
 import { cloneHolding } from "./workspace-records";
 
 /**

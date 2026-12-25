@@ -104,19 +104,12 @@ import { useHubCredentialHelper } from "./git-credential";
 import { fillFromFolder } from "./host-store-fill";
 import { isDirectory } from "./is-directory";
 import {
-  deletedSecrets,
   dropKept,
   keepsOnOneDisk,
   keptDirOf,
   keptOf,
   type LeftNoted,
-  OWN,
-  type Placed,
-  placedAsIn,
-  placeSecrets,
   putBack,
-  stillPlaced,
-  withOwnSecrets,
 } from "./kept-files";
 import { gaugeTables } from "./memory";
 import {
@@ -166,6 +159,15 @@ import {
 import { within } from "./remove-folder";
 import { removeTree } from "./remove-tree";
 import { repoTop } from "./repo-top";
+import {
+  deletedSecrets,
+  OWN,
+  type Placed,
+  placedAsIn,
+  placeSecrets,
+  stillPlaced,
+  withOwnSecrets,
+} from "./secret-files";
 import {
   containersMounting,
   type MountingContainer,

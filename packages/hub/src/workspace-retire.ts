@@ -25,8 +25,8 @@
  * tip), and it goes on in the same session (workspaces.ts `recut`). Its
  * commits, branches, tags, stash and files come back from the carry its
  * machine wrote first, whatever became of its branch on `origin`, and what
- * cannot is named to that session. Files a tracked `.gitignore` covers go
- * with the clone; a delegate keeps one by handing it in as an output.
+ * cannot is named to that session. So do the files git ignores that
+ * no tool makes again (agent ignored-files.ts); the rest go with the clone.
  *
  * The folder of its own a session with no work item runs in goes and comes
  * back by the same rule, once that session is at rest (own-folder-settle.ts).

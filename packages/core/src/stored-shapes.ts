@@ -1211,6 +1211,7 @@ const CheckoutMoveShape = /* @__PURE__ */ builtOnUse(() =>
         branch: z.string(),
         carry: z.string().optional(),
         commit: z.string(),
+        ignoredBack: z.literal(true).optional(),
         kind: z.literal("recut"),
         left: z.array(CarryLeftShape.unwrap()).optional(),
         restored: CarryRestoredShape.unwrap().optional(),
@@ -8164,12 +8165,26 @@ const WorkspaceCutShape = /* @__PURE__ */ builtOnUse(() =>
 export const WorkspaceCutSchema = WorkspaceCutShape;
 export type WorkspaceCutOutput = z.output<typeof WorkspaceCutShape>;
 
+const IgnoredSavedShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      bytes: z.number(),
+      count: z.number(),
+      largest: z.array(z.object({ bytes: z.number(), path: z.string() })),
+    }),
+    "IgnoredSaved",
+    "packages/core/src/workspace/controls.ts"
+  )
+);
+export type IgnoredSavedOutput = z.output<typeof IgnoredSavedShape>;
+
 const WorkspaceArchivedShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       carry: z.string().nullable(),
       head: WorkspaceCutShape.unwrap().optional(),
       held: WorkspaceHoldingShape.unwrap().optional(),
+      ignored: IgnoredSavedShape.unwrap().optional(),
     }),
     "WorkspaceArchived",
     "packages/core/src/workspace/controls.ts"
@@ -8220,6 +8235,7 @@ const WorkspaceCheckoutShape = /* @__PURE__ */ builtOnUse(() =>
       boundaryPid: z.number(),
       branch: z.string(),
       conflicts: z.array(WorkspaceConflictShape.unwrap()).optional(),
+      ignoredBack: z.literal(true).optional(),
       kind: WorkspaceKindShape.unwrap(),
       left: z.array(CarryLeftShape.unwrap()).optional(),
       path: z.string(),

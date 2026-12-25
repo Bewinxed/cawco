@@ -553,7 +553,7 @@ export const workWords = {
       ? `removes its private ${copy.form === "overlay" ? "view" : "copy"} of ${copy.folder}; the folder itself is not touched, and its session gets those files back when it goes on`
       : `removes the clone; its session gets it all back when it goes on, but for ${workWords.notSaved}`,
   /** What a clone's carry does not hold. */
-  notSaved: "files a tracked .gitignore covers",
+  notSaved: "what a tool makes again (installed packages, a build)",
   /** How much of the disk a view of a folder takes: its own files, never the folder's. */
   ownFiles: (size: string, folder: string) =>
     `${size} of its own files, kept apart from ${folder}`,

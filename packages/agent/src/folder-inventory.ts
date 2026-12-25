@@ -273,6 +273,69 @@ const isCacheTag = async (path: Bytes): Promise<boolean> => {
 };
 
 /**
+ * The folders a framework keeps for itself in a project, by the name each
+ * gives its own, with what it puts there: made again as the project is next
+ * run or built.
+ */
+const FRAMEWORK_FOLDERS: Readonly<Record<string, readonly string[]>> = {
+  ".astro": ["content.d.ts", "data-store.json", "settings.json", "types.d.ts"],
+  ".next": ["BUILD_ID", "cache", "dev", "server", "trace"],
+  ".nuxt": ["nuxt.d.ts", "tsconfig.json"],
+  ".output": ["nitro.json"],
+  ".svelte-kit": ["generated", "output", "tsconfig.json", "types"],
+  ".turbo": ["cache", "cookies", "daemon"],
+  ".vite": ["deps", "deps_ssr", "manifest.json", "vitest"],
+};
+
+/** The names of {@link FRAMEWORK_FOLDERS}, for a copy that leaves each out wherever it is (layer.ts `REMADE_IN_COPY`). */
+export const FRAMEWORK_NAMES: readonly string[] =
+  Object.keys(FRAMEWORK_FOLDERS);
+
+/** What a test runner writes its coverage as (Istanbul's reporters, and Bun's), in a folder of that alone. */
+const COVERAGE = ["clover.xml", "coverage-final.json", "lcov.info"];
+
+/** What TypeScript's compiler writes beside its build info: declarations, their maps, and JavaScript with either beside it. */
+const DECLARATION = /\.d\.[cm]?ts(?:\.map)?$/u;
+const SCRIPT = /\.[cm]?jsx?$/u;
+const SCRIPT_MAP = /\.[cm]?jsx?\.map$/u;
+const BUILD_INFO = /\.tsbuildinfo$/u;
+
+/** Whether all that is in the folder at `dir`, whose names are `names`, is what TypeScript's compiler writes. */
+const isCompiled = async (
+  dir: Bytes,
+  names: readonly Bytes[]
+): Promise<boolean> => {
+  const own = new Set(names);
+  for (const name of names) {
+    const at = pathIn(dir, name);
+    if ((await statAt(at))?.isDirectory()) {
+      if (!(await isCompiled(at, await namesIn(at)))) {
+        return false;
+      }
+      continue;
+    }
+    const isScript =
+      SCRIPT.test(name) &&
+      (own.has(`${name}.map`) || own.has(name.replace(SCRIPT, ".d.ts")));
+    if (!(
+      isScript ||
+      DECLARATION.test(name) ||
+      SCRIPT_MAP.test(name) ||
+      BUILD_INFO.test(name)
+    )) {
+      return false;
+    }
+  }
+  return true;
+};
+
+/** A file a tool makes again wherever it stands: TypeScript's build info, Python's bytecode, the Finder's record of a folder. */
+const REMADE_FILE = /(?:^|\/)(?:[^/]*\.tsbuildinfo|[^/]*\.pyc|\.DS_Store)$/u;
+
+/** Whether the file at `path` is one a tool makes again ({@link REMADE_FILE}). */
+export const isRemadeFile = (path: Bytes): boolean => REMADE_FILE.test(path);
+
+/**
  * The folders a tool makes again, each told by what the tool itself puts in
  * it, so a folder that only shares its name with one is kept: `build`,
  * `dist` and `target` may hold what a person wrote there. The whole list.
@@ -294,6 +357,21 @@ const REMADE: readonly ((
   (dir, names) =>
     dir.endsWith("/__pycache__") &&
     names.every((name) => name.endsWith(".pyc")),
+  // A framework's own.
+  (dir, names) =>
+    FRAMEWORK_FOLDERS[dir.slice(dir.lastIndexOf("/") + 1)]?.some((name) =>
+      names.includes(name)
+    ) ?? false,
+  // SvelteKit's build, by whatever adapter: its client has the version it checks itself by.
+  async (dir, names) =>
+    (names.includes("_app") || names.includes("client")) &&
+    ((await statAt(pathIn(dir, "_app/version.json"))) ??
+      (await statAt(pathIn(dir, "client/_app/version.json")))) !== undefined,
+  // A test runner's report of what its tests covered.
+  (_dir, names) => COVERAGE.some((name) => names.includes(name)),
+  // TypeScript's build (`tsc -b`), when that is all it holds.
+  (dir, names) =>
+    names.some((name) => BUILD_INFO.test(name)) && isCompiled(dir, names),
 ];
 
 /**
@@ -417,7 +495,7 @@ export const closedIn = (
   });
 
 /** The permissions a checkout gives a folder or an executable, by those it gave a plain file, `plain`: whoever may read it may run it. */
-const executable = (plain: number): number =>
+export const executable = (plain: number): number =>
   [0o100, 0o10, 0o1].reduce((mode, place) => {
     const may = Math.floor(plain / place) % 0o10;
     // Read is 4, and an odd one may run it already.
@@ -433,7 +511,7 @@ export const folderModeAt = async (dir: string): Promise<number> =>
   folderModeBy(await statAt(pathIn(bytesOf(dir), ".git")));
 
 /** Every folder above one of `paths`. */
-const foldersAbove = (paths: Iterable<Bytes>): Set<Bytes> => {
+export const foldersAbove = (paths: Iterable<Bytes>): Set<Bytes> => {
   const above = new Set<Bytes>();
   for (const path of paths) {
     for (

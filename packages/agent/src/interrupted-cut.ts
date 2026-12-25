@@ -483,7 +483,7 @@ const asCheckedOut = async (
 
 /**
  * Whether `found` at `file`, `entry` in the clone, is a copy of the source's
- * own secret file at the same path (workspace.ts `copyOwnSecrets`), byte for
+ * own secret file at the same path (secret-files.ts `placeSecrets`), byte for
  * byte.
  */
 const secretCopy = async (

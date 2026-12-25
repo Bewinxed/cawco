@@ -15,8 +15,6 @@
 
 import { constants } from "node:fs";
 import {
-  chmod,
-  copyFile,
   lstat,
   open,
   readdir,
@@ -47,7 +45,6 @@ import {
   ownCommitsShell,
 } from "@cawco/core/own-commits";
 import { pathWords } from "@cawco/core/path-words";
-import { isSecretFileName } from "@cawco/core/paths/host-policy";
 import { workspaceScratchRoot } from "@cawco/core/paths/roots";
 import {
   appleBuildsDir,
@@ -84,6 +81,7 @@ import type {
   CarryLeft,
   ChangedPath,
   FolderRemake,
+  IgnoredSaved,
   OutputsListed,
   WorkspaceArchive,
   WorkspaceArchived,
@@ -113,8 +111,10 @@ import {
   excludedPaths,
   IGNORED_STATUS,
 } from "@cawco/core/workspace-policy";
+import { namedAndMore } from "@cawco/providers/names";
 import { quote } from "@cawco/providers/quote";
 import { Effect } from "effect";
+import { z } from "zod";
 import { stopWorkspaceBoundary, whileBoundaryClosed } from "./boundary/control";
 import { addAccount, addSpill } from "./boundary/decisions";
 import { ensureBoundary } from "./boundary/ensure";
@@ -125,13 +125,16 @@ import { heldBy, runsIn } from "./boundary/watch";
 import {
   type Bytes,
   bytesOf,
+  forEach,
   holdsFiles,
   nulList,
   pathIn,
+  permissionsOf,
   realPathOf,
   runBytes,
   shown,
   statAt,
+  textOf,
 } from "./byte-names";
 import {
   type Apart,
@@ -147,8 +150,11 @@ import {
   deletedFile,
   flushed,
   flushedWhole,
+  IGNORED_DIR,
   keptFolder,
   linksOf,
+  marksFile,
+  marksIn,
   ownFilesOnly,
 } from "./carry";
 import { putChangesBack, putWorkBack, sinceFile } from "./carry-back";
@@ -165,8 +171,9 @@ import { runPromise } from "./daemon-runtime";
 import { firstSessionOf, firstSpill } from "./first-session";
 import { placedAsMade } from "./fleet";
 import { dropPlaceSet } from "./fleet-place-set";
-import { isRemade } from "./folder-inventory";
+import { executable, foldersAbove, isRemade } from "./folder-inventory";
 import { landChanges, readChanges } from "./folder-landing";
+import { type Marks, marksOf, putMarks } from "./folder-marks";
 import { folderWorkOf } from "./folder-work";
 import { expandHome } from "./fs";
 import { hubGitEnv, hubRepo, hubRepoOf, isHubRemote } from "./git/hub-remote";
@@ -190,6 +197,7 @@ import { configEnv, useHubCredentialHelper } from "./git-credential";
 import {
   filledSubmodules,
   INDEX_LISTING,
+  type IndexEntry,
   indexOf,
   unrestedIn,
   unrestedWords,
@@ -205,6 +213,17 @@ import { outputsListed } from "./host-scratch";
 import { fillEveryPool, fillFromPool } from "./host-store-fill";
 import { cloneStores, storesCloned, storesCloning } from "./host-stores";
 import { ownConfigChanges, ownConfigWords, runHubCommand } from "./hub-command";
+import {
+  dropCarry,
+  giveCutShortBack,
+  giveIgnoredBack,
+  type IgnoredTop,
+  ignoredIn,
+  ignoredRecord,
+  putIgnoredBack,
+  takeAgain,
+  takeIgnored,
+} from "./ignored-files";
 import {
   createdAt,
   cutMade,
@@ -232,6 +251,7 @@ import {
   removeLayer,
   viewArgv,
   viewPath,
+  type WrittenFrom,
   writtenFrom,
 } from "./layer";
 import { watchEveryWorkspace } from "./lockfile-watch";
@@ -242,11 +262,11 @@ import {
   poolGitEnv,
   reclaimPools,
 } from "./object-pool";
-import { PACKAGE_TREES } from "./package-trees";
 import { fromPromise } from "./rejected";
 import { removeTree } from "./remove-tree";
 import { repoTop } from "./repo-top";
 import { retireWorkspaceCache } from "./retired-cache";
+import { deletedSecrets, OWN, type Placed, placeSecrets } from "./secret-files";
 import { errorText } from "./session-log";
 import { keeperChildren } from "./sessiond-client";
 import { noRepositoryAt, straysIn } from "./stand-ins";
@@ -676,12 +696,29 @@ const clearEachUnfinished = async (): Promise<void> => {
         );
       } else if (!layer) {
         await clearInterrupted(id);
+        await ignoredReturned(id);
       }
     } catch (error) {
       console.warn(
         `[workspace] ${id}: what its unfinished create left could not be cleared: ${error instanceof Error ? error.message : String(error)}`
       );
     }
+  }
+};
+
+/** The ignored files of workspace `id`'s clone back in it, when its put-away had taken them and this agent's last process ended before the clone went (ignored-files.ts `giveCutShortBack`). */
+const ignoredReturned = async (id: string): Promise<void> => {
+  const [path, cut] = await Promise.all([
+    createdAt(id),
+    lstat(workspaceCreateFile(id)).catch(unlessGone(undefined)),
+  ]);
+  if (
+    path &&
+    cut &&
+    (await layerOf(id, path))?.kind === "repo" &&
+    !(await cutMark(id))
+  ) {
+    await giveCutShortBack(id, path, cut.mtimeMs);
   }
 };
 
@@ -1163,7 +1200,9 @@ const cutClone = async (
   const head = carried?.head ?? cut?.commit;
   const marked: WorkspaceCut | null =
     cut && head ? { branch: cut.branch, commit: head } : null;
-  await clearOwnCut(id, path, repoRoot, marked);
+  await clearedFor(carried?.folder, path, () =>
+    clearOwnCut(id, path, repoRoot, marked)
+  );
   try {
     await makeFolder(state);
     // Before anything at the path: a cut this agent's end cuts short is
@@ -1237,7 +1276,7 @@ const cutClone = async (
       upstream: cut && `origin/${base}`,
     });
     const unkept = carried ? await putCloneHistory(path, carried, plain) : [];
-    await copyOwnSecrets(repoRoot, path, plain);
+    const placed = await secretsCopied(id, repoRoot, path, carried);
     // Its mock files as it last had them, cut again, else those of the commit
     // it starts at, before its boundary can write any (ui-mocks.ts).
     await mocksOnCut({ id, path }, projectId, base, cut);
@@ -1250,16 +1289,12 @@ const cutClone = async (
     }
     await storesReady(id, gettingStores);
     const boundary = await ensureBoundary({ id, path });
-    const back = carried
-      ? await putWorkBack({ id, path }, carried)
-      : { left: [], restored: undefined };
+    const back = await allPutBack({ id, path }, repoRoot, carried, placed);
     const left = [
       ...carryRefused(cut?.carry, carried, without),
       ...unkept,
       ...back.left,
     ];
-    await cutMade(id);
-    await rm(answerFile(id), { force: true });
     console.info(
       `[workspace] ${id}: cut from ${repoRoot} (a clone) at ${path} on ${branch} in ${Date.now() - started} ms`
     );
@@ -1271,7 +1306,7 @@ const cutClone = async (
       base,
       boundaryPid: boundary.pid,
       tmp: workspaceScratchDir(id),
-      ...(back.restored ? { restored: back.restored } : {}),
+      ...back.said,
       ...(left.length > 0 ? { left } : {}),
     };
   } catch (error) {
@@ -1282,6 +1317,147 @@ const cutClone = async (
     } satisfies WorkspaceArchive);
     throw error;
   }
+};
+
+/** `clear` run on what stands at `path`, where a clone is cut again from `carry`: what an earlier cut had put back of the carry's ignored files goes into it first, and is given back when what stands there stays. */
+const clearedFor = async (
+  carry: string | undefined,
+  path: string,
+  clear: () => Promise<void>
+): Promise<void> => {
+  if (!carry) {
+    await clear();
+    return;
+  }
+  await takeAgain(path, carry);
+  try {
+    await clear();
+  } catch (error) {
+    await giveIgnoredBack(path, carry);
+    throw error;
+  }
+};
+
+/** The secret files of the checkout at `repoRoot` copied into workspace `id`'s clone at `path`, on record as they were (secret-files.ts `placeSecrets`): none that its delegate had deleted, when it is cut again with `carried`. */
+const secretsCopied = async (
+  id: string,
+  repoRoot: string,
+  path: string,
+  carried: Carried | undefined
+): Promise<Placed> => {
+  const before = carried && (await ignoredRecord(carried.folder));
+  const placed = await placeSecrets(repoRoot, path, {
+    deleted: before?.deleted,
+  });
+  await writeStateFile(secretsFile(id), JSON.stringify(placed));
+  return placed;
+};
+
+/**
+ * What the carry `carried` has of the clone of `workspace` put in it, cut
+ * again and its boundary running: its work (carry-back.ts `putWorkBack`), and,
+ * once the cut is whole, so that nothing fails it any more and deletes the
+ * clone with them, what git ignores and every permission ({@link putLast}).
+ */
+const allPutBack = async (
+  workspace: WorkspaceRef,
+  repoRoot: string,
+  carried: Carried | undefined,
+  placed: Placed
+): Promise<{
+  left: CarryLeft[];
+  said: Pick<WorkspaceCheckout, "ignoredBack" | "restored">;
+}> => {
+  const back = carried && (await putWorkBack(workspace, carried));
+  await cutMade(workspace.id);
+  await rm(answerFile(workspace.id), { force: true });
+  if (!(back && carried)) {
+    return { left: [], said: {} };
+  }
+  const isKept = (await ignoredRecord(carried.folder)) !== undefined;
+  return {
+    left: [
+      ...back.left,
+      ...(await putLast(workspace, repoRoot, carried, placed)),
+    ],
+    said: {
+      ...(back.restored ? { restored: back.restored } : {}),
+      ...(isKept ? { ignoredBack: true } : {}),
+    },
+  };
+};
+
+/**
+ * The last of the carry `carried` put in the clone of `workspace`, cut again
+ * whole: what git ignores of it (ignored-files.ts `putIgnoredBack`), then the
+ * permissions every entry had (folder-marks.ts `putMarks`), each opened from
+ * its owner's alone to that. Answers what could not be, and each secret file
+ * of the checkout at `repoRoot` that changed there while the clone, whose own
+ * version stands, was away. Never throws: a failure stays in the carry.
+ */
+const putLast = async (
+  { id, path }: WorkspaceRef,
+  repoRoot: string,
+  { folder }: Carried,
+  placed: Placed
+): Promise<CarryLeft[]> => {
+  const left: CarryLeft[] = [];
+  try {
+    const { changed, refused, secrets } = await putIgnoredBack(
+      path,
+      folder,
+      placed
+    );
+    await writeStateFile(
+      secretsFile(id),
+      JSON.stringify({
+        ...placed,
+        ...Object.fromEntries(secrets.map((file) => [file, OWN])),
+      })
+    );
+    if (refused.length > 0) {
+      left.push({
+        at: join(folder, IGNORED_DIR),
+        what: carryWords.ignoredOnes(
+          namedAndMore(refused.map((one) => pathWords(textOf(one))))
+        ),
+        why: carryWords.somethingThere,
+      });
+    }
+    left.push(
+      ...changed.map((file) => ({
+        at: join(repoRoot, file),
+        what: carryWords.checkoutSecret(file),
+        why: carryWords.ownStands,
+      }))
+    );
+  } catch (error) {
+    left.push({
+      at: join(folder, IGNORED_DIR),
+      what: carryWords.ignoredOnes(),
+      why: errorText(error),
+    });
+  }
+  try {
+    const marks = await marksIn(folder);
+    const closed = marks ? await putMarks(bytesOf(path), marks) : [];
+    if (closed.length > 0) {
+      left.push({
+        at: marksFile(folder),
+        what: carryWords.permissions(
+          namedAndMore(closed.map(({ entry }) => pathWords(textOf(entry))))
+        ),
+        why: carryWords.staysClosed,
+      });
+    }
+  } catch (error) {
+    left.push({
+      at: marksFile(folder),
+      what: carryWords.permissions(),
+      why: errorText(error),
+    });
+  }
+  return left;
 };
 
 /**
@@ -1573,66 +1749,6 @@ const bringHead = async ({
     `workspace ${id} is not cut again: ${shortSha(head)}, the commit its clone was on when it retired, is not on this machine or on origin (${why}), and a cut anywhere else would leave its commits behind${carried ? `. What was saved of it is in ${carried.folder}` : ""}`,
     { cause: refused ?? onBranch ?? byId }
   );
-};
-
-/**
- * The checkout at `repoRoot`'s own secret files (`SECRET_FILE_NAME`: `.env`,
- * `apps/web/.env.local`), by their paths in it. git ignores them, so what is
- * cut from it has none, and the boundary withholds every one outside a
- * workspace's own clone: a workspace runs its repository with that
- * repository's keys, and reads no other's. One in a package or build tree is
- * not the repository's own.
- */
-export const ownSecretsIn = async (
-  repoRoot: string,
-  git: Git
-): Promise<string[]> => {
-  const listed = await git(
-    repoRoot,
-    "ls-files",
-    "-z",
-    "--others",
-    "--ignored",
-    "--exclude-standard",
-    "--",
-    ":(glob)**/.env*",
-    ":(glob)**/*.env",
-    ":(glob)**/*.env.*"
-  );
-  const files = listed.split("\0").filter(isOwnSecret);
-  const stands = await Promise.all(
-    files.map(
-      async (file) =>
-        (await stat(join(repoRoot, file)).catch(() => undefined))?.isFile() ??
-        false
-    )
-  );
-  return files.filter((_, at) => stands[at]);
-};
-
-/** Whether `file`, a path in a checkout, is a secret file of the repository's own: none of a package's or a build's. */
-export const isOwnSecret = (file: string): boolean =>
-  isSecretFileName(basename(file)) &&
-  !file.split("/").some((part) => PACKAGE_TREES.has(part));
-
-/** {@link ownSecretsIn} copied into the new clone at the same paths with the same modes. */
-export const copyOwnSecrets = async (
-  repoRoot: string,
-  path: string,
-  git: Git
-): Promise<void> => {
-  for (const file of await ownSecretsIn(repoRoot, git)) {
-    await copyWithMode(join(repoRoot, file), join(path, file));
-  }
-};
-
-/** `from` copied to `to` with its mode, the folder it goes in made. */
-export const copyWithMode = async (from: string, to: string): Promise<void> => {
-  const { mode } = await stat(from);
-  await makeFolder(dirname(to));
-  await copyFile(from, to);
-  // chmod(2) takes the permission bits of a whole st_mode.
-  await chmod(to, mode);
 };
 
 /** The largest bundle of a workspace's commits another machine takes. */
@@ -1991,9 +2107,24 @@ interface HeldApart {
   excluded: Bytes[];
   /** The files among {@link apart} git was told to pass over. */
   flagged?: Flagged;
+  /** What git ignores that goes with the clone into its carry, whether or not that holds it (ignored-files.ts). */
+  ignored: IgnoredTop[];
+  /** What a cut again would give other permissions than it has, or write anew ({@link markedIn}). */
+  marked: Marked;
 }
 
-const NOTHING_APART: HeldApart = { apart: [], excluded: [] };
+/** Entries of a clone whose permissions its carry says: files, and folders by themselves alone. */
+interface Marked {
+  entries: Bytes[];
+  folders: [path: Bytes, mode: number][];
+}
+
+const NOTHING_APART: HeldApart = {
+  apart: [],
+  excluded: [],
+  ignored: [],
+  marked: { entries: [], folders: [] },
+};
 
 const NOTHING_HELD: Held = { ahead: 0, dirty: 0, stashes: 0 };
 
@@ -2209,7 +2340,12 @@ const unseenIn = async (
   clone: string,
   git: ClosedGit,
   listed: readonly Bytes[]
-): Promise<{ also: string[]; apart: Apart[]; flagged: Flagged }> => {
+): Promise<{
+  also: string[];
+  apart: Apart[];
+  flagged: Flagged;
+  index: ReadonlyMap<Bytes, IndexEntry>;
+}> => {
   const top = bytesOf(clone);
   const [unrested, index] = await Promise.all([
     unrestedIn(pathIn(top, ".git"), "clone"),
@@ -2238,8 +2374,49 @@ const unseenIn = async (
       ...unrested.map((path): Apart => ({ from: "git", path })),
     ],
     flagged: { assumed: flaggedBy("assumed"), skipped: flaggedBy("skipped") },
+    index,
   };
 };
+
+/**
+ * The entries of the clone at `clone` whose permissions its carry says
+ * (folder-marks.ts): each its status, `listed`, names as changed or untracked,
+ * which the carry's patch makes anew for its owner alone, and each tracked
+ * file and folder that has others than a checkout gives, told by those git
+ * gave its own `HEAD` file there.
+ */
+const markedIn = async (
+  clone: string,
+  listed: readonly Bytes[],
+  index: ReadonlyMap<Bytes, IndexEntry>
+): Promise<Marked> => {
+  const top = bytesOf(clone);
+  const made = await statAt(pathIn(top, ".git/HEAD"));
+  const plain = made ? permissionsOf(made) : 0;
+  const marked: Marked = {
+    entries: listed
+      .filter((entry) => entry !== "" && !entry.startsWith("!! "))
+      .map((entry) => (STATUS_ENTRY.test(entry) ? entry.slice(3) : entry)),
+    folders: [],
+  };
+  await forEach([...index], async ([path, { mode }]) => {
+    const found = await statAt(pathIn(top, path));
+    const given = mode === "100755" ? executable(plain) : plain;
+    if (found?.isFile() && permissionsOf(found) !== given) {
+      marked.entries.push(path);
+    }
+  });
+  await forEach([...foldersAbove(index.keys())], async (path) => {
+    const found = await statAt(pathIn(top, path));
+    if (found?.isDirectory() && permissionsOf(found) !== executable(plain)) {
+      marked.folders.push([path, permissionsOf(found)]);
+    }
+  });
+  return marked;
+};
+
+/** An entry of `git status --porcelain=v1 -z`: its two letters, then its path. A rename's old path stands alone after it. */
+const STATUS_ENTRY = /^[ MTADRCU?]{2} /u;
 
 /**
  * The rev-list arguments that leave out what `landed` names: commits the hub
@@ -2318,8 +2495,9 @@ const workIn = async (
  * that the folder lacks. A
  * repository's: `skip` are paths `git status` passes over, its commits are
  * counted by {@link ownCommits} against `base`, and files a tracked
- * `.gitignore` covers are not read: they go with the copy, but for the
- * outputs `declared` and never handed over ({@link declaredIn}). The person's own
+ * `.gitignore` covers hold nothing, but for the outputs `declared` and never
+ * handed over ({@link declaredIn}): those no tool makes again go with it into
+ * its carry (ignored-files.ts). The person's own
  * untracked files a Linux view shows of the folder are no clone's: a
  * repository is always a clone of its own.
  */
@@ -2379,19 +2557,31 @@ const holding = async (
   const entries = listed.split("\0");
   const clone = access.at(workspace.path);
   const holdsAny = ahead > 0 || lines(status) > 0;
-  const [byItsOwn, outputs, { also, apart, flagged }, work] = await Promise.all(
-    [
+  const [byItsOwn, outputs, { also, apart, flagged, index }, work, placed] =
+    await Promise.all([
       excludedIn(workspace.path, git, entries),
       declaredIn(clone, entries, declared),
       unseenIn(clone, git, entries),
       holdsAny ? workIn(workspace, access, git, clone, base) : undefined,
-    ]
-  );
+      placedSecrets(workspace.id),
+    ]);
   const excluded = outermost([...byItsOwn, ...outputs]);
+  const [ignored, marked] = await Promise.all([
+    ignoredIn(
+      clone,
+      entries.flatMap((entry) =>
+        entry.startsWith("!! ") ? [entry.slice("!! ".length)] : []
+      ),
+      { excluded, placed }
+    ),
+    markedIn(clone, entries, index),
+  ]);
   return {
     apart,
     excluded,
     flagged,
+    ignored,
+    marked,
     held: {
       ahead,
       dirty: lines(status),
@@ -2478,19 +2668,21 @@ const branchOf = (id: string): string => `ws/${shortId(id)}`;
  * carry (carry.ts `keptFolder`) in place of an earlier one's, before the
  * clone is deleted: its commits are on `origin`, on a branch that may be
  * deleted or pushed over while it is away, and what only its reflog names is
- * nowhere. Answers that carry's folder; undefined, with none written, for a
+ * nowhere. With it goes what `read` says git ignores and no tool makes again.
+ * Answers that carry's folder; undefined, with none written, for a
  * clone the base alone brings back whole.
  */
 const keepStanding = async (
   workspace: WorkspaceRef,
   access: CopyAccess,
+  read: HeldApart,
   base: string | undefined
 ): Promise<string | undefined> => {
   await closedCloneGit(workspace, access);
   const kept = keptFolder(workspace.id);
   const making = `${kept}.making`;
   await makeFolder(workspaceCarriesDir(), { mode: 0o700 });
-  await removeTree(making);
+  await dropCarry(workspace.id, making);
   try {
     await makeFolder(making, { mode: 0o700 });
     const needed = await keepCloneHistory(making, {
@@ -2498,9 +2690,16 @@ const keepStanding = async (
       branch: branchOf(workspace.id),
       dir: access.at(workspace.path),
     });
-    if (!needed) {
+    const { ignored, marked } = read;
+    if (!(
+      needed ||
+      ignored.length > 0 ||
+      marked.entries.length > 0 ||
+      marked.folders.length > 0
+    )) {
       return;
     }
+    await keepMarks(making, access.at(workspace.path), read);
     await writeFile(
       join(making, "README.md"),
       await carryReadme({
@@ -2509,11 +2708,14 @@ const keepStanding = async (
         path: workspace.path,
         words: holdingWords({ ...NOTHING_HELD, bytes: 0 }),
         folder: making,
+        coming: ignored.length > 0 ? IGNORED_DIR : undefined,
       }).then((text) => text.replaceAll(making, kept))
     );
     await flushed(making);
-    await removeTree(kept);
-    await rename(making, kept);
+    await withIgnored(workspace, access, making, read, async () => {
+      await dropCarry(workspace.id, kept);
+      await rename(making, kept);
+    });
     return kept;
   } catch (error) {
     throw new Error(
@@ -2521,9 +2723,64 @@ const keepStanding = async (
       { cause: error }
     );
   } finally {
-    await removeTree(making);
+    await dropCarry(workspace.id, making);
   }
 };
+
+/** The permissions of what `read` marked in the clone at `clone`, and of what goes with it as it is, written into its carry `carry` (folder-marks.ts). */
+const keepMarks = async (
+  carry: string,
+  clone: string,
+  { apart, excluded, ignored, marked }: HeldApart
+): Promise<void> => {
+  const marks = await marksOf(bytesOf(clone), [
+    ...marked.entries,
+    ...excluded,
+    ...apart.flatMap(({ from, path }) => (from === "folder" ? [path] : [])),
+    ...ignored.map(({ path }) => path),
+  ]);
+  const known = new Set(marks.modes.map(([path]) => path));
+  await writeFile(
+    marksFile(carry),
+    JSON.stringify({
+      ...marks,
+      modes: [
+        ...marks.modes,
+        ...marked.folders.filter(([path]) => !known.has(path)),
+      ],
+    } satisfies Marks)
+  );
+};
+
+/** What git ignores of the clone, and no tool makes again, taken into its carry `carry`, whole but for that (ignored-files.ts `takeIgnored`), and `done` run: when either fails, it is all given back, and nothing was deleted. */
+const withIgnored = async (
+  workspace: WorkspaceRef,
+  access: CopyAccess,
+  carry: string,
+  { ignored }: HeldApart,
+  done: () => Promise<void> = () => Promise.resolve()
+): Promise<void> => {
+  const clone = access.at(workspace.path);
+  const placed = (await placedSecrets(workspace.id)) ?? {};
+  await takeIgnored(workspace.id, clone, carry, {
+    deleted: await deletedSecrets(clone, clone, placed),
+    placed,
+    tops: ignored.map(({ path }) => path),
+  });
+  try {
+    await done();
+  } catch (error) {
+    await giveIgnoredBack(clone, carry);
+    throw error;
+  }
+};
+
+/** What of its checkout's secret files the cut of workspace `id` copied into its clone (secret-files.ts `Placed`), in its state dir. */
+const secretsFile = (id: string): string =>
+  join(workspacesDir(), id, "secrets.json");
+
+const placedSecrets = (id: string): Promise<Placed | undefined> =>
+  readRecord(secretsFile(id), z.record(z.string(), z.string()));
 
 /**
  * The folders workspace `id` alone owns outside its clone, scratch and state
@@ -2557,10 +2814,11 @@ const cacheOfWorkspace = (clone: string, form: LayerForm): string[] => {
 const writeCarry = async (
   workspace: WorkspaceRef,
   access: CopyAccess,
-  { apart, excluded, flagged, held }: HeldApart & { held: Held },
+  read: HeldApart & { held: Held },
   skip: readonly string[],
   base: string | undefined
 ): Promise<{ carry: string; left: string[] }> => {
+  const { apart, excluded, flagged, held } = read;
   await closedCloneGit(workspace, access);
   return await intoCarry(workspace.id, async (carry) => {
     const ran = await runInCopy(access, workspace.path, [
@@ -2605,6 +2863,7 @@ const writeCarry = async (
       ...(flagged ? { flagged } : {}),
       ...(tree.trim() ? { tree: tree.trim() } : {}),
     });
+    await keepMarks(carry, dir, read);
     await ownFilesOnly(carry);
     return left;
   });
@@ -2668,7 +2927,9 @@ const carryChanged = (
     const links: Bytes[] = [];
     const left: string[] = [];
     await makeFolder(changes, { mode: 0o700 });
+    const marks: Marks = { attributes: [], modes: [] };
     for (const tree of writtenFrom(layer, written)) {
+      marks.modes.push(...(await writtenModes(layer.folder, tree)));
       const linked: Bytes[] = [];
       left.push(
         ...(await copyStrays(
@@ -2699,6 +2960,7 @@ const carryChanged = (
         );
       }
     }
+    await writeFile(marksFile(carry), JSON.stringify(marks));
     await writeFile(
       deletedFile(carry),
       JSON.stringify({ deleted: paths("delete") } satisfies Deleted, null, 2)
@@ -2706,6 +2968,25 @@ const carryChanged = (
     await keepSince(sinceFile(carry), layer, changed);
     return left;
   });
+
+/** The permissions of what the delegate wrote (`tree`) and of the folders it is in, by path in `folder`; but for a folder that has them there too, whose permissions are its own to change. */
+const writtenModes = async (
+  folder: string,
+  { from, paths, under }: WrittenFrom
+): Promise<Marks["modes"]> => {
+  const { modes } = await marksOf(bytesOf(from), paths.map(bytesOf));
+  const own = bytesOf(folder);
+  const kept = await Promise.all(
+    modes.map(async ([path, mode]): Promise<Marks["modes"]> => {
+      const at = pathIn(bytesOf(under), path);
+      const theirs = await statAt(pathIn(own, at));
+      return theirs?.isDirectory() && permissionsOf(theirs) === mode
+        ? []
+        : [[at, mode]];
+    })
+  );
+  return kept.flat();
+};
 
 /** What a place's stage clone (stage-clone.ts) says of the mock files in it: the checkout has them, but for `lacked`. */
 export interface Mirrors {
@@ -2746,8 +3027,8 @@ const mocksHeld = async (
  * ({@link holding}, {@link WorkspaceUnlanded}). Anything there keeps the
  * clone, its state and scratch dirs, and answers `held`: nothing is
  * deleted. Holding nothing, the clone is deleted with what it owns outside
- * it ({@link cacheOfWorkspace}), the files a tracked
- * `.gitignore` covers with it;
+ * it ({@link cacheOfWorkspace}), but for the files git ignores that no tool
+ * makes again, which go into its carry (ignored-files.ts);
  * `closeBoundary` takes its state and scratch dirs and its module folder
  * (boundary/stop.ts `removeWorkspaceDirs`).
  */
@@ -3059,10 +3340,19 @@ const carryAway = async (
       path: workspace.path,
       words,
       folder: carry,
+      coming: read.ignored.length > 0 ? IGNORED_DIR : undefined,
       left,
     })
   );
   await flushedWhole(carry);
+  if (checkout === "clone") {
+    try {
+      await withIgnored(workspace, access, carry, read);
+    } catch (error) {
+      await dropCarry(workspace.id, carry);
+      throw error;
+    }
+  }
   console.info(
     `[workspace] ${request.id}: ${words} in ${workspace.path} saved to the carry ${carry}`
   );
@@ -3287,6 +3577,7 @@ const readAndClose = async (
       };
     }
     await refreshOrigin(workspace, access);
+    await ignoredReturned(workspace.id);
     if (await isClone(workspace, access)) {
       mocks = await mocksHeld(workspace, request.projectId, mirrors);
     }
@@ -3294,8 +3585,13 @@ const readAndClose = async (
   // Read and written before the copy goes: where it is made again, and what
   // it carries.
   const kept = access
-    ? await heldOrSaved(workspace, access, request, { goes, mocks, skip })
-    : { held: NOTHING_HELD, saved: NOTHING_SAVED };
+    ? await heldOrSaved(workspace, access, request, {
+        goes,
+        mirrors,
+        mocks,
+        skip,
+      })
+    : { held: NOTHING_HELD, ignored: [], saved: NOTHING_SAVED };
   if ("stays" in kept) {
     return {
       carry: null,
@@ -3304,18 +3600,26 @@ const readAndClose = async (
   }
   const {
     held,
+    ignored,
     saved: { carry, head },
   } = kept;
-  const answer: WorkspaceArchived = head ? { carry, head } : { carry };
+  const answer: WorkspaceArchived = {
+    carry,
+    ...(head ? { head } : {}),
+    ...(ignored.length > 0 ? { ignored: ignoredSaved(ignored) } : {}),
+  };
   if (access) {
     await writeStateFile(answerFile(request.id), JSON.stringify(answer));
   }
   const cached = await removeCopy(workspace, layer);
   // Its next cut starts from what this close wrote, and one let go of, or
-  // of a project deleted for good, starts nowhere. A copy never made says
+  // of a project deleted for good, starts nowhere: what only that one has of
+  // its ignored files is kept, but for the project's. A copy never made says
   // nothing of the one before it.
-  if (request.unlanded !== "unmade" && !head?.carry) {
+  if (request.unlanded === "drop") {
     await removeTree(keptFolder(request.id));
+  } else if (request.unlanded !== "unmade" && !head?.carry) {
+    await dropCarry(request.id, keptFolder(request.id));
   }
   console.info(
     `[workspace] ${request.id}: archived; its ${goneFolder(layer, held.strays)}, state, scratch dir, module folder and ${cached} other cache folders of its own are gone${head ? `; it is made again at ${shortSha(head.commit)} on origin's ${head.branch}${(carry ?? head.carry) ? `, from its carry ${carry ?? head.carry}` : ""}` : ""}`
@@ -3338,22 +3642,30 @@ const heldOrSaved = async (
   request: WorkspaceArchive,
   {
     goes,
+    mirrors,
     mocks,
     skip,
   }: {
     goes: HeldGoes;
+    /** A stage's clone, whose files are its checkout's: made again from that, never from its carry, so nothing git ignores of it is kept. */
+    mirrors: Mirrors | undefined;
     mocks: Awaited<ReturnType<typeof mocksHeld>>;
     skip: readonly string[];
   }
-): Promise<{ on: CopyAccess; stays: Held } | { held: Held; saved: Saved }> => {
+): Promise<
+  | { on: CopyAccess; stays: Held }
+  | { held: Held; ignored: IgnoredTop[]; saved: Saved }
+> => {
   let held: Held = NOTHING_HELD;
   const lost = (why: string) => ({
     on: access,
     stays: { ...held, also: [...(held.also ?? []), heldWords.noWayBack(why)] },
   });
   try {
+    const found = await holding(workspace, access, skip, request);
+    const { ignored, marked } = NOTHING_APART;
     const read = withMocks(
-      await holding(workspace, access, skip, request),
+      mirrors ? { ...found, ignored, marked } : found,
       mocks
     );
     ({ held } = read);
@@ -3370,11 +3682,11 @@ const heldOrSaved = async (
         ? await lostBy(workspace, access, held, saved)
         : undefined;
     if (why === undefined) {
-      return { held, saved };
+      return { held, ignored: read.ignored, saved };
     }
-    if (saved.carry) {
-      await rm(saved.carry, { force: true, recursive: true });
-    }
+    const wrote = saved.carry ?? keptFolder(workspace.id);
+    await giveIgnoredBack(access.at(workspace.path), wrote);
+    await dropCarry(workspace.id, wrote);
     return lost(why);
   } catch (error) {
     if (goes === "return") {
@@ -3383,6 +3695,19 @@ const heldOrSaved = async (
     throw error;
   }
 };
+
+/** How many of the ignored files a carry was given are named: the largest. */
+const IGNORED_NAMED = 3;
+
+/** `tops` as the hub tells of them: how many, their size, and the largest by name. */
+const ignoredSaved = (tops: readonly IgnoredTop[]): IgnoredSaved => ({
+  bytes: tops.reduce((sum, { bytes }) => sum + bytes, 0),
+  count: tops.length,
+  largest: tops
+    .toSorted((a, b) => b.bytes - a.bytes)
+    .slice(0, IGNORED_NAMED)
+    .map(({ bytes, path }) => ({ bytes, path: textOf(path) })),
+});
 
 const NOTHING_SAVED: Saved = { carry: null, head: undefined };
 
@@ -3443,7 +3768,7 @@ const savedFirst = async (
     carry: null,
     head:
       read.held.strays === undefined
-        ? await putAway(workspace, access, request)
+        ? await putAway(workspace, access, request, read)
         : undefined,
   };
 };
@@ -3466,20 +3791,25 @@ const removeCopy = async (
   return cached.length;
 };
 
-/** Where the clone of a workspace that holds nothing of its own is cut again ({@link standsAt}), with what that needs kept ({@link keepStanding}); undefined for one cut again nowhere. */
+/** Where the clone of a workspace that holds nothing of its own is cut again ({@link standsAt}), with what that needs kept ({@link keepStanding}); undefined for one cut again nowhere, whose ignored files are kept all the same. */
 const putAway = async (
   workspace: WorkspaceRef,
   access: CopyAccess,
-  { base, landed }: WorkspaceArchive
+  { base, landed }: WorkspaceArchive,
+  read: HeldApart
 ): Promise<WorkspaceCut | undefined> => {
   if (!(await isClone(workspace, access))) {
     return;
   }
   const stands = await standsAt(workspace, access, base);
-  if (await wentOn(workspace, access, stands, landed)) {
+  const hasGoneOn = await wentOn(workspace, access, stands, landed);
+  if (hasGoneOn && read.ignored.length === 0) {
     return;
   }
-  const carry = await keepStanding(workspace, access, base);
+  const carry = await keepStanding(workspace, access, read, base);
+  if (hasGoneOn) {
+    return;
+  }
   return carry ? { ...stands, carry } : stands;
 };
 

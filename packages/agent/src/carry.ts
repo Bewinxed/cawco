@@ -22,8 +22,6 @@
  *   and the outputs it declared that git ignores
  *   (core harness.ts `WorkspaceHolding` `excluded`), each at its path in it,
  *   copied as they are ({@link copyStrays});
- * - `ignored/`: the files and folders git ignores in a session's own folder
- *   that no tool makes again, each at its path in it, copied the same way;
  * - `unseen/`: what `git status` does not show of a checkout, copied the same
  *   way: the files git was told to pass over, a repository of its own in it;
  * - `git-folder/`: what the checkout's git directory held of an operation
@@ -32,10 +30,11 @@
  * - `excluded.links`, `unseen.links`: the links of a clone in each, target
  *   and path, NUL after each: a carry holds none itself;
  * - `head` and `branch`: the commit and branch it was on;
+ * - `ignored/`, `ignored.json`: the files git ignored that no tool makes
+ *   again (ignored-files.ts), moved from the checkout;
+ * - `marks.json`: the permissions and attributes of a clone's entries that a
+ *   cut again would not give them (folder-marks.ts);
  * - `README.md`: what it is and how to take each part back.
- *
- * Files a tracked `.gitignore` covers in a clone are no part of one: they go
- * with it.
  *
  * A clone that holds nothing of its own leaves a smaller one, `<id>-kept`
  * ({@link keptFolder}): `head`, `branch` and `history/`, when a clone cut
@@ -66,6 +65,7 @@ import { pathWords } from "@cawco/core/path-words";
 import { workspaceCarriesDir } from "@cawco/core/paths/workspace";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
+import { readRecord } from "@cawco/core/state-file";
 import { carryWords, type FolderCopy } from "@cawco/core/words/carry";
 import { z } from "zod";
 import {
@@ -81,6 +81,7 @@ import {
   statAt,
   textOf,
 } from "./byte-names";
+import { type Marks, MarksSchema } from "./folder-marks";
 import { textName } from "./text-names";
 
 /** What a checkout holds that is nowhere else. */
@@ -333,6 +334,16 @@ export const NOT_COPIED = "Not copied:";
 
 /** Where a carry holds what it copied {@link Apart}. */
 export const APART_DIRS = { folder: "unseen", git: "git-folder" } as const;
+
+/** Where a clone's carry says the permissions and attributes its entries had (folder-marks.ts). */
+export const marksFile = (carry: string): string => join(carry, "marks.json");
+
+/** What the carry `carry` says its entries had; undefined for one of a build before it was kept. */
+export const marksIn = (carry: string): Promise<Marks | undefined> =>
+  readRecord(marksFile(carry), MarksSchema);
+
+/** Where a carry holds what git ignored of its checkout that no tool makes again: a clone's (ignored-files.ts), a worktree's. */
+export const IGNORED_DIR = "ignored";
 
 /** The commits only a worktree's reflog named, in a carry of it. */
 export const REFLOG_BUNDLE = "reflog.bundle";
@@ -610,6 +621,7 @@ export const carryReadme = async ({
   words,
   folder,
   left = [],
+  coming,
 }: {
   /** "Workspace <id>, saved before it was archived". */
   title: string;
@@ -617,6 +629,8 @@ export const carryReadme = async ({
   path: string;
   words: string;
   folder: string;
+  /** The part that goes in it once the rest is whole ({@link IGNORED_DIR}). */
+  coming?: string | undefined;
   /** A folder's entries not copied ({@link copyStrays}). */
   left?: readonly string[];
 }): Promise<string> => {
@@ -670,7 +684,7 @@ export const carryReadme = async ({
   const has = (name: string): Promise<boolean> =>
     stat(join(folder, name)).then(
       (found) => found.isDirectory() || found.size > 0,
-      () => false
+      () => name === coming
     );
   const [
     bundle,
@@ -694,7 +708,7 @@ export const carryReadme = async ({
       "staged.patch",
       "stashes",
       "excluded",
-      "ignored",
+      IGNORED_DIR,
       APART_DIRS.folder,
       APART_DIRS.git,
       REFLOG_BUNDLE,
@@ -723,7 +737,7 @@ export const carryReadme = async ({
     excluded &&
       `- \`excluded/\`: the files of the ${checkout} an ignore rule kept out of git, each at its path in it: \`cp -a ${quoted("excluded")}/. .\` in a checkout.`,
     ignored &&
-      `- \`ignored/\`: the files git ignores that no tool makes again, each at its path in it: \`cp -a ${quoted("ignored")}/. .\` in a checkout.`,
+      `- \`${IGNORED_DIR}/\`: the files git ignores that no tool makes again, each at its path in it: \`cp -a ${quoted(IGNORED_DIR)}/. .\` in a checkout.`,
     unseen &&
       `- \`${APART_DIRS.folder}/\`: what \`git status\` did not show of the ${checkout} (files git was told to pass over, repositories of their own), each at its path in it and whole.`,
     gitFolder &&

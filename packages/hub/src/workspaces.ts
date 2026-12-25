@@ -47,6 +47,7 @@ import {
   CONTROL_WORKSPACE_OUTPUTS,
   CONTROL_WORKSPACE_WORK_END,
   type FolderRemake,
+  type IgnoredSaved,
   OUTPUTS_DIR,
   type OutputListed,
   type OutputsListed,
@@ -159,6 +160,8 @@ const SUBJECTS_READ = 5;
 export interface ArchivedWorkspace {
   carry: string | null;
   held?: HeldWork;
+  /** What of its clone git ignored that went into its carry (core `IgnoredSaved`). */
+  ignored?: IgnoredSaved | undefined;
   workspace: WorkspaceRow;
 }
 
@@ -830,7 +833,11 @@ export const createWorkspaces = ({
    * carry ({@link carriesOff}): where that carry is, and whether a handoff
    * or follow-up makes it again with them ({@link recuttable}).
    */
-  const carryNotice = (workspace: WorkspaceRow, carry: string): void => {
+  const carryNotice = (
+    workspace: WorkspaceRow,
+    carry: string,
+    ignored: IgnoredSaved | undefined
+  ): void => {
     const machine = machineName(db, workspace.machineId);
     const copy = folderCopyOf(workspace);
     workspaceNotice(workspace, (latest) =>
@@ -850,14 +857,17 @@ export const createWorkspaces = ({
             ),
           }
         : {
-            text: workWords.carriedNotice(
-              shortId(workspace.id),
-              latest.title,
-              carry,
-              machine,
-              workspace.path,
-              recuttable(workspace)
-            ),
+            text: [
+              workWords.carriedNotice(
+                shortId(workspace.id),
+                latest.title,
+                carry,
+                machine,
+                workspace.path,
+                recuttable(workspace)
+              ),
+              ...(ignored ? [carryWords.ignoredSaved(ignored)] : []),
+            ].join(" "),
             headline: workWords.carriedHeadline(
               shortId(workspace.id),
               carry,
@@ -1240,7 +1250,7 @@ export const createWorkspaces = ({
     await mocksJoined(workspace, unlanded, asked);
     // The machine's answer, as its type: what it holds and where its HEAD
     // was are kept on the workspace's row.
-    const { carry, head, held } = await closedOn(workspace, unlanded, {
+    const { carry, head, held, ignored } = await closedOn(workspace, unlanded, {
       ifBack,
       skip,
     });
@@ -1282,7 +1292,11 @@ export const createWorkspaces = ({
         carry,
       }) ?? workspace;
     workspaceChanged?.(archived);
-    const closed: ArchivedWorkspace = { workspace: archived, carry };
+    const closed: ArchivedWorkspace = {
+      workspace: archived,
+      carry,
+      ignored,
+    };
     return closed;
   };
   /**
@@ -1846,7 +1860,7 @@ export const createWorkspaces = ({
     // already told is told only of commits it hasn't heard of ({@link
     // toldCarried}).
     if (closed.carry && !noOne && !toldCarried(workspace, closed.workspace)) {
-      carryNotice(closed.workspace, closed.carry);
+      carryNotice(closed.workspace, closed.carry, closed.ignored);
     }
     const copy = folderCopyOf(workspace);
     console.log(
@@ -3051,8 +3065,9 @@ export const createWorkspaces = ({
    * its latest item's session's next launch runs on ({@link
    * WorkspacesHub.launchesOn}): its delegate goes on in the same
    * session, on its transcript, in the same folder. Filed active again, one
-   * of its project's places. No file a `.gitignore` covers comes back
-   * (installed dependencies, build outputs), nor its scratch dir. CawCo installs
+   * of its project's places. Of the files a `.gitignore` covers, those a
+   * tool makes again stay gone (installed dependencies, build outputs), and
+   * so does its scratch dir. CawCo installs
    * nothing (the owner, 2026-10-18); the next message handed to its session
    * opens with the hub's line saying the folder is new and what could not be
    * put back (its row's `movedUntold`, work-items.ts `movedTold`), whichever path goes on there (a handoff, a
@@ -3123,6 +3138,7 @@ export const createWorkspaces = ({
               commit: head.commit,
               ...told,
               ...(checkout.restored ? { restored: checkout.restored } : {}),
+              ...(checkout.ignoredBack ? { ignoredBack: true as const } : {}),
             }
           : {
               kind: "remade",
