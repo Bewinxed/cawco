@@ -4374,6 +4374,7 @@ const LastErrorKindShape = /* @__PURE__ */ builtOnUse(() =>
       "not-written",
       "restart-lost",
       "start-refused",
+      "workspace-copy-broken",
     ]),
     "LastErrorKind",
     "packages/core/src/relaunch.ts"

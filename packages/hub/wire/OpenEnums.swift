@@ -3207,6 +3207,7 @@ public enum OpenEnums {
         case notWritten
         case restartLost
         case startRefused
+        case workspaceCopyBroken
         /// A value this app does not know: a newer hub's.
         case unrecognized(String)
 
@@ -3216,6 +3217,7 @@ public enum OpenEnums {
             case "not-written": self = .notWritten
             case "restart-lost": self = .restartLost
             case "start-refused": self = .startRefused
+            case "workspace-copy-broken": self = .workspaceCopyBroken
             default: self = .unrecognized(rawValue)
             }
         }
@@ -3226,6 +3228,7 @@ public enum OpenEnums {
             case .notWritten: "not-written"
             case .restartLost: "restart-lost"
             case .startRefused: "start-refused"
+            case .workspaceCopyBroken: "workspace-copy-broken"
             case let .unrecognized(rawValue): rawValue
             }
         }
@@ -3234,7 +3237,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.conversationGone, .notWritten, .restartLost, .startRefused]
+        public static let allCases: [Self] = [.conversationGone, .notWritten, .restartLost, .startRefused, .workspaceCopyBroken]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

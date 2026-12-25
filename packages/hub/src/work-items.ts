@@ -113,6 +113,7 @@ import { stepWaitWords } from "@cawco/core/words/step-waits";
 import { plainOf } from "@cawco/core/words/triggers";
 import { workWords } from "@cawco/core/words/work";
 import { workPlaceWords } from "@cawco/core/words/work-place";
+import { holdingWords } from "@cawco/core/words/workspace-holding";
 import type { HeldForPlace, PlaceWhy } from "@cawco/core/work-place";
 import type {
   InputNamed,
@@ -2546,8 +2547,24 @@ export const createWorkItems = ({
       return;
     }
     if (row.status === "error") {
-      sessionFailed(row, row.lastError ?? SESSION_FAILED_UNSAID);
+      const why = row.lastError ?? SESSION_FAILED_UNSAID;
+      sessionFailed(
+        row,
+        row.lastErrorKind === "workspace-copy-broken"
+          ? `${why}\n\n${copyLostWords(item)}`
+          : why
+      );
     }
+  };
+
+  /** What `item`'s workspace, its copy gone, was last read to hold: as it was held, or was last put away. */
+  const copyLostWords = (item: WorkItemRow): string => {
+    const [workspace] = db.workspacesNamed(item.workspaceId);
+    const holding = workspace?.holding ?? workspace?.putAway?.holding;
+    return workWords.copyLost(
+      shortId(item.workspaceId),
+      holding ? holdingWords(holding) : undefined
+    );
   };
 
   const followSessions = (only?: ReadonlySet<string>): void => {

@@ -24,11 +24,19 @@ import { CONVERSATION_GONE, FORK_POINT_UNKEPT } from "./words/session-ends";
  * - `not-written` — a file its start needs could not be written on its
  *   machine: a full disk, or a folder that takes no write (agent
  *   disk-full.ts `startUnwritten`). Nothing of the session is at fault, so
- *   all it was sent waits for its next start.
+ *   all it was sent waits for its next start;
+ * - `workspace-copy-broken` — the copy its workspace works in is gone from
+ *   its machine, or is no copy of its own any more (agent boundary/ensure.ts
+ *   `refuseGone`). What was in it is lost with it, so its work item says what
+ *   the workspace was last known to hold.
  * A failure no producer typed has none.
  */
 export type LastErrorKind =
-  "conversation-gone" | "not-written" | "restart-lost" | "start-refused";
+  | "conversation-gone"
+  | "not-written"
+  | "restart-lost"
+  | "start-refused"
+  | "workspace-copy-broken";
 
 /** An error that carries its {@link LastErrorKind} from where it is made to the row it fails. */
 export class KindedError extends Error {
@@ -64,6 +72,7 @@ const LAST_ERROR_KINDS: readonly LastErrorKind[] = [
   "not-written",
   "restart-lost",
   "start-refused",
+  "workspace-copy-broken",
 ];
 
 /** `value` as a {@link LastErrorKind}, when it is one. */

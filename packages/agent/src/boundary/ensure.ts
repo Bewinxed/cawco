@@ -125,6 +125,7 @@ import {
   workspacePolicyFile,
   workspacesDir,
 } from "@cawco/core/paths/workspace";
+import { KindedError } from "@cawco/core/relaunch";
 import { hostEnvironment } from "@cawco/core/session-env";
 import type { ProcSpec } from "@cawco/core/sessiond";
 import { listedPid } from "@cawco/core/signal";
@@ -312,7 +313,7 @@ const refuseGone = async (ref: WorkspaceRef, why: string): Promise<never> => {
       `[workspace] ${ref.id}: ${why}, so its boundary ${alive.map((proc) => proc.pid).join(", ")} is closed`
     );
   }
-  throw refusal(ref.id, why);
+  throw new KindedError("workspace-copy-broken", refusal(ref.id, why).message);
 };
 
 /**
