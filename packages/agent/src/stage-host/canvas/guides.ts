@@ -30,6 +30,8 @@
  *   out is on the grid, as is padding that gives back what a text trim took
  *   (`mark-line`), which pads nothing in any list below; a gap handed out
  *   of free room is left out;
+ * - where asked, the token that paints each colour of its words, fills and
+ *   borders (paints.ts);
  * - how the boxes are built round the words: paddings stacked into one
  *   edge, boxes carrying a radius or isolation they never draw, and text
  *   inside more than core `CHAIN_MOST` padded boxes under its surface.
@@ -38,7 +40,9 @@
  * top layer and a menu opened from it among them; each piece is drawn as
  * far as the floats over its element let it show (`drawGuides`). At rest
  * the guides draw what the read finds wrong, each labelled with the number
- * its words carry (core `findingsOf`); every edge besides with `all`.
+ * its words carry (core `findingsOf`); with `all`, every edge besides, and
+ * the token that gives each value: each token once, and under the pointer
+ * every one of that element's.
  *
  * The browser's own grid and flex overlays (the DevTools protocol's Overlay
  * domain) are not used: the person's panel has no DevTools protocol, and
@@ -67,6 +71,8 @@ import {
   type NearMiss,
   type NumberedFinding,
   type PaddedChain,
+  type PaintKind,
+  type PaintRead,
   type Past,
   SAME_EDGE,
   type SpacingRead,
@@ -78,7 +84,8 @@ import { layoutWords } from "@cawco/core/words/layout-guides";
 import { inTop, rectOf } from "@cawco/preview/overlay/frames";
 import { seeThrough } from "./ground";
 import { inTopLayer } from "./layers";
-import { describe, sourceOf } from "./measure";
+import { describe, writtenAt } from "./measure";
+import { ColoursWritten, paintsAsked, type TokenAsk, tokensOf } from "./paints";
 import { forceable, stateClass } from "./pseudo";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -86,9 +93,6 @@ const SVG = "http://www.w3.org/2000/svg";
 /** A space step's name, its leading `--` off: `space-3`, `spacing-space-3`, `space-md`. */
 const SPACE_STEP = /(?:^|-)space(?:-|$)/u;
 const SPACING = /^spacing/u;
-
-/** How far up an element's ancestors its source is looked for: its own, else its nearest written one. */
-const SOURCE_DEPTH = 6;
 
 /** Two text runs on one line this close (a share of their font size) are one run: a word space and a little more. Ours. */
 const RUN_JOIN_EM = 0.6;
@@ -146,7 +150,8 @@ function declaredNames(
   let unread = 0;
   const walk = (rules: CSSRuleList) => {
     for (const rule of rules) {
-      if (isA(rule, "CSSStyleRule")) {
+      // What a rule declares after a rule nested in it stands in a rule of its own.
+      if (isA(rule, "CSSStyleRule") || isA(rule, "CSSNestedDeclarations")) {
         for (const name of rule.style) {
           if (name.startsWith("--")) {
             names.add(name);
@@ -175,11 +180,11 @@ function declaredNames(
   return { names, unread };
 }
 
-/** The page's spacing tokens, by name, each resolved to px in `host` (a probe stands there for the read). */
-function spacingTokens(
+/** The page's spacing tokens, by name, each resolved to px in `host` (a probe stands there for the read), and its colour tokens' names. */
+function pageTokens(
   host: Element,
   skip: Node | null
-): { tokens: Record<string, number>; unread: number } {
+): { colours: string[]; tokens: Record<string, number>; unread: number } {
   const declared = declaredNames(host.ownerDocument, skip);
   const names = [...declared.names];
   const steps = names.filter((name) => SPACE_STEP.test(name.slice(2)));
@@ -200,7 +205,11 @@ function spacingTokens(
     }
   }
   probe.remove();
-  return { tokens, unread: declared.unread };
+  return {
+    colours: names.filter((name) => name.startsWith("--color-")),
+    tokens,
+    unread: declared.unread,
+  };
 }
 
 /** The token a length equals, within {@link SAME_EDGE}, or the whole multiple of the page's `--spacing` unit it is (`--spacing × 3`); null for neither. */
@@ -432,6 +441,7 @@ class LayoutReader {
   readonly owners: Owners = new WeakMap();
   /** A canvas of the drawing's own document, whose faces it measures text in. */
   readonly #pen: CanvasRenderingContext2D | null;
+  readonly #places = new Map<Element, LayoutPlace>();
   readonly #readings: Reading[] = [];
   readonly #root: string;
   readonly #styles = new Map<Element, CSSStyleDeclaration>();
@@ -461,15 +471,14 @@ class LayoutReader {
     h: px(box.height / this.#zoomed),
   });
 
-  /** An element as the read names it: its selector, and its own source or its nearest written ancestor's. */
+  /** An element as the read names it: its selector, and where the project writes it (measure.ts `writtenAt`). */
   readonly placeOf = (el: Element): LayoutPlace => {
-    let source: string | null = null;
-    let at: Element | null = el;
-    for (let depth = 0; at && depth < SOURCE_DEPTH && !source; depth += 1) {
-      source = sourceOf(at, this.#root);
-      at = at === this.#drawing ? null : at.parentElement;
+    let place = this.#places.get(el);
+    if (!place) {
+      place = { el: describe(el), source: writtenAt(el, this.#root) };
+      this.#places.set(el, place);
     }
-    return { el: describe(el), source };
+    return place;
   };
 
   readonly styleOf = (el: Element): CSSStyleDeclaration => {
@@ -479,6 +488,12 @@ class LayoutReader {
       this.#styles.set(el, style);
     }
     return style;
+  };
+
+  /** Where `el` is written, else what it is: two that share it are one component's, a list's rows. */
+  readonly writtenOf = (el: Element): string => {
+    const { el: named, source } = this.placeOf(el);
+    return source ?? named;
   };
 
   /** Whether `el`'s padding on `side` only gives back what its text trim took there. */
@@ -789,6 +804,20 @@ class LayoutReader {
     return this.boxIn(rectOf(this.#drawing));
   }
 
+  /** The element at the document's root, which holds the page's tokens. */
+  get pageRoot(): Element {
+    return this.#drawing.ownerDocument.documentElement;
+  }
+
+  /** Every colour its words, fills and borders are painted in, no token named yet. */
+  painted(): Painted[] {
+    return paintsAsked(this.#boxes, this.styleOf, ownWords).map((one) => ({
+      ...one,
+      colour: this.styleOf(one.el).getPropertyValue(one.property),
+      token: null,
+    }));
+  }
+
   /** Every text line's box, as read. */
   texts(): LayoutBox[] {
     return this.#readings.flatMap((reading) =>
@@ -862,11 +891,21 @@ class LayoutReader {
   }
 }
 
-/** A read, the elements each of its pieces was read off, and the box of every text line it read (what a label keeps off). */
+/** One value of an element a read names the token of: the piece of the read it is, and its own box. */
+interface ValueStood {
+  box: LayoutBox;
+  of: PaintRead | SpacingRead;
+}
+
+/** Each element's values, by the element: its colours, its paddings and its gaps. */
+type ValuesStood = Map<Element, ValueStood[]>;
+
+/** A read, the elements each of its pieces was read off, the box of every text line it read (what a label keeps off), and each element's values. */
 export interface LayoutReadOwned {
   owners: Owners;
   read: LayoutRead;
   texts: LayoutBox[];
+  values: ValuesStood;
 }
 
 /**
@@ -877,7 +916,9 @@ export interface LayoutReadOwned {
  * `host` holds the token probe, `own` is CawCo's own sheet (its tokens are
  * not the page's), `root` the toolchain root sources are said from. The
  * read comes with the elements each of its pieces was read off, and its
- * text lines' boxes.
+ * text lines' boxes. `named`: the colours are read too, each by the token
+ * that paints it, and each spacing by the token its declaration names
+ * (paints.ts).
  */
 export function readLayout(
   frame: HTMLElement,
@@ -885,11 +926,12 @@ export function readLayout(
   layers: readonly HTMLElement[],
   host: Element,
   own: Node | null,
-  root: string
+  root: string,
+  named: boolean
 ): LayoutReadOwned {
   const reader = new LayoutReader(frame, drawing, layers, root);
   const { owners } = reader;
-  const { tokens, unread: sheetsUnread } = spacingTokens(host, own);
+  const { colours, tokens, unread: sheetsUnread } = pageTokens(host, own);
   const recipe = markRecipe(host, reader.styleOf);
   const elements = [
     ...drawing.querySelectorAll("*"),
@@ -901,7 +943,7 @@ export function readLayout(
     reader.lineEdges(id);
   }
   const misses = reader.nearMisses();
-  const spacing = spacingOf(elements, reader, tokens, (el, side, value) =>
+  const spaced = spacedOf(elements, reader, tokens, (el, side, value) =>
     reader.givesBack(el, side) ? "text-trim" : recipe.recipeOf(el, side, value)
   );
   recipe.release();
@@ -920,6 +962,18 @@ export function readLayout(
     owners.set(group, [reading.el]);
     return group;
   });
+  const values: ValuesStood = new Map();
+  const painted = named ? reader.painted() : [];
+  if (named) {
+    nameTokens(
+      painted,
+      spaced,
+      { colours: new ColoursWritten(host, colours), tokens },
+      reader
+    );
+  }
+  const paints = named ? paintReads(painted, reader, values) : null;
+  const spacing = spacingReads(spaced, reader, values);
   const drawn = reader.drawn();
   const cut = clippedEdges(elements, drawing, reader);
   const leftOut =
@@ -932,6 +986,7 @@ export function readLayout(
   return {
     owners,
     texts: reader.texts(),
+    values,
     read: {
       width: drawn.w,
       height: drawn.h,
@@ -942,6 +997,7 @@ export function readLayout(
       stacked,
       inert,
       chains,
+      ...(paints ? { paints } : {}),
       // Off-token first: what a reader acts on.
       spacing: [...spacing].sort(
         (a, b) => Number(a.token !== null) - Number(b.token !== null)
@@ -949,6 +1005,126 @@ export function readLayout(
       ...(leftOut ? { leftOut } : {}),
     },
   };
+}
+
+/** One value of `el`'s, standing in `box`, kept in `values`. */
+function valueKept(values: ValuesStood, el: Element, one: ValueStood): void {
+  const kept = values.get(el) ?? [];
+  kept.push(one);
+  values.set(el, kept);
+}
+
+/** A colour of the drawing as it is read, before the same written one is folded. */
+interface Painted {
+  colour: string;
+  el: Element;
+  kind: PaintKind;
+  property: string;
+  token: string | null;
+}
+
+/** What `values` share when one written value gives them all (a list's rows' colour), grouped so its token is asked once. */
+const byWritten = <T>(
+  values: readonly T[],
+  keyOf: (one: T) => string
+): [T, ...T[]][] =>
+  [...Map.groupBy(values, keyOf).values()].filter(
+    (group): group is [T, ...T[]] => group.length > 0
+  );
+
+const paintKey = (
+  { colour, el, kind }: Painted,
+  { writtenOf }: LayoutReader
+): string => `${writtenOf(el)}|${kind}|${colour}`;
+
+/**
+ * The token that gives each colour of `painted` and each spacing of
+ * `spaced` that equals one, asked together (paints.ts `tokensOf`). A
+ * spacing keeps the token its declaration names where that is the px it
+ * stands at; one whose declaration names none is so many of the page's
+ * unit, where it has one, never a token that only happens to be as long.
+ */
+function nameTokens(
+  painted: readonly Painted[],
+  spaced: readonly Spaced[],
+  {
+    colours: written,
+    tokens,
+  }: { colours: ColoursWritten; tokens: Readonly<Record<string, number>> },
+  reader: LayoutReader
+): void {
+  const { pageRoot, styleOf } = reader;
+  const colours = byWritten(painted, (one) => paintKey(one, reader));
+  const spacings = byWritten(
+    spaced.filter((one) => one.token?.startsWith("--")),
+    (one) => spacedKey(one, reader)
+  ).map((group) => ({ group, property: writtenBy(group[0], styleOf) }));
+  const asks: TokenAsk[] = [
+    // A colour's token is one the page's root holds: a surface that sets one anew for what stands on it leaves its name.
+    ...colours.map(([{ el, property }]) => ({
+      el,
+      isToken: (name: string) =>
+        styleOf(pageRoot).getPropertyValue(name) !== "",
+      property,
+      written: written.tokenOf,
+    })),
+    ...spacings.flatMap(({ group, property }) =>
+      property
+        ? [
+            {
+              el: group[0].el,
+              isToken: (name: string) => Object.hasOwn(tokens, name),
+              property,
+            },
+          ]
+        : []
+    ),
+  ];
+  const named = tokensOf(asks, styleOf);
+  for (const group of colours) {
+    const token = named.shift() ?? null;
+    for (const one of group) {
+      one.token = token;
+    }
+  }
+  const { "--spacing": unit } = tokens;
+  for (const { group, property } of spacings) {
+    const name = property ? named.shift() : null;
+    const [{ value }] = group;
+    const token =
+      (name ? tokenFor({ [name]: tokens[name] ?? 0 }, value) : null) ??
+      (unit ? tokenFor({ "--spacing": unit }, value) : null);
+    for (const one of group) {
+      one.token = token ?? one.token;
+    }
+  }
+}
+
+/** `painted` each written one once, counted; each element's kept in `values`. */
+function paintReads(
+  painted: readonly Painted[],
+  reader: LayoutReader,
+  values: ValuesStood
+): PaintRead[] {
+  const kept = new Map<string, PaintRead>();
+  for (const one of painted) {
+    const { colour, el, kind, token } = one;
+    const box = reader.boxes.get(el);
+    if (!box) {
+      continue;
+    }
+    const key = paintKey(one, reader);
+    let read = kept.get(key);
+    if (read) {
+      read.count += 1;
+    } else {
+      read = { ...reader.placeOf(el), box, colour, count: 1, kind, token };
+      kept.set(key, read);
+      reader.owners.set(read, [el]);
+    }
+    valueKept(values, el, { box, of: read });
+  }
+  return [...kept.values()];
 }
 
 /** A box's four sides, as `Past` names them. */
@@ -1367,7 +1543,7 @@ function laidChildren(
   return out;
 }
 
-/** Writes a spacing once, counting each time the same written spacing stands again. */
+/** Keeps a spacing as it is read. */
 type Keep = (
   el: Element,
   kind: SpacingRead["kind"],
@@ -1552,45 +1728,55 @@ function gapsOf(
 /** The most children of one element whose gaps are read. Ours: a long list's first screenfuls. */
 const CHILDREN_READ = 200;
 
+/** A spacing as it is read, before the same written one is folded. */
+interface Spaced {
+  box: LayoutBox;
+  el: Element;
+  kind: SpacingRead["kind"];
+  side: SpacingRead["side"];
+  token: string | null;
+  value: number;
+}
+
+/** The property a spacing is written by on its element: a padding's side, or the container's gap where that is all the room there. */
+const writtenBy = (
+  { el, kind, side, value }: Spaced,
+  styleOf: (el: Element) => CSSStyleDeclaration
+): string | null => {
+  if (kind === "padding") {
+    return `padding-${side}`;
+  }
+  const property = side === "x" ? "column-gap" : "row-gap";
+  const gap = lengthOf(styleOf(el).getPropertyValue(property));
+  return Math.abs(gap - value) < SAME_EDGE ? property : null;
+};
+
+/** What two spacings share when one written spacing gives both: a list's rows' paddings. */
+const spacedKey = (
+  { el, kind, side, value }: Spaced,
+  { writtenOf }: LayoutReader
+): string => `${writtenOf(el)}|${kind}|${side}|${px(value)}`;
+
 /**
  * Every padding side and every gap in the drawing: a gap the room between
  * a child and the nearest one before it that stands above it (down) or
- * beside it (across), sharing some of its span. Each written spacing once,
- * counted.
+ * beside it (across), sharing some of its span.
  */
-function spacingOf(
+function spacedOf(
   walked: Element[],
   reader: LayoutReader,
   tokens: Record<string, number>,
   recipeOf: Recipe
-): SpacingRead[] {
-  const { boxes, owners, placeOf, styleOf } = reader;
-  const kept = new Map<string, SpacingRead>();
+): Spaced[] {
+  const { boxes, styleOf } = reader;
+  const spaced: Spaced[] = [];
   const keep: Keep = (el, kind, side, value, box) => {
-    if (value < OPTICAL_MOST) {
-      return;
+    if (value >= OPTICAL_MOST) {
+      const token =
+        (kind === "padding" ? recipeOf(el, side, value) : null) ??
+        tokenFor(tokens, value);
+      spaced.push({ box, el, kind, side, token, value });
     }
-    const place = placeOf(el);
-    const token =
-      (kind === "padding" ? recipeOf(el, side, value) : null) ??
-      tokenFor(tokens, value);
-    const key = `${place.source ?? place.el}|${kind}|${side}|${px(value)}|${token}`;
-    const known = kept.get(key);
-    if (known) {
-      known.count += 1;
-      return;
-    }
-    const read: SpacingRead = {
-      ...place,
-      kind,
-      side,
-      px: px(value),
-      token,
-      box,
-      count: 1,
-    };
-    kept.set(key, read);
-    owners.set(read, [el]);
   };
   for (const el of walked) {
     const box = boxes.get(el);
@@ -1602,6 +1788,37 @@ function spacingOf(
       });
       gapsOf(el, styleOf(el), children.slice(0, CHILDREN_READ), keep, styleOf);
     }
+  }
+  return spaced;
+}
+
+/** `spaced` each written one once, counted; each element's kept in `values`. */
+function spacingReads(
+  spaced: readonly Spaced[],
+  reader: LayoutReader,
+  values: ValuesStood
+): SpacingRead[] {
+  const kept = new Map<string, SpacingRead>();
+  for (const one of spaced) {
+    const { box, el, kind, side, token, value } = one;
+    const key = `${spacedKey(one, reader)}|${token}`;
+    let read = kept.get(key);
+    if (read) {
+      read.count += 1;
+    } else {
+      read = {
+        ...reader.placeOf(el),
+        kind,
+        side,
+        px: px(value),
+        token,
+        box,
+        count: 1,
+      };
+      kept.set(key, read);
+      reader.owners.set(read, [el]);
+    }
+    valueKept(values, el, { box, of: read });
   }
   return [...kept.values()];
 }
@@ -2286,7 +2503,7 @@ function findingMarks(one: NumberedFinding): SVGElement[] {
   }
 }
 
-/* --- Labels: each finding's number and numbers, beside what it measures --- */
+/* --- Labels: each finding's number and numbers, and each value's token, beside what they measure --- */
 
 /** A label's mono face, the share of its size one character takes across. Ours: the mono faces the kit sets (Geist Mono, JetBrains Mono) are 0.6em, a little over. */
 const MONO_ADVANCE = 0.62;
@@ -2325,7 +2542,7 @@ interface Placed {
  * point. `size` is the labels' type size in the drawing's px.
  */
 function placeLabels(
-  labels: readonly { anchor: LayoutBox; words: string }[],
+  labels: readonly Pick<Label, "anchor" | "words">[],
   texts: readonly LayoutBox[],
   bounds: LayoutBox,
   size: number
@@ -2385,16 +2602,24 @@ function placeLabels(
   });
 }
 
+/** A label: what it says, the box it stands beside, the piece of the read it is of, and whether it says a finding or the token a value has. */
+interface Label {
+  anchor: LayoutBox;
+  kind: "finding" | "token";
+  of: object;
+  words: string;
+}
+
 /** A label drawn: its pill and its words, and its leader where it has one. */
 function labelGuides(
   placed: Placed,
-  words: string,
+  { kind, words }: Label,
   size: number
 ): SVGElement[] {
   const pill = document.createElementNS(SVG, "g");
-  pill.dataset.kind = "finding";
+  pill.dataset.kind = kind;
   pill.setAttribute("font-size", String(size));
-  const back = svgRect("finding-back", placed.box);
+  const back = svgRect(`${kind}-back`, placed.box);
   back.setAttribute("rx", String(size * 0.3));
   const text = svgLabel(
     words,
@@ -2404,8 +2629,51 @@ function labelGuides(
   pill.append(back, text);
   const { leader } = placed;
   return leader
-    ? [svgLine("leader", leader.x1, leader.y1, leader.x2, leader.y2), pill]
+    ? [
+        svgLine(`${kind}-leader`, leader.x1, leader.y1, leader.x2, leader.y2),
+        pill,
+      ]
     : [pill];
+}
+
+/** The token of one value, labelled beside its box; a spacing off the grid or one a recipe works out has none to say. */
+const tokenLabel = ({ box, of }: ValueStood): Label[] =>
+  "px" in of && !of.token?.startsWith("--")
+    ? []
+    : [{ anchor: box, kind: "token", of, words: layoutWords.token(of) }];
+
+/** The values an element has, or the nearest round it that has some, up to `drawing`. */
+function valuesAt(
+  { drawing, values }: Pick<GuidesDrawn, "drawing" | "values">,
+  pointed: Element
+): readonly ValueStood[] {
+  for (
+    let at: Element | null = pointed;
+    at && at !== drawing;
+    at = at.parentElement
+  ) {
+    const stood = values.get(at);
+    if (stood) {
+      return stood;
+    }
+  }
+  return [];
+}
+
+/**
+ * The tokens a read labels: those of the element pointed at; with none
+ * pointed at, each token once, where it first stands, so a dense drawing's
+ * labels stay fewer than its values.
+ */
+function tokenLabels(drawn: GuidesDrawn): Label[] {
+  const { pointed, read } = drawn;
+  if (pointed) {
+    return valuesAt(drawn, pointed).flatMap(tokenLabel);
+  }
+  const said = new Set<string>();
+  return [...(read.paints ?? []), ...read.spacing]
+    .flatMap((of) => tokenLabel({ box: of.box, of }))
+    .filter(({ words }) => !said.has(words) && said.add(words));
 }
 
 /** What stands over an element on the page: the box each float over it paints (one the drawing opened, or one opened inside that), in the frame's px; none where nothing floats over it. */
@@ -2475,15 +2743,20 @@ function levelGuides(level: Level): SVGElement[] {
 
 /** What a drawing of the guides is drawn from. */
 export interface GuidesDrawn {
-  /** Every edge, baseline and spacing besides what is wrong (the head's Every guide). */
+  /** Every edge, baseline and spacing besides what is wrong, and the tokens (the head's Every guide). */
   all: boolean;
   /** What stands over each element. */
   covers: Covers;
+  drawing: HTMLElement;
   /** The elements each piece of the read was read off. */
   owners: Owners;
+  /** The element whose values' tokens are labelled in place of each token once: the one under the pointer; null for none. */
+  pointed: Element | null;
   read: LayoutRead;
   /** Every text line's box: what a label keeps off. */
   texts: readonly LayoutBox[];
+  /** Each element's values. */
+  values: ValuesStood;
   /** The frame's zoom: labels stand at their own size on screen whatever it is. */
   zoom: number;
 }
@@ -2496,7 +2769,7 @@ export interface GuidesDrawn {
  * box) and its label, its number and its numbers in the mono face, the
  * number its line in the words carries. With `all`, every spacing washed
  * (on the grid green, off it red), every group's surface edge and text
- * edges and every near-miss besides. Each piece is drawn as far as what
+ * edges and every near-miss besides, and tokens labelled ({@link tokenLabels}). Each piece is drawn as far as what
  * floats over the elements it was read off lets it show (`covers`): what a
  * popover covers draws no guide over it, and the popover's own guides, and
  * those of a menu opened from it, draw over it. The levels are drawn from
@@ -2544,20 +2817,25 @@ export function drawGuides(svg: SVGSVGElement, drawn: GuidesDrawn): void {
   }
   const size =
     (Number.parseFloat(getComputedStyle(svg).fontSize) || 12) / (zoom || 1);
-  const words = numbered.map((one) => layoutWords.label(one));
-  const placed = placeLabels(
-    numbered.map((one, at) => ({
+  const labels: Label[] = [
+    ...numbered.map((one) => ({
       anchor: findingBox(one),
-      words: words[at] ?? "",
+      kind: "finding" as const,
+      of: one.of,
+      words: layoutWords.label(one),
     })),
+    ...(all ? tokenLabels(drawn) : []),
+  ];
+  const placed = placeLabels(
+    labels,
     texts,
     { x: 0, y: 0, w: read.width, h: read.height },
     size
   );
-  for (const [at, one] of numbered.entries()) {
+  for (const [at, one] of labels.entries()) {
     const spot = placed[at];
     if (spot) {
-      levelOf(one.of).labels.push(...labelGuides(spot, words[at] ?? "", size));
+      levelOf(one.of).labels.push(...labelGuides(spot, one, size));
     }
   }
   svg.replaceChildren(

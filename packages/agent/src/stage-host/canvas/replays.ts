@@ -41,6 +41,8 @@ const REPLAY_ID = "cawco-replay";
 /** One clip of the move the page last read: what the face names, its element and its frames as first seen. */
 export interface Held {
   keyframes: Keyframe[];
+  /** The generated box of its element it runs on (`::before`); none for the element itself. */
+  pseudo?: string;
   read: ClipRead;
   target: Element | null;
 }
@@ -358,6 +360,11 @@ export class Replays {
     return this.#running.size > 0;
   }
 
+  /** The move's clips as read, each on its element. */
+  get clips(): readonly Held[] {
+    return [...this.#clips.values()];
+  }
+
   /** The replay of `held` as the tuning times it now, made anew where the tuning changed. */
   #of(held: Held): Animation | null {
     const tuning = this.#tuning.get(held.read.id);
@@ -376,10 +383,10 @@ export class Replays {
     }
     let animation: Animation;
     try {
-      animation = held.target.animate(
-        framesOf(held, tuning),
-        timingOf(held, tuning)
-      );
+      animation = held.target.animate(framesOf(held, tuning), {
+        ...timingOf(held, tuning),
+        ...(held.pseudo ? { pseudoElement: held.pseudo } : {}),
+      });
     } catch {
       // Frames the engine won't take again (a property it computed but won't animate): that clip stands as it is.
       return null;

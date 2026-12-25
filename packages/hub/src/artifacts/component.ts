@@ -29,6 +29,7 @@ import {
   type PropKind,
   type PropMeta,
   type RenderReport,
+  type RenderState,
   type SectionRender,
   type SectionUndrawn,
   type SheetRead,
@@ -802,14 +803,14 @@ export const storiesSaid = (
     };
   });
 
-/** A frame a read asks for: its story, interaction and (optionally) scheme, width and direction (its key, a direction set by its args). */
-export interface StateAsk {
-  direction?: string;
-  interaction?: Interaction;
-  scheme?: "light" | "dark";
-  story: string;
-  width?: number;
-}
+/** A frame a read asks for (core `RenderState`): its story, interaction and (optionally) how it is drawn, its direction by its key (a direction set by its args), the part of it and the strip of its motion. */
+export type StateAsk = RenderState;
+
+/** Whether a read of `state` is drawn for it, whatever else it asks: a part, a strip or a reduced motion is read off a page of its own, never off the last draw. */
+export const drawnFor = (state: StateAsk | undefined): boolean =>
+  state?.part !== undefined ||
+  state?.strip !== undefined ||
+  state?.reducedMotion === true;
 
 /**
  * `state` with its direction as the design names it (its name, or its key)
@@ -1017,7 +1018,7 @@ export const stageSaid = ({
 
 /** What a design graph's answers point at next. */
 export const READ_HINT =
-  "artifact_read({ id, detail: 'story', story: 'Waiting' }) for its args; { state: { story, interaction: 'hover' } } for a state's delta; { render: true } draws it now; { png: true, state } a frame's picture; { layout: true, state } its alignment guides and their numbers.";
+  "artifact_read({ id, detail: 'story', story: 'Waiting' }) for its args; { state: { story, interaction: 'hover' } } for a state's delta; { render: true } draws it now; { png: true, state } a frame's picture; { layout: true, state } its alignment guides, their numbers and its tokens; state.part one piece of it with its file:line; state.strip its motion pictured at points of its run.";
 
 /** Whether every frame a report lists for `story` (or all) is unseen: the stage's own page has not drawn it since its file changed. */
 export const unseen = (report: RenderReport, story?: string): boolean => {

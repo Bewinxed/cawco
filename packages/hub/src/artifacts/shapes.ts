@@ -27,6 +27,8 @@ import type {
   SheetWeight,
   StageUnreached,
   StoryOp,
+  PartStood,
+  StripRead,
 } from "@cawco/core/stage";
 import type { MediaBuild } from "@cawco/core/stage-build";
 import type { StoryDials } from "@cawco/core/stage-graph";
@@ -402,6 +404,8 @@ export interface ComponentRead extends ArtifactRead {
   /** The move a read with `measure` measured (core stage-measure.ts). */
   measured?: MeasureRead;
   moves?: ReturnType<typeof movesSaid>;
+  /** The piece of the frame `state.part` named. */
+  part?: PartStood;
   /** The direction the person picked, on a design with directions: its name, its states file and the args it sets there; null while none is. */
   picked?: {
     args?: Record<string, unknown>;
@@ -416,6 +420,8 @@ export interface ComponentRead extends ArtifactRead {
     meta: { args: unknown; code: unknown };
     name: string;
   };
+  /** The state's motion at the points `state.strip` asked, as `png` lays them out. */
+  strip?: StripRead;
   tuned?: unknown;
   /** He answered the pick between its directions in his own words, with no pick: when, and those words. */
   words?: { at: string; words: string };

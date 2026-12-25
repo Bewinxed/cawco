@@ -369,6 +369,12 @@ const layoutLines = (read: ComponentRead): string[] => {
   );
 };
 
+/** What a read asked of its frame besides its picture: the piece `state.part` named, and its motion at `state.strip`'s points. */
+const askedLines = ({ part, strip }: ComponentRead): string[] => [
+  ...(part ? [stageRenderWords.part(part)] : []),
+  ...(strip ? stageRenderWords.strip(strip) : []),
+];
+
 /**
  * What a browser met drawing a design (`faults`) that its stage tells too:
  * the stage's line names the place in the source, so the error stands there
@@ -476,6 +482,7 @@ const componentLines = (
     ...(read.frame
       ? [`The frame asked: ${valueExcerpt(read.frame, 2000)}`]
       : []),
+    ...askedLines(read),
     ...layoutLines(read),
     ...(read.measured ? measureWords.lines(read.measured) : []),
     ...(read.story

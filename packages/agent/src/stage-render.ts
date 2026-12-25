@@ -47,6 +47,7 @@
 import { relative, resolve } from "node:path";
 import { type Bounded, Gone, readWhileLive } from "@cawco/core/bounded";
 import { lookUntil } from "@cawco/core/effect/poll";
+import type { LayoutBox } from "@cawco/core/layout-guides";
 import {
   CANVAS_EMBED_FAILED,
   CANVAS_EMBED_SIZE,
@@ -56,6 +57,8 @@ import {
   FORMS,
   fileStoryRef,
   MEASURE_PARAM,
+  type PartAsk,
+  type PartStood,
   RENDER_STATE_PARAM,
   REPORT_DIRECTIONS_PARAM,
   REPORT_PATH,
@@ -66,6 +69,8 @@ import {
   type SectionPlan,
   type SectionUndrawn,
   type StageRendered,
+  type StripRead,
+  type StripStand,
   screenHeight,
   sectionPlansOf,
   viewAskedKey,
@@ -86,6 +91,7 @@ import { runPromise } from "./daemon-runtime";
 import {
   findState,
   poseState,
+  roomMade,
   statePicture,
   untilLetGo,
 } from "./frame-picture";
@@ -94,11 +100,14 @@ import {
   fieldHolds,
   hearShapes,
   layoutNow,
+  partNow,
   partsNow,
   readAgainNow,
   rulesMade,
   setNow,
   shapeStill,
+  standNow,
+  stripNow,
   sweepNow,
   textNow,
 } from "./in-page/page";
@@ -297,6 +306,9 @@ const pageUrl = (origin: string, ask: RenderAsk): string => {
   }
   if (ask.state?.width) {
     query.set("width", String(ask.state.width));
+  }
+  if (ask.state?.reducedMotion) {
+    query.set("motion", "reduce");
   }
   if (ask.measure) {
     query.set(MEASURE_PARAM, "1");
@@ -919,12 +931,6 @@ async function posedLive(
   }
 }
 
-/**
- * A state's picture, the stage's in view, or a measured move: drawn on a
- * page of its own in the shared browser at the state's scheme and width,
- * its section read as a kept reader reads it, then posed; closed once it
- * answers.
- */
 /** The parts of state `story` posed at `key` as Compare matches them, read off it as it stands: what a panel's Compare reads against its live drawing. */
 async function partsOf(page: Page, key: string, story: string) {
   const parts = await page.evaluate(partsNow, key);
@@ -932,6 +938,139 @@ async function partsOf(page: Page, key: string, story: string) {
     throw new Error(words.partsUnread(story));
   }
   return parts;
+}
+
+/** The piece of state `story`, posed at `key`, that `ask` names; refused in words where it names none, or several. */
+async function partOf(page: Page, key: string, story: string, ask: PartAsk) {
+  const part = await page.evaluate(partNow, [key, ask] as const);
+  if (!part) {
+    throw new Error(words.pageOlder(story, "part"));
+  }
+  if ("refused" in part) {
+    throw new Error(part.refused);
+  }
+  return part;
+}
+
+/** A picture on a sheet, at its own size, as an `img`. */
+const pictureHtml = ({
+  clip,
+  png,
+}: {
+  clip: { h: number; w: number };
+  png: Buffer;
+}): string =>
+  `<img width="${clip.w}" height="${clip.h}" src="data:image/png;base64,${png.toString("base64")}">`;
+
+/** `figures`, each a `<figure>`, laid out on a page of their own beside `page` and pictured whole: across `window` and on, or in one row whatever its width. */
+async function sheetOf(
+  page: Page,
+  figures: readonly string[],
+  window: { height: number; width: number },
+  row: boolean
+): Promise<Buffer> {
+  const sheet = await page.context().newPage();
+  await sheet.setViewportSize(window);
+  await sheet.setContent(
+    `<!doctype html><style>body { margin: 0; padding: ${SHEET_GAP}px; box-sizing: border-box; ${row ? "inline-size: max-content" : "inline-size: 100vw; min-inline-size: min-content; flex-wrap: wrap"}; display: flex; align-items: start; gap: ${SHEET_GAP}px; font: 13px/18px system-ui, sans-serif; background: #fff; color: #000 } figure { margin: 0; display: grid; gap: 8px } img { outline: 1px solid #0002 } p { margin: 0; max-inline-size: 60ch }</style>${figures.join("")}`
+  );
+  return await sheet.locator("body").screenshot();
+}
+
+/** The box round `boxes`; null where none stands. */
+const boxOver = (boxes: readonly (LayoutBox | null)[]): LayoutBox | null => {
+  const stand = boxes.filter((one) => one !== null);
+  if (stand.length === 0) {
+    return null;
+  }
+  const x = Math.min(...stand.map((one) => one.x));
+  const y = Math.min(...stand.map((one) => one.y));
+  return {
+    x,
+    y,
+    w: Math.max(...stand.map((one) => one.x + one.w)) - x,
+    h: Math.max(...stand.map((one) => one.y + one.h)) - y,
+  };
+};
+
+/**
+ * The motion of `state`, posed at `key`, as a strip (core `StripRead`): run
+ * again and read by the page, then held at each point asked and pictured,
+ * its part's box over the whole run the cut where it names one, laid in one
+ * row with each point's time under it. The state's own picture where nothing
+ * moves.
+ */
+async function stripOf(
+  page: Page,
+  key: string,
+  state: NonNullable<RenderAsk["state"]>,
+  asker: AbortSignal
+): Promise<{ part?: PartStood; png: Buffer; strip: StripRead }> {
+  const ran = await pageLive(page, asker, () => page.evaluate(stripNow, key));
+  const run = ran.kind === "answered" ? ran.value : null;
+  if (!run) {
+    throw new Error(words.pageOlder(state.story, "strip"));
+  }
+  if ("refused" in run) {
+    throw new Error(run.refused);
+  }
+  const part =
+    state.part === undefined
+      ? undefined
+      : await partOf(page, key, state.story, state.part);
+  const points = (state.strip ?? []).map((one) =>
+    Math.round((run.length * one) / 100)
+  );
+  const standAt = async (t: number): Promise<StripStand> => {
+    const stood = await page.evaluate(standNow, [key, t] as const);
+    if (!stood) {
+      throw new Error(words.unsettled(key));
+    }
+    return stood;
+  };
+  if (run.clips.length === 0) {
+    const { png } = await statePicture(page, key, part?.box);
+    return { ...(part ? { part } : {}), png, strip: { ...run, points: [] } };
+  }
+  // Each point read once for the room the widest of them needs and its part's box over the run, then pictured in it.
+  const stood: StripStand[] = [];
+  for (const t of points) {
+    stood.push(await standAt(t));
+  }
+  await roomMade(
+    page,
+    key,
+    {
+      w: Math.max(...stood.map((one) => one.lacks.w)),
+      h: Math.max(...stood.map((one) => one.lacks.h)),
+    },
+    asker
+  );
+  const cut = part
+    ? boxOver([...stood.map((one) => one.part), part.box])
+    : null;
+  const figures: string[] = [];
+  for (const t of points) {
+    await standAt(t);
+    figures.push(
+      `<figure>${pictureHtml(await statePicture(page, key, cut))}<figcaption>${t} ms</figcaption></figure>`
+    );
+  }
+  return {
+    ...(part ? { part } : {}),
+    png: await sheetOf(page, figures, VIEWPORT, true),
+    strip: {
+      ...run,
+      clips: run.clips.map((clip, at) => ({
+        ...clip,
+        values: clip.values.map(({ property }, which) => ({
+          property,
+          at: stood.map((one) => one.values[at]?.[which] ?? ""),
+        })),
+      })),
+      points,
+    },
+  };
 }
 
 /** The space round each picture on a sheet, px, and between two. */
@@ -967,8 +1106,7 @@ async function sheetPicture(
           direction ?? null
         );
         await posedLive(page, key, asker);
-        const { clip, png } = await statePicture(page, key);
-        return `<img width="${clip.w}" height="${clip.h}" src="data:image/png;base64,${png.toString("base64")}">`;
+        return pictureHtml(await statePicture(page, key));
       })().catch(
         (error: unknown) =>
           `<p>${Bun.escapeHTML(error instanceof Error ? error.message : String(error))}</p>`
@@ -982,14 +1120,67 @@ async function sheetPicture(
   if (figures.length === 0) {
     return await page.screenshot();
   }
-  const sheet = await page.context().newPage();
-  await sheet.setViewportSize(window);
-  await sheet.setContent(
-    `<!doctype html><style>body { margin: 0; padding: ${SHEET_GAP}px; box-sizing: border-box; inline-size: 100vw; min-inline-size: min-content; display: flex; flex-wrap: wrap; align-items: start; gap: ${SHEET_GAP}px; font: 13px/18px system-ui, sans-serif; background: #fff; color: #000 } figure { margin: 0; display: grid; gap: 8px } img { outline: 1px solid #0002 } p { margin: 0; max-inline-size: 60ch }</style>${figures.join("")}`
-  );
-  return await sheet.locator("body").screenshot();
+  return await sheetOf(page, figures, window, false);
 }
 
+/**
+ * What `ask` reads of `state` on `page`, its section drawn: its motion as a
+ * strip, the part it names, its alignment guides, its parts, and its
+ * picture where any of them or `png` takes one. Nothing where the state is
+ * drawn for its report alone.
+ */
+async function stateAsked(
+  page: Page,
+  ask: RenderAsk,
+  state: NonNullable<RenderAsk["state"]>,
+  asker: AbortSignal
+): Promise<Omit<Rendered, "report" | "undrawn">> {
+  const pictured = !!(ask.png || ask.layout || ask.parts);
+  if (!(pictured || state.strip) && state.part === undefined) {
+    return {};
+  }
+  const key = await findState(
+    page,
+    state.story,
+    state.interaction,
+    state.direction ?? null
+  );
+  await posedLive(page, key, asker);
+  if (state.strip) {
+    const { png, ...strip } = await stripOf(page, key, state, asker);
+    return { ...strip, png: png.toString("base64") };
+  }
+  const part =
+    state.part === undefined
+      ? undefined
+      : await partOf(page, key, state.story, state.part);
+  const named = part ? { part } : {};
+  if (!pictured) {
+    return named;
+  }
+  // The guides laid over the state as it stands posed, so the picture shows what the read says.
+  const layout = ask.layout ? await page.evaluate(layoutNow, key) : null;
+  if (ask.layout && !layout) {
+    throw new Error(words.layoutUnread(state.story));
+  }
+  const parts = ask.parts ? await partsOf(page, key, state.story) : null;
+  const { clip, png, read } = await statePicture(page, key, part?.box);
+  return {
+    ...named,
+    ...(layout ? { layout } : {}),
+    ...(parts
+      ? { parts, pictured: { w: clip.w, h: clip.h, start: read.start } }
+      : {}),
+    png: png.toString("base64"),
+  };
+}
+
+/**
+ * A state's picture, the stage's in view, or a measured move: drawn on a
+ * page of its own in the shared browser at the state's scheme and width,
+ * its section read as a kept reader reads it, then posed; closed once it
+ * answers.
+ */
 async function drawAsked(
   pages: StagePages,
   ask: RenderAsk,
@@ -1061,36 +1252,11 @@ async function drawAsked(
       const png = await sheetPicture(page, report, opened.viewport, asker);
       return { report, undrawn, ...unread, png: png.toString("base64") };
     }
-    const key = await findState(
-      page,
-      state.story,
-      state.interaction,
-      state.direction ?? null
-    );
-    await posedLive(page, key, asker);
-    // The guides laid over the state as it stands posed, so the picture shows what the read says.
-    const layout = ask.layout ? await page.evaluate(layoutNow, key) : null;
-    if (ask.layout && !layout) {
-      throw new Error(words.layoutUnread(state.story));
-    }
-    const parts = ask.parts ? await partsOf(page, key, state.story) : null;
-    const pictured = await statePicture(page, key);
     return {
       report,
       undrawn,
       ...unread,
-      ...(layout ? { layout } : {}),
-      ...(parts
-        ? {
-            parts,
-            pictured: {
-              w: pictured.clip.w,
-              h: pictured.clip.h,
-              start: pictured.read.start,
-            },
-          }
-        : {}),
-      png: pictured.png.toString("base64"),
+      ...(await stateAsked(page, ask, state, asker)),
     };
   } finally {
     await closeContext(context);

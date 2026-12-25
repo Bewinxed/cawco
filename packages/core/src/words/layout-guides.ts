@@ -16,6 +16,8 @@ import {
   type LayoutPlace,
   type LayoutRead,
   type NumberedFinding,
+  type PaintRead,
+  type SpacingRead,
 } from "../layout-guides";
 
 /** An element as a line names it: its selector, and its source where known. */
@@ -127,6 +129,52 @@ export const findingsSaid = (read: LayoutRead): FindingSaid[] =>
     line: lineOf(one),
   }));
 
+/**
+ * What paints or spaces each value, a line per token: the kinds of value it
+ * gives, each with the first element it stands on and in how many places;
+ * then each colour no token gives. A recipe's paddings are no token's.
+ */
+function tokenLines(read: LayoutRead): string[] {
+  if (!read.paints) {
+    return [];
+  }
+  const byToken = new Map<
+    string,
+    Map<string, { count: number; of: LayoutPlace }>
+  >();
+  for (const one of [...read.paints, ...read.spacing]) {
+    // A spacing off the grid is a finding above, and one a recipe works out has no token.
+    if ("px" in one && !one.token?.startsWith("--")) {
+      continue;
+    }
+    const name =
+      one.token ?? ("colour" in one ? `${one.colour}, no token` : "");
+    const kinds = byToken.get(name) ?? new Map();
+    byToken.set(name, kinds);
+    const had = kinds.get(one.kind);
+    if (had) {
+      had.count += one.count;
+    } else {
+      kinds.set(one.kind, { count: one.count, of: one });
+    }
+  }
+  if (byToken.size === 0) {
+    return [];
+  }
+  return [
+    "The token each value has, and the first place it stands:",
+    ...[...byToken].map(
+      ([name, kinds]) =>
+        `- ${name}: ${[...kinds]
+          .map(
+            ([kind, { count, of }]) =>
+              `${kind} in ${placed(of)}${count > 1 ? `, ${count} places` : ""}`
+          )
+          .join("; ")}`
+    ),
+  ];
+}
+
 /** The lines of every kind's findings, under their heads, with how many more stand past each list. */
 function findingLines(found: Findings): string[] {
   const lines: string[] = [];
@@ -150,6 +198,9 @@ function findingLines(found: Findings): string[] {
 export const layoutWords = {
   /** A finding's label on the picture: its number, then its numbers. */
   label: (one: NumberedFinding): string => `${numbered(one.n)} ${labelOf(one)}`,
+  /** A value's token as its label on the picture says it: a spacing's px before it, a colour with no token by itself. */
+  token: (one: PaintRead | SpacingRead): string =>
+    "px" in one ? `${one.px} ${one.token}` : (one.token ?? one.colour),
   /**
    * The read's lines: its head, then what is wrong, ranked and numbered as
    * its picture's labels are. With `since`, only the findings that came or
@@ -157,11 +208,11 @@ export const layoutWords = {
    */
   lines: (read: LayoutRead, since?: FindingsSince): string[] => {
     const found = findingsOf(read);
-    const tokens = Object.entries(read.tokens);
+    const tokens = Object.keys(read.tokens).length;
     const head = [
       `Layout, as the alignment guides read it (drawing ${read.width}×${read.height} px). Its picture draws what is wrong, each labelled with its number below.`,
-      tokens.length > 0
-        ? `Spacing tokens matched: ${tokens.map(([name, px]) => `${name} ${px}`).join(", ")}; a control's padding worked out by its mark-h recipe is on the grid, and so is padding that gives back a text trim (mark-line).`
+      tokens > 0
+        ? `Spacing is matched against the page's ${tokens} spacing tokens; a control's padding worked out by its mark-h recipe is on the grid, and so is padding that gives back a text trim (mark-line).`
         : "The page declares no spacing tokens, so every written padding and gap is off the grid.",
     ];
     const leftOut = read.leftOut
@@ -172,7 +223,7 @@ export const layoutWords = {
         ]
       : [];
     const tail = [
-      "Every group's edges and baselines, each spacing on the grid and every finding past the lists: response_format detailed.",
+      "Every group's edges and baselines, each spacing and colour with its token, the tokens themselves and every finding past the lists: response_format detailed.",
     ];
     if (since?.before) {
       const now = new Set(found.numbered.map((one) => one.key));
@@ -201,6 +252,7 @@ export const layoutWords = {
         : [
             "Nothing is cut, stacked, inert or deep, lines one under another share their start, and no edge misses or spacing sits off the grid.",
           ]),
+      ...tokenLines(read),
       ...leftOut,
       ...tail,
     ];

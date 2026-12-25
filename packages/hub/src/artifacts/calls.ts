@@ -38,14 +38,23 @@ import type {
   SheetChange,
   SkeletonElement,
 } from "./shapes";
-import { type ElementAskInput, isStateStory, measureAsk } from "./tools";
+import {
+  type ElementAskInput,
+  isStateStory,
+  measureAsk,
+  partAsk,
+  stripAsk,
+} from "./tools";
 
 /** A read's frame, from its JSON; refused with the shape when it is none. */
 const STATE_ASK = z.object({
   direction: z.string().min(1).optional(),
   interaction: z.enum(INTERACTIONS).optional(),
+  part: partAsk.optional(),
+  reducedMotion: z.boolean().optional(),
   scheme: z.enum(["light", "dark"]).optional(),
   story: z.string().refine(isStateStory),
+  strip: stripAsk.optional(),
   width: z.number().positive().optional(),
 });
 /** A preview's or a page's state: the query or hash its own link for that state adds. */

@@ -384,7 +384,7 @@ export const graphWords = {
   reduceMotion: "Reduce motion",
   /** The head's More: the alignment guides over the drawing (stage guides.ts): what the read finds wrong, each numbered as its words number it. */
   alignmentGuides: "Alignment guides",
-  /** Under the guides while they are on: every text edge, baseline, surface edge and spacing drawn besides what is wrong. */
+  /** Under the guides while they are on: every text edge, baseline, surface edge and spacing drawn besides what is wrong, and the token that gives each value. */
   everyGuide: "Every guide",
   /** The view's Fit switch, off: a width wider than the stage is drawn 1:1 and scrolls; on, scaled to stand whole. */
   fitToPanel: "Fit to panel",

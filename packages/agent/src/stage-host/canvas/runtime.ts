@@ -84,6 +84,7 @@ import {
 } from "@cawco/core/stage-graph";
 import { graphWords } from "@cawco/core/words/graph";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
+import { invalidateCascade } from "@cawco/preview/overlay/tune-cascade";
 import { holdAway } from "./away";
 import {
   type BodyGround,
@@ -785,6 +786,8 @@ function framePage(
         forceMotion(sheet, view.motion);
       }
     }
+    // The guides' index of these rules (paints.ts) is of the ones that stood before.
+    invalidateCascade();
   };
   /** The project's page background and ink, as its body's rules write them: each body draws on them under its own scheme. */
   let pageGround: BodyGround | null = null;

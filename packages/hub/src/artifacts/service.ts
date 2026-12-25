@@ -656,6 +656,15 @@ const answeredAtOf = (
 /** The words a page's `cawco.send(text)` sent with the person's last send; none when it sent none. */
 const sentTextOf = (doc: Doc): string | null =>
   getMeta(doc, "sentText") ?? null;
+/** Why two things `ask` asks of a frame are asked in two reads; null where one read answers them. */
+const askedApart = ({ layout, measure, state }: PictureAsk): string | null => {
+  if (measure && (state?.part !== undefined || state?.strip)) {
+    return "A measurement draws no picture: read state.part and state.strip without measure.";
+  }
+  return layout && state?.strip
+    ? "layout reads the frame at rest and state.strip its motion: ask them in two reads."
+    : null;
+};
 /**
  * Why `row` can't be read as `ask` asks, or nothing: a state's link draws a
  * preview or a page, a frame is a component's, and the project's browser
@@ -687,6 +696,13 @@ const pictureRefusal = (row: ArtifactRow, ask: PictureAsk, drawn: boolean) => {
     return problem(400, {
       code: "artifact-read-state-unfit",
       detail: `${row.name} is a ${row.kind}. A measurement plays a story on a design graph's stage: read a design graph with { state: { story }, measure }.`,
+    });
+  }
+  const apart = askedApart(ask);
+  if (apart) {
+    return problem(400, {
+      code: "artifact-read-state-unfit",
+      detail: apart,
     });
   }
   const unmeasurable = ask.measure ? measureAskRefusal(ask.measure) : null;

@@ -403,6 +403,15 @@ export const artifactUpdate = {
   },
 };
 
+/** `artifact_read`'s `state.part` (core stage.ts `PartAsk`): one piece of a design graph's frame. */
+export const partAsk = z.union([
+  z.string().min(1),
+  z.object({ x: z.number(), y: z.number() }),
+]);
+
+/** `artifact_read`'s `state.strip` (core stage.ts `StripRead`): the percents of a motion's run it is pictured at. */
+export const stripAsk = z.array(z.number().min(0).max(100)).min(1);
+
 /** `artifact_read`'s `measure` (core stage-measure.ts `MeasureAsk`): one move measured on a design graph's stage. */
 export const measureAsk = z.object({
   play: z
@@ -495,6 +504,20 @@ export const artifactRead = {
               "Its export; `file:Story` where two states files export it, the file by as much of its path's end as names one: `Card.stories.ts:Waiting`."
             ),
           interaction: z.enum(INTERACTIONS).optional(),
+          part: partAsk
+            .optional()
+            .describe(
+              "One piece of the frame: answers what it is and its file:line, and cuts the picture to it. A component's name as the frame's `parts` gives it, else a CSS selector, with `#2` for the second of several; or a point in CSS px from the picture's corner: LiveDot, `.row#2`, { x: 40, y: 12 }."
+            ),
+          strip: stripAsk
+            .optional()
+            .describe(
+              "Its motion in one picture, posed at these percents of its run side by side, with the values that change at each: its play's, its interaction's, else its loops'. [0, 25, 50, 75, 100]; with part, a strip of that part."
+            ),
+          reducedMotion: z
+            .boolean()
+            .optional()
+            .describe("true: as drawn for prefers-reduced-motion."),
           direction: z
             .string()
             .optional()
@@ -517,7 +540,7 @@ export const artifactRead = {
       .boolean()
       .optional()
       .describe(
-        "With a component state: its picture with what is wrong drawn and numbered (cut edges, stacked paddings, inert boxes, deep text, near-misses, off-grid spacing), the same list in words, and every edge in the read; with since, only findings that came or went."
+        "With a component state: its picture with what is wrong drawn and numbered (cut edges, stacked paddings, inert boxes, deep text, near-misses, off-grid spacing), the same list in words, the token that gives each colour and spacing, and every edge in the read; with since, only findings that came or went."
       ),
     measure: measureAsk
       .optional()

@@ -16,6 +16,7 @@
  * window at its own size and the png is its CSS size times the device's
  * scale, the scale written in it (its `pHYs`, core picture-scale.ts).
  */
+import type { LayoutBox } from "@cawco/core/layout-guides";
 import { withPngScale } from "@cawco/core/picture-scale";
 import type { FramePictureRead, Interaction } from "@cawco/core/stage";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
@@ -89,22 +90,7 @@ export async function poseState(
   if ("refused" in lacks) {
     throw new FramePictureRefusal({ message: lacks.refused });
   }
-  if (lacks.w > 0 || lacks.h > 0) {
-    const view = page.viewportSize() ?? { width: 0, height: 0 };
-    const grown = {
-      width: view.width + lacks.w,
-      height: view.height + lacks.h,
-    };
-    await page.setViewportSize(grown);
-    // The stage lays the drawing out in the window as it stands: it has its room first.
-    await untilLetGo(
-      signal,
-      page.waitForFunction(roomHeld, key, { timeout: 0 })
-    ).catch(() => {
-      throw new FramePictureRefusal({
-        message: `The stage never had the room for state ${key} at its own size, in a ${grown.width}×${grown.height} window.`,
-      });
-    });
+  if (await roomMade(page, key, lacks, signal)) {
     await page.evaluate(poseNow, key);
   }
   await untilLetGo(
@@ -115,6 +101,34 @@ export async function poseState(
       message: stageRenderWords.unsettled(key),
     });
   });
+}
+
+/** The window grown by the room it `lacks` for state `key`'s drawing, and the drawing laid out in it; false where it lacks none. */
+export async function roomMade(
+  page: Page,
+  key: string,
+  lacks: { h: number; w: number },
+  signal: AbortSignal
+): Promise<boolean> {
+  if (lacks.w <= 0 && lacks.h <= 0) {
+    return false;
+  }
+  const view = page.viewportSize() ?? { width: 0, height: 0 };
+  const grown = {
+    width: view.width + lacks.w,
+    height: view.height + lacks.h,
+  };
+  await page.setViewportSize(grown);
+  // The stage lays the drawing out in the window as it stands: it has its room first.
+  await untilLetGo(
+    signal,
+    page.waitForFunction(roomHeld, key, { timeout: 0 })
+  ).catch(() => {
+    throw new FramePictureRefusal({
+      message: `The stage never had the room for state ${key} at its own size, in a ${grown.width}×${grown.height} window.`,
+    });
+  });
+  return true;
 }
 
 /** Playwright's wait `wait` (given no timeout), rejected with `signal`'s reason once it aborts: a wait inside a liveness wait ends with it. */
@@ -130,6 +144,18 @@ export const untilLetGo = <T>(
 /** Lengths that differ by less than this are one length: layout's float noise, never a zoom. */
 const SAME = 0.05;
 
+/** Box `cut`, in the px of a drawing standing at `rect`, on the page: what of it the drawing holds. */
+function cutIn(rect: FramePictureRead["rect"], cut: LayoutBox): LayoutBox {
+  const x = Math.max(rect.x, rect.x + cut.x);
+  const y = Math.max(rect.y, rect.y + cut.y);
+  return {
+    x,
+    y,
+    w: Math.min(rect.x + rect.w, rect.x + cut.x + cut.w) - x,
+    h: Math.min(rect.y + rect.h, rect.y + cut.y + cut.h) - y,
+  };
+}
+
 /** A png's size, from its header. */
 const pngSize = (png: Buffer) => ({
   w: png.readUInt32BE(16),
@@ -143,11 +169,13 @@ const pngSize = (png: Buffer) => ({
  * CSS px (its corner on a whole device pixel at or before the body's, so a
  * point of the page stands in the png at `(x − clip.x) × scale`). Refused
  * when the drawing stands scaled or not whole in the window, or when the png is
- * not its CSS size times the device's scale.
+ * not its CSS size times the device's scale. With `cut`, a box in the
+ * drawing's own px, the picture is of what of it stands there.
  */
 export async function statePicture(
   page: Page,
-  key: string
+  key: string,
+  cut: LayoutBox | null = null
 ): Promise<{
   clip: { x: number; y: number; w: number; h: number };
   png: Buffer;
@@ -172,15 +200,21 @@ export async function statePicture(
       message: `State ${key} does not stand whole in the window (${JSON.stringify(rect)}, ${read.view}): its picture would be cut.`,
     });
   }
+  const shown = cut ? cutIn(rect, cut) : rect;
+  if (shown.w <= 0 || shown.h <= 0) {
+    throw new FramePictureRefusal({
+      message: stageRenderWords.partOutside,
+    });
+  }
   // The clip as the screenshot takes it, so it rounds nothing: its corner on
   // a whole device pixel at or before the box's, and its size in whole CSS
   // pixels (Playwright floors a clip's size to whole CSS pixels before
   // Chromium sees it, `helper.enclosingIntSize`), out to the box's far edge.
   // The picture then holds every pixel the drawing touches.
-  const left = Math.floor(rect.x * scale) / scale;
-  const top = Math.floor(rect.y * scale) / scale;
-  const width = Math.ceil(rect.x + rect.w - left - SAME);
-  const height = Math.ceil(rect.y + rect.h - top - SAME);
+  const left = Math.floor(shown.x * scale) / scale;
+  const top = Math.floor(shown.y * scale) / scale;
+  const width = Math.ceil(shown.x + shown.w - left - SAME);
+  const height = Math.ceil(shown.y + shown.h - top - SAME);
   await holdTimeAnimations(page);
   const png = await page.screenshot({
     clip: { x: left, y: top, width, height },
@@ -194,8 +228,8 @@ export async function statePicture(
   if (
     size.w !== want.w ||
     size.h !== want.h ||
-    size.w < own.w * scale - SAME ||
-    size.h < own.h * scale - SAME
+    size.w < (cut ? shown : own).w * scale - SAME * scale ||
+    size.h < (cut ? shown : own).h * scale - SAME * scale
   ) {
     throw new FramePictureRefusal({
       message: `State ${key}'s picture came out ${size.w}×${size.h} px for its own ${own.w.toFixed(2)}×${own.h.toFixed(2)} at ×${scale} (its clip, ${width}×${height} CSS px from (${left}, ${top}), is ${want.w}×${want.h}).`,
