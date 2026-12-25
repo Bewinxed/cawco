@@ -112,7 +112,14 @@ import { deepElementAt, frameWindows } from "./frames";
 import { pageHit } from "./own-nodes";
 import { TraceRefused, traceTuned } from "./page-hub";
 import { reactClasses, reactDrew, reactStale } from "./react-place";
-import { ruled, ServerUpdates, textStands, type Written } from "./tune-arrived";
+import {
+  givenEither,
+  ruled,
+  ServerUpdates,
+  textStands,
+  type Written,
+  writtenFrom,
+} from "./tune-arrived";
 import {
   type Built,
   Cascade,
@@ -1662,8 +1669,8 @@ function* keptNowSteps(
 /** One element a kept change moves: its line, tag and place there, by which it is found again, and what each longhand the change sets computes on it as it was drawn. */
 interface KeptOn {
   at: number;
-  /** The write's classes, or the style it declares in, stand on this element itself: its own text says whether the page has the write (tune-arrived.ts `textStands`). */
-  bears?: true;
+  /** Where the element a write's classes stand on, or whose own style it declares in, is: how far up from this one (0 itself, more an ancestor that hands it the value). That element's own text says whether the page has the write on this one (tune-arrived.ts `textStands`). None for a write in a rule, which the page's sheets hold. */
+  bears?: number;
   /** For a step written in or beside a declaration: what the element computed before the keep for every longhand of that declaration the change wasn't offered for, none of which a keep moves. */
   besides?: [longhand: string, value: string][];
   key: string;
@@ -1698,9 +1705,17 @@ const outFrom = (el: Element, up: number): Element | null => {
   return at;
 };
 
-/** Whether the element a check was made on still stands where the write reaches it: in the state the step counts in ({@link KeptOn.state}), and in the rule it wrote, on itself or the ancestor it takes the value from ({@link KeptOn.stands}). */
-const standsStill = (el: Element, one: KeptOn): boolean => {
+/** Whether the element a check was made on still stands where the write reaches it: in the state the step counts in ({@link KeptOn.state}); given the class the write takes the place of, or the one it puts there, neither of which a state of its own (another variant's literal) gives it; and in the rule it wrote, on itself or the ancestor it takes the value from ({@link KeptOn.stands}). */
+const standsStill = (
+  el: Element,
+  one: KeptOn,
+  written: Written | undefined
+): boolean => {
   if (one.state && !safeMatch(el, one.state)) {
+    return false;
+  }
+  const bearer = one.bears === undefined ? null : outFrom(el, one.bears);
+  if (written?.classes && bearer && !givenEither(written.classes, bearer)) {
     return false;
   }
   if (!one.stands) {
@@ -1930,6 +1945,7 @@ const eachOf = (value: unknown): KeptOn[] =>
                 at: one.at,
                 values,
                 ...(besides ? { besides } : {}),
+                ...(typeof one.bears === "number" ? { bears: one.bears } : {}),
                 ...(standsOf(one.stands) ?? {}),
               },
             ]
@@ -1960,6 +1976,7 @@ function keptCheckOf(text: string | null): KeptCheck | null {
     const change = tuneChangeOf(entry.change);
     const covers = coversOf(entry.covers);
     const beaten = beatenOf(entry.beaten);
+    const written = writtenFrom(entry.written);
     return change && covers && beaten !== undefined
       ? {
           beaten,
@@ -1967,6 +1984,7 @@ function keptCheckOf(text: string | null): KeptCheck | null {
           covers,
           each: eachOf(entry.each),
           ...(typeof entry.write === "string" ? { write: entry.write } : {}),
+          ...(written ? { written } : {}),
         }
       : null;
   });
@@ -7907,7 +7925,7 @@ export function startTune(deps: TuneDeps) {
 
   /* A keep's check ------------------------------------------------------ */
 
-  /** Whether the page's dev server said an update holding the files of a write landed: its word is of this page's own modules, a width's document runs its own. */
+  /** Whether the page's dev server said an update holding the files of a write in one of the page's sheets landed: its word is of this page's own modules, a width's document runs its own. */
   const broughtFor = (
     { files, sheet }: Written,
     read: readonly { el: Element }[]
@@ -7919,40 +7937,48 @@ export function startTune(deps: TuneDeps) {
     });
 
   /**
-   * Whether the page has a kept change's write (tune-arrived.ts): its text
-   * stands on an element read that bears it, or in the page's sheets, or
-   * the server's update that holds its files landed. Only then has a write
-   * that doesn't show missed.
+   * Of the elements read, those the page has a kept change's write on
+   * (tune-arrived.ts). A write of classes, or in an element's own style,
+   * reaches each element as the page draws that one again, which on a busy
+   * machine comes well after the module that holds it has run: only its text
+   * on the element that bears it ({@link KeptOn.bears}) says so. One in a
+   * rule reaches every element at once: its text stands in the page's
+   * sheets, or the server's update that holds its files landed. Only on one
+   * of these has a write that doesn't show missed.
    */
-  const arrivedSteps = function* (
+  const arrivedSteps = function* <T extends { el: Element; one: KeptOn }>(
     { written }: KeptCheck["changes"][number],
-    read: readonly { el: Element; one: KeptOn }[]
-  ): Steps<boolean> {
+    read: readonly T[]
+  ): Steps<T[]> {
     if (!written) {
-      return false;
+      return [];
     }
-    const brought = broughtFor(written, read);
+    const inSheets = written.classes === null && written.rule !== null;
+    const brought = inSheets && broughtFor(written, read);
     const env = envFor();
+    const out: T[] = [];
     for (const root of new Set(read.map(({ el }) => rootOf(el)))) {
       yield;
       const built = env.installedOf(root)?.built;
+      const there = read.filter(({ el }) => rootOf(el) === root);
       if (!built) {
         // The page's sheets as they stand now, read again: asked once more when they are.
         cascade.ensure(root).catch(() => undefined);
+      } else if (inSheets) {
+        out.push(...(brought || textStands(written, null, built) ? there : []));
       } else if (ruled(written, built)) {
-        // The sheets hold a rule's text for every element read, whichever is asked of.
-        const bearing = read
-          .filter(({ el, one }) => one.bears && rootOf(el) === root)
-          .map(({ el }) => ({ el, style: env.inlineOf(el) }));
-        if (
-          brought ||
-          [null, ...bearing].some((on) => textStands(written, on, built))
-        ) {
-          return true;
-        }
+        out.push(
+          ...there.filter(({ el, one }) => {
+            const on = one.bears === undefined ? null : outFrom(el, one.bears);
+            return (
+              on !== null &&
+              textStands(written, { el: on, style: env.inlineOf(on) }, built)
+            );
+          })
+        );
       }
     }
-    return false;
+    return out;
   };
 
   /** Each element a kept change was read on as it stands now, with what its check holds of it: itself or what took its place, else the one its line draws at its place. */
@@ -8010,19 +8036,26 @@ export function startTune(deps: TuneDeps) {
   /**
    * What `reach` shows of a kept change ({@link keptShown}), a few
    * elements a step (tune-slices.ts `sizedSteps`), with Tune's drawing off: a step pressed
-   * since the keep is not what the files gave. How many don't show it and
-   * what moved beside it, read no further than the first that differs
-   * unless `whole`; null where one has left the page since it was found.
+   * since the keep is not what the files gave. Those that differ, each with
+   * whether it shows the change and what moved beside it, read no further
+   * than the first unless `whole`; null where one has left the page since it
+   * was found.
    */
   const keptShowsSteps = function* (
     check: KeptCheck,
     change: TuneChange,
     reach: readonly { el: Element; one: KeptOn }[],
     whole: boolean
-  ): Steps<{ missed: number; moved: string[] } | null> {
-    let missed = 0;
+  ): Steps<
+    { el: Element; moved: string[]; one: KeptOn; shows: boolean }[] | null
+  > {
     let left = false;
-    const moved = new Set<string>();
+    const differ: {
+      el: Element;
+      moved: string[];
+      one: KeptOn;
+      shows: boolean;
+    }[] = [];
     yield* sizedSteps(reach, (batch) => {
       left = batch.some(({ el }) => !el.isConnected);
       if (left) {
@@ -8030,17 +8063,15 @@ export function startTune(deps: TuneDeps) {
       }
       const read = asPage(
         batch.map(({ el }) => el),
-        () => batch.map((each) => keptShown(check, change, each))
+        () =>
+          batch.map((each) => ({ ...each, ...keptShown(check, change, each) }))
       );
-      for (const one of read) {
-        missed += one.shows ? 0 : 1;
-        for (const name of one.moved) {
-          moved.add(name);
-        }
-      }
-      return !whole && missed + moved.size > 0 ? "stop" : undefined;
+      differ.push(
+        ...read.filter(({ moved, shows }) => !shows || moved.length > 0)
+      );
+      return !whole && differ.length > 0 ? "stop" : undefined;
     });
-    return left ? null : { missed, moved: [...moved] };
+    return left ? null : differ;
   };
 
   /** What one kept change gives once its files reach the page: each element the written change wins on, at the widths it covers, read against what it computed as drawn; a write that doesn't show on a page that hasn't it is unread, `late` ({@link arrivedSteps}). */
@@ -8067,7 +8098,9 @@ export function startTune(deps: TuneDeps) {
     const found = yield* keptFoundSteps(entry, standing, root, lines);
     yield;
     const reached = found.filter(({ el }) => reachedAt(el, covers, beaten));
-    const reach = reached.filter(({ el, one }) => standsStill(el, one));
+    const reach = reached.filter(({ el, one }) =>
+      standsStill(el, one, entry.written)
+    );
     // None of them read: none on the page (its own update took them away, their layer closed, the route changed), or none at a width or in a state the change counts at. Nothing proves the write either way.
     if (reach.length === 0) {
       return {
@@ -8077,24 +8110,25 @@ export function startTune(deps: TuneDeps) {
         unread: unreadOf(each.length, found.length, reached.length),
       };
     }
-    const shown = yield* keptShowsSteps(check, change, reach, whole);
-    if (!shown) {
+    const differ = yield* keptShowsSteps(check, change, reach, whole);
+    if (!differ) {
       return settled ? lateRead(change) : settling;
     }
-    const { missed, moved } = shown;
-    const shows = missed === 0 && moved.length === 0;
-    if (!shows && entry.written && !(yield* arrivedSteps(entry, reach))) {
+    // One the page hasn't the write on yet has missed nothing.
+    const missing = entry.written ? yield* arrivedSteps(entry, differ) : differ;
+    if (differ.length > 0 && missing.length === 0) {
       return lateRead(change);
     }
+    const moved = [...new Set(missing.flatMap((one) => one.moved))];
     return {
       change,
-      held: shows,
-      missed,
+      held: missing.length === 0,
+      missed: missing.filter(({ shows }) => !shows).length,
       ...(moved.length > 0 ? { moved } : {}),
     };
   };
 
-  /** Whether the page has every write of a keep, by its text or its server's word ({@link arrivedSteps}), no style asked for. */
+  /** Whether the page has every write of a keep on each element it moves ({@link arrivedSteps}), no style asked for. */
   const hereSteps = function* (check: KeptCheck): Steps<boolean> {
     const root = [...chosen.values()][0]?.root ?? "";
     const lines: Lines = new Map();
@@ -8103,8 +8137,14 @@ export function startTune(deps: TuneDeps) {
       if (standing === "settling") {
         return false;
       }
-      const found = yield* keptFoundSteps(entry, standing, root, lines);
-      if (!(yield* arrivedSteps(entry, found))) {
+      const found = (yield* keptFoundSteps(
+        entry,
+        standing,
+        root,
+        lines
+      )).filter(({ el, one }) => standsStill(el, one, entry.written));
+      const arrived = yield* arrivedSteps(entry, found);
+      if (arrived.length === 0 || arrived.length < found.length) {
         return false;
       }
     }
@@ -8575,23 +8615,43 @@ export function startTune(deps: TuneDeps) {
     return null;
   };
 
-  /** The elements a change's write stands on by its own text: those its classes land on, or the one whose style it declares in; none for a rule's. */
-  const bearersOf = (
+  /**
+   * How far up from an element a change moves the one that bears its write
+   * is ({@link KeptOn.bears}): the nearest, itself among them, that carries
+   * the class the write takes out or goes in beside, or, for a class of its
+   * own, one it lands on; the one whose style it declares in. Nothing for a
+   * write in a rule, and where none is.
+   */
+  const bearerUp = (
     one: Chosen,
     p: number,
     change: TuneChange
-  ): Set<Element> => {
-    const classes = classesOf(one, change);
-    if (classes) {
-      return new Set(classes.carries);
-    }
+  ): ((el: Element) => Pick<KeptOn, "bears">) => {
+    const written = writtenText(one, p, change);
+    const source = writtenOf(one, p, change)?.source;
     const part = one.parts[p];
-    const written = writtenOf(one, p, change);
-    const link = part?.answer.links[written ? (part.traced?.link ?? 0) : 0];
-    const inline = written
-      ? written.source.preview.kind === "inline"
-      : link?.setter?.kind === "inline";
-    return new Set(inline && link?.holder ? [link.holder] : []);
+    const link = part?.answer.links[source ? (part.traced?.link ?? 0) : 0];
+    const beside = source
+      ? source.preview.replaces
+      : removeOfferOf(one, p, change.scope)?.sources[0]?.gone;
+    const carries = new Set(classesOf(one, change)?.carries ?? []);
+    const styled = link?.setter?.kind === "inline" ? link.holder : one.el;
+    const bears = (at: Element): boolean => {
+      if (written?.classes) {
+        return beside ? at.classList.contains(beside) : carries.has(at);
+      }
+      return written?.rule === null && at === styled;
+    };
+    return (el) => {
+      let up = 0;
+      for (let at: Element | null = el; at; at = outFrom(at, 1)) {
+        if (bears(at)) {
+          return { bears: up };
+        }
+        up += 1;
+      }
+      return {};
+    };
   };
 
   /** For an element a change moves, the state its step counts in there now ({@link KeptOn.state}); none for a step that counts whatever its state, and a deletion. */
@@ -8707,11 +8767,11 @@ export function startTune(deps: TuneDeps) {
     const rule = writtenRule(one, p, change);
     const inherits = setLonghands(change).every(inheritsLonghand);
     const stateIn = stateNow(one, p, change);
-    const bearing = bearersOf(one, p, change);
-    /** What the check holds of an element beside its place and its values: its state, whether it bears the write's text, what its stamp found it by, and where it stands in the rule written. */
+    const bearsAt = bearerUp(one, p, change);
+    /** What the check holds of an element beside its place and its values: its state, where the write's text stands, what its stamp found it by, and where it stands in the rule written. */
     const heldOf = (el: Element) => ({
       ...stateIn(el),
-      ...(bearing.has(el) ? { bears: true as const } : {}),
+      ...bearsAt(el),
       ...(deps.asWritten ? { named: stampedBy(el) } : {}),
       ...(rule ? holderIn(el, rule, inherits) : {}),
     });
