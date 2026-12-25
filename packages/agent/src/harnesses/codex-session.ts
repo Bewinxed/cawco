@@ -159,7 +159,7 @@ const codexModelOf = (
  * runs each command and edit unasked, and puts the two it holds back to its
  * client, a command it takes for dangerous (`rm -f`) and one a `prompt` rule
  * names. On `never` it refused both with nobody asked and told its client
- * nothing: no item, so no row (codex 0.169.0, core/src/exec_policy.rs
+ * nothing: no item, so no row (codex 0.180.0, core/src/exec_policy.rs
  * `render_decision_for_unmatched_command_for_platform`,
  * `prompt_is_rejected_by_policy`). `sandbox_approval` is what lets it ask
  * about a dangerous command; with no sandbox to leave, it asks nothing
@@ -230,6 +230,13 @@ const CODEX_MODES: Readonly<
   },
 };
 
+/**
+ * Who Codex's asks go to: its client, so the person, in the modes that ask.
+ * Said on every thread and turn, since Codex picks for itself where nobody
+ * does: 0.180.0 puts some sessions' asks to its own automatic reviewer.
+ */
+const REVIEWER: V2.ApprovalsReviewer = "user";
+
 /** The words a question tool's call is refused with: CawCo's `ask` is the one route. */
 const ASK_INSTEAD = deniedToolWords.questionInstead(
   "request_user_input",
@@ -238,7 +245,7 @@ const ASK_INSTEAD = deniedToolWords.questionInstead(
 
 /**
  * What Codex remembers of an approval for the rest of its process, by the
- * thing approved (codex 0.169.0, core/src/tools/approvals.rs `cache_keys`):
+ * thing approved (codex 0.180.0, core/src/tools/approvals.rs `cache_keys`):
  * a command, with the folder it runs in; each file of an edit; an MCP
  * server's tool, where its ask says so ({@link mcpGrants}). It is kept in
  * memory, so a session resumed asks again. A command is remembered this way
@@ -256,7 +263,7 @@ const commandGrants = (
     ? [{ kind: "command", scope: CODEX_REACH }]
     : [];
 
-/** What an MCP tool's approval says of itself (codex 0.169.0, protocol/src/mcp_approval_meta.rs): its tool, and how long Codex can remember it. */
+/** What an MCP tool's approval says of itself (codex 0.180.0, protocol/src/mcp_approval_meta.rs): its tool, and how long Codex can remember it. */
 const McpApproval = Schema.Struct({
   codex_approval_kind: Schema.Literal("mcp_tool_call"),
   persist: Schema.Union([Schema.String, Schema.Array(Schema.String)]),
@@ -453,12 +460,23 @@ const codexFault = (info: V2.CodexErrorInfo): boolean => {
  * What Codex says of a 429 that is no usage limit though its sort is
  * `usageLimitExceeded` (codex-rs protocol error.ts
  * `to_codex_protocol_error`, which gives three errors that sort): an API key
- * out of credit or past its organization's spend limit (`insufficient_quota`
- * and its like), and a plan Codex isn't part of. Only its words tell them
+ * out of credit (`insufficient_quota`), and a plan Codex isn't part of. Only its words tell them
  * apart.
  */
 const CODEX_NO_CREDIT = "Quota exceeded. Check your plan and billing details.";
 const CODEX_NOT_IN_PLAN = "To use Codex with your ChatGPT plan, upgrade";
+
+/**
+ * Codex's sorts of an account that may spend no more until its owner raises
+ * the limit, by whose limit it is (0.172.0 on; `usageLimitExceeded` in
+ * {@link CODEX_NO_CREDIT}'s words before).
+ */
+const CODEX_SPENT: ReadonlySet<unknown> = new Set([
+  "apiKeySpendLimitExceeded",
+  "projectSpendLimitExceeded",
+  "organizationSpendLimitExceeded",
+  "gatewaySpendLimitExceeded",
+]);
 
 /** A workspace's plan with no credits left, as the refusal's own headers say it. */
 const CODEX_CREDITS_GONE: ReadonlySet<string> = new Set([
@@ -519,6 +537,9 @@ const refusalOf = (
   if (info === "unauthorized") {
     return { credentialRefused: true };
   }
+  if (CODEX_SPENT.has(info)) {
+    return { outOfCredit: true };
+  }
   if (info !== "usageLimitExceeded" || message.includes(CODEX_NOT_IN_PLAN)) {
     return {};
   }
@@ -535,7 +556,7 @@ const refusalOf = (
   };
 };
 
-/** How Codex refuses a thread its store holds no file of (Codex 0.169.0, `thread/resume` and `thread/fork`). */
+/** How Codex refuses a thread its store holds no file of (Codex 0.180.0, `thread/resume` and `thread/fork`). */
 const NO_ROLLOUT = "no rollout found";
 
 /** `error`, or the conversation gone when that is what Codex says (core relaunch.ts `conversationGone`). */
@@ -788,6 +809,7 @@ class CodexSession implements HarnessSession {
     const settings = {
       cwd: ctx.cwd,
       approvalPolicy: CODEX_MODES[this.#mode].approval,
+      approvalsReviewer: REVIEWER,
       sandbox: "danger-full-access" as const,
       config: this.#threadConfig(spec, launch.fleet),
       ...(model ? { model: model.id } : {}),
@@ -917,7 +939,7 @@ class CodexSession implements HarnessSession {
     if (!(await stored(thread))) {
       // No message has reached it: Codex writes a thread's file with its
       // first, and refuses `thread/resume` before then ("no rollout found
-      // for thread id", Codex 0.169.0). It holds no turn and no ask to hand
+      // for thread id", Codex 0.180.0). It holds no turn and no ask to hand
       // over, and this connection follows it already.
       await this.#peer.request(
         "thread/read",
@@ -1724,6 +1746,7 @@ class CodexSession implements HarnessSession {
             input,
             clientUserMessageId: uuid,
             approvalPolicy: CODEX_MODES[this.#mode].approval,
+            approvalsReviewer: REVIEWER,
             ...(codexModelOf(this.#model)
               ? { model: codexModelOf(this.#model)?.id }
               : {}),

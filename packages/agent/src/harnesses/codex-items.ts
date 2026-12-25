@@ -3,13 +3,14 @@
  * name, as CawCo's asks and hooks read it, and its input) and its result.
  * The live stream (codex-session.ts) and a stored read (codex-history.ts)
  * say each the same way. An item that is no tool call (a message, its
- * thinking, a compaction) has neither.
+ * thinking, a compaction) has neither. A listed item (`ThreadListItem`) is a
+ * live one whose pictures may be references, which nothing here reads.
  */
 import type * as V2 from "./codex-protocol/v2.gen";
 
 /** What a tool item is called in CawCo's transcript, and what it was called with. */
 export const toolUseOf = (
-  item: V2.ThreadItem
+  item: V2.ThreadListItem
 ): { input: unknown; name: string } | undefined => {
   if (item.type === "commandExecution") {
     return { name: "Bash", input: { command: item.command, cwd: item.cwd } };
@@ -39,7 +40,7 @@ export const toolUseOf = (
 
 /** A finished tool item's result, as CawCo's transcript reads one. */
 export const toolResultOf = (
-  item: V2.ThreadItem
+  item: V2.ThreadListItem
 ): { content: unknown; isError: boolean } | undefined => {
   if (item.type === "commandExecution") {
     return {
