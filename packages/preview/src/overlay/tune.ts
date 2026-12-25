@@ -2267,40 +2267,68 @@ function propertyParts(
 ): ChosenPart[] {
   return (property === "gap" && !gap ? [] : TUNE_FIELDS[property]).flatMap(
     ({ field, sides }) =>
-      sidesBySetter(said, property, sides as readonly TuneSide[]).map(
-        ({ answer, sides: partSides }): ChosenPart => {
-          const longhand = longhandOf(property, partSides[0] ?? "all");
-          const value = said.values.get(longhand) ?? "";
-          const blind = blindOf(animated, answer, property, longhand);
-          return {
-            answer,
-            blind,
-            each: sideValuesOf(said, property, partSides),
-            field,
-            longhand,
-            property,
-            sides: partSides,
-            traced: null,
-            value,
-            winner: blind
-              ? null
-              : {
-                  property,
-                  sides: partSides,
-                  value,
-                  chain: answer.links.map((link, at) =>
-                    tuneLinkOf(el, link, at)
-                  ),
-                  widths: false,
-                  runnerUp: runnerUpOf(el, said.runnersUp.get(longhand)),
-                  classGone: runnerUpOf(el, said.classGone.get(longhand)),
-                  ...(LINE_WIDTHS.has(property)
-                    ? { hidden: lineHiddenOn(el, property, partSides) }
-                    : {}),
-                },
-          };
-        }
+      sidesBySetter(said, property, sides as readonly TuneSide[]).map((one) =>
+        chosenPart(el, said, animated, { ...one, field, property })
       )
+  );
+}
+
+/** The part of a field whose `sides` `answer` sets. */
+function chosenPart(
+  el: Element,
+  said: Read,
+  animated: ReturnType<typeof animatedOn>,
+  of: Pick<ChosenPart, "answer" | "field" | "property" | "sides">
+): ChosenPart {
+  const { answer, field, property, sides } = of;
+  const longhand = longhandOf(property, sides[0] ?? "all");
+  const value = said.values.get(longhand) ?? "";
+  const blind = blindOf(animated, answer, property, longhand);
+  return {
+    answer,
+    blind,
+    each: sideValuesOf(said, property, sides),
+    field,
+    longhand,
+    property,
+    sides,
+    traced: null,
+    value,
+    winner: blind
+      ? null
+      : {
+          property,
+          sides,
+          value,
+          chain: answer.links.map((link, at) => tuneLinkOf(el, link, at)),
+          widths: false,
+          runnerUp: runnerUpOf(el, said.runnersUp.get(longhand)),
+          classGone: runnerUpOf(el, said.classGone.get(longhand)),
+          ...(LINE_WIDTHS.has(property)
+            ? { hidden: lineHiddenOn(el, property, sides) }
+            : {}),
+        },
+  };
+}
+
+/** `parts` with each the host says several declarations set in source (`apart`) as one part for each: a browser lists sides written one by one under the shorthand they make up, so the read has them as one's. */
+function partsApart(
+  el: Element,
+  said: Read,
+  parts: readonly ChosenPart[],
+  apart: NonNullable<TuneTraced["apart"]>
+): ChosenPart[] {
+  const animated = animatedOn(el);
+  const asked = parts.filter(({ winner }) => winner);
+  const split = new Map(
+    apart.map(({ sides, winner }) => [asked[winner], sides])
+  );
+  return parts.flatMap(
+    (part) =>
+      split
+        .get(part)
+        ?.map((sides) => chosenPart(el, said, animated, { ...part, sides })) ??
+      part
   );
 }
 
@@ -4390,6 +4418,34 @@ export function startTune(deps: TuneDeps) {
     return short;
   };
 
+  /** `el`'s parts as the read has them, asked of the host; one several declarations set in source is split and asked again ({@link partsApart}), and no part splits past its sides. */
+  const tracedParts = async (
+    el: Element,
+    known: Pick<Chosen, "parts" | "read">
+  ): Promise<
+    Pick<Chosen, "anchor" | "parts"> & {
+      traced: TuneTraced | TuneRefusal;
+      tuneAsk: TuneAsk | null;
+    }
+  > => {
+    const { parts, read } = known;
+    const { anchor, tuneAsk, said } = await askOf(el, parts, read);
+    const traced = tuneAsk
+      ? await traceOf(tuneAsk)
+      : refusalOf("no-stamp", said);
+    const apart = "code" in traced ? undefined : traced.apart;
+    return apart
+      ? tracedParts(el, {
+          parts: asPage(
+            [el],
+            () => partsApart(el, read, parts, apart),
+            PART_NAMES
+          ),
+          read,
+        })
+      : { anchor, parts, traced, tuneAsk };
+  };
+
   /** A pick's tasks past its press, each answer said while `live` holds; whether it is to be read again, the page having taken the element out, changed a sheet under the read or taken an update before it was told of. */
   const readAndOffer = async (
     ladder: Element[],
@@ -4410,10 +4466,7 @@ export function startTune(deps: TuneDeps) {
       return true;
     }
     // Task 3: the ask, with the element's own place (a library's for an element a library draws); a React page's places read off its fibers first.
-    const { anchor, tuneAsk, said } = await askOf(el, known.parts, known.read);
-    const traced = tuneAsk
-      ? await traceOf(tuneAsk)
-      : refusalOf("no-stamp", said);
+    const { anchor, parts, traced, tuneAsk } = await tracedParts(el, known);
     if (!live()) {
       return !el.isConnected;
     }
@@ -4424,7 +4477,7 @@ export function startTune(deps: TuneDeps) {
     ) {
       return true;
     }
-    const { generation, parts, read } = known;
+    const { generation, read } = known;
     const made = { anchor, el, generation, ladder, parts, rung, setBy };
     return offerRead({ ...made, said: read, traced, tuneAsk }, picked, live);
   };

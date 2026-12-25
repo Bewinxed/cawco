@@ -424,7 +424,13 @@ function designSystem(
       const one = parse(candidate);
       return one ? [one.candidate] : [];
     },
-    theme: { declared: false, namespace },
+    prefix: { utility: prefix, whole: "" },
+    theme: {
+      declared: false,
+      keyOf: (token) => token,
+      namespace,
+      tokenOf: (key) => key,
+    },
     tokensOf,
   };
 }

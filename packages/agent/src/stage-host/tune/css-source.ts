@@ -4,8 +4,9 @@
  * parsing the file its sheet names"): the sheet's file (a `.css` file, and
  * every file it imports by a relative path, which its build inlines; or a
  * Svelte, Vue or Astro component's style block) parsed with the project's
- * own PostCSS, the rule matched by its selector, the rules it is nested in
- * and its property, its group rules telling apart two that match alike. A
+ * own PostCSS, the rule matched by its selector and the rules it is nested
+ * in, its group rules telling apart two that match alike, and in the rule
+ * the declaration that gives the longhand, whatever it is named. A
  * framework's scoping (Svelte's `.svelte-1rfc7py`, Vue's `[data-v-7a7a37b1]`,
  * Astro's `[data-astro-cid-…]`) is the page's alone; `:global(…)`,
  * `:deep(…)` and `:slotted(…)` the file's alone.
@@ -22,7 +23,7 @@ import {
   wholeSelector,
 } from "@cawco/core/css-compare";
 import { parse as postcssParse } from "postcss";
-import { shorthandsOf } from "./tailwind";
+import { givesLonghand } from "./shorthand";
 import { sourceText } from "./text";
 
 /** What Tune uses of a PostCSS node. */
@@ -100,12 +101,21 @@ export interface Found {
    * is a style rule's: a rule of its own goes beside that one.
    */
   nests: { at: number; closed: boolean } | null;
+  /** What else its block writes, in order: every other declaration, and each `@apply`. */
+  others: Written[];
   property: string;
   /** The span of the block it stands in, and the selector of its style rule as written (an `@utility`'s prelude where it stands in none). */
   rule: { end: number; selector: string; start: number };
   /** The file's text. */
   text: string;
   /** Its value's span in the file, `!important` left out. */
+  value: { end: number; start: number; text: string };
+}
+
+/** A declaration as a block writes it: its name and value, and where. An `@apply`'s name is `@apply`, its value the classes it lists. */
+export interface Written {
+  name: string;
+  start: number;
   value: { end: number; start: number; text: string };
 }
 
@@ -170,8 +180,8 @@ interface Indexed {
 }
 
 interface IndexedSheet {
-  /** By the selector its rule's nesting makes (core css-compare.ts `wholeSelector`) and its name: a page's build may take the nesting out, or put some in. */
-  byKey: Map<string, Indexed[]>;
+  /** Every declaration and `@apply` in the file's order, by the selector its rule's nesting makes (core css-compare.ts `wholeSelector`): a page's build may take the nesting out, or put some in. */
+  byRule: Map<string, Indexed[]>;
   text: string;
 }
 
@@ -221,20 +231,25 @@ export function sheetOrder(entry: string): string[] {
 const preludeOf = (node: CssNode): string =>
   `@${node.name ?? ""}${node.params ? ` ${node.params}` : ""}`;
 
+/** The name an `@apply` is indexed by among a rule's declarations. */
+export const APPLY = "@apply";
+
 function collectDecls(
   node: CssNode,
   chain: string[],
   groups: string[],
-  byKey: IndexedSheet["byKey"]
+  byRule: IndexedSheet["byRule"]
 ): void {
   const whole = wholeSelector(chain);
   const conditions = groups.map(sameCondition);
-  const record = (name: string, one: CssNode) => {
-    const key = `${whole}\0${name}`;
-    byKey.set(key, [
-      ...(byKey.get(key) ?? []),
-      { chain, conditions, node: one },
-    ]);
+  const record = (one: CssNode) => {
+    const had = byRule.get(whole);
+    const entry = { chain, conditions, node: one };
+    if (had) {
+      had.push(entry);
+    } else {
+      byRule.set(whole, [entry]);
+    }
   };
   for (const child of node.nodes ?? []) {
     if (child.type === "rule" && child.selector !== undefined) {
@@ -242,15 +257,15 @@ function collectDecls(
         child,
         [...chain, sameSelector(child.selector)],
         groups,
-        byKey
+        byRule
       );
     } else if (child.type === "atrule" && child.name === "apply") {
       // An `@apply` stands in its rule as its classes' declarations do: read by its name, its classes in its params.
-      record(APPLY, { ...child, prop: APPLY } as CssNode);
+      record({ ...child, prop: APPLY } as CssNode);
     } else if (child.type === "atrule") {
-      collectDecls(child, chain, [...groups, preludeOf(child)], byKey);
+      collectDecls(child, chain, [...groups, preludeOf(child)], byRule);
     } else if (child.type === "decl" && child.prop) {
-      record(child.prop, child);
+      record(child);
     }
   }
 }
@@ -260,36 +275,38 @@ function indexSheet(
   file: string,
   text: string,
   offset: number
-): IndexedSheet["byKey"] {
+): IndexedSheet["byRule"] {
   const key = `${file}\0${offset}`;
   const cached = indexedSheets.get(key);
   if (cached?.text === text) {
-    return cached.byKey;
+    return cached.byRule;
   }
-  const byKey: IndexedSheet["byKey"] = new Map();
-  collectDecls(parse(text, { from: file }), [], [], byKey);
-  indexedSheets.set(key, { text, byKey });
-  return byKey;
+  const byRule: IndexedSheet["byRule"] = new Map();
+  collectDecls(parse(text, { from: file }), [], [], byRule);
+  indexedSheets.set(key, { text, byRule });
+  return byRule;
 }
 
+/** Every declaration of a stylesheet named `property`, or every `@apply`. */
+const namedIn = (byRule: IndexedSheet["byRule"], property: string): Indexed[] =>
+  [...byRule.values()].flatMap((list) =>
+    list.filter(({ node }) => node.prop === property)
+  );
+
 /** Every declaration of `property` in a stylesheet (`file`, its text `text`): its rule's selectors, outermost first, and its group rules, each as compared, with its value as written. */
-export function declarationsOf(
+export const declarationsOf = (
   parse: CssParse,
   file: string,
   text: string,
   property: string
-): { chain: string[]; conditions: string[]; value: string }[] {
-  const name = `\0${property}`;
-  return [...indexSheet(parse, file, text, 0)].flatMap(([key, list]) =>
-    key.endsWith(name)
-      ? list.map(({ chain, conditions, node }) => ({
-          chain,
-          conditions,
-          value: node.value ?? "",
-        }))
-      : []
+): { chain: string[]; conditions: string[]; value: string }[] =>
+  namedIn(indexSheet(parse, file, text, 0), property).map(
+    ({ chain, conditions, node }) => ({
+      chain,
+      conditions,
+      value: node.value ?? "",
+    })
   );
-}
 
 /** Pre-parses and indexes a stylesheet and its relative imports ahead of the first trace. */
 export function warmCssSheet(parse: CssParse, entry: string): void {
@@ -303,19 +320,25 @@ export function warmCssSheet(parse: CssParse, entry: string): void {
   }
 }
 
-/** What the page's cascade named: a rule's selector, the selectors it is nested in, its group rules, the declaration's name. */
+/**
+ * What the page's cascade named: a rule's selector, the selectors it is
+ * nested in, its group rules; and the longhand it gives, or the custom
+ * property. Never the name the page read it under: a browser lists a rule's
+ * declarations by longhand, and names them by the widest shorthand they make
+ * up, so four sides written apart read as one `padding`.
+ */
 export interface Asked {
   conditions: string[];
+  longhand: string;
   nested: string[];
-  property: string;
   selector: string;
 }
 
 /**
- * The declaration `asked` names in `text` (file `file`, parsed by `parse`;
- * `offset` where the text stands in the file, for a style block). Two
- * that match by selector and name are told apart by their group rules; the
- * last of those that still tie wins, as the cascade has it.
+ * The declaration that gives `asked`'s longhand in `text` (file `file`,
+ * parsed by `parse`; `offset` where the text stands in the file, for a style
+ * block). Two rules that match by selector are told apart by their group
+ * rules; the last of those that still tie wins, as the cascade has it.
  */
 export const declarationIn = (
   parse: CssParse,
@@ -327,7 +350,27 @@ export const declarationIn = (
 ): Found | null =>
   declarationsIn(parse, file, fileText, text, offset, asked).at(-1) ?? null;
 
-/** Every declaration `asked` names in `text` that its group rules don't tell apart, in the file's order ({@link declarationIn}). */
+/** Of `list`, those under every one of `asked`'s group rules; all of them where none is. A class an `@apply` lists brings its own group rules (`@apply md:card`), which the rule as written has none of. */
+function underGroups(list: readonly Indexed[], asked: Asked): Indexed[] {
+  const conditions = sameConditions(asked.conditions);
+  const matching = list.filter((one) =>
+    conditions.every((condition) => one.conditions.includes(condition))
+  );
+  return matching.length > 0 ? matching : [...list];
+}
+
+/** The declarations and `@apply`s of each rule `asked` names. */
+const ruleNamed = (
+  byRule: IndexedSheet["byRule"],
+  asked: Asked
+): readonly Indexed[] =>
+  byRule.get(wholeSelector([...asked.nested, asked.selector])) ?? [];
+
+/** The one of a rule's declarations of a longhand that wins there: the last, an important one over any other. */
+const winsIn = (list: readonly Indexed[]): Indexed | undefined =>
+  list.findLast(({ node }) => node.important) ?? list.at(-1);
+
+/** For each rule `asked` names in `text` that its group rules don't tell apart, the declaration that gives its longhand, in the file's order ({@link declarationIn}). */
 export function declarationsIn(
   parse: CssParse,
   file: string,
@@ -336,29 +379,19 @@ export function declarationsIn(
   offset: number,
   asked: Asked
 ): Found[] {
-  const byKey = indexSheet(parse, file, text, offset);
-  const whole = wholeSelector([...asked.nested, asked.selector]);
-  const conditions = sameConditions(asked.conditions);
-  const prefix = `${whole}\0`;
-  let found = byKey.get(`${prefix}${asked.property}`) ?? [];
-  if (found.length === 0) {
-    for (const shorthand of shorthandsOf(asked.property)) {
-      const hit = byKey.get(`${prefix}${shorthand}`);
-      if (hit && hit.length > 0) {
-        found = [...found, ...hit];
-      }
-    }
-  }
-  const matching = found.filter((one) =>
-    conditions.every((condition) => one.conditions.includes(condition))
+  const rule = ruleNamed(indexSheet(parse, file, text, offset), asked);
+  const gives = underGroups(
+    rule.filter(({ node }) => givesLonghand(node.prop ?? "", asked.longhand)),
+    asked
   );
-  return (matching.length > 0 ? matching : found).map((pick) =>
-    foundAt(file, fileText, offset, pick.node, pick.conditions, asked)
-  );
+  const blocks = new Set(gives.map(({ node }) => node.parent));
+  return [...blocks].flatMap((block) => {
+    const one = winsIn(gives.filter(({ node }) => node.parent === block));
+    return one
+      ? [foundAt(file, fileText, offset, one.node, one.conditions)]
+      : [];
+  });
 }
-
-/** The name an `@apply` is indexed by among a rule's declarations. */
-const APPLY = "@apply";
 
 /** An `@apply` in a rule the page named: its file, where it stands, and the classes it lists. */
 export interface Applied {
@@ -380,15 +413,11 @@ export function appliedIn(
   offset: number,
   asked: Asked
 ): Applied[] {
-  const byKey = indexSheet(parse, file, text, offset);
-  const whole = wholeSelector([...asked.nested, asked.selector]);
-  const conditions = sameConditions(asked.conditions);
-  const found = byKey.get(`${whole}\0${APPLY}`) ?? [];
-  // A class it lists brings its own group rules (`@apply md:card`), which the rule as written has none of.
-  const matching = found.filter((one) =>
-    conditions.every((condition) => one.conditions.includes(condition))
-  );
-  return (matching.length > 0 ? matching : found).map((one) => ({
+  const rule = ruleNamed(indexSheet(parse, file, text, offset), asked);
+  return underGroups(
+    rule.filter(({ node }) => node.prop === APPLY),
+    asked
+  ).map((one) => ({
     file,
     at: (one.node.source?.start?.offset ?? 0) + offset,
     classes: classesOf(one.node),
@@ -420,15 +449,13 @@ export function applyingIn(
   text: string,
   offset: number
 ): Applying[] {
-  return [...indexSheet(parse, file, text, offset)].flatMap(([key, list]) =>
-    key.endsWith(`\0${APPLY}`)
-      ? list.map(({ chain, conditions, node }) => ({
-          ...roundOf(node),
-          chain,
-          classes: classesOf(node),
-          conditions,
-        }))
-      : []
+  return namedIn(indexSheet(parse, file, text, offset), APPLY).map(
+    ({ chain, conditions, node }) => ({
+      ...roundOf(node),
+      chain,
+      classes: classesOf(node),
+      conditions,
+    })
   );
 }
 
@@ -499,45 +526,48 @@ function selectorAt(block: CssNode | undefined): string | undefined {
     : undefined;
 }
 
+/** Declaration or `@apply` `decl` as its block writes it, its text at `offset` in the file. */
+const writtenAt = (decl: CssNode, offset: number): Written => {
+  const start = (decl.source?.start?.offset ?? 0) + offset;
+  const [name, between, text] =
+    decl.type === "decl"
+      ? [
+          decl.prop ?? "",
+          decl.raws.between ?? "",
+          decl.raws.value?.raw ?? decl.value ?? "",
+        ]
+      : [APPLY, " ", decl.params ?? ""];
+  const at = start + name.length + between.length;
+  return { name, start, value: { start: at, end: at + text.length, text } };
+};
+
 /**
  * Declaration `decl` of file `file` (parsed from its text at `offset`, a
  * style block's) as found: its spans in the file, its rule's, its group
- * rules (`conditions`, as compared) and its layout; `asked` names its
- * property and selector where the node has none.
+ * rules (`conditions`, as compared) and its layout.
  */
 export function foundAt(
   file: string,
   fileText: string,
   offset: number,
   decl: CssNode,
-  conditions: string[],
-  asked: { property: string; selector: string } = {
-    property: "",
-    selector: "",
-  }
+  conditions: string[]
 ): Found {
-  const start = (decl.source?.start?.offset ?? 0) + offset;
-  const valueStart =
-    start + (decl.prop?.length ?? 0) + (decl.raws.between?.length ?? 0);
-  const valueText = decl.raws.value?.raw ?? decl.value ?? "";
+  const { name, start, value } = writtenAt(decl, offset);
   const rule = blockRound(fileText, decl, offset);
   return {
     file,
     text: fileText,
-    property: decl.prop ?? asked.property,
-    value: {
-      start: valueStart,
-      end: valueStart + valueText.length,
-      text: valueText,
-    },
-    declaration: {
-      start,
-      end: valueStart + valueText.length,
-    },
-    rule: {
-      ...rule,
-      selector: selectorAt(decl.parent) ?? asked.selector,
-    },
+    property: name,
+    value,
+    declaration: { start, end: value.end },
+    others: (decl.parent?.nodes ?? []).flatMap((one) =>
+      one !== decl &&
+      (one.type === "decl" || (one.type === "atrule" && one.name === "apply"))
+        ? [writtenAt(one, offset)]
+        : []
+    ),
+    rule: { ...rule, selector: selectorAt(decl.parent) ?? "" },
     nests: nestsAt(fileText, offset, decl),
     conditions,
     ...layoutOf(fileText, rule, start),
@@ -606,7 +636,11 @@ export function rootDeclaration(
 ): Found | null {
   const at = lastOnRoot(parse(text, { from: file }), property, [], null);
   return at
-    ? declarationIn(parse, file, text, text, 0, { ...at, nested: [], property })
+    ? declarationIn(parse, file, text, text, 0, {
+        ...at,
+        longhand: property,
+        nested: [],
+      })
     : null;
 }
 

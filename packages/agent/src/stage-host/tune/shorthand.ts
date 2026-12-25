@@ -247,6 +247,11 @@ export function longhandsOf(name: string): readonly string[] {
   }
 }
 
+/** Whether a declaration of `name` gives `longhand`: itself, a shorthand of it, a logical name of it, or `all`, which gives every one but a custom property. */
+export const givesLonghand = (name: string, longhand: string): boolean =>
+  longhandsOf(name).includes(longhand) ||
+  (name === "all" && !isCustomProperty(longhand));
+
 const LOGICAL_NAME = /-(?:inline|block)(?:-|$)/u;
 
 /**

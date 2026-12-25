@@ -33,7 +33,7 @@ import {
   foundAt,
   sheetOrder,
 } from "../css-source";
-import { cssOfMany, reaches, type Tailwind } from "../tailwind";
+import { classOf, cssOfMany, reaches, type Tailwind } from "../tailwind";
 import { sourceText } from "../text";
 
 type CssNode = ReturnType<CssParse>;
@@ -84,6 +84,14 @@ type Candidate = Placed &
       }
   );
 
+/** What a block gives beside the winner written in it, at the winner's own place: with the winner gone, what gives its longhand shows again. */
+export interface Beneath {
+  /** As written: the class the `@apply` lists, or the declaration. */
+  name: string;
+  property: string;
+  start: number;
+}
+
 /** A project utility's declaration found: written in its body, or brought in by a class its `@apply` lists. */
 export type UtilitySetter =
   | {
@@ -92,6 +100,8 @@ export type UtilitySetter =
       kind: "declaration";
       /** The utilities the winner was reached through, outermost first: the element's class, then each project utility an `@apply` brought in. */
       through: string[];
+      /** The classes `@apply`ed beside it in its block. What the blocks that bring its utility in have besides is their own (applied.ts `bodyTakenBy`). */
+      under: Beneath[];
     }
   | {
       /** The class's span in the `@apply` list. */
@@ -103,6 +113,8 @@ export type UtilitySetter =
       file: string;
       kind: "applied";
       through: string[];
+      /** What its block gives beside it. */
+      under: Beneath[];
       /** The group rules round its `@apply` in the body, outermost first. */
       within: string[];
     };
@@ -494,7 +506,7 @@ export const printsWinner = (
 ): boolean =>
   winnerIn(printed(tw, parse, candidate) ?? [], winner, longhand) !== "none";
 
-/** A place made relative to utility `name`'s own rule, as its body writes it: its class made `&`, and a bare `&` left out. */
+/** A place made relative to the own rule of `name`, a utility's class, as its body writes it: its class made `&`, and a bare `&` left out. */
 const relativeTo =
   (name: string) =>
   (one: Placed): Placed => {
@@ -540,14 +552,14 @@ export const utilitySetter = Effect.fnUntraced(function* (
     return { kind: "unmatched", utility, why };
   }
   // The same declaration as the utility prints alone: variants wrap every declaration of a class alike.
-  const plain =
-    token === utility ? asCarried : (printed(tw, parse, utility) ?? []);
+  const alone = classOf(tw, "", utility);
+  const plain = token === alone ? asCarried : (printed(tw, parse, alone) ?? []);
   const target = plain.length === asCarried.length ? plain[index] : undefined;
   if (!target) {
     return {
       kind: "unmatched",
       utility,
-      why: `\`${token}\` prints otherwise than \`${utility}\``,
+      why: `\`${token}\` prints otherwise than \`${alone}\``,
     };
   }
   return yield* Effect.sync(() =>
@@ -555,7 +567,7 @@ export const utilitySetter = Effect.fnUntraced(function* (
       ask,
       utilities,
       utility,
-      relativeTo(utility)(target),
+      relativeTo(alone)(target),
       plain,
       [utility],
       0
@@ -668,6 +680,34 @@ const startOf = (one: Candidate): number =>
     ? one.applied.start
     : (one.node.source?.start?.offset ?? 0);
 
+/** What `body` gives beside `one` in the block that holds it, at the winner's place `target` ({@link Beneath}); a block of the same selector elsewhere is a rule of its own, which the page reads itself. */
+function beneathOf(
+  body: readonly Candidate[],
+  one: Candidate,
+  target: Placed,
+  block: { end: number; start: number }
+): Beneath[] {
+  const own = startOf(one);
+  return body.flatMap((each) => {
+    const start = startOf(each);
+    return start !== own &&
+      start >= block.start &&
+      start < block.end &&
+      sameRules(each, target)
+      ? [
+          {
+            name:
+              each.kind === "applied"
+                ? each.applied.name
+                : `${each.property}: ${each.value}`,
+            property: each.property,
+            start,
+          },
+        ]
+      : [];
+  });
+}
+
 /** The declaration at `target` (relative to the utility's own rule) in `utility`'s body; following an `@apply`ed project utility into its own body. */
 function inBody(
   ask: Ask,
@@ -698,7 +738,7 @@ function inBody(
   );
   const atTarget = candidates.filter((each) => samePlace(each, target));
   const printedThere = printedPlain
-    .map(relativeTo(utility))
+    .map(relativeTo(classOf(tw, "", utility)))
     .filter((each) => samePlace(each, target));
   // Tailwind's own print is the check: the body as read must give as many declarations there as Tailwind prints.
   if (atTarget.length !== printedThere.length) {
@@ -734,7 +774,12 @@ function inBody(
       depth
     );
   }
-  return declarationSetter(own.file, own.text, utility, one, through);
+  // Its block's other declarations go with it: a Remove deletes each that gives the side (css-source's `others`).
+  const applied = candidates.filter((each) => each.kind === "applied");
+  return {
+    ...declarationSetter(own.file, own.text, utility, one, through),
+    under: beneathOf(applied, one, target, blockRound(own.text, one.node)),
+  };
 }
 
 /** A class `body` applies: the setter, unless it is itself a project utility, whose own body is read in turn. */
@@ -757,10 +802,12 @@ function appliedSetter(
       block: one.at.block,
       file,
       through,
+      under: beneathOf(body, one, target, one.at.block),
       within: one.at.groups,
     };
   }
-  if (one.applied.name !== name) {
+  const alone = classOf(ask.tw, "", name);
+  if (one.applied.name !== alone) {
     return {
       kind: "unmatched",
       utility: name,
@@ -773,7 +820,7 @@ function appliedSetter(
     chain: target.chain.slice(one.at.chain.length),
     groups: target.groups.slice(one.at.groups.length),
   };
-  const printedInner = printed(ask.tw, ask.parse, name) ?? [];
+  const printedInner = printed(ask.tw, ask.parse, alone) ?? [];
   return inBody(
     ask,
     utilities,
@@ -792,7 +839,7 @@ function declarationSetter(
   utility: string,
   one: Extract<Candidate, { kind: "declaration" }>,
   through: string[]
-): UtilitySetter {
+): Omit<Extract<UtilitySetter, { kind: "declaration" }>, "under"> {
   const found = foundAt(file, text, 0, one.node, [
     `@utility ${utility}`,
     ...one.groups,

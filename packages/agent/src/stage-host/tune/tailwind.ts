@@ -142,8 +142,28 @@ interface V4System {
     keysInNamespaces: (namespaces: string[]) => string[];
     /** Every key that begins with the namespace's name ({@link namespaceOf}). */
     namespace: (namespace: string) => Map<string | null, string>;
+    /** The project's `prefix(tw)`: what each class is written after (`tw:p-4`), and each theme variable of the page's is named with (`--tw-spacing`); its class list and its namespaces are named without it. */
+    prefix: string | null;
   };
 }
+
+/** The custom property the page has for a theme key: under a prefix, named with it. */
+const tokenOfKey = ({ theme }: V4System, key: string): string =>
+  theme.prefix ? key.replace(DASHES, `--${theme.prefix}-`) : key;
+
+/** The theme key a custom property of the page's stands for; null for one of another name than the prefix gives them. */
+function keyOfToken({ theme }: V4System, token: string): string | null {
+  const lead = theme.prefix ? `--${theme.prefix}-` : "--";
+  return token.startsWith(lead) ? `--${token.slice(lead.length)}` : null;
+}
+
+/** What each of its classes is written after: its prefix as a class names it (`tw:`), or nothing. */
+const wholePrefix = ({ theme }: V4System): string =>
+  theme.prefix ? `${theme.prefix}:` : "";
+
+/** A class's utility alone, its variants taken off, as its system parses it: after the prefix each class is written after. */
+const utilityAlone = (whole: string, candidate: string): string =>
+  `${whole}${baseOf(candidate).base}`;
 
 const namespaces = new WeakMap<
   V4System,
@@ -502,9 +522,9 @@ function multipliedToken(
   candidate: string,
   value: string
 ): string | null {
-  const [, namespace, times] = value.trim().match(MULTIPLE) ?? [];
-  if (namespace && times) {
-    return stepOfMultiple(system, namespace, times);
+  const [, multiplier, times] = value.trim().match(MULTIPLE) ?? [];
+  if (multiplier && times) {
+    return stepOfMultiple(system, multiplier, times);
   }
   const alone = tokenOf(value);
   return alone !== null && multipliesAtOne(system, candidate, alone)
@@ -526,14 +546,15 @@ function multipliesAtOne(
   return (css ?? "").replace(SPACE_RUNS, "").includes(`calc(var(${token})*2)`);
 }
 
-/** `namespace`'s numbered step `times` where the namespace is one multiplier; null otherwise. */
+/** The numbered step `times` of the namespace `token` is the multiplier of; null where it is none. */
 function stepOfMultiple(
   system: V4System,
-  namespace: string,
+  token: string,
   times: string
 ): string | null {
-  const keys = namespaceOf(system, namespace);
-  return keys.size === 1 && keys.has(null) ? `${namespace}-${times}` : null;
+  const namespace = keyOfToken(system, token);
+  const keys = namespace === null ? null : namespaceOf(system, namespace);
+  return keys?.size === 1 && keys.has(null) ? `${token}-${times}` : null;
 }
 
 const STEP_OF = /^(--[\w-]+?)-(\d+(?:\.\d+)?)$/u;
@@ -548,7 +569,8 @@ function multipleOf(
   system: DesignSystem,
   token: string
 ): { namespace: string; times: string } | null {
-  const [, namespace, times] = token.match(STEP_OF) ?? [];
+  const [, multiplier, times] = token.match(STEP_OF) ?? [];
+  const namespace = multiplier ? system.theme.keyOf(multiplier) : null;
   if (!(namespace && times && system.theme.declared)) {
     return null;
   }
@@ -558,9 +580,9 @@ function multipleOf(
 
 /** The numbered steps a value reads anywhere in it, each a multiple of a one-multiplier namespace ({@link multipliedToken}). */
 const multipliedWithin = (system: V4System, value: string): string[] =>
-  [...value.matchAll(MULTIPLES)].flatMap(([, namespace, times]) => {
+  [...value.matchAll(MULTIPLES)].flatMap(([, multiplier, times]) => {
     const step =
-      namespace && times ? stepOfMultiple(system, namespace, times) : null;
+      multiplier && times ? stepOfMultiple(system, multiplier, times) : null;
     return step ? [step] : [];
   });
 
@@ -576,7 +598,9 @@ function inlinedToken(
   candidate: string,
   value: string
 ): string | null {
-  const [parsed] = system.parseCandidate(baseOf(candidate).base);
+  const [parsed] = system.parseCandidate(
+    utilityAlone(wholePrefix(system), candidate)
+  );
   const key =
     parsed?.kind === "functional" &&
     typeof parsed.value === "object" &&
@@ -591,7 +615,7 @@ function inlinedToken(
     const declared = namespaceOf(system, one).get(key);
     return declared !== undefined && valueKey(declared) === wanted;
   });
-  return space ? `${space}-${key}` : null;
+  return space ? tokenOfKey(system, `${space}-${key}`) : null;
 }
 
 const THEME_READ = /var\((--[\w-]+)\)/gu;
@@ -657,7 +681,7 @@ export function themeValueOf(tw: Tailwind, token: string): string | null {
 }
 
 function readThemeValue(tw: Tailwind, token: string): string | null {
-  const name = token.slice(2);
+  const name = tw.system.theme.keyOf(token)?.slice(2) ?? "";
   for (let at = name.indexOf("-"); at > 0; at = name.indexOf("-", at + 1)) {
     const value = tw.system.theme
       .namespace(`--${name.slice(0, at)}`)
@@ -723,6 +747,18 @@ function tailwindVite(root: string): string | null {
     );
   } catch {
     return null;
+  }
+}
+
+/** Whether the project has a Tailwind of its own, loaded or not. */
+export function hasTailwind(root: string): boolean {
+  try {
+    createRequire(join(root, "package.json")).resolve(
+      "tailwindcss/package.json"
+    );
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -829,7 +865,9 @@ function withBreakpoints(entry: string, system: DesignSystem): Tailwind {
 
 /** The `--shadow-*` token a v4 `shadow-<key>` class inlines its theme value from (v4 writes a shadow's value into `--tw-shadow`, never its `var()`); null for another class. */
 function themeShadowOf(system: V4System, candidate: string): string | null {
-  const [parsed] = system.parseCandidate(baseOf(candidate).base);
+  const [parsed] = system.parseCandidate(
+    utilityAlone(wholePrefix(system), candidate)
+  );
   const key =
     parsed?.kind === "functional" &&
     parsed.root === "shadow" &&
@@ -838,7 +876,7 @@ function themeShadowOf(system: V4System, candidate: string): string | null {
       ? parsed.value.value
       : null;
   return key !== null && namespaceOf(system, "--shadow").has(key)
-    ? `--shadow-${key}`
+    ? tokenOfKey(system, `--shadow-${key}`)
     : null;
 }
 
@@ -848,9 +886,15 @@ const fromV4 = (system: V4System): DesignSystem => ({
   getClassList: () => system.getClassList().map(([name]) => name),
   getClassOrder: (classes) => system.getClassOrder(classes),
   parseCandidate: (candidate) => system.parseCandidate(candidate),
+  prefix: {
+    utility: "",
+    whole: wholePrefix(system),
+  },
   theme: {
     declared: true,
+    keyOf: (token) => keyOfToken(system, token),
     namespace: (namespace) => namespaceOf(system, namespace),
+    tokenOf: (key) => tokenOfKey(system, key),
   },
   tokensOf: (candidate, written) => {
     const value = written.value.replace(IMPORTANT, "");
@@ -878,6 +922,37 @@ const fromV4 = (system: V4System): DesignSystem => ({
   },
 });
 
+/** Before a utility's own name: its `!` and its sign; none of an arbitrary property's (`[--a:b]`). */
+const UTILITY_SIGNS = /^!?-?(?=[^![-])/u;
+
+/** The project's class for `utility` (`-mt-4`, `!px-4`, `[--a:b]`) under `variants` (`hover:`): with its prefix where its Tailwind reads it, before the variants (`tw:hover:px-4`) or in the utility's name (v3's `hover:tw-px-4`). */
+export const classOf = (
+  { system: { prefix } }: Tailwind,
+  variants: string,
+  utility: string
+): string =>
+  `${prefix.whole}${variants}${utility.replace(UTILITY_SIGNS, (signs) => `${signs}${prefix.utility}`)}`;
+
+/** Class `made` of the project's under `variants` too, before those it has. */
+export const underVariants = (
+  { system: { prefix } }: Tailwind,
+  variants: string,
+  made: string
+): string => `${prefix.whole}${variants}${made.slice(prefix.whole.length)}`;
+
+/** The variants class `candidate` is written under (`md:hover:`), the project's prefix no variant. */
+export const variantsBefore = (
+  { system: { prefix } }: Tailwind,
+  candidate: string
+): string => baseOf(candidate).variants.slice(prefix.whole.length);
+
+/** How the utility of class `candidate` parses, its variants set aside. */
+const parsedUtility = (
+  tw: Tailwind,
+  candidate: string
+): Candidate | undefined =>
+  parseCandidate(tw, utilityAlone(tw.system.prefix.whole, candidate))[0];
+
 /**
  * A class's variants but its widths, as written before its base
  * (`desk:aria-checked:text-tx` → `aria-checked:`): the states it applies
@@ -885,7 +960,7 @@ const fromV4 = (system: V4System): DesignSystem => ({
  * breakpoint's variant, its `max-` and `min-` forms and an arbitrary one.
  */
 export function stateVariantsOf(tw: Tailwind, candidate: string): string {
-  const { variants } = baseOf(candidate);
+  const variants = variantsBefore(tw, candidate);
   const names = cacheOf(tw).breakpointsSet;
   const segments: string[] = [];
   let depth = 0;
@@ -943,10 +1018,12 @@ export const variantsOf = (
   return { widths, rest: JSON.stringify(rest.sort()) };
 };
 
-/** The root of a class whose utility takes a value (`space-y` of `md:space-y-4`); null for any other class. */
+/** The root of a class whose utility takes a value (`space-y` of `md:space-y-4`), without the project's prefix; null for any other class. */
 export const rootOfClass = (tw: Tailwind, candidate: string): string | null => {
-  const [parsed] = parseCandidate(tw, baseOf(candidate).base);
-  return parsed?.kind === "functional" ? (parsed.root ?? null) : null;
+  const parsed = parsedUtility(tw, candidate);
+  return parsed?.kind === "functional" && parsed.root
+    ? parsed.root.replace(tw.system.prefix.utility, "")
+    : null;
 };
 
 /**
@@ -984,7 +1061,7 @@ function computeStepClass(
   arbitrary: boolean
 ): string | null {
   const { base, variants } = baseOf(candidate);
-  const [parsed] = parseCandidate(tw, base);
+  const parsed = parsedUtility(tw, candidate);
   if (!parsed) {
     return null;
   }
@@ -1388,15 +1465,19 @@ export function rootSwapped(
   longhands: readonly string[],
   at: number | null
 ): string | null {
-  const { base, variants } = baseOf(candidate);
-  const [parsed] = parseCandidate(tw, base);
+  const { base } = baseOf(candidate);
+  const parsed = parsedUtility(tw, candidate);
   const lead = base.startsWith("!") ? "!" : "";
   const bare = base.slice(lead.length);
   if (!(parsed?.root && bare.startsWith(parsed.root))) {
     return null;
   }
   const negative = parsed.root.startsWith("-") ? "-" : "";
-  const made = `${variants}${lead}${negative}${root}${bare.slice(parsed.root.length)}`;
+  const made = classOf(
+    tw,
+    variantsBefore(tw, candidate),
+    `${lead}${negative}${root}${bare.slice(parsed.root.length)}`
+  );
   const was = writtenBy(tw, candidate) ?? [];
   const now = writtenBy(tw, made);
   if (!now) {

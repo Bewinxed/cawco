@@ -28,6 +28,7 @@ import { Effect, Semaphore } from "effect";
 import type { CssParse } from "./css-source";
 import {
   CLASS_NAME,
+  classOf,
   type Tailwind,
   unescaped,
   type Written,
@@ -76,11 +77,15 @@ const UNCLASSABLE = /["'`;{}\\<>_]/u;
 const SPACES = /\s+/gu;
 
 /** A declaration as a class of an arbitrary property (`[border-color:var(--color-ui-3)]`), each run of white space an underscore, as Tailwind reads it; null for a value no class can carry. */
-export const valueClass = (property: string, value: string): string | null => {
+export const valueClass = (
+  tw: Tailwind,
+  property: string,
+  value: string
+): string | null => {
   const text = value.trim();
   return text === "" || UNCLASSABLE.test(text)
     ? null
-    : `[${property}:${text.replace(SPACES, "_")}]`;
+    : classOf(tw, "", `[${property}:${text.replace(SPACES, "_")}]`);
 };
 
 /** One compile at a time: each reads and writes the one file of classes its entry's compiler scans. */
