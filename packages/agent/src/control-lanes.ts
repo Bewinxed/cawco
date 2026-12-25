@@ -138,6 +138,7 @@ export const workspaceCreateLane: ControlLane<"workspaceCreate"> = (control) =>
 export const workspaceLane: ControlLane<
   | "workspaceArchive"
   | "workspaceDiscard"
+  | "workspacePutAway"
   | "workspaceOutputs"
   | "hostOutputs"
   | "outputRead"

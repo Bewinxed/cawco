@@ -491,6 +491,7 @@ import {
   CONTROL_WORKSPACE_LAND,
   CONTROL_WORKSPACE_ORIGIN,
   CONTROL_WORKSPACE_OUTPUTS,
+  CONTROL_WORKSPACE_PUT_AWAY,
   CONTROL_WORKSPACE_SAVE,
   CONTROL_WORKSPACE_WORK_END,
   // Named apart, so this list is no copy of the agent's own (jscpd).
@@ -737,6 +738,9 @@ const CONTROLS = {
     WorkspaceArchivedSchema
   ),
   [CONTROL_WORKSPACE_DISCARD]: reply<WorkspaceArchived>(
+    WorkspaceArchivedSchema
+  ),
+  [CONTROL_WORKSPACE_PUT_AWAY]: reply<WorkspaceArchived>(
     WorkspaceArchivedSchema
   ),
   [CONTROL_WORKSPACE_OUTPUTS]: reply<OutputsListed>(OutputsListedSchema),

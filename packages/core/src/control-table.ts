@@ -653,6 +653,7 @@ interface ControlTable {
   >;
   workspaceOrigin: Unread<[ref: WorkspaceRef]>;
   workspaceOutputs: Entry<[ref: WorkspaceRef], OutputsListed>;
+  workspacePutAway: Entry<[asked: WorkspaceArchive], WorkspaceArchived>;
   workspaceSave: Entry<
     [ref: WorkspaceRef, named: string, png: string],
     WorkspaceSaved

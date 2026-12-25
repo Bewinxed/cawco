@@ -88,6 +88,13 @@ export const heldWords = {
     `${namedAndMore(programs)} running in it`,
   /** What it holds changed between two readings of it. */
   meanwhile: "files written in it just now",
+  /** Its machine would not put it away by itself: nothing makes it again. */
+  noWayBack: (why: string) => `no way to bring it back (${why})`,
+  repositoryDeleted: "its .git is gone or no longer a repository",
+  nowRepository: (folder: string) => `${folder} is in a git repository now`,
+  /** The clone's work was landed by the workspace cut from it, so it is made again nowhere. */
+  wentOn: "its work went on in another workspace, which landed it",
+  stageCopy: "a preview's copy is made again without what changed in it",
   /** What of it is kept is kept by a rename, which `kept`, on another disk, cannot take. */
   otherDisk: (kept: string) =>
     `what git ignores, which can't be kept in ${kept}: that is on another disk`,
