@@ -10,7 +10,8 @@
 # undici-types (gaxios), zod (playwright-core), type-fest (mermaid), vfile (remark-parse,
 # remark-stringify), and bun and typescript, declared already. openai and
 # @anthropic-ai/sdk probe undici and node-fetch types in each of ten parent
-# folders by relative path, past any root; their patches drop the probes, and
+# folders by relative path, past any root (openai/openai-node#3367,
+# anthropics/anthropic-sdk-typescript#1372); their patches drop the probes, and
 # their fetch options are Bun's and the global RequestInit.
 # drizzle-kit's bare import() of drizzle-orm (drizzle-team/drizzle-orm#6156) is
 # answered by NODE_PATH in packages/hub's db scripts instead, so it reaches the

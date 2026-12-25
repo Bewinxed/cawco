@@ -41,10 +41,11 @@ import { CredentialSchema } from "../provider-accounts";
 const machineAuthPath = (): string => join(getAgentDir(), "auth.json");
 
 /**
- * pi's own file-backed store class. pi 1.5.2 exports no constructor for it
- * (its package `exports` stop at `.`); the runtime pi builds with no
- * `credentials` holds one (`new RuntimeCredentials(AuthStorage.create(path))`,
- * dist/core/model-runtime.js:79, its `store`, dist/core/runtime-credentials.js:3),
+ * pi's own file-backed store class. pi 1.11.0 exports no constructor for it
+ * (its package `exports` name `.` and its RPC entry alone); the runtime pi
+ * builds with no `credentials` holds one (`new RuntimeCredentials(
+ * DefaultAuthStorage.create(path))`, dist/core/model-runtime.js, its `store`,
+ * dist/core/runtime-credentials.js),
  * so the class is read off that one store. Any other shape is refused loudly.
  */
 interface FileStoreClass {

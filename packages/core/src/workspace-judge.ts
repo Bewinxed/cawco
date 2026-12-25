@@ -643,7 +643,8 @@ const write = (key: string, extra: Partial<Field> = {}): Field => ({
  * document. Claude Code: code.claude.com/docs/en/tools-reference. OpenCode
  * 2.6.7: the input schemas its server sends the model (`patch` replaces
  * `edit` and `write` for `gpt-` models; `generate_image` and
- * `generate_video` are offered while a provider has a model for them). pi 1.0.1: dist/core/tools/*.d.ts.
+ * `generate_video` are offered while a provider has a model for them). pi
+ * 1.11.0: dist/core/tools/*.d.ts.
  * agy 1.5.18: the arguments its `PreToolUse` hook is handed (`Path`,
  * absolute), each required (core harness/agy.ts `AGY_TOOLS` holds every
  * tool and its class).
@@ -937,6 +938,46 @@ const expandHome = (path: string, home: string): string => {
   return path.startsWith("~/") ? `${home}/${path.slice(2)}` : path;
 };
 
+/** The spaces pi takes for a plain one (its tools/path-utils.js `UNICODE_SPACES`). */
+const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/gu;
+/** The space macOS writes before AM or PM in a screenshot's name. */
+const BEFORE_MERIDIEM = / (AM|PM)\./giu;
+
+/**
+ * `path` and the spellings of it pi's tools try where nothing is at it as
+ * written (1.11.0's tools/path-utils.js `readCandidates`).
+ */
+const piSpellings = (path: string): string[] => [
+  ...new Set(
+    [path, path.replace(UNICODE_SPACES, " ")].flatMap((one) => {
+      const decomposed = one.normalize("NFD");
+      return [
+        one,
+        one.replace(BEFORE_MERIDIEM, "\u202F$1."),
+        decomposed,
+        one.replaceAll("'", "\u2019"),
+        decomposed.replaceAll("'", "\u2019"),
+      ];
+    })
+  ),
+];
+
+/** The spellings of a path a harness's file tools try besides it as written; a harness not here tries none. */
+const SPELLINGS: Partial<
+  Record<HarnessKind, (path: string) => readonly string[]>
+> = { pi: piSpellings };
+
+/**
+ * Every path a file tool of `harness` may take `path` for. A `file://` URL
+ * is the path it names (pi's utils/paths.js `normalizePath`), and each
+ * spelling the harness tries is judged whether or not anything is there
+ * now, since a command may make it a link.
+ */
+const spellings = (harness: HarnessKind, path: string): readonly string[] => {
+  const named = path.startsWith("file://") ? fileURLToPath(path) : path;
+  return SPELLINGS[harness]?.(named) ?? [named];
+};
+
 /**
  * `path` against each base it may be resolved from. Joined as written, never
  * normalised: {@link resolveReal} climbs each `..` from where a link points.
@@ -989,16 +1030,21 @@ const targets = (policy: Policy, call: Call): Target[] => {
       )
     );
   }
-  const base =
+  /** Where a path the call names may lie, from `bases`. */
+  const placed = (path: string, bases: readonly string[]): string[] =>
+    spellings(call.harness, path).flatMap((one) =>
+      against(one, bases, policy.home)
+    );
+  const searched =
     typeof input.path === "string" && input.path !== ""
-      ? against(input.path, [call.cwd], policy.home)[0]
-      : call.cwd;
+      ? placed(input.path, [call.cwd])
+      : [call.cwd];
   return fields.flatMap((field) => {
     const value = input[field.key];
     if (field.media) {
       return strings(value)
         .filter((source) => !WEB_URL.test(source))
-        .flatMap((source) => against(source, [call.cwd], policy.home))
+        .flatMap((source) => placed(source, [call.cwd]))
         .map((resolved) => ({ path: resolved, access: field.access }));
     }
     if (typeof value !== "string" || value === "") {
@@ -1018,12 +1064,11 @@ const targets = (policy: Policy, call: Call): Target[] => {
       );
     }
     if (field.glob) {
-      return against(globRoot(value), [base], policy.home).map((resolved) => ({
-        path: resolved,
-        access: field.access,
-      }));
+      return against(globRoot(value), searched, policy.home).map(
+        (resolved) => ({ path: resolved, access: field.access })
+      );
     }
-    return against(value, [call.cwd], policy.home).map((resolved) => ({
+    return placed(value, [call.cwd]).map((resolved) => ({
       path: resolved,
       access: field.access,
     }));
@@ -1119,7 +1164,7 @@ interface InstructionFiles {
  * no `AGENTS.md` (packages/core/src/instruction-discovery.ts `filenames`),
  * reread when one changes, mid-turn (the probe's `oc-midturn-watch`). Both
  * are judged wherever they stand: a command may remove the `AGENTS.md` that
- * kept a linked `CLAUDE.md` unread. pi 1.5.2: the first of its candidates in
+ * kept a linked `CLAUDE.md` unread. pi 1.11.0: the first of its candidates in
  * each folder (resource-loader.js `loadContextFileFromDir`). Codex 0.169.0:
  * `AGENTS.override.md`, then `AGENTS.md`, from the repository's root down to
  * its folder. agy 1.5.18: `AGENTS.md` and `GEMINI.md`, each with its

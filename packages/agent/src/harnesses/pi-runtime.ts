@@ -470,7 +470,7 @@ class CawcoTools {
 /**
  * pi's MCP extension for one session (`createMcpExtension`, "Connects the
  * servers from `mcp.json` and the servers extensions register with
- * `pi.registerMcpServer()`", pi 1.4.0 extensions/mcp/index.d.ts). With a
+ * `pi.registerMcpServer()`", pi 1.11.0 extensions/mcp/index.d.ts). With a
  * starting set ({@link SpawnPayload.startingSet}) it connects the set's
  * servers alone, as Claude Code's `strictMcpConfig` does: it reads no
  * `mcp.json` (`loadConfig`, "Defaults to reading `mcp.json` from the agent
@@ -1066,10 +1066,10 @@ const retryAt = (header: string | null): number | undefined => {
  * The HTTP status of the provider's last answer to a session, read off the
  * response itself: {@link fetch} is the fetch every request the session's
  * agent streams is made with (pi-ai `StreamOptions.fetch`, "Defaults to
- * `globalThis.fetch`"). An answer pi refuses passes through it too: pi-ai's
- * OpenAI client throws on a 429 before pi's `onResponse`, so its
- * `after_provider_response` is never heard for one, and its error message
- * keeps the status only in words. An error answer's body is read for the
+ * `globalThis.fetch`"). An answer pi refuses passes through it too. pi's own
+ * `after_provider_response` (1.11.0) is fired for one as well, with its
+ * status and headers but not its body, and never for a request that got no
+ * answer. An error answer's body is read for the
  * provider's own error code and type too (core `providerErrorOf`): OpenAI's
  * no-credit answer is a 429 that only its code tells from a rate limit, and
  * a model the account may not use is a 403 that only its type tells
@@ -2155,10 +2155,16 @@ class PiSession implements HarnessSession {
     });
     piOpenTurns.delete(this.#session.sessionId);
   }
-  dispose(): Promise<void> {
+  /**
+   * Its model runtime starts no new sign-in refresh, and one under way is
+   * written before the host exits: a provider that rotates its refresh token
+   * would otherwise leave the machine's pi signed out (pi 1.11.0
+   * `ModelRuntime.dispose`, earendil-works/pi#11692).
+   */
+  async dispose(): Promise<void> {
     piOpenTurns.delete(this.#session.sessionId);
     this.#session.dispose();
-    return Promise.resolve();
+    await this.#runtime.dispose();
   }
 }
 
