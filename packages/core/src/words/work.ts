@@ -591,6 +591,9 @@ export const workWords = {
     why
       ? `${name} on ${machine} was not cleared and nothing was deleted, because it could never be made again: ${why}. It holds ${holds} (${place}). Ask again and it goes for good: its files are saved to a carry in ~/.cawco/carries on ${machine}, without what git kept of them.`
       : `${name} on ${machine} was not cleared this time and nothing was deleted: it still holds ${holds} (${place}). Ask again in a while. If it stays, update CawCo on ${machine}.`,
+  /** Why nothing goes on in a held workspace whose folder is no copy of its own any more, and how what it holds is saved. */
+  copyBroken: (ws: string, path: string, holds: string) =>
+    `Work can't go on in workspace ${ws}: ${path} is no git clone any more. It holds ${holds}. Clear it (discard_workspace with workspace: "${ws}") to save that.`,
   /** Why a message to a cleared workspace's session did not go: `why` it could not be made again, and where what it held is (hub work-items.ts `recutFor`). */
   notCutAgain: (ws: string, why: string, carry: string | null) =>
     `Its workspace ${ws} retired and could not be cut again: ${why}${carry ? `${SENTENCE_END.test(why) ? "" : "."} What it held is safe in ${carry}. Send this again once that is put right.` : ""}`,
