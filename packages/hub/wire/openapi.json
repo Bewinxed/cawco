@@ -43662,6 +43662,11 @@
           "at": {
             "type": "string"
           },
+          "ignored": {
+            "description": "The files git ignored of a clone, noted as it was put away: put back by a cut again that says so ({@link WorkspaceCheckout} `ignoredBack`), and told of by any other, a build's that does not know them.",
+            "const": true,
+            "type": "boolean"
+          },
           "what": {
             "type": "string"
           },

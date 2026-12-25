@@ -430,9 +430,15 @@ export const carryFolder = (id: string): string =>
     `${id}-${new Date().toISOString().replaceAll(":", "")}`
   );
 
-/** The one folder in the carries dir with what the clone of workspace `id` that holds nothing of its own needs to come back: each retirement's in place of the one before, whose every part its cut again put back. */
-export const keptFolder = (id: string): string =>
-  join(workspaceCarriesDir(), `${id}-kept`);
+/** The one folder in the carries dir with what the clone of workspace `id` that holds nothing of its own needs to come back: each retirement's in place of the one before, whose every part its cut again put back. With ignored files in it (ignored-files.ts) it has a name of its own: an agent of 0.1.19 or before, which a rolled-back update brings back, puts none of them back and deletes the other one at the next retirement. */
+export const keptFolder = (id: string, withIgnored = false): string =>
+  join(workspaceCarriesDir(), `${id}-kept${withIgnored ? "-ignored" : ""}`);
+
+/** Both names {@link keptFolder} has for workspace `id`. */
+export const keptFolders = (id: string): string[] => [
+  keptFolder(id),
+  keptFolder(id, true),
+];
 
 /** Everything in the carry folder `dir` flushed to the disk, so a machine that loses power once the checkout is deleted still has it. */
 export const flushed = async (dir: string): Promise<void> => {
