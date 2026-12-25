@@ -28,19 +28,21 @@
 import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
+import { unlessGone } from "@cawco/core/absent";
 import { readWithin } from "@cawco/core/bounded";
 import { type UiMocksRepoKey, uiMocksRepo } from "@cawco/core/hub-repo";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { machineId } from "@cawco/core/machine-id";
 import { recordedPool } from "@cawco/core/object-pool";
 import { lastOutput } from "@cawco/core/output-tail";
-import { runCaptured } from "@cawco/core/run-captured";
+import { runLive } from "@cawco/core/run-captured";
 import {
   repositoryConfigProblem,
   SAFE_GIT_ENV,
   SAFE_GIT_SHELL,
 } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
+import { secondsOf } from "@cawco/core/time";
 import {
   SNAPSHOT_OF,
   UI_MOCKS_DIR,
@@ -53,6 +55,7 @@ import {
   type UiMocksTree,
   uiMocksSnapshot,
 } from "@cawco/core/ui-mocks";
+import { gitWaitWords } from "@cawco/core/words/git-waits";
 import { uiMocksWords } from "@cawco/core/words/ui-mocks";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { placeIdOf } from "@cawco/core/workspace-id";
@@ -63,7 +66,7 @@ import { excludeUiMocks } from "./checkout-exclude";
 import { runPromise } from "./daemon-runtime";
 import { basicOf, withoutCredential } from "./git/hub-credential";
 import { hubGitEnv, hubRepo, isHubRemote } from "./git/hub-remote";
-import { type Git, gitLive, hostGit } from "./git/run";
+import { GitExited, gitLive } from "./git/run";
 import { runHubCommand } from "./hub-command";
 import { fetchIntoPool, hostGitVersion, poolGitEnv } from "./object-pool";
 import { fromPromise } from "./rejected";
@@ -96,6 +99,9 @@ const trees = makeKeyedLock<string>();
 /** Fetches into one repository or pool take turns. */
 const fetches = makeKeyedLock<string>();
 
+/** The exit a run that went quiet is given: git's own for a failure, never one of its answers. */
+const WENT_QUIET = 128;
+
 /** What each tree's snapshot on the hub is, as this agent last pushed it: one unchanged is not pushed again. */
 const pushed = new Map<string, string>();
 
@@ -105,14 +111,27 @@ const RUNS = 5;
 /** How long the hub may take to say whether it holds a repository's mock files. Ours. */
 const HUB_MS = 15_000;
 
-/** The tree's files read and written by this host, once nothing inside a boundary can write them. */
+/** The tree's files read and written by this host, once nothing inside a boundary can write them; for as long as the run works (run-captured.ts `runLive`), so no tree waits its turn behind one that never ends. */
 const onHost =
   (path: string): Shell =>
-  async (script) =>
-    await runCaptured(
+  async (script) => {
+    const ended = await runLive(
       [systemProgram("sh"), "-c", `${SAFE_GIT_SHELL}${script}`],
       { cwd: path, env: { ...hostEnvironment(), ...SAFE_GIT_ENV } }
     );
+    if (ended.kind === "answered") {
+      const { code, signalCode, stderr, stdout } = ended.value;
+      return { code: signalCode ? WENT_QUIET : code, stderr, stdout };
+    }
+    return {
+      code: WENT_QUIET,
+      stderr: gitWaitWords.gitQuiet(
+        "on the mock files",
+        secondsOf(ended.after)
+      ),
+      stdout: "",
+    };
+  };
 
 /** The tree's files read and written inside workspace `ref`'s boundary. */
 const inside =
@@ -156,21 +175,49 @@ const ran = (shell: Shell, run: UiMocksRun): Promise<UiMocksOutcome> =>
 /** An untracked path that is a folder of mock files, or CawCo's folder that may hold one. */
 const FOLDER = /^((?:.*\/)?)\.cawco\/(?:ui-mocks\/.*)?$/u;
 
-/** git's answer in the tree at `path` on this host, or undefined when it has none. */
-const says = async (
-  path: string,
-  args: readonly string[]
-): Promise<string | undefined> => {
-  const read = await hostGit(path, args);
-  return read.exitCode === 0 ? read.stdout.toString() : undefined;
+/** git's exits that are an answer: 1, its no, and 128 where a name it was asked of is not there. */
+const NO = [1];
+const NOT_THERE = [1, 128];
+
+/**
+ * git in the tree at `path` on this host, reading: its stdout, or undefined
+ * for an exit among `none`. Any other failure throws: a tree git could not
+ * read is never one with no mock files. In a workspace's clone it runs only
+ * while the clone's own config is one CawCo runs git under, as every git of
+ * the host's there (git/run.ts `hostGit`).
+ */
+const readerOf = async (path: string) => {
+  const clone = await cloneHolding(path);
+  const problem = clone
+    ? await repositoryConfigProblem(
+        join(clone.path, ".git"),
+        await recordedPool(clone.id)
+      )
+    : undefined;
+  if (problem) {
+    throw new Error(`git did not run in ${path}: ${problem}`);
+  }
+  const git = gitLive();
+  return (
+    args: readonly string[],
+    none: readonly number[] = []
+  ): Promise<string | undefined> =>
+    git(path, ...args).catch((error: unknown): undefined => {
+      if (error instanceof GitExited && none.includes(error.exitCode)) {
+        return;
+      }
+      throw error;
+    });
 };
 
+type Reader = Awaited<ReturnType<typeof readerOf>>;
+
 /** The folders of mock files in the tree at `path`, from its root: those of its toolchain roots that hold any, as git lists what it does not track, ignored or not. */
-const foldersIn = async (path: string): Promise<string[]> => {
+const foldersIn = async (path: string, git: Reader): Promise<string[]> => {
   const others = ["ls-files", "-z", "--others", "--directory"];
   const listed = await Promise.all([
-    says(path, [...others, "--ignored", "--exclude-standard"]),
-    says(path, [...others, "--exclude-standard"]),
+    git([...others, "--ignored", "--exclude-standard"]),
+    git([...others, "--exclude-standard"]),
   ]);
   const roots = new Set(
     listed
@@ -180,7 +227,9 @@ const foldersIn = async (path: string): Promise<string[]> => {
   const folders = await Promise.all(
     [...roots].map(async (root) => {
       const folder = `${root}${UI_MOCKS_DIR}`;
-      const there = await lstat(join(path, folder)).catch(() => undefined);
+      const there = await lstat(join(path, folder)).catch(
+        unlessGone(undefined)
+      );
       return there?.isDirectory() &&
         (await holdsFiles(bytesOf(join(path, folder))))
         ? [folder]
@@ -193,15 +242,14 @@ const foldersIn = async (path: string): Promise<string[]> => {
 /** What the tree at `path` has of mock files: its folders, and what they last stood at; undefined when neither, a tree none of this is about. */
 const looked = async (
   path: string,
-  id: string
+  id: string,
+  git: Reader
 ): Promise<{ at: string | undefined; folders: string[] } | undefined> => {
   const [folders, at] = await Promise.all([
-    foldersIn(path),
-    says(path, ["rev-parse", "--quiet", "--verify", atRef(id)]),
+    foldersIn(path, git),
+    git(["rev-parse", "--quiet", "--verify", atRef(id)], NO),
   ]);
-  return folders.length > 0 || at?.trim()
-    ? { at: at?.trim() || undefined, folders }
-    : undefined;
+  return folders.length > 0 || at ? { at, folders } : undefined;
 };
 
 /** Why this machine's git cannot save or merge mock files, or nothing. */
@@ -215,19 +263,19 @@ const oldGit = async (path: string): Promise<string | undefined> => {
 
 /** The hub's repository of the mock files of the repository at `path`, in project `projectId`: by its root commit, as a landing names it (hub landing.ts `ready`). */
 const repoKeyOf = async (
-  path: string,
+  git: Reader,
   projectId: string
 ): Promise<UiMocksRepoKey> => {
-  const root = await says(path, [
+  const root = await git([
     "rev-list",
     "--max-parents=0",
     "--first-parent",
     "HEAD",
   ]);
-  if (!root?.trim()) {
-    throw new Error(`${path} has no commit yet`);
+  if (!root) {
+    throw new Error("its repository names no first commit");
   }
-  return uiMocksRepo(projectId, root.trim());
+  return uiMocksRepo(projectId, root);
 };
 
 /**
@@ -323,15 +371,14 @@ const onHub = async (
       throw new Error(`the object pool ${pool} is gone`);
     }
   }
+  const inStore = await readerOf(store);
   const read = async (ref: string | undefined): Promise<string | null> =>
-    ref
-      ? await gitLive()(
-          store,
-          "rev-parse",
-          "--verify",
-          `${ref}^{commit}`
-        ).catch(() => null)
-      : null;
+    (ref &&
+      (await inStore(
+        ["rev-parse", "--quiet", "--verify", `${ref}^{commit}`],
+        NO
+      ))) ||
+    null;
   return { reach, snapshot: await read(snapshot), tip: await read(line) };
 };
 
@@ -373,41 +420,54 @@ const said = (error: unknown): string =>
     .trim()
     .replaceAll(/\s*\n\s*/gu, " ");
 
-/** {@link saveUiMocks}, its files read by `shell`, in the tree's turn. */
-const saved = async (
+/** The tree's folders snapshotted by `shell`: the commit to have on the hub and the repository there, or the answer that there is none, or none that can be made. */
+const snapshotted = async (
   { id, path, projectId }: UiMocksTree,
   shell: () => Promise<Shell>
-): Promise<UiMocksSaved> => {
-  const found = await looked(path, id);
-  if (!found) {
+): Promise<UiMocksSaved | { commit: string; key: UiMocksRepoKey }> => {
+  if (!(await lstat(path).catch(unlessGone(undefined)))) {
+    return { kind: "none" };
+  }
+  const git = await readerOf(path);
+  const found = await looked(path, id, git);
+  if (!(found && (projectId || found.folders.length > 0))) {
     return { kind: "none" };
   }
   if (!projectId) {
-    return found.folders.length > 0
-      ? { kind: "kept", why: uiMocksWords.noProject(found.folders) }
-      : { kind: "none" };
+    return { kind: "kept", why: uiMocksWords.noProject(found.folders) };
   }
   const old = await oldGit(path);
   if (old) {
     return { kind: "kept", why: old };
   }
-  let outcome: UiMocksOutcome;
+  await excludeUiMocks(path);
+  const { commit, own } = await ran(await shell(), {
+    does: "snapshot",
+    folders: found.folders,
+    id,
+  });
+  return own && commit
+    ? { commit, key: await repoKeyOf(git, projectId) }
+    : { kind: "none" };
+};
+
+/** {@link saveUiMocks}, its files read by `shell`, in the tree's turn: whatever fails is why they are still here alone. */
+const saved = async (
+  tree: UiMocksTree,
+  shell: () => Promise<Shell>
+): Promise<UiMocksSaved> => {
+  let snapshot: Awaited<ReturnType<typeof snapshotted>>;
   try {
-    await excludeUiMocks(path);
-    outcome = await ran(await shell(), {
-      does: "snapshot",
-      folders: found.folders,
-      id,
-    });
+    snapshot = await snapshotted(tree, shell);
   } catch (error) {
     return { kind: "kept", why: uiMocksWords.unread(said(error)) };
   }
-  if (!(outcome.own && outcome.commit)) {
-    return { kind: "none" };
+  if ("kind" in snapshot) {
+    return snapshot;
   }
-  const key = await repoKeyOf(path, projectId);
+  const { commit, key } = snapshot;
   try {
-    await push({ id, path }, key, outcome.commit);
+    await push(tree, key, commit);
   } catch (error) {
     return {
       kind: "kept",
@@ -439,13 +499,22 @@ export const unsavedUiMocks = (
   tree: UiMocksTree
 ): Promise<{ folders: string[]; forGood: boolean; why: string } | undefined> =>
   trees.run(tree.id, async () => {
+    // The clone goes on the hub's word, asked now, not on what this agent
+    // remembers sending it.
+    pushed.delete(tree.id);
     const outcome = await saved(tree, async () => onHost(tree.path));
     if (outcome.kind !== "kept") {
       return;
     }
+    const forGood = !tree.projectId || (await oldGit(tree.path)) !== undefined;
     return {
-      folders: (await foldersIn(tree.path)).map((folder) => `${folder}/`),
-      forGood: !tree.projectId || (await oldGit(tree.path)) !== undefined,
+      // What a discard carries off as it lies: only one no later try saves.
+      folders: forGood
+        ? (await foldersIn(tree.path, await readerOf(tree.path))).map(
+            (folder) => `${folder}/`
+          )
+        : [],
+      forGood,
       why: outcome.why,
     };
   });
@@ -463,7 +532,8 @@ const given = async (
   { branch, from }: GivenFrom,
   shell: () => Promise<Shell>
 ): Promise<void> => {
-  const key = await repoKeyOf(path, projectId);
+  const git = await readerOf(path);
+  const key = await repoKeyOf(git, projectId);
   const { reach, snapshot, tip } = await onHub({ id, path }, key, {
     branch,
     ...(from ? { snapshotOf: from } : {}),
@@ -482,12 +552,12 @@ const given = async (
   }
   await excludeUiMocks(path);
   const [folders, head] = await Promise.all([
-    foldersIn(path),
-    says(path, ["rev-parse", "HEAD"]),
+    foldersIn(path, git),
+    git(["rev-parse", "--verify", "HEAD"]),
   ]);
   const { at } = await ran(await shell(), {
     again: from === id,
-    commit: head?.trim() ?? "HEAD",
+    commit: head ?? "HEAD",
     does: "check out",
     folders,
     id,
@@ -569,7 +639,8 @@ const toMerge = async (
   | { answer: UiMocksMerged }
   | { folders: string[]; key: UiMocksRepoKey; tip: string | null }
 > => {
-  const found = await looked(path, id);
+  const git = await readerOf(path);
+  const found = await looked(path, id, git);
   if (!projectId) {
     return {
       answer: found?.folders.length
@@ -577,7 +648,7 @@ const toMerge = async (
         : { kind: "none" },
     };
   }
-  const key = await repoKeyOf(path, projectId);
+  const key = await repoKeyOf(git, projectId);
   const { reach, tip } = await onHub({ id, path }, key, { branch });
   if (!(found || tip)) {
     return { answer: { kind: "none" } };
@@ -636,14 +707,12 @@ const checkoutId = (top: string): string =>
   );
 
 /** The branch of `origin` a checkout's code goes to: its branch's upstream, else the remote's default one. */
-const branchOf = async (top: string): Promise<string | undefined> => {
+const branchOf = async (git: Reader): Promise<string | undefined> => {
   const named = await Promise.all([
-    says(top, ["rev-parse", "--symbolic-full-name", "@{upstream}"]),
-    says(top, ["symbolic-ref", "refs/remotes/origin/HEAD"]),
+    git(["rev-parse", "--symbolic-full-name", "@{upstream}"], NOT_THERE),
+    git(["symbolic-ref", "refs/remotes/origin/HEAD"], NOT_THERE),
   ]);
-  return named
-    .map((ref) => REMOTE_BRANCH.exec(ref?.trim() ?? "")?.[1])
-    .find(Boolean);
+  return named.map((ref) => REMOTE_BRANCH.exec(ref ?? "")?.[1]).find(Boolean);
 };
 
 const REMOTE_BRANCH = /^refs\/remotes\/origin\/(?!HEAD$)(.+)$/u;
@@ -651,20 +720,21 @@ const REMOTE_BRANCH = /^refs\/remotes\/origin\/(?!HEAD$)(.+)$/u;
 /**
  * The commit of `branch` on `origin` the checkout's code is on already: its
  * HEAD is in the branch as fetched now, and it has changed no tracked file.
- * Undefined while its code is only here.
+ * Undefined while its code is only here, or `origin` does not answer.
  */
 const landedOn = async (
   top: string,
   branch: string,
-  git: Git
+  git: Reader
 ): Promise<string | undefined> => {
-  if (
-    (await says(top, ["status", "--porcelain", "--untracked-files=no"])) !== ""
-  ) {
+  if (await git(["status", "--porcelain", "--untracked-files=no"])) {
     return;
   }
+  const origin = await git(["remote", "get-url", "origin"]);
   const ref = `refs/remotes/origin/${branch}`;
-  const there = await git(
+  const fetched = await gitLive(
+    origin && isHubRemote(origin) ? hubGitEnv(origin) : hostEnvironment()
+  )(
     top,
     "fetch",
     "--quiet",
@@ -676,13 +746,11 @@ const landedOn = async (
     () => true,
     () => false
   );
-  if (!there) {
+  if (!fetched) {
     return;
   }
-  const holds = await says(top, ["merge-base", "--is-ancestor", "HEAD", ref]);
-  return holds === undefined
-    ? undefined
-    : (await says(top, ["rev-parse", ref]))?.trim();
+  const holds = await git(["merge-base", "--is-ancestor", "HEAD", ref], NO);
+  return holds === undefined ? undefined : await git(["rev-parse", ref]);
 };
 
 /** The mock files of the checkout at `top`, for whoever shows what it changed: its folders, and the line's commit its own are a change of; null for the first a project has. */
@@ -696,13 +764,14 @@ export const uiMocksHere = async (
   top: string
 ): Promise<UiMocksHere | undefined> => {
   const clone = await cloneHolding(top);
-  const found = await looked(top, clone?.id ?? checkoutId(top));
+  const git = await readerOf(top);
+  const found = await looked(top, clone?.id ?? checkoutId(top), git);
   if (!found) {
     return;
   }
   // Snapshots alone name a tree: the newest without is the line's.
   const base = found.at
-    ? await says(top, [
+    ? await git([
         "log",
         "-1",
         "--format=%H",
@@ -711,7 +780,7 @@ export const uiMocksHere = async (
         found.at,
       ])
     : undefined;
-  return { base: base?.trim() || null, folders: found.folders };
+  return { base: base || null, folders: found.folders };
 };
 
 /**
@@ -728,27 +797,24 @@ export const stepUiMocks = async ({
 }: UiMocksStep): Promise<UiMocksStepped> => {
   const nothing: UiMocksStepped = { landed: null, merged: { kind: "none" } };
   const top = await repoTop(path);
-  const branch = top ? await branchOf(top) : undefined;
-  if (!(top && branch)) {
+  if (!top) {
+    return nothing;
+  }
+  const git = await readerOf(top);
+  const [branch, head] = await Promise.all([
+    branchOf(git),
+    // Nothing on a branch with no commit yet.
+    git(["rev-parse", "--quiet", "--verify", "HEAD"], NO),
+  ]);
+  if (!(branch && head)) {
     return nothing;
   }
   const tree: UiMocksTree = { id: checkoutId(top), path: top, projectId };
-  const head = (await says(top, ["rev-parse", "HEAD"]))?.trim();
-  if (!head) {
-    return nothing;
-  }
   const here = await mergeUiMocks(tree, { branch, onto: head, place: true });
   if (here.kind !== "ready") {
     return { landed: null, merged: here };
   }
-  const origin = (await says(top, ["remote", "get-url", "origin"]))?.trim();
-  const code = await landedOn(
-    top,
-    branch,
-    gitLive(
-      origin && isHubRemote(origin) ? hubGitEnv(origin) : hostEnvironment()
-    )
-  );
+  const code = await landedOn(top, branch, git);
   if (!code) {
     return { landed: null, merged: here };
   }

@@ -37,10 +37,11 @@ import {
   uiMocksRepo,
 } from "@cawco/core/hub-repo";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
-import { runCaptured } from "@cawco/core/run-captured";
+import { runLive } from "@cawco/core/run-captured";
 import { SAFE_GIT_ENV, safeGitArgv } from "@cawco/core/safe-git";
 import { knowsNotControl } from "@cawco/core/session/controls";
 import { shellQuote } from "@cawco/core/shell-quote";
+import { secondsOf } from "@cawco/core/time";
 import {
   CODE_COMMIT,
   CONTROL_UI_MOCKS_MERGE,
@@ -54,6 +55,7 @@ import {
   uiMocksLine,
   uiMocksSnapshot,
 } from "@cawco/core/ui-mocks";
+import { gitWaitWords } from "@cawco/core/words/git-waits";
 import type { MachineCall } from "./machine-answers";
 
 /** Two changes to one mock file: the files, and git's words on each. */
@@ -118,11 +120,31 @@ export const createUiMocks = ({ call, gitRoot }: UiMocksDeps) => {
   /** One write to a repository's lines at a time. */
   const writing = makeKeyedLock<string>();
 
-  /** git in the bare repository `repo`, its exit and stdout. */
-  const tried = async (repo: string, args: readonly string[]) =>
-    await runCaptured(safeGitArgv(["-C", repo, ...args]), {
+  /** git in the bare repository `repo`, for as long as it works: its exit and what it wrote. One ended before it exited throws. */
+  const tried = async (repo: string, args: readonly string[]) => {
+    const ran = await runLive(safeGitArgv(["-C", repo, ...args]), {
       env: { ...process.env, ...SAFE_GIT_ENV, ...UI_MOCKS_AUTHOR },
     });
+    if (ran.kind === "unanswered") {
+      throw new Error(
+        `${gitWaitWords.gitQuiet(String(args[0]), secondsOf(ran.after))} in ${repo}`
+      );
+    }
+    if (ran.value.signalCode) {
+      throw new Error(
+        `git ${args[0]} was ended by ${ran.value.signalCode} in ${repo}`
+      );
+    }
+    return ran.value;
+  };
+  /** git's yes or no, its exit 0 or 1: any other is no answer, and throws. */
+  const asked = async (repo: string, ...args: string[]): Promise<boolean> => {
+    const { code, stderr } = await tried(repo, args);
+    if (code > 1) {
+      throw new Error(`git ${args[0]} failed in ${repo}: ${stderr.trim()}`);
+    }
+    return code === 0;
+  };
   /** {@link tried}'s stdout, trimmed; an exit but 0 throws git's words. */
   const git = async (repo: string, ...args: string[]): Promise<string> => {
     const { code, stderr, stdout } = await tried(repo, args);
@@ -132,23 +154,17 @@ export const createUiMocks = ({ call, gitRoot }: UiMocksDeps) => {
     return stdout.trim();
   };
   /** The commit `ref` is at; undefined when there is none. */
-  const at = async (repo: string, ref: string): Promise<string | undefined> => {
-    const read = await tried(repo, [
-      "rev-parse",
-      "--quiet",
-      "--verify",
-      `${ref}^{commit}`,
-    ]);
-    return read.code === 0 ? read.stdout.trim() : undefined;
-  };
+  const at = async (repo: string, ref: string): Promise<string | undefined> =>
+    (await asked(repo, "show-ref", "--quiet", "--verify", ref))
+      ? await git(repo, "rev-parse", "--verify", `${ref}^{commit}`)
+      : undefined;
   const isIn = async (
     repo: string,
     commit: string,
     line: string | undefined
   ): Promise<boolean> =>
     line !== undefined &&
-    (await tried(repo, ["merge-base", "--is-ancestor", commit, line])).code ===
-      0;
+    (await asked(repo, "merge-base", "--is-ancestor", commit, line));
   const treeOf = (repo: string, commit: string): Promise<string> =>
     git(repo, "rev-parse", `${commit}^{tree}`);
   const dropped = async (repo: string, ref: string): Promise<void> => {
@@ -159,7 +175,7 @@ export const createUiMocks = ({ call, gitRoot }: UiMocksDeps) => {
 
   /** The mock repositories of project `projectId`: none for one that keeps its mock files in git, or has none. */
   const reposOf = async (projectId: string): Promise<string[]> => {
-    const names = await readdir(gitRoot).catch(() => []);
+    const names = await readdir(gitRoot).catch(unlessGone<string[]>([]));
     return names
       .filter((name) => {
         const key = parseHubRepoSegment(name);
@@ -536,7 +552,7 @@ export const createUiMocks = ({ call, gitRoot }: UiMocksDeps) => {
         shared?.code === 0
           ? shared.stdout.trim()
           : await git(repo, "hash-object", "-t", "tree", "/dev/null");
-      return (await tried(repo, ["diff", "--quiet", from, commit])).code === 0
+      return (await asked(repo, "diff", "--quiet", from, commit))
         ? undefined
         : { from, to: commit };
     },

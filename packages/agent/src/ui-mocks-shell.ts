@@ -20,6 +20,13 @@
  * git writes the tree by `read-tree -m -u`, its own two-way checkout: only
  * the files that differ, none that changed since it was read, and those a
  * change dropped taken away.
+ *
+ * A read git fails ends the run. Taken for an empty answer, it would say
+ * that files are gone, that a tree has no change of its own, or that a line
+ * matches nothing, and each of those loses work. So no read stands at the
+ * head of a pipe or inside a test, where the shell passes over its exit:
+ * each is an assignment or a file, and one that may answer no says by which
+ * exit ({@link PRELUDE} `asked`).
  */
 import { shellQuote } from "@cawco/core/shell-quote";
 import {
@@ -102,7 +109,10 @@ const PRELUDE = [
   'w() ( export GIT_WORK_TREE="$top"; m "$@" )',
   "none=$(m hash-object -t tree /dev/null)",
   "head=$(git rev-parse --verify HEAD)",
-  `trailer() { m log -1 --format="%(trailers:key=$1,valueonly)" "$2" | head -n 1; }`,
+  // `asked <git command>`: its exit in `$no`, 0 or 1, git's yes and no; any other ends the run.
+  'asked() { no=0; "$@" || no=$?; if [ "$no" -gt 1 ]; then exit "$no"; fi; }',
+  // `$own` and `$on`: whose snapshot commit `$1` is, none for a line's own, and the code commit it stands on.
+  `read_commit() { own=$(m log -1 --format='%(trailers:key=${SNAPSHOT_OF},valueonly,separator=%x20)' "$1"); on=$(m log -1 --format='%(trailers:key=${CODE_COMMIT},valueonly,separator=%x20)' "$1"); }`,
   `tree_of() { if [ -n "$1" ]; then m rev-parse "$1^{tree}"; else echo "$none"; fi; }`,
 ];
 
@@ -127,40 +137,55 @@ const COMMIT = [
  * would keep its name and none of its files.
  */
 const SNAPSHOT = [
+  // `tracked <path>`: whether the project's git tracks anything there, in `$is`.
+  'tracked() { git --literal-pathspecs ls-files -- "$1" > "$d/is"; is=; if [ -s "$d/is" ]; then is=1; fi; }',
   "snapshot() {",
-  '  : > "$d/held"; : > "$d/files"; : > "$d/gone"',
-  `  if [ -n "$at" ]; then m ls-tree -r --name-only "$at" | sed -n 's#^\\(\\(.*/\\)\\{0,1\\}${UI_MOCKS_DIR.replaceAll(".", "\\.")}\\)/.*$#\\1#p' | sort -u > "$d/held"; fi`,
+  '  : > "$d/had"; : > "$d/files"; : > "$d/gone"; : > "$d/kept"',
+  '  if [ -n "$at" ]; then m ls-tree -r --name-only "$at" > "$d/had"; fi',
+  `  sed -n 's#^\\(\\(.*/\\)\\{0,1\\}${UI_MOCKS_DIR.replaceAll(".", "\\.")}\\)/.*$#\\1#p' "$d/had" | sort -u > "$d/held"`,
   `  { for f in "$@"; do printf '%s\\n' "$f"; done; cat "$d/held"; } | sort -u > "$d/folders"`,
   "  while IFS= read -r f; do",
   '    if [ -e "$f" ]; then',
-  '      if grep -qxF -- "$f" "$d/held" || [ -z "$(git --literal-pathspecs ls-files -- "$f" | head -n 1)" ]; then',
+  '      tracked "$f"',
+  '      if [ -z "$is" ] || grep -qxF -- "$f" "$d/held"; then',
   '        git --literal-pathspecs ls-files -z --others -- "$f" >> "$d/files"',
   "      fi",
-  `    elif r=\${f%${UI_MOCKS_DIR}}; [ -z "$r" ] || [ -n "$(git --literal-pathspecs ls-files -- "$r" | head -n 1)" ]; then`,
-  `      printf '%s\\n' "$f" >> "$d/gone"`,
+  "    else",
+  // Its toolchain root, the repository's own or one it tracks files in.
+  `      r=\${f%${UI_MOCKS_DIR}}; is=1; if [ -n "$r" ]; then tracked "$r"; fi`,
+  `      if [ -n "$is" ]; then printf '%s\\n' "$f" >> "$d/gone"; m ls-tree -r -z "$at" -- "$f/" >> "$d/kept"; fi`,
   "    fi",
   '  done < "$d/folders"',
   '  rm -f "$index"; m read-tree --empty',
   '  if [ -s "$d/files" ]; then w -c advice.addEmbeddedRepo=false --literal-pathspecs add --force --pathspec-from-file="$d/files" --pathspec-file-nul; fi',
-  `  if m ls-files --stage | grep -q '^160000 '; then echo "a git repository is inside the folder of mock files" >&2; exit 1; fi`,
-  '  while IFS= read -r f; do m ls-tree -r -z "$at" -- "$f/" | m update-index -z --index-info; done < "$d/gone"',
+  '  m ls-files --stage > "$d/staged"',
+  `  if grep -q '^160000 ' "$d/staged"; then echo "a git repository is inside the folder of mock files" >&2; exit 1; fi`,
+  '  m update-index -z --index-info < "$d/kept"',
   "  tree=$(m write-tree)",
-  '  while IFS= read -r f; do m --literal-pathspecs ls-files -z -- "$f" | w checkout-index --quiet --force -z --stdin; done < "$d/gone"',
-  '  if [ "$tree" = "$(tree_of "$at")" ]; then',
-  `    if [ -z "$at" ] || [ -z "$(trailer ${SNAPSHOT_OF} "$at")" ] || [ "$(trailer ${CODE_COMMIT} "$at")" = "$head" ]; then return 0; fi`,
-  "  fi",
+  "  while IFS= read -r f; do",
+  '    m --literal-pathspecs ls-files -z -- "$f" > "$d/back"; w checkout-index --quiet --force -z --stdin < "$d/back"',
+  '  done < "$d/gone"',
+  '  had=$(tree_of "$at"); own=; on=; if [ -n "$at" ]; then read_commit "$at"; fi',
+  '  if [ "$tree" = "$had" ] && { [ -z "$own" ] || [ "$on" = "$head" ]; }; then return 0; fi',
   '  commit "$tree" "The mock files as they stood" $at',
-  '  stand_at "$made"',
+  '  stand_at "$made"; own=$id; on=$head',
   "}",
 ];
 
-/** `find_line <tip> <commit>`: the newest commit from `tip` down its first parents whose code commit is `commit` or an ancestor of it. A line that can't be read ends the run: read as one that matches nothing, a landing would replace it. */
+/**
+ * `find_line <tip> <commit>`: in `$found`, the newest commit from `tip` down
+ * its first parents whose code commit is `commit` or an ancestor of it. A
+ * code commit this repository does not have is no ancestor of one it has.
+ */
 const FIND = [
   "find_line() {",
-  '  if [ -z "$1" ]; then return 0; fi',
-  `  git log --first-parent --format='%H %(trailers:key=${CODE_COMMIT},valueonly,separator=%x20)' "$1" > "$d/line" || exit 1`,
-  "  while read -r c on; do",
-  '    if [ -n "$on" ] && git merge-base --is-ancestor "$on" "$2" 2>/dev/null; then echo "$c"; break; fi',
+  '  found=; if [ -z "$1" ]; then return 0; fi',
+  `  m log --first-parent --format='%H %(trailers:key=${CODE_COMMIT},valueonly,separator=%x20)' "$1" > "$d/line"`,
+  "  while read -r c code; do",
+  '    if [ -z "$code" ]; then continue; fi',
+  '    asked git cat-file -e "$code"; if [ "$no" = 1 ]; then continue; fi',
+  '    asked git merge-base --is-ancestor "$code" "$2"',
+  '    if [ "$no" = 0 ]; then found=$c; break; fi',
   '  done < "$d/line"',
   "}",
 ];
@@ -181,7 +206,8 @@ const PLACE = [
   '  old=$(less "$old"); new=$(less "$new")',
   '  rm -f "$index"; m read-tree "$old"; w update-index -q --refresh || :',
   // git takes an ignored file in the way for one nobody misses.
-  `  m diff-tree -r -z --diff-filter=A --name-only "$old" "$new" | perl -0ne 'chomp; if (-e $_ || -l $_) { print STDERR "$_ was written meanwhile\n"; exit 1 }' || exit ${WRITTEN_MEANWHILE}`,
+  '  m diff-tree -r -z --diff-filter=A --name-only "$old" "$new" > "$d/new"',
+  `  perl -0ne 'chomp; if (-e $_ || -l $_) { print STDERR "$_ was written meanwhile\n"; exit 1 }' "$d/new" || exit ${WRITTEN_MEANWHILE}`,
   `  w read-tree -m -u "$old" "$new" || exit ${WRITTEN_MEANWHILE}`,
   "}",
 ];
@@ -207,15 +233,16 @@ const GIVEN = [
  */
 const MERGE = [
   "merge() {",
-  `  if [ -z "$at" ] || [ -z "$(trailer ${SNAPSHOT_OF} "$at")" ]; then given "$1"; return 0; fi`,
+  // `$own` as {@link SNAPSHOT} left it.
+  '  if [ -z "$own" ]; then given "$1"; return 0; fi',
   '  made=$at; if [ -z "$1" ]; then return 0; fi',
-  '  if m merge-base --is-ancestor "$1" "$at"; then return 0; fi',
-  '  if m merge-base --is-ancestor "$at" "$1"; then given "$1"; return 0; fi',
+  '  asked m merge-base --is-ancestor "$1" "$at"; if [ "$no" = 0 ]; then return 0; fi',
+  '  asked m merge-base --is-ancestor "$at" "$1"; if [ "$no" = 0 ]; then given "$1"; return 0; fi',
   `  m update-ref refs/heads/${LANDED} "$1"; m update-ref refs/heads/${YOURS} "$at"`,
-  `  if m merge-tree --write-tree --name-only --allow-unrelated-histories ${LANDED} ${YOURS} > "$d/merged"; then met=; else met=$?; fi`,
-  '  if [ -n "$met" ] && [ "$met" != 1 ]; then exit 1; fi',
+  // Its exit is 1 for two changes that met.
+  `  asked m merge-tree --write-tree --name-only --allow-unrelated-histories ${LANDED} ${YOURS} > "$d/merged"; met=$no`,
   '  commit "$(head -n 1 "$d/merged")" "The mock files, with what landed since" "$at" "$1"',
-  '  if [ -z "$met" ]; then if [ -n "$put" ]; then place "$made"; stand_at "$made"; fi; return 0; fi',
+  '  if [ "$met" = 0 ]; then if [ -n "$put" ]; then place "$made"; stand_at "$made"; fi; return 0; fi',
   `  git update-ref "$landed_ref" "$1"; git update-ref "$yours_ref" "$at"`,
   '  place "$made"; stand_at "$made"',
   // The files up to the empty line, then git's words on each.
@@ -224,11 +251,13 @@ const MERGE = [
   "}",
   // A conflict still open: the files whose two versions stand in them yet.
   "unsettled() {",
-  '  if ! git rev-parse --quiet --verify "$landed_ref" >/dev/null; then return 0; fi',
+  '  asked git show-ref --quiet --verify "$landed_ref"; if [ "$no" = 1 ]; then return 0; fi',
   '  : > "$d/files"',
-  `  { m grep -l -I -e '^<<<<<<< ${LANDED}$' "$at" || :; } | sed "s/^$at://" | while IFS= read -r f; do`,
-  `    if m cat-file blob "$at:$f" | grep -q '^>>>>>>> ${YOURS}$'; then printf '%s\\n' "$f" >> "$d/files"; fi`,
-  "  done",
+  `  asked m grep -l -I -e '^<<<<<<< ${LANDED}$' "$at" > "$d/marked"`,
+  `  sed "s/^$at://" "$d/marked" > "$d/names"`,
+  "  while IFS= read -r f; do",
+  `    m cat-file blob "$at:$f" > "$d/blob"; if grep -q '^>>>>>>> ${YOURS}$' "$d/blob"; then printf '%s\\n' "$f" >> "$d/files"; fi`,
+  '  done < "$d/names"',
   `  if [ -s "$d/files" ]; then conflict=1; sed 's/$/ still holds both versions/' "$d/files" > "$d/said"; return 0; fi`,
   `  git update-ref -d "$landed_ref"; git update-ref -d "$yours_ref"`,
   "}",
@@ -237,8 +266,9 @@ const MERGE = [
 /** The lines {@link readOutcome} reads: what the tree stands at, the outcome, the line's commit and whether it changes it, then a conflict's files and words. */
 const SAY = [
   "say() {",
-  "  own=",
-  `  if [ -n "$made" ] && [ -n "$(trailer ${SNAPSHOT_OF} "$made")" ] && { [ -n "$alone" ] || [ "$(tree_of "$made")" != "$(tree_of "$line")" ]; }; then own=1; fi`,
+  '  own=; if [ -n "$made" ]; then read_commit "$made"; fi',
+  '  was=$(tree_of "$line"); is=$(tree_of "$made")',
+  '  if [ -z "$alone" ] && [ "$is" = "$was" ]; then own=; fi',
   `  printf 'at %s\\ncommit %s\\nline %s\\nown %s\\n' "$at" "$made" "$line" "$own"`,
   `  if [ -n "$conflict" ]; then sed 's/^/file /' "$d/files"; sed 's/^/said /' "$d/said"; fi`,
   "}",
@@ -253,9 +283,9 @@ const steps = (run: UiMocksRun): string[] => {
       return [
         `snapshot ${folders}`,
         run.again
-          ? `line=${word(run.snapshot)}`
-          : `line=$(find_line ${word(run.snapshot)} ${word(run.commit)})`,
-        `if [ -z "$line" ]; then line=$(find_line "$tip" ${word(run.commit)}); fi`,
+          ? `found=${word(run.snapshot)}`
+          : `find_line ${word(run.snapshot)} ${word(run.commit)}`,
+        `if [ -z "$found" ]; then find_line "$tip" ${word(run.commit)}; fi; line=$found`,
         "put=1",
         'merge "$line"',
       ];
@@ -263,7 +293,7 @@ const steps = (run: UiMocksRun): string[] => {
       return [
         `snapshot ${folders}`,
         "unsettled",
-        `line=$(find_line "$tip" ${word(run.onto)})`,
+        `find_line "$tip" ${word(run.onto)}; line=$found`,
         `put=${run.place ? "1" : ""}`,
         'if [ -z "$conflict" ]; then merge "$line"; fi',
       ];
@@ -281,7 +311,7 @@ export const uiMocksScript = (run: UiMocksRun): string =>
     `landed_ref=${shellQuote(sideRef("landed", run.id))}`,
     `yours_ref=${shellQuote(sideRef("yours", run.id))}`,
     ...PRELUDE,
-    'at=$(git rev-parse --quiet --verify "$at_ref" || :)',
+    'asked git show-ref --quiet --verify "$at_ref"; at=; if [ "$no" = 0 ]; then at=$(git rev-parse --verify "$at_ref"); fi',
     `tip=${shellQuote(run.does === "snapshot" ? "" : (run.tip ?? ""))}`,
     "line=; made=; put=; conflict=; alone=",
     ...COMMIT,
