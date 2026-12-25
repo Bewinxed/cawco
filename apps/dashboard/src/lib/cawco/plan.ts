@@ -1,9 +1,10 @@
 /**
  * A session's plan, client side (shapes and rules in core plan.ts): the hub
- * sends each follower a `plan.snapshot` when it subscribes, then
- * `plan.delta`s, RFC 6902 patches applied in sequence. A delta for anything
- * but the revision held is a gap: nothing is applied, and the hub is asked
- * for the plan whole (`plan.resync`), once per gap.
+ * sends each follower a `plan.snapshot` when it subscribes the session or
+ * names it in `plan.follow`, then `plan.delta`s, RFC 6902 patches applied in
+ * sequence. A delta for anything but the revision held is a gap: nothing is
+ * applied, and the hub is asked for the plan whole (`plan.resync`), once per
+ * gap.
  */
 import {
   type PlanStepStatus,
@@ -30,18 +31,30 @@ const gap = (instanceId: string, resync: (instanceId: string) => void) => {
   }
 };
 
+/** What a plan frame is read against: what this page follows, and the socket. */
+interface PlanPort {
+  /** Whether this page follows the session's plan, with its stream or alone. */
+  follows: (instanceId: string) => boolean;
+  /** Puts a `plan.resync` on the socket. */
+  resync: (instanceId: string) => void;
+}
+
 /**
  * Takes one socket message if it is a plan frame, and says so. `plans` is
- * the store's map, by session; `resync` puts a `plan.resync` on the socket.
+ * the store's map, by session. A frame of a session let go while it was on
+ * its way is dropped: kept, it would stand as a plan nothing keeps current.
  */
 export function handlePlanMessage(
   plans: Record<string, HeldPlan>,
   message: StreamServerMessage,
-  resync: (instanceId: string) => void
+  { follows, resync }: PlanPort
 ): boolean {
   if (message.type === "plan.snapshot") {
     const { type: _type, instanceId, rev, ...plan } = message;
     asked.delete(instanceId);
+    if (!follows(instanceId)) {
+      return true;
+    }
     plans[instanceId] = { rev, plan };
     return true;
   }
@@ -49,6 +62,9 @@ export function handlePlanMessage(
     return false;
   }
   const { instanceId, rev, patch } = message;
+  if (!follows(instanceId)) {
+    return true;
+  }
   const held = plans[instanceId];
   if (held && rev <= held.rev) {
     return true;

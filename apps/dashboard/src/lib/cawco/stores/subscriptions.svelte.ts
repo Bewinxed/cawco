@@ -1,7 +1,8 @@
 /**
  * What this page follows (follows.svelte.ts), applied on the socket: a
  * session no longer followed has its stream forgotten, and one followed and
- * held is read again, its page subscribing it.
+ * held is read again, its page subscribing it. The sessions whose plan alone
+ * something reads go to the hub as one set (`plan.follow`).
  */
 
 import { detach } from "@cawco/core/detach";
@@ -15,11 +16,13 @@ import {
 } from "../stream";
 import {
   peek,
+  planReaders,
   subscriptionIds,
   watchedDelegates,
   watchedIds,
 } from "./follows.svelte";
 import { streamHost, streamState } from "./ledger.svelte";
+import { plansState } from "./plans.svelte";
 import { hydrate, session, sessionsState } from "./sessions.svelte";
 import { pageReads, readTranscript } from "./transcript-reads.svelte";
 import { loadWorkItems } from "./work-items.svelte";
@@ -54,7 +57,7 @@ export function syncSubscriptions(): void {
   }
   lastSubscriptionKey = key;
   untrack(() => {
-    forgetUnwatched(streamState, streamHost, watchedIds());
+    dropPlans(forgetUnwatched(streamState, streamHost, watchedIds()));
     followHeld(ids, "follow");
   });
 }
@@ -190,6 +193,88 @@ export function unwatchDelegate(instanceId: string): void {
 export function rereadFollowed(): void {
   const ids = subscriptionIds().sort();
   lastSubscriptionKey = ids.join("\u0000");
-  forgetUnwatched(streamState, streamHost, watchedIds());
+  dropPlans(forgetUnwatched(streamState, streamHost, watchedIds()));
   followHeld(ids, "reconnect");
+}
+
+/** Whether this page follows a session's plan: with its stream, or alone. */
+export const followsPlan = (instanceId: string): boolean =>
+  planReaders.has(instanceId) || instanceId in streamState.cursors;
+
+/** The plans of sessions just let go, dropped where nothing follows them any more. */
+function dropPlans(letGo: string[]): void {
+  for (const id of letGo) {
+    if (!followsPlan(id)) {
+      delete plansState.plans[id];
+    }
+  }
+}
+
+/** The set the hub was last told, or would have been had the socket been open: a new socket is told it whole. */
+let planSet = new Set<string>();
+let planSyncAsked = false;
+
+/** Tells the hub the whole set of sessions whose plan alone this page follows. */
+function sendPlanSet(): void {
+  streamHost.sendToHub({ type: "plan.follow", instanceIds: [...planSet] });
+}
+
+/** The readers' set, applied where it changed: a plan nothing reads is dropped, and the hub told. */
+function syncPlans(): void {
+  planSyncAsked = false;
+  const before = planSet;
+  planSet = new Set(planReaders.keys());
+  if (before.symmetricDifference(planSet).size === 0) {
+    return;
+  }
+  dropPlans([...before.difference(planSet)]);
+  sendPlanSet();
+}
+
+/**
+ * Applied once this task's takes and releases are all in: a list drawn, or an
+ * effect run again over nearly the same sessions, is one message, and a
+ * session let go and taken again in it keeps its plan.
+ */
+function askPlanSync(): void {
+  if (!planSyncAsked) {
+    planSyncAsked = true;
+    queueMicrotask(syncPlans);
+  }
+}
+
+/**
+ * One more reader of these sessions' plans, none of their streams needed: each
+ * plan arrives in `plansStore.planOf` and is kept live while any reader
+ * remains, across reconnects. A session the hub keeps no more (ended for good,
+ * its machine removed) is answered with none. Returns the release, so an effect
+ * is `$effect(() => followPlans(ids))`.
+ * @public Ahead of its users: the overview's screens, which follow the plans of
+ * conversations and delegates no tab holds open.
+ */
+export function followPlans(instanceIds: readonly string[]): () => void {
+  const ids = new Set(instanceIds);
+  for (const id of ids) {
+    planReaders.set(id, (planReaders.get(id) ?? 0) + 1);
+  }
+  askPlanSync();
+  return () => {
+    for (const id of ids) {
+      const left = (planReaders.get(id) ?? 0) - 1;
+      if (left > 0) {
+        planReaders.set(id, left);
+      } else {
+        planReaders.delete(id);
+      }
+    }
+    ids.clear();
+    askPlanSync();
+  };
+}
+
+/** A new connection: its hub follows no plan for it yet, and is told the set whole. */
+export function refollowPlans(): void {
+  if (planSet.size > 0) {
+    sendPlanSet();
+  }
 }

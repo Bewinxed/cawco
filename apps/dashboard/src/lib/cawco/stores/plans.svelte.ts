@@ -1,4 +1,8 @@
-/** Each followed session's plan, as the hub's plan messages keep it (plan.ts). */
+/**
+ * Each followed session's plan, as the hub's plan messages keep it (plan.ts):
+ * held while the page follows the session's stream or its plan alone, and gone
+ * once it follows neither (subscriptions.svelte.ts `dropPlans`).
+ */
 
 import type { SessionPlan } from "@cawco/core/plan";
 import type { HeldPlan } from "../plan";

@@ -329,19 +329,19 @@ export function subscribeSession(
  * that adopts its page ({@link adoptPage}): the pane, peek or card that shows
  * it is what reads it, and a reconnect reads it again. `sessionIds` is every
  * session anything on this socket shows, so one is let go only when nothing
- * shows it.
+ * shows it. Returns the sessions let go.
  */
 export function forgetUnwatched(
   state: StreamState,
   host: StreamHost,
   sessionIds: string[]
-): void {
+): string[] {
   const wanted = new Set(sessionIds);
-  for (const sessionId of Object.keys(state.cursors)) {
-    if (!wanted.has(sessionId)) {
-      letGo(state, host, sessionId);
-    }
+  const unwatched = Object.keys(state.cursors).filter((id) => !wanted.has(id));
+  for (const sessionId of unwatched) {
+    letGo(state, host, sessionId);
   }
+  return unwatched;
 }
 
 /**

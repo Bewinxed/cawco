@@ -1,6 +1,7 @@
 /**
  * What this page follows: the sessions the workspace's tabs hold open, the
- * session the board peeks, and the delegates something on screen reads live.
+ * session the board peeks, the delegates something on screen reads live, and
+ * the sessions whose plan alone something on screen reads.
  * The workspace says what its tabs follow ({@link followTabs}); this store
  * never reads the workspace itself.
  */
@@ -67,6 +68,13 @@ export const peek = $state<{
  * stops the frames an expanded card is still reading.
  */
 export const watchedDelegates = new Map<string, number>();
+
+/**
+ * Sessions whose plan alone something on screen reads, counted by reader
+ * (subscriptions.svelte.ts `followPlans`): their transcripts are not read and
+ * their streams are not followed, so none is in {@link watchedIds}.
+ */
+export const planReaders = new Map<string, number>();
 
 /**
  * A session is "open" when a tab the workspace holds or the peek pane is

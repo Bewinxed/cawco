@@ -115,7 +115,12 @@ import {
   trackWorking,
 } from "./stores/sessions.svelte";
 import { takeStored } from "./stores/stored.svelte";
-import { readFollowedNow, rereadFollowed } from "./stores/subscriptions.svelte";
+import {
+  followsPlan,
+  readFollowedNow,
+  refollowPlans,
+  rereadFollowed,
+} from "./stores/subscriptions.svelte";
 import { takeTailnet } from "./stores/tailnet.svelte";
 import {
   forgetSuggestions,
@@ -477,9 +482,11 @@ function takeHubMessage(raw: unknown): void {
       sweepOnTraffic();
       return;
     }
-    handlePlanMessage(plansState.plans, message, (instanceId) =>
-      streamHost.sendToHub({ type: "plan.resync", instanceId })
-    );
+    handlePlanMessage(plansState.plans, message, {
+      follows: followsPlan,
+      resync: (instanceId) =>
+        streamHost.sendToHub({ type: "plan.resync", instanceId }),
+    });
     return;
   }
   const envelope = message;
@@ -599,6 +606,7 @@ export function startClient(): () => void {
       readFleet,
       () => detach(readInstalls(), "readInstalls"),
       rereadFollowed,
+      refollowPlans,
       () => {
         if (connectionCount() > 1) {
           rereadTrays();
