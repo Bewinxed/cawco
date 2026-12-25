@@ -2933,6 +2933,21 @@ export const deleteFolderFile = async (
 };
 
 /**
+ * The file at `source` gone, now that what it held is written at `target`.
+ * Where the disk takes the two names for one file, as APFS takes `Notes.md`
+ * and `notes.md`, that file is called `target` instead: a write puts a file of
+ * its own there, so two that are one here are one by their names alone.
+ */
+const leaveFor = async (source: string, target: string): Promise<void> => {
+  const [from, to] = await Promise.all(
+    [source, target].map((at) => lstat(at, { bigint: true }))
+  );
+  await (from?.dev === to?.dev && from?.ino === to?.ino
+    ? rename(source, target)
+    : unlink(source));
+};
+
+/**
  * Moves one file to another path (its folders made as needed, the old ones
  * pruned) and commits both sides as one change; with `content`, the file
  * lands with that text instead of its own, in the same commit. A file
@@ -2995,7 +3010,7 @@ export const moveFolderFile = async (
         // Moved onto itself, it is written where it is.
         if (from !== to) {
           before.set(source, bytes);
-          await unlink(source);
+          await leaveFor(source, join(root, to));
         }
         const done = await commitPaths(
           root,
