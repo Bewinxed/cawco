@@ -37,7 +37,7 @@ import {
   type Stats,
   statSync,
 } from "node:fs";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HarnessKind } from "./harness/kinds";
 
@@ -274,15 +274,21 @@ const MISSING = new Set(["ENOENT", "ENOTDIR"]);
 /** For a deny entry, also a component this process may not look up. */
 const UNREADABLE = new Set([...MISSING, "EPERM", "EACCES"]);
 
+/** A path with a `..` of its own. */
+const CLIMBS = /(?:^|\/)\.\.(?:\/|$)/u;
+
 /**
- * `path` as one lookup of the kernel's, which follows each link in order and
- * climbs a `..` from where the link points, as {@link resolve}'s walk does a
- * component at a time; undefined when a component does not resolve, for the
- * walk to find which and why. A policy resolves a hundred-odd paths for each
+ * `path` as one lookup, which follows each link in order as {@link resolve}'s
+ * walk does a component at a time; undefined for one that climbs, whose `..`
+ * `realpathSync` takes off the text before it looks (Bun 1.4.5), and when a
+ * component does not resolve, for the walk to find which and why. A policy resolves a hundred-odd paths for each
  * workspace each look (agent boundary/looks.ts), and walking every one took
  * three system calls a component.
  */
 const resolvedWhole = (path: string): string | undefined => {
+  if (CLIMBS.test(path)) {
+    return;
+  }
   try {
     return realpathSync(path);
   } catch (error) {
@@ -859,10 +865,19 @@ const strings = (value: unknown): string[] => {
     : [];
 };
 
+/** What a browser shows a page's source by, before the page's own URL. */
+const VIEW_SOURCE = /^\s*view-source:/iu;
+
+/** The file `url` names, as a browser reads it (its scheme in any case, space around it dropped); none for a URL of anything else. */
+const fileOfUrl = (url: string): string[] => {
+  const parsed = URL.parse(url.replace(VIEW_SOURCE, ""));
+  return parsed?.protocol === "file:" ? [fileURLToPath(parsed)] : [];
+};
+
 /**
  * Every path an argument of a tool in no table names, at any depth: each
  * value of a parameter named as a path ({@link PATH_KEY}, {@link
- * PATH_PARAMS}), and each `file://` value of one named as a URL. A server
+ * PATH_PARAMS}), and each `file:` value of one named as a URL. A server
  * whose schemas are not known here is judged by its arguments' names, so a
  * path it is handed never escapes the policy.
  */
@@ -882,11 +897,7 @@ const argumentPaths = (input: unknown): string[] => {
       if (PATH_KEY.test(key) || PATH_PARAMS.has(key)) {
         found.push(...strings(field));
       } else if (URL_KEY.test(key)) {
-        found.push(
-          ...strings(field)
-            .filter((url) => url.startsWith("file:"))
-            .map((url) => fileURLToPath(url))
-        );
+        found.push(...strings(field).flatMap(fileOfUrl));
       }
       walk(field);
     }
@@ -895,18 +906,42 @@ const argumentPaths = (input: unknown): string[] => {
   return found;
 };
 
-/** OpenCode's patch headers: each file a patch adds, deletes, updates or moves to (packages/opencode/src/patch). */
+/** A patch's file headers, as OpenCode 2.6.7 (its util/src/patch.ts) and Codex 0.180.0 (its apply-patch/src/streaming_parser.rs) read them: each file it adds, deletes, updates or moves to. */
 const PATCH_HEADER =
-  /^\*\*\* (?:Add File|Delete File|Update File|Move to):(.*)$/u;
+  /^\*\*\* (?:Add File|Delete File|Update File|Move to):(.*)$/su;
+const UPDATE_HEADER = "*** Update File:";
+const MOVE_HEADER = "*** Move to:";
+/** What JavaScript's `trim` and Rust's take off a line's start, together. */
+const LEADING_SPACE = /^[\s\u0085]+/u;
+const TRAILING_SPACE = /[\s\u0085]+$/u;
 
-const patchPaths = (text: string): string[] =>
-  text
-    .replace(/\r\n?/gu, "\n")
+/**
+ * The files a patch names. Both agents split it at `\n` alone, so any other
+ * line break is part of a name, and take a header with space before it, but
+ * for one in an update's body, where a line that starts with a space is the
+ * file's own text. OpenCode trims the name; Codex keeps the space before it,
+ * which makes `  /a` a path relative to its folder. Both are named.
+ */
+const patchPaths = (text: string): string[] => {
+  let updating = false;
+  return text
+    .trim()
     .split("\n")
     .flatMap((line) => {
-      const path = PATCH_HEADER.exec(line)?.[1]?.trim();
-      return path ? [path] : [];
+      const ended = line.replace(TRAILING_SPACE, "");
+      const header = updating ? ended : ended.replace(LEADING_SPACE, "");
+      const named = PATCH_HEADER.exec(header)?.[1];
+      if (named === undefined) {
+        return [];
+      }
+      // A move is part of its update, whose body goes on after it.
+      updating =
+        header.startsWith(UPDATE_HEADER) ||
+        (updating && header.startsWith(MOVE_HEADER));
+      const written = named.startsWith(" ") ? named.slice(1) : named;
+      return written.trim() === "" ? [] : [written];
     });
+};
 
 /** A glob pattern's part before its first wildcard, as a path; `.` when it starts with one. */
 const globRoot = (pattern: string): string => {
@@ -929,7 +964,7 @@ const WILDCARD = /[*?[\]{}]/u;
 
 /**
  * `~` and `~/…` name the home dir, as several tools expand them. Joined as
- * written, as {@link against} joins.
+ * written, never normalised.
  */
 const expandHome = (path: string, home: string): string => {
   if (path === "~") {
@@ -938,59 +973,94 @@ const expandHome = (path: string, home: string): string => {
   return path.startsWith("~/") ? `${home}/${path.slice(2)}` : path;
 };
 
-/** The spaces pi takes for a plain one (its tools/path-utils.js `UNICODE_SPACES`). */
+/** The spaces an agent takes for a plain one (pi's tools/path-utils.js `UNICODE_SPACES`). */
 const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/gu;
-/** The space macOS writes before AM or PM in a screenshot's name. */
-const BEFORE_MERIDIEM = / (AM|PM)\./giu;
+/** The space before AM or PM in a screenshot's name, which macOS writes as U+202F. */
+const BEFORE_MERIDIEM = /[ \u202F](AM|PM)\./giu;
+const FILE_URL = /^file:\/\//iu;
 
-/**
- * `path` and the spellings of it pi's tools try where nothing is at it as
- * written (1.11.0's tools/path-utils.js `readCandidates`).
- */
-const piSpellings = (path: string): string[] => [
-  ...new Set(
-    [path, path.replace(UNICODE_SPACES, " ")].flatMap((one) => {
-      const decomposed = one.normalize("NFD");
-      return [
-        one,
-        one.replace(BEFORE_MERIDIEM, "\u202F$1."),
-        decomposed,
-        one.replaceAll("'", "\u2019"),
-        decomposed.replaceAll("'", "\u2019"),
-      ];
-    })
-  ),
-];
-
-/** The spellings of a path a harness's file tools try besides it as written; a harness not here tries none. */
-const SPELLINGS: Partial<
-  Record<HarnessKind, (path: string) => readonly string[]>
-> = { pi: piSpellings };
-
-/**
- * Every path a file tool of `harness` may take `path` for. A `file://` URL
- * is the path it names (pi's utils/paths.js `normalizePath`), and each
- * spelling the harness tries is judged whether or not anything is there
- * now, since a command may make it a link.
- */
-const spellings = (harness: HarnessKind, path: string): readonly string[] => {
-  const named = path.startsWith("file://") ? fileURLToPath(path) : path;
-  return SPELLINGS[harness]?.(named) ?? [named];
+/** `path` with its last name in the plain spelling OpenCode's `read` matches the folder's names by (2.6.7's tool/plugin/read.ts `canonical`). */
+const plainlyNamed = (path: string): string => {
+  const at = path.lastIndexOf("/") + 1;
+  return (
+    path.slice(0, at) +
+    path
+      .slice(at)
+      .normalize("NFC")
+      .replace(/[\u00A0\u202F]/gu, " ")
+      .replace(/[\u2018\u2019]/gu, "'")
+  );
 };
 
 /**
- * `path` against each base it may be resolved from. Joined as written, never
- * normalised: {@link resolveReal} climbs each `..` from where a link points.
+ * `path` and every spelling of it an agent tries, where nothing is at it as
+ * written: pi (1.11.0's tools/path-utils.js `forms`), OpenCode ({@link
+ * plainlyNamed}) and Claude Code, which swaps the space of a screenshot's name.
  */
+const spellings = (path: string): string[] =>
+  [path, path.replace(UNICODE_SPACES, " ")].flatMap((one) => {
+    const decomposed = one.normalize("NFD");
+    return [
+      one,
+      one.replace(BEFORE_MERIDIEM, "\u202F$1."),
+      one.replace(BEFORE_MERIDIEM, " $1."),
+      decomposed,
+      one.replaceAll("'", "\u2019"),
+      decomposed.replaceAll("'", "\u2019"),
+      plainlyNamed(one),
+    ];
+  });
+
+/**
+ * Every path an agent's tool may open for `path`, from `bases`, whatever is
+ * there now, since a command may make any of them a link before the tool
+ * looks. Read from each agent's own source, on 2026-12-25:
+ *
+ * - Claude Code (2.1.327 and 2.1.358) trims it, expands `~` and makes it
+ *   NFC. It hands its hook the path a file tool opens, but the one `Grep` and
+ *   `Glob` search as the model wrote it.
+ * - OpenCode (2.6.7's file-access.ts `resolvePath`) and pi (1.11.0's
+ *   utils/paths.js) expand `~`; pi reads a `file://` URL as the file it names.
+ * - Codex (0.180.0's utils/path-uri `join`) expands neither.
+ * - Antigravity says nothing of how it reads one.
+ *
+ * Each of them takes `..` off the text (`link/../a` is `a`), where the system
+ * climbs from where the link leads, as a tool that hands it the text whole
+ * would: the path as written is judged that way too ({@link resolveReal}).
+ * They are judged alike, by every reading any of them makes: a reading too
+ * many refuses at most a path that leads out of the workspace, and one too
+ * few opens a file nobody judged.
+ */
+export const placed = (
+  path: string,
+  bases: readonly string[],
+  home: string
+): string[] => {
+  const expanded = expandHome(path, home);
+  const written = isAbsolute(expanded)
+    ? [expanded]
+    : bases.map((base) => `${base}/${path}`);
+  const texts = [path, path.trim()].flatMap((one) =>
+    FILE_URL.test(one) ? [one, fileURLToPath(one)] : [one]
+  );
+  const opened = [...new Set(texts.flatMap(spellings))]
+    .flatMap((one) => against(one, bases, home))
+    .flatMap((one) => [one, one.normalize("NFC")])
+    .map((one) => normalize(one));
+  return [...new Set([...written, ...opened])];
+};
+
+/** `path` against each base it may be resolved from, `~` as the home dir and as a name of its own. */
 const against = (
   path: string,
   bases: readonly string[],
   home: string
 ): string[] => {
   const expanded = expandHome(path, home);
-  return isAbsolute(expanded)
-    ? [expanded]
-    : bases.map((base) => `${base}/${expanded}`);
+  return [
+    ...(isAbsolute(expanded) ? [expanded] : []),
+    ...(isAbsolute(path) ? [] : bases.map((base) => `${base}/${path}`)),
+  ];
 };
 
 interface Target {
@@ -1022,7 +1092,7 @@ const targets = (policy: Policy, call: Call): Target[] => {
               strings(input[key]).map((path) => ({ path, access }))
           );
     return paths.flatMap(({ path, access }) =>
-      against(path, [...new Set([call.cwd, policy.clone])], policy.home).map(
+      placed(path, [...new Set([call.cwd, policy.clone])], policy.home).map(
         (resolved): Target =>
           access === "show"
             ? { path: resolved, access: "read", shown: isAbsolute(path) }
@@ -1030,24 +1100,24 @@ const targets = (policy: Policy, call: Call): Target[] => {
       )
     );
   }
-  /** Where a path the call names may lie, from `bases`. */
-  const placed = (path: string, bases: readonly string[]): string[] =>
-    spellings(call.harness, path).flatMap((one) =>
-      against(one, bases, policy.home)
-    );
+  const from = (path: string, bases: readonly string[]): string[] =>
+    placed(path, bases, policy.home);
   const searched =
     typeof input.path === "string" && input.path !== ""
-      ? placed(input.path, [call.cwd])
+      ? from(input.path, [call.cwd])
       : [call.cwd];
   return fields.flatMap((field) => {
     const value = input[field.key];
     if (field.media) {
       return strings(value)
         .filter((source) => !WEB_URL.test(source))
-        .flatMap((source) => placed(source, [call.cwd]))
+        .flatMap((source) => from(source, [call.cwd]))
         .map((resolved) => ({ path: resolved, access: field.access }));
     }
-    if (typeof value !== "string" || value === "") {
+    if (value !== undefined && value !== null && typeof value !== "string") {
+      throw new Error(`its ${field.key} is not text`);
+    }
+    if (!value) {
       if (field.required) {
         throw new Error(`it names no ${field.key}`);
       }
@@ -1057,18 +1127,19 @@ const targets = (policy: Policy, call: Call): Target[] => {
     }
     if (field.patch) {
       return patchPaths(value).flatMap((path) =>
-        against(path, [call.cwd], policy.home).map((resolved) => ({
+        from(path, [call.cwd]).map((resolved) => ({
           path: resolved,
           access: field.access,
         }))
       );
     }
     if (field.glob) {
-      return against(globRoot(value), searched, policy.home).map(
-        (resolved) => ({ path: resolved, access: field.access })
-      );
+      return from(globRoot(value), searched).map((resolved) => ({
+        path: resolved,
+        access: field.access,
+      }));
     }
-    return placed(value, [call.cwd]).map((resolved) => ({
+    return from(value, [call.cwd]).map((resolved) => ({
       path: resolved,
       access: field.access,
     }));
