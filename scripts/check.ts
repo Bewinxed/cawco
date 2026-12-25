@@ -665,6 +665,10 @@ const gated: Gated[] = [
   { ...run("packages/hub", "stored-shapes:check"), extra: shippedBases },
   run("packages/hub", "roles:check"),
   run("packages/core", "openui:check"),
+  // The dashboard and the Apple apps read every tool call the same way: the
+  // rules' data generated for Swift, their code changed on both sides at once
+  // (the app's waits while apps/apple/PAUSED stands).
+  run("packages/core", "tools:check"),
   bun("scripts/claude-paths-check.ts"),
   bun("scripts/machine-paths-check.ts"),
   bun("scripts/signal-check.ts"),
