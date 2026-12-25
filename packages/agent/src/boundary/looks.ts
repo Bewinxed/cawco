@@ -407,7 +407,7 @@ export const liveFacts = (
   let commands: Promise<Commands> | undefined;
   return {
     commands: () => {
-      commands ??= commandsNow();
+      commands ??= commandsNow(procs);
       return commands;
     },
     hub,
@@ -568,7 +568,7 @@ const judgesAnswer = async (procs: readonly HeldProc[]): Promise<void> => {
   if (ids.length === 0) {
     return;
   }
-  const commands = await commandsNow();
+  const commands = await commandsNow(procs);
   const build = judgeBuildOf(await judgeScripts());
   await Promise.all(
     ids.map(async (id) => {

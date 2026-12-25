@@ -12,13 +12,16 @@
  * A command hook runs as a shell-form command, `perl <guard> '<line>'`, so in
  * a workspace session it goes through the session's shell prefix, inside the
  * boundary, where `CAWCO_WORKSPACE` names the workspace. An HTTP hook runs as
- * an exec-form command on the host, `perl <guard> --http <url>`, which posts
+ * an exec-form command on the host, `perl <guard> --http <file>`, which posts
  * the event with curl where Claude Code itself would have, and knows a
- * workspace session by its CLI's `CLAUDE_CODE_SHELL_PREFIX`. A project's
+ * workspace session by its CLI's `CLAUDE_CODE_SHELL_PREFIX`. The file holds
+ * the URL ({@link placeHookGuard}): a webhook's URL is often its only key, and
+ * a command line is every local user's to read. A project's
  * copy, which CawCo hands each session as it starts, says `--drop` itself.
- * The script is written into the fleet's hooks dir by each fleet sync
- * (fleet.ts `syncHooks`), which every workspace reads.
+ * The script is written into the fleet's hooks dir, which every workspace
+ * reads, by each fleet sync and before a session is handed its hooks.
  */
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type {
   ClaudeHookHandler,
@@ -26,15 +29,26 @@ import type {
   HookHandler,
 } from "@cawco/core/hooks";
 import { fleetHooksDir } from "@cawco/core/paths/fleet";
+import { cawcoDataDir } from "@cawco/core/paths/roots";
 import { shellQuote } from "@cawco/core/shell-quote";
+import { writeStateFile } from "@cawco/core/state-file";
 import { systemProgram } from "@cawco/core/workspace-needs";
+import type { SetHook } from "./fleet-set-rows";
 
 /** The perl the guard runs on: the one every boundary's runner runs on (boundary/), on the agent's PATH. */
 const perl = (): string => systemProgram("perl");
 
 /** Where the guard is written. */
-export const hookGuardFile = (): string =>
+const hookGuardFile = (): string =>
   join(fleetHooksDir(), "cawco-hook-guard.pl");
+
+/** The file that holds an HTTP hook's `url` for the guard: owner-only, in CawCo's data dir, which no workspace reads. */
+export const hookUrlFile = (url: string): string =>
+  join(
+    cawcoDataDir(),
+    "fleet-hook-urls",
+    createHash("sha256").update(url).digest("hex")
+  );
 
 /** A command handler's command line: its exec form quoted word by word, else its shell form as written. */
 export const commandLineOf = (handler: HookCommandHandler): string =>
@@ -43,11 +57,12 @@ export const commandLineOf = (handler: HookCommandHandler): string =>
     : (handler.command ?? "");
 
 /** The guard's source, run as `perl guard`, so it names no interpreter. Core perl modules only: every boundary has them. */
-export const HOOK_GUARD_SOURCE = `# CawCo's guard around a fleet hook (agent fleet-hook-guard.ts). Do not edit:
-# each fleet sync writes it again.
+const HOOK_GUARD_SOURCE = `# CawCo's guard around a fleet hook (agent fleet-hook-guard.ts). Do not edit:
+# CawCo writes it again.
 #
 #   perl guard [--drop] '<command line>'   a command hook
-#   perl guard [--drop] --http <url>       an HTTP hook, posted with curl
+#   perl guard [--drop] --http <file>      an HTTP hook, posted with curl to
+#                                          the URL the file holds
 #
 # In a workspace session (--drop, CAWCO_WORKSPACE or CLAUDE_CODE_SHELL_PREFIX)
 # an input rewrite (updatedInput) is dropped from what the hook answers; its
@@ -60,7 +75,16 @@ my $drop = 0;
 if (@ARGV && $ARGV[0] eq "--drop") { $drop = 1; shift @ARGV; }
 $drop ||= (($ENV{CAWCO_WORKSPACE} // "") ne "" || ($ENV{CLAUDE_CODE_SHELL_PREFIX} // "") ne "");
 my $url;
-if (@ARGV && $ARGV[0] eq "--http") { shift @ARGV; $url = shift @ARGV; }
+if (@ARGV && $ARGV[0] eq "--http") {
+  shift @ARGV;
+  $url = shift @ARGV // "";
+  # A session started by CawCo 0.1.18 or before names the URL itself.
+  if ($url !~ m{^https?://}) {
+    open(my $file, "<", $url) or die "cawco: the hook's URL could not be read: $!\\n";
+    $url = do { local $/; <$file> } // "";
+    close($file);
+  }
+}
 my $line = shift @ARGV // "";
 
 exec("${systemProgram("sh")}", "-c", $line) or die "cawco: the fleet hook could not be started: $!\\n"
@@ -69,8 +93,16 @@ exec("${systemProgram("sh")}", "-c", $line) or die "cawco: the fleet hook could 
 my $pid = open(my $from, "-|") // die "cawco: the fleet hook could not be started: $!\\n";
 if ($pid == 0) {
   if (defined $url) {
+    # The URL goes to curl down a pipe, as a line of its config, never on its
+    # command line; its stdin is the event.
+    local $^F = 255;
+    pipe(my $config, my $line_to) or die "cawco: the fleet hook could not be started: $!\\n";
+    (my $quoted = $url) =~ s/([\\\\"])/\\\\$1/g;
+    print $line_to "url = \\"$quoted\\"\\n";
+    close($line_to);
     exec("curl", "-sS", "-X", "POST", "-H", "Content-Type: application/json",
-      "--data-binary", "\\@-", "-w", "\\n%{http_code}", $url);
+      "--data-binary", "\\@-", "-w", "\\n%{http_code}",
+      "--config", "/dev/fd/" . fileno($config));
   } else {
     exec("${systemProgram("sh")}", "-c", $line);
   }
@@ -87,7 +119,7 @@ my $code = ($status & 127) ? 128 + ($status & 127) : $status >> 8;
 if (defined $url) {
   my ($body, $answer) = $out =~ /\\A(.*)\\n(\\d{3})\\z/s;
   if ($code != 0 || !defined $answer || $answer < 200 || $answer > 299) {
-    print STDERR "cawco: the hook's POST to $url answered " . ($answer // "nothing") . "\\n";
+    print STDERR "cawco: the hook's POST to " . ($url =~ m{^(https?://[^/?#]*)} ? $1 : "its URL") . " answered " . ($answer // "nothing") . "\\n";
     exit 1;
   }
   $out = $body;
@@ -148,8 +180,31 @@ export const guardedHandler = (
       ...rest,
       type: "command",
       command: perl(),
-      args: [hookGuardFile(), ...flags, "--http", url],
+      args: [hookGuardFile(), ...flags, "--http", hookUrlFile(url)],
     };
   }
   return handler;
+};
+
+/**
+ * What the handlers of `hooks` name ({@link guardedHandler}), on disk before
+ * a session or a settings file is handed them: this build's guard, and each
+ * HTTP hook's URL.
+ */
+export const placeHookGuard = async (
+  hooks: readonly Pick<SetHook, "handler">[]
+): Promise<void> => {
+  const guard = Bun.file(hookGuardFile());
+  if (!((await guard.exists()) && (await guard.text()) === HOOK_GUARD_SOURCE)) {
+    await writeStateFile(hookGuardFile(), HOOK_GUARD_SOURCE);
+  }
+  await Promise.all(
+    hooks.map(async ({ handler }) => {
+      if (handler.type === "http") {
+        await writeStateFile(hookUrlFile(handler.url), handler.url, {
+          mode: 0o600,
+        });
+      }
+    })
+  );
 };

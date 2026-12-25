@@ -292,7 +292,7 @@ import {
   syncFleetConfig,
 } from "../fleet";
 import { hooksAt, readFleetHarnessSet } from "../fleet-harness-set";
-import { guardedHandler } from "../fleet-hook-guard";
+import { guardedHandler, placeHookGuard } from "../fleet-hook-guard";
 import { proxiedFleetMcpUrl, proxiedToolCount } from "../fleet-mcp-listing";
 import { loadedMcpAt } from "../fleet-mcp-set";
 import { readFleetMemory } from "../fleet-memory";
@@ -2264,12 +2264,14 @@ const sessionRules = async (
 ): Promise<SessionRules> => {
   const set = await readFleetHarnessSet();
   const place = fence ? undefined : await placeSetAt(cwd);
+  const hooks = await hooksOverUnopened(
+    clean ? Object.values(place?.hooks ?? {}) : hooksAt(set, place),
+    cwd
+  );
+  await placeHookGuard(hooks);
   return {
     denied: await fleetDeniedTools(),
-    hooks: await hooksOverUnopened(
-      clean ? Object.values(place?.hooks ?? {}) : hooksAt(set, place),
-      cwd
-    ),
+    hooks,
     ...(await joinedRows(
       fence ? { ...set, config: {} } : set,
       place,
@@ -6666,7 +6668,7 @@ class ClaudeHarness implements Harness<"claude"> {
     // live process names), and checked again as each turn starts. A hook in
     // no form cawco wrote is never trusted.
     const launched = await launchedHook(child.pid);
-    const gone = hookLost(launched);
+    const gone = hookLost(launched, ctx.boundary !== undefined);
     if (gone) {
       await endProc(client, procId);
       throw new HeldProcessRefused(

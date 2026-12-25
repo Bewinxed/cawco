@@ -1940,7 +1940,7 @@ const readWorkspaces = async (): Promise<{
     }
   );
   const live = (await procsHeld()).filter((proc) => proc.alive);
-  const commands = await commandsNow();
+  const commands = await commandsNow(live);
   const listed: ListedWorkspace[] = [];
   const refs = new Map<string, WorkspaceRef>();
   for (const id of ids) {

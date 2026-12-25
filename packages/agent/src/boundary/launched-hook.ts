@@ -326,15 +326,19 @@ export const hookFailsOpen = (hook: LaunchedHook): boolean =>
 
 /** Why the hook a CLI was launched with ({@link launchedHook}) cannot be trusted to hold, if so. */
 export const hookLost = (
-  launched: Awaited<ReturnType<typeof launchedHook>>
+  launched: Awaited<ReturnType<typeof launchedHook>>,
+  bounded: boolean
 ): string | undefined => {
+  if (!launched) {
+    return bounded ? "it shows none" : undefined;
+  }
   if (launched === "unknown") {
     return "its boundary hook is in no form cawco writes";
   }
   if (launched === "unread") {
     return "the settings it was started with, which name the hook, are gone";
   }
-  const missing = launched && hookMissing(launched);
+  const missing = hookMissing(launched);
   return missing && `${missing} is gone`;
 };
 
