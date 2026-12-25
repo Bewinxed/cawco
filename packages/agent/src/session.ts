@@ -4627,10 +4627,15 @@ export class SessionSupervisor {
    * done (session-containers.ts `finishEnding`): the pods and containers it
    * named stopped, and removed unless named, and the hub told what was done
    * ({@link CONTAINERS_ENDED}), which tells the session that delegated it,
-   * else the session. One that fails stays written down for the next
+   * else the session: `told`, the one that ended, when `instanceId` is one
+   * that went on as it. One that fails stays written down for the next
    * agent's start, and is said.
    */
-  #endContainers(instanceId: string, harness: HarnessKind | undefined): void {
+  #endContainers(
+    instanceId: string,
+    harness: HarnessKind | undefined,
+    told = instanceId
+  ): void {
     finishEnding(instanceId)
       .then((ended) => {
         const content = containersEndedWords(ended);
@@ -4639,7 +4644,7 @@ export class SessionSupervisor {
         }
         console.info(`[containers] ${instanceId}: ${content}`);
         this.#sayToSession(
-          instanceId,
+          told,
           {
             subtype: CONTAINERS_ENDED,
             uuid: `containers-ended-${instanceId}-${Date.now()}`,
@@ -4659,11 +4664,11 @@ export class SessionSupervisor {
    * As the hub welcomes this agent: the containers owed an ending
    * ({@link sessionsOwedEnding}) ended. Of a session whose ending an earlier
    * agent wrote down and did not finish, as its stop would have; of one the
-   * hub no longer has on this machine (`instances`), only said in the log,
-   * as nobody is there to tell.
+   * hub no longer has on this machine (`instances`), nor one that went on
+   * from it (`former`), only said in the log, as nobody is there to tell.
    */
   sweepContainers(welcome: RegisterAckPayload): void {
-    sessionsOwedEnding(welcome.instances)
+    sessionsOwedEnding([...welcome.instances, ...(welcome.former ?? [])])
       .then(async ({ gone, unfinished }) => {
         for (const instanceId of unfinished) {
           this.#endContainers(
@@ -5712,21 +5717,29 @@ export class SessionSupervisor {
       // Its process is gone, and sessiond swept what it started on the host;
       // what its commands left inside its workspace's boundary goes too,
       // unless it goes on as another session, whose work that is now.
+      const ends = goesOnAs
+        ? []
+        : [instanceId, ...this.#kept.formerOf(instanceId)];
       if (!goesOnAs) {
         await this.#endWork(instanceId, "stopped", cwd);
         await this.#kept.forgetFormer(instanceId);
       }
       // And every pod and container its work started (session-containers.ts),
-      // their ids written down first so an agent that stops midway ends
-      // those, and only those, as it starts again. The stop is not held for
-      // their stop timeouts, nor failed when they cannot be read.
-      await beginEnding(instanceId).then(
-        () => this.#endContainers(instanceId, kind),
-        (error: unknown) =>
-          warn(
-            `${instanceId}: it ended, but the containers it started could not be read, so they were not stopped: ${errorText(error)}`
-          )
-      );
+      // and the work of each session that went on as it, whose name theirs
+      // still carry: their ids written down first so an agent that stops
+      // midway ends those, and only those, as it starts again. The stop is
+      // not held for their stop timeouts, nor failed when they cannot be
+      // read. One that goes on as another session leaves its own running, as
+      // that session's.
+      for (const id of ends) {
+        await beginEnding(id).then(
+          () => this.#endContainers(id, kind, instanceId),
+          (error: unknown) =>
+            warn(
+              `${instanceId}: it ended, but the containers it started could not be read, so they were not stopped: ${errorText(error)}`
+            )
+        );
+      }
       this.#resumable.delete(instanceId);
       this.#handed.delete(instanceId);
       forgetTaken(instanceId);
@@ -5746,8 +5759,12 @@ export class SessionSupervisor {
       if (forget) {
         await forgetBrowserDoor(instanceId);
         // And its own inputs folder, a session with no work item's
-        // (inputs.ts `inputsHome`): nothing hands it files again.
-        await removeTree(sessionScratchDir(instanceId));
+        // (inputs.ts `inputsHome`): nothing hands it files again. One that
+        // goes on as another leaves it, as that one's words name what is
+        // there; it goes with that one (inputs.ts `sweepInputs`).
+        if (!goesOnAs) {
+          await removeTree(sessionScratchDir(instanceId));
+        }
       }
       runSync(
         Effect.logInfo(

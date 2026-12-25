@@ -4,7 +4,7 @@
  */
 
 import type { FleetDeniedTool } from "@cawco/core/fleet";
-import { and, eq, inArray, not, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, not, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { type AreasDb, areasDb } from "./areas";
 import { type ArtifactEvents, artifactEvents, projectPage } from "./artifacts";
@@ -14,14 +14,16 @@ import { walkOwned } from "./owned-rows";
 import {
   artifacts,
   fleetDeniedTools,
+  instanceAliases,
   instanceConversations,
   instances,
   purgedSessions,
   SUPERVISOR_CONFIG_ID,
   supervisorConfig,
+  taskLinks,
 } from "./schema";
 import { type Revocations, revocations } from "./session-identity";
-import { type TaskLinksDb, taskLinksDb } from "./task-links";
+import { planLinkOwner, type TaskLinksDb, taskLinksDb } from "./task-links";
 import type { Tx } from "./tx";
 
 export interface DbCore extends ArtifactEvents, Revocations {
@@ -123,6 +125,40 @@ export const dbCore = (
   };
 
   /**
+   * A session of `ids` that went on in one of its own (`continued_into`) is
+   * a former id of that one once its row goes, as a fold's is: what still
+   * names it (a send, a link, the words its continuation carries, whose
+   * files its machine keeps) reaches the session it went on in.
+   */
+  const leaveAliases = (tx: Tx, ids: string[]): void => {
+    for (const { id, now } of tx
+      .select({ id: instances.id, now: instances.continuedInto })
+      .from(instances)
+      .where(
+        and(inArray(instances.id, ids), isNotNull(instances.continuedInto))
+      )
+      .all()) {
+      if (!now || ids.includes(now)) {
+        continue;
+      }
+      const instanceId =
+        tx
+          .select({ now: instanceAliases.instanceId })
+          .from(instanceAliases)
+          .where(eq(instanceAliases.id, now))
+          .get()?.now ?? now;
+      tx.update(instanceAliases)
+        .set({ instanceId })
+        .where(eq(instanceAliases.instanceId, id))
+        .run();
+      tx.insert(instanceAliases)
+        .values({ id, instanceId, folded: true })
+        .onConflictDoNothing()
+        .run();
+    }
+  };
+
+  /**
    * Deletes session rows and everything keyed to them, inside the caller's
    * transaction — the one way a session leaves the hub, whether its machine
    * went with it or it never started at all.
@@ -133,6 +169,11 @@ export const dbCore = (
     }
     const list = [...ids];
     purgeConversations(tx, list);
+    leaveAliases(tx, list);
+    // What its plan's steps waited on (db/task-links.ts `planLinkOwner`).
+    tx.delete(taskLinks)
+      .where(inArray(taskLinks.taskId, list.map(planLinkOwner)))
+      .run();
     // What belonged to those sessions goes with them; what only pointed at
     // one keeps its own history, pointing nowhere (a delegate whose parent
     // went); and what their credentials granted ends.

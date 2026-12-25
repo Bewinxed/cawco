@@ -603,6 +603,7 @@ const SCHEMAS = {
     nullable(text),
     array(object({ at: offset, from: text, length: offset, size: offset })),
   ]),
+  inputsList: tuple([InputsPlace]),
   inputsRoom: tuple([InputsPlace]),
   inputsWrite: tuple([
     InputsPlace,

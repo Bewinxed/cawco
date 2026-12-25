@@ -76,12 +76,6 @@ export interface SessionPlansDb {
     outcome: { at: Date; sent?: string } | { undelivered: string }
   ) => void;
   /**
-   * A session's steps start another's plan (`to`, the session that goes
-   * on from `from`), with the person's comments on them, replacing `to`'s
-   * steps. Nothing when `from` has no steps.
-   */
-  readonly copySessionSteps: (from: string, to: string) => void;
-  /**
    * Takes the waits that ended off a session's steps, each step by its
    * record and only while it still waits on what ended (a write since that
    * named another wait keeps it), and keeps the send that tells the session
@@ -426,47 +420,55 @@ export const foldPlans = (
   }
 };
 
+const sessionPlan = (tx: Reader, instanceId: string) => {
+  const row = tx
+    .select()
+    .from(sessionPlans)
+    .where(eq(sessionPlans.instanceId, instanceId))
+    .get();
+  if (!row) {
+    return;
+  }
+  const plan: StoredPlan = {
+    ...row,
+    steps: stepsOf(tx, instanceId),
+    orphanedComments: orphansOf(tx, instanceId),
+  };
+  return plan;
+};
+
+/**
+ * A session's steps start another's plan (`to`, the session that goes on
+ * from `from`), with the person's comments on them, replacing `to`'s steps,
+ * in the caller's transaction. The waits go with them: the session that
+ * goes on holds them, and the one it went on from holds none, so one wait
+ * wakes one session. Nothing when `from` has no plan to go on with, or `to`
+ * has one: a hub that restarted between this and its opening carries on
+ * again, and the copy `to` holds has the waits.
+ */
+export const copySteps = (tx: Tx, from: string, to: string): void => {
+  const plan = sessionPlan(tx, from);
+  if (
+    !plan ||
+    plan.steps.length + plan.orphanedComments.length === 0 ||
+    sessionPlan(tx, to)
+  ) {
+    return;
+  }
+  writeSteps(tx, to, plan.steps, plan.orphanedComments);
+  writeSteps(
+    tx,
+    from,
+    plan.steps.map(({ waitsOn: _on, waitsUntil: _until, ...step }) => step)
+  );
+};
+
 export const sessionPlansDb = (core: DbCore): SessionPlansDb => {
   const { db } = core;
-
-  const sessionPlan = (tx: Reader, instanceId: string) => {
-    const row = tx
-      .select()
-      .from(sessionPlans)
-      .where(eq(sessionPlans.instanceId, instanceId))
-      .get();
-    if (!row) {
-      return;
-    }
-    const plan: StoredPlan = {
-      ...row,
-      steps: stepsOf(tx, instanceId),
-      orphanedComments: orphansOf(tx, instanceId),
-    };
-    return plan;
-  };
 
   return {
     // One synchronous read, so no write lands between its queries.
     sessionPlan: (instanceId) => sessionPlan(db, instanceId),
-    // The waits go with the steps: the session that goes on holds them, and
-    // the one it went on from holds none, so one wait wakes one session.
-    copySessionSteps: (from, to) => {
-      db.transaction((tx) => {
-        const plan = sessionPlan(tx, from);
-        if (!plan || plan.steps.length === 0) {
-          return;
-        }
-        writeSteps(tx, to, plan.steps);
-        writeSteps(
-          tx,
-          from,
-          plan.steps.map(
-            ({ waitsOn: _on, waitsUntil: _until, ...step }) => step
-          )
-        );
-      });
-    },
     endPlanWaits: (instanceId, ended, wake) =>
       db.transaction((tx) => {
         const taken: string[] = [];

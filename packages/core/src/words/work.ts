@@ -213,9 +213,18 @@ export const workWords = {
   inputChanged: (named: string, was: number, now: number) =>
     `${named} was ${was} bytes when it was named and is ${now} now; hand it again once it stops changing`,
   /**
-   * Inputs that failed partway across (hub work-items.ts `handInto`): what
-   * had landed was taken out again, so none is presented as delivered.
+   * The files other sessions handed a session that goes on in a new
+   * conversation on another machine (hub work-items.ts `filesGoOn`), in that
+   * conversation's opening: `lines`, one for each folder of them.
    */
+  inputsWentOn: (lines: readonly string[]) =>
+    ["## Files other sessions handed over", ...lines].join("\n"),
+  /** One of its folders, brought to `now`. */
+  inputsBrought: (was: string, now: string) =>
+    `What stood in ${was} is now in ${now} on this machine: read it there wherever a path here names the first.`,
+  /** One of its folders that could not be brought. */
+  inputsLeft: (was: string, machine: string, why: string) =>
+    `What stands in ${was} could not be brought from ${machine}: ${why} Ask whoever handed it over to send it again if you need it.`,
   /**
    * A delegate's start was held (hub start-holds.ts `startHold`) with its
    * inputs waiting at the hub for its launch, and the hub restarted before
@@ -223,6 +232,10 @@ export const workWords = {
    */
   inputsLostToRestart:
     "the hub restarted while its start was held, and the inputs it was to hand in went with it. Delegate it again.",
+  /**
+   * Inputs that failed partway across (hub work-items.ts `handInto`): what
+   * had landed was taken out again, so none is presented as delivered.
+   */
   inputsCleared: (why: string) =>
     `${why} What of them had landed was removed, so none of them was delivered.`,
   /**

@@ -131,6 +131,7 @@ export type ContinuationsContext = Pick<
   | "owedMoves"
   | "parkForPerson"
   | "pending"
+  | "previewsGoOn"
   | "typeProposals"
   | "publishSend"
   | "registry"
@@ -145,6 +146,7 @@ export type ContinuationsContext = Pick<
   | "storedAnswer"
   | "summarizerOf"
   | "summaryMoveFailed"
+  | "tellEndedByMove"
   | "transcripts"
   | "triggers"
   | "turnWaiters"
@@ -1192,8 +1194,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
       return spawned;
     }
     const open =
-      row.openItems ??
-      (source ? await ctx.openItems.read(prepared.source.instanceId) : null);
+      row.openItems ?? (source ? await openItemsOf(row, source) : null);
     if (open instanceof ElysiaStatus) {
       return open;
     }
@@ -1203,6 +1204,20 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     }
     openTarget(moveContinuation(row.id, { openItems: open }) ?? row, source);
     return true;
+  };
+
+  /** The source's Open items section, and where the files other sessions handed it are now when its target runs on another machine (work-items.ts `filesGoOn`). */
+  const openItemsOf = async (
+    row: ContinuationRow,
+    source: ReturnType<typeof ctx.db.getInstancesByIds>[number]
+  ) => {
+    const open = await ctx.openItems.read(source.id);
+    if (open instanceof ElysiaStatus) {
+      return open;
+    }
+    const [target] = ctx.db.getInstancesByIds([row.targetInstanceId]);
+    const files = target && (await ctx.workItems.filesGoOn(source, target));
+    return files ? `${open}\n\n${files}` : open;
   };
 
   /** The opening handed to the target, by the way its job goes on: folded already, one session, or a separate one. */
@@ -1255,8 +1270,49 @@ export const createContinuations = (ctx: ContinuationsContext) => {
   };
 
   /**
-   * The person's own Continue: a separate session. Its item and its live
-   * work move to it in one transaction ({@link DbShape.atomically}); then
+   * What the hub keeps running of what `from` had on screen follows its rows
+   * to `to`, once they moved: each ask the hub owns is parked again under the
+   * session it goes on in, its machine with it, so its card is drawn there
+   * and its former one goes; its delegate type and design proposals name
+   * that session from here, across restarts; and what its panel showed is
+   * shown in that one's.
+   */
+  const cardsGoOn = (from: string, to: string): void => {
+    const [target] = ctx.db.getInstancesByIds([to]);
+    for (const ask of target ? ctx.db.asks.openOf(to) : []) {
+      const parked = ctx.pending.get(ask.id);
+      if (target && parked && parked.instanceId !== to) {
+        ctx.parkForPerson(askEnvelope(ask, target));
+      }
+    }
+    ctx.lifetime.fork(
+      "type proposals of a continued session",
+      Effect.gen(function* () {
+        const done = yield* attempt(() => ctx.typeProposals.folded(from, to));
+        if (done instanceof ElysiaStatus) {
+          console.warn(
+            `[type proposals of a continued session] failed: ${done.response.detail}`
+          );
+        }
+      })
+    );
+    ctx.designSystem.folded(to);
+    ctx.previewsGoOn(from, to);
+  };
+
+  /** `to` is told what became of the background work of its source's last process, where the source ended before it was (db `move_endings`). */
+  const tellEndings = (to: string): void => {
+    const [target] = ctx.db.getInstancesByIds([to]);
+    if (target) {
+      ctx.tellEndedByMove(target);
+    }
+  };
+
+  /**
+   * The person's own Continue: a separate session. Its item, its live work
+   * and all else the source had and has no more use for (its reach grants,
+   * its plan, its open asks: db `carryOn`) move to it in one transaction
+   * ({@link DbShape.atomically}); then
    * the source, holding an item or not, points onward to it and its process
    * ends ({@link retireContinued}), the opening goes, and what the source
    * was owed goes behind it ({@link releaseOne}).
@@ -1268,11 +1324,15 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     const from = job.prepared.source.instanceId;
     const adopted = ctx.db.atomically(() => {
       carryItem(job, source);
-      return carryWork(from, job.targetInstanceId);
+      const carried = carryWork(from, job.targetInstanceId);
+      ctx.db.carryOn(from, job.targetInstanceId);
+      return carried;
     });
+    cardsGoOn(from, job.targetInstanceId);
     retireContinued(from, job.targetInstanceId);
     saidAdopted(from, job.targetInstanceId, adopted);
     sendOpening(job, "peer");
+    tellEndings(job.targetInstanceId);
     ctx.releaseOwed({ instanceId: from });
   };
 
@@ -1423,31 +1483,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     ctx.owedMoves.delete(from);
     ctx.saidCompactionFolded(source, plan, to);
     ctx.forgetPending(from, UNREAD.stopped, false, "all");
-    // The asks the hub owns went with its rows (db `foldContinued`): each
-    // is parked again under the session it goes on in, its machine with
-    // it, so its card is drawn there and its former one goes.
-    const [target] = ctx.db.getInstancesByIds([to]);
-    for (const ask of target ? ctx.db.asks.openOf(to) : []) {
-      const parked = ctx.pending.get(ask.id);
-      if (target && parked && parked.instanceId !== to) {
-        ctx.parkForPerson(askEnvelope(ask, target));
-      }
-    }
-    // Its delegate type and design proposals go on with it too: each names
-    // the session it went on in from here, across restarts, and its card is
-    // drawn there.
-    ctx.lifetime.fork(
-      "type proposals of a folded session",
-      Effect.gen(function* () {
-        const done = yield* attempt(() => ctx.typeProposals.folded(from, to));
-        if (done instanceof ElysiaStatus) {
-          console.warn(
-            `[type proposals of a folded session] failed: ${done.response.detail}`
-          );
-        }
-      })
-    );
-    ctx.designSystem.folded(to);
+    cardsGoOn(from, to);
     if (folded && folded.ending.length > 0) {
       ctx.lifecycle.oweEndSession(from, "delete");
     }
@@ -1468,6 +1504,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
       ctx.publishSend(opening);
     }
     ctx.transcripts.reread(to);
+    tellEndings(to);
     ctx.releaseOwed({ instanceId: to });
   };
 
@@ -1763,5 +1800,6 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     settledContinuation,
     outcomeOf,
     unreadAskersFail,
+    cardsGoOn,
   };
 };

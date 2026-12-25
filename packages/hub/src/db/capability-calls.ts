@@ -3,6 +3,7 @@ import type { SessionOrigin } from "@cawco/core/protocol";
 import type { CapabilityKind } from "@cawco/core/suggest";
 import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { idList } from "./id-list";
 import {
   agents,
   capabilityCalls,
@@ -11,6 +12,7 @@ import {
   instanceTooling,
   mcpServers,
 } from "./schema";
+import type { Tx } from "./tx";
 
 /** The names in a JSON array SQLite took out of a stored listing; none when it held none. */
 const namesIn = (json: string | null): string[] => {
@@ -81,6 +83,21 @@ export interface CapabilityCallsDb {
     day: string
   ) => { count: number; day: string; kind: CapabilityKind; name: string }[];
 }
+
+/** The calls of the sessions `from` counted as `to`'s, in the caller's transaction: a day both called a name on is one row, both counts in it. */
+export const handCalls = (
+  tx: Tx,
+  from: readonly string[],
+  to: string
+): void => {
+  const theirs = sql`instance_id IN (${idList(from)})`;
+  tx.run(sql`INSERT INTO ${capabilityCalls} (instance_id, kind, name, day, count, last_at)
+    SELECT ${to}, kind, name, day, sum(count), max(last_at) FROM ${capabilityCalls} WHERE ${theirs} GROUP BY kind, name, day
+    ON CONFLICT (instance_id, kind, name, day) DO UPDATE SET
+      count = ${capabilityCalls}.count + excluded.count,
+      last_at = max(${capabilityCalls}.last_at, excluded.last_at)`);
+  tx.run(sql`DELETE FROM ${capabilityCalls} WHERE ${theirs}`);
+};
 
 export const capabilityCallsDb = (
   db: BunSQLiteDatabase

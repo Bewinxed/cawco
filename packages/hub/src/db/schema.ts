@@ -179,7 +179,12 @@ import {
 import { z } from "zod";
 import { hubSecrets, openOrNull } from "../secret-box";
 import { storedEnum, storedJson } from "../stored-json";
-import { machineColumn, projectColumn, sessionColumn } from "./owner-columns";
+import {
+  machineColumn,
+  projectColumn,
+  sessionColumn,
+  sessionKeyColumn,
+} from "./owner-columns";
 import {
   AcceptanceCheckStateSchema,
   AcceptanceStatedSchema,
@@ -1624,6 +1629,14 @@ export const instances = sqliteTable(
     index("instances_controlled_by")
       .on(table.controlledBy)
       .where(sql`${table.controlledBy} is not null`),
+    // The sessions a session was continued from (db/instances.ts `wentOnAs`),
+    // and the forks of one, moved as it goes on in a new conversation.
+    index("instances_continued_into")
+      .on(table.continuedInto)
+      .where(sql`${table.continuedInto} is not null`),
+    index("instances_forked_from")
+      .on(table.forkedFrom)
+      .where(sql`${table.forkedFrom} is not null`),
     // The starts the hub owes a machine, asked at every beat: none, nearly
     // always, where it walked every session the machine ever had.
     index("instances_spawn_owed")
@@ -5208,7 +5221,7 @@ export const continuations = sqliteTable(
     openingUuid: text("opening_uuid").notNull(),
     /** The summariser's answer, kept once read so a restart never asks again. */
     summary: text("summary"),
-    /** The source's Open items section (open-items.ts), read from its records once before the opening goes. */
+    /** The source's Open items section (open-items.ts), read from its records once before the opening goes, and after it where the files other sessions handed the source are now, when they moved machine with it (work-items.ts `filesGoOn`). */
     openItems: text("open_items"),
     stage: storedEnum(ContinuationJobSchema.unwrap().shape.stage)(
       "stage"
@@ -5396,15 +5409,21 @@ export const instanceConversations = sqliteTable(
  * (continuations.ts `foldContinued`), and those a hub before migration 0128 started
  * at an account's limit. Each is one session, under the id of the one that
  * runs (`instanceId`). Anything that names a former id — a link, a tab, a
- * session's memory of its parent — is that session. `folded`: the former
- * row's data has been moved onto it and the row is gone, or ends first
- * (db `foldContinued`, `foldFormerSessions`).
+ * session's memory of its parent — is that session. So is one the person's
+ * own Continue left standing, once its row is deleted (db/core.ts
+ * `leaveAliases`). `folded`: the former row's data has been moved onto it
+ * and the row is gone, or ends first (db `foldContinued`,
+ * `foldFormerSessions`).
  */
-export const instanceAliases = sqliteTable("instance_aliases", {
-  id: sessionColumn("id").primaryKey(),
-  instanceId: sessionColumn("instance_id").notNull(),
-  folded: integer("folded", { mode: "boolean" }).notNull().default(false),
-});
+export const instanceAliases = sqliteTable(
+  "instance_aliases",
+  {
+    id: sessionColumn("id").primaryKey(),
+    instanceId: sessionColumn("instance_id").notNull(),
+    folded: integer("folded", { mode: "boolean" }).notNull().default(false),
+  },
+  (table) => [index("instance_aliases_session").on(table.instanceId)]
+);
 
 /**
  * The hub's one-time migrations over the rows it keeps, by name, once each
@@ -6138,7 +6157,7 @@ export const planChanges = sqliteTable(
     /** The session whose plan it changed. */
     instanceId: sessionColumn("instance_id").notNull(),
     /** Who hears it: `session:<instance id>` or `caw:<project id>`. */
-    receiver: text("receiver").notNull(),
+    receiver: sessionKeyColumn("receiver", "session:").notNull(),
     kind: storedEnum(z.enum(PLAN_EDIT_KINDS))("kind").notNull(),
     step: text("step").notNull(),
     was: text("was").notNull(),
@@ -7005,6 +7024,10 @@ export const taskRuns = sqliteTable(
       table.attempt
     ),
     index("task_runs_item").on(table.workItemId),
+    // A session's runs, moved as it goes on in a new conversation (db/fold.ts).
+    index("task_runs_instance")
+      .on(table.instanceId)
+      .where(sql`${table.instanceId} is not null`),
     // The open runs (queued, starting, running) read by state across every
     // routine: the scheduler's live runs and its queued routines. Plain,
     // not partial: those reads bind their states as parameters, and SQLite
@@ -7607,7 +7630,7 @@ export const taskLinks = sqliteTable(
   {
     projectId: projectKey(),
     /** The task, `tsk-12`; for a plan step's wait, its session's plan, `plan:<session id>`. */
-    taskId: text("task_id").notNull(),
+    taskId: sessionKeyColumn("task_id", "plan:").notNull(),
     /** As the task file or plan step writes it. */
     url: text("url").notNull(),
     mode: storedEnum(LinkModeSchema)("mode").notNull(),
@@ -8152,7 +8175,8 @@ export const taskInput = sqliteTable(
  * message the hub carries names the thing by its link and its sender sees
  * it (hub reach.ts `handed`), right `see`, the sender its grantor; null
  * when the person sent it. `thing` is its key, `<kind>:<id>` (hub reach.ts
- * `Reachable.keys`).
+ * `Reachable.keys`). A session that goes on in a new conversation keeps
+ * them, those on it among them (db/owned-rows.ts).
  */
 export const reachGrants = sqliteTable(
   "reach_grants",
@@ -8164,7 +8188,7 @@ export const reachGrants = sqliteTable(
     grantee: sessionColumn("grantee")
       .notNull()
       .references(() => instances.id, { onDelete: "cascade" }),
-    thing: text("thing").notNull(),
+    thing: sessionKeyColumn("thing", "session:").notNull(),
     right: text("right", { enum: REACH_RIGHTS }).notNull(),
     at: stampedNow("at"),
     revokedAt: timestamp("revoked_at"),

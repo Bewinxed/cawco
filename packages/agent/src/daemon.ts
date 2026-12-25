@@ -200,6 +200,7 @@ import {
   CONTROL_INPUTS_ADMIT,
   CONTROL_INPUTS_CLEAR,
   CONTROL_INPUTS_COPY,
+  CONTROL_INPUTS_LIST,
   CONTROL_INPUTS_READ,
   CONTROL_INPUTS_ROOM,
   CONTROL_INPUTS_WRITE,
@@ -377,9 +378,11 @@ import {
   admitInputs,
   clearInputs,
   copyInputs,
+  listInputs,
   readInputs,
   roomInputs,
   savePicture,
+  sweepInputs,
   writeInputs,
 } from "./inputs";
 import { type HeldProc, type KeeperReading, withKeepers } from "./keepers";
@@ -3014,6 +3017,8 @@ const attach = (
         sweepAccounts(ack);
         // The welcome read whole: the doors of sessions it no longer has go.
         sweepBrowserDoors(ack);
+        // And the files other sessions handed them.
+        sweepInputs(ack);
         // And the containers of sessions that ended while no agent was here.
         supervisor.sweepContainers(ack);
         // And the processes the keepers hold of sessions nobody has.
@@ -4047,6 +4052,7 @@ const startDaemon = (rediscover = false) =>
     // A delegate's inputs: read here for a parent here, written here into a workspace here.
     supervisor.declareControl(CONTROL_INPUTS_ADMIT, admitInputs);
     supervisor.declareControl(CONTROL_INPUTS_COPY, copyInputs);
+    supervisor.declareControl(CONTROL_INPUTS_LIST, listInputs);
     supervisor.declareControl(CONTROL_INPUTS_READ, readInputs);
     supervisor.declareControl(CONTROL_INPUTS_ROOM, roomInputs);
     supervisor.declareControl(CONTROL_INPUTS_WRITE, writeInputs);

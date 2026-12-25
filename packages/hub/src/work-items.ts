@@ -125,6 +125,7 @@ import {
   CONTROL_INPUTS_ADMIT,
   CONTROL_INPUTS_CLEAR,
   CONTROL_INPUTS_COPY,
+  CONTROL_INPUTS_LIST,
   CONTROL_INPUTS_READ,
   CONTROL_INPUTS_ROOM,
   CONTROL_INPUTS_WRITE,
@@ -4254,6 +4255,51 @@ export const createWorkItems = ({
   };
 
   /**
+   * The inputs folder of `session`, one `source` is or was, copied from
+   * `source`'s machine to where `to` runs, under the same id there: where it
+   * was and where it is now, or why it could not go; undefined when it holds
+   * nothing.
+   */
+  const bringInputs = async (
+    source: InstanceRow,
+    session: string,
+    to: Pick<InstanceRow, "cwd" | "machineId">
+  ): Promise<
+    { now: string; was: string } | { was: string; why: string } | undefined
+  > => {
+    const held = await call(source.machineId, CONTROL_INPUTS_LIST, [
+      { session, cwd: source.cwd },
+    ]);
+    if ("refused" in held) {
+      return {
+        was: `the inputs folder of session ${shortId(session)}`,
+        why: held.refused,
+      };
+    }
+    const { files, folder: was = "its inputs folder" } = held;
+    if (files.length === 0) {
+      return;
+    }
+    const now = await handInto(
+      to.machineId,
+      { session, cwd: to.cwd },
+      {
+        admitted: files,
+        bound: null,
+        files,
+        held: [],
+        machineId: source.machineId,
+        paths: files.map((file) => file.from),
+        project: source.projectId ?? null,
+      },
+      source
+    );
+    return now instanceof ElysiaStatus
+      ? { was, why: now.response.detail }
+      : { was, now: now ?? was };
+  };
+
+  /**
    * The bytes of `inputs` written into `place` on `machineId`, batch by
    * batch as core `inputBatches` plans them, so no message nears the wire's
    * ceiling and no process holds the whole set: `held`, made for their
@@ -6833,6 +6879,55 @@ export const createWorkItems = ({
           )
         )
       );
+    },
+
+    /**
+     * The files other sessions handed `source`, as it goes on in a new
+     * conversation in `to`: where they are on its own machine, whose old
+     * paths its words name (core `sessionScratchDir`); on another, copied
+     * there, its own and those of each session that went on as it (db
+     * `wentOnAs`). What the opening says of them, or undefined when there is
+     * nothing to say. A folder that cannot be brought holds nothing back: the
+     * opening says so.
+     */
+    async filesGoOn(
+      source: InstanceRow,
+      to: Pick<InstanceRow, "cwd" | "machineId">
+    ): Promise<string | undefined> {
+      if (source.machineId === to.machineId) {
+        return;
+      }
+      const lines = new Map<string, string>();
+      for (const session of [source.id, ...db.wentOnAs(source.id)]) {
+        const brought = await bringInputs(source, session, to).catch(
+          (error: unknown) => ({
+            was: `the inputs folder of session ${shortId(session)}`,
+            why: error instanceof Error ? error.message : String(error),
+          })
+        );
+        if (!brought) {
+          continue;
+        }
+        const { was } = brought;
+        if ("now" in brought) {
+          lines.set(was, workWords.inputsBrought(was, brought.now));
+          continue;
+        }
+        console.warn(
+          `[work-items] ${boardTitle(source)} goes on on ${machineName(db, to.machineId)}, and what other sessions handed it (${was}) was not brought: ${brought.why}`
+        );
+        lines.set(
+          was,
+          workWords.inputsLeft(
+            was,
+            machineName(db, source.machineId),
+            brought.why
+          )
+        );
+      }
+      return lines.size > 0
+        ? workWords.inputsWentOn([...lines.values()])
+        : undefined;
     },
 
     /**

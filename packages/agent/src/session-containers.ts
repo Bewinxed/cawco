@@ -59,6 +59,10 @@
  * them; nor does anything a person starts from their own shell. Nothing is
  * ever found by name.
  *
+ * A session that goes on in a new conversation under a new id
+ * (session.ts `#leaveTo`) has not ended: its containers run on, under the
+ * label they have, and end with the session that went on from it.
+ *
  * AT A SESSION'S END ({@link beginEnding}, {@link finishEnding}): its doors
  * close, then the ids of every pod and container labelled with it, this
  * machine and this hub are written down: the ending is theirs alone. Each
@@ -1304,8 +1308,8 @@ export const finishEnding = async (
  * agent: each whose ending was written down and not crossed off (an agent
  * that stopped midway), and each with a pod or container labelled for this
  * machine and hub whose session the hub no longer has here (`instances`,
- * the welcome's every session of this machine: one forgotten while the
- * machine was away).
+ * the welcome's every session of this machine and every id one of them had
+ * before: one forgotten while the machine was away).
  */
 export const sessionsOwedEnding = async (
   instances: readonly string[]

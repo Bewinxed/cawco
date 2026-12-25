@@ -1770,6 +1770,7 @@ const KEYED_OWNER: Readonly<Record<string, OwnerKind>> = {
 const OPERATION_OWNER: Readonly<
   Record<OwnedOp | "goesWithMachine", OwnerKind>
 > = {
+  carry: "session",
   drop: "session",
   fold: "session",
   foldProject: "project",
@@ -1868,18 +1869,63 @@ const foldProblems = (
   ];
 };
 
+/** What a session would lose unsaid as it goes on in a new conversation: a column that names a session with no `fold` and no entry in LEFT_IN_CONTINUATION; or an entry there of a column that has one, no session's, or with no reason. What one with a `fold` does where the source stands is the registry's type to hold. */
+const continuationProblems = (
+  rows: readonly OwnedRow[],
+  left: readonly { column: SQLiteColumn; reason: string }[],
+  owners: Map<string, OwnerColumn>
+): string[] => {
+  const answered = new Set(
+    rows.flatMap((row) => (row.fold ? [columnKey(row.column)] : []))
+  );
+  const leftKeys = new Set(left.map(({ column }) => columnKey(column)));
+  return [
+    ...rows.flatMap((row) =>
+      row.fold === "drop" && row.why.trim() === ""
+        ? [
+            `owned-rows.ts drops ${columnKey(row.column)} in a fold and gives no reason`,
+          ]
+        : []
+    ),
+    ...left.flatMap(({ column, reason }) => {
+      const key = columnKey(column);
+      if (owners.get(key)?.kind !== "session") {
+        return [
+          `LEFT_IN_CONTINUATION names ${key}, which the schema does not declare as naming a session`,
+        ];
+      }
+      if (answered.has(key)) {
+        return [
+          `${key} is in LEFT_IN_CONTINUATION but its owned-rows entry has a \`fold\`: take it off the list`,
+        ];
+      }
+      return reason.trim() === ""
+        ? [`LEFT_IN_CONTINUATION gives ${key} no reason`]
+        : [];
+    }),
+    ...[...owners].flatMap(([key, { kind }]) =>
+      kind === "session" && !(answered.has(key) || leftKeys.has(key))
+        ? [
+            `${key} names a session, and one that goes on in a new conversation loses its rows unsaid: give it a \`fold\` in db/owned-rows.ts, or add it to LEFT_IN_CONTINUATION with why nothing of it is missed`,
+          ]
+        : []
+    ),
+  ];
+};
+
 /**
  * Every column the schema declares as naming a session, machine or project
  * (db/owner-columns.ts) is an owner's to answer for: a foreign key, a row in
  * the owned-rows registry whose operations fit the owner it names, or a
  * named exception with its reason ({@link KNOWN_UNOWNED}). A new column with
- * none of these is a decision the check surfaces. A column the schema keys
+ * none of these is a decision the check surfaces, and so is one a merge of
+ * projects or a session's continuation says nothing of, keyed or not. A column the schema keys
  * to a session's, machine's or project's id and declares plain has its mark
  * forgotten; one with no key declares what it names by its mark alone.
  */
 const unownedColumns = async (): Promise<string[]> => {
   // Imported here, as the schema is: they load the hub's config, which a hub in this process reads first.
-  const { KNOWN_UNOWNED, LEFT_IN_FOLD, OWNED_ROWS } =
+  const { KNOWN_UNOWNED, LEFT_IN_CONTINUATION, LEFT_IN_FOLD, OWNED_ROWS } =
     await import("../src/db/owned-rows");
   const schema = await import("../src/db/schema");
   const declared = Object.values(schema).flatMap((value) =>
@@ -1936,6 +1982,7 @@ const unownedColumns = async (): Promise<string[]> => {
     ...registryProblems(OWNED_ROWS, owners),
     ...exceptionProblems(KNOWN_UNOWNED, owners, registered),
     ...foldProblems(OWNED_ROWS, LEFT_IN_FOLD, owners),
+    ...continuationProblems(OWNED_ROWS, LEFT_IN_CONTINUATION, owners),
     ...unanswered,
   ];
 };

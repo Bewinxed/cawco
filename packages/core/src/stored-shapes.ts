@@ -5990,6 +5990,7 @@ const RegisterAckPayloadShape = /* @__PURE__ */ builtOnUse(() =>
       dashboardPorts: z.object({ hub: z.number(), local: z.number() }),
       delivered: z.record(z.string(), DeliveryMarkShape.unwrap()).optional(),
       ended: z.array(z.string()).optional(),
+      former: z.array(z.string()).optional(),
       gitOrigins: z.array(z.string()),
       hostsHub: z.boolean(),
       hubEpoch: z.string(),

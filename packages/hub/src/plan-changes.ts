@@ -75,12 +75,18 @@ export type PlanTold =
 export interface PlanChangesDeps {
   /** Whether a session is in a turn now, as its last pulse said. */
   busy: (instanceId: string) => boolean;
+  /** What the hub has on screen of one session follows its rows to the one it goes on as (continuations.ts). */
+  cardsGoOn: (from: string, to: string) => void;
   db: Pick<
     DbShape,
     | "artifacts"
+    | "atomically"
+    | "carryOn"
+    | "carryOwn"
     | "closePlanChanges"
     | "control"
     | "getInstancesByIds"
+    | "patchInstance"
     | "project"
     | "sentPlanChanges"
     | "untoldPlanChanges"
@@ -166,7 +172,7 @@ export const createPlanChanges = (deps: PlanChangesDeps) => {
   /**
    * The session that goes on from one that cannot: in its project, on its
    * machine, in its folder (its project's checkout there when its workspace
-   * is gone), on its harness and model, under its parent; its plan copied,
+   * is gone), on its harness and model, under its parent, with all it had;
    * opening on `opening` and the old session's records. Its id; the problem
    * of its start or of a read of the old session's records, else throws why
    * it could not start.
@@ -177,6 +183,11 @@ export const createPlanChanges = (deps: PlanChangesDeps) => {
       throw new Error(
         `its workspace is gone, and its project has no checkout on ${deps.machineName(row.machineId)}`
       );
+    }
+    // Read before anything of it moves to the session that goes on.
+    const opened = await goOnOpening(row, opening);
+    if (typeof opened !== "string") {
+      return opened;
     }
     const instanceId = crypto.randomUUID();
     const spawned = await deps.spawnFromHub(
@@ -203,13 +214,17 @@ export const createPlanChanges = (deps: PlanChangesDeps) => {
     if (spawned instanceof ElysiaStatus) {
       return spawned;
     }
-    plans.copySteps(row.id, instanceId);
-    // Whoever directs the row directs what it goes on in.
-    db.control.goesOnAs(row.id, instanceId);
-    const opened = await goOnOpening(row, opening);
-    if (typeof opened !== "string") {
-      return opened;
-    }
+    // Whoever directs the row directs what it goes on in, which directs what
+    // the row did, and has its plan, its reach grants and all else it had no
+    // more use for (db `carryOn`). What is sent to the row goes there.
+    db.atomically(() => {
+      db.control.goesOnAs(row.id, instanceId);
+      db.control.handOverAll(row.id, instanceId);
+      db.carryOwn(row.id, instanceId);
+      db.carryOn(row.id, instanceId);
+      db.patchInstance(row.id, { continuedInto: instanceId });
+    });
+    deps.cardsGoOn(row.id, instanceId);
     const told = deps.tell(instanceId, opened);
     if (told.kind !== "taken") {
       throw new Error(told.reason);

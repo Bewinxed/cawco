@@ -688,6 +688,8 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
         // Every session this hub has on the machine: what it kept
         // for any other goes.
         ctx.db.sessionIdsOn(message.machineId),
+        // And the ids they had before: what it kept for those stays.
+        ctx.db.formersOn(message.machineId),
         ctx.db.endedIdsOn(message.machineId),
         // This connection's credential for the hub's git remote;
         // the one its last connection held stops working.

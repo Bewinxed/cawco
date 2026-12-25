@@ -928,6 +928,16 @@ export const CONTROL_INPUTS_ADMIT = "inputsAdmit";
 export const CONTROL_INPUTS_READ = "inputsRead";
 
 /**
+ * The files a session's inputs folder ({@link InputsPlace}) holds, each by
+ * the name it has under it: what a session that goes on in a new conversation
+ * on another machine takes with it (hub work-items.ts `filesGoOn`). None for
+ * a folder that is not there. Args `[InputsPlace]`; answers {@link
+ * InputsAdmitted}, with the folder as its session names it, no bytes.
+ * Machine-scoped.
+ */
+export const CONTROL_INPUTS_LIST = "inputsList";
+
+/**
  * A session's inputs folder ({@link InputsPlace}) made, and the free space on
  * its disk: asked before the first of a set is written, which the hub
  * refuses when they need more. Args `[InputsPlace]`; answers {@link
@@ -1100,7 +1110,7 @@ export interface InputPiece {
   name: string;
 }
 
-/** What {@link CONTROL_INPUTS_ADMIT} and {@link CONTROL_INPUTS_COPY} answer: the inputs (a copy's with the folder they landed in), or why they may not go. */
+/** What {@link CONTROL_INPUTS_ADMIT}, {@link CONTROL_INPUTS_COPY} and {@link CONTROL_INPUTS_LIST} answer: the inputs (a copy's with the folder they landed in, a list's with the one they are in), or why they may not go. */
 export type InputsAdmitted =
   { files: InputNamed[]; folder?: string } | { refused: string };
 

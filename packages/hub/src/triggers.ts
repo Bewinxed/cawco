@@ -476,7 +476,11 @@ export const createTriggers = (deps: TriggersDeps) => {
     // The person approved it: its filer decides what comes next.
     const task = await deps.tasks.get(project.id, taskId);
     const by = task instanceof ElysiaStatus ? undefined : task.createdBy;
-    const filer = by?.mover === "session" && by.id ? row(by.id) : undefined;
+    // The task's file names it by the id it had then.
+    const filer =
+      by?.mover === "session" && by.id
+        ? row(deps.continuationNow(by.id))
+        : undefined;
     return filer ? [filer] : [];
   };
 

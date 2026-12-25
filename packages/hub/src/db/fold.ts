@@ -1,7 +1,14 @@
-/** Folding sessions into one: every kind of row a session owns moved onto the survivor. */
+/**
+ * A session going on in a new conversation, under a new row: folded into one
+ * session with it ({@link FoldDb.foldContinued}), or as a session of its own
+ * that takes on what the one before it had ({@link FoldDb.carryOn}). What
+ * each kind of row a session owns does is owned-rows.ts's.
+ */
 
 import { CONTINUATION_ORIGIN } from "@cawco/core/harness/kinds";
-import { and, asc, eq, gte, inArray, ne, sql } from "drizzle-orm";
+import { REACH_ASK_TOOL } from "@cawco/core/reach-rights";
+import { and, asc, eq, gte, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { handCalls } from "./capability-calls";
 import type { DbCore } from "./core";
 import { idList } from "./id-list";
 import {
@@ -10,18 +17,23 @@ import {
   putConversations,
   putMayStart,
 } from "./instances";
-import { walkOwned } from "./owned-rows";
+import { handRows, walkOwned } from "./owned-rows";
+import { ownerKey } from "./owner-columns";
 import {
+  asks,
+  delegateEvents,
   instanceAliases,
   instanceConversations,
   instanceMayStart,
   instances,
   limitEvents,
   type PriorConversation,
+  planChanges,
   sentMessageBodies,
   sentMessages,
 } from "./schema";
 import { writeBody } from "./sends";
+import { copySteps } from "./session-plans";
 import type { Tx } from "./tx";
 
 /** What folding a session's former rows into it did, for the hub's log. */
@@ -34,7 +46,83 @@ interface FoldedSession {
   owedAgain: string[];
 }
 
+type SessionRow = typeof instances.$inferSelect;
+
+/**
+ * What of a session's row is its conversation's, its process's or its
+ * launch's: a fold leaves the survivor's own. Every other column says in
+ * {@link FoldDb.foldContinued}'s fold what it is of the sessions folded, the
+ * type's to hold, so a column added later is not lost there unsaid.
+ */
+type OfTheSurvivor =
+  // Which process, on which machine and folder, and how it stands or ends.
+  | "cwd"
+  | "endAttempts"
+  | "endConfirmedAt"
+  | "endIntent"
+  | "endReason"
+  | "endRetryAt"
+  | "freshStartAt"
+  | "id"
+  | "lastError"
+  | "lastErrorKind"
+  | "launchDir"
+  | "machineId"
+  | "machineRemoved"
+  | "owedAt"
+  | "owedSpawn"
+  | "personStoppedAt"
+  | "scratchWorktree"
+  | "spawnedAt"
+  | "status"
+  | "turnEndedAt"
+  | "turnOpenAt"
+  | "updatedAt"
+  | "wakesItself"
+  // Its conversation, and what its harness said of that.
+  | "cacheColdAt"
+  | "cacheColdReason"
+  | "cacheColdUnread"
+  | "cacheTtl"
+  | "contextReadAt"
+  | "contextTokens"
+  | "effort"
+  | "forkedFrom"
+  | "keepAliveSent"
+  | "keepAliveStopped"
+  | "keepAliveTurn"
+  | "lastRequestAt"
+  | "modelUsageSeen"
+  | "sessionId"
+  // What its start said, from the session it goes on from (continuations.ts `spawnTarget`, spawns.ts `carriedFrom`).
+  | "accountId"
+  | "chosenEffort"
+  | "clean"
+  | "harness"
+  | "hubModel"
+  | "kind"
+  | "model"
+  | "namedAccount"
+  | "origin"
+  | "permissionMode"
+  | "startsWithAll"
+  // Written with the types it may start (`instance_may_start`), and with a separate session's going on.
+  | "continuedInto"
+  | "mayStartAny";
+
+/** What a fold writes on the survivor's row: every column that is no {@link OfTheSurvivor}. */
+type FoldedColumns = Pick<SessionRow, Exclude<keyof SessionRow, OfTheSurvivor>>;
+
 export interface FoldDb {
+  /**
+   * Session `to` takes on what `from` had and has no more use for, in one
+   * transaction, where `from`'s row stands (the person's own Continue,
+   * continuations.ts `separateSession`, and a session that goes on from one
+   * that can't, plan-changes.ts `goOnFrom`): its reach grants, its plan, its
+   * open asks, and each other kind of row owned-rows.ts says it carries. Its
+   * live work goes beside it (`handOverAll`, `carryOwn`).
+   */
+  readonly carryOn: (from: string, to: string) => void;
   /**
    * Folds session `from` into `to`, the continuation it went on in, as
    * {@link foldFormerSessions} folds a former row, in one transaction: `from`
@@ -240,24 +328,38 @@ export const foldDb = (core: DbCore): FoldDb => {
             .where(inArray(instanceMayStart.instanceId, gone))
             .run();
         },
+        capability_calls: () => handCalls(tx, gone, survivorId),
+        // Its conversations: the former rows' first, in the order they
+        // began, then the survivor's own. They are the survivor's alone from
+        // here: a former's own rows go now, as a former still running keeps
+        // its row until its machine ends it, and each row names the line
+        // after it (`instance_conversations_next`, unique), so a former that
+        // had gone on in a fresh conversation before held that line's row
+        // twice and failed the fold (Private office's Caw, 2026-11-05
+        // 10:13:07).
+        instance_conversations: () => {
+          tx.delete(instanceConversations)
+            .where(inArray(instanceConversations.instanceId, gone))
+            .run();
+          putConversations(tx, survivorId, [
+            ...prior,
+            ...conversationsOf(tx, survivorId),
+          ]);
+        },
       },
       ({ column, fold }) => {
-        const name = column.table;
-        const by = sql.identifier(column.name);
         if (fold === "drop") {
-          tx.run(sql`DELETE FROM ${name} WHERE ${by} IN (${idList(gone)})`);
+          tx.run(
+            sql`DELETE FROM ${column.table} WHERE ${sql.identifier(column.name)} IN (${idList(gone)})`
+          );
           return;
         }
-        // A session nested under one of the former rows is the session's;
-        // the former rows themselves go below.
-        const besides =
-          name === instances ? sql` AND id NOT IN (${idList(ids)})` : sql``;
-        tx.run(
-          sql`UPDATE OR IGNORE ${name} SET ${by} = ${survivorId} WHERE ${by} IN (${idList(gone)})${besides}`
-        );
-        if (fold === "once") {
-          tx.run(sql`DELETE FROM ${name} WHERE ${by} IN (${idList(gone)})`);
-        }
+        handRows(tx, column, gone, survivorId, {
+          once: fold === "once",
+          // A session nested under one of the former rows is the session's;
+          // the former rows themselves go below.
+          ...(column.table === instances ? { but: ids } : {}),
+        });
       }
     );
     // The session as it began: its parent, its work and its place, its
@@ -284,24 +386,15 @@ export const foldDb = (core: DbCore): FoldDb => {
         const own = member[key];
         return own && (!at || own.getTime() > at.getTime()) ? own : at;
       }, null);
-    // Its conversations: the former rows' first, in the order they began,
-    // then the survivor's own. They are the survivor's alone from here: a
-    // former's own rows go now, as a former still running keeps its row
-    // until its machine ends it, and each row names the line after it
-    // (`instance_conversations_next`, unique), so a former that had gone on
-    // in a fresh conversation before held that line's row twice and failed
-    // the fold (Private office's Caw, 2026-11-05 10:13:07).
-    tx.delete(instanceConversations)
-      .where(inArray(instanceConversations.instanceId, gone))
-      .run();
-    putConversations(tx, survivorId, [
-      ...prior,
-      ...conversationsOf(tx, survivorId),
-    ]);
+    // Whether the hub keeps its cache warm is the person's switch on the
+    // session: as it stood on the one it went on from last, where the
+    // harness that cache is kept by is still its own.
+    const last = order.at(-2);
     tx.update(instances)
       .set({
         createdAt: root.createdAt,
         parentInstanceId: parent ?? null,
+        parentToolUseId: first("parentToolUseId"),
         controlledBy: controller ?? null,
         workItemId: first("workItemId"),
         projectId: first("projectId"),
@@ -309,16 +402,19 @@ export const foldDb = (core: DbCore): FoldDb => {
         delegateType: first("delegateType"),
         delegateTypeProject: first("delegateTypeProject"),
         derivedTitle: root.derivedTitle ?? survivor.derivedTitle,
+        keepAliveEnabled:
+          survivor.keepAliveEnabled ||
+          (last?.harness === survivor.harness && last.keepAliveEnabled),
         wroteAt: newest("wroteAt"),
         doneAt: newest("doneAt"),
         seenAt: newest("seenAt"),
         ...(survivor.titleSource === "owner"
-          ? {}
+          ? { title: survivor.title, titleSource: survivor.titleSource }
           : {
               title: named?.title ?? root.title,
-              titleSource: named ? "owner" : root.titleSource,
+              titleSource: named ? ("owner" as const) : root.titleSource,
             }),
-      })
+      } satisfies FoldedColumns)
       .where(eq(instances.id, survivorId))
       .run();
     // A former row with a process that may run is ended first, by its
@@ -354,6 +450,80 @@ export const foldDb = (core: DbCore): FoldDb => {
   };
 
   return {
+    carryOn: (from, to) =>
+      db.transaction((tx) => {
+        walkOwned(
+          "carry",
+          {
+            // Its reach asks, and its questions with its parent, wait on: the
+            // hub holds them. A prompt its process waited on ends with that.
+            delegate_events: () =>
+              tx
+                .update(delegateEvents)
+                .set({ instanceId: to })
+                .where(
+                  and(
+                    eq(delegateEvents.instanceId, from),
+                    eq(delegateEvents.kind, "ask"),
+                    eq(delegateEvents.status, "pending"),
+                    or(
+                      eq(delegateEvents.toolName, REACH_ASK_TOOL),
+                      inArray(
+                        delegateEvents.requestId,
+                        tx
+                          .select({ id: asks.id })
+                          .from(asks)
+                          .where(
+                            and(
+                              inArray(asks.instanceId, [from, to]),
+                              eq(asks.state, "open")
+                            )
+                          )
+                      )
+                    )
+                  )
+                )
+                .run(),
+            asks: () =>
+              tx
+                .update(asks)
+                .set({ instanceId: to })
+                .where(and(eq(asks.instanceId, from), eq(asks.state, "open")))
+                .run(),
+            session_plans: () => copySteps(tx, from, to),
+            plan_changes: () => {
+              const open = or(
+                and(
+                  isNull(planChanges.toldAt),
+                  isNull(planChanges.undelivered)
+                ),
+                eq(planChanges.settled, false)
+              );
+              tx.update(planChanges)
+                .set({ instanceId: to })
+                .where(and(eq(planChanges.instanceId, from), open))
+                .run();
+              tx.update(planChanges)
+                .set({ receiver: ownerKey(planChanges.receiver, to) })
+                .where(
+                  and(
+                    eq(
+                      planChanges.receiver,
+                      ownerKey(planChanges.receiver, from)
+                    ),
+                    open
+                  )
+                )
+                .run();
+            },
+          },
+          ({ carry, column }) => {
+            if (carry === "move" || carry === "once") {
+              handRows(tx, column, [from], to, { once: carry === "once" });
+            }
+          }
+        );
+      }),
     foldFormerSessions: (owedAgain) => {
       const open = db
         .select()
