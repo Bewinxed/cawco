@@ -155,6 +155,7 @@
     readTranscript,
     reconnectingNow,
     type ServerTail,
+    waitsForHub,
   } from "./stores/transcript-reads.svelte";
   import { seededSession } from "./stores/transcripts.svelte";
   import type { SuggestCandidate } from "./suggest.svelte";
@@ -875,6 +876,11 @@
   );
   const fault = $derived.by(() => {
     const now = readFault;
+    // A read that waits for the hub is one still on its way: its placeholder
+    // stands, under what says the hub is away.
+    if (waitsForHub(now, session?.loading ?? false)) {
+      return null;
+    }
     // A refusal whose fix landed is a read under way, not a refusal: the
     // re-read it set off replaces it (`readAfterFix`). Landed is read here,
     // in the same evaluation as the block going (`unreadFix`), never from an
@@ -2131,7 +2137,8 @@
    */
   const said = $derived(paneSaid(session ?? undefined));
   const wave = new DistortionWave(() => ({
-    out: said?.lost ?? false,
+    // The pane's own state says a machine away where no transcript stands.
+    out: (said?.lost ?? false) && fault?.reason !== "offline",
     from: "bottom",
     outMs: dur("--duration-loop") * 2,
     backMs: dur("--duration-loop"),

@@ -37,6 +37,12 @@
  *
  * Each story's hub replaces the one before (`standHub`), on one network and
  * one socket for the page.
+ *
+ * A story about the connection itself runs the page's own client over its hub
+ * (`wired`), and moves the hub as it stands: {@link hubTurns} drops it, holds
+ * it off or brings it back, {@link hubSays} says a word on the open socket,
+ * and {@link hubLetsGo} is a phone letting a suspended page's connection go,
+ * no close said.
  */
 
 import { detach } from "@cawco/core/detach";
@@ -47,6 +53,8 @@ import {
   type CommandAck,
   type CommandEnvelope,
   type StreamHeartbeat,
+  type StreamServerMessage,
+  type StreamSubscribe,
   WIRE_PROTOCOL,
 } from "@cawco/core/stream";
 import { unhandled } from "@cawco/core/unhandled";
@@ -89,6 +97,8 @@ type HubReach = "reached" | "unreached" | "closed";
 
 /** What a story's hub does with what the page asks of it. */
 export interface StoryHub {
+  /** What the board it sends each socket holds, over a board nothing moved on. */
+  board?: () => Partial<FrameEnvelope<"instances">["payload"]>;
   /** A command the page sent: what the hub does with it; it is acked `applied` after. */
   command?: (command: CommandEnvelope) => void;
   /** A machine's answer to a control, at once or once it is ready. Absent: null. */
@@ -103,6 +113,10 @@ export interface StoryHub {
   sockets?: WebSocketHandler[];
   /** What the hub does with a start: it opens the row, as the hub does when it takes one. */
   spawn?: (machineId: string, start: ClientEnvelope<"spawn">) => unknown;
+  /** A session's stream asked for from `afterSeq`: what the hub has of it since. */
+  stream?: (ask: StreamSubscribe) => StreamServerMessage;
+  /** The story started the page's own client (client.svelte.ts `startClient`): the hub's words go to it, as in the app, never to this fixture's wiring. */
+  wired?: true;
 }
 
 /**
@@ -142,6 +156,7 @@ const board = (): FrameEnvelope<"instances"> => ({
     protocol: WIRE_PROTOCOL,
     pulses: {},
     version: 0,
+    ...standOf().hub.board?.(),
   },
 });
 
@@ -166,12 +181,20 @@ const isCommand = (message: unknown): message is CommandEnvelope =>
   isRecord(message) && message.type === "command";
 const isHeartbeat = (message: unknown): message is StreamHeartbeat =>
   isRecord(message) && message.type === "heartbeat";
+const isSubscribe = (message: unknown): message is StreamSubscribe =>
+  isRecord(message) && message.type === "stream.subscribe";
 
 /** One message the page sent, taken as the hub takes it. */
 function take(message: unknown, reply: (message: unknown) => void): void {
   const { hub } = standOf();
   if (isHeartbeat(message)) {
     reply({ type: "heartbeat" } satisfies StreamHeartbeat);
+    return;
+  }
+  if (isSubscribe(message)) {
+    if (hub.stream) {
+      reply(hub.stream(message));
+    }
     return;
   }
   if (isCommand(message)) {
@@ -302,6 +325,10 @@ function hubSocket(): { open: Set<SocketClient>; socket: WebSocketHandler } {
     const parts = new WireAssembler();
     const reply = (message: unknown) => client.send(JSON.stringify(message));
     client.addEventListener("message", (event) => {
+      // Let go of ({@link hubLetsGo}): nothing it sends arrives.
+      if (!open.has(client)) {
+        return;
+      }
       const message = parts.take(JSON.parse(String(event.data)));
       if (message !== WIRE_PENDING) {
         take(message, reply);
@@ -501,11 +528,46 @@ export async function standHub(story: StoryHub): Promise<void> {
     ...(story.sockets ?? []),
     ...(story.http ?? [])
   );
-  wireHub(wiring);
+  if (!story.wired) {
+    wireHub(wiring);
+  }
   if (reach !== before) {
     for (const client of open) {
       client.close();
     }
   }
   await settled(reach);
+}
+
+/**
+ * The hub the page stands on, meeting the page's sockets another way from now
+ * on, as its story goes: turned away from `reached`, the socket open now is
+ * closed, as a hub that stops closes it, and each dial after it is met by
+ * `reach`; turned back, the page's own next dial finds it.
+ */
+export async function hubTurns(reach: HubReach): Promise<void> {
+  const stand = standOf();
+  stand.hub = { ...stand.hub, reach };
+  if (reach === "reached") {
+    return;
+  }
+  for (const client of [...((await stand.taken)?.open ?? [])]) {
+    client.close();
+  }
+}
+
+/** A word of the hub's on every socket open now. */
+export async function hubSays(message: unknown): Promise<void> {
+  for (const client of (await standOf().taken)?.open ?? []) {
+    client.send(JSON.stringify(message));
+  }
+}
+
+/**
+ * Each socket open now let go without a close, as a phone lets a suspended
+ * page's go: it still reads open on the page, and nothing passes on it
+ * either way. The hub answers the page's next dial.
+ */
+export async function hubLetsGo(): Promise<void> {
+  (await standOf().taken)?.open.clear();
 }

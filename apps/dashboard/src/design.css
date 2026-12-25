@@ -4773,6 +4773,28 @@
     transition: none;
   }
 }
+/* A wrapping row whose first line folds in or away (ui/collapsible `Unfold`,
+   as wide as the row): the gap under that line comes whole with it and goes
+   whole after it, so the row's own top padding gives as much back, on the
+   fold's own clock. The room the row's fold is in takes it from `--inset`, as
+   its `p-inset` does. */
+@utility folds-line-* {
+  --fold-line-gap: --value(--spacing-*);
+  /* Shut for its first style, and as it leaves: the gap given back. It turns
+     only while a line stands in it, so the padding is whole again in the
+     frame the line and its gap are gone. */
+  &:has(> [data-slot="fold"]:is([data-shut], [inert])) {
+    padding-block-start: calc(var(--inset) - var(--fold-line-gap));
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &:has(> [data-slot="fold"]:not([data-shut])) {
+      transition: padding-block-start var(--duration-slow) var(--ease-out);
+    }
+    &:has(> [data-slot="fold"][inert]) {
+      transition-duration: var(--duration-base);
+    }
+  }
+}
 /* A list's row folding shut behind what flew out of it (`data-flown`: the
    stop tray's), and giving back the gap over it, before its list lets it go:
    the row is the track, its content the clip. With less motion it fades
