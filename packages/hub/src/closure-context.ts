@@ -533,6 +533,8 @@ export interface ClosureContext {
   everyPage: (
     instanceId: string
   ) => Promise<HistoryFault | { gone: string } | { pages: TranscriptPage[] }>;
+  /** What a session filed failed was sent and has not read, failed with it or kept for its next start (sends.ts `failWithSession`). */
+  failWithSession: (instanceId: string, why: string) => void;
   fanOutAgents: () => void;
   fanOutFetched: (what: string) => void;
   fetchPlugins: (ids: readonly string[]) => Promise<boolean>;

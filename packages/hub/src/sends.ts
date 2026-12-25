@@ -1171,8 +1171,8 @@ export const createSends = (ctx: SendsContext) => {
 
   /**
    * What a session was handed and never read, owed to its next process: its
-   * process went away and the session runs again — filed asleep, restored,
-   * or failed and waiting for its next start. Taken up first is read.
+   * process went away and the session runs again, filed asleep or restored.
+   * Taken up first is read.
    */
   const oweUnread = (instanceId: string, why: string): void =>
     settlePending(instanceId, why, "owe");
@@ -1180,8 +1180,7 @@ export const createSends = (ctx: SendsContext) => {
   /**
    * A session's process went away and nobody ended the session ({@link
    * forgetPending} for the rest). When the session runs again
-   * (`runsAgain`: it has a conversation to come back on, or is failed and
-   * waits for its next start), what it was sent and never read is owed to
+   * (`runsAgain`: it has a conversation to come back on), what it was sent and never read is owed to
    * its next process; otherwise nothing can read it, and it fails for `why`.
    */
   const losePending = (
@@ -1304,18 +1303,46 @@ export const createSends = (ctx: SendsContext) => {
     why: string,
     keep: "none" | "newer",
     refusal?: StoredSendRefusal
-  ): void => {
-    settlePending(
+  ): void =>
+    failAndOwe(
       instanceId,
       why,
-      "fail",
       (send) => !keptAtRest(send) && (keep === "none" || send.endedByStop),
-      undefined,
       refusal
     );
-    if (keep === "newer") {
-      settlePending(instanceId, why, "owe", (send) => !send.endedByStop);
-    }
+
+  /** What a session was sent and has not read: the sends `ends` names fail for `why`, and the rest is owed to its next process. */
+  const failAndOwe = (
+    instanceId: string,
+    why: string,
+    ends: (send: SentMessageRow) => boolean,
+    refusal?: StoredSendRefusal
+  ): void => {
+    settlePending(instanceId, why, "fail", ends, undefined, refusal);
+    settlePending(instanceId, why, "owe", (send) => !ends(send));
+  };
+
+  /**
+   * THE RULE FOR A SESSION FILED FAILED: its start was refused, or its process
+   * failed, and nothing starts it again but a new word to it ({@link
+   * releaseOwed}). So what it was sent that asked it for a turn fails now,
+   * saying why, and its sender hears it: kept, it would wait beside a session
+   * nothing starts, drawn as on its way. What only rides with a turn (server.ts
+   * `startsTurnIn`) stays owed for the next one.
+   */
+  const failWithSession = (instanceId: string, why: string): void => {
+    ctx.forgetPending(instanceId, why, false, "all");
+    const [row] = ctx.db.getInstancesByIds([instanceId]);
+    failAndOwe(
+      instanceId,
+      why,
+      ({ body: { origin, shouldQuery } }) =>
+        !row ||
+        ctx.startsTurnIn(row, {
+          origin: origin ?? { kind: "human" },
+          shouldQuery,
+        })
+    );
   };
 
   /** Sends handed back by their machine, decided together per session ({@link takeBack}). */
@@ -3336,10 +3363,10 @@ export const createSends = (ctx: SendsContext) => {
    * What a machine is owed, handed over once the hold it waited on is over,
    * in the order accepted and each once. A session asleep is woken first, and
    * a stopped one for what may start it again (server.ts `startsTurnIn`),
-   * which was sent after its stop ({@link stopGiven}). A failed one is not,
-   * its sends waiting for whatever starts it next (a person's message, a
-   * restart), so a process that keeps dying is never started again by its own
-   * sends. A send goes only to a process that
+   * which was sent after its stop ({@link stopGiven}). A failed one is not, so
+   * a process that keeps dying is never started again by its own sends: what
+   * asked it for a turn failed with it ({@link failWithSession}), and the rest
+   * waits for whatever starts it next (a person's message, a restart). A send goes only to a process that
    * is up or starting, and one whose start is still held keeps its sends
    * owed until that start goes (`flushOwedStarts`). Each goes out as
    * accepted now, under a hand-off of its own ({@link takeBack}): what its
@@ -3793,6 +3820,7 @@ export const createSends = (ctx: SendsContext) => {
     commandAwayWords,
     sessionSend,
     releaseOwed,
+    failWithSession,
     settleEnded,
     stopGiven,
     stopOver,
