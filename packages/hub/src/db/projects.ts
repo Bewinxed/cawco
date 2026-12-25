@@ -10,7 +10,6 @@ import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { MachinePath } from "@cawco/core/machine-path";
 import type { ProjectNote } from "@cawco/core/project-conversation";
 import type { SessionLimits } from "@cawco/core/protocol";
-import { thingParentId } from "@cawco/core/triggers";
 import type { StagesTemplate } from "@cawco/core/views";
 import {
   and,
@@ -30,14 +29,21 @@ import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import type { AreaRow } from "./areas";
 import { projectPage } from "./artifacts";
 import type { DbCore } from "./core";
+import { foldItems } from "./external-items";
+import {
+  type FoldOf,
+  foldCauses,
+  foldFolderMoves,
+  foldHeldTriggers,
+  foldPageStore,
+  foldParents,
+  thingsNow,
+} from "./fold-project";
 import { walkOwned } from "./owned-rows";
 import {
-  actions,
   areas,
   artifacts,
   connectionProjects,
-  delegateEvents,
-  externalItems,
   fleetMemoryDocProjects,
   type HubFolder,
   instances,
@@ -50,7 +56,6 @@ import {
   projectOffers,
   projectPlaces,
   projects,
-  queuedTaskStarts,
   queuedWorkItems,
   SESSION_LIMITS_ID,
   SPEND_SETTINGS_ID,
@@ -63,7 +68,6 @@ import {
   workspaces,
 } from "./schema";
 import { foldPlans } from "./session-plans";
-import type { Tx } from "./tx";
 import { foldWatches, followLink } from "./watches";
 
 export type PlaceRow = typeof projectPlaces.$inferSelect;
@@ -511,63 +515,6 @@ export interface ProjectsDb {
     id: string
   ) => { projectId: string; taskId: string } | undefined;
 }
-
-/**
- * What a fold makes of a parent id that names a thing of the project folded
- * (core `thingParentId`): one of its tasks by its number in the kept
- * project, the project itself by the kept one's id, and a task that did not
- * come by the project. Any other id is as it was.
- */
-const thingsNow = (
-  dupId: string,
-  keepId: string,
-  taskIds: ReadonlyMap<string, string>
-): ((parentId: string) => string) => {
-  const project = thingParentId({ kind: "project", id: keepId });
-  const things = new Map<string, string>([
-    [thingParentId({ kind: "project", id: dupId }), project],
-  ]);
-  for (const [was, now] of taskIds) {
-    things.set(
-      thingParentId({ kind: "task", id: was }),
-      thingParentId({ kind: "task", id: now })
-    );
-  }
-  const tasks = thingParentId({ kind: "task", id: "" });
-  return (parentId) =>
-    things.get(parentId) ?? (parentId.startsWith(tasks) ? project : parentId);
-};
-
-/** The parent ids of `sessions`, and of what is kept of their reports, each as `thingNow` ({@link thingsNow}) makes it. */
-const foldParents = (
-  tx: Tx,
-  sessions: readonly string[],
-  thingNow: (parentId: string) => string
-): void => {
-  for (const id of sessions) {
-    const parent = tx
-      .select({ id: instances.parentInstanceId })
-      .from(instances)
-      .where(eq(instances.id, id))
-      .get()?.id;
-    const now = parent ? thingNow(parent) : parent;
-    if (parent && now && now !== parent) {
-      tx.update(instances)
-        .set({ parentInstanceId: now })
-        .where(eq(instances.id, id))
-        .run();
-      tx.update(delegateEvents)
-        .set({ parentInstanceId: now })
-        .where(
-          and(
-            eq(delegateEvents.instanceId, id),
-            eq(delegateEvents.parentInstanceId, parent)
-          )
-        )
-        .run();
-    }
-  }
-};
 
 export const projectsDb = (core: DbCore): ProjectsDb => {
   const { db, dropArtifacts, supervisorChoices } = core;
@@ -1263,18 +1210,47 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
     },
     foldProject: (dupId, keepId, taskIds) =>
       db.transaction((tx) => {
+        const fold: FoldOf = { dupId, keepId, taskIds };
+        /** A task that did not come has no number here: it is named as none, never as the kept project's own of that number. */
         const renamed = (taskId: string | null): string | null =>
-          taskId ? (taskIds.get(taskId) ?? taskId) : null;
-        /** The duplicate's rows of `table`, by `column`, the kept project's; `once`: but one the kept project has under the same key, which goes. */
-        const moveRows = (column: SQLiteColumn, once = false): void => {
+          taskId ? (taskIds.get(taskId) ?? null) : null;
+        const numbers = JSON.stringify(Object.fromEntries(taskIds));
+        /**
+         * The duplicate's rows of `column`'s table, the kept project's, each
+         * task of `tasks` by its number there; `once`: but one the kept
+         * project has under the same key, which goes.
+         */
+        const moveRows = (
+          column: SQLiteColumn,
+          once = false,
+          tasks: readonly SQLiteColumn[] = []
+        ): void => {
           const owner = sql.identifier(column.name);
+          const set = [
+            sql`${owner} = ${keepId}`,
+            ...tasks.map((task) => {
+              const its = sql.identifier(task.name);
+              return sql`${its} = (SELECT value FROM json_each(${numbers}) WHERE key = ${its})`;
+            }),
+          ];
+          const where = [
+            sql`${owner} = ${dupId}`,
+            ...tasks
+              .filter((task) => task.notNull)
+              .map(
+                (task) =>
+                  sql`${sql.identifier(task.name)} IN (SELECT key FROM json_each(${numbers}))`
+              ),
+          ];
           tx.run(
-            sql`UPDATE ${once ? sql`OR IGNORE ` : sql``}${column.table} SET ${owner} = ${keepId} WHERE ${owner} = ${dupId}`
+            sql`UPDATE ${once ? sql`OR IGNORE ` : sql``}${column.table} SET ${sql.join(set, sql`, `)} WHERE ${sql.join(where, sql` AND `)}`
           );
           if (once) {
             tx.run(sql`DELETE FROM ${column.table} WHERE ${owner} = ${dupId}`);
           }
         };
+        /** Each place of the duplicate's that the kept project has already, as its id there. */
+        const placeIds = new Map<string, string>();
         let places = 0;
         let sessions = 0;
         let items = 0;
@@ -1316,6 +1292,7 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
         walkOwned(
           "foldProject",
           {
+            external_items: () => foldItems(tx, dupId, keepId),
             // Places: the duplicate's checkouts join, each
             // folder once; its hub folder is its own, and goes with it.
             project_places: () => {
@@ -1324,8 +1301,8 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
                 .from(projectPlaces)
                 .where(eq(projectPlaces.projectId, keepId))
                 .all();
-              const where = new Set(
-                kept.map((p) => `${p.machineId}\0${p.path}`)
+              const where = new Map(
+                kept.map((p) => [`${p.machineId}\0${p.path}`, p.id])
               );
               let primary = kept.some((p) => p.isPrimary);
               for (const place of tx
@@ -1335,19 +1312,19 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
                 .orderBy(asc(projectPlaces.createdAt))
                 .all()) {
                 const key = `${place.machineId}\0${place.path}`;
-                if (place.kind === "hub" || where.has(key)) {
+                const standing = where.get(key);
+                if (place.kind === "hub" || standing) {
+                  if (standing) {
+                    placeIds.set(place.id, standing);
+                  }
                   continue;
                 }
                 const first = !primary && place.kind === "checkout";
                 primary ||= first;
-                where.add(key);
-                tx.insert(projectPlaces)
-                  .values({
-                    ...place,
-                    id: crypto.randomUUID(),
-                    projectId: keepId,
-                    isPrimary: first,
-                  })
+                where.set(key, place.id);
+                tx.update(projectPlaces)
+                  .set({ projectId: keepId, isPrimary: first })
+                  .where(eq(projectPlaces.id, place.id))
                   .run();
                 places += 1;
               }
@@ -1435,22 +1412,6 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
                   .run();
               }
             },
-            // An action names its task by the duplicate's number.
-            actions: () => {
-              for (const action of tx
-                .select({ id: actions.id, taskId: actions.taskId })
-                .from(actions)
-                .where(
-                  and(eq(actions.projectId, dupId), isNotNull(actions.taskId))
-                )
-                .all()) {
-                tx.update(actions)
-                  .set({ taskId: renamed(action.taskId) })
-                  .where(eq(actions.id, action.id))
-                  .run();
-              }
-              moveRows(actions.projectId);
-            },
             // A page of a name the kept project has goes: the kept project's
             // source of that name stood (project-merge.ts copies only the
             // files it lacks), and a project's page is the project's by its
@@ -1480,16 +1441,6 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
             // Its watches (db/watches.ts `foldWatches`).
             watches: () => {
               foldWatches(tx, dupId, keepId);
-              // What each connector poll saw goes with it.
-              tx.update(externalItems)
-                .set({ projectId: keepId })
-                .where(
-                  and(
-                    eq(externalItems.projectId, dupId),
-                    eq(externalItems.provider, "connection")
-                  )
-                )
-                .run();
             },
             // A memory document of both stays one link to the kept project.
             fleet_memory_doc_projects: () => {
@@ -1505,25 +1456,6 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
               }
               tx.delete(fleetMemoryDocProjects)
                 .where(eq(fleetMemoryDocProjects.projectId, dupId))
-                .run();
-            },
-            queued_task_starts: () => {
-              for (const queued of tx
-                .select()
-                .from(queuedTaskStarts)
-                .where(eq(queuedTaskStarts.projectId, dupId))
-                .all()) {
-                tx.insert(queuedTaskStarts)
-                  .values({
-                    ...queued,
-                    projectId: keepId,
-                    taskId: renamed(queued.taskId) ?? queued.taskId,
-                  })
-                  .onConflictDoNothing()
-                  .run();
-              }
-              tx.delete(queuedTaskStarts)
-                .where(eq(queuedTaskStarts.projectId, dupId))
                 .run();
             },
             // A queued delegate for one of its tasks starts the task it is now.
@@ -1547,6 +1479,11 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
                   .run();
               }
             },
+            fleet_watch_causes: () => foldCauses(tx, fold),
+            held_triggers: () => foldHeldTriggers(tx, fold),
+            folder_moves: () =>
+              foldFolderMoves(tx, fold, (id) => placeIds.get(id) ?? id),
+            page_store_updates: () => foldPageStore(tx, fold),
           },
           // Its notes each where they stand, a rule scoped to it, its
           // routines with their routes and polls, the events it took in, its
@@ -1554,7 +1491,12 @@ export const projectsDb = (core: DbCore): ProjectsDb => {
           // servers, skills and its offer: the kept project's from now on,
           // where the duplicate's row going would have taken them or left
           // them naming it.
-          ({ column, foldProject }) => moveRows(column, foldProject === "once")
+          (row) =>
+            moveRows(
+              row.column,
+              row.foldProject === "once",
+              "tasks" in row ? row.tasks : []
+            )
         );
         // Granted only now, so the watches above moved with the kept project
         // following what it did; connections.ts `projectFolded` has their

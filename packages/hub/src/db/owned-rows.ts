@@ -32,12 +32,20 @@ import {
   designChecks,
   designOffers,
   designProposals,
+  doneRoutesOwed,
   eventRoutes,
+  externalComments,
+  externalItems,
+  externalWrites,
+  fleetHarnessConfig,
   fleetHookHistory,
   fleetHooks,
   fleetMemoryDocProjects,
+  fleetWatchCauses,
+  fleetWatchHits,
   fleetWatchNotices,
   folderMoves,
+  heldTriggers,
   inboundEvents,
   instanceAliases,
   instanceForkStart,
@@ -58,22 +66,34 @@ import {
   mcpServers,
   movedFromSessions,
   moves,
+  pageStoreUpdates,
   parkedAsks,
   planChanges,
   planWakes,
   presenceClients,
   presenceDevices,
+  previewPorts,
+  projectAccounts,
+  projectBlocks,
   projectFoldsOwed,
   projectLinks,
+  projectMergeTasks,
   projectNotes,
   projectOffers,
   projectPlaces,
   projects,
+  projectTaskEdges,
+  projectTaskFields,
+  projectTaskLabels,
+  projectTaskOutputs,
+  projectTasks,
+  projectTriggerSettings,
   purgedSessions,
   queuedTaskStarts,
   queuedWorkItems,
   relays,
   removedMachines,
+  routineFindings,
   ruleState,
   rules,
   sentMessages,
@@ -84,13 +104,20 @@ import {
   skills,
   sshMachines,
   stagePlaces,
+  taskCommentIds,
+  taskInput,
+  taskLinks,
   taskRuns,
   taskTriggers,
+  taskWaitFlags,
+  trackerLinkSyncedLabels,
+  trackerLinks,
   treeStops,
   trimOffers,
   turnUsage,
   usageBuckets,
   usageLimits,
+  viewProposals,
   watches,
   workItems,
   workspaceCreates,
@@ -113,6 +140,13 @@ export interface OwnedRow {
   readonly goesWithMachine?: true;
   /** rekeyMachine: `move` onto the new id; `keyed`: the machine is in the row's key, so a row the new id holds keeps its place and the old one goes; or `custom`. */
   readonly rekey?: "move" | "keyed" | "custom";
+  /**
+   * foldProject, a `move` or `once`: the columns that name a task of the
+   * project, each made the task's number in the kept one as its row moves. A
+   * task that did not come (its file was gone) has no number there: the
+   * column is emptied where it may be, else the row stays the duplicate's.
+   */
+  readonly tasks?: readonly SQLiteColumn[];
 }
 
 /**
@@ -258,7 +292,9 @@ export const OWNED_ROWS = [
   { column: sshMachines.machineId, rekey: "move" },
   { column: chosenModes.machineId, rekey: "keyed" },
   { column: usageBuckets.machineId, rekey: "custom" },
-  // A project folded into another (foldProject order).
+  // A project folded into another (foldProject order). Its outside items
+  // first: what names one (a request a session opened, an event) goes with it.
+  { column: externalItems.projectId, foldProject: "custom" },
   { column: projectPlaces.projectId, foldProject: "custom" },
   { column: projectLinks.projectId, foldProject: "custom" },
   { column: instances.projectId, foldProject: "custom" },
@@ -268,17 +304,35 @@ export const OWNED_ROWS = [
   { column: taskTriggers.projectId, foldProject: "custom" },
   { column: eventRoutes.projectId, foldProject: "move" },
   // Both take in the events of a repository both watch, under one key.
-  { column: inboundEvents.projectId, foldProject: "once" },
-  { column: actions.projectId, foldProject: "custom" },
+  {
+    column: inboundEvents.projectId,
+    foldProject: "once",
+    tasks: [inboundEvents.taskId],
+  },
+  {
+    column: actions.projectId,
+    foldProject: "move",
+    tasks: [actions.taskId],
+  },
   { column: relays.projectId, foldProject: "move" },
   { column: moves.projectId, foldProject: "move" },
   { column: artifacts.projectId, foldProject: "custom" },
   { column: fleetWatchNotices.projectId, foldProject: "move" },
+  // A cause's task by the project it is in, before the cause itself: one
+  // cause of both is one, whichever project its task was filed in.
+  {
+    column: fleetWatchCauses.taskProjectId,
+    foldProject: "move",
+    tasks: [fleetWatchCauses.taskId],
+  },
+  { column: fleetWatchCauses.projectId, foldProject: "custom" },
+  { column: fleetWatchHits.projectId, foldProject: "move" },
   { column: instances.delegateTypeProject, foldProject: "move" },
   { column: fleetHooks.projectId, foldProject: "move" },
   { column: fleetHookHistory.projectId, foldProject: "move" },
   { column: mcpServers.projectId, foldProject: "move" },
   { column: skills.projectId, foldProject: "move" },
+  { column: fleetHarnessConfig.projectId, foldProject: "move" },
   { column: projectOffers.projectId, foldProject: "move" },
   { column: connectionProjects.projectId, foldProject: "custom" },
   { column: watches.projectId, foldProject: "custom" },
@@ -286,8 +340,67 @@ export const OWNED_ROWS = [
     column: fleetMemoryDocProjects.projectId,
     foldProject: "custom",
   },
-  { column: queuedTaskStarts.projectId, foldProject: "custom" },
+  {
+    column: queuedTaskStarts.projectId,
+    foldProject: "once",
+    tasks: [queuedTaskStarts.taskId],
+  },
   { column: queuedWorkItems.projectId, foldProject: "custom" },
+  // What waits for a session or for the person, and what was said once.
+  { column: heldTriggers.projectId, foldProject: "custom" },
+  {
+    column: taskInput.projectId,
+    foldProject: "move",
+    tasks: [taskInput.taskId],
+  },
+  {
+    column: taskCommentIds.projectId,
+    foldProject: "move",
+    tasks: [taskCommentIds.taskId],
+  },
+  {
+    column: taskWaitFlags.projectId,
+    foldProject: "once",
+    tasks: [taskWaitFlags.taskId],
+  },
+  // From here to the checks, but for the proposed views, no key holds the
+  // row to its project: a deleted one's stands, so what was offered or
+  // raised once stays said, and a check's round its record.
+  { column: designProposals.projectId, foldProject: "move" },
+  { column: viewProposals.projectId, foldProject: "once" },
+  { column: lfsRefusals.projectId, foldProject: "once" },
+  { column: trimOffers.projectId, foldProject: "once" },
+  {
+    column: designOffers.projectId,
+    foldProject: "once",
+    tasks: [designOffers.taskId, designOffers.builtTaskId],
+  },
+  // What its tasks' attempts were checked for.
+  {
+    column: acceptanceChecks.projectId,
+    foldProject: "move",
+    tasks: [acceptanceChecks.taskId],
+  },
+  {
+    column: designChecks.projectId,
+    foldProject: "move",
+    tasks: [designChecks.taskId],
+  },
+  // What went to and came from its outside services.
+  { column: sessionPulls.projectId, foldProject: "move" },
+  {
+    column: externalComments.projectId,
+    foldProject: "once",
+    tasks: [externalComments.taskId],
+  },
+  {
+    column: externalWrites.projectId,
+    foldProject: "move",
+    tasks: [externalWrites.taskId],
+  },
+  // A move of its folder under way, and the state its pages share.
+  { column: folderMoves.projectId, foldProject: "custom" },
+  { column: pageStoreUpdates.projectId, foldProject: "custom" },
   // An earlier fold into it, not through yet: its mock files go on with it.
   { column: projectFoldsOwed.intoId, foldProject: "move" },
 ] as const satisfies readonly OwnedRow[];
@@ -376,6 +489,82 @@ export type FoldMoved<Table extends SQLiteTable> = Extract<
 >["column"];
 
 /**
+ * Columns that name a project whose rows a fold does not carry over
+ * (db/projects.ts `foldProject`), each with why nothing of them is missed:
+ * they go with the duplicate's row, or stand as they are. Every column that
+ * names a project is here or has a `foldProject` in {@link OWNED_ROWS},
+ * which migrations:check holds to the schema, so a table added later is not
+ * dropped in a merge unsaid.
+ */
+export const LEFT_IN_FOLD: readonly {
+  readonly column: SQLiteColumn;
+  readonly reason: string;
+}[] = [
+  ...[
+    projectTasks.projectId,
+    projectTaskEdges.projectId,
+    projectTaskFields.projectId,
+    projectTaskLabels.projectId,
+    projectTaskOutputs.projectId,
+  ].map((column) => ({
+    column,
+    reason:
+      "The task index, made again in the kept project from the files it took in (tasks.ts `adopt`).",
+  })),
+  {
+    column: taskLinks.projectId,
+    reason:
+      "A task's links are made again from its file, and a plan's as its steps are written over (db/session-plans.ts `foldPlans`).",
+  },
+  {
+    column: routineFindings.projectId,
+    reason:
+      "What was filed from a program's output comes with its tasks, claimed before their files are (tasks.ts `adopt`).",
+  },
+  ...[
+    projectAccounts.projectId,
+    projectBlocks.projectId,
+    projectTriggerSettings.projectId,
+    doneRoutesOwed.projectId,
+  ].map((column) => ({
+    column,
+    reason:
+      "How the project was set up: the kept project's own settings stand, as its stages do.",
+  })),
+  ...[trackerLinks.projectId, trackerLinkSyncedLabels.projectId].map(
+    (column) => ({
+      column,
+      reason:
+        "What its tasks and their issues agreed on under its own tracker binding, which ends with it (db/watches.ts `foldWatches`).",
+    })
+  ),
+  {
+    column: previewPorts.projectId,
+    reason:
+      "The port its pages were served on: they are the kept project's, served on its own.",
+  },
+  {
+    column: browsers.projectId,
+    reason:
+      "Its browser as its machine last said, under a key of its own: the row is that frame's, rewritten by the next one.",
+  },
+  {
+    column: projectMergeTasks.fromId,
+    reason: "What this very merge numbered: done with once its rows moved.",
+  },
+  {
+    column: projectMergeTasks.intoId,
+    reason:
+      "What a merge into it that was cut short numbered there: it is finished before this one begins (project-merge.ts `foldsOf`).",
+  },
+  {
+    column: projectFoldsOwed.fromId,
+    reason:
+      "A project folded before, whose row is gone: it folds into nothing again.",
+  },
+];
+
+/**
  * Columns that name a session, machine or project, have no foreign key and
  * nothing moves or drops, each with why its rows stand without their owner.
  * Adding a key or a cleanup is the owner's to decide (the schema's change);
@@ -432,34 +621,14 @@ export const KNOWN_UNOWNED: readonly {
       "A continuation job's session: the job is kept only minutes after it settles, then deleted (db/continuations.ts).",
   },
   {
-    column: acceptanceChecks.projectId,
-    reason:
-      "An acceptance check round's project: its rounds outlive a deleted project, as a design check's do.",
-  },
-  {
-    column: designChecks.projectId,
-    reason:
-      "A design check round's project: its rounds outlive a deleted project.",
-  },
-  {
     column: designChecks.requesterId,
     reason:
       "The session that asked a chat round, told its verdict: the round's record stays after that session goes.",
   },
   {
-    column: designOffers.projectId,
-    reason:
-      "Caw's one design-system offer per project: it outlives a deleted project.",
-  },
-  {
     column: designProposals.machineId,
     reason:
       "Where an agent's proposed design change is written: the proposal is deleted once answered, and stands until then whatever its machine does.",
-  },
-  {
-    column: designProposals.projectId,
-    reason:
-      "The project an agent's proposed design change is for: the proposal is deleted once answered, and stands until then.",
   },
   {
     column: eventRoutes.createdBy,
@@ -480,11 +649,6 @@ export const KNOWN_UNOWNED: readonly {
     column: instances.forkedFrom,
     reason:
       "The session this one was forked from: its lineage, kept after that session goes.",
-  },
-  {
-    column: lfsRefusals.projectId,
-    reason:
-      "The project an LFS endpoint was refused for, so it is raised once: the record outlives a deleted project.",
   },
   {
     column: lfsRefusals.machineId,
@@ -550,11 +714,6 @@ export const KNOWN_UNOWNED: readonly {
     column: taskTriggers.madeInInstance,
     reason:
       "The session whose `task_create` made the routine: kept after that session goes, and a fold does not move it, so a folded former's id stays here.",
-  },
-  {
-    column: trimOffers.projectId,
-    reason:
-      "Caw's offer to trim a project's starting set, kept so it is offered once: it outlives a deleted project (unused-trim.ts).",
   },
   {
     column: treeStops.instanceId,

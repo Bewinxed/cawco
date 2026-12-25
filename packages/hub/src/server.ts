@@ -9880,6 +9880,11 @@ export const createServer = (
     placesChanged,
     projectsChanged,
     folderMoved: () => projectFolderMoved(),
+    pageStoresMoved: (projectIds) => {
+      for (const id of projectIds) {
+        pageStores.drop({ scope: "project", id });
+      }
+    },
     uiMocksFolded: (from, into) => uiMocks.folded(from, into),
   };
   /** Set once approved actions exist (below): until then no `action` move goes. */
