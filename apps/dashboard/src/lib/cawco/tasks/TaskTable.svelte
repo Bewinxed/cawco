@@ -12,11 +12,10 @@
     type TaskSummary,
   } from "#lib/cawco/project-tasks.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   import * as Table from "#lib/components/ui/table/index.js";
-  import { IconChevronDown, IconChevronUp, IconNeedsYou } from "#lib/icons.js";
+  import { IconNeedsYou } from "#lib/icons.js";
   import { dueText } from "#lib/platform/due-text.svelte.js";
   import { plainClick } from "#lib/platform/plain-click.js";
   import { formatAgeShort } from "#lib/utils/time.js";
@@ -260,25 +259,11 @@
                   }}
                 />
               {:else if column.getCanSort()}
-                <Button
-                  class="-me-inside"
+                <Table.Sort
+                  edge="end"
                   onclick={column.getToggleSortingHandler()}
-                  size="xs"
-                  tone="muted"
-                  variant="ghost"
+                  {sorted}>{column.columnDef.header}</Table.Sort
                 >
-                  <span class="tracking-caps uppercase"
-                    >{column.columnDef.header}</span
-                  >
-                  {#if sorted === "desc"}
-                    <IconChevronDown
-                      aria-hidden="true"
-                      data-icon="inline-end"
-                    />
-                  {:else if sorted === "asc"}
-                    <IconChevronUp aria-hidden="true" data-icon="inline-end" />
-                  {/if}
-                </Button>
               {:else}
                 {column.columnDef.header}
               {/if}
