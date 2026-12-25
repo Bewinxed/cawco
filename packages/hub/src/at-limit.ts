@@ -19,6 +19,7 @@ import {
   type WaitReason,
 } from "@cawco/core/accounts";
 import { WORK_IN_FLIGHT } from "@cawco/core/binary-updates";
+import { lookUntil } from "@cawco/core/effect/poll";
 import { AGY_PROVIDER } from "@cawco/core/harness/agy-account";
 import { harnessName } from "@cawco/core/harness/kinds";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
@@ -171,6 +172,10 @@ import { LIMIT_ORIGIN } from "./session-word";
  */
 
 /* ------------------------------------------------------ the controller — */
+
+/** How long a refused sign-in waits for its machine's word before it is taken as over ({@link createAtLimit}'s `lookedAtAgain`). */
+// @limit measured: a look whose refresh went through was back in under 1 s on a live OpenCode session, and a renewed Codex sign-in is looked for every 2 s (2026-12-25); one that takes longer is held, and carries on as its word comes
+const SIGNIN_LOOK_MS = 5000;
 
 /**
  * How soon a refused session still mid-turn on its machine is looked at
@@ -1647,6 +1652,51 @@ export const createAtLimit = (ports: AtLimitPorts) => {
   };
 
   /**
+   * Waits for the word of `instanceId`'s machine on the sign-in its turn was
+   * just refused: it may be good already, with nobody to tell and nowhere to
+   * move. An OpenCode or pi token that had only gone stale is made anew
+   * (agent provider-accounts.ts `lookAtSignIn`); Codex's is every session's
+   * of the account, so another may have renewed it, or the refusal is an old
+   * one said again after an update (codex-home.ts `refuseCodexSignIn`). Not
+   * Claude Code's, which settles its own, or a key.
+   */
+  const lookedAtAgain = (instanceId: string): Effect.Effect<void> => {
+    const row = rowOf(instanceId);
+    const current = row ? currentOf(row) : undefined;
+    return row && current?.kind === "oauth"
+      ? Effect.asVoid(
+          lookUntil(
+            { every: 100, deadlineMs: SIGNIN_LOOK_MS },
+            Effect.sync(() => signedIn(row, current) || undefined)
+          )
+        )
+      : Effect.void;
+  };
+
+  /** What becomes of a session whose turn ended on its refused credential: it carries on where its sign-in is good again, else moves or is held. */
+  const answerSignedOut = async (instanceId: string): Promise<void> => {
+    const row = rowOf(instanceId);
+    const current = row ? currentOf(row) : undefined;
+    if (!(row && current)) {
+      return;
+    }
+    const named = accountNameAmong(current, db.accounts.list());
+    if (signedIn(row, current)) {
+      console.info(
+        `[at-limit] ${ports.named(row)}'s turn ended because ${named}'s sign-in was refused, and it is good again on its machine, so it carries on there.`
+      );
+      if ((await ports.idle(row)) && takesCarryOn(row, undefined)) {
+        carriesOn(row, "signin", undefined);
+      }
+      return;
+    }
+    console.info(
+      `[at-limit] ${ports.named(row)}'s turn ended because ${harnessName(row.harness)}'s sign-in with ${named} was refused, so ${named} is signed out on its machine. It moves to another account and carries on there; with none free, it waits until ${named} is signed in again in ${configurePage("accounts")}.`
+    );
+    await act(row, current, "refused-credential");
+  };
+
+  /**
    * Whether `row` takes its carry-on now. One that can't (its wake refused)
    * keeps its hold: each look asks again, until it goes stale. Taken up,
    * it goes on by the word that did.
@@ -2908,23 +2958,15 @@ export const createAtLimit = (ports: AtLimitPorts) => {
      * take it, it is held ({@link holdRefused}).
      */
     signedOut: (instanceId: string): Effect.Effect<void> =>
-      // The answer, in its provider's turn.
-      Effect.suspend(() =>
-        serially(
-          providerOf(rowOf(instanceId)?.accountId),
-          `the answer to ${shortId(instanceId)}'s refused sign-in`,
-          async () => {
-            const fresh = rowOf(instanceId);
-            const current = fresh ? currentOf(fresh) : undefined;
-            if (!(fresh && current)) {
-              return;
-            }
-            const named = accountNameAmong(current, db.accounts.list());
-            console.info(
-              `[at-limit] ${ports.named(fresh)}'s turn ended because ${harnessName(fresh.harness)}'s sign-in with ${named} was refused, so ${named} is signed out on its machine. It moves to another account and carries on there; with none free, it waits until ${named} is signed in again in ${configurePage("accounts")}.`
-            );
-            await act(fresh, current, "refused-credential");
-          }
+      Effect.andThen(
+        lookedAtAgain(instanceId),
+        // The answer, in its provider's turn.
+        Effect.suspend(() =>
+          serially(
+            providerOf(rowOf(instanceId)?.accountId),
+            `the answer to ${shortId(instanceId)}'s refused sign-in`,
+            () => answerSignedOut(instanceId)
+          )
         )
       ),
     /**
