@@ -37,3 +37,13 @@ export const connectAnsweredWords = (answer: ConnectAnswer): string => {
   }
   return `${connectRecordLine(answer)}. ${REACHES}`;
 };
+
+/** What a session launches with of the fleet's MCP servers that wait on the person's sign-in (hub launches.ts `launchInstructions`). Its model alone reads it. */
+export const signInsWords = {
+  /** What it is named among the session's instructions. */
+  path: "MCP servers that wait for a sign-in",
+  waiting: (servers: readonly string[]) => {
+    const one = servers.length === 1;
+    return `${one ? "This MCP server waits" : "These MCP servers wait"} for the person to sign in, so ${one ? "its" : "their"} tools are not in this session: ${servers.join(", ")}. When the work needs one, ask for its sign-in with connect_ask; its tools come once the person has signed in.`;
+  },
+};

@@ -26,6 +26,7 @@ import { resumedKey, startedInOf } from "@cawco/core/protocol";
 import type { Relaunch } from "@cawco/core/relaunch";
 import { relaunchOf, resumeOf } from "@cawco/core/relaunch";
 import type { ModeAsk } from "@cawco/core/session-messages";
+import { signInsWords } from "@cawco/core/words/connect-lines";
 import { projectRulesWords } from "@cawco/core/words/project-rules";
 import { spawnWords } from "@cawco/core/words/spawn";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
@@ -102,6 +103,7 @@ const peekSessionSettings = (
 
 export type LaunchesContext = Pick<
   ClosureContext,
+  | "connectAsks"
   | "db"
   | "harnessReportOf"
   | "hubAsks"
@@ -305,7 +307,10 @@ export const createLaunches = (ctx: LaunchesContext) => {
    * documents for its role, delegate type, model and project, as the fleet
    * says them now (memory-scopes.ts), then its project's memory index, the
    * rules every session of the project keeps (memory.ts `indexOf`), as the
-   * folder says them now. A running session keeps what it launched with,
+   * folder says them now, then the fleet's MCP servers that wait on the
+   * person's sign-in. They are here, and not in the instructions of CawCo's
+   * MCP server, because this is what every harness gives its model. A
+   * running session keeps what it launched with,
    * and a compaction keeps it as it keeps the rest. Its project's documents
    * for its folder are placed there already: in a checkout as its rows
    * reached the machine, in a clone as the clone was cut. A clean session
@@ -320,6 +325,7 @@ export const createLaunches = (ctx: LaunchesContext) => {
     const started = { ...stored, cwd: startedInOf(stored) };
     const projectId = sessionProject(started, places);
     const index = projectId ? ctx.projectMemory.indexOf(projectId) : "";
+    const waiting = ctx.connectAsks.waiting(stored);
     return [
       ...sessionInstructions(
         ctx.db.listFleetMemoryDocs(),
@@ -331,6 +337,14 @@ export const createLaunches = (ctx: LaunchesContext) => {
       ),
       ...(index
         ? [{ path: projectRulesWords.indexInstructionPath, content: index }]
+        : []),
+      ...(waiting.length > 0
+        ? [
+            {
+              path: signInsWords.path,
+              content: signInsWords.waiting(waiting),
+            },
+          ]
         : []),
     ];
   };
