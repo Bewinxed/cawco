@@ -142,8 +142,6 @@ export interface Todo {
   /** `2.1`: the second top-level to-do's first child. */
   path: string;
   promoted: string | null;
-  /** Left open in an attempt's plan: offered, not agreed (a `(proposed)` line). */
-  proposed: boolean;
   text: string;
 }
 

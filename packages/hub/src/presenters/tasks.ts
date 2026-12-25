@@ -344,7 +344,7 @@ const todoLines = (
 ): string[] =>
   todos.map(
     (todo) =>
-      `${"  ".repeat(todo.depth)}- [${todo.done ? "x" : " "}] ${todo.proposed ? "(proposed) " : ""}${todoName(todo, links, task)}${todo.promoted ? ` → ${edgeName(links, todo.promoted)}` : ""}`
+      `${"  ".repeat(todo.depth)}- [${todo.done ? "x" : " "}] ${todoName(todo, links, task)}${todo.promoted ? ` → ${edgeName(links, todo.promoted)}` : ""}`
   );
 
 /** An attempt at a task, a line: its session by its link, labelled by the task it works. */

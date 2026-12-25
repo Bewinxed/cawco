@@ -9662,7 +9662,7 @@ export const createServer = (
         ? { reason: sent.response.detail, refusal: null, state: "failed" }
         : (sent ?? { reason: null, refusal: null, state: "pending" });
     },
-    // The plan ↔ to-do link: the task's to-dos, ticked and proposed as the hub.
+    // The plan ↔ to-do link: the task's to-dos and its acceptance criteria.
     todos: {
       read: async (projectId, taskId) => {
         const task = await tasks.get(projectId, taskId);
@@ -9824,6 +9824,8 @@ export const createServer = (
     index: db.taskIndex,
     heads: db.taskHeads,
     indexedHash: db.taskHash,
+    dataMigrated: db.dataMigrated,
+    markDataMigrated: db.markDataMigrated,
     holding: db.taskPathsHolding,
     lifetime,
     waiters: db.taskWaiters,

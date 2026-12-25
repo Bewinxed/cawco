@@ -66,8 +66,6 @@
  *   plan item quotes; the hub gives every to-do it adds the next one. A to-do
  *   promoted to a task ends in `→ #152`. A to-do without a marker is named by
  *   its position: `2` is the second top-level one, `2.1` its first child.
- *   One whose words open with `(proposed)` was left open in an attempt's plan
- *   and is offered, not agreed: `- [ ] [td-9] (proposed) Cover the edge case`.
  *
  * - **A routine** (Projects spec §5.5) is a task that starts on its own:
  *   its file carries `target:` (what each run starts) and, for a schedule,
@@ -312,7 +310,8 @@ const TODO_PATH = /^\d{1,4}(?:\.\d{1,4})*$/u;
 const TODO_LINE = /^([ \t]*)([-*+]) \[( |x|X)\](?: (.*))?$/u;
 const TODO_MARKER = /^\[(td-\d{1,6})\]\s*/u;
 const PROMOTED = /(?:^|\s)(?:→|->)\s*#(\d{1,9})\s*$/u;
-const PROPOSED = /^\(proposed\)\s*/iu;
+/** A to-do line an attempt's plan left open and offered, until 2026-11-23: up to its `(proposed)`, which {@link TaskDoc.settleOffered} takes off. */
+const OFFERED = /^(\s*[-*+] \[[ xX]\] (?:\[td-\d{1,6}\]\s*)?)\(proposed\)\s*/iu;
 /** An acceptance criterion's line: a list item, its box ticked, open or absent; its indent, bullet and words. */
 const CRITERION_LINE = /^(\s*)([-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.+)$/u;
 /** The keys of a {@link WorkBudget}, as `budget:` names them. */
@@ -335,6 +334,7 @@ const EDGE_DASHES = /^-+|-+$/gu;
 const CR = /\r$/u;
 const NOT_LETTERS = /[^a-z]/gu;
 const SPACE = /\s/u;
+const LEADING_SPACE = /^[ \t]*/u;
 const BOX = /\[( |x|X)\]/u;
 const MD_EXTENSION = /\.md$/u;
 const ID_PREFIX = /^tsk-\d+-?/u;
@@ -1302,10 +1302,8 @@ interface TodoLine extends Todo {
   line: number;
 }
 
-/** A to-do line's words after its box: its marker, `(proposed)`, text and promoted link. */
-const todoWords = (
-  words: string
-): Pick<Todo, "id" | "promoted" | "proposed" | "text"> => {
+/** A to-do line's words after its box: its marker, text and promoted link. */
+const todoWords = (words: string): Pick<Todo, "id" | "promoted" | "text"> => {
   let text = words;
   const marker = TODO_MARKER.exec(text);
   if (marker) {
@@ -1315,13 +1313,8 @@ const todoWords = (
   if (promoted) {
     text = text.slice(0, promoted.index).trimEnd();
   }
-  const proposed = PROPOSED.exec(text);
-  if (proposed) {
-    text = text.slice(proposed[0].length);
-  }
   return {
     id: marker?.[1] ?? null,
-    proposed: proposed !== null,
     text: text.trim(),
     promoted: promoted ? taskId(Number(promoted[1])) : null,
   };
@@ -1996,11 +1989,7 @@ export class TaskDoc {
    * descendant, one level in, or at the end of the list. Answers the new
    * to-do's id, or a refusal sentence.
    */
-  addTodo(
-    text: string,
-    under?: string,
-    proposed = false
-  ): { id: string } | string {
+  addTodo(text: string, under?: string): { id: string } | string {
     const todos = this.todoLines();
     const next =
       Math.max(
@@ -2038,12 +2027,78 @@ export class TaskDoc {
           : 2;
       indent = " ".repeat(parent.indent + step);
     }
-    this.body.splice(
-      at,
-      0,
-      `${indent}- [ ] [${id}] ${proposed ? "(proposed) " : ""}${text}`
-    );
+    this.body.splice(at, 0, `${indent}- [ ] [${id}] ${text}`);
     return { id };
+  }
+
+  /**
+   * The to-dos attempts' plans offered ({@link OFFERED}), settled: an
+   * unticked one of a `finished` task goes, its own wrapped lines with it,
+   * and any other becomes a plain to-do. What stays under one that goes
+   * moves up into its place. Answers how many went and how many are plain.
+   */
+  settleOffered(finished: boolean): { plain: number; removed: number } {
+    const counts = { plain: 0, removed: 0 };
+    const todos = this.todoLines();
+    /** The to-dos the walk is inside, outermost first: where each stood, how far its children move back, and the place they never move past. */
+    const inside: { floor: number; indent: number; shift: number }[] = [];
+    const gone = new Set<number>();
+    for (const [index, todo] of todos.entries()) {
+      while ((inside.at(-1)?.indent ?? -1) >= todo.indent) {
+        inside.pop();
+      }
+      const { floor, shift } = inside.at(-1) ?? { floor: 0, shift: 0 };
+      const place = Math.max(floor, todo.indent - shift);
+      const line = this.body[todo.line];
+      const offered = OFFERED.test(line);
+      if (offered && finished && !todo.done) {
+        counts.removed += 1;
+        gone.add(todo.line);
+        for (const at of this.wrappedUnder(todo, todos)) {
+          gone.add(at);
+        }
+        const step = Math.max(0, (todos[index + 1]?.indent ?? 0) - todo.indent);
+        inside.push({ floor: place, indent: todo.indent, shift: shift + step });
+        continue;
+      }
+      counts.plain += offered ? 1 : 0;
+      const plain = line.replace(OFFERED, "$1");
+      this.body[todo.line] =
+        place === todo.indent
+          ? plain
+          : `${" ".repeat(place)}${plain.trimStart()}`;
+      inside.push({ floor, indent: todo.indent, shift });
+    }
+    const section = this.layout().sections.find((each) =>
+      isTodos(each.heading)
+    );
+    if (section && gone.size > 0) {
+      const kept = this.body
+        .slice(section.at + 1, section.end)
+        .filter((_, index) => !gone.has(section.at + 1 + index));
+      const empty = kept.every((line) => line.trim() === "");
+      this.body.splice(
+        section.at + 1,
+        section.end - section.at - 1,
+        ...(empty ? [""] : kept)
+      );
+    }
+    return counts;
+  }
+
+  /** The lines a to-do's own words wrap onto: those right after it, indented past it, up to a blank one or the next to-do. */
+  private wrappedUnder(todo: TodoLine, todos: readonly TodoLine[]): number[] {
+    const next = todos.find((one) => one.line > todo.line)?.line;
+    const lines: number[] = [];
+    for (let at = todo.line + 1; at < (next ?? this.body.length); at += 1) {
+      const line = this.body[at];
+      const indent = indentWidth(LEADING_SPACE.exec(line)?.[0] ?? "");
+      if (line.trim() === "" || indent <= todo.indent) {
+        break;
+      }
+      lines.push(at);
+    }
+    return lines;
   }
 
   /** Where the first to-do of an empty `## To-dos` goes, making the section when there is none. */
@@ -2071,8 +2126,7 @@ export class TaskDoc {
 
 /** To-do changes made together, in one commit. A to-do is named by id (`td-3`) or position (`2.1`). */
 export interface TodoChanges {
-  /** `proposed`: offered by an attempt's plan, not agreed (a `(proposed)` line). */
-  add?: { text: string; under?: string; proposed?: boolean }[];
+  add?: { text: string; under?: string }[];
   edit?: { todo: string; text: string }[];
   tick?: string[];
   untick?: string[];

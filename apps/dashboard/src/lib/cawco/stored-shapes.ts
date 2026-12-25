@@ -1587,7 +1587,6 @@ const TaskTodoShape = /* @__PURE__ */ builtOnUse(() =>
     id: z.string().nullable(),
     path: z.string(),
     promoted: z.string().nullable(),
-    proposed: z.boolean(),
     text: z.string(),
   })
 );

@@ -352,7 +352,7 @@ export interface TaskSummary extends TaskFlags, TaskTimes {
   rank: string | null;
   stage: string;
   title: string;
-  /** Its agreed to-dos ticked, of all agreed (core `todoProgress`): offered ones are left out. */
+  /** Its to-dos ticked, of all (core `todoProgress`). */
   todos: { done: number; total: number };
   type: string | null;
   /** What it waits on (`waits_on`), as its file keeps it. */

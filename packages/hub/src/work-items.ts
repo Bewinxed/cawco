@@ -2820,7 +2820,7 @@ export const createWorkItems = ({
       .read(task.projectId, task.taskId)
       .catch(() => []);
     const open = (Array.isArray(listed) ? listed : []).filter(
-      (todo) => !(todo.done || todo.proposed || todo.promoted)
+      (todo) => !(todo.done || todo.promoted)
     );
     if (open.length === 0) {
       return;

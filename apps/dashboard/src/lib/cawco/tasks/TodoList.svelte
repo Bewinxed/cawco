@@ -5,12 +5,8 @@
    * shows at once and is written behind it; a tick the hub refuses goes back
    * with its reason. A to-do's words edit in place, and any to-do can take
    * one under it. Ticking every to-do does not finish a task: checks and
-   * landing do (§5.2), so nothing here moves a stage. The agreed to-dos come
-   * first and are the count; the ones an attempt only offered stand under
-   * them as Offered, out of the count until someone agrees (core
-   * `todoGroups`).
+   * landing do (§5.2), so nothing here moves a stage.
    */
-  import { todoGroups } from "@cawco/core/plan";
   import { tick } from "svelte";
   import type { Todo } from "#lib/cawco/project-tasks.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -81,9 +77,8 @@
   let busy = $state(false);
   let problem = $state<string | null>(null);
 
-  const groups = $derived(todoGroups(todos));
   const done = $derived(
-    groups.agreed.filter((todo) => ticking[refOf(todo)] ?? todo.done).length
+    todos.filter((todo) => ticking[refOf(todo)] ?? todo.done).length
   );
 
   const say = (error: unknown) => {
@@ -278,41 +273,26 @@
 <section class="flex flex-col gap-items">
   <h3 class={sectionHeadVariants({ inset: "flush" })}>
     To-dos
-    {#if groups.agreed.length > 0}
+    {#if todos.length > 0}
       <span data-num data-slot="count" class="num ms-auto type-meta text-tx-2"
-        >{done}/{groups.agreed.length}</span
+        >{done}/{todos.length}</span
       >
     {/if}
   </h3>
   {#if problem}
     <p class="type-meta text-danger" role="alert">{problem}</p>
   {/if}
-  {#if groups.agreed.length > 0}
+  {#if todos.length > 0}
     <ul class="flex flex-col m-0 p-0 list-none">
-      {#each groups.agreed as todo (todo.path)}
+      {#each todos as todo (todo.path)}
         {@render row(todo)}
       {/each}
     </ul>
-  {:else if groups.offered.length === 0}
+  {:else}
     <p data-slot="todo-list-empty" class="type-body text-tx-2">
       Break the task into steps here; a session working on it ticks them as it
       goes.
     </p>
   {/if}
   {@render addForm("", 0)}
-  {#if groups.offered.length > 0}
-    <section data-slot="offered" class="flex flex-col gap-items">
-      <h4
-        class={sectionHeadVariants({ inset: "flush" })}
-        title="Left open in an attempt's plan, not agreed. Rewording one agrees to it."
-      >
-        Offered
-      </h4>
-      <ul class="flex flex-col m-0 p-0 list-none">
-        {#each groups.offered as todo (todo.path)}
-          {@render row(todo)}
-        {/each}
-      </ul>
-    </section>
-  {/if}
 </section>

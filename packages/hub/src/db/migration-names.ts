@@ -42,3 +42,5 @@ export const PULL_OWNERS_TRANSCRIPTS = "pull_owners_reread";
 export const ARTIFACT_LOGS_SWEPT = "artifact_logs_swept";
 /** server.ts's start step: what a project held of what the person sent before holds were said on the artifact (core held-sends.ts), said on it. */
 export const HELD_SENDS_SAID = "held_sends_said";
+/** tasks.ts `settleOffered`, once a project: this, `:`, the project's id. One made since is marked as it is made (project-joining.ts). */
+export const OFFERED_TODOS_SETTLED = "offered_todos_settled";

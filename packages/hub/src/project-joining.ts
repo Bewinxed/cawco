@@ -6,6 +6,7 @@ import { projectWords } from "@cawco/core/words/project";
 import { workPlaceWords } from "@cawco/core/words/work-place";
 import { Effect, Fiber } from "effect";
 import { ElysiaStatus, problem } from "elysia";
+import { OFFERED_TODOS_SETTLED } from "./db/migration-names";
 import type { PlaceRow, ProjectRow } from "./db/projects";
 import { checkoutOf } from "./db/projects";
 import type { HubContext } from "./hub-context";
@@ -352,6 +353,9 @@ export const createProjectJoining = (ctx: ProjectJoiningContext) => {
       caw: asked.caw ?? false,
       tapped: asked.tapped ?? null,
     });
+    // A new folder holds no to-do from when plans offered them: a line that
+    // reads like one is someone's own words.
+    ctx.db.markDataMigrated(`${OFFERED_TODOS_SETTLED}:${made.id}`);
     if (!(checkout && asked.bySession)) {
       return made;
     }

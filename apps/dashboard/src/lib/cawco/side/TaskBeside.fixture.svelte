@@ -149,7 +149,6 @@
       id: String(id),
       path: String(at + 1),
       promoted: null,
-      proposed: false,
       text: String(text),
     })),
     type: null,
