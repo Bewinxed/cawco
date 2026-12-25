@@ -212,6 +212,13 @@ export type ServerLife = (
 ) => void;
 
 /** A query's `location`, as every location-scoped read takes it. */
+/** What a call about a session names its folder by, where the call takes no location: a form filed under no session (OpenCode v2.6.7 packages/server/src/middleware/form-location.ts). */
+export const inFolder = (
+  directory: string
+): { headers: { "x-opencode-directory": string } } => ({
+  headers: { "x-opencode-directory": encodeURIComponent(directory) },
+});
+
 export const at = (directory: string): { location: { directory: string } } => ({
   location: { directory },
 });

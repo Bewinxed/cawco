@@ -81,6 +81,7 @@ import { withPastedText } from "@cawco/core/transcript-rules";
 import { pricedRequest } from "@cawco/core/usage/pricing";
 import { codexWords } from "@cawco/core/words/codex";
 import { deniedToolWords } from "@cawco/core/words/denied-tools";
+import { formWords } from "@cawco/core/words/form";
 import { workWords } from "@cawco/core/words/work";
 import { Deferred, Exit, Option, Schema } from "effect";
 import { runPromise } from "../daemon-runtime";
@@ -114,7 +115,13 @@ import {
   takeLine,
 } from "../started-mcp";
 import { linesLost } from "../take-back";
-import { answeredForm, type CodexForm, formOf } from "./codex-form";
+import {
+  type AskedForm,
+  answeredForm,
+  askedAgainAs,
+  formOf,
+  heldAs,
+} from "./asked-form";
 import {
   callId,
   codexCommandsOf,
@@ -354,9 +361,6 @@ const answerOf = (
  */
 const formerAskId = (rpcId: number | string): string => `codex-${rpcId}`;
 
-/** Between a form's ask id and what tells one asking of it from the next, when the person's answers did not fit it. */
-const AGAIN = "-again-";
-
 /**
  * What an agent that takes a session back reads again of its app-server's
  * output, until the session stands where Codex says its thread does
@@ -374,7 +378,7 @@ interface Recall {
 /** One of Codex's asks, parked with the hub. */
 interface ParkedAsk {
   /** The MCP server's form it asks, whose answers go back with an approval. */
-  readonly form?: CodexForm;
+  readonly form?: AskedForm;
   /** What an "Always allow" has Codex remember; none where it can't. */
   readonly grants: readonly StandingGrant[];
   readonly kind: "command" | "file" | "mcp";
@@ -1659,7 +1663,7 @@ class CodexSession implements HarnessSession {
       Parameters<HarnessContext["permission"]>[0],
       "grants" | "requestId"
     >,
-    form?: CodexForm
+    form?: AskedForm
   ): void {
     const grants = threadId === this.sessionId ? offered : [];
     this.#asks.set(requestId, {
@@ -1723,7 +1727,7 @@ class CodexSession implements HarnessSession {
       return;
     }
     if (params.mode === "openai/userVerification") {
-      this.#declineForm(rpcId, params, codexWords.form.verification);
+      this.#declineForm(rpcId, params, formWords.verification);
       return;
     }
     if (params.mode !== "url" && !asksOnlyLeave(params)) {
@@ -1761,7 +1765,7 @@ class CodexSession implements HarnessSession {
       rpcId,
       threadId,
       turnId,
-    }: Pick<ParkedAsk, "rpcId" | "threadId" | "turnId"> & { form: CodexForm },
+    }: Pick<ParkedAsk, "rpcId" | "threadId" | "turnId"> & { form: AskedForm },
     questions: UserQuestion[]
   ): void {
     this.#park(
@@ -1792,7 +1796,7 @@ class CodexSession implements HarnessSession {
     >,
     why: string
   ): void {
-    const words = codexWords.form.notShown(serverName, why);
+    const words = formWords.notShown(serverName, why);
     console.info(`[codex] ${this.#ctx.instanceId}: ${words}`);
     this.#declineSaying(
       { grants: [], kind: "mcp", rpcId, threadId, turnId },
@@ -1814,7 +1818,7 @@ class CodexSession implements HarnessSession {
     return held?.includes(former)
       ? former
       : // A form asked again of the person goes by the id it was asked again under.
-        (held?.findLast((one) => one.startsWith(`${id}${AGAIN}`)) ?? id);
+        heldAs(id, held);
   }
 
   /** The id Codex's ask `rpcId` is parked under, if it is. */
@@ -1852,7 +1856,7 @@ class CodexSession implements HarnessSession {
       const read = answeredForm(form, isUserAnswers(sent) ? sent : {});
       if ("again" in read) {
         this.#askForm(
-          `${this.#askId(ask.rpcId).split(AGAIN)[0]}${AGAIN}${crypto.randomUUID()}`,
+          askedAgainAs(this.#askId(ask.rpcId)),
           { ...ask, form },
           read.again
         );

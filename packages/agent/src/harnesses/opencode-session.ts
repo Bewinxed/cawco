@@ -94,7 +94,6 @@ import type {
   PermissionResult,
   SentMessage,
   SlashCommand,
-  UserAnswers,
   UserQuestion,
 } from "@cawco/core/session-messages";
 import {
@@ -114,6 +113,7 @@ import { unhandled } from "@cawco/core/unhandled";
 import { pricedRequest } from "@cawco/core/usage/pricing";
 import { configurePage } from "@cawco/core/words/configure";
 import { deniedToolWords } from "@cawco/core/words/denied-tools";
+import { formWords } from "@cawco/core/words/form";
 import { PERMISSION_DENIED } from "@cawco/core/words/permission-lines";
 import { refusedCallWords } from "@cawco/core/words/refused-calls";
 import {
@@ -151,6 +151,14 @@ import { placedMemoryIn } from "../placed-memory";
 import { fromPromise } from "../rejected";
 import { holdRestart, withRestartHold } from "../restart";
 import { acknowledgeSessionCredential } from "../session-identity";
+import {
+  type AskedForm,
+  answeredForm,
+  askedAgainAs,
+  askedForm,
+  type FieldSchema,
+  heldAs,
+} from "./asked-form";
 import { opencodeCompactsAt } from "./compaction-points";
 import { credentialControls } from "./credential-controls";
 import {
@@ -158,6 +166,7 @@ import {
   at,
   errorTag,
   errorText,
+  inFolder,
   type McpNotConnected,
   notAnswered,
   notFound,
@@ -924,78 +933,169 @@ const EMPTY_TOKENS = {
   cache: { read: 0, write: 0 },
 };
 
-/** The choices a form's field offers the reader. */
-const fieldOptions = (
-  field: FormInfo["fields"][number]
-): UserQuestion["options"] => {
-  if (field.type === "string" || field.type === "multiselect") {
-    return (field.options ?? []).map((option) => ({
-      label: option.label,
-      description: option.description ?? "",
-    }));
-  }
-  return field.type === "boolean"
-    ? [
-        { label: "Yes", description: "" },
-        { label: "No", description: "" },
-      ]
-    : [];
-};
-
 /** The `metadata.kind` of the form OpenCode's own `question` tool asks with. */
 const QUESTION_FORM = "question";
 
-/** A form's fields as the fleet's questions, by field key. */
-const formQuestions = (
-  form: FormInfo
-): {
-  questions: UserQuestion[];
-  keys: Map<string, FormInfo["fields"][number]>;
-} => {
-  const keys = new Map<string, FormInfo["fields"][number]>();
-  const questions: UserQuestion[] = [];
-  for (const field of form.fields) {
-    if (field.type === "external" || ("hidden" in field && field.hidden)) {
-      continue;
+type OpencodeField = FormInfo["fields"][number];
+
+/**
+ * What OpenCode files an MCP server's form under: no session, but the folder
+ * its connection is for, as the server doesn't say which session's call it
+ * asks in (v2.6.7 packages/core/src/mcp/index.ts
+ * `GLOBAL_ELICITATION_SESSION_ID`). CawCo puts it to one there
+ * (opencode.ts `#formHolder`).
+ */
+export const NO_SESSION = "global";
+
+/** A form with the person: OpenCode's id for it, and what its answers are held to. */
+interface ParkedForm {
+  readonly card: AskedForm;
+  readonly id: string;
+  /** The keys of its fields that name a page to open. */
+  readonly pages: readonly string[];
+  /** The session OpenCode filed it under: this one, or none ({@link NO_SESSION}). */
+  readonly sessionID: string;
+  /** The call it was asked in. */
+  readonly toolUseId?: string;
+}
+
+/** A field's choices, as {@link askedForm} takes them. */
+const titledOptions = (
+  options: readonly { description?: string; label: string; value: string }[]
+) =>
+  options.map(({ description, label, value }) => ({
+    const: value,
+    description,
+    title: label,
+  }));
+
+/** A bound as a number; none for one OpenCode's wire writes as a word (`Infinity`), which bounds nothing. */
+const finite = (bound: number | string | undefined): number | undefined =>
+  typeof bound === "number" && Number.isFinite(bound) ? bound : undefined;
+
+/** What a field takes, as the forms of every agent say it: `asks` for its card, `holds` (JSON Schema) for its answer. One that takes the person's own words beside its choices holds them to no list. */
+const fieldSchemas = (
+  field: Exclude<OpencodeField, { type: "external" }>
+): { asks: FieldSchema; holds: Record<string, unknown> } => {
+  const { default: filled, description, title } = field;
+  const own = { default: filled, description, title };
+  switch (field.type) {
+    case "string": {
+      const { custom, format, maxLength, minLength, options, pattern } = field;
+      const oneOf = options?.length ? titledOptions(options) : undefined;
+      const text = { type: "string", format, maxLength, minLength } as const;
+      return {
+        asks: { ...own, ...text, oneOf },
+        holds: { ...text, pattern, ...(custom ? {} : { oneOf }) },
+      };
     }
-    const question = field.description ?? field.title ?? field.key;
-    keys.set(question, field);
-    questions.push({
-      question,
-      header: field.title ?? field.key,
-      options: fieldOptions(field),
-      multiSelect: field.type === "multiselect",
-    });
+    case "multiselect": {
+      const { custom, maxItems, minItems, options } = field;
+      const anyOf = titledOptions(options);
+      const many = { type: "array", maxItems, minItems } as const;
+      return {
+        asks: { ...own, ...many, items: { anyOf } },
+        holds: { ...many, items: custom ? { type: "string" } : { anyOf } },
+      };
+    }
+    case "integer":
+    case "number": {
+      const { maximum, minimum, type } = field;
+      const number = {
+        type,
+        maximum: finite(maximum),
+        minimum: finite(minimum),
+      };
+      return { asks: { ...own, ...number }, holds: number };
+    }
+    case "boolean":
+      return { asks: { ...own, type: "boolean" }, holds: { type: "boolean" } };
+    default:
+      return unhandled("form field", field);
   }
-  return { questions, keys };
 };
 
-/** One answer as its field takes it. */
-const fieldAnswer = (
-  field: FormInfo["fields"][number],
-  raw: string | string[] | undefined
-): string | number | boolean | string[] | undefined => {
-  const one = Array.isArray(raw) ? raw[0] : raw;
-  switch (field.type) {
-    case "multiselect":
-      if (raw === undefined || Array.isArray(raw)) {
-        return raw;
-      }
-      return [raw];
-    case "boolean":
-      return one === undefined ? undefined : one === "Yes" || one === "true";
-    case "number":
-    case "integer":
-      return one === undefined || one === "" ? undefined : Number(one);
-    case "string": {
-      // An option's label is what the reader saw; the form takes its value.
-      const option = field.options?.find((choice) => choice.label === one);
-      return option ? option.value : one;
+/** The answer the card gives a page's field, which OpenCode takes as `true`. */
+const OPENED = "opened";
+
+interface ShownField {
+  asks: FieldSchema;
+  field: Pick<
+    Exclude<OpencodeField, { type: "external" }>,
+    "key" | "required" | "when"
+  >;
+  holds: Record<string, unknown>;
+}
+
+/** OpenCode's form as the card asks it: every field a person can answer, and each page it wants opened. */
+const cardOf = (form: FormInfo): AskedForm => {
+  const shown = form.fields.flatMap((field): ShownField[] => {
+    if (field.type === "external") {
+      const done = [{ const: OPENED, title: formWords.opened }];
+      return [
+        {
+          asks: {
+            description: formWords.openPage(field.url),
+            oneOf: done,
+            title: field.title ?? formWords.page,
+            type: "string",
+          },
+          field: { key: field.key, required: true },
+          holds: { oneOf: done, type: "string" },
+        },
+      ];
     }
-    case "external":
-      return;
+    return field.hidden ? [] : [{ field, ...fieldSchemas(field) }];
+  });
+  const { message, server } = form.metadata ?? {};
+  // Through JSON, which leaves out what a field does not say.
+  const holds: unknown = JSON.parse(
+    JSON.stringify({
+      type: "object",
+      properties: Object.fromEntries(
+        shown.map((one) => [one.field.key, one.holds])
+      ),
+    })
+  );
+  let schema: z.ZodType;
+  try {
+    schema = z.fromJSONSchema(isRecord(holds) ? holds : {});
+  } catch {
+    // A pattern only OpenCode reads: its own check judges the answers.
+    schema = z.looseObject({});
   }
+  return askedForm(
+    shown.map(({ asks, field }) => ({
+      key: field.key,
+      required: field.required ?? false,
+      schema: asks,
+      when: field.when,
+    })),
+    schema,
+    typeof server === "string" && typeof message === "string"
+      ? formWords.asks(server, message)
+      : undefined
+  );
 };
+
+type FormAnswer = Record<string, string | number | boolean | string[]>;
+
+/** What goes back to OpenCode for a form: its answers, or why it was declined. */
+type FormReply = { answer: FormAnswer } | { message: string | undefined };
+
+/** A card's answers as OpenCode's fields take them; a page is acknowledged. */
+const formContent = (
+  { pages }: ParkedForm,
+  content: Record<string, unknown>
+): FormAnswer => ({
+  ...FORM_ANSWER.parse(content),
+  ...Object.fromEntries(pages.map((key) => [key, true])),
+});
+
+const FORM_ANSWER = z.record(
+  z.string(),
+  z.union([z.string(), z.number(), z.boolean(), z.array(z.string())])
+);
 
 const isShell = (action: string): boolean =>
   OPENCODE.tools.shell.some((one) => one === action);
@@ -1123,6 +1223,8 @@ export interface OpencodeSessionOptions {
   /** The pid of the server the session runs on now: what its commands run under. */
   serverPid: () => number | undefined;
   sessionId: string;
+  /** The forms open in its folder that OpenCode filed under no session ({@link NO_SESSION}), read as it is taken back. */
+  sharedForms: (forms: readonly FormInfo[]) => void;
   /** The skills it loads natively before its first prompt, in order; none for a session reattached mid-turn. */
   skills: readonly string[];
   /**
@@ -1228,6 +1330,7 @@ export class OpencodeSession implements HarnessSession {
   readonly #ctx: HarnessContext;
   #client: OpencodeClient;
   readonly #directory: string;
+  readonly #sharedForms: OpencodeSessionOptions["sharedForms"];
   #model: string | undefined;
   #effort: EffortLevel | undefined;
   #permissionMode: PermissionMode | undefined;
@@ -1372,10 +1475,8 @@ export class OpencodeSession implements HarnessSession {
   /** The held send being admitted, until its POST returns. */
   #draining: string | undefined;
   #commands: Promise<KnownCommands> | null = null;
-  readonly #questions = new Map<
-    string,
-    { form: FormInfo; keys: Map<string, FormInfo["fields"][number]> }
-  >();
+  /** The forms parked with the person, by the id each is asked under ({@link askedAgainAs}). */
+  readonly #questions = new Map<string, ParkedForm>();
   readonly #seenGates = new Set<string>();
   /** The running calls an ask was raised for: one refused that is not here was refused with nobody asked ({@link #sayRefused}). */
   readonly #askedCalls = new Set<string>();
@@ -1400,6 +1501,7 @@ export class OpencodeSession implements HarnessSession {
     this.#client = options.client;
     this.sessionId = options.sessionId;
     this.#directory = options.directory;
+    this.#sharedForms = options.sharedForms;
     this.#model = options.model;
     this.#effort = options.effort;
     this.#permissionMode = options.permissionMode;
@@ -2094,10 +2196,7 @@ export class OpencodeSession implements HarnessSession {
       // carries the answers, so the transcript needs nothing here.
       case "form.replied":
       case "form.cancelled":
-        this.#resolvedGates.add(event.data.id);
-        this.#questions.delete(event.data.id);
-        this.#waitEnded(this.#parkedAsks, event.data.id);
-        this.#ctx.permissionResolved?.(
+        this.#formEnded(
           event.data.id,
           event.type === "form.cancelled" ? "cancelled" : "answered"
         );
@@ -2669,34 +2768,92 @@ export class OpencodeSession implements HarnessSession {
         `[opencode] refused the question tool's form ${form.id}: CawCo's ask is the one question tool`
       );
       detach(
-        this.#replyForm(
-          form.id,
-          { form, keys: new Map() },
-          {
-            behavior: "deny",
-            message: deniedToolWords.questionInstead(
-              OPENCODE.nativeTools.questions.join(", "),
-              askToolOn(OPENCODE.kind)
-            ),
-          }
-        ),
+        this.#replyForm(form, {
+          message: deniedToolWords.questionInstead(
+            OPENCODE.nativeTools.questions.join(", "),
+            askToolOn(OPENCODE.kind)
+          ),
+        }),
         "replyForm"
       );
       return;
     }
-    const { questions, keys } = formQuestions(form);
-    this.#questions.set(form.id, { form, keys });
+    const card = cardOf(form);
     const tool = form.metadata?.tool;
-    this.#waitBegan(this.#parkedAsks, form.id);
+    this.#askForm(
+      heldAs(form.id, this.#ctx.parkedAsks),
+      {
+        card,
+        id: form.id,
+        pages: form.fields.flatMap((field) =>
+          field.type === "external" ? [field.key] : []
+        ),
+        sessionID: form.sessionID,
+        ...(isRecord(tool) && typeof tool.id === "string"
+          ? { toolUseId: tool.id }
+          : {}),
+      },
+      card.fields.map(({ question }) => question)
+    );
+  }
+
+  /** A form put to the person under `requestId`. */
+  #askForm(
+    requestId: string,
+    form: ParkedForm,
+    questions: UserQuestion[]
+  ): void {
+    this.#questions.set(requestId, form);
+    this.#waitBegan(this.#parkedAsks, requestId);
     this.#ctx.permission({
-      requestId: form.id,
+      requestId,
       toolName: ASK_USER_QUESTION,
       input: { questions },
       requestKind: "question",
-      ...(isRecord(tool) && typeof tool.id === "string"
-        ? { toolUseId: tool.id }
-        : {}),
+      ...(form.toolUseId ? { toolUseId: form.toolUseId } : {}),
     });
+  }
+
+  /** Whether a tool call of its open turn runs now. */
+  get callsRunning(): boolean {
+    return this.#runningTools.size > 0;
+  }
+
+  /** A form filed under no session, which this one was chosen to put to the person. */
+  takeForm(form: FormInfo): void {
+    this.#formAsked(form);
+  }
+
+  /** A form filed under no session has been settled: let go, if this session put it. */
+  formSettled(id: string, outcome: "answered" | "cancelled"): void {
+    if (this.holdsForm(id)) {
+      this.#formEnded(id, outcome);
+    }
+  }
+
+  /** Whether the hub holds this session's ask of form `id`, put before an agent restart. */
+  askedForm(id: string): boolean {
+    const held = this.#ctx.parkedAsks;
+    return held?.includes(heldAs(id, held)) ?? false;
+  }
+
+  /** Whether this session has put form `id` to the person. */
+  holdsForm(id: string): boolean {
+    return this.#formParkedAs(id) !== undefined;
+  }
+
+  /** The id form `id` is parked with the person under, if it is. */
+  #formParkedAs(id: string): string | undefined {
+    return [...this.#questions].find(([, form]) => form.id === id)?.[0];
+  }
+
+  /** OpenCode's form `id` is settled, here or by another client: what was asked of the person is let go. */
+  #formEnded(id: string, outcome: "answered" | "cancelled"): void {
+    const requestId = this.#formParkedAs(id) ?? id;
+    this.#resolvedGates.add(id);
+    this.#questions.delete(requestId);
+    this.#waitEnded(this.#parkedAsks, requestId);
+    this.#ctx.permissionResolved?.(requestId, outcome);
   }
 
   /** Called only after the event stream is up, including every reconnect: what a gap in it hid. */
@@ -2734,12 +2891,16 @@ export class OpencodeSession implements HarnessSession {
           );
           await Promise.all(open.map((ask) => this.#asked(ask)));
         } else {
-          for (const form of await this.#client.session.form.list(
-            { sessionID },
-            options
-          )) {
+          const [own, here] = await Promise.all([
+            this.#client.session.form.list({ sessionID }, options),
+            this.#client.form.list(at(this.#directory), options),
+          ]);
+          for (const form of own) {
             this.#formAsked(form);
           }
+          this.#sharedForms(
+            here.data.filter((one) => one.sessionID === NO_SESSION)
+          );
         }
       }, this.#lifetime.signal)
     ).pipe(
@@ -2797,7 +2958,7 @@ export class OpencodeSession implements HarnessSession {
     for (const requestId of this.#seenGates) {
       if (
         this.#resolvedGates.has(requestId) ||
-        this.#questions.has(requestId)
+        this.#formParkedAs(requestId) !== undefined
       ) {
         continue;
       }
@@ -2884,13 +3045,27 @@ export class OpencodeSession implements HarnessSession {
     if (!asked) {
       return false;
     }
-    this.#resolvedGates.add(requestId);
     this.#questions.delete(requestId);
     this.#waitEnded(this.#parkedAsks, requestId);
     if (outcome === "answered") {
       this.#ctx.permissionResolved?.(requestId);
     }
-    detach(this.#replyForm(requestId, asked, result), "replyForm");
+    let reply: FormReply;
+    if (result.behavior === "deny") {
+      reply = { message: result.message };
+    } else {
+      const sent = isRecord(result.updatedInput)
+        ? result.updatedInput.answers
+        : undefined;
+      const read = answeredForm(asked.card, isUserAnswers(sent) ? sent : {});
+      if ("again" in read) {
+        this.#askForm(askedAgainAs(requestId), asked, read.again);
+        return true;
+      }
+      reply = { answer: formContent(asked, read.content) };
+    }
+    this.#resolvedGates.add(asked.id);
+    detach(this.#replyForm(asked, reply), "replyForm");
     return true;
   }
 
@@ -2948,46 +3123,32 @@ export class OpencodeSession implements HarnessSession {
   }
 
   /**
-   * A form answered (or declined) from the hub. The reader's choices arrive
-   * keyed by question text (QuestionCard builds `UserAnswers` that way); the
-   * form takes them by field key. A form already settled elsewhere answers
+   * OpenCode's form answered, or declined with why. One already settled elsewhere answers
    * 409 (`FormAlreadySettledError`, settled #4): it is answered, and nothing
    * failed.
    */
   async #replyForm(
-    formID: string,
-    asked: { form: FormInfo; keys: Map<string, FormInfo["fields"][number]> },
-    result: PermissionResult
+    { id: formID, sessionID }: Pick<FormInfo, "id" | "sessionID">,
+    reply: FormReply
   ): Promise<void> {
-    const sessionID = this.#opencodeSessionId();
     try {
       const replied = await withRestartHold("write", `form:${formID}`, () =>
-        askOpencode(async (options) => {
-          if (result.behavior === "deny") {
+        askOpencode(async (within) => {
+          // One filed under no session is found by its folder.
+          const options = {
+            ...within,
+            ...(sessionID === NO_SESSION ? inFolder(this.#directory) : {}),
+          };
+          if (!("answer" in reply)) {
+            const { message } = reply;
             await this.#client.session.form.cancel(
-              {
-                sessionID,
-                formID,
-                ...(result.message ? { message: result.message } : {}),
-              },
+              { sessionID, formID, ...(message ? { message } : {}) },
               options
             );
             return;
           }
-          const sent = isRecord(result.updatedInput)
-            ? result.updatedInput.answers
-            : undefined;
-          const given: UserAnswers = isUserAnswers(sent) ? sent : {};
-          const answer: Record<string, string | number | boolean | string[]> =
-            {};
-          for (const [question, field] of asked.keys) {
-            const value = fieldAnswer(field, given[question]);
-            if (value !== undefined) {
-              answer[field.key] = value;
-            }
-          }
           await this.#client.session.form.reply(
-            { sessionID, formID, answer },
+            { sessionID, formID, answer: reply.answer },
             options
           );
         })

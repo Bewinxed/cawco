@@ -21,7 +21,7 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { lstat, readFile, realpath, rm, stat, symlink } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
@@ -131,6 +131,7 @@ import {
 } from "@cawco/core/words/opencode-waits";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import type {
+  FormInfo,
   IntegrationListOutput,
   SessionInfo,
   SessionMessageAssistantTool,
@@ -284,6 +285,7 @@ import {
 import {
   askOpencode,
   forgetBackground,
+  NO_SESSION,
   NO_WORKFLOW_SKILLS,
   type OpencodeRule,
   OpencodeSession,
@@ -338,6 +340,15 @@ const V1_RETIRE_LOOK_MS = 5000;
 const revisionOf = (hash: string | null | undefined): string | undefined =>
   // @limit measured: 8 hex characters are 32 bits of SHA-256; a revision is named in a status line or a log line, never looked up, so two collide after about 2^16 revisions
   hash?.slice(0, 8);
+
+/** `folder` with its links followed, as OpenCode names a session's; as it was given when it is gone. */
+const realFolder = (folder: string): string => {
+  try {
+    return realpathSync(folder);
+  } catch {
+    return folder;
+  }
+};
 
 const OPENCODE_CONFIG = join(OPENCODE_DIR, "opencode.json");
 const OPENCODE_SIDECAR = opencodeRecordFile("fleet.json");
@@ -5506,6 +5517,10 @@ class OpencodeHarness implements Harness<"opencode"> {
     if (typeof sid !== "string") {
       return;
     }
+    if (sid === NO_SESSION) {
+      this.#routeShared(event, identity);
+      return;
+    }
     const activity = this.#activity(identity);
     if (event.type === "session.execution.started") {
       activity.observeBusy(sid);
@@ -5538,6 +5553,58 @@ class OpencodeHarness implements Harness<"opencode"> {
     if (child && child.identity.procId === identity.procId) {
       child.parent.handleChild(event, child.callID);
     }
+  }
+
+  /** An event of a form filed under no session ({@link NO_SESSION}): put to one in its folder, or let go wherever it was put. */
+  #routeShared(event: V2Event, identity: ServerIdentity): void {
+    if (event.type === "form.created") {
+      const here = this.#sessionsIn(event.location?.directory, identity);
+      this.#putForm(event.data.form, here, here.at(-1));
+    } else if (
+      event.type === "form.replied" ||
+      event.type === "form.cancelled"
+    ) {
+      for (const session of this.#sessions.values()) {
+        session.formSettled(
+          event.data.id,
+          event.type === "form.cancelled" ? "cancelled" : "answered"
+        );
+      }
+    }
+  }
+
+  /**
+   * A form an MCP server asked of the folder's sessions `here`, put to the
+   * person in one of them: the one the hub already holds the ask of, else
+   * the last started with a call running, as the server asks in a call it
+   * can't name, else `otherwise`. One already put stays where it is.
+   */
+  #putForm(
+    form: FormInfo,
+    here: readonly OpencodeSession[],
+    otherwise?: OpencodeSession
+  ): void {
+    if (here.some((one) => one.holdsForm(form.id))) {
+      return;
+    }
+    const session =
+      here.find((one) => one.askedForm(form.id)) ??
+      here.findLast((one) => one.callsRunning) ??
+      otherwise;
+    session?.takeForm(form);
+  }
+
+  /** The sessions here on server `identity` that run in `directory`, first started first. */
+  #sessionsIn(
+    directory: string | undefined,
+    identity: ServerIdentity
+  ): OpencodeSession[] {
+    return [...this.#sessions.values()].filter(
+      (one) =>
+        this.#sessionOwners.get(one.instanceId)?.procId === identity.procId &&
+        directory !== undefined &&
+        realFolder(one.directory) === realFolder(directory)
+    );
   }
 
   /**
@@ -6842,6 +6909,17 @@ class OpencodeHarness implements Harness<"opencode"> {
           callID,
           identity: owner,
         });
+      },
+      // Read as it is taken back: one with a call running, or that the hub
+      // holds the ask in; a later session's look takes one neither fits.
+      sharedForms: (forms) => {
+        const on = this.#sessionOwners.get(ctx.instanceId);
+        if (on) {
+          const here = this.#sessionsIn(ctx.cwd, on);
+          for (const form of forms) {
+            this.#putForm(form, here);
+          }
+        }
       },
       onRelease: () => {
         const held = this.#sessionOwners.get(ctx.instanceId) ?? identity;
