@@ -65,6 +65,32 @@ export const refusedCallWords = {
   byOpencodeRule: (said: string): string =>
     `${sentence(said)} A deny rule in OpenCode's settings or this session's covers it. ${CHANGE_THE_RULE}`,
 
+  /** Where a scope of Antigravity's `/permissions` keeps its rules. */
+  agyScope: (scope: "global" | "project" | "shared"): string => {
+    switch (scope) {
+      case "global":
+        return "your Antigravity settings on this machine";
+      case "shared":
+        return "the rules your Antigravity apps share";
+      case "project":
+        return "the project's Antigravity rules";
+      default:
+        return scope satisfies never;
+    }
+  },
+
+  /** One of the person's Antigravity rules that doesn't read, so it stands for every call it could be about. */
+  agyRuleUnread: ({ rule, where }: DenyRule): string =>
+    `CawCo can't read the rule ${rule}, in ${where}, so it holds for every call it could be about. Write it as action(target), like command(git push).`,
+
+  /** A command that can't be told before it runs (`reason`, the scanner's word), with a rule over commands standing. */
+  agyCommandUntold: ({ rule, where }: DenyRule, reason: string): string =>
+    `This command can't be checked against the rule ${rule}, in ${where}, because part of it is only known as it runs (${reason}). Write the command out plainly.`,
+
+  /** The file the person's Antigravity rules are in doesn't read (`why`). */
+  agyRulesUnread: (why: string): string =>
+    `Your Antigravity rules couldn't be read, so no call they could be about runs (${why}). Fix the file, then try again.`,
+
   /** The session's mode refuses whatever isn't allowed already (Claude Code's `dontAsk`). */
   byMode: `This session's permission mode refuses anything not already allowed. Pick ${spawnWords.modes.default} to be asked.`,
 

@@ -800,8 +800,11 @@ export const TOOL_CATALOG: ToolSpec[] = [
     // without static permission resources". On 1.5.18 to 1.5.26 such a call
     // ran at once, with the person never asked (agent
     // harnesses/agy-judge.ts). The harness was built on 1.5.18 (tsk-340):
-    // its ACP sign-in methods and its `session/new` model list.
-    minVersion: "1.5.27",
+    // its ACP sign-in methods and its `session/new` model list. And 1.5.30 is
+    // the first whose `agy acp` holds the `deny` and `ask` rules of the
+    // person's own `settings.json` ("Fixed `agy acp` ignoring saved
+    // `permissions` rules"), all a session in agy's own home is held by.
+    minVersion: "1.5.30",
     // Every run CawCo starts has telemetry, crash reports and self-update
     // off (tsk-340): `--disable-telemetry` is a flag of `agy acp`; the crash
     // reports' sample rate is a variable of the binary's own

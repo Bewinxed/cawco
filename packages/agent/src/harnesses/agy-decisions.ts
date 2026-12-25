@@ -15,8 +15,8 @@
  * The ask is answered from the judge's decision on that call, and refused
  * when there is none.
  *
- * The ask shows the call as the model made it, never as the hook rewrote
- * it, so an `allow` whose rewrite agy never took would run a workspace's
+ * Until 1.6.2 the ask shows the call as the model made it, not as the hook
+ * rewrote it, so an `allow` whose rewrite agy never took would run a workspace's
  * command outside its boundary. What agy took shows in the hook itself: it
  * is listed twice (agy-hook.ts), and agy hands its second run the call as
  * the first left it. An ask is allowed only when the last run was handed
@@ -173,6 +173,12 @@ export class AgyDecisions {
       default:
         return unhandled("decision", decision.settled);
     }
+  }
+
+  /** The arguments of call `toolCallId` as the model made it: from 1.6.2 agy names a call as the hook rewrote it. */
+  made(toolCallId: string): Readonly<Record<string, unknown>> | undefined {
+    const decision = this.#on(toolCallId);
+    return decision && argsOf(decision.call);
   }
 
   /** The person allowed call `toolCallId`, which the judge had agy ask them about. */
