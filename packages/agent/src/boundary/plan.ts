@@ -104,7 +104,7 @@ interface Plan {
  * `fleetSyncedPaths`), named by what each holds ({@link userLayerHeld}):
  * a file's bind keeps the file it was made over, and srt binds a read path
  * back only when it resolves ("Not restoring … nothing there resolves
- * (absent, dangling or unreadable)", its linux-sandbox-utils.js 0.0.81), so
+ * (absent, dangling or unreadable)", its linux-sandbox-utils.js 0.0.84), so
  * a bound file written again, made or taken away since the boundary started
  * is a later form, and a boundary in use is handed over to it (looks.ts
  * `rearmMoved`). CawCo writes them only to take out what earlier versions

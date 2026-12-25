@@ -62,7 +62,7 @@ const EMPTY = { kind: "file", text: "" } as const;
 /**
  * srt's own mandatory deny names at its working directory, the clone, that
  * the policy does not name already (`DANGEROUS_FILES` and
- * `getDangerousDirectories()` in sandbox-utils.js at 0.0.81; `.mcp.json`,
+ * `getDangerousDirectories()` in sandbox-utils.js at 0.0.84; `.mcp.json`,
  * `.claude/commands` and `.claude/agents` are the policy's too). An empty
  * file is what each of these files' readers takes as nothing set (git an
  * empty `.gitmodules` as no submodules).

@@ -228,7 +228,7 @@ const { settingsFile, runnerFile, fifo, clone, readyLine, deniesFile, places } =
  * runtime dir (the workspace's door dir, srt's own temp dir). srt restores a
  * read carve-out of a denied dir only if it exists as it wraps ("Not
  * restoring … nothing there resolves (absent, dangling or unreadable)",
- * `pushReadDenyDirMounts` in linux-sandbox-utils.js at 0.0.81), and this
+ * `pushReadDenyDirMounts` in linux-sandbox-utils.js at 0.0.84), and this
  * sandbox lives as long as the workspace, so a dir made after the wrap never
  * shows inside: the door's sockets, made in it later, would be out of reach.
  * A bound dir shows every entry made in it afterwards.
@@ -405,9 +405,9 @@ const relay = await startProxyRelay({
 /**
  * A mount point an earlier sandbox left on the host: bwrap makes one for an
  * absent path with ensure_file(dest, 0444), and srt where it makes it itself
- * (`makeableMountPoint`, `openSync(entry, 'wx', 0o444)` at 0.0.81), an empty
+ * (`makeableMountPoint`, `openSync(entry, 'wx', 0o444)` at 0.0.84), an empty
  * regular file with no write bits and one link, which no checkout or writer
- * makes. srt no longer tells one apart (0.0.81 has no
+ * makes. srt no longer tells one apart (0.0.84 has no
  * `isStaleBwrapMountPoint`): one left at a deny path is an existing file to
  * it, bound onto itself read-only and never removed, so at a stand-in's path
  * this host replaces it ({@link makeStandIn}).

@@ -551,11 +551,11 @@ const ownerOnlyIn = (root: string): Promise<string[]> =>
 
 /**
  * srt's cap on the words of one bwrap profile (`BWRAP_MAX_ARGS = 9000` in
- * srt 0.0.81's linux-sandbox-utils.js, the newest release), and what one
+ * srt 0.0.84's linux-sandbox-utils.js, the newest release), and what one
  * path takes of it: "each path takes about three arguments" (its
  * `too_many_arguments` refusal), `--ro-bind <path> <path>`.
  */
-// @limit external: srt's cap on the words of one bwrap profile, BWRAP_MAX_ARGS = 9000 (srt 0.0.81 linux-sandbox-utils.js)
+// @limit external: srt's cap on the words of one bwrap profile, BWRAP_MAX_ARGS = 9000 (srt 0.0.84 linux-sandbox-utils.js)
 const BWRAP_MAX_ARGS = 9000;
 const BWRAP_ARGS_PER_PATH = 3;
 /** The paths srt's cap holds: 3,000. */
@@ -1230,7 +1230,7 @@ const linuxHostPrivate = (): string[] => [
 /**
  * The dirs of the agent's PATH (core workspace-needs.ts) that lie under
  * `roots`, as written: an OS may keep its programs under a dir a boundary
- * hides (`/run`, the home dir). srt 0.0.81 binds an allowed path back under
+ * hides (`/run`, the home dir). srt 0.0.84 binds an allowed path back under
  * a hidden dir at its parent's real path (`nameLocation`: the parent
  * canonicalized, the last name kept), from what it resolves to, and only
  * when that lies under the same hidden dir (linux-sandbox-utils.js
@@ -1357,7 +1357,7 @@ const ACCOUNT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/u;
  * written under the dir's real path: srt binds what the name resolves to
  * back at the name, and refuses one that resolves into anything else the
  * policy denies (a link planted at `skills` to `~/.ssh` opens nothing,
- * `restorePlacementOf` in srt 0.0.81); Seatbelt and the judge follow the
+ * `restorePlacementOf` in srt 0.0.84); Seatbelt and the judge follow the
  * link to its target, which the user layer's own entries allow. The
  * account's credential, `.claude.json`, transcripts and the rest stay denied.
  */

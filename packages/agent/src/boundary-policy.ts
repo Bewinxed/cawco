@@ -142,7 +142,7 @@ const runtimeSocketDenies = (
  *   lists `.mcp.json`, `.gitconfig`, `.vscode`, `.claude/commands`, a
  *   repository's `.git/hooks`, … with ripgrep down to this depth on every
  *   command and binds each it finds read-only (`linuxGetMandatoryDenyPaths`
- *   in linux-sandbox-utils.js at 0.0.81; a file down to the depth, a
+ *   in linux-sandbox-utils.js at 0.0.84; a file down to the depth, a
  *   directory one level higher). At its default 3, a worktree or clone a
  *   session made in its clone held its checkout's copies under binds no
  *   command could undo: `rm` met "Device or resource busy" on a bound file
@@ -158,7 +158,7 @@ const runtimeSocketDenies = (
  * under it: whole when none lies under it, else what it holds beside them,
  * each the same way. srt binds a hidden dir's write paths back first and its
  * read paths after (linux-sandbox-utils.js `pushReadDenyDirMounts` at
- * 0.0.81), and bwrap binds a read path whole with every mount under it,
+ * 0.0.84), and bwrap binds a read path whole with every mount under it,
  * made read-only: a read of `~/.local/share/uv` laid over the overlay at
  * `~/.local/share/uv/python`, and uv could install no Python there. What
  * `read` holds is listed now; one it cannot list stays whole.
@@ -225,7 +225,7 @@ export const srtSettings = (
  * ("absolute path to the bwrap (bubblewrap) binary", sandbox-config.js): the
  * host's bwrap `real`, with `--remount-ro` on each tmpfs srt mounts. srt
  * mounts a tmpfs only over a read-denied dir (`--tmpfs`, linux-sandbox-utils.js
- * `pushReadDenyDirMounts` at 0.0.81), and a tmpfs is writable: "inside the
+ * `pushReadDenyDirMounts` at 0.0.84), and a tmpfs is writable: "inside the
  * sandbox it is an EMPTY WRITABLE directory" (srt's README; srt #149). Each
  * remount goes after all of srt's mounts, just before the command, which srt
  * always ends its words with (`-- SHELL -c COMMAND`), so every mount point

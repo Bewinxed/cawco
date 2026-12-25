@@ -17,7 +17,7 @@ import { errnoCode } from "./absent";
  * machines, the hub among them: "The tailnet is the perimeter", PRODUCT.md)
  * and IPv6 unique-local. srt's own guard refuses loopback, link-local,
  * multicast, cloud metadata and this host's own addresses besides
- * (src/sandbox/resolved-address-guard.ts in 0.0.81); IPv4 and IPv6 listed
+ * (src/sandbox/resolved-address-guard.ts in 0.0.84); IPv4 and IPv6 listed
  * apart, as its README asks.
  */
 export const DENIED_RESOLVED_ADDRESSES = [
