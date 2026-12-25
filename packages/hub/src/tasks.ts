@@ -3786,7 +3786,7 @@ export const createTasks = (store: TaskStore) => {
     }
     const deleted = await deleteFolderFile(projectId, STAGES_FILE, {
       message:
-        "stages: the code template, as the hub has it; who marks tasks done is the project's decision rules",
+        "stages: the code template, as the hub has it; the project's decision rules say who marks tasks done",
     });
     if (deleted instanceof ElysiaStatus) {
       return deleted;
