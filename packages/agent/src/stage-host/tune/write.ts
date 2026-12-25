@@ -1007,19 +1007,15 @@ function withWrite(writes: Checked[], one: Checked): Checked[] {
   return writes.map((each) => (each === beside ? joined : each));
 }
 
-/** A keep written (core stage-tune `TuneKeep`): each change, or why it was refused; each write it asks to put back, put back. */
-export async function tuneWritten(
+/** A keep's changes read and checked, each file's writes with every one that can't be made refused: what a keep writes, before it writes. */
+async function checkedWrites(
   root: string,
-  keep: TuneKeep
-): Promise<TuneWritten> {
-  if (keep.undo && keep.undo.length > 0) {
-    return { tuned: [], refused: [], undone: undone(root, keep.undo) };
-  }
-  const tuned: TuneWrote[] = [];
+  changes: TuneKeep["changes"]
+): Promise<{ byFile: Map<string, Checked[]>; refusals: Refusal[] }> {
   const refusals: Refusal[] = [];
-  const byFile = new Map<string, Checked[]>();
+  const steps = new Map<string, Checked[]>();
   const removes: { change: TuneKeep["changes"][number]; index: number }[] = [];
-  for (const [index, change] of keep.changes.entries()) {
+  for (const [index, change] of changes.entries()) {
     if (isRemoveStep(change.step)) {
       removes.push({ change, index });
       continue;
@@ -1029,17 +1025,51 @@ export async function tuneWritten(
       refusals.push(read);
       continue;
     }
-    byFile.set(read.abs, withWrite(byFile.get(read.abs) ?? [], read.checked));
+    steps.set(read.abs, withWrite(steps.get(read.abs) ?? [], read.checked));
   }
   const { refusals: unread, removing } = removings(root, removes);
   refusals.push(...unread);
-  const files = new Set([...byFile.keys(), ...removing.map((one) => one.abs)]);
-  for (const abs of files) {
+  const byFile = new Map<string, Checked[]>();
+  for (const abs of new Set([
+    ...steps.keys(),
+    ...removing.map((one) => one.abs),
+  ])) {
     const { refusals: apart, writes } = withRemovals(
-      byFile.get(abs) ?? [],
+      steps.get(abs) ?? [],
       removing.filter((one) => one.abs === abs)
     );
     refusals.push(...apart);
+    byFile.set(abs, writes);
+  }
+  return { byFile, refusals };
+}
+
+/** What each file a keep of `changes` writes would say (its text, and as it stands), by its path, nothing written. */
+export async function textsAfter(
+  root: string,
+  changes: TuneKeep["changes"]
+): Promise<Map<string, { now: string; was: string }>> {
+  const { byFile } = await checkedWrites(root, changes);
+  return new Map(
+    [...byFile].map(([abs, writes]) => {
+      const was = sourceText(abs);
+      const { out } = spliced(relative(root, abs), was, writes);
+      return [abs, { now: out, was }];
+    })
+  );
+}
+
+/** A keep written (core stage-tune `TuneKeep`): each change, or why it was refused; each write it asks to put back, put back. */
+export async function tuneWritten(
+  root: string,
+  keep: TuneKeep
+): Promise<TuneWritten> {
+  if (keep.undo && keep.undo.length > 0) {
+    return { tuned: [], refused: [], undone: undone(root, keep.undo) };
+  }
+  const { byFile, refusals } = await checkedWrites(root, keep.changes);
+  const tuned: TuneWrote[] = [];
+  for (const [abs, writes] of byFile) {
     const done = await writtenFile(root, abs, writes);
     tuned.push(...done.tuned);
     refusals.push(...done.refused);

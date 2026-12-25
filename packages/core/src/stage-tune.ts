@@ -372,6 +372,21 @@ const WINNER = object({
 });
 export type TuneWinner = InferOutput<typeof WINNER>;
 
+/**
+ * What the page asks, before it offers a change its host says sorts
+ * ({@link TuneSource.sorts}): the changes as a keep writes them, and each
+ * class list of the elements they stand on. The answer is the trace's
+ * `orders`, and nothing else is traced.
+ */
+const ORDERS = object({
+  changes: array(object({ plan: string(), step: string() })),
+  lists: array(array(string())),
+});
+export type TuneOrderAsk = InferOutput<typeof ORDERS>;
+/** Two classes of an element that change places in Tailwind's order once a change is written: `by` comes to win over `over`. */
+const TURNED = object({ by: string(), over: string() });
+export type TuneTurned = InferOutput<typeof TURNED>;
+
 /** What the page asks the host for one clicked element (`POST` at {@link TUNE_TRACE_ACTION}). */
 const ASK = object({
   stamp: STAMP,
@@ -393,6 +408,8 @@ const ASK = object({
   utilities: nullable(string()),
   /** The custom properties some rule of the page reads (`var(--x)`), each with the properties of the declarations that read it: a class setting one that a declaration of another property reads sets more than its property (plan 3.6). */
   reads: optional(record(string(), array(string()))),
+  /** The order a change's write leaves asked of ({@link ORDERS}), in place of a trace. */
+  orders: optional(ORDERS),
   /** When the page loaded, ms since the epoch: a place read off React's fibers predates any edit of its file since (React keeps a reused fiber's first stack, and a server component's edit sends the page no word). */
   loaded: optional(number()),
   /** The places (`file:line:column`, {@link stampKey}) the page read off React's fibers at run time, not from the source's own stamp. */
@@ -689,6 +706,8 @@ const SOURCE = object({
   plan: string(),
   /** Where the page reads the value from a file the project generates from this source ({@link TuneRebuild}): the page shows the write once the generator builds that file again. */
   rebuild: optional(nullable(REBUILD)),
+  /** The write changes what an `@utility` declares, which Tailwind sorts the utility by: it may come to stand before or after another class of an element it is on, which the page asks before it offers the write ({@link ORDERS}). */
+  sorts: optional(boolean()),
 });
 export type TuneSource = InferOutput<typeof SOURCE>;
 
@@ -732,6 +751,8 @@ const REMOVAL = object({
   adds: optional(nullable(PREVIEW_RULE)),
   /** Empty for a removal only drawn (an `agent` offer's). */
   plan: string(),
+  /** It takes out something an `@utility` declares ({@link TuneSource}'s `sorts`). */
+  sorts: optional(boolean()),
   /** The step a keep writes with `plan` where this line's Remove adds the runner-up's class (plan 3.6) rather than deleting; null for a deletion. */
   step: optional(nullable(string())),
 });
@@ -808,6 +829,8 @@ export type TuneTracedWinner = InferOutput<typeof TRACED_WINNER>;
 
 /** What the host answers the page for one element (`TuneAsk`): each scale's steps, and each winner traced. */
 const TRACED = object({
+  /** For an ask of `orders`: for each of its lists, the first two of its classes the change turns; null for none. */
+  orders: optional(array(nullable(TURNED))),
   /** The toolchain root's path, as an element's stamp may name its file from it: the page's stamps and the host's are compared from it. */
   root: string(),
   /** Each property's steps, by the property. */

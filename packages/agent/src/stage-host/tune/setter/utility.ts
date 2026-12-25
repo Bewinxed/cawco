@@ -260,7 +260,7 @@ function sheetAt(
 }
 
 /** The project's own utilities, read from stylesheet `entry` and every file it imports by a relative path. */
-function utilitiesOf(parse: CssParse, entry: string): Utilities {
+export function utilitiesOf(parse: CssParse, entry: string): Utilities {
   const exact = new Map<
     string,
     { file: string; node: CssNode; text: string }
