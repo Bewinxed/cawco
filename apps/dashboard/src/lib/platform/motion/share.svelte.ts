@@ -204,6 +204,27 @@ export function carry(within: Element, by: number): void {
 }
 
 /**
+ * Resolves once no flight is under way inside `within`: what would take its
+ * destinations off the page (a step that ends as it opens) waits for it, so
+ * a flight always lands on something still there. A destination mounted in
+ * this same change starts its flight with the next frame, so that frame is
+ * waited for first.
+ */
+export async function flightsLanded(within: Element): Promise<void> {
+  await new Promise(requestAnimationFrame);
+  await Promise.allSettled(
+    [...flying]
+      .filter(
+        ({ effect }) =>
+          effect instanceof KeyframeEffect &&
+          effect.target !== null &&
+          within.contains(effect.target)
+      )
+      .map((flight) => flight.finished)
+  );
+}
+
+/**
  * Whether a fresh departure waits under `key`: a destination deciding how
  * to arrive (out of what was clicked, or on its own) asks before it lands.
  */
@@ -669,13 +690,19 @@ function flyMoves(): void {
   // a reflow would.
   const timing = { duration: dur("--duration-slow"), easing: CURVE.inOut };
   // Then every flight. One whose old and new places are both out of its
-  // box's sight lands with no flight: nobody sees it travel.
+  // box's sight lands with no flight: nobody sees it travel. One from out of
+  // sight fades in where it stands, as a box new to the list does: flown from
+  // hundreds of rows down, the rows on show left before it came into view,
+  // and the list stood blank for frames.
   const flights: Promise<unknown>[] = [];
   for (const { node, from, options, to, box, rtl } of reads) {
     if (to.width === 0 || to.height === 0) {
       continue;
     }
-    if (!(meets(from.rect, box) || meets(to, box))) {
+    if (!meets(from.rect, box)) {
+      if (meets(to, box)) {
+        flights.push(plays(node, "animate-fade-in anim-dur-slow"));
+      }
       continue;
     }
     // Where it stood: nothing to travel.

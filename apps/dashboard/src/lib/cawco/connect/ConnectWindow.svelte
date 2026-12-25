@@ -29,6 +29,7 @@
   import {
     cameBack,
     closeInto,
+    flightsLanded,
     land,
   } from "#lib/platform/motion/share.svelte.js";
   import { styleRan } from "#lib/platform/motion/style-ran.js";
@@ -42,8 +43,20 @@
 
   let surface = $state<HTMLElement | null>(null);
 
-  const step = $derived(connect.step);
-  const install = $derived(connect.install);
+  /**
+   * Running has just come in, and what flew out of Reach (the address, the
+   * requirements) is still on its way into it. An install that ends
+   * meanwhile stays drawn as running until they land: its outcome took the
+   * rows they were landing in off the page under them.
+   */
+  let landing = $state(false);
+  const held = $derived(landing && connect.step === "outcome");
+  const step = $derived(held ? "running" : connect.step);
+  const install = $derived(
+    held && connect.install
+      ? { ...connect.install, state: "running" as const }
+      : connect.install
+  );
   const title = $derived(titleOf(install));
   /**
    * The page the body shows: its step, and on an outcome which one, so an
@@ -53,6 +66,25 @@
   const shownPage = $derived(
     step === "outcome" ? `outcome:${install?.state ?? ""}` : step
   );
+
+  /** On the page as Running mounts: held until its flights have landed. */
+  function lands(node: HTMLElement) {
+    const flown = untrack(() => surface) ?? node;
+    landing = true;
+    let here = true;
+    detach(
+      flightsLanded(flown).then(() => {
+        if (here) {
+          landing = false;
+        }
+      }),
+      "flightsLanded"
+    );
+    return () => {
+      here = false;
+      landing = false;
+    };
+  }
 
   /** The page arriving: it fades in where it lays out. */
   const pageIn = appear;
@@ -310,6 +342,7 @@
           class="col-start-1 row-start-1 min-w-0"
           in:pageIn
           out:pageOut
+          {@attach shownPage === "running" ? lands : undefined}
         >
           {#if step === "reach"}
             <ReachStep />
