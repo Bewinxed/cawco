@@ -103,7 +103,7 @@
 {#snippet shell(title: string, pane: Snippet, note?: string, major = false)}
   <section
     class={[
-      "flex break-inside-avoid flex-col gap-items",
+      "flex break-inside-avoid flex-col gap-items max-desk:scroll-mt-12",
       major ? "mb-sections" : "mb-groups",
     ]}
     aria-label={title}
@@ -249,13 +249,16 @@
     <div class="pt-groups">{@render index()}</div>
   </nav>
   <div
-    class="h-dvh min-w-0 flex-1 overflow-y-auto fold-room-0 pt-(--stage-room,0px)"
+    class="h-dvh min-w-0 flex-1 overflow-y-auto fold-room-0 scroll-pt-(--stage-room,0px) desk:pt-(--stage-room,0px)"
   >
     <div class="flex flex-col gap-sections p-inset">
+      <!-- It runs up under the graph's floating head, so nothing scrolled
+           shows between the two; a section an anchor names stops clear of
+           both (`scroll-mt`, the head's room and this row's). -->
       <details
-        class="sticky top-(--stage-room,0px) z-1 -mx-inset -mt-groups border-b border-ui ground-here px-inset py-items desk:hidden max-phone:-mt-items"
+        class="sticky top-0 z-1 -mx-inset -mt-inset border-b border-ui ground-here px-inset pt-(--stage-room,0px) pb-items desk:hidden"
       >
-        <summary class="type-label">Sections</summary>
+        <summary class="pt-items type-label">Sections</summary>
         <div class="max-h-96 overflow-y-auto fold-room-0 pt-items">
           {@render index()}
         </div>

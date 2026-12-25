@@ -242,9 +242,12 @@ export const GROUPS: { title: string; families: Family[] }[] = [
     families: [
       {
         file: "cawco/Sidebar.stories.ts",
-        // The others stand a fleet of their own in the page's stores.
-        pick: ["Open", "PutAway"],
+        // One Shell a page: its bar stands its tabs on the page's one pane
+        // grid (workspace/grid-view), and the others stand a fleet of their
+        // own in the page's stores.
+        pick: ["Open"],
         wide: true,
+        fill: true,
       },
     ],
   },
