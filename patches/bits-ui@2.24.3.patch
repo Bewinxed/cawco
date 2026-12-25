@@ -165,10 +165,69 @@ index 0c2068a4ff9cd8ab5f0b15c80a11f5d9f52a5660..ddfc318722a500047c910f7e70b6c311
          tabindex: -1,
          onpointerdown: this.onpointerdown,
 diff --git a/dist/bits/select/select.svelte.js b/dist/bits/select/select.svelte.js
-index 23322dfe887d4fc4d4704759ea8dcad888e0ff33..efb75d0ff44ba7f8a1f831f9f9bc958bb5cc65d8 100644
+index 23322dfe887d4fc4d4704759ea8dcad888e0ff33..3de39a4af37b375a8573760ec1a8786057cb9b18 100644
 --- a/dist/bits/select/select.svelte.js
 +++ b/dist/bits/select/select.svelte.js
-@@ -1463,6 +1463,26 @@ export class SelectViewportState {
+@@ -83,6 +83,11 @@ class SelectBaseRootState {
+      * pointer before the release, which then lands on a neighbouring item.
+      */
+     pressedItem = null;
++    /**
++     * The press began on a scroll button. Held to the end of the list the button goes, and
++     * the release lands on the item under it, which it doesn't pick. Until huntabyte/bits-ui#2386 is released.
++     */
++    pressedScrollButton = false;
+     isCombobox = false;
+     domContext = new DOMContext(() => null);
+     constructor(opts) {
+@@ -99,6 +104,7 @@ class SelectBaseRootState {
+             if (!this.opts.open.current) {
+                 this.setHighlightedNode(null);
+                 this.pressedItem = null;
++                this.pressedScrollButton = false;
+             }
+         });
+     }
+@@ -116,15 +122,18 @@ class SelectBaseRootState {
+         // scrollable ancestor
+         const nodeRect = node.getBoundingClientRect();
+         const viewportRect = viewport.getBoundingClientRect();
++        // the rects are as drawn, and `scrollTop` is in layout pixels: content that scales up
++        // as it opens would stop short of the item by its scale. Until huntabyte/bits-ui#2385 is released.
++        const scale = viewportRect.height / viewport.offsetHeight || 1;
+         if (this.opts.scrollAlignment.current === "center") {
+             viewport.scrollTop +=
+-                nodeRect.top + nodeRect.height / 2 - (viewportRect.top + viewportRect.height / 2);
++                (nodeRect.top + nodeRect.height / 2 - (viewportRect.top + viewportRect.height / 2)) / scale;
+         }
+         else if (nodeRect.top < viewportRect.top) {
+-            viewport.scrollTop -= viewportRect.top - nodeRect.top;
++            viewport.scrollTop -= (viewportRect.top - nodeRect.top) / scale;
+         }
+         else if (nodeRect.bottom > viewportRect.bottom) {
+-            viewport.scrollTop += nodeRect.bottom - viewportRect.bottom;
++            viewport.scrollTop += (nodeRect.bottom - viewportRect.bottom) / scale;
+         }
+     }
+     getCandidateNodes() {
+@@ -1139,6 +1148,7 @@ export class SelectContentState {
+     // every press starts fresh, so a press that ended off an item isn't reused
+     onpointerdowncapture = () => {
+         this.root.pressedItem = null;
++        this.root.pressedScrollButton = false;
+     };
+     #styles = $derived.by(() => {
+         return getFloatingContentCSSVars(this.root.isCombobox ? "combobox" : "select");
+@@ -1310,7 +1320,7 @@ export class SelectItemState {
+         // not every touch `pointerup` is followed by a click (a finger that moves on a
+         // `touch-action: none` item isn't), which would leave an earlier tap pending
+         this.#touchClickPending = false;
+-        if (e.defaultPrevented || !this.opts.ref.current)
++        if (e.defaultPrevented || !this.opts.ref.current || this.root.pressedScrollButton)
+             return;
+         const press = this.root.pressedItem;
+         this.root.pressedItem = null;
+@@ -1463,6 +1473,26 @@ export class SelectViewportState {
          ...this.attachment,
      }));
  }
@@ -195,7 +254,29 @@ index 23322dfe887d4fc4d4704759ea8dcad888e0ff33..efb75d0ff44ba7f8a1f831f9f9bc958b
  export class SelectScrollButtonImplState {
      opts;
      content;
-@@ -1555,7 +1575,15 @@ export class SelectScrollDownButtonState {
+@@ -1510,6 +1540,10 @@ export class SelectScrollButtonImplState {
+         this.autoScrollTimer = null;
+     }
+     onpointerdown(_) {
++        this.root.pressedScrollButton = true;
++        this.startAutoScroll();
++    }
++    startAutoScroll() {
+         if (this.autoScrollTimer !== null || !this.root.opts.open.current)
+             return;
+         this.content.userHasScrolled = true;
+@@ -1519,8 +1553,8 @@ export class SelectScrollButtonImplState {
+         };
+         this.autoScrollTimer = this.content.domContext.setTimeout(() => autoScroll(1), this.opts.delay.current(0));
+     }
+-    onpointermove(e) {
+-        this.onpointerdown(e);
++    onpointermove(_) {
++        this.startAutoScroll();
+     }
+     onpointerleave(_) {
+         this.clearAutoScrollInterval();
+@@ -1555,7 +1589,15 @@ export class SelectScrollDownButtonState {
              if (!viewport || !this.content.isPositioned)
                  return;
              this.handleScroll(true);
@@ -212,7 +293,7 @@ index 23322dfe887d4fc4d4704759ea8dcad888e0ff33..efb75d0ff44ba7f8a1f831f9f9bc958b
          });
          /**
           * If the input value changes, this means that the filtered items may have changed,
-@@ -1614,7 +1642,9 @@ export class SelectScrollUpButtonState {
+@@ -1614,7 +1656,9 @@ export class SelectScrollUpButtonState {
              if (!this.root.viewportNode || !this.content.isPositioned)
                  return;
              this.handleScroll(true);
@@ -237,3 +318,67 @@ index dec5bdbf3d9c51c6879657dce9bd0d5ace300f36..1367852ed794d936d96bf7838a73356f
      };
      #interactOutside = (e) => {
          if (!this.#nodeSnapshot) {
+diff --git a/dist/bits/utilities/floating-layer/components/floating-layer-content-static.svelte b/dist/bits/utilities/floating-layer/components/floating-layer-content-static.svelte
+index 48a37bd6c7a4dffdbea549afbb7bf5b03c994198..2d0c4b48b7265ed80ee859f9dffcb1ab34387565 100644
+--- a/dist/bits/utilities/floating-layer/components/floating-layer-content-static.svelte
++++ b/dist/bits/utilities/floating-layer/components/floating-layer-content-static.svelte
+@@ -1,18 +1,24 @@
+ <script lang="ts">
+-	import { type Snippet, onMount } from "svelte";
++	import { type Snippet, untrack } from "svelte";
+ 
+ 	let {
+ 		content,
+ 		onPlaced,
++		enabled,
+ 	}: {
+ 		content?: Snippet<
+ 			[{ props: Record<string, unknown>; wrapperProps: Record<string, unknown> }]
+ 		>;
+ 		onPlaced?: () => void;
++		enabled: boolean;
+ 	} = $props();
+ 
+-	onMount(() => {
+-		onPlaced?.();
++	// Nothing here places the content, so it is placed as it opens: at each open, since with
++	// `forceMount` it stays mounted while closed and its state forgets the placing at each close.
++	// Until huntabyte/bits-ui#2384 is released.
++	$effect(() => {
++		if (!enabled) return;
++		untrack(() => onPlaced?.());
+ 	});
+ </script>
+ 
+diff --git a/dist/bits/utilities/floating-layer/components/floating-layer-content-static.svelte.d.ts b/dist/bits/utilities/floating-layer/components/floating-layer-content-static.svelte.d.ts
+index c0fb8f82cd6c62a02e0a25528c14ad03c0624e59..b15646839626e0690507b34ce501d593b2853492 100644
+--- a/dist/bits/utilities/floating-layer/components/floating-layer-content-static.svelte.d.ts
++++ b/dist/bits/utilities/floating-layer/components/floating-layer-content-static.svelte.d.ts
+@@ -7,6 +7,7 @@ type $$ComponentProps = {
+         }
+     ]>;
+     onPlaced?: () => void;
++    enabled: boolean;
+ };
+ declare const FloatingLayerContentStatic: import("svelte").Component<$$ComponentProps, {}, "">;
+ type FloatingLayerContentStatic = ReturnType<typeof FloatingLayerContentStatic>;
+diff --git a/dist/bits/utilities/popper-layer/popper-content.svelte b/dist/bits/utilities/popper-layer/popper-content.svelte
+index e54c886458615f87012133eb0b2dcabc1662d217..f1a098b379d113bc42f4a5cf6f8682f8e3a17697 100644
+--- a/dist/bits/utilities/popper-layer/popper-content.svelte
++++ b/dist/bits/utilities/popper-layer/popper-content.svelte
+@@ -7,12 +7,13 @@
+ 		content,
+ 		isStatic = false,
+ 		onPlaced,
++		enabled,
+ 		...restProps
+ 	}: FloatingLayerContentImplProps & { isStatic: boolean } = $props();
+ </script>
+ 
+ {#if isStatic}
+-	<FloatingLayerContentStatic {content} {onPlaced} />
++	<FloatingLayerContentStatic {content} {onPlaced} {enabled} />
+ {:else}
+-	<FloatingLayerContent {content} {onPlaced} {...restProps} />
++	<FloatingLayerContent {content} {onPlaced} {enabled} {...restProps} />
+ {/if}
