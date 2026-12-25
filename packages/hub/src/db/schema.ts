@@ -8132,6 +8132,8 @@ export const heldTriggers = sqliteTable(
     comments: storedJson(z.array(z.number().int()))("comments"),
     /** How the session its thing is its own hears it (stored-types.ts `OwnSaid`); null when it hears the trigger's own words. */
     own: storedJson(OwnSaidSchema)("own"),
+    /** What the person wrote of `delta`, each passage as it stands there (core `NeutralUserMessage.personSaid`); null for none, and for one held before the hub kept it. */
+    personSaid: storedJson(z.array(z.string()))("person_said"),
     /** Why it waits, as last read (core held-sends.ts); null for one held before the hub kept it, until its project is looked at again. */
     cause: storedEnum(z.enum(HOLD_CAUSES))("cause"),
     /** What kept the session that would have read it from starting, in the hub's sentence (cause `session`). */

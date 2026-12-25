@@ -596,6 +596,8 @@ export interface WorkItemRequest extends DelegateCall {
    * other session's, `you`. The dispatcher and routines set it.
    */
   origin?: Origin;
+  /** What the person wrote of the brief, each passage as it stands there (core `NeutralUserMessage.personSaid`). Set by the hub alone. */
+  personSaid?: string[];
   /**
    * What decided the folder it is cut from (work-place.ts), kept on its item
    * ({@link placing}). Set by the hub as it places the start, never by a
@@ -1241,8 +1243,11 @@ const messageOf = (
   machineId: string,
   parent: Parent,
   content: string,
-  notice?: string,
-  carried?: Carried
+  {
+    carried,
+    notice,
+    personSaid,
+  }: Pick<WorkItemRequest, "carried" | "notice" | "personSaid"> = {}
 ): HubEnvelope<"send"> => ({
   verb: "send",
   machineId,
@@ -1265,6 +1270,7 @@ const messageOf = (
             name: sessionLabel(parent).name,
             fromSession: parent.id,
           },
+      ...(personSaid ? { personSaid } : {}),
     },
   },
 });
@@ -5210,8 +5216,7 @@ export const createWorkItems = ({
         workspace.machineId,
         parent,
         notice ? `${notice}\n\n${placed}` : placed,
-        notice,
-        request.carried
+        request
       );
       const { briefed } = request;
       if (!briefed) {
@@ -5592,8 +5597,15 @@ export const createWorkItems = ({
   };
 
   /** A word from the hub about an item, to the item's session: how its send went. */
-  const tell = (row: InstanceRow, content: string) =>
-    send(sessionWord(row, content, WAKE_ORIGIN));
+  const tell = (row: InstanceRow, content: string, personSaid?: string[]) =>
+    send(
+      sessionWord(
+        row,
+        content,
+        WAKE_ORIGIN,
+        personSaid ? { personSaid } : undefined
+      )
+    );
 
   const workspaces = createWorkspaces({
     ...forWorkspaces,
@@ -5908,11 +5920,15 @@ export const createWorkItems = ({
     /** What an item's session has spent since the item began (its budget's dollars). */
     spentBy: (item: WorkItemRow): number => usedBy(item).usd,
 
-    /** A word from the hub to a session, as its own item's notices go (`tell`). */
-    tellSession: (instanceId: string, content: string): void => {
+    /** A word from the hub to a session, as its own item's notices go (`tell`); `personSaid`: what the person wrote of it. */
+    tellSession: (
+      instanceId: string,
+      content: string,
+      personSaid?: string[]
+    ): void => {
       const [row] = db.getInstancesByIds([instanceId]);
       if (row) {
-        tell(row, content);
+        tell(row, content, personSaid);
       }
     },
 

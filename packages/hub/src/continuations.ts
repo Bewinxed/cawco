@@ -37,6 +37,7 @@ import type { createContextReads } from "./context-reads";
 import {
   asksOpening,
   gitSection,
+  nextLine,
   openingMessage,
   summariserPrompt,
 } from "./continuation-words";
@@ -1633,9 +1634,16 @@ export const createContinuations = (ctx: ContinuationsContext) => {
       row.openingUuid,
       // Kept on the job's record until now, so a restart in between keeps them.
       { images: row.request.images, attachments: row.request.attachments },
-      as === "continuation"
-        ? { kind: "system", name: CONTINUATION_ORIGIN }
-        : undefined
+      {
+        origin:
+          as === "continuation"
+            ? { kind: "system", name: CONTINUATION_ORIGIN }
+            : undefined,
+        // The note a person's Continue carries is theirs; any other asker's is its own.
+        ...(row.askedBy?.kind === "person" && row.request.note
+          ? { personSaid: [nextLine(row.request.note)] }
+          : {}),
+      }
     );
   };
 

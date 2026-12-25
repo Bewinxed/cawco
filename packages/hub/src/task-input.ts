@@ -102,6 +102,7 @@ const inputEvent = (
     thing: { kind: "task", id: task.id, name: link },
     what,
     delta: [...comments, ...acts].join("\n\n"),
+    personSaid: [...comments, ...todos.map((text) => `- ${text}`)],
     ...(comments.length > 0
       ? {
           comments: written.flatMap((one) =>

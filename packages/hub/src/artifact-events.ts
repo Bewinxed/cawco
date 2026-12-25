@@ -30,6 +30,7 @@ import { transcriptUserText } from "@cawco/core/transcript-rules";
 import { unhandled } from "@cawco/core/unhandled";
 import { waitArtifact } from "@cawco/core/wait-targets";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
+import { wroteLinesOf } from "@cawco/core/words/comment-lines";
 import { noticeWords } from "@cawco/core/words/notices";
 import { previewWords } from "@cawco/core/words/preview";
 import { workWords } from "@cawco/core/words/work";
@@ -225,6 +226,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
       },
       parent_tool_use_id: null,
       origin: { kind: "system", name: origin },
+      ...(origin === ARTIFACT_ORIGIN ? { personSaid: wroteLinesOf(text) } : {}),
       ...(replaces ? { replaces } : {}),
     },
   });
@@ -575,6 +577,7 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
           },
           what: `The person marked the ${artifact.kind} ${link}, made by ${instance ? ctx.sessionName(instance) : "a session"}, which takes no input now (${because}).`,
           delta: `${text}\n\n${reply}`,
+          personSaid: wroteLinesOf(text),
           who: "you",
           ...carrying(images, attachments),
           own: { kind: "marks" },

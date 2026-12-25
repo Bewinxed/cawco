@@ -105,7 +105,11 @@ import {
   REPEATED_FAILURE_LIMIT,
   usageByModel,
 } from "@cawco/core/session-messages";
-import { withSkillMarkers } from "@cawco/core/skill-words";
+import {
+  mayNameSkill,
+  personWords,
+  withSkillMarkers,
+} from "@cawco/core/skill-words";
 import type { StandingGrant } from "@cawco/core/standing-grants";
 import { readRecordSync, writeStateFileSync } from "@cawco/core/state-file";
 import { withPastedText } from "@cawco/core/transcript-rules";
@@ -330,6 +334,18 @@ const parseCommand = (
     ? { name: rest, args: "" }
     : { name: rest.slice(0, sp), args: rest.slice(sp + 1) };
 };
+
+/** A send's text, and the person's words in it (core skill-words.ts `personWords`). */
+interface Worded {
+  readonly said: readonly string[];
+  readonly text: string;
+}
+
+/** The person's words `said` past the command the first of them opens with: what stands in its arguments. */
+const argsSaid = ([opening = "", ...rest]: readonly string[]): string[] =>
+  [parseCommand(opening)?.args ?? opening, ...rest]
+    .map((words) => words.trim())
+    .filter(Boolean);
 
 /**
  * How many tokens one request to the model may send: its input limit where
@@ -1459,6 +1475,8 @@ export class OpencodeSession implements HarnessSession {
     files: { uri: string; name: string }[];
     messageID: string;
     note?: true;
+    /** The person's words in it (core skill-words.ts `personWords`). */
+    said: readonly string[];
     uuid: string;
   }[] = [];
   /** The quiet notes stored in the session's inbox, by message id: said read as they were stored ({@link #keepNote}), so their delivery says nothing. */
@@ -3870,6 +3888,7 @@ export class OpencodeSession implements HarnessSession {
             .map((block) => block.text)
             .join("\n");
     text = withPastedText(text, extras.attachments ?? []);
+    const said = personWords(message);
     if (isQuietNote(message)) {
       const { uuid } = message;
       this.#queue.push({
@@ -3877,6 +3896,7 @@ export class OpencodeSession implements HarnessSession {
         files: [],
         messageID: this.#messageOf(uuid),
         note: true,
+        said,
         uuid,
       });
       this.#drainQueue();
@@ -3919,7 +3939,7 @@ export class OpencodeSession implements HarnessSession {
       this.#draining ||
       this.#queue.length > 0
     ) {
-      this.#queue.push({ text, files, messageID, uuid });
+      this.#queue.push({ text, files, messageID, said, uuid });
       this.#drainQueue();
       return;
     }
@@ -3929,11 +3949,11 @@ export class OpencodeSession implements HarnessSession {
     const command = parseCommand(text);
     if (command) {
       detach(
-        this.#commandOrPrompt(command, text, files, messageID, uuid),
+        this.#commandOrPrompt(command, { text, said }, files, messageID, uuid),
         "commandOrPrompt"
       );
     } else {
-      this.#prompt(text, files, messageID, uuid);
+      this.#prompt({ text, said }, files, messageID, uuid);
     }
   }
 
@@ -3944,21 +3964,21 @@ export class OpencodeSession implements HarnessSession {
    * OpenCode refuses is that send's failure; the session goes on.
    */
   #prompt(
-    text: string,
+    words: Worded,
     files: { uri: string; name: string }[],
     messageID: string,
     uuid: string
   ): void {
     detach(
       this.#admissions.run(() =>
-        this.#dispatchPrompt(text, files, messageID, uuid)
+        this.#dispatchPrompt(words, files, messageID, uuid)
       ),
       "dispatchPrompt"
     );
   }
 
   async #dispatchPrompt(
-    text: string,
+    words: Worded,
     files: { uri: string; name: string }[],
     messageID: string,
     uuid: string
@@ -3972,7 +3992,7 @@ export class OpencodeSession implements HarnessSession {
     }
     let marked: string;
     try {
-      marked = await this.#withSkillMarkers(text);
+      marked = await this.#withSkillMarkers(words);
     } catch (error) {
       this.#refuse(uuid, error);
       this.#drained(messageID);
@@ -4076,11 +4096,11 @@ export class OpencodeSession implements HarnessSession {
     }
     this.#draining = next.messageID;
     if (next.note) {
-      detach(this.#keepNote(next.text, next.messageID, next.uuid), "keepNote");
+      detach(this.#keepNote(next, next.messageID, next.uuid), "keepNote");
       return;
     }
     this.#ctx.busy(true);
-    this.#prompt(next.text, next.files, next.messageID, next.uuid);
+    this.#prompt(next, next.files, next.messageID, next.uuid);
   }
 
   /**
@@ -4092,13 +4112,14 @@ export class OpencodeSession implements HarnessSession {
    * leaves it in the conversation, and handing it back would store it twice.
    */
   async #keepNote(
-    text: string,
+    words: Worded,
     messageID: string,
     uuid: string
   ): Promise<void> {
     const handed = holdRestart("write", `note:${messageID}`);
     try {
       await this.#prepareDispatch(false);
+      const text = await this.#withSkillMarkers(words);
       this.#keptNotes.add(messageID);
       await this.#client.session.prompt({
         sessionID: this.#opencodeSessionId(),
@@ -4151,20 +4172,21 @@ export class OpencodeSession implements HarnessSession {
   }
 
   /**
-   * `text` with each skill it names marked for the agent to load ({@link
-   * withSkillMarkers}). The words of a prompt or of a command's arguments:
-   * an opening `/name` OpenCode runs itself never reaches it
-   * ({@link #commandOrPrompt}).
+   * `text` with each skill the person's words in it (`said`) name marked for
+   * the agent to load ({@link withSkillMarkers}). The words of a prompt or of
+   * a command's arguments: an opening `/name` OpenCode runs itself never
+   * reaches it ({@link #commandOrPrompt}).
    */
-  async #withSkillMarkers(text: string): Promise<string> {
-    if (!text.includes("/")) {
+  async #withSkillMarkers({ said, text }: Worded): Promise<string> {
+    if (!mayNameSkill(said)) {
       return text;
     }
     const { files } = await this.#commandsOf();
     const known = listedSkillFiles(files);
     return withSkillMarkers(
       text,
-      await withFleetNamed(text, known, this.#directory),
+      said,
+      await withFleetNamed(said.join("\n"), known, this.#directory),
       false
     );
   }
@@ -4172,7 +4194,7 @@ export class OpencodeSession implements HarnessSession {
   /** A `/name` send: OpenCode's command, a skill, `/compact`, `/mcp`, or else a plain prompt. */
   async #commandOrPrompt(
     command: { name: string; args: string },
-    text: string,
+    words: Worded,
     files: { uri: string; name: string }[],
     messageID: string,
     uuid: string
@@ -4196,15 +4218,16 @@ export class OpencodeSession implements HarnessSession {
     }
     const skill = known.skills.get(command.name);
     if (!(known.commands.has(command.name) || skill)) {
-      this.#prompt(text, files, messageID, uuid);
+      this.#prompt(words, files, messageID, uuid);
       return;
     }
-    await this.#runCommand(command, files, messageID, uuid, skill);
+    const args = { text: command.args, said: argsSaid(words.said) };
+    await this.#runCommand({ ...command, args }, files, messageID, uuid, skill);
   }
 
   /** A known command, or a skill by its id, run as the send `uuid` (message `messageID`). */
   async #runCommand(
-    command: { name: string; args: string },
+    command: { args: Worded; name: string },
     files: { uri: string; name: string }[],
     messageID: string,
     uuid: string,
@@ -4227,9 +4250,9 @@ export class OpencodeSession implements HarnessSession {
         await this.#client.experimental.session.skill({
           sessionID,
           id: skill,
-          resume: command.args.trim() === "",
+          resume: command.args.text.trim() === "",
         });
-        if (command.args.trim() === "") {
+        if (command.args.text.trim() === "") {
           this.#ctx.frame({
             type: "system",
             subtype: MESSAGES_READ,

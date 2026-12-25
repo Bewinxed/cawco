@@ -8313,6 +8313,12 @@
                   "note": {
                     "type": "string"
                   },
+                  "personSaid": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "words": {
                     "type": "string"
                   }
@@ -8331,6 +8337,12 @@
                   },
                   "line": {
                     "type": "string"
+                  },
+                  "personSaid": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   },
                   "text": {
                     "type": "string"
@@ -8355,6 +8367,12 @@
         ]
       }
     ]
+  },
+  "held_triggers.person_said": {
+    "type": "array",
+    "items": {
+      "type": "string"
+    }
   },
   "held_triggers.thing_kind": {
     "type": "string",
@@ -14876,6 +14894,12 @@
           "null"
         ]
       },
+      "personSaid": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
       "raw": {},
       "reminder": {
         "type": "string"
@@ -15623,6 +15647,12 @@
                   "string",
                   "null"
                 ]
+              },
+              "personSaid": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
               },
               "raw": {},
               "reminder": {

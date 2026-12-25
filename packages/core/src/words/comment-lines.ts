@@ -25,17 +25,34 @@ export const commentsFull = (
 ): string =>
   `This page's comments hold ${held.toLocaleString("en-US")} of ${most.toLocaleString("en-US")} bytes, so ${what === "page" ? "they hold no more" : `the ${what} wasn't kept`}. Resolve or delete a comment, then try again.`;
 
+/** What a delivery's line of the person's note opens with. */
+const NOTED = "- My note with these comments: ";
+
 /** A delivery's line for the person's note with the comments they held and sent together. */
 export const notedLine = (text: string): string =>
-  `- My note with these comments: ${JSON.stringify(text)}`;
+  `${NOTED}${JSON.stringify(text)}`;
 
 /** A delivery's line for what an update changed under a comment the agent didn't answer: its element, before and after. */
 export const askedAgainLine = (item: ChangedItem): string =>
   `- Your update changed ${item.element ?? "it"}${item.before === undefined ? "" : ` from ${JSON.stringify(item.before)}`} to ${JSON.stringify(item.after ?? item.label)}${item.moved ? ", and moved it" : ""}.`;
 
+/** What a delivery's line of the person's words in a pin's thread opens with. */
+const WROTE = "- I wrote: ";
+
 /** A delivery's line for the person's words in a pin's thread: what a probe reads them by. */
 export const wroteLine = (text: string): string =>
-  `- I wrote: ${JSON.stringify(text)}`;
+  `${WROTE}${JSON.stringify(text)}`;
+
+/**
+ * The lines of delivery `text` that say what the person wrote ({@link
+ * wroteLine}, {@link notedLine}), in order: a send's `personSaid`. Whatever
+ * else a delivery quotes (an element's text, a file's name) stands inside
+ * a line of its own, so none of it opens as one of these.
+ */
+export const wroteLinesOf = (text: string): string[] =>
+  text
+    .split("\n")
+    .filter((line) => line.startsWith(WROTE) || line.startsWith(NOTED));
 
 /**
  * A delivery's opening section when the marks stand on files in another

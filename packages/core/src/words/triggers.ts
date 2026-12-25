@@ -96,6 +96,8 @@ const DID = {
 interface HeldLine {
   at: string;
   delta: string;
+  /** What the person wrote of `delta`, as it stands there. */
+  personSaid: string[];
   what: string;
   who: string;
 }
@@ -105,6 +107,9 @@ export interface HeldThing {
   held: HeldLine[];
   name: string;
 }
+
+/** Words of a held trigger as the held list writes them: each line past the first under its bullet. */
+const heldText = (text: string): string => text.replaceAll("\n", "\n  ");
 
 /** How each answer reaches the person, the same for every fresh session. */
 const WHERE_IT_GOES =
@@ -162,7 +167,7 @@ export const triggerWords = {
         "",
         ...thing.held.flatMap((one) => [
           `- ${headlineOf(one.what, one.who)} (${shortUtc(one.at)})`,
-          ...one.delta.split("\n").map((line) => `  ${line}`),
+          `  ${heldText(one.delta)}`,
         ]),
         "",
       ]),
@@ -171,6 +176,7 @@ export const triggerWords = {
       `You end after ${idleMinutes} idle minutes with no ask or delegate of yours pending; call finish_item when done sooner, its headline your conclusion in one sentence.`,
       READ_THE_REST,
     ].join("\n"),
+  heldText,
   /** The thing the held list is about: the project itself. */
   heldThing: (project: string) => `what ${project} held`,
   /** The kind of note a hub-started session's conclusion is, its last line (core harness.ts `ITEM_CONCLUDED`). */

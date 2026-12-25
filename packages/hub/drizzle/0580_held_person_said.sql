@@ -1,0 +1,1 @@
+ALTER TABLE `held_triggers` ADD `person_said` text;

@@ -98,6 +98,7 @@ import {
 } from "@cawco/core/session-messages";
 import {
   type KnownSkills,
+  personWords,
   withoutSkillMarkers,
   withSkillMarkers,
 } from "@cawco/core/skill-words";
@@ -1606,7 +1607,7 @@ class AgySession {
             ? Effect.fail(new Error(refused))
             : fromPromise(async () => ({
                 hooked: await this.#promptHooks(said),
-                text: await this.#marked(said),
+                text: await this.#marked(said, personWords(message)),
               }))
         ),
         Effect.flatMap(({ hooked, text }) =>
@@ -1643,16 +1644,18 @@ class AgySession {
   }
 
   /**
-   * `text` with each of CawCo's skills it names marked for the agent to read
-   * (core skill-words.ts `withSkillMarkers`), but an opening `/name` agy
-   * lists, which agy runs itself.
+   * `text` with each of CawCo's skills the person's words in it (`said`)
+   * name marked for the agent to read (core skill-words.ts
+   * `withSkillMarkers`), but an opening `/name` agy lists, which agy runs
+   * itself.
    */
-  async #marked(text: string): Promise<string> {
+  async #marked(text: string, said: readonly string[]): Promise<string> {
     const [opening = ""] = text.trimStart().split(WHITESPACE, 1);
     const runs = this.#commands.some(({ name }) => opening === `/${name}`);
     return withSkillMarkers(
       text,
-      await withFleetNamed(text, NO_SKILLS, this.#start.spec.cwd),
+      said,
+      await withFleetNamed(said.join("\n"), NO_SKILLS, this.#start.spec.cwd),
       runs
     );
   }

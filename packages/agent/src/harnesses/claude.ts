@@ -206,6 +206,8 @@ import {
 import { listedPid, signal as signalPid } from "@cawco/core/signal";
 import {
   type KnownSkills,
+  mayNameSkill,
+  personWords,
   type SkillPlace,
   withoutSkillMarkers,
   withSkillMarkers,
@@ -4708,17 +4710,15 @@ class ClaudeSession implements HarnessSession {
       );
       return;
     }
-    const outgoing = this.#marked(
-      withExtras(
-        message,
-        {
-          ...wire,
-          shouldQuery: note ? false : undefined,
-          ...(note || waits ? {} : SEND_NOW),
-        },
-        extras.attachments,
-        images
-      )
+    const outgoing = withExtras(
+      message,
+      {
+        ...this.#marked(wire, personWords(message)),
+        shouldQuery: note ? false : undefined,
+        ...(note || waits ? {} : SEND_NOW),
+      },
+      extras.attachments,
+      images
     );
     this.#delivery.set(message.uuid, Deferred.makeUnsafe<void>());
     if (note) {
@@ -5054,26 +5054,25 @@ class ClaudeSession implements HarnessSession {
   }
 
   /**
-   * `wire` with each skill its words name marked for the agent to load
-   * ({@link withSkillMarkers}), past an opening `/name` the CLI runs itself.
+   * `wire` with each skill the person's words in it (`said`) name marked for
+   * the agent to load ({@link withSkillMarkers}), past an opening `/name` the
+   * CLI runs itself.
    */
-  #marked(wire: ClaudeWireUserMessage): ClaudeWireUserMessage {
+  #marked(
+    wire: ClaudeWireUserMessage,
+    said: readonly string[]
+  ): ClaudeWireUserMessage {
     const names = this.#skills ?? this.#initialized;
     const { content } = wire.message;
-    const texts =
-      typeof content === "string"
-        ? [content]
-        : content.flatMap((block) =>
-            block.type === "text" ? [block.text] : []
-          );
-    if (names.size === 0 || !texts.some((text) => text.includes("/"))) {
+    if (names.size === 0 || !mayNameSkill(said)) {
       return wire;
     }
     const files: KnownSkills = {
       keys: () => names.values(),
       get: (name) => this.#skillFile(name),
     };
-    const mark = (text: string): string => withSkillMarkers(text, files, true);
+    const mark = (text: string): string =>
+      withSkillMarkers(text, said, files, true);
     return {
       ...wire,
       message: {

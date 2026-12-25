@@ -19,6 +19,7 @@
     streaming = false,
     fades = false,
     said = false,
+    personSaid,
     at,
   }: {
     source: string;
@@ -27,6 +28,8 @@
     fades?: boolean;
     /** The person's own words: a skill they name is its chip, and so is every session they mention. */
     said?: boolean;
+    /** With `said`, what of these words they wrote, where CawCo wrote the rest (Markdown). */
+    personSaid?: string[];
     /** The agent's reply these words are, in a transcript: its named `openui` fences are its blocks (markdown-blocks.ts). */
     at?: string;
   } = $props();
@@ -46,5 +49,5 @@
   data-wrap={settled ? "pretty" : undefined}
   class={[REPLY_FRAME, "type-body text-tx"]}
 >
-  <Markdown blocksAt={at} {fades} {said} {source} {streaming} />
+  <Markdown blocksAt={at} {fades} {personSaid} {said} {source} {streaming} />
 </div>

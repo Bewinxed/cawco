@@ -647,6 +647,14 @@ export interface NeutralUserMessage {
   };
   origin?: NeutralOrigin;
   parent_tool_use_id?: string | null;
+  /**
+   * What the person wrote of a message the hub composed (their comment in a
+   * notice, their answer to an ask), each passage exactly as it stands in
+   * `message` and in its order there, set by whatever composed it. Absent on
+   * the person's own message, which is theirs whole, and on one that holds
+   * none of their words (core skill-words.ts `personWords` reads it).
+   */
+  personSaid?: string[];
   raw?: unknown;
   /**
    * CawCo's word to the agent about this send (where it came from, which

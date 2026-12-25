@@ -1894,7 +1894,7 @@ export const createDesignSystem = (deps: {
    */
   settle: (requestId: string, closed?: string) => void;
   /** A word from the hub to a session (work-items.ts `tellSession`). */
-  tell: (instanceId: string, content: string) => void;
+  tell: (instanceId: string, content: string, personSaid?: string[]) => void;
   /**
    * Tells a proposal's session that it closed, as a delegate type proposal's is
    * told (server.ts `tellProposer`): under the ask's origin, its transcript
@@ -2489,7 +2489,8 @@ export const createDesignSystem = (deps: {
       const reason = denied.message.trim();
       deps.tell(
         row.instanceId,
-        `The person declined your design proposal ${row.id} (${files})${reason ? `: “${reason}”` : ""}. design/ is as it was; nothing was written.`
+        `The person declined your design proposal ${row.id} (${files})${reason ? `: “${reason}”` : ""}. design/ is as it was; nothing was written.`,
+        [`: “${reason}”`]
       );
     } else {
       const { sha, where } = answer;

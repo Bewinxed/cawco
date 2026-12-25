@@ -925,9 +925,15 @@ const PersonsSendShape = /* @__PURE__ */ builtOnUse(() =>
       z.object({
         by: z.literal("you"),
         note: z.string().optional(),
+        personSaid: z.array(z.string()).optional(),
         words: z.string(),
       }),
-      z.object({ by: z.literal("act"), line: z.string(), text: z.string() }),
+      z.object({
+        by: z.literal("act"),
+        line: z.string(),
+        personSaid: z.array(z.string()).optional(),
+        text: z.string(),
+      }),
     ]),
     "PersonsSend",
     "packages/hub/src/db/stored-types.ts"

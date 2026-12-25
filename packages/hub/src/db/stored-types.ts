@@ -952,11 +952,13 @@ export type StrandedWhy = "removed" | "signed-out" | "codex-signed-out";
  * project's conversation): their words, the whole of the message, with
  * CawCo's `note` to the agent beside them in its reminder; or their act,
  * CawCo's notice of it on the `act` origin (core `ACT_ORIGIN`) with the
- * `line` the person reads of it.
+ * `line` the person reads of it. `personSaid`: what they wrote of a message
+ * CawCo composed (core `NeutralUserMessage.personSaid`): left out, all of
+ * `words` and none of `text`.
  */
 export type PersonsSend =
-  | { by: "you"; note?: string; words: string }
-  | { by: "act"; line: string; text: string };
+  | { by: "you"; note?: string; personSaid?: string[]; words: string }
+  | { by: "act"; line: string; personSaid?: string[]; text: string };
 
 /**
  * How the session a thing is its own hears a trigger on it (hub

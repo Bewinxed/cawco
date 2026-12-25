@@ -10,7 +10,7 @@
   import { renameFences } from "@cawco/core/markdown-code";
   import { outsideCode } from "@cawco/core/outside-code";
   import { referenceHref } from "@cawco/core/references";
-  import { skillWords } from "@cawco/core/skill-words";
+  import { namesIn, skillWords } from "@cawco/core/skill-words";
   import type { ComponentProps } from "svelte";
   import type {
     CodeOptions,
@@ -32,6 +32,7 @@
 
   let {
     said = false,
+    personSaid,
     blocksAt,
     ...rest
   }: Omit<
@@ -45,6 +46,8 @@
      * (mention.svelte.ts `markMentions`).
      */
     said?: boolean;
+    /** With `said`, what of these words they wrote, where CawCo wrote the rest: only a skill named there is a chip. */
+    personSaid?: string[];
     /**
      * The reply these words are, in a transcript that draws an agent's
      * blocks (markdown-blocks.ts): a named `openui` fence is its block, by
@@ -101,7 +104,10 @@
     if (!(said || blocks.includes("@"))) {
       return blocks;
     }
-    const names = said ? skillWords(skills().keys()) : null;
+    const known = skills().keys();
+    const names = said
+      ? skillWords(personSaid ? namesIn(personSaid, known) : known)
+      : null;
     return outsideCode(blocks, (run) =>
       markMentions(run, said, (between) => markSkills(between, names))
     );
