@@ -6,13 +6,13 @@
   import { traitsOf } from "@cawco/core/harness/traits";
   import { harnessSpec } from "@cawco/core/harness-refusal";
   import type { CanvasPiece, PreviewPiece } from "@cawco/core/option-pieces";
-  import {
-    type ParkedCard,
-    type ParkedDirection,
-    type ParkedItem,
-    type ParkedPick,
-    parkedId,
+  import type {
+    ParkedCard,
+    ParkedDirection,
+    ParkedItem,
+    ParkedPick,
   } from "@cawco/core/parked";
+  import { planProgress } from "@cawco/core/plan";
   import { questionsOf } from "@cawco/core/question";
   import type { PermissionResult } from "@cawco/core/session-messages";
   import { askWords } from "@cawco/core/words/asks";
@@ -92,7 +92,7 @@
   import CardPiece from "./parked/CardPiece.svelte";
   import { followPiece } from "./parked/card-media";
   import { ParkedQueue, provideParked } from "./parked/parked-queue.svelte";
-  import { planProgress, planShows } from "./plan";
+  import { planShows } from "./plan";
   import PlanPane from "./plan/PlanPane.svelte";
   import PlanRing from "./plan/PlanRing.svelte";
   import {
@@ -126,6 +126,7 @@
   import { commandFault, submitCommand } from "./stores/commands.svelte";
   import { sendFailureNotice } from "./stores/ledger.svelte";
   import { offersStore } from "./stores/offers.svelte";
+  import { openAsksStore } from "./stores/open-asks.svelte";
   import { plansStore } from "./stores/plans.svelte";
   import {
     loadMcpServers,
@@ -134,6 +135,7 @@
   import type { ForkSource } from "./stores/session-start.svelte";
   import { holdForStart } from "./stores/session-start.svelte";
   import {
+    type BlockedRequest,
     hydrate as fillKnown,
     type PendingPermission,
     type ReadFault,
@@ -182,10 +184,7 @@
     StackNote,
     StackOffer,
   } from "./transcript/composer-stack.svelte";
-  import {
-    connectReveal,
-    connectSignIns,
-  } from "./transcript/connect-sign-ins.svelte";
+  import { connectReveal } from "./transcript/connect-sign-ins.svelte";
   import type { ComposerFoot } from "./transcript/dock-foot.svelte";
   import FootFade from "./transcript/FootFade.svelte";
   import { takeFirstFoot } from "./transcript/first-measured";
@@ -337,24 +336,6 @@
       waitList.shown = false;
     }
   }
-  /**
-   * The connect asks standing open as cards in this transcript, until the
-   * hub has signed in for one: rows of what waits on the person
-   * (`waitingAsks`), each leading back to its card.
-   */
-  const connectsOpen = $derived(
-    asksStore.askedBy(viewId).flatMap((request) =>
-      request.connectAsk &&
-      connectSignIns.of(request.requestId).stage !== "done"
-        ? [
-            {
-              requestId: request.requestId,
-              server: request.connectAsk.server,
-            },
-          ]
-        : []
-    )
-  );
   /**
    * What the first paint measured the composer standing over this pane's
    * foot at before the page was drawn, where the page hydrates the server's
@@ -1468,29 +1449,25 @@
     });
   }
 
-  /**
-   * The asks for the person its delegates at any depth parked (client
-   * `asksUnder`), each with the name of the delegate that asked.
-   */
-  const asksUnder = $derived(
-    asksStore.asksUnder(viewId).map((row) => {
-      const asker = boardStore.instanceIndex.byId.get(row.instanceId);
-      return {
-        ...row,
-        asker: asker
-          ? instanceTitle(asker)
-          : row.request.presentation.asker || row.hostname,
-      };
-    })
-  );
+  /** What it waits on as the page's server load read it, the pane's own lists' first read (waiting/served-waits.ts). */
+  const servedWaits = untrack(() => servedWaitsOf(viewId));
+  /** Everything this conversation has open with the person, its delegates' with its own (stores/open-asks.svelte.ts). */
+  const openAsks = $derived(openAsksStore.of(viewId, servedWaits?.parked));
+  /** Who a delegate's ask names: the delegate by its title. */
+  const askerOf = (row: BlockedRequest): string => {
+    const asker = boardStore.instanceIndex.byId.get(row.instanceId);
+    return asker
+      ? instanceTitle(asker)
+      : row.request.presentation.asker || row.hostname;
+  };
 
   /**
-   * The asks this conversation made: its own (one routed to its parent is
-   * the parent's to answer, never the reader's queue), then those parked
-   * elsewhere that it made (a delegate type proposal, on machine "hub"), then the ones its delegates at any depth put to the person (a
-   * browser ask two deep reaches the session the person talks to as it is
-   * asked, named by the delegate that asked), each answered on the machine
-   * it is parked on.
+   * The asks the composer grows into: this conversation's own, those parked
+   * elsewhere that it made (a delegate type proposal, on machine "hub"),
+   * then the ones its delegates at any depth put to the person (a browser
+   * ask two deep reaches the session the person talks to as it is asked,
+   * named by the delegate that asked), each answered on the machine it is
+   * parked on.
    */
   const parked = $derived<
     {
@@ -1499,31 +1476,38 @@
       machine: string | undefined;
       request: PendingPermission;
     }[]
-  >([
-    ...parkedAsks(asksStore.askedBy(viewId))
-      .filter((request) => !asksElsewhere?.(request))
-      .map((request) => ({
-        request,
-        machine: machineId || undefined,
-      })),
-    ...asksStore.blocked
-      .filter((row) => row.request.originInstanceId === viewId)
-      .map((row) => ({ request: row.request, machine: row.machineId })),
-    ...asksUnder
-      .filter((row) => !row.request.connectAsk)
-      .map((row) => ({
-        request: row.request,
-        machine: row.machineId,
-        under: { asker: row.asker, instanceId: row.instanceId },
-      })),
-  ]);
+  >(
+    openAsks.flatMap((one) => {
+      if (one.kind !== "request" || one.stands !== "composer") {
+        return [];
+      }
+      const { instanceId, machineId: machine, request } = one.request;
+      const own = instanceId === viewId;
+      if (own && asksElsewhere?.(request)) {
+        return [];
+      }
+      return [
+        {
+          machine: machine || undefined,
+          request,
+          ...(own || request.originInstanceId === viewId
+            ? {}
+            : { under: { asker: askerOf(one.request), instanceId } }),
+        },
+      ];
+    })
+  );
   /**
    * The sign-ins its delegates at any depth asked the person for (hub
    * connect-asks.ts): each its own card after the rows, as in the
-   * delegate's conversation (ConnectCard), named by the delegate that asked.
+   * delegate's conversation (ConnectCard), named by the delegate that asked,
+   * and there a beat longer once the hub has signed in.
    */
   const connectsUnder = $derived(
-    asksUnder.filter((row) => row.request.connectAsk)
+    asksStore
+      .asksUnder(viewId)
+      .filter((row) => row.request.connectAsk)
+      .map((row) => ({ ...row, asker: askerOf(row) }))
   );
   /**
    * The asks its tree's turns are parked on, as rows of what waits on the
@@ -1546,21 +1530,20 @@
           : null,
       };
     }),
-    ...connectsOpen.map((ask): WaitingAsk => ({
-      kind: "connect",
-      requestId: ask.requestId,
-      summary: askWords.connect(ask.server),
-      from: null,
-    })),
-    ...connectsUnder.flatMap((row): WaitingAsk[] =>
-      row.request.connectAsk &&
-      connectSignIns.of(row.request.requestId).stage !== "done"
+    ...openAsks.flatMap((one): WaitingAsk[] =>
+      one.kind === "request" && one.request.request.connectAsk
         ? [
             {
               kind: "connect",
-              requestId: row.request.requestId,
-              summary: askWords.connect(row.request.connectAsk.server),
-              from: { id: row.instanceId, title: row.asker },
+              requestId: one.id,
+              summary: askWords.connect(one.request.request.connectAsk.server),
+              from:
+                one.request.instanceId === viewId
+                  ? null
+                  : {
+                      id: one.request.instanceId,
+                      title: askerOf(one.request),
+                    },
             },
           ]
         : []
@@ -1575,8 +1558,6 @@
    * row, so a conversation it holds no row for (a stored transcript, one
    * deleted) asks it for nothing: the read would only be refused.
    */
-  /** What it waits on as the page's server load read it, the pane's own lists' first read (waiting/served-waits.ts). */
-  const servedWaits = untrack(() => servedWaitsOf(viewId));
   const waitList = new SessionWaiting({
     served: servedWaits?.questions,
     instanceId: () => viewId,
@@ -1663,22 +1644,19 @@
   );
   /** The delegates under it whose open picks wait on him: one string, so a read goes only when the set changes. */
   const delegatesKey = $derived(
-    [
-      ...new Set(
-        (waitingHere?.items ?? []).flatMap((one) =>
-          one.kind === "artifact" && one.instanceId !== viewId
-            ? [one.instanceId]
-            : []
-        )
-      ),
-    ]
-      .sort()
-      .join("\n")
+    openAsksStore.picksUnder(viewId).toSorted().join("\n")
+  );
+  /** The picks and cards the composer parks, its own and its delegates'. */
+  const openPicks = $derived(
+    openAsks.flatMap((one) =>
+      one.kind === "pick" && one.stands === "composer" ? [one] : []
+    )
   );
   const parkedQueue = new ParkedQueue({
     served: servedWaits?.parked,
     instanceId: () => viewId,
     others: () => (delegatesKey ? delegatesKey.split("\n") : []),
+    open: () => openPicks,
     onScreen: () => visible && isLive,
     standing: () => composerAskId,
   });
@@ -1729,20 +1707,17 @@
         item: null,
         from: null,
       })),
-    ...[
-      ...parkedQueue.open.map((item) => ({ item, from: null })),
-      ...parkedQueue.othersOpen.map(({ instance, item }) => ({
+    ...openPicks
+      .map(({ holder, id, item }, order) => ({
+        id,
+        row: null,
         item,
-        from: titleOf(instance),
-      })),
-    ]
-      .map((one, order) => ({
-        ...one,
+        from: holder === viewId ? null : titleOf(holder),
         order,
-        at: Date.parse(one.item.askedAt),
+        at: Date.parse(item.askedAt),
       }))
       .sort((a, b) => a.at - b.at || a.order - b.order)
-      .map(({ item, from }) => ({ id: parkedId(item), row: null, item, from })),
+      .map(({ id, row, item, from }) => ({ id, row, item, from })),
   ]);
   const foldsArrival = new MediaQuery(FOLDS_ARRIVAL_QUERY);
   /** What waited on the person as the conversation came into view folds to its bar here: a phone's screen, a touch screen with no hover under the phone breakpoint (an iPad's regular width and every desk are not); the query the server's page is drawn by (folds-arrival.ts). */

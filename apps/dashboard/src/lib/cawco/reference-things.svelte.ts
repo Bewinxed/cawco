@@ -15,7 +15,11 @@
 
 import { machineLabel } from "@cawco/core/machine-names";
 import { isOneOf } from "@cawco/core/one-of";
-import type { PlanStep, SessionPlan } from "@cawco/core/plan";
+import {
+  type PlanStep,
+  planProgress,
+  type SessionPlan,
+} from "@cawco/core/plan";
 import type { ReferenceStanding } from "@cawco/core/reference-faces";
 import {
   commitReference,
@@ -29,7 +33,6 @@ import { SvelteMap } from "svelte/reactivity";
 import { hub } from "#lib/platform/hub.js";
 import { hubData, type Refused } from "#lib/platform/hub-read.js";
 import { conversationHref } from "./links";
-import { planProgress } from "./plan";
 import {
   folderFileHref,
   readTask,

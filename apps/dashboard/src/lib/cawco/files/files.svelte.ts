@@ -48,10 +48,12 @@ export interface ListRead<T> {
   reading: boolean;
 }
 
-/** A hub read per session, one at a time: what it holds, read, and read again. */
+/** A hub read per session, one at a time: what it holds, read, and read again; one asked while another is out goes once that lands, so what moved after that one left is read too. */
 class SessionReads<T> {
   readonly #held = new SvelteMap<string, ListRead<T>>();
   readonly #reading = new Map<string, Promise<void>>();
+  /** The read owed once the one on its way lands. */
+  readonly #owed = new Map<string, Promise<void>>();
   readonly #read: (instanceId: string) => Promise<T[]>;
 
   constructor(read: (instanceId: string) => Promise<T[]>) {
@@ -62,11 +64,18 @@ class SessionReads<T> {
     return this.#held.get(instanceId);
   }
 
-  /** Reads the session's list; a read on its way is the one answered. */
+  /** Reads the session's list. */
   read(instanceId: string): Promise<void> {
     const going = this.#reading.get(instanceId);
     if (going) {
-      return going;
+      const owed =
+        this.#owed.get(instanceId) ??
+        going.then(() => {
+          this.#owed.delete(instanceId);
+          return this.read(instanceId);
+        });
+      this.#owed.set(instanceId, owed);
+      return owed;
     }
     const was = this.#held.get(instanceId);
     this.#held.set(instanceId, {
@@ -404,7 +413,7 @@ const newestCarrying = (instanceId: string): string => {
  * it now (core artifact-needs.ts): each one's reasons and raise, and its
  * notices. A change is a card's dot or reason moving.
  */
-const waitingKey = (instanceId: string): string =>
+export const waitingKey = (instanceId: string): string =>
   JSON.stringify([
     needsStore.artifactNeeds
       .filter((need) => need.instanceId === instanceId)

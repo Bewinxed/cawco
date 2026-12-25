@@ -423,6 +423,37 @@ export interface SessionPlan {
   todos?: TaskTodo[];
 }
 
+/**
+ * Rows written flat with a nesting depth (a plan's steps, a task file's
+ * to-dos), as the tree they are: each hangs under the nearest row before it
+ * that stands one level up.
+ */
+export const treeOf = <N extends { children: N[] }>(
+  rows: readonly { depth: number; node: N }[]
+): N[] => {
+  const roots: N[] = [];
+  const open: { depth: number; node: N }[] = [];
+  for (const row of rows) {
+    while (open.length > 0 && (open.at(-1)?.depth ?? 0) >= row.depth) {
+      open.pop();
+    }
+    (open.at(-1)?.node.children ?? roots).push(row.node);
+    open.push(row);
+  }
+  return roots;
+};
+
+/** How far a plan has got: its steps, else its task's to-dos. */
+export const planProgress = (
+  plan: Pick<SessionPlan, "steps" | "todos">
+): { done: number; total: number } =>
+  plan.steps.length > 0
+    ? {
+        done: plan.steps.filter((step) => step.status === "completed").length,
+        total: plan.steps.length,
+      }
+    : todoProgress(plan.todos ?? []);
+
 /** One RFC 6902 operation (https://www.rfc-editor.org/rfc/rfc6902). */
 type JsonPatchOperation =
   | { op: "add" | "replace" | "test"; path: string; value: unknown }

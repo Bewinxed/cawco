@@ -11,7 +11,7 @@ import {
   type PlanSnapshot,
   type PlanStepStatus,
   type SessionPlan,
-  todoProgress,
+  treeOf,
 } from "@cawco/core/plan";
 import type { StreamServerMessage } from "@cawco/core/stream";
 import { applyPatch } from "rfc6902";
@@ -93,46 +93,17 @@ export interface PlanNode {
   text: string;
 }
 
-/**
- * Rows written flat with a nesting depth (a plan's steps, a task file's
- * to-dos), as the tree they are: each row hangs under the nearest row
- * before it that stands one level up.
- */
-function treeOf(
-  rows: {
-    id: string;
-    depth: number;
-    status: PlanNode["status"];
-    text: string;
-  }[]
-): PlanNode[] {
-  const roots: PlanNode[] = [];
-  const open: { depth: number; node: PlanNode }[] = [];
-  for (const row of rows) {
-    const node: PlanNode = {
-      id: row.id,
-      status: row.status,
-      text: row.text,
-      children: [],
-    };
-    while (open.length > 0 && (open.at(-1)?.depth ?? 0) >= row.depth) {
-      open.pop();
-    }
-    const parent = open.at(-1);
-    (parent ? parent.node.children : roots).push(node);
-    open.push({ depth: row.depth, node });
-  }
-  return roots;
-}
-
 /** A plan's steps, as their tree. */
 export const stepsTree = (plan: SessionPlan | undefined): PlanNode[] =>
   treeOf(
     (plan?.steps ?? []).map((step) => ({
-      id: step.id,
       depth: step.depth,
-      status: step.status,
-      text: step.content,
+      node: {
+        id: step.id,
+        status: step.status,
+        text: step.content,
+        children: [],
+      },
     }))
   );
 
@@ -140,26 +111,15 @@ export const stepsTree = (plan: SessionPlan | undefined): PlanNode[] =>
 export const todosTree = (plan: SessionPlan | undefined): PlanNode[] =>
   treeOf(
     (plan?.todos ?? []).map((todo) => ({
-      id: todo.id ?? todo.path,
       depth: todo.depth,
-      status: todo.done ? ("completed" as const) : ("pending" as const),
-      text: todo.text,
+      node: {
+        id: todo.id ?? todo.path,
+        status: todo.done ? ("completed" as const) : ("pending" as const),
+        text: todo.text,
+        children: [],
+      },
     }))
   );
-
-/** How far a plan has got: its steps, else its task's to-dos. */
-export function planProgress(plan: SessionPlan): {
-  done: number;
-  total: number;
-} {
-  if (plan.steps.length > 0) {
-    return {
-      done: plan.steps.filter((step) => step.status === "completed").length,
-      total: plan.steps.length,
-    };
-  }
-  return todoProgress(plan.todos ?? []);
-}
 
 /** The plan has something to show: steps, or a task's to-dos. */
 export const planShows = (plan: SessionPlan | undefined): boolean =>

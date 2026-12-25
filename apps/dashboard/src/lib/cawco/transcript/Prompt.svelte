@@ -56,7 +56,10 @@
   import { elementAskWords } from "@cawco/core/words/element-asks";
   import {
     ALWAYS_ALLOW,
+    approveWord,
     askerLine,
+    DENY,
+    isPlanAsk,
     standingGrantLine,
   } from "@cawco/core/words/permission-lines";
   /**
@@ -255,7 +258,7 @@
   /** The field a plan's approval carries its plan in (ExitPlanMode's input). */
   const PLAN_FIELD = "plan";
   /** A plan put to the person before the work starts: its yes is to go ahead. */
-  const planAsk = $derived(request.toolName === "ExitPlanMode");
+  const planAsk = $derived(isPlanAsk(request.toolName));
   /**
    * Its changes are to one file, which the lede names: their diffs' heads
    * name none. Changes to several files each name their own.
@@ -1021,7 +1024,7 @@
         disabled={disabledOf("deny")}
         failed={failedOf("deny")}
         icon={IconClose}
-        label="Deny"
+        label={DENY}
         onclick={denyBrowser}
         pending={pendingOf("deny")}
         pendingLabel="Denying…"
@@ -1513,7 +1516,7 @@
         disabled={disabledOf("allow")}
         failed={failedOf("allow")}
         icon={IconTick}
-        label={planAsk ? askWords.goAhead : "Approve"}
+        label={approveWord(request.toolName)}
         onclick={() => answer("allow")}
         pending={pendingOf("allow")}
         pendingLabel={planAsk ? askWords.goingAhead : "Approving…"}
@@ -1529,7 +1532,7 @@
         disabled={disabledOf("deny")}
         failed={failedOf("deny")}
         icon={IconClose}
-        label="Deny"
+        label={DENY}
         onclick={() => answer("deny")}
         pending={pendingOf("deny")}
         pendingLabel="Denying…"
