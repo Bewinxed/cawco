@@ -9,6 +9,7 @@ import { MEDIA_LIMIT_BYTES } from "@cawco/core/protocol";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { transcriptWords } from "@cawco/core/words/transcript";
 import { ElysiaStatus, problem } from "elysia";
+import { graphBuildOf } from "./artifacts/served";
 import { timedShowStep } from "./artifacts/service";
 import type { PageFrom, WorkFolder } from "./artifacts/shapes";
 import type { ClosureContext } from "./closure-context";
@@ -253,8 +254,14 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
       artifactIds(instanceId),
       ctx.artifacts.stageFor(target.artifact.id),
       pageProject(target.artifact.id),
-      ctx.previewUnavailable(ctx.db.artifacts.get(target.artifact.id))
+      ctx.previewUnavailable(ctx.db.artifacts.get(target.artifact.id)),
+      graphOf(target.artifact.id)
     );
+  /** The build the hub draws artifact `id` from, for its frame (served.ts `graphBuildOf`). */
+  const graphOf = (id: string): string | null => {
+    const row = ctx.db.artifacts.get(id);
+    return row ? graphBuildOf(row) : null;
+  };
 
   const publishPreview = (
     instanceId: string,
@@ -273,7 +280,8 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
       pageProject(target.artifact.id),
       state === "open"
         ? ctx.previewUnavailable(ctx.db.artifacts.get(target.artifact.id))
-        : null
+        : null,
+      graphOf(target.artifact.id)
     );
     ctx.streams.sequence(instanceId, frame);
     ctx.artifactSessions.moved({ kind: "shown", instanceId });
@@ -404,7 +412,7 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
       };
     }
     const stands = beginShow(instanceId, again);
-    if (servedByMachine(row)) {
+    if (servedByMachine(row) && graphBuildOf(row) === null) {
       const reached = await timedShowStep("reach", artifact, instanceId, () =>
         ctx.previewService.reach(row)
       );

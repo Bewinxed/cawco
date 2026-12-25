@@ -8,17 +8,20 @@
  * A view touches the hub alone: no machine is asked for a file, and the
  * last build stands while its machine is away.
  *
- * A look never brings back a workspace or stage clone that retired (hub
- * artifact-events.ts `onStandingStage`, agent stage.ts `builtTreeOf`): the
- * build held stands while its tree is gone, as while its machine is away,
- * and the artifact changed from a live workspace builds there again.
+ * Neither a build nor a look brings back a workspace or stage clone that
+ * retired (hub artifact-events.ts `onStandingStage`, agent stage.ts
+ * `builtTreeOf`): the build held stands while its tree is gone, as while
+ * its machine is away, and the artifact changed from a live workspace
+ * builds there again.
  *
  * A build is asked of the artifact's machine ({@link StageBuilds.ensure})
- * when the artifact is made or changed, when a decision page showing it
- * goes out, every {@link LOOK_MS} while a page showing it is open, and as a
- * Preview's page is asked for; the machine answers that the build the hub
- * holds stands (its inputs as they were) without waking a stage, or builds
- * anew. No view waits for it: a Preview is served the build held at once
+ * as its agent works on it: when the artifact is made, changed or read, when
+ * a decision page showing it goes out, and as a turn of its session's ends.
+ * A person's view only looks ({@link StageBuilds.look}), as it opens and
+ * every {@link LOOK_MS} while it stays open: the machine says whether an
+ * edit has moved what the build held was built from, waking nothing, and
+ * one that has is built then, behind the view. So nothing compiles because
+ * a design was opened, and no view waits: a design is served the build held at once
  * (preview-server/serve.ts `builtById`), and a design with none yet is not
  * the person's until its first is held ({@link StageBuilds.standing}, which
  * the artifacts service waits on), nor a page, a quick pick or a reply's
@@ -181,11 +184,15 @@ export interface StageBuildsDeps {
     at: string,
     ask: StageBuildFilesAsk
   ) => Promise<StageBuildFiles | StageCallRefused>;
+  /** Artifact `id`'s code doesn't build as its session's last work on it left it: `why`, or null once it does. */
+  failing: (id: string, why: string | null) => void;
+  /** Artifact `id`'s graph is drawn from build `key`; `edited`, an edit has moved what that was built from as a panel stood open on it. */
+  graphed: (id: string, key: string, edited: boolean) => void;
   lifetime: HubLifetimeShape;
   /** Artifact `id`'s build moved (a new one held, its first being made, or one failing): every page showing it takes its media again. */
   moved: (id: string) => void;
   row: (id: string) => ArtifactRow | undefined;
-  /** The design graphs a decision page open on a screen now shows. */
+  /** The design graphs on a screen now: open in a panel, or shown by an open decision page. */
   shown: () => string[];
 }
 
@@ -194,6 +201,10 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   mkdirSync(DROPPING, { recursive: true });
   /** Each build asked and not answered yet, by its artifact: an ask meanwhile joins it. */
   const running = makeJoin<string, BuildRan>();
+  /** Each look asked and not answered yet, by its artifact. */
+  const looking = makeJoin<string, void>();
+  /** The builds a look has found drawing their files as they are, by their artifact: the next look that finds one moved saw it edited. */
+  const standingAt = new Map<string, string>();
   /** Each design's stories being read ({@link read}), by its artifact. */
   const reading = makeJoin<string, void>();
   /** When each artifact's build was last looked at and found standing or made: a look within {@link LOOK_MS} of it asks nothing. */
@@ -288,6 +299,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     }
     rmSync(heldPath(id), { force: true });
     lookedAt.delete(id);
+    standingAt.delete(id);
     failed.delete(id);
     notRead.delete(id);
     askedFor.delete(id);
@@ -516,6 +528,9 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       return { fault: null };
     }
     const now = keep(id, drawn, at);
+    if (built.canvas) {
+      deps.graphed(id, built.key, false);
+    }
     console.info(
       `[stage-builds] ${shortId(id)} built in ${built.ms} ms (${why}): ${Object.keys(built.files).length} files, key ${built.key}`
     );
@@ -529,7 +544,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     return ran;
   };
 
-  /** Artifact `id`'s build asked of its machine now, and what came of it. */
+  /** Artifact `id`'s build asked of its machine now, and what came of it: its session told where its code doesn't build any more, whatever build stands. */
   const buildNow = async (id: string, why: string): Promise<BuildRan> => {
     const sheet = builtSheet(deps.row(id));
     const held = heldBuild(id);
@@ -555,13 +570,17 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     }
     if ("failed" in said) {
       console.warn(`[stage-builds] ${shortId(id)} (${why}): ${said.failed}`);
+      if (held && !said.routeless) {
+        deps.failing(id, said.failed);
+      }
       return {
         ...settled(id, said.failed, held),
         ...(said.routeless ? { routeless: true } : {}),
       };
     }
     lookedAt.set(id, Date.now());
-    if ("fresh" in said) {
+    deps.failing(id, null);
+    if ("fresh" in said || "moved" in said) {
       // Its machine had no browser as it was built, and may have one now.
       readAsked(id);
       return settled(id, null, held);
@@ -597,6 +616,57 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
         return { fault: words };
       })
     );
+  };
+
+  /**
+   * A view of artifact `id` looks at its build: asked of its machine, which
+   * builds nothing for it, whether an edit has moved what the build held was
+   * built from. One that has is built now, behind the view; seen moving
+   * under an open one, its panel is told ({@link StageBuildsDeps.graphed}). One
+   * with no build yet is asked its first.
+   */
+  const look = async (
+    id: string,
+    why: string,
+    force = false
+  ): Promise<void> => {
+    const held = heldBuild(id);
+    if (!held) {
+      await ensure(id, why, force);
+      return;
+    }
+    if (!force && Date.now() - (lookedAt.get(id) ?? 0) < LOOK_MS) {
+      return;
+    }
+    await looking.runPromise(id, async () => {
+      const sheet = builtSheet(deps.row(id));
+      if (!sheet) {
+        return;
+      }
+      const { key } = held.built;
+      const said = await deps.build(sheet.workspace, {
+        artifact: id,
+        files: sheet.files,
+        have: key,
+        look: true,
+      });
+      lookedAt.set(id, Date.now());
+      if ("fresh" in said) {
+        standingAt.set(id, key);
+        readAsked(id);
+        return;
+      }
+      if ("moved" in said) {
+        if (standingAt.get(id) === key) {
+          standingAt.delete(id);
+          deps.graphed(id, key, true);
+        }
+        deps.lifetime.fork(
+          "an edited design built",
+          Effect.promise(() => ensure(id, why, true))
+        );
+      }
+    });
   };
 
   /**
@@ -715,7 +785,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     for (const id of new Set(deps.shown())) {
       deps.lifetime.fork(
         "stage build looked at",
-        Effect.promise(() => ensure(id, "a page showing it is open", true))
+        Effect.promise(() => look(id, "it is on a screen", true))
       );
     }
   });
@@ -752,13 +822,13 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     looked: (id: string, why: string): MediaBuild | undefined => {
       deps.lifetime.fork(
         "stage build looked at",
-        Effect.promise(() => ensure(id, why))
+        Effect.promise(() => look(id, why))
       );
       return media(id);
     },
-    /** Artifact `id`'s build made current as a Preview's page of it is asked for, drawing `stories`: settled once it is, or can't be. */
+    /** Artifact `id`'s build looked at as a page of it is asked for, drawing `stories`: settled once that is answered, and where it had none yet, once its first is made or can't be. */
     current: async (id: string, stories: readonly string[]): Promise<void> => {
-      await ensure(id, "a Preview's page asked for");
+      await look(id, "a page of it asked for");
       opened(id, stories);
     },
     media,

@@ -699,11 +699,21 @@ export const createMarks = (ctx: MarksContext) => {
     );
     return outcome;
   };
-  /** The build's failure a design waits on, which no call of its session heard (unbuilt.ts). */
+  /** The build's failure its session has yet to hear: a design's that waits on its first (unbuilt.ts), where no call of its heard it, or one's whose last build stands. */
   const unbuiltOwed = (row: ArtifactRow, doc: Doc): OwedError[] => {
     const unbuilt = getMeta(doc, "unbuilt");
+    const unbuildable = getMeta(doc, "unbuildable");
+    let message: string | undefined;
+    if (unbuilt) {
+      message =
+        unbuilt.why === undefined || unbuilt.heard
+          ? undefined
+          : artifactToolWords.unbuiltTold(unbuilt.why);
+    } else if (unbuildable !== undefined) {
+      message = artifactToolWords.unbuildableTold(unbuildable);
+    }
     const file = sheetOf(row)?.files[0] ?? "";
-    return unbuilt?.why === undefined || unbuilt.heard
+    return message === undefined
       ? []
       : [
           {
@@ -712,7 +722,7 @@ export const createMarks = (ctx: MarksContext) => {
             frame: null,
             kind: "page",
             line: null,
-            message: artifactToolWords.unbuiltTold(unbuilt.why),
+            message,
             sheets: [file],
           },
         ];

@@ -11,7 +11,7 @@ import type { ArtifactRow, ArtifactServed } from "../../db/artifacts";
 import type { Place } from "../../places";
 import type { FolderReader } from "../design-files";
 import { folderAt } from "../place-reads";
-import { servedOf, serverOf, sheetOf } from "../served";
+import { graphBuildOf, servedOf, serverOf, sheetOf } from "../served";
 import type { ArtifactInput, Making, StageAt, WarmPreviews } from "../shapes";
 import type { KindContext } from "./context";
 
@@ -131,7 +131,8 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
       if (
         workspace &&
         makerAwake(row) &&
-        // A design graph a page shows is drawn there from its build, which needs no stage up: only its own panel waiting on him keeps its stage up.
+        // A design graph is drawn from its build wherever he sees it, which needs no stage up: one with none is its stage's alone, in its own panel.
+        graphBuildOf(row) === null &&
         (waitsOnPerson(row) ||
           (!sheetOf(row) && (pages.get(row.id) ?? []).some(waitsOnPerson))) &&
         runsIn(workspace)
@@ -384,15 +385,15 @@ export const createPreviewKind = (ctx: PreviewKindContext) => {
     }
   };
   /**
-   * The person is on something that opens `row`: a design graph's stage
-   * woken there and then, its canvas compiled as its panel asks for it
+   * The person is on something that opens `row`: the stage of a design graph
+   * with no build to open on (served.ts `graphBuildOf`) woken there and then, its canvas compiled as its panel asks for it
    * (agent stage.ts `warmStage`), so the open finds it on its way. A use of
    * the stage, never a look at it. Any other artifact opens with no stage.
    * One that can't run says so as it opens.
    */
   const wakeAhead = (row: ArtifactRow): void => {
     const sheet = sheetOf(row);
-    if (!sheet) {
+    if (!sheet || graphBuildOf(row) !== null) {
       return;
     }
     deps.lifetime.fork(

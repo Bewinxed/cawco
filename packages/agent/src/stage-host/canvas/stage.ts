@@ -566,11 +566,13 @@ function mountDrawing(
   uncrops.delete(drawing.body);
   layerHolds.get(drawing.body)?.release();
   layerHolds.delete(drawing.body);
+  ready.frame?.take();
   drawing.body.replaceChildren();
   dress();
   drawing.frame.hidden = false;
   const into: { error?: PageError } = {};
   const mounted = page.mountInto(drawing.body, ready, into);
+  ready.frame?.shown();
   // Its frame cut to the element its story names (ink.ts `holdCrop`).
   const { crop } = target.story;
   if (crop && !into.error) {
@@ -726,19 +728,16 @@ export function bootStage(
   canvas.append(frame);
   const page = openPage(frame, words.drawingFrame);
   const { sections, state, view } = page;
-  // The drawing's body is made in its width's document once it opens; every story mounts there.
-  page.ready.then(
-    (opened) => {
-      layoutRead.unobserve(drawing);
-      drawing.remove();
-      drawing = drawingBody(opened.doc);
-      stage.body = drawing;
-      opened.holder.append(drawing);
-      roomInDrawing();
-      layoutSoon();
-    },
-    () => undefined
-  );
+  // The drawing's body is made in each width's document it comes to stand in; every story mounts there.
+  page.onFrame((opened) => {
+    layoutRead.unobserve(drawing);
+    drawing.remove();
+    drawing = drawingBody(opened.doc);
+    stage.body = drawing;
+    opened.holder.append(drawing);
+    roomInDrawing();
+    layoutSoon();
+  });
   /** The floating layers its width's document holds (a popover portalled to its body), the document's own parts left out (layers.ts): searched with the drawing by a play's `canvas` and for a press's element. */
   const layersOut = () => layersOnPage(drawing.ownerDocument);
   /** A measuring page's plays and presses: real input the daemon sends (real-input.ts). */
@@ -768,17 +767,6 @@ export function bootStage(
       handled = true;
     }
   };
-  page.ready.then(
-    ({ doc }) => {
-      for (const input of ["pointerdown", "keydown", "input"] as const) {
-        doc.addEventListener(input, heardHandled, {
-          capture: true,
-          passive: true,
-        });
-      }
-    },
-    () => undefined
-  );
   // A state that needs a desk is shown on a phone as a mouse left it (`Form.only`): a finger that scrolls it or taps in it takes that mouse nowhere, so the card it opened stays.
   const heldFromFinger = (event: PointerEvent) => {
     if (
@@ -789,17 +777,20 @@ export function bootStage(
       event.stopImmediatePropagation();
     }
   };
-  page.ready.then(
-    ({ win }) => {
-      for (const goes of COMES_AND_GOES) {
-        win.addEventListener(goes, heldFromFinger, {
-          capture: true,
-          passive: true,
-        });
-      }
-    },
-    () => undefined
-  );
+  page.onFrame(({ doc, win }) => {
+    for (const input of ["pointerdown", "keydown", "input"] as const) {
+      doc.addEventListener(input, heardHandled, {
+        capture: true,
+        passive: true,
+      });
+    }
+    for (const goes of COMES_AND_GOES) {
+      win.addEventListener(goes, heldFromFinger, {
+        capture: true,
+        passive: true,
+      });
+    }
+  });
   /** Compare's rings: outside each element's box on its own shape, in a layer of the stage's own over both drawings, taking no press. */
   const rings = document.createElement("div");
   rings.className = "cawco-stage-rings";
@@ -956,10 +947,7 @@ export function bootStage(
       });
     };
     hear(document);
-    page.ready.then(
-      ({ doc }) => hear(doc),
-      () => undefined
-    );
+    page.onFrame(({ doc }) => hear(doc));
   }
 
   const scheme = (): Column["scheme"] =>

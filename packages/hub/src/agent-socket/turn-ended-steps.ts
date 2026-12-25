@@ -226,6 +226,11 @@ export const turnEndedStepsOf = (ctx: TurnEndedContext) => {
     ctx.uiMocksMoments.save(turnId);
   };
 
+  const designsBuilt = ({ turnId }: TurnEnd): void => {
+    // What it left of its designs is built now, never as the person opens one.
+    ctx.artifacts.turnBuilt(turnId);
+  };
+
   const watchCounted = (turn: TurnEnd): void => {
     const { neutral, turnId } = turn;
     // Fleet watch counts the turn (and ends a triage run's).
@@ -431,6 +436,7 @@ export const turnEndedStepsOf = (ctx: TurnEndedContext) => {
     rowNoted,
     workItemCounted,
     mocksSaved,
+    designsBuilt,
     watchCounted,
     turnAnswered,
     projectOffered,

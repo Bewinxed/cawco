@@ -112,6 +112,9 @@ export const artifactToolWords = {
   /** The same, told to its session when no call of its waited on the build (hub artifacts/marks.ts `errorsOwed`). */
   unbuiltTold: (why: string) =>
     `Its build failed, so it hasn't been shown to anyone. ${stopped(why)} It opens by itself once a build of it succeeds: fix that, then read it with artifact_read.`,
+  /** A design shown already whose code no longer builds (hub artifacts/marks.ts `errorsOwed`): `why` in its stage's words. */
+  unbuildableTold: (why: string) =>
+    `Its code doesn't build as it is now, so the person still sees it as it last built. ${stopped(why)} Fix that; it builds again as your turn ends.`,
   /** A page, a block or an ask refused for a design it shows with no build: `what` it is (hub access.ts `named`), `why` in its stage's words. */
   mediaUnbuilt: (what: string, why: string) =>
     `There is no finished build to draw ${what} from: ${stopped(why)}`,

@@ -75,6 +75,8 @@ export interface Ready {
   cleanup: () => Promise<void>;
   /** Why it can't mount: its seed can't reach its component, or a loader or a `beforeEach` threw. */
   error?: PageError;
+  /** The width's document opened for it (a build's seeded story): `take`, the page's from here on, ahead of its mount; `shown`, seen in the last one's place once it is mounted. */
+  frame?: { shown: () => void; take: () => void } | undefined;
   /** What its loaders brought. */
   loaded: Record<string, unknown>;
   name: string;
@@ -288,20 +290,26 @@ export function detailsOf(text: string): HTMLDetailsElement {
   return details;
 }
 
-/** What a width's document hands the canvas page as its entry runs (host.ts `entryModule`, frame-doc.ts): its framework's adapter, and its loads. */
-export interface FrameEntry {
-  adapter: Adapter;
+/** What a live stage's width document hands the canvas page besides: its Vite's updates and its modules, each its page's own. */
+interface LiveEntry {
   /** The module at `url` (its `import.meta.url`) that the update now applying failed to run: its address on the stage, and an ask of what it threw, answered off the browser's own record of that import; null for one that runs now. */
   failed: (url: string) => {
     module: string;
     thrown: () => Promise<{ error: unknown } | null>;
   };
-  /** A section's module in this document; `fresh`, past whatever the browser kept of an import of it that failed. */
-  load: (file: string, fresh?: boolean) => Promise<SectionModule>;
   /** Vite's module runner, from the Vite serving the page. */
   moduleRunner: () => Promise<RunnerModule>;
   /** The page's one instance of the module at `address` on the stage: out of the document's packs (host link.ts), else imported at its address. */
   pageModule: (address: string) => Promise<unknown>;
+}
+
+/** What a width's document hands the canvas page as its entry runs (host.ts `entryModule`; a build's, `frameModule`, by core stage-build.ts `CANVAS_CONTRACT`): its framework's adapter, and its loads. */
+export interface FrameEntry {
+  adapter: Adapter;
+  /** A live stage's; none in a build, which nothing updates. */
+  live?: LiveEntry;
+  /** A section's module in this document; `fresh`, past whatever the browser kept of an import of it that failed. */
+  load: (file: string, fresh?: boolean) => Promise<SectionModule>;
   /** The app's global styles and the project's preview file, loaded once into this document. */
   shared: () => Promise<StoryStands>;
 }
@@ -318,6 +326,8 @@ export interface WidthFrame {
 
 /** What the canvas page's entry hands its runtime (host.ts `entryModule`); a story's own loads are each width's document's (frame-doc.ts `FrameEntry`). */
 export interface BootOptions {
+  /** The page is drawn from a design's build, with no stage behind it (built.ts): where each states file's sheet is, by its file. None on a live stage's page. */
+  built?: { sheets: Readonly<Record<string, string>> };
   /** The house faces' `@font-face` rules (the house set's, Source Sans 3 and Source Code Pro, and Nunito's), their files served beside the canvas. */
   faces: string;
   /** The toolchain root, absolute: dev paths are made relative to it. */
@@ -888,6 +898,8 @@ export interface Page {
   quietly: (promise: Promise<unknown>) => void;
   /** The stage's own page's reader; null on every page a person uses. */
   readonly reader: Reader | null;
+  /** Hears each width's document its stories come to mount in: the first as it opens, and in a build one opened anew for a seeded story. */
+  onFrame: (heard: (opened: WidthFrame) => void) => void;
   /** Its width's document opened: what its stories load and mount in. */
   readonly ready: Promise<WidthFrame>;
   /**

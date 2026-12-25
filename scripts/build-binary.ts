@@ -44,6 +44,7 @@ import { publishedFile } from "../packages/core/src/runtime";
 import { agentReact } from "../packages/hub/src/agent-react";
 import { canvasHostAssets } from "../packages/hub/src/canvas-host";
 import { decisionHostAssets } from "../packages/hub/src/decision-host";
+import { graphHostAssets } from "../packages/hub/src/graph-host";
 import {
   embeddedScript,
   loadScript,
@@ -273,11 +274,13 @@ export async function prepareAssets(options: {
     // it as a module, and each workspace's judge runs its copy.
     ["boundary-protocol.ts", "packages/agent/src/boundary/protocol.ts"],
   ];
-  const [canvas, decision, fileViewer] = await Promise.all([
+  const [canvas, decision, graph, fileViewer] = await Promise.all([
     // A canvas's host page, its bundle and Excalidraw's fonts (hub canvas-host.ts).
     canvasHostAssets(join(WORK, "canvas"), filesUnder),
     // A decision page's host bundle, its HTML pages' dials entry with it (hub decision-host.ts).
     decisionHostAssets(join(WORK, "decision"), filesUnder),
+    // The design graph's canvas and its faces (hub graph-host.ts).
+    graphHostAssets(join(WORK, "graph"), filesUnder),
     // The file viewer's script and sheet, and PDF.js as published (core file-viewer.ts).
     fileViewerAssets(join(WORK, "file"), filesUnder),
     writeWorkFiles(copies),
@@ -314,6 +317,7 @@ export async function prepareAssets(options: {
     ),
     ...canvas,
     ...decision,
+    ...graph,
     ...fileViewer,
     // Run as plain Bun as each workspace's judge, never as cawco (boundary/).
     ["boundary/judge.ts", join(ROOT, "packages/agent/src/boundary-judge.ts")],

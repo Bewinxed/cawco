@@ -288,6 +288,7 @@ const PreviewFrameShape = /* @__PURE__ */ builtOnUse(() =>
       title: z.string(),
     }),
     artifacts: z.array(z.string()).optional(),
+    graph: z.string().optional(),
     instanceId: z.string(),
     kind: z.literal("preview"),
     origin: z.string().optional(),

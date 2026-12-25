@@ -116,6 +116,8 @@ export interface PreviewFrame {
    * one is removed, so a panel's open list drops it at once.
    */
   artifacts?: string[];
+  /** A design graph the hub draws itself, from the build of this key (stage-build.ts `BuiltCanvas`): nothing on its machine is waited on. Absent for one only its live stage draws, and for any other kind. */
+  graph?: string;
   instanceId: string;
   kind: "preview";
   /**

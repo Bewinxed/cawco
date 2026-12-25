@@ -64072,6 +64072,10 @@
               "type": "string"
             }
           },
+          "graph": {
+            "description": "A design graph the hub draws itself, from the build of this key (stage-build.ts `BuiltCanvas`): nothing on its machine is waited on. Absent for one only its live stage draws, and for any other kind.",
+            "type": "string"
+          },
           "instanceId": {
             "type": "string"
           },

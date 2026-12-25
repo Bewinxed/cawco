@@ -140,6 +140,8 @@ export interface DocMeta {
   folderKey: string;
   /** A held next version: its artifact's seq when it was forked (hub `holdNext`), after which the person's answers there are newer than it (hub `promote`). */
   forkedAt: number;
+  /** The build a design graph is drawn from (core stage-build.ts `BuiltCanvas`), by its key, and whether an edit has moved what it was built from while a panel showed it, which that panel goes to its live stage for; none where its stage alone draws it. */
+  graph: { build: string; edited?: true };
   /** An artifact handed to its parent and not opened since (hub `handOver`). */
   handed: true;
   /** The person's note with what they held, until the delivery that carries them. */
@@ -232,6 +234,8 @@ export interface DocMeta {
    * over.
    */
   unbuilt: { heard?: true; inline?: true; why?: string };
+  /** Why a design graph's code no longer builds, as its session's last work on it left it, while its last build stands; gone once one is made. */
+  unbuildable: string;
   /** A design graph's shapes as the views of it said them at rest, by who drew them and what they show (core stage.ts `CanvasShapes`). */
   viewShapes: CanvasShapes["said"];
   /** What the person sent of it that its project holds still, and why (core held-sends.ts); none once a session has it. */
@@ -265,6 +269,7 @@ export const META_WRITERS = {
   faults: "hub",
   folderKey: "hub",
   forkedAt: "hub",
+  graph: "hub",
   handed: "hub",
   heldNote: "person",
   kind: "hub",
@@ -302,6 +307,7 @@ export const META_WRITERS = {
   stage: "hub",
   step: "hub",
   title: "hub",
+  unbuildable: "hub",
   unbuilt: "hub",
   viewShapes: "hub",
   waits: "hub",

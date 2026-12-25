@@ -1,12 +1,13 @@
 /**
  * The page hosts a source checkout's hub builds on first request (the
- * decision host, decision-host.ts; the canvas host, canvas-host.ts), each
+ * decision host, decision-host.ts; the canvas host, canvas-host.ts; the
+ * design graph's canvas, graph-host.ts), each
  * built once per process on a thread of its own (host-build-worker.ts), so
  * the hub's event loop serves every other request while it runs. On the
  * hub's own thread the decision host's Svelte compiler, Tailwind and woff2
  * subsetting held it in blocks of up to 900 ms (sampled with bun:jsc), and
  * the canvas host's 30-90 ms where a built one cost 4-7 ms. The standalone
- * binary serves both prebuilt and never starts the thread.
+ * binary serves them prebuilt and never starts the thread.
  */
 
 import { once } from "node:events";
@@ -16,7 +17,7 @@ import { makeJoin } from "@cawco/core/effect/join";
 import { makeFolder } from "@cawco/core/folders";
 
 /** Which host a build is of. */
-export type HostName = "decision" | "canvas";
+export type HostName = "decision" | "canvas" | "graph";
 
 /** One built file as the build's thread hands it over: its bytes moved, not copied. */
 export interface HostFile {
@@ -55,6 +56,7 @@ const building = makeJoin<HostName, Map<string, Blob>, unknown>();
 const LABELS: Record<HostName, string> = {
   decision: "The decision host",
   canvas: "The canvas host",
+  graph: "The design graph's canvas",
 };
 
 /**
