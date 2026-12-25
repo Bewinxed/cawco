@@ -170,7 +170,7 @@ import {
   hookScript,
   socketAddress,
 } from "./hook-judge";
-import { judgeFor, whileArming } from "./judge-process";
+import { judgeFor, settling, whileArming } from "./judge-process";
 import {
   keeperTakingOver,
   type Narrowed,
@@ -749,6 +749,41 @@ export const armHook = (
   held: Omit<Held, "claudeTmp" | "hook" | "policy" | "prefix">
 ): Promise<Held> => whileArming(id, () => armHookNow(id, held));
 
+/** Workspace `id`'s policy file's words: `policy` with its folder's layer, for every harness and judge that reads it. */
+const policyText = async (id: string, policy: Policy): Promise<string> =>
+  `${JSON.stringify(
+    { ...policy, folder: await folderLayerOf(id) } satisfies Policy,
+    null,
+    2
+  )}\n`;
+
+/** Writes workspace `id`'s policy file as `text`, and says so to every session that is handed it (policy-news.ts). */
+const writePolicy = async (id: string, text: string): Promise<void> => {
+  const file = workspacePolicyFile(id);
+  await writeWhole(file, text, 0o644);
+  policyWritten(file);
+};
+
+/**
+ * Workspace `id`'s policy file brought to `policy`, what the workspace may
+ * read and write now, when it says anything else; whether it did. Left while
+ * its hook is being armed, which writes the file as it stands then.
+ */
+export const bringPolicy = async (
+  id: string,
+  policy: Policy
+): Promise<boolean> => {
+  const [text, kept] = await Promise.all([
+    policyText(id, policy),
+    readFile(workspacePolicyFile(id), "utf8").catch(() => undefined),
+  ]);
+  if (text === kept || settling(id)) {
+    return false;
+  }
+  await writePolicy(id, text);
+  return true;
+};
+
 /** {@link armHook}'s writes and starts, counted as judge-process.ts `arming`. */
 const armHookNow = async (
   id: string,
@@ -761,19 +796,10 @@ const armHookNow = async (
   // does not own; inside the boundary it is read only, as the rest of `ro`.
   const claudeTmp = workspaceClaudeTmpDir(id);
   await makeFolder(claudeTmp, { mode: 0o700 });
-  await writeWhole(
-    policy,
-    `${JSON.stringify(
-      {
-        ...(await workspacePolicy({ id, path: held.path })),
-        folder: await folderLayerOf(id),
-      } satisfies Policy,
-      null,
-      2
-    )}\n`,
-    0o644
+  await writePolicy(
+    id,
+    await policyText(id, await workspacePolicy({ id, path: held.path }))
   );
-  policyWritten(policy);
   const { procId, socket } = await judgeFor(id, held, hook, policy);
   await watchJudge(id, procId);
   const judge = { socket, address: await socketAddress(id, socket) };

@@ -1,6 +1,7 @@
 /**
- * The boundary's periodic looks: the narrowing look after a policy change, and
- * the quiet sweep that closes a boundary nothing holds.
+ * The boundary's periodic looks: the look for a changed policy, which writes
+ * each workspace's limits again and stops a narrowed boundary, and the quiet
+ * sweep that closes a boundary nothing holds.
  */
 
 import { readdir, rm } from "node:fs/promises";
@@ -16,6 +17,7 @@ import { secondsOf } from "@cawco/core/time";
 import { until } from "@cawco/core/until";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
+import type { Policy } from "@cawco/core/workspace-judge";
 import { policyLook, workspacePolicy } from "@cawco/core/workspace-policy";
 import { Effect, type Fiber } from "effect";
 import { z } from "zod";
@@ -36,6 +38,7 @@ import {
   allArming,
   armingOf,
   armPhase,
+  bringPolicy,
   ensureBoundary,
   ensureNow,
   replaceNarrowed,
@@ -130,12 +133,14 @@ let narrowLook: Promise<void> | undefined;
 let narrowAgain: { readonly cause: NarrowCause } | undefined;
 
 /**
- * Checks the running boundaries for a narrowed access now (narrowing.ts `narrowing`),
- * and stops each generation whose access narrowed, its current boundary
- * replaced ({@link replaceNarrowed}), as a start of its own (an ensure under
- * way checks for itself, and a close under way ends it): every workspace with
- * a boundary running on any keeper, or only `ids`. One check at a time; one
- * asked meanwhile runs once it ends. Never rejects.
+ * Brings each running workspace's policy file to what the workspace may read
+ * and write now ({@link limitsKept}), checks its boundaries for a narrowed
+ * access (narrowing.ts `narrowing`), and stops each generation whose access
+ * narrowed, its current boundary replaced ({@link replaceNarrowed}), as a
+ * start of its own (an ensure under way checks for itself, and a close under
+ * way ends it): every workspace with a boundary running on any keeper, or
+ * only `ids`. One check at a time; one asked meanwhile runs once it ends.
+ * Never rejects.
  *
  * THE LIST of what a workspace's policy reads (core workspace-policy.ts
  * `workspacePolicy`) and what says each changed, so its boundaries are
@@ -194,6 +199,25 @@ export const recheckNarrowed = (
   return narrowLook;
 };
 
+/** Workspace `id`'s policy file brought to `policy` (ensure.ts `bringPolicy`), said in the log when it moved. Never rejects. */
+const limitsKept = async (
+  id: string,
+  policy: Policy,
+  cause: NarrowCause
+): Promise<void> => {
+  try {
+    if (await bringPolicy(id, policy)) {
+      console.info(
+        `[workspace] ${id}: what it may read and write changed (${NARROW_CAUSE_WORDS[cause]}), so its limits are written again`
+      );
+    }
+  } catch (error) {
+    console.warn(
+      `[workspace] ${id}: its limits could not be written again: ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+};
+
 /** {@link recheckNarrowed}'s check itself. */
 const recheckNow = async (
   cause: NarrowCause,
@@ -215,9 +239,17 @@ const recheckNow = async (
       continue;
     }
     const ref = { id, path: held.path };
-    const narrowed = await workspacePolicy(ref, look)
-      .then((policy) => narrowedGenerations(ref, held, policy))
-      .catch(() => undefined);
+    const policy = await workspacePolicy(ref, look).catch(() => undefined);
+    if (!policy) {
+      continue;
+    }
+    // Its file tools' limits at once, whichever way they moved: a boundary
+    // that never had what they lose is not narrowed, and one that did takes
+    // a while to be replaced.
+    await limitsKept(id, policy, cause);
+    const narrowed = await narrowedGenerations(ref, held, policy).catch(
+      () => undefined
+    );
     if (!narrowed || isStarting(id) || isClosing(id)) {
       continue;
     }
