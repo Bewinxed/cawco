@@ -33,3 +33,12 @@ receipt = workbook.save(output_path, receipt=True)
 ```
 
 Formula-affecting edits and cached-value freshness are separate. Current calculated values require recalculation.
+
+A workbook may leave its calculation settings out, and `save` then fails with an `AttributeError` on `None` (paper-xlsx#50). Give it the ones their absence means before saving:
+
+```python
+from openpyxl.workbook.properties import CalcProperties
+
+if workbook.calculation is None:
+    workbook.calculation = CalcProperties(fullCalcOnLoad=False)
+```
