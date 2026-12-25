@@ -346,7 +346,7 @@ const OPENCODE_SIDECAR = opencodeRecordFile("fleet.json");
  * `mcp.servers.<name>` shape: read into each server's launch config
  * ({@link OpencodeHarness.#launchConfig}), never by OpenCode itself (a
  * config dir's files it reads are `opencode.json` and `opencode.jsonc`,
- * anomalyco/opencode/packages/core/src/config/discovery.ts `names`, v2.0.29). Why not `opencode.json`:
+ * anomalyco/opencode/packages/core/src/config/discovery.ts `names`, v2.6.7). Why not `opencode.json`:
  * {@link syncOpencodeMcp}.
  */
 const OPENCODE_FLEET_MCP = opencodeRecordFile("fleet-mcp.json");
@@ -372,23 +372,51 @@ const USER_LAYER_WRITES = {
 };
 
 /**
+ * OpenCode's own tools that start, steer, stop or read another session of
+ * its server (`opencode.session.*`; create, prompt and interrupt on by
+ * default since 2.6.0). A server holds every session of the machine on one
+ * account, so a workspace's session would act through one no boundary holds,
+ * and a session started so is none of CawCo's. Work goes to CawCo's
+ * delegates, and a message to another session through its `handoff`.
+ */
+const CROSS_SESSION_TOOLS = [
+  "opencode_session_create",
+  "opencode_session_prompt",
+  "opencode_session_interrupt",
+  "opencode_session_search",
+  "opencode_session_read",
+] as const;
+
+/**
  * The static policy every server is launched with
  * (`OPENCODE_CONFIG_CONTENT`), in 2.0's native shape: ask before a shell
  * command or an edit (`write` and `patch` ask as `edit`), never run a `wf-*`
- * skill, and no built-in web fetch or search: fleet policy is the Firecrawl
- * and Exa MCP servers. 2.0 starts from allowing everything and the last rule
- * that matches decides (opencode.ai/v2/docs/permissions).
+ * skill, no built-in web fetch or search: fleet policy is the Firecrawl
+ * and Exa MCP servers, and none of the tools that reach other sessions
+ * ({@link CROSS_SESSION_TOOLS}). 2.0 starts from allowing everything and the
+ * last rule that matches decides (opencode.ai/v2/docs/permissions).
+ *
+ * Its automations are off (`automations`, on by default since 2.4.0): a
+ * timer, a cron or a pushed event would start turns in its server that the
+ * hub can neither see nor cancel, where a wake a session sets for itself is a
+ * wait on a step of its plan (core delegate-types.ts `SCHEDULES_DENIED`). A
+ * server whose config has them off never takes the scheduler's lease
+ * (core/src/automation.ts), so the person's own `opencode` on the same
+ * database goes on running theirs.
  */
 const STATIC_POLICY = {
+  automations: false,
   permissions: [
     ...OPENCODE.tools.shell.map(
       (action) => ({ action, resource: "*", effect: "ask" }) as const
     ),
     { action: "edit", resource: "*", effect: "ask" },
     NO_WORKFLOW_SKILLS,
-    ...[...OPENCODE.tools.fetch, ...OPENCODE.tools.search].map(
-      (action) => ({ action, resource: "*", effect: "deny" }) as const
-    ),
+    ...[
+      ...OPENCODE.tools.fetch,
+      ...OPENCODE.tools.search,
+      ...CROSS_SESSION_TOOLS,
+    ].map((action) => ({ action, resource: "*", effect: "deny" }) as const),
   ],
 } as const;
 
@@ -399,20 +427,30 @@ const CONFIG_FLAG = "CAWCO_CONFIG";
 
 /**
  * What every server is launched with, whatever its account: no self-update
- * under a pinned fleet, and no file watcher. On macOS OpenCode's watcher
+ * under a pinned fleet, no file watcher, and two of its experiments off
+ * whatever the person's config or `OPENCODE_FLAGS` says. `full_codemode` lets
+ * a program read and write files itself (`Bun.file`, core/src/codemode/bun.ts)
+ * and `machines` lets any path name another machine: both act in the server,
+ * outside every boundary, with no tool call for CawCo's plugin to judge. The
+ * last entry naming a flag decides (core/src/flag/resolve.ts).
+ *
+ * The watcher: on macOS OpenCode's watcher
  * holds FSEvents streams over each session's dir and its `.git`, and over
  * every dir from the session's up to `/` (read from a server's own
  * FSEventStreamCreate calls, probe-kit `fsevents-scope`), so fseventsd
  * queued it every event on the volume; CawCo reads none of the file events
- * it drives. 2.0.29 reads `fs:{filewatcher:!b(process.env.
- * OPENCODE_FILEWATCHER_DISABLE??process.env.OPENCODE_DISABLE_FILEWATCHER)}`,
- * `b(e)` being `e==="1"||e?.toLowerCase()==="true"` (its binary). Its file
+ * it drives. 2.6.7 reads `filewatcher: !truthy(process.env.
+ * OPENCODE_FILEWATCHER_DISABLE ?? process.env.OPENCODE_DISABLE_FILEWATCHER)`
+ * (packages/cli/src/server-process.ts). Its file
  * index (fff), which its glob and grep tools search, keeps its own stream
  * over the session's dir.
  */
 const SERVER_ENV: Readonly<Record<string, string>> = {
   OPENCODE_DISABLE_AUTOUPDATE: "1",
   OPENCODE_DISABLE_FILEWATCHER: "1",
+  OPENCODE_FLAGS: [process.env.OPENCODE_FLAGS, "-full_codemode", "-machines"]
+    .filter(Boolean)
+    .join(","),
 };
 
 /**
@@ -581,7 +619,7 @@ const viewOf = (ctx: HarnessContext): string | undefined =>
  * The hub's MCP server as 2.0 configures a remote server (`mcp.servers.<name>`).
  * `execution` bounds every tool call ("`execution` | 12 hours | Tool calls,
  * prompt retrieval, and resource reads", opencode.ai/v2/docs/mcp-servers), and
- * 2.0.29's client passes it to the MCP SDK's `callTool` without
+ * 2.6.7's client passes it to the MCP SDK's `callTool` without
  * `resetTimeoutOnProgress`, so the hub's progress heartbeat does not extend
  * it. Set to CawCo's long-call wall clock, a call here runs as long as the
  * same call from Claude Code (agent delegation.ts `delegationMcp`).
@@ -947,11 +985,14 @@ const toOpencodeMcp = (config: FleetMcpConfig): Record<string, unknown> => {
 };
 
 /**
- * When CawCo starts again a fleet server OpenCode holds `failed`, as OpenCode
- * 2.0 never does: its `startServer` runs only for a config add or change, a
- * `connect`, a credential switch and an expired HTTP session, and a start
- * that failed ends at `entry.status = { status: "failed", error }` with no
- * retry (anomalyco/opencode/packages/core/src/mcp/index.ts, the same at v2.0.29 and v2.0.32).
+ * When CawCo starts again a fleet server OpenCode holds `failed` and does not
+ * itself retry. OpenCode 2.6.7 retries a server it holds a tool list of, at
+ * the next call, and one it could not reach, up to six times as steps run;
+ * a first start that a remote server answered and refused it leaves failed
+ * ("would fail the same way again", packages/core/src/mcp/index.ts
+ * `failed`). Every fleet server here is remote, its location's MCP gate
+ * (opencode-plugin-module.ts `settleServer`), which answers for a server
+ * whose process did not start: exactly the one OpenCode gives up on.
  * `failed` carries only the error's words, so a server that will never start
  * reads as one that was slow once, and both are tried again. Ours: the first
  * try 15 s on (a start that timed out on a loaded machine is usually moments
@@ -1460,7 +1501,9 @@ const isTransfers = (value: unknown): value is SessionTransfer[] =>
 
 const confirmMoved = async (
   target: OpencodeClient,
-  sent: readonly Awaited<ReturnType<OpencodeClient["session"]["export"]>>[],
+  sent: readonly Awaited<
+    ReturnType<OpencodeClient["experimental"]["session"]["export"]>
+  >[],
   sessionId: string,
   from: string,
   to: string
@@ -1468,7 +1511,7 @@ const confirmMoved = async (
   for (const one of sent) {
     const kept = answerOf(
       await askOpencode((options) =>
-        target.session.export({ sessionID: one.info.id }, options)
+        target.experimental.session.export({ sessionID: one.info.id }, options)
       ),
       `the export of ${one.info.id} from ${homeName(to)} server`
     );
@@ -1939,7 +1982,7 @@ const serverFacts = async (
   life: ServerLife
 ): Promise<Omit<OpencodeServerFacts, "inputs">> => {
   const [models, listed] = await Promise.all([
-    opencodeCatalog(client, directory),
+    opencodeCatalog(client, directory, life),
     askOpencode(async (options) => {
       await assertPluginLoaded(client, directory, life, options.signal);
       return await client.integration.list(at(directory), options);
@@ -4778,9 +4821,14 @@ class OpencodeHarness implements Harness<"opencode"> {
         async (provider) =>
           [
             provider,
-            (await opencodeCatalog(client, directory, provider)).filter(
-              (row) => row.value !== "default"
-            ),
+            (
+              await opencodeCatalog(
+                client,
+                directory,
+                this.#lifeOf(client),
+                provider
+              )
+            ).filter((row) => row.value !== "default"),
           ] as const
       )
     );
@@ -6192,8 +6240,8 @@ class OpencodeHarness implements Harness<"opencode"> {
 
   /**
    * OpenCode saves a tool output it cuts in its server's data dir, every
-   * session's together ("[showing … of M; full output saved to <file>]",
-   * 2.0.29), and its `read` cuts each line at 2000 characters, so the model
+   * session's together ("[lines … of M cut (…); full output saved to
+   * <file>]", 2.6.7), and its `read` cuts each line at 2000 characters, so the model
    * reads a long one by the shell. CawCo's plugin cuts a workspace
    * session's output itself, saving it whole in the session's own folder
    * and naming it there (opencode-plugin.ts `cutInto`).
@@ -6331,10 +6379,12 @@ class OpencodeHarness implements Harness<"opencode"> {
       ): Promise<T> => answerOf(await askOpencode(read), what);
       const source = await this.#ensureHome(home);
       const target = await this.#ensureHome(to);
-      let root: Awaited<ReturnType<OpencodeClient["session"]["export"]>>;
+      let root: Awaited<
+        ReturnType<OpencodeClient["experimental"]["session"]["export"]>
+      >;
       try {
         root = await ask(`the export of ${sessionId}`, (options) =>
-          source.session.export({ sessionID: sessionId }, options)
+          source.experimental.session.export({ sessionID: sessionId }, options)
         );
       } catch (error) {
         if (notFound(error)) {
@@ -6359,7 +6409,10 @@ class OpencodeHarness implements Harness<"opencode"> {
         ...(await Promise.all(
           children.map((child) =>
             ask(`the export of ${child.id}`, (options) =>
-              source.session.export({ sessionID: child.id }, options)
+              source.experimental.session.export(
+                { sessionID: child.id },
+                options
+              )
             )
           )
         )),
@@ -6367,7 +6420,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       for (const one of exported) {
         try {
           await ask(`the import of ${one.info.id}`, (options) =>
-            target.session.import(
+            target.experimental.session.import(
               {
                 info: one.info,
                 messages: one.messages,
@@ -6451,13 +6504,13 @@ class OpencodeHarness implements Harness<"opencode"> {
       read: (options: { signal: AbortSignal }) => Promise<T>
     ): Promise<T> => answerOf(await askOpencode(read), what);
     const root = await ask(`the export of ${sessionId}`, (options) =>
-      client.session.export({ sessionID: sessionId }, options)
+      client.experimental.session.export({ sessionID: sessionId }, options)
     );
     const children = await allSessions(client, { parentID: sessionId });
     const rest = await Promise.all(
       children.map((child) =>
         ask(`the export of ${child.id}`, (options) =>
-          client.session.export({ sessionID: child.id }, options)
+          client.experimental.session.export({ sessionID: child.id }, options)
         )
       )
     );
@@ -6480,7 +6533,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       try {
         answerOf(
           await askOpencode((options) =>
-            target.session.import(
+            target.experimental.session.import(
               {
                 info: one.info,
                 messages: one.messages,

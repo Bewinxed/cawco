@@ -68,12 +68,13 @@ export const OPENCODE = {
   // 2.0 has no list ("The `todowrite` tool is no longer available and must
   // not be called", 2.0.29's V2 migration; no `todoread` at all); its plan
   // mode is an agent, `plan`, which the adapter turns off on every server it
-  // launches.
+  // launches, as it does its automations (agent opencode.ts
+  // `STATIC_POLICY`).
   nativeTools: {
     subagents: ["subagent"],
     todos: [],
     questions: ["question"],
-    schedules: [],
+    schedules: ["automation"],
   },
   // In Claude Code's names, which its denied-tool list maps: its `Agent` is
   // its `subagent`.
@@ -114,7 +115,7 @@ export const OPENCODE = {
   },
   // CawCo's plugin runs them, on 2.0's plugin tool hooks, `execute.before`
   // and `execute.after` ("Inspect or replace tool input before execution",
-  // opencode.ai/v2/docs/build/plugins). Its tools as 2.0.29 defines them
+  // opencode.ai/v2/docs/build/plugins). Its tools as 2.6.7 defines them
   // (`o({path:…,content:…})` for `write`).
   hooks: {
     runs: "cawco",

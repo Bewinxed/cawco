@@ -287,7 +287,7 @@ const unexpectedStatus = (error: unknown): number | undefined => {
     : undefined;
 };
 
-/** The server took nothing: the request never reached it, or it is shutting down, which it answers with 503 (2.3.0, from its SIGTERM on). */
+/** The server took nothing: the request never reached it, or it is shutting down, which it answers with 503 (2.6.7, from its SIGTERM on). */
 export const notTaken = (error: unknown): boolean =>
   unreachable(error) || unexpectedStatus(error) === 503;
 

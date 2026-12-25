@@ -235,9 +235,9 @@ export interface ProgramState {
  * call's path, input and status as the program runs (`metadata.toolCalls`,
  * `tools.<server>.<tool>`, in the order they started); the plugin writes what
  * each answered, under its own tool name (`<server>_<tool>`), as the program
- * ends (`metadata.calls`, in the same order). Every call of a program carries
- * the program's call id, so a call is matched to its answer by tool name and
- * order: the n-th call of a tool to that tool's n-th answer.
+ * ends (`metadata.calls`, in the same order). OpenCode's rows carry no call
+ * id, so a call is matched to its answer by tool name and order: the n-th
+ * call of a tool to that tool's n-th answer.
  */
 export const codeModeCalls = (
   program: ProgramState
@@ -245,8 +245,8 @@ export const codeModeCalls = (
   const { calls, answers } = opencodeProgramCalls(program.metadata ?? {});
   const seen = new Map<string, number>();
   return calls.map((call, index) => {
-    // `server.tool` is the path the program wrote; the hook's name is the one a direct call carries.
-    const name = call.tool.replace(".", "_");
+    // `server.tool` is the path the program wrote (`opencode.session.rename` for a tool of a namespace within one); the hook's name is the one a direct call carries.
+    const name = call.tool.replaceAll(".", "_");
     const nth = seen.get(name) ?? 0;
     seen.set(name, nth + 1);
     const answered = answers.filter((answer) => answer.tool === name)[nth];

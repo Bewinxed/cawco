@@ -11,7 +11,7 @@ const AGY = "antigravity";
 
 const VERSIONS: Record<string, string> = {
   claude: "2.1.321",
-  opencode: "2.3.0",
+  opencode: "2.6.7",
   pi: "1.4.0",
   [AGY]: "1.5.18",
 };

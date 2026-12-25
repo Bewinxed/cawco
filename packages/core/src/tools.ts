@@ -366,7 +366,7 @@ export interface ToolPolicy {
  * to ask for permission", anomalyco/opencode#54930), which the plugin's
  * `shell` asks through.
  */
-const OPENCODE_VERSION = "2.3.0";
+const OPENCODE_VERSION = "2.6.7";
 
 /**
  * The oldest Claude Code CawCo runs at all (agent claude-version.ts
@@ -611,8 +611,8 @@ export const TOOL_CATALOG: ToolSpec[] = [
     bin: "opencode2",
     versionCommand: "opencode2 --version",
     exactVersion: OPENCODE_VERSION,
-    // 2.0.28 (57b82b81fa), then 2.0.29 (052a10f2bb).
-    formerVersions: ["2.0.28", "2.0.29"],
+    // 2.0.28 (57b82b81fa), 2.0.29 (052a10f2bb), then 2.3.0 (6556ea9507).
+    formerVersions: ["2.0.28", "2.0.29", "2.3.0"],
     // The curl script's dir, for a daemon whose PATH lacks it (bun's global
     // bin is on every probe's PATH: agent tools.ts `toolPath`); then
     // Homebrew's: anomalyco/tap's opencode-v2 formula runs `bin.install

@@ -186,7 +186,7 @@ export const opencodeV1Sessions = (
 // ------------------------------------------------------------- catalog
 
 /**
- * The models.dev catalog (`<source>/api.json`): each provider by its id,
+ * The models.dev catalog, in either of its versions: each provider by its id,
  * with the environment variables its key is read from and its name. Every
  * other field of a provider is kept as it came, as the catalog is hashed
  * whole.

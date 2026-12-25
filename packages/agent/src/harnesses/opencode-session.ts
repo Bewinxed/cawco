@@ -153,6 +153,7 @@ import { acknowledgeSessionCredential } from "../session-identity";
 import { opencodeCompactsAt } from "./compaction-points";
 import { credentialControls } from "./credential-controls";
 import {
+  assertPluginLoaded,
   at,
   errorTag,
   errorText,
@@ -343,13 +344,19 @@ const modelRow = (model: OpencodeModel): ModelInfo => {
  * `GET /api/model` lists only active providers' models), plus a `default`
  * row naming the model the server runs when a session names none
  * (`GET /api/model/default`), so a spawn that picks no model still names one.
+ * Models come from plugins, so a location just booted lists none until they
+ * load, and since 2.4.0 these reads do not wait for them ("Right after
+ * startup these endpoints answer with whatever has loaded",
+ * anomalyco/opencode#63814): read once they are ({@link assertPluginLoaded}).
  */
 export async function opencodeCatalog(
   client: OpencodeClient,
-  directory?: string,
+  directory: string,
+  life: ServerLife,
   provider?: string
 ): Promise<ModelInfo[]> {
-  const scope = directory ? at(directory) : {};
+  await assertPluginLoaded(client, directory, life);
+  const scope = at(directory);
   const [listed, fallback] = await Promise.all([
     client.model.list(scope),
     client.model.default(scope),
@@ -389,7 +396,12 @@ const PASSED_OVER = [
   "config.updated",
   "credential.switched",
   "credential.updated",
+  "experimental.job.updated",
   "experimental.mcp.event",
+  "experimental.push.updated",
+  "experimental.space.deleted",
+  "experimental.space.resync",
+  "experimental.space.updated",
   "filesystem.changed",
   "installation.update-available",
   "installation.updated",
@@ -413,6 +425,9 @@ const PASSED_OVER = [
   "server.connected",
   "session.agent.selected",
   "session.archived",
+  "session.asset.added",
+  "session.asset.removed",
+  "session.asset.updated",
   "session.compaction.delta",
   "session.created",
   "session.deleted",
@@ -436,6 +451,7 @@ const PASSED_OVER = [
   "session.step.first-token",
   "session.step.streamed",
   "session.synthetic",
+  "session.tool.durable",
   "session.tool.input.delta",
   "session.tool.input.ended",
   "session.unarchived",
@@ -1988,14 +2004,9 @@ export class OpencodeSession implements HarnessSession {
           session_id: this.sessionId ?? undefined,
         });
         break;
-      // A turn's end, as OpenCode 2.0.28 says it. A failure before its first
-      // model step (`models.resolve`, context preparation) is only logged
-      // ("Failed to drain Session") and the execution still settles
-      // `succeeded`, so such a turn ends here with no answer and no error:
-      // anomalyco/opencode#34839, fixed by #45959, unreleased as of 2.0.29.
-      // On the upgrade that carries it, check that the failure arrives here as
-      // `session.execution.failed`. A refusal by the provider itself (Zen's
-      // free tier, a 401) does arrive as `failed` on 2.0.28 (observed).
+      // A turn's end. One that failed before its first model step (its model
+      // not resolved, its context not prepared) arrives as
+      // `session.execution.failed`, as a refusal by the provider does.
       case "session.execution.succeeded":
         if (this.#turnProvider) {
           this.#turnOutcome(this.#turnProvider, undefined);
@@ -2794,8 +2805,8 @@ export class OpencodeSession implements HarnessSession {
    * ends the step (OpenCode's own source, anomalyco/opencode v2.3.0, its
    * core package's permission module, `reply`: `CorrectedError` with the
    * message, `DeclinedError` without), and gives the same words to every
-   * other ask of the session open then, which the hub takes back with it
-   * (hub ask-routing.ts `releaseTurns`);
+   * other ask of the same step (v2.3.1 on; of the whole session before),
+   * each said by its own `permission.replied`;
    * Claude Code's withdraw is a deny with the same words. The agent records
    * it withdrawn (session.ts), never answered.
    */
@@ -3827,7 +3838,11 @@ export class OpencodeSession implements HarnessSession {
       return;
     }
     detach(
-      opencodeCatalog(this.#client, this.#directory).then(
+      opencodeCatalog(
+        this.#client,
+        this.#directory,
+        this.#lifeOf(this.#client)
+      ).then(
         (rows) =>
           this.#refuse(
             uuid,
@@ -4281,7 +4296,11 @@ export class OpencodeSession implements HarnessSession {
       };
     },
     [CONTROL_SUPPORTED_MODELS]: () =>
-      opencodeCatalog(this.#client, this.#directory),
+      opencodeCatalog(
+        this.#client,
+        this.#directory,
+        this.#lifeOf(this.#client)
+      ),
     [CONTROL_SUPPORTED_COMMANDS]: () => this.supportedCommands(),
     [CONTROL_RELOAD_SKILLS]: async () => {
       this.#commands = null;

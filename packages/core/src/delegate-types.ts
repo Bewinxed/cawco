@@ -304,8 +304,9 @@ export const QUESTION_TOOL_DENIED: readonly string[] =
 
 /**
  * The harness's own schedule tools, in Claude Code's names (agy's
- * `schedule` is refused by its class, agy-judge.ts; pi, OpenCode and Codex
- * have none): denied to every session at spawn as {@link
+ * `schedule` is refused by its class, agy-judge.ts; OpenCode's automations
+ * are off in every server CawCo launches, opencode.ts `STATIC_POLICY`; pi and
+ * Codex have none): denied to every session at spawn as {@link
  * QUESTION_TOOL_DENIED} is. A wake a session sets for itself is CawCo's, a
  * wait on a step of its plan the hub keeps (hub step-waits.ts), never a
  * timer in its harness's process the hub can neither see nor cancel

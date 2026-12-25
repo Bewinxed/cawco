@@ -1395,6 +1395,11 @@ export const PROVIDER_PAUSE_MS = 5 * MINUTE_MS;
 const LIMIT_TYPES: ReadonlySet<string> = new Set([
   "provider.quota",
   "provider.rate-limit",
+  // A ChatGPT plan's own limits, and the one its workspace's admin set, which
+  // OpenCode 2.6.7 sorts apart from `provider.quota` and which reach it in a
+  // stream too, with no status (core/src/session/to-session-error.ts).
+  "provider.chatgpt-limit",
+  "provider.chatgpt-workspace-limit",
   "rate_limit",
 ]);
 
