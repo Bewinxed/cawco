@@ -811,6 +811,8 @@ const TRACED = object({
   /** Each property's steps, by the property. */
   scales: record(string(), array(STEP_NAME)),
   winners: array(TRACED_WINNER),
+  /** When the last written of the files it read was (`at`), and when it answered (`now`), epoch ms by its machine's clock, which the page's dev server stamps its updates by: one written a moment ago is in the source and may not be on the page yet. */
+  written: optional(object({ at: number(), now: number() })),
 });
 export type TuneTraced = InferOutput<typeof TRACED>;
 
@@ -1175,8 +1177,8 @@ export interface TuneGripped {
 export type TuneSelected =
   | {
       ask: number;
-      /** An element held already, read or offered anew on the page's own account: it changes what is said of that one, never which is chosen. */
-      own?: boolean;
+      /** The element held already that this reads or offers anew on the page's own account, by the id it was last said under: it changes what is said of that one, its line too where an edit moved it, never which is chosen. */
+      own?: string;
       selection: TuneSelection | null;
     }
   | { ask: number; refusal: TuneRefusal };
@@ -1513,7 +1515,7 @@ const SELECTION = object({
 const SELECTED = union([
   object({
     ask: number(),
-    own: optional(boolean()),
+    own: optional(string()),
     selection: nullable(SELECTION),
   }),
   object({ ask: number(), refusal: REFUSAL }),

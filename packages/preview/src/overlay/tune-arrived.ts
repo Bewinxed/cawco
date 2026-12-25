@@ -180,6 +180,8 @@ const modulesIn = (payload: unknown): Update["modules"] => {
 
 /** The updates Vite's client says it was sent (`vite:beforeUpdate`) and applied (`vite:afterUpdate`), each with every module it brought: several can be on their way at once, and one landing says nothing of another. */
 export class ServerUpdates {
+  /** When one last landed, epoch ms by the page's clock; 0 before any has. */
+  landedAt = 0;
   private readonly sent = new Map<unknown, Update>();
   /** What the page fetches while an update is on its way: a changed file that names no boundary of its own (a script a component imports) is fetched again under the update's stamp. */
   private fetches: PerformanceObserver | null = null;
@@ -217,6 +219,7 @@ export class ServerUpdates {
       );
       update.landed = true;
     }
+    this.landedAt = Date.now();
     if ([...this.sent.values()].every((one) => one.landed)) {
       this.fetches?.disconnect();
       this.fetches = null;
@@ -229,6 +232,17 @@ export class ServerUpdates {
     return [...this.sent.values()].some(
       (one) => !one.landed && one.begun >= since
     );
+  }
+
+  /** Whether an update the server stamped at `at` or after (its own clock) has landed, and a file written then is on the page with it, or is on its way; null for none. */
+  arrival(at: number): "due" | "landed" | null {
+    const since = [...this.sent.values()].filter(({ modules }) =>
+      modules.some(({ stamp }) => stamp >= at)
+    );
+    if (since.some(({ landed }) => landed)) {
+      return "landed";
+    }
+    return since.length > 0 ? "due" : null;
   }
 
   /** Whether an update that holds `file` as it was written at `at` (the server's clock) has landed: by the file's own name, or by that of the sheet its rule stands in. */
