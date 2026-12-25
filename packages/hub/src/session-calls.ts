@@ -45,12 +45,12 @@ import { awayProblem, silentProblem } from "./machine-answers";
 import type { MachineCalls } from "./machine-calls";
 import type { MachinePause, PauseCaller } from "./machine-pause";
 import type { createOpenItems } from "./open-items";
+import type { Plans } from "./plans";
 import {
   catalogOfProject,
   type ProjectDelegateTypes,
 } from "./project-delegate-types";
 import type { continueBody } from "./routes/session-bodies";
-import type { Plans } from "./plans";
 import type { SessionItems } from "./session-items";
 import type { Tasks } from "./tasks";
 import { unreachable } from "./unreachable";
@@ -98,8 +98,8 @@ export interface SessionCallsDeps {
   readonly machinePause: MachinePause;
   readonly machineRow: (machineId: string) => AgentRow | undefined;
   readonly openItems: ReturnType<typeof createOpenItems>;
-  readonly plans: Pick<Plans, "read" | "steps">;
   readonly outcomeOf: (row: ContinuationRow) => ContinueOutcome;
+  readonly plans: Pick<Plans, "steps">;
   readonly prepareContinuation: (
     sourceId: string,
     note?: string | undefined,
@@ -273,11 +273,7 @@ const askCalls = ({
     asks: hubAsks,
     db,
     name: sessionName,
-    // One whose tasks don't read now is as the hub last read it.
-    steps: async (instanceId) => {
-      await plans.read(instanceId);
-      return plans.steps(instanceId);
-    },
+    steps: (instanceId) => plans.steps(instanceId),
     task: async (projectId, id) => {
       const task = await tasks.get(projectId, id);
       return task instanceof ElysiaStatus

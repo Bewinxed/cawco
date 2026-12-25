@@ -29,6 +29,7 @@ import {
   workItemTexts,
   workspaces,
 } from "./schema";
+import { stepOpen } from "./session-plans";
 import { ITS_TASK, ROUTINE_NAME } from "./task-triggers";
 
 /** An artifact as the find engine reads it: its row, and whether the person changed any of its keys. */
@@ -288,6 +289,7 @@ export const findDb = (db: BunSQLiteDatabase): FindDb => ({
       .where(
         and(
           eq(sessionPlanSteps.status, "in_progress"),
+          stepOpen,
           ids ? inArray(sessionPlanSteps.instanceId, ids) : undefined
         )
       )

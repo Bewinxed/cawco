@@ -419,6 +419,15 @@ export interface WorkRowsDb {
   readonly createWorkspace: (
     workspace: typeof workspaces.$inferInsert
   ) => WorkspaceRow;
+  /**
+   * The items a session delegated, oldest first: the live ones, those that
+   * ended at or after `endedSince`, and, `onPlan`, every ended one that
+   * stands on a step its plan has now.
+   */
+  readonly delegatedItemsOf: (
+    sessionId: string,
+    ended: { onPlan: boolean; since: Date }
+  ) => WorkItemRow[];
   /** Forgets a task's queued start, if it had one. */
   readonly dropQueuedTaskStart: (projectId: string, taskId: string) => void;
   readonly dropQueuedWorkItem: (id: string) => void;
@@ -538,15 +547,6 @@ export interface WorkRowsDb {
     projectId: string,
     taskId: string
   ) => { onto: string | null; sha: string }[];
-  /**
-   * The items a session delegated, oldest first: the live ones, those that
-   * ended at or after `endedSince`, and, `onPlan`, every ended one that
-   * stands on a step its plan has now.
-   */
-  readonly delegatedItemsOf: (
-    sessionId: string,
-    ended: { onPlan: boolean; since: Date }
-  ) => WorkItemRow[];
   /** Moves a work item; the hub is its only writer. A landing it says is kept beside those before it. */
   readonly updateWorkItem: (
     id: string,

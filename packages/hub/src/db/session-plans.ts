@@ -25,8 +25,9 @@ import {
   inArray,
   isNotNull,
   isNull,
-  ne,
+  like,
   notInArray,
+  or,
 } from "drizzle-orm";
 import type { DbCore } from "./core";
 import {
@@ -53,6 +54,12 @@ export interface StoredPlan {
   steps: KeptStep[];
   updatedAt: Date;
 }
+
+/** A step as its row holds it: as the session wrote it, and whether it is done now (schema.ts `sessionPlanSteps.done`). */
+type StepRow = KeptStep & { done: boolean };
+
+/** A step not done as it stands: what every query for open steps and their waits reads. */
+export const stepOpen = eq(sessionPlanSteps.done, false);
 
 export type PlanChangeRow = typeof planChanges.$inferSelect;
 
@@ -88,6 +95,14 @@ export interface SessionPlansDb {
     ended: readonly Pick<OpenPlanWait, "step" | "waitsOn">[],
     wake: (taken: readonly string[]) => Omit<PlanWakeRow, "instanceId"> | null
   ) => string[];
+  /**
+   * Keeps whether each of a session's steps is done now, by step
+   * (plans.ts `readHeld`); whether that moved any.
+   */
+  readonly markPlanSteps: (
+    instanceId: string,
+    done: ReadonlyMap<string, boolean>
+  ) => boolean;
   /** Every open wait of every session not over (step-waits.ts's start), or one session's. */
   readonly openPlanWaits: (instanceId?: string) => OpenPlanWait[];
   /** The wakes not handed to the send path yet, oldest first. */
@@ -97,6 +112,10 @@ export interface SessionPlansDb {
     instanceId: string,
     limit: number
   ) => PlanChangeRow[];
+  /** The sessions not over whose plan has a step on task `task` or a to-do of it; with none named, on any task. */
+  readonly planSessionsNaming: (task?: string) => string[];
+  /** A session's steps as they stand: `completed` when done now, else the session's word, `pending` where that was `completed`. */
+  readonly planSteps: (instanceId: string) => KeptStep[];
   /** How many plan steps not done, in sessions not over, wait on `target` (as a file keeps it): a condition checks while one does. */
   readonly planStepsWaiting: (target: string) => number;
   /** How many open waits a session's plan holds: what a turn's end, a hold and a push read. */
@@ -113,7 +132,7 @@ export interface SessionPlansDb {
   ) => void;
   /** The changes told to `receiver` by a message still on record (core `PlanChange`, `sent_uuid`). */
   readonly sentPlanChanges: (receiver: string) => PlanChangeRow[];
-  /** What a session last wrote of its own plan through `todo_write` (plans.ts), and the person's comments on it. */
+  /** What a session last wrote of its own plan through `todo_write` (plans.ts), each step's status its word then ({@link planSteps} says how it stands), and the person's comments on it. */
   readonly sessionPlan: (instanceId: string) => StoredPlan | undefined;
   /** The plan's own session has written its steps, or heard why a write was refused. */
   readonly settlePlanChanges: (instanceId: string) => void;
@@ -128,7 +147,7 @@ export interface SessionPlansDb {
 type Reader = Pick<Tx, "select">;
 
 /** A session's steps in their order, each with the person's comments on it in theirs. */
-const stepsOf = (tx: Reader, instanceId: string): KeptStep[] => {
+const stepRowsOf = (tx: Reader, instanceId: string): StepRow[] => {
   const comments = new Map<string, PlanComment[]>();
   for (const row of tx
     .select()
@@ -154,12 +173,13 @@ const stepsOf = (tx: Reader, instanceId: string): KeptStep[] => {
     .where(eq(sessionPlanSteps.instanceId, instanceId))
     .orderBy(asc(sessionPlanSteps.position))
     .all()
-    .map((row): KeptStep => {
+    .map((row): StepRow => {
       const on = comments.get(row.id);
       return {
         id: row.id,
         depth: row.depth,
         status: row.status,
+        done: row.done,
         ...(row.priority === null ? {} : { priority: row.priority }),
         ...(row.waitsOn === null ? {} : { waitsOn: row.waitsOn }),
         ...(row.waitsUntil === null ? {} : { waitsUntil: row.waitsUntil }),
@@ -169,6 +189,10 @@ const stepsOf = (tx: Reader, instanceId: string): KeptStep[] => {
       };
     });
 };
+
+/** A session's steps as it last wrote them. */
+const stepsOf = (tx: Reader, instanceId: string): KeptStep[] =>
+  stepRowsOf(tx, instanceId).map(({ done: _done, ...step }) => step);
 
 /** A plan's orphaned comments: a group wherever the words they were written on change, in their order. */
 const orphansOf = (tx: Reader, instanceId: string): OrphanedComments[] => {
@@ -214,7 +238,7 @@ const waitsOf = (tx: Reader, instanceId: string): string[] => [
   ),
 ];
 
-/** Open waits: on steps not done, in sessions not over; one session's, or every one's. */
+/** Open waits: on steps not done now, in sessions not over; one session's, or every one's. */
 const openWaitsOf = (tx: Reader, instanceId?: string): OpenPlanWait[] =>
   tx
     .select({
@@ -228,7 +252,7 @@ const openWaitsOf = (tx: Reader, instanceId?: string): OpenPlanWait[] =>
     .where(
       and(
         isNotNull(sessionPlanSteps.waitsOn),
-        ne(sessionPlanSteps.status, "completed"),
+        stepOpen,
         notInArray(instances.status, [...OVER_STATUSES]),
         instanceId === undefined
           ? undefined
@@ -262,12 +286,13 @@ const syncPlanLinks = (tx: Tx, instanceId: string): void => {
  * Replaces a session's steps whole with `steps` and the person's comments
  * on them, its orphaned comments with `orphaned` (kept as they are when
  * not given), and its link rows with what the steps wait on. Its plan's
- * row is made when it has none.
+ * row is made when it has none. A step says whether it is done when it comes
+ * from a row; one written new is done by its word until the plan is read.
  */
 const writeSteps = (
   tx: Tx,
   instanceId: string,
-  steps: readonly KeptStep[],
+  steps: readonly (KeptStep & Partial<Pick<StepRow, "done">>)[],
   orphaned?: readonly OrphanedComments[]
 ): void => {
   const updatedAt = new Date();
@@ -294,6 +319,7 @@ const writeSteps = (
           id: step.id,
           depth: step.depth,
           status: step.status,
+          done: step.done ?? step.status === "completed",
           priority: step.priority ?? null,
           waitsOn: step.waitsOn ?? null,
           waitsUntil: step.waitsUntil ?? null,
@@ -361,7 +387,7 @@ export const foldPlans = (
   sessions: readonly string[],
   taskIds: ReadonlyMap<string, string>
 ): void => {
-  const waitNow = ({ waitsOn, ...step }: KeptStep): KeptStep => {
+  const waitNow = ({ waitsOn, ...step }: StepRow): StepRow => {
     const now =
       waitsOn && taskTarget(waitsOn) === waitsOn
         ? (taskIds.get(waitsOn) ?? step.waitsUntil)
@@ -395,7 +421,7 @@ export const foldPlans = (
         }
       }
     }
-    const steps = stepsOf(tx, instanceId);
+    const steps = stepRowsOf(tx, instanceId);
     const orphans = orphansOf(tx, instanceId);
     if (steps.length + orphans.length === 0) {
       continue;
@@ -455,11 +481,12 @@ export const copySteps = (tx: Tx, from: string, to: string): void => {
   ) {
     return;
   }
-  writeSteps(tx, to, plan.steps, plan.orphanedComments);
+  const steps = stepRowsOf(tx, from);
+  writeSteps(tx, to, steps, plan.orphanedComments);
   writeSteps(
     tx,
     from,
-    plan.steps.map(({ waitsOn: _on, waitsUntil: _until, ...step }) => step)
+    steps.map(({ waitsOn: _on, waitsUntil: _until, ...step }) => step)
   );
 };
 
@@ -469,6 +496,53 @@ export const sessionPlansDb = (core: DbCore): SessionPlansDb => {
   return {
     // One synchronous read, so no write lands between its queries.
     sessionPlan: (instanceId) => sessionPlan(db, instanceId),
+    planSteps: (instanceId) =>
+      stepRowsOf(db, instanceId).map(({ done, ...step }) => {
+        const word = step.status === "completed" ? "pending" : step.status;
+        return { ...step, status: done ? "completed" : word };
+      }),
+    planSessionsNaming: (task) =>
+      db
+        .selectDistinct({ id: sessionPlanSteps.instanceId })
+        .from(sessionPlanSteps)
+        .innerJoin(instances, eq(instances.id, sessionPlanSteps.instanceId))
+        .where(
+          and(
+            task === undefined
+              ? undefined
+              : or(
+                  eq(sessionPlanSteps.id, task),
+                  like(
+                    sessionPlanSteps.id,
+                    `${stepHandle({ task, todo: "%" })}`
+                  )
+                ),
+            notInArray(instances.status, [...OVER_STATUSES])
+          )
+        )
+        .all()
+        .map((row) => row.id),
+    markPlanSteps: (instanceId, done) =>
+      db.transaction((tx) => {
+        const moved = stepRowsOf(tx, instanceId).flatMap(
+          ({ done: was, id }) => {
+            const now = done.get(id);
+            return now === undefined || now === was ? [] : [{ id, now }];
+          }
+        );
+        for (const { id, now } of moved) {
+          tx.update(sessionPlanSteps)
+            .set({ done: now })
+            .where(
+              and(
+                eq(sessionPlanSteps.instanceId, instanceId),
+                eq(sessionPlanSteps.id, id)
+              )
+            )
+            .run();
+        }
+        return moved.length > 0;
+      }),
     endPlanWaits: (instanceId, ended, wake) =>
       db.transaction((tx) => {
         const taken: string[] = [];
@@ -512,7 +586,7 @@ export const sessionPlansDb = (core: DbCore): SessionPlansDb => {
           and(
             eq(sessionPlanSteps.instanceId, instanceId),
             isNotNull(sessionPlanSteps.waitsOn),
-            ne(sessionPlanSteps.status, "completed")
+            stepOpen
           )
         )
         .get()?.steps ?? 0,
@@ -529,7 +603,7 @@ export const sessionPlansDb = (core: DbCore): SessionPlansDb => {
         .where(
           and(
             eq(sessionPlanSteps.waitsOn, target),
-            ne(sessionPlanSteps.status, "completed"),
+            stepOpen,
             notInArray(instances.status, [...OVER_STATUSES])
           )
         )
