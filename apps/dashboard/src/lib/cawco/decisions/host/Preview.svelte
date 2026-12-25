@@ -705,10 +705,12 @@
           <StoryFrame
             address={one.address}
             artifact={id}
+            bare={source.bare}
             known={one.known}
             least={namedWidth}
             name={named()}
             onanswer={source.answered}
+            ondrawn={source.stood}
             onrest={(shape) => tellShape(one, shape)}
             onacross={(across) => widths.set(at, across)}
             scheme={source.scheme()}

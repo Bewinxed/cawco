@@ -22,6 +22,7 @@
 
   let {
     artifact,
+    bare,
     path,
     name,
     file,
@@ -30,10 +31,14 @@
     size,
     follow,
     onanswer,
+    onstood,
     tell,
+    width,
   }: {
     /** The design's artifact id. */
     artifact: string;
+    /** It stands with no edge drawn round it. */
+    bare?: boolean | undefined;
     /** The design graph's stage page on the artifact's origin (its canvas address), whose spec its frame keeps. */
     path: string;
     /** The direction's name: its well is read by it. */
@@ -50,8 +55,12 @@
     follow: (heard: (drawn: DesignDrawn) => void) => () => void;
     /** Its story answered the design's pick, and whether the browser says the person pressed there; none where the pick takes no answer here. */
     onanswer?: AnswerHeard | undefined;
+    /** Hears whether it stands drawn. */
+    onstood?: ((drawn: boolean) => void) | undefined;
     /** The shape its frame said at rest, kept for the next view of it. */
     tell: (told: ToldShape) => void;
+    /** The width it is laid out at, px; none: its story's own window. */
+    width?: number | undefined;
   } = $props();
 </script>
 
@@ -59,6 +68,7 @@
 
 <FollowedDrawing
   {artifact}
+  {bare}
   follow={(heard) =>
     follow((drawn) => {
       // Its frame's address: the artifact's origin at its canvas, cut to the direction's states file.
@@ -75,6 +85,7 @@
     })}
   {name}
   {onanswer}
+  {onstood}
   {size}
   {tell}
 >
@@ -84,6 +95,7 @@
         artifact,
         stories: [drawnStory({ file, story }, media?.build)],
         ...(args ? { args: $state.snapshot(args) } : {}),
+        ...(width === undefined ? {} : { width }),
       }}
       renderNode={nothing}
     />

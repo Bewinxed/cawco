@@ -186,8 +186,9 @@ html.cawco-stage-page.cawco-stage-screen .cawco-canvas { padding-block-start: 0;
 .cawco-guides rect[data-kind="token-back"] { fill: var(--color-bg); stroke: var(--color-tx-3); stroke-width: 1px; }
 .cawco-guides [data-kind="token"] text { font-family: var(--font-mono); font-variant-numeric: tabular-nums; fill: var(--color-tx-2);
   dominant-baseline: central; }
-.cawco-stage-waiting { display: grid; gap: var(--spacing-items); }
-.cawco-stage-waiting > .cawco-stand-in-body { inline-size: min(var(--frame-w), 100%); }
+.cawco-stage-waiting { display: grid; gap: var(--spacing-items); inline-size: 100%; }
+/* No drawing has laid out yet, so nothing has written \`--frame-w\`: it stands across the page until one has. */
+.cawco-stage-waiting > .cawco-stand-in-body { inline-size: min(var(--frame-w, 100%), 100%); }
 .cawco-stage-failed { justify-items: start; }
 .cawco-stage-failed-head { display: flex; align-items: center; gap: var(--spacing-items); margin: 0; font: var(--font-weight-medium) var(--text-base) / var(--leading-base) var(--font-sans); color: var(--color-danger); }
 .cawco-stage-failed-head svg { inline-size: var(--spacing-icon-16); block-size: var(--spacing-icon-16); flex: none; }

@@ -170,12 +170,16 @@ export type AnswerHeard = (value: string, pressed: boolean) => void;
 export interface PreviewSource {
   /** A design's story answered its pick with `value`, and whether the browser says the person pressed there; none where the view takes no answer. */
   answered?: AnswerHeard | undefined;
+  /** The story stands with no edge drawn round it, where the live drawing that takes its place has none. */
+  bare?: boolean | undefined;
   /** Artifact `id` as the view has it: undefined while it isn't known, null when it is gone. */
   media: (id: string) => MediaArtifact | undefined;
   /** Where the picture an Image names as `file` is served, and its size; undefined where the view holds none. */
   picture: (file: string) => ServedPicture | undefined;
   /** The scheme the view draws in now, read as it is drawn. */
   scheme: () => Scheme;
+  /** Hears whether a story of its design stands drawn; none where the view doesn't ask. */
+  stood?: ((drawn: boolean) => void) | undefined;
   /** The shape heard, kept for the next Preview of the same stories, width and args in a browser like this one. */
   tellShape: (artifact: string, told: ToldShape) => void;
 }

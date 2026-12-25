@@ -11,6 +11,7 @@
   import { commentWords } from "@cawco/core/words/comments";
   import { notSent } from "@cawco/core/words/held-sends";
   import { previewWords } from "@cawco/core/words/preview";
+  import { downState } from "@cawco/core/words/preview-down";
   import { sheetWords } from "@cawco/core/words/sheet";
   import { shellWords } from "@cawco/core/words/shell";
   import { sideWords } from "@cawco/core/words/side";
@@ -49,9 +50,11 @@
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
   import { frameIn, hostOf } from "#lib/platform/lone-frame.svelte.js";
+  import { numberOf } from "#lib/platform/motion/curves.svelte.js";
   import { theme } from "#lib/theme.svelte.js";
   import AskHere from "../AskHere.svelte";
   import { keepTune, tellTune } from "../artifact-api";
+  import { followDrawing, tellDrawnShape } from "../graph/design-drawing";
   import { designGraphModule } from "../graph/design-graph-module";
   import { directionItems } from "../graph/graph-head";
   import { TuneSession } from "../graph/tune/tune-session.svelte";
@@ -67,12 +70,17 @@
   import type CommentRail from "./CommentRail.svelte";
   import CommentsButton from "./CommentsButton.svelte";
   import CommentsCard from "./CommentsCard.svelte";
-  import CoverState from "./CoverState.svelte";
+  import CoverState, { type CoverWaiting } from "./CoverState.svelte";
   import { ChangeTour, lineOfActivity } from "./change-tour.svelte";
   import { CommentKit } from "./comment-kit.svelte";
   import { NEXT_COMMENT } from "./comment-rows";
   import { downStatesAhead, downStatesModule } from "./down-states-module";
   import { frameNode } from "./frame-node.svelte";
+  import {
+    graphMemory,
+    LastDrawing,
+    type LastDrawn,
+  } from "./last-drawing.svelte";
   import ModeButton from "./ModeButton.svelte";
   import ModeSwitch from "./ModeSwitch.svelte";
   import PaneLine, { type PaneLineSaid } from "./PaneLine.svelte";
@@ -100,6 +108,7 @@
   import { StageCover } from "./stage-cover.svelte";
   import { previewTabHref } from "./tab-href";
   import { provideToolsFoot } from "./tools-foot";
+  import type { WellState } from "./well-state";
   import { pageMessage } from "./wire";
 
   const primary = claimPrimary();
@@ -197,6 +206,7 @@
     paneLayout,
     previewReach,
     paneCanvas,
+    held: () => lastDrawing.ahead,
   });
   const paneDoc = new PaneDoc({
     instanceId: () => instanceId,
@@ -223,6 +233,7 @@
     previewFrame,
     previewReach,
     paneDoc,
+    drawn: () => paneSheet.link?.drawn === true,
   });
   const paneSheet = new PaneSheet({
     instanceId: () => instanceId,
@@ -436,10 +447,94 @@
   });
   /** The cover (its skeleton) stood over the frame, so its going is the skeleton's reveal. */
   let coverStood = false;
+  /** The well holds a browser's own view, which waits in its own words. */
+  const browserUp = $derived(
+    paneSubject.isBrowser &&
+      !paneSubject.opening &&
+      !!paneSubject.artifact &&
+      !!paneSubject.fleet.browserView
+  );
+  /** The room the last build stands in, px across. */
+  let standAcross = $state(0);
+  /** That room inside the stage page's gutters, px across. */
+  let standInside = $state(0);
+  /** How tall the cover's line last stood, px: how far under the live drawing's place the last build stands. */
+  let coverLineTall = $state(0);
   /** What occupies the well, one state at a time. */
   const well = $derived(stageCover.well);
+  /** A design graph's last build, in the live page's place until that has drawn, and where it can't. */
+  const lastDrawing = new LastDrawing({
+    at: () => previewReach.startAt,
+    graph: () => paneSheet.graph,
+    instanceId: () => instanceId,
+    wanted: () => onScreen && paneSheet.inGraph && well.kind !== "ready",
+  });
+  /** The well's state as it is drawn: no down state while the last build stands in the page's place, which the cover's line says instead. */
+  const wellShown = $derived<WellState>(
+    lastDrawing.stands && well.kind !== "loading" ? { kind: "ready" } : well
+  );
+  /** Try again, by what kept the page from being shown; none where only its session or its machine brings it back. */
+  const triesAgain = $derived.by((): PaneLineSaid["again"] => {
+    switch (well.kind) {
+      case "unopened":
+        return {
+          onclick: () => {
+            previewReach.addressTries += 1;
+          },
+          pending: previewReach.addressAsking,
+        };
+      case "unreached":
+        return {
+          onclick: () => {
+            previewReach.probe += 1;
+          },
+          pending: previewReach.probing,
+        };
+      case "down":
+        return downWays.onretry
+          ? { onclick: previewFrame.retry, pending: previewFrame.retrying }
+          : undefined;
+      case "loading":
+      case "never-drawn":
+      case "not-loaded":
+      case "ready":
+      case "stage-error":
+      case "unrecorded":
+        return { onclick: previewFrame.retry, pending: previewFrame.retrying };
+      default:
+        return well satisfies never;
+    }
+  });
+  /**
+   * Why the last build still stands in the live page's place; null while it
+   * doesn't, or while the live one is on its way. A hop Try again can't
+   * bring back (its machine away, its version gone) is named, for that is
+   * what the person can act on; any other is that it didn't load.
+   */
+  const stoodFor = $derived.by((): CoverWaiting | null => {
+    if (
+      !lastDrawing.stands ||
+      well.kind === "ready" ||
+      well.kind === "loading"
+    ) {
+      return null;
+    }
+    return {
+      line:
+        well.kind === "down" && !triesAgain
+          ? sheetWords.lastBuildFor(
+              downState(well.down, previewFrame.downWhy, {
+                machine: downMachine,
+              }).title
+            )
+          : sheetWords.lastBuild,
+      still: true,
+    };
+  });
   /** What the cover says while the page is on its way. */
   const waiting = $derived(well.kind === "loading" ? well.waiting : null);
+  /** What the cover's line says: the page on its way, or why the last build stands; null once the live page does. */
+  const coverSays = $derived(waiting ?? stoodFor);
   /**
    * A cover stands over the page (the loading cover, or a down state's):
    * what it covers paints nothing meanwhile. Every layer in the well is
@@ -1470,6 +1565,64 @@
   {/if}
 {/snippet}
 
+<!-- The design's last build where the live drawing will stand, in the
+     cover's place for the page's bones: under the cover's line, never under
+     anything of the panel's, on the stage's own gutter, in a scroller of its
+     own. Once the live one is drawn beneath it, it moves up over the line to
+     where that one stands, then goes, so nothing blank stands between. -->
+{#snippet lastBuild(drawing: LastDrawn)}
+  {const DirectionDrawing = $derived(
+    (await import("../graph/DirectionDrawing.svelte")).default
+  )}
+  <div
+    class={[
+      "absolute inset-0 overflow-auto fold-room-0 scheme-light scheme-dark:scheme-dark ground-here motion-safe:transition-[translate] motion-safe:duration-(--duration-fast) motion-safe:ease-out",
+      lastDrawing.stands ? "pointer-events-auto" : "opacity-1",
+      lastDrawing.stands &&
+        well.kind === "ready" &&
+        "pointer-events-none -translate-y-cover-line",
+    ]}
+    data-scheme={theme.resolved}
+    data-slot="last-drawing"
+    data-stands={lastDrawing.stands || undefined}
+    {@attach frameSize(
+      (node: HTMLElement) => node.clientWidth,
+      (across) => {
+        standAcross = across;
+        standInside = across - 2 * numberOf("--spacing-groups");
+      }
+    )}
+  >
+    {#if standAcross > 0}
+      {const width = $derived(drawing.width ?? standAcross)}
+      {#key `${drawing.artifact} ${drawing.file} ${drawing.story}`}
+        <!-- The stage page's gutter: beside a drawing that leaves it room (agent canvas/page-style.ts `--stage-gutter`). -->
+        <div
+          class={[
+            "w-max min-w-full pt-groups",
+            width <= standInside && "px-groups",
+          ]}
+        >
+          <DirectionDrawing
+            args={drawing.args}
+            artifact={drawing.artifact}
+            bare
+            file={drawing.file}
+            follow={(heard) =>
+              followDrawing(instanceId, drawing.artifact, heard)}
+            name={drawing.name}
+            onstood={(stood) => lastDrawing.stood(drawing.artifact, stood)}
+            path={drawing.path}
+            story={drawing.story}
+            tell={(told) => tellDrawnShape(instanceId, drawing.artifact, told)}
+            {width}
+          />
+        </div>
+      {/key}
+    {/if}
+  </div>
+{/snippet}
+
 <!-- The page in the well, and what stands over it: the panel's and an
      inset's alike. -->
 {#snippet framed()}
@@ -1489,7 +1642,7 @@
       ]}
       bind:this={paneCanvas.canvasSlot}
     ></div>
-  {:else if paneSubject.isBrowser && !paneSubject.opening && paneSubject.artifact && paneSubject.fleet.browserView}
+  {:else if browserUp && paneSubject.artifact && paneSubject.fleet.browserView}
     {const BrowserView = $derived(
       (await paneSubject.fleet.browserView()).default
     )}
@@ -1511,12 +1664,15 @@
          stage (the graph's chrome round it, the panel's DOM). -->
     {#if paneSheet.inGraph && paneSheet.graph}
       {const DesignGraph = $derived((await designGraphModule()).default)}
-      <!-- The graph and its libraries load where a component artifact is
+      <!-- Covered at 1% opacity, never none, or the browser gives the stage's
+           page one animation frame a second and its drawing takes that much
+           longer (decisions/host/embed-boot.svelte.ts `UNSHOWN`).
+           The graph and its libraries load where a component artifact is
            shown: a page or a preview never needs them. -->
       <div
         data-slot="graph-host"
         data-covered={covered || undefined}
-        class="absolute inset-0 transition-[opacity] duration-(--duration-fast) ease-out data-covered:opacity-0"
+        class="absolute inset-0 data-covered:pointer-events-none data-covered:opacity-1"
       >
         <!-- The graph runs to the card's top under the floating head and
              takes its room on its own page (DesignGraph). What it holds (the
@@ -1536,7 +1692,7 @@
             link={paneSheet.graph.link}
             keptDials={paneSheet.keptDials}
             artifactId={paneSheet.graph.artifactId}
-            memory={`cawco-graph-kept:${paneSheet.graph.artifactId}`}
+            memory={graphMemory(paneSheet.graph.artifactId)}
             keptTuned={paneSheet.keptTuned}
             startFace={paneSheet.startFace}
             ondials={(values) => {
@@ -1596,16 +1752,32 @@
         </div>
       {/if}
     {/if}
+  {/if}
+  {#if !(paneSubject.isCanvas || browserUp)}
+    <!-- The cover, whatever became of the page's address: a design's last
+         build stands in it there too. -->
     <div
-      data-ready={well.kind !== "loading" || undefined}
+      data-ready={coverSays ? undefined : ""}
       data-slot="cover"
-      aria-hidden={waiting ? undefined : "true"}
-      class="group/cover absolute inset-0 flex flex-col pt-side-room ground-here pointer-events-none transition-[opacity] duration-(--duration-fast) ease-out data-ready:opacity-0"
-      role={waiting ? "status" : undefined}
+      aria-hidden={coverSays ? undefined : "true"}
+      class={[
+        "group/cover absolute inset-0 flex flex-col pt-side-room ground-here pointer-events-none transition-[opacity] duration-(--duration-fast) ease-out",
+        // A last build still loading behind a state said in the well goes on drawing.
+        !coverSays &&
+          (lastDrawing.shown && !lastDrawing.stands && well.kind !== "ready"
+            ? "opacity-1"
+            : "opacity-0"),
+        // The last build moves to the live drawing's place first.
+        !coverSays && lastDrawing.stands && "delay-(--duration-fast)",
+      ]}
+      style:--cover-line={`${coverLineTall}px`}
       {@attach (node) => {
         // Ready, the cover and its skeleton go in the skeleton's reveal and
         // the frame comes out of its blur on the same clock (motion/curves).
-        if (well.kind === "loading") {
+        // Under the last build its bones were never seen: the live drawing takes that one's place as it stands.
+        if (lastDrawing.stands) {
+          coverStood = false;
+        } else if (well.kind === "loading") {
           coverStood = true;
         } else if (coverStood) {
           coverStood = false;
@@ -1616,13 +1788,33 @@
         }
       }}
     >
-      {#if waiting}
-        <!-- Its line on the pane's inset, as the pane's empties stand
-             (EmptyState pad "pane"), the page's bones under it. -->
-        <div class="p-inset pb-0">
-          <CoverState {waiting} />
-        </div>
-      {/if}
+      <!-- Its line on the pane's inset, as the pane's empties stand
+           (EmptyState pad "pane"), in a row of its own: the page's bones, or
+           the last build, start under it. The row is as tall as Try again
+           from the first, and keeps its height as the line goes, so what
+           stands under it stays where it was. -->
+      <div
+        class={["flex-none p-inset pb-inside", !coverSays && "h-cover-line"]}
+        role="status"
+        {@attach frameSize(
+          (node: HTMLElement) => node.offsetHeight,
+          (height) => {
+            if (coverSays) {
+              coverLineTall = height;
+            }
+          }
+        )}
+      >
+        {#if coverSays}
+          <div class="flex min-h-control-sm items-center">
+            <CoverState
+              onretry={waiting ? previewFrame.retry : triesAgain?.onclick}
+              retrying={waiting ? false : triesAgain?.pending}
+              waiting={coverSays}
+            />
+          </div>
+        {/if}
+      </div>
       <!-- The page's bones over the cover from the press, with no grace: an
            empty panel under the title would say nothing is coming. Handed over
            as the cover goes once it is ready. -->
@@ -1634,11 +1826,14 @@
           loading={well.kind === "loading"}
           place="files:preview-cover"
         />
+        {#if lastDrawing.shown}
+          {@render lastBuild(lastDrawing.shown)}
+        {/if}
       </div>
     </div>
   {/if}
   <!-- What occupies the well over the frame, or in its place: one state at a time (well-state.ts). -->
-  {#if well.kind === "unopened"}
+  {#if wellShown.kind === "unopened"}
     <!-- The hub opened no origin for it (every preview port in use): its
          words, and Try again asks it again. -->
     {const EmptyState = $derived((await downStatesModule()).EmptyState)}
@@ -1660,11 +1855,11 @@
         title={previewWords.notOpenedTitle}
       >
         {#snippet line()}
-          {well.said}
+          {wellShown.said}
         {/snippet}
       </EmptyState>
     </div>
-  {:else if well.kind === "unreached"}
+  {:else if wellShown.kind === "unreached"}
     <!-- This tab can't reach the preview's own origin: what failed, by its
          own cause, its fix, and where to switch how previews are reached. -->
     {const EmptyState = $derived((await downStatesModule()).EmptyState)}
@@ -1694,8 +1889,8 @@
         {/snippet}
       </EmptyState>
     </div>
-  {:else if well.kind === "stage-error"}
-    {const staged = $derived(well.staged)}
+  {:else if wellShown.kind === "stage-error"}
+    {const staged = $derived(wellShown.staged)}
     <!-- The stage or the server didn't start, or failed its restarts: where the page would be. -->
     {const EmptyState = $derived((await downStatesModule()).EmptyState)}
     <div
@@ -1730,7 +1925,7 @@
         {/snippet}
       </EmptyState>
     </div>
-  {:else if well.kind === "never-drawn"}
+  {:else if wellShown.kind === "never-drawn"}
     <!-- On its way past the time its stage is given: never an endless cover. -->
     {const EmptyState = $derived((await downStatesModule()).EmptyState)}
     <div
@@ -1771,7 +1966,7 @@
         {/snippet}
       </EmptyState>
     </div>
-  {:else if well.kind === "unrecorded"}
+  {:else if wellShown.kind === "unrecorded"}
     <!-- Its server stopped, and no command to start it was kept: no Try again, only its session making it again. -->
     {const EmptyState = $derived((await downStatesModule()).EmptyState)}
     <div
@@ -1796,14 +1991,14 @@
         {/snippet}
       </EmptyState>
     </div>
-  {:else if well.kind === "down"}
+  {:else if wellShown.kind === "down"}
     <!-- What happened, why and the way back, where the page would be (every frame's down state): the hub's word before any frame, else the proxy's page in it. -->
     {const FrameDown = $derived((await downStatesModule()).FrameDown)}
     <FrameDown
       actionSize="sm"
       {...downWays}
       class="absolute inset-0 pt-side-room"
-      down={well.down}
+      down={wellShown.down}
       names={{
         machine: downMachine,
         port: paneSubject.downPort,
@@ -1813,7 +2008,7 @@
       retryingLabel={previewWords.reloading}
       why={previewFrame.downWhy}
     />
-  {:else if well.kind === "not-loaded"}
+  {:else if wellShown.kind === "not-loaded"}
     <!-- The browser's own error page stands in the frame: said in words, with the way back. -->
     {const EmptyState = $derived((await downStatesModule()).EmptyState)}
     <div
