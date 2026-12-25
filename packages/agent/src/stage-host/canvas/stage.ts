@@ -1222,6 +1222,8 @@ export function bootStage(
     // Whether it fills its screen is read on the layout the next delivery reports ({@link readLaid}).
     fillDue = target;
     layoutSoon();
+    // Its width and the gutter beside it now, and again at rest: one that keeps changing came to rest seconds later, and stood until then on the page's whole gutter, cut at its end.
+    laid();
     await restOf(drawing);
     atRest = true;
     holdHeight(false);

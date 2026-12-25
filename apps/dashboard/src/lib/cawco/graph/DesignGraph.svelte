@@ -849,12 +849,9 @@
    * height as it fits its width.
    */
   const screen = $derived<ViewScreen>(device === null ? "window" : "device");
-  let scheme = $state<"light" | "dark">(
-    typeof document !== "undefined" &&
-      document.documentElement.classList.contains("dark")
-      ? "dark"
-      : "light"
-  );
+  /** The scheme he set the drawing to; null until he has: it draws in the dashboard's own, and turns with it. */
+  let schemePick = $state<"light" | "dark" | null>(null);
+  const scheme = $derived(schemePick ?? theme.resolved);
   let reduce = $state(false);
   /** The alignment guides over the drawing (the head's More): every edge, near-miss and spacing the stage page measures, at the width and scheme shown. */
   let guides = $state(false);
@@ -1682,7 +1679,7 @@
     }
     const { scheme: made } = view;
     if (made !== "page") {
-      scheme = made;
+      schemePick = made;
     }
   };
   /** The view's width choice, as the widths' switch names it. */
@@ -2324,7 +2321,7 @@
         <DropdownMenu.CheckboxItem
           checked={scheme === "dark"}
           onCheckedChange={(on) => {
-            scheme = on ? "dark" : "light";
+            schemePick = on ? "dark" : "light";
           }}><IconMoon /><span>{words.dark}</span></DropdownMenu.CheckboxItem
         >
         {#if canCompare}
@@ -2419,7 +2416,7 @@
         icon={scheme === "dark" ? IconMoon : IconSun}
         label={scheme === "dark" ? words.dark : words.light}
         onclick={() => {
-          scheme = scheme === "dark" ? "light" : "dark";
+          schemePick = scheme === "dark" ? "light" : "dark";
         }}
       />
       {#if tunable}
