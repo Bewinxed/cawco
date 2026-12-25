@@ -37,7 +37,8 @@
    * Shut, it is kept built in the pill, so opening it builds nothing.
    *
    * One column under its title that scrolls, as tall as what it holds up
-   * to all the room the stack has over the pill, or as tall as the person
+   * to all the room the stack has over the pill, folded there under its last
+   * whole row (stack-floors.ts `foldOf`), or as tall as the person
    * sized it by its top edge (StackCard), never under its title and three
    * rows.
    */
@@ -49,8 +50,7 @@
   import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
   import { planAsked, takePlan } from "../reference-things.svelte";
   import { plansStore } from "../stores/plans.svelte";
-  import { keepFloor, stackHold } from "../transcript/composer-stack.svelte";
-  import { FLOORS } from "../transcript/stack-floors";
+  import { keepScroller, stackHold } from "../transcript/composer-stack.svelte";
   import PlanTree from "./PlanTree.svelte";
 
   let {
@@ -92,23 +92,11 @@
 
   /** Its card on the composer's stack: the height the person gave it, and its least, told back. */
   const hold = stackHold();
-  // Its least: its title and its first rows (stack-floors.ts `FLOORS.plan`),
-  // kept as it or the plan changes.
-  $effect(() => {
-    const [held, node, parts] = [hold, section, body];
-    if (!(held && node && parts)) {
-      return;
-    }
-    return keepFloor(
-      held,
-      (sizes) => {
-        sizes.observe(node);
-        sizes.observe(parts);
-        sizes.observeChildren(parts);
-      },
-      () => FLOORS.plan(node) ?? 0
-    );
-  });
+  // Its least, its title and its first rows (stack-floors.ts `FLOORS.plan`),
+  // and where it folds.
+  $effect(() =>
+    hold && section ? keepScroller(hold, section, "plan") : undefined
+  );
   /*
    * A plan's or a step's chip asked for this plan (reference-things.svelte.ts
    * `askPlan`; the pane opened it): once it stands open with its parts up,
@@ -156,9 +144,16 @@
   ]}
   style:--stack-h={hold?.height}
   style:--stack-floor={hold?.floorLength}
+  style:--stack-fold={hold?.foldLength}
   data-floor-of="plan"
   bind:this={section}
 >
+  <!-- As tall as its room, which its fold is read against (stack-floors.ts `foldOf`). -->
+  <div
+    data-fold-room
+    aria-hidden="true"
+    class="pointer-events-none invisible absolute top-0 h-stack-room"
+  ></div>
   <!-- One row with no ground (DESIGN.md, The Title Bars Follow Liquid Glass
        Rule): the card's name, then Close, a bare symbol in its glass group.
        A task attempt's id is a fact in the body, never in the bar. It

@@ -5,9 +5,10 @@
    * its stack (composer-stack.svelte.ts) from their return until they put
    * it away or write to the session. The session's own words, whole: its
    * `cawco:` links drawn as their chips. Its title, and its Close at the
-   * end. The stack's card is its ground; it draws none of its own. As tall
-   * as the person sized it by its top edge (StackCard), never under its
-   * title and three lines of the note.
+   * end. The stack's card is its ground; it draws none of its own. A note
+   * longer than its room folds under its last whole line there and scrolls
+   * (stack-floors.ts `foldOf`); or it is as tall as the person sized it by
+   * its top edge (StackCard). Never under its title and three lines.
    */
   import type { AwayNote } from "@cawco/core/away-note";
   import { awayNoteWords } from "@cawco/core/words/away-note";
@@ -19,12 +20,11 @@
   import Markdown from "../Markdown.svelte";
   import RowFault from "../RowFault.svelte";
   import {
-    keepFloor,
+    keepScroller,
     partsShown,
     type StackShown,
     stackHold,
   } from "./composer-stack.svelte";
-  import { FLOORS } from "./stack-floors";
 
   let {
     note,
@@ -40,25 +40,9 @@
   /** Its card on the composer's stack: the height the person gave it, and its least, told back. */
   const hold = stackHold();
   let card = $state<HTMLElement | null>(null);
-  let scroller = $state<HTMLElement | null>(null);
-  // Its least: its title, a fault, and its first lines (stack-floors.ts
-  // `FLOORS.note`), kept as the card, its scroller or any block of the note
-  // resizes (a new text, a face loading).
-  $effect(() => {
-    const [held, node, words] = [hold, card, scroller];
-    if (!(held && node && words)) {
-      return;
-    }
-    return keepFloor(
-      held,
-      (sizes) => {
-        sizes.observe(node);
-        sizes.observe(words);
-        sizes.observeChildren(words);
-      },
-      () => FLOORS.note(node) ?? 0
-    );
-  });
+  // Its least, its title, a fault, and its first lines (stack-floors.ts
+  // `FLOORS.note`), and where it folds.
+  $effect(() => (hold && card ? keepScroller(hold, card, "note") : undefined));
   let closing = $state(false);
   let refused = $state("");
 
@@ -91,11 +75,18 @@
   ]}
   style:--stack-h={hold?.height}
   style:--stack-floor={hold?.floorLength}
+  style:--stack-fold={hold?.foldLength}
   data-floor-of="note"
   bind:this={card}
   aria-labelledby={titleId}
   data-away-note={note.instanceId}
 >
+  <!-- As tall as its room, which its fold is read against (stack-floors.ts `foldOf`). -->
+  <div
+    data-fold-room
+    aria-hidden="true"
+    class="pointer-events-none invisible absolute top-0 h-recap-room"
+  ></div>
   <!-- Close stands one step in from the card's top and trailing edges alike,
        the title on its centre line, matching the other composer cards. -->
   <header
@@ -126,7 +117,6 @@
        transcript's own scroller; `kit-edge-fade-block` signals overflow, a
        step long (`fade-len-2`). -->
   <div
-    bind:this={scroller}
     data-floor="scroller"
     class="kit-edge-fade-block fade-len-2 no-scrollbar min-h-0 flex-auto overflow-y-auto touch-pan-y px-inset pt-inside fold-room-inset"
   >

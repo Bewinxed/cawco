@@ -2344,9 +2344,11 @@
    its least (`--stack-floor`, which it measures) and the room its stack
    gives it (`--stack-room`, StackCard's body), else as tall as it lays
    out, up to its own cap where it has one, the spacing token named:
-   `stack-held-ask-room`, `stack-held-recap-room`. Clamped here, so the
+   `stack-held-ask-room`, `stack-held-recap-room`, and one that scrolls
+   down to its last whole line in that cap (`--stack-fold`, which it
+   measures: stack-floors.ts `foldOf`). Clamped here, so the
    first paint (first-measure.ts) and the page draw it alike from the same
-   three lengths; with no height of the person's, `--stack-held` is invalid
+   lengths; with no height of the person's, `--stack-held` is invalid
    (design.css @property) and the card's own height stands. */
 @utility stack-held {
   --stack-held: max(
@@ -2361,7 +2363,10 @@
     min(var(--stack-h), var(--stack-room))
   );
   block-size: var(--stack-held, auto);
-  max-block-size: var(--stack-held, --value(--spacing-*));
+  max-block-size: var(
+    --stack-held,
+    min(var(--stack-fold, 100cqb), --value(--spacing-*))
+  );
 }
 
 /* An ask over the composer that has something to read before its answer

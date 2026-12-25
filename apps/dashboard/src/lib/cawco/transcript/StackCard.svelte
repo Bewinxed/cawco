@@ -160,6 +160,15 @@
     get floorLength() {
       return entry.floor > 0 ? `${entry.floor}px` : undefined;
     },
+    get fold() {
+      return entry.fold;
+    },
+    set fold(px: number | null) {
+      entry.fold = px;
+    },
+    get foldLength() {
+      return entry.fold === null ? undefined : `${entry.fold}px`;
+    },
     get height() {
       const px = stackSizes.of(entry);
       return px === undefined ? undefined : `${px}px`;
