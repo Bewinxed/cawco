@@ -16,7 +16,11 @@
  * frame's box (preview overlay frames.ts `rectOf`).
  */
 
-import { GENERATION_PARAM, WIDTH_DOCUMENT_PARAM } from "@cawco/core/stage";
+import {
+  GENERATION_PARAM,
+  LIVE_PARAM,
+  WIDTH_DOCUMENT_PARAM,
+} from "@cawco/core/stage";
 import { keepShell } from "./layers";
 import type { FrameEntry, WidthFrame } from "./page";
 
@@ -36,9 +40,10 @@ const BEHIND = "data-behind";
  * Where a width's document is served: the canvas page's own address with
  * `frame=1`, the rest of its address kept, so the stage hands it its
  * states files' graph in packs (link.ts), at the page's own module key,
- * which the page's meta carries.
+ * which the page's meta carries. `live`: the stage's, on a page drawn from
+ * a build, whose own is the build's.
  */
-function frameAddress(): string {
+function frameAddress(live: boolean): string {
   const query = new URLSearchParams(location.search);
   query.set(WIDTH_DOCUMENT_PARAM, "1");
   const generation = document
@@ -46,6 +51,9 @@ function frameAddress(): string {
     ?.getAttribute("content");
   if (generation) {
     query.set(GENERATION_PARAM, generation);
+  }
+  if (live) {
+    query.set(LIVE_PARAM, "1");
   }
   return `${location.pathname}?${query}`;
 }
@@ -62,12 +70,12 @@ function frameAddress(): string {
 export function openFrame(
   holder: Element,
   title: string,
-  behind?: HTMLIFrameElement
+  { behind, live = false }: { behind?: HTMLIFrameElement; live?: boolean } = {}
 ): Promise<WidthFrame> {
   const el = document.createElement("iframe");
   el.className = WIDTH_FRAME;
   el.title = title;
-  el.src = frameAddress();
+  el.src = frameAddress(live);
   if (behind) {
     el.toggleAttribute(BEHIND, true);
     el.style.cssText = behind.style.cssText;

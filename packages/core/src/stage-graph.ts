@@ -503,6 +503,43 @@ export function stageGuidesOf(value: unknown): StageGuides | null {
     : null;
 }
 
+/**
+ * What a design graph drawn from its build draws from, from here on: its
+ * live stage (Tune, or an edit made while its panel is open), or the newest
+ * build the hub holds. The page opens the drawing's document from there
+ * behind the one that stands, brings the state on show up in it and puts it
+ * in its place, then says {@link STAGE_SOURCED}: nothing leaves the screen
+ * for it, and a stage asleep starts meanwhile. A page of a stage's own is
+ * live already, and answers at once.
+ */
+export const STAGE_SOURCE = "cawco:stage-source";
+export interface StageSource {
+  from: "build" | "live";
+}
+
+/** A {@link StageSource} as it crossed the frame; null when it is none. */
+export const stageSourceOf = (value: unknown): StageSource | null =>
+  isRecord(value) && (value.from === "build" || value.from === "live")
+    ? { from: value.from }
+    : null;
+
+/** The drawing stands from what {@link STAGE_SOURCE} asked; `failed`: it doesn't, and what stood stands on. */
+export const STAGE_SOURCED = "cawco:stage-sourced";
+export interface StageSourced extends StageSource {
+  failed?: true;
+}
+
+/** A {@link StageSourced} as it crossed the frame; null when it is none. */
+export const stageSourcedOf = (value: unknown): StageSourced | null => {
+  const source = stageSourceOf(value);
+  return (
+    source && {
+      ...source,
+      ...(isRecord(value) && value.failed === true ? { failed: true } : {}),
+    }
+  );
+};
+
 /** A box of a drawing, in its own px: unscaled, from its top-left corner. */
 export interface DrawingBox {
   h: number;

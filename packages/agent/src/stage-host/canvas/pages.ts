@@ -54,12 +54,15 @@ import {
   STAGE_REACHED,
   STAGE_ROOM,
   STAGE_SCROLLED,
+  STAGE_SOURCE,
+  STAGE_SOURCED,
   type StageLaid,
   type StageReach,
   type StageReached,
   stageLoadOf,
   stageReachOf,
   stageRoomOf,
+  stageSourceOf,
 } from "@cawco/core/stage-graph";
 import { groundOfPage } from "./ground";
 import { personScroll } from "./person-scroll";
@@ -70,8 +73,8 @@ const PAGE_STORY = "Page";
 const GUTTER = 16;
 
 const { files, spec } = canvasOf(location.pathname + location.search);
-/** The page is the hub's (hub graph-host.ts), over the design's build, with no stage behind it. */
-const built = document.getElementById("cawco-built") !== null;
+/** The page is the hub's (hub graph-host.ts), over the design's build, with no stage behind it; false once it draws from the design's stage ({@link sourced}). */
+let built = document.getElementById("cawco-built") !== null;
 
 /** Each page's name as the graph shows it, by its file: its direction's, else the design's title. */
 const names: Record<string, string | null> = Object.fromEntries(
@@ -128,7 +131,7 @@ for (const sheet of Object.values(said)) {
 
 const holder = document.createElement("div");
 holder.dataset.slot = "design-holder";
-const frame = document.createElement("iframe");
+let frame = document.createElement("iframe");
 frame.title = names[files[0] ?? ""] ?? "";
 holder.append(frame);
 document.body.append(holder);
@@ -415,7 +418,7 @@ const onLoaded: (() => void)[] = [];
  * after an edit it can't swap in, a link the page follows): heard, and
  * drawn in the picked scheme.
  */
-frame.addEventListener("load", () => {
+function stood(): void {
   loaded = true;
   ownRootScheme =
     frame.contentDocument?.documentElement.style.colorScheme || null;
@@ -425,7 +428,59 @@ frame.addEventListener("load", () => {
   for (const done of onLoaded.splice(0)) {
     done();
   }
-});
+}
+frame.addEventListener("load", stood);
+
+/** Page `file`'s address: from the design's build, or its stage's. */
+function addressOf(file: string): string {
+  const at = new URL(`../${file}`, location.href);
+  if (built) {
+    at.searchParams.set(BUILT_PARAM, "1");
+  }
+  return at.href;
+}
+
+/**
+ * The page drawn from the design's live stage, or its newest build, from
+ * here on (core `STAGE_SOURCE`): loaded in a frame of its own behind the one
+ * that stands, laid out as that is, and put in its place once it has. A
+ * stage's own page is live already.
+ */
+async function sourced(from: "build" | "live"): Promise<void> {
+  if (from === "live" ? !built : shown === null) {
+    return;
+  }
+  const was = built;
+  built = from === "build";
+  const file = shown;
+  if (file === null) {
+    return;
+  }
+  const next = document.createElement("iframe");
+  next.title = frame.title;
+  next.style.cssText = `${frame.style.cssText};position:absolute;visibility:hidden`;
+  next.src = addressOf(file);
+  await new Promise((done) => {
+    next.addEventListener("load", done, { once: true });
+    frame.after(next);
+  });
+  // The hub's own page for a stage that didn't start, or the browser's: no page of the design's.
+  if (from === "live" && !next.contentDocument?.querySelector(STAGE_SERVED)) {
+    next.remove();
+    built = was;
+    throw new Error("the design's stage served no page");
+  }
+  const old = frame;
+  next.addEventListener("load", stood);
+  frame = next;
+  frame.style.position = "";
+  frame.style.visibility = "";
+  old.remove();
+  laid();
+  stood();
+}
+/** What Vite's dev server writes into every page it serves: its client. */
+const STAGE_SERVED = 'script[src*="/@vite/client"]';
 
 /** The frame showing page `file`, loaded: at once when it shows it already. */
 function show(file: string): Promise<void> {
@@ -437,11 +492,7 @@ function show(file: string): Promise<void> {
   frame.title = names[file] ?? "";
   return new Promise((done) => {
     onLoaded.push(done);
-    const at = new URL(`../${file}`, location.href);
-    if (built) {
-      at.searchParams.set(BUILT_PARAM, "1");
-    }
-    frame.src = at.href;
+    frame.src = addressOf(file);
   });
 }
 
@@ -475,6 +526,18 @@ addEventListener(STAGE_REACH, (event) => {
   const asked = stageReachOf(detailOf(event));
   if (asked) {
     detach(reach(asked), "a design's reach");
+  }
+});
+addEventListener(STAGE_SOURCE, (event) => {
+  const asked = stageSourceOf(detailOf(event));
+  if (asked) {
+    sourced(asked.from).then(
+      () => tell(STAGE_SOURCED, asked),
+      (error: unknown) => {
+        console.warn("[cawco] the design's live page didn't come:", error);
+        tell(STAGE_SOURCED, { ...asked, failed: true });
+      }
+    );
   }
 });
 addEventListener(STAGE_LOAD, (event) => {

@@ -200,6 +200,10 @@ function viewAsked(params: URLSearchParams): View {
   };
 }
 
+/** The build document `doc` is of (hub graph-host.ts `graphPage`); undefined for a stage's. */
+export const builtIn = (doc: Document): BootOptions["built"] =>
+  JSON.parse(doc.getElementById("cawco-built")?.textContent ?? "{}").built;
+
 /** Each states file's plan as the stage wrote it into the page; none when the page has no plan. */
 const planOfPage = (): Record<string, SectionPlan> => {
   try {
@@ -576,6 +580,7 @@ const readerMode = (reader: Reader): Mode => ({
   selected: () => undefined,
   shown: (section) => reader.read(section),
   swapped: (section) => reader.read(section),
+  sourced: () => Promise.resolve(),
   threw: () => undefined,
   updated: () => undefined,
 });
@@ -623,7 +628,9 @@ function framePage(
 ): Pick<Served, "page" | "remotion"> {
   const { base, by, files, heard, later, options, quietly, spec, view } =
     shared;
-  const { built, root } = options;
+  const { root } = options;
+  /** The build the page draws from; none on a stage's own page, nor once it draws from its design's stage. */
+  let { built } = options;
   const { mode } = opening;
   const rewrite: Rewrite = { reach: emptyReach(), refused: new Set() };
   const sections: Section[] = files.map((file) => ({
@@ -1007,6 +1014,32 @@ function framePage(
   /** The width's document that stands has had a story mounted in it, and a seeded one last: its modules are no longer as its files write them. */
   let mountedHere = false;
   let seededHere = false;
+  /** The document the next mount stands in, and the build it is of (none: the live stage's), where what the page draws from has moved ({@link sourced}). */
+  let coming: Pick<BootOptions, "built"> & { opened: WidthFrame } | undefined;
+
+  /** What the page draws from moved to its live stage or its newest build (page.ts `Page.sourced`). */
+  async function sourced(from: "build" | "live"): Promise<void> {
+    const was = (await ready) && frame;
+    if (!was || (from === "live" && !built)) {
+      return;
+    }
+    const opened = await openFrame(holder, title, {
+      behind: was.el,
+      live: from === "live",
+    });
+    if (from === "live" && !opened.entry.live) {
+      opened.el.remove();
+      throw new Error("[cawco] the design's stage served no live document");
+    }
+    // One asked before and not shown yet gives way to this.
+    coming?.opened.el.remove();
+    coming = {
+      opened,
+      built: from === "live" ? undefined : builtIn(opened.doc),
+    };
+    await mode()?.sourced();
+  }
+
   /**
    * A build's story made ready in a document of its own: a seeded story
    * writes into the modules it imports, which one document holds once, so
@@ -1024,12 +1057,20 @@ function framePage(
     const spent = seededHere || (seeded && mountedHere);
     mountedHere = true;
     seededHere = seeded;
-    if (!(built && was && spent)) {
+    const next = coming;
+    if (!(was && (next || (built && spent)))) {
       return;
     }
-    const opened = await openFrame(holder, title, was.el);
+    coming = undefined;
+    const opened =
+      next?.opened ?? (await openFrame(holder, title, { behind: was.el }));
     preview = await opened.entry.shared();
     section.mod = namedOnly(await opened.entry.load(section.file));
+    if (next) {
+      ({ built } = next);
+      await ownMade(section, undefined, opened);
+      quietly(said(section));
+    }
     return {
       take: () => {
         pageGround = null;
@@ -1333,10 +1374,11 @@ function framePage(
    */
   async function ownMade(
     section: Section,
-    asked?: Promise<OwnAsked>
+    asked?: Promise<OwnAsked>,
+    on: WidthFrame | null = frame
   ): Promise<void> {
-    const live = frame?.entry.live;
-    if (!(frame && live)) {
+    const live = on?.entry.live;
+    if (!(on && live)) {
       return;
     }
     const was = section.own;
@@ -1347,7 +1389,7 @@ function framePage(
             answer: asked ?? ownAnswerOf(section.file),
             pageModule: live.pageModule,
             runnerModule: live.moduleRunner,
-            win: frame.win,
+            win: on.win,
           })
         : null) ?? undefined;
     await was?.close();
@@ -1757,6 +1799,7 @@ function framePage(
     serve: () => undefined,
     sizeBody,
     sizeFrame,
+    sourced,
     threwNow: () => [...thrown.values()],
     widthOf,
   };

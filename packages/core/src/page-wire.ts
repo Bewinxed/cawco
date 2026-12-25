@@ -57,6 +57,8 @@ import {
   STAGE_RING,
   STAGE_ROOM,
   STAGE_SCROLLED,
+  STAGE_SOURCE,
+  STAGE_SOURCED,
   STAGE_SEEK,
   STAGE_TIME,
   type StageCompare,
@@ -77,6 +79,8 @@ import {
   type StageRing,
   type StageRoom,
   type StageScrolled,
+  type StageSource,
+  type StageSourced,
   type StageSeek,
   type StageTime,
 } from "./stage-graph";
@@ -224,6 +228,7 @@ export interface PageSaysBodies {
   [STAGE_LAID]: StageLaid;
   [STAGE_REACHED]: StageReached;
   [STAGE_SCROLLED]: StageScrolled;
+  [STAGE_SOURCED]: StageSourced;
   [STAGE_TIME]: StageTime;
   /** The design's story answered its pick: `value`, as its directions name it. */
   [STORY_ANSWER]: { value: string };
@@ -278,6 +283,7 @@ export interface FrameSaysBodies {
   [STAGE_COMPARE]: StageCompare;
   [STAGE_DIALS]: StageDials;
   [STAGE_GUIDES]: StageGuides;
+  [STAGE_SOURCE]: StageSource;
   [STAGE_LET_GO]: StageLetGo;
   [STAGE_LOAD]: StageLoad;
   [STAGE_PAUSE]: StagePause;

@@ -6,6 +6,7 @@
    * sections on recessed matte wells, and a sticky footer that appears only
    * when changes wait or a keep has spoken.
    */
+  import { commonWords } from "@cawco/core/words/common";
   import { tuneFaceWords } from "@cawco/core/words/tune";
   import { MediaQuery } from "svelte/reactivity";
   import { Alert, AlertTitle } from "#lib/components/ui/alert/index.js";
@@ -24,7 +25,17 @@
   import TuneScope from "./TuneScope.svelte";
   import type { TuneSession } from "./tune-session.svelte";
 
-  let { session }: { session: TuneSession } = $props();
+  let {
+    session,
+    starting = null,
+    onretry,
+  }: {
+    session: TuneSession;
+    /** The design's stage is on its way, or didn't come: nothing can be chosen yet. Null once it stands. */
+    starting?: "failed" | "starting" | null;
+    /** Tried again, where it didn't come. */
+    onretry?: () => void;
+  } = $props();
   const element = $derived(session.element);
   /** A finger chooses on the drawing, with no mouse to click. */
   const coarse = new MediaQuery("pointer: coarse");
@@ -126,11 +137,33 @@
             "flex size-control-md items-center justify-center rounded-pill text-tx-2",
         })}
       >
-        <IconTune class="size-icon-16" />
+        {#if starting === "starting"}
+          <Spinner box="small" tone="muted" />
+        {:else}
+          <IconTune class="size-icon-16" />
+        {/if}
       </span>
-      <p class="m-0 max-w-48 type-meta text-tx-2 text-pretty">
-        {coarse.current ? tuneFaceWords.emptyTap : tuneFaceWords.emptyClick}
+      <!-- Two lines tall from the first, as the pick's words stand, so the card keeps its height as they come. -->
+      <p
+        class="m-0 min-h-[2lh] max-w-48 type-meta text-tx-2 text-pretty"
+        role="status"
+      >
+        {#if starting === "starting"}
+          {tuneFaceWords.starting}
+        {:else if starting === "failed"}
+          {tuneFaceWords.notStarted}
+        {:else}
+          {coarse.current ? tuneFaceWords.emptyTap : tuneFaceWords.emptyClick}
+        {/if}
       </p>
+      {#if starting === "failed"}
+        <Button
+          label={commonWords.tryAgain}
+          onclick={onretry}
+          size="sm"
+          variant="neutral"
+        />
+      {/if}
     </div>
   {/if}
 

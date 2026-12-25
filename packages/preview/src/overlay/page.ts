@@ -71,11 +71,14 @@ import {
   STAGE_RING,
   STAGE_ROOM,
   STAGE_SCROLLED,
+  STAGE_SOURCE,
+  STAGE_SOURCED,
   STAGE_SEEK,
   STAGE_TIME,
   stageCompareOf,
   stageDialsOf,
   stageGuidesOf,
+  stageSourceOf,
   stageLetGoOf,
   stageLoadOf,
   stagePauseOf,
@@ -2958,6 +2961,7 @@ function stageAsks(): Record<string, (message: HostMessage) => void> {
     [STAGE_RING]: stageRingOf,
     [STAGE_LOAD]: stageLoadOf,
     [STAGE_GUIDES]: stageGuidesOf,
+    [STAGE_SOURCE]: stageSourceOf,
   };
   return Object.fromEntries(
     Object.entries(readers).map(([type, read]) => [
@@ -3429,6 +3433,7 @@ for (const type of [
   STAGE_REACHED,
   STAGE_LAID,
   STAGE_SCROLLED,
+  STAGE_SOURCED,
   STAGE_FAULT,
   STAGE_DIFFERENCES,
   STAGE_TIME,
