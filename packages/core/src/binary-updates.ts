@@ -144,6 +144,16 @@ export const TOOL_CALL_KEY_HEADER = "idempotency-key";
 export const TOOL_CALL_AGAIN_HEADER = "cawco-call-again";
 
 /**
+ * Beside {@link TOOL_CALL_KEY_HEADER}: whether this is the first time the
+ * call goes to the hub, or it went before with no answer. A hub that may not
+ * know every key it took (an update undone, its keys not read) takes a key it
+ * does not hold as a new call only on `first` (hub tool-call-keys.ts); a
+ * gateway from before this header sends none, which says neither.
+ */
+export const TOOL_CALL_SENT_HEADER = "cawco-call-sent";
+export type ToolCallSent = "again" | "first";
+
+/**
  * The CawCo tools a restart can cut without losing work: the hub stores the
  * call before it runs and finishes it after a restart. `finish_item` stores
  * its submission and `landingSince` before its landing starts,

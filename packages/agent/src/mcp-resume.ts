@@ -170,7 +170,9 @@ export const pruneHeldCalls = async (): Promise<void> => {
 /**
  * Whether `call` may run when the hub does not know its key: so soon after
  * it was made, a key the hub does not hold is one it never took
- * ({@link KEY_KEPT_MS}). Later, it may be one the hub answered and forgot.
+ * ({@link KEY_KEPT_MS}), and a hub that can't be sure of that answers so
+ * itself (core `TOOL_CALL_SENT_HEADER`). Later, it may be one the hub
+ * answered and forgot.
  */
 export const mayRunAnew = (call: HeldCall): boolean =>
   Date.now() - call.at < KEY_KEPT_MS;
