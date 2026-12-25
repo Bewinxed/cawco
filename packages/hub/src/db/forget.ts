@@ -339,8 +339,8 @@ const add = (counts: Counts, table: string, by = 1): void => {
   }
 };
 
-/** Where a forget starts: each table's rows it deletes by name, besides what cascades from them. */
-interface Root {
+/** Where a walk starts: each table's rows a forget deletes by name, or a trial's sessions leave (undone-trial.ts), besides what cascades from them. */
+export interface Root {
   /** How the rows go; the default deletes what `where` picks. */
   drop?: (tx: Tx) => void;
   table: string;
@@ -728,6 +728,64 @@ export const heldRowsAt = (
     });
     return recordOf(tx, walk(tx, roots)).tables;
   });
+
+/** Every row of `db` that `roots` pick, and every row a cascade from them reaches, as a record keeps them, nothing deleted. */
+export const rowsUnder = (
+  db: BunSQLiteDatabase,
+  roots: Root[]
+): ProjectRows["tables"] =>
+  db.transaction((tx) => recordOf(tx, walk(tx, roots)).tables);
+
+/** `rows` put back as a restore puts a project's: each row not held back, and what was held back, with why. */
+export const putRowsBack = (
+  tx: Tx,
+  rows: ProjectRows["tables"],
+  tables: SchemaTables
+): Omit<RowsPut, "migrations"> => {
+  const kept: ProjectRows = { tables: rows, unlinked: [] };
+  const edges = edgesOf(tx);
+  const staged = stage(kept, tables);
+  holdDependents(staged, edges);
+  return putRows(tx, kept, staged, edges);
+};
+
+/**
+ * The row of `table` in `rows` that `which` picks, put in with every value of
+ * it that reads, each other left to its column's default: whether it went in.
+ */
+export const putReadable = (
+  tx: Tx,
+  rows: ProjectRows["tables"],
+  table: SQLiteTable,
+  which: (cells: Record<string, Cell>) => boolean
+): boolean => {
+  const kept = rows.find((one) => one.table === getTableName(table));
+  const cells = kept?.rows
+    .map((row) =>
+      Object.fromEntries(kept.columns.map((column, at) => [column, row[at]]))
+    )
+    .find(which);
+  if (!cells) {
+    return false;
+  }
+  const readable: Record<string, Cell> = { ...cells };
+  for (;;) {
+    const read = insertValues(table, readable);
+    if ("held" in read) {
+      if (read.held.kind !== "shape") {
+        return false;
+      }
+      delete readable[read.held.column];
+      continue;
+    }
+    try {
+      return inserting(tx)(table, read.values) !== undefined;
+    } catch {
+      // A value it can't do without (its machine, its harness) didn't read.
+      return false;
+    }
+  }
+};
 
 /** Every table the schema declares, by its SQL name. */
 export type SchemaTables = ReadonlyMap<string, SQLiteTable>;

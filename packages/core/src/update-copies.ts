@@ -53,6 +53,10 @@ export const updaterFiles = (
   });
 };
 
+/** Where a rollback of `version` moves the database the trial left, beside the hub's own. */
+export const movedAside = (db: string, version: string): string =>
+  `${db}.migrated-${version}`;
+
 /** The newest copy the update helper took before an update beside `db`, by its time; `undefined` when there is none. */
 export const copyBeforeUpdate = (db: string): string | undefined =>
   updaterFiles(db, "pre")
