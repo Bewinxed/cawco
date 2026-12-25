@@ -442,8 +442,8 @@ export const attributeName = (attribute: Node): string =>
 
 /** One place a class stands written. */
 export interface Hit {
-  /** It stands in an `@apply`'s list: its literal is the `@apply`, up to its `;`. */
-  applied?: boolean;
+  /** Where it stands in an `@apply`'s list, its literal the `@apply`, up to its `;`: the span of the block that holds that. */
+  applied?: { end: number; start: number };
   /** The literal's classes. */
   classes: string[];
   /** It applies under a condition: an element of its line may not have it. */
