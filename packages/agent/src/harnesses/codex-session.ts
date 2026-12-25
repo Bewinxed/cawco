@@ -19,6 +19,7 @@
 import { stat } from "node:fs/promises";
 import { isGone } from "@cawco/core/absent";
 import { providerFault } from "@cawco/core/accounts";
+import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
 import { FULL_SEND_ANSWER } from "@cawco/core/asks";
 import type { RestartHold } from "@cawco/core/binary-updates";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
@@ -42,6 +43,7 @@ import { makeLock } from "@cawco/core/keyed-lock";
 import { outputTail } from "@cawco/core/output-tail";
 import { mcpGatewayPort } from "@cawco/core/ports";
 import type { SpawnPayload } from "@cawco/core/protocol";
+import { isUserAnswers } from "@cawco/core/question";
 import { conversationGone } from "@cawco/core/relaunch";
 import {
   CONTROL_CONTEXT_USAGE,
@@ -69,6 +71,7 @@ import {
   PROVIDER_RETRY,
   type SentMessage,
   type SlashCommand,
+  type UserQuestion,
 } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
 import { withSkillMarkers } from "@cawco/core/skill-words";
@@ -76,6 +79,7 @@ import type { StandingGrant } from "@cawco/core/standing-grants";
 import { MINUTE_MS } from "@cawco/core/time";
 import { withPastedText } from "@cawco/core/transcript-rules";
 import { pricedRequest } from "@cawco/core/usage/pricing";
+import { codexWords } from "@cawco/core/words/codex";
 import { deniedToolWords } from "@cawco/core/words/denied-tools";
 import { workWords } from "@cawco/core/words/work";
 import { Deferred, Exit, Option, Schema } from "effect";
@@ -110,6 +114,7 @@ import {
   takeLine,
 } from "../started-mcp";
 import { linesLost } from "../take-back";
+import { answeredForm, type CodexForm, formOf } from "./codex-form";
 import {
   callId,
   codexCommandsOf,
@@ -313,17 +318,18 @@ const asksOnlyLeave = (params: V2.McpServerElicitationRequestParams): boolean =>
   (params.mode === "form" &&
     Object.keys(params.requestedSchema.properties).length === 0);
 
-/** What Codex is answered for `ask`, which the person settled with `result`: remembered only where its card said so. */
+/** What Codex is answered for `ask`, which the person settled with `result`: remembered only where its card said so; a server's form, with the `content` they filled in. */
 const answerOf = (
   { grants, kind }: Pick<ParkedAsk, "grants" | "kind">,
-  result: PermissionResult
+  result: PermissionResult,
+  content: Record<string, JsonValue> | null = null
 ) => {
   const allow = result.behavior === "allow";
   const remember = allow && result.remember === true && grants.length > 0;
   if (kind === "mcp") {
     return {
       action: allow ? "accept" : "decline",
-      content: null,
+      content: allow ? content : null,
       _meta: remember ? { persist: PERSIST_SESSION } : null,
     };
   }
@@ -339,6 +345,9 @@ const answerOf = (
  * have such an ask open, or ended, as an update brings this build's agent.
  */
 const formerAskId = (rpcId: number | string): string => `codex-${rpcId}`;
+
+/** Between a form's ask id and what tells one asking of it from the next, when the person's answers did not fit it. */
+const AGAIN = "-again-";
 
 /**
  * What an agent that takes a session back reads again of its app-server's
@@ -356,6 +365,8 @@ interface Recall {
 
 /** One of Codex's asks, parked with the hub. */
 interface ParkedAsk {
+  /** The MCP server's form it asks, whose answers go back with an approval. */
+  readonly form?: CodexForm;
   /** What an "Always allow" has Codex remember; none where it can't. */
   readonly grants: readonly StandingGrant[];
   readonly kind: "command" | "file" | "mcp";
@@ -1467,7 +1478,7 @@ class CodexSession implements HarnessSession {
    */
   #asked(message: CodexServerRequest): void {
     const requestId = this.#askId(message.id);
-    if (this.#asks.has(requestId)) {
+    if (this.#parkedAs(message.id) !== undefined) {
       // Asked again by `thread/resume` while it is parked: the one parked stands.
       return;
     }
@@ -1522,10 +1533,18 @@ class CodexSession implements HarnessSession {
     asked: Omit<
       Parameters<HarnessContext["permission"]>[0],
       "grants" | "requestId"
-    >
+    >,
+    form?: CodexForm
   ): void {
     const grants = threadId === this.sessionId ? offered : [];
-    this.#asks.set(requestId, { grants, kind, rpcId, threadId, turnId });
+    this.#asks.set(requestId, {
+      grants,
+      kind,
+      rpcId,
+      threadId,
+      turnId,
+      ...(form ? { form } : {}),
+    });
     this.#ctx.permission({
       requestId,
       ...asked,
@@ -1578,10 +1597,82 @@ class CodexSession implements HarnessSession {
         .catch(() => undefined);
       return;
     }
+    if (params.mode === "openai/userVerification") {
+      this.#declineForm(rpcId, params, codexWords.form.verification);
+      return;
+    }
+    if (params.mode !== "url" && !asksOnlyLeave(params)) {
+      const read = formOf(
+        params.serverName,
+        params.message,
+        params.requestedSchema
+      );
+      if ("unshown" in read) {
+        this.#declineForm(rpcId, params, read.unshown);
+      } else {
+        const { form } = read;
+        this.#askForm(
+          requestId,
+          { ...params, form, rpcId },
+          form.fields.map(({ question }) => question)
+        );
+      }
+      return;
+    }
     this.#park(requestId, "mcp", rpcId, params, mcpGrants(params), {
       toolName: `mcp__${params.serverName}`,
-      input: { message: "message" in params ? params.message : params.title },
+      input: {
+        message: params.message,
+        ...(params.mode === "url" ? { url: params.url } : {}),
+      },
     });
+  }
+
+  /** An MCP server's form put to the person on the question card. */
+  #askForm(
+    requestId: string,
+    {
+      form,
+      rpcId,
+      threadId,
+      turnId,
+    }: Pick<ParkedAsk, "rpcId" | "threadId" | "turnId"> & { form: CodexForm },
+    questions: UserQuestion[]
+  ): void {
+    this.#park(
+      requestId,
+      "mcp",
+      rpcId,
+      { threadId, turnId },
+      [],
+      {
+        toolName: ASK_USER_QUESTION,
+        input: { questions },
+        requestKind: "question",
+      },
+      form
+    );
+  }
+
+  /** A form no card can show, declined, its turn told why. */
+  #declineForm(
+    rpcId: number | string,
+    {
+      serverName,
+      threadId,
+      turnId,
+    }: Pick<
+      V2.McpServerElicitationRequestParams,
+      "serverName" | "threadId" | "turnId"
+    >,
+    why: string
+  ): void {
+    const words = codexWords.form.notShown(serverName, why);
+    console.info(`[codex] ${this.#ctx.instanceId}: ${words}`);
+    this.#declineSaying(
+      { grants: [], kind: "mcp", rpcId, threadId, turnId },
+      words
+    );
   }
 
   /**
@@ -1593,16 +1684,26 @@ class CodexSession implements HarnessSession {
    */
   #askId(rpcId: number | string): string {
     const former = formerAskId(rpcId);
-    return this.#ctx.parkedAsks?.includes(former)
+    const id = `${this.#askPrefix}${rpcId}`;
+    const held = this.#ctx.parkedAsks;
+    return held?.includes(former)
       ? former
-      : `${this.#askPrefix}${rpcId}`;
+      : // A form asked again of the person goes by the id it was asked again under.
+        (held?.findLast((one) => one.startsWith(`${id}${AGAIN}`)) ?? id);
+  }
+
+  /** The id Codex's ask `rpcId` is parked under, if it is. */
+  #parkedAs(rpcId: number | string): string | undefined {
+    return [...this.#asks].find(([, ask]) => ask.rpcId === rpcId)?.[0];
   }
 
   /** Codex took its ask `rpcId` back, or it was answered: one still parked is said cancelled. */
   #resolvedElsewhere(rpcId: number | string): void {
     const requestId = this.#askId(rpcId);
-    if (this.#asks.delete(requestId)) {
-      this.#ctx.permissionResolved?.(requestId, "cancelled");
+    const parked = this.#parkedAs(rpcId);
+    if (parked !== undefined) {
+      this.#asks.delete(parked);
+      this.#ctx.permissionResolved?.(parked, "cancelled");
     }
     if (this.#recall?.asks.delete(rpcId) && !this.#heard()) {
       // It ended with no agent there to say so.
@@ -1617,7 +1718,24 @@ class CodexSession implements HarnessSession {
       return;
     }
     this.#asks.delete(requestId);
-    const answer = answerOf(ask, result);
+    let content: Record<string, JsonValue> | null = null;
+    if (ask.form && result.behavior === "allow") {
+      const { form } = ask;
+      const sent = isRecord(result.updatedInput)
+        ? result.updatedInput.answers
+        : undefined;
+      const read = answeredForm(form, isUserAnswers(sent) ? sent : {});
+      if ("again" in read) {
+        this.#askForm(
+          `${this.#askId(ask.rpcId).split(AGAIN)[0]}${AGAIN}${crypto.randomUUID()}`,
+          { ...ask, form },
+          read.again
+        );
+        return;
+      }
+      ({ content } = read);
+    }
+    const answer = answerOf(ask, result, content);
     this.#peer
       .answer(ask.rpcId, answer)
       .catch((error: unknown) =>
@@ -1640,17 +1758,22 @@ class CodexSession implements HarnessSession {
       return;
     }
     this.#asks.delete(requestId);
+    this.#declineSaying(ask, message);
+  }
+
+  /** `ask` declined, its turn told `message` first. */
+  #declineSaying(ask: ParkedAsk, message: string): void {
     const declined = answerOf(ask, { behavior: "deny", message });
     this.#steerWords(ask, message)
       .catch((error: unknown) =>
         console.warn(
-          `[codex] ${this.#ctx.instanceId}: its turn isn't told why ask ${requestId} was taken back: ${error instanceof Error ? error.message : String(error)}`
+          `[codex] ${this.#ctx.instanceId}: its turn isn't told why ask ${ask.rpcId} was declined: ${error instanceof Error ? error.message : String(error)}`
         )
       )
       .then(() => this.#peer.answer(ask.rpcId, declined))
       .catch((error: unknown) =>
         console.warn(
-          `[codex] ${this.#ctx.instanceId}: taking back ask ${requestId} failed: ${error instanceof Error ? error.message : String(error)}`
+          `[codex] ${this.#ctx.instanceId}: declining ask ${ask.rpcId} failed: ${error instanceof Error ? error.message : String(error)}`
         )
       );
   }
