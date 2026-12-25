@@ -5322,7 +5322,7 @@ export class SessionSupervisor {
     ).then(() => undefined);
   }
 
-  /** {@link CONTROL_OWN_FOLDER_RETIRE} (own-folders.ts `retire`). */
+  /** {@link CONTROL_OWN_FOLDER_REST} and {@link CONTROL_OWN_FOLDER_RETIRE} (own-folders.ts `retire`). */
   retireOwnFolder(asked: OwnFolderRetire): Promise<OwnFolderRetired> {
     return this.#ownFolders.retire(asked);
   }

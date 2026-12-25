@@ -161,6 +161,7 @@ const OutputsCarryAsk = object({
   id: pipe(text, regex(HUB_ID, controlWords.notWorkspace)),
   paths: array(text),
 });
+const OwnFolderRest = object({ path: absolute, root: absolute });
 const OwnFolderRetire = object({
   discard: optional(pipe(text, regex(HUB_ID, controlWords.notWorkspace))),
   over: optional(literal(true)),
@@ -562,6 +563,7 @@ const SCHEMAS = {
   hostScratchRemove: tuple([HostScratchAsk]),
   outputRead: tuple([OutputNamed]),
   outputsCarry: tuple([OutputsCarryAsk]),
+  ownFolderRest: tuple([OwnFolderRest]),
   ownFolderRetire: tuple([OwnFolderRetire]),
   ownFoldersPoint: tuple([
     array(object({ from: optional(text), path: absolute, root: absolute })),

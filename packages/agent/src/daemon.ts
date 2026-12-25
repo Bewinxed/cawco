@@ -199,6 +199,7 @@ import {
   CONTROL_INPUTS_WRITE,
   CONTROL_OUTPUT_READ,
   CONTROL_OUTPUTS_CARRY,
+  CONTROL_OWN_FOLDER_REST,
   CONTROL_OWN_FOLDER_RETIRE,
   CONTROL_OWN_FOLDERS_POINT,
   CONTROL_PLACE_PUSH,
@@ -3706,6 +3707,9 @@ const startDaemon = (rediscover = false) =>
     );
     // A session's own folder at rest, holding nothing: removed, and cut
     // again as its session next starts (own-folders.ts).
+    supervisor.declareControl(CONTROL_OWN_FOLDER_REST, (asked) =>
+      supervisor.retireOwnFolder(asked)
+    );
     supervisor.declareControl(CONTROL_OWN_FOLDER_RETIRE, (asked) =>
       supervisor.retireOwnFolder(asked)
     );

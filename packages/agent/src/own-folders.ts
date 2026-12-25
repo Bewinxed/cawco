@@ -1718,7 +1718,7 @@ export class OwnFolders {
   }
 
   /**
-   * {@link CONTROL_OWN_FOLDER_RETIRE}: the folder at `path` removed in its
+   * {@link CONTROL_OWN_FOLDER_REST} and {@link CONTROL_OWN_FOLDER_RETIRE}: the folder at `path` removed in its
    * turn, unless a session here runs in it or anything in it is not
    * accounted for (folder-inventory.ts). A launch after an agent that ended
    * at any step makes it whole again ({@link #stands}), and asked again, a

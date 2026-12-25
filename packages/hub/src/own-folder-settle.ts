@@ -9,9 +9,9 @@
  * the same events (its session asleep or ended) and the same sweep. Work in
  * it keeps it for its session, which comes back to it: nobody is asked.
  *
- * At rest a folder retires on a Linux machine alone for now ({@link
- * createOwnFolderSettle} `settle` says why); a delete and a discard read the
- * same inventory on every machine.
+ * At rest a folder retires on Linux and macOS, on a machine whose agent has
+ * the control for it (core `CONTROL_OWN_FOLDER_REST`); a delete and a
+ * discard read the same inventory on every machine.
  *
  * The folder a deleted session leaves behind is filed as a workspace of that
  * session's name (schema.ts `workspaces.sessionName`), and workspaces.ts
@@ -20,11 +20,13 @@
  */
 import { makeJoin } from "@cawco/core/effect/join";
 import { machinePlatform } from "@cawco/core/fleet";
+import { knowsNotControl } from "@cawco/core/session/controls";
 import { shortSha } from "@cawco/core/short-id";
 import { MINUTE_MS } from "@cawco/core/time";
 import { workWords } from "@cawco/core/words/work";
 import { holdingWords } from "@cawco/core/words/workspace-holding";
 import {
+  CONTROL_OWN_FOLDER_REST,
   CONTROL_OWN_FOLDER_RETIRE,
   type OwnFolderRetired,
   type WorkspaceArchived,
@@ -157,6 +159,15 @@ export const createOwnFolderSettle = ({
     return { kind: "failed", reason };
   };
 
+  /** Folder `own`'s machine did not do what it was asked: its agent is from before {@link CONTROL_OWN_FOLDER_REST}, so the folder stays until that is updated, or it {@link failed}. */
+  const refused = (own: OwnFolderRow, error: unknown): FolderSettled => {
+    if (knowsNotControl(error, CONTROL_OWN_FOLDER_REST)) {
+      tries.stayed(keyOf(own.machineId, own.folder.path));
+      return { kind: "deferred", hold: "its machine runs an older CawCo" };
+    }
+    return failed(own, error instanceof Error ? error.message : String(error));
+  };
+
   /** What the machine answered of folder `own`, kept: retired where it stood, or why it stays. */
   const answered = (
     own: OwnFolderRow,
@@ -197,25 +208,22 @@ export const createOwnFolderSettle = ({
       keyOf(machineId, path),
       Effect.suspend((): Effect.Effect<FolderSettled> => {
         const machine = db.machineFactsOf(machineId);
-        // On Linux alone, until the same cases have run on a Mac: which
-        // programs use a folder is read there without `/proc`, two names are
-        // exchanged by another call, and APFS takes names without regard to
-        // case. A machine the hub knows no platform of keeps its folders too.
+        // Where an agent can read which programs use a folder: Linux and
+        // macOS. A machine the hub knows no platform of keeps its folders.
+        const platform = machine && machinePlatform(machine);
         const hold =
-          machine && machinePlatform(machine) === "linux"
+          platform === "linux" || platform === "darwin"
             ? holdOf(machineId, path, dir)
-            : "an idle session's folder retires on Linux alone for now";
+            : "an idle session's folder retires on Linux and macOS alone";
         if (hold) {
           return Effect.succeed({ kind: "deferred", hold });
         }
         return Effect.tryPromise({
-          try: () =>
-            call(machineId, CONTROL_OWN_FOLDER_RETIRE, [{ path, root }]),
-          catch: (error) =>
-            error instanceof Error ? error.message : String(error),
+          try: () => call(machineId, CONTROL_OWN_FOLDER_REST, [{ path, root }]),
+          catch: (error) => error,
         }).pipe(
           Effect.match({
-            onFailure: (reason) => failed(own, reason),
+            onFailure: (error) => refused(own, error),
             onSuccess: (answer) => answered(own, answer),
           })
         );
