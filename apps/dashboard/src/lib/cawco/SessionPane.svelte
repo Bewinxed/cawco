@@ -51,6 +51,7 @@
   import { presenceDocked } from "#lib/cawco/presence.js";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
   import { crossIn, crossOut, crossOutWith } from "#lib/platform/arrives.js";
@@ -86,7 +87,7 @@
   import { minimizedAsks } from "./minimized-asks.svelte";
   import MoveWait from "./move/MoveWait.svelte";
   import { moveOf } from "./move.svelte";
-  import { paneSaid } from "./pane-said.svelte";
+  import { notCaughtUp, paneSaid } from "./pane-said.svelte";
   import CardPiece from "./parked/CardPiece.svelte";
   import { followPiece } from "./parked/card-media";
   import { ParkedQueue, provideParked } from "./parked/parked-queue.svelte";
@@ -167,6 +168,7 @@
   } from "./tasks/beside.svelte";
   import { provideBeside } from "./tasks/beside-here";
   import TaskPane from "./tasks/TaskPane.svelte";
+  import Behind from "./transcript/Behind.svelte";
   import Composer from "./transcript/Composer.svelte";
   import ConnectCard from "./transcript/ConnectCard.svelte";
   import {
@@ -2180,6 +2182,8 @@
    * holds, and comes back once it can.
    */
   const said = $derived(paneSaid(session ?? undefined));
+  /** The rows could not be caught up, where no composer stands to say so. */
+  const unsaidBehind = $derived(writable ? null : notCaughtUp(session));
   const wave = new DistortionWave(() => ({
     // The pane's own state says a machine away where no transcript stands.
     out: (said?.lost ?? false) && fault?.reason !== "offline",
@@ -2195,7 +2199,7 @@
    * composer standing over it: the composer's rows as last drawn over this
    * conversation (Composer's `rows`: its panel with a minimized question's
    * bar, a longer draft and its attachments), and the tray row while something stands in it (`trayStands`;
-   * app.css `--tray-row`). Kept from the one-line box alone (`--composer-panel`),
+   * design.css `folds-tray-room`). Kept from the one-line box alone (`--composer-panel`),
    * the transcript's last rows scrolled under the question's bar and the
    * tray's chips (the owner's phone, 2026-12-04). An empty row's room kept
    * was a blank band under the last row (42px), as the
@@ -2230,10 +2234,23 @@
    * rises with the composer, and the last line stays over it.
    */
   const composerRoom = $derived(
-    writable
-      ? `var(--composer-room)${trayStands ? " + var(--tray-row)" : ""}`
-      : "0px"
+    writable ? "var(--composer-room) + var(--tray-room)" : "0px"
   );
+  /**
+   * The tray row's room folds (design.css `folds-tray-room`) with the chip
+   * that comes or goes there while the pane is on screen. One that came or
+   * went while it was away is in its place as the pane is shown.
+   */
+  let trayFolds = $state(false);
+  let wasVisible = false;
+  $effect.pre(() => {
+    track(trayStands);
+    const now = visible;
+    untrack(() => {
+      trayFolds = now && wasVisible;
+      wasVisible = now;
+    });
+  });
   /**
    * Docked, the composer has a place of its own at the pane's foot and the
    * transcript's room ends over it: nothing scrolls under it. The place is
@@ -2579,7 +2596,9 @@
   <div
     data-slot="body"
     data-pane-body={viewId}
-    class="relative flex min-h-0 min-w-0 flex-auto flex-col pb-(--reserved)"
+    class="relative flex min-h-0 min-w-0 flex-auto flex-col pb-(--reserved) folds-tray-room"
+    data-tray-stands={trayStands || undefined}
+    data-tray-folds={trayFolds || undefined}
     data-keyboard-clear
     data-safe-bottom
     style:--composer-clearance={reserved
@@ -2684,6 +2703,14 @@
       {/if}
       <ConnectionWave {wave} />
     </div>
+
+    <!-- Rows that could not be caught up, said under them where no composer
+         stands to say it in its connection row. -->
+    {#if unsaidBehind}
+      <Unfold
+        ><Behind fault={unsaidBehind} onretry={() => reread("retry")} /></Unfold
+      >
+    {/if}
 
     <!-- The group draws the composer (PaneLeaf), on the server too. -->
     {#if continuedTo}

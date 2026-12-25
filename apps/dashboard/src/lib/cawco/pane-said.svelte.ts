@@ -15,6 +15,10 @@
  * the state beside the dot grid's connecting glyph, and the composer's hint
  * says what is sent waits; the hub back plays the wave out again.
  *
+ * The same row says rows that could not be caught up, with the way to try
+ * again, and no wave: the agent hears what is sent. So a hub back from its
+ * update whose read fails is one row changing its words, and moves nothing.
+ *
  * Every screen says a dropped hub once. Where a conversation's tab is in
  * front, the hub's drop, its retries, its update and its return are the
  * wave's and the composer's row's, and the connection band under the bar
@@ -23,16 +27,20 @@
  * a hub this page has never reached and a page on an older wire, on every
  * screen.
  */
+import { detach } from "@cawco/core/detach";
 import { paneSaidWords } from "@cawco/core/words/pane-said";
 import { createSubscriber } from "svelte/reactivity";
 import type { GlyphStatus } from "#lib/components/ui/live-dot/glyph.js";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
 import { connectionCount, connectionStore } from "./hub/socket.svelte";
 import { machineGone, machineName } from "./stores/board.svelte";
-import type { SessionState } from "./stores/sessions.svelte";
+import type { ReadFault, SessionState } from "./stores/sessions.svelte";
+import { readTranscript, waitsForHub } from "./stores/transcript-reads.svelte";
 
 /** What a conversation says of its connection, and its glyph. */
 export interface PaneSaid {
+  /** Asks again for what the words say is missing (the row's Try again); null where there is nothing to ask. */
+  again: (() => void) | null;
   /** The conversation cannot reach its agent now: what is sent waits. */
   lost: boolean;
   /** The glyph beside them (LiveDot), the words carrying its meaning. */
@@ -71,6 +79,7 @@ function hubSaid(): PaneSaid | null {
   const { restart } = connectionStore;
   if (restart) {
     return {
+      again: null,
       words: paneSaidWords.updating,
       status: "loading",
       lost: true,
@@ -79,6 +88,7 @@ function hubSaid(): PaneSaid | null {
   }
   if (hubDown()) {
     return {
+      again: null,
       words: paneSaidWords.reconnecting,
       status: "connecting",
       lost: true,
@@ -89,17 +99,30 @@ function hubSaid(): PaneSaid | null {
 }
 
 /**
- * The hub just back, said for a beat: over a conversation that is as the hub
- * has it now. One whose read failed says that instead, on a line of its own
- * (transcript/Behind.svelte), which takes the room this row gives up.
+ * Why the rows a conversation holds are not caught up: its last read again
+ * failed, or the read before them did (rows that came after it: the person's
+ * own send, its record). Null while they are caught up, with no rows (the
+ * pane says why in their place), and while the connection says it: a machine
+ * away, or a read that waits for the hub.
  */
-function hubBack(session: SessionState | undefined): PaneSaid | null {
-  if (session?.behind) {
+export function notCaughtUp(
+  session: SessionState | null | undefined
+): ReadFault | null {
+  if (!session?.messages.length) {
     return null;
   }
+  const fault = session.behind ?? session.readFault;
+  return fault?.reason === "offline" || waitsForHub(fault, session.loading)
+    ? null
+    : fault;
+}
+
+/** The hub just back, said for a beat. */
+function hubBack(): PaneSaid | null {
   const connected = connectionStore.status === "connected";
   if (connected && backShown) {
     return {
+      again: null,
       words: backUpdated ? paneSaidWords.updated : paneSaidWords.connected,
       status: "done",
       lost: false,
@@ -147,7 +170,8 @@ const watchHub = createSubscriber(() => {
 /**
  * What the conversation says of its connection now: the hub away first (no
  * turn can come while it is), then its machine, by the board's word on it
- * (`machineGone`), then the hub just back. The machine before the hub's
+ * (`machineGone`), then rows that could not be caught up (`notCaughtUp`),
+ * then the hub just back. The machine before the hub's
  * return: a hub back from its restart ahead of its machines leaves the
  * conversation as cut off as it was, and "Updated" said over it brought the
  * wave back only to send it out again. Nothing while all is well.
@@ -162,6 +186,7 @@ export function paneSaid(session: SessionState | undefined): PaneSaid | null {
   switch (machineGone(machineId)) {
     case "reconnecting":
       return {
+        again: null,
         words: paneSaidWords.machineBack(machineName(machineId)),
         status: "connecting",
         lost: true,
@@ -169,12 +194,25 @@ export function paneSaid(session: SessionState | undefined): PaneSaid | null {
       };
     case "offline":
       return {
+        again: null,
         words: paneSaidWords.machineOffline(machineName(machineId)),
         status: "away",
         lost: true,
         waits: false,
       };
     case null:
-      return hubBack(session);
+      return session && notCaughtUp(session)
+        ? {
+            again: () =>
+              detach(
+                readTranscript(session.instanceId, "retry"),
+                "readTranscript"
+              ),
+            words: paneSaidWords.notCaughtUp,
+            status: "failed",
+            lost: false,
+            waits: false,
+          }
+        : hubBack();
   }
 }

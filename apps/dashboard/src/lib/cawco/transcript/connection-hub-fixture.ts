@@ -67,6 +67,7 @@ import {
 } from "./connection-words";
 
 const ASK_TOOL = "AskUserQuestion";
+const QUESTION_ID = "connection-question";
 
 /** The conversation in front, at work on build-box: one of this story's own, so nothing the page keeps of another's (a draft, a reader's place, a question folded) is part of it. */
 const ID = newId();
@@ -259,6 +260,18 @@ export class ConversationHub {
     window.dispatchEvent(new Event("focus"));
   }
 
+  /** The person scrolls up to where the conversation starts, once it is drawn. */
+  async scrollsToStart(): Promise<void> {
+    const drawn = () =>
+      document
+        .querySelector("[data-transcript-shown]")
+        ?.closest('[data-slot="tr"]');
+    await until(() => !!drawn(), "drew the conversation");
+    const pane = drawn();
+    pane?.dispatchEvent(new WheelEvent("wheel", { deltaY: -9000 }));
+    pane?.scrollTo({ top: 0 });
+  }
+
   /* --- The conversation -------------------------------------------------- */
 
   /** The command under way ends and the agent reports it, its turn over. */
@@ -294,7 +307,7 @@ export class ConversationHub {
     await this.#frame({
       kind: "permission_request",
       instanceId: ID,
-      requestId: "connection-question",
+      requestId: QUESTION_ID,
       harness: "claude",
       input,
       toolName: ASK_TOOL,
@@ -310,6 +323,20 @@ export class ConversationHub {
     await until(
       () => (sessionsState.sessions[ID]?.pending.length ?? 0) > 0,
       "heard the question"
+    );
+  }
+
+  /** Its question is answered, from another screen. */
+  async answered(): Promise<void> {
+    await this.#frame({
+      kind: "permission_settled",
+      instanceId: ID,
+      requestId: QUESTION_ID,
+      outcome: "answered",
+    });
+    await until(
+      () => sessionsState.sessions[ID]?.pending.length === 0,
+      "heard the answer"
     );
   }
 
