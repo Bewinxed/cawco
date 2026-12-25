@@ -190,7 +190,7 @@ export const graphWords = {
   wholeMap: (component: string) => `Map of ${component}'s states`,
   /** A state's variants, the toggle group's name for a screen reader. */
   variants: (state: string) => `Variants of ${state}`,
-  /** A variant's state, said before its own name to a reader and a pin ("Failed save: Longest names"). */
+  /** A variant's state, said before its own name to a reader and a pin ("Failed save: No network"). */
   variantOf: (state: string) => `${state}: `,
   /** A states file with one state and no machine, said once. */
   oneState: "This component has one state.",
@@ -363,13 +363,6 @@ export const graphWords = {
   /** A run's bar's tooltip: its name and where it runs. */
   runSpan: (run: string, from: Figure, to: Figure) =>
     `${run}: ${from}–${to} ms`,
-
-  /** A list state's record sets, each a variant. */
-  recordsOne: "One record",
-  recordsMany: (n: Figure) => `${n} records`,
-  /** The many records of a list the states file builds in code, its length unread until the page cuts it. */
-  recordsSome: "Many records",
-  recordsLongest: "Longest names",
 
   /** The stage's view. */
   stageView: "View options",

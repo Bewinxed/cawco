@@ -25,12 +25,6 @@ import { answerShare } from "./prompt-budget";
 import { DAY_MS } from "./time";
 import { graphWords as words } from "./words/graph";
 
-/** A record set cut from a state's list arg (`parameters.records`): the first `count` records, or the `count` with the longest names. */
-export interface RecordCut {
-  count: number;
-  longest: boolean;
-}
-
 /** One state of one states file, as the panel names it; the page resolves it to args. */
 export interface StateRef {
   /** The direction it is drawn in, where the design's directions are arg values (core stage.ts `CanvasDirection`): those args, set over the story's. */
@@ -39,23 +33,13 @@ export interface StateRef {
   file: string;
   /** The story's export. */
   story: string;
-  /** A variant of it: a story grouped under it at its width, or a record set cut from its list arg. */
-  variant?: { story: string } | { records: RecordCut };
+  /** A variant of it: a story grouped under it at its width. */
+  variant?: { story: string };
 }
 
-/** The story a state is drawn from: a variant's own, else its own (a record set is cut from its state's story). */
+/** The story a state is drawn from: a variant's own, else its own. */
 export const storyOf = (ref: StateRef): string =>
-  ref.variant && "story" in ref.variant ? ref.variant.story : ref.story;
-
-/** The most a "many" record set holds: the whole list, or this much of it when longer. */
-export const MANY_RECORDS = 20;
-
-/** The record sets a list state offers, by the words the panel names them with. */
-export const RECORD_SETS = {
-  one: { count: 1, longest: false },
-  many: { count: MANY_RECORDS, longest: false },
-  longest: { count: MANY_RECORDS, longest: true },
-} as const satisfies Record<string, RecordCut>;
+  ref.variant?.story ?? ref.story;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -90,24 +74,15 @@ const recordName = (record: unknown): string => {
   );
 };
 
-/** `list` cut as `cut` says: its first `count` records, or the `count` with the longest names, the longest first. */
-export const cutRecords = (
+/** `list` cut: its first `count` records, or, with `longest`, the `count` with the longest names, the longest first. */
+const cutRecords = (
   list: readonly unknown[],
-  { count, longest }: RecordCut
+  { count, longest }: { count: number; longest: boolean }
 ): unknown[] =>
   (longest
     ? list.toSorted((a, b) => recordName(b).length - recordName(a).length)
     : list
   ).slice(0, count);
-
-/** What the longest-names record set of a list of `length` holds: at most `cut`'s count, and at least three or half the list. */
-export const cutOf = (cut: RecordCut, length: number): RecordCut =>
-  cut.longest
-    ? {
-        ...cut,
-        count: Math.min(cut.count, Math.max(3, Math.ceil(length / 2))),
-      }
-    : cut;
 
 /** What a clip animates, as the panel colours its bar (the `c-clip-*` tokens). */
 export type ClipKind = "size" | "move" | "fade" | "tint" | "effect" | "other";
@@ -642,20 +617,10 @@ function stateRefOf(value: unknown): StateRef | null {
     return null;
   }
   const variant = isRecord(value.variant) ? value.variant : null;
-  const records = isRecord(variant?.records) ? variant.records : null;
-  const count = finite(records?.count);
   const variantStory = nameOf(variant?.story);
   const args = isRecord(value.args) ? { args: value.args } : {};
   if (variantStory) {
     return { file, story, variant: { story: variantStory }, ...args };
-  }
-  if (records && count !== null && count > 0) {
-    return {
-      file,
-      story,
-      variant: { records: { count, longest: records.longest === true } },
-      ...args,
-    };
   }
   return { file, story, ...args };
 }

@@ -114,7 +114,6 @@ export const traySheet = (
     from: null,
     play: false,
     readOnly: null,
-    records: null,
     tags: state.failure ? ["failure"] : [],
   })),
 });

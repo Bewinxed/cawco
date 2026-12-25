@@ -680,12 +680,16 @@ import type { TailnetServing } from "./tailnet-https";
  *    that runs. A page built for 138 is promised one, so it reloads first.
  * 140: a task's to-do is never an offered one (core plan.ts `TaskTodo` has no
  *    `proposed`). A page built for 139 requires it, so it reloads first.
+ * 141: a story names no list its record sets were cut from (core stage.ts
+ *    `Story` has no `records`): a list has its row count and Long names on
+ *    the Controls face. A page built for 140 requires it, so it reloads
+ *    first.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 140;
+export const WIRE_PROTOCOL = 141;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

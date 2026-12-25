@@ -100,7 +100,6 @@
       from: null,
       play: false,
       readOnly: null,
-      records: null,
       tags: [],
     }));
   const sheet: SheetOnPage = {

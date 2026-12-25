@@ -154,7 +154,6 @@
       from: one.from ?? null,
       play: !!one.play,
       readOnly: null,
-      records: null,
       tags: one.tags ?? [],
     }));
   const COMPONENT = "apps/dashboard/src/lib/cawco/routines/RoutineForm.svelte";

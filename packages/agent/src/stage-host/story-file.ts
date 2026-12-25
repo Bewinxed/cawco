@@ -948,7 +948,7 @@ export function readStoryFile(file: string, text: string): StaticSheet {
   const title = literal(
     child(propertyOf(meta, "title") ?? { type: "" }, "value")
   )?.value;
-  /** A story's canvas fields: its label (doc comment), form, flow move, the name it is shown by, its record sets' list and its tags. */
+  /** A story's canvas fields: its label (doc comment), form, flow move, the name it is shown by and its tags. */
   const canvasOf = (
     one: Export
   ): Pick<
@@ -960,7 +960,6 @@ export function readStoryFile(file: string, text: string): StaticSheet {
     | "from"
     | "label"
     | "play"
-    | "records"
     | "tags"
   > => {
     const later = assigned.get(one.name);
@@ -1170,20 +1169,17 @@ const namedOf = (reading: Reading, exports: Export[]): NamedStory[] =>
 
 /**
  * What the design graph reads of a story besides its frame: the name it is
- * shown by (CSF `name`), the list arg its record sets are cut from
- * (`parameters.records`) and its CSF `tags`.
+ * shown by (CSF `name`) and its CSF `tags`.
  */
 function shownBy(
   reading: Reading,
   story: Export
-): Pick<Story, "display" | "records" | "tags"> {
+): Pick<Story, "display" | "tags"> {
   const own = story.init ? { node: story.init, env: NO_ENV } : null;
   const display = valueAt(reading, own, "name");
-  const records = valueAt(reading, parametersOf(reading, story), "records");
   const tags = valueAt(reading, own, "tags");
   return {
     display: typeof display === "string" ? display : null,
-    records: typeof records === "string" ? records : null,
     tags: Array.isArray(tags)
       ? tags.filter((one): one is string => typeof one === "string")
       : [],
