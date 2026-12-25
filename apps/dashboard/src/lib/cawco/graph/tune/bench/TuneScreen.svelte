@@ -64,7 +64,7 @@
         string,
         { args?: Record<string, unknown>; parameters?: { viewport?: unknown } }
       >
-    >("../../project/settings/WorkLands.stories.ts", { eager: true })
+    >("../../../project/settings/WorkLands.stories.ts", { eager: true })
   );
   const [source = ""] = Object.values(
     import.meta.glob<string>("../../../project/settings/WorkLands.stories.ts", {
