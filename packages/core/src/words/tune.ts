@@ -116,6 +116,9 @@ export const tuneWords = {
   /** Elements a Remove takes the class off whose fallback the page can't tell: they carry other classes than the chosen one of those the class hides, or fall to a value the page can't read. */
   fallsUntold: (count: number) =>
     `Can't tell what ${count} ${count === 1 ? "element" : "elements"} this moves would show instead.`,
+  /** A write in an `@utility`'s body that moves it past another class of elements it is on, which then show that one's value, or the utility's in its place. */
+  turnsOrder: (by: string, over: string, count: number) =>
+    `Once written, ${quoted(by)} wins over ${quoted(over)} on ${count} ${count === 1 ? "element" : "elements"}.`,
   /** The class's rule stands under a container query whose answer here Tune can't tell (a container at its breakpoint, a unit or a query it doesn't read). */
   containerUndecided:
     "Can't tell if this class's container query applies here.",
