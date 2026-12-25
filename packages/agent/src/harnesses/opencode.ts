@@ -264,6 +264,7 @@ import {
 import {
   buildPlugin,
   OPENCODE_DIR,
+  OPENCODE_FLEET_MCP,
   OPENCODE_QUIET_DIR,
   pluginSource,
   prunePlugins,
@@ -340,16 +341,6 @@ const revisionOf = (hash: string | null | undefined): string | undefined =>
 
 const OPENCODE_CONFIG = join(OPENCODE_DIR, "opencode.json");
 const OPENCODE_SIDECAR = opencodeRecordFile("fleet.json");
-
-/**
- * The fleet's MCP servers for OpenCode, by name, in 2.0's
- * `mcp.servers.<name>` shape: read into each server's launch config
- * ({@link OpencodeHarness.#launchConfig}), never by OpenCode itself (a
- * config dir's files it reads are `opencode.json` and `opencode.jsonc`,
- * anomalyco/opencode/packages/core/src/config/discovery.ts `names`, v2.6.7). Why not `opencode.json`:
- * {@link syncOpencodeMcp}.
- */
-const OPENCODE_FLEET_MCP = opencodeRecordFile("fleet-mcp.json");
 
 /**
  * The fleet's memory, in CawCo's own file (core `fleetMemoryFile`), which
@@ -694,19 +685,14 @@ const configHash = (config: unknown): string =>
     .digest("hex");
 
 /**
- * The fleet servers a launch config runs (its `mcp.servers` but CawCo's own),
- * as a digest: two generations launched with the same one start the same
+ * The fleet servers a generation is launched on ({@link fleetServers}), as a
+ * digest: two generations launched with the same one start the same
  * servers in a location, so a reading of one is a reading of the other
  * ({@link OpencodeHarness.#takenReading}).
  */
-const fleetDigest = (config: Record<string, unknown>): string => {
-  const { cawco: _own, ...fleet } = recordOf(recordOf(config.mcp).servers);
+const fleetDigest = (fleet: Record<string, unknown>): string =>
   // @limit measured: 16 hex characters are 64 bits of SHA-256; the configs one machine's server has run, so two collide after about 2^32 names
-  return createHash("sha256")
-    .update(canonicalJson(fleet))
-    .digest("hex")
-    .slice(0, 16);
-};
+  createHash("sha256").update(canonicalJson(fleet)).digest("hex").slice(0, 16);
 
 /**
  * What a status read says of chrome-devtools without reading it. OpenCode
@@ -1029,16 +1015,20 @@ const unsettledState = (item: FleetItemState): boolean =>
 const recordOf = (value: unknown): Record<string, unknown> =>
   isRecord(value) ? { ...value } : {};
 
+/** The fleet's servers as the last sync wrote them. */
+const fleetServers = async (): Promise<Record<string, unknown>> =>
+  recordOf(await readOwnJson(OPENCODE_FLEET_MCP, opencodeFleetMcpOf));
+
 /**
  * The fleet's servers written whole to {@link OPENCODE_FLEET_MCP}, which
- * each server takes in its launch config, and none of them in
+ * CawCo's plugin adds to each location as it boots, and none of them in
  * `opencode.json`. OpenCode watches its config dirs from every location of
  * every server running and reloads a changed `opencode.json` there (OpenCode's
  * core/config.ts: `watcher.subscribe(target, requestReload)`, then `reload()`
  * publishes `config.updated`, on which config/plugin/mcp.ts reloads MCP;
  * v2.0.29), so a server named there was started in each booted location of
  * each generation, the one being replaced too, beside the new generation's
- * own start. A launch config is read once, as its server starts: a changed
+ * own start. A location takes them once, as it boots: a changed
  * set starts a new generation ({@link OpencodeHarness.#hashConfig}), and
  * that generation alone runs it, each session taking it as it moves there
  * at rest. The person's `opencode.json` is his: CawCo never makes one, and
@@ -2632,7 +2622,7 @@ class OpencodeHarness implements Harness<"opencode"> {
     const placed = (
       await readFile(OPENCODE_PLACED_REVISION, "utf8").catch(() => "")
     ).trim();
-    // The fleet's servers too: a server takes them in its launch config.
+    // The fleet's servers too: a location takes them as it boots.
     const fleet = await readOwnJson(OPENCODE_FLEET_MCP, opencodeFleetMcpOf);
     // The catalog too: a server reads it only as it starts.
     const catalog = holdsCatalog() ? await catalogDigest() : "";
@@ -3878,9 +3868,9 @@ class OpencodeHarness implements Harness<"opencode"> {
         this.#configState = "pending";
         return;
       }
-      const config = await this.#launchConfig();
+      const fleet = fleetDigest(await fleetServers());
       const launch = await serverLaunch(
-        config,
+        await this.#launchConfig(),
         await this.#plugin(),
         targetHash
       );
@@ -3906,7 +3896,7 @@ class OpencodeHarness implements Harness<"opencode"> {
           this.#verifiedProcId = identity.procId;
           this.#activeFleet = {
             procId: identity.procId,
-            fleet: fleetDigest(config),
+            fleet,
           };
           this.#appliedHash = targetHash;
           this.#appliedVersion = targetVersion;
@@ -4593,13 +4583,17 @@ class OpencodeHarness implements Harness<"opencode"> {
           this.#configState = "pending";
           if (initialHash) {
             try {
-              const config = await this.#launchConfig();
+              const fleet = fleetDigest(await fleetServers());
               await this.#verifyApply(
                 client,
                 identity,
                 initialVersion,
                 undefined,
-                await serverLaunch(config, await this.#plugin(), initialHash),
+                await serverLaunch(
+                  await this.#launchConfig(),
+                  await this.#plugin(),
+                  initialHash
+                ),
                 initialHash
               );
               this.#appliedHash = initialHash;
@@ -4609,7 +4603,7 @@ class OpencodeHarness implements Harness<"opencode"> {
               // config's hash), so it runs these fleet servers.
               this.#activeFleet = {
                 procId: identity.procId,
-                fleet: fleetDigest(config),
+                fleet,
               };
               this.#configState = "applied";
               console.log(
@@ -5076,13 +5070,16 @@ class OpencodeHarness implements Harness<"opencode"> {
 
   /**
    * What this agent's servers launch with: the fleet's static policy, CawCo's
-   * plugin, its own hub's MCP server, and — the machine agent's — the fleet's
-   * MCP servers ({@link OPENCODE_FLEET_MCP}), and its `plan` agent off
+   * plugin, its own hub's MCP server, and its `plan` agent off
    * while the fleet's step lists are CawCo's ({@link PLAN_AGENT_OFF_CONFIG}).
-   * The launch
-   * config is the highest of a server's config documents but managed
-   * settings (OpenCode's core/config.ts `load`: `...content, ...managedSettings`), so a
-   * fleet server wins over a user's own of the same name.
+   * It is the highest of a server's config documents but managed
+   * settings (OpenCode's core/config.ts `load`: `...content, ...managedSettings`),
+   * so no project's `opencode.json` undoes it, where a file that
+   * `OPENCODE_CONFIG` names is below the project's. It goes in the server's
+   * environment, where Linux holds one variable to 131,072 bytes
+   * (MAX_ARG_STRLEN), so it holds nothing that grows with the fleet: its
+   * MCP servers are the plugin's to add to each location, from the file the
+   * fleet sync writes ({@link OPENCODE_FLEET_MCP}).
    */
   async #launchConfig(): Promise<Record<string, unknown>> {
     // A server starts only on the catalog the agent holds, never on one
@@ -5091,18 +5088,13 @@ class OpencodeHarness implements Harness<"opencode"> {
       await opencodeModels.ready();
     }
     const plugin = await this.#plugin();
-    const fleet = (await isMachineAgent())
-      ? recordOf(await readOwnJson(OPENCODE_FLEET_MCP, opencodeFleetMcpOf))
-      : {};
+    await isMachineAgent();
     const { stepLists } = await fleetOwnTools();
     return {
       ...STATIC_POLICY,
       ...(stepLists === "cawco" ? PLAN_AGENT_OFF_CONFIG : {}),
       mcp: {
-        servers: {
-          ...fleet,
-          cawco: cawcoMcp(),
-        },
+        servers: { cawco: cawcoMcp() },
       },
       plugins: [{ package: `file://${plugin}` }],
       // The fleet's skills, from CawCo's own dir, which no `opencode` the
@@ -7827,7 +7819,7 @@ class OpencodeHarness implements Harness<"opencode"> {
     names: string[]
   ): Promise<Record<string, FleetItemState>> {
     const taken = this.#fleetMcpRead;
-    const fleet = fleetDigest(await this.#launchConfig());
+    const fleet = fleetDigest(await fleetServers());
     return Object.fromEntries(
       names.map((name) => [
         name,
