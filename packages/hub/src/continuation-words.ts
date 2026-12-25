@@ -127,6 +127,9 @@ export function summariserPrompt(
   ].join("\n");
 }
 
+/** The opening's last line: the note the continuation was asked for with. */
+export const nextLine = (note: string): string => `Next: ${note}`;
+
 /**
  * The new session's first message, in the order it should be read. `open`:
  * the source's Open items section (open-items.ts), built from its records
@@ -153,7 +156,7 @@ export function openingMessage(
     "",
     "## The last turns, verbatim",
     extracted.tail,
-    ...(note ? ["", `Next: ${note}`] : []),
+    ...(note ? ["", nextLine(note)] : []),
   ].join("\n");
 }
 
@@ -177,6 +180,6 @@ export function asksOpening(
     `Restarting session "${source.title}" (instance ${source.instanceId}, ${source.harness}, ${source.model}, in ${source.cwd}) from the messages it was asked: every one the person sent it, and a delegate's every brief and hand-off from its parent, verbatim and in order, then the open items it filed in its records. Nothing else its agent said or did is carried. Some of that work may already be on disk: run \`git status\` and \`git log\` before acting.`,
     ...asks.flatMap((ask, at) => ["", askHeading(at), ask]),
     ...(open ? ["", open] : []),
-    ...(note ? ["", `Next: ${note}`] : []),
+    ...(note ? ["", nextLine(note)] : []),
   ].join("\n");
 }

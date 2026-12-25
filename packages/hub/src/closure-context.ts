@@ -1247,7 +1247,10 @@ export interface ClosureContext {
     from: LabelledRow,
     uuid: string,
     extras?: Pick<SendPayload, "images" | "attachments">,
-    origin?: SentMessage["origin"]
+    said?: {
+      origin?: SentMessage["origin"] | undefined;
+      personSaid?: string[];
+    }
   ) => void;
   sendLines: (
     instanceId: string | undefined,

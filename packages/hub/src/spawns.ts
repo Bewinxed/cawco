@@ -2345,8 +2345,15 @@ export const createSpawns = (ctx: SpawnsContext) => {
     uuid: string,
     /** What rides it beside its words, as a dashboard's send carries it. */
     extras: Pick<SendPayload, "images" | "attachments"> = {},
-    /** Who it is from, as its row says; absent, `from` as a peer. */
-    origin?: SentMessage["origin"]
+    {
+      origin,
+      personSaid,
+    }: {
+      /** Who it is from, as its row says; absent, `from` as a peer. */
+      origin?: SentMessage["origin"] | undefined;
+      /** What the person wrote of it. */
+      personSaid?: string[];
+    } = {}
   ): void => {
     const sent = ctx.deliverSend({
       verb: "send",
@@ -2369,6 +2376,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
             name: sessionLabel(from).name,
             fromSession: from.id,
           },
+          ...(personSaid ? { personSaid } : {}),
         },
       },
     } satisfies HubEnvelope<"send">);

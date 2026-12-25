@@ -102,6 +102,7 @@ export const createTaskApproval = ({ db, route, tasks }: TaskApprovalDeps) => {
         task.title,
         `which ${by.name} filed and which comes to you because that session does not hear it`
       ),
+      ...(approval.reason ? { personSaid: [approval.reason] } : {}),
       who: "you",
       taken: letGo,
       ...(by.id
@@ -113,6 +114,7 @@ export const createTaskApproval = ({ db, route, tasks }: TaskApprovalDeps) => {
                 by: "act",
                 line: noticeWords.approved(task.title),
                 text: approvalText(approval, task.title, "the task you filed"),
+                ...(approval.reason ? { personSaid: [approval.reason] } : {}),
               },
             },
           }

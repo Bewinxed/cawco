@@ -1024,6 +1024,7 @@ const NeutralUserMessageShape = /* @__PURE__ */ builtOnUse(() =>
     }),
     origin: NeutralOriginShape.unwrap().optional(),
     parent_tool_use_id: z.string().nullable().optional(),
+    personSaid: z.array(z.string()).optional(),
     raw: z.unknown().optional(),
     reminder: z.string().optional(),
     replaces: z.string().optional(),

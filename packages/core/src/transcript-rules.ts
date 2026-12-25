@@ -2269,7 +2269,7 @@ function sendRow(
   if (isAskReceipt(record.body)) {
     return [];
   }
-  const { message, origin } = record.body;
+  const { message, origin, personSaid } = record.body;
   const text = transcriptUserText(message) ?? "";
   const said = sentRow(text, message, {
     id: record.uuid,
@@ -2291,6 +2291,7 @@ function sendRow(
   );
   const metadata = {
     ...row.metadata,
+    ...(row.type === "user" && personSaid ? { personSaid } : {}),
     ...(record.reason ? { sendFailed: record.reason } : {}),
     ...(record.refusal ? { sendRefusal: record.refusal } : {}),
     ...(record.modeAsk ? { sendModeAsk: record.modeAsk } : {}),

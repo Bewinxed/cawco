@@ -677,6 +677,15 @@ const briefOf = ({
   ].join("\n\n");
 };
 
+/** The comments on a routine's task since its run's question. */
+const answeredOf = (
+  task: TaskView,
+  { commentsSince: since }: RunStart
+): TaskComment[] =>
+  since === undefined
+    ? []
+    : task.comments.filter((comment) => comment.at >= since);
+
 /**
  * A routine's run's brief (§5.5): the run and its task, what each run does
  * (the task's description, or the hub's own prompt), the run's input, the
@@ -689,11 +698,7 @@ const runBrief = (
   run: RunStart,
   known: string
 ): string => {
-  const since = run.commentsSince;
-  const answered =
-    since === undefined
-      ? []
-      : task.comments.filter((comment) => comment.at >= since);
+  const answered = answeredOf(task, run);
   const before = [
     `${run.lead} This brief is its task, ${taskLink(project.id, task.id, task.title)} of the project ${project.name}, as its file stands, then this run's input.`,
     `## What each run does\n\n${run.prompt ?? task.description}`,
@@ -779,6 +784,12 @@ const commentsSection = (
     ...fitting,
   ].join("\n\n");
 };
+
+/** What the person wrote of `comments`, as {@link commentsSection} says them: a brief's `personSaid`. One carried from an outside source is its author's there. */
+const commentsSaid = (comments: readonly TaskComment[]): string[] =>
+  comments.flatMap(({ author, text, via }) =>
+    author.mover === "you" && !via ? [text] : []
+  );
 
 /** A retry's section of the brief: how the last attempt ended, and what of the task is done. */
 const retrySection = (
@@ -1290,6 +1301,7 @@ export const createDispatcher = ({
       return known;
     }
     return {
+      personSaid: commentsSaid(comments),
       said: new Set(comments.map((comment) => comment.at)),
       words: (design: string) =>
         briefOf({
@@ -1398,13 +1410,14 @@ export const createDispatcher = ({
     if (brief instanceof ElysiaStatus) {
       return brief;
     }
-    const { said, words } = brief;
+    const { personSaid, said, words } = brief;
     const waited = [
       ...db.triggers.heldComments(project.id, task.id).keys(),
     ].some((written) => said.has(written));
     const request: WorkItemRequest = {
       parentInstanceId: parent.id,
       prompt: words(""),
+      personSaid,
       // What the project holds of them for the task's next session: this one
       // reads them in its brief, and is not told them again as it runs
       // (triggers.ts `statusMoved`).
@@ -1514,6 +1527,7 @@ export const createDispatcher = ({
           type,
         }),
         prompt: runBrief(project, task, run, known),
+        personSaid: commentsSaid(answeredOf(task, run)),
         cwd: place.cwd,
         machineId: place.machineId,
         placeWhy: place.why,

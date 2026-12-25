@@ -118,6 +118,8 @@ export const foldHeldTriggers = (tx: Tx, fold: FoldOf): void => {
         thingName: relinked(fold, held.thingName),
         what: relinked(fold, held.what),
         delta: relinked(fold, held.delta),
+        personSaid:
+          held.personSaid?.map((words) => relinked(fold, words)) ?? null,
       })
       .where(eq(heldTriggers.id, held.id))
       .run();

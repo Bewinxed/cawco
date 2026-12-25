@@ -42299,6 +42299,13 @@
             "$ref": "#/components/schemas/BlockMetadataPermissionMode",
             "description": "`init` only, and re-reported every turn: what the session answers tools with."
           },
+          "personSaid": {
+            "description": "On the person's row whose words CawCo composed around theirs: what of them they wrote ({@link import (\"./session-messages\").NeutralUserMessage.personSaid}).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "preTokens": {
             "type": "number"
           },
@@ -60183,6 +60190,13 @@
               "null",
               "string"
             ]
+          },
+          "personSaid": {
+            "description": "What the person wrote of a message the hub composed (their comment in a\nnotice, their answer to an ask), each passage exactly as it stands in\n`message` and in its order there, set by whatever composed it. Absent on\nthe person's own message, which is theirs whole, and on one that holds\nnone of their words (core skill-words.ts `personWords` reads it).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "raw": {},
           "reminder": {

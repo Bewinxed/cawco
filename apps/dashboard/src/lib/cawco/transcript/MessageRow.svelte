@@ -1012,7 +1012,11 @@
                 />
               </div>
             {:else}
-              <MessageBody said source={shownContent} />
+              <MessageBody
+                personSaid={message.metadata?.personSaid}
+                said
+                source={shownContent}
+              />
             {/if}
             {#if editError}
               <p

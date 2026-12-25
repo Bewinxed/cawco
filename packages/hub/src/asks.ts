@@ -80,6 +80,7 @@ import {
   askLink,
   askOutcome,
   askOvertakenText,
+  askPersonSaid,
   FULL_SEND_ANSWER,
   HUB_RESTARTED,
   isAdminWrite,
@@ -325,11 +326,11 @@ export interface AsksDeps {
    * with this sentence and is asked again.
    */
   readonly stale: (ask: AskRecord) => Promise<string | undefined>;
-  /** Tells a session the answer to its ask, under {@link ASK_ORIGIN}: the person's act. `uuid` names the send when it must be found again. */
+  /** Tells a session the answer to its ask, under {@link ASK_ORIGIN}: the person's act. `personSaid` is what of it they wrote (core `NeutralUserMessage`); `uuid` names the send when it must be found again. */
   readonly tell: (
     instanceId: string,
     text: string,
-    said?: { uuid?: string }
+    said: { personSaid: string[]; uuid?: string }
   ) => void;
   /** CawCo's own word to a session about its ask (core `ASK_TOLD_ORIGIN`), which starts its turn: `line` is what the person reads of it. */
   readonly word: (instanceId: string, text: string, line: string) => void;
@@ -508,11 +509,10 @@ const repeats = (open: AskRecord, asked: AskedQuestion): boolean => {
 export const createAsks = (deps: AsksDeps) => {
   /** The answer's message, to the session that asked now (a fold moves its row). */
   const tellAnswered = (ask: AskRecord): void =>
-    deps.tell(
-      ask.instanceId,
-      askAnsweredText(ask),
-      isGranted(ask.asked) ? { uuid: answerSend(ask.id) } : {}
-    );
+    deps.tell(ask.instanceId, askAnsweredText(ask), {
+      personSaid: askPersonSaid(ask),
+      ...(isGranted(ask.asked) ? { uuid: answerSend(ask.id) } : {}),
+    });
 
   /** An approve ask's answer, carried out: run once when approved, and the caller told either way. */
   /** What an approved call came to, run for `asker`: what it said, or why it failed. */

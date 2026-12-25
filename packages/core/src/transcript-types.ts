@@ -138,6 +138,8 @@ export interface BlockMetadata {
   peerSession?: string;
   /** `init` only, and re-reported every turn: what the session answers tools with. */
   permissionMode?: PermissionMode;
+  /** On the person's row whose words CawCo composed around theirs: what of them they wrote ({@link import("./session-messages").NeutralUserMessage.personSaid}). */
+  personSaid?: string[];
   preTokens?: number;
   /** A delegate report's one-or-two-sentence outcome, from `finish_item`'s `headline`; the body is the full report. */
   reportHeadline?: string;

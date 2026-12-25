@@ -646,6 +646,7 @@ import { createPlaceQuestion } from "./place-question";
 import { placeRefOf } from "./place-ref";
 import { createPlaceRepos } from "./place-repo";
 import { createPlaces } from "./places";
+import type { PlanWords } from "./plan-change-calls";
 import {
   createPlanChanges,
   type PlanChanges,
@@ -3108,12 +3109,15 @@ export const createServer = (
       name,
       line,
       live,
+      personSaid,
       uuid = crypto.randomUUID(),
       quiet = false,
     }: {
       line?: string;
       live?: "running" | "ended";
       name: string;
+      /** What the person wrote of `text` (core `NeutralUserMessage.personSaid`). */
+      personSaid?: string[];
       quiet?: boolean;
       uuid?: string;
     }
@@ -3139,6 +3143,7 @@ export const createServer = (
             ...(line ? { line } : {}),
             ...(live ? { live } : {}),
           },
+          ...(personSaid?.length ? { personSaid } : {}),
           ...(quiet ? { shouldQuery: false } : {}),
         },
       },
@@ -10726,6 +10731,7 @@ export const createServer = (
               message: { role: "user", content: said.content },
               parent_tool_use_id: null,
               origin: said.origin,
+              ...(said.personSaid ? { personSaid: said.personSaid } : {}),
             },
           },
         }),
@@ -11402,7 +11408,10 @@ export const createServer = (
    * cannot go on (its conversation gone, or its workspace retired for
    * good), which a new session follows (plan-changes.ts).
    */
-  const tellPlan = (planOf: string, text: string): PlanTold => {
+  const tellPlan = (
+    planOf: string,
+    { personSaid, text }: PlanWords
+  ): PlanTold => {
     // The session its work goes on in now, never a second one started from it.
     const instanceId = continuationNow(planOf);
     const origin = { kind: "system" as const, name: PLAN_ORIGIN };
@@ -11431,6 +11440,7 @@ export const createServer = (
             message: { role: "user", content: text },
             parent_tool_use_id: null,
             origin,
+            personSaid,
           },
         },
       });
@@ -11464,7 +11474,7 @@ export const createServer = (
     spawnFromHub,
     tell: tellPlan,
     // A change to an attempt's plan: a trigger on its task (triggers.ts).
-    trigger: async (projectId, planOf, text) => {
+    trigger: async (projectId, planOf, { personSaid, text }) => {
       const [plan] = db.getInstancesByIds([planOf]);
       const item = plan?.workItemId ? db.workItem(plan.workItemId) : undefined;
       if (!item?.taskId) {
@@ -11479,6 +11489,7 @@ export const createServer = (
         },
         what: `The person changed the plan of ${sessionLink(planOf, item.title)}, an attempt at ${item.taskId}.`,
         delta: text,
+        personSaid,
         who: "you",
       });
       return routed.to === "lost" ? routed.why : undefined;
@@ -12484,7 +12495,8 @@ export const createServer = (
     // as a delegate type proposal is, answered below with the rest.
     park: (envelope) => parkForPerson(envelope),
     settle: settleParked,
-    tell: (instanceId, content) => workItems.tellSession(instanceId, content),
+    tell: (instanceId, content, personSaid) =>
+      workItems.tellSession(instanceId, content, personSaid),
     tellClosed: (instanceId, text, line) =>
       tellProposer(instanceId, text, line),
   });

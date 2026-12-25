@@ -441,6 +441,15 @@ export const changeLine = (
   }
 };
 
+/** What the person wrote of {@link changeLine}'s line, as it stands there: a send's `personSaid`. A tick, a move and a removal hold none. */
+export const changeSaid = ({
+  kind,
+  words,
+}: Pick<PlanChangeRow, "kind" | "words">): string[] =>
+  kind === "reword" || kind === "add" || kind === "comment"
+    ? [`: “${words}”`]
+    : [];
+
 /** Each status's box, as a message lists a step. */
 const BOX: Record<PlanStep["status"], string> = {
   completed: "[x]",

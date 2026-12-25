@@ -51,10 +51,11 @@ import type { DbShape } from "./db";
 import type { PlanChangeRow } from "./db/session-plans";
 import type { HubLifetimeShape } from "./lifetime";
 import type { createOpenItems } from "./open-items";
-import type { PlanChangeCalls } from "./plan-change-calls";
+import type { PlanChangeCalls, PlanWords } from "./plan-change-calls";
 import {
   type AskedStep,
   changeLine,
+  changeSaid,
   type Plans,
   planSessionOf,
   receiverKey,
@@ -63,6 +64,12 @@ import {
 } from "./plans";
 import type { AnyProblem } from "./refusal";
 import type { createSpawns } from "./spawns";
+
+/** Several of them as one message. */
+const joined = (parts: readonly PlanWords[]): PlanWords => ({
+  personSaid: parts.flatMap((part) => part.personSaid),
+  text: parts.map((part) => part.text).join("\n\n---\n\n"),
+});
 
 /** What became of a message to a session about its plan's changes. */
 export type PlanTold =
@@ -112,7 +119,7 @@ export interface PlanChangesDeps {
   /** Starts the session that goes on, as the hub's own starts are (spawns.ts `spawnFromHub`). */
   spawnFromHub: ReturnType<typeof createSpawns>["spawnFromHub"];
   /** The person's words to a session, through the one send path (`PLAN_ORIGIN`). */
-  tell: (instanceId: string, text: string) => PlanTold;
+  tell: (instanceId: string, words: PlanWords) => PlanTold;
   /**
    * The person's change to an attempt's plan, a trigger on its task
    * (triggers.ts): whoever is on the task hears it. Undefined once someone
@@ -121,7 +128,7 @@ export interface PlanChangesDeps {
   trigger: (
     projectId: string,
     planOf: string,
-    text: string
+    words: PlanWords
   ) => Promise<string | undefined>;
 }
 
@@ -177,7 +184,10 @@ export const createPlanChanges = (deps: PlanChangesDeps) => {
    * of its start or of a read of the old session's records, else throws why
    * it could not start.
    */
-  const goOnFrom = async (row: InstanceRow, opening: string) => {
+  const goOnFrom = async (
+    row: InstanceRow,
+    { personSaid, text: opening }: PlanWords
+  ) => {
     const cwd = goOnCwd(row);
     if (!cwd) {
       throw new Error(
@@ -225,7 +235,7 @@ export const createPlanChanges = (deps: PlanChangesDeps) => {
       db.patchInstance(row.id, { continuedInto: instanceId });
     });
     deps.cardsGoOn(row.id, instanceId);
-    const told = deps.tell(instanceId, opened);
+    const told = deps.tell(instanceId, { personSaid, text: opened });
     if (told.kind !== "taken") {
       throw new Error(told.reason);
     }
@@ -293,7 +303,7 @@ export const createPlanChanges = (deps: PlanChangesDeps) => {
     to: PlanReceiver,
     rows: PlanChangeRow[],
     read: PlansRead
-  ): string => {
+  ): PlanWords => {
     const byPlan = new Map<string, PlanChangeRow[]>();
     for (const row of rows) {
       byPlan.set(row.instanceId, [...(byPlan.get(row.instanceId) ?? []), row]);
@@ -306,7 +316,7 @@ export const createPlanChanges = (deps: PlanChangesDeps) => {
             next: "Work from it as it stands now; todo_write writes it.",
           }
         : othersPlan(to, instanceId);
-      return [
+      const text = [
         `The person changed ${whose}:`,
         ...changes.map((change) => `- ${changeLine(change)}`),
         "",
@@ -315,8 +325,9 @@ export const createPlanChanges = (deps: PlanChangesDeps) => {
         "",
         next,
       ].join("\n");
+      return { personSaid: changes.flatMap(changeSaid), text };
     });
-    return parts.join("\n\n---\n\n");
+    return joined(parts);
   };
 
   /** Whose plan another's is, as the message to its receiver names it, and what is the receiver's to decide. */
@@ -340,13 +351,13 @@ export const createPlanChanges = (deps: PlanChangesDeps) => {
 
   /**
    * The session that goes on from `ended`, which cannot (its conversation or
-   * workspace gone), told `text`: the changes closed as told, or as reaching
+   * workspace gone), told `said`: the changes closed as told, or as reaching
    * no one with why.
    */
   const goOn = async (
     ended: InstanceRow,
     reason: string,
-    text: string,
+    said: PlanWords,
     ids: string[]
   ): Promise<void> => {
     const unstarted = (why: string): void =>
@@ -354,10 +365,10 @@ export const createPlanChanges = (deps: PlanChangesDeps) => {
         undelivered: `${reason}, and no new session started: ${why}`,
       });
     try {
-      const next = await goOnFrom(
-        ended,
-        `${named(ended)} cannot go on (${reason}), so this session goes on from it.\n\n${text}`
-      );
+      const next = await goOnFrom(ended, {
+        ...said,
+        text: `${named(ended)} cannot go on (${reason}), so this session goes on from it.\n\n${said.text}`,
+      });
       if (typeof next !== "string") {
         unstarted(next.response.detail);
         return;
@@ -465,12 +476,12 @@ export const createPlanChanges = (deps: PlanChangesDeps) => {
       }
       const to = receiverOfKey(key);
       const ids = rows.map((row) => row.id);
-      const text = message(to, rows, read);
+      const words = message(to, rows, read);
       if (to.kind === "caw") {
         await toTasks(to, rows, read);
         return;
       }
-      const told = deps.tell(to.instanceId, text);
+      const told = deps.tell(to.instanceId, words);
       switch (told.kind) {
         case "taken":
           db.closePlanChanges(ids, { at: new Date(), sent: told.uuid });
@@ -483,7 +494,7 @@ export const createPlanChanges = (deps: PlanChangesDeps) => {
           if (ended instanceof ElysiaStatus) {
             return ended;
           }
-          await goOn(ended, told.reason, text, ids);
+          await goOn(ended, told.reason, words, ids);
           break;
         }
         default:
@@ -520,9 +531,9 @@ export const createPlanChanges = (deps: PlanChangesDeps) => {
    * read since the hub started: those are read and told now ({@link
    * deliver}), into the turn this note would have gone ahead of.
    */
-  const foldInto = (instanceId: string): string | undefined => {
+  const foldInto = (instanceId: string): PlanWords | undefined => {
     const keys = [receiverKey({ kind: "session", instanceId })];
-    const words: string[] = [];
+    const words: PlanWords[] = [];
     for (const key of keys) {
       const rows = db.untoldPlanChanges(key);
       if (rows.length === 0) {
@@ -541,7 +552,7 @@ export const createPlanChanges = (deps: PlanChangesDeps) => {
       );
       plansMoved(rows);
     }
-    return words.length > 0 ? words.join("\n\n---\n\n") : undefined;
+    return words.length > 0 ? joined(words) : undefined;
   };
 
   return {
@@ -584,7 +595,7 @@ export const createPlanChanges = (deps: PlanChangesDeps) => {
       }
       const heard = foldInto(row.id);
       const answered: SessionPlan & { personChanged?: string } = heard
-        ? { ...plan, personChanged: heard }
+        ? { ...plan, personChanged: heard.text }
         : plan;
       return answered;
     },

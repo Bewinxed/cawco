@@ -19,7 +19,7 @@ export const sessionWord = (
   row: { id: string; machineId: string },
   content: string,
   origin: SendPayload["message"]["origin"],
-  more: { shouldQuery?: boolean } = {}
+  more: Pick<SendPayload["message"], "personSaid" | "shouldQuery"> = {}
 ): HubEnvelope<"send"> => ({
   verb: "send",
   machineId: row.machineId,

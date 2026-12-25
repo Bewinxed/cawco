@@ -54,7 +54,7 @@ import type {
 } from "@cawco/core/session-messages";
 import { MESSAGES_READ, usageByModel } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
-import { withSkillMarkers } from "@cawco/core/skill-words";
+import { personWords, withSkillMarkers } from "@cawco/core/skill-words";
 import { withPastedText } from "@cawco/core/transcript-rules";
 import { unhandled } from "@cawco/core/unhandled";
 import { pricedRequest } from "@cawco/core/usage/pricing";
@@ -1831,10 +1831,30 @@ class PiSession implements HarnessSession {
       .catch((error: unknown) => this.#ctx.rejected(uuid, error));
   }
 
+  /**
+   * `text`, `message`'s, with each skill the person's words in it name marked
+   * for the agent to load ({@link withSkillMarkers}): pi runs none of a
+   * `/name` itself, its opening one included.
+   */
+  #marked(message: SentMessage, text: string): string {
+    const skills = new Map(
+      this.#session.resourceLoader
+        .getSkills()
+        .skills.map(
+          (skill) =>
+            [
+              skill.name,
+              { path: skill.filePath, hidden: skill.disableModelInvocation },
+            ] as const
+        )
+    );
+    return withSkillMarkers(text, personWords(message), skills, false);
+  }
+
   send(message: SentMessage, extras: TurnExtras): void {
     const text = textOf(message.message.content);
     if (isQuietNote(message)) {
-      this.#keepNote(message.uuid, text);
+      this.#keepNote(message.uuid, this.#marked(message, text));
       return;
     }
     const compact = COMPACT_COMMAND.exec(text.trim());
@@ -1852,26 +1872,9 @@ class PiSession implements HarnessSession {
     this.#unread.push(message.uuid);
     this.#setBusy(true);
     const streaming = this.#session.isStreaming;
-    // Each skill it names, marked for the agent to load ({@link
-    // withSkillMarkers}): pi runs none of a `/name` itself, its opening one
-    // included.
-    const skills = new Map(
-      this.#session.resourceLoader
-        .getSkills()
-        .skills.map(
-          (skill) =>
-            [
-              skill.name,
-              { path: skill.filePath, hidden: skill.disableModelInvocation },
-            ] as const
-        )
-    );
     this.#session
       .prompt(
-        withPastedText(
-          withSkillMarkers(text, skills, false),
-          extras.attachments ?? []
-        ),
+        withPastedText(this.#marked(message, text), extras.attachments ?? []),
         {
           images,
           ...(streaming ? { streamingBehavior: "steer" as const } : {}),

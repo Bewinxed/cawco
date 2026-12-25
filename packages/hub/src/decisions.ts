@@ -969,6 +969,7 @@ export const createDecisions = (deps: DecisionsDeps) => {
     },
     what,
     delta,
+    ...(said.by === "you" ? { personSaid: [said.words] } : {}),
     who: "you",
     ...(read.writer
       ? { own: { kind: "said", to: read.writer.instanceId, said } }

@@ -69,6 +69,11 @@ export interface TriggerEvent {
    * when `who` is "you", else as the hub's word.
    */
   own?: OwnSaid;
+  /**
+   * What the person wrote of `delta`, each passage as it stands there (core
+   * `NeutralUserMessage.personSaid`); left out, none of it is theirs.
+   */
+  personSaid?: string[];
   /** The event route that delivered it: its mode wins. */
   route?: string;
   /** The routine whose run or report it is: its mode wins, and a send names it (its origin). */

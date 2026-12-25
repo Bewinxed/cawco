@@ -50,6 +50,7 @@ import type {
 } from "@cawco/core/session-messages";
 import { SEND_STATES } from "@cawco/core/session-messages";
 import { shortId, shortSha } from "@cawco/core/short-id";
+import { personWords } from "@cawco/core/skill-words";
 import { withPastedText } from "@cawco/core/transcript-rules";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { unhandled } from "@cawco/core/unhandled";
@@ -349,6 +350,8 @@ const normalizeRelayMessage = (
   if (origin.kind === "human") {
     return "a session's send never speaks as the person: name its own origin";
   }
+  // Which words are the person's is the hub's to say, never a session's.
+  message.personSaid = undefined;
   message.uuid ??= crypto.randomUUID();
 };
 
@@ -2332,9 +2335,10 @@ export const createSends = (ctx: SendsContext) => {
           message: {
             type: "user",
             uuid: crypto.randomUUID(),
-            message: { role: "user", content: words },
+            message: { role: "user", content: words.text },
             parent_tool_use_id: null,
             origin: { kind: "system", name: PLAN_ORIGIN },
+            personSaid: words.personSaid,
             shouldQuery: false,
           },
         },
@@ -2391,9 +2395,14 @@ export const createSends = (ctx: SendsContext) => {
     }
     // A copy: the send's record keeps the words as they were sent, so the
     // line, which is the agent's alone, never stands in its sender's row.
+    // The person's words are named before the hub's stand among them.
     envelope.payload = {
       ...envelope.payload,
-      message: { ...message, message: { ...message.message, content: next } },
+      message: {
+        ...message,
+        personSaid: [...personWords(message)],
+        message: { ...message.message, content: next },
+      },
     };
     const movedWords = (how: CheckoutMove): string => {
       switch (how.kind) {
@@ -2508,11 +2517,13 @@ export const createSends = (ctx: SendsContext) => {
       ? {
           message: { role: "user", content: said.words },
           origin: { kind: "human" },
+          ...(said.personSaid ? { personSaid: said.personSaid } : {}),
           ...(said.note ? { reminder: said.note } : {}),
         }
       : {
           message: { role: "user", content: said.text },
           origin: { kind: "system", name: ACT_ORIGIN, line: said.line },
+          ...(said.personSaid ? { personSaid: said.personSaid } : {}),
         }),
   });
 

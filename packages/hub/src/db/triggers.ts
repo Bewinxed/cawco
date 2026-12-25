@@ -36,6 +36,8 @@ export interface HeldTrigger {
   kind: string;
   /** How its thing's own session hears it. */
   own?: OwnSaid;
+  /** What the person wrote of `delta` (core `NeutralUserMessage.personSaid`). */
+  personSaid?: string[];
   thing: Thing & { name: string };
   what: string;
   who: string;
@@ -210,6 +212,7 @@ export const triggersDb = (db: BunSQLiteDatabase): TriggersDb => ({
         cause: held.cause ?? null,
         causeWhy: held.causeWhy ?? null,
         own: held.own ?? null,
+        personSaid: held.personSaid ?? null,
       })
       .run();
   },

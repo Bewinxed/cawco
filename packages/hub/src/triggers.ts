@@ -179,7 +179,7 @@ const settingKindOf = (event: TriggerEvent): TriggerKind | undefined => {
 /** What of a trigger its fresh session starts on. */
 type StartingEvent = Pick<
   TriggerEvent,
-  "carried" | "kind" | "route" | "routine" | "taken" | "title"
+  "carried" | "kind" | "personSaid" | "route" | "routine" | "taken" | "title"
 >;
 
 /** Whether `event` is the person's word or act on a task: no session can take it now, it waits on its project for one. */
@@ -211,6 +211,7 @@ const heldEvent = (held: HeldTriggerRow): TriggerEvent | undefined =>
         delta: held.delta,
         kind: held.kind,
         ...(held.own ? { own: held.own } : {}),
+        ...(held.personSaid ? { personSaid: held.personSaid } : {}),
         thing: { kind: held.thingKind, id: held.thingId, name: held.thingName },
         what: held.what,
         who: held.who,
@@ -300,7 +301,12 @@ export interface TriggersDeps {
   /** Delivers the hub's word through the one send path. */
   readonly send: (
     row: InstanceRow,
-    message: { carried?: Carried; content: string; origin: NeutralOrigin }
+    message: {
+      carried?: Carried;
+      content: string;
+      origin: NeutralOrigin;
+      personSaid?: string[];
+    }
   ) => { reason: string | null; state: string };
   /** The person's words to a session, theirs alone with CawCo's note beside them (server.ts `sendYours`): why it did not take them, or nothing. */
   readonly sendYours: (
@@ -687,7 +693,7 @@ export const createTriggers = (deps: TriggersDeps) => {
    */
   const ownSaid = (
     session: InstanceRow,
-    { delta, own }: TriggerEvent
+    { delta, own, personSaid }: TriggerEvent
   ): PersonsSend | undefined => {
     if (own?.kind !== "said") {
       return;
@@ -695,7 +701,9 @@ export const createTriggers = (deps: TriggersDeps) => {
     if (askedBy(session, own)) {
       return own.said;
     }
-    return own.said.by === "act" ? { ...own.said, text: delta } : undefined;
+    return own.said.by === "act"
+      ? { ...own.said, personSaid: personSaid ?? [], text: delta }
+      : undefined;
   };
 
   /** `event` said to a session already on its thing: why it did not take it, or nothing. */
@@ -737,6 +745,7 @@ export const createTriggers = (deps: TriggersDeps) => {
       return deps.sendYours(session, {
         by: "you",
         words: event.delta,
+        personSaid: event.personSaid ?? [],
         note: `${event.what} Follow the \`${EVENT_SKILLS[event.kind]}\` skill.`,
       });
     }
@@ -744,6 +753,7 @@ export const createTriggers = (deps: TriggersDeps) => {
       ...(event.carried ? { carried: event.carried } : {}),
       content: triggerWords.again(linesOf(event)),
       origin: originOf(event),
+      ...(event.personSaid ? { personSaid: event.personSaid } : {}),
     });
     return sent.state === "pending"
       ? undefined
@@ -788,6 +798,7 @@ export const createTriggers = (deps: TriggersDeps) => {
         notice,
         prompt,
         ...(event.carried ? { carried: event.carried } : {}),
+        ...(event.personSaid ? { personSaid: event.personSaid } : {}),
         ...(briefed ? { briefed } : {}),
         host: true,
         cwd: place.cwd,
@@ -939,6 +950,7 @@ export const createTriggers = (deps: TriggersDeps) => {
         ...(refused ? { causeWhy: refused } : {}),
         ...(event.comments ? { comments: event.comments } : {}),
         ...(event.own ? { own: event.own } : {}),
+        ...(event.personSaid ? { personSaid: event.personSaid } : {}),
       });
       event.taken?.();
     });
@@ -1415,6 +1427,7 @@ export const createTriggers = (deps: TriggersDeps) => {
       thing.held.push({
         at: one.at.toISOString(),
         delta: picturesAfter(one.delta, images.length),
+        personSaid: one.personSaid ?? [],
         what: one.what,
         who: one.who,
       });
@@ -1471,6 +1484,9 @@ export const createTriggers = (deps: TriggersDeps) => {
       {
         ...HELD_START,
         ...(carried ? { carried } : {}),
+        personSaid: things.flatMap((thing) =>
+          thing.held.flatMap((one) => one.personSaid.map(triggerWords.heldText))
+        ),
         title: triggerWords.title(project.name, "held-triggers"),
       },
       triggerWords.heldNotice(project.name),

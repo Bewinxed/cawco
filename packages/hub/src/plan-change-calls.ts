@@ -3,6 +3,12 @@ import type { InstanceRow } from "@cawco/core/protocol";
 import type { AskedStep, Plans } from "./plans";
 import type { ProblemsOf } from "./refusal";
 
+/** A message about a plan's changes, and what of it the person wrote (core `NeutralUserMessage.personSaid`). */
+export interface PlanWords {
+  personSaid: string[];
+  text: string;
+}
+
 /**
  * What the hub's other sections call of the person's plan changes
  * (plan-changes.ts `createPlanChanges`, whose answer is declared to meet
@@ -22,7 +28,7 @@ export interface PlanChangeCalls {
    * owed nothing, or when a plan they change is not read yet: those are
    * read and told into that turn.
    */
-  foldInto: (instanceId: string) => string | undefined;
+  foldInto: (instanceId: string) => PlanWords | undefined;
   /**
    * `todo_write`'s session scope (plans.ts `write`), its answer carrying
    * what the session is owed of its plans' changes, those then told.

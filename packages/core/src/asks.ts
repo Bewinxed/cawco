@@ -584,6 +584,37 @@ export const askAnsweredText = (ask: AskRecord): string => {
   }
 };
 
+/**
+ * What the person wrote of {@link askAnsweredText}'s message, as it stands
+ * there: the answers they typed, a decline's reason, their quoted words. An
+ * option they picked is its asker's wording, and an answer a parent session
+ * or Full Send gave is not theirs: neither is here.
+ */
+export const askPersonSaid = ({ answer, asked }: AskRecord): string[] => {
+  if (!answer || answer.by.via === "session" || answer.by.via === "fullSend") {
+    return [];
+  }
+  const { by, result } = answer;
+  if (by.via === "words") {
+    return by.quote ? [`“${by.quote}”`] : [];
+  }
+  if (result.behavior === "deny") {
+    const reason = result.message.trim();
+    return reason && asked.kind !== "question" ? [reason] : [];
+  }
+  if (asked.kind !== "question") {
+    return [];
+  }
+  return asked.questions.flatMap(({ options, question }) => {
+    const labels = new Set((options ?? []).map((option) => option.label));
+    return [result.answers?.[question] ?? []]
+      .flat()
+      .flatMap((said, at) =>
+        labels.has(said) ? [] : [`${at === 0 ? ": " : ", "}${said}`]
+      );
+  });
+};
+
 /** The longest input a permit's answer quotes whole; a longer one is quoted to here, and is whole in the session's own conversation. */
 const PERMIT_INPUT_MAX = answerShare(2000);
 

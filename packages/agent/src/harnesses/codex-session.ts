@@ -74,7 +74,11 @@ import {
   type UserQuestion,
 } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
-import { withSkillMarkers } from "@cawco/core/skill-words";
+import {
+  mayNameSkill,
+  personWords,
+  withSkillMarkers,
+} from "@cawco/core/skill-words";
 import type { StandingGrant } from "@cawco/core/standing-grants";
 import { MINUTE_MS } from "@cawco/core/time";
 import { withPastedText } from "@cawco/core/transcript-rules";
@@ -1483,13 +1487,11 @@ class CodexSession implements HarnessSession {
       return;
     }
     const code = item.exitCode === null ? "" : `Exit code ${item.exitCode}\n`;
-    this.#inject(
-      thread,
-      workWords.commandEnded(
-        item.command,
-        `${code}${outputTail(item.aggregatedOutput ?? "")}`
-      )
-    ).catch((error: unknown) =>
+    const ended = workWords.commandEnded(
+      item.command,
+      `${code}${outputTail(item.aggregatedOutput ?? "")}`
+    );
+    this.#inject(thread, () => Promise.resolve(ended)).catch((error: unknown) =>
       console.warn(
         `[codex] ${this.#ctx.instanceId}: its next turn isn't told that command ${item.id} ended: ${error instanceof Error ? error.message : String(error)}`
       )
@@ -1927,7 +1929,7 @@ class CodexSession implements HarnessSession {
       return;
     }
     if (isQuietNote(message)) {
-      this.#keepNote(thread, message.uuid, text);
+      this.#keepNote(thread, message, text);
       return;
     }
     if (COMPACT_COMMAND.test(text.trim())) {
@@ -1946,7 +1948,7 @@ class CodexSession implements HarnessSession {
     // Every send waits for the one before it to be handed to Codex: one
     // whose skills are still being read is never overtaken by a later one.
     const handed = this.#handed.run(() =>
-      this.#hand(thread, message.uuid, text, extras)
+      this.#hand(thread, message, text, extras)
     );
 
     handed.catch((error: unknown) => this.#refusedSend(message.uuid, error));
@@ -1958,17 +1960,23 @@ class CodexSession implements HarnessSession {
    * and its next turn reads it (measured, Codex 0.169.0). Codex lists an
    * injected item in no turn, so a transcript read back has no row for it.
    */
-  #keepNote(thread: string, uuid: string, text: string): void {
+  #keepNote(thread: string, message: SentMessage, text: string): void {
+    const { uuid } = message;
     this.#unread.set(uuid, text);
-    this.#inject(thread, text, uuid)
+    this.#inject(thread, () => this.#marked(message, text), uuid)
       .then(() => this.#sayRead(uuid))
       .catch((error: unknown) => this.#refusedSend(uuid, error));
   }
 
   /** Words put into the thread's history behind the sends before them, those of the note `uuid` where they are one: Codex runs nothing on them, and its next turn reads them. */
-  #inject(thread: string, text: string, uuid?: string): Promise<unknown> {
-    return this.#handed.run(() =>
-      this.#peer.request(
+  #inject(
+    thread: string,
+    words: () => Promise<string>,
+    uuid?: string
+  ): Promise<unknown> {
+    return this.#handed.run(async () => {
+      const text = await words();
+      return await this.#peer.request(
         "thread/inject_items",
         {
           threadId: thread,
@@ -1981,29 +1989,45 @@ class CodexSession implements HarnessSession {
           ],
         },
         uuid ? { send: { as: "kept", uuid } } : {}
-      )
+      );
+    });
+  }
+
+  /** `text`, `message`'s, with each skill the person's words in it name marked for the agent to load ({@link withSkillMarkers}). */
+  async #marked(message: SentMessage, text: string): Promise<string> {
+    const said = personWords(message);
+    if (!mayNameSkill(said)) {
+      return text;
+    }
+    const listed = listedSkillFiles(await this.#skillFiles());
+    return withSkillMarkers(
+      text,
+      said,
+      await withFleetNamed(said.join("\n"), listed, this.#ctx.cwd),
+      false
     );
   }
 
   /**
-   * Send `uuid`'s words to Codex, each skill they name marked for the agent
-   * to load ({@link withSkillMarkers}): a turn of its own, or steered into
-   * the one running. The first send carries the skills the session was
+   * `message`'s words to Codex, each skill the person names in them marked
+   * for the agent to load ({@link #marked}): a turn of its own, or steered
+   * into the one running. The first send carries the skills the session was
    * launched with ahead of its words.
    */
   async #hand(
     thread: string,
-    uuid: string,
+    message: SentMessage,
     text: string,
     extras: TurnExtras
   ): Promise<void> {
+    const { uuid } = message;
     const launched = this.#launchSkills;
     if (launched.length > 0) {
       this.#launchSkills = [];
       skillsGoWith(this.#ctx.instanceId, uuid);
     }
     const skills =
-      launched.length > 0 || text.includes("/")
+      launched.length > 0
         ? await this.#skillFiles()
         : new Map<string, string>();
     const preloads = launchInputs(launched, skills, this.#ctx.cwd);
@@ -2016,11 +2040,7 @@ class CodexSession implements HarnessSession {
       await runPromise(Deferred.await(this.#ended));
     }
     const words = withPastedText(
-      withSkillMarkers(
-        text,
-        await withFleetNamed(text, listedSkillFiles(skills), this.#ctx.cwd),
-        false
-      ),
+      await this.#marked(message, text),
       extras.attachments ?? []
     );
     if (this.#unread.has(uuid)) {
