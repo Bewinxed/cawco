@@ -17,7 +17,7 @@
 import { createHash } from "node:crypto";
 import type { Stats } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+import { join, posix, relative, sep } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
 import { readWithin } from "@cawco/core/bounded";
 import { makeJoin } from "@cawco/core/effect/join";
@@ -64,7 +64,9 @@ import {
   drawingAsked,
 } from "@cawco/core/stage-build";
 import {
+  BUILT_PARAM,
   canvasOf,
+  designOf,
   LIVE_PARAM,
   CANVAS_PATH as STAGE_CANVAS_PATH,
   WIDTH_DOCUMENT_PARAM,
@@ -108,6 +110,7 @@ import type { Server } from "bun";
 import { Effect } from "effect";
 import { ElysiaStatus } from "elysia";
 import { serveCanvas } from "../artifacts/canvas";
+import { designFolderOf } from "../artifacts/design-folder";
 import { folderFileAt, previewFolderOf } from "../artifacts/preview-folder";
 import { ARTIFACT_PATH, STORE_PATH } from "../artifacts/sync";
 import {
@@ -152,7 +155,12 @@ import {
 import { reachOrigin } from "../preview-reach-origin";
 import type { PreviewStop } from "../preview-stops";
 import { folderPath } from "../project-folder";
-import { GRAPH_ASSETS, graphHostFile, graphPage } from "../graph-host";
+import {
+  folderPage,
+  GRAPH_ASSETS,
+  graphHostFile,
+  graphPage,
+} from "../graph-host";
 import { builtBlob, graphHeld, heldBuild } from "../stage-builds-kept";
 import { composePage, type EmbedAt } from "./document";
 import { loadKeyed, wasKeyed } from "./keyed-loads";
@@ -1777,14 +1785,17 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       return null;
     }
     const { files } = canvasOf(`${url.pathname}${url.search}`);
-    const canvas = graphHeld(row.id, files);
-    if (!canvas) {
+    const graph = graphHeld(row.id, files);
+    if (!graph) {
       return null;
     }
-    const page = await graphPage(row.id, canvas, {
-      files,
-      query: url.searchParams,
-    });
+    const page =
+      "pages" in graph
+        ? await folderPage()
+        : await graphPage(row.id, graph.canvas, {
+            files,
+            query: url.searchParams,
+          });
     const headers = {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
@@ -1819,6 +1830,59 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       }
     );
     return ticket === undefined ? keyed : asTicketed(keyed, APP_OPENER_POLICY);
+  }
+
+  /**
+   * What design folder `row`'s page framed from its build (core
+   * `BUILT_PARAM`) is, and what it asks for by a path of its own: the built
+   * page; else the folder's file at that path, as its Vite served it (its
+   * `public/` first), from the copy the hub keeps. Null for anything else,
+   * a page of its live stage among them.
+   */
+  async function pageFrom(
+    request: Request,
+    row: MachineRow,
+    url: URL
+  ): Promise<Response | null> {
+    const design = designOf(row);
+    const from = URL.parse(request.headers.get("referer") ?? "");
+    if (
+      !(
+        design &&
+        (url.searchParams.has(BUILT_PARAM) ||
+          (from?.origin === url.origin && from.searchParams.has(BUILT_PARAM)))
+      )
+    ) {
+      return null;
+    }
+    const graph = graphHeld(row.id, design.files);
+    const page =
+      graph && "pages" in graph
+        ? graph.pages[decodeURIComponent(folderFileAt(url.pathname))]
+        : undefined;
+    if (page !== undefined) {
+      return new Response(page, {
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+        },
+      });
+    }
+    const root = await realpath(designFolderOf(ARTIFACTS_ROOT, design.tree));
+    const shared = await folderFileOf(
+      request,
+      root,
+      posix.join("/public", url.pathname)
+    );
+    const found =
+      shared instanceof Response
+        ? await folderFileOf(request, root, url.pathname)
+        : shared;
+    return found instanceof Response
+      ? found
+      : new Response(Bun.file(found.path), {
+          headers: { "cache-control": "no-store" },
+        });
   }
 
   /** A page by its id on origin `key` (`/__cawco/page/<id>/`); null for any other path. */
@@ -1977,6 +2041,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     };
     return (
       (await graphFrom(row, url, key, loaded)) ??
+      (await pageFrom(request, row, url)) ??
       serveMachine(request, server, key, row, loaded, direct)
     );
   }

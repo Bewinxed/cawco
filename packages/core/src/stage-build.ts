@@ -93,6 +93,16 @@ export interface CanvasBuildOutput {
   widths: Record<string, Record<string, number>>;
 }
 
+/** What a stage's build of a design folder wrote (stage.ts `designOf`): its own pages, which no story or state is read from. */
+export interface PagesBuildOutput {
+  /** Every file the build wrote but its pages, from its output folder. */
+  files: string[];
+  /** Every file it was built from (absolute): the folder's, but what an install or a stage makes there. */
+  inputs: string[];
+  /** Each page's document, its scripts and sheets at their built addresses, by its file. */
+  pages: Record<string, string>;
+}
+
 /** The daemon's control method that builds a design graph, or answers that the build the hub holds still stands ({@link StageBuild}). */
 export const STAGE_BUILD = "stageBuild";
 
@@ -122,6 +132,8 @@ export interface StageBuilt {
   key: string;
   /** How long the build took, ms. */
   ms: number;
+  /** A design folder's build: each page's document, by its file; none of states files. */
+  pages?: Record<string, string>;
   /** What a page draws its stories in itself by; none in a build kept from before it was written, whose stories stand in frames. */
   page?: BuiltForPage;
   /** What its stories' stylesheets do to one another's drawings in one document; none in a build kept from before it was written, whose stories share none. */

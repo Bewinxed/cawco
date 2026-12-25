@@ -169,7 +169,8 @@ export function previewFrame(
     ...(source ? { source } : {}),
     revision: target.revision,
     show: target.show,
-    ...(stage ? { stage } : {}),
+    // A design the hub draws itself waits on no stage: said here, the app covered it for as long as that slept.
+    ...(stage && !graph ? { stage } : {}),
     ...(unavailable ? { unavailable } : {}),
     ...(graph ? { graph } : {}),
   };

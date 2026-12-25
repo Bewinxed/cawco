@@ -131,6 +131,7 @@ import {
   CANVAS_CONTRACT,
   type CanvasBuildAsk,
   type CanvasBuildOutput,
+  type PagesBuildOutput,
 } from "@cawco/core/stage-build";
 import { LISTENING } from "@cawco/core/stage-graph";
 import {
@@ -2733,22 +2734,31 @@ function closureIn(
 }
 
 /**
- * The states files a build asks for (from the toolchain root), checked:
- * refused for a toolchain whose build route is unverified (Astro, Nuxt),
- * for a design folder, whose pages are its own, for a name that is no
- * build folder, and for a file that is no states file or isn't written.
+ * The states files a build asks for (from the toolchain root), or a design
+ * folder's pages, checked: refused for a toolchain whose build route is
+ * unverified (Astro, Nuxt), for a name that is no build folder, and for a
+ * file that is no states file, or no page, or isn't written.
  */
 function buildFiles(ask: CanvasBuildAsk): string[] {
-  if (toolchain !== "vite" || design) {
+  if (toolchain !== "vite") {
     throw new StoryRefusal({
-      message:
-        toolchain === "vite"
-          ? "A design folder's pages are served by its stage, never built."
-          : stageRenderWords.routeless(sheetWords.toolchains[toolchain]),
+      message: stageRenderWords.routeless(sheetWords.toolchains[toolchain]),
     });
   }
   if (!BUILD_NAME.test(ask.name)) {
     throw new StoryRefusal({ message: `${ask.name} names no build folder.` });
+  }
+  if (design) {
+    const missing = ask.files.find(
+      (one) =>
+        !PAGE_FILE.test(one) ||
+        relative(root, resolve(root, one)).startsWith("..") ||
+        !existsSync(resolve(root, one))
+    );
+    if (missing !== undefined) {
+      throw new StoryRefusal({ message: `${missing} is no page here.` });
+    }
+    return ask.files;
   }
   return ask.files.map((one) => {
     const file = storyFile(one);
@@ -2768,8 +2778,13 @@ function buildFiles(ask: CanvasBuildAsk): string[] {
  * build read. Run only in a build's own process ({@link buildInChild}),
  * whose `NODE_ENV` is development.
  */
-async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
+async function buildCanvas(
+  ask: CanvasBuildAsk
+): Promise<CanvasBuildOutput | PagesBuildOutput> {
   const files = buildFiles(ask);
+  if (design) {
+    return await buildPages(ask, files);
+  }
   const folder = join(BUILDS_DIR, ask.name);
   const source = join(folder, "src");
   const outDir = join(folder, "out");
@@ -2895,6 +2910,67 @@ async function buildCanvas(ask: CanvasBuildAsk): Promise<CanvasBuildOutput> {
         ),
       ])
     ),
+  };
+}
+
+/** What stands in a design folder and is no part of the design: what its install, its stage and Vite make. */
+const DESIGN_MADE = new Set(["node_modules", ".cawco", ".vite"]);
+
+/** Every file under `folder`, from it. */
+const filesIn = (folder: string): string[] =>
+  readdirSync(folder, { withFileTypes: true, recursive: true }).flatMap(
+    (one) =>
+      one.isFile() ? [relative(folder, join(one.parentPath, one.name))] : []
+  );
+
+/**
+ * A design folder's pages `files` built (core stage.ts `designOf`): the
+ * folder's own Vite and config, a page an entry each, every script and sheet
+ * a page names bundled at its built address. What a page asks for by a path
+ * of its own the hub answers from the folder, which it keeps (preview-server
+ * serve.ts `pageFrom`).
+ */
+async function buildPages(
+  ask: CanvasBuildAsk,
+  files: string[]
+): Promise<PagesBuildOutput> {
+  const outDir = join(BUILDS_DIR, ask.name, "out");
+  const { href, version } = projectPackage("vite");
+  const vite: ViteBuilds = await import(href);
+  await vite.build({
+    root,
+    base: ask.base,
+    mode: "development",
+    cacheDir: CACHE_DIR,
+    clearScreen: false,
+    logLevel: "warn",
+    plugins: framework === null || framework === "svelte" ? [] : [stamp()],
+    build: {
+      outDir,
+      emptyOutDir: true,
+      sourcemap: false,
+      reportCompressedSize: false,
+      modulePreload: { polyfill: false },
+      [Number.parseInt(version, 10) < 8 ? "rollupOptions" : "rolldownOptions"]:
+        { input: files.map((file) => resolve(root, file)) },
+    },
+  });
+  const wrote = filesIn(outDir);
+  const pages = Object.fromEntries(
+    files.map((file) => [file, readFileSync(join(outDir, file), "utf8")])
+  );
+  return {
+    pages,
+    files: wrote.filter((one) => !(one in pages)).sort(),
+    inputs: readdirSync(root)
+      .filter((one) => !DESIGN_MADE.has(one))
+      .flatMap((one) => {
+        const at = join(root, one);
+        return statSync(at).isDirectory()
+          ? filesIn(at).map((file) => join(at, file))
+          : [at];
+      })
+      .sort(),
   };
 }
 
@@ -3088,7 +3164,7 @@ function buildAskOf(body: unknown): CanvasBuildAsk {
 
 /** What a build's process answers over its IPC channel: what it built, or why not (a refusal is the asker's to fix). */
 type BuildAnswer =
-  { built: CanvasBuildOutput } | { refused: string } | { failed: string };
+  { built: CanvasBuildOutput | PagesBuildOutput } | { refused: string } | { failed: string };
 
 /** The environment variable that makes this file a build's process ({@link answerBuild}) instead of a stage. */
 const BUILD_CHILD = "CAWCO_STAGE_BUILD";
@@ -3108,8 +3184,14 @@ const BUILD_CHILD = "CAWCO_STAGE_BUILD";
  */
 const buildInChild = (
   ask: CanvasBuildAsk
-): Effect.Effect<CanvasBuildOutput, StoryRefusal | Error> =>
-  Effect.callback<CanvasBuildOutput, StoryRefusal | Error>((resume) => {
+): Effect.Effect<
+  CanvasBuildOutput | PagesBuildOutput,
+  StoryRefusal | Error
+> =>
+  Effect.callback<
+    CanvasBuildOutput | PagesBuildOutput,
+    StoryRefusal | Error
+  >((resume) => {
     const child = fork(fileURLToPath(import.meta.url), [JSON.stringify(ask)], {
       cwd: root,
       execPath: process.execPath,
@@ -3143,7 +3225,9 @@ const buildInChild = (
   });
 
 /** A build asked of the stage ({@link BUILD_PATH}): refused here when its ask is ({@link buildFiles}), else built in a process of its own, beside any other design's: how many run at once is the daemon's to bound, over every stage of the machine (agent stage.ts `buildRoom`). */
-const buildAsked = (ask: CanvasBuildAsk): Promise<CanvasBuildOutput> =>
+const buildAsked = (
+  ask: CanvasBuildAsk
+): Promise<CanvasBuildOutput | PagesBuildOutput> =>
   runPromise(
     Effect.try({
       try: () => buildFiles(ask),

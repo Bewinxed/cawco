@@ -562,6 +562,7 @@ export const StageBuiltSchema = z.object({
   files: z.record(z.string(), z.object({ hash: z.string(), size: z.number() })),
   key: z.string(),
   ms: z.number(),
+  pages: z.record(z.string(), z.string()).optional(),
   page: z
     .object({
       anyOrigin: z.boolean().optional(),

@@ -79,16 +79,36 @@ export function heldBuild(id: string): HeldBuild | null {
   }
 }
 
-/** What design `id`'s graph is drawn from, for a canvas of states files `files` (from the toolchain root); null where the build the hub keeps has no canvas this CawCo draws, or lacks one of them. */
+/** What a design graph is drawn from: its states files' canvas, or a design folder's pages. */
+export type HeldGraph =
+  { canvas: BuiltCanvas } | { pages: Readonly<Record<string, string>> };
+
+/** What build `built` draws a graph from; null for one with nothing this CawCo's canvas draws. */
+const graphIn = ({ canvas, pages }: StageBuilt): HeldGraph | null => {
+  if (pages) {
+    return { pages };
+  }
+  return canvas?.contract === CANVAS_CONTRACT ? { canvas } : null;
+};
+
+/** The files (from the toolchain root) `graph` draws. */
+const drawnBy = (graph: HeldGraph | null): string[] => {
+  if (!graph) {
+    return [];
+  }
+  return Object.keys("pages" in graph ? graph.pages : graph.canvas.plans);
+};
+
+/** What design `id`'s graph is drawn from, for a canvas of `files` (from the toolchain root); null where the build the hub keeps has none this CawCo draws, or lacks one of them. */
 export const graphHeld = (
   id: string,
   files: readonly string[]
-): BuiltCanvas | null => {
-  const canvas = heldBuild(id)?.built.canvas;
-  return canvas?.contract === CANVAS_CONTRACT &&
-    files.length > 0 &&
-    files.every((file) => canvas.plans[file])
-    ? canvas
+): HeldGraph | null => {
+  const built = heldBuild(id)?.built;
+  const graph = built ? graphIn(built) : null;
+  const drawn = drawnBy(graph);
+  return files.length > 0 && files.every((file) => drawn.includes(file))
+    ? graph
     : null;
 };
 
@@ -112,11 +132,7 @@ export function graphKeyOf(id: string, files: readonly string[]): string | null 
     read = {
       stamp,
       key: built?.key ?? "",
-      files: new Set(
-        built?.canvas?.contract === CANVAS_CONTRACT
-          ? Object.keys(built.canvas.plans)
-          : []
-      ),
+      files: new Set(drawnBy(built ? graphIn(built) : null)),
     };
     graphs.set(id, read);
   }
