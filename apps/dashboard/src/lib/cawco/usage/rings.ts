@@ -458,7 +458,11 @@ export function claudeRings(input: {
   for (const { accountId, at, window } of forecast.stops) {
     const ring = byId.get(accountId);
     if (ring) {
-      ring.takesUntil = { at, limit: limitName(window) ?? ring.bindName };
+      ring.takesUntil = {
+        at,
+        by: "placement",
+        limit: limitName(window) ?? ring.bindName,
+      };
     }
   }
   const carry = of(spans[0]);
@@ -596,16 +600,18 @@ function planRing(
   const w5 = win("session");
   const week = win("weekly");
   const month = win("monthly");
-  const spent = (
-    [
-      ["5h", w5],
-      ["week", week],
-      ["month", month],
-    ] as const
-  ).find(([, w]) => w && w.left <= 0);
-  const outs = [w5, week, month]
-    .map((w) => w?.runsOutAt ?? null)
-    .filter((at): at is number => at !== null);
+  const limits = [
+    ["5-hour", w5],
+    ["week", week],
+    ["month", month],
+  ] as const;
+  const spent = limits.find(([, w]) => w && w.left <= 0);
+  /** The window that runs out first at its pace, if one does. */
+  const [first] = limits
+    .flatMap(([limit, w]) =>
+      w && w.runsOutAt !== null ? [{ at: w.runsOutAt, limit }] : []
+    )
+    .sort((a, b) => a.at - b.at);
   const state = stateOf(spent ? "5h" : null, Boolean(reading.stale), false);
   const least = headroom(
     bearing(reading.windows, undefined, now, null),
@@ -614,7 +620,7 @@ function planRing(
   const leastRing = least ? win(least.group) : null;
   let limitOn: RingAccount["limitOn"] = null;
   if (spent) {
-    limitOn = spent[0] === "5h" ? "5h" : "week";
+    limitOn = spent[0] === "5-hour" ? "5h" : "week";
   }
   return {
     id: plan.id,
@@ -628,11 +634,11 @@ function planRing(
     w5,
     week,
     month,
-    bind: limitOn ?? "5h",
-    bindName: limitOn === "week" ? "week" : "5-hour",
+    bind: limitOn ?? (w5 ? "5h" : "week"),
+    bindName: spent?.[0] ?? first?.limit ?? (w5 ? "5-hour" : "week"),
     binds:
       least && leastRing ? { ...leastRing, noun: windowNoun(least) } : null,
-    bindOut: outs.length > 0 ? Math.min(...outs) : null,
+    bindOut: first?.at ?? null,
     limitOn,
     backAt: spent ? (spent[1]?.resetsAt ?? null) : null,
     reserveLeft: null,
@@ -747,8 +753,20 @@ export function stopFigure(
 /** When an account stops, and the limit it stops on ("5-hour", "week"). */
 interface Stop {
   at: number;
+  /**
+   * What stops it: placement puts no new session on it (`placement`), or
+   * its running sessions spend the limit at their pace (`pace`).
+   */
+  by: "placement" | "pace";
   limit: string;
 }
+
+/**
+ * How far ahead an account's stop is read: the five hours, or, with no
+ * 5-hour window, to the end of its week.
+ */
+const horizonOf = (r: RingAccount, now: number): number =>
+  r.w5 ? now + HORIZON_MS : (r.week?.resetsAt ?? now + HORIZON_MS);
 
 /**
  * An account's forecast stop, and on which limit. The carrier, which takes
@@ -759,18 +777,21 @@ interface Stop {
  * sessions (and the Go plan, no `c`): when those run it out, past any
  * reserve it keeps ({@link runsOut}), the hub's run-out for its binding
  * window, none when every window lasts to its reset (forecast.ts
- * windowForecast). Null past the 5-hour horizon.
+ * windowForecast). The hub's walk ends at five hours, so past them a carrier
+ * with no 5-hour window stops when its sessions run it out. Null past the
+ * account's horizon ({@link horizonOf}).
  */
 function stopFor(
   r: RingAccount,
   c: ClaudeRings | null,
   now: number
 ): Stop | null {
-  let stop = r.takesUntil;
-  if (runsOut(r, c)) {
-    stop = r.bindOut === null ? null : { at: r.bindOut, limit: r.bindName };
-  }
-  return stop !== null && stop.at - now < HORIZON_MS ? stop : null;
+  const spent: Stop | null =
+    r.bindOut === null
+      ? null
+      : { at: r.bindOut, by: "pace", limit: r.bindName };
+  const stop = runsOut(r, c) ? spent : (r.takesUntil ?? (r.w5 ? null : spent));
+  return stop !== null && stop.at < horizonOf(r, now) ? stop : null;
 }
 
 /**
@@ -805,8 +826,8 @@ type CellTime =
 
 /**
  * The time on a dial-wall cell's second line, one shape for every account:
- * its forecast stop ("1h 20m"; `stopOf`), "5h+" when it won't run out inside
- * the five hours (no stop), or at its limit when it's back ("4h 50m"); a
+ * its forecast stop ("1h 20m"; `stopOf`), "5h+" when it has none ahead
+ * (`horizonOf`), or at its limit when it's back ("4h 50m"); a
  * reading out of date makes it a guess ("~1h 20m"), and the dial's tooltip
  * says why. Who takes over when is the relay bar's to say.
  */
@@ -1073,7 +1094,7 @@ export function tileFigure(
   const figure =
     stop === null ? usageStripWords.beyondWindow : fmt(stop.at - now);
   let label = "lasts past the next 5 hours";
-  if (stop !== null && runsOut(r, c)) {
+  if (stop?.by === "pace") {
     label = `until its ${stop.limit} limit runs out`;
   } else if (stop !== null && stop.at <= now) {
     label = usageStripWords.stopped(stop.limit);
@@ -1199,8 +1220,9 @@ export function openCodeSentence(o: RingAccount, now: number): Part[] {
       ", so this may be out of date.",
     ];
   }
-  return o.bindOut !== null && o.bindOut - now < HORIZON_MS
-    ? ["Runs out in ", fig(fmt(o.bindOut - now)), "."]
+  const stop = stopFor(o, null, now);
+  return stop
+    ? ["Runs out in ", fig(fmt(stop.at - now)), "."]
     : ["Nothing stops you in the next 5 hours."];
 }
 
