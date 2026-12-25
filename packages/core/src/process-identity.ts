@@ -809,16 +809,9 @@ function* darwinThreadFolders(pid: number): Generator<HeldFile | undefined> {
   }
 }
 
-/** {@link darwinFilesOf}, with a hole for each file that is not shown. */
-function* darwinHeld(
-  pid: number,
-  threadFolders: boolean
-): Generator<HeldFile | undefined> {
-  const descriptors = darwinHandles(pid, PROC_PIDLISTFDS);
-  if (!descriptors) {
-    return;
-  }
-  const folders = filledWhole(
+/** Process `pid`'s working directory, then its root, as `PROC_PIDVNODEPATHINFO` fills them. */
+const darwinFolders = (pid: number): Buffer | undefined =>
+  filledWhole(
     pid,
     "PROC_PIDVNODEPATHINFO",
     Buffer.alloc(2 * VNODE_SIZE),
@@ -831,6 +824,23 @@ function* darwinHeld(
         into.length
       )
   );
+
+/** macOS: the working directory of process `pid`; undefined when it has ended or this process may not look at it. */
+export const darwinFolderOf = (pid: number): HeldFile | undefined => {
+  const folders = darwinFolders(pid);
+  return folders && heldFile(folders, 0);
+};
+
+/** {@link darwinFilesOf}, with a hole for each file that is not shown. */
+function* darwinHeld(
+  pid: number,
+  threadFolders: boolean
+): Generator<HeldFile | undefined> {
+  const descriptors = darwinHandles(pid, PROC_PIDLISTFDS);
+  if (!descriptors) {
+    return;
+  }
+  const folders = darwinFolders(pid);
   if (folders) {
     yield heldFile(folders, 0);
     yield heldFile(folders, VNODE_SIZE);
