@@ -51,7 +51,16 @@ const laidOf = new WeakMap<Element, Laid>();
 
 /** One bento laid out, `data-pairs` with it, and where it left the box and its items kept. */
 const lay = (laid: Laid) => {
+  laid.box.style.gridTemplateColumns = "";
   laid.layout.refresh();
+  // A lane's least width past a narrower box: one lane, the box's own width.
+  if (
+    laid.layout.lanes.length === 1 &&
+    laid.layout.lanes[0] > laid.box.clientWidth
+  ) {
+    laid.box.style.gridTemplateColumns = "100%";
+    laid.layout.refresh();
+  }
   const pairs = laid.layout.lanes.length > 1;
   if (laid.box.hasAttribute("data-pairs") !== pairs) {
     laid.box.toggleAttribute("data-pairs", pairs);
@@ -146,6 +155,7 @@ const polyfilled: Attachment<HTMLElement> = (box) => {
     watch.disconnect();
     laidOf.delete(box);
     laid.layout.destroy();
+    box.style.gridTemplateColumns = "";
     box.removeAttribute("data-pairs");
   };
 };
