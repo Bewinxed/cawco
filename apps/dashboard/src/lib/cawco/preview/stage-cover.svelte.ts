@@ -12,6 +12,7 @@ import { removeArtifact } from "../artifact-api";
 import { Asker, type AskHereRequest } from "../ask-here.svelte";
 import type { CoverWaiting } from "./CoverState.svelte";
 import type { PaneDoc } from "./pane-doc.svelte";
+import type { PaneGraph } from "./pane-graph.svelte";
 import type { PaneSubject } from "./pane-subject.svelte";
 import type { PreviewFrame } from "./preview-frame.svelte";
 import type { PreviewReach } from "./preview-reach.svelte";
@@ -37,6 +38,7 @@ export interface StageCoverDeps {
   readonly drawn: () => boolean;
   readonly instanceId: () => string;
   readonly paneDoc: PaneDoc;
+  readonly paneGraph: PaneGraph;
   readonly paneId: () => string;
   readonly paneSubject: PaneSubject;
   readonly previewFrame: PreviewFrame;
@@ -59,8 +61,10 @@ export class StageCover {
         this.#deps.previewFrame.notLoaded)
   );
 
+  /** The stage the page is served by; none for a design graph drawn from its build, whatever its stage is doing. */
   readonly staged = $derived.by(() =>
-    this.#deps.paneSubject.artifact?.kind === "component" ||
+    (this.#deps.paneSubject.artifact?.kind === "component" &&
+      !this.#deps.paneGraph.drawsBuild) ||
     this.#deps.paneSubject.served
       ? (this.#deps.paneDoc.view?.stage ?? null)
       : null

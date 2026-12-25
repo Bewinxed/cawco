@@ -92,6 +92,7 @@
   import { PaneClose } from "./pane-close.svelte";
   import { PaneDoc } from "./pane-doc.svelte";
   import { PaneKeys } from "./pane-keys.svelte";
+  import { PaneGraph } from "./pane-graph.svelte";
   import { PaneLayout } from "./pane-layout.svelte";
   import { PaneMode } from "./pane-mode.svelte";
   import { PaneNotice } from "./pane-notice.svelte";
@@ -183,6 +184,11 @@
     arrived: () => previewFrame.arrived,
     instanceId: () => instanceId,
     onScreen: () => onScreen,
+    paneGraph: () => paneGraph,
+    paneSubject,
+  });
+  const paneGraph = new PaneGraph({
+    graph: () => paneDoc.view?.graph ?? null,
     paneSubject,
   });
   const paneCanvas = new PaneCanvas({
@@ -207,6 +213,7 @@
     previewReach,
     paneCanvas,
     held: () => lastDrawing.ahead,
+    paneGraph: () => paneGraph,
   });
   const paneDoc = new PaneDoc({
     instanceId: () => instanceId,
@@ -233,6 +240,7 @@
     previewFrame,
     previewReach,
     paneDoc,
+    paneGraph,
     drawn: () => paneSheet.link?.drawn === true,
   });
   const paneSheet = new PaneSheet({
@@ -342,6 +350,8 @@
   /** Tune turned on or off from its segment, a menu or the face's own close. */
   const setTune = (on: boolean) => {
     if (on) {
+      // It reads and writes the source, which a build has none of.
+      paneGraph.goLive();
       paneMode.setMode("interact");
     }
     tune.setOn(on);
@@ -471,7 +481,12 @@
     at: () => previewReach.startAt,
     graph: () => paneSheet.graph,
     instanceId: () => instanceId,
-    wanted: () => onScreen && paneSheet.inGraph && well.kind !== "ready",
+    // Its page drawn from that same build stands as soon.
+    wanted: () =>
+      onScreen &&
+      paneSheet.inGraph &&
+      !paneGraph.drawsBuild &&
+      well.kind !== "ready",
   });
   /** The well's state as it is drawn: no down state while the last build stands in the page's place, which the cover's line says instead. */
   const wellShown = $derived<WellState>(

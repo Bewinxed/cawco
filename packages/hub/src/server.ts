@@ -5414,8 +5414,10 @@ export const createServer = (
         ? { refused: staged.response.detail }
         : staged.result;
     },
+    failing: (id, why) => artifacts.designFailing(id, why),
+    graphed: (id, key, edited) => artifacts.designGraphed(id, key, edited),
     lifetime,
-    // Its build moved: the decision pages showing it take their media again; no panel draws a build.
+    // Its build moved: the decision pages showing it take their media again.
     moved: (id) => {
       const row = db.artifacts.get(id);
       if (row) {

@@ -154,7 +154,9 @@ export function previewFrame(
   /** The project whose origin serves it, `address` being that origin's: a project's page. */
   project?: string,
   /** Why the hub knows it can't be shown now (preview-unavailable.ts); null while nothing it holds stands in the way. */
-  unavailable: PreviewUnavailable | null = null
+  unavailable: PreviewUnavailable | null = null,
+  /** The build the hub draws it from, by its key (stage-builds-kept.ts `graphKeyOf`); null for one it doesn't. */
+  graph: string | null = null
 ): PreviewFrame {
   return {
     kind: "preview",
@@ -169,6 +171,7 @@ export function previewFrame(
     show: target.show,
     ...(stage ? { stage } : {}),
     ...(unavailable ? { unavailable } : {}),
+    ...(graph ? { graph } : {}),
   };
 }
 

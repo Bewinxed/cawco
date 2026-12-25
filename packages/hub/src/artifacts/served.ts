@@ -14,6 +14,7 @@ import { join } from "node:path";
 import type { PreviewSource } from "@cawco/core/preview/protocol";
 import { type CanvasSpec, canvasOf } from "@cawco/core/stage";
 import type { ArtifactRow } from "../db/artifacts";
+import { graphKeyOf } from "../stage-builds-kept";
 
 /**
  * A served preview's server (core `ServeSpec`) as its source names it:
@@ -64,3 +65,11 @@ export const sheetOf = (
     workspace: row.source.workspace,
   };
 };
+
+/** The key of the build the hub draws design graph `row` from (stage-builds-kept.ts), its stage and machine left as they are; null for one only its stage draws, and for any other kind. */
+export const graphBuildOf = (
+  row: Pick<ArtifactRow, "id" | "kind" | "source">
+): string | null =>
+  row.kind === "component" && "port" in row.source
+    ? graphKeyOf(row.id, canvasOf(row.source.path ?? "").files)
+    : null;

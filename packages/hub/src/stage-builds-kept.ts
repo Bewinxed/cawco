@@ -3,10 +3,14 @@
  * by the hub and by its preview server (preview-server/serve.ts
  * `builtById`): files under the artifacts root alone, no state of the hub's.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { StageBuiltSchema } from "@cawco/core/control-replies";
-import type { StageBuilt } from "@cawco/core/stage-build";
+import {
+  type BuiltCanvas,
+  CANVAS_CONTRACT,
+  type StageBuilt,
+} from "@cawco/core/stage-build";
 import { z } from "zod";
 import { ARTIFACTS_ROOT } from "./config";
 
@@ -73,4 +77,51 @@ export function heldBuild(id: string): HeldBuild | null {
   } catch {
     return null;
   }
+}
+
+/** What design `id`'s graph is drawn from, for a canvas of states files `files` (from the toolchain root); null where the build the hub keeps has no canvas this CawCo draws, or lacks one of them. */
+export const graphHeld = (
+  id: string,
+  files: readonly string[]
+): BuiltCanvas | null => {
+  const canvas = heldBuild(id)?.built.canvas;
+  return canvas?.contract === CANVAS_CONTRACT &&
+    files.length > 0 &&
+    files.every((file) => canvas.plans[file])
+    ? canvas
+    : null;
+};
+
+/** What each build's record said of its graph, while the record stands as it was read: asked with every frame of a panel, where the whole record is read as its page is served. */
+const graphs = new Map<
+  string,
+  { files: ReadonlySet<string>; key: string; stamp: string }
+>();
+
+/** The key of the build that draws design `id`'s graph of states files `files`, as {@link graphHeld} finds it; null where none does. */
+export function graphKeyOf(id: string, files: readonly string[]): string | null {
+  const kept = statSync(heldPath(id), { throwIfNoEntry: false });
+  if (!kept) {
+    graphs.delete(id);
+    return null;
+  }
+  const stamp = `${kept.ino}:${kept.size}:${kept.mtimeMs}`;
+  let read = graphs.get(id);
+  if (read?.stamp !== stamp) {
+    const built = heldBuild(id)?.built;
+    read = {
+      stamp,
+      key: built?.key ?? "",
+      files: new Set(
+        built?.canvas?.contract === CANVAS_CONTRACT
+          ? Object.keys(built.canvas.plans)
+          : []
+      ),
+    };
+    graphs.set(id, read);
+  }
+  const { files: drawn, key } = read;
+  return files.length > 0 && files.every((file) => drawn.has(file))
+    ? key
+    : null;
 }

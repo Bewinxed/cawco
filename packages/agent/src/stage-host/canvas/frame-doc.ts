@@ -29,6 +29,8 @@ declare global {
 
 /** The class every width's frame carries (page-style.ts). */
 const WIDTH_FRAME = "cawco-width-frame";
+/** On a frame opened behind the one it is to take the place of (page-style.ts): laid out at that one's size, unseen. */
+const BEHIND = "data-behind";
 
 /**
  * Where a width's document is served: the canvas page's own address with
@@ -53,13 +55,23 @@ function frameAddress(): string {
  * resolved once its entry has run, rejected and taken out where it never did
  * (the document's own error, Vite's answer for an entry it couldn't serve,
  * or a stage that went away between the two). It stays where it is opened:
- * an iframe moved in the page loads its document again.
+ * an iframe moved in the page loads its document again. `behind`: the
+ * frame it is to take the place of ({@link takePlace}), which stands seen
+ * until then.
  */
-export function openFrame(holder: Element, title: string): Promise<WidthFrame> {
+export function openFrame(
+  holder: Element,
+  title: string,
+  behind?: HTMLIFrameElement
+): Promise<WidthFrame> {
   const el = document.createElement("iframe");
   el.className = WIDTH_FRAME;
   el.title = title;
   el.src = frameAddress();
+  if (behind) {
+    el.toggleAttribute(BEHIND, true);
+    el.style.cssText = behind.style.cssText;
+  }
   holder.append(el);
   return new Promise((done, reject) => {
     const fail = (error: unknown) => {
@@ -92,4 +104,10 @@ export function openFrame(holder: Element, title: string): Promise<WidthFrame> {
       { once: true }
     );
   });
+}
+
+/** `opened`, opened behind `was`, seen in its place; `was` out of sight, for its page to take out once nothing of it runs. */
+export function takePlace(opened: WidthFrame, was: WidthFrame): void {
+  was.el.toggleAttribute(BEHIND, true);
+  opened.el.removeAttribute(BEHIND);
 }

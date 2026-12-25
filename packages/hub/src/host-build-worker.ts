@@ -2,21 +2,26 @@
  * A page host's build, on a thread of its own ({@link ./host-build}
  * `hostFiles`): a source checkout's hub asks by the host's name and is
  * answered every file's bytes, moved rather than copied, or why the build
- * failed. The standalone binary serves both hosts prebuilt and never starts
+ * failed. The standalone binary serves the hosts prebuilt and never starts
  * it.
  */
 import { buildCanvasHost } from "./canvas-host";
 import { buildHostFiles } from "./decision-host";
+import { buildGraphHost } from "./graph-host";
 import type { HostBuilt, HostFile, HostName } from "./host-build";
 
 declare const self: Worker;
 
+/** Each host's build. */
+const BUILDS: Record<HostName, () => Promise<Map<string, Blob>>> = {
+  canvas: buildCanvasHost,
+  decision: buildHostFiles,
+  graph: buildGraphHost,
+};
+
 self.onmessage = async (event: MessageEvent<HostName>) => {
   try {
-    const built =
-      event.data === "canvas"
-        ? await buildCanvasHost()
-        : await buildHostFiles();
+    const built = await BUILDS[event.data]();
     const files: HostFile[] = await Promise.all(
       [...built].map(async ([name, blob]) => ({
         name,

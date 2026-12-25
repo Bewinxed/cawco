@@ -528,9 +528,36 @@ export const BuiltSheetsSchema = z.object({
   ),
 });
 
+/** What a design graph is drawn from without its stage (core stage-build.ts `BuiltCanvas`). */
+export const BuiltCanvasSchema = z.object({
+  contract: z.number(),
+  document: z.string(),
+  loads: z.object({
+    ground: z.array(z.string()),
+    sections: z.record(z.string(), z.array(z.string())),
+  }),
+  plans: z.record(
+    z.string(),
+    z.object({
+      name: z.string(),
+      seeds: z.boolean(),
+      stories: z.array(
+        z.object({
+          label: z.string().nullable(),
+          name: z.string(),
+          width: z.number(),
+        })
+      ),
+    })
+  ),
+  root: z.string(),
+  sheets: z.record(z.string(), z.string()),
+});
+
 /** A design graph's build as the daemon answers it (core stage-build.ts `StageBuilt`). */
 export const StageBuiltSchema = z.object({
   at: z.number(),
+  canvas: BuiltCanvasSchema.optional(),
   document: z.string(),
   files: z.record(z.string(), z.object({ hash: z.string(), size: z.number() })),
   key: z.string(),
@@ -570,6 +597,7 @@ export const StageBuiltSchema = z.object({
 /** What the daemon answers a build: the hub's still stands, a new one, or why none could be made. */
 const StageBuildAnswerSchema: z.ZodType<StageBuildAnswer> = z.union([
   z.object({ fresh: z.literal(true) }),
+  z.object({ moved: z.literal(true) }),
   z.object({ built: StageBuiltSchema }),
   z.object({ failed: z.string(), routeless: z.literal(true).optional() }),
   z.object({ gone: z.string() }),

@@ -71,7 +71,7 @@ import type { PictureCut } from "@cawco/core/artifact-picture";
 import type { BackoffPolicy } from "@cawco/core/backoff";
 import { type Bounded, fetchHeard, QUIET_MS } from "@cawco/core/bounded";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
-import { BuiltSheetsSchema } from "@cawco/core/control-replies";
+import { BuiltCanvasSchema, BuiltSheetsSchema } from "@cawco/core/control-replies";
 import {
   type BackoffTries,
   backoffSchedule,
@@ -2622,6 +2622,7 @@ const buildRoom = Semaphore.makeUnsafe(
 
 /** What a stage's build answers (core `CanvasBuildOutput`), read as the stage wrote it. */
 const CanvasBuildOutputSchema = z.object({
+  canvas: BuiltCanvasSchema,
   document: z.string(),
   files: z.array(z.string()),
   inputs: z.array(z.string()),
@@ -2641,7 +2642,8 @@ const CanvasBuildOutputSchema = z.object({
  * A design graph's build for the views that only show it (core
  * stage-build.ts): the build the hub holds (`have`) still standing when
  * every file it read and the host that made it are as they were
- * (stage-build.ts `recordStands`), with no stage woken; else the one this machine kept, when it stands; else built
+ * (stage-build.ts `recordStands`), with no stage woken; a `look` ends
+ * there, saying whether an edit moved one of its files; else the one this machine kept, when it stands; else built
  * now by the stage of its states files, started or woken for it, and kept.
  * Answered as it is kept, whichever of its stories were read yet: the hub
  * asks those a view shows by name (`read`, {@link readNow}).
@@ -2693,8 +2695,14 @@ async function buildNow(
   }
   const files = stories.map((story) => relative(root, story));
   const kept = await buildRecord(root, ask.artifact);
+  const stands =
+    !!kept && (await recordStands(root, ask.artifact, kept, files));
+  if (ask.look) {
+    // With no record of what the hub's build read (its folder cut again), nothing here says an edit moved it: its agent's next turn does.
+    return !kept || stands ? { fresh: true } : { moved: true };
+  }
   const host = await stageHostKey();
-  if (kept && (await recordStands(kept, files, host))) {
+  if (stands && kept.host === host) {
     return kept.built.key === ask.have
       ? { fresh: true }
       : { built: kept.built };

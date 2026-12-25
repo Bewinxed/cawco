@@ -13,7 +13,7 @@
 
 import type { PreviewUnavailable } from "@cawco/core/preview/protocol";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
-import { servedOf, sheetOf } from "./artifacts/served";
+import { graphBuildOf, servedOf, sheetOf } from "./artifacts/served";
 import type { ArtifactRow } from "./db/artifacts";
 import { goneDownOf } from "./design-revive";
 import {
@@ -109,7 +109,8 @@ export const createPreviewUnavailable = (deps: PreviewUnavailableDeps) => {
     if (isFolderRow(row)) {
       return folderDown(row);
     }
-    if (!servedByMachine(row)) {
+    // A design graph the hub draws from its build asks nothing of its machine or its workspace.
+    if (!servedByMachine(row) || graphBuildOf(row) !== null) {
       return null;
     }
     const { workspace } = row.source;

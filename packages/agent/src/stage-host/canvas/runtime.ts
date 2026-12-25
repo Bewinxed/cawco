@@ -98,7 +98,7 @@ import {
   type StoryBody,
   wearScheme,
 } from "./body";
-import { openFrame } from "./frame-doc";
+import { openFrame, takePlace } from "./frame-doc";
 import { holdFocus } from "./held-focus";
 import { holdPageScroll } from "./held-scroll";
 import { pageError } from "./measure";
@@ -623,7 +623,7 @@ function framePage(
 ): Pick<Served, "page" | "remotion"> {
   const { base, by, files, heard, later, options, quietly, spec, view } =
     shared;
-  const { root } = options;
+  const { built, root } = options;
   const { mode } = opening;
   const rewrite: Rewrite = { reach: emptyReach(), refused: new Set() };
   const sections: Section[] = files.map((file) => ({
@@ -656,10 +656,18 @@ function framePage(
     openAsked = true;
     // Opened again where the stage was away as it loaded, as any load of it is ({@link fromStage}).
     fromStage(null, () => openFrame(holder, title)).then((one) => {
-      frame = one;
-      settle(one);
+      stands(one);
       frameOpened.resolve(one);
     }, frameOpened.reject);
+  };
+  const frameHeard: ((opened: WidthFrame) => void)[] = [];
+  /** `opened` is the document its stories mount in from here on. */
+  const stands = (opened: WidthFrame) => {
+    frame = opened;
+    settle(opened);
+    for (const heardIt of frameHeard) {
+      heardIt(opened);
+    }
   };
   // A width's document that never opened is every section's failure, said in each section's place.
   ready.catch(heard);
@@ -670,11 +678,14 @@ function framePage(
    * names only its URL ("Failed to fetch dynamically imported module"), so
    * a section that didn't load says the stage's words where it has some. A
    * stage that is away is waited for, and says nothing of what it said
-   * before.
+   * before. A build has none to ask: its load says what the page heard.
    */
   async function stageSaid(
     asked: Record<string, string>
   ): Promise<StageSaid[]> {
+    if (built) {
+      return [];
+    }
     const at = new URL(
       SAID_PATH.slice(SAID_PATH.lastIndexOf("/") + 1),
       location.href
@@ -993,6 +1004,52 @@ function framePage(
     return failure;
   };
 
+  /** The width's document that stands has had a story mounted in it, and a seeded one last: its modules are no longer as its files write them. */
+  let mountedHere = false;
+  let seededHere = false;
+  /**
+   * A build's story made ready in a document of its own: a seeded story
+   * writes into the modules it imports, which one document holds once, so
+   * each mount of one, and the first after one, opens another behind the
+   * one that stands. The live stage evaluates those modules anew in place
+   * instead (own.ts), which takes its Vite. Its files are in the browser's
+   * cache from the first. Undefined where the document that stands does.
+   */
+  async function renewed(
+    section: Section,
+    name: string
+  ): Promise<Ready["frame"]> {
+    const was = frame;
+    const seeded = seededIn(section).includes(name);
+    const spent = seededHere || (seeded && mountedHere);
+    mountedHere = true;
+    seededHere = seeded;
+    if (!(built && was && spent)) {
+      return;
+    }
+    const opened = await openFrame(holder, title, was.el);
+    preview = await opened.entry.shared();
+    section.mod = namedOnly(await opened.entry.load(section.file));
+    return {
+      take: () => {
+        pageGround = null;
+        // Any other states file is loaded into this one as it is next reached.
+        for (const other of sections) {
+          if (other !== section) {
+            other.loaded = false;
+            other.loading = undefined;
+          }
+        }
+        stands(opened);
+      },
+      shown: () => {
+        takePlace(opened, was);
+        // What the last story cleans up runs in its own document, which goes after it.
+        quietly(preparer.tidied().then(() => was.el.remove()));
+      },
+    };
+  }
+
   /** Story `name` of `section` made ready to mount (page.ts `Page.readyStory`). */
   async function readyStory(
     section: Section,
@@ -1006,17 +1063,20 @@ function framePage(
     const given: (() => unknown)[] = [];
     const cleanup = preparer.cleanupOf(given);
     let release = () => Promise.resolve();
+    let renewal: Ready["frame"];
     const loaded: Record<string, unknown> = {};
     const readied = (error?: PageError): Ready => ({
       cleanup,
       error,
       loaded,
       name,
+      frame: renewal,
       release,
       section,
       spec: specFor(section, name, args()),
     });
     try {
+      renewal = await renewed(section, name);
       release = (await section.own?.fresh(name)) ?? release;
       const made = readied();
       await preparer.prepare(
@@ -1203,7 +1263,7 @@ function framePage(
   ): Promise<void> {
     open();
     if (
-      !(section.loading || section.loaded) &&
+      !(built || section.loading || section.loaded) &&
       shared.plans[section.file]?.seeds
     ) {
       // Once its document is open: the stage serves that first.
@@ -1275,14 +1335,18 @@ function framePage(
     section: Section,
     asked?: Promise<OwnAsked>
   ): Promise<void> {
+    const live = frame?.entry.live;
+    if (!(frame && live)) {
+      return;
+    }
     const was = section.own;
     const stories = seededIn(section);
     section.own =
-      (frame && stories.length > 0
+      (stories.length > 0
         ? await ownModulesOf(section.file, stories, {
             answer: asked ?? ownAnswerOf(section.file),
-            pageModule: frame.entry.pageModule,
-            runnerModule: frame.entry.moduleRunner,
+            pageModule: live.pageModule,
+            runnerModule: live.moduleRunner,
             win: frame.win,
           })
         : null) ?? undefined;
@@ -1367,8 +1431,10 @@ function framePage(
       components: window.__cawcoSheetsOnPage?.[section.file]?.components ?? [],
     });
     // Beside the page, as its report is posted (core `SHEET_PATH`).
-    const at = new URL("sheet", location.href);
-    at.search = new URLSearchParams({ file: section.file }).toString();
+    const at = new URL(built?.sheets[section.file] ?? "sheet", location.href);
+    if (!built) {
+      at.search = new URLSearchParams({ file: section.file }).toString();
+    }
     let read: SheetRead;
     try {
       const answer = await fetch(at);
@@ -1470,11 +1536,12 @@ function framePage(
      * stage's to say (SECTION_BROKEN).
      */
     const updateFailed = async (url: string) => {
-      if (!frame) {
+      const live = frame?.entry.live;
+      if (!live) {
         return;
       }
       const seen = updatesSeen;
-      const failed = frame.entry.failed(url);
+      const failed = live.failed(url);
       const words = await stageSaid({ module: failed.module });
       const drawn = words.flatMap(({ error, file }) => {
         const section = error ? null : sectionOf(file ?? "");
@@ -1661,6 +1728,9 @@ function framePage(
       return frame;
     },
     ready,
+    onFrame: (heardIt) => {
+      frameHeard.push(heardIt);
+    },
     argsOf,
     csfOf,
     dressBody,

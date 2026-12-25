@@ -1,19 +1,21 @@
 /**
- * A design graph built for the views that only show it: a Preview on a
+ * A design graph built once and drawn from that build wherever a person
+ * sees it: its graph in a panel ({@link BuiltCanvas}), a Preview on a
  * decision page or in a reply's block. The project's own Vite builds the
- * artifact's states files once (`build`, development mode, the stage's own
+ * artifact's states files (`build`, development mode, the stage's own
  * plugins and config, agent stage-host host.ts `buildCanvas`) into a few
  * content-hashed files, which the hub keeps and its preview server answers
  * on the artifact's origin as `immutable`; so every frame after a page's
- * first takes them from the browser's cache. The dev server (`createServer`,
- * hot reload) serves only the design graph a person has open in a panel.
+ * first takes them from the browser's cache, and opening one starts no
+ * compiler. The dev server (`createServer`, hot reload) is for a design
+ * being edited: Tune, and an edit made while its panel is open.
  *
- * Built when the artifact is made or changed and when a page showing it
- * goes out; again when its inputs move while a page or a reply's block
- * showing it is open (the hub's look, hub stage-builds.ts); and before
- * such a page is served when they moved while nobody looked. The daemon
- * keeps what each build read (agent stage-build.ts), so a look answers from
- * its files' stamps without starting the stage. Its files go once nothing
+ * Built as its agent works: when the artifact is made, changed or read,
+ * when a page showing it goes out, and as a turn in its workspace ends. A
+ * view of it only looks ({@link StageBuild} `look`): the daemon keeps what
+ * each build read (agent stage-build.ts) and answers whether an edit has
+ * moved any of it, off the files alone, so opening a design starts no
+ * stage; an edit found so, as it is open, is built then. Its files go once nothing
  * can show them: the hub's and the machine's both when the artifact is
  * deleted ({@link STAGE_BUILD_DROP}), the machine's with its workspace when
  * that retires; the last build stands while the artifact lives.
@@ -22,13 +24,12 @@
  * layout and measured moves) stays on the live stage. It is the agent's
  * editing view, the design's own rule for which view gets the dev server:
  * it follows each save through Vite's hot update in under a second, where a
- * build of the calls page takes 9 to 10 s; it reads source places off the
- * development compile (`__svelte_meta`, the stage's `data-insp-path`
- * stamp), which a production build carries none of; and it reads any
- * states files an agent names, with or without an artifact to key a build.
+ * build of the calls page takes 9 to 10 s; and it reads any states files an
+ * agent names, with or without an artifact to key a build.
  */
 
 import { isRecord } from "./is-record";
+import type { SectionPlan } from "./stage";
 
 /**
  * The stage's own route that builds a canvas (`POST`, a
@@ -46,8 +47,34 @@ export interface CanvasBuildAsk {
   name: string;
 }
 
+/** The interface between CawCo's canvas and a build's width document, by number: a canvas draws the builds of the number it knows, and any other is made again. */
+export const CANVAS_CONTRACT = 1;
+
+/**
+ * What a design graph is drawn from without its stage: the project's part
+ * of the canvas alone. The canvas page itself (the graph's states, widths,
+ * guides and messages, agent canvas/built.ts) is CawCo's, served by the
+ * preview server at its current version, so a build as old as its design
+ * still opens in the graph of today.
+ */
+export interface BuiltCanvas {
+  contract: number;
+  /** The page of a width's document (agent canvas/frame-doc.ts), its entry handing the canvas the framework's adapter, the app's styles and each states file. */
+  document: string;
+  /** What each states file's load needs at once, by its file, and what every one stands on: asked for as the canvas page is served, so its document waits on one round of requests. */
+  loads: { ground: string[]; sections: Record<string, string[]> };
+  /** Each states file's plan (stage.ts `SectionPlan`), which names its section before it loads. */
+  plans: Record<string, SectionPlan>;
+  /** The toolchain root it was built at. */
+  root: string;
+  /** The file holding each states file's sheet with its components' props (stage.ts `SheetRead`), by the states file. */
+  sheets: Record<string, string>;
+}
+
 /** What a stage's build wrote, from its output folder ({@link CanvasBuildAsk}). */
 export interface CanvasBuildOutput {
+  /** What the design graph is drawn from. */
+  canvas: BuiltCanvas;
   /** The canvas page, its scripts and sheets at their built addresses. */
   document: string;
   /** Every file the build wrote but the page, from its output folder. */
@@ -75,6 +102,8 @@ export interface StageBuild {
   files: string[];
   /** The key of the build the hub holds; none when it holds none. */
   have?: string;
+  /** A view's look, which builds nothing: whether build `have` still draws the design's files as they are, or an edit has `moved` one of them. */
+  look?: true;
   /** Asks build `have` with these of its stories (`file:Story`) read at rest: drawn now where they aren't yet ({@link storiesUnread}), and the build answered with what each read came to ({@link StageBuilt} `sizes`, `unreadable`); `fresh` where another build stands on its machine. */
   read?: string[];
 }
@@ -83,6 +112,8 @@ export interface StageBuild {
 export interface StageBuilt {
   /** When it was built, ms since the epoch. */
   at: number;
+  /** What its design graph is drawn from; none in a build kept from before it was written, whose graph its stage draws until it is made again. */
+  canvas?: BuiltCanvas;
   /** The canvas page. */
   document: string;
   /** Each file but the page, by its path under {@link builtFilesBase}: its content's hash (sha256, hex) and size. */
@@ -192,8 +223,8 @@ export type BuiltWidths = Record<string, Record<string, number | null>>;
 export type BuiltStories = Record<string, Record<string, string>>;
 
 /**
- * What {@link STAGE_BUILD} answers: the hub's build still stands, a new
- * one, why none could be made (`routeless`: its toolchain has no build
+ * What {@link STAGE_BUILD} answers: the hub's build still stands, an edit
+ * has moved what it was built from (a `look`'s answer alone), a new one, why none could be made (`routeless`: its toolchain has no build
  * route, so none ever is, and its live graph is the one view of it), or
  * that its tree no longer stands on the
  * machine (`gone`: its workspace or stage clone retired), which a look
@@ -202,6 +233,7 @@ export type BuiltStories = Record<string, Record<string, string>>;
  */
 export type StageBuildAnswer =
   | { fresh: true }
+  | { moved: true }
   | { built: StageBuilt }
   | { failed: string; routeless?: true }
   | { gone: string };

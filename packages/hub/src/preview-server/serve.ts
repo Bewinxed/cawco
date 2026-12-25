@@ -63,6 +63,12 @@ import {
   builtFilesBase,
   drawingAsked,
 } from "@cawco/core/stage-build";
+import {
+  canvasOf,
+  LIVE_PARAM,
+  CANVAS_PATH as STAGE_CANVAS_PATH,
+  WIDTH_DOCUMENT_PARAM,
+} from "@cawco/core/stage";
 import { UNSENT_PATH, UNSENT_SCRIPT_PATH } from "@cawco/core/unsent-words";
 import { previewWords } from "@cawco/core/words/preview";
 import { DOWN_WORDS } from "@cawco/core/words/preview-down";
@@ -146,7 +152,8 @@ import {
 import { reachOrigin } from "../preview-reach-origin";
 import type { PreviewStop } from "../preview-stops";
 import { folderPath } from "../project-folder";
-import { builtBlob, heldBuild } from "../stage-builds-kept";
+import { GRAPH_ASSETS, graphHostFile, graphPage } from "../graph-host";
+import { builtBlob, graphHeld, heldBuild } from "../stage-builds-kept";
 import { composePage, type EmbedAt } from "./document";
 import { loadKeyed, wasKeyed } from "./keyed-loads";
 import { type HubLink, hubOrigin } from "./link";
@@ -1748,6 +1755,72 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     });
   }
 
+  /**
+   * Design `row`'s graph at its canvas's own address, drawn from the build
+   * the hub holds (graph-host.ts): no machine is asked for any of it, so it
+   * opens whatever became of its stage, its workspace or its machine. A
+   * look at whether an edit has moved it since goes on behind the answer.
+   * Null where the page asks for the live stage (core `LIVE_PARAM`), and for
+   * a design with no such build, whose stage draws it.
+   */
+  async function graphFrom(
+    row: MachineRow,
+    url: URL,
+    key: string,
+    { framed, ticketed }: LoadedAs
+  ): Promise<Response | null> {
+    if (
+      row.kind !== "component" ||
+      url.pathname !== STAGE_CANVAS_PATH ||
+      url.searchParams.has(LIVE_PARAM)
+    ) {
+      return null;
+    }
+    const { files } = canvasOf(`${url.pathname}${url.search}`);
+    const canvas = graphHeld(row.id, files);
+    if (!canvas) {
+      return null;
+    }
+    const page = await graphPage(row.id, canvas, {
+      files,
+      query: url.searchParams,
+    });
+    const headers = {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+    };
+    if (url.searchParams.has(WIDTH_DOCUMENT_PARAM)) {
+      return new Response(page, { headers });
+    }
+    env.letGo(
+      "a design's build looked at",
+      Effect.promise(async () => {
+        try {
+          await env.link.hub["__cawco-preview"]
+            .built({ id: row.id })
+            .post({ stories: [] });
+        } catch (error) {
+          previewFailed(
+            HOP,
+            key,
+            `the hub didn't look at ${row.id}'s build: ${causeOf(error)}`
+          );
+        }
+      })
+    );
+    const ticket = writeTicketOf(row.id, ticketed);
+    const keyed = await withKeyedOverlay(
+      env,
+      new Response(injectOverlay(page), { headers }),
+      {
+        framed,
+        named: { id: row.id, kind: row.kind, revision: row.revision },
+        ticket,
+      }
+    );
+    return ticket === undefined ? keyed : asTicketed(keyed, APP_OPENER_POLICY);
+  }
+
   /** A page by its id on origin `key` (`/__cawco/page/<id>/`); null for any other path. */
   function pageById(
     request: Request,
@@ -1789,6 +1862,12 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     if (pathname.startsWith(FILE_VIEWER_ASSETS)) {
       return (
         (await fileViewerFile(pathname.slice(FILE_VIEWER_ASSETS.length))) ??
+        new Response("Not found", { status: 404 })
+      );
+    }
+    if (pathname.startsWith(GRAPH_ASSETS)) {
+      return (
+        (await graphHostFile(pathname.slice(GRAPH_ASSETS.length))) ??
         new Response("Not found", { status: 404 })
       );
     }
@@ -1851,7 +1930,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
   };
 
   /** What origin `key` shows at `url`: a page or a canvas the hub holds, or a machine's preview relayed. */
-  function serveShown(
+  async function serveShown(
     request: Request,
     server: Server<ListenerSocket>,
     key: string,
@@ -1859,7 +1938,7 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
     direct: boolean,
     lock: PassCheck,
     as: LoadedAs
-  ): Promise<Response | undefined> | Response {
+  ): Promise<Response | undefined> {
     const { pathname } = url;
     const row = env.store.rowAt(key);
     if (!row) {
@@ -1892,16 +1971,13 @@ export function createServe(env: ServeEnv, upstreams: Upstreams) {
       previewFailed(HOP, key, "its machine's preview is on its own origin");
       return downResponse("closed", 404);
     }
-    return serveMachine(
-      request,
-      server,
-      key,
-      row,
-      {
-        ...as,
-        ticketed: ticketsMachine(request, key, lock, as.ticketed),
-      },
-      direct
+    const loaded = {
+      ...as,
+      ticketed: ticketsMachine(request, key, lock, as.ticketed),
+    };
+    return (
+      (await graphFrom(row, url, key, loaded)) ??
+      serveMachine(request, server, key, row, loaded, direct)
     );
   }
 

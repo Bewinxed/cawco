@@ -5794,6 +5794,55 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
   return {
     /** Artifact `id`'s build moved (stage-builds.ts): a design that waited on it is handed over (unbuilt.ts). */
     designBuilt: unbuilt.built,
+    /** Artifact `id`'s code no longer builds, for `why`, which its session is told while its last build stands; null: it builds again (stage-builds.ts). */
+    designFailing: (id: string, why: string | null): void => {
+      const row = db.get(id);
+      if (!row || (getMeta(docs.doc(id), "unbuildable") ?? null) === why) {
+        return;
+      }
+      docs.transact(id, "hub", (doc) => {
+        const meta = docMeta(doc);
+        if (why === null) {
+          // The same failure met again is news again.
+          const told = artifactToolWords.unbuildableTold(
+            meta.get("unbuildable") ?? ""
+          );
+          const heard = meta.get("errorsHeard") ?? [];
+          meta.set(
+            "errorsHeard",
+            heard.filter((key) => !key.endsWith(told))
+          );
+          meta.delete("unbuildable");
+        } else {
+          meta.set("unbuildable", why);
+        }
+      });
+      if (errorsOwed(row, docs.doc(id)).length > 0) {
+        marked(id);
+      }
+    },
+    /** Artifact `id`'s graph is drawn from build `key`; `edited`, an edit moved what that was built from under an open panel (stage-builds.ts). */
+    designGraphed: (id: string, key: string, edited: boolean): void => {
+      if (db.get(id)) {
+        docs.transact(id, "hub", (doc) => {
+          setMeta(doc, "graph", {
+            build: key,
+            ...(edited ? { edited } : {}),
+          });
+        });
+      }
+    },
+    /** Session `id`'s turn ended: each design it made or holds is built as that turn left it (stage-builds.ts), so a person who opens one next finds it so. */
+    turnBuilt: (id: string): void => {
+      const own = new Map(
+        [...db.ofInstance(id), ...db.ofMaker(id)].map((row) => [row.id, row])
+      );
+      for (const row of own.values()) {
+        if (row.kind === "component") {
+          deps.ensureBuild(row.id, "its session's turn ended");
+        }
+      }
+    },
     /** Artifacts `ids`' machine or workspace came or went: the designs among them that wait on a build are asked it again (unbuilt.ts). */
     designsAsked: unbuilt.asked,
     /** Every decision page showing artifact `row` takes its media again when what it draws moved ({@link versionMoved}). */
@@ -6038,6 +6087,10 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       for (const pageId of docs.viewed()) {
         const page = db.get(pageId);
         if (!page || page.heldFor !== null) {
+          continue;
+        }
+        if (page.kind === "component") {
+          shown.push(page.id);
           continue;
         }
         for (const id of piecesShown(page)) {

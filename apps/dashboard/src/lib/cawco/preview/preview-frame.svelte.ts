@@ -22,6 +22,7 @@ import type { Down } from "./frame-down";
 import { KeyedLoad } from "./keyed-load";
 import { frameHand, holdOpen } from "./open-pages";
 import type { PaneCanvas } from "./pane-canvas.svelte";
+import type { PaneGraph } from "./pane-graph.svelte";
 import type { PaneLayout } from "./pane-layout.svelte";
 import type { PaneNotice } from "./pane-notice.svelte";
 import type { PaneSubject } from "./pane-subject.svelte";
@@ -50,6 +51,8 @@ export interface PreviewFrameDeps {
   readonly instanceId: () => string;
   readonly onScreen: () => boolean;
   readonly paneCanvas: PaneCanvas;
+  /** What a design graph's page is drawn from; made after this. */
+  readonly paneGraph: () => PaneGraph;
   readonly paneLayout: PaneLayout;
   readonly paneNotice: PaneNotice;
   readonly paneSubject: PaneSubject;
@@ -100,7 +103,7 @@ export class PreviewFrame {
    */
   readonly frameKey = $derived.by(
     () =>
-      `${this.#deps.paneSubject.artifactId ?? ""}:${this.reload}:${this.#deps.previewReach.paneOrigin}:${this.#deps.previewReach.mark ?? ""}`
+      `${this.#deps.paneSubject.artifactId ?? ""}:${this.reload}:${this.#deps.previewReach.paneOrigin}:${this.#deps.previewReach.mark ?? ""}:${this.#deps.paneSubject.isSheet ? this.#deps.paneGraph().load : ""}`
   );
 
   /**

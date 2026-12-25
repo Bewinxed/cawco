@@ -64,6 +64,8 @@ html.cawco-canvas-page[data-theme="dark"] { color-scheme: dark; }
    (runtime.ts \`sizeFrame\`), and as big as what its drawing paints past that (layers.ts \`holdLayers\`); its document's own page drawn in it, no border of its own. */
 .cawco-width-frame { display: block; box-sizing: content-box; inline-size: max(var(--view-w, 100%), var(--drawn-w, 0px)); block-size: max(var(--view-h, 100dvh), var(--drawn-h, 0px));
   border: 0; margin: 0; padding: 0; background: transparent; }
+/* One opened behind the frame it is to take the place of (frame-doc.ts \`openFrame\`): laid out over it, unseen, so it moves nothing. */
+.cawco-width-frame[data-behind] { position: absolute; inset-block-start: 0; inset-inline-start: 0; visibility: hidden; pointer-events: none; }
 /* The rig's width's document (rig.ts): a viewport like any other, laid out and drawn where nobody sees it, under the page,
    so its frames come and its loops run as a drawing's in view do. */
 .cawco-rig { position: fixed; inset-block-start: 0; inset-inline-start: 0; z-index: -1; opacity: 0; pointer-events: none; }

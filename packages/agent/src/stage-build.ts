@@ -1,12 +1,12 @@
 /**
  * A design graph's build as the daemon keeps it (core stage-build.ts): what
  * its stage wrote (stage-host host.ts `buildCanvas`) read back and keyed by
- * content, and what the build read, each file's stamp as it stood once the
- * build was done, and the stage host that made it. A look at a build
- * compares those with the files and the host as they stand now: a file that
- * moved, or that was written while the build ran, or another host (its
- * canvas draws in every build it makes), makes the build stale, and the
- * next build makes it anew. Kept beside the
+ * content, and what the build read, each file's stamp and content's hash as
+ * it stood once the build was done, and the stage host that made it. A build
+ * is asked against those as they stand now: a file whose content moved, or
+ * that was written while the build ran, makes it stale; one written again as
+ * it was (its folder cut again) doesn't. Another host makes it anew too, as
+ * its agent next works on it, never as a person opens it. Kept beside the
  * build in the stage's own `.cawco/stage/builds/<artifact>/`, so a look needs
  * no running stage and outlives the daemon.
  */
@@ -29,10 +29,11 @@ import { z } from "zod";
 export const buildFolderOf = (root: string, artifact: string): string =>
   join(root, ".cawco/stage/builds", artifact);
 
-/** What the daemon keeps of a build: the build as the hub keeps it, the states files it was built from, the stage host that made it (stage-host build.ts `stageHostKey`; none in a record kept before it was written), and each file it read with its stamp. */
+/** What the daemon keeps of a build: the build as the hub keeps it, the states files it was built from, the stage host that made it (stage-host build.ts `stageHostKey`; none in a record kept before it was written), and each file it read with its stamp and its content's hash (none in one kept before that was). */
 interface BuildRecord {
   built: StageBuilt;
   files: string[];
+  hashes?: Record<string, string> | undefined;
   host?: string | undefined;
   stamps: Record<string, string>;
 }
@@ -46,6 +47,7 @@ const RecordSchema = z.object({
       "stories" in value
   ),
   files: z.array(z.string()),
+  hashes: z.record(z.string(), z.string()).optional(),
   host: z.string().optional(),
   stamps: z.record(z.string(), z.string()),
 });
@@ -85,26 +87,84 @@ async function stampOf(file: string, since?: number): Promise<string> {
   }
 }
 
-/** Whether record `record` still stands for states files `files` on stage host `host`: the same files and host, and every file it read as it was. */
+/** The hash of what `file` holds; none for one that can't be read. */
+const contentHash = async (file: string): Promise<string | undefined> => {
+  try {
+    return createHash("sha256")
+      .update(await readFile(file))
+      .digest("hex");
+  } catch {
+    return;
+  }
+};
+
+/**
+ * Whether record `record` still draws states files `files` as they are: the
+ * same files, and every file it read holding what it held. A file whose
+ * stamp moved is read, and one written again as it was keeps its new stamp
+ * in the record, so the next ask reads nothing.
+ */
 export async function recordStands(
+  root: string,
+  artifact: string,
   record: BuildRecord,
-  files: string[],
-  host: string
+  files: string[]
 ): Promise<boolean> {
   if (
-    record.host !== host ||
     record.files.length !== files.length ||
     record.files.some((one, at) => one !== files[at])
   ) {
     return false;
   }
+  const again: Record<string, string> = {};
   const now = await Promise.all(
-    Object.entries(record.stamps).map(
-      async ([file, was]) => was !== MOVED && (await stampOf(file)) === was
-    )
+    Object.entries(record.stamps).map(async ([file, was]) => {
+      const stamp = await stampOf(file);
+      if (was !== MOVED && stamp === was) {
+        return true;
+      }
+      const held = record.hashes?.[file];
+      if (
+        was === MOVED ||
+        held === undefined ||
+        (await contentHash(file)) !== held
+      ) {
+        return false;
+      }
+      again[file] = stamp;
+      return true;
+    })
   );
-  return now.every(Boolean);
+  if (!now.every(Boolean)) {
+    return false;
+  }
+  if (Object.keys(again).length > 0) {
+    await keepStamps(root, artifact, record.built.key, again);
+  }
+  return true;
 }
+
+/** Build `key` of `artifact`'s record given the stamps `again` of files written again as they were; nothing where another build has taken its place. */
+const keepStamps = (
+  root: string,
+  artifact: string,
+  key: string,
+  again: Record<string, string>
+): Promise<void> => {
+  const path = recordPath(root, artifact);
+  return recordWrites.run(path, async () => {
+    const record = await buildRecord(root, artifact);
+    if (record?.built.key === key) {
+      await writeFile(
+        path,
+        JSON.stringify({
+          ...record,
+          stamps: { ...record.stamps, ...again },
+        } satisfies BuildRecord)
+      );
+    }
+  });
+};
 
 /** sha256 of `parts`, hex: the first 16 characters name a key, enough for a build's files. */
 const hashOf = (...parts: string[]): string => {
@@ -186,10 +246,16 @@ export async function keepBuild(
   );
   const built: StageBuilt = {
     at: Date.now(),
+    canvas: output.canvas,
     document: output.document,
     files: hashed,
     // The host too: one that says more of a build whose files stand is another build to whoever holds the last.
-    key: hashOf(host, output.document, ...contentOf(output.files)).slice(0, 16),
+    key: hashOf(
+      host,
+      output.document,
+      output.canvas.document,
+      ...contentOf(output.files)
+    ).slice(0, 16),
     ms,
     sizes: sizesKept(stories, before),
     page: output.page,
@@ -204,11 +270,24 @@ export async function keepBuild(
       )
     )
   );
+  const hashes = Object.fromEntries(
+    await Promise.all(
+      output.inputs.map(
+        async (file) => [file, (await contentHash(file)) ?? ""] as const
+      )
+    )
+  );
   const path = recordPath(root, artifact);
   await recordWrites.run(path, () =>
     writeFile(
       path,
-      JSON.stringify({ built, files, host, stamps } satisfies BuildRecord)
+      JSON.stringify({
+        built,
+        files,
+        hashes,
+        host,
+        stamps,
+      } satisfies BuildRecord)
     )
   );
   return built;

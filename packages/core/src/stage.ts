@@ -520,6 +520,9 @@ export const MEASURE_PARAM = "measure";
 /** The canvas page's query that serves it as a width's document (agent canvas frame-doc.ts): the stories' document, not the canvas's own page. */
 export const WIDTH_DOCUMENT_PARAM = "frame";
 
+/** The canvas page's query that asks for its live stage where a build would draw it: a design being tuned, or edited while its panel is open. */
+export const LIVE_PARAM = "live";
+
 /**
  * Where a stage serves a pack of a width's document's modules (agent
  * stage-host link.ts), by its content's hash: kept by a browser for good.

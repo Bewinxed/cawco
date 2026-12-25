@@ -347,7 +347,8 @@ const runningVersion = (): Plugin => ({
  * (core css-layers.ts `layerFaults`, over `unlayeredRules`, the guard the
  * decision host's sheet is held to as well). `bun run check` holds the
  * house's own sheets to the same guard before any build
- * (scripts/css-layers-check.ts).
+ * (scripts/css-layers-check.ts). A design graph's build (`CAWCO_STAGE`)
+ * warns and goes on: a house rule never keeps a design from being seen.
  *
  * The layers' order is app.html's, stated in a `<style>` of its own ahead
  * of every sheet a page links (core css-layers.ts `documentLayers`), so no
@@ -421,6 +422,10 @@ export const vendorComponentSheets = (): Plugin => ({
     }
     const fault = await layerFaults(sheets, DOCUMENT_LAYERS);
     if (fault) {
+      if (process.env.CAWCO_STAGE === "1") {
+        this.warn(fault);
+        return;
+      }
       this.error(fault);
     }
     console.log(
