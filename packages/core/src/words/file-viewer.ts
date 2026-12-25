@@ -157,6 +157,8 @@ export const fileCardWords = {
   locked: "It’s locked with a password.",
   tooLarge: "It’s too large to show here.",
   notOne: (kind: string) => `It’s damaged, or isn’t a ${kind} file.`,
+  notPlayed: (kind: "audio" | "image" | "video") =>
+    `It’s damaged, or in a format this browser can’t ${kind === "image" ? "show" : "play"}.`,
   notDrawn: "It holds something that can’t be shown here.",
   /** A file this card cannot draw: its title. */
   cantShow: "Can’t show this file",

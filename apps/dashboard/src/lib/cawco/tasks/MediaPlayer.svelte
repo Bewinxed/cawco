@@ -27,7 +27,8 @@
    *   it stands while the clip is paused or the pointer moves over it, and
    *   fades while it plays. A press on the picture plays or pauses it.
    *
-   * One that can't play says why in the hub's words (media-problem.ts).
+   * One that can't play says why in the hub's words (media-problem.ts), or
+   * tells who holds it (`onfail`), which says it in its place.
    */
   import type { Attachment } from "svelte/attachments";
   import { on } from "svelte/events";
@@ -57,6 +58,7 @@
     name,
     kind,
     capped = false,
+    onfail,
   }: {
     /** Its address, and the read that asks why it failed. */
     source: ServedFile;
@@ -65,6 +67,8 @@
     kind: "video" | "audio";
     /** A clip no taller than a task output's (`c-task-output-video-h`), its width following. */
     capped?: boolean;
+    /** It can't be played: whoever holds it says so in its place. */
+    onfail?: () => void;
   } = $props();
 
   /** Its address: a source made again for the same file is the same file. */
@@ -109,6 +113,10 @@
   /** The element's own error event, held as an attachment: no press on it. */
   const whenFailed: Attachment<HTMLMediaElement> = (node) =>
     on(node, "error", async () => {
+      if (onfail) {
+        onfail();
+        return;
+      }
       const at = href;
       const words = await mediaProblem(source, name);
       if (at === href) {
